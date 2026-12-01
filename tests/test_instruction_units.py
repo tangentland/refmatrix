@@ -558,7 +558,9 @@ def _through_the_command(path: Path, unit, side: str, index: int, outcome, tmp_p
     the same call). `pass`: nothing, at the call and after it, from every dispatcher entry the
     render HAS: an event no unit's outcome lands on has no entry (D1, RED's trap 1, lead
     ruling 2026-11-26), so a deny-only project's call is never sent to a PostToolUse entry and
-    a `post` delivery still requires exactly one. A prefilter that under-matches
+    a `post` delivery still requires exactly one. Task 1m D8 (L403) amends it for PreToolUse:
+    that entry renders whenever PreToolUse is in the option (the agent limits step runs on it),
+    so a post-only project's PreToolUse entry exists and prints nothing for a main-session call. A prefilter that under-matches
     (AC-11) turns a `fire` into nothing. Kinds b3 does not dispatch (check, rule, skill) stop
     after the runner. task-I1.v (L284): ASK_VERIFIED is on, so an `ask` unit (`sample-ask`)
     compiles and goes through the command too (`permissionDecision: ask`)."""
@@ -597,9 +599,10 @@ def _through_the_command(path: Path, unit, side: str, index: int, outcome, tmp_p
     is_pre = env_in["hook_event_name"] == "PreToolUse"
 
     def every_entry(ev_in: dict) -> list:
-        """Every dispatcher entry the event renders for the call, fired; an event the render
-        leaves out (no unit's outcome lands on it: D1, RED's trap 1, lead ruling 2026-11-26)
-        delivers nothing and contributes nothing."""
+        """Every dispatcher entry the event renders for the call, fired; a PostToolUse event the
+        render leaves out (no unit's outcome lands on it: D1, RED's trap 1, lead ruling
+        2026-11-26) delivers nothing and contributes nothing. A PreToolUse entry always renders
+        (task 1m D8); for a main-session call it prints nothing (the limits step skips it)."""
         return [u.run_entry(hk["command"], root, ev_in, timeout=60)
                 for _e, hk in u.dispatch_hooks_of(hooks, ev_in["hook_event_name"], ev_in)]
 

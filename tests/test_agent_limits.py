@@ -1,0 +1,927 @@
+"""Task 1m (POP row 1m, L403): agent run limits. The PreToolUse dispatcher counts each
+subagent's calls, commits, lane runs and active minutes, and denies further work at a limit
+until an amendment to the brief raises it. Spec: `workflow/plans/task-1m-agent-run-limits.md`
+(`#acceptance`); evidence: `workflow/measurements/1m-agent-limits-evidence.md`.
+
+Every case fires the GENERATED PreToolUse dispatcher command (`iu.dispatch_hooks`,
+`iu.fire_dispatch`: `/bin/bash -c`, the envelope on stdin) in a sandbox project with a real
+`install-hooks --apply`. Launch rows come from the generated PostToolUse(`Agent`) command fed
+the R0 fixtures in `tests/fixtures/agent_ledger/`. A brief file holds the `limits:` lines. State
+is seeded, never patched: count rows are written into `<store>/agents/limits/<agent_id>.jsonl`
+(`{t, commit, lane}` per counted call, `{t, stop, n, max}` at the first deny, `{t, denied}` at
+each later one: D6). The clock knob (`RMX_AGENTS_NOW`) stands in for every wait. Only the
+utilization cases run a script (`scripts/utilization.py`) as a child process.
+
+Every command string below is the shape of one a subagent ran on 2026-11-29/30 (the spec's
+`#ac-2`, the evidence's `#m-counts`), with its paths redacted.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+from tests import instruction_units_support as iu
+from tests import task21_1_support as h
+
+REPO = Path(__file__).resolve().parents[1]
+FIXTURES = Path(__file__).resolve().parent / "fixtures" / "agent_ledger"
+UTIL = REPO / "scripts" / "utilization.py"
+NOW = "RMX_AGENTS_NOW"          # the ledger clock (epoch seconds): `agent_ledger.NOW_ENV`
+T0 = 1_796_025_600              # 2026-11-30T08:00:00Z
+MIN = 60
+CLONE = "/Volumes/littlebig/refmatrix-green-1m"
+SHA = "d315cb6c"
+
+# Real commands (redacted paths), each with the commit / lane-run count the parse gives.
+LANE_LOCAL = (f"LANE_GROUP=A timeout 900 scripts/lane-local.sh {CLONE} {SHA} green-1m-run1 "
+              f"tests/test_agent_limits.py > /private/tmp/claude-501/green-1m-run1.out")
+LANE_MINI = (f"LANE_GROUP=B timeout -k 10 3000 scripts/lane-mini.sh {CLONE} {SHA} green-1m-run2 "
+             f"tests/test_hook_wiring.py 2>&1 | tail -5")
+COMMIT_HEREDOC = ("git add -A && git status --short | head -5; git commit -q -F - <<'EOF'\n"
+                  "green-1m: the limits step\n\n"
+                  "Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>\nEOF")
+COMMIT_C = f"git -C {CLONE} commit -m x"
+GREP_LANES = f'cd {CLONE} && grep -n "guard" scripts/lane-local.sh scripts/lane-mini.sh'
+PY_HEREDOC = ("python3 - <<'EOF'\nimport subprocess\n# git commit -m x\n"
+              "print('git commit -m x')\nprint('scripts/lane-local.sh a b c d')\nEOF")
+COMMIT_TWICE = f"git -C {CLONE} commit -qm a; git -C {CLONE} commit -qm b"
+COMMIT_AND_LANE = (f"git -C {CLONE} commit -qm a && timeout 900 scripts/lane-local.sh "
+                   f"{CLONE} {SHA} both-run tests/test_agent_limits.py")
+LANE_NO_ARGS = "scripts/lane-local.sh"
+
+
+# ---- the rig: a sandbox project with the generated dispatcher, launches, briefs, counts ------
+
+def brief_text(first: "str | None" = None, *, middle: "tuple[str, ...]" = (),
+               amendments: "tuple[str, ...] | None" = None) -> str:
+    """A brief the way the briefs are written: `limits:` at column 0, an Amendments section."""
+    out = ["# Brief: limits probe {#root}", ""]
+    if first:
+        out += [first, ""]
+    out += ["You are a probe agent. Report as text.", ""] + list(middle)
+    out += ["## Amendments {#amendments}", ""]
+    out += list(amendments) if amendments is not None else ["None yet."]
+    return "\n".join(out) + "\n"
+
+
+class Rig:
+    """The sandbox store and project, `install-hooks --apply` run, the dispatcher rendered with
+    every b3 event (`iu.dispatch_hooks`)."""
+
+    def __init__(self, units: "tuple[str, ...]" = ()):
+        self.root, self.proj = iu.sandbox()
+        if units:
+            iu.install_dispatch(self.proj, *units)
+        r = iu.apply(self.root)
+        assert r.returncode == 0, f"fixture: --apply failed: {iu.out_of(r)[-1500:]}"
+        self.hooks = iu.dispatch_hooks(self.proj)
+        self.agents = self.root / "agents"
+        self.n = 0
+
+    # -- launches and briefs
+    def brief(self, name: str, text: str) -> Path:
+        p = self.proj / "workflow" / "agents" / f"{name}.md"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text, encoding="utf-8")
+        return p
+
+    def launch_cmd(self) -> str:
+        hits = [hk["command"] for e in self.hooks.get("PostToolUse", [])
+                if iu.matches(e.get("matcher"), "Agent") for hk in e.get("hooks", [])
+                if "handoff agent --event launch" in hk.get("command", "")]
+        assert len(hits) == 1, f"want one PostToolUse(Agent) ledger entry: {hits}"
+        return hits[0]
+
+    def launch(self, aid: str, name: str, *, brief: "Path | str | None" = None,
+               subagent_type: str = "ch-builder", form: str = "async",
+               transcript: "Path | None" = None, at: float = T0) -> None:
+        """The generated launch command on a probed envelope (R0), the ids and the prompt's
+        brief replaced. `form`: `async` (a background agent) or `teammate` (named, in-process:
+        its PreToolUse `agent_type` is its name, not `subagent_type`)."""
+        env = json.loads((FIXTURES / f"post_agent_{form}.json").read_text(encoding="utf-8"))
+        prompt = "Do not use any tools."
+        if brief is not None:
+            prompt = f"Brief: {brief}, clone /Volumes/littlebig/probe-clone. " + prompt
+        env["tool_input"].update(name=name, subagent_type=subagent_type, prompt=prompt)
+        for k in ("agentId", "agent_id"):
+            if k in env["tool_response"]:
+                env["tool_response"][k] = aid
+        env["cwd"] = str(self.proj)
+        if transcript is not None:
+            env["transcript_path"] = str(transcript)
+        r = iu.run_entry(self.launch_cmd(), self.root, env, timeout=60, **{NOW: str(at)})
+        assert r.returncode == 0, (r.returncode, r.stderr.decode()[-800:])
+        assert r.stdout == b"", f"the launch entry printed on stdout: {r.stdout[:300]!r}"
+
+    # -- the dispatcher
+    def call(self, aid: "str | None", tool: str, tool_input: dict, *, at: float = T0,
+             agent_type: str = "general-purpose", session: str = "lim-session",
+             cwd: "Path | str | None" = None) -> subprocess.CompletedProcess:
+        """One PreToolUse envelope through the generated dispatcher (`aid` None: the main
+        session, an envelope with no `agent_id`)."""
+        kw = {} if aid is None else {"agent_id": aid, "agent_type": agent_type}
+        env_in = iu.tool_env(self.proj, session, "PreToolUse", tool, tool_input, cwd=cwd, **kw)
+        return iu.fire_dispatch(self.root, self.hooks, env_in, timeout=90, **{NOW: str(at)})
+
+    def read(self, aid, *, at: float = T0, **kw):
+        return self.call(aid, "Read", {"file_path": str(self.proj / "README.md")}, at=at, **kw)
+
+    def bash(self, aid, command: str, *, at: float = T0, **kw):
+        return self.call(aid, "Bash", {"command": command}, at=at, **kw)
+
+    # -- the rows
+    def lim_file(self, aid: str) -> Path:
+        return self.agents / "limits" / f"{aid}.jsonl"
+
+    def rows(self, aid: str) -> "list[dict]":
+        return iu.ledger_rows(self.lim_file(aid))[0]
+
+    def counts(self, aid: str) -> "list[dict]":
+        return [r for r in self.rows(aid) if "stop" not in r and "denied" not in r]
+
+    def stops(self, aid: str) -> "list[dict]":
+        return [r for r in self.rows(aid) if "stop" in r]
+
+    def denied(self, aid: str) -> "list[dict]":
+        return [r for r in self.rows(aid) if "denied" in r]
+
+    def seed(self, aid: str, *, plain: int = 0, commits: int = 0, lanes: int = 0,
+             t: float = T0, step: float = 0.0) -> None:
+        """Count rows as D6 writes them, one per counted call, `step` seconds apart."""
+        rows = ([{"t": t, "commit": False, "lane": False}] * plain
+                + [{"t": t, "commit": True, "lane": False}] * commits
+                + [{"t": t, "commit": False, "lane": True}] * lanes)
+        rows = [dict(r, t=t + i * step) for i, r in enumerate(rows)]
+        self.lim_file(aid).parent.mkdir(parents=True, exist_ok=True)
+        with open(self.lim_file(aid), "a", encoding="utf-8") as f:
+            for r in rows:
+                f.write(json.dumps(r) + "\n")
+
+    def dispatcher_failures(self) -> "list[dict]":
+        return [r for r in iu.failure_rows(self.root) if r.get("kind") == "dispatcher"]
+
+
+def assert_limit_deny(r: subprocess.CompletedProcess, *, limit: str, n: "int | None",
+                      mx: int, brief: "Path | str", name: "str | None" = None) -> str:
+    """D5: a deny (never an `ask`) whose fixed reason holds the limit, `n/max`, the brief,
+    `SendMessage` and `LIMIT`. Returns the reason."""
+    out = iu.assert_denied(r, "SendMessage", "LIMIT", str(brief))
+    reason = str(out.get("permissionDecisionReason"))
+    if name:
+        assert f"[rmx limit] {name}:" in reason, reason[:300]
+    if limit == "active_min":
+        assert re.search(rf"active_min \d+(?:\.\d+)?/{mx}\b", reason), reason[:300]
+        assert re.search(rf"LIMIT active_min \d+(?:\.\d+)?/{mx}\b", reason), reason[:300]
+    else:
+        assert f"{limit} {n}/{mx}" in reason, reason[:300]
+        assert f"LIMIT {limit} {n}/{mx}" in reason, reason[:300]
+    raw = r.stdout.decode("utf-8", "replace") + r.stderr.decode("utf-8", "replace")
+    assert '"ask"' not in raw, f"an ask path was used: {raw[:400]!r}"
+    return reason
+
+
+def _alternatives(pattern: str) -> "set[str]":
+    return set(re.split(r"(?<!\\)\|", pattern)) - {""}
+
+
+def prefilter_line(proj: Path, event: str = "PreToolUse") -> "str | None":
+    """The pattern of `event`'s line of the generated prefilter sidecar (None: no such line)."""
+    from refmatrix import instructions
+    side = Path(proj) / instructions.SIDECAR_REL
+    if not side.exists():
+        return None
+    for ln in side.read_text(encoding="utf-8").splitlines():
+        if ln.startswith(event + "\t"):
+            return ln.split("\t", 1)[1]
+    return None
+
+
+# ---- AC-1: the render ------------------------------------------------------------------------
+
+def _apply_with_option(root: Path, events: str, **pp) -> subprocess.CompletedProcess:
+    args = list(iu.APPLY_ARGS)
+    args.insert(1, "--no-git")
+    return iu.rmx(root, *args, "--instructions", events, **pp)
+
+
+def test_pretooluse_entry_renders_with_no_pretooluse_unit_and_the_sidecar_holds_agent_id():
+    """AC-1 `[render]` (amends I1.b3 D1): a release that ships no unit, `--instructions` listing
+    PreToolUse and PostToolUse, still renders exactly one PreToolUse dispatcher entry (D8: the
+    limits step needs it) and its prefilter sidecar line is the `agent_id` literal alone; no
+    PostToolUse entry (no unit lands on it); `install-hooks --check` is clean after `--apply`."""
+    import tempfile
+    root, proj = iu.sandbox()
+    site = iu.build_no_unit_site(Path(tempfile.mkdtemp(prefix="nounit-")))
+    pp = dict(PYTHONPATH=iu.overlay_pythonpath(site))
+    r = _apply_with_option(root, ",".join(iu.DISPATCH_EVENTS), **pp)
+    assert r.returncode == 0, f"fixture: --apply failed: {iu.out_of(r)[-1500:]}"
+    on = iu.settings_hooks(proj)
+    pre = iu.dispatch_hooks_of(on, "PreToolUse")
+    post = iu.dispatch_hooks_of(on, "PostToolUse")
+    assert (len(pre), len(post)) == (1, 0), (
+        f"D8: want one PreToolUse and no PostToolUse dispatcher entry with no unit; got "
+        f"{len(pre)} / {len(post)}")
+    line = prefilter_line(proj)
+    assert line is not None, "D8: the sidecar has no PreToolUse line"
+    assert _alternatives(line) == {"agent_id"}, f"D8: the PreToolUse line is {line!r}"
+    c = iu.check(root, **pp)
+    assert c.returncode == 0, f"install-hooks --check after --apply: {iu.out_of(c)[-1200:]}"
+    # D8: the entry follows the recorded option: PreToolUse absent from it, no entry
+    r = _apply_with_option(root, "PostToolUse", **pp)
+    assert r.returncode == 0, f"fixture: --apply failed: {iu.out_of(r)[-1500:]}"
+    assert iu.dispatch_hooks_of(iu.settings_hooks(proj), "PreToolUse") == [], (
+        "D8: PreToolUse is not in the option, yet its dispatcher entry rendered")
+
+
+def test_pretooluse_sidecar_line_is_the_units_ere_plus_agent_id():
+    """AC-1 `[render]`: with units on PreToolUse the line is their literals' ERE plus
+    `agent_id`: every literal the compiled table delivers on PreToolUse is still there, and
+    `agent_id` is one more alternative."""
+    from refmatrix import instructions
+    root, proj = iu.sandbox()
+    iu.install_local(proj, ("sample-deny", "sample-gate", "sample-skill"))
+    r = _apply_with_option(root, ",".join(iu.DISPATCH_EVENTS))
+    assert r.returncode == 0, f"fixture: --apply failed: {iu.out_of(r)[-1500:]}"
+    units = json.loads(instructions.compile_layers(instructions.load_layers(proj)))["units"]
+    lits = instructions.delivery_prefilter(units)["PreToolUse"]
+    assert lits, "fixture: the project's units hold no PreToolUse literal"
+    want = {instructions.prefilter_ere([lit]) for lit in lits} | {"agent_id"}
+    line = prefilter_line(proj)
+    assert line is not None, "D8: the sidecar has no PreToolUse line"
+    assert _alternatives(line) == want, (
+        f"D8: the PreToolUse line is the units' ERE plus agent_id; got {line!r}")
+    c = iu.check(root)
+    assert c.returncode == 0, f"install-hooks --check after --apply: {iu.out_of(c)[-1200:]}"
+
+
+def test_pretooluse_line_that_reads_every_call_stays_empty():
+    """AC-1 `[render]`: a PreToolUse bind with no prefilter makes every call go to Python, its
+    sidecar line is "" and stays "" (adding `agent_id` would turn it into a filter); a subagent
+    call is counted through it."""
+    from refmatrix import instructions
+    root, proj = iu.sandbox()
+    src = (iu.DISPATCH / "triggers" / "dispatch-gate-any.md").read_text(encoding="utf-8")
+    text = src.replace("      prefilter: 'launchit'\n", "").replace(
+        "id: dispatch-gate-any", "id: dispatch-gate-nopre")
+    assert "prefilter" not in text, "fixture: the unit still names a prefilter"
+    dst = proj / ".claude" / "triggers" / "dispatch-gate-nopre.md"
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    dst.write_text(text, encoding="utf-8")
+    r = _apply_with_option(root, ",".join(iu.DISPATCH_EVENTS))
+    assert r.returncode == 0, f"fixture: --apply failed: {iu.out_of(r)[-1500:]}"
+    units = json.loads(instructions.compile_layers(instructions.load_layers(proj)))["units"]
+    assert instructions.delivery_prefilter(units)["PreToolUse"] is None, (
+        "fixture: the table still has a PreToolUse prefilter")
+    assert prefilter_line(proj) == "", (
+        f"D8: a line that reads every call must stay empty; got {prefilter_line(proj)!r}")
+    # and every subagent call still reaches the step: it is counted
+    hooks = iu.dispatch_hooks(proj)
+    env_in = iu.tool_env(proj, "lim-session", "PreToolUse", "Read",
+                         {"file_path": str(proj / "README.md")}, agent_id="lim-empty-line",
+                         agent_type="general-purpose")
+    iu.assert_nothing(iu.fire_dispatch(root, hooks, env_in, timeout=90, **{NOW: str(T0)}),
+                      "a subagent Read under an empty prefilter line")
+    rows = iu.ledger_rows(root / "agents" / "limits" / "lim-empty-line.jsonl")[0]
+    assert len(rows) == 1, f"D6: the call was not counted: {rows}"
+
+
+# ---- AC-2: counting, on real inputs ----------------------------------------------------------
+
+_COUNT_CASES = [
+    ("lane-local", "Bash", LANE_LOCAL, False, True),
+    ("lane-mini-behind-timeout-opts", "Bash", LANE_MINI, False, True),
+    ("grep-of-the-lane-scripts", "Bash", GREP_LANES, False, False),
+    ("lane-script-with-no-argument", "Bash", LANE_NO_ARGS, False, False),
+    ("commit-heredoc", "Bash", COMMIT_HEREDOC, True, False),
+    ("python-heredoc-saying-git-commit", "Bash", PY_HEREDOC, False, False),
+    ("git-C-commit", "Bash", COMMIT_C, True, False),
+    ("two-commits-count-once", "Bash", COMMIT_TWICE, True, False),
+    ("commit-and-lane-in-one-call", "Bash", COMMIT_AND_LANE, True, True),
+    ("read", "Read", None, False, False),
+]
+
+
+@pytest.mark.parametrize("case,tool,command,commit,lane", _COUNT_CASES,
+                         ids=[c[0] for c in _COUNT_CASES])
+def test_a_subagent_call_counts_what_the_parse_reads(case, tool, command, commit, lane):
+    """AC-2 `[count-<case>]` (D3, D6): after one envelope the agent's limits file holds ONE
+    `{t, commit, lane}` row; a commit is a simple command with git verb `commit` (a heredoc body
+    or a grep of the lane scripts is none), a lane run is `lane-local.sh` / `lane-mini.sh` with
+    an argument behind `timeout [opts] <dur>`; a call counts at most one of each. The call is
+    allowed and prints nothing."""
+    rig = Rig()
+    aid = "lim-count-" + case.replace("_", "-")[:24]
+    tool_input = {"file_path": str(rig.proj / "README.md")} if tool == "Read" else {
+        "command": command}
+    r = rig.call(aid, tool, tool_input)
+    iu.assert_nothing(r, case)
+    rows = rig.counts(aid)
+    assert len(rows) == 1, f"{case}: want ONE count row in {rig.lim_file(aid)}, got {rows}"
+    assert (bool(rows[0].get("commit")), bool(rows[0].get("lane"))) == (commit, lane), (
+        f"{case}: want commit={commit} lane={lane}; row {rows[0]}")
+    assert isinstance(rows[0].get("t"), (int, float)), rows[0]
+    assert rig.stops(aid) == [] and rig.denied(aid) == []
+
+
+@pytest.mark.parametrize("mentions_agent_id", [False, True], ids=["plain", "mentions-agent_id"])
+def test_the_main_session_is_never_counted_or_limited(mentions_agent_id):
+    """AC-2 (`[count-main-session]`), D5, D8: an envelope with no `agent_id` writes no row and
+    prints nothing; one that merely MENTIONS `agent_id` (a path) passes the prefilter, starts
+    Python, and the step skips it. At the limit, the lead is not denied."""
+    rig = Rig()
+    path = rig.proj / ("agent_id_notes.md" if mentions_agent_id else "README.md")
+    r = rig.call(None, "Read", {"file_path": str(path)})
+    iu.assert_nothing(r, "main session")
+    limits = rig.agents / "limits"
+    assert not limits.exists() or not list(limits.iterdir()), (
+        f"the main session left rows: {list(limits.iterdir())}")
+    r2 = rig.bash(None, COMMIT_HEREDOC)
+    iu.assert_nothing(r2, "main session commit")
+    assert not (rig.agents / "limits").exists() or not list((rig.agents / "limits").iterdir())
+
+
+# ---- AC-3: a deny at each limit --------------------------------------------------------------
+
+def _reach(rig: Rig, limit: str, aid: str) -> "tuple[int, int | None, float]":
+    """Bring `aid` to its limit by real, allowed calls (brief: `limits: <limit>=…`). Returns
+    (max, n at the limit or None for active_min, the clock of the next call)."""
+    if limit == "tool_calls":
+        for _ in range(3):
+            iu.assert_nothing(rig.read(aid), "a call under the limit")
+        return 3, 3, T0
+    if limit == "commits":
+        for _ in range(2):
+            iu.assert_nothing(rig.bash(aid, COMMIT_C), "a commit under the limit")
+        return 2, 2, T0
+    if limit == "lane_runs":
+        for _ in range(2):
+            iu.assert_nothing(rig.bash(aid, LANE_LOCAL), "a lane run under the limit")
+        return 2, 2, T0
+    for k in range(3):
+        iu.assert_nothing(rig.read(aid, at=T0 + k * 10 * MIN), "a call under the limit")
+    return 30, None, T0 + 30 * MIN
+
+
+@pytest.mark.parametrize("limit,line", [("tool_calls", "tool_calls=3"), ("commits", "commits=2"),
+                                        ("lane_runs", "lane_runs=2"),
+                                        ("active_min", "active_min=30")])
+def test_at_a_limit_every_call_but_sendmessage_is_denied(limit, line):
+    """AC-3 `[deny-<limit>]` (D5, D6). The brief sets the limit low and the agent reaches it by
+    real calls. At the limit: the next `Read` prints `permissionDecision: deny` whose reason
+    holds the limit, `n/max`, the brief path, `SendMessage` and `LIMIT`, and no output holds an
+    `ask`; the denied call writes no count row; one `stop` row is written at the first deny and
+    one `denied` row per later denied call; `SendMessage` prints nothing."""
+    rig = Rig()
+    aid = f"lim-deny-{limit.replace('_', '-')}"
+    brief = rig.brief(f"lim-deny-{limit}", brief_text(first=f"limits: {line}"))
+    rig.launch(aid, "deny-agent", brief=brief)
+    mx, n, at = _reach(rig, limit, aid)
+    before = len(rig.counts(aid))
+    r = rig.read(aid, at=at)
+    assert_limit_deny(r, limit=limit, n=n, mx=mx, brief=brief, name="deny-agent")
+    assert len(rig.counts(aid)) == before, "a denied call was counted"
+    stops = rig.stops(aid)
+    assert len(stops) == 1 and rig.denied(aid) == [], (
+        f"the first deny writes ONE stop row and no denied row: {rig.rows(aid)[-3:]}")
+    assert stops[0]["stop"] == limit and stops[0]["max"] == mx, stops[0]
+    assert stops[0]["n"] >= mx and (n is None or stops[0]["n"] == n), stops[0]
+    for _ in range(2):
+        assert_limit_deny(rig.read(aid, at=at), limit=limit, n=n, mx=mx, brief=brief)
+    assert len(rig.stops(aid)) == 1 and len(rig.denied(aid)) == 2, (
+        f"a later denied call appends `denied`: {rig.rows(aid)[-4:]}")
+    assert len(rig.counts(aid)) == before, "a denied call was counted"
+    iu.assert_nothing(rig.call(aid, "SendMessage", {"to": "main", "message": "LIMIT"}, at=at),
+                      "SendMessage at a limit")
+
+
+def test_the_first_call_after_a_stalled_ask_is_not_denied_for_the_wait():
+    """AC-3 / D2 (Q170 = a): the limit is ACTIVE minutes. A 277-minute wait between two calls
+    (build-h1c2's stalled ask) is charged 10 minutes, so under `active_min=30` the call after it
+    is allowed."""
+    rig = Rig()
+    aid = "lim-stall"
+    brief = rig.brief("lim-stall", brief_text(first="limits: active_min=30"))
+    rig.launch(aid, "stall-agent", brief=brief)
+    iu.assert_nothing(rig.read(aid, at=T0), "first call")
+    iu.assert_nothing(rig.read(aid, at=T0 + 277 * MIN), "the call after a 277 min wait")
+
+
+def test_the_limit_deny_is_the_whole_output_and_comes_before_the_units():
+    """AC-3 `[deny-*]`, D6 (mutant: the step runs after the units): an agent at its limit that
+    makes a call a gate unit would gate gets the limit deny alone, and the unit is not run: its
+    text is absent and its ledger holds no row for the call."""
+    rig = Rig(units=("dispatch-gate-any",))
+    aid = "lim-first"
+    brief = rig.brief("lim-first", brief_text(first="limits: tool_calls=3"))
+    rig.launch(aid, "first-agent", brief=brief)
+    rig.seed(aid, plain=3)
+    r = rig.bash(aid, "launchit --now")
+    assert_limit_deny(r, limit="tool_calls", n=3, mx=3, brief=brief, name="first-agent")
+    assert "DISPATCH-GATE-TEXT" not in r.stdout.decode(), "a unit's text rode with the limit"
+    assert iu.ledger_outcomes(rig.root, "dispatch-gate-any") == [], (
+        "a unit ran on a call the limit denied")
+
+
+def test_the_deny_does_not_depend_on_another_units_prefilter():
+    """AC-3 (mutant: no `agent_id` literal in the sidecar): a `Read` carries none of the
+    prefilter's other literals, so only the `agent_id` alternative sends it to Python. Past the
+    limit it is still denied."""
+    rig = Rig()
+    aid = "lim-prefilter"
+    brief = rig.brief("lim-prefilter", brief_text(first="limits: tool_calls=3"))
+    rig.launch(aid, "prefilter-agent", brief=brief)
+    rig.seed(aid, plain=3)
+    line = prefilter_line(rig.proj)
+    env_in = iu.tool_env(rig.proj, "lim-session", "PreToolUse", "Read",
+                         {"file_path": str(rig.proj / "README.md")}, agent_id=aid,
+                         agent_type="general-purpose")
+    raw = json.dumps(env_in)
+    others = [re.sub(r"\\(.)", r"\1", a) for a in _alternatives(line or "")
+              if a != "agent_id"]
+    hit = [lit for lit in others if lit in raw]
+    assert not hit, f"fixture: the Read envelope carries the unit literal(s) {hit}"
+    r = iu.fire_dispatch(rig.root, rig.hooks, env_in, timeout=90, **{NOW: str(T0)})
+    assert_limit_deny(r, limit="tool_calls", n=3, mx=3, brief=brief)
+
+
+# ---- AC-4: the gap cap -----------------------------------------------------------------------
+
+def test_a_gap_over_ten_minutes_counts_ten():
+    """AC-4 `[gap-cap]` (D2): `active_min=30`; calls at t, +5, +10 min, then after a 3 h gap,
+    then at +5 min are allowed (5 + 5 + 10 + 5 = 25); the next call at +5 min reaches 30 and is
+    denied."""
+    rig = Rig()
+    aid = "lim-gap"
+    brief = rig.brief("lim-gap", brief_text(first="limits: active_min=30"))
+    rig.launch(aid, "gap-agent", brief=brief)
+    t = [T0, T0 + 5 * MIN, T0 + 10 * MIN]
+    t.append(t[-1] + 180 * MIN)
+    t.append(t[-1] + 5 * MIN)
+    for k, at in enumerate(t):
+        iu.assert_nothing(rig.read(aid, at=at), f"call {k + 1} under the cap")
+    r = rig.read(aid, at=t[-1] + 5 * MIN)
+    assert_limit_deny(r, limit="active_min", n=None, mx=30, brief=brief)
+
+
+# ---- AC-5: where a limit comes from ----------------------------------------------------------
+
+REVIEW_TYPES = ("ch-bsd", "ch-architect", "ch-runner", "ch-code-reviewer", "ch-alignment",
+                "ch-security-auditor", "ch-performance-tuner", "ch-work-summary", "Explore",
+                "Plan")
+
+
+def test_with_no_launch_row_the_build_defaults_apply():
+    """AC-5 (a) `[source-no-launch-row]`: 399 call rows seeded for an agent with no launch row:
+    the next call is allowed, the one after it denied (400 calls)."""
+    rig = Rig()
+    aid = "lim-nolaunch"
+    rig.seed(aid, plain=399)
+    iu.assert_nothing(rig.read(aid), "the 400th call")
+    assert len(rig.counts(aid)) == 400
+    r = rig.read(aid)
+    iu.assert_denied(r, "SendMessage", "LIMIT", "tool_calls 400/400")
+
+
+def test_the_class_comes_from_the_launch_subagent_type_not_the_teammates_name():
+    """AC-5 (b) `[source-class]` (D4; mutant: `agent_type` as the class key). The review class
+    (ten types) stops at 10 commits; any other type, and a teammate named `ch-bsd` that was
+    launched as `ch-builder`, is build (30). A teammate's PreToolUse `agent_type` is its NAME,
+    so a review launch is denied under a name that looks like a builder."""
+    rig = Rig()
+    problems: "list[str]" = []
+    for k, st in enumerate(REVIEW_TYPES):
+        aid = f"lim-rev-{k}"
+        brief = rig.brief(f"lim-rev-{k}", brief_text())
+        rig.launch(aid, f"builder-looking-{k}", brief=brief, subagent_type=st, form="teammate")
+        rig.seed(aid, commits=10)
+        out = iu.hso(rig.read(aid, agent_type=f"builder-looking-{k}"))
+        if not (out and out.get("permissionDecision") == "deny"
+                and "commits 10/10" in str(out.get("permissionDecisionReason"))):
+            problems.append(f"{st}: a review type at 10 commits was not denied: {out}")
+    for k, st in enumerate(("ch-builder", "general-purpose", "ch-implementer",
+                            "something-new")):
+        aid = f"lim-bld-{k}"
+        brief = rig.brief(f"lim-bld-{k}", brief_text())
+        rig.launch(aid, f"ch-bsd-lookalike-{k}", brief=brief, subagent_type=st,
+                   form="teammate")
+        rig.seed(aid, commits=10)
+        r = rig.read(aid, agent_type="ch-bsd")
+        if r.stdout.strip():
+            problems.append(f"{st}: a build type at 10 commits was blocked: {r.stdout[:200]!r}")
+    assert not problems, "\n".join(problems)
+
+
+def test_the_class_defaults_are_the_table_in_d4():
+    """AC-5 `[source-defaults]` (D4's table, L411): build 400 calls / 30 commits / 12 lane runs
+    / 180 active min, review 300 / 10 / 6 / 120. One below each is allowed, at each is denied."""
+    rig = Rig()
+    problems: "list[str]" = []
+
+    def probe(aid: str, st: str, limit: str, mx: int, deny: bool, *, at: float = T0,
+              step: float = 0.0, **seed) -> None:
+        rig.launch(aid, f"name-{aid}", brief=rig.brief(aid, brief_text()), subagent_type=st)
+        rig.seed(aid, step=step, **seed)
+        out = iu.hso(rig.read(aid, at=at))
+        got = bool(out and out.get("permissionDecision") == "deny")
+        if got != deny:
+            problems.append(f"{aid} ({st}, {limit} {mx}): want "
+                            f"{'a deny' if deny else 'a pass'}, got {out}")
+            return
+        want = "active_min" if limit == "active_min" else f"{limit} {mx}/{mx}"
+        if deny and want not in str(out.get("permissionDecisionReason")):
+            problems.append(f"{aid}: the deny does not name {want!r}: {out}")
+
+    ten = 10 * MIN
+    probe("d-build-calls-under", "ch-builder", "tool_calls", 400, False, plain=399)
+    probe("d-build-lanes-under", "ch-builder", "lane_runs", 12, False, lanes=11)
+    probe("d-build-lanes-at", "ch-builder", "lane_runs", 12, True, lanes=12)
+    probe("d-build-commits-under", "ch-builder", "commits", 30, False, commits=29)
+    probe("d-build-commits-at", "ch-builder", "commits", 30, True, commits=30)
+    probe("d-rev-calls-under", "ch-bsd", "tool_calls", 300, False, plain=299)
+    probe("d-rev-calls-at", "ch-bsd", "tool_calls", 300, True, plain=300)
+    probe("d-rev-lanes-under", "ch-bsd", "lane_runs", 6, False, lanes=5)
+    probe("d-rev-lanes-at", "ch-bsd", "lane_runs", 6, True, lanes=6)
+    # active minutes: rows ten minutes apart, the call ten minutes after the last row, so the
+    # sum is (rows) x 10: 170 / 180 for build, 110 / 120 for review
+    probe("d-build-active-under", "ch-builder", "active_min", 180, False,
+          plain=17, step=ten, at=T0 + 17 * ten)
+    probe("d-build-active-at", "ch-builder", "active_min", 180, True,
+          plain=18, step=ten, at=T0 + 18 * ten)
+    probe("d-rev-active-under", "ch-bsd", "active_min", 120, False,
+          plain=11, step=ten, at=T0 + 11 * ten)
+    probe("d-rev-active-at", "ch-bsd", "active_min", 120, True,
+          plain=12, step=ten, at=T0 + 12 * ten)
+    assert not problems, "\n".join(problems)
+
+
+@pytest.mark.parametrize("variant", ["absolute", "relative", "mid-brief", "other-keys-keep"])
+def test_the_briefs_first_limits_line_overrides_the_class_default(variant):
+    """AC-5 (c) `[source-brief-first-line]` (D4): the first column-0 `limits:` line anywhere in
+    the brief is the dispatch's, whether the launch row's brief is absolute or relative (resolved
+    against the project root); indented or list-item lines are not limits lines; a key the line
+    does not name keeps its class default."""
+    rig = Rig()
+    aid = f"lim-first-{variant}"
+    if variant == "mid-brief":
+        text = brief_text(middle=("- limits: commits=1", "  limits: commits=1",
+                                  "`limits: commits=1`", "", "limits: commits=3", ""))
+    elif variant == "other-keys-keep":
+        text = brief_text(first="limits: tool_calls=100")
+    else:
+        text = brief_text(first="limits: commits=3")
+    path = rig.brief(f"lim-first-{variant}", text)
+    ref = "workflow/agents/" + path.name if variant == "relative" else path
+    rig.launch(aid, f"{variant}-agent", brief=ref)
+    if variant == "other-keys-keep":
+        rig.seed(aid, lanes=11)
+        iu.assert_nothing(rig.read(aid), "11 lane runs under the kept default of 12")
+        rig.seed(aid, lanes=1)
+        iu.assert_denied(rig.read(aid), "lane_runs 12/12", "LIMIT")
+        return
+    rig.seed(aid, commits=2)
+    iu.assert_nothing(rig.read(aid), "2 commits under `commits=3`")
+    rig.seed(aid, commits=1)
+    r = rig.read(aid)
+    assert_limit_deny(r, limit="commits", n=3, mx=3, brief=ref)
+    assert rig.dispatcher_failures() == [], (
+        "an indented or list-item `limits:` text is not a misplaced limits line")
+
+
+def test_a_line_below_amendments_raises_a_limit_and_the_last_line_wins():
+    """AC-5 (d) `[source-amendment]` (D4, D5): a denied agent's brief gains a `limits:` line
+    below `## Amendments {#amendments}`; its next call is allowed (no latch: the state is the
+    counts and the brief); a second amendment line for the same key wins over the first."""
+    rig = Rig()
+    aid = "lim-amend"
+    brief = rig.brief("lim-amend", brief_text(first="limits: commits=3"))
+    rig.launch(aid, "amend-agent", brief=brief)
+    rig.seed(aid, commits=3)
+    assert_limit_deny(rig.read(aid), limit="commits", n=3, mx=3, brief=brief)
+    brief.write_text(brief.read_text() + "\nlimits: commits=6\n", encoding="utf-8")
+    iu.assert_nothing(rig.read(aid), "after an amendment raised commits to 6")
+    brief.write_text(brief.read_text() + "\nlimits: commits=3\n", encoding="utf-8")
+    assert_limit_deny(rig.read(aid), limit="commits", n=3, mx=3, brief=brief)
+    assert rig.dispatcher_failures() == [], "an amendment line is not a failure"
+
+
+@pytest.mark.parametrize("where", ["no-amendments-section", "above-the-section"])
+def test_a_later_line_outside_the_amendments_is_ignored_and_counted(where):
+    """AC-5 (e) `[source-misplaced-line]` (D4, D9; mutant: a raise line read outside the
+    amendments): a second `limits:` line that is not below `## Amendments {#amendments}` is
+    ignored, the call is still denied by the first, and ONE dispatcher failure is counted."""
+    rig = Rig()
+    aid = f"lim-misplaced-{where}"
+    if where == "above-the-section":
+        text = brief_text(first="limits: commits=3", middle=("limits: commits=9", ""))
+    else:
+        text = ("# Brief: limits probe {#root}\n\nlimits: commits=3\n\nMore text.\n\n"
+                "limits: commits=9\n")
+    brief = rig.brief(f"lim-misplaced-{where}", text)
+    rig.launch(aid, "misplaced-agent", brief=brief)
+    rig.seed(aid, commits=3)
+    r = rig.read(aid)
+    assert_limit_deny(r, limit="commits", n=3, mx=3, brief=brief)
+    rows = rig.dispatcher_failures()
+    assert len(rows) == 1, f"want ONE counted failure for the misplaced line: {rows}"
+
+
+# ---- AC-6: an agent cannot raise its own limits ----------------------------------------------
+
+def test_a_subagent_cannot_edit_its_own_brief():
+    """AC-6 `[own-brief]` (D7): a subagent's Edit, Write, MultiEdit or NotebookEdit whose path
+    resolves to its launch row's brief (absolute, with `..`, or relative to the envelope's cwd)
+    is denied with a reason naming the rule; another file is not touched by the step; the same
+    Edit from the main session gets nothing from this step."""
+    rig = Rig()
+    aid = "lim-ownbrief"
+    brief = rig.brief("lim-ownbrief", brief_text(first="limits: commits=3"))
+    rig.launch(aid, "ownbrief-agent", brief=brief)
+    other = rig.proj / "README.md"
+    dotdot = rig.proj / "workflow" / "agents" / ".." / "agents" / brief.name
+    forms = [("Edit", "file_path", str(brief)), ("Write", "file_path", str(brief)),
+             ("MultiEdit", "file_path", str(brief)),
+             ("NotebookEdit", "notebook_path", str(brief)),
+             ("Edit", "file_path", str(dotdot)),
+             ("Edit", "file_path", "workflow/agents/" + brief.name)]
+    problems: "list[str]" = []
+    for tool, key, path in forms:
+        ti = {key: path, "old_string": "limits: commits=3", "new_string": "limits: commits=99"}
+        if tool == "MultiEdit":
+            ti = {key: path, "edits": [{"old_string": "a", "new_string": "b"}]}
+        if tool == "Write":
+            ti = {key: path, "content": "limits: commits=99\n"}
+        if tool == "NotebookEdit":
+            ti = {key: path, "new_source": "limits: commits=99"}
+        out = iu.hso(rig.call(aid, tool, ti, cwd=rig.proj))
+        reason = str((out or {}).get("permissionDecisionReason"))
+        if not (out and out.get("permissionDecision") == "deny"
+                and "limit" in reason.lower() and "brief" in reason.lower()):
+            problems.append(f"{tool} {path}: not denied with the rule named: {out}")
+    assert not problems, "\n".join(problems)
+    assert brief.read_text() == brief_text(first="limits: commits=3"), "the brief was changed"
+    iu.assert_nothing(rig.call(aid, "Edit", {"file_path": str(other), "old_string": "a",
+                                             "new_string": "b"}), "an Edit of another file")
+    main = rig.call(None, "Edit", {"file_path": str(brief), "old_string": "a",
+                                   "new_string": "b"})
+    iu.assert_nothing(main, "the main session's Edit of the same brief")
+
+
+# ---- AC-7: a gated call is not counted -------------------------------------------------------
+
+def test_a_gated_call_is_not_counted_and_its_retry_is():
+    """AC-7 `[gate-once]` (D6; mutant: the count before the decision / after the units): with a
+    gate unit on Bash `launchit`, the first call is gated (the unit's text) and writes no count
+    row; its retry is let through and writes one."""
+    rig = Rig(units=("dispatch-gate-any",))
+    aid = "lim-gate"
+    rig.launch(aid, "gate-agent", brief=rig.brief("lim-gate", brief_text()))
+    first = rig.bash(aid, "launchit --now")
+    iu.assert_denied(first, "DISPATCH-GATE-TEXT")
+    assert rig.counts(aid) == [], f"a gated call was counted: {rig.counts(aid)}"
+    retry = rig.bash(aid, "launchit --now")
+    iu.assert_not_blocked(retry, "the retry of a gated call")
+    assert len(rig.counts(aid)) == 1, f"the retry must count once: {rig.counts(aid)}"
+
+
+# ---- AC-8: it fails open, and every failure is counted ---------------------------------------
+
+@pytest.mark.parametrize("case", ["limits-dir-unwritable", "malformed-value", "unreadable-brief"])
+def test_a_limits_failure_allows_the_call_and_is_counted(case):
+    """AC-8 `[fail-open-<case>]` (D9; mutant: a failure that denies): a fresh `agents/limits/`
+    at mode 0555, `limits: commits=lots`, and a brief path that cannot be read each exit 0 with
+    no deny and write ONE `hook_failures` row of kind `dispatcher`. In the `lots` case `commits`
+    keeps its default: the same agent at 30 commits is denied (and the call counts one more
+    failure)."""
+    rig = Rig()
+    aid = f"lim-fail-{case}"
+    text = brief_text(first="limits: commits=lots" if case == "malformed-value" else None)
+    brief = rig.brief(f"lim-fail-{case}", text)
+    rig.launch(aid, f"{case}-agent", brief=brief)
+    before = len(rig.dispatcher_failures())
+    limits = rig.agents / "limits"
+    if case == "unreadable-brief":
+        os.chmod(brief, 0)
+    if case == "limits-dir-unwritable":
+        iu.unwritable(limits)
+    try:
+        r = rig.read(aid)
+    finally:
+        if case == "unreadable-brief":
+            os.chmod(brief, 0o644)
+        if case == "limits-dir-unwritable":
+            iu.restore(limits)
+    iu.assert_not_blocked(r, case)
+    assert r.stdout.strip() == b"", f"{case}: the call printed {r.stdout[:300]!r}"
+    rows = rig.dispatcher_failures()[before:]
+    assert len(rows) == 1, (f"{case}: want ONE dispatcher failure row, got {rows}; stderr "
+                            f"{r.stderr.decode()[-500:]!r}")
+    if case == "malformed-value":
+        rig.seed(aid, commits=30)
+        before = len(rig.dispatcher_failures())
+        r2 = rig.read(aid)
+        assert_limit_deny(r2, limit="commits", n=30, mx=30, brief=brief)
+        assert len(rig.dispatcher_failures()) - before == 1
+
+
+# ---- AC-9: the off switch --------------------------------------------------------------------
+
+def test_the_off_file_switches_counting_and_denying_off():
+    """AC-9 `[off]` (D8): with `<store>/agents/limits.off` present an agent past its limit is
+    not denied and no row is written; remove the file and the deny is back."""
+    rig = Rig()
+    aid = "lim-off"
+    brief = rig.brief("lim-off", brief_text(first="limits: commits=3"))
+    rig.launch(aid, "off-agent", brief=brief)
+    rig.seed(aid, commits=3)
+    off = rig.agents / "limits.off"
+    off.write_text("", encoding="utf-8")
+    seeded = rig.rows(aid)
+    iu.assert_nothing(rig.read(aid), "an agent past its limit with the off file present")
+    iu.assert_nothing(rig.bash(aid, COMMIT_C), "a commit with the off file present")
+    assert rig.rows(aid) == seeded, "the step wrote a row while the off file existed"
+    off.unlink()
+    assert_limit_deny(rig.read(aid), limit="commits", n=3, mx=3, brief=brief)
+
+
+# ---- D12: the reap ---------------------------------------------------------------------------
+
+def test_the_launch_ledgers_reap_removes_an_old_limits_file():
+    """D12 `[reap]`: a limits file whose mtime is older than `agent_ledger.KEEP_S` is removed by
+    the ledger's own reap (a launch append); a younger one stays. The clock is the knob."""
+    from refmatrix import agent_ledger
+    rig = Rig()
+    now = T0 + 20 * 24 * 3600
+    old = rig.lim_file("lim-reap-old")
+    young = rig.lim_file("lim-reap-young")
+    for p, age in ((old, agent_ledger.KEEP_S + 3600), (young, 3600)):
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps({"t": now - age, "commit": False, "lane": False}) + "\n")
+        os.utime(p, (now - age, now - age))
+    rig.launch("lim-reap-launch", "reap-agent", at=now)
+    assert not old.exists(), "a limits file older than KEEP_S survived the ledger's reap"
+    assert young.exists(), "a younger limits file was reaped"
+
+
+# ---- AC-10: the lead sees it -----------------------------------------------------------------
+
+def util(*args, timeout: float = 240, **extra) -> subprocess.CompletedProcess:
+    return subprocess.run([sys.executable, str(UTIL), *map(str, args)],
+                          env=h.clean_env(**extra), capture_output=True, text=True,
+                          timeout=timeout, cwd=str(REPO))
+
+
+def _seed_stop(rig: Rig, aid: str, *, limit: str, n: int, mx: int, t: float,
+               denied: int = 0) -> None:
+    rows = [{"t": t, "stop": limit, "n": n, "max": mx}] + [{"t": t + 1 + i, "denied": True}
+                                                           for i in range(denied)]
+    rig.lim_file(aid).parent.mkdir(parents=True, exist_ok=True)
+    with open(rig.lim_file(aid), "a", encoding="utf-8") as f:
+        for r in rows:
+            f.write(json.dumps(r) + "\n")
+
+
+def test_snapshot_prints_a_limit_line_per_agent_near_or_at_a_limit():
+    """AC-10 `[lead-sees]` (D10): `scripts/utilization.py snapshot --store <store>` prints one
+    line per agent that reached 80% of any limit or is stopped, `limit <name>: calls a/b commits
+    c/d lanes e/f active g/h min[, stopped <limit> since <ts>, denied k]`; an agent below 80%
+    gets none; `limits off` appears when the off switch exists."""
+    rig = Rig()
+    now = time.time()
+    stopped = rig.brief("snap-stopped", brief_text(first="limits: commits=3"))
+    rig.launch("lim-snap-stopped", "snap-stopped", brief=stopped)
+    rig.seed("lim-snap-stopped", commits=3, t=now - 600)
+    _seed_stop(rig, "lim-snap-stopped", limit="commits", n=3, mx=3, t=now - 590, denied=2)
+    rig.launch("lim-snap-near", "snap-near", brief=rig.brief("snap-near", brief_text()))
+    rig.seed("lim-snap-near", commits=24, t=now - 600)
+    rig.launch("lim-snap-quiet", "snap-quiet", brief=rig.brief("snap-quiet", brief_text()))
+    rig.seed("lim-snap-quiet", plain=1, t=now - 600)
+    r = util("snapshot", "--store", rig.root)
+    assert r.returncode == 0, (r.returncode, r.stderr[-800:])
+    lines = [ln.strip() for ln in r.stdout.splitlines() if ln.strip().startswith("limit ")]
+    num = r"\d+(?:\.\d+)?"
+    pat = (r"limit snap-stopped: calls 3/400 commits 3/3 lanes 0/12 active " + num
+           + r"/180 min, stopped commits since \S+, denied 2")
+    assert any(re.fullmatch(pat, ln) for ln in lines), (
+        f"no stopped-agent limit line matching /{pat}/ in {lines}\n{r.stdout[-1500:]}")
+    near = [ln for ln in lines if ln.startswith("limit snap-near:")]
+    assert len(near) == 1 and re.fullmatch(
+        r"limit snap-near: calls 24/400 commits 24/30 lanes 0/12 active " + num + r"/180 min",
+        near[0]), f"the 80% agent's line: {near}"
+    assert not [ln for ln in lines if "snap-quiet" in ln], "an agent below 80% got a line"
+    assert "limits off" not in r.stdout
+    (rig.agents / "limits.off").write_text("", encoding="utf-8")
+    off = util("snapshot", "--store", rig.root)
+    assert "limits off" in off.stdout, off.stdout[-800:]
+
+
+def _start_watch(rig: Rig, tmp: Path, *args, name: str = "watch", until: int = 10, **extra):
+    empty = tmp / "groups.conf"
+    empty.write_text("", encoding="utf-8")
+    log = tmp / f"{name}.jsonl"
+    cmd = [sys.executable, str(UTIL), "watch", "--interval", "1", "--until", str(until),
+           "--store", str(rig.root), "--groups", str(empty), "--log", str(log), *map(str, args)]
+    p = subprocess.Popen(cmd, env=h.clean_env(**extra), cwd=str(REPO), text=True,
+                         stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    return p, log
+
+
+def _samples(log: Path) -> int:
+    return len(log.read_text().splitlines()) if log.exists() else 0
+
+
+def test_watch_exits_on_a_stop_row_written_after_it_started_not_on_an_old_one(tmp_path):
+    """AC-10 `[lead-sees]` (D10): `watch` exits 3 on a stop row newer than its own start; a stop
+    row already present when it starts is its baseline, so with only that row it runs to its
+    deadline and exits 0."""
+    rig = Rig()
+    now = time.time()
+    rig.launch("lim-watch-old", "watch-old", brief=rig.brief("watch-old", brief_text()))
+    _seed_stop(rig, "lim-watch-old", limit="commits", n=3, mx=3, t=now - 300)
+    p, log = _start_watch(rig, tmp_path, name="old", until=8)
+    out, err = p.communicate(timeout=240)
+    assert p.returncode == 0, (f"a stop row present before the watch started ended it: exit "
+                               f"{p.returncode}\n{out[-1200:]}\n{err[-600:]}")
+    rig.launch("lim-watch-new", "watch-new", brief=rig.brief("watch-new", brief_text()))
+    p, log = _start_watch(rig, tmp_path, name="new", until=60)
+    try:
+        deadline = time.time() + 120
+        while _samples(log) < 1 and p.poll() is None and time.time() < deadline:
+            time.sleep(0.2)
+        if p.poll() is not None:
+            out, err = p.communicate()
+            pytest.fail(f"the watch ended before its first sample: exit {p.returncode}\n"
+                        f"{out[-800:]}\n{err[-800:]}")
+        rig.lim_file("lim-watch-new").parent.mkdir(parents=True, exist_ok=True)
+        _seed_stop(rig, "lim-watch-new", limit="commits", n=3, mx=3, t=time.time())
+        out, err = p.communicate(timeout=240)
+    finally:
+        if p.poll() is None:
+            p.kill()
+            p.communicate()
+    assert p.returncode == 3, (f"a stop row written after the start must end the watch with "
+                               f"exit 3: exit {p.returncode}\n{out[-1200:]}\n{err[-600:]}")
+    assert "watch-new" in out, f"the alert does not name the stopped agent:\n{out[-1200:]}"
+
+
+# ---- AC-12: the watch stays armed (D13, bug-452) ---------------------------------------------
+
+def test_watch_keeps_going_on_a_stale_lane_group_registration(tmp_path):
+    """AC-12 `[watch-stale-registration]` (D13, bug-452): a `lane-groups.conf` registration of an
+    agent long past 150% of its box is an advisory alert: it is logged in every sample, printed
+    once when it first appears, and the watch goes on to its deadline and exits 0."""
+    rig = Rig()
+    groups = tmp_path / "lane-groups.conf"
+    groups.write_text("B /Volumes/littlebig/refmatrix-gone-clone gone-agent "
+                      "2020-01-01T00:00 60\n", encoding="utf-8")
+    log = tmp_path / "watch.jsonl"
+    r = util("watch", "--interval", "1", "--until", "10", "--store", rig.root,
+             "--groups", groups, "--log", log)
+    assert r.returncode == 0, (f"an advisory alert ended the watch: exit {r.returncode}\n"
+                               f"{r.stdout[-1200:]}\n{r.stderr[-600:]}")
+    text = log.read_text()
+    assert _samples(log) >= 2, f"the watch took {_samples(log)} sample(s); it did not go on"
+    assert "gone-agent" in text, "the advisory alert is not logged in its sample"
+    said = sum("gone-agent" in ln for ln in r.stdout.splitlines())
+    assert 1 <= said <= 2, (f"the advisory alert is printed once when it first appears (the "
+                            f"deadline's last-sample line may repeat it): printed on {said} lines"
+                            f"\n{r.stdout[-1500:]}")
+
+
+@pytest.mark.parametrize("minutes,exits", [(31, 3), (29, 0)])
+def test_watch_stops_on_an_agent_waiting_over_thirty_minutes(tmp_path, minutes, exits):
+    """AC-12 `[watch-waiting-<minutes>]` (D13): a launch row whose transcript's last `tool_use`
+    has no result and is 31 minutes old (the clock knob) exits 3 naming the agent and the tool;
+    at 29 minutes the same case does not exit (a stalled ask no hook can see)."""
+    rig = Rig()
+    session = "lim-waiting"
+    parent = rig.proj / "projects" / "-p" / f"{session}.jsonl"
+    aid = "lim-waiting-agent"
+    since = T0 + 60
+    at = parent.with_suffix("") / "subagents" / f"agent-{aid}.jsonl"
+    at.parent.mkdir(parents=True, exist_ok=True)
+    stamp = time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(since))
+    rec = {"type": "assistant", "timestamp": stamp,
+           "message": {"role": "assistant", "content": [
+               {"type": "tool_use", "id": "toolu_wait01", "name": "Bash",
+                "input": {"command": "sleep 1"}}]}}
+    at.write_text(json.dumps(rec) + "\n", encoding="utf-8")
+    env = json.loads((FIXTURES / "post_agent_async.json").read_text(encoding="utf-8"))
+    env.update(session_id=session, cwd=str(rig.proj), transcript_path=str(parent))
+    env["tool_input"].update(name="waiting-agent", prompt="Do not use any tools.")
+    env["tool_response"]["agentId"] = aid
+    r0 = iu.run_entry(rig.launch_cmd(), rig.root, env, timeout=60, **{NOW: str(T0)})
+    assert r0.returncode == 0, r0.stderr.decode()[-800:]
+    p, log = _start_watch(rig, tmp_path, until=6, **{NOW: str(since + minutes * MIN)})
+    out, err = p.communicate(timeout=240)
+    assert p.returncode == exits, (f"an agent waiting {minutes} min: want exit {exits}, got "
+                                   f"{p.returncode}\n{out[-1200:]}\n{err[-600:]}")
+    if exits == 3:
+        assert "waiting-agent" in out and "Bash" in out, (
+            f"the alert must name the agent and the tool:\n{out[-1200:]}")
