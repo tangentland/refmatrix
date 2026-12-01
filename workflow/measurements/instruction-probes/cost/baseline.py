@@ -10,11 +10,17 @@ dispatcher command (`hooks._dispatch_cmd`) of a mkdtemp() project whose local la
 fixtures' dispatchable units (tests/fixtures/instruction_units/{sample,dispatch}), compiled by
 `hooks.render_artifacts` (the compiled table and its prefilter sidecar), on the same non-matching
 envelope: the prefilter's miss path, which starts no rmx and no Python."""
-import json, os, shutil, statistics, subprocess, sys, tempfile, time
+import importlib.util, json, os, shutil, subprocess, sys, tempfile
 from pathlib import Path
 REPO = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(REPO / "src"))
 from refmatrix import hooks
+# the timing code lives once, in eval/hook_cost/harness.py (task 24.0 R1); loaded by path, so that
+# eval/ never lands on sys.path (its datasets.py shadows HuggingFace `datasets`)
+_spec = importlib.util.spec_from_file_location(
+    "hook_cost_harness", REPO / "eval" / "hook_cost" / "harness.py")
+harness = importlib.util.module_from_spec(_spec); sys.modules[_spec.name] = harness
+_spec.loader.exec_module(harness)
 N = 200
 target = sys.argv[1] if len(sys.argv) > 1 else "gate"
 if target == "dispatcher":
@@ -43,17 +49,10 @@ if target == "dispatcher":           # the miss path prints nothing: not a count
     probe = subprocess.run(["/bin/bash", "-c", cmd], input=env, capture_output=True, text=True)
     assert probe.returncode == 0 and not probe.stdout and not probe.stderr, (
         "the dispatcher's miss path printed (it reached rmx?)", probe.stdout, probe.stderr)
-def run(argv, stdin):
-    t = time.perf_counter_ns()
-    r = subprocess.run(argv, input=stdin, capture_output=True, text=True)
-    return (time.perf_counter_ns() - t) / 1e6, r.returncode
 def series(argv, stdin):
-    for _ in range(10): run(argv, stdin)            # warm-up, discarded
-    xs = [run(argv, stdin) for _ in range(N)]
-    assert all(rc == 0 for _, rc in xs), "non-zero exit: the prefilter did not short-circuit"
-    ms = sorted(x for x, _ in xs)
-    return {"median_ms": round(statistics.median(ms), 2), "p95_ms": round(ms[int(0.95 * N) - 1], 2),
-            "min_ms": round(ms[0], 2), "max_ms": round(ms[-1], 2)}
+    ms, failed = harness.run_series(argv, stdin, runs=N, warmups=10)
+    assert failed == 0, "non-zero exit: the prefilter did not short-circuit"
+    return {k: round(v, 2) for k, v in harness.stats(ms).items()}
 hook = series(["/bin/bash", "-c", cmd], env)
 floor = series(["/bin/bash", "-c", "exit 0"], env)
 added = round(hook["median_ms"] - floor["median_ms"], 2)
