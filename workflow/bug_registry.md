@@ -185,6 +185,7 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-480 | 2026-12-01 | - | [a brief's `limits: … lane_runs=0` passes the dispatch hold (it checks only that the line…](#bug-480) | open | - | 1 | docs-process | prose-only |
 | bug-483 | 2026-12-01 | - | [`<store>/curator_said/<session>.sha` (bug-476's state) gains a file per session; nothing removes…](#bug-483) | open | - | 1 | other | prose-only |
 | bug-484 | 2026-12-01 | - | [`tools/split_maps/cli.json` lists under `focus_cmds` the eight helpers 24.2a moved to `stm_capture`…](#bug-484) | open | - | 1 | docs-process | prose-only |
+| bug-485 | 2026-12-01 | - | [write ops dialled without `write=True` (embed_start, ingest_path_start, subject_upsert, the rmx_memory writes…) say busy, not not-confirmed…](#bug-485) | open | - | 1 | daemon-concurrency | prose-only |
 
 ## Details {#details}
 
@@ -2035,6 +2036,19 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Tags:** split-map, cli, 24.2a
 - **Prior:** `none` / n/a / novel
 - **Seen:** 1 · family docs-process · guard prose-only
+
+### bug-485 {#bug-485}
+
+- **Opened:** 2026-12-01
+- **Release:** -
+- **Symptom:** green-242's census (task 24.2 GREEN, 2026-12-01): `embed_start`, `ingest_path_start`, `subject_upsert`, the `rmx_memory` writes, `memory_compile`, `denotes_link` and the matrix writes are dialled through `verbs._call` without `write=True`; on the CLI and MCP a timeout on one of them is answered "busy" (`VerbBusyError`), never "not confirmed", though the write may have landed
+- **Files:** `src/refmatrix/verbs.py` (the dial sites of those verbs)
+- **Root cause:** `write=True` was set per call site as writes were added; 24.2's `VerbNotConfirmedError` (R6) reads it, and nothing checks that a `writes` verb's dial carries it (24.2's host maps it for HTTP callers only)
+- **Fix:** open: every dial a `writes` verb makes passes `write=True`, with a structural check beside R12 (b) that a `writes` verb's `_call` sites do
+- **Status:** open
+- **Tags:** verbs, write, not-confirmed, 24.2
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family daemon-concurrency · guard prose-only
 
 ## Archived rows {#archived}
 

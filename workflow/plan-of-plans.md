@@ -183,8 +183,8 @@ at `1cf3b9f`; 0.83.0 and 0.84.0 shipped after. {#queue-stale-lead}
 
 ## Open bug groups (L420) {#bug-groups}
 
-The 142 open rows of [[bug_registry#registry]]: the 134 the 2026-12-01 triage kept (L420), bug-103,
-bug-180 and bug-332 reopened the same day, bug-478 to bug-480, bug-483 and bug-484 (bug-473 to bug-476 were fixed
+The 143 open rows of [[bug_registry#registry]]: the 134 the 2026-12-01 triage kept (L420), bug-103,
+bug-180 and bug-332 reopened the same day, bug-478 to bug-480 and bug-483 to bug-485 (bug-473 to bug-476 were fixed
 by fix-hooknoise, merged 2026-12-01, unreleased). One line per code area. A group is a bucket, not a fix group: release planning cuts each into fix groups of at
 most ~5 rows by mechanism, one owner per code area per release ([[process-v2#bugs]], L370). Rows
 a queue row already carries are named in `slot`; every other row is post-mod by the freeze rule
@@ -197,7 +197,7 @@ a queue row already carries are named in `slot`; every other row is post-mod by 
 | C | Retrieval & query | 14 | 075 086 165 218 223 234 235 236 238 312 313 314 315 323 | PQL/DSL 234 235 236 238 and content terms 313 314 315 323 are fix groups; plan-22: 086 |
 | D | rmx grep | 5 | 102 167 180 222 281 | plan-16 16.1-16.5 (post-mod); T0.9 (c): 281 |
 | E | Memory, STM & save-state | 14 | 100 103 104 208 213 233 317 320 332 342 343 354 398 449 | **row 1f: 398**; 24.6 (capture in the engine): 103 332; T2 26.5: 208 213; 31.4: 343; route-only: 317; 24.2a's explicit session: 100 |
-| F | Daemon & hub | 10 | 099 136 194 203 207 210 226 286 322 426 | W1: 286; plan-23: 099 136 |
+| F | Daemon & hub | 11 | 099 136 194 203 207 210 226 286 322 426 485 | W1: 286; plan-23: 099 136 |
 | G | Budget & latency (verb-side) | 9 | 097 182 185 237 243 246 306 337 429 | 30.4: 243; 30.5: 246; plan-31's bulk GMD ingest: 185 |
 | H | CLI errors & env knobs | 10 | 096 125 188 201 232 250 321 355 459 463 | env knobs 188 459 are one fix group |
 | I | Generated config, practices, instruction units | 15 | 169 261 324 333 356 390 395 396 438 442 443 444 447 448 480 | **row 1 (window 1, before 2026-12-07): 390 396**; I1.b3: 333; H1.c: 438; H1.d: 442; 31.5: 261; agent-limits dispatch hold (a change): 480 |
