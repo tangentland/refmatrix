@@ -994,3 +994,84 @@ def test_ac4_read_and_write_rows_are_scoped_and_reach_recall_state(t21_root, tmp
     rep = handoff.compose_recall_state(s, root, repo=tmp_path, memdir=tmp_path / "mem")
     clause = [a for a in rep["anomalies"] if "could not be resolved" in a]
     assert clause and "pointer-unresolved x2" in clause[0], rep["anomalies"]
+
+
+# ---- task 24.2a AC-1 (R1, R2, d1, d2): the caller context -----------------------------------
+#
+# `verbs.Caller` (frozen: session, invocation, hook_event, prompt_id, agent_id, in_host),
+# `verbs.CALLER` (a ContextVar) and `verbs.caller(**fields)` (a context manager that sets and
+# resets it). `resolve_session_source` reads it after the explicit argument and before the
+# envelope, source "caller"; with `in_host` the pid ladder NEVER runs (the host's ancestry is
+# launchd's, so any ladder answer there is a guess).
+
+
+def _ladder_would_answer(root, monkeypatch):
+    """Every rung of the ladder has an answer, none of them S1: `$RMX_SESSION` S2, a pid pointer
+    for the owner naming S3, the newest ring S4."""
+    monkeypatch.setattr(verbs, "_LONG_LIVED", False)
+    monkeypatch.setenv("RMX_SESSION", "S2")
+    monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
+    stm.write_pid_pointer(os.getpid(), "S3", root=root)
+    _ring(root, "S4", age_s=0)
+
+
+@pytest.mark.parametrize("purpose", ["read", "write", "event"])
+def test_a_caller_session_beats_the_envelope_the_env_and_the_pointer(root, monkeypatch, purpose):
+    """AC-1: with `verbs.caller(session="S1", invocation="mod", in_host=True)` active, `$RMX_SESSION`
+    S2 and a pointer naming S3, the resolver answers `("S1", "caller")` for every purpose; an
+    explicit session still beats the caller, the caller beats the hook envelope (d1: explicit →
+    CALLER.session → envelope → the ladder)."""
+    _ladder_would_answer(root, monkeypatch)
+    with verbs.caller(session="S1", invocation="mod", in_host=True):
+        assert verbs.resolve_session_source(root, None, purpose=purpose) == ("S1", "caller")
+        assert verbs.resolve_session_source(root, "SX", purpose=purpose) == ("SX", "explicit")
+        assert verbs.resolve_session_source(
+            root, None, envelope={"session_id": "SE"}, purpose=purpose) == ("S1", "caller")
+
+
+def test_caller_context_is_a_frozen_value_set_and_reset_by_caller(root):
+    """R1: `Caller` has the six fields with their defaults, is frozen, `caller()` sets
+    `CALLER` for the block and restores the PRIOR value (nesting included), also on an error."""
+    import dataclasses
+    c = verbs.Caller(session="S1")
+    assert (c.session, c.invocation, c.hook_event, c.prompt_id, c.agent_id, c.in_host) == (
+        "S1", None, None, None, None, False)
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        c.session = "S9"
+    assert verbs.CALLER.get() is None
+    with verbs.caller(session="OUT", invocation="mod"):
+        with pytest.raises(RuntimeError):
+            with verbs.caller(session="IN", hook_event="UserPromptSubmit"):
+                assert verbs.CALLER.get().session == "IN"
+                raise RuntimeError("boom")
+        assert verbs.CALLER.get().session == "OUT"
+    assert verbs.CALLER.get() is None
+
+
+def test_a_caller_outside_the_host_still_climbs_the_ladder_after_its_session(root, monkeypatch):
+    """d2's other half: the ladder is skipped ONLY for `in_host`; a caller with no session and
+    `in_host=False` (a CLI under a harness) resolves as before (`$RMX_SESSION`, source env)."""
+    _ladder_would_answer(root, monkeypatch)
+    with verbs.caller(invocation="mod", in_host=False):
+        assert verbs.resolve_session_source(root, None, purpose="write") == ("S2", "env")
+
+
+def test_in_host_with_no_session_never_runs_the_ladder_and_records_one_miss(root, monkeypatch):
+    """AC-1 / d2: with `in_host=True` and no session a WRITE (`rmx_focus_note`) raises
+    `SessionUnresolved` and writes no ring (never S2, S3 or the newest ring S4), a READ raises
+    too, and an EVENT answers `(None, "none")`; each records ONE `host-no-session` miss row in
+    the pointer-error log, never a `pointer-unresolved` / `owner-lookup-failed` one (those
+    name a ladder that did not run)."""
+    _ladder_would_answer(root, monkeypatch)
+    rings_before = sorted(p.name for p in stm.stm_dir(root).glob("*.jsonl"))
+    with verbs.caller(invocation="mod", in_host=True):
+        with pytest.raises(verbs.SessionUnresolved):
+            verbs.focus_note(root, "a note from the host with no session")
+        assert [r["reason"] for r in _errors(root)] == ["host-no-session"], _errors(root)
+        with pytest.raises(verbs.SessionUnresolved):
+            verbs.resolve_session_source(root, None, purpose="read")
+        assert verbs.resolve_session_source(root, None, purpose="event") == (None, "none")
+    reasons = [r["reason"] for r in _errors(root)]
+    assert reasons == ["host-no-session"] * 3, reasons
+    assert sorted(p.name for p in stm.stm_dir(root).glob("*.jsonl")) == rings_before, (
+        "an unresolved host write reached a ring")

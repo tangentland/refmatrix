@@ -328,12 +328,22 @@ def rules_fire(event):
             raise click.ClickException(" ".join(("rules fire SessionStart: "
                                                  + "; ".join(problems)).split()))
         return
-    res = instructions.fire(root, event, raw, started=_cli._CLI_T0)
-    if res.stdout:
-        click.echo(res.stdout)
-    if res.failures:
+    # Task 24.2a R8: PreToolUse / PostToolUse are the `rmx_rules_fire` verb's (the dispatcher
+    # behind data); this command maps the envelope to it, prints the decision as the one JSON
+    # object the hook reads and counts a problem as ONE stderr line and exit 1 AFTER it.
+    from refmatrix import verbs as _verbs
+    env, why = instructions.parse_envelope(raw)
+    if env is None:
+        raise click.ClickException(" ".join(f"rules fire {event}: {why}".split()))
+    res = _verbs.rules_fire(root, event=event, session=str(env.get("session_id") or ""),
+                            envelope=env, started=_cli._CLI_T0)
+    out = instructions.render_decision(event, res.get("decision"), res.get("reason"),
+                                       res.get("context"))
+    if out:
+        click.echo(out)
+    if res.get("failures"):
         raise click.ClickException(" ".join((f"rules fire {event}: "
-                                             + "; ".join(res.failures)).split()))
+                                             + "; ".join(res["failures"])).split()))
 
 
 @rules_grp.command("check")

@@ -1903,3 +1903,106 @@ def test_cue_helper_never_waits_on_the_writer():
         assert res.get("ok") and body.get("cue_error"), f"no cue_error in the reply: {res}"
     finally:
         rmx_sandbox.remove_tree(root.parent)
+
+
+# ---- task 24.2a AC-3, AC-4 (R4, R9, d7): the scan and the recall as verbs under a mod caller ----
+#
+# `rmx_scan_prompt` (engine, read) is `scan-prompt`'s body behind a verb: the prompt is the
+# `text` parameter (the CLI's `--text` option), `session` is required, the result is
+# `{"text", "blocks": [{"block_id", "block_sha", "text"}], "warnings"}`. d7: under a caller whose
+# `hook_event == "UserPromptSubmit"` the verb IS the push the CLI hook is: the capture record
+# and the U1 hold-out run (the emitters live in the verb layer, once); with no `hook_event` it
+# is a pull and writes neither. Run in-process against the module's served store.
+
+def _capture_lines(root: Path) -> int:
+    d = root / "injection-capture"
+    return sum(h.line_count(p) for p in d.glob("capture-*.jsonl")) if d.is_dir() else 0
+
+
+def _scan_verb(root: Path, session: str, **caller_kw) -> dict:
+    from refmatrix import verbs
+    args = {"text": SCAN_PROMPT, "session": session}
+    if caller_kw:
+        with verbs.caller(session=session, in_host=True, **caller_kw):
+            return verbs.VERBS["rmx_scan_prompt"].run(root, args)
+    return verbs.VERBS["rmx_scan_prompt"].run(root, args)
+
+
+def test_scan_prompt_verb_returns_the_bytes_the_cli_prints_and_pushes_only_as_a_push(
+        uo, monkeypatch):
+    """AC-3 (R4, d7). On the served fixture store: (1) the verb's `text` is the bytes
+    `scan-prompt --format text` prints for the same prompt and session (one trailing newline
+    aside), with `blocks` entries of `{block_id, block_sha, text}` and a `warnings` list; (2)
+    under `caller(hook_event="UserPromptSubmit", invocation="mod")` with the store's hold-out
+    rate at 1 it writes ONE capture record and withholds an eligible item (the held text is
+    shorter, and `held_out` rows carry the session); (3) with no `hook_event` it writes no capture
+    record and withholds nothing, whatever the rate. HEAD: no `rmx_scan_prompt` verb."""
+    root = uo["root"]
+    monkeypatch.setenv("RMX_RERANK", "0")
+    monkeypatch.delenv("RMX_INJECTION_CAPTURE", raising=False)
+    sid = _sid("verb-scan")
+    cli = h.run_rmx(["scan-prompt", "--format", "text", "--text", SCAN_PROMPT], root=root,
+                    input="", timeout=180, RMX_RERANK="0", RMX_INVOCATION_SOURCE="internal",
+                    RMX_SESSION=sid)
+    assert cli.returncode == 0 and cli.stdout.strip(), f"fixture: the CLI printed {cli.stderr!r}"
+    ev = root / "recall-events.jsonl"
+    psid = _sid("verb-scan-push")
+    with rate(root, "1"):
+        # The control, which runs at HEAD: the SHELL hook for the push's session (the arm is
+        # sticky per session) withholds an item and writes one capture record; the verb's push
+        # must do exactly that.
+        n_cap, n_ev = _capture_lines(root), h.line_count(ev)
+        hook = h.run_rmx(["scan-prompt", "--format", "text", "--text", SCAN_PROMPT], root=root,
+                         input="", timeout=180, RMX_RERANK="0", RMX_INVOCATION_SOURCE="hook",
+                         RMX_SESSION=psid)
+        assert hook.returncode == 0, hook.stderr[-600:]
+        ctl = [e for e in h.jsonl(ev)[n_ev:]
+               if e.get("session") == psid and e.get("stage") == "held_out"]
+        assert ctl and _capture_lines(root) == n_cap + 1, (
+            f"fixture: the shell hook held out {len(ctl)} item(s) and wrote "
+            f"{_capture_lines(root) - n_cap} capture record(s)")
+        assert len(hook.stdout) < len(cli.stdout), "fixture: the held item is still printed"
+
+        pull = _scan_verb(root, sid)
+        assert pull["text"].rstrip("\n") == cli.stdout.rstrip("\n"), "verb text != CLI stdout"
+        assert isinstance(pull["warnings"], list) and pull["blocks"], pull
+        assert all(set(b) == {"block_id", "block_sha", "text"} for b in pull["blocks"]), \
+            pull["blocks"]
+        n_cap, n_ev = _capture_lines(root), h.line_count(ev)
+        again = _scan_verb(root, _sid("verb-scan-pull"), invocation="mod")
+        assert again["text"] == pull["text"], "a pull (no hook_event) was thinned"
+        assert _capture_lines(root) == n_cap, "a pull wrote a capture record"
+        assert not [e for e in h.jsonl(ev)[n_ev:] if e.get("stage") == "held_out"], \
+            "a pull held an item out"
+        n_ev = h.line_count(ev)
+        pushed = _scan_verb(root, psid, invocation="mod", hook_event="UserPromptSubmit")
+        assert _capture_lines(root) == n_cap + 1, "a push did not write exactly one capture record"
+        held = [e for e in h.jsonl(ev)[n_ev:]
+                if e.get("session") == psid and e.get("stage") == "held_out"]
+        assert {(e["name"], e["kind"]) for e in held} == {(e["name"], e["kind"]) for e in ctl}, (
+            "the push withheld another set of items than the shell hook did")
+        assert pushed["text"].rstrip("\n") == hook.stdout.rstrip("\n"), "push text != hook text"
+
+
+def test_prompt_recall_under_a_mod_caller_emits_prompt_recall_events(uo, monkeypatch):
+    """AC-4 (R9): `rmx_memory_recall(query=..., trigger="prompt", session=S)` under
+    `caller(session=S, invocation="mod", in_host=True)` emits its events on the `prompt_recall`
+    channel with `invocation == "mod"` and the caller's session. HEAD: `trigger` and `session`
+    fall into `**internal`, the channel is inferred (`recall`) and the invocation is not `mod`."""
+    from refmatrix import verbs
+    root = uo["root"]
+    monkeypatch.setenv("RMX_RERANK", "0")
+    ctl = Call(root, "prompt_recall", RECALL_PROMPT, _sid("verb-recall-ctl"))
+    assert ctl.rows and {e.get("channel") for e in ctl.rows} == {"prompt_recall"}, (
+        f"fixture: the shell hook's recall wrote {len(ctl.rows)} rows: {ctl.stderr[-400:]}")
+    sid = _sid("verb-recall")
+    ev = root / "recall-events.jsonl"
+    n0 = h.line_count(ev)
+    with verbs.caller(session=sid, invocation="mod", in_host=True):
+        res = verbs.VERBS["rmx_memory_recall"].run(
+            root, {"query": RECALL_PROMPT, "k": 5, "trigger": "prompt", "session": sid})
+    assert res.get("memories"), f"fixture: the recall returned nothing: {res}"
+    rows = [e for e in h.jsonl(ev)[n0:] if e.get("session") == sid]
+    assert rows, "the call wrote no recall events for the caller's session"
+    assert {(e.get("channel"), e.get("invocation")) for e in rows} == {("prompt_recall", "mod")}, \
+        sorted({(e.get("channel"), e.get("invocation")) for e in rows})

@@ -242,7 +242,10 @@ def test_ac1_the_schema_export_is_the_spec_shape_and_its_hashes_are_the_spec_has
     assert names == sorted(verbs.VERBS), "the export is every verb, sorted by name"
     for e in export["verbs"]:
         v = verbs.VERBS[e["name"]]
-        assert set(e) == {"name", "description", "schema", "defaults", "aliases"}, e["name"]
+        # 24.2a R11-R14 (L421 (7), the lead): the four `@verb` fields, `timeouts` and
+        # `idempotent_by` join each entry.
+        assert set(e) == {"name", "description", "schema", "defaults", "aliases", "surface",
+                          "writes", "tier", "deferred", "timeouts", "idempotent_by"}, e["name"]
         assert e["description"] == v.description and e["aliases"] == v.aliases, e["name"]
         assert e["schema"] == json.loads(json.dumps(v.schema)), e["name"]
     json.dumps(export)                           # JSON-safe: nothing raises

@@ -161,3 +161,99 @@ def test_a_failing_classifier_does_not_break_the_query(store, monkeypatch):
     rows = _rows(store)
     assert rows, "the record should still be written"
     assert rows[-1]["invocation"] == "unknown"
+
+
+# ---- task 24.2a (R1, R9): the "mod" invocation, the caller's form, the recall trigger -----------
+
+def test_invocation_source_is_the_callers_and_mod_is_a_source(monkeypatch):
+    """R1: `INVOCATION_SOURCES` gains "mod"; `invocation_source()` returns `CALLER.invocation`
+    when set, ahead of `$RMX_INVOCATION_SOURCE` (the host process has no hook env of its own),
+    and the env wins again once the caller block ends."""
+    from refmatrix import verbs
+    assert "mod" in telemetry.INVOCATION_SOURCES
+    monkeypatch.setenv("RMX_INVOCATION_SOURCE", "hook")
+    with verbs.caller(session="S1", invocation="mod", in_host=True):
+        assert telemetry.invocation_source() == "mod"
+    assert telemetry.invocation_source() == "hook"
+
+
+@pytest.mark.parametrize("trigger,expected", [("prompt", "prompt_recall"),
+                                              ("session_start", "session_start")])
+def test_the_recall_trigger_names_the_channel_before_any_inference(trigger, expected):
+    """R9: `recall_channel(trigger=...)` reads the trigger FIRST: `prompt` is `prompt_recall` and
+    `session_start` is `session_start`, for the "mod" invocation whose flags say nothing; with no
+    trigger today's inference stands (a bare `--recent` hook is `precompact`, else `recall`).
+    `precompact` has no trigger (no producer since C1)."""
+    assert telemetry.recall_channel(session_start=False, stdin_json=False, recent=False,
+                                    invocation="mod", trigger=trigger) == expected
+    assert telemetry.recall_channel(session_start=False, stdin_json=False, recent=False,
+                                    invocation="mod") == "recall"
+    assert telemetry.recall_channel(session_start=False, stdin_json=False, recent=True,
+                                    invocation="hook", trigger=None) == "precompact"
+
+
+@pytest.mark.parametrize("as_mod", [False, True], ids=["control-no-caller", "mod-caller"])
+def test_a_mod_callers_context_call_carries_its_session_and_invocation(monkeypatch, as_mod):
+    """AC-1 (R1, R2). `control-no-caller` is the fixture's proof (it passes at HEAD by design: the
+    same call with no caller writes a context row, delivers an item and resolves the session
+    through the ladder, to S2 or S3, never S1). `mod-caller`:: through `rmx_context`, run in-process on a fixture store served by a real
+    daemon, with `verbs.caller(session="S1", invocation="mod", in_host=True)` active,
+    `$RMX_SESSION=S2` and a pid pointer naming S3: the call's query.log row and every
+    recall-event row carry `session == "S1"` and `invocation == "mod"`. HEAD: the verb resolves
+    through the pid ladder and `invocation_source()` reads the env, so the rows name S2 / S3 and
+    not `mod`."""
+    import os
+    from pathlib import Path
+
+    import rmx_sandbox
+
+    from refmatrix import stm, verbs
+    from refmatrix.ingest_gmd import ingest_gmd_paths
+    from tests import task21_1_support as h
+    root = rmx_sandbox.new_store_root(Path(os.environ["RMX_SANDBOX_ROOT"]))
+    proj = root.parent
+    s = Store(root)
+    s.init()
+    try:
+        d = proj / "docs"
+        d.mkdir()
+        (d / "doc-0.md").write_text(
+            '---\ngmd: "0.1"\nid: doc-0\ntitle: "D0"\ntags: [t]\n'
+            'metadata: {node_type: memory, type: test/doc}\n---\n\n# D0 {#root}\n\n'
+            "The widget_registry keeps every widget; see widget_registry for the table.\n",
+            encoding="utf-8")
+        ingest_gmd_paths(s, [d / "doc-0.md"], as_memory=True, memory_mtype_default="test/doc")
+        cid = s.add_concept("widget_registry")
+        ent = s.get_entity("memory", "doc-0")
+        assert ent is not None, "fixture: no memory row doc-0"
+        s.link("mentions", cid, ent.id)
+        s.flush_fragments()
+    finally:
+        s.close()
+    monkeypatch.setenv("REFMATRIX_ROOT", str(root))
+    monkeypatch.setenv("RMX_SESSION", "S2")
+    monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
+    monkeypatch.delenv("RMX_INVOCATION_SOURCE", raising=False)
+    stm.write_pid_pointer(os.getpid(), "S3", root=root)
+    daemon = h.SandboxDaemon(root, RMX_NO_EMBED_WARMUP="1", RMX_RERANK="0")
+    try:
+        if as_mod:
+            with verbs.caller(session="S1", invocation="mod", in_host=True):
+                out = verbs.VERBS["rmx_context"].run(root, {"ref": "widget_registry"})
+        else:
+            out = verbs.VERBS["rmx_context"].run(root, {"ref": "widget_registry"})
+    finally:
+        daemon.stop()
+        try:
+            rows = [r for r in h.query_rows(root) if r.get("kind") == "context"]
+            evs = h.events(root)
+        finally:
+            rmx_sandbox.remove_tree(proj)
+    assert out, "fixture: the context call answered nothing"
+    assert len(rows) == 1 and evs, (
+        f"fixture: {len(rows)} context row(s) and {len(evs)} recall event(s) were written")
+    if not as_mod:
+        assert rows[0].get("session") != "S1" and rows[0].get("invocation") != "mod", rows
+        return
+    assert [(r.get("session"), r.get("invocation")) for r in rows] == [("S1", "mod")], rows
+    assert {(e.get("session"), e.get("invocation")) for e in evs} == {("S1", "mod")}, evs

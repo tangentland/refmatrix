@@ -247,11 +247,12 @@ def test_context_failure_is_named_on_the_row(live, monkeypatch):
 
 # ---- #meh-9 / #meh-10 schema hygiene -----------------------------------------
 
-def test_recall_schema_documents_its_knobs_and_carries_no_dead_session_prop():
+def test_recall_schema_documents_its_knobs_and_its_session():
     props = verbs.VERBS["rmx_memory_recall"].schema["properties"]
     assert "session/*" in props["exclude_mtype"]["description"]
     assert props["k"].get("description")
-    assert "session" not in props
+    # 24.2a R2/R9 (L421 (7)): `session` is live on recall now, no longer a dead prop.
+    assert "session" in props
     assert "session" in verbs.VERBS["rmx_focus"].schema["properties"]
     assert props["root"].get("description") and props["project"].get("description")
 
@@ -502,7 +503,8 @@ def test_memory_partition_raises_busy_and_defaults_on_absent(silent_plan3_remedy
 
 def test_attach_context_names_busy(silent_plan3_remedy_r3):
     w: list = []
-    rows = verbs.attach_context(silent_plan3_remedy_r3.root, [{"name": "x"}], 1, None, w)
+    rows = verbs.attach_context(silent_plan3_remedy_r3.root, [{"name": "x"}], 1, None, w,
+                                timeout=120.0)  # R13: the old default, now required
     assert rows[0].get("context") is None
     assert w and "busy" in w[0]
 

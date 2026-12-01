@@ -1,0 +1,373 @@
+# local-lane slot=rmxtest5 sha=2b3dcf832d2c60e0f7f181dd4a1665615851e10c start=2026-12-01 09:53:36 load={ 6.14 6.25 5.86 }
+# local-lane repo guards added: 0 (a task run: LANE_GUARDS=1 adds them)
+pyc-guard: recompiled 44 timestamp pyc(s) under /Users/rmxtest5/lane/runs.noindex/red-242a-run2.0iee/src/refmatrix as checked-hash (bug-037)
+FF.FFFF                                                                  [100%]
+=================================== FAILURES ===================================
+_ test_observe_leaves_the_ring_the_shell_hook_leaves_and_drops_a_duplicate_tool_event _
+
+    def test_observe_leaves_the_ring_the_shell_hook_leaves_and_drops_a_duplicate_tool_event():
+        """AC-2 (R3, 24.6 d6). `tool-pre` then `tool` for one `tool_use_id` (a Bash `git commit` and
+        its result), once through `rmx focus hook` and once through the verb, leave the SAME ring
+        (the git milestone, the harvested why: the in-flight park keyed by `tool_use_id`, the sig
+        taken before the commit). The two runs share ONE repository: the commit is made, undone
+        with `reset --hard`, and made again with fixed dates, so both runs see the same sha. A
+        second `tool` for that id records nothing and answers `{"recorded": false}`, also from a
+        fresh process (a daemon restart: the answer is read from the ring, never kept in memory).
+        HEAD: no such verb (the shell half, which runs first, passes)."""
+        import json
+        import subprocess
+        import sys
+    
+        import rmx_sandbox
+    
+        from tests import task21_1_support as h
+        sid, tuid = "sess-obs-24-2a", "toolu_obs24"
+        shell_root, verb_root = _obs_store(), _obs_store()
+        repo = shell_root.parent / "repo"
+        repo.mkdir()
+        try:
+            _obs_git(repo, "init", "-q")
+            (repo / "a.txt").write_text("a\n")
+            _obs_git(repo, "add", "-A")
+            _obs_git(repo, "commit", "-q", "-m", "first")
+            first = _obs_git(repo, "rev-parse", "HEAD")
+            cmd = "git commit -q --allow-empty -m milestone-24-2a-x"
+            ti = {"command": cmd}
+            pre_env = {"session_id": sid, "hook_event_name": "PreToolUse", "tool_name": "Bash",
+                       "tool_input": ti, "tool_use_id": tuid, "cwd": str(repo)}
+            result = {"stdout": "[main abc] milestone-24-2a-x", "stderr": "", "interrupted": False}
+            post_env = dict(pre_env, hook_event_name="PostToolUse", tool_response=result)
+    
+            # the shell hook's pair
+            for ev, env_in in (("tool-pre", pre_env), ("tool", post_env)):
+                if ev == "tool":
+                    _obs_git(repo, "commit", "-q", "--allow-empty", "-m", "milestone-24-2a-x")
+                r = h.run_rmx(["focus", "hook", "--event", ev], root=shell_root, cwd=repo,
+                              input=json.dumps(env_in), RMX_INVOCATION_SOURCE="hook")
+                assert r.returncode == 0, r.stderr[-800:]
+            shell = _obs_ring(shell_root, sid)
+            assert any(e.get("kind") == "git" for e in shell), f"fixture: no git milestone: {shell}"
+    
+            # the verb's pair, on the same repository state and the same commit
+            sha = _obs_git(repo, "rev-parse", "HEAD")
+            _obs_git(repo, "reset", "-q", "--hard", first)
+>           pre = _observe(verb_root, event="tool-pre", session=sid, tool="Bash", input=ti,
+                           tool_use_id=tuid, cwd=str(repo))
+
+tests/test_stm.py:495: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-4ex43qi8/r/3/.refmatrix')
+args = {'cwd': '/private/tmp/rmx-4ex43qi8/r/2/repo', 'event': 'tool-pre', 'input': {'command': 'git commit -q --allow-empty -m milestone-24-2a-x'}, 'session': 'sess-obs-24-2a', ...}
+verbs = <module 'refmatrix.verbs' from '/Users/rmxtest5/lane/runs.noindex/red-242a-run2.0iee/src/refmatrix/verbs.py'>
+
+    def _observe(root, **args):
+        from refmatrix import verbs
+>       return verbs.VERBS["rmx_focus_observe"].run(root, args)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       KeyError: 'rmx_focus_observe'
+
+tests/test_stm.py:446: KeyError
+______ test_observe_say_records_the_turns_answer_and_session_is_required _______
+
+    def test_observe_say_records_the_turns_answer_and_session_is_required():
+        """AC-2 (R3): `say` with `text` records one `say` event (d3: the mod has the turn's answer,
+        the verb reads no transcript); `session` is REQUIRED (an absent one is a refused call that
+        writes no ring: the verb never resolves it by the pid ladder)."""
+        import os
+        from pathlib import Path
+    
+        import rmx_sandbox
+    
+        from refmatrix import verbs
+        root = _obs_store()
+        try:
+>           _observe(root, event="say", session="sess-say-24-2a", text="the answer, in full")
+
+tests/test_stm.py:538: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-4ex43qi8/r/5/.refmatrix')
+args = {'event': 'say', 'session': 'sess-say-24-2a', 'text': 'the answer, in full'}
+verbs = <module 'refmatrix.verbs' from '/Users/rmxtest5/lane/runs.noindex/red-242a-run2.0iee/src/refmatrix/verbs.py'>
+
+    def _observe(root, **args):
+        from refmatrix import verbs
+>       return verbs.VERBS["rmx_focus_observe"].run(root, args)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       KeyError: 'rmx_focus_observe'
+
+tests/test_stm.py:446: KeyError
+_ test_a_mod_callers_context_call_carries_its_session_and_invocation[mod-caller] _
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x11cfdf460>
+as_mod = True
+
+    @pytest.mark.parametrize("as_mod", [False, True], ids=["control-no-caller", "mod-caller"])
+    def test_a_mod_callers_context_call_carries_its_session_and_invocation(monkeypatch, as_mod):
+        """AC-1 (R1, R2). `control-no-caller` is the fixture's proof (it passes at HEAD by design: the
+        same call with no caller writes a context row, delivers an item and resolves the session
+        through the ladder, to S2 or S3, never S1). `mod-caller`:: through `rmx_context`, run in-process on a fixture store served by a real
+        daemon, with `verbs.caller(session="S1", invocation="mod", in_host=True)` active,
+        `$RMX_SESSION=S2` and a pid pointer naming S3: the call's query.log row and every
+        recall-event row carry `session == "S1"` and `invocation == "mod"`. HEAD: the verb resolves
+        through the pid ladder and `invocation_source()` reads the env, so the rows name S2 / S3 and
+        not `mod`."""
+        import os
+        from pathlib import Path
+    
+        import rmx_sandbox
+    
+        from refmatrix import stm, verbs
+        from refmatrix.ingest_gmd import ingest_gmd_paths
+        from tests import task21_1_support as h
+        root = rmx_sandbox.new_store_root(Path(os.environ["RMX_SANDBOX_ROOT"]))
+        proj = root.parent
+        s = Store(root)
+        s.init()
+        try:
+            d = proj / "docs"
+            d.mkdir()
+            (d / "doc-0.md").write_text(
+                '---\ngmd: "0.1"\nid: doc-0\ntitle: "D0"\ntags: [t]\n'
+                'metadata: {node_type: memory, type: test/doc}\n---\n\n# D0 {#root}\n\n'
+                "The widget_registry keeps every widget; see widget_registry for the table.\n",
+                encoding="utf-8")
+            ingest_gmd_paths(s, [d / "doc-0.md"], as_memory=True, memory_mtype_default="test/doc")
+            cid = s.add_concept("widget_registry")
+            ent = s.get_entity("memory", "doc-0")
+            assert ent is not None, "fixture: no memory row doc-0"
+            s.link("mentions", cid, ent.id)
+            s.flush_fragments()
+        finally:
+            s.close()
+        monkeypatch.setenv("REFMATRIX_ROOT", str(root))
+        monkeypatch.setenv("RMX_SESSION", "S2")
+        monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
+        monkeypatch.delenv("RMX_INVOCATION_SOURCE", raising=False)
+        stm.write_pid_pointer(os.getpid(), "S3", root=root)
+        daemon = h.SandboxDaemon(root, RMX_NO_EMBED_WARMUP="1", RMX_RERANK="0")
+        try:
+            if as_mod:
+>               with verbs.caller(session="S1", invocation="mod", in_host=True):
+                     ^^^^^^^^^^^^
+E               AttributeError: module 'refmatrix.verbs' has no attribute 'caller'
+
+tests/test_telemetry_invocation.py:241: AttributeError
+_ test_scan_prompt_verb_returns_the_bytes_the_cli_prints_and_pushes_only_as_a_push _
+
+uo = {'cue_ids': {13, 14, 15, 18, 19, 20, ...}, 'daemon': <tests.task21_1_support.SandboxDaemon object at 0x11df08e10>, 'root': PosixPath('/private/tmp/rmx-4ex43qi8/r/10/.refmatrix')}
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x11cfdf8a0>
+
+    def test_scan_prompt_verb_returns_the_bytes_the_cli_prints_and_pushes_only_as_a_push(
+            uo, monkeypatch):
+        """AC-3 (R4, d7). On the served fixture store: (1) the verb's `text` is the bytes
+        `scan-prompt --format text` prints for the same prompt and session (one trailing newline
+        aside), with `blocks` entries of `{block_id, block_sha, text}` and a `warnings` list; (2)
+        under `caller(hook_event="UserPromptSubmit", invocation="mod")` with the store's hold-out
+        rate at 1 it writes ONE capture record and withholds an eligible item (the held text is
+        shorter, and `held_out` rows carry the session); (3) with no `hook_event` it writes no capture
+        record and withholds nothing, whatever the rate. HEAD: no `rmx_scan_prompt` verb."""
+        root = uo["root"]
+        monkeypatch.setenv("RMX_RERANK", "0")
+        monkeypatch.delenv("RMX_INJECTION_CAPTURE", raising=False)
+        sid = _sid("verb-scan")
+        cli = h.run_rmx(["scan-prompt", "--format", "text", "--text", SCAN_PROMPT], root=root,
+                        input="", timeout=180, RMX_RERANK="0", RMX_INVOCATION_SOURCE="internal",
+                        RMX_SESSION=sid)
+        assert cli.returncode == 0 and cli.stdout.strip(), f"fixture: the CLI printed {cli.stderr!r}"
+>       pull = _scan_verb(root, sid)
+               ^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_use_observations.py:1948: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-4ex43qi8/r/10/.refmatrix')
+session = 'uo-verb-scan-c0d9fbcac1', caller_kw = {}
+verbs = <module 'refmatrix.verbs' from '/Users/rmxtest5/lane/runs.noindex/red-242a-run2.0iee/src/refmatrix/verbs.py'>
+args = {'session': 'uo-verb-scan-c0d9fbcac1', 'text': 'how does wombatize work'}
+
+    def _scan_verb(root: Path, session: str, **caller_kw) -> dict:
+        from refmatrix import verbs
+        args = {"text": SCAN_PROMPT, "session": session}
+        if caller_kw:
+            with verbs.caller(session=session, in_host=True, **caller_kw):
+                return verbs.VERBS["rmx_scan_prompt"].run(root, args)
+>       return verbs.VERBS["rmx_scan_prompt"].run(root, args)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       KeyError: 'rmx_scan_prompt'
+
+tests/test_use_observations.py:1928: KeyError
+_______ test_prompt_recall_under_a_mod_caller_emits_prompt_recall_events _______
+
+uo = {'cue_ids': {13, 14, 15, 18, 19, 20, ...}, 'daemon': <tests.task21_1_support.SandboxDaemon object at 0x11df08e10>, 'root': PosixPath('/private/tmp/rmx-4ex43qi8/r/10/.refmatrix')}
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x11df41c50>
+
+    def test_prompt_recall_under_a_mod_caller_emits_prompt_recall_events(uo, monkeypatch):
+        """AC-4 (R9): `rmx_memory_recall(query=..., trigger="prompt", session=S)` under
+        `caller(session=S, invocation="mod", in_host=True)` emits its events on the `prompt_recall`
+        channel with `invocation == "mod"` and the caller's session. HEAD: `trigger` and `session`
+        fall into `**internal`, the channel is inferred (`recall`) and the invocation is not `mod`."""
+        from refmatrix import verbs
+        root = uo["root"]
+        monkeypatch.setenv("RMX_RERANK", "0")
+        ctl = Call(root, "prompt_recall", RECALL_PROMPT, _sid("verb-recall-ctl"))
+        assert ctl.rows and {e.get("channel") for e in ctl.rows} == {"prompt_recall"}, (
+            f"fixture: the shell hook's recall wrote {len(ctl.rows)} rows: {ctl.stderr[-400:]}")
+        sid = _sid("verb-recall")
+        ev = root / "recall-events.jsonl"
+        n0 = h.line_count(ev)
+>       with verbs.caller(session=sid, invocation="mod", in_host=True):
+             ^^^^^^^^^^^^
+E       AttributeError: module 'refmatrix.verbs' has no attribute 'caller'
+
+tests/test_use_observations.py:2000: AttributeError
+____ test_summarize_with_an_explicit_session_promotes_that_sessions_digest _____
+
+    def test_summarize_with_an_explicit_session_promotes_that_sessions_digest():
+        """AC-4 (R7, bug-100's case). `rmx_focus(action="summarize", promote=True, session=A)` writes
+        A's digest (`focus_summary_<A>`, carrying A's own input text) even though B is the newest
+        ring and a pid pointer / `$RMX_SESSION` name B: an explicit session is used verbatim, never
+        the newest ring. Run in-process against a real daemon; the digest is read back through
+        `rmx memory get`. HEAD: `summarize` is not a `rmx_focus` action."""
+        import os as _os
+        import re as _re
+        import uuid as _uuid
+    
+        from refmatrix import stm as stm_mod, verbs
+        from tests.held_writer import HeldWriterDaemon
+        from tests.task21_1_support import run_rmx
+        root = Path(_os.environ["REFMATRIX_ROOT"])
+        tag = _uuid.uuid4().hex[:6]
+        a, b = f"summA{tag}", f"summB{tag}"
+        stm_mod.Stm(root, a).record("input", f"work in session A {tag} (the one named)")
+        stm_mod.Stm(root, b).record("input", f"work in session B {tag} (the newest ring)")
+        slug = lambda s: _re.sub(r"[^A-Za-z0-9]+", "", s)[:12] or "default"      # noqa: E731
+        from tests.timing import wait_for
+        c = f"summC{tag}"
+        stm_mod.Stm(root, c).record("input", f"work in session C {tag} (the shell control)")
+        stm_mod.Stm(root, b).record("input", f"newest again {tag}")        # B is the newest ring
+    
+        def digest(sess: str, needle: str) -> bool:
+            got = run_rmx(["memory", "get", f"focus_summary_{slug(sess)}"], root=root)
+            return got.returncode == 0 and needle in got.stdout
+    
+        with HeldWriterDaemon(root, flush_s=1.0):
+            # The control: the shell command with `-s C` promotes C's digest, not the newest ring's.
+            ctl = run_rmx(["focus", "summarize", "--promote", "-s", c, "--timeout", "30"], root=root)
+            assert ctl.returncode == 0, ctl.stdout + ctl.stderr
+            wait_for(lambda: digest(c, f"session C {tag}"), timeout=30.0,
+                     what="the control digest to be readable")
+            _os.environ["RMX_SESSION"] = b
+            try:
+>               res = verbs.VERBS["rmx_focus"].run(
+                    root, {"action": "summarize", "promote": True, "session": a, "timeout": 30})
+
+tests/test_hook_install_and_promote.py:823: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+src/refmatrix/verbs.py:126: in run
+    return self.fn(root, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-4ex43qi8/r/13/.refmatrix')
+
+    @verb("rmx_focus",
+          "Short-term focus (STM) for the project. action=context (default): the focus graph + "
+          "task stack + intent dialogue; tail / show / export / topics read the session log; "
+          "subject / subjects / clear_subject manage the active subject; detour / detours / "
+          "return are soft return-points; composite is the GMD topic composite; clear empties "
+          "the session ring.")
+    def focus(root: Path, *, action: typing.Literal[
+                  "context", "tail", "show", "topics", "subject", "subjects", "clear_subject",
+                  "composite", "export", "detour", "detours", "return", "clear"] = "context",
+              top: int | None = None, session: str | None = None, n: int | None = None,
+              line: int | None = None, context: int | None = None, label: str | None = None,
+              selector: str | None = None, k: int | None = None, max_tokens: int | None = None,
+              no_expand: bool = False, no_autoscale: bool = False,
+              timeout: float | None = None, partition: str | None = None) -> dict:
+        """One dispatcher over the `rmx focus` group (task 3.7 #fam-focus). `context` is the
+        pre-3.7 behaviour unchanged — existing MCP callers send no `action`.
+    
+        Every STM action resolves its session through THE resolver (`resolve_session_source`,
+        `purpose="read"` for reads, `"write"` for writes) and returns `session` +
+        `session_source`. Three defects died with the old CLI bodies:
+    
+        - `clear` (#fam-focus-clear) skipped the resolver and cleared `$RMX_SESSION` or the
+          literal `default` ring; hooks do not export RMX_SESSION, so an agent cleared the
+          wrong ring and was told "focus cleared". It resolves as a write now.
+        - `subjects` (#fam-focus-subjects) listed the CODE partition while `change_subject`
+          writes `memory_partition(root)`, and an `ok:false` printed "no subjects yet".
+        - `composite` (#fam-focus-composite) had no session and `composite.py` picked the
+          newest ring itself."""
+        from refmatrix import stm as stm_mod
+        ad = lambda p, v: action_default("rmx_focus", action, p, v)  # noqa: E731
+        if action == "subjects":
+            return _focus_subjects(root, timeout=float(ad("timeout", timeout)))
+        sess, source = resolve_session_source(
+            root, session, purpose="write" if action in _FOCUS_WRITES else "read")
+        prov = {"session": sess, "session_source": source}
+        s = stm_mod.Stm(root, sess)
+        if action == "context":
+            return {**_focus_context(s, top=int(ad("top", top))), **prov}
+        if action == "tail":
+            return {"events": s.tail(int(ad("n", n))), **prov}
+        if action == "export":
+            events = s.all_events()
+            return {"events": [{"line": i, **e} for i, e in enumerate(events, 1)],
+                    "total": len(events), **prov}
+        if action == "show":
+            if line is None:
+                raise VerbArgsError("focus show requires 'line' (a 1-based log line)")
+            events = s.all_events()
+            if line < 1 or line > len(events):
+                raise VerbArgsError(f"line {line} out of range (1..{len(events)}) for session "
+                                    f"{sess}")
+            ctx = int(ad("context", context))
+            lo, hi = max(1, line - ctx), min(len(events), line + ctx)
+            return {"line": line, "total": len(events),
+                    "events": [{"line": i, **events[i - 1]} for i in range(lo, hi + 1)], **prov}
+        if action == "topics":
+            return {**_focus_topics(root, s, top=int(ad("top", top))), **prov}
+        if action == "subject":
+            return {"subject": s.get_subject(), **prov}
+        if action == "clear_subject":
+            return {"cleared": s.clear_subject(), **prov}
+        if action == "detour":
+            m = s.focus_mark(label or "")
+            return {"label": m["label"], "line": m["line"], "ts": m["ts"], **prov}
+        if action == "detours":
+            marks = s.focus_marks()
+            return {"detours": [{"index": i, "label": m["label"], "line": m.get("line"),
+                                 "ts": m.get("ts")}
+                                for i, m in enumerate(reversed(marks), 1)], **prov}
+        if action == "return":
+            return {**s.focus_return(selector), **prov}
+        if action == "clear":
+            s.clear()
+            return {"cleared": True, **prov}
+        if action == "composite":
+            from refmatrix.composite import build_topic_composite
+            kk, mt = int(ad("k", k)), int(ad("max_tokens", max_tokens))
+    
+            def _run(st) -> dict:
+                return {"composite": build_topic_composite(
+                    st, root, k=kk, max_tokens=mt, expand=not no_expand,
+                    autoscale=not no_autoscale, session=sess)}
+            # The partition the CLI's `-p` names, else THE resolver (remedy r1 R-B2: the
+            # composite ignored `-p` and the `.refmatrix/partition` marker).
+            return {**snapshot_read(root, _run, partition=partition or project_partition(root)),
+                    **prov}
+>       raise VerbArgsError(f"unknown focus action {action!r}")
+E       refmatrix.verbs.VerbArgsError: unknown focus action 'summarize'
+
+src/refmatrix/verbs.py:1976: VerbArgsError
+=========================== short test summary info ============================
+FAILED tests/test_stm.py::test_observe_leaves_the_ring_the_shell_hook_leaves_and_drops_a_duplicate_tool_event
+FAILED tests/test_stm.py::test_observe_say_records_the_turns_answer_and_session_is_required
+FAILED tests/test_telemetry_invocation.py::test_a_mod_callers_context_call_carries_its_session_and_invocation[mod-caller]
+FAILED tests/test_use_observations.py::test_scan_prompt_verb_returns_the_bytes_the_cli_prints_and_pushes_only_as_a_push
+FAILED tests/test_use_observations.py::test_prompt_recall_under_a_mod_caller_emits_prompt_recall_events
+FAILED tests/test_hook_install_and_promote.py::test_summarize_with_an_explicit_session_promotes_that_sessions_digest
+6 failed, 1 passed in 19.49s
+exit 1

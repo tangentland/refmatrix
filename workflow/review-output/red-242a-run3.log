@@ -1,0 +1,151 @@
+# local-lane slot=rmxtest5 sha=8343f263a4c4018d5894daa8af42cb29d460cd7f start=2026-12-01 09:54:57 load={ 4.24 5.70 5.68 }
+# local-lane repo guards added: 0 (a task run: LANE_GUARDS=1 adds them)
+pyc-guard: recompiled 44 timestamp pyc(s) under /Users/rmxtest5/lane/runs.noindex/red-242a-run3.7uTH/src/refmatrix as checked-hash (bug-037)
+FFF                                                                      [100%]
+=================================== FAILURES ===================================
+____ test_sync_flush_against_a_held_writer_raises_busy_and_opens_no_catalog ____
+
+    def test_sync_flush_against_a_held_writer_raises_busy_and_opens_no_catalog():
+        """AC-4 (R6). `rmx_sync(action="flush")` on a REAL daemon whose writer lock the test holds
+        raises `VerbBusyError` within its (test-sized) `timeout`, never falls back to an in-process
+        flush, and leaves every catalog file as it was. The `enqueue` action appends to
+        `dirty.queue` (no catalog is opened). HEAD: no `rmx_sync` verb (the daemon, the hold and the
+        catalog snapshot run first and are the fixture's proof)."""
+        from refmatrix import verbs
+        from tests.held_writer import HeldWriterDaemon
+        root = Path(os.environ["REFMATRIX_ROOT"])
+        (root / "dirty.queue").unlink(missing_ok=True)
+    
+        def sync(**args):
+            return verbs.VERBS["rmx_sync"].run(root, args)
+        with HeldWriterDaemon(root, flush_s=3600) as hd:
+            before = {p.name: p.stat().st_mtime_ns for p in root.glob("catalog*")}
+            hd.hold()
+            assert hd.is_held() and before, f"fixture: the writer is not held or no catalog: {before}"
+            t0 = time.monotonic()
+            with pytest.raises(verbs.VerbBusyError):
+>               sync(action="flush", timeout=1.0)
+
+tests/test_sync_fails_loudly.py:642: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+args = {'action': 'flush', 'timeout': 1.0}
+
+    def sync(**args):
+>       return verbs.VERBS["rmx_sync"].run(root, args)
+               ^^^^^^^^^^^^^^^^^^^^^^^
+E       KeyError: 'rmx_sync'
+
+tests/test_sync_fails_loudly.py:635: KeyError
+_ test_scan_prompt_verb_returns_the_bytes_the_cli_prints_and_pushes_only_as_a_push _
+
+uo = {'cue_ids': {13, 14, 15, 18, 19, 20, ...}, 'daemon': <tests.task21_1_support.SandboxDaemon object at 0x10ea1fa10>, 'root': PosixPath('/private/tmp/rmx-j5oga7n1/r/2/.refmatrix')}
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x10df27a80>
+
+    def test_scan_prompt_verb_returns_the_bytes_the_cli_prints_and_pushes_only_as_a_push(
+            uo, monkeypatch):
+        """AC-3 (R4, d7). On the served fixture store: (1) the verb's `text` is the bytes
+        `scan-prompt --format text` prints for the same prompt and session (one trailing newline
+        aside), with `blocks` entries of `{block_id, block_sha, text}` and a `warnings` list; (2)
+        under `caller(hook_event="UserPromptSubmit", invocation="mod")` with the store's hold-out
+        rate at 1 it writes ONE capture record and withholds an eligible item (the held text is
+        shorter, and `held_out` rows carry the session); (3) with no `hook_event` it writes no capture
+        record and withholds nothing, whatever the rate. HEAD: no `rmx_scan_prompt` verb."""
+        root = uo["root"]
+        monkeypatch.setenv("RMX_RERANK", "0")
+        monkeypatch.delenv("RMX_INJECTION_CAPTURE", raising=False)
+        sid = _sid("verb-scan")
+        cli = h.run_rmx(["scan-prompt", "--format", "text", "--text", SCAN_PROMPT], root=root,
+                        input="", timeout=180, RMX_RERANK="0", RMX_INVOCATION_SOURCE="internal",
+                        RMX_SESSION=sid)
+        assert cli.returncode == 0 and cli.stdout.strip(), f"fixture: the CLI printed {cli.stderr!r}"
+        ev = root / "recall-events.jsonl"
+        psid = _sid("verb-scan-push")
+        with rate(root, "1"):
+            # The control, which runs at HEAD: the SHELL hook for the push's session (the arm is
+            # sticky per session) withholds an item and writes one capture record; the verb's push
+            # must do exactly that.
+            n_cap, n_ev = _capture_lines(root), h.line_count(ev)
+            hook = h.run_rmx(["scan-prompt", "--format", "text", "--text", SCAN_PROMPT], root=root,
+                             input="", timeout=180, RMX_RERANK="0", RMX_INVOCATION_SOURCE="hook",
+                             RMX_SESSION=psid)
+            assert hook.returncode == 0, hook.stderr[-600:]
+            ctl = [e for e in h.jsonl(ev)[n_ev:]
+                   if e.get("session") == psid and e.get("stage") == "held_out"]
+            assert ctl and _capture_lines(root) == n_cap + 1, (
+                f"fixture: the shell hook held out {len(ctl)} item(s) and wrote "
+                f"{_capture_lines(root) - n_cap} capture record(s)")
+            assert len(hook.stdout) < len(cli.stdout), "fixture: the held item is still printed"
+    
+>           pull = _scan_verb(root, sid)
+                   ^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_use_observations.py:1966: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-j5oga7n1/r/2/.refmatrix')
+session = 'uo-verb-scan-c110269c8c', caller_kw = {}
+verbs = <module 'refmatrix.verbs' from '/Users/rmxtest5/lane/runs.noindex/red-242a-run3.7uTH/src/refmatrix/verbs.py'>
+args = {'session': 'uo-verb-scan-c110269c8c', 'text': 'how does wombatize work'}
+
+    def _scan_verb(root: Path, session: str, **caller_kw) -> dict:
+        from refmatrix import verbs
+        args = {"text": SCAN_PROMPT, "session": session}
+        if caller_kw:
+            with verbs.caller(session=session, in_host=True, **caller_kw):
+                return verbs.VERBS["rmx_scan_prompt"].run(root, args)
+>       return verbs.VERBS["rmx_scan_prompt"].run(root, args)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       KeyError: 'rmx_scan_prompt'
+
+tests/test_use_observations.py:1928: KeyError
+__ test_rules_fire_verb_returns_the_decision_the_cli_prints_for_every_fixture __
+
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest5/pytest-307/test_rules_fire_verb_returns_t0')
+
+    def test_rules_fire_verb_returns_the_decision_the_cli_prints_for_every_fixture(tmp_path):
+        """AC-5 (R8). For every `fire` and `pass` fixture of the compiled dispatch units, through
+        `instructions._build_state`'s real repo / store state: `rmx_rules_fire` (in-process, its own
+        session) returns the decision `rmx rules fire --event PreToolUse` prints for the same
+        envelope (decision `deny` | `ask` | None, the reason, the context), writes the same ledger
+        rows (the unit and outcome of each), and `units` is a list. At least one fixture is a
+        decided call (the fixture set is not vacuous). HEAD: no `rmx_rules_fire` verb."""
+        from refmatrix import instructions, verbs
+        root, proj, _hooks = _setup(*_DISPATCH_UNITS)
+        cases = []
+        for uid, side, i, fx in _dispatch_fixtures():
+            state = tmp_path / f"{uid}-{side}-{i}"
+            state.mkdir()
+            if "repo" in fx or "store" in fx:
+                instructions._build_state(state, fx)
+            cases.append((f"{uid} {side}[{i}]", dict(fx["envelope"], cwd=str(state))))
+    
+        def ledger_rows_since(before: int) -> list:
+            return sorted(((r_.get("unit"), r_.get("outcome")) for r_ in _ledger(root)[before:]),
+                          key=str)
+        # The CLI's answer for every fixture first (the control, which runs at HEAD).
+        cli = {}
+        for label, env_in in cases:
+            env_p = dict(env_in, session_id=f"{S}-{label.replace(' ', '-')}-cli")
+            before = len(_ledger(root))
+            r = h.run_rmx(["rules", "fire", "--event", "PreToolUse"], root=root, cwd=proj,
+                          input=json.dumps(env_p), timeout=120)
+            assert r.returncode == 0, f"{label}: rc={r.returncode} {r.stderr[-500:]}"
+            cli[label] = (_decision_of_stdout(r.stdout.encode()), ledger_rows_since(before))
+        assert any(d["decision"] or d["context"] for d, _rows in cli.values()), (
+            "fixture: no dispatch fixture produced a decision")
+        for label, env_in in cases:
+            env_p = dict(env_in, session_id=f"{S}-{label.replace(' ', '-')}-verb")
+            before = len(_ledger(root))
+>           res = verbs.VERBS["rmx_rules_fire"].run(
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                root, {"event": "PreToolUse", "session": env_p["session_id"], "envelope": env_p})
+E           KeyError: 'rmx_rules_fire'
+
+tests/test_instruction_dispatch.py:1424: KeyError
+=========================== short test summary info ============================
+FAILED tests/test_sync_fails_loudly.py::test_sync_flush_against_a_held_writer_raises_busy_and_opens_no_catalog
+FAILED tests/test_use_observations.py::test_scan_prompt_verb_returns_the_bytes_the_cli_prints_and_pushes_only_as_a_push
+FAILED tests/test_instruction_dispatch.py::test_rules_fire_verb_returns_the_decision_the_cli_prints_for_every_fixture
+3 failed in 18.83s
+exit 1
