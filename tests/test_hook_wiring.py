@@ -1180,11 +1180,16 @@ def test_no_capture_write_goes_through_a_fixed_temp_name(event):
     iu.install_local(proj)
     r = iu.apply(root)
     assert r.returncode == 0, iu.out_of(r)[-1500:]
-    (_ev, cmd), = _capture_commands(iu.dispatch_hooks(proj))[event]
+    caps = _capture_commands(iu.dispatch_hooks(proj))
+    (_ev, cmd), = caps[event]
     env_in = _capture_envelope(proj, event)
-    r = iu.run_entry(cmd, root, env_in, timeout=60)
-    assert r.returncode == 0 and iu.failure_rows(root) == [], (
-        f"the first {event} capture failed: {iu.failure_rows(root)}")
+    # A session's focus graph starts at its first prompt: the input capture runs first, as in a
+    # live session, then this event's own capture creates whatever else it writes.
+    (_ev, in_cmd), = caps["input"]
+    for c, e in ((in_cmd, _capture_envelope(proj, "input")), (cmd, env_in)):
+        r = iu.run_entry(c, root, e, timeout=60)
+        assert r.returncode == 0 and iu.failure_rows(root) == [], (
+            f"a setup capture failed before the {event} case: {iu.failure_rows(root)}")
     stm = root / "stm"
     planted = []
     for p in sorted(stm.rglob("*.json")):

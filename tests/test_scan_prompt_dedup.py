@@ -509,17 +509,23 @@ def test_an_agent_message_prompt_gets_no_injected_context(supersede_store,
     root = supersede_store
     cmd = h.generated_cmd(root, "UserPromptSubmit", needle)
 
-    def run(prompt: str) -> str:
+    def run(prompt: str) -> "tuple[str, int]":
+        before = h.line_count(root / "query.log")
         r = h.run_hook_bytes(cmd, root=root, envelope={
             "session_id": "sess-b475", "prompt": prompt,
             "hook_event_name": "UserPromptSubmit", "cwd": "", "transcript_path": ""})
         assert r.returncode == 0, r.stderr[-2000:]
-        return r.stdout.decode("utf-8")
+        return r.stdout.decode("utf-8"), h.line_count(root / "query.log") - before
 
-    assert run(_SUP["plain"]).strip(), f"control: {needle} delivered nothing for the prompt"
-    out = run(_AGENT_WRAP.format(_SUP["plain"]))
-    assert out.strip() == "", (
-        f"bug-475: {needle} injected context for an agent's report: {out[:400]!r}")
+    # The control: the user's prompt is searched (a query.log row; this store holds no vectors,
+    # so recall may deliver nothing, but it asks); the agent's report is neither searched nor
+    # answered.
+    _out, asked = run(_SUP["plain"])
+    assert asked >= 1, f"control: {needle} logged no query for the user's prompt"
+    out, asked = run(_AGENT_WRAP.format(_SUP["plain"]))
+    assert out.strip() == "" and asked == 0, (
+        f"bug-475: {needle} searched ({asked} query row(s)) or injected context for an "
+        f"agent's report: {out[:400]!r}")
 
 
 # ---- bug-476: the curator line is said once per change per session -------------------------
