@@ -34,10 +34,13 @@ lead's (L418): do not change it.** Your summary declares `kind: change`. {#lead}
   - Status: `ON`/`OFF`, the rule that decided it, both marker paths, and
     `last flip: <ISO time> <on|off> (<store|global>)` from one appended JSON line per flip (the
     store's log and the rmx home's; status shows the newest).
-  - Off pauses only the scan-prompt output of the generated UserPromptSubmit entry: the gate is
-    in Python where the hook's call enters 24.2a's scan verb (`RMX_INVOCATION_SOURCE=hook`), so
-    the mod's `prompt.submit` inherits it. The curator line on that entry still prints; an
-    explicit `rmx scan-prompt` still answers. **No change to the hook generator or
+  - Off pauses only the scan-prompt output of the generated UserPromptSubmit entry. The gate is
+    in `verbs.scan_prompt` (24.2a's `rmx_scan_prompt`): with the switch off, a call that is a
+    push (`caller.push_caller()`) AND whose invocation is `hook` or `mod`
+    (`telemetry.invocation_source()`) answers no text and writes nothing, so the mod's
+    `prompt.submit` inherits it. The invocation decides, not the push: the CLI marks every
+    text render a push (24.2a's `scan_cmds`), and an explicit `rmx scan-prompt` still answers.
+    The curator line on that entry still prints. **No change to the hook generator or
     `.claude/settings.json`.**
   - `switch` is an operator command, not an agent verb: list it as learn is in `verbs.py`'s
     internal-decision table so the verb-parity test stays green.
