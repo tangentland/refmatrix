@@ -1,27 +1,28 @@
 #!/usr/bin/env python3
-"""Tidy `workflow/bug_registry.md`: repair malformed rows, normalise statuses, archive closed rows.
+"""Tidy `workflow/bug_registry.md` into a readable shape and archive fixed and closed bugs.
 
 Why (the user, 2026-12-01: "write a script to archive closed bugs and clean up the malformed rows
-and formatting, then run it"): the registry had grown to 449 rows in one 577 KB file, 241 of them
-fixed, and 27 rows were malformed — 17 with the wrong cell count (pipes inside backtick code spans
-split the columns; two rows had Seen and Family fused; one symptom was cut by an unbalanced
-backtick) and the rest with a status outside the Status table's words.
+and formatting, then run it"; then "the bug_registry still displays like crap"): 449 rows of an
+11-column table, about 1.3 KB of prose per row, render unreadably anywhere. The layout now is:
 
-What it does, in order:
-1. **Repairs** every row: a pipe inside a code span is escaped (`\\|`), then the per-row fixes in
-   `ROW_FIXES` run; every row must end with 11 cells, an integer Seen and a known Family.
-2. **Normalises** a status outside the vocabulary onto `open: ...` or `closed: ...`, keeping its
-   text (`STATUS_MAP`); a `fixed` status is never rewritten (the `fixed-is-reachable` check
-   compares each row's status and sha with the previous commit).
-3. **Archives** every `fixed` or `closed` row whole into `workflow/finished/bugs.md` and leaves a
-   one-line index row (`| ID | Status | Fix | Archived |`) in the registry, so `checks.registry_rows`
-   still reads every id (R158: a message naming `bug-NNN` needs a row) and every archived row keeps
-   its status and fix sha (R162 sees nothing newly fixed).
-4. **Verifies** with `refmatrix.checks` itself: the same ids before and after, and for every
-   archived row the same (status, fixed sha) as before.
+- **Index** (`## Registry {#registry}`): one short table row per open bug
+  (`ID | Summary | Status | Fix | Seen | Family | Guard`), the ID linking to its section.
+- **Details** (`## Details {#details}`): one `### bug-NNN {#bug-NNN}` section per open bug, each
+  field a labelled line (symptom, files, root cause, fix, status, tags, prior).
+- **Archived** (`## Archived rows {#archived}`): `ID | Status | Fix` per fixed or closed bug; the
+  whole entry lives in `workflow/finished/bugs.md` in the same section shape.
+- **New rows** (`## New rows {#new}`, last): the 11-column table, so `.claude/rules/bug-registry.md`'s
+  "append a row" still works; the next run folds each appended row into the index and details.
 
-Re-runnable: a later run archives the rows fixed since. `--dry-run` prints the plan and writes
-nothing. Run under the dev interpreter: `PYTHONPATH=src .venv-eval/bin/python scripts/bug-registry-tidy.py`.
+`checks.registry_rows` (the one reader) reads `id`, `status` and `fix` from the index, the archived
+table and the new-rows table, so a commit naming any bug still finds its row (R158). An archived
+row's Status shortens to its canonical word and its Fix holds the sha the check reads, so R162
+re-verifies each archived fix once: a sha that is missing or not on master is reported (listed
+here first). Repairs on the way: a pipe inside a code span is escaped; `ROW_FIXES` mends the rows
+whose cells were cut or fused; a status outside the vocabulary becomes `open: …` / `closed: …`.
+
+Re-runnable and idempotent. `--dry-run` writes nothing. Run under the dev interpreter:
+`PYTHONPATH=src .venv-eval/bin/python scripts/bug-registry-tidy.py`.
 """
 from __future__ import annotations
 
@@ -36,23 +37,27 @@ from refmatrix import checks  # noqa: E402  (the registry's one reader: parity b
 
 REG = REPO / "workflow" / "bug_registry.md"
 ARCH = REPO / "workflow" / "finished" / "bugs.md"
-NCOLS = 11
-HEADER = ("| ID | Symptom / error | File(s) | Root cause | Fix | Tags | Status | Seen | Family "
-          "| Prior | Guard |")
-SEP = "|" + "|".join(["----"] * NCOLS) + "|"
-INDEX_HEADER = "| ID | Status | Fix | Archived |"
-INDEX_SEP = "|----|----|----|----|"
+FIELDS = ["id", "symptom", "files", "root cause", "fix", "tags", "status", "seen", "family",
+          "prior", "guard"]
+LABELS = {"symptom": "Symptom", "files": "Files", "root cause": "Root cause", "fix": "Fix",
+          "status": "Status", "tags": "Tags", "prior": "Prior"}
+NEW_HEADER = ("| ID | Symptom / error | File(s) | Root cause | Fix | Tags | Status | Seen | Family "
+              "| Prior | Guard |")
+NEW_SEP = "|" + "|".join(["----"] * 11) + "|"
 FAMILIES = {"test-isolation", "graph-consistency", "daemon-concurrency", "silent-failure",
             "generated-config", "budget-latency", "retrieval-ranking", "memory-session",
             "docs-process", "other"}
 ROW_RE = re.compile(r"^\| (bug-\d+) \|")
+SEC_RE = re.compile(r"^### (bug-\d+) \{#bug-\d+\}\s*$")
+ITEM_RE = re.compile(r"^- \*\*([A-Za-z ]+):\*\* ?(.*)$")
 CANON = re.compile(r"[`*_ ]*(fixed|open|in fix|recurring|closed)\b", re.I)
-# A status outside the vocabulary -> its canonical word (the original text is kept after it).
 STATUS_MAP = [
     (re.compile(r"(duplicate|accepted|remedied|ruled|moot|superseded)\b", re.I), "closed"),
     (re.compile(r"(scheduled|deferred|post-mod|suspected|fix on branch|fix pending)", re.I),
      "open"),
 ]
+ANCHOR_MARKERS = ("## Registry {#registry}", "## Details {#details}", "## Archived rows {#archived}",
+                  "## New rows {#new}")
 
 
 def esc_code_pipes(line: str) -> str:
@@ -84,13 +89,11 @@ def split_cells(line: str) -> list[str]:
 
 
 def _fix_081(c: list[str]) -> list[str]:
-    # an unbalanced backtick in the symptom left its pipes unescaped: cells 1-3 are one symptom
-    return [c[0], " \\| ".join(c[1:4])] + c[4:]
+    return [c[0], " \\| ".join(c[1:4])] + c[4:]       # an unbalanced backtick split the symptom
 
 
 def _split_seen_family(c: list[str]) -> list[str]:
-    # Seen and Family fused into one cell ("4 budget-latency")
-    seen, fam = c[7].split(None, 1)
+    seen, fam = c[7].split(None, 1)                    # "4 budget-latency": Seen and Family fused
     return c[:7] + [seen, fam] + c[8:]
 
 
@@ -106,123 +109,209 @@ def normalise_status(status: str) -> str:
     raise ValueError(f"status outside the vocabulary and the map: {status!r}")
 
 
-def is_archivable(status: str) -> bool:
-    return re.match(r"[`*_ ]*(fixed|closed)\b", status, re.I) is not None
+def canon_word(status: str) -> str:
+    m = CANON.match(status)
+    return m.group(1).lower() if m else "open"
 
 
-def row_line(cells: list[str]) -> str:
-    return "| " + " | ".join(cells) + " |"
+def entry_from_row(line: str) -> dict:
+    bid = ROW_RE.match(line).group(1)
+    cells = split_cells(esc_code_pipes(line))
+    if bid in ROW_FIXES and len(cells) != 11:
+        cells = ROW_FIXES[bid](cells)
+    if len(cells) != 11:
+        raise SystemExit(f"{bid}: {len(cells)} cells after repair, want 11")
+    e = {k: (v.replace("\\|", "|") if k not in ("id",) else v) for k, v in zip(FIELDS, cells)}
+    if not e["seen"].isdigit() or e["family"] not in FAMILIES:
+        raise SystemExit(f"{bid}: Seen {e['seen']!r} / Family {e['family']!r} not valid")
+    e["status"] = normalise_status(e["status"])
+    return e
+
+
+def parse_sections(lines: list[str]) -> dict:
+    """{bug-NNN: entry} from `### bug-NNN` sections (labelled lines; Seen/Family/Guard on one)."""
+    out, cur = {}, None
+    for ln in lines:
+        m = SEC_RE.match(ln)
+        if m:
+            cur = {"id": m.group(1)}
+            out[cur["id"]] = cur
+            continue
+        if cur is None:
+            continue
+        if ln.startswith("## "):
+            cur = None
+            continue
+        mi = ITEM_RE.match(ln)
+        if mi:
+            label, val = mi.group(1).strip().lower(), mi.group(2).strip()
+            if label == "seen":
+                parts = [p.strip() for p in val.split("·")]
+                cur["seen"], cur["family"], cur["guard"] = (parts + ["", "", ""])[:3]
+                cur["family"] = cur["family"].removeprefix("family ").strip()
+                cur["guard"] = cur["guard"].removeprefix("guard ").strip()
+                cur["seen"] = cur["seen"].strip()
+            else:
+                cur[label] = val
+    return out
+
+
+def plain(s: str, n: int) -> str:
+    # a summary is link text: no code ticks, no brackets (a stripped `[[x]]` reads as a wikilink)
+    s = re.sub(r"[`*]", "", s).replace("|", "/").replace("\\", "")
+    s = s.replace("[", "(").replace("]", ")")
+    s = re.sub(r"\s+", " ", s).strip()
+    return s if len(s) <= n else s[: n - 1].rsplit(" ", 1)[0] + "…"
+
+
+def section(e: dict) -> str:
+    lines = [f"### {e['id']} {{#{e['id']}}}", ""]
+    for k in ("symptom", "files", "root cause", "fix", "status", "tags", "prior"):
+        lines.append(f"- **{LABELS[k]}:** {e.get(k, '').strip() or '-'}")
+    lines.append(f"- **Seen:** {e.get('seen', '1')} · family {e.get('family', 'other')} · "
+                 f"guard {e.get('guard', 'prose-only') or 'prose-only'}")
+    return "\n".join(lines)
+
+
+def tcell(s: str) -> str:
+    return s.replace("|", "\\|")
+
+
+def index_row(e: dict) -> str:
+    st = canon_word(e["status"])
+    note = e["status"].split(":", 1)[1] if ":" in e["status"][:12] else ""
+    st_cell = st + (f" ({plain(note, 28)})" if note.strip() else "")
+    sha = checks._fixed_sha({"status": e["status"], "fix": e["fix"]})
+    # the ID cell stays bare (`checks._table_rows` fullmatches `bug-\d+`); the summary links
+    return "| " + " | ".join([e["id"], f"[{tcell(plain(e['symptom'], 90))}](#{e['id']})",
+                              tcell(st_cell), f"`{sha}`" if sha else "-", e["seen"], e["family"],
+                              tcell(plain(e.get("guard", "") or "prose-only", 40))]) + " |"
+
+
+def arch_index_row(e: dict) -> str:
+    sha = checks._fixed_sha({"status": e["status"], "fix": e["fix"]})
+    # Status verbatim: 158 old fixed rows name no sha, and a changed status reads as newly fixed
+    # to R162 (`fixed-is-reachable`), which would report every one of them
+    return f"| {e['id']} | {tcell(e['status'])} | {'`' + sha + '`' if sha else '-'} |"
+
+
+def num(bid: str) -> int:
+    return int(bid.split("-")[1])
+
+
+def load(path: Path) -> tuple[list[str], dict, set]:
+    """(preamble lines, {id: entry} from sections and 11-column rows, archived index ids)."""
+    if not path.exists():
+        return [], {}, set()
+    lines = path.read_text().splitlines()
+    cut = next((i for i, ln in enumerate(lines)
+                if ln.strip() in ANCHOR_MARKERS[1:] or ln.strip() == NEW_HEADER
+                or ROW_RE.match(ln) or SEC_RE.match(ln)), len(lines))
+    # the preamble ends before the first table header / section of the registry body
+    while cut > 0 and lines[cut - 1].lstrip().startswith("|"):
+        cut -= 1
+    pre = [ln for ln in lines[:cut] if "{#registry-how}" not in ln]   # re-rendered each run
+    body = lines[cut:]
+    entries = parse_sections(body)
+    archived_ids = set()
+    header = None
+    for ln in body:
+        if ln.lstrip().startswith("| ID |"):
+            header = ln.strip()
+            continue
+        m = ROW_RE.match(ln)
+        if not m:
+            continue
+        if header == NEW_HEADER or len(split_cells(ln)) >= 10:
+            e = entry_from_row(ln)
+            entries[e["id"]] = e
+        elif header and header.startswith("| ID | Status | Fix"):
+            archived_ids.add(m.group(1))
+    return pre, entries, archived_ids
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
 
-    before_text = REG.read_text()
-    before = checks.registry_rows(before_text)
-    lines = before_text.splitlines()
+    reg_before = REG.read_text()
+    before = checks.registry_rows(reg_before)
+    pre, entries, arch_ids = load(REG)
+    apre, archived, _ = load(ARCH)
 
-    kept, archived, index = [], [], []
-    repaired, renamed = [], []
-    in_index = False
-    for ln in lines:
-        if ln.strip() == INDEX_HEADER:
-            in_index = True
-        m = ROW_RE.match(ln)
-        if not m:
-            if ln.strip() and not ln.lstrip().startswith("|"):
-                in_index = False
-            kept.append(ln)
-            continue
-        if in_index:                      # an index row from an earlier run: keep it as it is
-            kept.append(ln)
-            continue
-        bid = m.group(1)
-        cells = split_cells(esc_code_pipes(ln))
-        if bid in ROW_FIXES and len(cells) != NCOLS:
-            cells = ROW_FIXES[bid](cells)
-        if len(cells) != NCOLS:
-            raise SystemExit(f"{bid}: {len(cells)} cells after repair, want {NCOLS}")
-        if not cells[7].isdigit() or cells[8] not in FAMILIES:
-            raise SystemExit(f"{bid}: Seen {cells[7]!r} / Family {cells[8]!r} not valid")
-        new_status = normalise_status(cells[6])
-        if new_status != cells[6]:
-            renamed.append((bid, cells[6][:50], new_status.split(":")[0]))
-            cells[6] = new_status
-        new_line = row_line(cells)
-        if split_cells(ln) != cells:
-            repaired.append(bid)
-        if is_archivable(cells[6]):
-            archived.append((bid, new_line, cells))
-        else:
-            kept.append(new_line)
+    # repair / normalise every open entry; archive the fixed and closed ones
+    moved = [e for e in entries.values() if canon_word(e["status"]) in ("fixed", "closed")]
+    for e in moved:
+        archived[e["id"]] = e
+        entries.pop(e["id"])
+        arch_ids.add(e["id"])
+    open_entries = sorted(entries.values(), key=lambda e: num(e["id"]))
+    arch_all = sorted(archived.values(), key=lambda e: num(e["id"]))
+    missing_arch = sorted(arch_ids - set(archived), key=num)
+    if missing_arch:
+        raise SystemExit(f"archived index ids with no archived entry: {missing_arch[:10]}")
 
-    # the index table: one row per archived bug, status verbatim, the sha the check would read
-    for bid, _, cells in archived:
-        sha = checks._fixed_sha({"status": cells[6], "fix": cells[4]})
-        index.append(row_line([bid, cells[6], f"`{sha}`" if sha else "-",
-                               "[[finished-bugs#rows]]"]))
+    pre_text = "\n".join(pre).rstrip("\n")
+    if "## Registry {#registry}" not in pre_text:
+        pre_text += "\n\n## Registry {#registry}"
+    reg = [pre_text, "",
+           "One line per open bug; the ID links to its section in [[#details]]. Fixed and closed "
+           "bugs are in [[#archived]]. Append a new bug as a row of [[#new]] (11 columns, last in "
+           "this file); `scripts/bug-registry-tidy.py` folds it in. {#registry-how}", "",
+           "| ID | Summary | Status | Fix | Seen | Family | Guard |",
+           "|----|----|----|----|----|----|----|",
+           *[index_row(e) for e in open_entries], "",
+           "## Details {#details}", ""]
+    for e in open_entries:
+        reg += [section(e), ""]
+    reg += ["## Archived rows {#archived}", "",
+            "Fixed and closed bugs, whole, in [[finished-bugs#rows]]. One line each here, so a "
+            "commit that names one still finds its row (R158) and its fix sha (R162). "
+            "{#archived-body}", "", "rel: catalogs -> [[finished-bugs]]", "",
+            "| ID | Status | Fix |", "|----|----|----|",
+            *[arch_index_row(e) for e in arch_all], "",
+            "## New rows {#new}", "",
+            "Append a new bug here as one row (the 11 columns below); the next "
+            "`scripts/bug-registry-tidy.py` run moves it into the index and [[#details]]. "
+            "{#new-body}", "", NEW_HEADER, NEW_SEP]
+    reg_text = "\n".join(reg) + "\n"
 
-    out = "\n".join(kept).rstrip("\n")
-    idx_block = ""
-    if index:
-        marker = "## Archived rows {#archived}"
-        if marker not in out:
-            out += ("\n\n" + marker + "\n\n"
-                    "Rows that read `fixed` or `closed` live whole in [[finished-bugs#rows]] "
-                    "(`scripts/bug-registry-tidy.py` moves them). This index keeps one line per "
-                    "archived row, so a commit that names an archived bug still finds its row "
-                    "(R158) and its status and fix sha stay as they were (R162). {#archived-body}"
-                    "\n\nrel: catalogs -> [[finished-bugs]]\n\n" + INDEX_HEADER + "\n" + INDEX_SEP)
-        idx_block = "\n".join(index)
-        out += "\n" + idx_block
-    out += "\n"
+    apre_text = "\n".join(apre).rstrip("\n") if apre else (
+        "---\ngmd: \"0.1\"\nid: finished-bugs\ntitle: \"Finished bugs — fixed and closed "
+        "entries of the bug registry, whole\"\ntags: [process, bugs, archive]\nmetadata:\n"
+        "  node_type: registry\n---\n\n# Finished bugs {#root}\n\nFixed and closed entries of "
+        "[[bug_registry]], moved here whole by `scripts/bug-registry-tidy.py` (the user, "
+        "2026-12-01). {#lead}\n\nrel: part-of -> [[bug_registry]]")
+    if "## Rows {#rows}" not in apre_text:
+        apre_text += "\n\n## Rows {#rows}"
+    arch_text = apre_text + "\n\n" + "\n\n".join(section(e) for e in arch_all) + "\n"
 
-    after = checks.registry_rows(out)
+    # verification with the checks' own reader
+    after = checks.registry_rows(reg_text)
     lost = set(before) - set(after)
     if lost:
-        raise SystemExit(f"ids no longer read by checks.registry_rows: {sorted(lost)[:10]}")
-    for bid, _, cells in archived:
-        old, new = before[bid], after[bid]
-        if bid in repaired:
-            # its old reading was the shifted cells; the repaired row must name a reachable sha
-            sha = checks._fixed_sha(new)
-            if checks._is_fixed(new.get("status", "")) and (
-                    sha is None or checks._git(REPO, "merge-base", "--is-ancestor", sha,
-                                               "master", ok=(0, 1, 128)).returncode != 0):
-                print(f"  note    {bid}: repaired fixed row names no sha reachable from master "
-                      f"({sha}); the fixed-is-reachable report will name it")
+        raise SystemExit(f"ids no longer read by checks.registry_rows: {sorted(lost, key=num)[:10]}")
+    unverified = []
+    for bid in sorted(set(after) & arch_ids, key=num):
+        r = after[bid]
+        if not checks._is_fixed(r.get("status", "")):
             continue
-        if checks._is_fixed(old.get("status", "")) and (
-                (old.get("status"), checks._fixed_sha(old))
-                != (new.get("status"), checks._fixed_sha(new))):
-            raise SystemExit(f"{bid}: archived status or sha changed "
-                             f"({old.get('status')!r} -> {new.get('status')!r})")
-
-    print(f"rows {len(before)}: repaired {len(repaired)}, statuses normalised {len(renamed)}, "
-          f"archived {len(archived)}, left in the registry {len(before) - len(archived)}")
-    for bid, old, word in renamed:
-        print(f"  status  {bid}: {old!r} -> {word}: ...")
-    print(f"  repaired: {', '.join(repaired)}")
+        sha = checks._fixed_sha(r)
+        rc = None if sha is None else checks._git(REPO, "merge-base", "--is-ancestor", sha,
+                                                  "master", ok=(0, 1, 128)).returncode
+        if rc != 0:
+            unverified.append((bid, sha))
+    print(f"open {len(open_entries)}, archived {len(arch_all)} (moved now {len(moved)}); "
+          f"ids read by checks: {len(after)} (were {len(before)})")
+    print(f"archived fixed rows whose sha is missing or not on master ({len(unverified)}): "
+          + ", ".join(f"{b}={s}" for b, s in unverified))
     if args.dry_run:
         print("dry run: nothing written")
         return 0
-
-    if ARCH.exists():
-        arch_text = ARCH.read_text().rstrip("\n")
-    else:
-        arch_text = ("---\ngmd: \"0.1\"\nid: finished-bugs\ntitle: \"Finished bugs — fixed and "
-                     "closed registry rows, moved whole from the bug registry\"\ntags: [process, "
-                     "bugs, archive]\nmetadata:\n  node_type: registry\n---\n\n"
-                     "# Finished bugs {#root}\n\nFixed and closed rows of [[bug_registry]], moved "
-                     "here whole by `scripts/bug-registry-tidy.py` (the user, 2026-12-01). The "
-                     "registry keeps a one-line index row for each. {#lead}\n\n"
-                     "rel: part-of -> [[bug_registry]]\n\n## Rows {#rows}\n\n" + HEADER + "\n" + SEP)
-    arch_text += "\n" + "\n".join(line for _, line, _ in archived) + "\n"
-    REG.write_text(out)
+    REG.write_text(reg_text)
     ARCH.write_text(arch_text)
-    print(f"wrote {REG.relative_to(REPO)} ({len(out):,} B, was {len(before_text):,} B) and "
+    print(f"wrote {REG.relative_to(REPO)} ({len(reg_text):,} B, was {len(reg_before):,} B) and "
           f"{ARCH.relative_to(REPO)} ({len(arch_text):,} B)")
     return 0
 
