@@ -2431,6 +2431,9 @@ def prefilter_ere(literals: "list[str] | None") -> str:
 # option (task 1m D8): a subagent's envelope carries `"agent_id"`, the lead's does not, so a call
 # of the lead's that mentions no other literal never starts Python.
 LIMITS_LITERAL = "agent_id"
+# bug-467 (L416): the lead's `Agent` call that names a brief holds `workflow/agents/`, the
+# literal the hold's brief match needs, so the hold is judged in a project with no unit on `Agent`.
+LIMITS_LITERALS = (LIMITS_LITERAL, "workflow/agents/")
 
 
 def render_sidecar(compiled: bytes, events: "Iterable[str] | None" = None) -> "bytes | None":
@@ -2440,16 +2443,17 @@ def render_sidecar(compiled: bytes, events: "Iterable[str] | None" = None) -> "b
     prefilter (every call goes to Python). None when no unit delivers on a tool event and the
     limits step needs none: no file, and no tool entry (RED's trap 1).
 
-    task 1m D8: a PreToolUse line carries the `agent_id` literal beside the units' literals, so
-    the agent run limits (`agent_limits`) see every subagent call; a line that is "" stays ""
+    task 1m D8: a PreToolUse line carries the `agent_id` literal (bug-467: and `workflow/agents/`,
+    for the brief hold) beside the units' literals, so the agent run limits (`agent_limits`) see
+    every subagent call and the lead's brief-naming `Agent` call; a line that is "" stays ""
     (every call is read already; adding the literal would turn it into a filter). With no unit
     on PreToolUse the line exists only when PreToolUse is in `events` (the recorded
-    `instructions` option; None: the caller does not know it, so none), and is the literal
+    `instructions` option; None: the caller does not know it, so none), and is those literals
     alone: a release with no unit and no such option still renders no sidecar."""
     table = delivery_prefilter(json.loads(compiled).get("units") or [])
     if "PreToolUse" in table or (events is not None and "PreToolUse" in set(events)):
         lits = table.get("PreToolUse", [])
-        table["PreToolUse"] = None if lits is None else sorted({*lits, LIMITS_LITERAL})
+        table["PreToolUse"] = None if lits is None else sorted({*lits, *LIMITS_LITERALS})
     evs = [ev for ev in TOOL_EVENTS if ev in table]
     if not evs:
         return None

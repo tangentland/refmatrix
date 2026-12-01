@@ -15,7 +15,8 @@ units decided):
   lines) and, when any count is at its limit, returns the deny that is the call's WHOLE output.
   Every tool but `SendMessage` is denied at a limit; the `ask` path is never used (an ask stalls
   a background subagent until the user answers it, bug-396). A subagent's edit of its own brief
-  is denied too (D7). The lead session (no `agent_id`) is never limited.
+  is denied too (D7). The lead session (no `agent_id`) is never limited, but its `Agent` call
+  is held when the brief it names has no `limits:` line (bug-467, L416, `hold_reason`).
 - `Step.count` (D6): appends one `{t, commit, lane}` row to
   `<store>/agents/limits/<agent_id>.jsonl` for a call whose final outcome was neither deny nor
   gate, so a gated call and its retry count once.
@@ -135,6 +136,19 @@ def parse_brief_limits(text: str) -> "tuple[dict[str, int], list[str]]":
             else:
                 out[key] = int(val)
     return out, problems
+
+
+def has_limits_line(text: str) -> bool:
+    """Whether a brief holds a `limits:` line (the rule of `parse_brief_limits`: column 0,
+    outside a code fence). A malformed line is still a line: the dispatcher counts its problems
+    at run time; the hold below is for a brief that states nothing (bug-467)."""
+    fence = False
+    for ln in text.splitlines():
+        if _FENCE_RE.match(ln):
+            fence = not fence
+        elif not fence and ln.startswith("limits:"):
+            return True
+    return False
 
 
 # ---- counting a call (D3) ---------------------------------------------------------------------
@@ -324,6 +338,39 @@ def _same_file(path: str, cwd: "str | None", brief: Path) -> bool:
     return os.path.realpath(p) == os.path.realpath(brief)
 
 
+HOLD_LINE = "limits: " + " ".join(f"{k}=N" for k in KEYS)
+
+
+def _hold_reason(brief: str, why: str) -> str:
+    return (f"[rmx limit] Agent call held (L416): the brief {brief} {why}. Every dispatch states "
+            f"its run limits, or the agent runs on the class defaults and is not told them. Add "
+            f"one column-0 line outside a code fence, `{HOLD_LINE}`, to the brief, and dispatch "
+            "again.")
+
+
+def hold_reason(root: Path, env: dict) -> "str | None":
+    """bug-467 (L416): the reason the main session's `Agent` call is held, else None. The call
+    is held when the brief its prompt names (the first `agent_ledger._BRIEF_RE` match, resolved
+    as `brief_path_of`, the rule the launch row records) holds no `limits:` line, or cannot be
+    read (the agent would run unenforced). A prompt that names no brief passes: the class
+    defaults apply."""
+    ti = env.get("tool_input") if isinstance(env.get("tool_input"), dict) else {}
+    prompt = ti.get("prompt")
+    m = agent_ledger._BRIEF_RE.search(prompt) if isinstance(prompt, str) else None
+    if m is None:
+        return None
+    brief = m.group(0)
+    path = brief_path_of(root, brief)
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, ValueError) as e:
+        return _hold_reason(brief, f"cannot be read ({type(e).__name__}: {e}), so its limits "
+                            "cannot be enforced")
+    if has_limits_line(text):
+        return None
+    return _hold_reason(brief, "has no `limits:` line")
+
+
 class Step:
     """One PreToolUse envelope through the limits. `deny` is the reason text when the call is
     denied (the call's whole output), `failures` the lines to count, `active` whether the step
@@ -343,9 +390,13 @@ class Step:
     def begin(cls, root: Path, env: dict) -> "Step":
         st = cls(root, env)
         aid = env.get("agent_id")
-        if not aid or not isinstance(aid, str) or not Path(root).is_dir():
+        if not Path(root).is_dir() or (Path(root) / OFF_REL).exists():
             return st
-        if (Path(root) / OFF_REL).exists():
+        if not aid:
+            if env.get("tool_name") == "Agent":
+                st.deny = hold_reason(root, env)         # bug-467 (L416)
+            return st
+        if not isinstance(aid, str):
             return st
         st.active = True
         try:
