@@ -2091,7 +2091,7 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Symptom:** bsd-0890 r1 S4 (2026-11-29): an `asked` ledger row (`instructions._row`) carries no `tool_use_id` and no outcome for the user's answer, so L351's exit count (7 days, zero wrongful blocks the user did not approve) can only be built by hand from transcripts, joined on session and time
 - **Files:** `src/refmatrix/instructions.py` (`_row`)
 - **Root cause:** the ledger row was designed for deny / inject outcomes; an `ask`'s outcome is the user's answer, which happens after the hook returns, in the transcript
-- **Fix:** a row field (`tool_use_id`) plus a script that joins `asked` rows to the transcript's approve or deny; owner: window 1's install step, before day 7
+- **Fix:** a row field (`tool_use_id`) plus a script that joins `asked` rows to the transcript's approve or deny; owner: window 1's install step, before day 7. The join script is built without the field (2026-12-01): `scripts/stats-window1-asks.py` matches each row by session, agent, tool and time (day 3: 10 asks, all joined but the synthetic live check); the row field stays open
 - **Status:** open
 - **Tags:** instructions, ask, ledger, window-1, l351
 - **Prior:** `none` / n/a / novel
