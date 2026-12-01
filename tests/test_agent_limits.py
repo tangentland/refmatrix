@@ -964,6 +964,15 @@ def _spend_the_gate(rig: Rig) -> None:
                      "dispatch-red-green-gate")
 
 
+def _assert_passes_the_hold(r: subprocess.CompletedProcess, what: str) -> None:
+    """The hold let the call through: no deny, no ask, no L416 text. Other units may still add
+    context (the tdd practice's `brief-gate` checklist on the next Agent call: fix-467b run2),
+    so the output need not be empty."""
+    iu.assert_not_blocked(r, what)
+    raw = r.stdout.decode("utf-8", "replace") + r.stderr.decode("utf-8", "replace")
+    assert "L416" not in raw, f"{what}: the hold spoke: {raw[:400]!r}"
+
+
 @pytest.mark.parametrize("ref", ["absolute", "relative"])
 @pytest.mark.parametrize("case,text,held", _HOLD_CASES, ids=[c[0] for c in _HOLD_CASES])
 def test_the_leads_dispatch_is_held_until_its_brief_states_its_limits(case, text, held, ref):
@@ -983,7 +992,7 @@ def test_the_leads_dispatch_is_held_until_its_brief_states_its_limits(case, text
         _spend_the_gate(rig)
     r = _dispatch(rig, f"You are {name}. Your brief is {shown}: read it first. Report as text.")
     if not held:
-        iu.assert_nothing(r, f"{case} ({ref}): a brief that states its limits")
+        _assert_passes_the_hold(r, f"{case} ({ref}): a brief that states its limits")
         return
     out = iu.assert_denied(r, f"{name}.md", "limits: tool_calls=N commits=N lane_runs=N "
                            "active_min=N")
@@ -1006,7 +1015,7 @@ def test_the_leads_dispatch_passes_with_no_brief_or_with_limits_off(case):
         (rig.agents).mkdir(parents=True, exist_ok=True)
         (rig.agents / "limits.off").write_text("", encoding="utf-8")
         prompt = "Your brief is workflow/agents/hold-off.md: read it first."
-    iu.assert_nothing(_dispatch(rig, prompt), case)
+    _assert_passes_the_hold(_dispatch(rig, prompt), case)
 
 
 def test_the_hold_reads_only_the_first_brief_the_prompt_names():
@@ -1018,8 +1027,8 @@ def test_the_hold_reads_only_the_first_brief_the_prompt_names():
     rig.brief("hold-good", brief_text(first="limits: commits=3"))
     rig.brief("hold-bad", brief_text())
     good, bad = "workflow/agents/hold-good.md", "workflow/agents/hold-bad.md"
-    iu.assert_nothing(_dispatch(rig, f"Brief {good}; the previous agent's was {bad}."),
-                      "the first brief states its limits")
+    _assert_passes_the_hold(_dispatch(rig, f"Brief {good}; the previous agent's was {bad}."),
+                            "the first brief states its limits")
     iu.assert_denied(_dispatch(rig, f"Brief {bad}; the previous agent's was {good}."),
                      "hold-bad.md", "L416")
 
