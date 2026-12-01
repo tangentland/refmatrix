@@ -39,7 +39,7 @@ REG = REPO / "workflow" / "bug_registry.md"
 ARCH = REPO / "workflow" / "finished" / "bugs.md"
 FIELDS = ["id", "symptom", "files", "root cause", "fix", "tags", "status", "seen", "family",
           "prior", "guard"]
-LABELS = {"opened": "Opened", "symptom": "Symptom", "files": "Files", "root cause": "Root cause",
+LABELS = {"opened": "Opened", "release": "Release", "symptom": "Symptom", "files": "Files", "root cause": "Root cause",
           "fix": "Fix", "status": "Status", "tags": "Tags", "prior": "Prior"}
 NEW_HEADER = ("| ID | Symptom / error | File(s) | Root cause | Fix | Tags | Status | Seen | Family "
               "| Prior | Guard |")
@@ -164,39 +164,97 @@ def plain(s: str, n: int) -> str:
     return s if len(s) <= n else s[: n - 1].rsplit(" ", 1)[0] + "…"
 
 
-def git_opened() -> dict:
-    """{bug-NNN: YYYY-MM-DD} of the commit that first added the bug's row to the registry (the
-    user, 2026-12-01: "add the dates"; the rows never recorded one). One pass over the history."""
+def _git(*args: str) -> str:
     import subprocess
-    out = subprocess.run(["git", "-C", str(REPO), "log", "--reverse", "--date=short",
-                          "--format=C %ad", "-p", "-U0", "--", "workflow/bug_registry.md"],
-                         capture_output=True, text=True, check=True).stdout
-    first, day = {}, None
+    return subprocess.run(["git", "-C", str(REPO), *args], capture_output=True, text=True,
+                          check=False).stdout
+
+
+def git_history() -> "tuple[dict, dict]":
+    """({bug-NNN: day first added}, {bug-NNN: day its row first read fixed}) from one pass over the
+    registry's history (the user, 2026-12-01: "add the dates"; the rows never recorded one)."""
+    out = _git("log", "--reverse", "--date=short", "--format=C %ad", "-p", "-U0", "--",
+               "workflow/bug_registry.md")
+    first, fixed, day = {}, {}, None
     for ln in out.splitlines():
         if ln.startswith("C "):
             day = ln[2:12]
             continue
         m = re.match(r"^\+(?:\| |### )(bug-\d+)\b", ln)
-        if m and day and m.group(1) not in first:
-            first[m.group(1)] = day
-    return first
+        if not (m and day):
+            continue
+        bid = m.group(1)
+        first.setdefault(bid, day)
+        if ln.startswith("+| ") and bid not in fixed:
+            cells = split_cells(esc_code_pipes(ln[1:]))
+            if len(cells) > 6 and re.match(r"[`*_ ]*fixed\b", cells[6], re.I):
+                fixed[bid] = day
+    return first, fixed
 
 
-def fill_opened(entries: "list[dict]") -> int:
-    """Give every entry without an Opened date its git first-appearance date, else today's."""
-    need = [e for e in entries if not e.get("opened")]
-    if not need:
-        return 0
+def release_points() -> "list[tuple[str, str, str]]":
+    """[(day, version, sha)] of every first-parent master commit that changed the version line."""
+    out = _git("log", "--first-parent", "--reverse", "--date=short", "--format=C %H %ad", "-p",
+               "-U0", "master", "--", "pyproject.toml")
+    pts, cur = [], None
+    for ln in out.splitlines():
+        if ln.startswith("C "):
+            cur = ln.split()[1:3]
+            continue
+        m = re.match(r'^\+version = "([^"]+)"', ln)
+        if m and cur:
+            pts.append((cur[1], m.group(1), cur[0]))
+    return pts
+
+
+def release_of(e: dict, pts: list, fixed_day: dict) -> str:
+    """The release an archived fix shipped in: the first version change on master after its
+    sha; with no sha, the first release on or after the day its row first read fixed (`~`)."""
+    if canon_word(e["status"]) != "fixed":
+        return "-"
+    sha = checks._fixed_sha({"status": e["status"], "fix": e["fix"]})
+    if sha:
+        after = set(_git("log", "--format=%H", "--ancestry-path", f"{sha}..master", "--",
+                         "pyproject.toml").split())
+        for _, ver, rsha in pts:
+            if rsha in after:
+                return ver
+        return "unreleased"
+    day = fixed_day.get(e["id"])
+    if day:
+        for rday, ver, _ in pts:
+            if rday >= day:
+                return "~" + ver
+    return "-"
+
+
+def fill_dates(open_entries: "list[dict]", arch: "list[dict]") -> "tuple[int, int]":
+    """Fill a missing Opened (git first appearance, else today) and Release (open: the expected
+    release, `post-mod` where the status defers it, else `-`; archived: the release it shipped
+    in). Set once; after that both are the row's own, edited by hand."""
+    need_o = [e for e in open_entries + arch if not e.get("opened")]
+    need_r = [e for e in open_entries + arch if not e.get("release")]
+    if not (need_o or need_r):
+        return 0, 0
     import datetime
-    known, today = git_opened(), datetime.date.today().isoformat()
-    for e in need:
-        e["opened"] = known.get(e["id"], today)
-    return len(need)
+    first, fixed_day = git_history()
+    today = datetime.date.today().isoformat()
+    for e in need_o:
+        e["opened"] = first.get(e["id"], today)
+    pts = release_points() if any(e in arch for e in need_r) else []
+    for e in need_r:
+        if e in arch:
+            e["release"] = release_of(e, pts, fixed_day)
+        else:
+            e["release"] = ("post-mod" if re.search(r"post-mod|deferred", e["status"], re.I)
+                            else "-")
+    return len(need_o), len(need_r)
 
 
 def section(e: dict) -> str:
     lines = [f"### {e['id']} {{#{e['id']}}}", ""]
-    for k in ("opened", "symptom", "files", "root cause", "fix", "status", "tags", "prior"):
+    for k in ("opened", "release", "symptom", "files", "root cause", "fix", "status", "tags",
+              "prior"):
         lines.append(f"- **{LABELS[k]}:** {e.get(k, '').strip() or '-'}")
     lines.append(f"- **Seen:** {e.get('seen', '1')} · family {e.get('family', 'other')} · "
                  f"guard {e.get('guard', 'prose-only') or 'prose-only'}")
@@ -213,7 +271,7 @@ def index_row(e: dict) -> str:
     st_cell = st + (f" ({plain(note, 28)})" if note.strip() else "")
     sha = checks._fixed_sha({"status": e["status"], "fix": e["fix"]})
     # the ID cell stays bare (`checks._table_rows` fullmatches `bug-\d+`); the summary links
-    return "| " + " | ".join([e["id"], e.get("opened", "-"),
+    return "| " + " | ".join([e["id"], e.get("opened", "-"), e.get("release", "-"),
                               f"[{tcell(plain(e['symptom'], 90))}](#{e['id']})",
                               tcell(st_cell), f"`{sha}`" if sha else "-", e["seen"], e["family"],
                               tcell(plain(e.get("guard", "") or "prose-only", 40))]) + " |"
@@ -223,7 +281,8 @@ def arch_index_row(e: dict) -> str:
     sha = checks._fixed_sha({"status": e["status"], "fix": e["fix"]})
     # Status verbatim: 158 old fixed rows name no sha, and a changed status reads as newly fixed
     # to R162 (`fixed-is-reachable`), which would report every one of them
-    return f"| {e['id']} | {tcell(e['status'])} | {'`' + sha + '`' if sha else '-'} |"
+    return (f"| {e['id']} | {tcell(e['status'])} | {'`' + sha + '`' if sha else '-'} | "
+            f"{e.get('release', '-')} |")
 
 
 def num(bid: str) -> int:
@@ -279,7 +338,7 @@ def main() -> int:
         arch_ids.add(e["id"])
     open_entries = sorted(entries.values(), key=lambda e: num(e["id"]))
     arch_all = sorted(archived.values(), key=lambda e: num(e["id"]))
-    dated = fill_opened(open_entries + arch_all)
+    dated = fill_dates(open_entries, arch_all)
     missing_arch = sorted(arch_ids - set(archived), key=num)
     if missing_arch:
         raise SystemExit(f"archived index ids with no archived entry: {missing_arch[:10]}")
@@ -291,8 +350,8 @@ def main() -> int:
            "One line per open bug; the ID links to its section in [[#details]]. Fixed and closed "
            "bugs are in [[#archived]]. Append a new bug as a row of [[#new]] (11 columns, last in "
            "this file); `scripts/bug-registry-tidy.py` folds it in. {#registry-how}", "",
-           "| ID | Opened | Summary | Status | Fix | Seen | Family | Guard |",
-           "|----|----|----|----|----|----|----|----|",
+           "| ID | Opened | Release | Summary | Status | Fix | Seen | Family | Guard |",
+           "|----|----|----|----|----|----|----|----|----|",
            *[index_row(e) for e in open_entries], "",
            "## Details {#details}", ""]
     for e in open_entries:
@@ -301,7 +360,7 @@ def main() -> int:
             "Fixed and closed bugs, whole, in [[finished-bugs#rows]]. One line each here, so a "
             "commit that names one still finds its row (R158) and its fix sha (R162). "
             "{#archived-body}", "", "rel: catalogs -> [[finished-bugs]]", "",
-            "| ID | Status | Fix |", "|----|----|----|",
+            "| ID | Status | Fix | Release |", "|----|----|----|----|",
             *[arch_index_row(e) for e in arch_all], "",
             "## New rows {#new}", "",
             "Append a new bug here as one row (the 11 columns below); the next "
@@ -334,7 +393,7 @@ def main() -> int:
                                                   "master", ok=(0, 1, 128)).returncode
         if rc != 0:
             unverified.append((bid, sha))
-    print(f"opened dates filled: {dated}")
+    print(f"opened / release filled: {dated[0]} / {dated[1]}")
     print(f"open {len(open_entries)}, archived {len(arch_all)} (moved now {len(moved)}); "
           f"ids read by checks: {len(after)} (were {len(before)})")
     print(f"archived fixed rows whose sha is missing or not on master ({len(unverified)}): "
