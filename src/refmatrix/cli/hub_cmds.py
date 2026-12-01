@@ -915,7 +915,8 @@ def curator_status(drain: bool, quiet_when_empty: bool, limit: int, as_json: boo
         # One byte held back for click.echo's newline: the cap is on what is PRINTED.
         f = _hb.fit_blocks(blocks, max(1, cap - 1), trailer=_trailer)
         shown = set(rels[:min(f.kept, len(paths))])
-        click.echo(f.text)
+        if not _curator_line_already_said(root, f.text):
+            click.echo(f.text)
     if drain and out.get("token"):
         if as_json:
             done = list(out["token"])
@@ -935,6 +936,45 @@ def curator_status(drain: bool, quiet_when_empty: bool, limit: int, as_json: boo
                     f"`rmx curator drain --token @<status.json>`", err=True)
         if done:
             _curator_verb(action="drain", token=done)
+
+
+def _curator_line_already_said(root: Path, line: str) -> bool:
+    """bug-476 (2026-12-01): `curator-queue: 249 ... change(s)` came back unchanged on every
+    prompt of a session, ~500 B each. Claude Code sets `CLAUDE_CODE_SESSION_ID` in every child
+    of a session; with it set, the line is said once per session and again only when it
+    changes (the last line said is kept under the store, one file per session, so parallel
+    sessions never share a write). Without it, True is never returned: every call prints, as
+    before. A state that cannot be read or written is said on stderr and the line prints."""
+    import hashlib
+    import re
+    session = os.environ.get("CLAUDE_CODE_SESSION_ID", "").strip()
+    if not session:
+        return False
+    name = re.sub(r"[^A-Za-z0-9._-]", "_", session)[:120]
+    p = root / "curator_said" / f"{name}.sha"
+    digest = hashlib.sha256(line.encode("utf-8")).hexdigest()
+    try:
+        if p.read_text(encoding="ascii").strip() == digest:
+            return True
+    except FileNotFoundError:
+        pass
+    except (OSError, ValueError) as e:
+        click.echo(f"rmx curator: could not read the said-line state {p}: "
+                   f"{type(e).__name__}: {e}", err=True)
+    tmp = p.with_name(f".{p.name}.{os.getpid()}.tmp")
+    try:
+        p.parent.mkdir(parents=True, exist_ok=True)
+        tmp.write_text(digest + "\n", encoding="ascii")
+        os.replace(tmp, p)
+    except OSError as e:
+        click.echo(f"rmx curator: could not keep the said-line state {p}: "
+                   f"{type(e).__name__}: {e}; the line prints again next prompt", err=True)
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError as e2:
+            click.echo(f"rmx curator: could not remove the temp {tmp}: "
+                       f"{type(e2).__name__}: {e2}", err=True)
+    return False
 
 
 def _expand_drain_token(values) -> "list[str]":
