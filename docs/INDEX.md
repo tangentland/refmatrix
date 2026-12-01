@@ -48,7 +48,7 @@ rel: catalogs -> [[refmatrix/adr-0008-two-tier-verb-host]]
 | [[refmatrix/adr-0005-memory-dir-layout]] | Memory dir by type/lifecycle folders (`savestates/`, `impressions/`); topic = derived subject; `.memory-layout` marker gates new on-disk behaviour (Accepted) |
 | [[refmatrix/adr-0006-module-layout-and-layering]] | Module layout and import layering for the 29.5 split: `cli` and `store` each stay one namespace read late by attribute; imports point down (adapters, `verbs`, engine) under an import census with two owned exceptions; one CLI copy under `python -m`; a 3,000-line ceiling with dated exceptions (Accepted) |
 | [[refmatrix/adr-0007-instruction-architecture]] | Instruction architecture: each rule delivered by its trigger event (deny, path rule, skill, check, agent start) from one generated unit, injected once, with a ledger row; always-on ≤ 10,000 B beside the PRIMER (Accepted) |
-| [[refmatrix/adr-0008-two-tier-verb-host]] | The two-tier verb host for the mod: each store's daemon serves that store's verbs only, on `rmxd-http.sock`, in process with no self-dial, on five lanes of its own; the hub serves the global tier (24.3); session required; 25 s synchronous, submit-then-poll above it; idempotency keys settled in the write's own transaction; the engine never imports `verbs` (Proposed) |
+| [[refmatrix/adr-0008-two-tier-verb-host]] | The two-tier verb host for the mod: each store's daemon serves that store's verbs only, on `rmxd-http.sock`, in process with no self-dial, on five lanes of its own; the hub serves the global tier (24.3); session required; 25 s synchronous, submit-then-poll above it; idempotency keys settled in the write's own transaction; the engine never imports `verbs` (Accepted) |
 
 ## Authoring guides {#guides}
 

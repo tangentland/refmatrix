@@ -4,14 +4,14 @@ id: refmatrix/adr-0008-two-tier-verb-host
 title: "ADR-0008: The two-tier verb host: each store's daemon serves that store's verbs, and nothing else, over its own HTTP unix socket, in process and on lanes of its own; the hub serves the global tier the same way; raw ops stay on line-JSON"
 tags: [adr, verbs, daemon, hub, http, mod, transport, idempotency, layering, plan-24]
 metadata:
-  status: Proposed
+  status: Accepted
   created: 2026-12-01
 ---
 
 # ADR-0008: The two-tier verb host {#root}
 
-**Status:** Proposed (ch-architect, 2026-12-01), for the user's acceptance before task 24.2 is
-built (24.2 R12) · **Date:** 2026-12-01 · **Implementation:** task 24.2 builds the per-store
+**Status:** Accepted (the user, 2026-12-01, L424; written by ch-architect as Proposed; Q173-Q176
+answered (a)) · **Date:** 2026-12-01 · **Implementation:** task 24.2 builds the per-store
 tier after 24.2a merges; task 24.3 builds the hub tier on 24.2's server; 24.4 and 24.5 are its
 clients
 

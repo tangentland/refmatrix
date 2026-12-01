@@ -29,7 +29,7 @@ approved L365). {#scope}
 
 **Done when** mod start (row 6) begins: the RED agents for 24.0 and 24.1 are dispatched. {#done-when}
 
-**Status: MET (2026-12-01).** The goal stays set until the user clears it with a bare `/goal`.
+**Status: MET; the user chose to clear it (L424).** Until the bare `/goal` lands, it shows as set.
 Row 6 has moved on to 24.2a and 24.2. {#goal-status}
 
 **Position.**
@@ -37,8 +37,7 @@ Row 6 has moved on to 24.2a and 24.2. {#goal-status}
   and bug-473..476 added: **141 open**, grouped A-M in [[plan-of-plans#bug-groups]]. bug-477 fixed
   (`6dea8d69`: `rmx-master grep`, `--no-learn` forced). 131 of the kept rows have no guard.
 - **Row 6:** red-242 done (`02047353`, 62 failing, 8 spec issues in its notes); red-242a done
-  (`bb48d18f`), its issues ruled **L421**; **green-242a in flight**; **ADR 0008 merged as Proposed**
-  (Q173-Q176); red-242's issues ruled **L422**. 24.2's GREEN waits on 24.2a's merge, ADR 0008 accepted, and a ruling on red-242's 8
+  (`bb48d18f`), its issues ruled **L421**; **green-242a in flight**; **ADR 0008 Accepted** (L424); red-242's issues ruled **L422**. 24.2's GREEN waits on 24.2a's merge, ADR 0008 accepted, and a ruling on red-242's 8
   issues with arch-242's proposals.
 - **fix-hooknoise in flight** (bug-473..476, group M): the lead's tests at `c67d7bd5`, seen failing
   on the mini (`lead-hooknoise-red*.log`); no hook-generator change.
@@ -47,13 +46,8 @@ Row 6 has moved on to 24.2a and 24.2. {#goal-status}
 - **Due 2026-12-07:** `scripts/stats-window1-asks.py` (L351) and `scripts/stats-limits-review.py`.
   {#position}
 
-**Pending user decisions:**
-1. ADR 0008 (merged, Proposed: `docs/adr/0008-two-tier-verb-host.md`): accept it, and answer its
-   questions Q173 (the layering inversion, also bug-478's cure), Q174 (cut the self-dial at the
-   primitive), Q175 (keys on the hub tier), Q176 (accept before re-probe row 21) — rec: (a) on all four.
-2. Clear `/goal` (met).
-Decided this session: L423 (the scan-prompt on/off switch, after fix-hooknoise; "the agent pulls
-from rmx" a measured goal of row 7).
+**Pending user decisions:** none. Decided this session: L423 (the scan-prompt switch; the
+rmx-pull goal in row 7), L424 (ADR 0008 Accepted, Q173-Q176 = a; the goal cleared).
 {#pending}
 
 **Agents at save time** (name · type · branch · clone · base · artifact · brief):
