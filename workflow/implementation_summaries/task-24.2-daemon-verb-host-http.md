@@ -98,6 +98,8 @@ helper fold. Lane runs: 6 of 12, `scripts/lane-local.sh` group B, logs
 | run4 | `abe70144` | `test_daemon_shutdown_drain` (rerun), `test_rebuild_from_log`, `test_factslog_compaction`, `test_replica_merge`, `test_replica_merge_recovery`, `test_telemetry_{adoption,invocation,outcomes}`, `test_verb_actions`, `test_verb_daemon_states`, `test_verb_actions_live_daemon`, `test_verb_alias`, `test_catalog_measure` | `615 passed` |
 | run5 | `abe70144` | the registry readers: `test_brief_surfaces`, `test_hook_install_and_promote`, `test_handoff_trunk`, `test_instruction_dispatch`, `test_memory_compile_scope`, `test_memory_brief_cli`, `test_rule_docs_in_graph`, `test_savestate_subfolder`, `test_stm`, `test_sync_fails_loudly` | `662 passed` |
 | run6 | `abe70144` | `test_use_observations`, `test_verbs_migrated`, `test_mcp_{tools,parity,write,memory_recall_routing}`, `test_hooks_reproducible`, `test_split_module`, `test_duckdb_reopen`, `test_hybrid_recall` | `332 passed` |
+| run7 | `396e0434` (the lead's `lead-242-tests` `ed9cd371` merged, the launchd-path test added) | `test_verb_parity`, `test_store_identity`, `test_verb_host_http` | `1 failed, 259 passed` |
+| mutant | `f72dbc85` (branch `green-242-mut-host`, not for merge) | the launchd-path test alone | `1 failed` (below) |
 
 {#runs}
 
@@ -118,7 +120,13 @@ Failures by E line:
   `test_store_identity::test_ac2_a_started_daemon_records_its_identity_beside_its_socket`
   (`assert None == '47d877…'`) and `::test_ac6_ping_carries_the_same_schema_hash_as_the_file`
   (`KeyError: 'verb_schema_hash'`): the child imports only `refmatrix.daemon`, so no host is
-  registered (ADR 0008 #engine-no-verbs).
+  registered (ADR 0008 #engine-no-verbs). The lead's edits (`ed9cd371`) are merged at
+  `8526e39a`; in run7 the two parity tests and `test_ac6_ping_...` pass.
+- run7, a third conflict the edit unmasked (sent to the lead):
+  `test_store_identity::test_ac2_a_started_daemon_records_its_identity_beside_its_socket`
+  line 334, `AssertionError: 24.2 fills the http fields` / `assert ('/private/tmp/.../proj/.refmatrix/rmxd-http.sock' is None)`:
+  24.1's line pins `http_socket` and `http_error` to null, which 24.2 R3 fills. Before the edit
+  the test stopped earlier, on the missing verb hashes.
 - Pre-existing, bug-479: `test_import_layering_census::test_l2_...` (`handoff.py: 2 imports of
   refmatrix.verbs, ratchet 1`; `daemon.py` is no longer listed: bug-478 fixed) and
   `::test_a_member_reads_the_core_late_and_holds_no_global` (`state_cmds.py:427`).
@@ -144,6 +152,7 @@ Every case of RED's `tests/test_verb_host_http.py` (58) passes in run2 (none in 
 | AC-13 | `test_ac13_...202_at_once_then_polls_running_then_done`, `..._unknown_job`, `..._three_waiting_polls_...`, `..._write_job_starts_while_two_read_jobs_...`, `..._write_submit_without_a_key_answers_400_...`, `..._full_wait_lane_answers_503_at_once`, `..._read_job_past_its_deadline_is_abandoned_...` | pass (run2) |
 | AC-14 | `test_ac14_killed_before_the_commit_...`, `..._killed_after_the_commit_...`, `..._a_not_confirmable_write_killed_mid_run_...` | pass (run2) |
 | AC-15 | `test_ac15_a_rebuild_from_the_log_restores_keys_...`, `..._dump_catalog_to_log_emits_only_the_keys_inside_retention`, `..._a_replica_merge_of_two_slots_holding_one_key_keeps_one_row` | pass (run2) |
+| host registration (ADR 0008, the lead's condition) | GREEN's `test_the_launchd_start_registers_the_host_so_identity_and_ping_carry_the_verb_hashes` | pass (run7); fails on the planted mutant |
 | AC-16 | `test_verb_parity::test_ac16_*` (4; the folded gate) and red-242a's `test_the_idempotency_gate_fails_on_a_planted_write_...` | pass (run2) |
 
 {#acs-table}
@@ -215,6 +224,14 @@ SA-10 power:   GREEN: RED's E lines at base are in task-24.2-red-notes.md#tests 
                69f63042). The one test edit (the fold) keeps both planted cases:
                test_ac16_the_gate_fails_on_a_copied_registry_... names rmx_memory_add.* and
                red-242a's planted x.b is named, both in run2.
+               GREEN's own test, tests/test_verb_host_http.py::test_the_launchd_start_registers_
+               the_host_so_identity_and_ping_carry_the_verb_hashes (argv `rmx daemon start
+               --no-detach`, RMX_SUPERVISED=1): planted mutant f72dbc85 (branch
+               green-242-mut-host) drops the host import from the --no-detach path ->
+               E AssertionError: identity.json carries 0 verb hashes (http_error='no verb host
+               registered: ...'): the start path did not import the host
+               (log green-242-mut-host); restored by `git checkout -q green-242` in its own
+               command (tree clean, line 89 back, __pycache__ cleared); passes at 396e0434 (run7).
 SA-8 handoff:  the two lead-owned test edits -> message to the lead (L421 (7));
                the write= wording -> a proposed bug row (#open); bug-478 -> fixed here.
 ```
