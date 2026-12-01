@@ -181,6 +181,25 @@ def store():
         shutil.rmtree(base, ignore_errors=True)
 
 
+# ============================================================================ harness control ===
+
+def test_control_the_child_daemon_fast_exits_with_2_and_stops_through_the_cli(store, monkeypatch):
+    """CONTROL (passes at base by design): the two ways AC-4 ends a daemon work on this harness
+    before any identity file is involved: the real fast-exit path exits 2 with the socket bound,
+    and `rmx daemon stop` ends a daemon so it stops answering. Without it a harness fault would
+    read as the missing feature."""
+    first = store.daemon()
+    assert first.fast_exit() == 2
+    second = store.daemon()
+    monkeypatch.setenv("REFMATRIX_ROOT", str(store.root))
+    r = CliRunner().invoke(cli_main, ["daemon", "stop"], catch_exceptions=False)
+    assert r.exit_code == 0, r.output
+    wait_for(lambda: not dm.ping(store.root, timeout=0.3, retries=0),
+             what="the stopped daemon to stop answering")
+    second.proc.poll()
+    assert not dm.is_alive(second.pid)
+
+
 # =============================================================================== AC-1 (R1) ===
 
 def _canon(obj) -> str:
