@@ -2686,7 +2686,9 @@ def memory(root: Path, action: typing.Literal[
     # its own process, unbounded, and only the derivation met the budget. It
     # gets what a compile gets (one attempt either way).
     compiling = action == "brief" and bool(compile)
-    read_budget = verb_timeout("rmx_memory", "compile" if compiling else "get")
+    # The module constants are the test-sized knob (a test patches `MEMORY_READ_BUDGET_S`); the
+    # declared `timeouts` above name the same values for the schema (R13).
+    read_budget = MEMORY_COMPILE_TIMEOUT_S if compiling else MEMORY_READ_BUDGET_S
     import time as _time
     budget = (float(timeout) if timeout is not None else read_budget) if budgeted else None
     _deadline = (_time.monotonic() + budget) if budget else None
@@ -2743,7 +2745,8 @@ def memory(root: Path, action: typing.Literal[
     # A compiling `brief --save` gets ONE attempt, as `memory_compile` does: three
     # 600 s attempts would be a half-hour wait (feedback_daemon_call_retries_multiply_timeouts).
     res = _call(root, op, payload, timeout=float(timeout) if timeout is not None
-                else verb_timeout("rmx_memory", "compile" if compiling else action),
+                else (MEMORY_COMPILE_TIMEOUT_S if compiling
+                      else verb_timeout("rmx_memory", action)),
                 retries=0 if compiling else 2)
     if action == "retag":
         # Task 3.7 #fam-taxonomy (r1 M6): MCP retags got no off-vocabulary note.
@@ -2853,8 +2856,7 @@ def memory_compile(root: Path, *,
                "exclude_mtypes": list(exclude_mtypes) if exclude_mtypes else None,
                "max_subjects": max_subjects}
     return _call(root, "memory_compile", payload,
-                 timeout=float(timeout) if timeout is not None
-                 else verb_timeout("rmx_memory_compile"),
+                 timeout=float(timeout) if timeout is not None else MEMORY_COMPILE_TIMEOUT_S,
                  retries=0, write=bool(apply))
 
 
@@ -2886,8 +2888,7 @@ def derive_denotes(root: Path, *, partition: str | None = None,
     feedback_daemon_call_retries_multiply_timeouts)."""
     payload = {"partition": partition} if partition else {}
     return _call(root, "denotes_link", payload,
-                 timeout=float(timeout) if timeout is not None
-                 else verb_timeout("rmx_derive_denotes"),
+                 timeout=float(timeout) if timeout is not None else DERIVE_DENOTES_TIMEOUT_S,
                  retries=0, write=True)
 
 
@@ -3987,7 +3988,7 @@ def matrix(root: Path, action: typing.Literal[
     (`list_*`, `run`) come from `snapshot_read`."""
     import json as _json
     part = partition or project_partition(root)
-    t = float(timeout) if timeout is not None else verb_timeout("rmx_matrix")
+    t = float(timeout) if timeout is not None else _MATRIX_WRITE_BUDGET_S
     lim = action_default("rmx_matrix", action, "limit", limit)
 
     def need(**kw):
