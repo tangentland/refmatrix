@@ -3602,30 +3602,33 @@ class Daemon:
                 self._inflight_seq += 1
                 token = self._inflight_seq
                 self._inflight_ops[token] = (op, time.time())
+            popped_later = False
             try:
                 fut = target_pool.submit(run, self, args)
-            except BaseException:
-                self._inflight_pop(token)
-                raise
-            # THIS call's token, popped when the op ENDS — popping by name cleared a
-            # concurrent twin that was still running (bug-053), and an in-process caller
-            # that stopped waiting (`wait_s`) must not take the op out of the table.
-            fut.add_done_callback(lambda _f, _t=token: self._inflight_pop(_t))
-            if is_cli:
-                # Any cli completion proves the pool is serving, so it beats
-                # (bug-115). The heartbeat's own no-op joins the BACK of the
-                # queue; with a queue deeper than the 60 s stale window that
-                # read a draining pool as a wedge.
-                fut.add_done_callback(self._heartbeat_touch)
-            if wait_s is None:
-                result = fut.result()
-            else:
-                import concurrent.futures as _cf
-                try:
-                    result = fut.result(timeout=wait_s)
-                except _cf.TimeoutError:
-                    raise _WaitExpired(f"timed out: {op} did not answer within "
-                                       f"{wait_s:g}s in process") from None
+                if is_cli:
+                    # Any cli completion proves the pool is serving, so it beats
+                    # (bug-115). The heartbeat's own no-op joins the BACK of the
+                    # queue; with a queue deeper than the 60 s stale window that
+                    # read a draining pool as a wedge.
+                    fut.add_done_callback(self._heartbeat_touch)
+                if wait_s is None:
+                    result = fut.result()
+                else:
+                    # An in-process caller that stops waiting must not take the op out of
+                    # the table while it still runs: its token goes when the op ENDS.
+                    fut.add_done_callback(lambda _f, _t=token: self._inflight_pop(_t))
+                    popped_later = True
+                    import concurrent.futures as _cf
+                    try:
+                        result = fut.result(timeout=wait_s)
+                    except _cf.TimeoutError:
+                        raise _WaitExpired(f"timed out: {op} did not answer within "
+                                           f"{wait_s:g}s in process") from None
+            finally:
+                # THIS call's token — popping by name cleared a
+                # concurrent twin that was still running (bug-053).
+                if not popped_later:
+                    self._inflight_pop(token)
             return {"ok": True, "result": result}
         except _WaitExpired as exc:
             # The in-process caller's read timing out, as the socket's would: raised, never
