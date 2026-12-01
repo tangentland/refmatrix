@@ -118,6 +118,17 @@ def is_ambient_text(text: str) -> bool:
     )
 
 
+def _tmp_for(p: Path) -> Path:
+    """The per-process temp name every STM write goes through (bug-474, 2026-12-01).
+
+    One fixed `<file>.json.tmp` per file let two parallel captures of one session take each
+    other's temp file (`FileNotFoundError ... <session>.focus.json.tmp`, 15 live rows); S2
+    (bsd-i1b3 r1) fixed only the in-flight write. A hidden `.<name>.<pid>.tmp` never meets a
+    sibling process's, and no `*.json`/`*.jsonl` glob reads it. Every STM temp write takes its
+    name from here. The lost update under the read-modify-write is bug-332, not this."""
+    return p.with_name(f".{p.name}.{os.getpid()}.tmp")
+
+
 def stm_dir(root: Path) -> Path:
     return Path(root) / "stm"
 
@@ -526,7 +537,7 @@ def _append_error_rows(rows: "list[dict]", *, skip_existing_migrated: bool = Fal
                         oldest = float(r["t"])
                         break
                 trow = _truncation_row(lines[:half], oldest)
-                tmp = p.with_name(p.name + ".tmp")
+                tmp = _tmp_for(p)
                 with open(tmp, "w", encoding="utf-8") as f:
                     f.write("".join(kept))
                     f.write(json.dumps(trow) + "\n")
@@ -660,7 +671,7 @@ def write_pid_pointer(pid: int, session: str, *, root: Path, hook: str = "input"
         return False
     if not p.parent.is_dir():
         raise OSError(f"pointer dir absent (no global store root): {p.parent}")
-    tmp = p.with_suffix(".json.tmp")
+    tmp = _tmp_for(p)
     tmp.write_text(json.dumps({"session": session, "pid": int(pid), "pid_start": ident[1],
                                "t": time.time(), "hook": hook}), encoding="utf-8")
     tmp.replace(p)
@@ -734,7 +745,7 @@ def advance_owner_watermark(owner: "tuple[int, str]") -> "list[dict]":
                 or w is None or float(r["t"]) > w]
         ts = [float(r["t"]) for r in rows if r.get("t") is not None]
         if ts:
-            tmp = wp.with_name(wp.name + ".tmp")
+            tmp = _tmp_for(wp)
             tmp.write_text(json.dumps({"pid_start": owner[1], "t": max(ts)}))
             os.replace(tmp, wp)
     return rows
@@ -790,7 +801,7 @@ def consumed_ended_sessions(root: Path) -> "tuple[list[dict], int, int]":
                  "consumed": [[k[0], k[1], v] for k, v in
                               sorted(consumed.items(), key=lambda kv: kv[1])]}
         if after != before:
-            tmp = rf.with_name(rf.name + ".tmp")
+            tmp = _tmp_for(rf)
             tmp.write_text(json.dumps(after))
             os.replace(tmp, rf)
     return picked, unowned, collision
@@ -1126,7 +1137,7 @@ def mark_compaction(root: Path, session: str, *, source: str,
     p = marker_path(root, session, agent_id)
     doc = {"schema": MARKER_SCHEMA, "ts": time.time(), "source": source, "writer": writer}
     p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_name(f".{p.name}.{os.getpid()}.tmp")
+    tmp = _tmp_for(p)
     try:
         tmp.write_text(json.dumps(doc, sort_keys=True) + "\n", encoding="utf-8")
         os.replace(tmp, p)
@@ -1263,7 +1274,7 @@ class Stm:
         self._dir.mkdir(parents=True, exist_ok=True)
         rec = {"subject": slug, "label": label,
                "ts": time.strftime("%Y-%m-%dT%H:%M:%S")}
-        tmp = self._subject_path.with_suffix(".json.tmp")
+        tmp = _tmp_for(self._subject_path)
         tmp.write_text(json.dumps(rec))
         tmp.replace(self._subject_path)
         self.subject = slug
@@ -1360,7 +1371,7 @@ class Stm:
         # A per-process temp name (bsd-i1b3 r1 S2): with one fixed `.json.tmp`, 12 parallel
         # captures shared the file and a failure was blamed on the wrong caller. The
         # read-modify-write race on the sidecar itself is bug-332.
-        tmp = self._inflight_path.with_name(f".{self._inflight_path.name}.{os.getpid()}.tmp")
+        tmp = _tmp_for(self._inflight_path)
         try:
             tmp.write_text(json.dumps(d))
             tmp.replace(self._inflight_path)
@@ -1473,7 +1484,7 @@ class Stm:
                "graph": g, "topic_cache": {}, "topic_match": {}}
         self._dir.mkdir(parents=True, exist_ok=True)
         p = self._pre_path()
-        tmp = p.with_suffix(".json.tmp")
+        tmp = _tmp_for(p)
         tmp.write_text(json.dumps(rec))
         os.replace(tmp, p)
 
@@ -1552,7 +1563,7 @@ class Stm:
 
     def _save_graph(self, g: dict) -> None:
         self._dir.mkdir(parents=True, exist_ok=True)
-        tmp = self._graph_path.with_suffix(".json.tmp")
+        tmp = _tmp_for(self._graph_path)
         tmp.write_text(json.dumps(g))
         tmp.replace(self._graph_path)
         _CORRUPT_SEEN.pop(str(self._graph_path), None)     # rewritten: no longer corrupt
@@ -1714,7 +1725,7 @@ class Stm:
 
     def _save_tasks(self, stack: list[dict]) -> None:
         self._dir.mkdir(parents=True, exist_ok=True)
-        tmp = self._tasks_path.with_suffix(".json.tmp")
+        tmp = _tmp_for(self._tasks_path)
         tmp.write_text(json.dumps(stack, indent=2))
         tmp.replace(self._tasks_path)
 
@@ -1799,7 +1810,7 @@ class Stm:
     def _save_marks(self, marks: list[dict]) -> None:
         self._dir.mkdir(parents=True, exist_ok=True)
         p = self._marks_path
-        tmp = p.with_suffix(".json.tmp")
+        tmp = _tmp_for(p)
         tmp.write_text(json.dumps(marks, indent=2))
         tmp.replace(p)
 
@@ -2118,6 +2129,19 @@ def live_turn(root: Path, session: "str | None") -> "int | None":
 # scan-prompt's four prompt keys, the ONE tuple (round-9 #s9-4).
 HOOK_PROMPT_KEYS = ("prompt", "user_prompt", "text", "message")
 
+AGENT_MESSAGE_PREFIX = "<agent-message "
+
+
+def is_agent_message(prompt: str) -> bool:
+    """True for a prompt that is a subagent's report, not the user's (bug-475, 2026-12-01).
+
+    Claude Code delivers a subagent's report to the lead as a UserPromptSubmit whose prompt
+    starts `<agent-message from="...">`; scan-prompt and memory recall searched it and injected
+    context for the symbols in the agent's text on every report. The ONE predicate, read where
+    the hook's prompt is resolved (`cli._resolve_query_env`) so every verb that reads the
+    prompt from the envelope, the mod's `prompt.submit` included, inherits it."""
+    return prompt.lstrip().startswith(AGENT_MESSAGE_PREFIX)
+
 
 class HookEnvelope(typing.NamedTuple):
     envelope: "dict | None"
@@ -2135,6 +2159,11 @@ class HookEnvelope(typing.NamedTuple):
             if isinstance(v, str):
                 return v.strip()
         return ""
+
+    @property
+    def is_agent_message(self) -> bool:
+        """bug-475: the prompt is a subagent's report (`is_agent_message`)."""
+        return is_agent_message(self.prompt)
 
 
 def read_hook_envelope(raw: str, *, root: Path, hook: str, require_session: bool,

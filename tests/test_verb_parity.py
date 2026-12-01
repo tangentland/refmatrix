@@ -78,7 +78,8 @@ PAIRING = {
     # `partition` (remedy r1 R-B2): the CLI carries it on the `rmx` group (`-p`).
     "rmx_focus": (("focus", "context"), {}, {"action", "n", "line", "context", "label",
                                             "selector", "k", "max_tokens", "no_expand",
-                                            "no_autoscale", "timeout", "partition"}),
+                                            "no_autoscale", "timeout", "partition",
+                                            "promote", "global_"}),
     "rmx_focus_note": (("focus", "note"), {}, {"session"}),
     "rmx_change_subject": (("focus", "change-subject"), {}, set()),
     "rmx_projects": (("projects",), {}, set()),
@@ -141,6 +142,17 @@ PAIRING = {
     # task 24.1 R5 (plan-24): the store's runtime identity. The verb takes no parameter beyond
     # the transport's; the twin's `--json` is the CLI's rendering switch.
     "rmx_store_identity": (("daemon", "identity"), {}, set()),
+    # task 24.2a (R10): the hook paths the mod takes over, each the CLI twin of an engine verb.
+    # `focus hook` / `rules fire` keep the events that are not moved (session-start,
+    # compact-marker; SessionStart, SubagentStart), so the verb's data params have no click option;
+    # `scan-prompt`'s options ARE the verb's parameters, with the same defaults (R4); `sync` is
+    # two actions (`--flush-queue`, `--enqueue-only`) behind one command, like `memory`.
+    "rmx_focus_observe": (("focus", "hook"), {}, {"tool", "input", "result", "tool_use_id", "prompt",
+                                                  "text", "transcript_path", "agent_id", "cwd",
+                                                  "owner_pid"}),
+    "rmx_scan_prompt": (("scan-prompt",), {}, {"session"}),
+    "rmx_sync": (("sync",), {}, "ALL"),
+    "rmx_rules_fire": (("rules", "fire"), {}, set()),
 }
 # A no_twin param that DOES have a same-named click option must be one of
 # these declared shape differences (a click `multiple=True` option defaults
@@ -182,9 +194,15 @@ def _click_defaults(cmd) -> dict:
     return out
 
 
+def _model_verbs() -> dict:
+    """task 24.2a d6/R11: the MCP surface is the model-surface verbs; an engine verb
+    (`rmx_focus_observe`, `rmx_scan_prompt`, `rmx_sync`, `rmx_rules_fire`) is not a tool."""
+    return {n: v for n, v in verbs.VERBS.items() if v.surface == "model"}
+
+
 def test_tools_and_verbs_are_the_same_set():
-    assert set(mcp.TOOLS) == set(verbs.VERBS), (
-        sorted(set(mcp.TOOLS) ^ set(verbs.VERBS)))
+    assert set(mcp.TOOLS) == set(_model_verbs()), (
+        sorted(set(mcp.TOOLS) ^ set(_model_verbs())))
 
 
 def test_every_tool_dispatches_to_its_verb():
@@ -193,7 +211,7 @@ def test_every_tool_dispatches_to_its_verb():
 
 
 def test_tool_schemas_are_exactly_the_generated_ones():
-    for name, v in verbs.VERBS.items():
+    for name, v in _model_verbs().items():
         assert mcp.TOOLS[name]["schema"] == v.schema, name
         assert mcp.TOOLS[name]["description"] == v.description, name
 
@@ -439,6 +457,38 @@ CLI_INVOKE = {
                                      "heartbeat_age_s": 0.5},
                             "consistent": True},
                            {}, "CANARY-identity"),
+    # task 24.2a R10: the hook paths the mod takes over are twins that CALL their engine verb.
+    # The shell hook prints nothing for a capture event (stdout and exit codes do not change),
+    # so `focus hook` has no canary; `rules fire` prints the verb's decision as the dispatcher's
+    # JSON; `sync --flush-queue` keeps its `synced ... (touched=N)` line; `scan-prompt` prints
+    # the verb's `text`. The envelope the shell hook reads on stdin is in `_TWIN_STDIN`.
+    "rmx_focus_observe": (["focus", "hook", "--event", "tool"], {"recorded": True},
+                          {"event": "tool", "session": "S1", "tool": "Bash",
+                           "input": {"command": "ls"},
+                           "result": {"stdout": "x", "stderr": "", "interrupted": False},
+                           "tool_use_id": "toolu_1", "cwd": "/w"}, None),
+    "rmx_scan_prompt": (["scan-prompt", "--text", "hello wombat", "--max-tokens", "1234",
+                         "--no-composite"],
+                        {"text": "CANARY-scan", "blocks": [], "warnings": []},
+                        {"text": "hello wombat", "max_tokens": 1234, "composite": False},
+                        "CANARY-scan"),
+    "rmx_sync": (["sync", "--flush-queue"],
+                 {"added": 1, "updated": 2, "purged": 3, "touched": 4},
+                 {"action": "flush"}, "touched=4"),
+    "rmx_rules_fire": (["rules", "fire", "--event", "PreToolUse"],
+                       {"decision": "deny", "reason": "CANARY-deny", "context": None,
+                        "units": ["u1"], "failures": []},
+                       {"event": "PreToolUse", "session": "S1"}, "CANARY-deny"),
+}
+# The stdin a hook-plumbing twin reads (the generated entries pipe the envelope in).
+_TWIN_STDIN = {
+    "rmx_focus_observe": json.dumps({
+        "session_id": "S1", "hook_event_name": "PostToolUse", "tool_name": "Bash",
+        "tool_input": {"command": "ls"}, "tool_use_id": "toolu_1", "cwd": "/w",
+        "tool_response": {"stdout": "x", "stderr": "", "interrupted": False}}),
+    "rmx_rules_fire": json.dumps({
+        "session_id": "S1", "hook_event_name": "PreToolUse", "tool_name": "Bash",
+        "tool_input": {"command": "zapstore"}, "cwd": "/w"}),
 }
 # payload-class twins: argv + the daemon op the click command must issue with
 # a payload built by the verb's helper (recorded by wrapping the helper).
@@ -516,7 +566,7 @@ def test_cli_twin_calls_its_verb(vname, _cli_env, monkeypatch):
         seen.append(bound.arguments)
         return json.loads(json.dumps(canned))
     monkeypatch.setattr(verbs, v.fn.__name__, recorder)
-    r = CliRunner().invoke(cli_main, argv, catch_exceptions=False)
+    r = CliRunner().invoke(cli_main, argv, input=_TWIN_STDIN.get(vname), catch_exceptions=False)
     assert r.exit_code == 0, r.output + (r.stderr or "")
     assert seen, f"{vname}: `rmx {' '.join(argv)}` never called verbs.{v.fn.__name__}"
     assert Path(seen[0]["root"]) == _cli_env
@@ -525,7 +575,8 @@ def test_cli_twin_calls_its_verb(vname, _cli_env, monkeypatch):
         if isinstance(got, tuple):
             got = list(got)
         assert got == val, f"{vname}.{k}: argv gave {got!r}, expected {val!r}"
-    assert canary in r.output, f"{vname}: CLI did not render the verb's result ({canary!r})"
+    if canary is not None:      # a hook-plumbing twin that prints nothing has no canary (24.2a)
+        assert canary in r.output, f"{vname}: CLI did not render the verb's result ({canary!r})"
 
 
 def test_cli_memory_compile_writes_the_verbs_subjects_gmd(_cli_env, monkeypatch):
@@ -642,9 +693,8 @@ _INTERNAL_SEED = {
     # task-I1.b2 #d8 (plan-32): `rmx rules loaded`, the generated InstructionsLoaded entry's
     # ledger writer -- hook plumbing (`verbs.INTERNAL_CLI`, ADR-0007 #ledger-writers).
     ("rules", "loaded"),
-    # task-I1.b3 #d1 (plan-32): `rmx rules fire --event <E>`, the generated dispatcher entry of
-    # each enabled event -- hook plumbing (`verbs.INTERNAL_CLI`, ADR-0007 #dispatcher).
-    ("rules", "fire"),
+    # task-I1.b3 #d1 (plan-32): `rmx rules fire --event <E>` was hook plumbing here; task 24.2a
+    # R8 moved it to `verbs.CLI_MAP` (the twin of `rmx_rules_fire`).
     # task-I1.e #d5 (plan-32): `rmx rules builtin <name>`, the packaged checks' logic over git
     # state and files, called only by a check unit's `run:` -- hook plumbing (AC-10).
     ("rules", "builtin"),
@@ -685,6 +735,8 @@ _ACTIONS_SEED = {
     ("focus", "detours"): ("rmx_focus", "detours"),
     ("focus", "return"): ("rmx_focus", "return"),
     ("focus", "clear"): ("rmx_focus", "clear"),
+    # task 24.2a R7: `focus summarize` is the verb action `summarize` (the Stop hook's promote).
+    ("focus", "summarize"): ("rmx_focus", "summarize"),
     ("unprotect",): ("rmx_curate", "unprotect"),
     ("noise",): ("rmx_curate", "noise"),
     ("unnoise",): ("rmx_curate", "unnoise"),
@@ -807,9 +859,13 @@ _TASK_26_6 = frozenset({('memory', 'compile')})
 # Task S1 R2 (2026-11-19): `migrate-to-duckdb` is deleted with the second catalog backend; the
 # path leaves LEGACY_UNPAIRED because the command is gone, not because it gained a verb.
 _TASK_S1 = frozenset({('migrate-to-duckdb',)})
+# Task 24.2a R10 (plan-24): the hook paths the mod takes over gain verbs and leave the legacy
+# `hook` category; `primer`, `grep` and `ingest-gmd` stay (they are not moved).
+_TASK_24_2A = frozenset({('focus', 'hook'), ('focus', 'summarize'), ('scan-prompt',),
+                         ('sync',)})
 LEGACY_BASELINE = (_BASELINE_3_4 - _TASK_3_7_BATCH_A - _TASK_3_7_BATCH_B - _TASK_3_7_BATCH_C
-                   - _TASK_26_6 - _TASK_S1)
-LEGACY_BASELINE_SIZE = 90
+                   - _TASK_26_6 - _TASK_S1 - _TASK_24_2A)
+LEGACY_BASELINE_SIZE = 86
 _USER_QUOTE = "internal harness/testing cli only commands"
 
 
@@ -941,7 +997,7 @@ def test_cli_actions_are_the_seeded_dispatcher_twins():
     batch A adds 19 (focus 12, curation 4, taxonomy 2, curator drain); batch B adds 9
     (graph 7 beside the `neighbors` twin, canon 2 beside the `canon find` twin); batch C
     adds 12 (matrix 9 beside `add concept`, session 2 beside `session list`, refine show)."""
-    assert len(_ACTIONS_SEED) == 55
+    assert len(_ACTIONS_SEED) == 56
     import typing
     assert dict(verbs.CLI_ACTIONS) == _ACTIONS_SEED, sorted(
         set(verbs.CLI_ACTIONS.items()) ^ set(_ACTIONS_SEED.items()))
@@ -1049,6 +1105,12 @@ CLI_ACTION_INVOKE = {
     ("task", "swap"): (["task", "swap"], {"swapped": True, "current": "CANARY-swap"},
                        {"action": "swap"}, "CANARY-swap"),
     # ---- task 3.7 batch A: the focus actions ----
+    # task 24.2a R7: `focus summarize --promote` CALLS `rmx_focus` action `summarize`; the
+    # promote's answer is the digest memory's `name` and `id` (what the CLI prints today).
+    ("focus", "summarize"): (["focus", "summarize", "--promote", "-s", "S1", "--timeout", "7"],
+                             {"name": "focus_summary_S1", "id": 4242, "session": "S1"},
+                             {"action": "summarize", "promote": True, "session": "S1",
+                              "timeout": 7.0}, "4242"),
     ("focus", "tail"): (["focus", "tail", "-n", "5", "-s", "S1"],
                         {"session": "S1", "session_source": "explicit",
                          "events": [{"ts": "t", "kind": "input", "terse": "CANARY-tail"}]},
@@ -1300,6 +1362,8 @@ ACTION_PAIRING = {
     ("focus", "detours"): ({}, set()),
     ("focus", "return"): ({}, set()),
     ("focus", "clear"): ({}, set()),
+    # task 24.2a R7: the verb's `global_` is the click `--global` (dest `is_global`).
+    ("focus", "summarize"): ({"global_": "is_global"}, set()),
     ("unprotect",): ({}, set()),
     ("noise",): ({}, set()),
     ("unnoise",): ({}, set()),
@@ -1399,7 +1463,8 @@ def test_action_shape_differences_name_real_click_options():
 
 def test_legacy_shrinks_by_exactly_the_batched_paths():
     """C6 / AC-G5: 140 - 22 - 11 - 15 = 92; task 26.6 R-D: - 1 (`memory compile`) = 91;
-    task S1 R2: - 1 (`migrate-to-duckdb`, deleted) = 90, nothing else moved."""
+    task S1 R2: - 1 (`migrate-to-duckdb`, deleted) = 90; task 24.2a R10: - 4 (`focus hook`,
+    `focus summarize`, `scan-prompt`, `sync`) = 86, nothing else moved."""
     assert set(verbs.LEGACY_UNPAIRED) == set(LEGACY_BASELINE), sorted(
         set(verbs.LEGACY_UNPAIRED) ^ set(LEGACY_BASELINE))
 
@@ -1412,6 +1477,259 @@ def test_rules_check_is_one_verb_two_adapters():
     assert verbs.CLI_MAP.get("rules_check") == ("rules", "check"), verbs.CLI_MAP.get("rules_check")
     assert "rules_check" in mcp.TOOLS, "AC-10: no rules_check MCP tool"
     assert ("rules", "builtin") in verbs.INTERNAL_CLI
+
+
+# ---- task 24.2a AC-6 (R10): the hook paths the mod takes over are twins ----------------------
+
+_MOVED_TWINS = {"rmx_focus_observe": ("focus", "hook"), "rmx_scan_prompt": ("scan-prompt",),
+                "rmx_sync": ("sync",), "rmx_rules_fire": ("rules", "fire")}
+
+
+def test_the_moved_hook_paths_are_twins_and_the_rest_stay_where_they_were():
+    """AC-6 (R10). `focus hook`, `scan-prompt`, `sync` and `rules fire` are the `calls` twins of
+    their engine verbs, no longer in `LEGACY_UNPAIRED` / `INTERNAL_CLI`; `focus summarize` is
+    the `summarize` action of `rmx_focus`. The paths that stay shell (`primer`, `grep`,
+    `ingest-gmd`, `rules replay / loaded / builtin`, `handoff ...`) keep their classes."""
+    for vname, path in _MOVED_TWINS.items():
+        assert vname in verbs.VERBS, f"no `{vname}` verb"
+        assert verbs.CLI_MAP.get(vname) == path, (vname, verbs.CLI_MAP.get(vname))
+        assert verbs.CLI_WIRING.get(vname) == "calls", (vname, verbs.CLI_WIRING.get(vname))
+        assert path not in verbs.LEGACY_UNPAIRED and path not in verbs.INTERNAL_CLI, path
+    assert verbs.CLI_ACTIONS.get(("focus", "summarize")) == ("rmx_focus", "summarize")
+    assert ("focus", "summarize") not in verbs.LEGACY_UNPAIRED
+    for path in (("primer",), ("grep",), ("ingest-gmd",)):
+        assert path in verbs.LEGACY_UNPAIRED, path
+    for path in (("rules", "replay"), ("rules", "loaded"), ("rules", "builtin"),
+                 ("handoff", "gate"), ("handoff", "pulled")):
+        assert path in verbs.INTERNAL_CLI, path
+
+
+# ---- task 24.2a AC-7 (R11 to R14): the structural gates, each with its planted must-fail copy ---
+#
+# Each gate is a function of SOURCE TEXT (or of a table) so one body judges the real tree and a
+# planted copy: the tree passes, the copy fails naming the planted verb. The six `@verb` fields
+# (d5, R11) are read off the registry: `surface`, `writes`, `tier`, `deferred`, `timeouts`,
+# `idempotent_by`.
+
+import ast  # noqa: E402
+
+_RESOLVERS = {"resolve_session_source", "resolve_event_session"}
+
+
+def _module_defs(tree: "ast.Module") -> "dict[str, ast.FunctionDef]":
+    return {n.name: n for n in tree.body if isinstance(n, ast.FunctionDef)}
+
+
+def _calls_of(node: "ast.AST") -> "set[str]":
+    out = set()
+    for n in ast.walk(node):
+        if isinstance(n, ast.Call):
+            f = n.func
+            if isinstance(f, ast.Name):
+                out.add(f.id)
+            elif isinstance(f, ast.Attribute):
+                out.add(f.attr)
+    return out
+
+
+def _reached(defs: "dict[str, ast.FunctionDef]", start: str) -> "set[str]":
+    """The module-level functions `start` names, transitively (a name it calls that is a
+    module-level def of the same source)."""
+    seen, todo = set(), [start]
+    while todo:
+        cur = todo.pop()
+        if cur in seen or cur not in defs:
+            continue
+        seen.add(cur)
+        todo += [c for c in _calls_of(defs[cur]) if c in defs]
+    return seen
+
+
+def _params(node: "ast.FunctionDef") -> "set[str]":
+    a = node.args
+    return {x.arg for x in a.posonlyargs + a.args + a.kwonlyargs}
+
+
+def _session_gate_failures(src: str, verb_fns: "set[str]") -> "list[str]":
+    """R12 (a): a verb whose body, or a module-level helper it names, calls the session
+    resolver declares `session`."""
+    defs = _module_defs(ast.parse(src))
+    bad = []
+    for fn in sorted(verb_fns):
+        if fn not in defs:
+            continue
+        reach = _reached(defs, fn)
+        if any(_RESOLVERS & _calls_of(defs[r]) for r in reach) and "session" not in _params(defs[fn]):
+            bad.append(fn)
+    return bad
+
+
+def _timeout_literal_failures(src: str, verb_fns: "set[str]") -> "list[str]":
+    """R13: a numeric `timeout=` literal in a verb body, or a numeric `timeout` default on a
+    helper a verb reaches (the verb's own signature is not a helper)."""
+    defs = _module_defs(ast.parse(src))
+    bad = []
+
+    def numeric(n) -> bool:
+        return (isinstance(n, ast.Constant) and isinstance(n.value, (int, float))
+                and not isinstance(n.value, bool))
+    for fn in sorted(verb_fns):
+        if fn not in defs:
+            continue
+        for n in ast.walk(defs[fn]):
+            if isinstance(n, ast.Call):
+                for kw in n.keywords:
+                    if kw.arg == "timeout" and numeric(kw.value):
+                        bad.append(f"{fn}: numeric timeout= literal at line {n.lineno}")
+        for h in sorted(_reached(defs, fn) - {fn}):
+            a = defs[h].args
+            pos = a.posonlyargs + a.args
+            pairs = list(zip(pos[len(pos) - len(a.defaults):], a.defaults))
+            pairs += [(k, d) for k, d in zip(a.kwonlyargs, a.kw_defaults) if d is not None]
+            if any(p.arg == "timeout" and numeric(d) for p, d in pairs):
+                bad.append(f"{fn} -> {h}: numeric timeout default on a reached helper")
+    return sorted(set(bad))
+
+
+def _surface_failures(tools: "set[str]", model: "set[str]") -> "list[str]":
+    """R12 (c): the MCP tools are exactly the model verbs."""
+    return sorted(tools ^ model)
+
+
+def _idempotent_failures(rows: "dict[str, tuple]") -> "list[str]":
+    """R14: every `writes` action has an `idempotent_by` entry (its action key, or `*`).
+    `rows`: verb -> (writes, idempotent_by, actions of the verb)."""
+    bad = []
+    for name, (writes, idem, actions) in sorted(rows.items()):
+        if not writes:
+            continue
+        need = set(writes) if isinstance(writes, (set, frozenset, list, tuple)) else (
+            set(actions) or {"*"})
+        for a in sorted(need):
+            if a not in idem and "*" not in idem:
+                bad.append(f"{name}.{a}: no idempotent_by entry")
+    return bad
+
+
+def _verb_actions(v) -> "set[str]":
+    import typing as _t
+    hint = _t.get_type_hints(v.fn).get("action")
+    return set(_t.get_args(hint)) if hint is not None else set()
+
+
+_PLANT_SRC = '''
+def helper(root, timeout=5.0):
+    return resolve_session_source(root, None, purpose="read")
+
+def bad_session(root):
+    return helper(root)
+
+def ok_session(root, session=None):
+    return helper(root)
+
+def literal_in_body(root, session=None):
+    return _call(root, "x", {}, timeout=30)
+
+def reads_the_declaration(root, session=None):
+    return _call(root, "x", {}, timeout=verb_timeout("reads_the_declaration", None))
+'''
+
+
+def test_the_session_gate_fails_on_its_planted_verb_and_passes_on_the_tree():
+    """AC-7 (R12 a). The planted source's `bad_session` calls the resolver through a helper and
+    declares no `session`: the gate names it and only it. On the tree, no verb resolves a
+    session without declaring one (R2)."""
+    fns = {"bad_session", "ok_session", "literal_in_body", "reads_the_declaration"}
+    assert _session_gate_failures(_PLANT_SRC, fns) == ["bad_session"]
+    src = Path(verbs.__file__).read_text(encoding="utf-8")
+    bad = _session_gate_failures(src, {v.fn.__name__ for v in verbs.VERBS.values()})
+    assert not bad, f"verbs that resolve a session and declare no `session`: {bad}"
+
+
+def test_the_timeout_gate_fails_on_its_planted_literals_and_passes_on_the_tree():
+    """AC-7 (R13). The planted source holds a numeric default on a reached helper (`helper`'s
+    `timeout=5.0`, reached from `bad_session` / `ok_session`) and a numeric `timeout=` literal in
+    a verb body (`literal_in_body`); `reads_the_declaration` is clean. On the tree no verb body
+    carries a literal bound and no helper a verb reaches a numeric default (the bounds are
+    `@verb(timeouts=...)`, read through `verbs.verb_timeout`)."""
+    fns = {"bad_session", "ok_session", "literal_in_body", "reads_the_declaration"}
+    bad = _timeout_literal_failures(_PLANT_SRC, fns)
+    assert any(b.startswith("bad_session -> helper") for b in bad), bad
+    assert any(b.startswith("literal_in_body:") for b in bad), bad
+    assert not any(b.startswith("reads_the_declaration") for b in bad), bad
+    src = Path(verbs.__file__).read_text(encoding="utf-8")
+    bad = _timeout_literal_failures(src, {v.fn.__name__ for v in verbs.VERBS.values()})
+    assert not bad, "\n" + "\n".join(bad)
+
+
+def test_the_surface_gate_fails_on_a_planted_tool_and_the_tools_are_the_model_verbs():
+    """AC-7 (R12 c, d6). A planted engine verb that is also a tool is named; on the tree the MCP
+    tools are exactly the model verbs and the four engine verbs are none of them."""
+    assert _surface_failures({"rmx_focus", "rmx_focus_observe"}, {"rmx_focus"}) == [
+        "rmx_focus_observe"]
+    assert not _surface_failures(set(mcp.TOOLS), set(_model_verbs()))
+    for name in _MOVED_TWINS:
+        assert verbs.VERBS[name].surface == "engine", name
+        assert name not in mcp.TOOLS, f"the model can call the engine verb {name}"
+    for name in ("rmx_focus", "rmx_memory_recall", "rmx_context", "rmx_focus_note"):
+        assert verbs.VERBS[name].surface == "model", name
+
+
+def test_the_verb_fields_have_their_defaults_and_the_engine_verbs_declare_theirs():
+    """AC-7 (R11). Defaults `surface="model"`, `writes=False`, `tier="store"`, `deferred=True` on
+    a read verb; the engine verbs' truths (`rmx_focus_observe`, `rmx_sync`, `rmx_rules_fire`
+    write; `rmx_scan_prompt` and the read verbs do not); every entry of `verb_schema()` carries
+    the six fields."""
+    ctx = verbs.VERBS["rmx_context"]
+    assert (ctx.surface, ctx.writes, ctx.tier, ctx.deferred) == ("model", False, "store", True)
+    for name in ("rmx_focus_observe", "rmx_sync", "rmx_rules_fire"):
+        assert verbs.VERBS[name].writes, f"{name} writes"
+    for name in ("rmx_scan_prompt", "rmx_query", "rmx_where", "rmx_search", "rmx_locate",
+                 "rmx_projects", "rmx_store_identity"):
+        assert verbs.VERBS[name].writes is False, f"{name} is a read"
+    for name, v in verbs.VERBS.items():
+        w = v.writes
+        assert isinstance(w, bool) or (w and set(w) <= _verb_actions(v)), (
+            f"{name}.writes {w!r} is neither a bool nor a set of its actions")
+        assert v.tier in ("store", "hub", "both"), (name, v.tier)
+    for e in verbs.verb_schema()["verbs"]:
+        missing = {"surface", "writes", "tier", "deferred", "timeouts", "idempotent_by"} - set(e)
+        assert not missing, f"{e['name']}: verb_schema() lacks {sorted(missing)}"
+
+
+def test_the_idempotency_gate_fails_on_a_planted_write_and_every_write_action_is_classified():
+    """AC-7 (R14, L361 / Q136 = b). A planted write action with no `idempotent_by` entry is
+    named; on the tree every `writes` action has one (its action key, or `*`), and the three new
+    write verbs say how a repeat is recognised: `rmx_focus_observe` by the stored `tool_use_id`,
+    `rmx_sync` `natural` for both actions."""
+    assert _idempotent_failures({"x": ({"a", "b"}, {"a": "natural"}, {"a", "b"})}) == [
+        "x.b: no idempotent_by entry"]
+    rows = {n: (v.writes, v.idempotent_by or {}, _verb_actions(v)) for n, v in verbs.VERBS.items()}
+    assert not _idempotent_failures(rows), _idempotent_failures(rows)
+    assert "tool_use_id" in set((verbs.VERBS["rmx_focus_observe"].idempotent_by or {}).values())
+    sync_by = verbs.VERBS["rmx_sync"].idempotent_by
+    assert {sync_by.get("flush", sync_by.get("*")), sync_by.get("enqueue", sync_by.get("*"))} == {
+        "natural"}, sync_by
+
+
+def test_a_declared_timeout_is_read_through_verb_timeout_and_joins_the_schema_hash():
+    """AC-7 (R13). `verbs.verb_timeout(name, action)` returns the declared bound (`*` without
+    actions); changing a declared timeout changes THAT verb's schema hash and no other's."""
+    v = verbs.VERBS["rmx_sync"]
+    assert v.timeouts, "rmx_sync declares its bounds"
+    key = "flush" if "flush" in v.timeouts else next(iter(v.timeouts))
+    assert verbs.verb_timeout("rmx_sync", None if key == "*" else key) == v.timeouts[key]
+    all0, per0 = verbs.verb_schema_hashes()
+    declared = dict(v.timeouts)
+    try:
+        v.timeouts = {**declared, key: (declared[key] or 0) + 7.0}
+        all1, per1 = verbs.verb_schema_hashes()
+    finally:
+        v.timeouts = declared
+    assert per1["rmx_sync"] != per0["rmx_sync"] and all1 != all0
+    assert {n: h for n, h in per1.items() if n != "rmx_sync"} == {
+        n: h for n, h in per0.items() if n != "rmx_sync"}, "another verb's hash moved"
+    assert verbs.verb_schema_hashes() == (all0, per0)
 
 
 # ---- task 24.2 AC-16 (24.2a R14's gate, read by 24.2's idempotency keys) ------------------------

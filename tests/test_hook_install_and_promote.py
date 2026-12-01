@@ -779,3 +779,54 @@ def test_legacy_partition_probe_warns_and_does_not_cache_a_timeout(tmp_path, mon
     assert "warning" in err and "THIS command only" in err, err
     assert cli_mod._memory_partition_default(timeout=1.0) == legacy
     assert calls == ["partition_list", "partition_list"], calls
+
+
+# ---- task 24.2a AC-4 (R7): `rmx_focus` action `summarize` promotes the NAMED session -----------
+
+
+def test_summarize_with_an_explicit_session_promotes_that_sessions_digest():
+    """AC-4 (R7, bug-100's case). `rmx_focus(action="summarize", promote=True, session=A)` writes
+    A's digest (`focus_summary_<A>`, carrying A's own input text) even though B is the newest
+    ring and a pid pointer / `$RMX_SESSION` name B: an explicit session is used verbatim, never
+    the newest ring. Run in-process against a real daemon; the digest is read back through
+    `rmx memory get`. HEAD: `summarize` is not a `rmx_focus` action."""
+    import os as _os
+    import re as _re
+    import uuid as _uuid
+
+    from refmatrix import stm as stm_mod, verbs
+    from tests.held_writer import HeldWriterDaemon
+    from tests.task21_1_support import run_rmx
+    root = Path(_os.environ["REFMATRIX_ROOT"])
+    tag = _uuid.uuid4().hex[:6]
+    a, b = f"summA{tag}", f"summB{tag}"
+    stm_mod.Stm(root, a).record("input", f"work in session A {tag} (the one named)")
+    stm_mod.Stm(root, b).record("input", f"work in session B {tag} (the newest ring)")
+    slug = lambda s: _re.sub(r"[^A-Za-z0-9]+", "", s)[:12] or "default"      # noqa: E731
+    from tests.timing import wait_for
+    c = f"summC{tag}"
+    stm_mod.Stm(root, c).record("input", f"work in session C {tag} (the shell control)")
+    stm_mod.Stm(root, b).record("input", f"newest again {tag}")        # B is the newest ring
+
+    def digest(sess: str, needle: str) -> bool:
+        got = run_rmx(["memory", "get", f"focus_summary_{slug(sess)}"], root=root)
+        return got.returncode == 0 and needle in got.stdout
+
+    with HeldWriterDaemon(root, flush_s=1.0):
+        # The control: the shell command with `-s C` promotes C's digest, not the newest ring's.
+        ctl = run_rmx(["focus", "summarize", "--promote", "-s", c, "--timeout", "30"], root=root)
+        assert ctl.returncode == 0, ctl.stdout + ctl.stderr
+        wait_for(lambda: digest(c, f"session C {tag}"), timeout=30.0,
+                 what="the control digest to be readable")
+        _os.environ["RMX_SESSION"] = b
+        try:
+            res = verbs.VERBS["rmx_focus"].run(
+                root, {"action": "summarize", "promote": True, "session": a, "timeout": 30})
+        finally:
+            _os.environ.pop("RMX_SESSION", None)
+        assert isinstance(res, dict), res
+        wait_for(lambda: digest(a, f"session A {tag}"), timeout=30.0,
+                 what="the named session's digest to be readable")
+        other = run_rmx(["memory", "get", f"focus_summary_{slug(b)}"], root=root)
+        assert other.returncode != 0 or f"session B {tag}" not in other.stdout, (
+            "the newest ring's digest was promoted too")

@@ -560,7 +560,8 @@ def _coverage_alpha() -> float:
         return 0.0
 
 
-def _stm_seed_ids(s: Store, root, *, max_seeds: int = 8) -> list[int]:
+def _stm_seed_ids(s: Store, root, *, max_seeds: int = 8,
+                  session: "str | None" = None) -> list[int]:
     """Concept ids for the session's current focus, as extra walk seeds.
 
     The STM focus graph is already maintained per session and already
@@ -572,6 +573,9 @@ def _stm_seed_ids(s: Store, root, *, max_seeds: int = 8) -> list[int]:
     of the pipeline cannot help with.
 
     Best-effort: no STM, no session, unresolvable names -> no extra seeds.
+
+    `session` (task 24.2a R2, bug-100's mechanism): the caller's own session, used verbatim; with
+    none the newest ring stands, as before.
     """
     if root is None:
         return []
@@ -580,7 +584,7 @@ def _stm_seed_ids(s: Store, root, *, max_seeds: int = 8) -> list[int]:
 
         from refmatrix.stm import Stm, latest_session
         root = _P(root)
-        session = latest_session(root)
+        session = session or latest_session(root)
         if not session:
             return []
         graph = Stm(root, session=session).focus_graph(top=30)
@@ -652,6 +656,7 @@ def _stm_seed_ids(s: Store, root, *, max_seeds: int = 8) -> list[int]:
 
 def _enrich_rerank(
     s: Store, matches: list[str], *, max_concepts: int, root=None,
+    session: "str | None" = None,
 ) -> list[str]:
     """Full-enrichment ranking: canonical-expanded seeds (+ STM focus) walked
     to degree 2, coalesced by how many seeds reach each node, then ranked.
@@ -672,7 +677,7 @@ def _enrich_rerank(
             s, seed_ids, k=max_concepts, kinds=("concept",),
             include_seeds=True,
             hops=_enrich_hops(),
-            stm_seed_ids=_stm_seed_ids(s, root) if _enrich_stm() else None,
+            stm_seed_ids=_stm_seed_ids(s, root, session=session) if _enrich_stm() else None,
             clique_weight=_clique_weight(),
         )
     except Exception:
@@ -686,6 +691,7 @@ def _enrich_rerank(
 
 def _net_rerank(
     s: Store, matches: list[str], *, max_concepts: int, root=None,
+    session: "str | None" = None,
 ) -> list[str]:
     """Core clique -> tldr expansion -> corroboration cull -> ranked concepts.
 
@@ -707,7 +713,7 @@ def _net_rerank(
         ranked = net_mod.net_concepts(
             s, seed_ids, k=max_concepts, kinds=("concept",),
             include_seeds=True,
-            stm_seed_ids=_stm_seed_ids(s, root),
+            stm_seed_ids=_stm_seed_ids(s, root, session=session),
             min_support=_net_min_support(),
             use_bodies=_net_use_bodies(),
         )
@@ -922,8 +928,12 @@ def scan_prompt(
     trace: "dict | None" = None,
     max_bytes: "int | None" = None,
     capture: "str | None" = None,
+    session: "str | None" = None,
 ) -> str:
     """Emit context bundles for a prompt's symbols.
+
+    `session` (task 24.2a R2): the caller's own session, used verbatim for the STM seeds and the
+    composite; with none, the newest ring stands, as before.
 
     `trace` (task 21.1 R11), when given, receives `retrieved` — every item the bundles
     retrieved, before the cross-section dedup and the budget cut — and `delivered` — every
@@ -977,7 +987,7 @@ def scan_prompt(
                 s, composite_root, k=composite_k,
                 expand=composite_expand, max_tokens=composite_max_tokens,
                 every=composite_every, intra_edges=composite_intra_edges,
-                status=_comp_status)
+                session=session, status=_comp_status)
             if comp:
                 _comp_commit.append(commit)
         except Exception as e:  # noqa: BLE001 -- bug-256: said and counted, never silent
@@ -1013,10 +1023,10 @@ def scan_prompt(
         matches = _ppr_rerank(s, matches, max_concepts=max_concepts)
     elif matches and rank == "enrich":
         matches = _enrich_rerank(
-            s, matches, max_concepts=max_concepts, root=composite_root)
+            s, matches, max_concepts=max_concepts, root=composite_root, session=session)
     elif matches and rank == "net":
         matches = _net_rerank(
-            s, matches, max_concepts=max_concepts, root=composite_root)
+            s, matches, max_concepts=max_concepts, root=composite_root, session=session)
     elif matches and rank == "assoc":
         matches = _assoc_rerank(s, matches, max_concepts=max_concepts)
     # Rerankers can reintroduce a twin the salience pass already collapsed
