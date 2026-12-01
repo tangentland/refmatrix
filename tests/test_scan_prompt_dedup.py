@@ -557,3 +557,69 @@ def test_the_curator_line_is_said_once_per_change_per_session(tmp_path):
     assert status("sess-b476a").strip() == "", "bug-476: the changed line said twice"
     assert "curator-queue: 4 " in status(None), "with no session every call prints (1)"
     assert "curator-queue: 4 " in status(None), "with no session every call prints (2)"
+
+
+# ---- L423 (1): the scan-prompt switch ------------------------------------------------------
+#
+# 2026-12-01, L423: scan-prompt can be paused so it can be compared with tool-keyed injection
+# (POP row 7). `rmx switch scan-prompt off` pauses the generated UserPromptSubmit scan-prompt
+# entry: it prints no context block, and the curator line on the same entry is still said.
+# Prompt recall and input capture are other entries and are untouched. An explicit
+# `rmx scan-prompt` still answers: the switch pauses the hook, not the tool. Like `rmx learn`,
+# a store marker and a user-level marker (`--global`, under the rmx home: `RMX_HOME`, else
+# `~/.refmatrix`); either one turns it off. Every flip is a dated line in the status, so a
+# comparison can tell which prompts ran with it off. Each call gets its own `RMX_HOME` (a global
+# flip never reaches a parallel shard) and its own session (no per-session dedupe hides a block).
+
+_SWITCH_FLIP = re.compile(r"last flip: \d{4}-\d\d-\d\dT\S+ (on|off) \((store|global)\)")
+
+
+@pytest.mark.parametrize("scope", ["store", "global"])
+def test_the_scan_prompt_switch_pauses_only_the_hook_entry(supersede_store, tmp_path,
+                                                            _live_logs_untouched_here, scope):
+    from refmatrix import gmd_curator
+    root = supersede_store
+    gmd_curator.write_spool(root, [str(root.parent / "docs" / "l423_change.md")])
+    scan_cmd = h.generated_cmd(root, "UserPromptSubmit", "scan-prompt")
+    recall_cmd = h.generated_cmd(root, "UserPromptSubmit", "memory recall")
+    flag = ["--global"] if scope == "global" else []
+    rmx_home = tmp_path / "rmxhome"
+    rmx_home.mkdir()
+    calls = iter(range(1000))
+
+    def hook(cmd: str) -> str:
+        r = h.run_hook_bytes(cmd, root=root, RMX_HOME=str(rmx_home), envelope={
+            "session_id": f"sess-l423-{next(calls)}", "prompt": _SUP["plain"],
+            "hook_event_name": "UserPromptSubmit", "cwd": "", "transcript_path": ""})
+        assert r.returncode == 0, r.stderr[-2000:]
+        return r.stdout.decode("utf-8")
+
+    def switch(*args: str) -> str:
+        r = h.run_rmx(["switch", "scan-prompt", *args], root=root, RMX_HOME=str(rmx_home))
+        assert r.returncode == 0, (args, r.stdout[-1000:], r.stderr[-2000:])
+        return r.stdout
+
+    on = hook(scan_cmd)
+    assert "=== context for" in on, f"control: scan-prompt delivered no block: {on[:400]!r}"
+    assert "curator-queue: 1 " in on, f"control: no curator line: {on[-400:]!r}"
+    assert hook(recall_cmd).strip(), "control: prompt recall delivered nothing"
+    assert "ON" in switch(), "the switch starts on"
+    try:
+        switch("off", *flag)
+        st = switch()
+        assert "OFF" in st, f"status after off: {st!r}"
+        flip = _SWITCH_FLIP.search(st)
+        assert flip and flip.groups() == ("off", scope), f"no dated flip line: {st!r}"
+        off = hook(scan_cmd)
+        assert "=== context for" not in off, f"L423: the paused entry injected: {off[:400]!r}"
+        assert "curator-queue: 1 " in off, f"L423: the curator line went with it: {off!r}"
+        assert hook(recall_cmd).strip(), "L423: prompt recall went with the switch"
+        r = h.run_rmx(["scan-prompt", "--text", _SUP["plain"]], root=root,
+                      RMX_HOME=str(rmx_home))
+        assert r.returncode == 0, r.stderr[-2000:]
+        assert "=== context for" in r.stdout, "an explicit scan-prompt was paused too"
+    finally:
+        switch("on", *flag)
+    st = switch()
+    assert "ON" in st and (_SWITCH_FLIP.search(st) or [None, None])[1] == "on", st
+    assert "=== context for" in hook(scan_cmd), "on did not restore the entry"
