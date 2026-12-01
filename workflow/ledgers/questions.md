@@ -18,7 +18,7 @@ Moved out of [[plan-of-plans]] on 2026-11-26 (the user, 2026-11-26: "we need to 
 ## Questions {#questions}
 
 
-Next id: **Q172**. Open: none. Q171 answered (L411), Q170 (L410). Q156, Q167-Q169 answered (L402). Q160 answered (L386). Q157-Q159 answered (L384). Q155 answered (L383). Q151-Q153 answered (L380), Q154 (L381). Q148 (L379), Q144 (L376), Q149 (L377), Q150 (L378), Q146 (L375), Q145 (L373), Q147 (L374) answered. Q143 answered (L372); Q127-Q129 and Q142 answered (L368-L371). Each reply that asks anything ends with the ids still open.
+Next id: **Q173**. Open: Q172. Q171 answered (L411), Q170 (L410). Q156, Q167-Q169 answered (L402). Q160 answered (L386). Q157-Q159 answered (L384). Q155 answered (L383). Q151-Q153 answered (L380), Q154 (L381). Q148 (L379), Q144 (L376), Q149 (L377), Q150 (L378), Q146 (L375), Q145 (L373), Q147 (L374) answered. Q143 answered (L372); Q127-Q129 and Q142 answered (L368-L371). Each reply that asks anything ends with the ids still open.
 
 | id | asked | question | options (lead's recommendation first) | status |
 |---|---|---|---|---|
@@ -125,4 +125,5 @@ Next id: **Q172**. Open: none. Q171 answered (L411), Q170 (L410). Q156, Q167-Q16
 | Q169 | 2026-11-30 | L383: the 14 existing PATTERN files are re-checked against L380's definition (independent sightings only) before any is resolved. When? | **(a, rec)** fold it into 0.90.2's release ch-bsd pass (it reads the same range and the same ledger); (b) a separate ch-bsd run now; (c) at the next plan's completion | answered: a (L402) |
 | Q170 | 2026-11-30 | spec-1m (row 1m, agent run limits) Q-1m-1: the time limit counts active minutes (time the agent is working, across its rounds) or wall time since launch? | **(a, rec)** active minutes: an agent idle on a long lane run or waiting for the lead is not penalised; the stuck-on-one-call case is caught separately (the watch's 30-min stall alert, D13); (b) wall time since launch | answered: a (L410) |
 | Q171 | 2026-11-30 | spec-1m Q-1m-2: the build-class default for lane runs per agent, 20 or 30? | **(a, rec)** 20: replayed over 52 runs it stops none in a first round; 30 never fires on today's runs; (b) 30 | answered: 12 (L411) |
+| Q172 | 2026-11-30 | L413's reason (the lead writes the test into the brief instead of a RED agent producing it, a review, then a GREEN) also fits a feature: does it extend to features, starting with 1m? | **(a, rec)** yes: a feature is one `ch-builder` whose brief carries the spec's test list (the lead's), seen-failing not required; the lead reviews the diff and the test output; (b) no: features keep RED and GREEN in separate hands (L386) | open |
 {#questions-table}
