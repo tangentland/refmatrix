@@ -707,6 +707,35 @@ def daemon_status():
         )
 
 
+@daemon.command("identity")
+@click.option("--json", "as_json", is_flag=True, help="Print the verb's result as JSON.")
+def daemon_identity(as_json):
+    """Show the store's recorded runtime identity (task 24.1 R5): the rmx binary and version
+    its daemon runs, the verb-schema hash, its sockets, started_at / stopped_at, and whether
+    the record names the live daemon. Reads `<store>/.refmatrix/identity.json`; the twin of
+    the `rmx_store_identity` verb. Exit 1 when the store has never recorded one or the
+    daemon is up without one."""
+    from refmatrix import verbs as _verbs
+    try:
+        res = _verbs.store_identity(_cli._root())
+    except _verbs.VerbError as e:
+        raise click.ClickException(" ".join(str(e).split())) from None
+    if as_json:
+        click.echo(json.dumps(res, indent=2, sort_keys=True))
+        return
+    live = res["live"]
+    state = ("up" if live["up"] else "busy" if live["busy"] else "down")
+    click.echo(f"store    {res.get('store_name')}  ({res.get('store_root')})")
+    click.echo(f"daemon   {state}  pid={live['pid']}  recorded pid={res.get('pid')}  "
+               f"consistent={res['consistent']}")
+    click.echo(f"version  {res.get('version')}  started {res.get('started_at')}"
+               + (f"  stopped {res['stopped_at']}" if res.get("stopped_at") else ""))
+    click.echo(f"rmx      {res.get('rmx_bin') or '(none: ' + str(res.get('rmx_bin_error')) + ')'}")
+    click.echo(f"code     {res.get('code_path')}  dev_tree={res.get('dev_tree')}")
+    click.echo(f"verbs    {res.get('verb_count')}  schema {res.get('verb_schema_hash')}")
+    click.echo(f"socket   {res.get('socket')}")
+
+
 @daemon.group("launchctl")
 def daemon_launchctl():
     """Generate + manage a macOS launchd LaunchAgent for the active store.

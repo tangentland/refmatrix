@@ -138,6 +138,9 @@ PAIRING = {
     # task-I1.e #d1 (AC-10): the check runner. `repo` is a verb duty with no CLI option (the
     # CLI checks the work tree it runs in); `--json` is the CLI's rendering switch.
     "rules_check": (("rules", "check"), {}, {"repo"}),
+    # task 24.1 R5 (plan-24): the store's runtime identity. The verb takes no parameter beyond
+    # the transport's; the twin's `--json` is the CLI's rendering switch.
+    "rmx_store_identity": (("daemon", "identity"), {}, set()),
 }
 # A no_twin param that DOES have a same-named click option must be one of
 # these declared shape differences (a click `multiple=True` option defaults
@@ -427,6 +430,15 @@ CLI_INVOKE = {
                     {"event": "commit", "ran": ["CANARY-check"], "passed": ["CANARY-check"],
                      "failed": [], "rows": 0, "problems": [], "repo": "/r"},
                     {"on": "commit", "message": "msg.txt"}, "CANARY-check"),
+    # task 24.1 R5: `rmx daemon identity --json` CALLS the verb (CLI_WIRING `calls`) and prints
+    # its dict.
+    "rmx_store_identity": (["daemon", "identity", "--json"],
+                           {"format": 1, "pid": 4242, "rmx_bin": "/x/CANARY-identity/rmx",
+                            "verb_schema_hash": "0" * 64,
+                            "live": {"up": True, "busy": False, "pid": 4242,
+                                     "heartbeat_age_s": 0.5},
+                            "consistent": True},
+                           {}, "CANARY-identity"),
 }
 # payload-class twins: argv + the daemon op the click command must issue with
 # a payload built by the verb's helper (recorded by wrapping the helper).

@@ -416,6 +416,7 @@
   "daemon_launchctl_print": "daemon_cmds",
   "daemon_launchctl_status": "daemon_cmds",
   "daemon_launchctl_uninstall": "daemon_cmds",
+  "daemon_identity": "daemon_cmds",
   "daemon_restart": "daemon_cmds",
   "daemon_start": "daemon_cmds",
   "daemon_status": "daemon_cmds",

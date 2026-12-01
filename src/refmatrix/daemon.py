@@ -42,6 +42,8 @@ from refmatrix.subproc import subproc_embed_enabled
 SOCKET_NAME = "rmxd.sock"
 PID_NAME = "rmxd.pid"
 LOG_NAME = "rmxd.log"
+# task 24.1 (plan-24): the store runtime identity, one atomic JSON file beside the socket.
+IDENTITY_NAME = "identity.json"
 # Written by a READ surface that hit DuckDB index drift (plan-4 task 4.1):
 # `{table, op, at}`. Boot repairs the named table before serving and clears
 # it; `rmx daemon status` shows `repair pending: <table>` while it exists.
@@ -1809,6 +1811,9 @@ class Daemon:
 
     def serve_forever(self) -> int:
         sock_path = socket_path(self.root)
+        # the identity record's `started_at` is when this serve began, not when the (slow) store
+        # open let the socket bind (task 24.1 R2)
+        self._started_epoch = time.time()
         # bug-267 (rulings L151, L169, 2026-11-15): off the main thread this
         # daemon is served INSIDE a host process. The host owns its signals
         # (Python only lets the main thread install handlers, so trying raised
@@ -2033,6 +2038,8 @@ class Daemon:
         os.chmod(sock_path, 0o600)
         srv.listen(16)
         srv.settimeout(1.0)
+        # task 24.1 R2: the socket is bound, so this daemon is the store's; record who it is
+        write_identity(self)
 
         def _shutdown(*_):
             self._stop = True
@@ -2262,6 +2269,9 @@ class Daemon:
                     )
                 elif close_err:
                     self._log(f"store close failed: {close_err[0]!r}")
+            # task 24.1 R4: after the store closes, the record says "stopped" (a fast-exit
+            # never reaches here, so a crash leaves a record with no `stopped_at`)
+            write_identity_stopped(self)
             self._log("daemon stopped")
             # ch-bsd r2 m-r2-3: the handler serve_forever attached comes off
             # before the log fh closes (an in-process daemon left it on the
@@ -3518,6 +3528,154 @@ class Daemon:
             pass
 
 
+# ---------- the store runtime identity (task 24.1) --------------------------------
+
+
+def identity_path(root: Path) -> Path:
+    return Path(root) / IDENTITY_NAME
+
+
+def _iso_ms(epoch: float) -> str:
+    """UTC ISO-8601 with milliseconds, `2026-12-01T10:20:30.123Z`."""
+    import datetime as _dt
+    t = _dt.datetime.fromtimestamp(epoch, _dt.timezone.utc)
+    return t.strftime("%Y-%m-%dT%H:%M:%S.") + f"{t.microsecond // 1000:03d}Z"
+
+
+_VERB_SCHEMA: "tuple | None" = None
+
+
+def _verb_schema_hashes() -> tuple:
+    """`(all_hash, {verb: hash})`, computed once per process like `_process_identity` (the
+    registry cannot change within a process; the ping and the record share this one answer)."""
+    global _VERB_SCHEMA
+    if _VERB_SCHEMA is None:
+        from refmatrix import verbs as _verbs
+        _VERB_SCHEMA = _verbs.verb_schema_hashes()
+    return _VERB_SCHEMA
+
+
+def build_identity(root: Path, started_epoch: "float | None" = None) -> dict:
+    """The record R2 lists. `code_path` / `dev_tree` / `dev_reason` / `identity_error` are the
+    ping's (one `_process_identity()` computation); the binary comes from the ONE resolver,
+    `launchctl._rmx_path` (`$RMX_BIN`, else an rmx argv[0]), never a PATH lookup (R7, bug-028): a
+    failure records `null` + `rmx_bin_error`, never a guess (d5)."""
+    from refmatrix import __version__ as _v
+    from refmatrix import discovery, launchctl
+    started = time.time() if started_epoch is None else float(started_epoch)
+    ident = _process_identity()
+    try:
+        rmx_bin: "str | None" = launchctl._rmx_path()
+        bin_source: "str | None" = "RMX_BIN" if os.environ.get("RMX_BIN") else "argv0"
+        bin_error: "str | None" = None
+    except FileNotFoundError as e:
+        rmx_bin, bin_source, bin_error = None, None, str(e)
+    all_hash, per_verb = _verb_schema_hashes()
+    store_root = os.path.abspath(root)
+    return {
+        "format": 1,
+        "pid": os.getpid(),
+        "started_at": _iso_ms(started),
+        "started_epoch": started,
+        "version": _v,
+        "rmx_bin": rmx_bin,
+        "rmx_bin_source": bin_source,
+        "rmx_bin_error": bin_error,
+        "code_path": ident["code_path"],
+        "dev_tree": ident["dev_tree"],
+        "dev_reason": ident.get("dev_reason"),
+        "identity_error": ident.get("identity_error"),
+        "python": sys.executable,
+        "store_root": store_root,
+        "project_root": os.path.dirname(store_root),
+        "store_name": discovery.store_name(Path(root)),
+        "socket": os.path.abspath(socket_path(root)),
+        "verb_schema_hash": all_hash,
+        "verb_hashes": per_verb,
+        "verb_count": len(per_verb),
+        # 24.2 fills the HTTP fields
+        "http_socket": None,
+        "http_error": None,
+    }
+
+
+def write_identity_file(root: Path, rec: dict) -> None:
+    """R3: atomic and readable without refmatrix: `identity.json.tmp.<pid>` is written, fsynced
+    (mode 0o600), then `os.replace`d over `identity.json`; plain UTF-8 JSON, one object. Raises
+    `OSError` (naming the path) on failure; the tmp file is removed when it is a file."""
+    final = identity_path(root)
+    tmp = final.with_name(f"{IDENTITY_NAME}.tmp.{os.getpid()}")
+    data = json.dumps(rec, indent=2, sort_keys=True, ensure_ascii=False).encode("utf-8") + b"\n"
+    try:
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        try:
+            os.fchmod(fd, 0o600)
+            os.write(fd, data)
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+        os.replace(tmp, final)
+    except OSError:
+        try:
+            if tmp.is_file():
+                tmp.unlink()
+        except OSError:
+            pass            # the original error below is the one reported
+        raise
+
+
+def _identity_failed(d: "Daemon", what: str, path, exc: BaseException) -> None:
+    """R3: a failed identity write is ONE line naming the path and the errno, in `rmxd.log`
+    and on the daemon's stderr log; the daemon keeps serving (the record is for clients, the
+    line-JSON socket does not depend on it). No silent failure on a memory path."""
+    errno_ = getattr(exc, "errno", None)
+    line = (f"identity {what} FAILED: {path} (errno {errno_}"
+            f"{' ' + os.strerror(errno_) if errno_ else ''}): {exc!r}")
+    line = " ".join(line.split())
+    d._log(line)
+    try:
+        sys.stderr.write(f"{line}\n")
+        sys.stderr.flush()
+    except (OSError, ValueError):
+        pass    # stderr closed: the rmxd.log line above is the record
+
+
+def write_identity(d: "Daemon") -> None:
+    """R2: record this daemon's identity at `serve_forever`, right after the socket binds, and
+    remember what was written for the stop rewrite. A failure is logged and serving goes on."""
+    path = identity_path(d.root)
+    try:
+        rec = build_identity(d.root, getattr(d, "_started_epoch", None))
+        write_identity_file(d.root, rec)
+    except Exception as exc:  # noqa: BLE001 -- logged by name and errno; serving goes on
+        _identity_failed(d, "write", getattr(exc, "filename", None) or path, exc)
+        return
+    d._identity_record = rec
+
+
+def write_identity_stopped(d: "Daemon") -> None:
+    """R4: rewrite the record with `stopped_at` / `stopped_epoch`, the same pid and every other
+    field as written. Only when this daemon's own record is the file on disk (a successor that
+    already replaced it is not overwritten); nothing when the start write failed."""
+    rec = getattr(d, "_identity_record", None)
+    if rec is None:
+        return
+    path = identity_path(d.root)
+    try:
+        try:
+            on_disk = json.loads(path.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            on_disk = None
+        if on_disk is not None and on_disk.get("pid") != rec["pid"]:
+            d._log(f"identity stop rewrite skipped: {path} now belongs to pid "
+                   f"{on_disk.get('pid')}")
+            return
+        now = time.time()
+        write_identity_file(d.root, {**rec, "stopped_at": _iso_ms(now), "stopped_epoch": now})
+    except Exception as exc:  # noqa: BLE001 -- logged by name and errno
+        _identity_failed(d, "stop rewrite", getattr(exc, "filename", None) or path, exc)
+
+
 # ---------- op handlers -----------------------------------------------------
 
 
@@ -3550,6 +3708,12 @@ def _op_ping(d: Daemon, args: dict) -> dict:
     # (bsd-plan1-r4 #b-1: the readers existed, the producer dropped it).
     if ident.get("identity_error"):
         out["identity_error"] = ident["identity_error"]
+    # task 24.1 R6: the hash of this process's verb registry, so a client compares verbs
+    # without reading identity.json. Never takes the ping down; a failure is on the wire.
+    try:
+        out["verb_schema_hash"] = _verb_schema_hashes()[0]
+    except Exception as e:  # noqa: BLE001 -- liveness probe; the reason is the reply
+        out["verb_schema_error"] = f"{type(e).__name__}: {e}"
     # The recorded sync errors per route, until each route's next clean flush
     # clears it (26.2 r1 + r2 #b2-1): `rmx daemon status` renders them from
     # here. Read with getattr: ping is the liveness probe and must answer for
