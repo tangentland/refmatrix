@@ -1183,6 +1183,16 @@ def test_no_capture_write_goes_through_a_fixed_temp_name(event):
     caps = _capture_commands(iu.dispatch_hooks(proj))
     (_ev, cmd), = caps[event]
     env_in = _capture_envelope(proj, event)
+    # The graph is saved when an event admits refs: the tool and say cases name some (the live
+    # rows were `focus hook tool` captures of real work).
+    if event == "tool":
+        env_in = iu.bash_env(proj, S8, "grep -n alpha_beta_gamma src/refmatrix/parser_core.py",
+                             event="PostToolUse")
+    elif event == "say":
+        (proj / "say-transcript.jsonl").write_text(json.dumps({"type": "assistant", "message": {
+            "role": "assistant", "content": [{"type": "text", "text":
+                "I read alpha_beta_gamma in src/refmatrix/parser_core.py and fixed "
+                "parse_tokens_fast."}]}}) + "\n")
     # A session's focus graph starts at its first prompt: the input capture runs first, as in a
     # live session, then this event's own capture creates whatever else it writes.
     (_ev, in_cmd), = caps["input"]
