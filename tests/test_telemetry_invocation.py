@@ -192,8 +192,11 @@ def test_the_recall_trigger_names_the_channel_before_any_inference(trigger, expe
                                     invocation="hook", trigger=None) == "precompact"
 
 
-def test_a_mod_callers_context_call_carries_its_session_and_invocation(monkeypatch):
-    """AC-1 (R1, R2): through `rmx_context`, run in-process on a fixture store served by a real
+@pytest.mark.parametrize("as_mod", [False, True], ids=["control-no-caller", "mod-caller"])
+def test_a_mod_callers_context_call_carries_its_session_and_invocation(monkeypatch, as_mod):
+    """AC-1 (R1, R2). `control-no-caller` is the fixture's proof (it passes at HEAD by design: the
+    same call with no caller writes a context row, delivers an item and resolves the session
+    through the ladder, to S2 or S3, never S1). `mod-caller`:: through `rmx_context`, run in-process on a fixture store served by a real
     daemon, with `verbs.caller(session="S1", invocation="mod", in_host=True)` active,
     `$RMX_SESSION=S2` and a pid pointer naming S3: the call's query.log row and every
     recall-event row carry `session == "S1"` and `invocation == "mod"`. HEAD: the verb resolves
@@ -234,7 +237,10 @@ def test_a_mod_callers_context_call_carries_its_session_and_invocation(monkeypat
     stm.write_pid_pointer(os.getpid(), "S3", root=root)
     daemon = h.SandboxDaemon(root, RMX_NO_EMBED_WARMUP="1", RMX_RERANK="0")
     try:
-        with verbs.caller(session="S1", invocation="mod", in_host=True):
+        if as_mod:
+            with verbs.caller(session="S1", invocation="mod", in_host=True):
+                out = verbs.VERBS["rmx_context"].run(root, {"ref": "widget_registry"})
+        else:
             out = verbs.VERBS["rmx_context"].run(root, {"ref": "widget_registry"})
     finally:
         daemon.stop()
@@ -244,6 +250,10 @@ def test_a_mod_callers_context_call_carries_its_session_and_invocation(monkeypat
         finally:
             rmx_sandbox.remove_tree(proj)
     assert out, "fixture: the context call answered nothing"
+    assert len(rows) == 1 and evs, (
+        f"fixture: {len(rows)} context row(s) and {len(evs)} recall event(s) were written")
+    if not as_mod:
+        assert rows[0].get("session") != "S1" and rows[0].get("invocation") != "mod", rows
+        return
     assert [(r.get("session"), r.get("invocation")) for r in rows] == [("S1", "mod")], rows
-    assert evs, "fixture: the call delivered nothing, so no recall event was written"
     assert {(e.get("session"), e.get("invocation")) for e in evs} == {("S1", "mod")}, evs

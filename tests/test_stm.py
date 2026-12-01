@@ -420,17 +420,19 @@ def _obs_store():
     return root
 
 
-def _obs_git(repo, *args):
+def _obs_git(repo, *args) -> str:
     import subprocess
 
     from tests import task21_1_support as h
+    when = "2026-01-01T00:00:00 +0000"       # fixed dates: the same commit has the same sha twice
     env = h.clean_env(GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_NOSYSTEM="1",
                       HOME=__import__("os").environ["HOME"], GIT_AUTHOR_NAME="t",
                       GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t",
-                      GIT_COMMITTER_EMAIL="t@t")
+                      GIT_COMMITTER_EMAIL="t@t", GIT_AUTHOR_DATE=when, GIT_COMMITTER_DATE=when)
     r = subprocess.run(["git", *args], cwd=str(repo), env=env, capture_output=True, text=True,
                        timeout=60)
     assert r.returncode == 0, f"git {args}: {r.stderr}"
+    return r.stdout.strip()
 
 
 def _obs_ring(root, session):
@@ -447,15 +449,15 @@ def _observe(root, **args):
 def test_observe_leaves_the_ring_the_shell_hook_leaves_and_drops_a_duplicate_tool_event():
     """AC-2 (R3, 24.6 d6). `tool-pre` then `tool` for one `tool_use_id` (a Bash `git commit` and
     its result), once through `rmx focus hook` and once through the verb, leave the SAME ring
-    (the git milestone, the harvested why: the in-flight park keyed by `tool_use_id`, the
-    sig taken before the commit). A second `tool` for that id records nothing and answers
-    `{"recorded": false}`, also from a fresh process (a daemon restart: the answer is read from
-    the ring, never kept in memory). HEAD: no such verb."""
+    (the git milestone, the harvested why: the in-flight park keyed by `tool_use_id`, the sig
+    taken before the commit). The two runs share ONE repository: the commit is made, undone
+    with `reset --hard`, and made again with fixed dates, so both runs see the same sha. A
+    second `tool` for that id records nothing and answers `{"recorded": false}`, also from a
+    fresh process (a daemon restart: the answer is read from the ring, never kept in memory).
+    HEAD: no such verb (the shell half, which runs first, passes)."""
     import json
-    import os
     import subprocess
     import sys
-    from pathlib import Path
 
     import rmx_sandbox
 
@@ -469,41 +471,48 @@ def test_observe_leaves_the_ring_the_shell_hook_leaves_and_drops_a_duplicate_too
         (repo / "a.txt").write_text("a\n")
         _obs_git(repo, "add", "-A")
         _obs_git(repo, "commit", "-q", "-m", "first")
+        first = _obs_git(repo, "rev-parse", "HEAD")
         cmd = "git commit -q --allow-empty -m milestone-24-2a-x"
         ti = {"command": cmd}
         pre_env = {"session_id": sid, "hook_event_name": "PreToolUse", "tool_name": "Bash",
                    "tool_input": ti, "tool_use_id": tuid, "cwd": str(repo)}
-        for ev, env_in in (("tool-pre", pre_env),):
+        result = {"stdout": "[main abc] milestone-24-2a-x", "stderr": "", "interrupted": False}
+        post_env = dict(pre_env, hook_event_name="PostToolUse", tool_response=result)
+
+        # the shell hook's pair
+        for ev, env_in in (("tool-pre", pre_env), ("tool", post_env)):
+            if ev == "tool":
+                _obs_git(repo, "commit", "-q", "--allow-empty", "-m", "milestone-24-2a-x")
             r = h.run_rmx(["focus", "hook", "--event", ev], root=shell_root, cwd=repo,
                           input=json.dumps(env_in), RMX_INVOCATION_SOURCE="hook")
             assert r.returncode == 0, r.stderr[-800:]
+        shell = _obs_ring(shell_root, sid)
+        assert any(e.get("kind") == "git" for e in shell), f"fixture: no git milestone: {shell}"
+
+        # the verb's pair, on the same repository state and the same commit
+        sha = _obs_git(repo, "rev-parse", "HEAD")
+        _obs_git(repo, "reset", "-q", "--hard", first)
         pre = _observe(verb_root, event="tool-pre", session=sid, tool="Bash", input=ti,
                        tool_use_id=tuid, cwd=str(repo))
         assert isinstance(pre, dict), pre
         _obs_git(repo, "commit", "-q", "--allow-empty", "-m", "milestone-24-2a-x")
-        result = {"stdout": "[main abc] milestone-24-2a-x", "stderr": "", "interrupted": False}
-        post_env = dict(pre_env, hook_event_name="PostToolUse", tool_response=result)
-        r = h.run_rmx(["focus", "hook", "--event", "tool"], root=shell_root, cwd=repo,
-                      input=json.dumps(post_env), RMX_INVOCATION_SOURCE="hook")
-        assert r.returncode == 0, r.stderr[-800:]
+        assert _obs_git(repo, "rev-parse", "HEAD") == sha, "fixture: the commit sha moved"
         _observe(verb_root, event="tool", session=sid, tool="Bash", input=ti, result=result,
                  tool_use_id=tuid, cwd=str(repo))
-        shell, verb = _obs_ring(shell_root, sid), _obs_ring(verb_root, sid)
-        assert any(e.get("kind") == "git" for e in shell), f"fixture: no git milestone: {shell}"
+        verb = _obs_ring(verb_root, sid)
         assert verb == shell, "the verb's ring differs from the shell hook's for one envelope pair"
 
-        n = len(verb)
         dup = _observe(verb_root, event="tool", session=sid, tool="Bash", input=ti,
                        result=result, tool_use_id=tuid, cwd=str(repo))
         assert dup.get("recorded") is False, dup
-        assert _obs_ring(verb_root, sid) == verb and len(verb) == n
+        assert _obs_ring(verb_root, sid) == verb, "a duplicate `tool` event was recorded"
         # A restart: a NEW process, so only the ring can say the id was recorded.
         code = ("import json, sys\nfrom pathlib import Path\nfrom refmatrix import verbs\n"
                 "print(json.dumps(verbs.VERBS['rmx_focus_observe'].run("
                 "Path(sys.argv[1]), json.loads(sys.argv[2]))))")
         args = {"event": "tool", "session": sid, "tool": "Bash", "input": ti, "result": result,
                 "tool_use_id": tuid, "cwd": str(repo)}
-        p = subprocess.run([sys.executable, "-I", "-c", code, str(verb_root), json.dumps(args)],
+        p = subprocess.run([sys.executable, "-c", code, str(verb_root), json.dumps(args)],
                            env=h.rmx_env(verb_root), capture_output=True, text=True,
                            cwd=str(repo), timeout=120)
         assert p.returncode == 0, p.stderr[-800:]

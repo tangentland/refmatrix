@@ -1959,14 +1959,28 @@ def test_scan_prompt_verb_returns_the_bytes_the_cli_prints_and_pushes_only_as_a_
         assert _capture_lines(root) == n_cap, "a pull wrote a capture record"
         assert not [e for e in h.jsonl(ev)[n_ev:] if e.get("stage") == "held_out"], \
             "a pull held an item out"
+        # The control: the SHELL hook for the same session (the arm is sticky per session)
+        # withholds and captures; the verb's push must do exactly that.
         psid = _sid("verb-scan-push")
         n_ev = h.line_count(ev)
+        hook = h.run_rmx(["scan-prompt", "--format", "text", "--text", SCAN_PROMPT], root=root,
+                         input="", timeout=180, RMX_RERANK="0", RMX_INVOCATION_SOURCE="hook",
+                         RMX_SESSION=psid)
+        assert hook.returncode == 0, hook.stderr[-600:]
+        ctl = [e for e in h.jsonl(ev)[n_ev:]
+               if e.get("session") == psid and e.get("stage") == "held_out"]
+        assert ctl and _capture_lines(root) == n_cap + 1, (
+            f"fixture: the shell hook held out {len(ctl)} item(s) and wrote "
+            f"{_capture_lines(root) - n_cap} capture record(s)")
+        assert len(hook.stdout) < len(cli.stdout), "fixture: the held item is still printed"
+        n_ev = h.line_count(ev)
         pushed = _scan_verb(root, psid, invocation="mod", hook_event="UserPromptSubmit")
-        assert _capture_lines(root) == n_cap + 1, "a push did not write exactly one capture record"
+        assert _capture_lines(root) == n_cap + 2, "a push did not write exactly one capture record"
         held = [e for e in h.jsonl(ev)[n_ev:]
                 if e.get("session") == psid and e.get("stage") == "held_out"]
-        assert held, "a push withheld nothing at rate 1"
-        assert len(pushed["text"]) < len(pull["text"]), "the held item is still in the text"
+        assert {(e["name"], e["kind"]) for e in held} == {(e["name"], e["kind"]) for e in ctl}, (
+            "the push withheld another set of items than the shell hook did")
+        assert pushed["text"].rstrip("\n") == hook.stdout.rstrip("\n"), "push text != hook text"
 
 
 def test_prompt_recall_under_a_mod_caller_emits_prompt_recall_events(uo, monkeypatch):
@@ -1977,6 +1991,9 @@ def test_prompt_recall_under_a_mod_caller_emits_prompt_recall_events(uo, monkeyp
     from refmatrix import verbs
     root = uo["root"]
     monkeypatch.setenv("RMX_RERANK", "0")
+    ctl = Call(root, "prompt_recall", RECALL_PROMPT, _sid("verb-recall-ctl"))
+    assert ctl.rows and {e.get("channel") for e in ctl.rows} == {"prompt_recall"}, (
+        f"fixture: the shell hook's recall wrote {len(ctl.rows)} rows: {ctl.stderr[-400:]}")
     sid = _sid("verb-recall")
     ev = root / "recall-events.jsonl"
     n0 = h.line_count(ev)
