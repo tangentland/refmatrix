@@ -2160,6 +2160,11 @@ class HookEnvelope(typing.NamedTuple):
                 return v.strip()
         return ""
 
+    @property
+    def is_agent_message(self) -> bool:
+        """bug-475: the prompt is a subagent's report (`is_agent_message`)."""
+        return is_agent_message(self.prompt)
+
 
 def read_hook_envelope(raw: str, *, root: Path, hook: str, require_session: bool,
                        prose_ok: bool) -> HookEnvelope:
