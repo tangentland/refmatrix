@@ -1237,19 +1237,6 @@ rel: part-of -> [[bug_registry]]
 - **Prior:** -
 - **Seen:** 1 · family test-isolation · guard -
 
-### bug-103 {#bug-103}
-
-- **Opened:** 2026-10-14
-- **Release:** -
-- **Symptom:** A background subagent's tool calls are recorded into the PARENT session's STM: during the 2026-10-14 decision-log ch-bsd review, its `sed -n 2418,2490p src/refmatrix/daemon.py` and `python3 - <<EOF … glob.glob(…)` calls appear in session db80475a's ring, and the scan-prompt composite's lead topic became `glob.glob, m.group, re.findi, re.searc …` (frozen: `workflow/review-output/stm-export-db80475a-20261014.jsonl`).
-- **Files:** the PostToolUse `rmx focus hook` path (`src/refmatrix/cli.py` `focus_hook`, `src/refmatrix/stm.py`)
-- **Root cause:** Subagent hook events carry the parent's session id, and nothing separates them by agent.
-- **Fix:** Planned: plan-19 task 19.0 (d5e) records them under the agent's own id or keeps them out of the parent's focus graph.
-- **Status:** closed: fixed at master, verified in code, no single fix sha (L420 triage 2026-12-01: cli/focus_cmds.py:998 agent_id passed)
-- **Tags:** stm, subagent, focus, composite, plan-19
-- **Prior:** -
-- **Seen:** 1 · family memory-session · guard -
-
 ### bug-105 {#bug-105}
 
 - **Opened:** 2026-10-14
@@ -1989,19 +1976,6 @@ rel: part-of -> [[bug_registry]]
 - **Status:** fixed aea4098 (merge; branch fix 44c6196, upstream gmd efb514a after viascope 0b443ef69; released 0.81.2)
 - **Tags:** gmd, lint, ingest, anchors, impressions
 - **Prior:** `impression_bsd_doc_edit_is_graph_mutation#how-to-apply` / not-reached / check-gap
-- **Seen:** 1 · family graph-consistency · guard -
-
-### bug-180 {#bug-180}
-
-- **Opened:** 2026-11-09
-- **Release:** -
-- **Symptom:** Every `rmx grep` call in cliquedb printed `# rmx grep fallback via rg` (cliquedb item 5, bus `ae9c57ed7f13`: "Is the index path ever taken for plain literals?"). The line is stderr only (`cli.py:6901`, `err=True`); stdout bytes are unaffected
-- **Files:** `src/refmatrix/cli.py` `_grep_rg_fallback`
-- **Root cause:** Not established: either the index never answers plain literals in that store, or the note prints on index misses that are the norm there; split out of bug-167 on 2026-11-09 so closing bug-167 does not close it silently. Renumbered from bug-173 on 2026-11-09 (plan-25 r3 #s4): the task-3.7 branch logged an unrelated bug-173 (an in-process `Embedder()` per daemonless call) eleven minutes earlier
-- **Fix:** — (measure the index-answer share per store with plan-14's `answered_by` field before deciding)
-- **Status:** closed: obsolete, the code it names is gone (L420 triage 2026-12-01: string gone from src)
-- **Tags:** grep, fallback, index, cliquedb
-- **Prior:** `none` / n/a / novel
 - **Seen:** 1 · family graph-consistency · guard -
 
 ### bug-181 {#bug-181}
@@ -3200,19 +3174,6 @@ rel: part-of -> [[bug_registry]]
 - **Prior:** `none` / n/a / novel
 - **Seen:** 1 · family test-isolation · guard `test_m2_by_producer_counts_every_hook_producer` (it caught this)
 
-### bug-332 {#bug-332}
-
-- **Opened:** 2026-11-26
-- **Release:** -
-- **Symptom:** ch-bsd i1b3 r1 probe p7 (2026-11-26): 12 parallel `focus hook` tool-pre captures under the instructions option give 11 of 12 entries parked in `stm/<session>.inflight.json` and 1 counted `FileNotFoundError` row blamed on the wrong caller
-- **Files:** `src/refmatrix/stm.py` `Stm._write_inflight`
-- **Root cause:** read-modify-write of one shared file with no lock, and a fixed `.inflight.json.tmp` name: parallel hooks overwrite each other's parked entries (silently, predates I1.b3) and race on the temp rename
-- **Fix:** open: I1.b3's fold takes the per-process temp name (ends the misattributed rows); the lost-entry race needs a lock or per-key files, a small fix after I1.b3 merges
-- **Status:** closed: shell-hook transport that the mod replaces (plan-24) (L420 triage 2026-12-01: stm.py:1351-1390 race from parallel tool-pre hook processes)
-- **Tags:** stm, capture, concurrency, memory-path, silent-loss
-- **Prior:** `claude#no-silent-failures` / injected / check-gap
-- **Seen:** 1 · family memory-session · guard prose-only
-
 ### bug-334 {#bug-334}
 
 - **Opened:** 2026-11-26
@@ -4187,3 +4148,16 @@ rel: part-of -> [[bug_registry]]
 - **Tags:** cli, memory, exit-code
 - **Prior:** `none` / n/a / novel
 - **Seen:** 1 · family silent-failure · guard prose-only
+
+### bug-477 {#bug-477}
+
+- **Opened:** 2026-12-01
+- **Release:** unreleased
+- **Symptom:** `scripts/rmx-master grep …` (a triage subagent, 2026-12-01): `rmx-master: refused: 'grep' is not a read verb`, so subagents in littlebig clones could not grep the dev tree's store
+- **Files:** `scripts/rmx-master`
+- **Root cause:** the read-verb list left `grep` out: `rmx grep` folds hits into the store unless `--no-learn` (learning is off today, `~/.refmatrix/learn.off`)
+- **Fix:** `rmx-master` allows `grep` and appends `--no-learn`, so it stays a read whatever the learn switch says
+- **Status:** fixed (`6dea8d69`)
+- **Tags:** rmx-master, subagents, read-only, grep
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family other · guard prose-only

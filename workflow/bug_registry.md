@@ -51,6 +51,7 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-099 | 2026-10-14 | - | [A SIGKILL of the daemon mid-drain of the grep learn queue loses the drained batch…](#bug-099) | open | - | 1 | other | - |
 | bug-100 | 2026-10-14 | - | [With two Claude sessions on one project, scan-prompt's STM enrichment…](#bug-100) | open | - | 1 | daemon-concurrency | - |
 | bug-102 | 2026-10-14 | - | [_GREP_VALUE_FLAGS treats --context as taking a space-separated value, but BSD grep 2.6.0…](#bug-102) | open | - | 1 | retrieval-ranking | - |
+| bug-103 | 2026-10-14 | - | [A background subagent's tool calls are recorded into the PARENT session's STM: during…](#bug-103) | recurring | - | 2 | memory-session | - |
 | bug-104 | 2026-10-14 | - | [STM focus admits truncated identifiers from the agent's own inline scripts as concepts:…](#bug-104) | open | - | 1 | memory-session | - |
 | bug-106 | 2026-10-14 | - | [Grep-learn evidence is written with a plain INSERT and no key: two identical learns…](#bug-106) | open | - | 1 | graph-consistency | - |
 | bug-107 | 2026-10-14 | - | [Protected grep-learned rows are deleted outside plan-22's audited path: sync's GMD…](#bug-107) | open (scheduled →…) | - | 1 | graph-consistency | - |
@@ -68,6 +69,7 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-165 | 2026-11-08 | - | [Bare-ack prompts ("a - next", "yes next") get ~500 tokens of unrelated savestate «NEXT»…](#bug-165) | open | - | 1 | retrieval-ranking | - |
 | bug-167 | 2026-11-08 | - | [rmx grep -n "B0/group_key" file → Error: grep: BRE escape '/' is not supported (pass -E…](#bug-167) | open | - | 2 | retrieval-ranking | - |
 | bug-169 | 2026-11-08 | - | [.venv-eval/bin/rmx install-hooks --apply --force in the dev tree (2026-11-08) →…](#bug-169) | open | - | 1 | generated-config | - |
+| bug-180 | 2026-11-09 | - | [Every rmx grep call in cliquedb printed # rmx grep fallback via rg (cliquedb item 5, bus…](#bug-180) | open | - | 1 | graph-consistency | - |
 | bug-182 | 2026-11-09 | - | [scan-prompt --timeout 5 (the UserPromptSubmit hook) overruns its 5 s: on 2026-11-08/09,…](#bug-182) | open | - | 1 | budget-latency | - |
 | bug-185 | 2026-11-09 | - | [The live store's longest _store_lock holds are GMD re-ingests, not the sync --since runs…](#bug-185) | open | `7aed8df` | 1 | budget-latency | - |
 | bug-186 | 2026-11-09 | - | [A facts.log replay drops entity_links tf weights the catalog holds: on the direct GMD…](#bug-186) | open | - | 1 | graph-consistency | - |
@@ -127,6 +129,7 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-324 | 2026-11-25 | - | [enforce-test-to-file.sh blocks a command that only READS a test log whose name contains…](#bug-324) | open | - | 1 | generated-config | - |
 | bug-327 | 2026-11-25 | - | [tests/test_task3_6_r9_remedy.py::test_no_site_words_a_daemon_transport_error_itself…](#bug-327) | open | - | 1 | silent-failure | - |
 | bug-328 | 2026-11-25 | - | [tests/test_plan4_remedy.py::test_adoption_never_kills_a_busy_predecessor failed on the…](#bug-328) | open | - | 1 | test-isolation | - |
+| bug-332 | 2026-11-26 | - | [ch-bsd i1b3 r1 probe p7 (2026-11-26): 12 parallel focus hook tool-pre captures under the…](#bug-332) | open | - | 1 | memory-session | prose-only |
 | bug-333 | 2026-11-26 | - | [ch-bsd i1b3 r1 S3 (2026-11-26): <store>/stm/hook_failures.jsonl is never reaped and sits…](#bug-333) | open | - | 1 | silent-failure | prose-only |
 | bug-337 | 2026-11-26 | - | [lead, 2026-11-26, while measuring load: /usr/bin/grep -rnHiF -e Used <root> at 100% CPU…](#bug-337) | open | - | 1 | budget-latency | prose-only |
 | bug-339 | 2026-11-26 | - | [green-u1 verify u1-green-final-s1 (2026-11-26, load 16-18):…](#bug-339) | open | - | 1 | test-isolation | prose-only |
@@ -177,6 +180,10 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-468 | 2026-12-01 | - | [the process texts still say a bug fix's brief NAMES its tests and the agent writes them…](#bug-468) | open | - | 1 | docs-process | prose-only |
 | bug-469 | 2026-12-01 | - | [merging master into a task clone trips fixed-is-reachable on bug-registry rows the merge…](#bug-469) | open | - | 2 | generated-config | prose-only |
 | bug-471 | 2026-12-01 | - | [24.0's hook-cost harness (green-240's runs, 2026-12-01) wrote into the user's LIVE…](#bug-471) | open | `5ae44cea` | 2 | test-isolation | prose-only |
+| bug-473 | 2026-12-01 | - | [the session start after a /clear (2026-12-01) said rmx handoff agent: 94 agent-ledger…](#bug-473) | open | - | 1 | other | tests/test_hook_wiring.py::test_a_failu… |
+| bug-474 | 2026-12-01 | - | [15 capture rows Error: focus hook tool: STM not written: FileNotFoundError: ……](#bug-474) | open | - | 1 | memory-session | tests/test_hook_wiring.py::test_no_capt… |
+| bug-475 | 2026-12-01 | - | [a subagent's report reaches the lead as a UserPromptSubmit whose prompt starts…](#bug-475) | open | - | 1 | retrieval-ranking | tests/test_scan_prompt_dedup.py::test_a… |
+| bug-476 | 2026-12-01 | - | [curator-queue: 249 curator-relevant file change(s) since last drain … came back…](#bug-476) | open | - | 1 | budget-latency | tests/test_scan_prompt_dedup.py::test_t… |
 
 ## Details {#details}
 
@@ -283,6 +290,19 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Tags:** grep, drop-in, flags, plan-16
 - **Prior:** -
 - **Seen:** 1 · family retrieval-ranking · guard -
+
+### bug-103 {#bug-103}
+
+- **Opened:** 2026-10-14
+- **Release:** -
+- **Symptom:** A background subagent's tool calls are recorded into the PARENT session's STM: during the 2026-10-14 decision-log ch-bsd review, its `sed -n 2418,2490p src/refmatrix/daemon.py` and `python3 - <<EOF … glob.glob(…)` calls appear in session db80475a's ring, and the scan-prompt composite's lead topic became `glob.glob, m.group, re.findi, re.searc …` (frozen: `workflow/review-output/stm-export-db80475a-20261014.jsonl`).
+- **Files:** the PostToolUse `rmx focus hook` path (`src/refmatrix/cli.py` `focus_hook`, `src/refmatrix/stm.py`)
+- **Root cause:** Subagent hook events carry the parent's session id, and nothing separates them by agent.
+- **Fix:** Planned: plan-19 task 19.0 (d5e) records them under the agent's own id or keeps them out of the parent's focus graph.
+- **Status:** recurring (reopened 2026-12-01: 28 events of the agent-team teammates red-242 and red-242a, tool calls, a commit and reason notes, landed in the lead's ring with no agent id; the agent_id fix covers subagents, not teammates)
+- **Tags:** stm, subagent, focus, composite, plan-19
+- **Prior:** -
+- **Seen:** 2 · family memory-session · guard -
 
 ### bug-104 {#bug-104}
 
@@ -504,6 +524,19 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Tags:** hooks, install-hooks, atomicity, bug-008, settings
 - **Prior:** `none` / n/a / novel
 - **Seen:** 1 · family generated-config · guard -
+
+### bug-180 {#bug-180}
+
+- **Opened:** 2026-11-09
+- **Release:** -
+- **Symptom:** Every `rmx grep` call in cliquedb printed `# rmx grep fallback via rg` (cliquedb item 5, bus `ae9c57ed7f13`: "Is the index path ever taken for plain literals?"). The line is stderr only (`cli.py:6901`, `err=True`); stdout bytes are unaffected
+- **Files:** `src/refmatrix/cli.py` `_grep_rg_fallback`
+- **Root cause:** Not established: either the index never answers plain literals in that store, or the note prints on index misses that are the norm there; split out of bug-167 on 2026-11-09 so closing bug-167 does not close it silently. Renumbered from bug-173 on 2026-11-09 (plan-25 r3 #s4): the task-3.7 branch logged an unrelated bug-173 (an in-process `Embedder()` per daemonless call) eleven minutes earlier
+- **Fix:** — (measure the index-answer share per store with plan-14's `answered_by` field before deciding)
+- **Status:** open (reopened 2026-12-01: L420 closed it in error; the line is an f-string split across two lines, `cli/grep_cmds.py:1189`, and still prints on every `rmx grep`)
+- **Tags:** grep, fallback, index, cliquedb
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family graph-consistency · guard -
 
 ### bug-182 {#bug-182}
 
@@ -1272,6 +1305,19 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Prior:** `impression_bsd_cost_measured_idle#pattern` / unknown-transcript / check-gap
 - **Seen:** 1 · family test-isolation · guard -
 
+### bug-332 {#bug-332}
+
+- **Opened:** 2026-11-26
+- **Release:** -
+- **Symptom:** ch-bsd i1b3 r1 probe p7 (2026-11-26): 12 parallel `focus hook` tool-pre captures under the instructions option give 11 of 12 entries parked in `stm/<session>.inflight.json` and 1 counted `FileNotFoundError` row blamed on the wrong caller
+- **Files:** `src/refmatrix/stm.py` `Stm._write_inflight`
+- **Root cause:** read-modify-write of one shared file with no lock, and a fixed `.inflight.json.tmp` name: parallel hooks overwrite each other's parked entries (silently, predates I1.b3) and race on the temp rename
+- **Fix:** open: I1.b3's fold takes the per-process temp name (ends the misattributed rows); the lost-entry race needs a lock or per-key files, a small fix after I1.b3 merges
+- **Status:** open (reopened 2026-12-01: 15 live capture failures, the last 2026-12-01T02:16; the fixed temp name half is bug-474; the lost update under the read-modify-write stays here until 24.6 moves capture into the engine)
+- **Tags:** stm, capture, concurrency, memory-path, silent-loss
+- **Prior:** `claude#no-silent-failures` / injected / check-gap
+- **Seen:** 1 · family memory-session · guard prose-only
+
 ### bug-333 {#bug-333}
 
 - **Opened:** 2026-11-26
@@ -1922,6 +1968,58 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Prior:** `project-profile#corpus` / brief / check-gap
 - **Seen:** 2 · family test-isolation · guard prose-only
 
+### bug-473 {#bug-473}
+
+- **Opened:** 2026-12-01
+- **Release:** -
+- **Symptom:** the session start after a /clear (2026-12-01) said `rmx handoff agent: 94 agent-ledger failures since 2026-11-30T02:28:19-08:00` and `rmx handoff: 70 compaction hook failures since …`: every row was from 11-30, before 0.90.x added `handoff agent` and `handoff nudge`, and nothing on the line said they had stopped
+- **Files:** `src/refmatrix/instructions.py` (`failure_report`)
+- **Root cause:** each line names its first row's time (`since <ts>`) and its newest row's cause, never the newest row's time
+- **Fix:** open: each line ends `, newest <ts of the newest row>` (branch `fix-hooknoise`)
+- **Status:** open
+- **Tags:** hooks, session-start, failure-report
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family other · guard `tests/test_hook_wiring.py::test_a_failure_line_names_its_newest_row`
+
+### bug-474 {#bug-474}
+
+- **Opened:** 2026-12-01
+- **Release:** -
+- **Symptom:** 15 capture rows `Error: focus hook tool: STM not written: FileNotFoundError: … <session>.focus.json.tmp` in the dev store, the last 2026-12-01T02:16
+- **Files:** `src/refmatrix/stm.py` (`_save_graph`, the input hook's pre-snapshot, every fixed `.json.tmp`)
+- **Root cause:** the focus graph and the pre-snapshot are written through one fixed temp name per file, so parallel captures of one session take each other's temp file (S2, 2026-11-26, fixed only the inflight write)
+- **Fix:** open: a per-process temp name for every STM temp write, as `mark_compaction` does (branch `fix-hooknoise`)
+- **Status:** open
+- **Tags:** stm, capture, race, temp-file
+- **Prior:** `finished-bugs#bug-332` / read / salience-miss
+- **Seen:** 1 · family memory-session · guard `tests/test_hook_wiring.py::test_no_capture_write_goes_through_a_fixed_temp_name`
+
+### bug-475 {#bug-475}
+
+- **Opened:** 2026-12-01
+- **Release:** -
+- **Symptom:** a subagent's report reaches the lead as a UserPromptSubmit whose prompt starts `<agent-message from="…">`; the scan-prompt and memory-recall entries searched it and injected context for the symbols in the agent's text (HF_HUB_OFFLINE, ADOPT_GRACE_S, …) on every report (2026-12-01)
+- **Files:** `refmatrix.cli` (`scan-prompt`, `memory recall --stdin-json`, `curator status`), where the prompt is read
+- **Root cause:** the UserPromptSubmit entries treat every prompt as the user's
+- **Fix:** open: one predicate where the prompt is read; scan, recall and the curator line print nothing for an agent's report; the mod's `prompt.submit` calls the same verbs and inherits it (branch `fix-hooknoise`)
+- **Status:** open
+- **Tags:** hooks, scan-prompt, recall, injection, tokens
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family retrieval-ranking · guard `tests/test_scan_prompt_dedup.py::test_an_agent_message_prompt_gets_no_injected_context`
+
+### bug-476 {#bug-476}
+
+- **Opened:** 2026-12-01
+- **Release:** -
+- **Symptom:** `curator-queue: 249 curator-relevant file change(s) since last drain …` came back unchanged on every prompt of a session (2026-12-01, ~500 B each)
+- **Files:** `src/refmatrix/cli/hub_cmds.py` (`curator_status`)
+- **Root cause:** the UserPromptSubmit entry prints the line on every prompt and nothing keeps what was said
+- **Fix:** open: with `CLAUDE_CODE_SESSION_ID` set (Claude Code sets it in every child of a session), print once per session and again only when the line changes; without it, as before (branch `fix-hooknoise`)
+- **Status:** open
+- **Tags:** hooks, curator, injection, tokens
+- **Prior:** `feedback_injection_presentation_rules` / injected / salience-miss
+- **Seen:** 1 · family budget-latency · guard `tests/test_scan_prompt_dedup.py::test_the_curator_line_is_said_once_per_change_per_session`
+
 ## Archived rows {#archived}
 
 Fixed and closed bugs, whole, in [[finished-bugs#rows]]. One line each here, so a commit that names one still finds its row (R158) and its fix sha (R162). {#archived-body}
@@ -2024,7 +2122,6 @@ rel: catalogs -> [[finished-bugs]]
 | bug-095 | fixed (r12 remedy 4fb5000, undeployed) | - | ~0.76.1 |
 | bug-098 | fixed (0.77.1), repaired, confirmed | - | ~0.77.1 |
 | bug-101 | closed: fixed at master, verified in code, no single fix sha (L420 triage 2026-12-01: same sandbox as bug-088) | - | - |
-| bug-103 | closed: fixed at master, verified in code, no single fix sha (L420 triage 2026-12-01: cli/focus_cmds.py:998 agent_id passed) | - | - |
 | bug-105 | fixed | - | ~0.78.0 |
 | bug-108 | fixed | - | ~0.78.0 |
 | bug-109 | fixed | - | ~0.78.0 |
@@ -2082,7 +2179,6 @@ rel: catalogs -> [[finished-bugs]]
 | bug-177 | fixed (`f76db480`; L420 triage 2026-12-01: f76db480 hook_writes queue) | `f76db480` | - |
 | bug-178 | fixed 76ec748 (merge of fix-bug178-bulk-write: eeda2a1 + r2 96873e3; ch-bsd r2 closed; released 0.81.1) | - | ~0.80.3 |
 | bug-179 | fixed aea4098 (merge; branch fix 44c6196, upstream gmd efb514a after viascope 0b443ef69; released 0.81.2) | - | ~0.80.3 |
-| bug-180 | closed: obsolete, the code it names is gone (L420 triage 2026-12-01: string gone from src) | - | - |
 | bug-181 | fixed (`16ace001`; L420 triage 2026-12-01: 16ace001 mcp.py VerbUnknownProjectError) | `16ace001` | - |
 | bug-183 | fixed 2026-11-09 (user-level config, not in this repo): the user chose to wire it. Registered in `~/.claude/settings.json` PostToolUse `Write\|Edit\|MultiEdit`; the hook was also fixed: warn mode now reaches the MODEL via `additionalContext` (exit 1 had shown findings to the user only) and a lint that fails to run is reported, not read as clean (`\|\| true` + `grep error:` passed a traceback). MEMORY-RULES `#validation` updated. Verified: a live Write of a memory file with a dangling local link surfaced the lint error to the agent. Backups `*.bak-bug183-20261109-192325` | - | ~0.80.3 |
 | bug-184 | fixed 37c487f (readiness wait + monotonic deadlines; ch-bsd r7 full suite at dae0f9e: 2 failed = bug-155/156 by error text, 3762 passed, zero AC-11 retries; merged to master with task 3.7) — previously REOPENED by ch-bsd r6 #b-1 (`workflow/bullshit/2026-11-09-1058-task-3.7-remedy-r5-e285c1c.md`, 2026-11-09): the 9b664c6 "fix" was claimed from a narrower run than the gate; the full suite at e285c1c failed 4 AC-11 setups (ac11a, ac11b code symbol, ac11d, ac11f) with every attempt `skipped_budget` (`bsd-r6-full-suite.log`). Measured mechanism (replaces "under suite load"): a sandbox has no hub (`RMX_HUB_MODELS=0`), so every fresh `SandboxDaemon` cold-loads PRIVATE embed (~7.4-7.9 s idle) and rerank (~4.7-5.5 s) workers, and a recall issued before they are warm misses the 5 s budget deterministically, load or no load (`bsd-r6-probe-recall-latency.log`); 3 attempts cover that window only while it is under 15 s. r6 test fix (ch-test-engineer): `SandboxDaemon.wait_models_warm` waits for the warmup thread's terminal `rmxd.log` lines (`embedder warm in` / `reranker warm in`, read from the launch's own offset; no daemon op reports warmth: `ping`'s `workers` says `private` once the client object exists, before its model loads), and `_prompt_recall_delivering(..., daemons=)` waits on both sandbox daemons before retrying the hook to a 60 s deadline (warns per retry; SETUP error listing every attempt). Same hook-budget family as bug-182 (scan-prompt 5 s overrun); the recall hook's latency policy is owned by task-25.1-recall-hook-byte-budget (d10: hook modes stay hub-only, a 6-33 s spawn cannot fit 5 s) -- the sandbox is that situation made deterministic. Orchestrator flips this to fixed only after a FULL suite whose only failures are bug-155 and bug-156 | - | ~0.80.3 |
@@ -2175,7 +2271,6 @@ rel: catalogs -> [[finished-bugs]]
 | bug-329 | fixed | - | ~0.87.0 |
 | bug-330 | fixed (pending H1.b merge) | `9af4fd77` | 0.87.0 |
 | bug-331 | fixed (pending I1.b3 merge) | `a0a9b7ff` | 0.87.0 |
-| bug-332 | closed: shell-hook transport that the mod replaces (plan-24) (L420 triage 2026-12-01: stm.py:1351-1390 race from parallel tool-pre hook processes) | - | - |
 | bug-334 | fixed `a4419f5d` + `09470b8b` (I1.d, merge of `0cfa86d3`; L329, L335) | `a4419f5d` | 0.88.0 |
 | bug-335 | fixed (`6a15082e`; L420 triage 2026-12-01: 6a15082e; "took < 8" gone from test_composition) | `6a15082e` | - |
 | bug-336 | fixed (pending verification: mdworker CPU under load) | - | ~0.87.0 |
@@ -2251,6 +2346,7 @@ rel: catalogs -> [[finished-bugs]]
 | bug-467 | fixed (`71dc8cdb`) | `71dc8cdb` | unreleased |
 | bug-470 | fixed (`71dc8cdb`) | `71dc8cdb` | unreleased |
 | bug-472 | closed: fixed at master, verified in code, no single fix sha (L420 triage 2026-12-01: deployed rmx exits 1 on no match (checked 2026-12-01)) | - | - |
+| bug-477 | fixed (`6dea8d69`) | `6dea8d69` | unreleased |
 
 ## New rows {#new}
 
@@ -2258,4 +2354,3 @@ Append a new bug here as one row (the 11 columns below); the next `scripts/bug-r
 
 | ID | Symptom / error | File(s) | Root cause | Fix | Tags | Status | Seen | Family | Prior | Guard |
 |----|----|----|----|----|----|----|----|----|----|----|
-| bug-477 | `scripts/rmx-master grep …` (a triage subagent, 2026-12-01): `rmx-master: refused: 'grep' is not a read verb`, so subagents in littlebig clones could not grep the dev tree's store | `scripts/rmx-master` | the read-verb list left `grep` out: `rmx grep` folds hits into the store unless `--no-learn` (learning is off today, `~/.refmatrix/learn.off`) | `rmx-master` allows `grep` and appends `--no-learn`, so it stays a read whatever the learn switch says | rmx-master, subagents, read-only, grep | open | 1 | other | `none` / n/a / novel | prose-only |

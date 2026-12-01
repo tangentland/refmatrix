@@ -183,8 +183,8 @@ at `1cf3b9f`; 0.83.0 and 0.84.0 shipped after. {#queue-stale-lead}
 
 ## Open bug groups (L420) {#bug-groups}
 
-The 134 open rows of [[bug_registry#registry]] after the 2026-12-01 triage (L420), one line per
-code area. A group is a bucket, not a fix group: release planning cuts each into fix groups of at
+The 141 open rows of [[bug_registry#registry]]: the 134 the 2026-12-01 triage kept (L420), bug-103,
+bug-180 and bug-332 reopened the same day, and bug-473 to bug-476. One line per code area. A group is a bucket, not a fix group: release planning cuts each into fix groups of at
 most ~5 rows by mechanism, one owner per code area per release ([[process-v2#bugs]], L370). Rows
 a queue row already carries are named in `slot`; every other row is post-mod by the freeze rule
 ([[#freeze-rule]]) and is re-evaluated against the mod before it is built. {#bug-groups-lead}
@@ -194,8 +194,8 @@ a queue row already carries are named in `slot`; every other row is post-mod by 
 | A | Store & graph integrity | 21 | 106 107 123 124 151 152 153 154 219 220 221 251 263 265 266 350 372 373 386 423 460 | 31.2: 107 219 266; 31.6: 221 251 265 372 373 386; T2 26.5: 220; refine queue 151-154 is one fix group |
 | B | facts.log, replay, replica | 9 | 119 120 121 186 247 248 259 260 262 | 31.2: 247 259 260 262; 16.6: 120 |
 | C | Retrieval & query | 14 | 075 086 165 218 223 234 235 236 238 312 313 314 315 323 | PQL/DSL 234 235 236 238 and content terms 313 314 315 323 are fix groups; plan-22: 086 |
-| D | rmx grep | 4 | 102 167 222 281 | plan-16 16.1-16.5 (post-mod); T0.9 (c): 281 |
-| E | Memory, STM & save-state | 12 | 100 104 208 213 233 317 320 342 343 354 398 449 | **row 1f: 398**; T2 26.5: 208 213; 31.4: 343; route-only: 317; 24.2a's explicit session: 100 |
+| D | rmx grep | 5 | 102 167 180 222 281 | plan-16 16.1-16.5 (post-mod); T0.9 (c): 281 |
+| E | Memory, STM & save-state | 14 | 100 103 104 208 213 233 317 320 332 342 343 354 398 449 | **row 1f: 398**; 24.6 (capture in the engine): 103 332; T2 26.5: 208 213; 31.4: 343; route-only: 317; 24.2a's explicit session: 100 |
 | F | Daemon & hub | 10 | 099 136 194 203 207 210 226 286 322 426 | W1: 286; plan-23: 099 136 |
 | G | Budget & latency (verb-side) | 9 | 097 182 185 237 243 246 306 337 429 | 30.4: 243; 30.5: 246; plan-31's bulk GMD ingest: 185 |
 | H | CLI errors & env knobs | 10 | 096 125 188 201 232 250 321 355 459 463 | env knobs 188 459 are one fix group |
@@ -203,6 +203,7 @@ a queue row already carries are named in `slot`; every other row is post-mod by 
 | J | Process tooling (checks, scripts, docs) | 18 | 346 371 385 397 399 402 439 445 446 450 451 453 454 455 458 465 468 469 | **row 3 (window 2): 399**; `seen-failing` 439 453 454 455 is one fix group (454 = open finding 0902-r1-B1) |
 | K | Test isolation & suite | 11 | 189 282 289 291 298 305 327 328 339 432 440 | T0.9: 282 289; T1: 291 305 |
 | L | Eval harnesses | 2 | 055 471 | **row 6 (24.0's harness HOME): 471** |
+| M | Hook text and capture noise | 4 | 473 474 475 476 | **fix-hooknoise** (one ch-builder, the lead's tests, L418; dispatched 2026-12-01) |
 
 {#bug-groups-table}
 
