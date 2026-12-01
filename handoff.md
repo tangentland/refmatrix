@@ -27,9 +27,9 @@ Restore by re-issuing `/goal finish the required work to get to the beginning of
 {#active-goal-body}
 
 **Scope, as cut today (L407):** release 0.90.2 (now holding 26.7, H1.c3, process v2 with the test
-fold, and 1k), deploy it, then mod start (POP row 6, plan-24 approved, L365). Proposed for
-post-mod, pending the user's confirm: 1f (feedback class map), 1l (packaged chain), 3 (I1.g GREEN +
-window 2). 1m (agent run limits): before or after mod start is the user's call. {#scope}
+fold, and 1k), deploy it, then mod start (POP row 6, plan-24 approved, L365). 0.90.3 then
+carries 1l (packaged chain) and 1m (agent run limits) and the full suite once (L408); 1f and 3 (I1.g
+GREEN + window 2) are post-mod (L407, L408). {#scope}
 
 **Done when** 0.90.2 is deployed and mod start (row 6) begins. {#done-when}
 
@@ -39,10 +39,7 @@ window 2). 1m (agent run limits): before or after mod start is the user's call. 
 - **0.90.2: next is the cut.** master `610ac968` holds its scope. The version bump was held by the
   version gate (its checklist shown) and never retried: retry `sed` on `pyproject.toml` and
   `src/refmatrix/__init__.py` (0.90.1 → 0.90.2), step 1b (OPEN.md walk; 0902-r1-B1 does not hold,
-  L406), counts and `bsd-tally` in the body, a short flow line. Then the full suite once, sharded:
-  `LANE_GROUP=FULL LANE_RUNNER=ptest scripts/lane-local.sh /Users/tholley/claude_tools/refmatrix <sha> full-0902 tests/`
-  (run it directly in the background, no agent), compared by E line with `full-0901.log`; a
-  fix after it is re-tested by targeted runs only (L404). Then deploy by `release-deploy`, but do
+  L406), counts and `bsd-tally` in the body, a short flow line. **No full suite for 0.90.2** (L408; 0.90.3 runs it). Then deploy by `release-deploy`, but do
   **not** `install-hooks --apply` in the dev tree (bug-441's blocking commit-msg, L406). No bsd
   pass (L406, L407).
 - **Hooks in this dev tree** now render 1k's `rmx handoff nudge` and `--focus-top`, which deployed
@@ -55,11 +52,9 @@ window 2). 1m (agent run limits): before or after mod start is the user's call. 
   is pulled in. {#position}
 
 **Pending user decisions:**
-1. Confirm the post-mod deferral of 1f, 1l and 3 (L407; rec yes).
-2. Row 1m (agent limits) before or after mod start; its spec (spec-1m `102ded92`) for approval;
-   Q170 (active minutes, rec) and Q171 (build lane runs 20, rec).
-3. Cost levers not yet answered: compaction point 70% → ~30% (`CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` in
-   `.claude/settings.local.json`; rec yes); effort lower for builders and reviewers.
+1. Row 1m's spec (spec-1m `102ded92`) for approval; Q170 (active minutes, rec) and Q171 (build lane
+   runs 20, rec). It is in 0.90.3 (L408).
+2. Effort lower for builders and reviewers (not yet answered). Compaction is now at 55% (L408).
 {#pending}
 
 **Agents at save time:** none running. bsd-0902, green-1k, red-1k, spec-1m, spec-1k are done and
