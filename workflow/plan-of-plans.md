@@ -206,7 +206,7 @@ a queue row already carries are named in `slot`; every other row is post-mod by 
 | L | Eval harnesses | 2 | 055 471 | **row 6 (24.0's harness HOME): 471** |
 | M | Hook text and capture noise | 1 | 483 | fix-hooknoise merged 2026-12-01: 473 474 475 476 fixed, unreleased; 483 (its state reap) post-mod |
 | N | Layering census red on master | 2 | 478 479 | 24.2's GREEN: 478 (Q173); a small fix: 479 |
-| — | the scan-prompt on/off switch (a change, L423) | — | — | the lead's test on branch `change-scan-switch` (`624d34f6`); brief `workflow/agents/change-scan-switch.md`; **in flight** (change-scan-switch from `c7537a4e`) |
+| — | the scan-prompt on/off switch (a change, L423) | — | — | **merged 2026-12-01** (`rmx switch scan-prompt on|off|status [--global]`; code `ee9bd3c3`, the lead's test `624d34f6`; mini lanes 261 + 96 passed); unreleased |
 
 {#bug-groups-table}
 

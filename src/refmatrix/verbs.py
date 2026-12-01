@@ -3049,6 +3049,25 @@ def scan_prompt(root: Path, *, text: str, session: str | None, max_tokens: int =
     # The predicate is `stm.is_agent_message`, the one the CLI's envelope reader asks too.
     if not prompt.strip() or stm_mod.is_agent_message(prompt):
         return {"text": "", "blocks": [], "warnings": []}
+    # L423 (1), 2026-12-01: `rmx switch scan-prompt off` pauses the hook's push (and the mod's
+    # `prompt.submit`, which inherits it here), so scan-prompt can be compared with tool-keyed
+    # injection. The INVOCATION decides, not the push alone: the CLI marks every text render a
+    # push (24.2a), and an explicit `rmx scan-prompt` still answers. Paused: no text, nothing
+    # written (no query row, no events, no capture record, no hold-out).
+    switch_warnings: list = []
+    if push_caller() is not None and _tel.invocation_source() in ("hook", "mod"):
+        import sys
+        from refmatrix import switches as _sw
+        sw = _sw.state(root, "scan-prompt")
+        if sw.marker_error:
+            # An unreadable marker is not an answer (the walk fell through it), but it is SAID:
+            # on stderr and on the call's warnings.
+            msg = (f"switch scan-prompt: marker UNREADABLE ({sw.marker_error}); "
+                   f"the switch reads {'ON' if sw.on else 'OFF'} (rule: {sw.rule})")
+            print(f"rmx: {msg}", file=sys.stderr)
+            switch_warnings.append(msg)
+        if not sw.on:
+            return {"text": "", "blocks": [], "warnings": switch_warnings}
     composite_root = root if composite else None
     # Task 31.5 S0 (release A, 2026-11-15): the injection capture's switch and mode, read ONCE
     # per call, and only for the push. A JSON render is an answer, not a hook payload: never
@@ -3150,8 +3169,8 @@ def scan_prompt(root: Path, *, text: str, session: str | None, max_tokens: int =
                            build_ms=float(cap_info.get("build_ms") or 0.0),
                            composite_error=trace.get("composite_error"),
                            stm_error=stm_error, t0=_time.perf_counter())
-    warnings = [w for w in (trace.get("composite_error"),
-                            f"stm: {stm_error}" if stm_error else None) if w]
+    warnings = switch_warnings + [w for w in (trace.get("composite_error"),
+                                              f"stm: {stm_error}" if stm_error else None) if w]
     blocks = ([{"block_id": _tel.RECALL_BLOCK_IDS["scan_prompt"],
                 "block_sha": hashlib.sha256(payload).hexdigest(), "text": out}]
               if payload else [])
@@ -4539,6 +4558,10 @@ INTERNAL_CLI: dict[tuple[str, ...], str] = {
     # refusal prints as its remedy (bsd-267 B5); its logic is `memory_index.run`.
     ("memory", "index"): (f"the memory index's operator command, the remedy a shrink refusal "
                           f"prints (task 26.7) — {_INTERNAL_DECISION}"),
+    # L423 (1), 2026-12-01: an operator command, not an agent verb: it pauses an injection
+    # point for a comparison (POP row 7); its logic is `refmatrix.switches`.
+    ("switch",): (f"the injection-point switch (scan-prompt pause, L423) — "
+                  f"{_INTERNAL_DECISION}"),
     ("learn",): f"the grep→graph learning switch, bare form — {_INTERNAL_DECISION}",
     ("learn", "on"): f"the grep→graph learning switch — {_INTERNAL_DECISION}",
     ("learn", "off"): f"the grep→graph learning switch — {_INTERNAL_DECISION}",
