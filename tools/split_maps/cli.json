@@ -124,7 +124,8 @@
    "rules"
   ],
   "learn_cmds": [
-   "learn"
+   "learn",
+   "switch"
   ]
  },
  "core_pinned": [
@@ -360,6 +361,8 @@
   "_stm": "focus_cmds",
   "_stream_ingest_progress": "ingest_cmds",
   "_subject_state": "memory_cmds",
+  "_switch_names": "learn_cmds",
+  "_switch_status": "learn_cmds",
   "_sync_in_process": "ingest_cmds",
   "_sync_stale": "ingest_cmds",
   "_tail_ingest_progress": "ingest_cmds",
@@ -577,6 +580,7 @@
   "session_show_cmd": "session_cmds",
   "session_stats_cmd": "session_cmds",
   "stats": "query_cmds",
+  "switch_cmd": "learn_cmds",
   "sync": "ingest_cmds",
   "task": "session_cmds",
   "task_current": "session_cmds",
