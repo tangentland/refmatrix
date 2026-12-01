@@ -39,8 +39,9 @@ approved L365). **Both releases are deployed**; every pre-mod item is done. {#sc
 - **Row 6 next:** briefs `workflow/agents/red-240.md` (24.0 hook-cost baseline) and
   `red-241.md` (24.1 store runtime identity) are committed (`464eaec2`); clones
   `/Volumes/littlebig/refmatrix-red-240` and `-red-241` on branches `red-240` / `red-241` at
-  `464eaec2`. **Not dispatched**: the user held it and asked for save-state. Dispatch each as
-  `ch-builder`, `model: sonnet`, RED role, pointing it at its brief.
+  `464eaec2`. **Dispatched 2026-12-01** (the user: go) as `ch-builder`, `model: sonnet`, RED
+  role; the red-241 clone's index was repaired first (an interrupted checkout). **The goal's
+  done-when is met.** Next: read each RED report, then brief and dispatch the GREENs.
 - **Process now (L413-L415):** RED/GREEN for initial development, major bsd findings and pattern
   class fixes; one-off bug fixes and small changes are one agent, no red run, the lead's brief
   names any test, the lead reviews diff and output. Limits: 12 lane runs per build agent (L411),
