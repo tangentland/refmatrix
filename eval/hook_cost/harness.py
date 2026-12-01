@@ -263,7 +263,9 @@ def _unmeasured(project_root: Path, rendered: str, transcript: str, cwd: str,
             if (p.is_file() and not p.name.startswith("_") and os.access(p, os.X_OK)
                     and p.name not in rendered):
                 found.append(p)
-    gdir = search_hooks.hooks_dir()
+    # the user-global dir is `$HOME/.claude/hooks`, where settings.json points the grep hooks;
+    # `RMX_CLAUDE_HOOKS_DIR` (search_hooks.hooks_dir) is an install redirect, not where a session runs them
+    gdir = Path(env.get("HOME") or Path.home()) / ".claude" / "hooks"
     for name in (search_hooks.GUARD_NAME, search_hooks.TEACH_NAME):
         if (gdir / name).is_file():
             found.append(gdir / name)
