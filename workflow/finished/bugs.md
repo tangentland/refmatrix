@@ -4239,3 +4239,16 @@ rel: part-of -> [[bug_registry]]
 - **Tags:** tests, fold, imports, eval
 - **Prior:** `none` / n/a / novel
 - **Seen:** 1 · family test-isolation · guard `tests/test_telemetry_outcomes.py` (collection fails loudly)
+
+### bug-478 {#bug-478}
+
+- **Opened:** 2026-12-01
+- **Release:** unreleased
+- **Symptom:** `tests/test_import_layering_census.py::test_l2_the_engine_imports_of_verbs_do_not_rise` fails on master `287a7cca` (lane `lead-l2-census`, 2026-12-01): `AssertionError: assert ['daemon.py: ...s, ratchet 1'] == []`; found by arch-242 reading the code
+- **Files:** `src/refmatrix/daemon.py:3553` (`_verb_schema_hashes`)
+- **Root cause:** 24.1 GREEN (`3348fc44`) added `from refmatrix import verbs` in the engine, against ADR 0006 L2; `L2_RATCHET` does not list `daemon`; 24.1's lane run did not include the census file
+- **Fix:** 24.2 GREEN (`af25e60b`): `daemon._verb_schema_hashes` reads the host slot (ADR 0008 #layering); `daemon.py` imports no `verbs`; `L2_RATCHET` not raised (green-242, merged 2026-12-01)
+- **Status:** fixed (`af25e60b`)
+- **Tags:** layering, adr-0006, census, 24.1
+- **Prior:** `refmatrix/adr-0006-module-layout-and-layering` / read / check-gap
+- **Seen:** 1 · family generated-config · guard `tests/test_import_layering_census.py::test_l2_the_engine_imports_of_verbs_do_not_rise`

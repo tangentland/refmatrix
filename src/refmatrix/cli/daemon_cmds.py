@@ -86,6 +86,7 @@ def daemon_start(watch: bool, watch_roots: tuple[Path, ...], debounce_ms: int,
     if no_detach:
         # Foreground mode for launchd / systemd. Blocks until SIGTERM.
         try:
+            from refmatrix import verbs_host  # noqa: F401 -- the verb host registers (ADR 0008)
             daemon_mod.serve_foreground(
                 root,
                 partition=_cli._resolve_partition(),
@@ -140,6 +141,7 @@ def daemon_start(watch: bool, watch_roots: tuple[Path, ...], debounce_ms: int,
                 "launchctl install --force` to supervise it."
             )
 
+    from refmatrix import verbs_host  # noqa: F401 -- the verb host registers (ADR 0008)
     pid = daemon_mod.spawn_daemon(
         root,
         partition=_cli._resolve_partition(),
@@ -427,6 +429,7 @@ def daemon_restart(watch: bool, watch_roots: tuple[Path, ...],
             resolved_watch_roots = [Path(r).resolve() for r in watch_roots]
         else:
             resolved_watch_roots = [root.parent.resolve()]
+    from refmatrix import verbs_host  # noqa: F401 -- the verb host registers (ADR 0008)
     pid = daemon_mod.spawn_daemon(
         root,
         partition=_cli._resolve_partition(),
@@ -459,6 +462,7 @@ def daemon_restart(watch: bool, watch_roots: tuple[Path, ...],
                     f"({_krep.get('kill') or _krep.get('signal') or 'no signal delivered'}); "
                     f"the relaunch kick is not spawning a second daemon beside it — "
                     f"`rmx daemon status`")
+            from refmatrix import verbs_host  # noqa: F401 -- the verb host registers (ADR 0008)
             daemon_mod.spawn_daemon(
                 root, partition=_cli._resolve_partition(),
                 watch_root=resolved_watch_roots or None,

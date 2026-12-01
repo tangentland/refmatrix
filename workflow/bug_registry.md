@@ -180,7 +180,6 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-468 | 2026-12-01 | - | [the process texts still say a bug fix's brief NAMES its tests and the agent writes them…](#bug-468) | open | - | 1 | docs-process | prose-only |
 | bug-469 | 2026-12-01 | - | [merging master into a task clone trips fixed-is-reachable on bug-registry rows the merge…](#bug-469) | open | - | 2 | generated-config | prose-only |
 | bug-471 | 2026-12-01 | - | [24.0's hook-cost harness (green-240's runs, 2026-12-01) wrote into the user's LIVE…](#bug-471) | open | `5ae44cea` | 2 | test-isolation | prose-only |
-| bug-478 | 2026-12-01 | - | [tests/test_import_layering_census.py::test_l2_the_engine_imports_of_verbs_do_not_rise…](#bug-478) | open | - | 1 | generated-config | tests/test_import_layering_census.py::t… |
 | bug-479 | 2026-12-01 | - | [tests/test_import_layering_census.py::test_a_member_reads_the_core_late_and_holds_no_glob…](#bug-479) | open | - | 1 | generated-config | tests/test_import_layering_census.py::t… |
 | bug-480 | 2026-12-01 | - | [a brief's `limits: … lane_runs=0` passes the dispatch hold (it checks only that the line…](#bug-480) | open | - | 1 | docs-process | prose-only |
 | bug-483 | 2026-12-01 | - | [`<store>/curator_said/<session>.sha` (bug-476's state) gains a file per session; nothing removes…](#bug-483) | open | - | 1 | other | prose-only |
@@ -1971,19 +1970,6 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Prior:** `project-profile#corpus` / brief / check-gap
 - **Seen:** 2 · family test-isolation · guard prose-only
 
-### bug-478 {#bug-478}
-
-- **Opened:** 2026-12-01
-- **Release:** -
-- **Symptom:** `tests/test_import_layering_census.py::test_l2_the_engine_imports_of_verbs_do_not_rise` fails on master `287a7cca` (lane `lead-l2-census`, 2026-12-01): `AssertionError: assert ['daemon.py: ...s, ratchet 1'] == []`; found by arch-242 reading the code
-- **Files:** `src/refmatrix/daemon.py:3553` (`_verb_schema_hashes`)
-- **Root cause:** 24.1 GREEN (`3348fc44`) added `from refmatrix import verbs` in the engine, against ADR 0006 L2; `L2_RATCHET` does not list `daemon`; 24.1's lane run did not include the census file
-- **Fix:** open: 24.2's GREEN moves the hash behind the host slot ADR 0008 `#layering` proposes (Q173); no ratchet raise
-- **Status:** open
-- **Tags:** layering, adr-0006, census, 24.1
-- **Prior:** `refmatrix/adr-0006-module-layout-and-layering` / read / check-gap
-- **Seen:** 1 · family generated-config · guard `tests/test_import_layering_census.py::test_l2_the_engine_imports_of_verbs_do_not_rise`
-
 ### bug-479 {#bug-479}
 
 - **Opened:** 2026-12-01
@@ -2383,6 +2369,7 @@ rel: catalogs -> [[finished-bugs]]
 | bug-477 | fixed (`6dea8d69`) | `6dea8d69` | unreleased |
 | bug-481 | fixed (`83b238fd`) | `83b238fd` | unreleased |
 | bug-482 | fixed (`83b238fd`) | `83b238fd` | unreleased |
+| bug-478 | fixed (`af25e60b`) | `af25e60b` | unreleased |
 
 ## New rows {#new}
 
