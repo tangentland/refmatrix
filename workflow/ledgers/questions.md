@@ -18,7 +18,7 @@ Moved out of [[plan-of-plans]] on 2026-11-26 (the user, 2026-11-26: "we need to 
 ## Questions {#questions}
 
 
-Next id: **Q172**. Open: Q170, Q171 (spec-1m). Q156, Q167-Q169 answered (L402). Q160 answered (L386). Q157-Q159 answered (L384). Q155 answered (L383). Q151-Q153 answered (L380), Q154 (L381). Q148 (L379), Q144 (L376), Q149 (L377), Q150 (L378), Q146 (L375), Q145 (L373), Q147 (L374) answered. Q143 answered (L372); Q127-Q129 and Q142 answered (L368-L371). Each reply that asks anything ends with the ids still open.
+Next id: **Q172**. Open: Q170, Q171 (spec-1m, approved L409). Q156, Q167-Q169 answered (L402). Q160 answered (L386). Q157-Q159 answered (L384). Q155 answered (L383). Q151-Q153 answered (L380), Q154 (L381). Q148 (L379), Q144 (L376), Q149 (L377), Q150 (L378), Q146 (L375), Q145 (L373), Q147 (L374) answered. Q143 answered (L372); Q127-Q129 and Q142 answered (L368-L371). Each reply that asks anything ends with the ids still open.
 
 | id | asked | question | options (lead's recommendation first) | status |
 |---|---|---|---|---|
