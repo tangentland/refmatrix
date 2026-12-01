@@ -1,0 +1,1021 @@
+# local-lane slot=rmxtest4 sha=6b58c78892bdc8df93345c6fa6ec8cb4e8a68efa start=2026-12-01 09:44:45 load={ 14.38 7.45 5.49 }
+# local-lane repo guards added: 0 (a task run: LANE_GUARDS=1 adds them)
+pyc-guard: recompiled 44 timestamp pyc(s) under /Users/rmxtest4/lane/runs.noindex/red-242a-run1.4ViF/src/refmatrix as checked-hash (bug-037)
+...............................FF....................................... [ 14%]
+.......................FFFFFF..........FFFF............................. [ 28%]
+...............................FF...........................F........... [ 43%]
+..........F............................................................. [ 57%]
+.........................FF.F..F.FF.................F............F.F..F. [ 72%]
+............F........F.FF..................F............................ [ 86%]
+.........F..................F...........................F.FFFFFFF        [100%]
+=================================== FAILURES ===================================
+_ test_observe_leaves_the_ring_the_shell_hook_leaves_and_drops_a_duplicate_tool_event _
+
+    def test_observe_leaves_the_ring_the_shell_hook_leaves_and_drops_a_duplicate_tool_event():
+        """AC-2 (R3, 24.6 d6). `tool-pre` then `tool` for one `tool_use_id` (a Bash `git commit` and
+        its result), once through `rmx focus hook` and once through the verb, leave the SAME ring
+        (the git milestone, the harvested why: the in-flight park keyed by `tool_use_id`, the
+        sig taken before the commit). A second `tool` for that id records nothing and answers
+        `{"recorded": false}`, also from a fresh process (a daemon restart: the answer is read from
+        the ring, never kept in memory). HEAD: no such verb."""
+        import json
+        import os
+        import subprocess
+        import sys
+        from pathlib import Path
+    
+        import rmx_sandbox
+    
+        from tests import task21_1_support as h
+        sid, tuid = "sess-obs-24-2a", "toolu_obs24"
+        shell_root, verb_root = _obs_store(), _obs_store()
+        repo = shell_root.parent / "repo"
+        repo.mkdir()
+        try:
+            _obs_git(repo, "init", "-q")
+            (repo / "a.txt").write_text("a\n")
+            _obs_git(repo, "add", "-A")
+            _obs_git(repo, "commit", "-q", "-m", "first")
+            cmd = "git commit -q --allow-empty -m milestone-24-2a-x"
+            ti = {"command": cmd}
+            pre_env = {"session_id": sid, "hook_event_name": "PreToolUse", "tool_name": "Bash",
+                       "tool_input": ti, "tool_use_id": tuid, "cwd": str(repo)}
+            for ev, env_in in (("tool-pre", pre_env),):
+                r = h.run_rmx(["focus", "hook", "--event", ev], root=shell_root, cwd=repo,
+                              input=json.dumps(env_in), RMX_INVOCATION_SOURCE="hook")
+                assert r.returncode == 0, r.stderr[-800:]
+>           pre = _observe(verb_root, event="tool-pre", session=sid, tool="Bash", input=ti,
+                           tool_use_id=tuid, cwd=str(repo))
+
+tests/test_stm.py:480: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-fqaryb1f/r/34/.refmatrix')
+args = {'cwd': '/private/tmp/rmx-fqaryb1f/r/33/repo', 'event': 'tool-pre', 'input': {'command': 'git commit -q --allow-empty -m milestone-24-2a-x'}, 'session': 'sess-obs-24-2a', ...}
+verbs = <module 'refmatrix.verbs' from '/Users/rmxtest4/lane/runs.noindex/red-242a-run1.4ViF/src/refmatrix/verbs.py'>
+
+    def _observe(root, **args):
+        from refmatrix import verbs
+>       return verbs.VERBS["rmx_focus_observe"].run(root, args)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       KeyError: 'rmx_focus_observe'
+
+tests/test_stm.py:444: KeyError
+______ test_observe_say_records_the_turns_answer_and_session_is_required _______
+
+    def test_observe_say_records_the_turns_answer_and_session_is_required():
+        """AC-2 (R3): `say` with `text` records one `say` event (d3: the mod has the turn's answer,
+        the verb reads no transcript); `session` is REQUIRED (an absent one is a refused call that
+        writes no ring: the verb never resolves it by the pid ladder)."""
+        import os
+        from pathlib import Path
+    
+        import rmx_sandbox
+    
+        from refmatrix import verbs
+        root = _obs_store()
+        try:
+>           _observe(root, event="say", session="sess-say-24-2a", text="the answer, in full")
+
+tests/test_stm.py:529: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-fqaryb1f/r/36/.refmatrix')
+args = {'event': 'say', 'session': 'sess-say-24-2a', 'text': 'the answer, in full'}
+verbs = <module 'refmatrix.verbs' from '/Users/rmxtest4/lane/runs.noindex/red-242a-run1.4ViF/src/refmatrix/verbs.py'>
+
+    def _observe(root, **args):
+        from refmatrix import verbs
+>       return verbs.VERBS["rmx_focus_observe"].run(root, args)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       KeyError: 'rmx_focus_observe'
+
+tests/test_stm.py:444: KeyError
+____ test_a_caller_session_beats_the_envelope_the_env_and_the_pointer[read] ____
+
+root = PosixPath('/private/tmp/pytest-of-rmxtest4/pytest-450/test_a_caller_session_beats_th0/.refmatrix')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x112a81fd0>
+purpose = 'read'
+
+    @pytest.mark.parametrize("purpose", ["read", "write", "event"])
+    def test_a_caller_session_beats_the_envelope_the_env_and_the_pointer(root, monkeypatch, purpose):
+        """AC-1: with `verbs.caller(session="S1", invocation="mod", in_host=True)` active, `$RMX_SESSION`
+        S2 and a pointer naming S3, the resolver answers `("S1", "caller")` for every purpose; an
+        explicit session still beats the caller, the caller beats the hook envelope (d1: explicit →
+        CALLER.session → envelope → the ladder)."""
+        _ladder_would_answer(root, monkeypatch)
+>       with verbs.caller(session="S1", invocation="mod", in_host=True):
+             ^^^^^^^^^^^^
+E       AttributeError: module 'refmatrix.verbs' has no attribute 'caller'
+
+tests/test_mcp_session_pointer.py:1025: AttributeError
+___ test_a_caller_session_beats_the_envelope_the_env_and_the_pointer[write] ____
+
+root = PosixPath('/private/tmp/pytest-of-rmxtest4/pytest-450/test_a_caller_session_beats_th1/.refmatrix')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x112ec5a90>
+purpose = 'write'
+
+    @pytest.mark.parametrize("purpose", ["read", "write", "event"])
+    def test_a_caller_session_beats_the_envelope_the_env_and_the_pointer(root, monkeypatch, purpose):
+        """AC-1: with `verbs.caller(session="S1", invocation="mod", in_host=True)` active, `$RMX_SESSION`
+        S2 and a pointer naming S3, the resolver answers `("S1", "caller")` for every purpose; an
+        explicit session still beats the caller, the caller beats the hook envelope (d1: explicit →
+        CALLER.session → envelope → the ladder)."""
+        _ladder_would_answer(root, monkeypatch)
+>       with verbs.caller(session="S1", invocation="mod", in_host=True):
+             ^^^^^^^^^^^^
+E       AttributeError: module 'refmatrix.verbs' has no attribute 'caller'
+
+tests/test_mcp_session_pointer.py:1025: AttributeError
+___ test_a_caller_session_beats_the_envelope_the_env_and_the_pointer[event] ____
+
+root = PosixPath('/private/tmp/pytest-of-rmxtest4/pytest-450/test_a_caller_session_beats_th2/.refmatrix')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x112ec5fd0>
+purpose = 'event'
+
+    @pytest.mark.parametrize("purpose", ["read", "write", "event"])
+    def test_a_caller_session_beats_the_envelope_the_env_and_the_pointer(root, monkeypatch, purpose):
+        """AC-1: with `verbs.caller(session="S1", invocation="mod", in_host=True)` active, `$RMX_SESSION`
+        S2 and a pointer naming S3, the resolver answers `("S1", "caller")` for every purpose; an
+        explicit session still beats the caller, the caller beats the hook envelope (d1: explicit →
+        CALLER.session → envelope → the ladder)."""
+        _ladder_would_answer(root, monkeypatch)
+>       with verbs.caller(session="S1", invocation="mod", in_host=True):
+             ^^^^^^^^^^^^
+E       AttributeError: module 'refmatrix.verbs' has no attribute 'caller'
+
+tests/test_mcp_session_pointer.py:1025: AttributeError
+________ test_caller_context_is_a_frozen_value_set_and_reset_by_caller _________
+
+root = PosixPath('/private/tmp/pytest-of-rmxtest4/pytest-450/test_caller_context_is_a_froze0/.refmatrix')
+
+    def test_caller_context_is_a_frozen_value_set_and_reset_by_caller(root):
+        """R1: `Caller` has the six fields with their defaults, is frozen, `caller()` sets
+        `CALLER` for the block and restores the PRIOR value (nesting included), also on an error."""
+        import dataclasses
+>       c = verbs.Caller(session="S1")
+            ^^^^^^^^^^^^
+E       AttributeError: module 'refmatrix.verbs' has no attribute 'Caller'
+
+tests/test_mcp_session_pointer.py:1036: AttributeError
+___ test_a_caller_outside_the_host_still_climbs_the_ladder_after_its_session ___
+
+root = PosixPath('/private/tmp/pytest-of-rmxtest4/pytest-450/test_a_caller_outside_the_host0/.refmatrix')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x112ec5be0>
+
+    def test_a_caller_outside_the_host_still_climbs_the_ladder_after_its_session(root, monkeypatch):
+        """d2's other half: the ladder is skipped ONLY for `in_host`; a caller with no session and
+        `in_host=False` (a CLI under a harness) resolves as before (`$RMX_SESSION`, source env)."""
+        _ladder_would_answer(root, monkeypatch)
+>       with verbs.caller(invocation="mod", in_host=False):
+             ^^^^^^^^^^^^
+E       AttributeError: module 'refmatrix.verbs' has no attribute 'caller'
+
+tests/test_mcp_session_pointer.py:1055: AttributeError
+___ test_in_host_with_no_session_never_runs_the_ladder_and_records_one_miss ____
+
+root = PosixPath('/private/tmp/pytest-of-rmxtest4/pytest-450/test_in_host_with_no_session_n0/.refmatrix')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x112ec6270>
+
+    def test_in_host_with_no_session_never_runs_the_ladder_and_records_one_miss(root, monkeypatch):
+        """AC-1 / d2: with `in_host=True` and no session a WRITE (`rmx_focus_note`) raises
+        `SessionUnresolved` and writes no ring (never S2, S3 or the newest ring S4), a READ raises
+        too, and an EVENT answers `(None, "none")`; each records ONE `host-no-session` miss row in
+        the pointer-error log, never a `pointer-unresolved` / `owner-lookup-failed` one (those
+        name a ladder that did not run)."""
+        _ladder_would_answer(root, monkeypatch)
+        rings_before = sorted(p.name for p in stm.stm_dir(root).glob("*.jsonl"))
+>       with verbs.caller(invocation="mod", in_host=True):
+             ^^^^^^^^^^^^
+E       AttributeError: module 'refmatrix.verbs' has no attribute 'caller'
+
+tests/test_mcp_session_pointer.py:1067: AttributeError
+__________ test_invocation_source_is_the_callers_and_mod_is_a_source ___________
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x112a80de0>
+
+    def test_invocation_source_is_the_callers_and_mod_is_a_source(monkeypatch):
+        """R1: `INVOCATION_SOURCES` gains "mod"; `invocation_source()` returns `CALLER.invocation`
+        when set, ahead of `$RMX_INVOCATION_SOURCE` (the host process has no hook env of its own),
+        and the env wins again once the caller block ends."""
+        from refmatrix import verbs
+>       assert "mod" in telemetry.INVOCATION_SOURCES
+E       AssertionError: assert 'mod' in ('hook', 'interactive', 'mcp', 'internal', 'agent', 'unknown')
+E        +  where ('hook', 'interactive', 'mcp', 'internal', 'agent', 'unknown') = telemetry.INVOCATION_SOURCES
+
+tests/test_telemetry_invocation.py:173: AssertionError
+_ test_the_recall_trigger_names_the_channel_before_any_inference[prompt-prompt_recall] _
+
+trigger = 'prompt', expected = 'prompt_recall'
+
+    @pytest.mark.parametrize("trigger,expected", [("prompt", "prompt_recall"),
+                                                  ("session_start", "session_start")])
+    def test_the_recall_trigger_names_the_channel_before_any_inference(trigger, expected):
+        """R9: `recall_channel(trigger=...)` reads the trigger FIRST: `prompt` is `prompt_recall` and
+        `session_start` is `session_start`, for the "mod" invocation whose flags say nothing; with no
+        trigger today's inference stands (a bare `--recent` hook is `precompact`, else `recall`).
+        `precompact` has no trigger (no producer since C1)."""
+>       assert telemetry.recall_channel(session_start=False, stdin_json=False, recent=False,
+                                        invocation="mod", trigger=trigger) == expected
+E       TypeError: recall_channel() got an unexpected keyword argument 'trigger'
+
+tests/test_telemetry_invocation.py:187: TypeError
+_ test_the_recall_trigger_names_the_channel_before_any_inference[session_start-session_start] _
+
+trigger = 'session_start', expected = 'session_start'
+
+    @pytest.mark.parametrize("trigger,expected", [("prompt", "prompt_recall"),
+                                                  ("session_start", "session_start")])
+    def test_the_recall_trigger_names_the_channel_before_any_inference(trigger, expected):
+        """R9: `recall_channel(trigger=...)` reads the trigger FIRST: `prompt` is `prompt_recall` and
+        `session_start` is `session_start`, for the "mod" invocation whose flags say nothing; with no
+        trigger today's inference stands (a bare `--recent` hook is `precompact`, else `recall`).
+        `precompact` has no trigger (no producer since C1)."""
+>       assert telemetry.recall_channel(session_start=False, stdin_json=False, recent=False,
+                                        invocation="mod", trigger=trigger) == expected
+E       TypeError: recall_channel() got an unexpected keyword argument 'trigger'
+
+tests/test_telemetry_invocation.py:187: TypeError
+______ test_a_mod_callers_context_call_carries_its_session_and_invocation ______
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x112ec7850>
+
+    def test_a_mod_callers_context_call_carries_its_session_and_invocation(monkeypatch):
+        """AC-1 (R1, R2): through `rmx_context`, run in-process on a fixture store served by a real
+        daemon, with `verbs.caller(session="S1", invocation="mod", in_host=True)` active,
+        `$RMX_SESSION=S2` and a pid pointer naming S3: the call's query.log row and every
+        recall-event row carry `session == "S1"` and `invocation == "mod"`. HEAD: the verb resolves
+        through the pid ladder and `invocation_source()` reads the env, so the rows name S2 / S3 and
+        not `mod`."""
+        import os
+        from pathlib import Path
+    
+        import rmx_sandbox
+    
+        from refmatrix import stm, verbs
+        from refmatrix.ingest_gmd import ingest_gmd_paths
+        from tests import task21_1_support as h
+        root = rmx_sandbox.new_store_root(Path(os.environ["RMX_SANDBOX_ROOT"]))
+        proj = root.parent
+        s = Store(root)
+        s.init()
+        try:
+            d = proj / "docs"
+            d.mkdir()
+            (d / "doc-0.md").write_text(
+                '---\ngmd: "0.1"\nid: doc-0\ntitle: "D0"\ntags: [t]\n'
+                'metadata: {node_type: memory, type: test/doc}\n---\n\n# D0 {#root}\n\n'
+                "The widget_registry keeps every widget; see widget_registry for the table.\n",
+                encoding="utf-8")
+            ingest_gmd_paths(s, [d / "doc-0.md"], as_memory=True, memory_mtype_default="test/doc")
+            cid = s.add_concept("widget_registry")
+            ent = s.get_entity("memory", "doc-0")
+            assert ent is not None, "fixture: no memory row doc-0"
+            s.link("mentions", cid, ent.id)
+            s.flush_fragments()
+        finally:
+            s.close()
+        monkeypatch.setenv("REFMATRIX_ROOT", str(root))
+        monkeypatch.setenv("RMX_SESSION", "S2")
+        monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
+        monkeypatch.delenv("RMX_INVOCATION_SOURCE", raising=False)
+        stm.write_pid_pointer(os.getpid(), "S3", root=root)
+        daemon = h.SandboxDaemon(root, RMX_NO_EMBED_WARMUP="1", RMX_RERANK="0")
+        try:
+>           with verbs.caller(session="S1", invocation="mod", in_host=True):
+                 ^^^^^^^^^^^^
+E           AttributeError: module 'refmatrix.verbs' has no attribute 'caller'
+
+tests/test_telemetry_invocation.py:237: AttributeError
+_ test_scan_prompt_verb_returns_the_bytes_the_cli_prints_and_pushes_only_as_a_push _
+
+uo = {'cue_ids': {13, 14, 15, 18, 19, 20, ...}, 'daemon': <tests.task21_1_support.SandboxDaemon object at 0x114581d00>, 'root': PosixPath('/private/tmp/rmx-fqaryb1f/r/120/.refmatrix')}
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x115265630>
+
+    def test_scan_prompt_verb_returns_the_bytes_the_cli_prints_and_pushes_only_as_a_push(
+            uo, monkeypatch):
+        """AC-3 (R4, d7). On the served fixture store: (1) the verb's `text` is the bytes
+        `scan-prompt --format text` prints for the same prompt and session (one trailing newline
+        aside), with `blocks` entries of `{block_id, block_sha, text}` and a `warnings` list; (2)
+        under `caller(hook_event="UserPromptSubmit", invocation="mod")` with the store's hold-out
+        rate at 1 it writes ONE capture record and withholds an eligible item (the held text is
+        shorter, and `held_out` rows carry the session); (3) with no `hook_event` it writes no capture
+        record and withholds nothing, whatever the rate. HEAD: no `rmx_scan_prompt` verb."""
+        root = uo["root"]
+        monkeypatch.setenv("RMX_RERANK", "0")
+        monkeypatch.delenv("RMX_INJECTION_CAPTURE", raising=False)
+        sid = _sid("verb-scan")
+        cli = h.run_rmx(["scan-prompt", "--format", "text", "--text", SCAN_PROMPT], root=root,
+                        input="", timeout=180, RMX_RERANK="0", RMX_INVOCATION_SOURCE="internal",
+                        RMX_SESSION=sid)
+        assert cli.returncode == 0 and cli.stdout.strip(), f"fixture: the CLI printed {cli.stderr!r}"
+>       pull = _scan_verb(root, sid)
+               ^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_use_observations.py:1948: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-fqaryb1f/r/120/.refmatrix')
+session = 'uo-verb-scan-3c11582ae6', caller_kw = {}
+verbs = <module 'refmatrix.verbs' from '/Users/rmxtest4/lane/runs.noindex/red-242a-run1.4ViF/src/refmatrix/verbs.py'>
+args = {'session': 'uo-verb-scan-3c11582ae6', 'text': 'how does wombatize work'}
+
+    def _scan_verb(root: Path, session: str, **caller_kw) -> dict:
+        from refmatrix import verbs
+        args = {"text": SCAN_PROMPT, "session": session}
+        if caller_kw:
+            with verbs.caller(session=session, in_host=True, **caller_kw):
+                return verbs.VERBS["rmx_scan_prompt"].run(root, args)
+>       return verbs.VERBS["rmx_scan_prompt"].run(root, args)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       KeyError: 'rmx_scan_prompt'
+
+tests/test_use_observations.py:1928: KeyError
+_______ test_prompt_recall_under_a_mod_caller_emits_prompt_recall_events _______
+
+uo = {'cue_ids': {13, 14, 15, 18, 19, 20, ...}, 'daemon': <tests.task21_1_support.SandboxDaemon object at 0x114581d00>, 'root': PosixPath('/private/tmp/rmx-fqaryb1f/r/120/.refmatrix')}
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x1159e4e50>
+
+    def test_prompt_recall_under_a_mod_caller_emits_prompt_recall_events(uo, monkeypatch):
+        """AC-4 (R9): `rmx_memory_recall(query=..., trigger="prompt", session=S)` under
+        `caller(session=S, invocation="mod", in_host=True)` emits its events on the `prompt_recall`
+        channel with `invocation == "mod"` and the caller's session. HEAD: `trigger` and `session`
+        fall into `**internal`, the channel is inferred (`recall`) and the invocation is not `mod`."""
+        from refmatrix import verbs
+        root = uo["root"]
+        monkeypatch.setenv("RMX_RERANK", "0")
+        sid = _sid("verb-recall")
+        ev = root / "recall-events.jsonl"
+        n0 = h.line_count(ev)
+>       with verbs.caller(session=sid, invocation="mod", in_host=True):
+             ^^^^^^^^^^^^
+E       AttributeError: module 'refmatrix.verbs' has no attribute 'caller'
+
+tests/test_use_observations.py:1983: AttributeError
+____ test_summarize_with_an_explicit_session_promotes_that_sessions_digest _____
+
+    def test_summarize_with_an_explicit_session_promotes_that_sessions_digest():
+        """AC-4 (R7, bug-100's case). `rmx_focus(action="summarize", promote=True, session=A)` writes
+        A's digest (`focus_summary_<A>`, carrying A's own input text) even though B is the newest
+        ring and a pid pointer / `$RMX_SESSION` name B: an explicit session is used verbatim, never
+        the newest ring. Run in-process against a real daemon; the digest is read back through
+        `rmx memory get`. HEAD: `summarize` is not a `rmx_focus` action."""
+        import os as _os
+        import re as _re
+        import uuid as _uuid
+    
+        from refmatrix import stm as stm_mod, verbs
+        from tests.held_writer import HeldWriterDaemon
+        from tests.task21_1_support import run_rmx
+        root = Path(_os.environ["REFMATRIX_ROOT"])
+        tag = _uuid.uuid4().hex[:6]
+        a, b = f"summA{tag}", f"summB{tag}"
+        stm_mod.Stm(root, a).record("input", f"work in session A {tag} (the one named)")
+        stm_mod.Stm(root, b).record("input", f"work in session B {tag} (the newest ring)")
+        slug = lambda s: _re.sub(r"[^A-Za-z0-9]+", "", s)[:12] or "default"      # noqa: E731
+        with HeldWriterDaemon(root, flush_s=1.0):
+            _os.environ["RMX_SESSION"] = b
+            try:
+>               res = verbs.VERBS["rmx_focus"].run(
+                    root, {"action": "summarize", "promote": True, "session": a, "timeout": 30})
+
+tests/test_hook_install_and_promote.py:809: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+src/refmatrix/verbs.py:126: in run
+    return self.fn(root, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-fqaryb1f/r/214/.refmatrix')
+
+    @verb("rmx_focus",
+          "Short-term focus (STM) for the project. action=context (default): the focus graph + "
+          "task stack + intent dialogue; tail / show / export / topics read the session log; "
+          "subject / subjects / clear_subject manage the active subject; detour / detours / "
+          "return are soft return-points; composite is the GMD topic composite; clear empties "
+          "the session ring.")
+    def focus(root: Path, *, action: typing.Literal[
+                  "context", "tail", "show", "topics", "subject", "subjects", "clear_subject",
+                  "composite", "export", "detour", "detours", "return", "clear"] = "context",
+              top: int | None = None, session: str | None = None, n: int | None = None,
+              line: int | None = None, context: int | None = None, label: str | None = None,
+              selector: str | None = None, k: int | None = None, max_tokens: int | None = None,
+              no_expand: bool = False, no_autoscale: bool = False,
+              timeout: float | None = None, partition: str | None = None) -> dict:
+        """One dispatcher over the `rmx focus` group (task 3.7 #fam-focus). `context` is the
+        pre-3.7 behaviour unchanged — existing MCP callers send no `action`.
+    
+        Every STM action resolves its session through THE resolver (`resolve_session_source`,
+        `purpose="read"` for reads, `"write"` for writes) and returns `session` +
+        `session_source`. Three defects died with the old CLI bodies:
+    
+        - `clear` (#fam-focus-clear) skipped the resolver and cleared `$RMX_SESSION` or the
+          literal `default` ring; hooks do not export RMX_SESSION, so an agent cleared the
+          wrong ring and was told "focus cleared". It resolves as a write now.
+        - `subjects` (#fam-focus-subjects) listed the CODE partition while `change_subject`
+          writes `memory_partition(root)`, and an `ok:false` printed "no subjects yet".
+        - `composite` (#fam-focus-composite) had no session and `composite.py` picked the
+          newest ring itself."""
+        from refmatrix import stm as stm_mod
+        ad = lambda p, v: action_default("rmx_focus", action, p, v)  # noqa: E731
+        if action == "subjects":
+            return _focus_subjects(root, timeout=float(ad("timeout", timeout)))
+        sess, source = resolve_session_source(
+            root, session, purpose="write" if action in _FOCUS_WRITES else "read")
+        prov = {"session": sess, "session_source": source}
+        s = stm_mod.Stm(root, sess)
+        if action == "context":
+            return {**_focus_context(s, top=int(ad("top", top))), **prov}
+        if action == "tail":
+            return {"events": s.tail(int(ad("n", n))), **prov}
+        if action == "export":
+            events = s.all_events()
+            return {"events": [{"line": i, **e} for i, e in enumerate(events, 1)],
+                    "total": len(events), **prov}
+        if action == "show":
+            if line is None:
+                raise VerbArgsError("focus show requires 'line' (a 1-based log line)")
+            events = s.all_events()
+            if line < 1 or line > len(events):
+                raise VerbArgsError(f"line {line} out of range (1..{len(events)}) for session "
+                                    f"{sess}")
+            ctx = int(ad("context", context))
+            lo, hi = max(1, line - ctx), min(len(events), line + ctx)
+            return {"line": line, "total": len(events),
+                    "events": [{"line": i, **events[i - 1]} for i in range(lo, hi + 1)], **prov}
+        if action == "topics":
+            return {**_focus_topics(root, s, top=int(ad("top", top))), **prov}
+        if action == "subject":
+            return {"subject": s.get_subject(), **prov}
+        if action == "clear_subject":
+            return {"cleared": s.clear_subject(), **prov}
+        if action == "detour":
+            m = s.focus_mark(label or "")
+            return {"label": m["label"], "line": m["line"], "ts": m["ts"], **prov}
+        if action == "detours":
+            marks = s.focus_marks()
+            return {"detours": [{"index": i, "label": m["label"], "line": m.get("line"),
+                                 "ts": m.get("ts")}
+                                for i, m in enumerate(reversed(marks), 1)], **prov}
+        if action == "return":
+            return {**s.focus_return(selector), **prov}
+        if action == "clear":
+            s.clear()
+            return {"cleared": True, **prov}
+        if action == "composite":
+            from refmatrix.composite import build_topic_composite
+            kk, mt = int(ad("k", k)), int(ad("max_tokens", max_tokens))
+    
+            def _run(st) -> dict:
+                return {"composite": build_topic_composite(
+                    st, root, k=kk, max_tokens=mt, expand=not no_expand,
+                    autoscale=not no_autoscale, session=sess)}
+            # The partition the CLI's `-p` names, else THE resolver (remedy r1 R-B2: the
+            # composite ignored `-p` and the `.refmatrix/partition` marker).
+            return {**snapshot_read(root, _run, partition=partition or project_partition(root)),
+                    **prov}
+>       raise VerbArgsError(f"unknown focus action {action!r}")
+E       refmatrix.verbs.VerbArgsError: unknown focus action 'summarize'
+
+src/refmatrix/verbs.py:1976: VerbArgsError
+____ test_sync_flush_against_a_held_writer_raises_busy_and_opens_no_catalog ____
+
+    def test_sync_flush_against_a_held_writer_raises_busy_and_opens_no_catalog():
+        """AC-4 (R6). `rmx_sync(action="flush")` on a REAL daemon whose writer lock the test holds
+        raises `VerbBusyError` within its (test-sized) `timeout`, never falls back to an in-process
+        flush, and leaves every catalog file as it was. The `enqueue` action appends to
+        `dirty.queue` and needs no daemon. HEAD: no `rmx_sync` verb."""
+        from refmatrix import verbs
+        from tests.held_writer import HeldWriterDaemon
+        root = Path(os.environ["REFMATRIX_ROOT"])
+        (root / "dirty.queue").unlink(missing_ok=True)
+>       sync_verb = verbs.VERBS["rmx_sync"]
+                    ^^^^^^^^^^^^^^^^^^^^^^^
+E       KeyError: 'rmx_sync'
+
+tests/test_sync_fails_loudly.py:632: KeyError
+__ test_rules_fire_verb_returns_the_decision_the_cli_prints_for_every_fixture __
+
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest4/pytest-450/test_rules_fire_verb_returns_t0')
+
+    def test_rules_fire_verb_returns_the_decision_the_cli_prints_for_every_fixture(tmp_path):
+        """AC-5 (R8). For every `fire` and `pass` fixture of the compiled dispatch units, through
+        `instructions._build_state`'s real repo / store state: `rmx_rules_fire` (in-process, its own
+        session) returns the decision `rmx rules fire --event PreToolUse` prints for the same
+        envelope (decision `deny` | `ask` | None, the reason, the context), writes the same ledger
+        rows (the unit and outcome of each), and `units` is a list. At least one fixture is a
+        decided call (the fixture set is not vacuous). HEAD: no `rmx_rules_fire` verb."""
+        from refmatrix import instructions, verbs
+        root, proj, _hooks = _setup(*_DISPATCH_UNITS)
+        seen_decisions = 0
+        for uid, side, i, fx in _dispatch_fixtures():
+            state = tmp_path / f"{uid}-{side}-{i}"
+            state.mkdir()
+            if "repo" in fx or "store" in fx:
+                instructions._build_state(state, fx)
+            env_in = dict(fx["envelope"], cwd=str(state))
+            results = {}
+            for path in ("cli", "verb"):
+                env_p = dict(env_in, session_id=f"{S}-{uid}-{side}-{i}-{path}")
+                before = len(_ledger(root))
+                if path == "cli":
+                    r = h.run_rmx(["rules", "fire", "--event", "PreToolUse"], root=root, cwd=proj,
+                                  input=json.dumps(env_p), timeout=120)
+                    assert r.returncode == 0, f"{uid} {side}[{i}]: rc={r.returncode} {r.stderr[-500:]}"
+                    got = _decision_of_stdout(r.stdout.encode())
+                else:
+>                   res = verbs.VERBS["rmx_rules_fire"].run(
+                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                        root, {"event": "PreToolUse", "session": env_p["session_id"],
+                               "envelope": env_p})
+E                   KeyError: 'rmx_rules_fire'
+
+tests/test_instruction_dispatch.py:1416: KeyError
+____________________ test_tools_and_verbs_are_the_same_set _____________________
+
+    def test_tools_and_verbs_are_the_same_set():
+>       assert set(mcp.TOOLS) == set(_model_verbs()), (
+                                     ^^^^^^^^^^^^^^
+            sorted(set(mcp.TOOLS) ^ set(_model_verbs())))
+
+tests/test_verb_parity.py:204: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def _model_verbs() -> dict:
+        """task 24.2a d6/R11: the MCP surface is the model-surface verbs; an engine verb
+        (`rmx_focus_observe`, `rmx_scan_prompt`, `rmx_sync`, `rmx_rules_fire`) is not a tool."""
+>       return {n: v for n, v in verbs.VERBS.items() if v.surface == "model"}
+                                                        ^^^^^^^^^
+E       AttributeError: 'Verb' object has no attribute 'surface'
+
+tests/test_verb_parity.py:200: AttributeError
+_______________ test_tool_schemas_are_exactly_the_generated_ones _______________
+
+    def test_tool_schemas_are_exactly_the_generated_ones():
+>       for name, v in _model_verbs().items():
+                       ^^^^^^^^^^^^^^
+
+tests/test_verb_parity.py:214: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def _model_verbs() -> dict:
+        """task 24.2a d6/R11: the MCP surface is the model-surface verbs; an engine verb
+        (`rmx_focus_observe`, `rmx_scan_prompt`, `rmx_sync`, `rmx_rules_fire`) is not a tool."""
+>       return {n: v for n, v in verbs.VERBS.items() if v.surface == "model"}
+                                                        ^^^^^^^^^
+E       AttributeError: 'Verb' object has no attribute 'surface'
+
+tests/test_verb_parity.py:200: AttributeError
+______________________ test_pairing_covers_every_cli_twin ______________________
+
+    def test_pairing_covers_every_cli_twin():
+        twins = {n for n, p in verbs.CLI_MAP.items() if p is not None}
+>       assert twins == set(PAIRING), sorted(twins ^ set(PAIRING))
+E       AssertionError: ['rmx_focus_observe', 'rmx_rules_fire', 'rmx_scan_prompt', 'rmx_sync']
+E       assert {'rmx_bus_arc...bus_pub', ...} == {'rmx_bus_arc...bus_pub', ...}
+E         
+E         Extra items in the right set:
+E         'rmx_rules_fire'
+E         'rmx_sync'
+E         'rmx_scan_prompt'
+E         'rmx_focus_observe'
+E         Use -v to get more diff
+
+tests/test_verb_parity.py:239: AssertionError
+___________________ test_click_defaults_match_verb_defaults ____________________
+
+    def test_click_defaults_match_verb_defaults():
+        mismatches = []
+        for vname, (path, renames, no_twin) in PAIRING.items():
+            if no_twin == "ALL":
+                continue
+>           v = verbs.VERBS[vname]
+                ^^^^^^^^^^^^^^^^^^
+E           KeyError: 'rmx_focus_observe'
+
+tests/test_verb_parity.py:266: KeyError
+________________ test_every_cli_twin_declares_its_wiring_class _________________
+
+    def test_every_cli_twin_declares_its_wiring_class():
+        twins = {n for n, p in verbs.CLI_MAP.items() if p is not None}
+        assert set(verbs.CLI_WIRING) == twins, sorted(set(verbs.CLI_WIRING) ^ twins)
+        assert set(verbs.CLI_WIRING.values()) <= {"calls", "payload"}
+        calls = {n for n, w in verbs.CLI_WIRING.items() if w == "calls"}
+        payload = {n for n, w in verbs.CLI_WIRING.items() if w == "payload"}
+>       assert calls == set(CLI_INVOKE), sorted(calls ^ set(CLI_INVOKE))
+E       AssertionError: ['rmx_focus_observe', 'rmx_rules_fire', 'rmx_scan_prompt', 'rmx_sync']
+E       assert {'rmx_bus_arc...bus_pub', ...} == {'rmx_bus_arc...bus_pub', ...}
+E         
+E         Extra items in the right set:
+E         'rmx_rules_fire'
+E         'rmx_sync'
+E         'rmx_scan_prompt'
+E         'rmx_focus_observe'
+E         Use -v to get more diff
+
+tests/test_verb_parity.py:509: AssertionError
+_______________ test_cli_twin_calls_its_verb[rmx_focus_observe] ________________
+
+vname = 'rmx_focus_observe'
+_cli_env = PosixPath('/private/tmp/pytest-of-rmxtest4/pytest-450/test_cli_twin_calls_its_verb_r17/proj/.refmatrix')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x1226f91d0>
+
+    @pytest.mark.parametrize("vname", sorted(CLI_INVOKE))
+    def test_cli_twin_calls_its_verb(vname, _cli_env, monkeypatch):
+        """Three properties per twin: the verb is CALLED (with a root), the argv's
+        options ARRIVE as the verb's own parameters (bound against the real
+        signature), and the CLI RENDERS the verb's result (canary)."""
+        import inspect
+        argv, canned, expect, canary = CLI_INVOKE[vname]
+        if vname in _TWIN_SETUP:
+            _TWIN_SETUP[vname](_cli_env, monkeypatch)
+>       v = verbs.VERBS[vname]
+            ^^^^^^^^^^^^^^^^^^
+E       KeyError: 'rmx_focus_observe'
+
+/Users/rmxtest4/lane/runs.noindex/red-242a-run1.4ViF/tests/test_verb_parity.py:559: KeyError
+_________________ test_cli_twin_calls_its_verb[rmx_rules_fire] _________________
+
+vname = 'rmx_rules_fire'
+_cli_env = PosixPath('/private/tmp/pytest-of-rmxtest4/pytest-450/test_cli_twin_calls_its_verb_r30/proj/.refmatrix')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x12265fe70>
+
+    @pytest.mark.parametrize("vname", sorted(CLI_INVOKE))
+    def test_cli_twin_calls_its_verb(vname, _cli_env, monkeypatch):
+        """Three properties per twin: the verb is CALLED (with a root), the argv's
+        options ARRIVE as the verb's own parameters (bound against the real
+        signature), and the CLI RENDERS the verb's result (canary)."""
+        import inspect
+        argv, canned, expect, canary = CLI_INVOKE[vname]
+        if vname in _TWIN_SETUP:
+            _TWIN_SETUP[vname](_cli_env, monkeypatch)
+>       v = verbs.VERBS[vname]
+            ^^^^^^^^^^^^^^^^^^
+E       KeyError: 'rmx_rules_fire'
+
+/Users/rmxtest4/lane/runs.noindex/red-242a-run1.4ViF/tests/test_verb_parity.py:559: KeyError
+________________ test_cli_twin_calls_its_verb[rmx_scan_prompt] _________________
+
+vname = 'rmx_scan_prompt'
+_cli_env = PosixPath('/private/tmp/pytest-of-rmxtest4/pytest-450/test_cli_twin_calls_its_verb_r32/proj/.refmatrix')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x1226f94e0>
+
+    @pytest.mark.parametrize("vname", sorted(CLI_INVOKE))
+    def test_cli_twin_calls_its_verb(vname, _cli_env, monkeypatch):
+        """Three properties per twin: the verb is CALLED (with a root), the argv's
+        options ARRIVE as the verb's own parameters (bound against the real
+        signature), and the CLI RENDERS the verb's result (canary)."""
+        import inspect
+        argv, canned, expect, canary = CLI_INVOKE[vname]
+        if vname in _TWIN_SETUP:
+            _TWIN_SETUP[vname](_cli_env, monkeypatch)
+>       v = verbs.VERBS[vname]
+            ^^^^^^^^^^^^^^^^^^
+E       KeyError: 'rmx_scan_prompt'
+
+/Users/rmxtest4/lane/runs.noindex/red-242a-run1.4ViF/tests/test_verb_parity.py:559: KeyError
+____________________ test_cli_twin_calls_its_verb[rmx_sync] ____________________
+
+vname = 'rmx_sync'
+_cli_env = PosixPath('/private/tmp/pytest-of-rmxtest4/pytest-450/test_cli_twin_calls_its_verb_r35/proj/.refmatrix')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x1226f8ad0>
+
+    @pytest.mark.parametrize("vname", sorted(CLI_INVOKE))
+    def test_cli_twin_calls_its_verb(vname, _cli_env, monkeypatch):
+        """Three properties per twin: the verb is CALLED (with a root), the argv's
+        options ARRIVE as the verb's own parameters (bound against the real
+        signature), and the CLI RENDERS the verb's result (canary)."""
+        import inspect
+        argv, canned, expect, canary = CLI_INVOKE[vname]
+        if vname in _TWIN_SETUP:
+            _TWIN_SETUP[vname](_cli_env, monkeypatch)
+>       v = verbs.VERBS[vname]
+            ^^^^^^^^^^^^^^^^^^
+E       KeyError: 'rmx_sync'
+
+/Users/rmxtest4/lane/runs.noindex/red-242a-run1.4ViF/tests/test_verb_parity.py:559: KeyError
+_____ test_internal_cli_is_exactly_the_seeded_set_and_quotes_the_decision ______
+
+    def test_internal_cli_is_exactly_the_seeded_set_and_quotes_the_decision():
+>       assert set(verbs.INTERNAL_CLI) == _INTERNAL_SEED, sorted(set(verbs.INTERNAL_CLI) ^ _INTERNAL_SEED)
+E       AssertionError: [('rules', 'fire')]
+E       assert {('derive', '... 'gate'), ...} == {('derive', '... 'gate'), ...}
+E         
+E         Extra items in the left set:
+E         ('rules', 'fire')
+E         Use -v to get more diff
+
+tests/test_verb_parity.py:955: AssertionError
+_______________ test_cli_actions_are_the_seeded_dispatcher_twins _______________
+
+    def test_cli_actions_are_the_seeded_dispatcher_twins():
+        """AC-5: r8 #s-4 item 1 — these 15 would otherwise land in LEGACY. Task 3.7
+        batch A adds 19 (focus 12, curation 4, taxonomy 2, curator drain); batch B adds 9
+        (graph 7 beside the `neighbors` twin, canon 2 beside the `canon find` twin); batch C
+        adds 12 (matrix 9 beside `add concept`, session 2 beside `session list`, refine show)."""
+        assert len(_ACTIONS_SEED) == 56
+        import typing
+>       assert dict(verbs.CLI_ACTIONS) == _ACTIONS_SEED, sorted(
+            set(verbs.CLI_ACTIONS.items()) ^ set(_ACTIONS_SEED.items()))
+E       AssertionError: [(('focus', 'summarize'), ('rmx_focus', 'summarize'))]
+E       assert {('add', 'ent...blings'), ...} == {('add', 'ent...blings'), ...}
+E         
+E         Omitting 55 identical items, use -vv to show
+E         Right contains 1 more item:
+E         {('focus', 'summarize'): ('rmx_focus', 'summarize')}
+E         Use -v to get more diff
+
+tests/test_verb_parity.py:1002: AssertionError
+_________ test_legacy_unpaired_carries_a_category_and_can_only_shrink __________
+
+    def test_legacy_unpaired_carries_a_category_and_can_only_shrink():
+        """AC-8: r8 #s-4 item 6 — 140 paths with no rule against growth. Pinned:
+        the set is a subset of the frozen baseline and never larger than it."""
+        assert len(_BASELINE_3_4) == _BASELINE_3_4_SIZE
+        assert _TASK_3_7_BATCH_A <= _BASELINE_3_4 and len(_TASK_3_7_BATCH_A) == 22
+        assert _TASK_3_7_BATCH_B <= _BASELINE_3_4 and len(_TASK_3_7_BATCH_B) == 11
+        assert not (_TASK_3_7_BATCH_A & _TASK_3_7_BATCH_B)
+        assert _TASK_3_7_BATCH_C <= _BASELINE_3_4 and len(_TASK_3_7_BATCH_C) == 15
+        assert not (_TASK_3_7_BATCH_C & (_TASK_3_7_BATCH_A | _TASK_3_7_BATCH_B))
+        assert _TASK_S1 <= _BASELINE_3_4 and len(_TASK_S1) == 1
+        assert len(LEGACY_BASELINE) == LEGACY_BASELINE_SIZE
+        legacy = set(verbs.LEGACY_UNPAIRED)
+        grown = sorted(legacy - LEGACY_BASELINE)
+>       assert not grown, f"LEGACY_UNPAIRED grew (verb it or INTERNAL_CLI instead): {grown}"
+E       AssertionError: LEGACY_UNPAIRED grew (verb it or INTERNAL_CLI instead): [('focus', 'hook'), ('focus', 'summarize'), ('scan-prompt',), ('sync',)]
+E       assert not [('focus', 'hook'), ('focus', 'summarize'), ('scan-prompt',), ('sync',)]
+
+tests/test_verb_parity.py:1035: AssertionError
+____________________ test_every_cli_action_has_a_wiring_row ____________________
+
+    def test_every_cli_action_has_a_wiring_row():
+>       assert set(CLI_ACTION_INVOKE) == set(verbs.CLI_ACTIONS), sorted(
+            set(CLI_ACTION_INVOKE) ^ set(verbs.CLI_ACTIONS))
+E       AssertionError: [('focus', 'summarize')]
+E       assert {('add', 'ent...meline'), ...} == {('add', 'ent...meline'), ...}
+E         
+E         Extra items in the left set:
+E         ('focus', 'summarize')
+E         Use -v to get more diff
+
+tests/test_verb_parity.py:1302: AssertionError
+_______ test_cli_action_twin_calls_its_dispatcher_verb[focus-summarize] ________
+
+path = ('focus', 'summarize')
+_cli_env = PosixPath('/private/tmp/pytest-of-rmxtest4/pytest-450/test_cli_action_twin_calls_its18/proj/.refmatrix')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x10878d470>
+
+    @pytest.mark.parametrize("path", sorted(CLI_ACTION_INVOKE), ids=lambda p: "-".join(p))
+    def test_cli_action_twin_calls_its_dispatcher_verb(path, _cli_env, monkeypatch):
+        """AC-6, the recorder shape of `test_cli_twin_calls_its_verb`: the verb is
+        CALLED with the root, `action=<x>` and the argv's options ARRIVE as the
+        verb's own parameters (bound against the real signature), and the CLI
+        RENDERS the verb's result (canary). The verb is resolved from the local
+        seed, not `verbs.CLI_ACTIONS`, so each twin's wiring is judged on its own."""
+        import inspect
+        argv, canned, expect, canary = CLI_ACTION_INVOKE[path]
+        vname, _action = _ACTIONS_SEED[path]
+        v = verbs.VERBS[vname]
+        sig = inspect.signature(v.fn)
+        seen = []
+    
+        def recorder(root, *a, **kw):
+            bound = sig.bind(root, *a, **kw)      # a wrong kwarg name fails here
+            bound.apply_defaults()
+            seen.append(bound.arguments)
+            return json.loads(json.dumps(canned))
+        monkeypatch.setattr(verbs, v.fn.__name__, recorder)
+        r = CliRunner().invoke(cli_main, argv, catch_exceptions=False)
+        assert r.exit_code == 0, r.output + (r.stderr or "")
+>       assert seen, f"`rmx {' '.join(argv)}` never called verbs.{v.fn.__name__}"
+E       AssertionError: `rmx focus summarize --promote -s S1 --timeout 7` never called verbs.focus
+E       assert []
+
+/Users/rmxtest4/lane/runs.noindex/red-242a-run1.4ViF/tests/test_verb_parity.py:1328: AssertionError
+_____________ test_every_cli_action_twin_has_an_action_pairing_row _____________
+
+    def test_every_cli_action_twin_has_an_action_pairing_row():
+        walked = {p for p, (v, _a) in verbs.CLI_ACTIONS.items() if v not in _ACTION_ESCAPE}
+>       assert set(ACTION_PAIRING) == walked, sorted(set(ACTION_PAIRING) ^ walked)
+E       AssertionError: [('focus', 'summarize')]
+E       assert {('add', 'ent...meline'), ...} == {('add', 'ent...meline'), ...}
+E         
+E         Extra items in the left set:
+E         ('focus', 'summarize')
+E         Use -v to get more diff
+
+tests/test_verb_parity.py:1419: AssertionError
+_ test_cli_action_click_defaults_equal_the_resolved_verb_default[focus-summarize] _
+
+path = ('focus', 'summarize')
+
+    @pytest.mark.parametrize("path", sorted(ACTION_PAIRING), ids=lambda p: "-".join(p))
+    def test_cli_action_click_defaults_equal_the_resolved_verb_default(path):
+        import inspect
+>       vname, action = verbs.CLI_ACTIONS[path]
+                        ^^^^^^^^^^^^^^^^^^^^^^^
+E       KeyError: ('focus', 'summarize')
+
+tests/test_verb_parity.py:1426: KeyError
+_______________ test_legacy_shrinks_by_exactly_the_batched_paths _______________
+
+    def test_legacy_shrinks_by_exactly_the_batched_paths():
+        """C6 / AC-G5: 140 - 22 - 11 - 15 = 92; task 26.6 R-D: - 1 (`memory compile`) = 91;
+        task S1 R2: - 1 (`migrate-to-duckdb`, deleted) = 90; task 24.2a R10: - 4 (`focus hook`,
+        `focus summarize`, `scan-prompt`, `sync`) = 86, nothing else moved."""
+>       assert set(verbs.LEGACY_UNPAIRED) == set(LEGACY_BASELINE), sorted(
+            set(verbs.LEGACY_UNPAIRED) ^ set(LEGACY_BASELINE))
+E       AssertionError: [('focus', 'hook'), ('focus', 'summarize'), ('scan-prompt',), ('sync',)]
+E       assert {('audit-same...mpact',), ...} == {('audit-same...mpact',), ...}
+E         
+E         Extra items in the left set:
+E         ('focus', 'hook')
+E         ('scan-prompt',)
+E         ('sync',)
+E         ('focus', 'summarize')
+E         Use -v to get more diff
+
+tests/test_verb_parity.py:1468: AssertionError
+____ test_the_moved_hook_paths_are_twins_and_the_rest_stay_where_they_were _____
+
+    def test_the_moved_hook_paths_are_twins_and_the_rest_stay_where_they_were():
+        """AC-6 (R10). `focus hook`, `scan-prompt`, `sync` and `rules fire` are the `calls` twins of
+        their engine verbs, no longer in `LEGACY_UNPAIRED` / `INTERNAL_CLI`; `focus summarize` is
+        the `summarize` action of `rmx_focus`. The paths that stay shell (`primer`, `grep`,
+        `ingest-gmd`, `rules replay / loaded / builtin`, `handoff ...`) keep their classes."""
+        for vname, path in _MOVED_TWINS.items():
+>           assert vname in verbs.VERBS, f"no `{vname}` verb"
+E           AssertionError: no `rmx_focus_observe` verb
+E           assert 'rmx_focus_observe' in {'rmx_bus_archive': Verb(name='rmx_bus_archive', fn=<function bus_archive at 0x1087fb110>, description='Archive bus me...lback to the server's own store"}}, 'required': ['channel']}, defaults={'n': 20, 'status': 'active'}, aliases={}), ...}
+E            +  where {'rmx_bus_archive': Verb(name='rmx_bus_archive', fn=<function bus_archive at 0x1087fb110>, description='Archive bus me...lback to the server's own store"}}, 'required': ['channel']}, defaults={'n': 20, 'status': 'active'}, aliases={}), ...} = verbs.VERBS
+
+tests/test_verb_parity.py:1494: AssertionError
+____ test_the_session_gate_fails_on_its_planted_verb_and_passes_on_the_tree ____
+
+    def test_the_session_gate_fails_on_its_planted_verb_and_passes_on_the_tree():
+        """AC-7 (R12 a). The planted source's `bad_session` calls the resolver through a helper and
+        declares no `session`: the gate names it and only it. On the tree, no verb resolves a
+        session without declaring one (R2)."""
+        fns = {"bad_session", "ok_session", "literal_in_body", "reads_the_declaration"}
+        assert _session_gate_failures(_PLANT_SRC, fns) == ["bad_session"]
+        src = Path(verbs.__file__).read_text(encoding="utf-8")
+        bad = _session_gate_failures(src, {v.fn.__name__ for v in verbs.VERBS.values()})
+>       assert not bad, f"verbs that resolve a session and declare no `session`: {bad}"
+E       AssertionError: verbs that resolve a session and declare no `session`: ['context', 'memory', 'memory_recall']
+E       assert not ['context', 'memory', 'memory_recall']
+
+tests/test_verb_parity.py:1646: AssertionError
+__ test_the_timeout_gate_fails_on_its_planted_literals_and_passes_on_the_tree __
+
+    def test_the_timeout_gate_fails_on_its_planted_literals_and_passes_on_the_tree():
+        """AC-7 (R13). The planted source holds a numeric default on a reached helper (`helper`'s
+        `timeout=5.0`, reached from `bad_session` / `ok_session`) and a numeric `timeout=` literal in
+        a verb body (`literal_in_body`); `reads_the_declaration` is clean. On the tree no verb body
+        carries a literal bound and no helper a verb reaches a numeric default (the bounds are
+        `@verb(timeouts=...)`, read through `verbs.verb_timeout`)."""
+        fns = {"bad_session", "ok_session", "literal_in_body", "reads_the_declaration"}
+        bad = _timeout_literal_failures(_PLANT_SRC, fns)
+        assert any(b.startswith("bad_session -> helper") for b in bad), bad
+        assert any(b.startswith("literal_in_body:") for b in bad), bad
+        assert not any(b.startswith("reads_the_declaration") for b in bad), bad
+        src = Path(verbs.__file__).read_text(encoding="utf-8")
+        bad = _timeout_literal_failures(src, {v.fn.__name__ for v in verbs.VERBS.values()})
+>       assert not bad, "\n" + "\n".join(bad)
+E       AssertionError: 
+E         canon -> _call: numeric timeout default on a reached helper
+E         change_subject -> _call: numeric timeout default on a reached helper
+E         change_subject: numeric timeout= literal at line 2098
+E         context -> _call: numeric timeout default on a reached helper
+E         context: numeric timeout= literal at line 1093
+E         curate -> _call: numeric timeout default on a reached helper
+E         derive_denotes -> _call: numeric timeout default on a reached helper
+E         focus -> _call: numeric timeout default on a reached helper
+E         graph -> _call: numeric timeout default on a reached helper
+E         graph -> session_memories: numeric timeout default on a reached helper
+E         ingest -> _call: numeric timeout default on a reached helper
+E         ingest: numeric timeout= literal at line 1758
+E         ingest: numeric timeout= literal at line 1771
+E         ingest_status -> _call: numeric timeout default on a reached helper
+E         ingest_status: numeric timeout= literal at line 2185
+E         matrix -> _call: numeric timeout default on a reached helper
+E         memory -> _call: numeric timeout default on a reached helper
+E         memory -> _memory_recall_rows: numeric timeout default on a reached helper
+E         memory -> attach_context: numeric timeout default on a reached helper
+E         memory -> global_recall_rows: numeric timeout default on a reached helper
+E         memory -> memory_recall: numeric timeout default on a reached helper
+E         memory_add -> _call: numeric timeout default on a reached helper
+E         memory_compile -> _call: numeric timeout default on a reached helper
+E         memory_recall -> _call: numeric timeout default on a reached helper
+E         memory_recall -> _memory_recall_rows: numeric timeout default on a reached helper
+E         memory_recall -> attach_context: numeric timeout default on a reached helper
+E         memory_recall -> global_recall_rows: numeric timeout default on a reached helper
+E         query -> _call: numeric timeout default on a reached helper
+E         query: numeric timeout= literal at line 1127
+E         session -> _call: numeric timeout default on a reached helper
+E         session -> session_memories: numeric timeout default on a reached helper
+E         session -> session_memory_get: numeric timeout default on a reached helper
+E       assert not ['canon -> _call: numeric timeout default on a reached helper', 'change_subject -> _call: numeric timeout default on a... 'context: numeric timeout= literal at line 1093', 'curate -> _call: numeric timeout default on a reached helper', ...]
+
+tests/test_verb_parity.py:1662: AssertionError
+_ test_the_surface_gate_fails_on_a_planted_tool_and_the_tools_are_the_model_verbs _
+
+    def test_the_surface_gate_fails_on_a_planted_tool_and_the_tools_are_the_model_verbs():
+        """AC-7 (R12 c, d6). A planted engine verb that is also a tool is named; on the tree the MCP
+        tools are exactly the model verbs and the four engine verbs are none of them."""
+        assert _surface_failures({"rmx_focus", "rmx_focus_observe"}, {"rmx_focus"}) == [
+            "rmx_focus_observe"]
+>       assert not _surface_failures(set(mcp.TOOLS), set(_model_verbs()))
+                                                         ^^^^^^^^^^^^^^
+
+tests/test_verb_parity.py:1670: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def _model_verbs() -> dict:
+        """task 24.2a d6/R11: the MCP surface is the model-surface verbs; an engine verb
+        (`rmx_focus_observe`, `rmx_scan_prompt`, `rmx_sync`, `rmx_rules_fire`) is not a tool."""
+>       return {n: v for n, v in verbs.VERBS.items() if v.surface == "model"}
+                                                        ^^^^^^^^^
+E       AttributeError: 'Verb' object has no attribute 'surface'
+
+tests/test_verb_parity.py:200: AttributeError
+_ test_the_verb_fields_have_their_defaults_and_the_engine_verbs_declare_theirs _
+
+    def test_the_verb_fields_have_their_defaults_and_the_engine_verbs_declare_theirs():
+        """AC-7 (R11). Defaults `surface="model"`, `writes=False`, `tier="store"`, `deferred=True` on
+        a read verb; the engine verbs' truths (`rmx_focus_observe`, `rmx_sync`, `rmx_rules_fire`
+        write; `rmx_scan_prompt` and the read verbs do not); every entry of `verb_schema()` carries
+        the six fields."""
+        ctx = verbs.VERBS["rmx_context"]
+>       assert (ctx.surface, ctx.writes, ctx.tier, ctx.deferred) == ("model", False, "store", True)
+                ^^^^^^^^^^^
+E       AttributeError: 'Verb' object has no attribute 'surface'
+
+tests/test_verb_parity.py:1684: AttributeError
+_ test_the_idempotency_gate_fails_on_a_planted_write_and_every_write_action_is_classified _
+
+    def test_the_idempotency_gate_fails_on_a_planted_write_and_every_write_action_is_classified():
+        """AC-7 (R14, L361 / Q136 = b). A planted write action with no `idempotent_by` entry is
+        named; on the tree every `writes` action has one (its action key, or `*`), and the three new
+        write verbs say how a repeat is recognised: `rmx_focus_observe` by the stored `tool_use_id`,
+        `rmx_sync` `natural` for both actions."""
+        assert _idempotent_failures({"x": ({"a", "b"}, {"a": "natural"}, {"a", "b"})}) == [
+            "x.b: no idempotent_by entry"]
+>       rows = {n: (v.writes, v.idempotent_by or {}, _verb_actions(v)) for n, v in verbs.VERBS.items()}
+                    ^^^^^^^^
+E       AttributeError: 'Verb' object has no attribute 'writes'
+
+tests/test_verb_parity.py:1707: AttributeError
+_ test_a_declared_timeout_is_read_through_verb_timeout_and_joins_the_schema_hash _
+
+    def test_a_declared_timeout_is_read_through_verb_timeout_and_joins_the_schema_hash():
+        """AC-7 (R13). `verbs.verb_timeout(name, action)` returns the declared bound (`*` without
+        actions); changing a declared timeout changes THAT verb's schema hash and no other's."""
+>       v = verbs.VERBS["rmx_sync"]
+            ^^^^^^^^^^^^^^^^^^^^^^^
+E       KeyError: 'rmx_sync'
+
+tests/test_verb_parity.py:1718: KeyError
+=========================== short test summary info ============================
+FAILED tests/test_stm.py::test_observe_leaves_the_ring_the_shell_hook_leaves_and_drops_a_duplicate_tool_event
+FAILED tests/test_stm.py::test_observe_say_records_the_turns_answer_and_session_is_required
+FAILED tests/test_mcp_session_pointer.py::test_a_caller_session_beats_the_envelope_the_env_and_the_pointer[read]
+FAILED tests/test_mcp_session_pointer.py::test_a_caller_session_beats_the_envelope_the_env_and_the_pointer[write]
+FAILED tests/test_mcp_session_pointer.py::test_a_caller_session_beats_the_envelope_the_env_and_the_pointer[event]
+FAILED tests/test_mcp_session_pointer.py::test_caller_context_is_a_frozen_value_set_and_reset_by_caller
+FAILED tests/test_mcp_session_pointer.py::test_a_caller_outside_the_host_still_climbs_the_ladder_after_its_session
+FAILED tests/test_mcp_session_pointer.py::test_in_host_with_no_session_never_runs_the_ladder_and_records_one_miss
+FAILED tests/test_telemetry_invocation.py::test_invocation_source_is_the_callers_and_mod_is_a_source
+FAILED tests/test_telemetry_invocation.py::test_the_recall_trigger_names_the_channel_before_any_inference[prompt-prompt_recall]
+FAILED tests/test_telemetry_invocation.py::test_the_recall_trigger_names_the_channel_before_any_inference[session_start-session_start]
+FAILED tests/test_telemetry_invocation.py::test_a_mod_callers_context_call_carries_its_session_and_invocation
+FAILED tests/test_use_observations.py::test_scan_prompt_verb_returns_the_bytes_the_cli_prints_and_pushes_only_as_a_push
+FAILED tests/test_use_observations.py::test_prompt_recall_under_a_mod_caller_emits_prompt_recall_events
+FAILED tests/test_hook_install_and_promote.py::test_summarize_with_an_explicit_session_promotes_that_sessions_digest
+FAILED tests/test_sync_fails_loudly.py::test_sync_flush_against_a_held_writer_raises_busy_and_opens_no_catalog
+FAILED tests/test_instruction_dispatch.py::test_rules_fire_verb_returns_the_decision_the_cli_prints_for_every_fixture
+FAILED tests/test_verb_parity.py::test_tools_and_verbs_are_the_same_set - Att...
+FAILED tests/test_verb_parity.py::test_tool_schemas_are_exactly_the_generated_ones
+FAILED tests/test_verb_parity.py::test_pairing_covers_every_cli_twin - Assert...
+FAILED tests/test_verb_parity.py::test_click_defaults_match_verb_defaults - K...
+FAILED tests/test_verb_parity.py::test_every_cli_twin_declares_its_wiring_class
+FAILED tests/test_verb_parity.py::test_cli_twin_calls_its_verb[rmx_focus_observe]
+FAILED tests/test_verb_parity.py::test_cli_twin_calls_its_verb[rmx_rules_fire]
+FAILED tests/test_verb_parity.py::test_cli_twin_calls_its_verb[rmx_scan_prompt]
+FAILED tests/test_verb_parity.py::test_cli_twin_calls_its_verb[rmx_sync] - Ke...
+FAILED tests/test_verb_parity.py::test_internal_cli_is_exactly_the_seeded_set_and_quotes_the_decision
+FAILED tests/test_verb_parity.py::test_cli_actions_are_the_seeded_dispatcher_twins
+FAILED tests/test_verb_parity.py::test_legacy_unpaired_carries_a_category_and_can_only_shrink
+FAILED tests/test_verb_parity.py::test_every_cli_action_has_a_wiring_row - As...
+FAILED tests/test_verb_parity.py::test_cli_action_twin_calls_its_dispatcher_verb[focus-summarize]
+FAILED tests/test_verb_parity.py::test_every_cli_action_twin_has_an_action_pairing_row
+FAILED tests/test_verb_parity.py::test_cli_action_click_defaults_equal_the_resolved_verb_default[focus-summarize]
+FAILED tests/test_verb_parity.py::test_legacy_shrinks_by_exactly_the_batched_paths
+FAILED tests/test_verb_parity.py::test_the_moved_hook_paths_are_twins_and_the_rest_stay_where_they_were
+FAILED tests/test_verb_parity.py::test_the_session_gate_fails_on_its_planted_verb_and_passes_on_the_tree
+FAILED tests/test_verb_parity.py::test_the_timeout_gate_fails_on_its_planted_literals_and_passes_on_the_tree
+FAILED tests/test_verb_parity.py::test_the_surface_gate_fails_on_a_planted_tool_and_the_tools_are_the_model_verbs
+FAILED tests/test_verb_parity.py::test_the_verb_fields_have_their_defaults_and_the_engine_verbs_declare_theirs
+FAILED tests/test_verb_parity.py::test_the_idempotency_gate_fails_on_a_planted_write_and_every_write_action_is_classified
+FAILED tests/test_verb_parity.py::test_a_declared_timeout_is_read_through_verb_timeout_and_joins_the_schema_hash
+41 failed, 456 passed in 415.98s (0:06:55)
+exit 1
