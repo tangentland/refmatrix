@@ -762,3 +762,46 @@ def test_ac15_a_replica_merge_of_two_slots_holding_one_key_keeps_one_row(tmp_pat
     finally:
         con.close()
     assert n == 1, f"the merge kept {n} rows for one key"
+
+
+# ================================================== the production start path (GREEN, L421 (7)) ===
+
+def test_the_launchd_start_registers_the_host_so_identity_and_ping_carry_the_verb_hashes():
+    """ADR 0008 #host-registration: the engine never imports `verbs`, so a daemon has verb hashes
+    only when its process imported the host before serving. launchd runs `rmx daemon start
+    --no-detach` (the plist's argv, `RMX_SUPERVISED=1`); that command imports the host itself.
+    Without that import the record carries no hashes and the ping no `verb_schema_hash`.
+    Written by green-242 for the lead's condition on the test_store_identity child edit."""
+    import signal
+    import subprocess
+    from refmatrix import verbs
+    from tests.held_writer import QUIET_ENV
+    from tests.task21_1_support import rmx_bin, rmx_env
+    st = HostStore("vhp-")
+    log = open(st.base / "launchd-start.log", "wb")
+    proc = subprocess.Popen([rmx_bin(), "daemon", "start", "--no-detach"],
+                            env=rmx_env(st.root, RMX_SUPERVISED="1", **QUIET_ENV),
+                            cwd=str(st.root.parent), stdout=log, stderr=subprocess.STDOUT)
+    try:
+        wait_for(lambda: proc.poll() is not None or dm.ping(st.root, timeout=0.5, retries=0),
+                 what="`rmx daemon start --no-detach` to answer ping")
+        assert proc.poll() is None, (st.base / "launchd-start.log").read_text(errors="replace")
+        ident = json.loads((st.root / "identity.json").read_text(encoding="utf-8"))
+        all_hash, per_verb = verbs.verb_schema_hashes()
+        assert ident["verb_hashes"] == per_verb, (
+            f"identity.json carries {len(ident['verb_hashes'] or {})} verb hashes "
+            f"(http_error={ident.get('http_error')!r}): the start path did not import the host")
+        assert ident["verb_schema_hash"] == all_hash
+        ping = dm.call(st.root, "ping", {}, timeout=10, retries=0)["result"]
+        assert ping.get("verb_schema_hash") == all_hash, ping
+        assert ident.get("http_socket") and (st.root / HTTP_SOCKET_NAME).exists(), ident
+    finally:
+        if proc.poll() is None:
+            proc.send_signal(signal.SIGTERM)
+            try:
+                proc.wait(timeout=HANG_GUARD_S)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait(timeout=HANG_GUARD_S)
+        log.close()
+        st.close()
