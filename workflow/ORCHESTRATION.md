@@ -59,7 +59,8 @@ rel: depends-on -> [[plan-of-plans#ledgers]]
 work, bookkeeping as much as each needs and no more. Work dispatched before 2026-11-30 finishes on
 its path. {#task-one-path}
 
-**Feature** (functionality a plan defines; a bug-fix group runs the same way):
+**Feature** (functionality a plan defines; a major ch-bsd finding and a pattern's class fix run the
+same way, L415):
 
 1. **Spec** (ch-architect on Opus 5.5, `#planning`): one page with the ACs and the RED test list.
 2. **RED** (a `ch-builder` with the RED brief, L392): the listed tests, committed without the fix and seen failing at
@@ -74,16 +75,19 @@ its path. {#task-one-path}
    empty or names a ruling), runs `scripts/ptest.sh --merge-gate` in the dev tree (the `devtree`
    tier no lane can run; bug-440 for its one known false failure), merges `--no-ff`. {#task-feature}
 
-**Change** (small: one area, no new contract) and **bug fix** (one registry row): one agent
-(`ch-builder`) in its own clone writes a test where behaviour changes, sees it fail before the
-fix by its E line, makes the change, runs its own tests on a lane at its sha, and reports with a
-one-page summary. No spec, no RED/GREEN split, no ch-bsd. The lead reads the diff and merges.
+**Change** (small: one area, no new contract) and **bug fix** (one registry row), every later bug
+and small change included (L413-L415): one agent (`ch-builder`) in its own clone. **No red run:**
+the lead's brief names any test; the registry symptom is the seen-failing evidence. The agent
+writes that test where behaviour changes, makes the change, runs the test once on a lane at its
+committed sha, and reports with a one-page summary declaring `kind: bug fix` or `kind: change`.
+No spec, no RED/GREEN split, no ch-bsd. The lead reads the diff and the test output and merges.
 {#task-small}
 
 **Bugs** ([[process-v2#bugs]]): every bug is a registry row; at release planning the lead groups
 open rows by mechanism and code area; a row fixable alone takes the bug-fix path; rows whose fix
 needs review become a **bug-fix group** (one code area, ~5 rows, fixed at its one-page spec with
-every test defined before any fix) and run as a feature. A bug found mid-task is a new row, never
+every test defined before any fix); a group runs RED and GREEN only when it holds a major ch-bsd
+finding or a pattern's class fix (L415), else as the efficient path above. A bug found mid-task is a new row, never
 added scope. One owner per code area per release (L370): composition = the H1.c builder, the
 instructions runtime = the I1.g builder. {#task-bugs}
 

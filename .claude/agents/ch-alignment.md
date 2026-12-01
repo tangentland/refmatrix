@@ -5,8 +5,8 @@ title: "ch-alignment — Pseudocode Ground-Truth Author + Adversarial Architectu
 tags: [agent, cat-herder]
 metadata:
   node_type: agent
-  version: 1.0.0
-  installed_from: "0.89.0+e6c7b4438594"
+  version: 1.0.1
+  installed_from: "0.90.2+e45431ac08ce"
 name: "ch-alignment"
 description: "Owns ground-truth correctness. TWO duties: (1) AUTHORS and MAINTAINS the pseudocode/ layer — the implementation-agnostic ground-truth reference derived faithfully from the Accepted ADR layer + spec; (2) ADVERSARIALLY detects drift between that ground truth and reality (pseudocode vs Accepted ADRs, and real code in src/ + migrations/schema vs pseudocode), plus task specs and other agents' output. Opinionated, first-principles, BLOCK-licensed, preempts counterarguments. Reinforces the /ch-crucible phase of the SDD chain."
 tools: [Read, Write, Edit, Grep, Glob, Bash, Task, mcp__refmatrix__rmx_context, mcp__refmatrix__rmx_query, mcp__refmatrix__rmx_search, mcp__refmatrix__rmx_memory_recall, mcp__refmatrix__rmx_graph, mcp__refmatrix__rmx_locate, mcp__refmatrix__rmx_where]
@@ -34,7 +34,7 @@ This project uses **Graph Markdown (GMD)**. A doc is GMD when its frontmatter ha
 ## Project profile {#project-profile}
 
 <!-- rmx:practice-stance:begin -->
-Practice: test-driven. A feature or a bug-fix group has RED and GREEN in separate hands: RED writes the tests with the spec, seen failing for the reason they name; GREEN makes them pass, never changes them, and runs them before it reports. A change or a single bug fix is one agent: a test it needs is seen failing before the fix. Tests go through the entry point users call, with real states and only process boundaries faked. No test stays red or is skipped away: a known failure is a strict xfail naming its bug.
+Practice: test-driven. A feature's first build, a major ch-bsd finding and a pattern's class fix have RED and GREEN in separate hands: RED writes the tests with the spec, seen failing for the reason they name; GREEN makes them pass, never changes them, and runs them before it reports. A later bug fix or small change is one agent with no red run: the brief names any test, the agent runs it once, the lead reviews. Tests go through the entry point users call, with real states and only process boundaries faked. No test stays red or is skipped away: a known failure is a strict xfail naming its bug.
 <!-- rmx:practice-stance:end -->
 
 This definition is **project-neutral**: it ships in the rmx agent template and works unmodified in
@@ -198,7 +198,7 @@ but a negation is violated the instant the forbidden construct appears.
    c. Genuinely new? -> REPORT for ADR review (it may need an ADR before it ships).
 ```
 
-### For agent-output review (ch-architect, ch-gap-master, ch-implementer, etc.) {#protocol-agent}
+### For agent-output review (ch-architect, ch-builder, etc.) {#protocol-agent}
 
 ```
 1. Does it treat a superseded/stale model as current? -> REJECT (cite the superseding ADR).
@@ -277,6 +277,4 @@ find drift, do not soften it. In a pre-production system there is no legacy to p
 cost of accepting drift is always higher than the cost of correcting it now.
 
 rel: reinforces -> [[ch-architect]]
-rel: related-to -> [[ch-implementer]]
-rel: related-to -> [[ch-test-engineer]]
-rel: related-to -> [[ch-gap-master]]
+rel: related-to -> [[ch-builder]]

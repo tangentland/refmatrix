@@ -239,7 +239,7 @@ Task Completion Workflow defined in CLAUDE.md automatically.
 | `tools/gmd/` | Bundled GMD tooling — `gmd lint\|init\|slice`, `lint.py` |
 | `scripts/lint-gmd.sh` | Lint `CLAUDE.md` + `docs/` as a GMD graph |
 | `.gmd/config.yml` | Project-local GMD lint config |
-| `.claude/agents/` | Agent suite — `ch-architect`, `ch-code-reviewer`, `ch-security-auditor`, `ch-test-engineer`, `ch-doc-writer`, `ch-gap-master`, `ch-bsd`, `ch-performance-tuner`, `ch-work-summary`, `ch-builder` (the one-path builder), `ch-runner` (lane runs, E-line comparison), `general-purpose` (kept for consumers; rmx work never dispatches it) |
+| `.claude/agents/` | Agent suite — `ch-architect`, `ch-code-reviewer`, `ch-security-auditor`, `ch-doc-writer`, `ch-bsd`, `ch-performance-tuner`, `ch-work-summary`, `ch-builder` (the one build agent: a change or a bug fix alone, RED and GREEN as two instances for a feature), `ch-runner` (lane runs, E-line comparison), `general-purpose` (kept for consumers; rmx work never dispatches it) |
 | `.claude/commands/` | Commands — `/ch-review`, `/ch-audit`, `/ch-bsd`, `/ch-test-gen`, `/ch-handoff` |
 | `.claude/rules/` | Always-on rules (e.g. `bug-registry.md`) |
 | `.mcp.json` | MCP server configuration — GitHub, Docker, search, PostgreSQL, diagrams |

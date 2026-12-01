@@ -1,19 +1,19 @@
 ---
 gmd: "0.1"
-id: ch-test-engineer-python
-title: "ch-test-engineer, Python stack: what this role does differently here"
-tags: [instruction-unit, skill, stack-pack, pack-python, ch-test-engineer]
+id: ch-builder-python
+title: "ch-builder, Python stack: what this role does differently here"
+tags: [instruction-unit, skill, stack-pack, pack-python, ch-builder]
 metadata:
   node_type: skill
   version: 1.0.0
   pack: python
-name: ch-test-engineer-python
-description: "ch-test-engineer on a Python project: pytest tiers, markers, auth fixtures, mock mechanisms."
+name: ch-builder-python
+description: "ch-builder on a Python project: pytest tiers, markers, auth fixtures, mock mechanisms."
 unit:
   kind: skill
   bind:
     - event: SubagentStart
-      who: agent:ch-test-engineer
+      who: agent:ch-builder
   priority: 10
   fixtures:
     fire:
@@ -21,16 +21,16 @@ unit:
           hook_event_name: SubagentStart
           session_id: fixture-session
           agent_id: fixture-agent
-          agent_type: ch-test-engineer
+          agent_type: ch-builder
     pass:
       - envelope:
           hook_event_name: SubagentStart
           session_id: fixture-session
           agent_id: fixture-agent
-          agent_type: ch-implementer
+          agent_type: ch-architect
 ---
 
-# ch-test-engineer on a Python stack {#root}
+# ch-builder on a Python stack {#root}
 
 Preloaded when the project's stacks include `python` (pytest folded in).
 

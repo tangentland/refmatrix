@@ -377,6 +377,14 @@ _AC7 = {
     "seen-failing/test-named-short-in-table-row-file-in-section": False,
     "seen-failing/test-named-short-in-table-row-file-elsewhere": True,
     "seen-failing/test-named-short-in-table-row-e-dash": True,
+    # L413-L415 (row 1l): a summary or merge message declaring `kind: bug fix` or `kind: change`
+    # is the efficient path, with no red run, so a new test needs no E line; a feature, a group
+    # and a mixed declaration still do.
+    "seen-failing/kind-bug-fix-no-e-line": False,
+    "seen-failing/kind-change-no-e-line": False,
+    "seen-failing/kind-feature-no-e-line": True,
+    "seen-failing/kind-bug-fix-group-no-e-line": True,
+    "seen-failing/kind-bug-fix-and-feature-no-e-line": True,
     "pop-in-commit/pop-in-merge-commit-itself": False,  # the POP staged in the merge commit
     "pop-in-commit/no-pop-in-project": False,         # the no-POP skip
     "registry-row/no-registry-in-project": False,     # the no-file skip
@@ -552,6 +560,12 @@ def test_builtin(cs):
                  "test-named-short-in-table-row-e-dash": (
                      "| file | test | E line |\n|---|---|---|\n"
                      "| tests/test_alpha.py | test_alpha_one | - |\n"),
+                 # L413-L415: the declared kind, and no test named at all
+                 "kind-bug-fix-no-e-line": "kind: bug fix\n",
+                 "kind-change-no-e-line": "- **kind:** change\n",
+                 "kind-feature-no-e-line": "kind: feature\n",
+                 "kind-bug-fix-group-no-e-line": "kind: bug-fix group\n",
+                 "kind-bug-fix-and-feature-no-e-line": "kind: bug fix\nkind: feature\n",
                  }[state]
         files = {"tests/test_alpha.py": _TEST_FILE}
         if state == "test-named-e-none-with-mutant-and-log":
@@ -587,7 +601,7 @@ _TABLE = {
 
 # L241's semver: a packaged check bumped since 1.0.0 (process-v2-texts: seen-failing's text
 # names the short-name table row).
-_CHECK_VERSION = {"seen-failing": "1.1.0"}
+_CHECK_VERSION = {"seen-failing": "1.2.0"}
 
 
 @pytest.mark.repo_guard

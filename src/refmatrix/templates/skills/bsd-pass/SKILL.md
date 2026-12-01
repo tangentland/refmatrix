@@ -5,7 +5,7 @@ title: "bsd-pass: when ch-bsd runs, its severity levels, repeated breaches, patt
 tags: [instruction-unit, skill, bsd-pass, ch-bsd, review]
 metadata:
   node_type: skill
-  version: 4.0.0
+  version: 4.0.1
 name: bsd-pass
 description: "Run or act on a ch-bsd pass: at a release or a plan's completion, never per feature; each iteration narrows; code rated by consequence; a repeated instruction breach is BULLSHIT; an independent recurrence raises one level; misleading docs fixed before the release; what each level earns."
 unit:
@@ -42,8 +42,9 @@ breaches, patterns and misleading documentation, and what each level earns. ch-b
 Before dispatching ch-bsd:
 
 1. **When:** after testing is clean, on finished work: one pass at a **release** (over the
-   release range, beside its full suite) and one at a **plan's completion** (over the plan's
-   range, once its features have merged). Never per feature, never on a spec, no early look.
+   release range, before the cut: the user's go / no-go reads its findings, then the cut and
+   the full suite) and one at a **plan's completion** (over the plan's range, once its
+   features have merged). Never per feature, never on a spec, no early look.
    Features and changes merge on clean tests and the lead's read. Any other pass only when the
    user asks for one.
 2. **The brief names** the range (base and head sha), the specs of the range's features, the

@@ -662,7 +662,7 @@ AGENTS_PKG = "refmatrix.templates.agents"
 
 
 def _packaged_roles() -> "list[str]":
-    """The packaged agent names (`ch-bsd`, `ch-test-engineer`, ...), longest first."""
+    """The packaged agent names (`ch-bsd`, `ch-builder`, ...), longest first."""
     pkg = resources.files(AGENTS_PKG)
     names = [p.name[:-3] for p in pkg.iterdir() if p.is_file() and p.name.endswith(".md")]
     return sorted(names, key=lambda n: (-len(n), n))

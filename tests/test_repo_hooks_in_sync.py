@@ -491,8 +491,9 @@ _OFF_ROSTER = ("ch-test-engineer", "ch-implementer", "ch-gap-master")
 def test_this_checkout_rosters_one_build_agent():
     """L392 (process-v2-texts amendment 8): ch-builder is RED and GREEN as two instances, so
     this checkout's composition record rosters neither ch-test-engineer nor ch-implementer, nor
-    ch-gap-master, and holds no copy of them or of their generated overlay skills. The packaged
-    templates stay (consumers keep their rosters). HEAD: `roster: all`."""
+    ch-gap-master, and holds no copy of them or of their generated overlay skills. Row 1l then
+    retired the three from the packaged templates too (L392): see
+    `test_no_packaged_file_names_a_retired_agent`. HEAD: `roster: all`."""
     from refmatrix import compose
     comp = compose.load(REPO)
     assert comp is not None, "this checkout is not composed"
@@ -505,20 +506,71 @@ def test_this_checkout_rosters_one_build_agent():
     assert "ch-builder" in comp.agents
 
 
+# Row 1l (L392, bug-456): ch-test-engineer, ch-implementer and ch-gap-master are retired from the
+# packaged set, so no packaged command, skill, agent, trigger, check or practice file names one
+# (a bind to a retired agent never fires, and a consumer's dispatch would name an agent that is not
+# there). `skills/brief/SKILL.md` is row 1m's and still holds its fixtures' `ch-implementer`: the
+# one named exemption, to be dropped when 1m lands.
+_RETIRED_PACKAGED = {"skills/brief/SKILL.md": "row 1m owns the brief skill"}
+
+
+def retired_agent_hits(files: "dict[str, str]") -> "list[str]":
+    """`rel:line` of every packaged text line that names a retired agent, outside the named
+    exemptions."""
+    out = []
+    for rel, text in sorted(files.items()):
+        if rel in _RETIRED_PACKAGED:
+            continue
+        for n, line in enumerate(text.splitlines(), 1):
+            for a in _OFF_ROSTER:
+                if a in line:
+                    out.append(f"{rel}:{n}: {a}")
+    return out
+
+
+def _packaged_texts() -> "dict[str, str]":
+    root = REPO / "src" / "refmatrix" / "templates"
+    return {p.relative_to(root).as_posix(): p.read_text(encoding="utf-8")
+            for p in sorted(root.rglob("*.md")) if "__pycache__" not in p.parts}
+
+
+@pytest.mark.repo_guard
+@pytest.mark.parametrize("plant", [None, "agent", "command", "skill-bind", "practice"])
+def test_no_packaged_file_names_a_retired_agent(plant):
+    """Row 1l, bug-456: no packaged agent, command, skill, trigger or practice file names
+    ch-test-engineer, ch-implementer or ch-gap-master, and none of the three ships as an agent
+    core. The plants (a name added to a copy of each kind of file) must be reported."""
+    files = _packaged_texts()
+    if plant is None:
+        shipped = [a for a in _OFF_ROSTER if f"agents/{a}.md" in files]
+        assert not shipped, f"a retired agent still ships as a core: {shipped}"
+        hits = retired_agent_hits(files)
+        assert not hits, "packaged files name a retired agent:\n" + "\n".join(hits)
+        return
+    rel = {"agent": "agents/ch-bsd.md", "command": "commands/ch-review.md",
+           "skill-bind": "practices/tdd/skills/dispatch-red-green/SKILL.md",
+           "practice": "practices/tdd/practice.md"}[plant]
+    files[rel] += "\nwho: agent:ch-test-engineer\n"
+    hits = retired_agent_hits(files)
+    assert any(h.startswith(f"{rel}:") for h in hits), (plant, hits)
+
+
 # ---- task-H1.c3 AC-30 (Q144 = L376, with L377 and L379): the tdd stance teaches the split ------
 #
 # The packaged tdd practice keeps RED and GREEN in separate hands (L376), and this checkout runs
 # it: its stance (`templates/practices/tdd/stance.md`, at most 600 B of plain text, D9) states
 # the split, and this checkout's `CLAUDE.md` region and every rostered agent's region hold it.
-# Process v2 (L385, L386; process-v2-texts, bsd-h1c3 partial S1) narrows the split to features
-# and bug-fix groups; each clause names its rule: the hands are separate for a feature or a
-# group, RED's tests come with the spec, GREEN never changes them and runs them before it
-# reports, and a change or a single bug fix is one agent whose test is seen failing first.
+# Process v2 (L385, L386; process-v2-texts, bsd-h1c3 partial S1) narrows the split; L413-L415
+# (row 1l) draw the line: RED and GREEN in separate hands for initial development, a major
+# finding and a class fix, RED's tests come with the spec, GREEN never changes them and runs them
+# before it reports, and every later bug fix or small change is one agent with no red run (the
+# brief names any test, the lead reviews).
 
-_SPLIT_CLAUSES = ("A feature or a bug-fix group has RED and GREEN in separate hands",
+_SPLIT_CLAUSES = ("A feature's first build, a major ch-bsd finding and a pattern's class fix "
+                  "have RED and GREEN in separate hands",
                   "with the spec", "never changes them", "runs them before it reports",
-                  "A change or a single bug fix is one agent",
-                  "seen failing before the fix")
+                  "A later bug fix or small change is one agent with no red run",
+                  "the brief names any test")
 
 
 def test_the_tdd_stance_teaches_the_split_and_this_checkout_carries_it():

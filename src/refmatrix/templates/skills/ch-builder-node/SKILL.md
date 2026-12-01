@@ -1,19 +1,19 @@
 ---
 gmd: "0.1"
-id: ch-test-engineer-node
-title: "ch-test-engineer, Node / TypeScript UI stack: what this role does differently here"
-tags: [instruction-unit, skill, stack-pack, pack-node, ch-test-engineer]
+id: ch-builder-node
+title: "ch-builder, Node / TypeScript UI stack: what this role does differently here"
+tags: [instruction-unit, skill, stack-pack, pack-node, ch-builder]
 metadata:
   node_type: skill
   version: 1.0.0
   pack: node
-name: ch-test-engineer-node
-description: "ch-test-engineer on a Node/TypeScript UI: Vitest, browser mode, Playwright tiers."
+name: ch-builder-node
+description: "ch-builder on a Node/TypeScript UI: Vitest, browser mode, Playwright tiers."
 unit:
   kind: skill
   bind:
     - event: SubagentStart
-      who: agent:ch-test-engineer
+      who: agent:ch-builder
   priority: 10
   fixtures:
     fire:
@@ -21,16 +21,16 @@ unit:
           hook_event_name: SubagentStart
           session_id: fixture-session
           agent_id: fixture-agent
-          agent_type: ch-test-engineer
+          agent_type: ch-builder
     pass:
       - envelope:
           hook_event_name: SubagentStart
           session_id: fixture-session
           agent_id: fixture-agent
-          agent_type: ch-implementer
+          agent_type: ch-architect
 ---
 
-# ch-test-engineer on a Node / TypeScript UI stack {#root}
+# ch-builder on a Node / TypeScript UI stack {#root}
 
 Preloaded when the project's stacks include `node`.
 

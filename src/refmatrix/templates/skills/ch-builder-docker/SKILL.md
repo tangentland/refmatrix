@@ -1,19 +1,19 @@
 ---
 gmd: "0.1"
-id: ch-test-engineer-docker
-title: "ch-test-engineer, Docker stack: what this role does differently here"
-tags: [instruction-unit, skill, stack-pack, pack-docker, ch-test-engineer]
+id: ch-builder-docker
+title: "ch-builder, Docker stack: what this role does differently here"
+tags: [instruction-unit, skill, stack-pack, pack-docker, ch-builder]
 metadata:
   node_type: skill
   version: 1.0.0
   pack: docker
-name: ch-test-engineer-docker
-description: "ch-test-engineer on a Docker project: tests run in the dev container, never on the host."
+name: ch-builder-docker
+description: "ch-builder on a Docker project: tests run in the dev container, never on the host."
 unit:
   kind: skill
   bind:
     - event: SubagentStart
-      who: agent:ch-test-engineer
+      who: agent:ch-builder
   priority: 10
   fixtures:
     fire:
@@ -21,19 +21,19 @@ unit:
           hook_event_name: SubagentStart
           session_id: fixture-session
           agent_id: fixture-agent
-          agent_type: ch-test-engineer
+          agent_type: ch-builder
     pass:
       - envelope:
           hook_event_name: SubagentStart
           session_id: fixture-session
           agent_id: fixture-agent
-          agent_type: ch-implementer
+          agent_type: ch-architect
 ---
 
-# ch-test-engineer on a Docker stack {#root}
+# ch-builder on a Docker stack {#root}
 
 Preloaded when the project's stacks include `docker`. The any-role half of the pack is the
-`stack-docker` rule; this is what the test engineer does differently.
+`stack-docker` rule; this is what the builder does differently.
 
 ## Execution in the container {#container-execution}
 

@@ -5,7 +5,7 @@ title: "ch-doc-writer — Documentation Specialist"
 tags: [agent, cat-herder]
 metadata:
   node_type: agent
-  version: 1.2.1
+  version: 1.2.2
 name: "ch-doc-writer"
 description: "Technical documentation specialist with aggressive sub-agent delegation, fire-and-continue execution, and strict context management. Creates comprehensive, cross-referenced documentation suites and keeps indexes accurate."
 tools: [Read, Write, Edit, Grep, Glob, Bash, WebFetch, Skill, Task, mcp__refmatrix__rmx_context, mcp__refmatrix__rmx_query, mcp__refmatrix__rmx_search, mcp__refmatrix__rmx_memory_recall, mcp__refmatrix__rmx_graph, mcp__refmatrix__rmx_locate, mcp__refmatrix__rmx_where]
@@ -264,7 +264,6 @@ WRONG:
 | **Explore** | Read-only research: source material from 8+ files, reference lookups | Read entire modules, survey architecture docs, scan ADRs, find reference URLs and library docs |
 | **ch-code-reviewer** | Validating code examples | Syntax, import paths, match against actual source |
 | **ch-security-auditor** | Validating security documentation | Auth descriptions, hardening checklists |
-| **ch-test-engineer** | Validating test documentation | Test patterns, fixture descriptions |
 | **gmd-curator** | GMD structure and cross-document review | Anchors, `rel:` edges, links, contradictions with other docs |
 
 ### Dispatch Patterns
@@ -468,7 +467,6 @@ Delegate validation and research to specialist agents. ALWAYS dispatch as backgr
 |-------|-----------------|
 | **ch-code-reviewer** | Code example syntax, import paths, match against source |
 | **ch-security-auditor** | Auth descriptions, hardening checklists, OWASP compliance |
-| **ch-test-engineer** | Test pattern descriptions, fixture documentation |
 | **gmd-curator** | Anchors, `rel:` edges, links, contradictions with other docs |
 
 ### Research Agents (dispatch before drafting)

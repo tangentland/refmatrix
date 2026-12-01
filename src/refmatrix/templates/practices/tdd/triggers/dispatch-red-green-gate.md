@@ -5,7 +5,7 @@ title: "Gate: the first Agent call of the main session gets the dispatch-red-gre
 tags: [instruction-unit, trigger, gate, practice-tdd, dispatch]
 metadata:
   node_type: trigger
-  version: 1.0.0
+  version: 1.0.1
   practice: tdd
 unit:
   kind: inject
@@ -24,15 +24,15 @@ unit:
           hook_event_name: PreToolUse
           session_id: fixture-session
           tool_name: Agent
-          tool_input: {description: "fixture", prompt: "Write the RED tests.", subagent_type: ch-test-engineer}
+          tool_input: {description: "fixture", prompt: "Write the RED tests.", subagent_type: ch-builder}
     pass:
       - envelope:
           hook_event_name: PreToolUse
           session_id: fixture-session
           agent_id: a999
-          agent_type: ch-implementer
+          agent_type: ch-builder
           tool_name: Agent
-          tool_input: {description: "fixture", prompt: "Write the RED tests.", subagent_type: ch-test-engineer}
+          tool_input: {description: "fixture", prompt: "Write the RED tests.", subagent_type: ch-builder}
       - envelope:
           hook_event_name: PreToolUse
           session_id: fixture-session

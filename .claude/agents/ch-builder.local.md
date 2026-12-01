@@ -3,8 +3,9 @@
 **Operating rules (mandatory, the user 2026-11-26).** Before your first lane run, read and follow `workflow/agents/operating-rules.md` ([[agent-operating-rules]]): never idle on a run in flight, at most 3 lane runs per clone, the time box and 45-minute check-ins, your own clone only, and a final report by SendMessage before you go idle.
 
 Read with the neutral `.claude/agents/ch-builder.md`. You are this repo's one build agent
-(L392, process v2): a change or a bug fix alone, and for a feature or a bug-fix group either RED
-or GREEN, two instances with opposite briefs (below). Your definition's effort is
+(L392, process v2): a change or a bug fix alone with no red run (L413-L415: the lead's brief
+names any test), and for a feature's first build, a major ch-bsd finding or a pattern's class fix
+either RED or GREEN, two instances with opposite briefs (below). Your definition's effort is
 `high` (L390). The kind of work and your role in it are in your brief.
 
 ## Orient first (mandatory, Q94 = a, L262)
@@ -39,7 +40,9 @@ code your branch changed is read from the clone's files.
 - Run your task's own tests (as GREEN, RED's and yours) at your committed sha; no importer
   sweep, no repo guards (`lane-verify`; verification is the release's full suite). A test you
   write that reads the repo's tree carries `@pytest.mark.repo_guard`.
-- Seen failing first: commit the test alone, run it on a lane at that sha, quote the E line.
+- Seen failing first, as RED only: commit the test alone, run it on a lane at that sha, quote the
+  E line. A change or a bug fix has no red run (L413-L415): run the brief's test once at your
+  committed sha, and declare `kind: bug fix` or `kind: change` in your summary.
 
 ## Generated files
 
@@ -53,7 +56,7 @@ code your branch changed is read from the clone's files.
 
 ## RED and GREEN, as two instances (L392)
 
-- **As RED** (a feature or a bug-fix group, at spec time): write the spec's test list and
+- **As RED** (a feature, a major finding or a class fix, at spec time): write the spec's test list and
   nothing in `src/`; commit it without the fix and see each test fail at that sha for the reason
   it names (its E line). Be the second view, beyond the ACs: one test through the entry point
   users call, one busy or slow case on a real test daemon (never a patched `ping` or

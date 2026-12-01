@@ -5,7 +5,7 @@ title: "Gate: an in-place edit of a file outside the test paths gets the mutatio
 tags: [instruction-unit, trigger, gate, practice-tdd, mutation]
 metadata:
   node_type: trigger
-  version: 1.0.0
+  version: 1.0.1
   practice: tdd
 unit:
   kind: inject
@@ -41,7 +41,7 @@ unit:
           hook_event_name: PreToolUse
           session_id: fixture-session
           agent_id: a999
-          agent_type: ch-test-engineer
+          agent_type: ch-builder
           tool_name: Bash
           tool_input: {command: "perl -pi -e 's/A/B/' src/app/core.py"}
       - envelope:

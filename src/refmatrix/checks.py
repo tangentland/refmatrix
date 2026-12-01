@@ -949,6 +949,24 @@ def _names_mutant_and_log(env: _Env, line: str) -> bool:
     return False
 
 
+# L413-L415: a bug fix or a change is the efficient path (one agent, the lead's brief names any
+# test, no red run), so a summary or merge message that declares its kind as one of them needs no
+# seen-failing E line; a feature (and a group, or anything undeclared) still does. The declaration
+# is a line `kind: bug fix` / `kind: change` (a list dash and bold markers are allowed). Several
+# declarations all have to be exempt kinds, so a `kind: feature` anywhere in the range keeps the
+# check on.
+_KIND_RE = re.compile(
+    r"(?im)^[ \t]*(?:[-*][ \t]+)?(?:\*\*)?kind(?:\*\*)?[ \t]*:(?:\*\*)?[ \t]*[`'\"]*"
+    r"(bug[ -]fix[ -]group|bug[ -]fix|change|feature)(?![\w-])")
+_EXEMPT_KINDS = {"bug fix", "change"}
+
+
+def declared_kinds(texts: "list[str]") -> "set[str]":
+    """The kinds the texts declare (`bug fix`, `change`, `feature`, `bug fix group`)."""
+    return {re.sub(r"[ -]+", " ", m.group(1).lower())
+            for t in texts for m in _KIND_RE.finditer(t)}
+
+
 def builtin_seen_failing(env: _Env) -> "list[str]":
     """R057, L229, L230: every test the range adds is named in the merge message or a summary
     the range adds or changes, as `<file>::<test>` with its E line on the same line
@@ -959,12 +977,20 @@ def builtin_seen_failing(env: _Env) -> "list[str]":
     or its section (heading to heading, `_lines_with_sections`) names the test's file; 26.7's and
     H1.c3's merges listed tests that way under a heading naming the file and were stopped. A
     short name whose file is named only in another section is not named. bug-418's no-error
-    rule holds for every form."""
+    rule holds for every form.
+
+    L413-L415 (row 1l): a merge message or summary that declares `kind: bug fix` or `kind:
+    change` is the efficient path, which has no red run, so it needs no E line; `kind: feature`
+    (or no declaration) still does."""
     extra = []
     ends = env.ends()
     if ends:
         extra = [_show(env.repo, f"{ends[1]}:{p}") or "" for p in _range_summaries(env)]
-    entries = _lines_with_sections([*env.source_texts(), *extra])
+    texts = [*env.source_texts(), *extra]
+    kinds = declared_kinds(texts)
+    if kinds and kinds <= _EXEMPT_KINDS:
+        return []       # L413-L415: a declared bug fix or change is the no-red-run path
+    entries = _lines_with_sections(texts)
     problems = []
     for path, lines in sorted(_added(env).items()):
         if not _is_test_file(path):

@@ -1,23 +1,21 @@
 ---
 gmd: "0.1"
 id: dispatch-red-green
-title: "dispatch-red-green: classify the work, then RED and GREEN in separate hands for a feature or a bug-fix group"
+title: "dispatch-red-green: classify the work, then RED and GREEN in separate hands for initial development, a major finding or a class fix; one agent for the rest"
 tags: [instruction-unit, skill, practice-tdd, dispatch, red, green]
 metadata:
   node_type: skill
-  version: 2.0.1
-  installed_from: "0.90.1+a4cb64372e75"
+  version: 2.1.0
+  installed_from: "0.90.2+ba52e023e7c4"
   practice: tdd
   slot: dispatch
 name: dispatch-red-green
-description: "Dispatch test-first work: classify it as a feature, change, bug fix or bug-fix group; RED and GREEN in separate hands for a feature or a group, one agent otherwise; every new test seen failing first for its stated reason; what RED must cover; GREEN runs its own tests."
+description: "Dispatch test-first work: classify it; RED and GREEN in separate hands for a feature's first build, a BULLSHIT or GATE finding and a pattern's class fix; one agent with no red run for every later bug fix and small change, the lead's brief naming any test and the lead reviewing diff and output; what RED must cover; GREEN runs its own tests."
 unit:
   kind: skill
   bind:
     - event: SubagentStart
-      who: agent:ch-test-engineer
-    - event: SubagentStart
-      who: agent:ch-implementer
+      who: agent:ch-builder
   priority: 10
   census: [R057, R067, R068, R069]
   fixtures:
@@ -26,12 +24,7 @@ unit:
           hook_event_name: SubagentStart
           session_id: fixture-session
           agent_id: fixture-agent
-          agent_type: ch-test-engineer
-      - envelope:
-          hook_event_name: SubagentStart
-          session_id: fixture-session
-          agent_id: fixture-agent
-          agent_type: ch-implementer
+          agent_type: ch-builder
     pass:
       - envelope:
           hook_event_name: SubagentStart
@@ -52,15 +45,22 @@ Before dispatching build work:
 
 1. **Classify the work.** A **feature**: functionality a plan defines, with a one-page spec. A
    **change**: anything else small, one area, no new contract. A **bug fix**: one registry row.
-   A **bug-fix group**: adjacent rows (one mechanism or area, a handful) whose fix needs review.
-2. **A change or a bug fix:** one agent writes the test (when behaviour changes, or the bug
-   needs one) and the fix, and shows the test failing before the fix by its E line. No spec,
-   no mutations, no review pass. A bug fix that needs a review is the signal to group it.
-3. **A feature or a group:** the RED agent writes the tests with the spec, then the GREEN
-   agent makes them pass: two agents, in separate hands, even when the work is urgent (an
-   author's tests only model the author's view). Which agent type fills each role is per the
-   project's agent table.
-4. **RED first:** GREEN starts only from RED's committed tests and notes, never from its own.
+   A **bug-fix group**: adjacent rows (one mechanism or area, a handful).
+2. **The dividing line.** **RED and GREEN in separate hands** for initial development (a
+   feature's first build, with its spec), a major ch-bsd finding (BULLSHIT or GATE) and a
+   pattern-driven action (a pattern's class fix). **The efficient path** for every later bug
+   and small change, SKETCHY and MEH rows included: one agent, **no red run**.
+3. **The efficient path:** the registry symptom (or the strict xfail, or the failing log) is the
+   seen-failing evidence. Your brief names any test the work needs; the agent writes and fixes
+   it, runs it **once** at its committed sha, and reports. You review the diff and the test
+   output before the merge. The summary declares `kind: bug fix` or `kind: change`, which is
+   what the `seen-failing` check reads.
+4. **RED and GREEN:** two agents, in separate hands, even when the work is urgent (an
+   author's tests only model the author's view). The RED agent writes the tests with the spec
+   and each is seen failing at a commit without the fix; the GREEN agent makes them pass,
+   starting only from RED's committed tests and notes, never from its own. A bug-fix group
+   follows the line too: it takes RED and GREEN only when it holds a major finding or a class
+   fix.
 
 Then retry the call.
 
@@ -81,3 +81,12 @@ Then retry the call.
 - Before you report done, run RED's tests and any you added at your committed sha. Nothing
   else: verification is the release's full suite. Your summary's "spec issues:" line names an
   ambiguous, wrong or untestable acceptance criterion and how it was resolved, or says none.
+
+## For the one agent (a change or a bug fix) {#efficient}
+
+- There is no red run. Write the test the lead's brief names (and none it does not), make the
+  fix, commit, and run that test once at the committed sha. A test already run is run again
+  only when it is wrong, insufficient or broken, or a regression appears.
+- Your summary declares `kind: bug fix` or `kind: change` on a line of its own, and quotes the
+  run's tally and its log name; the lead reviews the diff and the output, and the merge reads
+  the kind.

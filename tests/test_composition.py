@@ -7,7 +7,7 @@ per-test store (`tests/instruction_units_support.py`), with real files and real 
 runs an overlay copy of this checkout's package that also ships the composition fixtures under
 `tests/fixtures/instruction_units/packaged/` (`SHIPS`): a fixture role `fixrole`, a stack pack
 `fixlang` (a manifest, an extension and `supplies:`), a framework pack `fixlang-web` on it, a cell
-of each for `fixrole` and one for `ch-test-engineer`, a template skill bound to `fixrole` and a
+of each for `fixrole` and one for `ch-builder`, a template skill bound to `fixrole` and a
 fixture practice with a skill bound to it. Nothing in `src/` is patched. The one fake is a `git`
 PATH shim that holds `ls-files` (AC-4), registered in `workflow/test_mock_registry.md`.
 
@@ -31,7 +31,7 @@ from tests import instruction_units_support as iu
 FLAGS = Path(".claude") / "rmx-hooks.json"
 SHIPS = ("agents/fixrole.md", "rules/stack-fixlang.md", "rules/stack-fixlang-web.md",
          "skills/fixrole-fixlang/SKILL.md", "skills/fixrole-fixlang-web/SKILL.md",
-         "skills/ch-test-engineer-fixlang/SKILL.md", "skills/guide-for-fixrole/SKILL.md",
+         "skills/ch-builder-fixlang/SKILL.md", "skills/guide-for-fixrole/SKILL.md",
          "practices/fixture-practice/skills/practice-fixrole-skill/SKILL.md",
          # task-H1.c3 (#d9): the fixture practice's manifest and stance
          "practices/fixture-practice/practice.md", "practices/fixture-practice/stance.md")
@@ -289,7 +289,7 @@ def test_roster_and_choices(case, site):
             f"{before.decode()}\n---\n{(proj / FLAGS).read_text()}")
 
         def hand(d):
-            d["roster"] = {"agents": ["fixrole", "ch-test-engineer"], "commands": ["ch-plan"]}
+            d["roster"] = {"agents": ["fixrole", "ch-builder"], "commands": ["ch-plan"]}
             d["practices"] = ["fixture-practice"]
             d["stacks"]["include"] = ["fixlang-web"]
             d["stacks"]["exclude"] = ["docker"]
@@ -601,7 +601,7 @@ def test_packs_follow_selection(case, site):
     writer. (M7 counts compared, M8 an unselected pack left installed)"""
     root, proj = iu.sandbox()
     rule = proj / ".claude" / "rules" / "stack-fixlang.md"
-    cells = [skill_file(proj, "fixrole-fixlang"), skill_file(proj, "ch-test-engineer-fixlang")]
+    cells = [skill_file(proj, "fixrole-fixlang"), skill_file(proj, "ch-builder-fixlang")]
     if case == "manifest-removed":
         repo(proj, MANIFEST)
         out = ok(apply(root, site, "--roster", "all"))
@@ -657,7 +657,7 @@ def test_packs_follow_selection(case, site):
         assert rule.is_file(), "the rule half binds every role; it was not installed"
         assert cells[0].is_file(), f"the rostered role's cell is missing:\n{out}"
         assert not cells[1].exists(), "a cell of a role not in the roster was installed"
-        assert not (proj / ".claude" / "agents" / "ch-test-engineer.md").exists()
+        assert not (proj / ".claude" / "agents" / "ch-builder.md").exists()
     else:
         raise AssertionError(case)
 
@@ -732,9 +732,9 @@ def test_agent_render(case, site, tmp_path, monkeypatch):
         assert "installed_from:" in text, "task-H1.c D7: the installed agent carries no stamp"
         missing = [s for s in FIXROLE_LIST if not skill_file(proj, s).is_file()]
         assert not missing, f"listed skills not installed: {missing}"
-        assert skills_of(agent(proj, "ch-test-engineer")) is not None
-        assert "ch-test-engineer-fixlang" in skills_of(agent(proj, "ch-test-engineer"))
-        assert not set(FIXROLE_LIST) & set(skills_of(agent(proj, "ch-test-engineer"))), (
+        assert skills_of(agent(proj, "ch-builder")) is not None
+        assert "ch-builder-fixlang" in skills_of(agent(proj, "ch-builder"))
+        assert not set(FIXROLE_LIST) & set(skills_of(agent(proj, "ch-builder"))), (
             "a skill bound to fixrole reached another role's list")
         ok(check(root, site))
     elif case == "no-skills":
@@ -800,6 +800,25 @@ def test_agent_render(case, site, tmp_path, monkeypatch):
             f"--apply --force wrote before refusing the read-only target:\n{out}")
     else:
         raise AssertionError(case)
+
+
+def test_builder_preloads_the_tdd_practice_skills(site):
+    """Row 1l, bug-456 (L392). Through `rmx install-hooks --apply` on a throwaway project with
+    the real tdd practice selected, ch-builder's `skills:` line names `dispatch-red-green` and
+    `mutation-loop` (their SubagentStart binds name ch-builder, the one build agent), and no
+    other role's line names either: the binds named ch-test-engineer and ch-implementer, which
+    no roster holds, so the builder preloaded neither."""
+    root, proj = iu.sandbox()
+    repo(proj, fxl(5))
+    ok(apply(root, site, "--roster", "all"))
+    edit_flags(proj, lambda d: d.__setitem__("practices", ["tdd"]))
+    ok(apply(root, site))
+    got = skills_of(agent(proj, "ch-builder"))
+    assert got is not None and {"dispatch-red-green", "mutation-loop"} <= set(got), got
+    others = {r: skills_of(agent(proj, r)) or [] for r in ("ch-architect", "ch-bsd", "ch-runner")}
+    leaked = {r: sorted({"dispatch-red-green", "mutation-loop"} & set(v))
+              for r, v in others.items() if {"dispatch-red-green", "mutation-loop"} & set(v)}
+    assert not leaked, leaked
 
 
 def _force_keeps_project_id(root: Path, proj: Path, tmp_path: Path) -> None:
@@ -882,8 +901,8 @@ def _read_only_edited_uncomposed(root: Path, proj: Path, site: str) -> None:
 
 # ---- AC-7: the overlay by preload ------------------------------------------------------------
 
-OVERLAY = ".claude/agents/ch-test-engineer.local.md"
-OVERLAY_BODY = ("# ch-test-engineer: this project's overlay\n\n"
+OVERLAY = ".claude/agents/ch-builder.local.md"
+OVERLAY_BODY = ("# ch-builder: this project's overlay\n\n"
                 "OVERLAY-TOKEN-71: run the verify set on a lane slot.\n")
 
 
@@ -952,64 +971,64 @@ def test_overlay_skill(case, site, tmp_path, monkeypatch):
     repo(proj, fxl(5))
     write(proj, {OVERLAY: OVERLAY_BODY})
     ok(apply(root, site, "--roster", "all"))
-    sk = skill_file(proj, "ch-test-engineer-local")
+    sk = skill_file(proj, "ch-builder-local")
     if case == "renders-last":
         assert sk.is_file(), "the overlay was not rendered as a skill"
         text = sk.read_text(encoding="utf-8")
         assert text.startswith("---\n"), text[:200]
         head, _, body = text[4:].partition("\n---\n")
         fm = yaml.safe_load(head) or {}
-        assert fm.get("name") == "ch-test-engineer-local", fm
+        assert fm.get("name") == "ch-builder-local", fm
         desc = fm.get("description")
         assert isinstance(desc, str) and 0 < len(desc) <= 120, f"description: {desc!r}"
         assert "edit the overlay" in head.lower(), f"no 'edit the overlay' in:\n{head}"
         assert OVERLAY_BODY.strip() in body, f"the overlay's body is not the skill's:\n{body}"
-        want = expected_preloads("ch-test-engineer", ["ch-test-engineer-fixlang"], overlay=True)
-        assert skills_of(agent(proj, "ch-test-engineer")) == want, (
-            skills_of(agent(proj, "ch-test-engineer")), want)
+        want = expected_preloads("ch-builder", ["ch-builder-fixlang"], overlay=True)
+        assert skills_of(agent(proj, "ch-builder")) == want, (
+            skills_of(agent(proj, "ch-builder")), want)
         ok(check(root, site))
     elif case == "edited-without-apply":
         (proj / OVERLAY).write_text(OVERLAY_BODY + "OVERLAY-EDIT-2: one more fact.\n")
         c = check(root, site)
         cout = iu.out_of(c)
         assert c.returncode == 1, f"an overlay edited without --apply passed --check:\n{cout}"
-        assert (has_line(cout, "ch-test-engineer-local", "--apply")
-                or has_line(cout, "ch-test-engineer.local.md", "--apply")), cout
+        assert (has_line(cout, "ch-builder-local", "--apply")
+                or has_line(cout, "ch-builder.local.md", "--apply")), cout
         ok(apply(root, site))
         assert "OVERLAY-EDIT-2" in sk.read_text(encoding="utf-8")
         ok(check(root, site))
     elif case == "composed-core-line":
-        text = agent(proj, "ch-test-engineer")
-        core = (site_templates(site) / "agents" / "ch-test-engineer.md").read_text(
+        text = agent(proj, "ch-builder")
+        core = (site_templates(site) / "agents" / "ch-builder.md").read_text(
             encoding="utf-8")
-        line = overlay_line("ch-test-engineer")
-        assert line in core, f"the ch-test-engineer core lacks the canonical line {line!r}"
+        line = overlay_line("ch-builder")
+        assert line in core, f"the ch-builder core lacks the canonical line {line!r}"
         assert without_skills_line(without_stamp(without_stance(text))) == core, (
             "the composed agent is not its core (canonical line unchanged) plus one `skills:` "
             "line and its stamp (H1.c D7)")
-        assert skills_of(text)[-1] == "ch-test-engineer-local", skills_of(text)
+        assert skills_of(text)[-1] == "ch-builder-local", skills_of(text)
     elif case == "deleted":
         (proj / OVERLAY).unlink()
         out = ok(apply(root, site))
         assert not sk.parent.exists(), f"--apply left the overlay skill of a deleted overlay:\n{out}"
-        want = expected_preloads("ch-test-engineer", ["ch-test-engineer-fixlang"], overlay=False)
-        assert skills_of(agent(proj, "ch-test-engineer")) == want, (
-            skills_of(agent(proj, "ch-test-engineer")), want)
+        want = expected_preloads("ch-builder", ["ch-builder-fixlang"], overlay=False)
+        assert skills_of(agent(proj, "ch-builder")) == want, (
+            skills_of(agent(proj, "ch-builder")), want)
         ok(check(root, site))
     elif case == "planted-wrong-order":
         # the expectation can fail: the derived list with the overlay moved first is not it, and
         # --check fails on the installed file carrying it
-        want = expected_preloads("ch-test-engineer", ["ch-test-engineer-fixlang"], overlay=True)
+        want = expected_preloads("ch-builder", ["ch-builder-fixlang"], overlay=True)
         wrong = [want[-1]] + want[:-1]
-        f = proj / ".claude" / "agents" / "ch-test-engineer.md"
+        f = proj / ".claude" / "agents" / "ch-builder.md"
         f.write_text("".join(f"skills: [{', '.join(wrong)}]\n" if ln.startswith("skills:")
                              else ln for ln in f.read_text(encoding="utf-8")
                              .splitlines(keepends=True)), encoding="utf-8")
-        assert skills_of(agent(proj, "ch-test-engineer")) == wrong != want
+        assert skills_of(agent(proj, "ch-builder")) == wrong != want
         c = check(root, site)
         cout = iu.out_of(c)
         assert c.returncode == 1, f"a wrong preload order passed --check:\n{cout}"
-        assert has_line(cout, "ch-test-engineer.md", "--apply"), cout
+        assert has_line(cout, "ch-builder.md", "--apply"), cout
     else:
         raise AssertionError(case)
 
@@ -1034,7 +1053,7 @@ def test_preload_budget(case, site, tmp_path):
                      (site_templates(site) / "skills" / s / "SKILL.md").read_bytes()))
                  for s in ("guide-for-fixrole", "fixrole-fixlang")}
         budget = sum(sizes.values()) - 100
-        assert len((site_templates(site) / "skills" / "ch-test-engineer-fixlang" / "SKILL.md")
+        assert len((site_templates(site) / "skills" / "ch-builder-fixlang" / "SKILL.md")
                    .read_bytes()) < budget
         before = tree(proj)
         r = apply(root, site, "--roster", "all", **{PRELOAD_BUDGET_ENV: str(budget)})
@@ -1070,7 +1089,7 @@ def test_preload_budget(case, site, tmp_path):
         assert len(long_body.encode()) > 10_000
         write(proj, {OVERLAY: long_body})
         out = ok(apply(root, site, "--roster", "all"))
-        hits = [ln for ln in out.splitlines() if "ch-test-engineer-local" in ln]
+        hits = [ln for ln in out.splitlines() if "ch-builder-local" in ln]
         assert any("10,000" in ln or "10000" in ln or "compaction" in ln.lower()
                    for ln in hits), f"a body over 10,000 B is not printed:\n{out}"
     else:
@@ -1080,7 +1099,7 @@ def test_preload_budget(case, site, tmp_path):
 # ---- task-H1.c3: practice selection (#d10, AC-17) and the stance (#d11, AC-18) -------------
 
 FIXTURE_STANCE = "FIXTURE-PRACTICE-STANCE"
-STANCE_ROLES = ("fixrole", "ch-test-engineer")
+STANCE_ROLES = ("fixrole", "ch-builder")
 _TDD_UNITS = ("test-output-to-file", "no-skipped-groups", "commit-before-mutation")
 
 
@@ -1455,7 +1474,7 @@ def test_practice_hint_guard(case, tmp_path):
 
 _PKG = ".claude/skills/brief/SKILL.md"           # a packaged skill both kinds install
 _OTHER = ".claude/skills/self-audit/SKILL.md"    # the project's other local edit
-_OVERLAY_SKILL = ".claude/skills/ch-test-engineer-local/SKILL.md"
+_OVERLAY_SKILL = ".claude/skills/ch-builder-local/SKILL.md"
 _PRACTICE_SKILL = ".claude/skills/practice-fixrole-skill/SKILL.md"
 _APPLY_PRINTED = ("roster-none",)
 # the user-level classes and the USER_LEVEL_CLASSES entry whose case follows each
@@ -1504,14 +1523,14 @@ def no_units_site(tmp_path_factory) -> str:
 
 def _install_project(kind: str, cls: str, site: str, env: dict):
     """(root, project) of `kind`, applied on `site`: the fixture stack detected; a composed one
-    rosters fixrole and ch-test-engineer (with an overlay) and the fixture practice, except on
+    rosters fixrole and ch-builder (with an overlay) and the fixture practice, except on
     the release with no unit (`sidecar-stale`), which ships neither fixrole nor the practice."""
     root, proj = iu.sandbox()
     repo(proj, MANIFEST)
     if kind == "composed":
         bare = cls == "sidecar-stale"
         compose_roles(proj, [] if bare else ["fixture-practice"],
-                      roles=("ch-test-engineer",) if bare else STANCE_ROLES)
+                      roles=("ch-builder",) if bare else STANCE_ROLES)
         write(proj, {OVERLAY: OVERLAY_BODY})
     ok(apply(root, site, **env), f"the first --apply ({kind}, {cls})")
     return root, proj

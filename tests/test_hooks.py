@@ -427,7 +427,7 @@ def test_packaged_agents_and_commands_hold_no_stack_term():
         "(task-H1.b #d2):\n" + "\n".join(hits))
 
 
-@pytest.mark.parametrize("absent", ["agents/ch-test-engineer.md", "agents/general-purpose.md",
+@pytest.mark.parametrize("absent", ["agents/ch-builder.md", "agents/general-purpose.md",
                                     "commands/ch-test-gen.md"])
 def test_missing_core_guard_fails_on_a_planted_omission(absent, tmp_path):
     """The missing-file half of AC-1, shown to fail (bug-330: the `|`/`-` precedence bug
@@ -576,11 +576,11 @@ def test_packaged_dispatch_graph_has_no_self_dispatch_cycle_or_unknown_type():
 _DISPATCH_PLANTS = [
     pytest.param({"agents/ch-architect.md": 'Task(ch-architect, run_in_background=true): "x"'},
                  "agents/ch-architect.md:{n} (Task(): ch-architect dispatches itself", id="self"),
-    pytest.param({"agents/ch-architect.md": 'Task(ch-gap-master, run_in_background=true): "x"',
-                  "agents/ch-gap-master.md": "When stuck, dispatch **ch-architect**."},
-                 "cycle: ch-architect -> ch-gap-master -> ch-architect", id="cycle"),
-    *[pytest.param({"agents/ch-test-engineer.md": line},
-                   f"agents/ch-test-engineer.md:{{n}} ({form}): ch-test-engineer names unknown "
+    pytest.param({"agents/ch-architect.md": 'Task(ch-alignment, run_in_background=true): "x"',
+                  "agents/ch-alignment.md": "When stuck, dispatch **ch-architect**."},
+                 "cycle: ch-alignment -> ch-architect -> ch-alignment", id="cycle"),
+    *[pytest.param({"agents/ch-builder.md": line},
+                   f"agents/ch-builder.md:{{n}} ({form}): ch-builder names unknown "
                    "type 'docs-writer'", id=f"unknown-{form}")
       for form, line in (("Task(", 'Task(docs-writer, run_in_background=true): "x"'),
                          ("subagent_type", "Launch it with `subagent_type: docs-writer`."),
@@ -611,7 +611,7 @@ def test_dispatch_graph_guard_fails_on_a_planted_dispatch(plants, want):
         f"the planted dispatch was not reported: want {want.format(n=n)!r}\n" + "\n".join(problems))
 
 
-_PLANT_CORE = "agents/ch-test-engineer.md"
+_PLANT_CORE = "agents/ch-builder.md"
 _TERM_PLANTS = ([pytest.param(pat, sample, id=pat) for pat, sample in STACK_TERM_SEED]
                 + [pytest.param(f"pack:{n}", form, id=f"pack:{n}={form}")
                    for n in packaged_pack_names() for form in pack_terms(n)])
@@ -757,9 +757,8 @@ def test_core_preamble(role):
 # holds no editing tool and dispatches no agent.
 _CORE_EFFORT = {"ch-alignment": "high", "ch-architect": "xhigh", "ch-bsd": "xhigh",
                 "ch-builder": "high", "ch-code-reviewer": "high", "ch-doc-writer": "high",
-                "ch-gap-master": "high", "ch-implementer": "high",
                 "ch-performance-tuner": "xhigh", "ch-runner": "medium",
-                "ch-security-auditor": "xhigh", "ch-test-engineer": "high",
+                "ch-security-auditor": "xhigh",
                 "ch-work-summary": "high", "general-purpose": "high", "gmd-curator": "high"}
 _CORE_NO_TOOLS = {"ch-runner": ("Write", "Edit", "MultiEdit", "NotebookEdit", "Task", "Agent")}
 

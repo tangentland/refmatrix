@@ -5,7 +5,7 @@ title: "mutation-loop: mutate the src change one site at a time; each mutant mus
 tags: [instruction-unit, skill, practice-tdd, mutation, proof]
 metadata:
   node_type: skill
-  version: 1.0.0
+  version: 1.1.0
   practice: tdd
   slot: proof
 name: mutation-loop
@@ -14,7 +14,7 @@ unit:
   kind: skill
   bind:
     - event: SubagentStart
-      who: agent:ch-test-engineer
+      who: agent:ch-builder
   priority: 10
   census: [R064, R066]
   fixtures:
@@ -23,13 +23,13 @@ unit:
           hook_event_name: SubagentStart
           session_id: fixture-session
           agent_id: fixture-agent
-          agent_type: ch-test-engineer
+          agent_type: ch-builder
     pass:
       - envelope:
           hook_event_name: SubagentStart
           session_id: fixture-session
           agent_id: fixture-agent
-          agent_type: ch-implementer
+          agent_type: ch-architect
 ---
 
 # mutation-loop {#root}

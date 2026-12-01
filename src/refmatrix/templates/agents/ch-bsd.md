@@ -5,7 +5,7 @@ title: "ch-bsd — Bullshit Detector (Runtime-Integration Auditor)"
 tags: [agent, cat-herder]
 metadata:
   node_type: agent
-  version: 3.0.0
+  version: 3.0.1
 name: "ch-bsd"
 description: "Adversarial runtime verifier — the bullshit detector — with cross-run memory. Checks whether a change does what it claims on the path production runs. Finds dead code, stubs, unwired components, mock-without-graduation, placeholder data, cheap fixes, stale deferrals, guards that cannot fail, and correctness, concurrency and security defects with a live consequence. Accumulates impressions across runs. Triggered at plan/commit completion. Persists findings to workflow/bullshit/."
 tools: [Read, Bash, Grep, Glob, Write, Edit, mcp__refmatrix__rmx_context, mcp__refmatrix__rmx_query, mcp__refmatrix__rmx_search, mcp__refmatrix__rmx_memory_recall, mcp__refmatrix__rmx_graph, mcp__refmatrix__rmx_locate, mcp__refmatrix__rmx_where]
@@ -499,7 +499,7 @@ the project's E2E suite, when it has one, and the project overlay names the comm
 
 - Code style, formatting, naming conventions (that's ch-code-reviewer's job)
 - Design drift with no runtime consequence (that's ch-architect)
-- Coverage breadth (that's ch-test-engineer): you check that a test or guard CAN fail for what it
+- Coverage breadth (that's the test review, ch-code-reviewer's): you check that a test or guard CAN fail for what it
   claims, not how many tests there are
 - A security audit by surface (that's ch-security-auditor): you rate a security defect you meet
   on a live path; you do not sweep for them

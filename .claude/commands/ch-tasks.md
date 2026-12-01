@@ -6,13 +6,17 @@ allowed-tools: [Read, Write, Edit, Grep, Glob, Bash]
 model: inherit
 enabled: true
 metadata:
-  version: 1.0.0
-  installed_from: "0.89.0+b83bc8c2bb7f"
+  version: 1.1.0
+  installed_from: "0.90.2+3115a5aa3e21"
 ---
 
 # /ch-tasks — Executable task list {#root}
 
 Decomposes the plan into ordered, independently-verifiable tasks. Sixth in the SDD chain.
+
+Each task is one of the process's kinds: a **feature** task (RED and GREEN in separate hands,
+two `ch-builder` instances, from the spec's RED test list), or a **change** or **bug fix** task
+(one `ch-builder`, no spec, no red run: the task line names any test it needs).
 
 ## Steps {#steps}
 
@@ -24,7 +28,9 @@ Decomposes the plan into ordered, independently-verifiable tasks. Sixth in the S
 4. Task line format: `[T###] [P?] [US#] <description with exact file path(s)>`.
    - `[P]` = safe to run in parallel (touches disjoint files, no ordering dep).
    - `[US#]` = the user story it serves; Setup/Foundational/Polish tasks omit the story tag.
-   - Within a story, order: (optional tests-first) → models → services → endpoints → integration.
+   - Within a story, order: RED tests (the spec's list) → models → services → endpoints →
+     integration; the RED task and the GREEN task of a story are separate tasks for separate
+     agents. A change or a bug fix is a single task.
 5. Encode dependencies explicitly (a task lists the task IDs it waits on). Keep the file GMD-valid:
    `python3 tools/gmd/lint.py <TASKS_FILE>` — zero errors.
 6. Report task count, parallelizable count, and the per-story checkpoints.

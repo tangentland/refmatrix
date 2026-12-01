@@ -5,7 +5,7 @@ title: "practice/tdd, slot test-run: a test run writes its output to a file (R04
 tags: [instruction-unit, ask, practice-tdd, test-run]
 metadata:
   node_type: unit
-  version: 1.0.1
+  version: 1.0.2
   practice: tdd
   slot: test-run
 unit:
@@ -42,8 +42,7 @@ unit:
       unless: '^[^|]*(\|\s*tee\s|(^|\s)(&|1)?>>?\s*(?!&|/dev/)[^\s;&|])|--collect-only|--co(\s|$)'
       prefilter: 'pytest'
   priority: 50
-  census: [R047, "C#development-commands", "P#commands", "a:ch-test-engineer.local",
-           "a:ch-implementer.local", "a:ch-implementer", "a:ch-test-engineer",
+  census: [R047, "C#development-commands", "P#commands", "a:ch-builder.local", "a:ch-builder",
            ".claude/hooks/enforce-test-to-file.sh"]
   fixtures:
     fire:

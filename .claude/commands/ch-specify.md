@@ -1,19 +1,23 @@
 ---
 name: ch-specify
-description: Create a feature specification (the what/why, tech-agnostic) from a natural-language description
+description: Create a feature specification (the what/why, tech-agnostic, with its RED test list) from a natural-language description
 argument-hint: <feature description>
 allowed-tools: [Read, Write, Edit, Grep, Glob, Bash]
 model: inherit
 enabled: true
 metadata:
-  version: 1.0.0
-  installed_from: "0.89.0+9f9a2171ebb7"
+  version: 1.1.0
+  installed_from: "0.90.2+59b368763792"
 ---
 
 # /ch-specify — Feature specification {#root}
 
 Turns a plain-language feature request into a structured, tech-agnostic spec. Second in the SDD
 chain: `constitution → **specify** → clarify → adr → plan → tasks → analyze → implement`.
+
+A spec is for a **feature**: functionality a plan defines (process v2). A change (small, one
+area, no new contract) or a bug fix needs no spec: it is one `ch-builder` working from the
+lead's brief.
 
 ## Steps {#steps}
 
@@ -30,6 +34,10 @@ chain: `constitution → **specify** → clarify → adr → plan → tasks → 
      acceptance scenarios.
    - Functional Requirements (`FR-###`), Key Entities, measurable Success Criteria (`SC-###`).
    - Edge cases and Assumptions.
+   - The **RED test list**: for each acceptance scenario, the test (file and name) that proves
+     it, through the entry point users call (CLI, API, hook), with real states and only
+     process boundaries faked. The RED agent writes exactly these tests; GREEN never changes
+     them.
    - Keep it the *what/why* — **no** tech stack, no APIs, no schema. Those come at `/ch-plan`.
 3. Mark genuine unknowns with `[NEEDS CLARIFICATION: question]` — at most 3. Don't invent detail.
 4. Set the GMD frontmatter `id` to `<NNN-slug>-spec` and `title` accordingly; add anchors on every

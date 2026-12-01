@@ -5,7 +5,7 @@ title: "Context: the first Agent call of the main session gets the brief checkli
 tags: [instruction-unit, trigger, gate, brief]
 metadata:
   node_type: trigger
-  version: 1.0.0
+  version: 1.0.1
 unit:
   kind: inject
   bind:
@@ -24,15 +24,15 @@ unit:
           hook_event_name: PreToolUse
           session_id: fixture-session
           tool_name: Agent
-          tool_input: {description: "fixture", prompt: "Implement the task.", subagent_type: ch-implementer}
+          tool_input: {description: "fixture", prompt: "Implement the task.", subagent_type: ch-builder}
     pass:
       - envelope:
           hook_event_name: PreToolUse
           session_id: fixture-session
           agent_id: a999
-          agent_type: ch-implementer
+          agent_type: ch-builder
           tool_name: Agent
-          tool_input: {description: "fixture", prompt: "Implement the task.", subagent_type: ch-implementer}
+          tool_input: {description: "fixture", prompt: "Implement the task.", subagent_type: ch-builder}
       - envelope:
           hook_event_name: PreToolUse
           session_id: fixture-session
