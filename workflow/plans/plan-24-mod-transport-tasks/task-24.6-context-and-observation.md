@@ -200,6 +200,13 @@ nothing. {#why-lead}
     envelope through the shell twin writes no log; a code word that is only in the prompt is
     absent from `summarize`'s digest and from the next prompt's context; the guard fails on its
     planted reader. {#ac-10}
+11. **AC-11 (L425 (1)).** The recall push carries its whole channel: under a mod caller with
+    `trigger="prompt"`, `rmx_memory_recall` writes the hold-out arm, the `cue` and the capture
+    record that `cli.memory_cmds._RecallCall` writes today for the same prompt (equal rows, one
+    path: the CLI's `--stdin-json` reaches them through the verb). {#ac-11}
+12. **AC-12 (L425 (2)).** The mod's Stop flush does not wait on the sync: it returns once the
+    hand-off is acknowledged (the CLI's `--async` today, `async_handoff`), and a recorded sync
+    error is still said where the session shows it; or this AC names why the mod waits. {#ac-12}
 
 ## Tests and files {#files}
 

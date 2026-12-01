@@ -184,6 +184,7 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-479 | 2026-12-01 | - | [tests/test_import_layering_census.py::test_a_member_reads_the_core_late_and_holds_no_glob…](#bug-479) | open | - | 1 | generated-config | tests/test_import_layering_census.py::t… |
 | bug-480 | 2026-12-01 | - | [a brief's `limits: … lane_runs=0` passes the dispatch hold (it checks only that the line…](#bug-480) | open | - | 1 | docs-process | prose-only |
 | bug-483 | 2026-12-01 | - | [`<store>/curator_said/<session>.sha` (bug-476's state) gains a file per session; nothing removes…](#bug-483) | open | - | 1 | other | prose-only |
+| bug-484 | 2026-12-01 | - | [`tools/split_maps/cli.json` lists under `focus_cmds` the eight helpers 24.2a moved to `stm_capture`…](#bug-484) | open | - | 1 | docs-process | prose-only |
 
 ## Details {#details}
 
@@ -2021,6 +2022,19 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Tags:** curator, state, reap
 - **Prior:** `none` / n/a / novel
 - **Seen:** 1 · family other · guard prose-only
+
+### bug-484 {#bug-484}
+
+- **Opened:** 2026-12-01
+- **Release:** -
+- **Symptom:** green-242a's summary (`#open`, 2026-12-01): `tools/split_maps/cli.json` still lists under `focus_cmds` the eight helpers 24.2a GREEN moved to `src/refmatrix/stm_capture.py` (they are imported back into `focus_cmds`)
+- **Files:** `tools/split_maps/cli.json`
+- **Root cause:** the map records task 29.5's split; a later move of a member's helpers out of the CLI package has no step that updates it
+- **Fix:** open (a change, L425 (3), after 24.2a merges): the map names the helpers' new home, or records that the map is 29.5's history and is not kept current
+- **Status:** open
+- **Tags:** split-map, cli, 24.2a
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family docs-process · guard prose-only
 
 ## Archived rows {#archived}
 
