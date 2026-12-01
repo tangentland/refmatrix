@@ -181,6 +181,34 @@ at `1cf3b9f`; 0.83.0 and 0.84.0 shipped after. {#queue-stale-lead}
 | 22.6 R4 (in 31.2) | its `rel:` fixtures and mutations predate `clear_rel_evidence` | [[plan-review-fable-2026-11-14-store#s226-rel-fixtures-predate-rel-evidence-clear]] |
 | every spec with an AST pin or a qualified name on `cli.py` / `store.py` | re-proven to fail on its synthetic bypass after 29.5 | [[plan-review-fable-2026-11-14-store#ast-pins-break-under-29-5]] |
 
+## Open bug groups (L420) {#bug-groups}
+
+The 134 open rows of [[bug_registry#registry]] after the 2026-12-01 triage (L420), one line per
+code area. A group is a bucket, not a fix group: release planning cuts each into fix groups of at
+most ~5 rows by mechanism, one owner per code area per release ([[process-v2#bugs]], L370). Rows
+a queue row already carries are named in `slot`; every other row is post-mod by the freeze rule
+([[#freeze-rule]]) and is re-evaluated against the mod before it is built. {#bug-groups-lead}
+
+| group | area | open | ids | slot / owner |
+|---|---|---|---|---|
+| A | Store & graph integrity | 21 | 106 107 123 124 151 152 153 154 219 220 221 251 263 265 266 350 372 373 386 423 460 | 31.2: 107 219 266; 31.6: 221 251 265 372 373 386; T2 26.5: 220; refine queue 151-154 is one fix group |
+| B | facts.log, replay, replica | 9 | 119 120 121 186 247 248 259 260 262 | 31.2: 247 259 260 262; 16.6: 120 |
+| C | Retrieval & query | 14 | 075 086 165 218 223 234 235 236 238 312 313 314 315 323 | PQL/DSL 234 235 236 238 and content terms 313 314 315 323 are fix groups; plan-22: 086 |
+| D | rmx grep | 4 | 102 167 222 281 | plan-16 16.1-16.5 (post-mod); T0.9 (c): 281 |
+| E | Memory, STM & save-state | 12 | 100 104 208 213 233 317 320 342 343 354 398 449 | **row 1f: 398**; T2 26.5: 208 213; 31.4: 343; route-only: 317; 24.2a's explicit session: 100 |
+| F | Daemon & hub | 10 | 099 136 194 203 207 210 226 286 322 426 | W1: 286; plan-23: 099 136 |
+| G | Budget & latency (verb-side) | 9 | 097 182 185 237 243 246 306 337 429 | 30.4: 243; 30.5: 246; plan-31's bulk GMD ingest: 185 |
+| H | CLI errors & env knobs | 10 | 096 125 188 201 232 250 321 355 459 463 | env knobs 188 459 are one fix group |
+| I | Generated config, practices, instruction units | 14 | 169 261 324 333 356 390 395 396 438 442 443 444 447 448 | **row 1 (window 1, before 2026-12-07): 390 396**; I1.b3: 333; H1.c: 438; H1.d: 442; 31.5: 261 |
+| J | Process tooling (checks, scripts, docs) | 18 | 346 371 385 397 399 402 439 445 446 450 451 453 454 455 458 465 468 469 | **row 3 (window 2): 399**; `seen-failing` 439 453 454 455 is one fix group (454 = open finding 0902-r1-B1) |
+| K | Test isolation & suite | 11 | 189 282 289 291 298 305 327 328 339 432 440 | T0.9: 282 289; T1: 291 305 |
+| L | Eval harnesses | 2 | 055 471 | **row 6 (24.0's harness HOME): 471** |
+
+{#bug-groups-table}
+
+rel: catalogs -> [[bug_registry#registry]]
+rel: derives-from -> [[ledger-rulings#rulings]]
+
 ## Plans {#plans}
 
 Live plans only: in progress, approved and waiting, dormant, or post-mod. Finished plans (1, 3,
