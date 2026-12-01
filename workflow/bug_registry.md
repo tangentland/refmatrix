@@ -2258,3 +2258,4 @@ Append a new bug here as one row (the 11 columns below); the next `scripts/bug-r
 
 | ID | Symptom / error | File(s) | Root cause | Fix | Tags | Status | Seen | Family | Prior | Guard |
 |----|----|----|----|----|----|----|----|----|----|----|
+| bug-477 | `scripts/rmx-master grep …` (a triage subagent, 2026-12-01): `rmx-master: refused: 'grep' is not a read verb`, so subagents in littlebig clones could not grep the dev tree's store | `scripts/rmx-master` | the read-verb list left `grep` out: `rmx grep` folds hits into the store unless `--no-learn` (learning is off today, `~/.refmatrix/learn.off`) | `rmx-master` allows `grep` and appends `--no-learn`, so it stays a read whatever the learn switch says | rmx-master, subagents, read-only, grep | open | 1 | other | `none` / n/a / novel | prose-only |

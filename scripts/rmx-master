@@ -15,18 +15,25 @@ RMX="$HOME/bin/rmx"
 verb="${1:-}"
 case "$verb" in
   context|query|neighbors|where|locate|search) ;;
+  # grep is a read only with learning off: --no-learn is forced below, so a subagent's grep
+  # never folds hits into the live store whatever ~/.refmatrix/learn.off says (bug-477).
+  grep) ;;
   memory)
     case "${2:-}" in
       recall|search|get|list) ;;
       *) echo "rmx-master: refused: 'memory ${2:-}' is not a read verb (allowed: recall search get list)" >&2; exit 2 ;;
     esac ;;
   ""|-h|--help)
-    echo "usage: rmx-master {context|query|neighbors|where|locate|search|memory recall|memory search|memory get|memory list} ARGS" >&2
+    echo "usage: rmx-master {context|query|neighbors|where|locate|search|grep|memory recall|memory search|memory get|memory list} ARGS" >&2
     exit 2 ;;
   *) echo "rmx-master: refused: '$verb' is not a read verb" >&2; exit 2 ;;
 esac
 if [[ ! -x "$RMX" ]]; then
   echo "rmx-master: deployed rmx not found at $RMX" >&2
   exit 1
+fi
+if [[ "$verb" == grep ]]; then
+  shift
+  exec env REFMATRIX_ROOT="$STORE" "$RMX" grep --no-learn "$@"
 fi
 exec env REFMATRIX_ROOT="$STORE" "$RMX" "$@"
