@@ -185,6 +185,7 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-483 | 2026-12-01 | - | [`<store>/curator_said/<session>.sha` (bug-476's state) gains a file per session; nothing removes…](#bug-483) | open | - | 1 | other | prose-only |
 | bug-484 | 2026-12-01 | - | [`tools/split_maps/cli.json` lists under `focus_cmds` the eight helpers 24.2a moved to `stm_capture`…](#bug-484) | open | - | 1 | docs-process | prose-only |
 | bug-485 | 2026-12-01 | - | [write ops dialled without `write=True` (embed_start, ingest_path_start, subject_upsert, the rmx_memory writes…) say busy, not not-confirmed…](#bug-485) | open | - | 1 | daemon-concurrency | prose-only |
+| bug-486 | 2026-12-01 | - | [the seen-failing check names at most 5 unnamed tests per run and does not read a notes row's `..._` short names…](#bug-486) | open | - | 1 | docs-process | prose-only |
 
 ## Details {#details}
 
@@ -2035,6 +2036,19 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Tags:** verbs, write, not-confirmed, 24.2
 - **Prior:** `none` / n/a / novel
 - **Seen:** 1 · family daemon-concurrency · guard prose-only
+
+### bug-486 {#bug-486}
+
+- **Opened:** 2026-12-01
+- **Release:** -
+- **Symptom:** merging green-242 (task 24.2, 2026-12-01): the commit hook's `seen-failing` named 5 unnamed tests, then 5 different ones after the lead added those, though RED's notes (`task-24.2-red-notes.md` `#tests`) carry an E line for all 48; three amends, and the full list had to be rebuilt by a script from the notes
+- **Files:** `src/refmatrix/checks.py` (`builtin_seen_failing`, the hook's report), `.claude/agents` RED brief text
+- **Root cause:** the report shows the first 5 problems only; a notes row naming a test as `..._suffix` (a short form RED uses for a long name after the first), or a row whose file is named only as "parity file", is not matched
+- **Fix:** open: the report says how many problems there are and names all (or writes the list to a file); the RED notes rule says one full test name per row or cell entry; or the check reads `..._` as the cell's first name's prefix
+- **Status:** open
+- **Tags:** checks, seen-failing, notes, merge
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family docs-process · guard prose-only
 
 ## Archived rows {#archived}
 
