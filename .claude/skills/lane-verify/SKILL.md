@@ -65,7 +65,9 @@ names this repo's lanes.
    that lists the repo's tree, or reads a file of it outside `src/` and code, still carries the
    mark; `tests/test_repo_guards.py` fails one that does not.
 3. **No re-runs:** a test already run is run again only when it is judged wrong, insufficient
-   or broken, or a regression appears. **Verification is the release's:** the full suite once on
+   or broken, or a regression appears. A test that fails and needs a code change is re-run after
+   the change on the fix surface only: the tests that failed and the tests of the files the change
+   touched (L411). **Verification is the release's:** the full suite once on
    merged `master`, failures by E line against the last release; after it, a fix re-runs only
    the tests that failed and its touched files' tests, never a second full suite (L404).
 4. **Bounded:** at most 3 runs in flight per clone; a mutant runs on the file of its killing

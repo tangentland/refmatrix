@@ -63,7 +63,7 @@ rel: depends-on -> [[refmatrix/adr-0007-instruction-architecture#dispatcher-fail
 
   | class | tool_calls | commits | lane_runs | active_min with no line |
   |---|---|---|---|---|
-  | build | 400 | 30 | 20 | 180 |
+  | build | 400 | 30 | 12 | 180 |
   | review | 300 | 10 | 6 | 120 |
 
   Replayed over 52 runs, these defaults stop 6 runs, none of them in its first round. The tight
@@ -270,7 +270,7 @@ Overlap with work in flight:
   launch? Wall time would deny an agent's first call after a stall or a wait between rounds, and
   4 of the 6 replayed stops would come sooner. Active minutes stop a runaway just as early,
   because a looping agent is never idle.
-- **Q-1m-2 (D4):** should the build-class lane default be 20 (recommended: it stops only the two
+- **Q-1m-2 (D4):** **Settled: 12 (Q171, L411); a re-run is on the fix surface only (L411).** should the build-class lane default be 20 (recommended: it stops only the two
   10-round runs) or 30 (it stops none on the evidence, so only time and calls would ever fire)?
 
 Check the lessons for your subjects (`workflow/spec-lessons.md`: instructions and composition,
