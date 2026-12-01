@@ -32,39 +32,26 @@ approved L365). **Both releases are deployed**; every pre-mod item is done. {#sc
 **Done when** mod start (row 6) begins: the RED agents for 24.0 and 24.1 are dispatched. {#done-when}
 
 **Position.**
-- **0.90.2 deployed** (`47119223`) and **0.90.3 deployed** 2026-11-30 ~23:55 (`ed83e448`: 1l, 1m;
-  change-set tests 1055 passed, no bsd, no full suite, L412): 8 daemons + hub on 0.90.3, fleet hooks
-  applied, 0 FatalException. Backups `/Volumes/littlebig/refmatrix-backup-0902-20261130-1804` (full)
-  and `...-0903-20261130-2351` (settings, hooks, active).
-- **Row 6 next:** briefs `workflow/agents/red-240.md` (24.0 hook-cost baseline) and
-  `red-241.md` (24.1 store runtime identity) are committed (`464eaec2`); clones
-  `/Volumes/littlebig/refmatrix-red-240` and `-red-241` on branches `red-240` / `red-241` at
-  `464eaec2`. **Dispatched 2026-12-01** (the user: go) as `ch-builder`, `model: sonnet`, RED
-  role; the red-241 clone's index was repaired first (an interrupted checkout). **The goal's
-  done-when is met.** Next: read each RED report, then brief and dispatch the GREENs.
-- **Process now (L413-L415):** RED/GREEN for initial development, major bsd findings and pattern
-  class fixes; one-off bug fixes and small changes are one agent, no red run, the lead's brief
-  names any test, the lead reviews diff and output. Limits: 12 lane runs per build agent (L411),
-  active minutes (L410); a re-run on the fix surface only. Compaction at 55% (L408).
-- **Gate reading (bug-464):** during a `--no-commit` merge the devtree tests clone the pre-merge
-  HEAD; re-run `scripts/ptest.sh --tier devtree` after the merge commit, and after a template
-  change re-render with `hooks.install_composition` (dev code, throwaway HOME). Read the gate's
-  verdict line, never a pipeline's exit code.
-- **Bug registry tidied** (`db0a35c2`, the user): `scripts/bug-registry-tidy.py` (re-runnable) moved
-  257 fixed/closed rows to `workflow/finished/bugs.md`, repaired 33, left 192 + a one-line index per
-  archived row (577 KB -> 228 KB). A per-bug-file layout was discussed as a post-mod feature.
-- **Deferred-stats scripts** (`fb39a729`, the user): `scripts/stats-window1-asks.py` (L351's
-  exit count, bug-390's join; day 3: 10 asks, 9 ran, 0 declined), `scripts/stats-limits-review.py`
-  (1m's 7-day bands; `snapshot` first if run after 12-07, rows reap at 7 days),
-  `scripts/stats-hook-bytes.py` (25.1's live check, Q86's growth: 12.7 MB/day, 1 GiB in ~72 days).
-  **Due 2026-12-07:** run the first two and bring the window 1 count to the user. {#position}
+- **Goal met** (2026-12-01): mod start began. red-240 and red-241 were dispatched; **24.1 merged**
+  (`c09912d7`, store runtime identity) and **24.0 merged** (`5ae44cea`, the hook-cost harness and its
+  BEFORE report: wait per prompt p50 3.8 s, p95 38 s). The user can clear `/goal`.
+- **bug-467 + bug-470 merged** (`71dc8cdb`): the lead's Agent call is held until its brief states
+  `limits:` (L416); live once the next release deploys. bug-471 fixed (harness wrote 450 rows into the
+  live global recall-events; removed, backed up).
+- **Rulings this stretch:** L416 (limits stated and enforced), L417 (24.0: rows by cwd), L418 (the
+  lead WRITES a bug fix's tests), L419 (24.1 spec issues). Bugs 467-471.
+- **Next (held by the user):** RED for 24.2 and 24.2a (specs approved): brief red-242 and red-242a
+  with a `limits:` line, ch-builder on Sonnet, clones on master; then GREENs.
+- **Due 2026-12-07:** `scripts/stats-window1-asks.py` (L351 count) and `scripts/stats-limits-review.py`
+  (1m bands); `snapshot` first if later.
+- **Gate reading (bug-464):** read a gate's verdict line, never a pipeline's exit code. {#position}
 
 **Pending user decisions:**
-1. Dispatch red-240 and red-241 (mod start) — rec: yes, first thing next session.
+1. Dispatch red-242 and red-242a (24.2, 24.2a) — rec: yes, first thing next session.
+2. Clear `/goal` (its done-when is met).
 {#pending}
 
-**Agents at save time:** none running. fix-441, build-1l, red-1m, green-1m (merged) and bsd-0902
-are done and idle; their briefs are in `workflow/agents/`. {#agents}
+**Agents at save time:** none running; every teammate of this session is stopped. {#agents}
 
 ## This session {#did}
 
