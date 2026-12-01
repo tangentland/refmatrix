@@ -136,3 +136,28 @@ replayed against the live prefilter sidecar: Bash 84%, Edit 97%, Read 58%). A Py
 `rmx focus hook --event tool-pre` entry already starts Python on every call, and Claude Code
 runs a call's hooks in parallel, so the 17% newly sent to Python cost CPU more than wall time;
 the band in [[#bands]] decides. {#cost-body}
+
+## The utilization watch cannot be the time-box observer (bug-452) {#watch}
+
+rel: evidence-for -> [[task-1m-agent-run-limits#d13]]
+
+`scripts/utilization.py watch` exits 3 at its first alert of any kind (`main`: `if
+s["alerts"]: return 3`), so one advisory ends it. On 2026-11-30 it exited three times in 20
+minutes (bug-452, the lead's report):
+
+| exit | alert | needs the lead? |
+|---|---|---|
+| 1 | stale `lane-groups.conf` registrations: finished agents at "807/60 min" | no: the agents had ended |
+| 2 | load 49.3 during a reingest | no: expected load |
+| 3 | "POP behind build-1j4": an agent's own commit not yet named in the POP | no: a busy agent commits faster than the POP is updated |
+
+{#watch-table}
+
+So the watch is not the standing check for time boxes. Two things follow, and the spec's D13
+takes both. First, the box is enforced at the agent's own calls by the hook (active minutes,
+[[task-1m-agent-run-limits#d2]]); the 150% wall alert over `lane-groups.conf` registrations
+becomes advisory, since a registration goes stale the moment its agent finishes. Second, the
+one time signal a hook cannot see, an agent stuck on a single call (the 277-min stalled ask,
+build-h1c2 r4, [[#box]]), is read from the launch ledger (`agent_ledger.open_agents`, activity
+`waiting`) and stays a stop alert. Every other advisory class (load, Spotlight, hogs, the
+per-repo lane cap, POP drift) is logged and printed once, and the watch keeps going. {#watch-body}

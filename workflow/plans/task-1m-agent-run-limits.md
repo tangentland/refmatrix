@@ -129,7 +129,8 @@ rel: depends-on -> [[refmatrix/adr-0007-instruction-architecture#dispatcher-fail
   - advisory: load, Spotlight, hogs, the per-repo lane cap, POP drift, and an agent past 150% of
     a `lane-groups.conf` box. On 2026-11-30 the watch exited three times in 20 min on load
     and POP drift, and on stale registrations ("807/60 min" for finished agents). The hook now
-    enforces time, and the ledger alert catches stalls.
+    enforces time, and the ledger alert catches stalls
+    ([[1m-agent-limits-evidence#watch]]).
   {#d13}
 
 ## Acceptance: RED writes `tests/test_agent_limits.py` (new feature file) {#acceptance}
