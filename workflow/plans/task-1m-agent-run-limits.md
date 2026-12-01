@@ -266,7 +266,7 @@ Overlap with work in flight:
 
 ## Open {#open}
 
-- **Q-1m-1 (D2):** should the time limit be active minutes (recommended) or wall time from
+- **Q-1m-1 (D2):** **Settled: active minutes (Q170 = a, L410).** should the time limit be active minutes (recommended) or wall time from
   launch? Wall time would deny an agent's first call after a stall or a wait between rounds, and
   4 of the 6 replayed stops would come sooner. Active minutes stop a runaway just as early,
   because a looping agent is never idle.
