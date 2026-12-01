@@ -25,7 +25,6 @@ from refmatrix.store import Store
 import sys
 from pathlib import Path
 from refmatrix import telemetry
-import run as lme
 
 
 # ---- classification ------------------------------------------------------
@@ -190,6 +189,7 @@ def test_cli_rows_without_an_outcome_are_classified_from_their_exit_code():
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]
                        / "eval" / "production" / "longmemeval"))
+import run as lme  # noqa: E402  (after the path insert above; the fold had hoisted it, bug-482)
 
 
 def _log(tmp_path, rows):

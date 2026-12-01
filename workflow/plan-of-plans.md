@@ -183,8 +183,8 @@ at `1cf3b9f`; 0.83.0 and 0.84.0 shipped after. {#queue-stale-lead}
 
 ## Open bug groups (L420) {#bug-groups}
 
-The 140 open rows of [[bug_registry#registry]]: the 134 the 2026-12-01 triage kept (L420), bug-103,
-bug-180 and bug-332 reopened the same day, and bug-478 to bug-480 (bug-473 to bug-476 were fixed
+The 141 open rows of [[bug_registry#registry]]: the 134 the 2026-12-01 triage kept (L420), bug-103,
+bug-180 and bug-332 reopened the same day, bug-478 to bug-480 and bug-483 (bug-473 to bug-476 were fixed
 by fix-hooknoise, merged 2026-12-01, unreleased). One line per code area. A group is a bucket, not a fix group: release planning cuts each into fix groups of at
 most ~5 rows by mechanism, one owner per code area per release ([[process-v2#bugs]], L370). Rows
 a queue row already carries are named in `slot`; every other row is post-mod by the freeze rule
@@ -204,7 +204,7 @@ a queue row already carries are named in `slot`; every other row is post-mod by 
 | J | Process tooling (checks, scripts, docs) | 18 | 346 371 385 397 399 402 439 445 446 450 451 453 454 455 458 465 468 469 | **row 3 (window 2): 399**; `seen-failing` 439 453 454 455 is one fix group (454 = open finding 0902-r1-B1) |
 | K | Test isolation & suite | 11 | 189 282 289 291 298 305 327 328 339 432 440 | T0.9: 282 289; T1: 291 305 |
 | L | Eval harnesses | 2 | 055 471 | **row 6 (24.0's harness HOME): 471** |
-| M | Hook text and capture noise | 0 | - | fix-hooknoise merged 2026-12-01: 473 474 475 476 fixed, unreleased |
+| M | Hook text and capture noise | 1 | 483 | fix-hooknoise merged 2026-12-01: 473 474 475 476 fixed, unreleased; 483 (its state reap) post-mod |
 | N | Layering census red on master | 2 | 478 479 | 24.2's GREEN: 478 (Q173); a small fix: 479 |
 | — | the scan-prompt on/off switch (a change, L423) | — | — | fix-hooknoise merged; the lead's tests next; the builder after green-242a merges (`scan_cmds.py`, `telemetry.py`) |
 
