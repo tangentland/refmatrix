@@ -331,7 +331,11 @@ def test_ac2_a_started_daemon_records_its_identity_beside_its_socket(store):
     assert data["python"] == sys.executable
     assert isinstance(data["started_epoch"], (int, float)) and _ISO_MS.match(data["started_at"]), (
         data["started_at"])
-    assert data["http_socket"] is None and data["http_error"] is None, "24.2 fills the http fields"
+    # 24.2 R3/R4 (L421 (7), the lead): the host binds rmxd-http.sock beside the store and records
+    # it; 24.1 had pinned these null until 24.2 filled them.
+    assert data["http_error"] is None, data["http_error"]
+    assert Path(data["http_socket"]).resolve() == (root / "rmxd-http.sock").resolve(), data
+    assert isinstance(data["http_socket_bytes"], int) and data["http_socket_bytes"] > 0, data
     assert "stopped_at" not in data or not data["stopped_at"], "a running daemon has not stopped"
     # `code_path` / `dev_tree` / `dev_reason` / `identity_error` are the ping's, one computation.
     ping = dm.call(root, "ping")["result"]
