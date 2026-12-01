@@ -955,6 +955,15 @@ def _dispatch(rig: Rig, prompt: str) -> subprocess.CompletedProcess:
                                     "subagent_type": "ch-builder", "prompt": prompt})
 
 
+def _spend_the_gate(rig: Rig) -> None:
+    """The packaged tdd practice's `dispatch-red-green-gate` holds the lead's FIRST Agent call of
+    a context, whatever its `subagent_type` (once per context: the retry goes). Spend it on a
+    dispatch that names no brief, so the call under test meets only the limits hold. (fix-467b
+    run1: 7 passing cases met the gate, not the hold.)"""
+    iu.assert_denied(_dispatch(rig, "Look up where the launch ledger is written."),
+                     "dispatch-red-green-gate")
+
+
 @pytest.mark.parametrize("ref", ["absolute", "relative"])
 @pytest.mark.parametrize("case,text,held", _HOLD_CASES, ids=[c[0] for c in _HOLD_CASES])
 def test_the_leads_dispatch_is_held_until_its_brief_states_its_limits(case, text, held, ref):
@@ -970,6 +979,8 @@ def test_the_leads_dispatch_is_held_until_its_brief_states_its_limits(case, text
         rig.brief(name, text)
     rel = f"workflow/agents/{name}.md"
     shown = str(rig.proj / rel) if ref == "absolute" else rel
+    if not held:
+        _spend_the_gate(rig)
     r = _dispatch(rig, f"You are {name}. Your brief is {shown}: read it first. Report as text.")
     if not held:
         iu.assert_nothing(r, f"{case} ({ref}): a brief that states its limits")
@@ -987,6 +998,7 @@ def test_the_leads_dispatch_passes_with_no_brief_or_with_limits_off(case):
     which the hook enforces); with `<store>/agents/limits.off` present a brief with no line
     passes too (the off switch turns the hold off with the counting)."""
     rig = Rig()
+    _spend_the_gate(rig)
     if case == "no-brief-named":
         prompt = "Look up where the launch ledger is written. Report as text."
     else:
@@ -1002,6 +1014,7 @@ def test_the_hold_reads_only_the_first_brief_the_prompt_names():
     match), so a prompt naming a brief with the line first and one without it second passes,
     and the reverse order is held."""
     rig = Rig()
+    _spend_the_gate(rig)
     rig.brief("hold-good", brief_text(first="limits: commits=3"))
     rig.brief("hold-bad", brief_text())
     good, bad = "workflow/agents/hold-good.md", "workflow/agents/hold-bad.md"
