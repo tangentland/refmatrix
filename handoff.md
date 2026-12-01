@@ -9,118 +9,78 @@ metadata:
 
 # Session Handoff for refmatrix {#root}
 
-Date: 2026-11-30, saved ~14:25 PST (session 32c160d3, its third save). **The process changed:**
-process v2 ([[process-v2]], L384-L392) replaces the per-change ceremony: four kinds of work,
-specs only for plan features, one build agent type (`ch-builder`), ch-bsd only at a release or a
-plan's completion, verification at the release, the user's go / no-go before every release.
-**Merged today:** fix-guard-set (bug-417), the ladder text (row 1i), fix-handoff-check
-(bug-410/412/418), 26.7 (`8982e089`), H1.c3 (`b6551c53`). **0.90.1 is cut** (`c3e00d42`); its
-full suite is running. The previous handoff is archived as [[handoff-028-9080ba4d-0891-window1]].
+Date: 2026-11-30, saved ~18:10 PST (session 32c160d3, its fourth save). **The user's weekly
+usage went in one day** ([[feedback_usage_budget_lead_context]]): this session's own context was
+the biggest cost. **Next session: start fresh, keep turns few, dispatch builders and runners on
+Sonnet (L405).** The user: "pull out the stops to get to the mod work - whatever breaks will be
+picked up once the mod transition takes place" (L407). The previous handoff is archived as
+[[handoff-028-9080ba4d-0891-window1]].
 
 rel: supersedes -> [[handoff-028-9080ba4d-0891-window1]]
 rel: depends-on -> [[plan-of-plans#queue]]
-rel: depends-on -> [[orchestration]]
 rel: depends-on -> [[process-v2]]
 
 ## Active goal {#active-goal}
 
-**`/goal finish the required work to get to the beginning of the mod work`** (set 2026-11-30T07:53Z,
-this session). Restore by re-issuing `/goal finish the required work to get to the beginning of the
-mod work`. {#active-goal-body}
+**`/goal finish the required work to get to the beginning of the mod work`** (set 2026-11-30T07:53Z).
+Restore by re-issuing `/goal finish the required work to get to the beginning of the mod work`.
+{#active-goal-body}
 
-**Scope (L355, plus today's riders):** the queue at the top of [[plan-of-plans#queue]]: 1 window 1
-(installed); 2 H1.c2 and H1.c3 (both merged); 3 I1.g's GREEN, then window 2; 4 29.5 (merged);
-5 row 16, the plan-24 revision (approved, L365); 6 mod start. Riders: 1b, 1c, 1d, 1e, 1i merged;
-1f the feedback class map (to spec); 1g, 1h dropped (L386); 1j process v2 (in flight); R release
-0.90.1. Everything else is post-mod. {#scope}
+**Scope, as cut today (L407):** release 0.90.2 (now holding 26.7, H1.c3, process v2 with the test
+fold, and 1k), deploy it, then mod start (POP row 6, plan-24 approved, L365). Proposed for
+post-mod, pending the user's confirm: 1f (feedback class map), 1l (packaged chain), 3 (I1.g GREEN +
+window 2). 1m (agent run limits): before or after mod start is the user's call. {#scope}
 
-**Done when** items 1-5 are merged, released and installed, and row 16's revision is approved
-(it is). {#done-when}
-
-**How work runs now (process v2, L384-L392):**
-- **Feature** (a plan's functionality): ch-architect (Opus 5.5, xhigh) writes a one-page spec with
-  its RED test list; RED and GREEN are two `ch-builder` instances with opposite briefs; GREEN never
-  modifies RED's tests and runs only its task's tests; merge on clean tests and the lead's read
-  (`git diff --stat` on RED's test files).
-- **Change / bug fix:** one `ch-builder`, a needed test seen failing first, no spec. A fix that
-  needs review becomes a **bug-fix group** with its adjacent rows (one area, ~5 rows), run as a
-  feature.
-- **ch-bsd** only at a release and a plan's completion; pass 2 checks only pass 1's BULLSHIT fixes.
-- **Release:** full suite, the release pass, the flow report (a measure, L384), then **the user's
-  go / no-go** (L388) on everything found; then deploy.
-- **Plans** are the lead's; ch-architect task specs and ADRs; ch-doc-writer the other docs (L391).
-  Every agent definition states its effort (L390). {#how}
+**Done when** 0.90.2 is deployed and mod start (row 6) begins. {#done-when}
 
 **Position.**
-- **0.90.1 (row R):** cut `c3e00d42`; the full suite `full-0901` on rmxtest7 (runner full-0900),
-  67% after 68 min (start 12:53:56; overruns its 90-min box by ~20 min, told to continue), 8 F
-  marks so far (log lines 10, 32, 54: 7%, 29%, 51%). Next: compare by E line with
-  `full-0900.log`, then **the go / no-go list** for the user (the suite's failures; bugs opened
-  since 0.90.0: bug-436..446; bsd-h1c3's partial findings), then deploy by `release-deploy`.
-  Every commit shows "handoff-ac: no builtin check" until then (bug-446, version skew).
-- **Row 1j (process v2):** core texts amended on master (CLAUDE.md, ORCHESTRATION, PROJECT_PROFILE
-  partly, process-v2.md). build-1j: parts 1-3 and the summary committed (head `6b7a0c39`);
-  amendments 1-8 (agent models and efforts, one build agent type) next, 8 as its own commit.
-  build-1j4: part 4 (fold and cut tests toward the 45-min suite; head `472e8fb4`), its final
-  full run after full-0901. Part 5 (archive logs, closed reports, finished plans) is the lead's, after a link plan.
-- **Row 3, I1.g:** GREEN next (a ch-builder, L392), then window 2 (installs the commit-msg hook,
-  bug-441). **Row 1f:** spec it (ch-architect, Opus). {#position}
+- **0.90.1 deployed** 14:39-14:50 over 0.89.1 (L397); fleet hooks applied; backups at
+  `/Volumes/littlebig/refmatrix-backup-0901-20261130-1438`.
+- **0.90.2: next is the cut.** master `610ac968` holds its scope. The version bump was held by the
+  version gate (its checklist shown) and never retried: retry `sed` on `pyproject.toml` and
+  `src/refmatrix/__init__.py` (0.90.1 → 0.90.2), step 1b (OPEN.md walk; 0902-r1-B1 does not hold,
+  L406), counts and `bsd-tally` in the body, a short flow line. Then the full suite once, sharded:
+  `LANE_GROUP=FULL LANE_RUNNER=ptest scripts/lane-local.sh /Users/tholley/claude_tools/refmatrix <sha> full-0902 tests/`
+  (run it directly in the background, no agent), compared by E line with `full-0901.log`; a
+  fix after it is re-tested by targeted runs only (L404). Then deploy by `release-deploy`, but do
+  **not** `install-hooks --apply` in the dev tree (bug-441's blocking commit-msg, L406). No bsd
+  pass (L406, L407).
+- **Hooks in this dev tree** now render 1k's `rmx handoff nudge` and `--focus-top`, which deployed
+  0.90.1 lacks: hook errors until 0.90.2 deploys (accepted, L407).
+- **Reingests** (the user asked): 6 of 7 stores done (atlftpd, orderly, atldb clean; cliquet,
+  viascope, cliquedb main clean, their sessions partitions still flagged: one bug row owed); the
+  dev-tree store was still running at save (started 15:27, log
+  `workflow/review-output/reingest-0901/refmatrix.log`); global store skipped (bug-449).
+- **bsd-0902** ran anyway (persisted [[bsd-0902-c4e81660]]): NO-GO, bug-454..459; under L406 none
+  is pulled in. {#position}
 
 **Pending user decisions:**
-1. The 0.90.1 go / no-go, once its full suite finishes (L388).
-2. Q156: the packaged spec chain follows process v2 for other projects, as its own row (rec yes).
-3. python3.10 on the mini for bug-436 (a system change there).
-4. The PATTERN-file audit (L383): rec fold it into the next plan-completion pass, not a separate run.
-5. The ladder walkthrough (L380): still wanted, now that review moved to release time?
+1. Confirm the post-mod deferral of 1f, 1l and 3 (L407; rec yes).
+2. Row 1m (agent limits) before or after mod start; its spec (spec-1m `102ded92`) for approval;
+   Q170 (active minutes, rec) and Q171 (build lane runs 20, rec).
+3. Cost levers not yet answered: compaction point 70% → ~30% (`CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` in
+   `.claude/settings.local.json`; rec yes); effort lower for builders and reviewers.
 {#pending}
 
-**Agents at save time** (in-process teammates; a restart ends them; re-dispatch from the brief
-file, whose `#amendments` holds every message sent):
-
-| agent | type | work | clone / branch | base | expected artifact | brief |
-|---|---|---|---|---|---|---|
-| build-1j | ch-builder (high) | row 1j parts 1-3 + amendments 1-8 | `/Volumes/littlebig/refmatrix-1j` / `process-v2-texts` | `05688aa2` | branch commits, `workflow/implementation_summaries/process-v2-texts.md`, text report | `workflow/agents/build-1j.md` |
-| build-1j4 | ch-builder (high) | row 1j part 4: test fold and cull | `/Volumes/littlebig/refmatrix-1j4` / `test-fold-cull` | `e60d46e8` | branch commits, `test-fold-cull.md`, the `full-1j4` run | `workflow/agents/build-1j4.md` |
-| spec-1k | ch-architect (Opus 5.5) | row 1k: compaction gets the whole save-state (L393, L394) | `/Volumes/littlebig/refmatrix-spec-1k` / `spec-1k` | `b6f50392` | `workflow/plans/task-1k-compaction-save-state.md`, text report | `workflow/agents/spec-1k.md` |
-| full-0900 | ch-runner (medium) | 0.90.1 full suite at `c3e00d42`, log `full-0901` | rmxtest7 slot | `c3e00d42` | tally and E-line comparison as text | `workflow/agents/full-0900.md` (amendment 1) |
-
-Done and idle: spec-1g (its 1g draft `ec6dc7c3` is not merged; row 1g dropped), bsd-h1c3 (stopped by
-L387; partial report `/Volumes/littlebig/refmatrix-bsd-h1c3/workflow/review-output/bsd-h1c3-partial.md`),
-build-267, build-h1c3, fix-0900, fix-bsdpass-l369, bsd-0900, survey-fleet, survey-frameworks. {#agents}
+**Agents at save time:** none running. bsd-0902, green-1k, red-1k, spec-1m, spec-1k are done and
+idle; build-1j4 was stopped (its work merged). Their briefs are in `workflow/agents/`. The reingest
+is a shell job, not an agent. {#agents}
 
 ## This session {#did}
 
-- **Merged:** fix-guard-set (bug-417: lanes add marked repo guards; census of fixed-path reads),
-  fix-bsd-rules (row 1i, bsd-pass 3.0.0), fix-handoff-check (bug-410/412/418 with the B3 fold),
-  26.7 (MEMORY.md by the 19.3 render), H1.c3 (practice packs). 0.90.1 cut. Findings closed: 0900-r1-B3,
-  0900-c-B1, eleven 26.7 rows, h1c3e-B1.
-- **Process v2** (L384-L392): measured the flow (66% of commits since 11-15 process-only; 258
-  rulings in 15 days; the fleet and seven outside frameworks compared); the user's direction
-  recorded and the procedure rewritten; spec feedback with subjects (`#spec-feedback`).
-- **Bugs:** bug-436 (mini python3.10), 437 (never-red Name), 438 (local pack skills/rules not
-  copied), 439 (seen-failing reads defs in strings), 440 (merge-gate clone vs worktree), 441
-  (commit-msg required before window 2), 442-445 (bsd-h1c3 partial), 446 (version-skew message).
-- **Memories:** `feedback_process_v2_four_kinds`, `feedback_spec_writer_on_opus` (supersedes
-  planning-on-Fable). {#did-body}
-
-## Open {#open}
-
-- **Not pushed:** master is ~1,300 commits ahead of `origin/main` (the user pushes).
-- `MEMORY.md` is over Claude Code's load limit until row 1f's class map and the live marker land.
-- The seen-failing check still flags tests named by short name in summary tables (26.7, H1.c3);
-  build-1j part 2 relaxes it.
-- OPEN.md: the handed-off SKETCHY rows; 0890-r1-S1 / bug-396 and 0890-r1-S4 / bug-390 before
-  window 1's day 7 (2026-12-07). {#open-body}
+- **Merged:** process v2 texts and checks (build-1j, `ca2d2d1d`), the test fold and cut (build-1j4,
+  `831a59b6`), the 1k spec, 1k (green-1k, `610ac968`).
+- **Released and deployed:** 0.90.1.
+- **Rulings L393-L407:** compaction gets the whole save-state and recall-state; POP bookkeeping
+  (bugs-only and deployed rows archived, a `release` column); go / no-go before the cut; agent
+  run limits; one full suite then targeted re-tests; Sonnet builders and runners; no bsd for
+  0.90.2/0.90.3; straight to the mod.
+- **Bugs:** 447-459. **Fixed:** bug-436 (python310 on the mini). {#did-body}
 
 ## Resume {#resume}
 
-1. Read the compaction handoff file if one is named; `/recall-state`; this file;
-   [[plan-of-plans#queue]]; [[process-v2]].
-2. `ListAgents`; for each `#agents` row not alive, check its clone and logs against its brief and
-   re-dispatch from the brief file.
-3. When `full-0901` ends (`/Users/rmxtest7/lane/logs/full-0901.log`): compare by E line, build the
-   go / no-go list (L388), put it to the user; on go, deploy by `release-deploy`.
-4. Merge build-1j (lead's read, dev-tree merge gate; bug-440 for its known false failure), then
-   build-1j4. Then row 3 (I1.g GREEN) and row 1f's spec.
+1. Read the compaction handoff file if named; `/recall-state`; this file; [[plan-of-plans#queue]].
+2. Cut 0.90.2 as in `#position`; run its full suite in the background; deploy on the user's go.
+3. Then mod start (row 6).
 
 {#resume-body}
