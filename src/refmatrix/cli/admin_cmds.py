@@ -134,6 +134,13 @@ def version_cmd(verbose: bool, as_json: bool):
                    "capture hooks' failures instead of masking them. Recorded in "
                    ".claude/rmx-hooks.json; a later --apply without it keeps the recorded "
                    "list. An empty value or `none` turns them off.")
+@click.option("--commit-msg/--no-commit-msg", "commit_msg_opt", default=None,
+              help="Window 2's install step (bug-441): the generated `commit-msg` git hook, "
+                   "which STOPS a commit on a failing check. Rendered only with this option on "
+                   "AND the --instructions option on AND a check compiled; default off (window "
+                   "1: checks run as the PostToolUse report only). Recorded in "
+                   ".claude/rmx-hooks.json; a later --apply without it keeps the recorded "
+                   "value; --no-commit-msg removes a generated hook.")
 @click.option("--roster", "roster_opt", default=None, metavar="all|none|NAMES",
               help="Compose this project (task-H1.c): `all`, `none`, or comma-separated "
                    "agent and command names. Recorded in .claude/rmx-hooks.json with the "
@@ -146,7 +153,7 @@ def version_cmd(verbose: bool, as_json: bool):
 def install_hooks(git, claude, briefing, agent_env, search, apply, force, scope,
                   memory_hooks, primer, scan_prompt, enforce, composite_every,
                   precompact_checkpoint, stop_promote, resume_focus, instructions_opt,
-                  roster_opt, check_only):
+                  commit_msg_opt, roster_opt, check_only):
     """Install, preview, or verify the hooks that keep refmatrix in sync.
 
     The generated block is the ONLY source of a project's rmx hooks: `--apply`
@@ -195,7 +202,9 @@ def install_hooks(git, claude, briefing, agent_env, search, apply, force, scope,
             # task-I1.b #c-flag: None keeps the recorded list; an explicit value replaces it.
             instructions=hooks_mod.parse_instruction_events(instructions_opt),
             # task-H1.c D1: None keeps the recorded roster; a value records it.
-            roster=roster_opt)
+            roster=roster_opt,
+            # bug-441: None keeps the recorded value (default off)
+            commit_msg=commit_msg_opt)
     except (instructions.CompileRefused, compose.ComposeRefused, compose.ComposeAtHome,
             stacks.DetectionError) as exc:
         # task-I1.b1 #d3, task-H1.c D1/D2/D5/D6: a refused unit or composition, or a stack
