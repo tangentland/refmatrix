@@ -175,54 +175,22 @@ def test_grep_stdin_substring(capsys, monkeypatch):
     assert code == 0
 
 
-def test_grep_stdin_case_sensitive(capsys):
-    _run_stdin("Alpha\nalpha\nALPHA\n", "alpha", flags="-I")
-    out = capsys.readouterr().out.splitlines()
-    assert out == ["alpha"]
-
-
-def test_grep_stdin_case_sensitive_by_default(capsys):
-    """grep is case-SENSITIVE unless -i; a pipe filter that quietly widened
-    the match would be a wrong answer downstream."""
-    _run_stdin("Alpha\nalpha\nALPHA\n", "alpha")
-    out = capsys.readouterr().out.splitlines()
-    assert out == ["alpha"]
-
-
-def test_grep_stdin_ignore_case(capsys):
-    _run_stdin("Alpha\nalpha\nALPHA\n", "alpha", flags="-i")
-    out = capsys.readouterr().out.splitlines()
-    assert len(out) == 3
-
-
-def test_grep_stdin_regex(capsys):
-    _run_stdin("foo123\nfoo\nfoobar\n", r"foo\d+", regex=True)
-    out = capsys.readouterr().out.splitlines()
-    assert out == ["foo123"]
-
-
-def test_grep_stdin_word_boundary(capsys):
-    _run_stdin("cat\ncategory\nconcat\n", "cat", flags="-w")
-    out = capsys.readouterr().out.splitlines()
-    assert out == ["cat"]
-
-
-def test_grep_stdin_invert(capsys):
-    _run_stdin("alpha\nbeta\ngamma\n", "alpha", flags="-v")
-    out = capsys.readouterr().out.splitlines()
-    assert out == ["beta", "gamma"]
-
-
-def test_grep_stdin_count(capsys):
-    _run_stdin("hit\nmiss\nhit\nhit\n", "hit", flags="-c")
-    out = capsys.readouterr().out.splitlines()
-    assert out == ["3"]
-
-
-def test_grep_stdin_files_only_emits_stdin_label(capsys):
-    _run_stdin("hit\nhit\nhit\n", "hit", flags="-l")
-    out = capsys.readouterr().out.splitlines()
-    assert out == ["(standard input)"]
+# One flag, one pipe filter, the exact lines out. grep is case-SENSITIVE unless -i: a pipe filter
+# that quietly widened the match would be a wrong answer downstream.
+@pytest.mark.parametrize("text, pattern, kw, expected", [
+    ("Alpha\nalpha\nALPHA\n", "alpha", {"flags": "-I"}, ["alpha"]),
+    ("Alpha\nalpha\nALPHA\n", "alpha", {}, ["alpha"]),
+    ("Alpha\nalpha\nALPHA\n", "alpha", {"flags": "-i"}, ["Alpha", "alpha", "ALPHA"]),
+    ("foo123\nfoo\nfoobar\n", r"foo\d+", {"regex": True}, ["foo123"]),
+    ("cat\ncategory\nconcat\n", "cat", {"flags": "-w"}, ["cat"]),
+    ("alpha\nbeta\ngamma\n", "alpha", {"flags": "-v"}, ["beta", "gamma"]),
+    ("hit\nmiss\nhit\nhit\n", "hit", {"flags": "-c"}, ["3"]),
+    ("hit\nhit\nhit\n", "hit", {"flags": "-l"}, ["(standard input)"]),
+], ids=["case-sensitive-I", "case-sensitive-by-default", "ignore-case", "regex",
+        "word-boundary", "invert", "count", "files-only-emits-stdin-label"])
+def test_grep_stdin_filters(capsys, text, pattern, kw, expected):
+    _run_stdin(text, pattern, **kw)
+    assert capsys.readouterr().out.splitlines() == expected
 
 
 def test_grep_stdin_files_only_no_hit_silent(capsys):

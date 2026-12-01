@@ -1,9 +1,0 @@
-{
- "_doc": "task-29.4 #r5 tmp-root allow list (tests/test_tmp_root_census.py): every mkdtemp( under tests/ whose root is /tmp or /private/tmp, keyed <file>::<scope>::<call> with no line number, once per site. EXACT: a site not here fails the census, and so does an entry whose site is gone, so the list only shrinks. Written 2026-11-15 (T0.2 + 29.4b GREEN) after the 28 spawn_daemon_subprocess files moved to rmx_sandbox.short_root.",
- "entries": [
-  {
-   "key": "tests/sandbox_site/rmx_sandbox.py::make_root::tempfile.mkdtemp(prefix=prefix, dir='/tmp')",
-   "reason": "the sandbox root itself (task 23.0 AC-5): every other test root moves UNDER it, so it is the one root that must be a short /tmp mkdtemp; permanent"
-  }
- ]
-}

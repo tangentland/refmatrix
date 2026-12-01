@@ -22,12 +22,10 @@ from __future__ import annotations
 
 import ast
 import re
-import shutil
 import subprocess
 import sys
 from pathlib import Path
 
-import pytest
 
 REPO = Path(__file__).resolve().parents[1]
 LINTER = REPO / "tools" / "gmd" / "lint.py"
@@ -113,61 +111,6 @@ def _warn_lines(out: str) -> list:
 # ---- the gate: the real wrapper in a tree built by tests/gmd_gate_tree.py -------------------
 
 
-def _gate_tree(prefix: str, files: dict) -> Path:
-    """The gate (task 31.3 R6) plus one clean doc per scope root and `files`."""
-    import tests.gmd_gate_tree as gt
-    root = gt.build(prefix, venv=True, ledger=True)
-    _write(root, {"CLAUDE.md": _doc("fixture-claude-md"),
-                  ".claude/PROJECT_PROFILE.md": _doc("fixture-profile"),
-                  "docs/index.md": _doc("fixture-docs-index"),
-                  "eval/index.md": _doc("fixture-eval-index")})
-    _write(root, files)
-    return root
-
-
-def _gate(root: Path) -> subprocess.CompletedProcess:
-    import tests.gmd_gate_tree as gt
-    return subprocess.run(["bash", str(root / "scripts" / "lint-gmd.sh")], capture_output=True,
-                          text=True, cwd=root, env=gt.gate_env(), timeout=300)
-
-
-def _out(r: subprocess.CompletedProcess) -> str:
-    return f"exit {r.returncode}\nstdout:\n{r.stdout}\nstderr:\n{r.stderr}"
-
-
-def test_a_gate_tree_with_no_warning_passes_the_gate():
-    """The control for AC-2: the tree every AC-2 case starts from passes the gate with zero
-    warnings, so an AC-2 failure is its one planted instance and nothing else."""
-    root = _gate_tree("w31c", {})
-    try:
-        r = _gate(root)
-        out = _out(r)
-        assert r.returncode == 0, out
-        m = SUMMARY_RE.search(r.stderr)
-        assert m and m.group("errors") == "0" and m.group("warnings") == "0", out
-    finally:
-        shutil.rmtree(root)
-
-
-@pytest.mark.parametrize("cls", WARN_CLASSES)
-def test_each_warning_class_fails_the_gate(cls):
-    """AC-2 (M1, M2, M3): one instance of each warn class the linter has fails the real
-    `scripts/lint-gmd.sh`. The lint step fails, and only it: parity and the ledger step pass."""
-    files = WARN_FIXTURES.get(cls)
-    assert files is not None, f"warn class {cls!r} has no fixture in WARN_FIXTURES (AC-3)"
-    root = _gate_tree(f"w31{WARN_CLASSES.index(cls)}", files)
-    try:
-        r = _gate(root)
-        out = _out(r)
-        assert r.returncode == 1, (
-            f"one `{cls}` warning did not fail the gate:\n{out}")
-        assert f": warn: [{cls}]" in r.stdout, out
-        assert ("lint-gmd: lint exit 1, anchor parity exit 0, ledger anchors exit 0"
-                in r.stderr), f"the failure is not the lint step's alone:\n{out}"
-    finally:
-        shutil.rmtree(root)
-
-
 # ---- the linter: the flag, the class list, the enum ------------------------------------------
 
 
@@ -234,15 +177,3 @@ def test_a_mistyped_memory_type_fails_strict(tmp_path):
     assert rc == 1, out
     assert "[unknown-memory-type]" in out and "feedbak" in out, out
 
-
-def test_the_memory_hook_lint_of_an_unknown_verb_exits_0_with_one_warning(tmp_path):
-    """AC-7 (M8), characterization: the user-level memory hook lints one memory file without
-    `--strict` and counts `error:` lines. A memory with an undeclared verb exits 0 with one
-    warning line there, as before 31.4; the repository gate is where it fails (Q105 = a)."""
-    p = tmp_path / "feedback_fixture.md"
-    p.write_text(_memory("feedback_fixture", "feedback", "rel: amended-by -> [[#root]]\n"))
-    rc, out, summary = _lint(p)
-    assert rc == 0, out
-    warns = _warn_lines(out)
-    assert len(warns) == 1 and "[unknown-verb]" in warns[0], out
-    assert ": error:" not in out and STRICT_SUFFIX not in summary, out

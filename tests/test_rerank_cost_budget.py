@@ -319,7 +319,7 @@ def test_the_client_stamps_a_deadline_from_its_own_timeout(monkeypatch):
     from pathlib import Path
 
     from refmatrix import modelsrv
-    from tests.test_plan2_remedy_r7 import _FakeModelSock
+    from tests.test_recall_hook_budget import _FakeModelSock
 
     base = Path(tempfile.mkdtemp(prefix="rmxd", dir=os.environ.get("RMX_SANDBOX_ROOT") or None))
     path = base / "m.sock"

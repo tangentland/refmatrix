@@ -11,8 +11,8 @@ nothing printed (bug-258). The lint had the same hole the other way round: a lis
 with a traceback naming no file, and a list `title:` passed with 0 errors (bug-255).
 
 Spec: `workflow/plans/plan-31-pre-mod-loose-ends-tasks/task-31.1-frontmatter-type-refusal.md`
-`#r1`-`#r5`, `#acceptance` AC-1 to AC-10 (AC-6 is in `tests/test_bug241_r2_l112.py` and
-`tests/test_bug241_r3_l114.py`; AC-8 is R0's measurement), `#mutations` rows 1-18. R6 (AC-11)
+`#r1`-`#r5`, `#acceptance` AC-1 to AC-10 (AC-6 is in `tests/test_rule_docs_in_graph.py` and
+`tests/test_rule_docs_in_graph.py`; AC-8 is R0's measurement), `#mutations` rows 1-18. R6 (AC-11)
 merged first and lives in `tests/test_gmd_edit_keeps_anchors.py`.
 
 Every store is a throwaway under `rmx_sandbox.short_root`; no live `.refmatrix/` is opened. Every
@@ -43,10 +43,10 @@ from refmatrix import daemon as dm
 from refmatrix import ingest_gmd
 from refmatrix import sync as syncmod
 from refmatrix.store import Store
-from test_bug241_r2_l112 import _init, _project, _rmx, _start, base  # noqa: F401 (fixture)
-from tests.test_bridge_move_safety_r1 import _pin_child_pythonpath
+from tests.test_rule_docs_in_graph import _init, _project, _rmx_bug241_r2_l112 as _rmx, _start, base_bug241_r2_l112 as base
+from tests.test_bridge_move_safety import _pin_child_pythonpath
 from tests.test_gmd_edit_keeps_anchors import _edges, _ids, _mentions_term, _relpath_links, _rows
-from tests.test_sync_fails_loudly_r1 import _cli_env, _log_lines
+from tests.test_sync_fails_loudly import _cli_env, _log_lines
 
 REPO = Path(__file__).resolve().parents[1]
 
@@ -991,14 +991,3 @@ def test_ac10_a_lint_without_the_check_is_a_frontmatter_parity_error(case):
     assert not any("[parity-parse-fail]" in ln and f.name in ln for ln in out.splitlines()), out
     assert r.returncode == 1, f"exit {r.returncode}:\n{out}"
 
-
-def test_ac10_the_repo_scope_has_no_frontmatter_parity_finding():
-    """(iii) Guard (characterization; passes at base, where the finding kind does not exist): the
-    gate's own scope reports no `[frontmatter-parity]` finding (`#baseline-fleet-table`: no file
-    in the repo has the shape)."""
-    scope = [str(REPO / x) for x in ("CLAUDE.md", "docs", "workflow", "eval",
-                                     ".claude/PROJECT_PROFILE.md") if (REPO / x).exists()]
-    r = subprocess.run([sys.executable, str(REPO / "scripts" / "check-gmd-parity.py"), *scope],
-                       capture_output=True, text=True, timeout=600, env=gmd_gate_tree.gate_env())
-    found = [ln for ln in (r.stdout + r.stderr).splitlines() if "[frontmatter-parity]" in ln]
-    assert not found, found[:10]

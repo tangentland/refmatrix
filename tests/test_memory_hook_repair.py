@@ -32,6 +32,9 @@ from pathlib import Path
 import pytest
 
 from refmatrix import memory_index as mi
+import errno
+import io
+import shutil
 
 SIDECAR = ".memory_hooks.json"
 
@@ -443,3 +446,441 @@ def test_repair_apply_with_a_failing_rename_keeps_the_old_sidecar(memdir, rmx_ho
     assert _sidecar_bytes(memdir) == before, "a failed rename must leave the old sidecar whole"
     assert _temp_leftovers(memdir) == [], "the temp file is removed on failure"
     assert "refused" in err, err
+
+
+# ---- folded from test_bug199_repair_rewrites_index.py: bug-199: `--repair-cut-hooks --apply` must not be undone by the next `write`. 
+
+# The full curated text an operator recovered from git: it starts with the cut's prefix (so
+# the stale index line reads as a `prefix…` of it) and FITS its line (so `_index_hook_wins`
+# lets the stale cut win -- the 26-of-29 live shape). "Fits" is sized from MAX_LINE_CHARS, not
+# a literal: the 113-char sentence fit the 200 cap and broke every organised fixture at 150
+# (bug-398, room 108). It is cut at a word to the room of the longest curated line these tests
+# render (the organised link; flat and r2's moved `sub/` link are shorter), so it fits each.
+_RESTORED_FULL = CURATED_CUT[:-1] + " it short, and git still had the whole of it."
+_RESTORED_ROOM = mi.MAX_LINE_CHARS - len("- [Curated](project/project_curated.md) — ")
+RESTORED = (_RESTORED_FULL if len(_RESTORED_FULL) <= _RESTORED_ROOM
+            else _RESTORED_FULL[:_RESTORED_ROOM + 1].rsplit(" ", 1)[0])
+
+
+def _quiet():
+    return open(os.devnull, "w")
+
+
+def _index(d: Path) -> str:
+    return (d / mi.INDEX_NAME).read_text(encoding="utf-8")
+
+
+def _hook_of(d: Path, link: str) -> str:
+    """The hook part of the index line linking `link` (the text after ` — `)."""
+    line = _line_naming(_index(d), f"]({link})")
+    head, sep, hook = line.partition(f"]({link}) — ")
+    assert sep, f"line for {link} carries no hook: {line!r}"
+    return hook
+
+
+def _room(d: Path, link: str) -> int:
+    line = _line_naming(_index(d), f"]({link})")
+    return mi.MAX_LINE_CHARS - len(line.partition(f"]({link})")[0] + f"]({link})") - len(" — ")
+
+
+def _flat(tmp_path: Path) -> Path:
+    """Marker-off, path-keyed: the live refmatrix shape. One curated cut and one derived cut,
+    both on lines with room for the repaired value, plus an intact control."""
+    d = tmp_path / "flat" / "memory"
+    d.mkdir(parents=True)
+    _mem(d, "feedback_derived", title="Derived", body=DERIVED_PROSE, mtype="feedback")
+    _mem(d, "project_curated", title="Curated", body="Prose unrelated to the curated hook.")
+    _mem(d, "project_fine", title="Fine", body="Prose of the fine one.")
+    _write_sidecar(d, {"feedback_derived.md": DERIVED_CUT,
+                       "project_curated.md": CURATED_CUT,
+                       "project_fine.md": "an intact curated hook with no cut"})
+    return d
+
+
+def _organised(tmp_path: Path) -> Path:
+    """Organised (`.memory-layout`), id-keyed sidecar (task 26.1 AC-4)."""
+    d = tmp_path / "org" / "memory"
+    d.mkdir(parents=True)
+    (d / ".memory-layout").write_text(json.dumps({"layout": 1}), encoding="utf-8")
+    _mem(d, "feedback/feedback_derived", title="Derived", body=DERIVED_PROSE,
+         mtype="feedback")
+    _mem(d, "project/project_curated", title="Curated",
+         body="Prose unrelated to the curated hook.")
+    _write_sidecar(d, {"feedback_derived": DERIVED_CUT, "project_curated": CURATED_CUT})
+    return d
+
+
+LAYOUTS = {
+    "flat": (_flat, {"derived": ("feedback_derived.md", "feedback_derived.md"),
+                     "curated": ("project_curated.md", "project_curated.md")}),
+    "organised": (_organised, {
+        "derived": ("feedback/feedback_derived.md", "feedback_derived"),
+        "curated": ("project/project_curated.md", "project_curated")}),
+}
+
+
+@pytest.fixture(params=sorted(LAYOUTS))
+def stale(request, tmp_path, rmx_home):
+    """`(memdir, {role: (index link, sidecar key)})` with the pre-repair index on disk: the
+    REAL `write` rendered the cut sidecar values onto lines that have room for the repair."""
+    make, keys = LAYOUTS[request.param]
+    d = make(tmp_path)
+    mi.write(d, out=_quiet())
+    for link, _key in keys.values():
+        assert _hook_of(d, link).endswith("…"), f"precondition: {link} line carries the cut"
+    assert RESTORED.startswith(CURATED_CUT[:-1]) and len(RESTORED) > len(CURATED_CUT), \
+        f"precondition: the restored text extends the cut's prefix: {RESTORED!r}"
+    assert len(RESTORED) <= _room(d, keys["curated"][0]), "precondition: the line has room"
+    assert len(DERIVED_PROSE) <= _room(d, keys["derived"][0]), "precondition: room"
+    return d, keys
+
+
+# ---- restore on a line with room ------------------------------------------------------
+
+def test_restore_rewrites_the_stale_index_line_on_apply(stale):
+    d, keys = stale
+    link, key = keys["curated"]
+    rc, out = _run(d, "--apply", restore=[f"{key}={RESTORED}"])
+    assert rc == 0, out
+    assert _hook_of(d, link) == RESTORED, (
+        f"after --apply the index line must carry the restored hook, not the stale cut "
+        f"that the next write reads as a hand edit:\n{_index(d)}")
+    assert mi.check(d), f"--check must be in sync right after the apply:\n{_index(d)}"
+
+
+def test_restore_survives_the_next_write(stale):
+    d, keys = stale
+    link, key = keys["curated"]
+    rc, out = _run(d, "--apply", restore=[f"{key}={RESTORED}"])
+    assert rc == 0, out
+    mi.write(d, out=_quiet())
+    assert json.loads(_sidecar_bytes(d))[key] == RESTORED, (
+        "the next write reverted the restored value to the stale index cut (bug-199)")
+    assert _hook_of(d, link) == RESTORED, _index(d)
+    assert mi.check(d), _index(d)
+
+
+# ---- a dropped derived key on a line with room ----------------------------------------
+
+def test_dropped_derived_key_rewrites_its_line_to_the_full_derived_hook_on_apply(stale):
+    d, keys = stale
+    link, key = keys["derived"]
+    rc, out = _run(d, "--apply")
+    assert rc == 0, out
+    # Not pinned: whether the sidecar key stays absent or comes back holding the FULL derived
+    # text -- a fix that renders the index after the sidecar write re-saves it (bug-199 Fix
+    # column, option 2). Either way it must not hold the cut.
+    assert json.loads(_sidecar_bytes(d)).get(key) in (None, DERIVED_PROSE), out
+    assert _hook_of(d, link) == DERIVED_PROSE, (
+        f"after --apply a dropped key's line must carry its derived hook:\n{_index(d)}")
+    assert mi.check(d), _index(d)
+
+
+def test_dropped_derived_key_regains_the_full_hook_after_the_next_write(stale):
+    d, keys = stale
+    link, key = keys["derived"]
+    rc, out = _run(d, "--apply")
+    assert rc == 0, out
+    mi.write(d, out=_quiet())
+    assert _hook_of(d, link) == DERIVED_PROSE, (
+        f"the next write put the stale derived cut back (bug-199):\n{_index(d)}")
+    assert json.loads(_sidecar_bytes(d)).get(key) == DERIVED_PROSE
+    assert mi.check(d), _index(d)
+
+
+# ---- guards: what must NOT change -----------------------------------------------------
+
+def test_a_restore_on_a_key_with_no_index_line_still_survives_the_write(tmp_path, rmx_home):
+    """The folded shape bug-195's audit checked: no index line, so nothing stale can win."""
+    d = _flat(tmp_path)
+    mi.write(d, out=_quiet())
+    idx = d / mi.INDEX_NAME
+    idx.write_text("".join(ln + "\n" for ln in _index(d).splitlines()
+                           if "](project_curated.md)" not in ln), encoding="utf-8")
+    rc, out = _run(d, "--apply", restore=[f"project_curated.md={RESTORED}"])
+    assert rc == 0, out
+    mi.write(d, out=_quiet())
+    assert json.loads(_sidecar_bytes(d))["project_curated.md"] == RESTORED
+    assert _hook_of(d, "project_curated.md") == RESTORED, _index(d)
+
+
+def test_a_dry_run_leaves_an_existing_index_byte_identical(stale):
+    d, keys = stale
+    before = (d / mi.INDEX_NAME).read_bytes()
+    side = _sidecar_bytes(d)
+    rc, out = _run(d, restore=[f"{keys['curated'][1]}={RESTORED}"])
+    assert rc == 0, out
+    assert (d / mi.INDEX_NAME).read_bytes() == before, "a dry-run must not touch the index"
+    assert _sidecar_bytes(d) == side
+
+
+def test_a_hand_edit_on_an_unaffected_line_survives_the_apply_and_the_write(tmp_path,
+                                                                          rmx_home):
+    """Rewriting the affected lines must not re-render a hand edit elsewhere away."""
+    d = _flat(tmp_path)
+    mi.write(d, out=_quiet())
+    edit = "a hook the user typed into MEMORY.md by hand"
+    idx = d / mi.INDEX_NAME
+    idx.write_text(_index(d).replace("an intact curated hook with no cut", edit),
+                   encoding="utf-8")
+    rc, out = _run(d, "--apply", restore=[f"project_curated.md={RESTORED}"])
+    assert rc == 0, out
+    assert _hook_of(d, "project_fine.md") == edit, _index(d)
+    mi.write(d, out=_quiet())
+    assert _hook_of(d, "project_fine.md") == edit, _index(d)
+    assert json.loads(_sidecar_bytes(d))["project_fine.md"] == edit
+
+
+# ---- the index backup (implementer mutation M3 survived, 2026-11-10) ------------------
+
+def test_apply_backs_the_pre_apply_index_up_beside_the_sidecar(stale, rmx_home):
+    """`--apply` rewrites MEMORY.md, so it must first copy the index AS IT WAS into the same
+    backup dir as the sidecar (bug-199 Fix column). The GREEN mutation table's M3 -- drop the
+    MEMORY.md backup write -- survived every other test: an operator whose index rewrite went
+    wrong had the old sidecar back but no old index to restore."""
+    d, keys = stale
+    idx_before = (d / mi.INDEX_NAME).read_bytes()
+    side_before = _sidecar_bytes(d)
+    rc, out = _run(d, "--apply", restore=[f"{keys['curated'][1]}={RESTORED}"])
+    assert rc == 0, out
+    assert (d / mi.INDEX_NAME).read_bytes() != idx_before, (
+        f"precondition: the apply rewrote the index, so there was something to back up:\n{out}")
+
+    root = rmx_home / "backups" / "memory-hooks"
+    dirs = sorted(root.iterdir()) if root.is_dir() else []
+    assert len(dirs) == 1, f"one backup dir expected under {root}, got {dirs}\n{out}"
+    bakdir = dirs[0]
+    assert bakdir.name.startswith(f"{d.parent.name}-"), (
+        f"the backup dir is named for the project dir (`_repair_backup_dir`): {bakdir.name}")
+    bak_index = bakdir / mi.INDEX_NAME
+    assert bak_index.is_file(), (
+        f"the pre-apply {mi.INDEX_NAME} must be backed up into {bakdir}; it holds "
+        f"{sorted(p.name for p in bakdir.iterdir())}\n{out}")
+    assert bak_index.read_bytes() == idx_before, (
+        "the index backup must be byte-equal to the index BEFORE the apply")
+    assert (bakdir / mi.HOOKS_SIDECAR).read_bytes() == side_before, (
+        "the sidecar backup sits in the SAME dir, byte-equal to the pre-apply sidecar")
+    assert f"backup: {bak_index}" in out, f"the index backup path must be printed:\n{out}"
+
+
+# ---- folded from test_bug199_r2_remedy.py: bug-199 r2 remedy: ch-bsd r1 #s-1, #s-2, #m-1 on `--repair-cut-hooks --apply`. 
+
+HAND = "MY OWN HAND-WRITTEN HOOK, typed into MEMORY.md after the last write"
+
+# The message an index-write failure must print: that NOTHING was changed. Base and branch
+# print neither phrase.
+NOTHING_CHANGED = re.compile(
+    r"nothing (was |has been )?changed|(left|are|is|were) (both )?(untouched|unchanged)", re.I)
+
+
+def _hand_edit(d: Path, old_hook: str, new_hook: str) -> None:
+    idx = d / mi.INDEX_NAME
+    text = _index(d)
+    assert text.count(old_hook) == 1, f"precondition: {old_hook!r} is on one line:\n{text}"
+    idx.write_text(text.replace(old_hook, new_hook), encoding="utf-8")
+
+
+def _kept_line(out: str, link: str) -> "str | None":
+    """The output line that names `link` as kept because it was edited by hand."""
+    for ln in out.splitlines():
+        low = ln.lower()
+        if link in ln and "kept" in low and "hand" in low:
+            return ln
+    return None
+
+
+def _replaced_line(out: str, link: str) -> "str | None":
+    """The output line that names `link` as a hand edit the restore replaced."""
+    for ln in out.splitlines():
+        low = ln.lower()
+        if link in ln and "replac" in low and "hand" in low:
+            return ln
+    return None
+
+
+def _rewrite_line(out: str, link: str) -> "str | None":
+    for ln in out.splitlines():
+        if re.search(rf"\brewrite\b.*{re.escape(mi.INDEX_NAME)} line {re.escape(link)}\s*$",
+                     ln):
+            return ln
+    return None
+
+
+def _backup_dirs(home: Path) -> list:
+    root = home / "backups" / "memory-hooks"
+    return sorted(root.iterdir()) if root.is_dir() else []
+
+
+# ---- #s-1: a hand edit on an AFFECTED line ---------------------------------------------
+
+def test_s1_a_drop_keeps_a_hand_edit_on_the_affected_line_and_says_so(stale):
+    """Probe B1: the derived key is dropped, but its line no longer carries the cut the
+    sidecar rendered -- the user retyped it. The line is kept, the output says so, and the
+    hand edit still wins the next `write` (as at base)."""
+    d, keys = stale
+    link, key = keys["derived"]
+    _hand_edit(d, DERIVED_CUT, HAND)
+    rc, out = _run(d, "--apply")
+    assert rc == 0, out
+    assert _hook_of(d, link) == HAND, (
+        f"the apply overwrote a hand-edited hook on an affected line; it survives only in "
+        f"the backup now (#s-1):\n{_index(d)}\n--- output ---\n{out}")
+    assert _kept_line(out, link), (
+        f"the output must name {link} as kept (hand edit), not as rewritten:\n{out}")
+    assert _rewrite_line(out, link) is None, f"{link} is reported as rewritten:\n{out}"
+    mi.write(d, out=_quiet())
+    assert _hook_of(d, link) == HAND, f"the next write lost the hand edit:\n{_index(d)}"
+
+
+def test_s1_a_restore_replaces_a_hand_edit_and_says_so(stale, rmx_home):
+    """Probe B2: the operator restores a key whose line the user retyped by hand after the
+    last write. `--restore k=text` is the newer, explicit instruction for that key, so it
+    REPLACES the hand edit -- keeping it would let the next `write` read it as a hand edit
+    that wins, reverting the restore (bug-199 again). The replacement is named in the output
+    (not printed as a plain rewrite), and the hand edit stays recoverable from the backup
+    (team-lead decision, 2026-11-10)."""
+    d, keys = stale
+    link, key = keys["curated"]
+    _hand_edit(d, CURATED_CUT, HAND)
+    hand_line = next(ln for ln in _index(d).splitlines() if f"]({link})" in ln)
+    rc, out = _run(d, "--apply", restore=[f"{key}={RESTORED}"])
+    assert rc == 0, out
+    assert _hook_of(d, link) == RESTORED, (
+        f"the restore must replace the hand edit on its line:\n{_index(d)}\n{out}")
+    assert _replaced_line(out, link), (
+        f"the output must name {link} as a REPLACED hand edit, not as a plain rewrite "
+        f"(#s-1, B2):\n{out}")
+    dirs = _backup_dirs(rmx_home)
+    assert len(dirs) == 1, f"one backup dir expected, got {dirs}\n{out}"
+    bak = dirs[0] / mi.INDEX_NAME
+    assert bak.is_file() and hand_line in bak.read_text(encoding="utf-8").splitlines(), (
+        f"the replaced hand edit must be recoverable from the index backup {bak}:\n"
+        f"{bak.read_text(encoding='utf-8') if bak.is_file() else '(missing)'}")
+    mi.write(d, out=_quiet())
+    assert _hook_of(d, link) == RESTORED, (
+        f"the next write reverted the restore:\n{_index(d)}")
+    assert json.loads(_sidecar_bytes(d))[key] == RESTORED
+
+
+def test_s1_a_rendered_line_is_still_rewritten_beside_a_kept_hand_edit(stale):
+    """One apply, two affected lines: the hand-edited derived line is kept, the curated line
+    that still carries its rendered cut is rewritten to the restore (bug-199 itself). A fix
+    that stops rewriting altogether fails here."""
+    d, keys = stale
+    dlink, _dkey = keys["derived"]
+    clink, ckey = keys["curated"]
+    _hand_edit(d, DERIVED_CUT, HAND)
+    rc, out = _run(d, "--apply", restore=[f"{ckey}={RESTORED}"])
+    assert rc == 0, out
+    assert _hook_of(d, dlink) == HAND, f"hand edit overwritten (#s-1):\n{_index(d)}\n{out}"
+    assert _kept_line(out, dlink), f"{dlink} not named as kept (hand edit):\n{out}"
+    assert _hook_of(d, clink) == RESTORED, f"the rendered line was not rewritten:\n{_index(d)}"
+    assert _rewrite_line(out, clink), f"{clink} must be reported as rewritten:\n{out}"
+    mi.write(d, out=_quiet())
+    assert _hook_of(d, dlink) == HAND, _index(d)
+    assert _hook_of(d, clink) == RESTORED, _index(d)
+    assert json.loads(_sidecar_bytes(d))[ckey] == RESTORED
+
+
+# ---- #s-2: the MEMORY.md write fails after the sidecar write ---------------------------
+
+def _assert_rolled_back(d: Path, home: Path, before: dict, rc: int, out: str) -> None:
+    assert rc != 0, f"an index-write failure must exit non-zero:\n{out}"
+    assert _sidecar_bytes(d) == before["side"], (
+        f"the sidecar was left repaired while the index stayed stale -- the bug-199 state, "
+        f"which the next automated write turns back into the cuts (#s-2):\n"
+        f"now:    {_sidecar_bytes(d)[:300]!r}\nbefore: {before['side'][:300]!r}\n"
+        f"--- output ---\n{out}")
+    assert (d / mi.INDEX_NAME).read_bytes() == before["index"], "the index changed"
+    assert stat.S_IMODE((d / mi.HOOKS_SIDECAR).stat().st_mode) == before["mode"], (
+        "the sidecar rollback must keep the sidecar's mode (the atomic write's contract)")
+    assert sorted(p.name for p in d.iterdir()) == before["names"], (
+        f"the failed apply left files behind in the memdir: "
+        f"{sorted(p.name for p in d.iterdir())}")
+    assert NOTHING_CHANGED.search(out), (
+        f"the failure message must say nothing was changed (it must not read as a partial "
+        f"write followed by `refused`):\n{out}")
+    dirs = _backup_dirs(home)
+    assert len(dirs) == 1, f"one backup dir expected, got {dirs}\n{out}"
+    assert str(dirs[0]) in out, f"the message must still name the backup {dirs[0]}:\n{out}"
+
+
+def _snapshot(d: Path) -> dict:
+    os.chmod(d / mi.HOOKS_SIDECAR, 0o640)       # a non-default mode the rollback must keep
+    return {"side": _sidecar_bytes(d), "index": (d / mi.INDEX_NAME).read_bytes(),
+            "mode": 0o640, "names": sorted(p.name for p in d.iterdir())}
+
+
+def test_s2_a_real_index_write_failure_puts_the_sidecar_back(stale, rmx_home):
+    """REAL fault, real entry point (child process): MEMORY.md is immutable, so the index
+    rename fails with EPERM while reading the index for the rewrite and its backup works."""
+    d, keys = stale
+    before = _snapshot(d)
+    idx = d / mi.INDEX_NAME
+    os.chflags(idx, stat.UF_IMMUTABLE)
+    try:
+        rc, out = _run(d, "--apply", restore=[f"{keys['curated'][1]}={RESTORED}"])
+    finally:
+        os.chflags(idx, 0)
+    _assert_rolled_back(d, rmx_home, before, rc, out)
+
+
+def test_s2_an_injected_index_write_failure_puts_the_sidecar_back(stale, rmx_home,
+                                                                  monkeypatch, capsys):
+    """Probe C, in-process: `_atomic_write_text` fails with ENOSPC for the index ONLY; the
+    sidecar write -- and a sidecar rollback through the same helper -- run for real."""
+    d, keys = stale
+    before = _snapshot(d)
+    real = mi._atomic_write_text
+    calls: list = []
+
+    def index_write_fails(memdir, name, text):
+        calls.append(name)
+        if name == mi.INDEX_NAME:
+            raise OSError(errno.ENOSPC, "No space left on device")
+        return real(memdir, name, text)
+
+    monkeypatch.setattr(mi, "_atomic_write_text", index_write_fails)
+    buf = io.StringIO()
+    rc = mi.repair_cut_hooks(d, apply=True, restores=[f"{keys['curated'][1]}={RESTORED}"],
+                             out=buf)
+    cap = capsys.readouterr()
+    out = buf.getvalue() + cap.out + cap.err
+    assert mi.INDEX_NAME in calls, (
+        f"precondition: the apply reached the index write through the seam: {calls}\n{out}")
+    _assert_rolled_back(d, rmx_home, before, rc, out)
+
+
+# ---- #m-1: a restore keyed by a moved file's OLD path ---------------------------------
+
+def test_m1_a_restore_keyed_by_a_moved_files_old_path_rewrites_its_line(tmp_path, rmx_home):
+    """Probe D: the sidecar keys the memory by `project_curated.md`; the file has since moved
+    to `sub/project_curated.md` and its index line links the new path (the 26.4/26.5
+    migration window). The old-path key aliases to the memory's id, so the restore must reach
+    that line too -- otherwise the next `write` puts the cut back (bug-199 via the move)."""
+    d = tmp_path / "moved" / "memory"
+    d.mkdir(parents=True)
+    _mem(d, "project_curated", title="Curated", body="Prose unrelated to the curated hook.")
+    _mem(d, "project_fine", title="Fine", body="Prose of the fine one.")
+    _write_sidecar(d, {"project_curated.md": CURATED_CUT,
+                       "project_fine.md": "an intact curated hook with no cut"})
+    mi.write(d, out=_quiet())
+    (d / "sub").mkdir()
+    shutil.move(d / "project_curated.md", d / "sub" / "project_curated.md")
+    idx = d / mi.INDEX_NAME
+    idx.write_text(_index(d).replace("](project_curated.md)", "](sub/project_curated.md)"),
+                   encoding="utf-8")
+    link = "sub/project_curated.md"
+    assert _hook_of(d, link) == CURATED_CUT, "precondition: the moved line carries the cut"
+    assert len(RESTORED) <= _room(d, link), "precondition: the moved line has room"
+
+    rc, out = _run(d, "--apply", restore=[f"project_curated.md={RESTORED}"])
+    assert rc == 0, out
+    assert _hook_of(d, link) == RESTORED, (
+        f"a restore keyed by the moved file's OLD path left its line stale (#m-1):\n"
+        f"{_index(d)}\n--- output ---\n{out}")
+    mi.write(d, out=_quiet())
+    assert _hook_of(d, link) == RESTORED, (
+        f"the next write reverted the old-path restore to the cut (#m-1):\n{_index(d)}")
+    values = json.loads(_sidecar_bytes(d)).values()
+    assert CURATED_CUT not in values and RESTORED in values, _sidecar_bytes(d)

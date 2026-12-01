@@ -192,7 +192,7 @@ def test_finalize_skips_the_bridge_on_sync_false_and_dry_run(live):
 
 # ---- r1 remedy: busy is not absent on the bridge; coverage needs as_memory --------
 
-from tests.test_plan2_remedy import _SilentDaemon  # noqa: E402
+from tests.test_hook_install_and_promote import _SilentDaemon
 
 
 def test_bridge_never_opens_the_slot_under_a_busy_daemon(monkeypatch):
@@ -442,7 +442,7 @@ def test_ac2_doc_ingest_keeps_its_own_walk(capfd):
     ingesting a memdir as docs: that lands its memory files as kind=doc rows, a pre-existing
     defect logged as bug-220. The store-level conditions — hidden-dir files never reach the
     store by any route, the re-included profile lands once as a doc, the bridge still lands
-    memories under a `.claude` path — are pinned in tests/test_bug216_hidden_no_pollution.py."""
+    memories under a `.claude` path — are pinned in tests/test_rule_docs_in_graph.py."""
     from refmatrix.ingest_gmd import collect_gmd_files
     base = Path(rmx_sandbox.short_root("rmx261-")).resolve()
     try:

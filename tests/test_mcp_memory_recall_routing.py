@@ -170,7 +170,7 @@ def test_resolve_root_unknown_project_raises(tmp_path, monkeypatch):
     an unknown project name fell through to `REFMATRIX_ROOT` (then the cwd store), so a
     caller naming a store that does not exist quietly read another one. A name that resolves
     nothing is now `VerbUnknownProjectError` (a `VerbArgsError`), even with REFMATRIX_ROOT
-    set; the real-registry legs are tests/test_task25_1_recall_budget.py::test_ac4e_r10_*.
+    set; the real-registry legs are tests/test_recall_hook_budget.py::test_ac4e_r10_*.
     Graduated (F7): an EMPTY real registry under a tmp RMX_HOME, no `discover_roots` stub."""
     from refmatrix import verbs
     monkeypatch.setenv("RMX_HOME", str(tmp_path / "home" / ".refmatrix"))

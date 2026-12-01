@@ -43,7 +43,7 @@ import pytest
 import rmx_sandbox  # task-29.4 #r5: test roots live under the sandbox root (short_root)
 from refmatrix import daemon as dm
 from refmatrix.store import Store
-from tests.test_bug212_hooks_in_worktrees import TRACEBACK, _base_env, _entry
+from tests.test_git_hooks_and_store_guard import TRACEBACK, _base_env, _entry
 
 _REPO = Path(__file__).resolve().parents[1]
 
