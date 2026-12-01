@@ -1430,11 +1430,12 @@ def install_check(proj: Path, uid: str, on: str, run: str, text: str, **kw) -> P
     return p
 
 
-def apply_checks(root: Path, *, git_hooks: bool = True, commit_msg: "bool | None" = None,
+def apply_checks(root: Path, *, git_hooks: bool = True, commit_msg: "bool | None" = True,
                  **extra) -> subprocess.CompletedProcess:
     """`rmx install-hooks --apply --force` with the instructions option on (every b3 event),
-    git hooks installed unless `git_hooks=False`. `commit_msg` is window 2's opt-in (bug-441):
-    True passes `--commit-msg`, False `--no-commit-msg`, None neither (the recorded one stays)."""
+    git hooks installed unless `git_hooks=False`. `commit_msg` is window 2's opt-in (bug-441), on
+    by default here (the tests of the blocking hook need it): True passes `--commit-msg`, False
+    `--no-commit-msg`, None neither (the recorded one stays)."""
     args = ["install-hooks", "--no-briefing", "--no-agent-env", "--no-search", "--apply",
             "--force", "--instructions", CHECK_EVENTS_ARG]
     if commit_msg is not None:

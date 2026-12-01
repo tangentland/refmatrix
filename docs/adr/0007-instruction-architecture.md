@@ -240,6 +240,10 @@ Git hooks are not cloned, and agents commit in `/Volumes/littlebig` clones. So t
 check is called from two places with the same code: the generated git `pre-commit` /
 `commit-msg` hook in the dev tree, and the PreToolUse dispatcher on a `git commit` Bash call,
 which reaches every subagent. `rmx install-hooks --check` covers the git hooks too (bug-209).
+The `commit-msg` hook blocks a commit, so it is window 2's install step (bug-441): rendered only
+where a check is compiled, the `instructions` option is on and the recorded `commit_msg` option
+(`rmx install-hooks --apply --commit-msg`, default off) is on. In window 1 a checkout is current
+without it and `--apply` removes a generated one.
 
 ### 3. Generation and ownership {#generation}
 

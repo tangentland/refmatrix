@@ -177,7 +177,8 @@ disown
 
 
 # task-I1.e #d3 (plan-32; ADR-0007 #t4-two-triggers): trigger one, the hard stop. Rendered only
-# where a check is compiled and the `instructions` option is on (`wants_commit_msg`), so it is
+# where a check is compiled, the `instructions` option is on and the `commit_msg` option (window
+# 2's install step, `--commit-msg`, bug-441) is on (`wants_commit_msg`), so it is
 # not in GIT_HOOK_SCRIPTS, which every `--apply` installs and which the bug-212 tests walk as
 # sync hooks; `GENERATED_GIT_HOOKS` holds both, and bug-209's parity leg compares every one.
 # It calls `rmx` through the PATH every generated hook exports (L304 (10)), never an absolute
@@ -220,17 +221,42 @@ def compiled_of(artifacts: "dict[str, bytes] | None", composed) -> "bytes | None
     return artifacts.get(_compiled_rel()) if artifacts is not None else None
 
 
+def recorded_commit_msg(project_root: Path) -> bool:
+    """The `commit_msg` option recorded in `.claude/rmx-hooks.json` (window 2's opt-in, bug-441):
+    False when the file or the key is absent. A flags file that exists and cannot be read, or a
+    value that is not a boolean, raises `ValueError` naming it: a plain `--apply` keeps the
+    recorded value, so it cannot guess one."""
+    fp = Path(project_root) / FLAGS_FILE
+    if not fp.exists():
+        return False
+    try:
+        value = (json.loads(fp.read_text()).get("flags") or {}).get("commit_msg", False)
+    except (OSError, ValueError, AttributeError) as e:
+        raise ValueError(f"{fp}: cannot read the recorded `commit_msg` option "
+                         f"({type(e).__name__}: {e}); pass --commit-msg to set it") from e
+    if not isinstance(value, bool):
+        raise ValueError(f"{fp}: `commit_msg` must be true or false, got {value!r}; pass "
+                         "--commit-msg or --no-commit-msg to set it")
+    return value
+
+
 def wants_commit_msg(project_root: Path, instructions: "list[str] | None",
-                     compiled: "bytes | None") -> bool:
+                     compiled: "bytes | None", commit_msg: "bool | None" = None) -> bool:
     """D3's render rule: the `commit-msg` hook exists only where the `instructions` option is
-    on and the compiled table holds a check (M6: never in a project with no check)."""
+    on, the compiled table holds a check (M6: never in a project with no check) and the
+    `commit_msg` option is on (bug-441: the hook BLOCKS commits on check failures, which is
+    window 2's install step; in window 1 the checks run as the PostToolUse report only). The
+    option is `commit_msg` when given (an `--apply` that sets it), else the one recorded in the
+    project's flags, so every site reads the same rule."""
     if not instructions or compiled is None:
         return False
     try:
         units = json.loads(compiled).get("units") or []
     except ValueError:
         return False
-    return any(isinstance(u, dict) and u.get("kind") == "check" for u in units)
+    if not any(isinstance(u, dict) and u.get("kind") == "check" for u in units):
+        return False
+    return recorded_commit_msg(project_root) if commit_msg is None else commit_msg
 
 
 def _claude_hook_block(refmatrix_root: Path, primer: bool = True,
@@ -1044,6 +1070,7 @@ def install(
     enforce: "bool | None" = None,
     instructions: "list[str] | None" = None,
     roster: "str | None" = None,
+    commit_msg: "bool | None" = None,
 ) -> list[str]:
     """Return a list of human-readable plan lines. Performs writes if apply=True.
 
@@ -1060,6 +1087,11 @@ def install(
     never drops it); a list, empty included, replaces it. It is recorded only when non-empty,
     so a project that never enabled it keeps a flags file without the key.
 
+    `commit_msg` (bug-441, window 2's install step): render the blocking `commit-msg` git hook
+    where a check is compiled and `instructions` is on. None KEEPS the recorded value (default
+    off: a window-1 checkout has no such hook, and `--apply` removes a generated one); it is
+    recorded only when on.
+
     At project scope the instruction units are compiled FIRST (task-I1.b1 #d3): a refused
     unit raises `instructions.CompileRefused` before any file is written, so a bad unit never
     leaves a half-installed project (settings.json and the compiled file stay as they were)."""
@@ -1072,6 +1104,8 @@ def install(
     if instructions is None and scope == "project":
         instructions = recorded_instructions(project_root)
     instructions = parse_instruction_events(instructions) or None
+    if commit_msg is None and scope == "project":
+        commit_msg = recorded_commit_msg(project_root)
     artifacts = None
     composed = None
     if scope == "project":
@@ -1096,7 +1130,7 @@ def install(
         # path's were never read (`artifacts` is None there), so no composed project got a
         # commit-msg hook
         want_msg = wants_commit_msg(project_root, instructions,
-                                    compiled_of(artifacts, composed))
+                                    compiled_of(artifacts, composed), commit_msg)
     if apply:
         # task-H1.c D8: the git hooks and the briefing are checked and backed up with the
         # artifacts above, before any file is written, so a failed backup replaces nothing
@@ -1159,7 +1193,8 @@ def install(
                                         primer=primer, scan_prompt=scan_prompt,
                                         search=search, **hook_opts,
                                         **({"instructions": list(instructions)}
-                                           if instructions else {})),
+                                           if instructions else {}),
+                                        **({"commit_msg": True} if commit_msg else {})),
                      composition=composed.record() if composed is not None else None)
         out.append(f"[green]write[/] {project_root / '.claude' / 'rmx-hooks.json'} (flags)")
     if not apply:
@@ -1482,19 +1517,21 @@ GIT_HOOK_LINES: "dict[str, str]" = {
                    "refmatrix's {name} never runs here; `rmx install-hooks --apply --force` "
                    "backs it up, then replaces it"),
     "not-rendered": ("  drift     {rel}: a generated commit-msg hook, and this project compiles "
-                     "no check or has the instructions option off (`rmx install-hooks --apply` "
+                     "no check, has the instructions option off or the commit_msg option off "
+                     "(window 1; `rmx install-hooks --apply` "
                      "removes it)"),
     "not-rendered-edited": ("  drift     {rel}: an edited generated commit-msg hook, and this "
-                            "project compiles no check or has the instructions option off "
-                            "(`rmx install-hooks --apply --force` backs it up, then removes "
+                            "project compiles no check, has the instructions option off or the "
+                            "commit_msg option off (window 1; `rmx install-hooks --apply "
+                            "--force` backs it up, then removes "
                             "it)"),
     "unrendered-name": ("  drift     {rel}: carries the refmatrix marker, but this version "
                         "renders no such hook; `rmx install-hooks --apply --force` backs it "
                         "up, then removes it"),
     "differs": ("  drift     {rel} differs from the generated hook (`rmx install-hooks --apply "
                 "--force`):"),
-    "missing": ("  missing   {rel}: a check is compiled and the instructions option is on; run "
-                "`rmx install-hooks --apply`"),
+    "missing": ("  missing   {rel}: a check is compiled and the instructions and commit_msg "
+                "options are on; run `rmx install-hooks --apply`"),
 }
 GIT_HOOK_CLASSES = tuple(GIT_HOOK_LINES)
 
