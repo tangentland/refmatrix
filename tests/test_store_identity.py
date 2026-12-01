@@ -92,7 +92,8 @@ class IdentityDaemon:
         self.ctl = self.root.parent / "identity.ctl"
         self.ctl.mkdir(exist_ok=True)
         env = rmx_env(self.root, RMX_BIN=str(rmx_bin) if rmx_bin else None, **QUIET_ENV)
-        self.stderr_path = self.root.parent / "identity-daemon.stderr.log"
+        # one stderr file per child: a second daemon on the same root must not truncate the first's
+        self.stderr_path = self.root.parent / f"identity-daemon-{len(list(self.root.parent.glob('identity-daemon-*.log')))}.stderr.log"
         self.log = open(self.stderr_path, "wb")
         self.proc = subprocess.Popen(
             [sys.executable, "-c", _CHILD, "rmx-identity-daemon", str(self.root), str(self.ctl)],
@@ -113,7 +114,8 @@ class IdentityDaemon:
         wait_for(lambda: self.proc.poll() is not None or dm.ping(self.root, timeout=0.5, retries=0),
                  what=f"the daemon on {self.root} to answer ping")
         assert self.proc.poll() is None, (
-            f"daemon exited rc={self.proc.returncode} before it answered: {self.stderr_tail()}")
+            f"daemon exited rc={self.proc.returncode} before it answered: {self.stderr_tail()}"
+            f"\n--- rmxd.log tail:\n{self.rmxd_log_tail()}")
 
     def start(self) -> "IdentityDaemon":
         self.open_gate()
@@ -122,6 +124,10 @@ class IdentityDaemon:
 
     def stderr_tail(self, n: int = 3000) -> str:
         return self.stderr_path.read_text(errors="replace")[-n:] if self.stderr_path.exists() else ""
+
+    def rmxd_log_tail(self, n: int = 3000) -> str:
+        p = self.root / dm.LOG_NAME
+        return p.read_text(errors="replace")[-n:] if p.exists() else "(no rmxd.log)"
 
     def read_identity(self) -> dict:
         """The recorded file, once it exists (waits for it: ping can answer a moment before the
