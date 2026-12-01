@@ -2996,7 +2996,7 @@ def focus_observe(root: Path, event: typing.Literal["input", "tool-pre", "tool",
       surface="engine", timeouts={"*": 5.0})
 def scan_prompt(root: Path, *, text: str, session: str | None, max_tokens: int = 2000,
                 per_concept_tokens: int = 600, max_concepts: int = 5,
-                exclude_namespace: list[str] = ("keyword",), include_noise: bool = False,
+                exclude_namespace: list[str] = ["keyword"], include_noise: bool = False,
                 fmt: typing.Literal["text", "json"] = "text",
                 degree: int = 0,
                 rank: typing.Literal["salience", "ppr", "enrich", "net", "assoc"] = "ppr",
@@ -3200,23 +3200,28 @@ def _scan_holdout(s, plan, result: str, trace: dict, gate: "list[str]") -> "tupl
 
 # R6: ONE attempt per call; busy is `VerbBusyError`, never an in-process fallback for `flush`.
 @verb("rmx_sync",
-      "Drain the store's dirty queue (action=flush: wait=false hands the flush to the daemon and "
-      "returns, wait=true runs it and returns its counts) or append paths to it "
-      "(action=enqueue, files required). One attempt: a busy daemon is VerbBusyError.",
+      "Drain the store's dirty queue (action=flush: one attempt, answered with the flush's counts; "
+      "wait=true allows the long bound a big queue needs) or append paths to it "
+      "(action=enqueue, files required). A busy daemon is VerbBusyError, never an in-process "
+      "flush.",
       surface="engine", writes=True,
-      timeouts={"flush": 600.0, "flush-async": 60.0, "enqueue": None},
+      # `flush`: the one attempt a hook-time caller makes; `flush-wait`: a caller that will wait
+      # for a big drain; `flush-async`: the CLI twin's `--async` hand-off (an ack, not a flush)
+      timeouts={"flush": 60.0, "flush-wait": 600.0, "flush-async": 60.0, "enqueue": None},
       idempotent_by={"flush": "natural", "enqueue": "natural"})
 def sync(root: Path, action: typing.Literal["flush", "enqueue"], *,
          files: list[str] | None = None, wait: bool = False,
          timeout: float | None = None, **internal) -> dict:
     """task 24.2a R6: `rmx sync --flush-queue` / `--enqueue-only` as a verb. `flush` dials the
-    daemon's `flush_queue_async` (`wait=False`, the hook's form) or `flush_queue` (`wait=True`)
-    ONCE, `retries=0`, under `timeout` (default: the declared bound of that form); the answer is
-    the op's own dict (`added`, `updated`, `purged`, `touched`; or `queued` / `sync_errors` for
-    the async form). `enqueue` appends `files` to `dirty.queue` and opens no catalog; with no
-    store directory there is nothing to enqueue against and it is a no-op (a hook fires on edits
-    outside any indexed project). `**internal` (never in the schema): `project_root` and
-    `semantic`, the CLI twin's own options."""
+    daemon's `flush_queue` op ONCE (`retries=0`), under `timeout` (default: the declared `flush`
+    bound, or `flush-wait` with `wait=True`); the answer is the op's own dict (`added`,
+    `updated`, `purged`, `touched`). The op takes the writer, so a held writer makes the call
+    time out as `VerbBusyError` (the caller retries later), never an in-process flush.
+    `enqueue` appends `files` to `dirty.queue` and opens no catalog; with no store directory
+    there is nothing to enqueue against and it is a no-op (a hook fires on edits outside any
+    indexed project). `**internal` (never in the schema): `project_root`, `semantic` and
+    `async_handoff` (dial `flush_queue_async`, which acks and flushes on a daemon thread: the CLI
+    twin's `--async`, the Stop hook's form; it answers `queued` / `sync_errors`)."""
     from refmatrix import sync as syncmod
     if action == "enqueue":
         if not files:
@@ -3227,9 +3232,10 @@ def sync(root: Path, action: typing.Literal["flush", "enqueue"], *,
         return {"enqueued": len(files)}
     if action != "flush":
         raise VerbArgsError(f"unknown sync action {action!r}")
-    key = "flush" if wait else "flush-async"
+    handoff = bool(internal.get("async_handoff"))
+    key = "flush-async" if handoff else "flush-wait" if wait else "flush"
     t = float(timeout) if timeout is not None else verb_timeout("rmx_sync", key)
-    op = "flush_queue" if wait else "flush_queue_async"
+    op = "flush_queue_async" if handoff else "flush_queue"
     payload = {"project_root": str(internal.get("project_root") or Path(root).parent),
                "semantic": bool(internal.get("semantic", False))}
     return _call(root, op, payload, timeout=t, retries=0, write=True)
