@@ -36,8 +36,9 @@ approved L365). **Both releases are deployed**; every pre-mod item is done. {#sc
   (`c09912d7`, store runtime identity) and **24.0 merged** (`5ae44cea`, the hook-cost harness and its
   BEFORE report: wait per prompt p50 3.8 s, p95 38 s). The user can clear `/goal`.
 - **bug-467 + bug-470 merged** (`71dc8cdb`): the lead's Agent call is held until its brief states
-  `limits:` (L416); live once the next release deploys. bug-471 fixed (harness wrote 450 rows into the
-  live global recall-events; removed, backed up).
+  `limits:` (L416); live once the next release deploys. **bug-471 reopened**: the harness also
+  overwrote this process's session pointer and created `~/.claude/projects/-private-*hc-*` dirs (HOME
+  not isolated); all cleaned and backed up; the HOME fix is open. bug-472 logged.
 - **Rulings this stretch:** L416 (limits stated and enforced), L417 (24.0: rows by cwd), L418 (the
   lead WRITES a bug fix's tests), L419 (24.1 spec issues). Bugs 467-471.
 - **Next (held by the user):** RED for 24.2 and 24.2a (specs approved): brief red-242 and red-242a
