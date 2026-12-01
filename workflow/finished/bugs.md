@@ -4213,3 +4213,29 @@ rel: part-of -> [[bug_registry]]
 - **Tags:** hooks, curator, injection, tokens
 - **Prior:** `feedback_injection_presentation_rules` / injected / salience-miss
 - **Seen:** 1 · family budget-latency · guard `tests/test_scan_prompt_dedup.py::test_the_curator_line_is_said_once_per_change_per_session`
+
+### bug-481 {#bug-481}
+
+- **Opened:** 2026-12-01
+- **Release:** unreleased
+- **Symptom:** `tests/test_compaction_handoff.py::test_a_refused_bridge_start_is_loud_counted_and_pointed_at[writer-held]` and `::test_versions_and_bridge_blocks_say_state_version_and_lag[behind]` fail with `E ModuleNotFoundError: No module named 'tests.test_plan2_remedy'` (fix-hooknoise lane r1, 2026-12-01; also at master)
+- **Files:** `tests/test_compaction_handoff.py` (`_held_fx`, the lookalike daemon class)
+- **Root cause:** the test fold (`472e8fb4`, 2026-11-30) moved `_PingOnlyDaemon` and `rmx_lookalike_process` into `tests/test_hook_install_and_promote.py` and deleted `test_plan2_remedy.py`; two function-local imports still named the old module, so only a run of those two tests could see it
+- **Fix:** the two imports name `tests.test_hook_install_and_promote` (the lead, 2026-12-01)
+- **Status:** fixed (`83b238fd`); lane `lead-bug481-482` at 83b238fd: 34 passed
+- **Tags:** tests, fold, imports
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family test-isolation · guard `tests/test_compaction_handoff.py` (the import fails loudly)
+
+### bug-482 {#bug-482}
+
+- **Opened:** 2026-12-01
+- **Release:** unreleased
+- **Symptom:** `tests/test_telemetry_outcomes.py` does not collect in a run that does not first put `eval/production/longmemeval` on `sys.path` (fix-hooknoise lane r2, 2026-12-01: a collection error on `import run as lme`)
+- **Files:** `tests/test_telemetry_outcomes.py`
+- **Root cause:** the test fold hoisted the folded file's `import run as lme` to the module top, above the `sys.path.insert` it depends on; a full suite passes only when another file inserted the path first
+- **Fix:** the import sits right after its path insert (the lead, 2026-12-01)
+- **Status:** fixed (`83b238fd`); lane `lead-bug481-482` at 83b238fd: 34 passed
+- **Tags:** tests, fold, imports, eval
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family test-isolation · guard `tests/test_telemetry_outcomes.py` (collection fails loudly)

@@ -183,8 +183,6 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-478 | 2026-12-01 | - | [tests/test_import_layering_census.py::test_l2_the_engine_imports_of_verbs_do_not_rise…](#bug-478) | open | - | 1 | generated-config | tests/test_import_layering_census.py::t… |
 | bug-479 | 2026-12-01 | - | [tests/test_import_layering_census.py::test_a_member_reads_the_core_late_and_holds_no_glob…](#bug-479) | open | - | 1 | generated-config | tests/test_import_layering_census.py::t… |
 | bug-480 | 2026-12-01 | - | [a brief's `limits: … lane_runs=0` passes the dispatch hold (it checks only that the line…](#bug-480) | open | - | 1 | docs-process | prose-only |
-| bug-481 | 2026-12-01 | - | [2 test_compaction_handoff tests: ModuleNotFoundError: No module named 'tests.test_plan2_remedy'…](#bug-481) | open | - | 1 | test-isolation | tests/test_compaction_handoff.py (import fails loudly) |
-| bug-482 | 2026-12-01 | - | [tests/test_telemetry_outcomes.py does not collect alone: `import run` before its eval/ path insert…](#bug-482) | open | - | 1 | test-isolation | tests/test_telemetry_outcomes.py (collection fails loudly) |
 | bug-483 | 2026-12-01 | - | [`<store>/curator_said/<session>.sha` (bug-476's state) gains a file per session; nothing removes…](#bug-483) | open | - | 1 | other | prose-only |
 
 ## Details {#details}
@@ -2009,32 +2007,6 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Prior:** `task-1m-agent-run-limits#d4` / not-reached / retrieval-miss (session 99ebb612's transcript never opens the spec; the brief skill does not carry the rule)
 - **Seen:** 1 · family docs-process · guard prose-only
 
-### bug-481 {#bug-481}
-
-- **Opened:** 2026-12-01
-- **Release:** -
-- **Symptom:** `tests/test_compaction_handoff.py::test_a_refused_bridge_start_is_loud_counted_and_pointed_at[writer-held]` and `::test_versions_and_bridge_blocks_say_state_version_and_lag[behind]` fail with `E ModuleNotFoundError: No module named 'tests.test_plan2_remedy'` (fix-hooknoise lane r1, 2026-12-01; also at master)
-- **Files:** `tests/test_compaction_handoff.py` (`_held_fx`, the lookalike daemon class)
-- **Root cause:** the test fold (`472e8fb4`, 2026-11-30) moved `_PingOnlyDaemon` and `rmx_lookalike_process` into `tests/test_hook_install_and_promote.py` and deleted `test_plan2_remedy.py`; two function-local imports still named the old module, so only a run of those two tests could see it
-- **Fix:** the two imports name `tests.test_hook_install_and_promote` (the lead, 2026-12-01)
-- **Status:** open
-- **Tags:** tests, fold, imports
-- **Prior:** `none` / n/a / novel
-- **Seen:** 1 · family test-isolation · guard `tests/test_compaction_handoff.py` (the import fails loudly)
-
-### bug-482 {#bug-482}
-
-- **Opened:** 2026-12-01
-- **Release:** -
-- **Symptom:** `tests/test_telemetry_outcomes.py` does not collect in a run that does not first put `eval/production/longmemeval` on `sys.path` (fix-hooknoise lane r2, 2026-12-01: a collection error on `import run as lme`)
-- **Files:** `tests/test_telemetry_outcomes.py`
-- **Root cause:** the test fold hoisted the folded file's `import run as lme` to the module top, above the `sys.path.insert` it depends on; a full suite passes only when another file inserted the path first
-- **Fix:** the import sits right after its path insert (the lead, 2026-12-01)
-- **Status:** open
-- **Tags:** tests, fold, imports, eval
-- **Prior:** `none` / n/a / novel
-- **Seen:** 1 · family test-isolation · guard `tests/test_telemetry_outcomes.py` (collection fails loudly)
-
 ### bug-483 {#bug-483}
 
 - **Opened:** 2026-12-01
@@ -2379,6 +2351,8 @@ rel: catalogs -> [[finished-bugs]]
 | bug-475 | fixed (`94ab77ad`) | `94ab77ad` | unreleased |
 | bug-476 | fixed (`03ad49cf`) | `03ad49cf` | unreleased |
 | bug-477 | fixed (`6dea8d69`) | `6dea8d69` | unreleased |
+| bug-481 | fixed (`83b238fd`) | `83b238fd` | unreleased |
+| bug-482 | fixed (`83b238fd`) | `83b238fd` | unreleased |
 
 ## New rows {#new}
 
