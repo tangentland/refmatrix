@@ -51,3 +51,7 @@ E line and the requirement, and go on. Your summary declares `kind: feature GREE
 limits: tool_calls=500 commits=40 lane_runs=12 active_min=240
 
 ## Amendments {#amendments}
+
+2026-12-02 (lead): 3 more lane runs to diagnose and fix the leaked global daemon in the held-hub 25 s test (bug-229 leak check), then one clean run of `tests/test_hub_http.py`; re-written after the first copy was lost uncommitted, and 2 more for the leak fix (lane_runs 17).
+
+limits: lane_runs=17
