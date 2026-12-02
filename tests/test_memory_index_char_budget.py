@@ -518,3 +518,64 @@ def test_the_19_3_render_folds_feedback_last_to_fit_a_multibyte_char_budget(tmp_
     assert mi.write(d, max_chars=budget, out=buf) > 0, buf.getvalue()
     assert "STILL OVER" not in buf.getvalue(), buf.getvalue()
     assert (d / "MEMORY.md").read_text(encoding="utf-8") == mi.render(d, max_chars=budget)
+
+
+# ---- task 26.10 R4 (bug-398, L375, L440): the feedback section is bounded by its classes ------------
+
+import os  # noqa: E402
+import subprocess  # noqa: E402
+
+from tests.test_memory_index import FB_MAP_REL, FB_PREFIX, write_feedback_map  # noqa: E402
+
+
+def _feedback_classes(n: int, classes: int) -> list:
+    """`n` feedback ids (`_memdir`'s `feedback_entry_NNNN`) dealt into `classes` classes in order."""
+    ids = [f"feedback_entry_{i:04d}" for i in range(n)]
+    per = -(-n // classes)
+    return [(f"Class {c + 1}", f"class-{c + 1}", ids[c * per:(c + 1) * per]) for c in range(classes)]
+
+
+def _module_entry(d) -> "subprocess.CompletedProcess":
+    """The real entry point `python -m refmatrix.memory_index <memdir>` (a plain write, report on
+    stderr), the way `tests/test_memory_index_layout.py::run_entry` runs it."""
+    return subprocess.run([sys.executable, "-m", "refmatrix.memory_index", str(d)],
+                          capture_output=True, text=True, env=dict(os.environ), timeout=120)
+
+
+def _feedback_section(text: str) -> list:
+    """The index lines the feedback memories cost: a class line, or a memory's own line."""
+    return [ln for ln in text.splitlines()
+            if ln.startswith(FB_PREFIX) or "](feedback_entry_" in ln]
+
+
+def test_the_feedback_section_is_bounded_by_its_classes(tmp_path):
+    """R4 / D3 budget (bug-398): 125 live-shaped feedback memories (long titles, hooks that fill a
+    line) in 10 classes, written through the module entry, cost at most one class line each, every
+    line at most `CLASS_LINE_CHARS`, and the report says nothing is `STILL OVER`; 20 more
+    classified rules, written to the same entry, add no line and stay in that bound, so adding a
+    classified rule does not grow the section by a line. Mutant: classified rules keep their own
+    lines (the section grows with the rules)."""
+    d = _memdir(tmp_path, 125, kind="feedback", title_chars=95, hook_chars=160)
+    write_feedback_map(d, _feedback_classes(125, 10))
+    bound = 10 * mi.CLASS_LINE_CHARS
+
+    def section() -> "tuple[list, str]":
+        r = _module_entry(d)
+        assert r.returncode == 0, r.stderr[-2000:]
+        assert "STILL OVER" not in r.stderr, r.stderr[-2000:]
+        text = (d / mi.INDEX_NAME).read_text(encoding="utf-8")
+        lines = _feedback_section(text)
+        assert len(lines) <= 10, f"{len(lines)} feedback lines over the bound of 10 class lines"
+        assert all(ln.startswith(FB_PREFIX) and len(ln) <= mi.CLASS_LINE_CHARS for ln in lines), lines
+        assert sum(len(ln) for ln in lines) <= bound, (sum(len(ln) for ln in lines), bound)
+        assert f"]({FB_MAP_REL})" not in text
+        return lines, text
+
+    before, _text = section()
+    assert len(before) == 10, before
+    _memdir(tmp_path, 20, kind="feedback", title_chars=95, hook_chars=160, start=125)
+    extra = [f"feedback_entry_{125 + i:04d}" for i in range(20)]
+    write_feedback_map(d, [(t, sl, ids + extra[2 * ci:2 * ci + 2])
+                           for ci, (t, sl, ids) in enumerate(_feedback_classes(125, 10))])
+    after, _text = section()
+    assert len(after) == len(before) == 10, (len(before), len(after))
