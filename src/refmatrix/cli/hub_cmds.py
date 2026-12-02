@@ -455,6 +455,7 @@ def hub_start(port, host, no_detach, no_http):
     """Start the hub (idempotent)."""
     from refmatrix import hub as hub_mod
     from refmatrix import launchctl as _lc
+    from refmatrix import verbs_host  # noqa: F401 -- the verb host registers (ADR 0008)
     # FIRST: every child this hub spawns (the UI's `-m refmatrix.cli daemon
     # launchctl install`, the scheduler, the detached fork) inherits the
     # binary the hub runs (ch-bsd plan-4 r6 #b-1; task 4.6 R6-1).
@@ -629,10 +630,16 @@ def hub_launchctl_status():
 
 
 @hub.command("status")
-def hub_status():
+@click.option("--json", "as_json", is_flag=True,
+              help="Print the hub's status record (`hub_info` fields included) as JSON and "
+                   "exit 0, running or not (task 24.3 AC-1).")
+def hub_status(as_json):
     """Show hub + supervised-store health."""
     from refmatrix import hub as hub_mod
     st = hub_mod.status()
+    if as_json:
+        click.echo(json.dumps(st, indent=2, default=str))
+        return
     if not st["running"]:
         _cli.console.print("[yellow]hub not running[/]")
         _cli.console.print(f"[dim]start with `rmx hub start` ({st['sock']})[/]")
@@ -1056,6 +1063,22 @@ def curator_scan(no_drain, dry_run):
     if res["candidates"]:
         _cli.console.print("[dim]review/accept in the UI Bus tab or `rmx bus` "
                       "refinement queue; dispatch the gmd-curator subagent to fix[/]")
+
+
+@_cli.main.command("discover")
+@click.option("--cwd", "cwd", default=None,
+              help="The directory to find the store of (default: the current one, unless "
+                   "--project is given).")
+@click.option("--project", "project", default=None,
+              help="A registered project name instead of a directory.")
+def discover_cmd(cwd, project):
+    """Which store owns a directory or a named project, and what its daemon is doing: the
+    answer `rmx_discover` gives the mod (task 24.3 R2), as JSON. Starts nothing."""
+    from refmatrix import verbs as _verbs
+    if cwd is None and project is None:
+        cwd = str(_cli._cwd())
+    res = _verbs.discover(_cli._root(), cwd=cwd, project=project)
+    click.echo(json.dumps(res, indent=2, default=str))
 
 
 @_cli.main.command("projects")

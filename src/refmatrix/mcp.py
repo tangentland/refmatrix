@@ -33,20 +33,10 @@ CHANNELS_ENABLED = os.environ.get("REFMATRIX_CHANNELS", "1") not in ("0", "false
 
 
 def _resolve_project_root(project: str) -> "Path | None":
-    """Map a project NAME (e.g. 'cliquedb') to its `.refmatrix` root among the
-    discovered stores. Lets an MCP caller target a store explicitly instead of
-    relying on the server process's cwd — the read-side twin of passing an
-    explicit `root`. Matches on the store's default partition name (its parent
-    dir basename), so 'cliquedb' resolves regardless of where `rmx mcp` runs.
-
-    No per-root `except Exception: continue` (task 25.1 R10 #r10-no-skip):
-    `discovery.store_name` absorbs its own failures, so that clause could only
-    hide a defect on a memory path."""
+    """Map a project NAME to its `.refmatrix` root: `discovery.root_for_project`, the one
+    implementation `rmx_discover` shares (task 24.3 R2)."""
     from refmatrix import discovery
-    for root in discovery.discover_roots():
-        if discovery.store_name(root) == project:
-            return root
-    return None
+    return discovery.root_for_project(project)
 
 
 def _unknown_project(project: str) -> Exception:
@@ -80,7 +70,8 @@ def _target_root(args: dict) -> Path:
       `VerbUnknownProjectError` — NEVER `$REFMATRIX_ROOT` or the cwd store. Before this,
       a name that resolved nothing fell through to the server's own store, so a typo
       read (and `rmx_memory_add` wrote) another project's memory with no error;
-    - neither → `$REFMATRIX_ROOT`, then the nearest `.refmatrix` above the cwd.
+    - neither → `discovery.store_for_cwd` of the cwd (`$REFMATRIX_ROOT`, the projects-slug rule,
+      the nearest project `.refmatrix`); with none, `<cwd>/.refmatrix`, which is no store.
 
     Every tool resolves through here before its verb runs, so the error reaches the
     caller before anything is dialled."""
@@ -93,19 +84,21 @@ def _target_root(args: dict) -> Path:
         if pr is None:
             raise _unknown_project(project)
         return pr
-    env = os.environ.get("REFMATRIX_ROOT")
-    if env:
-        return Path(env)
+    from refmatrix import discovery
+    env = discovery.env_root()
+    if env is not None:
+        return env
     # The shared cwd reader (bug-212 r1, ch-bsd s-1, 2026-11-11): a vanished cwd was
     # `FileNotFoundError: [Errno 2] No such file or directory`, naming nothing; the
     # dispatcher now replies `isError` with `WorkingDirectoryGone: the working directory
     # no longer exists (...)`, and the server keeps serving.
     cur = current_dir(remedy="name `root` or `project` in the call, set REFMATRIX_ROOT, or "
                             "start `rmx mcp` from an existing project directory")
-    for d in (cur, *cur.parents):
-        if (d / ".refmatrix").is_dir():
-            return d / ".refmatrix"
-    return cur / ".refmatrix"
+    # ONE walk with the CLI and `rmx_discover` (task 24.3 R3, d10): `$REFMATRIX_ROOT`, the
+    # `~/.claude/projects/<slug>` rule, the nearest NON-global `.refmatrix`. No store is
+    # `<cwd>/.refmatrix` (not a store: nothing there is initialised), never the home store.
+    found = discovery.store_for_cwd(cur)
+    return found if found is not None else cur / ".refmatrix"
 
 
 # ---- tool handlers --------------------------------------------------------
