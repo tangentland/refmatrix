@@ -59,3 +59,12 @@ goes to the lead (test, E line, reason) and you go on. Summary declares `kind: G
 limits: tool_calls=400 commits=30 lane_runs=6 active_min=150
 
 ## Amendments {#amendments}
+
+**2026-12-01, L430 (the user: Q182 = a):** the confirm ([[bsd-0904-confirm-a9453124]] `#b2-global`)
+found B2 open at global scope: `hook-reports.log` sits in `<rmx home>/switches/`, the global
+marker's own directory. The lead's test (`1f381df8` on `green-0904fix`, cherry-picked as
+`b6ce1418` on `green-0904fix-master`) runs RED's B2 test at both scopes and pins the log at
+`<rmx home>/switch-hook-reports.log`. Move the log there on both branches, correct
+`switches.py`'s docstrings (`:21-25`, `:167`), keep the status reader following it, and run
+`tests/test_scan_prompt_dedup.py` once per branch at the committed sha (foreground lane). Never
+change the test. No further confirm round; report as text. {#amend-l430}
