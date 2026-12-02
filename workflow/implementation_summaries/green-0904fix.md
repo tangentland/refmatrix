@@ -1,0 +1,148 @@
+---
+gmd: "0.1"
+id: green-0904fix
+title: "green-0904fix GREEN summary: the 0.90.4 fix round (0904-B1, B2, S1, S2) on rel-0904 and its master port"
+tags: [implementation-summary, green, release, 0.90.4, curator, switch, scan-prompt]
+metadata:
+  node_type: implementation-summary
+  kind: "GREEN (major findings)"
+  status: green-complete
+  created: 2026-12-01
+---
+
+# green-0904fix GREEN summary {#root}
+
+The brief (`workflow/agents/green-0904fix.md`), the report (`workflow/bullshit/2026-12-01-1419-bsd-0904-4eccd37d.md`,
+anchors `#b1`, `#b2`, `#s1`, `#s2`, `#s3`) and L426 are on master, not on `rel-0904`. They are
+cited by path here, because a wikilink would dangle on this branch. RED's notes are
+`workflow/implementation_summaries/red-0904fix-notes.md`. No test RED wrote was changed:
+`git diff --quiet 79f1977d -- tests/test_scan_prompt_dedup.py` is clean on both branches. {#lead}
+
+- **kind:** GREEN (major findings), L414/L415, L426.
+- **Branches:** `green-0904fix` (RED head `79f1977d`, GREEN commit `70018e09`);
+  `green-0904fix-master` (from `origin/master` `e28867c8`, merge `bdc6129a`). {#branches}
+
+## Orient {#orient}
+
+- **Memory recall** ("curator status drain dedupe hook stderr discarded switch report"):
+  `impression_bsd_scan_hook_stderr_is_not_a_surface` says that a report on the scan or recall
+  hook path goes on the row or into a log a status command prints, never on stderr alone, and
+  that the check is to run the generated command with its redirect.
+- **Context lookups:** `cli/hub_cmds.py` `curator_status` / `_curator_line_already_said` (keyed
+  on `CLAUDE_CODE_SESSION_ID` only, applied with `--drain`); `cli/scan_cmds.py` gate (stderr
+  only); `switches.py` (no report surface); `stm.is_agent_message` (`<agent-message ` only);
+  master's `verbs.scan_prompt` gate (stderr plus the call's warnings, which the CLI adapter
+  sends to the same discarded stderr).
+- **Registry:** bug-157 (the hook drained what it never showed; B1 recurs it); bug-080 (an
+  unreadable `learn.off` and `learn-switch.log`, the precedent B2's log follows: under the rmx
+  home, last 24 h shown by status); bug-256 / bug-268 (scan hook failures hidden by
+  `2>/dev/null`, B2's family). {#orient-list}
+
+## Changes {#changes}
+
+- **B1** (`cli/hub_cmds.py`): `_curator_line_already_said(root, line, *, drain)` returns False,
+  without reading or writing the state, unless `telemetry.invocation_source() == "hook"` and not
+  `drain`. So the hook's line is still said once per change per session, an explicit call always
+  prints, and `--drain` prints every entry it drains (and drains only what it printed, as
+  before). {#b1}
+- **B2** (`switches.py`, `cli/scan_cmds.py` on rel-0904, `verbs.scan_prompt` on master,
+  `cli/learn_cmds.py`): `switches.say_hook_report(name, text)` keeps the report in
+  `<rmx home>/switches/hook-reports.log` (`report_from_hook`: `<epoch> switch <name>: <text>`,
+  one line per distinct report per `HOOK_REPORT_EVERY_S` = 3600 s, read from a 256 KB tail) and
+  also says it on stderr. If the log cannot be written, the stderr line says so. `rmx switch
+  NAME` status prints the last 24 h of reports (`recent_hook_reports`: a count and the latest
+  line), and an unreadable or malformed log is counted and said. The unreadable marker still
+  reads as absent (the walk is unchanged). {#b2}
+- **S1** (`stm.py`): `NOT_USER_PROMPT_PREFIXES = ("<agent-message ", "<task-notification>",
+  "<cross-session-message ")`; `is_agent_message` matches any of them. That one predicate is read
+  by `cli._resolve_query_env` (scan-prompt, memory recall), by `memory_cmds._stm_mod_agent` and,
+  on master, by `verbs.scan_prompt`. Docstrings and comments at those sites say so. {#s1}
+- **S2** (`verbs.py`, `mcp.py`): the two comments now say that no session *resolver* reads
+  `CLAUDE_CODE_SESSION_ID`, and that the hook's curator dedupe does. S3: no src change (RED
+  pinned it). {#s2}
+
+## Census of sites {#census}
+
+- **B1:** `_curator_line_already_said` has one caller (`curator_status`). The generated
+  SessionStart and UserPromptSubmit curator segments run under `HOOK_ENV`, so both stay
+  deduped. `CLAUDE_CODE_SESSION_ID` is read nowhere else in `src/`; `mcp.py` drops it.
+- **B2:** the switch's unreadable-marker report has two sites, rel-0904's `cli/scan_cmds.py`
+  gate and master's `verbs.scan_prompt` gate. Both now call `say_hook_report`.
+  `cli/learn_cmds.switch_cmd` and `_switch_status` are explicit commands, so they keep their
+  stdout and stderr reports. The other scan / recall hook stderr reports are CLASS-FIX
+  0904-CF1's, not this round's (its OPEN.md row).
+- **S1:** the prompt readers are `_resolve_query_env`, `memory_cmds._stm_mod_agent` (via
+  `HookEnvelope.is_agent_message`) and master's `verbs.scan_prompt`. All three ask the one
+  predicate. `admin_cmds` and `focus_cmds` read envelopes for rule loads and focus capture,
+  not for a search. {#census-list}
+
+## Tests {#tests}
+
+The test set is `tests/test_scan_prompt_dedup.py` (RED's file), `tests/test_learn_switch.py`
+(`learn_cmds.py`'s other tests) and the seven `curator status` CLI tests in
+`tests/test_verb_actions.py` (`test_cli_drain_form_prints_the_summary_within_limit_and_keeps_what_it_did_not_show`,
+`test_cli_drain_removes_exactly_the_files_it_printed`,
+`test_cli_drain_that_printed_more_leaves_the_rest_in_the_spool`,
+`test_cli_drain_token_from_a_status_json_file`,
+`test_cli_status_json_emits_the_token_and_entries`,
+`test_drain_behind_an_oversized_head_file_reports_what_it_kept_on_stderr`,
+`test_the_race_status_hook_drain_new_flush_old_token`). The `verbs.py` / `mcp.py` /
+`cli/__init__.py` / `memory_cmds.py` edits are comments and docstrings only. The S1 behaviour
+they describe is covered by RED's `test_an_agent_message_prompt_gets_no_injected_context`. {#test-set}
+
+| branch | sha | log | tally |
+|---|---|---|---|
+| `green-0904fix` | `70018e09` | `workflow/review-output/green-0904fix-g1.log` (mini, rmxtest1) | 66 passed in 50.81s |
+| `green-0904fix-master` | `bdc6129a` | `workflow/review-output/green-0904fix-master-g1.log` (mini, rmxtest1) | 66 passed in 52.17s |
+
+{#tally}
+
+RED's eight tests, each passing on both branches, with no failure to compare by E line:
+`tests/test_scan_prompt_dedup.py::test_an_agent_message_prompt_gets_no_injected_context[scan-prompt-task-notification]`,
+`[scan-prompt-cross-session-message]`, `[memory recall-task-notification]`,
+`[memory recall-cross-session-message]`;
+`::test_an_explicit_in_session_curator_status_always_prints`;
+`::test_an_in_session_curator_drain_prints_every_entry_it_drains[agent]`, `[hook]`;
+`::test_an_unreadable_switch_marker_is_reported_where_the_hook_keeps_it`. The S3 pins
+`::test_the_scan_prompt_switch_pauses_only_the_hook_entry[store]` and `[global]` also pass. {#red-tests}
+
+## The master port {#port}
+
+`git merge --no-ff green-0904fix` on `green-0904fix-master` reported conflicts in
+`cli/__init__.py`, `cli/hub_cmds.py`, `cli/learn_cmds.py`, `cli/memory_cmds.py`,
+`cli/scan_cmds.py`, `stm.py`, `switches.py`, `tests/test_scan_prompt_dedup.py` and
+`workflow/implementation_summaries/fix-hooknoise.md`. The merge base is `ed83e448`, because rel-0904's commits are
+cherry-picks of master's. They were resolved as follows:
+
+- `tests/test_scan_prompt_dedup.py`, `hub_cmds.py`, `learn_cmds.py`, `stm.py`, `switches.py`:
+  master's copy is byte-identical to rel-0904's base `4eccd37d` (`git diff --quiet`), so the
+  branch's copy (base plus this round) was taken.
+- `cli/__init__.py`, `memory_cmds.py`: master's copy, plus the round's patch
+  (`git diff 4eccd37d green-0904fix | git apply -3`); applied cleanly.
+- `cli/scan_cmds.py`: master's copy. It stays master's adapter, and rel-0904's gate hunk is
+  dropped. B2's report went into `verbs.scan_prompt`'s gate (`say_hook_report`, and the call's
+  warning kept).
+- `fix-hooknoise.md`: master's copy (its registry anchors live on master).
+- The diff `origin/master..bdc6129a` is exactly the round's src files, RED's test file and RED's
+  notes. The auto-merged files (`telemetry.py`, `instructions.py`, `test_verb_parity.py`,
+  `tools/split_maps/cli.json`) show no diff from master. {#port-list}
+
+## Self-audit {#self-audit}
+
+```
+SA-1 real:     B1/B2/S1 through the generated entries on throwaway stores: RED's tests (lane
+               logs above). B2's rate limit, run for real on a throwaway RMX_HOME
+               (mktemp under /private/tmp/claude-501), 50 calls then one at +3601 s:
+               "2 written of 51" and two log lines "<epoch> switch scan-prompt: marker
+               UNREADABLE (x)"; recent_hook_reports -> 2
+SA-10 power:   RED's: each FAILED row of red-0904fix-notes #table at 3345bcbb (e.g.
+               test_an_in_session_curator_drain_prints_every_entry_it_drains[agent]:
+               "0904-B1: `status --drain` (agent) drained 3 entr(ies), printed none of ...");
+               S3 at RED's mutant de1ec9fd. GREEN wrote no test.
+SA-8 handoff:  the rate limit and the 24 h status window have no test of their own (run once
+               above): the lead's call. The other scan/recall hook stderr reports ->
+               CLASS-FIX 0904-CF1 (OPEN.md row). The known 5 dangling links in
+               fix-hooknoise.md on rel-0904 are untouched (brief).
+```
+
+{#self-audit-body}
