@@ -1,0 +1,56 @@
+# local-lane slot=rmxtest4 sha=3c8e3f651c4098b68a148be3b14cb53378e37066 start=2026-12-02 10:37:36 load={ 5.37 10.64 10.36 }
+# local-lane repo guards added: 0 (a task run: LANE_GUARDS=1 adds them)
+pyc-guard: recompiled 49 timestamp pyc(s) under /Users/rmxtest4/lane/runs.noindex/fix-499-1.K9SY/src/refmatrix as checked-hash (bug-037)
+....F.                                                                   [100%]
+=================================== FAILURES ===================================
+___________ test_first_context_after_a_write_meets_a_warm_adjacency ____________
+
+live_root = PosixPath('/private/tmp/rmx-xns1s8wu/t/rmxa-ndz5pseg/proj/.refmatrix')
+
+    @pytest.mark.timeout(300)
+    def test_first_context_after_a_write_meets_a_warm_adjacency(live_root):
+        """bug-499: a catalog write used to leave the disk tier keyed by the old
+        facts.log size, so the first `context` call after it rebuilt the graph inside
+        its own budget. The daemon now builds the new snapshot's adjacency off the
+        request path; the call must find it (the cache file untouched by the call)
+        and the graph must hold what the write added."""
+        import json
+    
+        import numpy as np
+    
+        from refmatrix import daemon as dm
+        from refmatrix import verbs
+    
+        root = live_root
+        verbs.matrix(root, action="add_concept", name="gamma")
+        verbs.matrix(root, action="add_entity", kind="doc", name="g.md")
+        verbs.matrix(root, action="link", concept="gamma", entity="g.md")
+>       _wait_warm_for_current_snapshot(root)
+
+tests/test_adjacency_cache.py:158: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-xns1s8wu/t/rmxa-ndz5pseg/proj/.refmatrix')
+timeout = 60.0
+
+    def _wait_warm_for_current_snapshot(root, timeout=60.0):
+        """Wait until the disk tier is keyed by the snapshot file now on disk."""
+        import json
+        import time
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            try:
+                meta = json.loads((root / "adjacency.cache.json").read_text())
+                if meta["key"][-3:] == _snapshot_ident_of(root):
+                    return meta
+            except (OSError, ValueError, KeyError):
+                pass
+            time.sleep(0.1)
+>       raise AssertionError("the daemon never warmed the adjacency of its current snapshot")
+E       AssertionError: the daemon never warmed the adjacency of its current snapshot
+
+tests/test_adjacency_cache.py:113: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_adjacency_cache.py::test_first_context_after_a_write_meets_a_warm_adjacency
+1 failed, 5 passed in 63.65s (0:01:03)
+exit 1

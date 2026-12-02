@@ -1,0 +1,119 @@
+# local-lane slot=rmxtest4 sha=74f635fc902cb6020371efc73f9858324be8aae1 start=2026-12-02 11:07:31 load={ 5.87 7.02 7.41 }
+# local-lane repo guards added: 0 (a task run: LANE_GUARDS=1 adds them)
+pyc-guard: recompiled 49 timestamp pyc(s) under /Users/rmxtest4/lane/runs.noindex/fix-499-mutants.HeV5/src/refmatrix as checked-hash (bug-037)
+....F..FF                                                                [100%]
+=================================== FAILURES ===================================
+___________ test_first_context_after_a_write_meets_a_warm_adjacency ____________
+
+live_root = PosixPath('/private/tmp/rmx-953dj818/t/rmxa-cq7_u64u/proj/.refmatrix')
+model_hub = PosixPath('/private/tmp/rmx-953dj818/t/rmxh-a8vsy4w5')
+
+    @pytest.mark.timeout(300)
+    def test_first_context_after_a_write_meets_a_warm_adjacency(live_root, model_hub):
+        """bug-499: a catalog write used to leave the disk tier keyed by the old facts.log size,
+        so the first `context` call after it rebuilt the graph inside its own rerank budget and
+        came back unreranked. The daemon now builds the new snapshot's adjacency off the request
+        path; the call must find it (the cache file untouched by the call), the rerank must run
+        and not be skipped (the skip is a warning in the BODY), and the graph must hold the write."""
+        import numpy as np
+    
+        from refmatrix import verbs
+    
+        root = live_root
+        verbs.matrix(root, action="add_concept", name="gamma")
+        verbs.matrix(root, action="add_entity", kind="doc", name="g.md")
+        # a typed edge: it reaches the snapshot through entity_links. A `mentions` bitmap
+        # waits for the daemon's next fragment flush, and the snapshot (so any adjacency
+        # built from it) lacks it until then, with or without this fix.
+        verbs.matrix(root, action="link", concept="gamma", entity="g.md", linkage="defines")
+        wait_for(lambda: _warm_meta(root), what="the warm adjacency of the new snapshot")
+        npz = root / "adjacency.cache.npz"
+        before = (npz.stat().st_ino, npz.stat().st_mtime_ns)
+        ranked_before = _reranks_in(model_hub)
+    
+        result, body = _context(root)
+    
+        assert (npz.stat().st_ino, npz.stat().st_mtime_ns) == before, \
+            "the context call rebuilt the adjacency on its own path"
+>       assert _reranks_in(model_hub) > ranked_before, "the rerank never ran: the fixture is too small"
+E       AssertionError: the rerank never ran: the fixture is too small
+E       assert 0 > 0
+E        +  where 0 = _reranks_in(PosixPath('/private/tmp/rmx-953dj818/t/rmxh-a8vsy4w5'))
+
+tests/test_adjacency_cache.py:243: AssertionError
+____________ test_a_reader_keeps_the_key_of_the_snapshot_it_opened _____________
+
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest4/pytest-526/test_a_reader_keeps_the_key_of0')
+
+    def test_a_reader_keeps_the_key_of_the_snapshot_it_opened(tmp_path):
+        """A snapshot swapped in after a reader connected must not become that reader's key: the
+        graph it builds is the OLD file's, and filing it under the new key would serve a graph
+        lacking the write to every later reader of the new file (bsd-fix499 M3)."""
+        import json
+    
+        s, snap = _snapshot_store(tmp_path)
+        r_old = _snapshot_reader(s, snap)
+        opened = ["snapshot", *r_old._snapshot_ident]
+        c2 = s.add_concept("later")
+        d2 = s.upsert_entity(kind="doc", name="later.md", tldr="later doc")
+        s.link("defines", c2, d2)
+        _publish_new_snapshot(s, snap)               # the swap, after r_old connected
+        old_graph = cached_adjacency(r_old)
+        key = json.loads((s.root / "adjacency.cache.json").read_text())["key"][-1]
+>       assert key == opened, "the cache was filed under a snapshot the reader did not open"
+E       AssertionError: the cache was filed under a snapshot the reader did not open
+E       assert ['snapshot', ...6679, 9449472] == ['snapshot', ...3821, 5517312]
+E         
+E         At index 1 diff: 552469090 != 552469054
+E         Use -v to get more diff
+
+tests/test_adjacency_cache.py:347: AssertionError
+____________________ test_two_misses_on_one_key_build_once _____________________
+
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest4/pytest-526/test_two_misses_on_one_key_bui0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x10592e5f0>
+
+    def test_two_misses_on_one_key_build_once(tmp_path, monkeypatch):
+        """The build lock's reason to exist: a call that waited on another's build of the same
+        snapshot reads its result from the disk tier instead of building again (bsd-fix499 M4).
+        `build_adjacency` and `_adj_disk_load` are spied, delegating to the real functions."""
+        from refmatrix import pagerank
+    
+        s, snap = _snapshot_store(tmp_path)
+        readers = [_snapshot_reader(s, snap), _snapshot_reader(s, snap)]
+        builds, loads = [], []
+        real_build, real_load = pagerank.build_adjacency, pagerank._adj_disk_load
+    
+        def spy_load(store, disk_key):
+            loads.append(1)
+            return real_load(store, disk_key)
+    
+        def spy_build(store, **kw):
+            builds.append(1)
+            # hold the first build open until the second caller has missed the disk tier
+            wait_for(lambda: len(loads) >= 2, what="the second caller's miss")
+            return real_build(store, **kw)
+    
+        monkeypatch.setattr(pagerank, "_adj_disk_load", spy_load)
+        monkeypatch.setattr(pagerank, "build_adjacency", spy_build)
+        out = {}
+        first = threading.Thread(target=lambda: out.setdefault(0, cached_adjacency(readers[0])))
+        first.start()
+        wait_for(lambda: builds, what="the first build to start")
+        second = threading.Thread(target=lambda: out.setdefault(1, cached_adjacency(readers[1])))
+        second.start()
+        first.join(60)
+        second.join(60)
+        assert not first.is_alive() and not second.is_alive()
+>       assert len(builds) == 1, f"the graph was built {len(builds)} times"
+E       AssertionError: the graph was built 2 times
+E       assert 2 == 1
+E        +  where 2 = len([1, 1])
+
+tests/test_adjacency_cache.py:388: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_adjacency_cache.py::test_first_context_after_a_write_meets_a_warm_adjacency
+FAILED tests/test_adjacency_cache.py::test_a_reader_keeps_the_key_of_the_snapshot_it_opened
+FAILED tests/test_adjacency_cache.py::test_two_misses_on_one_key_build_once
+3 failed, 6 passed in 8.17s
+exit 1

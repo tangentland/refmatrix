@@ -946,6 +946,10 @@ class Daemon:
         self._snapshot_dirty = False
         self._last_snapshot_ts: float = 0.0
         self._snapshot_lock = threading.Lock()
+        # bug-499: the adjacency warm thread (`_start_adjacency_warm`) and its wake event;
+        # `_snapshot_catalog` sets the event after each new snapshot.
+        self._adj_warm_event: "threading.Event | None" = None
+        self._adj_warm_thread: "threading.Thread | None" = None
         # Serialises hook-writes drains (task-hook-writes-queue, 2026-11-24): the boot drain
         # runs after the slot rebind, while the flush thread (started earlier) may already
         # tick. Two drains reading one spool would apply, delete and move the same files.
@@ -3125,6 +3129,11 @@ class Daemon:
                     return {"error": "copy", "detail": str(exc)}
             self._set_read_only_link_to(snap_path.name)
             self._last_snapshot_ts = now
+            # bug-499: a new snapshot is a new graph; the adjacency for it is built
+            # off the request path, so the next context call meets it warm.
+            _warm_ev = getattr(self, "_adj_warm_event", None)
+            if _warm_ev is not None:
+                _warm_ev.set()
             try:
                 size = snap_path.stat().st_size
             except OSError:
@@ -3200,6 +3209,95 @@ class Daemon:
             target=_runner, name="rmxd-snapshot", daemon=True,
         )
         self._snapshot_thread.start()
+        self._start_adjacency_warm()
+
+    def _warm_adjacency(self) -> dict:
+        """Build the PPR adjacency of the CURRENT snapshot into the disk tier
+        (`adjacency.cache.npz`), on a snapshot store of its own, so the next
+        `context` call finds it instead of building the 157k-node graph inside
+        its own rerank budget (bug-499). The cache key is the identity of the
+        snapshot file the store opened (`Store._snapshot_ident`), so a write the
+        snapshot has not absorbed yet cannot make a stale graph look current.
+        Never touches `_store_lock` or the writer. Warms the partition
+        `verbs.context` asks for, `discovery.store_name(root)`, resolved once when
+        the thread starts: never the writer's `_partition_name`, which
+        `with_partition` rebinds under other ops (bsd-fix499 S1).
+
+        Returns `{"nodes", "seconds"}` when the build's key is on disk, else
+        `{"skipped": reason}` or `{"error": reason}`; `_start_adjacency_warm`
+        logs every result without `nodes` (bsd-fix499 S3)."""
+        import json as _json
+
+        from refmatrix.pagerank import cached_adjacency
+        t0 = time.monotonic()
+        rs = self._open_read_store(getattr(self, "_adj_warm_partition", None),
+                                   allow_mirror=False)
+        if rs is None:
+            return {"skipped": "no read snapshot"}
+        try:
+            ident = getattr(rs, "_snapshot_ident", None)
+            if ident is None:
+                return {"skipped": "snapshot not identifiable"}
+            adj = cached_adjacency(rs)
+            try:
+                meta = _json.loads(
+                    (Path(rs.root) / "adjacency.cache.json").read_text())
+                landed = meta["key"][-1] == ["snapshot", *ident]
+            except (OSError, ValueError, KeyError, IndexError) as exc:
+                return {"error": f"the disk tier cannot be read back ({exc!r})"}
+            if not landed:
+                return {"error": "the disk tier does not hold this snapshot's key "
+                                 "(the write failed, or another process wrote its own)"}
+            return {"nodes": len(adj), "seconds": time.monotonic() - t0}
+        finally:
+            rs.close()
+
+    def _start_adjacency_warm(self) -> None:
+        """Spawn the adjacency warm thread. It sleeps on `_adj_warm_event`
+        (set by `_snapshot_catalog` after each new snapshot, and once now for
+        the snapshot the daemon booted with), waits for a quiet period of
+        `RMX_ADJ_WARM_QUIET_S` (default 1.0 s) with no newer snapshot so a write
+        burst pays one build, then runs `_warm_adjacency`. Every outcome other
+        than a persisted build is logged (an exception, a skip, a build whose
+        disk-tier write did not land), never raised: the request path still
+        builds on a miss (bsd-fix499 S3)."""
+        import threading as _t
+
+        from refmatrix import discovery
+        quiet = env_float("RMX_ADJ_WARM_QUIET_S", 1.0, logger=__name__)
+        # Resolved ONCE, not read from the writer per warm: `_st()._partition_name` is
+        # rebound by `with_partition` under ingest jobs and memory ops (bsd-fix499 S1).
+        self._adj_warm_partition = discovery.store_name(Path(self.root))
+        stop = self._snapshot_stop
+        ev = _t.Event()
+        self._adj_warm_event = ev
+
+        def _runner():
+            assert stop is not None  # set by _start_snapshot_tick before this runs
+            while not stop.is_set():
+                if not ev.wait(timeout=1.0):
+                    continue
+                while not stop.is_set():
+                    ev.clear()
+                    if stop.wait(quiet):
+                        return
+                    if not ev.is_set():
+                        break
+                if stop.is_set():
+                    return
+                try:
+                    res = self._warm_adjacency()
+                    if "nodes" not in res:
+                        self._log(f"adjacency warm: not persisted: {res}")
+                except Exception as exc:
+                    self._log(f"adjacency warm failed: {exc!r}")
+                    self._fast_exit_if_invalidated(exc, "adjacency warm")
+
+        self._adj_warm_thread = _t.Thread(
+            target=_runner, name="rmxd-adjacency-warm", daemon=True)
+        self._adj_warm_thread.start()
+        if self._snapshot_file().exists():
+            ev.set()
 
     @staticmethod
     def _force_close_store(st) -> None:

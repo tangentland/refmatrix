@@ -49,7 +49,6 @@ rel: specified-by -> [[agent-brief-m7-prior-knowledge#labels]]
 | 0904-B2 | [[bsd-0904-4eccd37d]] | BULLSHIT | SA-1, SA-7 | finished-bugs#bug-080 | read | salience-miss | the switch's unreadable-marker report goes to stderr, which the hook discards; the row carries nothing | the pause fails open with no word while the flip log says off | store scope fixed (`70018e09` / `bdc6129a`, [[bsd-0904-confirm-a9453124]] c3); **global scope open** (c4): the log shares `<rmx home>/switches/` with the global marker; move it out + a scope-parametrized test; holds 0.90.4 unless the user defers (Q182) | 2026-12-01 |
 | 0904-CF1 | [[2026-12-01-pattern-scan-hook-stderr-not-a-surface]] | CLASS-FIX | - | - | - | - | scan / recall hook path: stderr is not a surface (bug-256, bug-268, 0904-B2): one recording helper + a must-fail check | a hook-path report reaches no one | POP row R4's successor (the release after 0.90.4); deferred from 0.90.4 by the user, L429 | 2026-12-01 |
 
-| fix499-B1 | [[bsd-fix499-e929ccac]] | BULLSHIT | SA-10 | self-audit#q-power | read | check-gap | fix-499's test 1 "no rerank-skipped warning" cannot fail: the fixture never reranks (no 120-char bodies) and it reads the op-level warnings, not the body's | bug-499's "the answer comes back unreranked" has no guard | fix-499 (area owner): fix list item 1; holds fix-499's merge (L448) | 2026-12-02 |
 {#open-table}
 
 **Backfill done (2026-11-24, agent `bsd-open-backfill`)** over the 31 post-reset reports

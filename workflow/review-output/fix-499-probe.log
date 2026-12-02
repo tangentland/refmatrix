@@ -1,0 +1,100 @@
+# local-lane slot=rmxtest4 sha=3cdb3edcad56aac8b08a912955f62d29e2778070 start=2026-12-02 10:39:52 load={ 4.36 8.45 9.53 }
+# local-lane repo guards added: 0 (a task run: LANE_GUARDS=1 adds them)
+pyc-guard: recompiled 49 timestamp pyc(s) under /Users/rmxtest4/lane/runs.noindex/fix-499-probe.cOWp/src/refmatrix as checked-hash (bug-037)
+....FF                                                                   [100%]
+=================================== FAILURES ===================================
+___________ test_first_context_after_a_write_meets_a_warm_adjacency ____________
+
+live_root = PosixPath('/private/tmp/rmx-7n5gh7co/t/rmxa-guf3bt_m/proj/.refmatrix')
+
+    @pytest.mark.timeout(300)
+    def test_first_context_after_a_write_meets_a_warm_adjacency(live_root):
+        """bug-499: a catalog write used to leave the disk tier keyed by the old
+        facts.log size, so the first `context` call after it rebuilt the graph inside
+        its own budget. The daemon now builds the new snapshot's adjacency off the
+        request path; the call must find it (the cache file untouched by the call)
+        and the graph must hold what the write added."""
+        import json
+    
+        import numpy as np
+    
+        from refmatrix import daemon as dm
+        from refmatrix import verbs
+    
+        root = live_root
+        verbs.matrix(root, action="add_concept", name="gamma")
+        verbs.matrix(root, action="add_entity", kind="doc", name="g.md")
+        # a typed edge: it reaches the snapshot through entity_links. A `mentions` bitmap
+        # waits for the daemon's next fragment flush, and the snapshot (so any adjacency
+        # built from it) lacks it until then, with or without this fix.
+        verbs.matrix(root, action="link", concept="gamma", entity="g.md", linkage="defines")
+>       _wait_warm_for_current_snapshot(root)
+
+tests/test_adjacency_cache.py:161: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-7n5gh7co/t/rmxa-guf3bt_m/proj/.refmatrix')
+timeout = 60.0
+
+    def _wait_warm_for_current_snapshot(root, timeout=60.0):
+        """Wait until the disk tier is keyed by the snapshot file now on disk."""
+        import json
+        import time
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            try:
+                meta = json.loads((root / "adjacency.cache.json").read_text())
+                if meta["key"][-1] == ["snapshot", *_snapshot_ident_of(root)]:
+                    return meta
+            except (OSError, ValueError, KeyError):
+                pass
+            time.sleep(0.1)
+>       raise AssertionError("the daemon never warmed the adjacency of its current snapshot")
+E       AssertionError: the daemon never warmed the adjacency of its current snapshot
+
+tests/test_adjacency_cache.py:113: AssertionError
+__________ test_snapshot_reader_key_ignores_writes_the_snapshot_lacks __________
+
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest4/pytest-519/test_snapshot_reader_key_ignor0')
+
+    def test_snapshot_reader_key_ignores_writes_the_snapshot_lacks(tmp_path):
+        """The disk key of a snapshot reader is the snapshot file, not facts.log: a
+        write the snapshot has not absorbed leaves a cache built from it valid, and a
+        new snapshot file misses it."""
+        import shutil
+    
+        s = Store(tmp_path / ".refmatrix")
+        s.init()
+        c = s.add_concept("alpha")
+        d = s.upsert_entity(kind="doc", name="a.md", tldr="alpha doc")
+        s.link("mentions", c, d, weight=2.0)
+        s.flush_fragments()
+        s._connect().execute("CHECKPOINT")
+        snap = s.root / "catalog.read.duckdb"
+        shutil.copy(s.db_path, snap)
+    
+        def reader():
+            r = Store(s.root, read_only=True)
+            r._connect()
+            assert r.db_path == snap and r._snapshot_ident is not None
+            return r
+    
+>       r1 = reader()
+             ^^^^^^^^
+
+tests/test_adjacency_cache.py:204: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def reader():
+        r = Store(s.root, read_only=True)
+        r._connect()
+>       assert r.db_path == snap and r._snapshot_ident is not None
+                                     ^^^^^^^^^^^^^^^^^
+E       AttributeError: 'Store' object has no attribute '_snapshot_ident'
+
+tests/test_adjacency_cache.py:201: AttributeError
+=========================== short test summary info ============================
+FAILED tests/test_adjacency_cache.py::test_first_context_after_a_write_meets_a_warm_adjacency
+FAILED tests/test_adjacency_cache.py::test_snapshot_reader_key_ignores_writes_the_snapshot_lacks
+2 failed, 4 passed in 63.57s (0:01:03)
+exit 1

@@ -319,6 +319,20 @@ def _collapse_entity_payload(payload: "list[tuple]") -> "tuple[list[tuple], list
     return rows, touch
 
 
+def _snapshot_ident(path: "Path") -> "tuple[int, int, int] | None":
+    """(inode, mtime_ns, size) of the daemon's `catalog.read.duckdb` snapshot,
+    or None for any other file. The snapshot is replaced by rename on every
+    snapshot, so this names exactly one frozen catalog: the adjacency cache's
+    freshness key for a reader of it (`pagerank._adj_freshness`, bug-499)."""
+    try:
+        if Path(path).name != "catalog.read.duckdb":
+            return None
+        st = Path(path).stat()
+        return (st.st_ino, st.st_mtime_ns, st.st_size)
+    except OSError:
+        return None
+
+
 def _env_f(name: str, default: float = 0.0) -> float:
     try:
         return float(os.environ.get(name) or default)
@@ -1182,6 +1196,9 @@ class Store:
             or default_partition_name(self.root)
         )
         self._partition_id: int | None = None
+        # (inode, mtime_ns, size) of the `catalog.read.duckdb` snapshot a
+        # read-only connection opened; None for any other store (bug-499).
+        self._snapshot_ident: "tuple[int, int, int] | None" = None
         # The `DuckDBConnection` wrapper, opened lazily by `_connect`.
         self._conn: Any = None
         # See `deferred_links()`. None = direct mode (default); list =
@@ -1364,8 +1381,16 @@ class Store:
                 # from a 0.3.3+ primary that already migrated). Writes via
                 # this connection will raise from the driver, which is
                 # exactly what we want.
+                ident_before = _snapshot_ident(self.db_path)
                 con = self._backend.connect(self.db_path, read_only=True)
                 self._conn = con
+                # The identity of the snapshot file this connection holds,
+                # for the adjacency cache's key (bug-499). Taken around the
+                # open: a snapshot swapped in meanwhile leaves it unknown
+                # (None), and the cache falls back to the facts.log size.
+                self._snapshot_ident = (
+                    ident_before if ident_before == _snapshot_ident(self.db_path)
+                    else None)
                 # Resolve partition_id without writing.
                 try:
                     row = con.execute(

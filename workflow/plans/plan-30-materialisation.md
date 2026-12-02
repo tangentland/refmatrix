@@ -133,6 +133,8 @@ Each spec is authoritative over its summary here. {#task-specs}
 
 ### 30.0 Probe the disk tier {#t0}
 
+2026-12-02 (fix-499, bsd-fix499 S2): snapshot readers key the disk tier by the opened snapshot file's identity, and the daemon warms the tier after each snapshot; 30.0 probes that key, a 30.3 drop removes the warm, 30.4 replaces it.
+
 Tests only. Can `adjacency.cache.npz` serve a graph that is not the store's? One probe per
 graph-changing operation (purge, merge, rename, vacuum, repair, log compaction, slot merge) and
 one for the lag between the writer's log and the read snapshot. The bands are stated before the
@@ -157,11 +159,15 @@ the derive digest's prior leg is equal. Spec: [[task-30.2-vectorised-adjacency-b
 
 ### 30.3 The disk tier's fate {#t3}
 
+2026-12-02 (fix-499, bsd-fix499 S2): snapshot readers key the disk tier by the opened snapshot file's identity, and the daemon warms the tier after each snapshot; 30.0 probes that key, a 30.3 drop removes the warm, 30.4 replaces it.
+
 Applies 30.0's verdict to `cached_adjacency`, in the same release as 30.2. If the verdict is
 drop, the tier's code is removed and the two files are moved out of each store by an announced
 step. Spec: [[task-30.3-disk-tier-fate]]. {#t3-summary}
 
 ### 30.4 The daemon keeps the adjacency; the hook asks for the ranking {#t4}
+
+2026-12-02 (fix-499, bsd-fix499 S2): snapshot readers key the disk tier by the opened snapshot file's identity, and the daemon warms the tier after each snapshot; 30.0 probes that key, a 30.3 drop removes the warm, 30.4 replaces it.
 
 A service in the daemon keeps the CSR in memory. After each snapshot publish it reads the
 build's inputs from the published snapshot, off the store lock, and rebuilds a key only when
