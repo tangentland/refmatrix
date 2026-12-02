@@ -66,8 +66,12 @@ green-244 is read and merged; perf-consolidate's C1-C12 become bug rows and the 
 1. Read the compaction handoff file if named; `ListAgents`; this file's `#agents`.
 2. green-244 reports: read the verdict lines and the diff; route any test edit to red-244; merge
    `--no-ff` with the POP row (24.4 merged; 24.5 next) and the seen-failing E lines.
-3. fix-498 / fix-499 report: dispatch ch-bsd on each branch's own diff only (L448), then merge on
-   no BULLSHIT/GATE; close bug-498/499/500 rows with the reachable sha.
+3. fix-498 / fix-499 (L448 changeset ch-bsd): fix-499 HELD by bsd-fix499 (`42a52da7`, persisted
+   `641229e9`: fix499-B1 BULLSHIT, S1-S5 sent to fix-499 as items 1-6; bug-502..504; the lead's
+   `#doc-fix-plan30` is still to apply), then a pass-2 ch-bsd on B1's fix only, then merge.
+   fix-498 done (`1078f3df`), bsd-fix498 reviewing `aa09f183..1078f3df`; row its 3 open items
+   (`top_concepts` partition, the recall daemon leg, the sync ops' whole-batch holds) as bug rows.
+   Close bug-498/499/500 with the reachable sha at merge.
 4. perf-consolidate reported (`0c538918`, branch `perf-consolidate`): allocate ids for its C1-C12
    candidate bug rows (C2 = bug-219/259 Seen bump), then write the row-1o plan (policy per class,
    one scheduler, every drop counted) for the user's approval.
