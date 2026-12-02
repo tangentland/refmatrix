@@ -35,6 +35,7 @@ from pathlib import Path
 import pytest
 
 from refmatrix import memory_index as mi
+from tests.memory_index_support import write_feedback_map
 
 GOLDEN = Path(__file__).resolve().parent / "fixtures" / "plan26_memory_index_head"
 CARRY_HEAD = "<!-- carried from the hand-written index; edit freely -->"
@@ -317,6 +318,9 @@ def test_ac5_every_prose_line_is_carried_verbatim_in_order_before_the_entries(me
 
 def test_ac5_re_rendering_a_carried_block_carries_it_once(memdir):
     build_viascope_shape(memdir)
+    # task 26.10 (Q190): an organised dir with feedback memories and no feedback map fails
+    # `--check`; this test is about a stable re-render, so every feedback memory is in one class.
+    write_feedback_map(memdir, [("Rules", "rules", ["feedback_f1", "feedback_f2", "feedback_f3"])])
     (memdir / "MEMORY.md").write_text("\n".join(VIA_INDEX) + "\n", encoding="utf-8")
     organise(memdir)
     assert run_entry(memdir).returncode == 0
@@ -504,19 +508,22 @@ B1_PROSE = ["# Hand index", "Read the campaign block first.", "## Campaign",
 
 
 def build_long_title_dir(memdir: Path) -> dict:
+    """`reference` memories, not feedback (task 26.10, Q190): a classified feedback memory has no
+    index line of its own, and these tests read the line's cut title and hook; an organised dir
+    with feedback and no feedback map also fails `--check`."""
     assert len(LONG_TITLE) > 200 and len(LONG_HOOK) > 200
-    mem(memdir, "feedback/feedback_long_title.md", title=LONG_TITLE, mtype="feedback",
+    mem(memdir, "reference/reference_long_title.md", title=LONG_TITLE, mtype="reference",
         body="derived long-title prose")
-    mem(memdir, "feedback/feedback_long_hook.md", title="Short title", mtype="feedback",
+    mem(memdir, "reference/reference_long_hook.md", title="Short title", mtype="reference",
         body="derived long-hook prose")
     mem(memdir, "project/project_plain.md", title="Plain", mtype="project",
         body="derived plain prose")
     (memdir / "MEMORY.md").write_text("\n".join(B1_PROSE + [
-        f"- [Short title](feedback/feedback_long_hook.md) — {LONG_HOOK}",
+        f"- [Short title](reference/reference_long_hook.md) — {LONG_HOOK}",
         "- [Plain](project/project_plain.md) — curated plain",
     ]) + "\n", encoding="utf-8")
-    return {"feedback/feedback_long_title.md": LONG_TITLE,
-            "feedback/feedback_long_hook.md": "Short title",
+    return {"reference/reference_long_title.md": LONG_TITLE,
+            "reference/reference_long_hook.md": "Short title",
             "project/project_plain.md": "Plain"}
 
 
@@ -828,8 +835,10 @@ def test_fu_hooks_a_long_curated_hook_keeps_its_full_text_over_three_renders(mem
     """bug-193: a hand-written hook longer than the line allows renders as `prefix…`. At
     7b5ea2f the next render read `prefix…` back from the index, it won over the sidecar, and
     `save_hooks` wrote the cut over the full text: 246 chars survived one render, then 171."""
-    rel = _rel(organised, "feedback", "feedback_long_hook")
-    mem(memdir, rel, title="Short title", mtype="feedback", body="derived prose, not curated")
+    # A `reference` memory (task 26.10, Q190): a classified feedback memory has no line to cut,
+    # and an organised dir with feedback and no feedback map fails `--check`.
+    rel = _rel(organised, "reference", "reference_long_hook")
+    mem(memdir, rel, title="Short title", mtype="reference", body="derived prose, not curated")
     mem(memdir, _rel(organised, "project", "project_plain"), title="Plain", mtype="project",
         body="derived plain")
     assert len(f"- [Short title]({rel}) — {LONG_HOOK}") > mi.MAX_LINE_CHARS

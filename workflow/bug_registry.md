@@ -192,6 +192,15 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-490 | 2026-12-01 | - | [`test_instruction_dispatch::test_prefilter_starts_no_process[subagent-miss]`: a non-matching subagent call starts `rmx rules fire --event PreToolUse`…](#bug-490) | open | - | 1 | generated-config | tests/test_instruction_dispatch.py |
 | bug-491 | 2026-12-01 | - | [a teammate's final report (full-0904, 18:36) reached the lead ~2 h late, after a pending AskUserQuestion; the lead read it from its transcript first…](#bug-491) | open | - | 1 | other | prose-only |
 | bug-492 | 2026-12-01 | - | [the dev tree's generated hooks call `rmx handoff nudge` / `rmx handoff agent` (1k, master only); `~/bin/rmx` is 0.90.3, so they fail on every prompt and agent stop: 70 + 42 failures, and 0.90.4 (cut from 0.90.3) does not clear them…](#bug-492) | open | - | 2 | generated-config | prose-only |
+| bug-493 | 2026-12-02 | - | [`test_memory_index::test_no_second_supersedes_mapper_in_src` fails at master: `{'practices.py': 3}`; the guard's allow-list lacks `practices.py`…](#bug-493) | open | - | 1 | test-isolation | prose-only |
+| bug-494 | 2026-12-02 | - | [the lead's `limits:` amendment to green-243's brief was lost: written uncommitted in the agent's clone, gone after the agent switched to its probe branch; the hook read 12, not 15…](#bug-494) | open | - | 1 | docs-process | prose-only |
+| bug-495 | 2026-12-02 | - | [the lead committed a questions-ledger change with `./scripts/lint-gmd.sh` failing (2 dangling-doc errors): the `&&` chain ran `grep` on the lint output, not the lint's exit…](#bug-495) | open | - | 1 | docs-process | prose-only |
+| bug-496 | 2026-12-02 | - | [red-244 ran `find /` while looking for the engine's type files, against its brief's hard rule; killed after about 2 minutes, nothing written…](#bug-496) | open | - | 1 | docs-process | prose-only |
+| bug-497 | 2026-12-02 | - | [26.10: a stale impression lesson is reported on stderr only, and the missing-feedback-map finding by `--check` only; neither is on `MEMORY.md`'s `- index note:` line, the surface that loads…](#bug-497) | open | - | 1 | silent-failure | prose-only |
+| bug-498 | 2026-12-02 | - | [`_op_query` runs under `_store_lock`, so a 0.02-0.2 s read waits behind a watch flush: 42.2 s and 6.8 s in 53 probes, each returning the second a flush was logged…](#bug-498) | open | - | 1 | daemon-concurrency | prose-only |
+| bug-499 | 2026-12-02 | - | [`rmx_context` rebuilds the 157k-node adjacency graph on the first call after any catalog write (cache keyed by `facts.log` size): +2.4 s, and the 3 s rerank budget is spent, so the answer comes back unreranked…](#bug-499) | open | - | 1 | budget-latency | prose-only |
+| bug-500 | 2026-12-02 | - | [a watch flush holds `_store_lock` for its whole batch (two docs held it 8.75 s on a copy of the 2 GB catalog; `upsert_entity` 53 ms a call), so every writer-lock waiter (query, the recall daemon leg) waits it out…](#bug-500) | open | - | 1 | daemon-concurrency | prose-only |
+| bug-501 | 2026-12-02 | - | [the MCP routes of `rmx_query` and `rmx_ingest` write no `query.log` row, so their real agent latency is not measurable from telemetry…](#bug-501) | open | - | 1 | silent-failure | prose-only |
 
 ## Details {#details}
 
@@ -2134,6 +2143,123 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Tags:** hooks, deploy, generated-config
 - **Prior:** `ledger-questions` (Q165: "Deploying clears 105 `No such command 'agent'` hook failures") / read / salience-miss
 - **Seen:** 2 · family generated-config · guard prose-only
+
+### bug-493 {#bug-493}
+
+- **Opened:** 2026-12-02
+- **Release:** -
+- **Symptom:** red-2610's lane run `red-2610-base-supersedes` at `2afb9323` (master `ac5c4b26` under it): `{'practices.py': 3}`, the same E line as on its branch.
+- **Files:** `tests/test_memory_index.py` (`test_no_second_supersedes_mapper_in_src`), `src/refmatrix/practices.py` (lines 127, 395: `rel: supersedes` / `amends` of practice units, task-H1.c D12)
+- **Root cause:** open: either `practices.py` maps `supersedes` edges a second time (fold it into `supersede.py`, bug-325's one mapping), or its practice-unit edges are outside the memory guard's scope (allow-list it with that reason). Not decided by reading the guard's allow-list alone.
+- **Fix:** open: one agent, a change: read both, then fold or allow-list with the reason in the test
+- **Status:** open
+- **Tags:** guard, supersede, memory-index
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family test-isolation · guard prose-only
+
+### bug-494 {#bug-494}
+
+- **Opened:** 2026-12-02
+- **Release:** -
+- **Symptom:** green-243: `LIMIT lane_runs 13/12. The hook reads 12 as the limit, so your raise to 15 is not seen`; the clone's brief had no amendment line.
+- **Files:** `/Volumes/littlebig/refmatrix-green-243/workflow/agents/green-243.md` (the brief the limits hook reads, `agent_limits.parse_brief_limits`)
+- **Root cause:** the lead appended the amendment to the clone's working copy without committing it; the agent's branch switch (probe branch `green-243-probe-watchdog`) and return dropped the uncommitted change. The hook reads the clone's file on disk.
+- **Fix:** re-written and committed on the agent's branch (`9dac86e1`), master's copy matched (`d83d1afa`). Rule for the lead: an amendment in an agent's clone is a commit, never a working-tree edit.
+- **Status:** open
+- **Tags:** limits, brief, amendment, lead
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family docs-process · guard prose-only
+
+### bug-495 {#bug-495}
+
+- **Opened:** 2026-12-02
+- **Release:** -
+- **Symptom:** `rmx rules check: gmd-lint fail (commit check, commit 6f9e79f)`: `[dangling-doc] [[task-26.10-feedback-class-map#questions]]`.
+- **Files:** `workflow/ledgers/questions.md`
+- **Root cause:** the commit command piped the lint into `grep` for its phase-2 line, so the pipeline's status was grep's; the commit ran with lint failing. The post-commit check caught it.
+- **Fix:** the links became plain paths and the commit was amended (`db820132`). The lead gates a commit on the lint's own exit (`lint > log; [ $? = 0 ] && git commit`).
+- **Status:** open
+- **Tags:** lint, lead, commit
+- **Prior:** `feedback_read_the_gate_verdict_line` / injected / salience-miss
+- **Seen:** 1 · family docs-process · guard prose-only
+
+### bug-496 {#bug-496}
+
+- **Opened:** 2026-12-02
+- **Release:** -
+- **Symptom:** red-244's report, `#slip` of `task-24.4-red-notes.md`: "I ran `find /` while looking for the engine's type files, against the brief's rule".
+- **Files:** `workflow/agents/red-244.md` (hard rules: no filesystem search from `/`)
+- **Root cause:** an instruction breach by the agent: the rule was in its brief and in `CLAUDE.md`-loaded memory; a second breach is BULLSHIT at the next ch-bsd pass (L380 (1)).
+- **Fix:** none in code; the agent reported it. Candidate guard: a PreToolUse rule denying `find /` and `find / …` in Bash for agents.
+- **Status:** open
+- **Tags:** agent, instruction-breach, filesystem
+- **Prior:** `feedback_never_search_from_root` / brief / salience-miss
+- **Seen:** 1 · family docs-process · guard prose-only
+
+### bug-497 {#bug-497}
+
+- **Opened:** 2026-12-02
+- **Release:** -
+- **Symptom:** green-2610's `#open` (task 26.10 at `9cba615a`): "a stale impression lesson stays stderr-only (an existing test pins one line), so --check and the note do not name it; the missing-map finding is --check only".
+- **Files:** `src/refmatrix/memory_index.py` (`_say_stale_lessons`, `check_classes`, the note line), `tests/test_memory_index.py`
+- **Root cause:** 26.10 put map findings on the note line for the feedback map's own findings; two reports kept their older channel: a stale impression lesson (stderr, pinned by an existing one-line test) and a marked dir with no feedback map (`--check` only, to leave marked fleet dirs' indexes unchanged).
+- **Fix:** open: in 0904-CF1's class fix (the next release), both reports reach the note line beside their stderr line, with a test through save-state and the SessionStart bridge (L445 (3)).
+- **Status:** open
+- **Tags:** memory-index, class-map, hook-path, stderr
+- **Prior:** `2026-12-01-pattern-scan-hook-stderr-not-a-surface` / brief / salience-miss
+- **Seen:** 1 · family silent-failure · guard prose-only
+
+### bug-498 {#bug-498}
+
+- **Opened:** 2026-12-02
+- **Release:** -
+- **Symptom:** measured by perf-slowverbs, `workflow/measurements/slow-verbs-2026-12-02.md` (branch `perf-slowverbs` `650a1a45`): 2 of 53 `rmx_query` daemon-op probes took 6.8 s and 42.2 s, each returning at the second `rmxd.log` logged a `watch flush`.
+- **Files:** `src/refmatrix/daemon.py` (`_op_query`, `_store_lock`)
+- **Root cause:** the query op takes the writer lock though it only reads; the CLI twin reads the snapshot in process, so `cli.log` never showed the wait.
+- **Fix:** open: serve `_op_query` from the mirror or snapshot as `context` does (a candidate, not measured as a fix). One agent, a bug fix.
+- **Status:** open
+- **Tags:** query, lock, daemon, latency
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family daemon-concurrency · guard prose-only
+
+### bug-499 {#bug-499}
+
+- **Opened:** 2026-12-02
+- **Release:** -
+- **Symptom:** measured by perf-slowverbs, `workflow/measurements/slow-verbs-2026-12-02.md` (branch `perf-slowverbs` `650a1a45`): 3.31 s against 0.75-1.0 s with a valid cache on a quiet copy; the 4 live calls after a write took 3.9-5.2 s and all skipped the rerank.
+- **Files:** `src/refmatrix/context.py` / `daemon.py` (the adjacency cache, the snapshot store per call)
+- **Root cause:** the adjacency cache key changes on every write and the op opens a fresh snapshot store each call, so the first read after a write pays the rebuild inside its own budget.
+- **Fix:** open: refresh the adjacency when the daemon refreshes the snapshot after a write batch, or key the cache by something a write does not change (candidates).
+- **Status:** open
+- **Tags:** context, adjacency, cache, rerank
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family budget-latency · guard prose-only
+
+### bug-500 {#bug-500}
+
+- **Opened:** 2026-12-02
+- **Release:** -
+- **Symptom:** measured by perf-slowverbs, `workflow/measurements/slow-verbs-2026-12-02.md` (branch `perf-slowverbs` `650a1a45`): one copy measurement, 8.75 s for two new docs; live bursts of continuous `facts.log` growth of 16 s and 60 s.
+- **Files:** `src/refmatrix/daemon.py` (the watch flush), `src/refmatrix/store.py` (`upsert_entity`)
+- **Root cause:** the flush holds the lock across the batch instead of yielding between files as the ingest jobs do.
+- **Fix:** open: shorter holds or a yield between files (a candidate); bounds every waiter at once. Grouped with bug-498 (same lock).
+- **Status:** open
+- **Tags:** flush, lock, daemon
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family daemon-concurrency · guard prose-only
+
+### bug-501 {#bug-501}
+
+- **Opened:** 2026-12-02
+- **Release:** -
+- **Symptom:** measured by perf-slowverbs, `workflow/measurements/slow-verbs-2026-12-02.md` (branch `perf-slowverbs` `650a1a45`): `#unmeasured`: "The MCP routes of rmx_query and rmx_ingest have no log".
+- **Files:** `src/refmatrix/mcp.py`, `src/refmatrix/verbs.py` (the query and ingest paths' telemetry)
+- **Root cause:** the telemetry row is written on the CLI path and the context and recall MCP paths, not on these two.
+- **Fix:** open: one telemetry row per call on every route (a change); feeds the consolidation plan (L444).
+- **Status:** open
+- **Tags:** telemetry, mcp, query.log
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family silent-failure · guard prose-only
 
 ## Archived rows {#archived}
 

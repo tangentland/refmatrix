@@ -24,7 +24,10 @@ Three rules, in the order they fire:
 3. **Fold the oldest PROJECT notes last, and never feedback.** Feedback is how
    the user corrects behaviour and it outranks a project note when something has
    to give; project notes are recoverable through `rmx memory list` and the
-   store, and the fold line says how many were folded.
+   store, and the fold line says how many were folded. When the curated feedback
+   class map reads (`CLASS_MAPS`, task 26.10, L375), feedback renders as one line
+   per class, ranked, and is never folded by age; the budget gives from the
+   impression class lines first, then the feedback ones.
 
 Run by hand or in a check:
 
@@ -124,7 +127,28 @@ _SAVES_RE = re.compile(r"^- \[Save-states \((\d+)\), newest ")
 # `memory organise` reports on every run. In `reference/` the folder, the type
 # and the filename prefix agree, so organise has nothing to move, and the
 # bridge ingests it as an ordinary recallable reference memory.
-CLASS_MAP_REL = "reference/reference_impression_classes.md"
+class ClassMap(NamedTuple):
+    """One row of `CLASS_MAPS` (task 26.10 D2): where a kind's curated class map lives, the label
+    its class lines carry, the id prefix they drop, and what the index falls back to when the
+    map cannot be read."""
+    rel: str
+    label: str
+    prefix: str
+    fallback: str
+
+
+# THE class-map table, keyed by kind (task 26.10 D2, L375): one row per kind, one reader
+# (`_read_class_map`), one fallback (`_class_map`), one class-line regex (`_CLASS_RE`). A third
+# kind is a row here, never a second reader. Impressions first: the class lines give in this
+# order under the char budget (D3).
+CLASS_MAPS = {
+    "impression": ClassMap("reference/reference_impression_classes.md", "ch-bsd",
+                           "impression_bsd_", "the single impressions pointer line"),
+    "feedback": ClassMap("reference/reference_feedback_classes.md", "feedback", "feedback_",
+                         "every feedback memory keeps its own line"),
+}
+# The impression map, by the name 26.x callers and tests know it.
+CLASS_MAP_REL = CLASS_MAPS["impression"].rel
 # A class line's own width cap. The map lists every lesson of a class; a line
 # shows the first lessons in rank order that fit it (lead amendments,
 # 2026-11-25): every gist is cut at a word boundary, down to
@@ -133,11 +157,9 @@ CLASS_MAP_REL = "reference/reference_impression_classes.md"
 # shows 24 of 50 lessons at 3,019 B, where 200 showed 10.
 CLASS_LINE_CHARS = 300
 CLASS_GIST_FLOOR = 30
-# Ids are shown without this prefix (M9's measured shape); `named_ids`
-# resolves them back with it.
-_IMP_ID_PREFIX = "impression_bsd_"
 _MORE_RE = re.compile(r" \(\+\d+ more\)$")
-_CLASS_RE = re.compile(r"^- \[ch-bsd: [^\]]*\]\(([^)#]+)#[^)]*\)")
+_CLASS_LABELS = "|".join(re.escape(m.label) for m in CLASS_MAPS.values())
+_CLASS_RE = re.compile(rf"^- \[(?:{_CLASS_LABELS}): [^\]]*\]\(([^)#]+)#[^)]*\)")
 _CLASS_HEAD_RE = re.compile(r"^## ([^\[\]{}]+?) \{#([a-z0-9][a-z0-9._/-]*)\}\s*$")
 _LESSON_RE = re.compile(
     r"^- \[\[([^\]#|\s]+)(#[a-z0-9][a-z0-9._/-]*)?\]\](?:\s+—\s*(.*))?$")
@@ -739,21 +761,29 @@ def _index_lines(memdir: Path) -> list:
 
 
 class ClassMapError(ValueError):
-    """The impression class map exists but cannot be read as one."""
+    """A class map exists but cannot be read as one."""
 
 
-def _read_class_map(memdir: Path) -> "list | None":
+def _norm_gist(raw: str) -> str:
+    """A lesson's gist as a class line carries it: a `;` becomes `,`, so the rendered
+    `gist (id); gist (id)` hook splits back into its lessons (`named_ids`), and a trailing
+    `…` / `...` is dropped, so on a rendered line the marker only ever means "cut by the
+    renderer" (the user, 2026-11-25). One rule for a map gist and a feedback memory's hook
+    (task 26.10 D2, Q188)."""
+    return re.sub(r"\s*(…|\.\.\.)+$", "", raw.strip().replace(";", ","))
+
+
+def _read_class_map(memdir: Path, kind: str) -> "list | None":
     """`[(title, slug, [(target, gist), ...]), ...]` in the map's order, or None
-    when there is no map. RAISES `ClassMapError` naming the line.
+    when there is no map for `kind` (a row of `CLASS_MAPS`). RAISES `ClassMapError` naming
+    the line.
 
     The shape (MEMORY-RULES GMD, one H2 per class): `## <title> {#<slug>}`,
     then every lesson of the class in rank order, `- [[<id>]] — <gist>` or
-    `- [[<id>#<anchor>]] — <gist>`. Other prose and `rel:` lines are the
-    curator's and are skipped. A `;` in a gist becomes `,`, so the rendered
-    `gist (id); gist (id)` hook splits back into its lessons (`named_ids`),
-    and a trailing `…` / `...` is dropped, so on a rendered line the marker
-    only ever means "cut by the renderer" (the user, 2026-11-25)."""
-    p = memdir / CLASS_MAP_REL
+    `- [[<id>#<anchor>]] — <gist>` (the feedback map carries no gist: a feedback lesson
+    shows its memory's hook, task 26.10 Q188). Other prose and `rel:` lines are the
+    curator's and are skipped. The gist is normalised by `_norm_gist`."""
+    p = memdir / CLASS_MAPS[kind].rel
     if not p.is_file():
         return None
     try:
@@ -784,27 +814,29 @@ def _read_class_map(memdir: Path) -> "list | None":
             if not m:
                 raise ClassMapError(f"line {n + 1}: not a lesson ('- [[<id>]] — <gist>' or "
                                     f"'- [[<id>#<anchor>]] — <gist>'): {ln!r}")
-            gist = (m.group(3) or "").strip().replace(";", ",")
-            gist = re.sub(r"\s*(…|\.\.\.)+$", "", gist)
-            classes[-1][2].append((m.group(1) + (m.group(2) or ""), gist))
+            classes[-1][2].append((m.group(1) + (m.group(2) or ""), _norm_gist(m.group(3) or "")))
     if not classes:
         raise ClassMapError("no class sections ('## <title> {#<slug>}')")
     return classes
 
 
-def _class_map(memdir: Path) -> "list | None":
-    """The map, or None. An unparseable map falls back to the single line and
-    says why ONCE on stderr -- a curation slip must not empty the index, and
-    must not be silent (CLAUDE.md #no-silent-failures)."""
+def _class_map(memdir: Path, kind: str, *, reasons: "dict | None" = None) -> "list | None":
+    """The map of `kind`, or None. An unparseable map falls back (`ClassMap.fallback`) and
+    says why ONCE on stderr -- a curation slip must not empty the index, and must not be
+    silent (CLAUDE.md #no-silent-failures). The reason is also put in `reasons[kind]`, for
+    the index's own note line (D5: stderr on the hook path reaches no one, 0904-CF1)."""
     try:
-        return _read_class_map(memdir)
+        return _read_class_map(memdir, kind)
     except ClassMapError as exc:
-        print(f"{INDEX_NAME}: {CLASS_MAP_REL}: {exc}; rendering the single ch-bsd "
-              f"impressions line instead", file=sys.stderr)
+        spec = CLASS_MAPS[kind]
+        print(f"{INDEX_NAME}: {spec.rel}: {exc}; rendering {spec.fallback} instead",
+              file=sys.stderr)
+        if reasons is not None:
+            reasons[kind] = str(exc)
         return None
 
 
-def _say_stale_lessons(classes: list, ids: set) -> None:
+def _say_stale_lessons(spec: ClassMap, classes: list, ids: set) -> None:
     """One stderr line naming every lesson in the map whose id (anchor off)
     is no memory on disk, shown on a line or not. The lesson still renders --
     the curator's map is not rewritten behind their back -- but a pointer to
@@ -816,12 +848,12 @@ def _say_stale_lessons(classes: list, ids: set) -> None:
             if base not in ids and base not in stale:
                 stale.append(base)
     if stale:
-        print(f"{INDEX_NAME}: {CLASS_MAP_REL}: {len(stale)} lesson id(s) name no memory "
+        print(f"{INDEX_NAME}: {spec.rel}: {len(stale)} lesson id(s) name no memory "
               f"file: {', '.join(stale)}", file=sys.stderr)
 
 
-def _short_id(target: str) -> str:
-    return target[len(_IMP_ID_PREFIX):] if target.startswith(_IMP_ID_PREFIX) else target
+def _short_id(spec: ClassMap, target: str) -> str:
+    return target[len(spec.prefix):] if target.startswith(spec.prefix) else target
 
 
 def _cut_gist(gist: str, width: int) -> str:
@@ -840,20 +872,21 @@ def _cut_gist(gist: str, width: int) -> str:
     return (head or gist[:room]) + "…"
 
 
-def _lesson_item(target: str, gist: str, width: int) -> str:
+def _lesson_item(spec: ClassMap, target: str, gist: str, width: int) -> str:
     cut = _cut_gist(gist, width)
-    return f"{cut} ({_short_id(target)})" if cut else f"({_short_id(target)})"
+    sid = _short_id(spec, target)
+    return f"{cut} ({sid})" if cut else f"({sid})"
 
 
-def _class_line(title: str, slug: str, lessons: list, *, cap: "int | None" = None,
-                keep: "int | None" = None) -> "tuple[str, int]":
+def _class_line(spec: ClassMap, title: str, slug: str, lessons: list, *,
+                cap: "int | None" = None, keep: "int | None" = None) -> "tuple[str, int]":
     """`(line, lessons shown)` under CLASS_LINE_CHARS, in the amended order:
     the first `keep` lessons (all by default), every gist cut to the widest
     common width (at most `cap`) that fits, never below CLASS_GIST_FLOOR; only
     when the floor does not fit is the lowest-ranked lesson dropped, and the
     line says `(+N more)`. A lone lesson may go below the floor, down to its id
     alone, before it is dropped. The class line itself always renders."""
-    link = f"- [ch-bsd: {title}]({CLASS_MAP_REL}#{slug})"
+    link = f"- [{spec.label}: {title}]({spec.rel}#{slug})"
     total = len(lessons)
     n = total if keep is None else min(keep, total)
     while n > 0:
@@ -861,7 +894,8 @@ def _class_line(title: str, slug: str, lessons: list, *, cap: "int | None" = Non
         more = f" (+{total - n} more)" if n < total else ""
 
         def line(width: int) -> str:
-            return f"{link} — " + "; ".join(_lesson_item(t, g, width) for t, g in shown) + more
+            return (f"{link} — " + "; ".join(_lesson_item(spec, t, g, width) for t, g in shown)
+                    + more)
 
         hi = max(len(g) for _t, g in shown)
         if cap is not None:
@@ -879,18 +913,199 @@ def _class_line(title: str, slug: str, lessons: list, *, cap: "int | None" = Non
     return link + (f" (+{total} more)" if total else ""), 0
 
 
-def _class_lines(classes: list, cap: "int | None", drop: int) -> list:
-    """Every class line with gists cut to `cap`, after `drop` more lessons are
-    removed under the char budget: one at a time from the class showing the
-    most (ties: the later class), so a lower rank always goes first, and no
-    class line goes."""
-    fitted = [_class_line(t, s, ls, cap=cap)[1] for t, s, ls in classes]
+class ClassSet(NamedTuple):
+    """The class lines of one kind in one render (task 26.10 D3): its `CLASS_MAPS` row, the
+    classes with the lessons that get a line (a no-line memory's lesson left out, a feedback
+    lesson's gist its memory's hook), and `classified`, the ids of the feedback memories the
+    class lines stand for (they keep no line of their own)."""
+    kind: str
+    spec: ClassMap
+    classes: list
+    classified: frozenset
+
+
+def _class_lines(cset: ClassSet, cap: "int | None", drop: int) -> "tuple[list, list]":
+    """`(lines, ids shown)`: every class line with gists cut to `cap`, after `drop` more
+    lessons are removed under the char budget: one at a time from the class showing the
+    most (ties: the later class), so a lower rank always goes first, and no class line
+    goes."""
+    classes = cset.classes
+    fitted = [_class_line(cset.spec, t, s, ls, cap=cap)[1] for t, s, ls in classes]
     for _ in range(min(drop, sum(fitted))):
         top = max(fitted)
         i = max(j for j, k in enumerate(fitted) if k == top)
         fitted[i] -= 1
-    return [_class_line(t, s, ls, cap=cap, keep=k)[0]
-            for (t, s, ls), k in zip(classes, fitted)]
+    lines: list = []
+    shown: list = []
+    for (t, s, ls), k in zip(classes, fitted):
+        line, n = _class_line(cset.spec, t, s, ls, cap=cap, keep=k)
+        lines.append(line)
+        shown.extend(target.split("#", 1)[0] for target, _g in ls[:n])
+    return lines, shown
+
+
+def _give_class_lines(sets: list, assemble, fits) -> str:
+    """The render's last resort, once folding has run out (task 26.10 D3): the class lines
+    give, one kind at a time in `CLASS_MAPS` order (impressions first, then feedback), each
+    the existing way -- every gist cut to one common width (the widest that fits, down to the
+    floor), then lessons dropped, lowest rank first. `assemble(states)` renders with
+    `{kind: (cap, drop)}`; `fits(text)` judges it."""
+    states: dict = {}
+    text = assemble(states)
+    for cset in sets:
+        widest = max((len(g) for _t, _s, ls in cset.classes for _i, g in ls), default=0)
+        lo, hi = CLASS_GIST_FLOOR, max(CLASS_GIST_FLOOR, widest)
+        if fits(assemble({**states, cset.kind: (lo, 0)})):
+            while lo < hi:                     # the widest width that fits
+                mid = (lo + hi + 1) // 2
+                if fits(assemble({**states, cset.kind: (mid, 0)})):
+                    lo = mid
+                else:
+                    hi = mid - 1
+            return assemble({**states, cset.kind: (lo, 0)})
+        droppable = sum(_class_line(cset.spec, t, s, ls, cap=lo)[1] for t, s, ls in cset.classes)
+        drop = 0
+        states[cset.kind] = (lo, 0)
+        text = assemble(states)
+        while not fits(text) and drop < droppable:
+            drop += 1
+            states[cset.kind] = (lo, drop)
+            text = assemble(states)
+        if fits(text):
+            return text
+    return text
+
+
+class Finding(NamedTuple):
+    """One thing wrong with a class map (D4): `text` for `--check` and the write's report,
+    `short` for the index's note line."""
+    text: str
+    short: str
+
+
+def _canon(entries: list) -> dict:
+    """`{id or file stem: id}` over `entries`: a lesson names a memory by either."""
+    out = {}
+    for e in entries:
+        out[e.path.stem] = e.id
+        out[e.id] = e.id
+    return out
+
+
+def _map_findings(kind: str, classes: "list | None", err: str, entries: list,
+                  successors: "dict | None") -> list:
+    """The findings of `kind`'s map (D4), none when it is sound, in this order: an unreadable
+    map; a feedback memory in no class or in two; a lesson naming no memory file or a memory
+    that is not feedback; a successor ranked below the rule it amends or supersedes in its
+    own class (only with `successors`; across classes no rank rule applies, Q195). The
+    impression map is judged on readability alone: its lessons are a curated top, not every
+    impression, and a stale lesson is said on stderr as before."""
+    spec = CLASS_MAPS[kind]
+    if err:
+        return [Finding(f"{spec.rel}: unreadable ({err}); rendering {spec.fallback} instead",
+                        f"unreadable ({err})")]
+    if kind != "feedback" or classes is None:
+        return []
+    canon = _canon(entries)
+    ent = {e.id: e for e in entries}
+    feedback = sorted(e.id for e in entries if e.kind == kind)
+    where: dict = {}
+    for ci, (_t, slug, lessons) in enumerate(classes):
+        for target, _g in lessons:
+            base = target.split("#", 1)[0]
+            where.setdefault(canon.get(base, base), []).append((ci, slug))
+    out: list = []
+    for mid in feedback:
+        at = sorted({slug for _ci, slug in where.get(mid, [])})
+        n = len(where.get(mid, []))
+        sid = _short_id(spec, mid)
+        if n == 0:
+            out.append(Finding(f"{mid}: in no class of {spec.rel}", f"{sid} in no class"))
+        elif n > 1:
+            out.append(Finding(f"{mid}: in {n} classes of {spec.rel} ({', '.join(at)})",
+                               f"{sid} in {n} classes"))
+    for mid in sorted(where):
+        e = ent.get(mid)
+        if e is None:
+            out.append(Finding(f"{spec.rel}: lesson {mid} names no memory file",
+                               f"{_short_id(spec, mid)} names no memory"))
+        elif e.kind != kind:
+            out.append(Finding(f"{spec.rel}: lesson {mid} is not a feedback memory "
+                               f"({e.mtype})", f"{_short_id(spec, mid)} is not feedback"))
+    for tgt in sorted(successors or {}):
+        for src in sorted(successors[tgt]):
+            for ci, (_t, slug, lessons) in enumerate(classes):
+                ids = [canon.get(t.split("#", 1)[0], t.split("#", 1)[0]) for t, _g in lessons]
+                if tgt in ids and src in ids and ids.index(src) > ids.index(tgt):
+                    out.append(Finding(
+                        f"{src} is ranked below {tgt} in class {slug} of {spec.rel}; a "
+                        f"successor ranks above the rule it amends or supersedes",
+                        f"{_short_id(spec, src)} ranked below {_short_id(spec, tgt)}"))
+    return out
+
+
+def _note_of(spec: ClassMap, findings: list) -> str:
+    """D4's note: ONE `- index note:` line per map with findings, at most CLASS_LINE_CHARS:
+    the map's path, the count, the findings that fit (`(+N more)` for the rest). The index is
+    the one surface every session loads; stderr on the hook path reaches no one (0904-CF1)."""
+    n = len(findings)
+    head = (f"- index note: {spec.rel}: {n} finding{'' if n == 1 else 's'}: ")
+    shorts = [f.short for f in findings]
+    for k in range(n, 0, -1):
+        more = f" (+{n - k} more)" if k < n else ""
+        line = head + "; ".join(shorts[:k]) + more
+        if len(line) <= CLASS_LINE_CHARS:
+            return line
+    more = f" (+{n - 1} more)" if n > 1 else ""
+    room = CLASS_LINE_CHARS - len(head) - len(more) - 1
+    return head + shorts[0][:max(0, room)] + "…" + more
+
+
+def _class_sets(memdir: Path, entries: list, by: dict, no_line: dict, *,
+                successors: "dict | None" = None) -> "tuple[list, list, set]":
+    """`(sets, notes, mapped)` of one render (task 26.10 D3-D5): a `ClassSet` for every kind
+    whose map reads (impressions: only when an impression keeps a line; feedback: whenever a
+    feedback memory is on disk), the note lines of the maps with findings, and `mapped`, the
+    kinds whose map file exists -- readable or not, it ends the feedback fold (D5: own lines,
+    none folded). A no-line memory's lesson is on no class line (ADR 0007; both kinds)."""
+    sets: list = []
+    notes: list = []
+    mapped: set = set()
+    reasons: dict = {}
+    canon = _canon(entries)
+    ids = {e.id for e in entries} | {e.path.stem for e in entries}
+    for kind, spec in CLASS_MAPS.items():
+        if not (by.get(kind) if kind == "impression"
+                else any(e.kind == kind for e in entries)):
+            continue
+        if (memdir / spec.rel).is_file():
+            mapped.add(kind)
+        classes = _class_map(memdir, kind, reasons=reasons)
+        findings = _map_findings(kind, classes, reasons.get(kind, ""), entries, successors)
+        if findings:
+            notes.append(_note_of(spec, findings))
+        if classes is None:
+            continue
+        if kind == "impression":
+            _say_stale_lessons(spec, classes, ids)
+        hooks = {e.id: e.hook for e in entries if e.kind == kind} if kind == "feedback" else {}
+        built: list = []
+        classified: set = set()
+        for title, slug, lessons in classes:
+            items: list = []
+            for target, gist in lessons:
+                mid = canon.get(target.split("#", 1)[0])
+                if kind == "feedback":
+                    if mid not in hooks:
+                        continue            # no feedback memory by that name: a finding
+                    classified.add(mid)
+                    gist = _norm_gist(hooks[mid])
+                if mid in no_line:
+                    continue
+                items.append((target, gist))
+            built.append((title, slug, items))
+        sets.append(ClassSet(kind, spec, built, frozenset(classified)))
+    return sets, notes, mapped
 
 
 def _render_entries(memdir: Path, entries: list, *, max_lines: int, max_chars: int) -> str:
@@ -898,27 +1113,23 @@ def _render_entries(memdir: Path, entries: list, *, max_lines: int, max_chars: i
     for e in entries:
         by.setdefault(e.kind, []).append(e)
 
-    # Rule 2's impressions pointer, by class when the curated map reads.
+    # Rule 2's impressions pointer, by class when the curated map reads; task 26.10: the
+    # feedback memories the feedback map classes become one line per class too (no age fold).
     imps = by.get("impression", [])
-    classes = _class_map(memdir) if imps else None
-    if classes:
-        _say_stale_lessons(classes, {e.id for e in entries} | {e.path.stem for e in entries})
+    sets, notes, mapped = _class_sets(memdir, entries, by, {})
+    cset = {c.kind: c for c in sets}
+    hidden_maps = {c.spec.rel for c in sets}
+    classified = cset["feedback"].classified if "feedback" in cset else frozenset()
 
-    lines: list = []
+    # The own lines: an unclassified feedback memory keeps its line and never folds (Q191).
+    own: list = []
     for kind in ("feedback", "reference", "project"):
         # With the class lines, the map is reached through them.
-        lines.extend(e.line() for e in by.get(kind, [])
-                     if not (classes and e.rel == CLASS_MAP_REL))
+        own.extend(e.line() for e in by.get(kind, [])
+                   if e.rel not in hidden_maps and not (kind == "feedback" and e.id in classified))
 
-    # Rule 2: the pointer classes.
-    cls_at = len(lines)
-    if classes:
-        lines.extend(_class_lines(classes, None, 0))
-    elif imps:
-        lines.append(
-            f"- [ch-bsd impressions ({len(imps)})](impressions/) — cross-run audit "
-            f"memories; full ledger in `workflow/bullshit/IMPRESSIONS.md`")
     saves = by.get("savestate", [])
+    saves_line = ""
     if saves:
         # ADR-0005 #newest: the ONE ordering (`updated` date, then mtime;
         # never `created`), shared with recall-state (task 26.1 AC-1), in
@@ -928,9 +1139,25 @@ def _render_entries(memdir: Path, entries: list, *, max_lines: int, max_chars: i
         # changing is the named exception to 26.1 AC-9's byte-identity.
         first = memory_layout.sort_savestates([e.path for e in saves])[0]
         newest = next(e for e in saves if e.path == first)
-        lines.append(
-            f"- [Save-states ({len(saves)}), newest {newest.path.stem}]"
-            f"({newest.rel}) — session handoffs; `rmx recall-state` reads the newest")
+        saves_line = (f"- [Save-states ({len(saves)}), newest {newest.path.stem}]"
+                      f"({newest.rel}) — session handoffs; `rmx recall-state` reads the newest")
+
+    def body_lines(states: dict) -> list:
+        """The index lines before folding: the feedback class lines, then the own lines
+        (feedback, reference, project), then Rule 2's pointer classes."""
+        out: list = []
+        if "feedback" in cset:
+            out.extend(_class_lines(cset["feedback"], *states.get("feedback", (None, 0)))[0])
+        out.extend(own)
+        if "impression" in cset:
+            out.extend(_class_lines(cset["impression"], *states.get("impression", (None, 0)))[0])
+        elif imps:
+            out.append(
+                f"- [ch-bsd impressions ({len(imps)})](impressions/) — cross-run audit "
+                f"memories; full ledger in `workflow/bullshit/IMPRESSIONS.md`")
+        if saves_line:
+            out.append(saves_line)
+        return out
 
     # Rule 3: fold the oldest project notes, never feedback, and say the count.
     #
@@ -942,23 +1169,20 @@ def _render_entries(memdir: Path, entries: list, *, max_lines: int, max_chars: i
     # line that survives.
     projects = sorted(by.get("project", []), key=lambda e: e.mtime)
 
-    def _assemble(fold_n: int, cap: "int | None" = None, drop: int = 0) -> str:
-        body = lines
-        if cap is not None or drop:
-            body = (lines[:cls_at] + _class_lines(classes, cap, drop)
-                    + lines[cls_at + len(classes):])
-        if fold_n <= 0:
-            return "\n".join(body) + "\n"
-        fold = projects[:fold_n]
-        folded = {e.rel for e in fold}
-        kept = [l for l in body
-                if not any(f"]({rel})" in l for rel in folded)]
-        kept.append(
-            f"- {len(fold)} older project memories folded — `rmx memory list` or "
-            f"`rmx memory search <term>` reaches them; nothing was deleted")
-        return "\n".join(kept) + "\n"
+    def _assemble(fold_n: int, states: "dict | None" = None) -> str:
+        body = body_lines(states or {})
+        if fold_n > 0:
+            fold = projects[:fold_n]
+            folded = {e.rel for e in fold}
+            body = [l for l in body
+                    if not any(f"]({rel})" in l for rel in folded)]
+            body.append(
+                f"- {len(fold)} older project memories folded — `rmx memory list` or "
+                f"`rmx memory search <term>` reaches them; nothing was deleted")
+        return "\n".join(body + notes) + "\n"
 
-    need = len(lines) - max_lines + 1 if len(lines) > max_lines else 0
+    n_lines = len(body_lines({})) + len(notes)
+    need = n_lines - max_lines + 1 if n_lines > max_lines else 0
     text = _assemble(need)
     # Grow the fold until the rendered text fits the char budget. Bounded by
     # the number of foldable entries: when they run out the index is as small
@@ -967,32 +1191,17 @@ def _render_entries(memdir: Path, entries: list, *, max_lines: int, max_chars: i
         # Estimate the shortfall in entries rather than stepping one at a time:
         # a 400-entry index would otherwise re-render 250 times.
         over = len(text) - max_chars
-        mean = max(1, (len(text) // max(1, len(lines))))
+        mean = max(1, (len(text) // max(1, n_lines)))
         need = min(len(projects), need + max(1, over // mean))
         text = _assemble(need)
-    # Only when folding has run out do the class lines give: first every gist
-    # is cut to one common width (the widest that fits, down to the floor),
-    # then lessons drop, lowest rank first. Projects fold first: the live index
+    # Only when folding has run out do the class lines give: impressions first, then
+    # feedback, each by cutting every gist to one common width (the widest that fits, down to
+    # the floor), then dropping lessons, lowest rank first. Projects fold first: the live index
     # is already folded to fit (183 notes, 2026-11-25), so cutting lessons first
     # would strip every class line whenever there is char pressure.
-    if classes and len(text) > max_chars:
-        widest = max((len(g) for _t, _s, ls in classes for _i, g in ls), default=0)
-        lo, hi = CLASS_GIST_FLOOR, max(CLASS_GIST_FLOOR, widest)
-        if len(_assemble(need, lo)) <= max_chars:
-            while lo < hi:
-                mid = (lo + hi + 1) // 2
-                if len(_assemble(need, mid)) <= max_chars:
-                    lo = mid
-                else:
-                    hi = mid - 1
-            text = _assemble(need, lo)
-        else:
-            droppable = sum(_class_line(t, s, ls, cap=lo)[1] for t, s, ls in classes)
-            drop = 0
-            text = _assemble(need, lo)
-            while len(text) > max_chars and drop < droppable:
-                drop += 1
-                text = _assemble(need, lo, drop)
+    if sets and len(text) > max_chars:
+        text = _give_class_lines(sets, lambda st: _assemble(need, st),
+                                 lambda t: len(t) <= max_chars)
     return text
 
 
@@ -1220,11 +1429,17 @@ def _tiered_body(memdir: Path, entries: list, graph: dict, *, max_lines: int,
             by.setdefault(e.kind, []).append(e)
 
     imps = by.get("impression", [])
-    classes = _class_map(memdir) if imps else None
-    if classes:
-        _say_stale_lessons(classes, {e.id for e in entries} | {e.path.stem for e in entries})
+    # Task 26.10: the class lines of both kinds. A classified feedback memory has no line of
+    # its own and is never folded by age (267-S1); an unclassified one keeps its line and never
+    # folds either, so no feedback memory is in the fold queue once its map exists (D3, D5).
+    sets, class_notes, mapped = _class_sets(memdir, entries, by, no_line,
+                                            successors=graph.get("successors"))
+    cset = {c.kind: c for c in sets}
+    hidden_maps = {c.spec.rel for c in sets}
+    classified = cset["feedback"].classified if "feedback" in cset else frozenset()
     line_entries = [e for k in ("feedback", "reference", "project") for e in by.get(k, [])
-                    if not (classes and e.rel == CLASS_MAP_REL)]
+                    if e.rel not in hidden_maps
+                    and not (k == "feedback" and e.id in classified)]
 
     def okey(e: Entry) -> tuple:
         # R2: score descending; ties by `created` (older first), then by name.
@@ -1256,7 +1471,8 @@ def _tiered_body(memdir: Path, entries: list, graph: dict, *, max_lines: int,
     # R4: a memory folds only behind a route that returns it -- a subject member (the store's
     # own subject) or a memory the store holds under its type; any other keeps its line.
     queue = [e for e in sorted(line_entries, key=lambda e: e.id)
-             if e.id in assigned or _type_routable(e, graph)]
+             if (e.id in assigned or _type_routable(e, graph))
+             and not (e.kind == "feedback" and "feedback" in mapped)]
     queue.sort(key=lambda e: e.created, reverse=True)
     queue.sort(key=lambda e: (FOLD_TIERS.index(_tier(e, inbound)), scores[e.id]))
     lines_of = {e.id: e.line() for e in line_entries}
@@ -1280,8 +1496,9 @@ def _tiered_body(memdir: Path, entries: list, graph: dict, *, max_lines: int,
 
     # Save-states and impressions are reached through their pointer's type route; one the
     # store does not hold under that type gets its own line (R4), unless a class line names it.
-    lessons = ({t.split("#", 1)[0] for _t, _s, ls in classes for t, _g in ls}
-               if classes else set())
+    imp_set = cset.get("impression")
+    lessons = ({t.split("#", 1)[0] for _t, _s, ls in imp_set.classes for t, _g in ls}
+               if imp_set else set())
     unrouted = sorted((e for e in imps + by.get("savestate", [])
                        if not _type_routable(e, graph) and e.id not in lessons),
                       key=lambda e: e.id)
@@ -1307,22 +1524,38 @@ def _tiered_body(memdir: Path, entries: list, graph: dict, *, max_lines: int,
     for mt in extra_types:
         route_n.setdefault(mt, sum(1 for x in imps if x.mtype == mt))
     note = _note_line(graph)
+    # The feedback memories the class lines stand for, that a class line may not show.
+    canon = _canon(entries)
+    stood_for = [e for e in entries if e.kind == "feedback" and e.id in classified
+                 and e.id not in no_line]
 
-    def assemble(k: int, cap: "int | None" = None, drop: int = 0) -> str:
+    def assemble(k: int, states: "dict | None" = None) -> str:
+        states = states or {}
         folded = queue[:k]
         gone = {e.id for e in folded}
         out: list = []
         for sline, mine in blocks:
             out.append(sline)
             out.extend(lines_of[e.id] for e in mine if e.id not in gone)
+        shown: set = set()
+        if "feedback" in cset:
+            fb_lines, targets = _class_lines(cset["feedback"],
+                                             *states.get("feedback", (None, 0)))
+            out.extend(fb_lines)
+            shown = {canon.get(t, t) for t in targets}
         for kind in ("feedback", "reference", "project"):
             out.extend(lines_of[e.id] for e in sections[kind] if e.id not in gone)
-        if classes:
-            out.extend(_class_lines(classes, cap, drop))
+        if "impression" in cset:
+            out.extend(_class_lines(cset["impression"], *states.get("impression", (None, 0)))[0])
         out.extend(pointer_tail)
         fold_n: dict = {}
         for e in folded:
             if e.id not in assigned:      # a subject member is behind its subject line
+                fold_n[e.mtype] = fold_n.get(e.mtype, 0) + 1
+        # D3: the type-fold route counts every classified memory its class line does not
+        # show, so `check_reach` holds (`rmx memory list --type feedback` returns it).
+        for e in stood_for:
+            if e.id not in shown:
                 fold_n[e.mtype] = fold_n.get(e.mtype, 0) + 1
         for mt, n in route_n.items():
             fold_n[mt] = fold_n.get(mt, 0) + n
@@ -1331,6 +1564,7 @@ def _tiered_body(memdir: Path, entries: list, graph: dict, *, max_lines: int,
                        + TYPE_CMD.format(mtype=mt, n=limit(mt)))
         if note:
             out.append(note)
+        out.extend(class_notes)
         return "\n".join(out) + "\n"
 
     def fits(text: str) -> bool:
@@ -1341,26 +1575,10 @@ def _tiered_body(memdir: Path, entries: list, graph: dict, *, max_lines: int,
     while not fits(text) and k < len(queue):
         k += 1
         text = assemble(k)
-    # Only when every line is folded do the class lines give (as in `_render_entries`): every
-    # gist cut to one common width, then lessons dropped, lowest rank first.
-    if classes and not fits(text):
-        widest = max((len(g) for _t, _s, ls in classes for _i, g in ls), default=0)
-        lo, hi = CLASS_GIST_FLOOR, max(CLASS_GIST_FLOOR, widest)
-        if fits(assemble(k, lo)):
-            while lo < hi:
-                mid = (lo + hi + 1) // 2
-                if fits(assemble(k, mid)):
-                    lo = mid
-                else:
-                    hi = mid - 1
-            text = assemble(k, lo)
-        else:
-            droppable = sum(_class_line(t, sl, ls, cap=lo)[1] for t, sl, ls in classes)
-            drop = 0
-            text = assemble(k, lo)
-            while not fits(text) and drop < droppable:
-                drop += 1
-                text = assemble(k, lo, drop)
+    # Only when every line is folded do the class lines give (as in `_render_entries`):
+    # impressions first, then feedback.
+    if sets and not fits(text):
+        text = _give_class_lines(sets, lambda st: assemble(k, st), fits)
     return text
 
 
@@ -1381,7 +1599,12 @@ def _snapshot_of(graph: dict, entries: list, *, source: str, t_snap: float,
             "ids": dict(sorted((graph.get("ids") or {}).items())),
             "mtypes": dict(sorted((graph.get("mtypes") or {}).items())),
             "skipped_edges": int(graph.get("skipped_edges") or 0),
-            "max_lines": max_lines, "max_chars": max_chars}
+            "max_lines": max_lines, "max_chars": max_chars,
+            # task 26.10 D1: `{target: [sources]}` from `supersede.py`'s mapping of the
+            # `amends` / `supersedes` edges. Absent in a virtual snapshot, so `--check` says
+            # `ranking: not checked` rather than pass what it never read.
+            **({"successors": {k: sorted(v) for k, v in sorted(graph["successors"].items())}}
+               if graph.get("successors") is not None else {})}
 
 
 def _render_graph(memdir: Path) -> dict:
@@ -1414,9 +1637,11 @@ def named_ids(memdir: Path, lines: list, *, graph: "dict | None" = None,
         if cm:
             body = _MORE_RE.sub("", ln)
             hook = body.split(") — ", 1)[1] if ") — " in body else ""
+            label = ln[len("- ["):].split(": ", 1)[0]
+            prefix = next((m.prefix for m in CLASS_MAPS.values() if m.label == label), "")
             for item in filter(None, hook.split("; ")):
                 base = item.rpartition("(")[2].rstrip(")").split("#", 1)[0]
-                for c in (base, _IMP_ID_PREFIX + base):
+                for c in (base, prefix + base):
                     if stems.get(c) in keep:
                         named.add(stems[c])
             mapped = stems.get(Path(cm.group(1)).stem)
@@ -1538,7 +1763,13 @@ def graph_from_store(store) -> dict:
                       if t in mtype_of and mtype_of.get(s, "").startswith(
                           tuple(CURATED_SOURCE_TYPES))
                       and not mtype_of.get(s, "").startswith(("session", "impression"))})
+    # The rank rule's input (task 26.10 D1): every memory's amenders and successors, from the
+    # SAME view as `no_line` above (bug-325: one mapping of these edges, never a second parse).
+    successors: dict = {}
+    for tgt, srcs in [*view.succ.items(), *view.amenders.items()]:
+        successors.setdefault(view.name(tgt), set()).update(view.name(s) for s in srcs)
     return {"source": "daemon", "subjects": subjects, "no_line": no_line, "heads": heads,
+            "successors": {k: sorted(v) for k, v in sorted(successors.items())},
             "inbound": inbound, "type_counts": dict(sorted(type_counts.items())),
             "ids": {k: sorted(v) for k, v in sorted(ids.items())},
             "mtypes": {k: sorted(v) for k, v in sorted(mtypes.items())}, "scores": {},
@@ -1788,6 +2019,7 @@ def _write_organised(memdir: Path, entries: list, *, max_lines: int, max_chars: 
     note = _note_line(snap)
     if note:
         print(f"{INDEX_NAME}: {note[len('- index note: '):]}", file=out)
+    _say_class_notes(out, after_lines)
     if shrinks:
         _say_lost_lines(out, memdir, entries, before_lines, after_lines, snap,
                         before_content, after_content,
@@ -1834,6 +2066,14 @@ def _say_lost_lines(out, memdir: Path, entries: list, before_lines: list, after_
     print(f"{INDEX_NAME}: --allow-shrink: {before_content} -> {after_content} content lines, "
           f"{before_chars} -> {after_chars} chars; {len(lost)} memories lost their line: "
           + ", ".join(why), file=out)
+
+
+def _say_class_notes(out, lines: list) -> None:
+    """The write's report names what the index's class notes name (task 26.10 D4): the index
+    carries the finding for every session; the report is for the one that wrote it."""
+    for ln in lines:
+        if _NOTE_RE.match(ln) and any(m.rel in ln for m in CLASS_MAPS.values()):
+            print(f"{INDEX_NAME}: {ln[len('- index note: '):]}", file=out)
 
 
 def _report(out, before_lines, after_lines, text, entries, max_lines, max_chars,
@@ -1903,6 +2143,7 @@ def write(memdir: Path, *, max_lines: int = MAX_LINES,
     # does not lose the folded ones and fold further (bug-050).
     save_hooks(memdir, entries)
     _report(out, before_lines, after_lines, text, entries, max_lines, max_chars, gone)
+    _say_class_notes(out, after_lines)
     return len(after_lines)
 
 
@@ -1915,6 +2156,44 @@ def check(memdir: Path, *, max_lines: int = MAX_LINES,
         return False
     return idx.read_text(errors="replace") == render(
         memdir, max_lines=max_lines, max_chars=max_chars)
+
+
+class ClassCheck(NamedTuple):
+    """`check_classes`' answer (task 26.10 D4): `findings` (one line each), and `ranking` --
+    `checked` when the successor rank rule ran, `not checked` when the graph had no
+    `successors` (a flat dir reads no graph), `""` when there is no feedback map to rank."""
+    findings: list
+    ranking: str
+
+
+def check_classes(memdir: Path, graph: "dict | None" = None) -> ClassCheck:
+    """THE judge of the class maps (task 26.10 D4): the findings of `_map_findings` over every
+    map, plus the one the index never prints as a note -- a marked dir with feedback memories
+    and no feedback map (Q190; a flat dir without one is unchanged: no fleet dir changes).
+    `graph` is the score snapshot (or a daemon graph) of a marked dir; its `successors` switch
+    the ranking leg on. Reads no store and writes nothing."""
+    memdir = Path(memdir)
+    entries = collect(memdir)
+    successors = (graph or {}).get("successors")
+    out: list = []
+    ranking = ""
+    for kind, spec in CLASS_MAPS.items():
+        present = [e for e in entries if e.kind == kind]
+        if not present:
+            continue
+        err = ""
+        try:
+            classes = _read_class_map(memdir, kind)
+        except ClassMapError as exc:
+            classes, err = None, str(exc)
+        out.extend(f.text for f in _map_findings(kind, classes, err, entries, successors))
+        if kind == "feedback":
+            if classes is None and not err and memory_layout.is_organised(memdir):
+                out.append(f"{spec.rel}: missing; a marked dir with {len(present)} feedback "
+                           f"memories needs its feedback class map")
+            if classes is not None:
+                ranking = "checked" if successors is not None else "not checked"
+    return ClassCheck(out, ranking)
 
 
 # ---- bug-195: the one-shot repair of hook values bug-193 cut ------------------
@@ -2411,7 +2690,17 @@ def run(memdir: Path, *, check_only: bool = False, reach: bool = False,
     if check_only:
         ok = check(memdir)
         print(f"{INDEX_NAME}: {'in sync' if ok else 'STALE — run without --check'}", file=out)
-        return (0 if ok else 1), False
+        # task 26.10 D4: the class maps' findings, beside the drift verdict. A flat dir reads
+        # no graph (26.7 AC-D), so its ranking leg is not run, and the line says so.
+        cc = check_classes(memdir, _render_graph(memdir)
+                           if memory_layout.is_organised(Path(memdir)) else None)
+        for finding in cc.findings:
+            print(f"{INDEX_NAME}: {finding}", file=out)
+        if cc.ranking == "not checked":
+            print(f"{INDEX_NAME}: ranking: not checked (no successor graph: a successor ranked "
+                  f"below its target is not judged; save-state in a marked dir records it)",
+                  file=out)
+        return (0 if ok and not cc.findings else 1), False
     written = write(memdir, out=out, allow_shrink=allow_shrink)
     return (0 if written else 1), not written
 

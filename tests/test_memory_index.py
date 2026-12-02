@@ -1555,8 +1555,10 @@ def test_recall_pack_prints_each_curated_hook_after_the_regroup(syn_store):
         assert _word(mid, 6) not in hit[0], ("the first sentence, not the hook", hit)
 
 
-def _save_state(root: Path, mem: Path, *extra: str, timeout: float = 120.0):
-    """`rmx save-state` (the entry point users run) over `mem`, in a fresh STM session."""
+def _save_state(root: Path, mem: Path, *extra: str, timeout: float = 120.0,
+                env: "dict | None" = None):
+    """`rmx save-state` (the entry point users run) over `mem`, in a fresh STM session. `env`
+    adds child environment variables (26.10: `RMX_MEMORY_INDEX_CHARS`, the budget knob)."""
     import uuid
 
     from refmatrix import stm as stm_mod
@@ -1566,7 +1568,7 @@ def _save_state(root: Path, mem: Path, *extra: str, timeout: float = 120.0):
     stm_mod.Stm(root, sess).record("input", "save the session over the synthetic memdir")
     t0 = time.monotonic()
     r = h.run_rmx(["save-state", "-s", sess, "--memory-dir", str(mem), "--no-lint", *extra],
-                  root=root, RMX_SESSION=sess, timeout=timeout)
+                  root=root, RMX_SESSION=sess, timeout=timeout, **(env or {}))
     return r, time.monotonic() - t0
 
 
@@ -1901,3 +1903,668 @@ def test_a_save_state_whose_bridge_writes_the_index_does_not_say_it_is_unnamed(t
         import shutil
         shutil.rmtree(mem, ignore_errors=True)
 
+
+
+# ---- task 26.10: the feedback class map (L375, L437, L440; spec task-26.10-feedback-class-map) ---
+#
+# Feedback gets a curated class map like ch-bsd impressions: `reference/reference_feedback_classes.md`,
+# ~10 classes, `- [[<feedback id>]]` lessons in rank order (a successor above the rule it amends or
+# supersedes). `MEMORY.md` renders ONE line per class, in the feedback section's place; nothing folds
+# feedback by age; an unclassified feedback memory keeps its own line; a no-line lesson is on no class
+# line and in no count; `--check` (D4's `check_classes`) fails on a feedback memory not in exactly one
+# class and on a successor ranked below its target; every write adds one `- index note:` line per map
+# with findings (the one surface every session loads, 0904-CF1); an unreadable map takes the same note.
+# The lesson text is the memory's curated hook (Q188 = a, L440), `CLASS_LINE_CHARS` stays 300 (Q189).
+# R1-R10 are the spec's `#red` table, one test each; the tests read nothing but the entry points users
+# run (`rmx save-state`, the generated SessionStart command, `rmx memory index --check`, the module
+# entry) and the public names the spec's D2 gives (`CLASS_MAPS`, `_read_class_map`, `_class_map`).
+
+import ast  # noqa: E402
+import io  # noqa: E402
+
+from tests.memory_index_support import FB_MAP_REL, write_feedback_map  # noqa: E402
+
+FB_LINK = f"]({FB_MAP_REL}#"
+FB_PREFIX = "- [feedback: "
+IMP_PREFIX = "- [ch-bsd: "
+
+
+def _fb(d: Path, marked: bool, name: str, *, hook: str, created: str = "2026-09-01",
+        title: "str | None" = None, rels=()) -> Path:
+    """One feedback memory: in `feedback/` of a marked dir, at the root of a flat one. Its first
+    prose line is its derived hook."""
+    return _gm(d, "feedback" if marked else "", name, title=title, mtype="feedback", body=hook,
+               created=created, rels=rels)
+
+
+def class_items(line: str) -> "tuple[list, int]":
+    """`([short ids shown], N more)` of a rendered class line."""
+    m = re.search(r" \(\+(\d+) more\)$", line)
+    more = int(m.group(1)) if m else 0
+    body = line[:m.start()] if m else line
+    if ") — " not in body:
+        return [], more
+    return [item.rpartition("(")[2].rstrip(")")
+            for item in body.split(") — ", 1)[1].split("; ")], more
+
+
+def _lines_with(text: str, prefix: str) -> list:
+    return [ln for ln in text.splitlines() if ln.startswith(prefix)]
+
+
+def _note_lines(text: str, needle: str) -> list:
+    """The `- index note:` lines that name `needle` (a map path): D4's one line per map."""
+    return [ln for ln in text.splitlines() if ln.startswith("- index note:") and needle in ln]
+
+
+# ---- R1 ---------------------------------------------------------------------------------------
+
+R1_CLASSES = [("Process", "process", ["feedback_a_rule", "feedback_b_rule", "feedback_c_rule"]),
+              ("Tests", "tests", ["feedback_d_rule", "feedback_e_rule"])]
+# Curated hooks (the sidecar); `feedback_c_rule` has none, so its first prose is its hook.
+R1_CURATED = {"feedback_a_rule": "curated hook of a",
+              "feedback_b_rule": "second rule hook; split here",
+              "feedback_d_rule": "fourth rule hook", "feedback_e_rule": "fifth rule hook"}
+
+
+def _r1_dir(d: Path) -> None:
+    for mid in ("feedback_a_rule", "feedback_b_rule", "feedback_d_rule", "feedback_e_rule"):
+        _fb(d, False, mid, hook=f"decoy derived prose of {mid}")
+    _fb(d, False, "feedback_c_rule", hook="third rule hook")
+    _fb(d, False, "feedback_unfiled", hook="unfiled hook", title="Unfiled rule")
+    _gm(d, "", "project_p1", mtype="project", body="a project note")
+    (d / mi.HOOKS_SIDECAR).write_text(json.dumps(R1_CURATED), encoding="utf-8")
+    write_feedback_map(d, R1_CLASSES)
+
+
+def test_a_flat_dir_with_a_feedback_map_renders_one_line_per_class(tmp_path):
+    """R1 / D3 / Q188: through `rmx save-state` over a FLAT dir, each class is ONE line in map and
+    rank order, the lesson text is the memory's curated hook (the sidecar's, else its first prose,
+    `;` read as `,` like a map gist), the id is shown without `feedback_`; a classified memory and
+    the map have no line of their own, an unclassified one keeps its own; `load_hooks` returns every
+    classified memory's curated hook unchanged (26.7 AC-E: a class-line item is never read back as
+    a hook). Mutants: a class-line item read back as the hook; a gist taken from the body."""
+    root = Path(os.environ["REFMATRIX_ROOT"])
+    mem = tmp_path / "mem"
+    mem.mkdir()
+    _r1_dir(mem)
+    hooks_before = {i: mi.load_hooks(mem).get(i) for i in R1_CURATED}
+    assert hooks_before == R1_CURATED, hooks_before
+    r, _t = _save_state(root, mem, "--no-sync", "--timeout", "3")
+    assert r.returncode == 0, r.stderr[-2000:]
+    text = (mem / "MEMORY.md").read_text(encoding="utf-8")
+    expect = [
+        f"{FB_PREFIX}Process]({FB_MAP_REL}#process) — curated hook of a (a_rule); "
+        "second rule hook, split here (b_rule); third rule hook (c_rule)",
+        f"{FB_PREFIX}Tests]({FB_MAP_REL}#tests) — fourth rule hook (d_rule); "
+        "fifth rule hook (e_rule)"]
+    assert _lines_with(text, FB_PREFIX) == expect, f"no `{FB_PREFIX}` class line:\n{text}"
+    lines = text.splitlines()
+    for _t2, _s, ids in R1_CLASSES:
+        for mid in ids:
+            assert f"]({mid}.md)" not in text, f"{mid} kept its own line:\n{text}"
+    assert f"]({FB_MAP_REL})" not in text, f"the map has a line of its own:\n{text}"
+    assert "- [Unfiled rule](feedback_unfiled.md) — unfiled hook" in lines, text
+    proj = lines.index("- [project_p1](project_p1.md) — a project note")
+    assert all(lines.index(ln) < proj for ln in expect), "class lines sit in the feedback section"
+    classified = {i for _t3, _s2, ids in R1_CLASSES for i in ids}
+    assert classified <= mi.named_ids(mem, lines), "the class lines name every classified memory"
+    assert {i: mi.load_hooks(mem).get(i) for i in R1_CURATED} == hooks_before
+    mi.write(mem, out=io.StringIO())
+    assert _lines_with((mem / "MEMORY.md").read_text(encoding="utf-8"), FB_PREFIX) == expect
+    assert {i: mi.load_hooks(mem).get(i) for i in R1_CURATED} == hooks_before
+
+
+# ---- R2 ---------------------------------------------------------------------------------------
+
+R2_A = ["f11", "f09", "f07", "f05", "f03", "f01"]       # class A in rank order: the newest first
+R2_B = ["f00", "f02", "f04", "f06", "f08", "f10"]
+
+
+def _r2_dir(d: Path) -> None:
+    """A marked dir: 12 classified rules with spread `created` (f11 the newest) at equal virtual
+    scores, one newer unclassified rule, 30 project notes."""
+    _organise(d)
+    for i in range(12):
+        _fb(d, True, f"feedback_f{i:02d}", hook=f"rule hook {i:02d}",
+            created=f"2026-{i + 1:02d}-01")
+    _fb(d, True, "feedback_unfiled", hook="unfiled hook", title="Unfiled rule",
+        created="2026-12-02")
+    for i in range(30):
+        _gm(d, "project", f"project_p{i:02d}", mtype="project",
+            body=f"project note {i:02d} with some prose to cost characters",
+            created=f"2026-0{1 + i % 9}-1{i % 9}")
+    write_feedback_map(d, [("Rules A", "rules-a", [f"feedback_{i}" for i in R2_A]),
+                           ("Rules B", "rules-b", [f"feedback_{i}" for i in R2_B])])
+
+
+@pytest.mark.parametrize("budget", [2400, 750])
+def test_in_a_marked_dir_no_feedback_memory_folds_by_age(tmp_path, budget):
+    """R2 / D3 (267-S1, bug-398): under a budget that folds the project notes and then the age
+    fold would take the NEWEST feedback first (every feedback memory has the same virtual score),
+    classified rules are never folded by age: the newest-created rule, ranked first in its class,
+    stays named; under a tighter budget the class lines give lessons lowest rank first (a prefix of
+    the map's order), the type-fold line counts exactly the classified memories no class line
+    shows, and the unclassified rule keeps its own line. Mutant: classified feedback folded by
+    `created`."""
+    root = Path(os.environ["REFMATRIX_ROOT"])
+    mem = tmp_path / "mem"
+    mem.mkdir()
+    _r2_dir(mem)
+    r, _t = _save_state(root, mem, "--no-sync", "--timeout", "3",
+                        env={"RMX_MEMORY_INDEX_CHARS": str(budget)})
+    assert r.returncode == 0, r.stderr[-2000:]
+    text = (mem / "MEMORY.md").read_text(encoding="utf-8")
+    assert len(text) <= budget, (len(text), budget)
+    cls = _lines_with(text, FB_PREFIX)
+    assert [(ln.split("](")[0]) for ln in cls] == [f"{FB_PREFIX}Rules A", f"{FB_PREFIX}Rules B"], (
+        f"the newest feedback memory was folded by age (267-S1); no class lines:\n{text}")
+    shown = []
+    for ln, order in zip(cls, (R2_A, R2_B)):
+        ids, more = class_items(ln)
+        assert ids == order[:len(ids)] and len(ids) >= 1, (ln, "lowest rank drops first")
+        assert more == len(order) - len(ids), ln
+        shown.append(ids)
+    assert "f11" in shown[0], "the newest rule, ranked first, stays named"
+    assert "](feedback/feedback_unfiled.md)" in text, "an unclassified rule keeps its own line"
+    hidden = 12 - sum(len(s) for s in shown)
+    fold = [mm for mm in map(mi.ROUTES["type-fold"].match, text.splitlines())
+            if mm and mm["mtype"] == "feedback"]
+    if budget == 2400:
+        assert hidden == 0 and not fold, text
+    else:
+        assert hidden > 0, f"the tight budget must make the class lines give:\n{text}"
+        assert len(fold) == 1 and int(fold[0]["n"]) == hidden, (hidden, fold, text)
+        assert int(fold[0]["k"]) >= 13, fold[0].string
+
+
+# ---- R3 ---------------------------------------------------------------------------------------
+
+def _r3_dir(d: Path, marked: bool) -> None:
+    """Both maps on one dir: 6 impression lessons and 6 feedback lessons in two classes each, every
+    gist or hook long enough to be cut by a shrinking budget, and 8 project notes."""
+    if marked:
+        _organise(d)
+    rows = [{"class": c, "rank": k, "lesson": f"impression_bsd_{c.lower()}_{k}", "citations": 0,
+             "gist": f"impression gist {c} number {k} that is long enough to be cut by the budget"}
+            for c in ("SA-1", "SA-6") for k in (1, 2, 3)]
+    for r in rows:
+        _gm(d, "impressions", r["lesson"], mtype="impression")
+    write_class_map(d, rows, empty=())
+    ids = [f"feedback_g{i}" for i in range(6)]
+    for i, mid in enumerate(ids):
+        _fb(d, marked, mid, hook=f"feedback hook number {i} that is long enough to be cut by it")
+    write_feedback_map(d, [("Rules A", "rules-a", ids[:3]), ("Rules B", "rules-b", ids[3:])])
+    for i in range(8):
+        _gm(d, "project" if marked else "", f"project_p{i}", mtype="project",
+            body=f"project note {i} with some prose to cost characters")
+
+
+def _shown_in(text: str, prefix: str) -> int:
+    return sum(len(class_items(ln)[0]) for ln in _lines_with(text, prefix))
+
+
+@pytest.mark.parametrize("marked", [False, True], ids=["flat", "marked"])
+def test_class_lines_give_impressions_first_then_feedback(tmp_path, marked):
+    """R3 / D3: under a shrinking `max_chars`, once the project notes are folded the class lines
+    give impressions first (gists cut, then lessons dropped), then feedback: no feedback lesson
+    drops while an impression lesson is still shown. The sweep must see both phases: impression
+    lessons dropping with every feedback lesson shown, and feedback lessons dropping after.
+    Mutant: one pool of lessons dropped by rank across both kinds."""
+    d = tmp_path / "memory"
+    d.mkdir()
+    _r3_dir(d, marked)
+    full = mi.render(d, max_chars=10 ** 6)
+    assert _shown_in(full, FB_PREFIX) == 6 and _shown_in(full, IMP_PREFIX) == 6, (
+        f"no `{FB_PREFIX}` class lines:\n{full}")
+    saw_impressions_first = saw_feedback_drop = False
+    for budget in range(len(full), 100, -30):
+        text = mi.render(d, max_chars=budget)
+        imp, fb = _shown_in(text, IMP_PREFIX), _shown_in(text, FB_PREFIX)
+        if fb < 6:
+            assert imp == 0, (budget, imp, fb, text)
+        saw_impressions_first |= imp < 6 and fb == 6
+        saw_feedback_drop |= fb < 6
+    assert saw_impressions_first and saw_feedback_drop, (saw_impressions_first, saw_feedback_drop)
+
+
+# ---- R5 ---------------------------------------------------------------------------------------
+
+R5_CLASSES = [("Process", "process", ["feedback_a_rule", "feedback_b_rule"]),
+              ("Tests", "tests", ["feedback_d_rule"])]
+R5_FILED = ("feedback_a_rule", "feedback_b_rule", "feedback_d_rule")
+
+
+def _r5_dir(d: Path, marked: bool = False) -> None:
+    if marked:
+        _organise(d)
+    for mid in R5_FILED:
+        _fb(d, marked, mid, hook=f"hook of {mid}")
+    write_feedback_map(d, R5_CLASSES)
+
+
+def _r5_loose(d: Path) -> None:
+    _fb(d, False, "feedback_zz_loose", hook="a rule in no class")
+
+
+def _r5_twice(d: Path) -> None:
+    write_feedback_map(d, [R5_CLASSES[0], ("Tests", "tests", ["feedback_d_rule", "feedback_a_rule"])])
+
+
+def _r5_stale(d: Path) -> None:
+    write_feedback_map(d, [R5_CLASSES[0],
+                           ("Tests", "tests", ["feedback_d_rule", "feedback_zz_gone"])])
+
+
+def _r5_not_feedback(d: Path) -> None:
+    _gm(d, "", "project_zz_notes", mtype="project", body="a project note")
+    write_feedback_map(d, [R5_CLASSES[0],
+                           ("Tests", "tests", ["feedback_d_rule", "project_zz_notes"])])
+
+
+def _r5_unreadable(d: Path) -> None:
+    write_feedback_map(d, body="Just prose.\n")
+
+
+# case -> (the dir's edit, marked dir, what the output must name)
+R5_CASES = {
+    "no-class": (_r5_loose, False, ["zz_loose"]),
+    "two-classes": (_r5_twice, False, ["a_rule"]),
+    "stale-lesson": (_r5_stale, False, ["zz_gone"]),
+    "non-feedback-lesson": (_r5_not_feedback, False, ["zz_notes"]),
+    "unreadable-map": (_r5_unreadable, False, ["reference_feedback_classes.md", "no class sections"]),
+    "marked-dir-without-a-map": (None, True, ["reference_feedback_classes.md"]),
+}
+
+
+def _check_cli(mem: Path):
+    from click.testing import CliRunner
+    from refmatrix import cli as cli_mod
+
+    return CliRunner().invoke(cli_mod.main, ["memory", "index", str(mem), "--check"])
+
+
+@pytest.mark.parametrize("case", sorted(R5_CASES))
+def test_the_check_fails_on_a_feedback_memory_not_classed_once(tmp_path, case):
+    """R5 / D4 / Q190: `rmx memory index <memdir> --check`, over an index that is in sync with its
+    files, still exits 1 and prints one line naming each finding: a feedback memory in no class, in
+    two, a lesson naming no memory file, a lesson that is not feedback, an unreadable map (its path
+    and the reason), a marked dir with feedback memories and no map. The verdict is the finding,
+    never the drift (`STALE` is not printed). Mutants: a finding class dropped from `check_classes`."""
+    edit, marked, needles = R5_CASES[case]
+    mem = tmp_path / "mem"
+    mem.mkdir()
+    _r5_dir(mem, marked)
+    if edit is not None:
+        edit(mem)
+    else:
+        (mem / FB_MAP_REL).unlink()
+    mi.write(mem, out=io.StringIO())
+    r = _check_cli(mem)
+    assert "STALE" not in r.output, r.output
+    assert r.exit_code == 1 and all(n in r.output for n in needles), (
+        f"exit {r.exit_code}, wanted a finding naming {needles}:\n{r.output}")
+
+
+@pytest.mark.parametrize("case", ["complete-map", "flat-dir-without-a-map"])
+def test_the_check_passes_where_every_feedback_memory_is_classed_or_no_map_is_needed(
+        tmp_path, case):
+    """R5's guard cases (green at HEAD, must stay so): a complete map exits 0, and a flat dir
+    without a map is unchanged (Q190), `in sync`."""
+    mem = tmp_path / "mem"
+    mem.mkdir()
+    _r5_dir(mem)
+    if case == "flat-dir-without-a-map":
+        (mem / FB_MAP_REL).unlink()
+    mi.write(mem, out=io.StringIO())
+    r = _check_cli(mem)
+    assert r.exit_code == 0 and "in sync" in r.output, r.output
+
+
+# ---- R6 ---------------------------------------------------------------------------------------
+
+# The census of 26.7 AC-S8 extended: the graph op's `successors` ({target: [sources]}) are
+# `supersede.py`'s mapping of the `amends` and `supersedes` edges of `build_synthetic`; a SECTION
+# target (`feedback_sec`) is not a memory, so its edge maps to nothing.
+SYN_SUCCESSORS = {"feedback_old": ["feedback_new"], "feedback_old2": ["feedback_new2"],
+                  "feedback_am_old": ["feedback_am_new"]}
+SYN_PAIRS = ["feedback_new", "feedback_old", "feedback_new2", "feedback_old2",
+             "feedback_sec", "feedback_sec_new", "feedback_encoded",
+             "feedback_am_new", "feedback_am_old"]
+
+
+def _syn_classes(swap: "tuple | None" = None) -> list:
+    """Every feedback memory of `build_synthetic` in one of three classes; the third holds the
+    pairs, successors above their targets, except the pair `swap` puts target first."""
+    pairs = list(SYN_PAIRS)
+    if swap:
+        a, b = pairs.index(swap[0]), pairs.index(swap[1])
+        pairs[a], pairs[b] = pairs[b], pairs[a]
+    return [("Rules A", "rules-a", SYN_FEEDBACK[:10]), ("Rules B", "rules-b", SYN_FEEDBACK[10:]),
+            ("Pairs", "pairs", pairs)]
+
+
+def _syn_cross_classes(target_first: bool) -> list:
+    """`_syn_classes()` with the `amends` pair split across classes (Q195): the target ends
+    `Rules A`, the successor leads `Pairs` (`target_first`), or the other way round."""
+    classes = _syn_classes()
+    pairs = [m for m in classes[2][2] if m not in ("feedback_am_new", "feedback_am_old")]
+    a, b = ("feedback_am_old", "feedback_am_new") if target_first else (
+        "feedback_am_new", "feedback_am_old")
+    return [("Rules A", "rules-a", [*classes[0][2], a]), classes[1],
+            ("Pairs", "pairs", [b, *pairs])]
+
+
+def _names(out: str, mid: str) -> bool:
+    """Whether `out` names memory `mid`, by its id or its id without `feedback_` (the class lines'
+    short form), as a whole token."""
+    short = mid[len("feedback_"):]
+    return bool(re.search(rf"(?<![A-Za-z0-9_])(?:feedback_)?{re.escape(short)}(?![A-Za-z0-9_])",
+                          out))
+
+
+@pytest.mark.parametrize("verb", ["amends", "supersedes", "cross-class"])
+def test_the_check_fails_a_successor_ranked_below_its_target(tmp_path, syn_fresh, verb):
+    """R6 / D1 / D4 / Q195: the snapshot records `successors` from the graph op (`supersede.py`'s
+    mapping, never a second parse); with a successor ranked below the rule it `amends` or
+    `supersedes`, `rmx memory index --check` (after `rmx save-state` on a real daemon's graph)
+    exits 1 naming the pair and no other; reordered, exit 0 with the ranking leg run. In a flat
+    dir no graph is read: the check says `ranking: not checked`, which is not a pass. Mutant: the
+    ranking leg skipped when `successors` exist.
+
+    `cross-class` (Q195, L440) is the guard case, green at base: an `amends` pair whose successor
+    and target sit in DIFFERENT classes has no rank rule across classes, so `--check` exits 0
+    with the ranking leg run, in either class order. Mutant: a rank rule applied across classes."""
+    from tests import task21_1_support as h
+
+    if verb == "cross-class":
+        root, mem, _part, _d = syn_fresh()
+        for target_first in (True, False):
+            write_feedback_map(mem, _syn_cross_classes(target_first))
+            r, _t = _save_state(root, mem, "--no-sync")
+            assert r.returncode == 0, r.stderr[-2000:]
+            res = h.run_rmx(["memory", "index", str(mem), "--check"], root=root, timeout=300)
+            out = res.stdout + res.stderr
+            assert res.returncode == 0 and "ranking: not checked" not in out, (
+                target_first, res.returncode, out[-2000:])
+            assert json.loads((mem / SNAP).read_text()).get("successors") == SYN_SUCCESSORS
+        return
+
+    pair = ("feedback_am_new", "feedback_am_old") if verb == "amends" else (
+        "feedback_new", "feedback_old")
+    other = {"feedback_new2", "feedback_old2", "feedback_am_new", "feedback_am_old",
+             "feedback_new", "feedback_old"} - set(pair)
+
+    root, mem, _part, _d = syn_fresh()
+    write_feedback_map(mem, _syn_classes(swap=pair))
+    r, _t = _save_state(root, mem, "--no-sync")
+    assert r.returncode == 0, r.stderr[-2000:]
+    bad = h.run_rmx(["memory", "index", str(mem), "--check"], root=root, timeout=300)
+    out = bad.stdout + bad.stderr
+    assert bad.returncode == 1 and "STALE" not in out, (bad.returncode, out[-2000:])
+    snap = json.loads((mem / SNAP).read_text())
+    assert snap.get("successors") == SYN_SUCCESSORS, snap.get("successors")
+    assert all(_names(out, m) for m in pair), f"the pair {pair} is not named:\n{out[-2000:]}"
+    assert not any(_names(out, m) for m in other), f"another pair is named:\n{out[-2000:]}"
+    assert "ranking: not checked" not in out, out[-2000:]
+
+    write_feedback_map(mem, _syn_classes())
+    r, _t = _save_state(root, mem, "--no-sync")
+    assert r.returncode == 0, r.stderr[-2000:]
+    good = h.run_rmx(["memory", "index", str(mem), "--check"], root=root, timeout=300)
+    out = good.stdout + good.stderr
+    assert good.returncode == 0 and "ranking: not checked" not in out, (good.returncode, out[-2000:])
+
+    # flat: no graph is read, so the ranking is not judged, and the check says so
+    flat = tmp_path / "flat"
+    flat.mkdir()
+    _r5_dir(flat)
+    mi.write(flat, out=io.StringIO())
+    fr = _check_cli(flat)
+    assert fr.exit_code == 0 and "ranking: not checked" in fr.output, fr.output
+
+
+# ---- R7 ---------------------------------------------------------------------------------------
+
+R7_CLASSES = [("Process", "process", ["feedback_a_rule", "feedback_b_rule"])]
+
+
+@pytest.mark.parametrize("marked", [False, True], ids=["flat", "marked"])
+def test_unclassified_feedback_is_named_on_one_note_line(tmp_path, marked):
+    """R7 / D4: with two feedback memories in no class, `rmx save-state` writes ONE `- index note:`
+    line for the map, at most `CLASS_LINE_CHARS`, naming the count, the ids and the map's path; the
+    command's printed report names them too; once they are classed the note is gone. The note is
+    in the index because `MEMORY.md` is the one surface every session loads (0904-CF1). Mutant: the
+    finding on stderr only."""
+    root = Path(os.environ["REFMATRIX_ROOT"])
+    mem = tmp_path / "mem"
+    mem.mkdir()
+    if marked:
+        _organise(mem)
+    for mid in ("feedback_a_rule", "feedback_b_rule"):
+        _fb(mem, marked, mid, hook=f"hook of {mid}")
+    for mid in ("feedback_zz_one", "feedback_zz_two"):
+        _fb(mem, marked, mid, hook=f"hook of {mid}")
+    write_feedback_map(mem, R7_CLASSES)
+    r, _t = _save_state(root, mem, "--no-sync", "--timeout", "3")
+    assert r.returncode == 0, r.stderr[-2000:]
+    text = (mem / "MEMORY.md").read_text(encoding="utf-8")
+    note = _note_lines(text, "reference_feedback_classes.md")
+    assert len(note) == 1, f"no index note line naming the map:\n{text}"
+    assert len(note[0]) <= mi.CLASS_LINE_CHARS, (len(note[0]), note[0])
+    assert re.search(r"\b2\b", note[0]) and "zz_one" in note[0] and "zz_two" in note[0], note[0]
+    said = r.stdout + r.stderr
+    assert "zz_one" in said and "zz_two" in said, said[-2000:]
+    write_feedback_map(mem, [("Process", "process",
+                              ["feedback_a_rule", "feedback_b_rule", "feedback_zz_one",
+                               "feedback_zz_two"])])
+    r, _t = _save_state(root, mem, "--no-sync", "--timeout", "3")
+    assert r.returncode == 0, r.stderr[-2000:]
+    assert not _note_lines((mem / "MEMORY.md").read_text(encoding="utf-8"),
+                           "reference_feedback_classes.md")
+
+
+# ---- the SessionStart bridge, R8 and R9 ---------------------------------------------------------
+
+def _session_start_bridge(root: Path) -> list:
+    """Run the GENERATED SessionStart bridge command (`rmx ingest-gmd --as-memory --detach <the
+    store's memory dir>`) as Claude Code does, then wait for its detached job through the daemon's
+    job table; returns the finished jobs."""
+    from refmatrix import daemon as dm
+    from tests import task21_1_support as h
+
+    cmd = h.generated_cmd(root, "SessionStart", "ingest-gmd --as-memory --detach")
+    r = h.run_hook(cmd, root=root, timeout=300)
+    assert r.returncode == 0, (r.stdout[-2000:], r.stderr[-2000:])
+    deadline = time.monotonic() + 120
+    while time.monotonic() < deadline:
+        res = dm.call(root, "ingest_gmd_status", {}, timeout=10, retries=0)
+        jobs = (res.get("result") or {}).get("jobs") or []
+        if jobs and all(j.get("status") in ("done", "error") for j in jobs):
+            assert all(j.get("status") == "done" for j in jobs), jobs
+            return jobs
+        time.sleep(0.1)
+    pytest.fail("the detached SessionStart bridge job never finished")
+
+
+def _syn_feedback_ids(extra=()) -> list:
+    return [*SYN_FEEDBACK, "feedback_old", "feedback_new", "feedback_old2", "feedback_new2",
+            "feedback_sec", "feedback_sec_new", "feedback_encoded", "feedback_am_old",
+            "feedback_am_new", *extra]
+
+
+def test_the_sessionstart_bridge_renders_class_lines_and_drops_a_superseded_lesson(syn_fresh):
+    """R8 / D3 / 26.7 AC-E: a memory written this session `supersedes` a classified one; the
+    generated SessionStart bridge command, waited on through its job, renders the index from the
+    writer's graph: the superseded lesson is on no class line and in no count (`(+N more)`
+    included, for the superseded and the encoded memories too), its successor is named, and
+    `--check-reach` is ok: every classified memory is named or returned by the feedback type route.
+    Mutant: a no-line lesson on its class line."""
+    from tests import task21_1_support as h
+
+    root, mem, _part, _d = syn_fresh()
+    target = SYN_FEEDBACK[5]
+    _gm(mem, "feedback", "feedback_newest", title="Newest rule", mtype="feedback",
+        body="the newest rule", rels=[("supersedes", target)])
+    ids = _syn_feedback_ids(["feedback_newest"])
+    write_feedback_map(mem, [(f"Rules {n}", f"rules-{n}", ids[i:i + 3])
+                             for n, i in enumerate(range(0, len(ids), 3))])
+    _session_start_bridge(root)
+    text = (mem / "MEMORY.md").read_text(encoding="utf-8")
+    cls = _lines_with(text, FB_PREFIX)
+    assert cls, f"no `{FB_PREFIX}` class line:\n{text}"
+    shown = [i for ln in cls for i in class_items(ln)[0]]
+    more = sum(class_items(ln)[1] for ln in cls)
+    gone = {target, *SYN_NO_LINE}
+    assert target[len("feedback_"):] not in shown and "newest" in shown, shown
+    assert not {m[len("feedback_"):] for m in gone} & set(shown), (gone, shown)
+    assert len(shown) + more == len(ids) - len(gone), (len(shown), more, len(ids), gone)
+    assert f"{target}.md" not in text, text
+    rr = h.run_rmx(["memory", "index", "--check-reach", str(mem)], root=root, timeout=600)
+    assert rr.returncode == 0 and ": ok" in rr.stdout, (rr.stdout[-2000:], rr.stderr[-2000:])
+
+
+# ---- R9 ---------------------------------------------------------------------------------------
+
+BAD_MAP_REASON = "no class sections"
+MAP_OF = {"feedback": "reference_feedback_classes.md",
+          "impression": "reference_impression_classes.md"}
+
+
+def _bad_map(d: Path, kind: str) -> None:
+    if kind == "feedback":
+        write_feedback_map(d, body="Just prose.\n")
+    else:
+        write_class_map(d, body="Just prose.\n")
+
+
+@pytest.mark.parametrize("kind", ["feedback", "impression"])
+@pytest.mark.parametrize("where", ["save-state-flat", "bridge-marked"])
+def test_an_unreadable_class_map_falls_back_and_says_so_in_the_index(tmp_path, request, kind,
+                                                                      where):
+    """R9 / D5 / Q194: an unreadable map takes every memory of its kind as unclassified (feedback:
+    own lines, none folded; impressions: today's single pointer line), and the index carries ONE
+    `- index note:` line naming the map and the reason; the write's report carries it too
+    (`rmx save-state` prints it, the bridge's job report holds it). A curation slip never empties
+    the index and is never stderr-only. Mutant: the reason on stderr only."""
+    name = MAP_OF[kind]
+    if where == "save-state-flat":
+        root = Path(os.environ["REFMATRIX_ROOT"])
+        mem = tmp_path / "mem"
+        mem.mkdir()
+        class_fixture(mem)
+        for mid in ("feedback_x_one", "feedback_x_two"):
+            _fb(mem, False, mid, hook=f"hook of {mid}")
+        _bad_map(mem, kind)
+        r, _t = _save_state(root, mem, "--no-sync", "--timeout", "3")
+        assert r.returncode == 0, r.stderr[-2000:]
+        said = r.stdout + r.stderr
+        text = (mem / "MEMORY.md").read_text(encoding="utf-8")
+        own = ["](feedback_x_one.md)", "](feedback_x_two.md)"]
+        if kind == "impression":
+            assert TODAY_IMPS.format(n=4) in text.splitlines(), text
+    else:
+        root, mem, _part, _d = request.getfixturevalue("syn_fresh")()
+        _bad_map(mem, kind)
+        jobs = _session_start_bridge(root)
+        said = "\n".join(str((j.get("result") or {}).get("report") or "") for j in jobs)
+        text = (mem / "MEMORY.md").read_text(encoding="utf-8")
+        own = [f"](feedback/{m}.md)" for m in SYN_FEEDBACK]
+        if kind == "impression":
+            assert "- [ch-bsd impressions (8)](impressions/)" in text, text
+    note = _note_lines(text, name)
+    assert len(note) == 1 and BAD_MAP_REASON in note[0], f"no index note line naming {name}:\n{text}"
+    assert name in said and BAD_MAP_REASON in said, f"the write's report omits the map:\n{said[-2000:]}"
+    assert FB_PREFIX not in text and "feedback memories folded" not in text, text
+    if kind == "feedback":
+        assert all(o in text for o in own), f"a feedback memory lost its own line:\n{text}"
+
+
+# ---- R10 --------------------------------------------------------------------------------------
+
+_SRC_DIR = Path(mi.__file__).parent
+_MAP_PATH_RE = re.compile(r"reference_[a-z0-9]+_classes\.md")
+_CLASS_LINE_RX = r"\]\(([^)#]+)#"            # the capture a class-line regex carries
+_READER_ARGS = ["memdir", "kind"]            # D2: `_read_class_map(memdir, kind)`
+
+
+def _str_of(node) -> str:
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value
+    if isinstance(node, ast.JoinedStr):
+        return "".join(v.value for v in node.values
+                       if isinstance(v, ast.Constant) and isinstance(v.value, str))
+    return ""
+
+
+def _class_map_breaches(sources: dict) -> list:
+    """D2's one-reader rule over `{file name: source}`: `_read_class_map` and `_class_map` are
+    defined once each, in `memory_index.py`, both `(memdir, kind)`; a `reference_*_classes.md`
+    string literal (a docstring is prose) appears once in all of `src/`, in `memory_index.py`; no
+    second `re` call carries a class-line pattern."""
+    out: list = []
+    literals: dict = {}
+    defs: dict = {"_read_class_map": [], "_class_map": []}
+    regexes: list = []
+    for name, src in sources.items():
+        tree = ast.parse(src)
+        docs = {id(n.body[0].value) for n in ast.walk(tree)
+                if isinstance(n, (ast.Module, ast.FunctionDef, ast.ClassDef)) and n.body
+                and isinstance(n.body[0], ast.Expr) and isinstance(n.body[0].value, ast.Constant)}
+        for n in ast.walk(tree):
+            if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in docs:
+                for lit in _MAP_PATH_RE.findall(n.value):
+                    literals.setdefault(lit, []).append(f"{name}:{n.lineno}")
+            if isinstance(n, ast.FunctionDef) and n.name in defs:
+                defs[n.name].append((name, n))
+            if (isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+                    and isinstance(n.func.value, ast.Name) and n.func.value.id == "re"
+                    and n.args and _CLASS_LINE_RX in _str_of(n.args[0])):
+                regexes.append(f"{name}:{n.lineno}")
+    for lit, at in sorted(literals.items()):
+        if len(at) > 1 or any(not a.startswith("memory_index.py:") for a in at):
+            out.append(f"path literal {lit} at {', '.join(at)}: one table row, no other copy")
+    for fn, found in defs.items():
+        where = [f"{n}:{f.lineno}" for n, f in found]
+        if len(found) != 1 or found[0][0] != "memory_index.py":
+            out.append(f"{fn} is defined {len(found)} times ({', '.join(where)}): one reader")
+        elif [a.arg for a in found[0][1].args.args] != _READER_ARGS:
+            out.append(f"{fn} takes {[a.arg for a in found[0][1].args.args]}, not {_READER_ARGS}")
+    if len(regexes) > 1:
+        out.append(f"{len(regexes)} class-line regexes ({', '.join(regexes)}): one `_CLASS_RE`")
+    return out
+
+
+def test_one_class_map_reader_serves_every_kind(tmp_path):
+    """R10 / D2: `CLASS_MAPS` holds both kinds (path, label, id prefix), one `_read_class_map(memdir,
+    kind)` reads either map and one `_class_map(memdir, kind)` is its fallback; a guard over `src/`
+    holds the rest: no second reader, no `reference_*_classes.md` literal beside the table, no second
+    class-line regex. Planted must-fail: a second module with its own reader, path literal and
+    regex trips each rule. Mutant: a second map reader."""
+    maps = mi.CLASS_MAPS
+    assert sorted(maps) == ["feedback", "impression"], sorted(maps)
+    for kind, want in (("impression", ("reference/reference_impression_classes.md", "ch-bsd",
+                                       "impression_bsd_")),
+                       ("feedback", (FB_MAP_REL, "feedback", "feedback_"))):
+        row = repr(maps[kind])
+        assert all(w in row for w in want), (kind, row)
+    d = tmp_path / "memory"
+    d.mkdir()
+    write_class_map(d)
+    write_feedback_map(d, R1_CLASSES)
+    assert [t for t, _s, _l in mi._read_class_map(d, "impression")][:2] == [
+        TITLES["SA-1"], TITLES["SA-6"]]
+    assert [(t, [i for i, _g in ls]) for t, _s, ls in mi._read_class_map(d, "feedback")] == [
+        (t, ids) for t, _s, ids in R1_CLASSES]
+    assert mi._class_map(d, "feedback") == mi._read_class_map(d, "feedback")
+    planted = {
+        "planted.py": 'import re\nPATH = "reference/reference_planted_classes.md"\n'
+                      'RX = re.compile(r"^- \\[x: [^\\]]*\\]\\(([^)#]+)#[^)]*\\)")\n'
+                      "def _read_class_map(memdir, kind):\n    return None\n"}
+    real = {p.relative_to(_SRC_DIR).as_posix(): p.read_text(encoding="utf-8")
+            for p in sorted(_SRC_DIR.rglob("*.py"))}
+    got = _class_map_breaches({**real, **planted})
+    assert any("path literal reference_planted_classes.md" in g for g in got), got
+    assert any("_read_class_map is defined 2 times" in g for g in got), got
+    assert any("class-line regexes" in g for g in got), got
+    assert _class_map_breaches(real) == []
