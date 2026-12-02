@@ -80,11 +80,22 @@ Src head `d8dbcfb1` (the later commits add and remove two temporary diagnostic t
 
 ## Acceptance criteria {#acceptance}
 
-After L439 (the lead's test edits merged at `7dc9737c`; `rmx_memory` `promote` made store-tier by
-`ba1b46a6`), lane slot rmxtest4 at `ba1b46a6` (`green-243-6.log`; `tests/test_hub_http.py`,
-`test_verb_parity.py`, `test_store_identity.py`, `test_verb_host_http.py`): **303 passed, 2 failed**. All
-of `tests/test_hub_http.py` passes, the six L439 tests included, the real-default 25 s test too. The 2
-failures are the lead's `test_verb_parity.py` tables ([[#open]] 4).
+After L439 (the lead's test edits merged at `7dc9737c`, `39d76ffc` and `d12b5dfb`; `rmx_memory` `promote`
+made store-tier by `ba1b46a6`), lane slot rmxtest4:
+
+- `green-243-6.log` (`ba1b46a6`; `test_hub_http`, `test_verb_parity`, `test_store_identity`,
+  `test_verb_host_http`): 303 passed, 2 failed (the parity tables, since edited by the lead).
+- `green-243-7.log` (`39d76ffc`; `test_hub_http`, `test_verb_parity`, `test_runtime_identity_surface`):
+  "261 passed in 55.61s", exit 1: the sandbox leak check (bug-229), see [[#leak]].
+- `green-243-8.log` (`39d76ffc`; `test_hub_http` alone): "45 passed in 46.25s", exit 1, the same leak.
+- `green-243-9.log` (probe `d4bc1f8f` = `39d76ffc` plus one line in `hub_main`, branch
+  `green-243-probe-watchdog`, not for merge): "45 passed in 43.00s", exit 0, no leak.
+- `green-243-10.log` (merged `d12b5dfb`, the lead's `34cc747d` carries that same line; `test_hub_http`,
+  `test_verb_parity`, `test_runtime_identity_surface`): **"261 passed in 52.99s", exit 0, no leak.**
+
+The two census failures (`test_l2_the_engine_imports_of_verbs_do_not_rise`,
+`test_a_member_reads_the_core_late_and_holds_no_global`) are bug-479, failing the same way at base; they
+are not in the final run's files.
 
 Verb parity, store identity, census, MCP, the 24.2 host, instruction and hook tests, `green-243-2.log`
 (`b972a5c9`, 17 files): 13 failed, 1332 passed, of which: 5 are the above, 3 `test_hub.py` shutdown tests
@@ -123,6 +134,27 @@ SA-10 power:   RED's notes list each test's E line at base (43 failed, 1 passed 
 SA-8 handoff:  open items below; none is on paper only: 1 -> lead ruling on the engine's host load,
                2/3 -> RED test repairs, 4 -> the lead's edits (L421 (7)), 5, 6 -> POP rows 24.4 / 24.5.
 ```
+
+## The leaked daemon {#leak}
+
+Runs -7 and -8 passed every test and exited 1: one `daemon start --no-watch` process, spawned in
+`test_ac7_a_global_write_on_a_held_daemon_is_clamped_to_25s_at_the_default_budget`, outlived the session,
+on `r/<n>/.refmatrix`, the test's own per-test store (`REFMATRIX_ROOT`), not the held global store.
+
+- **Who spawned it:** `Watchdog._check` through `_restart` (`hub.py`), not `global_write` or
+  `ensure_global_daemon` (their spawn passes `-p global`; this argv has no `-p`). The module-scoped
+  `hub_main` hub of `tests/test_hub_http.py` runs in the test process with its watchdog on (15 s tick).
+  `discovery.discover_roots` adds `$REFMATRIX_ROOT`, the per-test store, which has no daemon; two
+  consecutive "no-process" ticks restart it. Only the 25 s test spans two ticks under one per-test root.
+  Reproduced in a scratch script (`RMX_HUB_WATCH_INTERVAL=1`, an empty `REFMATRIX_ROOT`): `hub.log` says
+  "watchdog spawned daemon for <that root>".
+- **Not a src bug; busy is not absent on both spawn paths.** `global_write` reads `daemon_status` (a live
+  rmx pid that does not answer is busy: `VerbBusyError`, no spawn); the watchdog restarts only a daemon
+  with no live pid, never one with a live pid and a heartbeat under 60 s. A real busy global daemon never
+  gets a second one beside it. `HeldWriterDaemon` writes `rmxd.pid`, so the fixture is realistic too.
+- **Fix: the lead's test edit** `34cc747d`: `h.watchdog.interval = 3600.0` in `hub_main`, so the
+  in-process hub's watchdog ticks once. Run -9 (the probe) and -10 (merged) exit 0 with no leak. No bug
+  row.
 
 ## Open {#open}
 
