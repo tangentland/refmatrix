@@ -180,18 +180,78 @@ def record(root: Path, env: dict, event: str, *, t: "float | None" = None
 
 
 # The activity states of an agent that is stalled and the lead must see first (bug-405's
-# waiting-first order): a call with no result (bug-396), and a background run's completion queued
-# with no turn after it (bug-487).
+# waiting-first order): a call with no result (bug-396), and a background run's completion
+# enqueued in the parent transcript with no remove and no turn after it (bug-487).
 STALLED_STATES = ("waiting", "queued")
+PARENT_TAIL_BYTES = 8 * 1024 * 1024  # the parent transcript's tail read for queue records
+_QUEUE_OP = b'"queue-operation"'
+_TOOL_USE_ID = re.compile(r"<tool-use-id>([^<\s]+)</tool-use-id>")
 
 
-def _queued_completion(rec: dict) -> bool:
-    """A background task's completion that Claude Code queued for an idle agent: an
-    `attachment` record of type `queued_command` in `task-notification` mode (bug-487: measured
-    from red-0904fix's transcript, 2026-12-01; no turn starts for it)."""
-    att = _dict(rec.get("attachment"))
-    return (rec.get("type") == "attachment" and att.get("type") == "queued_command"
-            and att.get("commandMode") == "task-notification")
+def parent_of(agent_transcript: "str | None") -> "str | None":
+    """The parent session transcript of `<session>/subagents/agent-<id>.jsonl`
+    (`<session>.jsonl`, the inverse of `agent_transcript_for`), or None for another layout."""
+    if not agent_transcript:
+        return None
+    p = Path(str(agent_transcript))
+    if p.parent.name != "subagents":
+        return None
+    return str(p.parent.parent) + ".jsonl"
+
+
+def queued_completions(parent: "str | None") -> dict:
+    """The background completions Claude Code holds for an agent that has not taken them:
+    `{"state": "read", "pending": {tool_use_id: enqueue timestamp}}`, from the
+    `queue-operation` records in the tail (`PARENT_TAIL_BYTES`) of the PARENT session transcript:
+    an `enqueue` whose content names a `<tool-use-id>`, with no later `remove` of the same content.
+    `missing` with no file; `unreadable` with the error.
+
+    Why the parent (bug-487, measured on red-0904fix's transcripts, 2026-12-01): during its 2 h
+    stall the agent's own transcript gained nothing. The two completions were `enqueue` records
+    in the lead's transcript at 23:19:21Z and 23:19:50Z, `remove`d only at the wake (01:21:55Z);
+    Claude Code writes them into the agent's transcript as `queued_command` attachments at the
+    dequeue, after the wake's first records, so an attachment there is an agent mid-turn. An
+    enqueue older than the tail window is not seen (no alert, never a false one)."""
+    if not parent:
+        return {"state": "missing"}
+    p = Path(parent)
+    try:
+        size = p.stat().st_size
+        with open(p, "rb") as f:
+            start = max(0, size - PARENT_TAIL_BYTES)
+            f.seek(start)
+            data = f.read(size - start)
+    except FileNotFoundError:
+        return {"state": "missing"}
+    except OSError as e:
+        return {"state": "unreadable", "error": f"{type(e).__name__}: {e}"}
+    lines = data.split(b"\n")
+    if start > 0:
+        lines = lines[1:]               # the window began inside a line
+    held: "dict[str, list]" = {}        # content -> [(tool_use_id, ts)], oldest first
+    for ln in lines:
+        if _QUEUE_OP not in ln:
+            continue
+        try:
+            rec = json.loads(ln)
+        except (ValueError, RecursionError):
+            continue                    # a line still being written; the next sample reads it
+        if not isinstance(rec, dict) or rec.get("type") != "queue-operation":
+            continue
+        content = rec.get("content")
+        if not isinstance(content, str):
+            continue
+        if rec.get("operation") == "enqueue":
+            m = _TOOL_USE_ID.search(content)
+            if m:
+                held.setdefault(content, []).append((m.group(1), rec.get("timestamp")))
+        elif rec.get("operation") == "remove" and held.get(content):
+            held[content].pop(0)
+    pending: dict = {}
+    for entries in held.values():
+        for tid, ts in entries:
+            pending.setdefault(tid, ts)
+    return {"state": "read", "pending": pending}
 
 
 def _scan(data: bytes, partial_head: bool,
@@ -199,15 +259,14 @@ def _scan(data: bytes, partial_head: bool,
     """(the last `tool_use` {tool, id, ts}, the tool_result ids after it, unparsable lines).
     `seen`, when given, also collects `tool_calls` (how many `tool_use` records the window
     holds) and `last_message` (the newest `SendMessage` call's timestamp), which task 1k D9 3's
-    agent class reads, and `queued` (bug-487): the timestamp of the first queued
-    `task-notification` with no assistant record after it, else None."""
+    agent class reads, and, for bug-487's join with the parent's queue records, `tool_ids` (every
+    `tool_use` id in the window) and `last_assistant` (the newest assistant record's timestamp)."""
     lines = data.split(b"\n")
     if partial_head:
         lines = lines[1:]               # the window began inside a line
     last = None
     results_after: set = set()
     bad = 0
-    queued = None
     for ln in lines:
         if not ln.strip():
             continue
@@ -219,10 +278,8 @@ def _scan(data: bytes, partial_head: bool,
         if not isinstance(rec, dict):
             bad += 1
             continue
-        if rec.get("type") == "assistant":
-            queued = None               # the agent took a turn after the completion
-        elif queued is None and _queued_completion(rec):
-            queued = rec.get("timestamp") or "?"
+        if seen is not None and rec.get("type") == "assistant":
+            seen["last_assistant"] = rec.get("timestamp")
         content = _dict(rec.get("message")).get("content")
         if not isinstance(content, list):
             continue
@@ -234,24 +291,23 @@ def _scan(data: bytes, partial_head: bool,
                 results_after = set()
                 if seen is not None:
                     seen["tool_calls"] = seen.get("tool_calls", 0) + 1
+                    seen.setdefault("tool_ids", set()).add(c.get("id"))
                     if c.get("name") == "SendMessage":
                         seen["last_message"] = rec.get("timestamp")
             elif rec.get("type") == "user" and c.get("type") == "tool_result":
                 results_after.add(c.get("tool_use_id"))
-    if seen is not None:
-        seen["queued"] = queued
     return last, results_after, bad
 
 
-def last_activity(path: "str | None") -> dict:
+def last_activity(path: "str | None", pending: "dict | None" = None) -> dict:
     """What an agent transcript last shows: `{"state": "waiting", "tool", "since"}` when its
     last `tool_use` has no result after it (a call still running, or held on a permission
-    ask: bug-396); `{"state": "queued", "since"}` when it ends in a queued `task-notification`
-    with no assistant record after it (a background run finished while the agent was idle, and
-    Claude Code starts no turn for it: bug-487; `since` is the first such completion's
-    timestamp); else `{"state": "written", "mtime"}`; `missing` when there is no file yet;
+    ask: bug-396); `{"state": "queued", "since"}` when `pending` (`queued_completions` of its
+    parent transcript) holds a completion of one of its tool calls enqueued after its last
+    assistant record (a background run finished while it was idle, and Claude Code starts no
+    turn for it: bug-487; `since` is the earliest such enqueue); else `{"state": "written", "mtime"}`; `missing` when there is no file yet;
     `unreadable` with the error. Reads the file's tail, widening to `TAIL_MAX_BYTES` until a
-    `tool_use` is in the window; `unparsable` counts lines in the window that were not JSON
+    `tool_use` is in the window (and, with `pending`, one of its ids); `unparsable` counts lines in the window that were not JSON
     objects (a line still being written among them)."""
     if not path:
         return {"state": "missing"}
@@ -270,7 +326,8 @@ def last_activity(path: "str | None") -> dict:
                 f.seek(start)
                 seen: dict = {}
                 last, results, bad = _scan(f.read(size - start), start > 0, seen)
-                if last is not None or start == 0 or window >= TAIL_MAX_BYTES:
+                found = not pending or bool(set(pending) & seen.get("tool_ids", set()))
+                if (last is not None and found) or start == 0 or window >= TAIL_MAX_BYTES:
                     break
                 window *= 4
     except OSError as e:
@@ -278,11 +335,31 @@ def last_activity(path: "str | None") -> dict:
     out: dict = {"mtime": st.st_mtime, "unparsable": bad}
     if last is not None and last.get("id") not in results:
         out.update(state="waiting", tool=last.get("tool") or "?", since=last.get("ts"))
-    elif seen.get("queued") is not None:
-        out.update(state="queued", since=seen["queued"])
+    elif (q := _queued_since(pending, seen)) is not None:
+        out.update(state="queued", since=q)
     else:
         out["state"] = "written"
     return out
+
+
+def _queued_since(pending: "dict | None", seen: dict) -> "str | None":
+    """The earliest enqueue in `pending` of a tool call in this transcript's window that came
+    after its last assistant record (none after it: no turn was taken), else None. An enqueue
+    whose time does not parse is kept, so the caller says it cannot time it."""
+    if not pending:
+        return None
+    ids = seen.get("tool_ids", set())
+    la = _epoch_of(seen.get("last_assistant")) if seen.get("last_assistant") else None
+    best, best_t = None, None
+    for tid, ts in pending.items():
+        if tid not in ids:
+            continue
+        t = _epoch_of(ts)
+        if t is not None and la is not None and t <= la:
+            continue                    # the agent took a turn after this completion
+        if best is None or (t is not None and (best_t is None or t < best_t)):
+            best, best_t = ts if ts else "?", t
+    return best
 
 
 def transcript_facts(path: "str | None") -> dict:
@@ -331,10 +408,10 @@ def _epoch_of(ts) -> "float | None":
 
 def _after_stop(act: dict, stop_t: float) -> dict:
     """A teammate with a stop row: `idle since <stop>` when the stop is newer than the
-    transcript's last activity (a pending call's start or a queued completion's time, else its
-    last write; none when there is no transcript), else the transcript's activity (it was
-    resumed after the stop, or a completion was queued for it after the stop: bug-487)."""
-    seen = (_epoch_of(act.get("since")) if act.get("state") in STALLED_STATES
+    transcript's last activity (a pending call's start, else its last write; none when there is
+    no transcript), else the transcript's activity (it was resumed after the stop). A `queued`
+    stall never reaches it: `open_agents` keeps it whatever the stops say (bug-487)."""
+    seen = (_epoch_of(act.get("since")) if act.get("state") == "waiting"
             else act.get("mtime") if act.get("state") == "written" else None)
     if seen is None or stop_t > float(seen):
         return {"state": "idle", "since": stop_t}
@@ -378,7 +455,11 @@ def open_agents(root: Path) -> dict:
     was cut behind a dozen newer idle ones, which is the agent the lead most needs to see. So
     every open launch's activity is known before the cut: one stat for a launch whose stop is
     newer than its transcript (`_idle_by_stop`), one transcript tail (`last_activity`, at most
-    `TAIL_MAX_BYTES`) for each other one. Rows older than `KEEP_S` are reaped on append."""
+    `TAIL_MAX_BYTES`) for each other one, and one parent-transcript tail per parent session
+    (`queued_completions`, at most `PARENT_TAIL_BYTES`): bug-487's queued completions, which
+    also re-read the transcript of an agent idle by its stop when its parent holds one. A
+    parent that cannot be read is said on the row (`activity.queue_error`). Rows older than
+    `KEEP_S` are reaped on append."""
     p = ledger_path(root)
     if not p.exists():
         return {"state": "absent", "ledger": str(p)}
@@ -387,13 +468,18 @@ def open_agents(root: Path) -> dict:
     except OSError as e:
         return {"state": "unknown", "ledger": str(p), "note": f"{type(e).__name__}: {e}"}
     stops: "dict[str, float]" = {}
+    stop_paths: "dict[str, str]" = {}   # the newest stop's agent transcript (bug-487)
     launches: dict = {}
     for r in rows:
         aid = str(r["agent_id"]) if r.get("agent_id") else None
         if aid is None:
             continue
         if r.get("event") == "stop":
-            stops[aid] = max(stops.get(aid, float("-inf")), _row_epoch(r) or 0.0)
+            t = _row_epoch(r) or 0.0
+            if t >= stops.get(aid, float("-inf")):
+                if r.get("agent_transcript"):
+                    stop_paths[aid] = str(r["agent_transcript"])
+            stops[aid] = max(stops.get(aid, float("-inf")), t)
         elif r.get("event") == "launch":
             launches[aid] = r                           # the newest launch row of an id wins
     live = [r for aid, r in launches.items()
@@ -401,13 +487,29 @@ def open_agents(root: Path) -> dict:
             and (aid not in stops or r.get("status") in STAYS_AFTER_STOP)]
     live.sort(key=lambda r: _row_epoch(r) or 0.0, reverse=True)
     rows_act = []
+    queues: "dict[str, dict]" = {}      # one read per parent transcript
     for r in live:
         aid = str(r["agent_id"])
-        act = _idle_by_stop(r, stops.get(aid))
-        if act is None:
-            act = last_activity(r.get("agent_transcript"))
-            if aid in stops:
-                act = _after_stop(act, stops[aid])
+        at = stop_paths.get(aid) or r.get("agent_transcript")
+        act = _idle_by_stop(dict(r, agent_transcript=at), stops.get(aid))
+        # bug-487: a completion enqueued in the parent transcript with no remove and no turn
+        # after it is a stall whatever the stops say (red-0904fix's SubagentStop came at its
+        # turn's end, 20 s before the enqueue). The agent's transcript is read where its newest
+        # stop says it is: after the lead's /clear it moves to the new session's directory, and
+        # the enqueues are in that session's transcript, not the launch's.
+        parent = parent_of(at) or r.get("parent_transcript")
+        if parent not in queues:
+            queues[parent] = queued_completions(parent)
+        q = queues[parent]
+        pending = q.get("pending") or None
+        if act is None or pending:
+            full = last_activity(at, pending)
+            if full.get("state") == "queued":
+                act = full
+            elif act is None:
+                act = _after_stop(full, stops[aid]) if aid in stops else full
+        if q.get("state") == "unreadable":
+            act = dict(act, queue_error=f"{parent}: {q.get('error')}")
         rows_act.append(dict(r, activity=act))
     rows_act.sort(key=lambda a: a["activity"].get("state") not in STALLED_STATES)   # stable
     shown = rows_act[:AGENTS_MAX]

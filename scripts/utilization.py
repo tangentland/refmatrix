@@ -28,10 +28,9 @@ on load and POP drift and on stale registrations, and was not armed when a real 
 - STOP (the watch exits 3): an agent stopped at a run limit (task 1m D10: a `stop` row written
   after the watch started; rows already there are its baseline); an open launch-ledger agent
   whose last tool call has been waiting over 30 min (a stalled ask, which no hook can see); an
-  open launch-ledger agent whose transcript ends in a queued `task-notification` with no turn
-  after it for over 5 min (bug-487: Claude Code starts no turn for an idle agent's finished
-  background run, so the lead must message it);
-  memory free below its floor; a lane run waiting for a slot past its threshold.
+  open launch-ledger agent with a `task-notification` enqueued in its parent transcript, not
+  removed and with no turn after it, for over 5 min (bug-487: Claude Code starts no turn for an
+  idle agent's finished background run, so the lead must message it); memory free below its floor; a lane run waiting for a slot past its threshold.
 - ADVISORY (printed once when it first appears, logged in every sample, the watch goes on): load,
   Spotlight, hogs, the per-repo lane cap, POP drift, an agent past 150% of a lane-groups.conf box,
   an unreadable lane-groups.conf line. The hook enforces time now, and the ledger alert catches
@@ -406,9 +405,11 @@ def waiting_alerts(store: Path, advisories: list[str]) -> list[str]:
     """STOP alerts for a stalled launch-ledger agent (`agent_ledger.STALLED_STATES`): its last
     tool call has had no result for over `WAITING_MAX_MIN` (D13: a stalled ask or a hung call,
     which no hook can see: bug-396), or a background run's completion has been queued with no
-    turn after it for over `QUEUED_MAX_MIN` (bug-487: Claude Code starts no turn for an idle
-    agent's queued `task-notification`; only a message wakes it). An unreadable ledger, or a
-    stalled agent whose time does not parse, is an advisory line, not a skip."""
+    turn after it for over `QUEUED_MAX_MIN` (bug-487: an `enqueue` in the parent transcript
+    with no `remove`, naming one of its tool calls; Claude Code starts no turn for an idle
+    agent's queued `task-notification`, and only a message wakes it). An unreadable ledger or
+    parent transcript, or a stalled agent whose time does not parse, is an advisory line, not a
+    skip."""
     from refmatrix import agent_ledger
     st = agent_ledger.open_agents(store)
     if st.get("state") == "unknown":
@@ -419,9 +420,12 @@ def waiting_alerts(store: Path, advisories: list[str]) -> list[str]:
     for a in st.get("agents", []):
         act = a.get("activity", {})
         state = act.get("state")
+        who = a.get("name") or a.get("agent_id")
+        if act.get("queue_error"):
+            advisories.append(f"agent {who}: its parent transcript cannot be read, so a queued "
+                              f"completion cannot be seen ({act['queue_error']})")
         if state not in agent_ledger.STALLED_STATES:
             continue
-        who = a.get("name") or a.get("agent_id")
         since = agent_ledger._epoch_of(act.get("since"))
         if since is None:
             advisories.append(f"agent {who} is {state} since an unparsed time "

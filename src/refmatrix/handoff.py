@@ -1895,7 +1895,10 @@ def _activity_text(act: dict) -> str:
     else:
         out = f"transcript unreadable ({act.get('error') or 'no reason recorded'})"
     n = act.get("unparsable") or 0
-    return out + (f" ({n} unparsable tail line{'s' if n != 1 else ''})" if n else "")
+    out += f" ({n} unparsable tail line{'s' if n != 1 else ''})" if n else ""
+    if act.get("queue_error"):          # bug-487: its queued completions could not be read
+        out += f" (parent transcript unreadable, queued completions unknown: {act['queue_error']})"
+    return out
 
 
 def _ledger_agent_lines(a: dict) -> "list[str]":
