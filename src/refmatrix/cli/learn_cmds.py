@@ -155,10 +155,9 @@ def switch_cmd(name, action, is_global):
     try:
         marker = _sw.set_on(root, name, on, scope=scope)
     except OSError as e:
-        raise click.ClickException(
-            f"switch {name} {action} ({scope}): {type(e).__name__}: {e} -- see "
-            f"`rmx switch {name}` for what took effect (the marker is written before the "
-            f"flip line)") from e
+        raise click.ClickException(_sw.switch_line(
+            "flip-unrecorded", name=name, action=action, scope=scope,
+            error=f"{type(e).__name__}: {e}")) from e
     _cli.console.print(f"{name} {action} for the {scope} scope ({marker})", soft_wrap=True)
     st = _sw.state(root, name)
     if st.marker_error:
@@ -186,6 +185,20 @@ def _switch_status(root, name: str) -> None:
         ms = _ls.marker_state(m)
         shown = {"present": "present", "absent": "-"}.get(ms, "[red]UNREADABLE[/]")
         _cli.console.print(f"  {label} marker: {m}  {shown}", soft_wrap=True)
+    # bsd-0904 B2 (L426): the hook path cannot print (its stderr is discarded), so its reports
+    # are kept in `<rmx home>/switch-hook-reports.log` and shown here, the last day's.
+    from rich.markup import escape as _esc
+    import time as _time
+    reports, rproblems = _sw.recent_hook_reports(name)
+    for p in rproblems:
+        _cli.console.print(f"[yellow]hook reports[/] {_esc(p)}", soft_wrap=True)
+        click.echo(f"rmx: switch {name}: hook reports: {p}", err=True)
+    if reports:
+        ts, rest = reports[-1]
+        when = _time.strftime("%Y-%m-%d %H:%M", _time.localtime(ts))
+        _cli.console.print(f"[yellow]hook reports (24 h)[/] {len(reports)} in "
+                           f"{_esc(str(_sw.hook_reports_log()))}; latest {when}: {_esc(rest)}",
+                           soft_wrap=True)
     flip, problems = _sw.last_flip(root, name)
     for p in problems:
         _cli.console.print(f"[yellow]flip log[/] {p}", soft_wrap=True)

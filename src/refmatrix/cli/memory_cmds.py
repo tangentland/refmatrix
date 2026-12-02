@@ -837,7 +837,8 @@ def memory_recall(query, prompt_query, text, stdin_json, k, recent, since,
 
 
 def _stm_mod_agent(envelope: dict) -> bool:
-    """True when the hook envelope's prompt is a subagent's report (bug-475)."""
+    """True when the hook envelope's prompt is a harness delivery, not the user's (bug-475;
+    bsd-0904 S1: an agent message, a task notification or a cross-session message)."""
     from refmatrix import stm as stm_mod
     return stm_mod.HookEnvelope(envelope, None).is_agent_message
 
@@ -893,7 +894,7 @@ def _memory_recall_impl(query, prompt_query, text, stdin_json, k, recent, since,
                                       read_stdin=False)
     rec.set_query(q, _envelope)
     if stdin_json and not q and _envelope is not None and _stm_mod_agent(_envelope):
-        # bug-475: a subagent's report is no prompt: nothing searched, no query.log row, no
+        # bug-475 / bsd-0904 S1: a harness delivery is no prompt: nothing searched, no query.log row, no
         # recall events, nothing printed (`--pack`, the hook's form, prints nothing either way).
         rec.nothing_asked = True
         if rec.tlog is not None:

@@ -1409,8 +1409,9 @@ def _resolve_query_env(
     `envelope-unreadable` row, then the `--stdin-json: invalid JSON on stdin`
     exit); without it, a JSON object is the envelope and anything else is raw
     prose (`fix the {braces` is a prompt, not an error). The prompt is the first
-    of `stm.HOOK_PROMPT_KEYS` the envelope carries; an agent's report
-    (`stm.is_agent_message`, bug-475) resolves to '' so no verb searches it.
+    of `stm.HOOK_PROMPT_KEYS` the envelope carries; a harness delivery (an agent's
+    report, a task notification, a cross-session message: `stm.is_agent_message`,
+    bug-475, bsd-0904 S1) resolves to '' so no verb searches it.
 
     `read_stdin=False` suppresses the implicit non-tty stdin read (so
     `context` / `memory recall` don't consume a pipe unless --stdin-json is
@@ -1431,7 +1432,8 @@ def _resolve_query_env(
     if stdin_json and env.envelope is None:
         raise click.ClickException("--stdin-json: invalid JSON on stdin")
     if env.is_agent_message:
-        # bug-475: a subagent's report is not the user's prompt: nothing to search or inject.
+        # bug-475 / bsd-0904 S1: a harness delivery is not the user's prompt: nothing to
+        # search or inject.
         return "", env.envelope
     return env.prompt.strip(), env.envelope
 

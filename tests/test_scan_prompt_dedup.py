@@ -500,12 +500,28 @@ def test_scan_prompt_capture_past_a_tier_one_stop_maps_the_other_symbols(
 # still gets its context (the control). The skip lives where the prompt is read, so the mod's
 # `prompt.submit` (24.6), which calls the same verbs, inherits it.
 
-_AGENT_WRAP = '<agent-message from="a0b1c2d3e4f5">\n{}\n</agent-message>'
+#
+# bsd-0904 S1 (L426, 2026-12-01): the predicate matched `<agent-message ` only. In 7 days of the
+# dev store's query.log `<task-notification>` drew 330 scans and `<cross-session-message` 33,
+# against 56 agent messages: ~85% of the non-user prompts were still searched. One predicate
+# skips all three wrappers; the user's own text stays the control.
+
+_PROMPT_WRAPS = {
+    "agent-message": '<agent-message from="a0b1c2d3e4f5">\n{}\n</agent-message>',
+    "task-notification": ("<task-notification>\n<task-id>b7c1d2e3f4a5</task-id>\n"
+                          "<status>completed</status>\n"
+                          "<summary>Agent \"lane run\" completed</summary>\n"
+                          "<result>{}</result>\n</task-notification>"),
+    "cross-session-message": ('<cross-session-message from="worker [3fa9c1]">\n{}\n'
+                              "</cross-session-message>"),
+}
 
 
+@pytest.mark.parametrize("wrap", sorted(_PROMPT_WRAPS))
 @pytest.mark.parametrize("needle", ["scan-prompt", "memory recall"])
 def test_an_agent_message_prompt_gets_no_injected_context(supersede_store,
-                                                          _live_logs_untouched_here, needle):
+                                                          _live_logs_untouched_here, needle,
+                                                          wrap):
     root = supersede_store
     cmd = h.generated_cmd(root, "UserPromptSubmit", needle)
 
@@ -522,32 +538,67 @@ def test_an_agent_message_prompt_gets_no_injected_context(supersede_store,
     # answered.
     _out, asked = run(_SUP["plain"])
     assert asked >= 1, f"control: {needle} logged no query for the user's prompt"
-    out, asked = run(_AGENT_WRAP.format(_SUP["plain"]))
+    out, asked = run(_PROMPT_WRAPS[wrap].format(_SUP["plain"]))
     assert out.strip() == "" and asked == 0, (
-        f"bug-475: {needle} searched ({asked} query row(s)) or injected context for an "
-        f"agent's report: {out[:400]!r}")
+        f"bug-475/0904-S1: {needle} searched ({asked} query row(s)) or injected context for a "
+        f"<{wrap}> prompt: {out[:400]!r}")
 
 
 # ---- bug-476: the curator line is said once per change per session -------------------------
 #
 # 2026-12-01: `curator-queue: 249 curator-relevant file change(s) ...` came back unchanged on
 # every prompt of a session (~500 B each). Claude Code sets `CLAUDE_CODE_SESSION_ID` in every
-# child of the session; with it set, `rmx curator status` prints its line once per session and
-# again only when the line changes. Without it, every call prints, as before.
+# child of the session; with it set, the HOOK's `rmx curator status` prints its line once per
+# session and again only when the line changes. Without it, every call prints, as before.
+#
+# bsd-0904 B1 (L426, 2026-12-01): the dedupe keyed on `CLAUDE_CODE_SESSION_ID` alone, so it
+# silenced every in-session caller: an agent's explicit `rmx curator status` printed '' after
+# the hook had said the line, and `status --drain` printed '' and drained the spool 3 -> 0
+# (bug-157's loss, again). The line is suppressed only under the hook invocation; an explicit
+# call always prints, and `--drain` prints every entry it drains (the spool keeps the rest).
+# The hook form is the GENERATED UserPromptSubmit entry, its environment prefix included, with
+# its scan-prompt segment cut (this per-test store has no daemon).
 
-def test_the_curator_line_is_said_once_per_change_per_session(tmp_path):
+def _curator_store() -> "tuple[Path, Path]":
     import os
     from pathlib import Path
-    from refmatrix import gmd_curator
     root = Path(os.environ["REFMATRIX_ROOT"])
     root.mkdir(parents=True, exist_ok=True)
-    proj = root.parent
+    return root, root.parent
+
+
+def _curator_hook_cmd(root) -> str:
+    cmd = h.generated_cmd(root, "UserPromptSubmit", "rmx curator status")
+    head = cmd.find("rmx ")
+    assert head > 0, cmd
+    segs = [s for s in cmd[head:].split(" ; ") if "rmx scan-prompt" not in s]
+    assert len(segs) == 1 and "rmx curator status" in segs[0], cmd
+    return cmd[:head] + segs[0]
+
+
+def _curator_status(root, session: "str | None", *, hook: bool, args=(), **env) -> str:
+    """One `rmx curator status` in `session` (as Claude Code sets `CLAUDE_CODE_SESSION_ID` in
+    every child of a session): the generated hook form, or an agent's explicit call."""
+    if hook:
+        assert not args, args
+        r = h.run_hook(_curator_hook_cmd(root), root=root, CLAUDE_CODE_SESSION_ID=session,
+                       envelope={"session_id": session or "", "prompt": "next step",
+                                 "hook_event_name": "UserPromptSubmit", "cwd": "",
+                                 "transcript_path": ""}, **env)
+    else:
+        r = h.run_rmx(["curator", "status", *args], root=root, CLAUDE_CODE_SESSION_ID=session,
+                      CLAUDECODE="1", **env)
+    assert r.returncode == 0, r.stderr[-1500:]
+    return r.stdout
+
+
+def test_the_curator_line_is_said_once_per_change_per_session(tmp_path):
+    from refmatrix import gmd_curator
+    root, proj = _curator_store()
     gmd_curator.write_spool(root, [str(proj / "docs" / f"b476_change_{i}.md") for i in range(3)])
 
     def status(session: "str | None") -> str:
-        r = h.run_rmx(["curator", "status"], root=root, CLAUDE_CODE_SESSION_ID=session)
-        assert r.returncode == 0, r.stderr[-1500:]
-        return r.stdout
+        return _curator_status(root, session, hook=True)
 
     assert "curator-queue: 3 " in status("sess-b476a"), "control: no curator line"
     assert status("sess-b476a").strip() == "", "bug-476: an unchanged line said twice"
@@ -557,6 +608,47 @@ def test_the_curator_line_is_said_once_per_change_per_session(tmp_path):
     assert status("sess-b476a").strip() == "", "bug-476: the changed line said twice"
     assert "curator-queue: 4 " in status(None), "with no session every call prints (1)"
     assert "curator-queue: 4 " in status(None), "with no session every call prints (2)"
+
+
+def test_an_explicit_in_session_curator_status_always_prints(tmp_path):
+    from refmatrix import gmd_curator
+    root, proj = _curator_store()
+    gmd_curator.write_spool(root, [str(proj / "docs" / f"b904_ask_{i}.md") for i in range(3)])
+    assert "curator-queue: 3 " in _curator_status(root, "sess-b904a", hook=True), (
+        "control: the hook said no curator line")
+    for n in (1, 2):
+        out = _curator_status(root, "sess-b904a", hook=False)
+        assert "curator-queue: 3 " in out, (
+            f"0904-B1: an explicit in-session `rmx curator status` (call {n}, after the hook "
+            f"said the line) printed {out!r}")
+
+
+@pytest.mark.parametrize("source", ["agent", "hook"])
+def test_an_in_session_curator_drain_prints_every_entry_it_drains(tmp_path, source):
+    """`--drain` under either invocation, in a session whose hook already said the line."""
+    from pathlib import Path
+    from refmatrix import gmd_curator
+    root, proj = _curator_store()
+    rels = [f"docs/b904_drain_{i}.md" for i in range(3)]
+    gmd_curator.write_spool(root, [str(proj / r) for r in rels])
+    assert "curator-queue: 3 " in _curator_status(root, "sess-b904d", hook=True), (
+        "control: the hook said no curator line")
+
+    def queued() -> "set[str]":
+        return {e["path"] for e in gmd_curator.read_spool(root, max_entries=None)["entries"]}
+
+    before = queued()
+    assert len(before) == 3, before
+    extra = {"RMX_INVOCATION_SOURCE": "hook"} if source == "hook" else {}
+    out = _curator_status(root, "sess-b904d", hook=False, args=["--drain"], **extra)
+    drained = sorted(str(Path(p).name) for p in before - queued())
+    unprinted = [d for d in drained if d not in out]
+    assert not unprinted, (
+        f"0904-B1: `status --drain` ({source}) drained {len(drained)} entr(ies), printed none "
+        f"of {unprinted}: stdout {out!r}")
+    assert all(r in out for r in rels) and not queued(), (
+        f"0904-B1: `status --drain` ({source}) did not print and drain all 3: stdout {out!r}, "
+        f"left {sorted(queued())}")
 
 
 # ---- L423 (1): the scan-prompt switch ------------------------------------------------------
@@ -572,6 +664,14 @@ def test_the_curator_line_is_said_once_per_change_per_session(tmp_path):
 # flip never reaches a parallel shard) and its own session (no per-session dedupe hides a block).
 
 _SWITCH_FLIP = re.compile(r"last flip: \d{4}-\d\d-\d\dT\S+ (on|off) \((store|global)\)")
+
+
+def _hook_writes(root) -> dict:
+    """What a scan-prompt hook call writes: query.log rows, recall events, capture records
+    (bsd-0904 S3: a paused call writes none of them)."""
+    caps = sum(h.line_count(f) for f in (root / "injection-capture").glob("capture-*.jsonl"))
+    return {"query.log": h.line_count(root / "query.log"),
+            "recall-events": h.line_count(root / "recall-events.jsonl"), "capture": caps}
 
 
 @pytest.mark.parametrize("scope", ["store", "global"])
@@ -599,8 +699,11 @@ def test_the_scan_prompt_switch_pauses_only_the_hook_entry(supersede_store, tmp_
         assert r.returncode == 0, (args, r.stdout[-1000:], r.stderr[-2000:])
         return r.stdout
 
+    w0 = _hook_writes(root)
     on = hook(scan_cmd)
     assert "=== context for" in on, f"control: scan-prompt delivered no block: {on[:400]!r}"
+    w1 = _hook_writes(root)
+    assert all(w1[k] > w0[k] for k in w0), f"control: an unpaused call wrote {w0} -> {w1}"
     assert "curator-queue: 1 " in on, f"control: no curator line: {on[-400:]!r}"
     # The module's first recall on a fresh store can come back empty inside the hook's 5 s
     # budget (lane lead-scanswitch-control, 2026-12-01: the [store] case alone); warm it once.
@@ -613,8 +716,11 @@ def test_the_scan_prompt_switch_pauses_only_the_hook_entry(supersede_store, tmp_
         assert "OFF" in st, f"status after off: {st!r}"
         flip = _SWITCH_FLIP.search(st)
         assert flip and flip.groups() == ("off", scope), f"no dated flip line: {st!r}"
+        w0 = _hook_writes(root)
         off = hook(scan_cmd)
         assert "=== context for" not in off, f"L423: the paused entry injected: {off[:400]!r}"
+        w1 = _hook_writes(root)
+        assert w1 == w0, f"0904-S3: a paused hook call wrote {w0} -> {w1}"
         assert "curator-queue: 1 " in off, f"L423: the curator line went with it: {off!r}"
         assert hook(recall_cmd).strip(), "L423: prompt recall went with the switch"
         r = h.run_rmx(["scan-prompt", "--text", _SUP["plain"]], root=root,
@@ -626,3 +732,158 @@ def test_the_scan_prompt_switch_pauses_only_the_hook_entry(supersede_store, tmp_
     st = switch()
     assert "ON" in st and (_SWITCH_FLIP.search(st) or [None, None])[1] == "on", st
     assert "=== context for" in hook(scan_cmd), "on did not restore the entry"
+
+
+# bsd-0904 B2 (L426, 2026-12-01): with the switch off at store scope and `<store>/switches`
+# unreadable, the marker walk falls through it (the pause fails open, the entry injects) and the
+# report went to stderr, which the generated command sends to /dev/null: no word anywhere while
+# the flip log says off. The report lands where the hook keeps it, and `rmx switch scan-prompt`
+# status prints it once the marker reads again. Through the GENERATED entry, its redirect
+# included.
+#
+# bsd-0904 confirm (L430, the lead's edit, 2026-12-01): the global scope failed. The log was in
+# `<rmx home>/switches/`, the global marker's own directory, so an unreadable global marker took
+# the log with it. The log is pinned at `<rmx home>/switch-hook-reports.log`, beside bug-080's
+# `learn-switch.log`, outside every marker directory, and the test runs at both scopes.
+
+@pytest.mark.parametrize("scope", ["store", "global"])
+def test_an_unreadable_switch_marker_is_reported_where_the_hook_keeps_it(
+        supersede_store, tmp_path, _live_logs_untouched_here, scope):
+    import os
+    root = supersede_store
+    scan_cmd = h.generated_cmd(root, "UserPromptSubmit", "scan-prompt")
+    assert "rmx scan-prompt" in scan_cmd and " 2>/dev/null" in scan_cmd, scan_cmd
+    rmx_home = tmp_path / "rmxhome"
+    rmx_home.mkdir()
+    report = rmx_home / "switch-hook-reports.log"
+    sw_dir = (root if scope == "store" else rmx_home) / "switches"
+    flag = () if scope == "store" else ("--global",)
+
+    def switch(*args: str) -> str:
+        r = h.run_rmx(["switch", "scan-prompt", *args], root=root, RMX_HOME=str(rmx_home))
+        assert r.returncode == 0, (args, r.stdout[-1000:], r.stderr[-2000:])
+        return r.stdout
+
+    switch("off", *flag)
+    try:
+        assert "OFF" in switch(), f"control: the {scope} marker did not turn the switch off"
+        assert sw_dir.is_dir(), f"control: the {scope} marker's directory is not {sw_dir}"
+        mode = sw_dir.stat().st_mode & 0o7777
+        os.chmod(sw_dir, 0)
+        try:
+            r = h.run_hook_bytes(scan_cmd, root=root, RMX_HOME=str(rmx_home), envelope={
+                "session_id": "sess-b904-unreadable", "prompt": _SUP["plain"],
+                "hook_event_name": "UserPromptSubmit", "cwd": "", "transcript_path": ""})
+        finally:
+            os.chmod(sw_dir, mode)
+        assert r.returncode == 0, r.stderr[-2000:]
+        out = r.stdout.decode("utf-8")
+        assert "=== context for" in out, (
+            f"the unreadable marker no longer reads as absent (the entry was paused): "
+            f"{out[:400]!r}")
+        lines = report.read_text(encoding="utf-8").splitlines() if report.exists() else []
+        said = [ln for ln in lines if "scan-prompt" in ln and "UNREADABLE" in ln]
+        assert said, (f"0904-B2 ({scope} scope): the hook's unreadable-marker report reached no "
+                      f"surface it keeps: {report} holds {lines!r}")
+        st = switch()
+        assert "OFF" in st, f"control: the marker reads again, the switch is off: {st!r}"
+        assert "UNREADABLE" in st, (
+            f"0904-B2 ({scope} scope): `rmx switch scan-prompt` status does not print the "
+            f"hook's report {said[-1]!r}: {st!r}")
+    finally:
+        switch("on", *flag)
+
+
+# ---- L432: every switch hint routes to a command that works (PATTERN hint-route-not-followed) --
+#
+# Written by the lead (L418, L432, 2026-12-01). The switch's `rmx ...` hints are one class table,
+# `switches.SWITCH_LINES`. The cases come from `SWITCH_CLASSES`: each reads its line where a user
+# meets it (status, the marker file, the refused flip) and runs every `rmx ...` route the line
+# names, literally. A class added to the table with no case here fails (`planted-class`).
+
+_SWITCH_ROUTE = re.compile(r"`(rmx [^`]+)`")
+
+
+def _switch_routes(text: str) -> "list[list[str]]":
+    import shlex
+    return [shlex.split(m)[1:] for m in _SWITCH_ROUTE.findall(" ".join(text.split()))]
+
+
+def _follow_pauses(root, rmx_home, switch):
+    switch("off")
+    routes = _switch_routes(switch())
+    assert ["scan-prompt"] in routes, f"the pauses line names no `rmx scan-prompt`: {routes}"
+    for args in routes:
+        r = h.run_rmx([*args, "--text", _SUP["plain"]], root=root, RMX_HOME=str(rmx_home))
+        assert r.returncode == 0 and "=== context for" in r.stdout, (
+            f"L432: `rmx {' '.join(args)}` (the pauses line's route) answered nothing while "
+            f"paused: {r.stdout[:400]!r} {r.stderr[-400:]!r}")
+
+
+def _follow_marker(root, rmx_home, switch):
+    switch("off")
+    body = (root / "switches" / "scan-prompt.off").read_text(encoding="utf-8")
+    routes = _switch_routes(body)
+    assert (["switch", "scan-prompt", "off"] in routes
+            and ["switch", "scan-prompt", "on"] in routes), f"marker body routes: {body!r}"
+    for args in routes:
+        r = h.run_rmx(args, root=root, RMX_HOME=str(rmx_home))
+        assert r.returncode == 0, (args, r.stderr[-1000:])
+        want = r"\bOFF\b" if args[-1] == "off" else r"\bON\b"
+        st = switch()
+        assert re.search(want, st), f"L432: `rmx {' '.join(args)}` left status {st!r}"
+
+
+def _follow_flip(root, rmx_home, switch):
+    flips = root / "switches" / "flips.jsonl"
+    flips.parent.mkdir(parents=True, exist_ok=True)
+    if flips.exists():
+        flips.unlink()
+    flips.mkdir()
+    try:
+        r = h.run_rmx(["switch", "scan-prompt", "off"], root=root, RMX_HOME=str(rmx_home))
+        text = r.stdout + r.stderr
+        assert r.returncode != 0, f"control: an unwritable flip log was not refused: {text!r}"
+        routes = _switch_routes(text)
+        assert ["switch", "scan-prompt"] in routes, f"the refusal names no route: {text!r}"
+        for args in routes:
+            r2 = h.run_rmx(args, root=root, RMX_HOME=str(rmx_home))
+            assert r2.returncode == 0 and re.search(r"\bOFF\b", r2.stdout), (
+                f"L432: `rmx {' '.join(args)}` (the refusal's route) did not show what took "
+                f"effect: exit {r2.returncode} {r2.stdout[-600:]!r} {r2.stderr[-600:]!r}")
+    finally:
+        flips.rmdir()
+
+
+_SWITCH_HINT_CASES = {"pauses-scan-prompt": _follow_pauses, "marker-body": _follow_marker,
+                      "flip-unrecorded": _follow_flip}
+
+
+def _switch_classes() -> "list[str]":
+    from refmatrix import switches
+    return sorted(switches.SWITCH_CLASSES)
+
+
+@pytest.mark.parametrize("cls", [*_switch_classes(), "planted-class"])
+def test_every_switch_hint_works(supersede_store, tmp_path, _live_logs_untouched_here, cls):
+    """L432 (PATTERN hint-route-not-followed): one case per `switches.SWITCH_CLASSES` class,
+    following every route its line names; `planted-class` proves a class with no case fails."""
+    if cls == "planted-class":
+        missing = (set(_switch_classes()) | {"planted-class"}) - set(_SWITCH_HINT_CASES)
+        assert missing == {"planted-class"}, f"the derivation missed a planted class: {missing}"
+        return
+    assert cls in _SWITCH_HINT_CASES, (
+        f"L432: SWITCH_LINES class {cls!r} has no followed case here")
+    root = supersede_store
+    rmx_home = tmp_path / "rmxhome"
+    rmx_home.mkdir()
+
+    def switch(*args: str) -> str:
+        r = h.run_rmx(["switch", "scan-prompt", *args], root=root, RMX_HOME=str(rmx_home))
+        assert r.returncode == 0, (args, r.stdout[-1000:], r.stderr[-2000:])
+        return r.stdout
+
+    try:
+        _SWITCH_HINT_CASES[cls](root, rmx_home, switch)
+    finally:
+        h.run_rmx(["switch", "scan-prompt", "on"], root=root, RMX_HOME=str(rmx_home))

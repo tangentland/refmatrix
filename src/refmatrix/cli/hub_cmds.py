@@ -915,7 +915,7 @@ def curator_status(drain: bool, quiet_when_empty: bool, limit: int, as_json: boo
         # One byte held back for click.echo's newline: the cap is on what is PRINTED.
         f = _hb.fit_blocks(blocks, max(1, cap - 1), trailer=_trailer)
         shown = set(rels[:min(f.kept, len(paths))])
-        if not _curator_line_already_said(root, f.text):
+        if not _curator_line_already_said(root, f.text, drain=drain):
             click.echo(f.text)
     if drain and out.get("token"):
         if as_json:
@@ -938,15 +938,25 @@ def curator_status(drain: bool, quiet_when_empty: bool, limit: int, as_json: boo
             _curator_verb(action="drain", token=done)
 
 
-def _curator_line_already_said(root: Path, line: str) -> bool:
+def _curator_line_already_said(root: Path, line: str, *, drain: bool) -> bool:
     """bug-476 (2026-12-01): `curator-queue: 249 ... change(s)` came back unchanged on every
     prompt of a session, ~500 B each. Claude Code sets `CLAUDE_CODE_SESSION_ID` in every child
-    of a session; with it set, the line is said once per session and again only when it
+    of a session; with it set, the HOOK's line is said once per session and again only when it
     changes (the last line said is kept under the store, one file per session, so parallel
     sessions never share a write). Without it, True is never returned: every call prints, as
-    before. A state that cannot be read or written is said on stderr and the line prints."""
+    before. A state that cannot be read or written is said on stderr and the line prints.
+
+    bsd-0904 B1 (L426, 2026-12-01): the session id alone was the key, and every child of a
+    session carries it, so an agent's explicit `rmx curator status` printed '' after the hook
+    had said the line, and `status --drain` printed '' and drained the spool it never showed
+    (bug-157's loss, again). Only the hook invocation (`RMX_INVOCATION_SOURCE=hook`, which
+    HOOK_ENV exports) is ever suppressed, and never with `--drain`: a drain prints every entry
+    it drains. Any other call returns False without reading or writing the state."""
     import hashlib
     import re
+    from refmatrix import telemetry as _tel
+    if drain or _tel.invocation_source() != "hook":
+        return False
     session = os.environ.get("CLAUDE_CODE_SESSION_ID", "").strip()
     if not session:
         return False
