@@ -47,7 +47,7 @@ cited by path here, because a wikilink would dangle on this branch. RED's notes 
   before). {#b1}
 - **B2** (`switches.py`, `cli/scan_cmds.py` on rel-0904, `verbs.scan_prompt` on master,
   `cli/learn_cmds.py`): `switches.say_hook_report(name, text)` keeps the report in
-  `<rmx home>/switches/hook-reports.log` (`report_from_hook`: `<epoch> switch <name>: <text>`,
+  `<rmx home>/switch-hook-reports.log` (moved there by L430, [[#l430]]; `report_from_hook`: `<epoch> switch <name>: <text>`,
   one line per distinct report per `HOOK_REPORT_EVERY_S` = 3600 s, read from a 256 KB tail) and
   also says it on stderr. If the log cannot be written, the stderr line says so. `rmx switch
   NAME` status prints the last 24 h of reports (`recent_hook_reports`: a count and the latest
@@ -146,3 +146,40 @@ SA-8 handoff:  the rate limit and the 24 h status window have no test of their o
 ```
 
 {#self-audit-body}
+
+## L430 fold: the log leaves the marker directory {#l430}
+
+The confirm (`workflow/bullshit/2026-12-01-1744-bsd-0904-confirm-a9453124.md` `#b2-global`,
+on master) found B2 still open at global scope. The log sat in `<rmx home>/switches/`, which is
+the global marker's own directory, so an unreadable global marker took the log with it. L430
+(Q182 = a) moved it to `<rmx home>/switch-hook-reports.log`, beside bug-080's
+`learn-switch.log` and outside every marker directory. The lead's test runs RED's B2 test at
+store and global scope (`1f381df8` on `green-0904fix`, `b6ce1418` on `green-0904fix-master`)
+and was not changed. {#l430-why}
+
+- **Change:** `switches.HOOK_REPORTS_NAME = "switch-hook-reports.log"`. `hook_reports_log()`
+  returns `rmx_home() / HOOK_REPORTS_NAME`, never under `DIR_NAME`. The module docstring and the
+  `hook_reports_log` docstring say why. The status reader (`recent_hook_reports`, via
+  `hook_reports_log()`) and the gates (`say_hook_report`) follow the new path without edits; the
+  comment in `cli/learn_cmds.py` is updated. Commits: `12fab8f1` on `green-0904fix`, cherry-picked
+  as `2b980e7d` on `green-0904fix-master`.
+- **Census:** `hook_reports_log()` is the one place the path is built. A `grep -rn` of
+  `src/` for `switches/hook-reports` and `hook-reports.log` (minus the new name) finds no
+  other site.
+
+| branch | sha | log | tally |
+|---|---|---|---|
+| `green-0904fix` | `12fab8f1` | `workflow/review-output/green-0904fix-l430.log` (mini) | 43 passed in 50.86s |
+| `green-0904fix-master` | `2b980e7d` | `workflow/review-output/green-0904fix-master-l430.log` (mini) | 43 passed in 51.97s |
+
+{#l430-tally}
+
+```
+SA-1 real:     the B2 test at both scopes through the generated entry, redirect included
+               (tallies above)
+SA-10 power:   the lead's 1f381df8 / b6ce1418 test (written against the old path; the confirm's
+               #b2-global is its seen-failing evidence)
+SA-8 handoff:  none new
+```
+
+{#l430-audit}
