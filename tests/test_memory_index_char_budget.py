@@ -525,7 +525,8 @@ def test_the_19_3_render_folds_feedback_last_to_fit_a_multibyte_char_budget(tmp_
 import os  # noqa: E402
 import subprocess  # noqa: E402
 
-from tests.test_memory_index import FB_MAP_REL, FB_PREFIX, write_feedback_map  # noqa: E402
+from tests.memory_index_support import FB_MAP_REL, write_feedback_map  # noqa: E402
+from tests.test_memory_index import FB_PREFIX  # noqa: E402
 
 
 def _feedback_classes(n: int, classes: int) -> list:
