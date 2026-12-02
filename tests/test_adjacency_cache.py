@@ -105,7 +105,7 @@ def _wait_warm_for_current_snapshot(root, timeout=60.0):
     while time.monotonic() < deadline:
         try:
             meta = json.loads((root / "adjacency.cache.json").read_text())
-            if meta["key"][-3:] == _snapshot_ident_of(root):
+            if meta["key"][-1] == ["snapshot", *_snapshot_ident_of(root)]:
                 return meta
         except (OSError, ValueError, KeyError):
             pass
