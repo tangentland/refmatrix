@@ -284,15 +284,57 @@ def test_route_modes_follow_the_declared_timeout_per_action(modgen):
             assert modes.get(action) == want, f"{name}.{action}: timeout {t} -> {want}, got {modes}"
 
 
+def test_every_verb_declares_a_timeout_and_only_two_actions_are_unbounded():
+    """B5 (L446): no verb is left without `@verb(timeouts=...)` (a forgotten declaration must not
+    cost a job round trip, and 24.2a R13 reads every bound from the declaration), and the only
+    `None` ("may outrun any budget") entries are `rmx_save_state` `*` and `rmx_canon` find."""
+    from refmatrix import verbs
+    undeclared = sorted(n for n, v in verbs.VERBS.items() if not v.timeouts)
+    assert undeclared == [], f"verbs with no declared timeout: {undeclared}"
+    unbounded = sorted((n, a) for n, v in verbs.VERBS.items() for a, t in v.timeouts.items()
+                       if t is None)
+    assert unbounded == [("rmx_canon", "find"), ("rmx_save_state", "*")], unbounded
+
+
+def test_the_declared_values_are_arch_244s_a2_table():
+    """B5, B1 (L446, `task-24.4-spec-answers` #a2): the bounds the modes follow. `rmx_context`,
+    `rmx_query`, `rmx_memory_recall` declare the sync deadline (no `store_clamped`, no ADR
+    change); `rmx_ingest` declares 10 s (it only enqueues a job); the other values as the table."""
+    from refmatrix import checks, verbs
+    s, t = verbs.SYNC_DEADLINE_S, {n: v.timeouts for n, v in verbs.VERBS.items()}
+    assert t["rmx_context"] == {"*": s} and t["rmx_query"] == {"*": s}
+    assert t["rmx_memory_recall"] == {"*": s}
+    assert t["rmx_ingest"] == {"*": 10.0}
+    assert t["rmx_graph"] == {"*": 10.0, "recall": 180.0, "dense": 180.0, "timeline": 60.0}
+    assert t["rmx_canon"] == {"find": None, "siblings": s, "link": 60.0}
+    assert t["rmx_curate"] == {"*": 60.0, "forget": 600.0}
+    assert t["rmx_save_state"] == {"*": None}
+    assert t["rmx_rules_check"] == {"*": checks.CHECK_TIMEOUT_S}
+    assert t["rmx_focus"] == {"*": s, "subjects": 10.0, "summarize": 60.0}
+    assert t["rmx_focus_observe"] == {"*": s}
+    for n in ("rmx_bus_pub", "rmx_discover", "rmx_where", "rmx_search", "rmx_task",
+              "rmx_taxonomy", "rmx_curator", "rmx_recall_state", "rmx_store_identity",
+              "rmx_focus_note", "rmx_queues", "rmx_refine", "rmx_locate", "rmx_projects"):
+        assert t[n] == {"*": s}, n
+
+
 def test_route_modes_match_24_5_r3s_table(modgen):
-    """AC-2: `rmx_graph` recall is submit and describe is sync; `rmx_save_state` (null timeout) is
-    submit. NOTE: master declares NO timeouts on either verb (the 24.5 R3 table says "3.7's
-    defaults" but no `@verb(timeouts=...)` carries them): GREEN needs the lead's ruling to declare
-    them (spec issue 2 in the RED notes)."""
-    routes = ts_const(verbs_ts(modgen.render()), "ROUTES")
-    assert routes["rmx_graph"]["modes"].get("recall") == "submit"
-    assert routes["rmx_graph"]["modes"].get("describe") == "sync"
-    assert routes["rmx_save_state"]["modes"].get("*") == "submit"
+    """AC-2, 24.5 R3 (L446): `rmx_graph` recall, dense and timeline are submit and describe is
+    sync; `rmx_save_state` (`None`) is submit; `rmx_canon` link and find are submit on the store
+    (find is hub-clamped, not store-clamped) and siblings sync; `rmx_curate` forget is submit;
+    `rmx_context`, `rmx_query`, `rmx_memory_recall` and `rmx_ingest` are sync (they declare the
+    sync deadline, or 10 s); a `rmx_bus_*` verb is sync."""
+    modes = {n: r["modes"] for n, r in ts_const(verbs_ts(modgen.render()), "ROUTES").items()}
+    assert [modes["rmx_graph"].get(a) for a in ("recall", "dense", "timeline", "describe")] == [
+        "submit", "submit", "submit", "sync"]
+    assert modes["rmx_graph"]["*"] == "sync"
+    assert modes["rmx_save_state"]["*"] == "submit"
+    assert (modes["rmx_canon"]["find"], modes["rmx_canon"]["link"],
+            modes["rmx_canon"]["siblings"]) == ("submit", "submit", "sync")
+    assert modes["rmx_curate"] == {"*": "submit", "forget": "submit"}
+    assert modes["rmx_rules_check"]["*"] == "submit"
+    for n in ("rmx_context", "rmx_query", "rmx_memory_recall", "rmx_ingest", "rmx_bus_pub"):
+        assert modes[n]["*"] == "sync", (n, modes[n])
 
 
 def test_local_actions_declare_the_sync_deadline_not_none():
