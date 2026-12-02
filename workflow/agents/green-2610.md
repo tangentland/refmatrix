@@ -53,3 +53,7 @@ edit: send the test, its E line and the requirement, and go on. Your summary dec
 limits: tool_calls=500 commits=40 lane_runs=12 active_min=240
 
 ## Amendments {#amendments}
+
+2026-12-02 (lead): 2 more lane runs: merge red-2610 `24ff7980` (the layout edits), one run of the layout file with RED's files, then the summary (L445).
+
+limits: lane_runs=14
