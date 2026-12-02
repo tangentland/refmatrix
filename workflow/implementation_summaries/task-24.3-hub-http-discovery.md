@@ -80,21 +80,11 @@ Src head `d8dbcfb1` (the later commits add and remove two temporary diagnostic t
 
 ## Acceptance criteria {#acceptance}
 
-Run on lane slot rmxtest4 at `d8dbcfb1` (`green-243-3.log`: `tests/test_hub_http.py` with the hub, watchdog
-and identity files: 6 failed, 116 passed). `tests/test_hub_http.py` alone: **39 passed, 5 failed**; the 5
-are the two RED test faults of [[#open]] 2 and 3 (proved by repairing them in a scratch run: 4 passed,
-`green-243-chk.log`, sha `5bb891e9`, including the one 25 s test at the default).
-
-| AC | tests | result |
-|---|---|---|
-| AC-1 R1 | `test_ac1_*` (2), `test_r1_*` (3) | pass |
-| AC-2 R2 R3 | `test_ac2_*` (5 + 6) | pass |
-| AC-3 R4 | `test_ac3_..._is_a_400` (6), `test_ac3_*` (3) | the 6 pass; the 3 add-then-read tests fail ([[#open]] 3) |
-| AC-4 R5 d7 | `test_ac4_*`, `test_r4_r5_*`, `test_r5_*` (10) | pass |
-| AC-6 d13 | `test_ac6_*` | pass (a regression guard, L438 (1)) |
-| AC-7 R9 | `..._served_on_the_hub[forget, retag, link]`, `..._refused_on_the_hub_without_running`, `..._submit_...` | pass |
-| AC-7 R9 | the two held-daemon promote tests | fail ([[#open]] 2) |
-| R8 | `test_r8_*` | pass |
+After L439 (the lead's test edits merged at `7dc9737c`; `rmx_memory` `promote` made store-tier by
+`ba1b46a6`), lane slot rmxtest4 at `ba1b46a6` (`green-243-6.log`; `tests/test_hub_http.py`,
+`test_verb_parity.py`, `test_store_identity.py`, `test_verb_host_http.py`): **303 passed, 2 failed**. All
+of `tests/test_hub_http.py` passes, the six L439 tests included, the real-default 25 s test too. The 2
+failures are the lead's `test_verb_parity.py` tables ([[#open]] 4).
 
 Verb parity, store identity, census, MCP, the 24.2 host, instruction and hook tests, `green-243-2.log`
 (`b972a5c9`, 17 files): 13 failed, 1332 passed, of which: 5 are the above, 3 `test_hub.py` shutdown tests
@@ -135,6 +125,9 @@ SA-8 handoff:  open items below; none is on paper only: 1 -> lead ruling on the 
 ```
 
 ## Open {#open}
+
+Items 2 and 3 were ruled by L439 and are closed: promote is store-tier (404 on the hub), the AC-3 reads
+poll. They are kept for the record.
 
 1. **The hub loads the verb host itself** (`httpsock.load_host`, an `importlib` import by name). ADR 0008
    says the CLI entries import `verbs_host` and the engine never imports `verbs`; `hub_start` now does
