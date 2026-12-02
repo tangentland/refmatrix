@@ -1,0 +1,23 @@
+import duckdb, sys, time, os
+con = duckdb.connect(sys.argv[1], read_only=True, config={"memory_limit": "3GB", "threads": "2"})
+def q(label, sql):
+    t=time.time(); r = con.execute(sql).fetchall(); print(f"{label}: {r}  [{time.time()-t:.1f}s]"); return r
+q("partitions", "select id,name from partitions")
+q("entities by partition,kind", "select partition_id, kind, count(*), sum(noise), sum(protected) from entities group by 1,2 order by 3 desc")
+q("links by linkage (top)", "select lt.name, count(*) from entity_links el join linkage_types lt on lt.id=el.linkage_id group by 1 order by 2 desc limit 12")
+q("evidence by linkage (top)", "select lt.name, count(*) from linkage_evidence ev join linkage_types lt on lt.id=ev.linkage_id group by 1 order by 2 desc limit 12")
+q("links: entity missing", "select count(*) from entity_links el where not exists (select 1 from entities e where e.id=el.entity_id)")
+q("links: concept missing", "select count(*) from entity_links el where not exists (select 1 from entities e where e.id=el.concept_id)")
+q("links: linkage missing", "select count(*) from entity_links el where not exists (select 1 from linkage_types e where e.id=el.linkage_id)")
+q("links: cross-partition", "select count(*) from entity_links el join entities a on a.id=el.entity_id join entities b on b.id=el.concept_id where a.partition_id<>b.partition_id")
+q("evidence: entity missing", "select count(*) from linkage_evidence el where not exists (select 1 from entities e where e.id=el.entity_id)")
+q("evidence: concept missing", "select count(*) from linkage_evidence el where not exists (select 1 from entities e where e.id=el.concept_id)")
+q("evidence: no matching link", "select count(*) from linkage_evidence ev where not exists (select 1 from entity_links el where el.entity_id=ev.entity_id and el.linkage_id=ev.linkage_id and el.concept_id=ev.concept_id)")
+q("evidence cross-partition", "select count(*) from linkage_evidence el join entities a on a.id=el.entity_id join entities b on b.id=el.concept_id where a.partition_id<>b.partition_id")
+q("evidence joinable in dump (same partition)", "select count(*) from linkage_evidence el join entities a on a.id=el.entity_id join entities b on b.id=el.concept_id where a.partition_id=b.partition_id")
+q("concepts rows w/o entity", "select count(*) from concepts c where not exists (select 1 from entities e where e.id=c.id)")
+q("memory_content w/o entity", "select count(*) from memory_content m where not exists (select 1 from entities e where e.id=m.entity_id)")
+q("pagerank w/o entity", "select count(*) from pagerank p where not exists (select 1 from entities e where e.id=p.entity_id)")
+q("entity w/o any link either side", "select count(*) from entities e where not exists (select 1 from entity_links l where l.entity_id=e.id) and not exists (select 1 from entity_links l where l.concept_id=e.id)")
+q("noise entities", "select count(*) from entities where noise=1")
+q("protected", "select count(*) from entities where protected=1")
