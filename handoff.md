@@ -68,8 +68,9 @@ the lead's row-1o plan. {#agents}
    `--no-ff` with the POP row (24.4 merged; 24.5 next) and the seen-failing E lines.
 3. fix-498 / fix-499 report: dispatch ch-bsd on each branch's own diff only (L448), then merge on
    no BULLSHIT/GATE; close bug-498/499/500 rows with the reachable sha.
-4. perf-consolidate reports: write the row-1o plan (policy per class, one scheduler, every drop
-   counted) for the user's approval.
+4. perf-consolidate reported (`0c538918`, branch `perf-consolidate`): allocate ids for its C1-C12
+   candidate bug rows (C2 = bug-219/259 Seen bump), then write the row-1o plan (policy per class,
+   one scheduler, every drop counted) for the user's approval.
 5. Then: 0904-CF1's spec (holds the next release; bug-497 is in it), the next release, the live
    feedback map and marker (26.10 D6 step 4, L373). Commit this file and the POP edits made by the
    triggered save (handoff.md, workflow/plan-of-plans.md row 1o).
