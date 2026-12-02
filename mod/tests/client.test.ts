@@ -15,16 +15,25 @@ import {
 import { callVerb } from '../src/generated/client.ts'
 
 type Req = { url: string; init: any; body: any }
-type Reply = { status: number; ok: boolean; text: string; headers: Headers; json: () => Promise<any> }
+// The engine's runtime has no global `Headers`: a response's headers are a plain lowercase-keyed
+// record that also answers `get(name)`, so a client may read them either way.
+type Hdrs = Record<string, string> & { get: (name: string) => string | null }
+type Reply = { status: number; ok: boolean; text: string; headers: Hdrs; json: () => Promise<any> }
 type Step = (req: Req) => Reply | Error
 
 const STORE = { socketPath: '/tmp/rmx-c/store.sock', tier: 'store' as const }
 const HUB = { socketPath: '/tmp/rmx-c/hub.sock', tier: 'hub' as const }
 const SESSION = { session: 'sess-1' }
 
+function hdrs(rec: Record<string, string>): Hdrs {
+  const low: Record<string, string> = {}
+  for (const [k, v] of Object.entries(rec)) low[k.toLowerCase()] = v
+  Object.defineProperty(low, 'get', { value: (n: string) => low[n.toLowerCase()] ?? null, enumerable: false })
+  return low as Hdrs
+}
 function reply(status: number, body: unknown, headers: Record<string, string> = {}): Reply {
   return { status, ok: status >= 200 && status < 300, text: JSON.stringify(body),
-           headers: new Headers(headers), json: async () => body }
+           headers: hdrs(headers), json: async () => body }
 }
 const ok = (result: unknown) => reply(200, { ok: true, result })
 const accepted = (job_id: string) => reply(202, { ok: true, job_id })
