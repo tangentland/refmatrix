@@ -1,0 +1,57 @@
+# local-lane slot=rmxtest4 sha=91c127d999e74ac1ab3d2e902aca730c3d4bd7c1 start=2026-12-02 10:38:52 load={ 5.38 9.52 9.96 }
+# local-lane repo guards added: 0 (a task run: LANE_GUARDS=1 adds them)
+pyc-guard: recompiled 49 timestamp pyc(s) under /Users/rmxtest4/lane/runs.noindex/fix-499-2.fvll/src/refmatrix as checked-hash (bug-037)
+....F.                                                                   [100%]
+=================================== FAILURES ===================================
+___________ test_first_context_after_a_write_meets_a_warm_adjacency ____________
+
+live_root = PosixPath('/private/tmp/rmx-r9bo3e9b/t/rmxa-9xf_g2es/proj/.refmatrix')
+
+    @pytest.mark.timeout(300)
+    def test_first_context_after_a_write_meets_a_warm_adjacency(live_root):
+        """bug-499: a catalog write used to leave the disk tier keyed by the old
+        facts.log size, so the first `context` call after it rebuilt the graph inside
+        its own budget. The daemon now builds the new snapshot's adjacency off the
+        request path; the call must find it (the cache file untouched by the call)
+        and the graph must hold what the write added."""
+        import json
+    
+        import numpy as np
+    
+        from refmatrix import daemon as dm
+        from refmatrix import verbs
+    
+        root = live_root
+        verbs.matrix(root, action="add_concept", name="gamma")
+        verbs.matrix(root, action="add_entity", kind="doc", name="g.md")
+        verbs.matrix(root, action="link", concept="gamma", entity="g.md")
+        _wait_warm_for_current_snapshot(root)
+        npz = root / "adjacency.cache.npz"
+        before = (npz.stat().st_ino, npz.stat().st_mtime_ns)
+    
+        resp = dm.call(root, "context", {"ref": "gamma", "format": "json", "degree": 1,
+                                         "grep_backstop": False})
+        result = resp["result"]
+    
+        assert (npz.stat().st_ino, npz.stat().st_mtime_ns) == before, \
+            "the context call rebuilt the adjacency on its own path"
+        assert not [w for w in result.get("warnings", []) if "rerank" in w], result
+        assert "g.md" in json.dumps(json.loads(result["body"])), result["body"]
+        ro = Store(root, read_only=True)
+        try:
+            gamma = ro.resolve_concept_ids("gamma")
+        finally:
+            ro.close()
+        nodes = set(int(k) for k in np.load(npz)["idx_keys"])
+>       assert set(gamma) <= nodes, "the warm graph does not hold the write"
+E       AssertionError: the warm graph does not hold the write
+E       assert {3} <= {1, 2}
+E         
+E         Extra items in the left set:
+E         3
+
+tests/test_adjacency_cache.py:176: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_adjacency_cache.py::test_first_context_after_a_write_meets_a_warm_adjacency
+1 failed, 5 passed in 6.15s
+exit 1

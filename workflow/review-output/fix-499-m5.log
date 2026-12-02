@@ -1,0 +1,46 @@
+# local-lane slot=rmxtest4 sha=ce7c17e9195e47c1c8bbd534bf8664305cffdb0a start=2026-12-02 11:07:50 load={ 5.06 6.76 7.30 }
+# local-lane repo guards added: 0 (a task run: LANE_GUARDS=1 adds them)
+pyc-guard: recompiled 49 timestamp pyc(s) under /Users/rmxtest4/lane/runs.noindex/fix-499-m5.Igb9/src/refmatrix as checked-hash (bug-037)
+....F....                                                                [100%]
+=================================== FAILURES ===================================
+___________ test_first_context_after_a_write_meets_a_warm_adjacency ____________
+
+live_root = PosixPath('/private/tmp/rmx-csg_8au0/t/rmxa-d5hy5l7d/proj/.refmatrix')
+model_hub = PosixPath('/private/tmp/rmx-csg_8au0/t/rmxh-d1dgs710')
+
+    @pytest.mark.timeout(300)
+    def test_first_context_after_a_write_meets_a_warm_adjacency(live_root, model_hub):
+        """bug-499: a catalog write used to leave the disk tier keyed by the old facts.log size,
+        so the first `context` call after it rebuilt the graph inside its own rerank budget and
+        came back unreranked. The daemon now builds the new snapshot's adjacency off the request
+        path; the call must find it (the cache file untouched by the call), the rerank must run
+        and not be skipped (the skip is a warning in the BODY), and the graph must hold the write."""
+        import numpy as np
+    
+        from refmatrix import verbs
+    
+        root = live_root
+        verbs.matrix(root, action="add_concept", name="gamma")
+        verbs.matrix(root, action="add_entity", kind="doc", name="g.md")
+        # a typed edge: it reaches the snapshot through entity_links. A `mentions` bitmap
+        # waits for the daemon's next fragment flush, and the snapshot (so any adjacency
+        # built from it) lacks it until then, with or without this fix.
+        verbs.matrix(root, action="link", concept="gamma", entity="g.md", linkage="defines")
+        wait_for(lambda: _warm_meta(root), what="the warm adjacency of the new snapshot")
+        npz = root / "adjacency.cache.npz"
+        before = (npz.stat().st_ino, npz.stat().st_mtime_ns)
+        ranked_before = _reranks_in(model_hub)
+    
+        result, body = _context(root)
+    
+        assert (npz.stat().st_ino, npz.stat().st_mtime_ns) == before, \
+            "the context call rebuilt the adjacency on its own path"
+>       assert not [w for w in body.get("warnings", []) if "rerank skipped" in w], body["warnings"]
+E       AssertionError: ['rerank skipped: rerank budget already spent; BM25 order kept']
+E       assert not ['rerank skipped: rerank budget already spent; BM25 order kept']
+
+tests/test_adjacency_cache.py:243: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_adjacency_cache.py::test_first_context_after_a_write_meets_a_warm_adjacency
+1 failed, 8 passed in 7.18s
+exit 1
