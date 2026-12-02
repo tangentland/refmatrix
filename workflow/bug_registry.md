@@ -196,6 +196,7 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-494 | 2026-12-02 | - | [the lead's `limits:` amendment to green-243's brief was lost: written uncommitted in the agent's clone, gone after the agent switched to its probe branch; the hook read 12, not 15…](#bug-494) | open | - | 1 | docs-process | prose-only |
 | bug-495 | 2026-12-02 | - | [the lead committed a questions-ledger change with `./scripts/lint-gmd.sh` failing (2 dangling-doc errors): the `&&` chain ran `grep` on the lint output, not the lint's exit…](#bug-495) | open | - | 1 | docs-process | prose-only |
 | bug-496 | 2026-12-02 | - | [red-244 ran `find /` while looking for the engine's type files, against its brief's hard rule; killed after about 2 minutes, nothing written…](#bug-496) | open | - | 1 | docs-process | prose-only |
+| bug-497 | 2026-12-02 | - | [26.10: a stale impression lesson is reported on stderr only, and the missing-feedback-map finding by `--check` only; neither is on `MEMORY.md`'s `- index note:` line, the surface that loads…](#bug-497) | open | - | 1 | silent-failure | prose-only |
 
 ## Details {#details}
 
@@ -2190,6 +2191,19 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Tags:** agent, instruction-breach, filesystem
 - **Prior:** `feedback_never_search_from_root` / brief / salience-miss
 - **Seen:** 1 · family docs-process · guard prose-only
+
+### bug-497 {#bug-497}
+
+- **Opened:** 2026-12-02
+- **Release:** -
+- **Symptom:** green-2610's `#open` (task 26.10 at `9cba615a`): "a stale impression lesson stays stderr-only (an existing test pins one line), so --check and the note do not name it; the missing-map finding is --check only".
+- **Files:** `src/refmatrix/memory_index.py` (`_say_stale_lessons`, `check_classes`, the note line), `tests/test_memory_index.py`
+- **Root cause:** 26.10 put map findings on the note line for the feedback map's own findings; two reports kept their older channel: a stale impression lesson (stderr, pinned by an existing one-line test) and a marked dir with no feedback map (`--check` only, to leave marked fleet dirs' indexes unchanged).
+- **Fix:** open: in 0904-CF1's class fix (the next release), both reports reach the note line beside their stderr line, with a test through save-state and the SessionStart bridge (L445 (3)).
+- **Status:** open
+- **Tags:** memory-index, class-map, hook-path, stderr
+- **Prior:** `2026-12-01-pattern-scan-hook-stderr-not-a-surface` / brief / salience-miss
+- **Seen:** 1 · family silent-failure · guard prose-only
 
 ## Archived rows {#archived}
 
