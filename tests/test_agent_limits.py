@@ -932,6 +932,74 @@ def test_watch_stops_on_an_agent_waiting_over_thirty_minutes(tmp_path, minutes, 
             f"the alert must name the agent and the tool:\n{out[-1200:]}")
 
 
+# ---- bug-487, L427: an agent idle on a finished background run --------------------------------
+# Written by the lead (L418). 2026-12-01: red-0904fix ran two lanes with `run_in_background` and
+# ended its turn; both completions were recorded as queued `task-notification` attachments and no
+# turn followed for 2 h, until the lead's SendMessage. Claude Code starts no turn for an idle
+# teammate's queued completion, so the watch must see it and wake the lead (exit 3).
+
+def _queued_completion(stamp: str) -> dict:
+    """A background task's completion as Claude Code records it for an idle teammate (the shape
+    of red-0904fix's transcript, 2026-12-01T23:19:21Z)."""
+    return {"type": "attachment", "timestamp": stamp, "isSidechain": True, "attachment": {
+        "type": "queued_command", "commandMode": "task-notification",
+        "origin": {"kind": "task-notification", "producer": "session-task"},
+        "prompt": ("<task-notification>\n<task-id>bq0487</task-id>\n<status>completed</status>\n"
+                   "<summary>Background command \"Run the lane\" completed (exit code 0)"
+                   "</summary>\n</task-notification>")}}
+
+
+@pytest.mark.parametrize("minutes,turn_after,exits", [(6, False, 3), (4, False, 0), (6, True, 0)],
+                         ids=["queued-6-min", "queued-4-min", "turn-taken"])
+def test_watch_stops_on_an_agent_idle_on_a_queued_completion(tmp_path, minutes, turn_after,
+                                                              exits):
+    """bug-487 (L427 (1)): a launch row whose transcript ends in a queued `task-notification`
+    with no turn after it for over 5 minutes exits 3 naming the agent; at 4 minutes, or with an
+    assistant record after the completion (the agent took its turn), the watch runs on."""
+    rig = Rig()
+    session = "lim-queued"
+    parent = rig.proj / "projects" / "-p" / f"{session}.jsonl"
+    aid = "lim-queued-agent"
+    queued = T0 + 120
+
+    def ts(t: float) -> str:
+        return time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(t))
+
+    at = parent.with_suffix("") / "subagents" / f"agent-{aid}.jsonl"
+    at.parent.mkdir(parents=True, exist_ok=True)
+    recs = [
+        {"type": "assistant", "timestamp": ts(queued - 40), "message": {
+            "role": "assistant", "content": [{
+                "type": "tool_use", "id": "toolu_lane0487", "name": "Bash",
+                "input": {"command": "scripts/lane-mini.sh", "run_in_background": True}}]}},
+        {"type": "user", "timestamp": ts(queued - 39), "message": {
+            "role": "user", "content": [{
+                "type": "tool_result", "tool_use_id": "toolu_lane0487",
+                "content": "Command running in background with ID: bq0487."}]}},
+        {"type": "assistant", "timestamp": ts(queued - 30), "message": {
+            "role": "assistant", "content": [{"type": "text", "text": "Waiting on the lane."}]}},
+        _queued_completion(ts(queued))]
+    if turn_after:
+        recs.append({"type": "assistant", "timestamp": ts(queued + 20), "message": {
+            "role": "assistant", "content": [{"type": "text", "text": "The lane is done."}]}})
+    at.write_text("".join(json.dumps(r) + "\n" for r in recs), encoding="utf-8")
+    env = json.loads((FIXTURES / "post_agent_async.json").read_text(encoding="utf-8"))
+    env.update(session_id=session, cwd=str(rig.proj), transcript_path=str(parent))
+    env["tool_input"].update(name="queued-agent", prompt="Do not use any tools.")
+    env["tool_response"]["agentId"] = aid
+    r0 = iu.run_entry(rig.launch_cmd(), rig.root, env, timeout=60, **{NOW: str(T0)})
+    assert r0.returncode == 0, r0.stderr.decode()[-800:]
+    p, log = _start_watch(rig, tmp_path, until=6, **{NOW: str(queued + minutes * MIN)})
+    out, err = p.communicate(timeout=240)
+    assert p.returncode == exits, (
+        f"bug-487: an agent whose completion was queued {minutes} min ago "
+        f"({'with' if turn_after else 'no'} turn after it): want exit {exits}, got "
+        f"{p.returncode}\n{out[-1200:]}\n{err[-600:]}")
+    if exits == 3:
+        assert "queued-agent" in out and "task-notification" in out, (
+            f"bug-487: the alert must name the agent and the queued completion:\n{out[-1200:]}")
+
+
 # ---- bug-467, L416: the lead's dispatch states its run limits --------------------------------
 # Written by the lead (the user, 2026-12-01: on a bug fix the lead writes the tests, the fixer
 # makes them pass). red-240 and red-241 went out from briefs with no `limits:` line: the hook
