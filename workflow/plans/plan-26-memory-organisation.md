@@ -62,6 +62,7 @@ rel: specifies -> [[task-26.6-compile-subject-hygiene]]
 rel: specifies -> [[task-26.7-memory-index-by-subject]]
 rel: specifies -> [[task-26.8-refmatrix-live-rollout]]
 rel: specifies -> [[task-26.9-impression-patterns]]
+rel: specifies -> [[task-26.10-feedback-class-map]]
 
 **Amended 2026-11-27 (spec alignment).** The held freshness revision (`spec-t2-fresh`
 `3a4d4309`) is merged (L138, L301), and align-r11-13 read the row-11 specs against `master`
