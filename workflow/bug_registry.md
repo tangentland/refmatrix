@@ -165,7 +165,7 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-445 | 2026-12-01 | - | [bsd-h1c3 (partial, MEH): a timed-out check exception test kills only sh and leaks the…](#bug-445) | open | - | 1 | budget-latency | prose-only |
 | bug-446 | 2026-12-01 | - | [A commit check whose builtin the running rmx does not have is reported as a failure with…](#bug-446) | open | - | 1 | docs-process | prose-only |
 | bug-447 | 2026-11-30 | - | [build-1j amendment 8 (2026-11-30): taking ch-test-engineer, ch-implementer and…](#bug-447) | open | `dc1e462d` | 1 | generated-config | prose-only |
-| bug-448 | 2026-11-30 | - | [The 0.90.1 deploy's git merge --ff-only in ~/refmatrix (2026-11-30) ran the deploy…](#bug-448) | open | - | 1 | generated-config | prose-only |
+| bug-448 | 2026-11-30 | - | [The 0.90.1 deploy's git merge --ff-only in ~/refmatrix (2026-11-30) ran the deploy…](#bug-448) | recurring | - | 3 | generated-config | prose-only |
 | bug-449 | 2026-11-30 | - | [After the 0.90.1 deploy the global store reports "derive(global): gmd derived by code…](#bug-449) | open | - | 1 | memory-session | prose-only |
 | bug-450 | 2026-11-30 | - | [POP row 4b (the builder and runner agent definitions, 0.90.0, deployed in 0.90.1) left…](#bug-450) | open | - | 1 | other | prose-only |
 | bug-451 | 2026-11-30 | - | [The full suite takes ~90 min on the full-suite slot (full-0901 1:34:29; build-1j4's base…](#bug-451) | open | - | 1 | budget-latency | prose-only |
@@ -1787,13 +1787,14 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Opened:** 2026-11-30
 - **Release:** -
 - **Symptom:** The 0.90.1 deploy's `git merge --ff-only` in `~/refmatrix` (2026-11-30) ran the deploy tree's post-merge rules check, and `gmd-lint` failed it: "a linted GMD doc the store ingest excludes, by pattern `refmatrix` in /Users/tholley/.refmatrix/.refmatrix_ignore" for `.claude/PROJECT_PROFILE.md` and two eval READMEs
+- **Seen again:** 0.90.2 (bug-462, closed as its duplicate) and 0.90.4 (2026-12-02): `git -C ~/refmatrix merge --ff-only cd330a51` drew `[rmx check] commit cd330a5 in /Users/tholley/refmatrix breaks 3 check(s)`: gmd-lint (this row), and pop-in-commit and seen-failing on `rel-0904`'s merge, whose POP change and E line live on master's merge `9040beb0` (the release is cut off master, L423). A check that cannot be satisfied in a tree no one commits in
 - **Files:** the deploy tree's git hooks; `~/.refmatrix/.refmatrix_ignore`; the gmd-lint check
 - **Root cause:** the deploy tree is a checkout with the rules check's git hooks, and the global store's ignore pattern `refmatrix` matches the deploy tree's path, so every doc there reads as excluded
 - **Fix:** open: the rules check skips the deploy tree (it is not a working tree), or its hooks are not installed there
-- **Status:** open
+- **Status:** recurring
 - **Tags:** deploy, generated-config, lint
 - **Prior:** `none` / n/a / novel
-- **Seen:** 1 · family generated-config · guard prose-only
+- **Seen:** 3 · family generated-config · guard prose-only
 
 ### bug-449 {#bug-449}
 
