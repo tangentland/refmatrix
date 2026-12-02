@@ -474,12 +474,47 @@ def test_ac2_exactly_one_of_cwd_or_project_and_a_project_name_resolves(hub_main,
 
 # ============================================================================== AC-3 (R4) ===
 
+# L439 (2): global reads are served from the daemon's snapshot, refreshed after a write (a 250 ms
+# debounce, 0.3-0.6 s measured by green-243), as for `rmx memory add --global` then `get` on the
+# CLI. A read after a hub write waits for it; the bound is a hang guard, never the assertion.
+VISIBLE_WAIT_S = 10.0
+
+
+def _global_get_when_visible(home: Path, name: str):
+    last: list = []
+
+    def got():
+        last[:] = [run_rmx(["memory", "get", name, "--scope", "global"], root=home)]
+        return last[0].returncode == 0
+    try:
+        wait_for(got, timeout=VISIBLE_WAIT_S, interval=0.2, what=f"global memory {name!r}")
+    except AssertionError:
+        pass                                    # the caller's assert reports the last answer
+    return last[0]
+
+
+def _recall_when_visible(c, args: dict, name: str) -> dict:
+    last: list = []
+
+    def got():
+        last[:] = [c.verb("rmx_memory_recall", args, session=S)]
+        r = last[0]
+        if r.status != 200:
+            return True                         # stop: `_ok` below reports the error answer
+        return name in [m.get("name") for m in (r.json.get("result") or {}).get("memories", [])]
+    try:
+        wait_for(got, timeout=VISIBLE_WAIT_S, interval=0.2, what=f"{name!r} in a global recall")
+    except AssertionError:
+        pass                                    # the caller's assert reports the last answer
+    return _ok(last[0])
+
+
 def test_ac3_memory_add_over_the_hub_socket_lands_in_the_global_store(hub_main):
     name = "hub-http-ac3-note"
     c = hub_client(hub_main.home)
     _ok(c.verb("rmx_memory_add", {"name": name, "content": "ac3 body zz-global-marker",
                                   "mtype": "feedback"}, session=S))
-    p = run_rmx(["memory", "get", name, "--scope", "global"], root=hub_main.home)
+    p = _global_get_when_visible(hub_main.home, name)
     assert p.returncode == 0, (p.returncode, p.stdout, p.stderr)
     assert "zz-global-marker" in _flat(p.stdout), p.stdout
 
@@ -489,8 +524,7 @@ def test_ac3_the_rmx_memory_add_action_and_a_global_recall_run_on_the_hub(hub_ma
     c = hub_client(hub_main.home)
     _ok(c.verb("rmx_memory", {"action": "add", "name": name, "content": "action body",
                               "mtype": "feedback"}, session=S))
-    rec = _ok(c.verb("rmx_memory_recall", {"scope": "global", "recent": True, "k": 50},
-                     session=S))
+    rec = _recall_when_visible(c, {"scope": "global", "recent": True, "k": 50}, name)
     assert name in [m.get("name") for m in rec["memories"]], rec
 
 
@@ -518,9 +552,9 @@ def test_ac3_no_scope_means_global_for_add_and_for_recall(hub_main):
     c = hub_client(hub_main.home)
     _ok(c.verb("rmx_memory_add", {"name": name, "content": "noscope zz-noscope-marker",
                                   "mtype": "feedback"}, session=S))
-    p = run_rmx(["memory", "get", name, "--scope", "global"], root=hub_main.home)
+    p = _global_get_when_visible(hub_main.home, name)
     assert p.returncode == 0 and "zz-noscope-marker" in _flat(p.stdout), (p.stdout, p.stderr)
-    rec = _ok(c.verb("rmx_memory_recall", {"recent": True, "k": 50}, session=S))
+    rec = _recall_when_visible(c, {"recent": True, "k": 50}, name)
     assert name in [m.get("name") for m in rec["memories"]], rec
 
 
@@ -654,7 +688,11 @@ def held_hub():
             shutil.rmtree(base, ignore_errors=True)
 
 
-PROMOTE = {"action": "promote", "scope": "global", "name": "zz-red243-no-such-memory"}
+# L439 (1): the held-daemon tests time a real global write. `promote` copies a PROJECT memory
+# to global, so on the hub (root = the global store) its read leg fails at once and never
+# reaches `global_write`; it is store-tier per action (L438 (4)'s mechanism), 404 here.
+HELD_WRITE = {"action": "add", "scope": "global", "name": "zz-red243-held-add",
+              "content": "held body", "mtype": "feedback"}
 
 
 @pytest.mark.parametrize("action,extra", [
@@ -676,17 +714,17 @@ def test_ac7_the_global_actions_the_mod_sends_are_served_on_the_hub(hub_main, ac
     assert resp.status == 200, (resp.status, resp.raw[:600])
 
 
-def test_ac7_a_global_promote_on_a_held_daemon_is_not_confirmed_within_the_deadline(held_hub):
+def test_ac7_a_global_write_on_a_held_daemon_is_not_confirmed_within_the_deadline(held_hub):
     c = hub_client(held_hub.home)
     held_hub.held.hold()
     try:
-        err = _err(c.verb("rmx_memory", PROMOTE, session=S, deadline_s=2), 503, "NotConfirmed")
+        err = _err(c.verb("rmx_memory", HELD_WRITE, session=S, deadline_s=2), 503, "NotConfirmed")
     finally:
         held_hub.held.release()
     assert "not confirmed" in err["message"].lower(), err
 
 
-def test_ac7_a_global_promote_on_a_held_daemon_is_clamped_to_25s_at_the_default_budget(held_hub):
+def test_ac7_a_global_write_on_a_held_daemon_is_clamped_to_25s_at_the_default_budget(held_hub):
     """The ONE test at the real default (CLAUDE.md rule 6): no `deadline_s`, so the hub's own
     25 s clamp is what ends the wait, and its message says so. A lower bound on the elapsed time
     only: the clamp is not shorter than it says."""
@@ -694,12 +732,23 @@ def test_ac7_a_global_promote_on_a_held_daemon_is_clamped_to_25s_at_the_default_
     held_hub.held.hold()
     try:
         t0 = time.monotonic()
-        err = _err(c.verb("rmx_memory", PROMOTE, session=S), 503, "NotConfirmed")
+        err = _err(c.verb("rmx_memory", HELD_WRITE, session=S), 503, "NotConfirmed")
         elapsed = time.monotonic() - t0
     finally:
         held_hub.held.release()
     assert "not confirmed" in err["message"].lower() and "25s" in err["message"], err
     assert elapsed >= REAL_GLOBAL_BUDGET_S - 2, f"answered after {elapsed:.1f}s, before the 25 s budget"
+
+
+def test_ac7_promote_is_store_tier_and_404_on_the_hub(hub_main):
+    """L439 (1): `promote` moves a project memory to global; the hub holds no project store,
+    so the action answers 404 naming the store socket, as `rmx_canon`'s store-tier actions do."""
+    resp = hub_client(hub_main.home).verb(
+        "rmx_memory", {"action": "promote", "scope": "global", "name": "zz-red243-promote"},
+        session=S)
+    assert resp.status == 404, (resp.status, resp.raw[:400])
+    msg = resp.error.get("message", "").lower()
+    assert "store" in msg and "socket" in msg, resp.error
 
 
 def test_ac7_an_action_declared_over_25s_is_refused_on_the_hub_without_running(held_hub):
