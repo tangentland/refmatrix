@@ -44,7 +44,8 @@ from refmatrix import verbs as _verbs
 
 _log = logging.getLogger(__name__)
 
-SYNC_DEADLINE_S = 25.0          # R7: below the engine's 30 s fetch abort (re-probe row 21)
+# R7: the sync deadline is `verbs.SYNC_DEADLINE_S` (task 24.4 B4: one number, read late; the mod's
+# route client and `modgen` read the same one)
 HUB_WORKERS_KNOB = "RMX_HUB_VERB_WORKERS"    # 24.3 R7: the hub's one verb pool, default 8
 HUB_WORKERS_DEFAULT = 8
 SUBMIT_DEADLINE_S = 600.0       # R13
@@ -261,7 +262,7 @@ def _hub_refusal(v, name: str, action: "str | None", args: dict,
     if submit:
         return _error(422, "HubJobUnsupported",
                       f"{name}: the hub has no job lane, so mode \"submit\" is refused; send it "
-                      f"synchronously (at most {SYNC_DEADLINE_S:g}s) or run `{hint}`")
+                      f"synchronously (at most {_verbs.SYNC_DEADLINE_S:g}s) or run `{hint}`")
     if v.tier != "both":
         return None
     if v.hub_actions is not None and action not in v.hub_actions:
@@ -271,10 +272,10 @@ def _hub_refusal(v, name: str, action: "str | None", args: dict,
                       f"{', '.join(sorted(v.hub_actions))} only")
     declared = _declared_timeout(v, action, args)
     served = "*" in v.hub_clamped or (action is not None and action in v.hub_clamped)
-    if (declared is None or declared > SYNC_DEADLINE_S) and not served:
+    if (declared is None or declared > _verbs.SYNC_DEADLINE_S) and not served:
         what = "unbounded" if declared is None else f"declared {declared:g}s"
         return _error(422, "HubJobUnsupported",
-                      f"{name} action {action!r} is {what}, over the hub's {SYNC_DEADLINE_S:g}s "
+                      f"{name} action {action!r} is {what}, over the hub's {_verbs.SYNC_DEADLINE_S:g}s "
                       f"synchronous limit (the hub has no job lane); it ran nothing. Run "
                       f"`{hint}`")
     return None
@@ -314,7 +315,7 @@ def parse(name: str, body: dict, headers: "dict[str, str]", root: Path, *,
     if mode not in (None, "submit"):
         return _error(400, "VerbArgsError", f"unknown mode {mode!r} (only \"submit\")")
     submit = mode == "submit"
-    ceiling = SUBMIT_DEADLINE_S if submit else SYNC_DEADLINE_S
+    ceiling = SUBMIT_DEADLINE_S if submit else _verbs.SYNC_DEADLINE_S
     raw_dl = body.get("deadline_s")
     if raw_dl is None:
         deadline_s = ceiling

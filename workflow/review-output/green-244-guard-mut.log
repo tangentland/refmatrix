@@ -1,0 +1,35 @@
+# mini-lane slot=rmxtest1 sha=d266c377ff131652dc96ef797f5435a61047ed9b host=Todds-Mac-mini.local macOS 15.3.2 py=Python 3.14.10 start=2026-12-02 11:27:16 load={ 1.18 1.12 1.09 } nofile=65536
+# mini-lane repo guards added: 0 (a task run: LANE_GUARDS=1 adds them)
+pyc-guard: recompiled 49 timestamp pyc(s) under /Users/rmxtest1/lane/runs/green-244-guard-mut.yVbs/src/refmatrix as checked-hash (bug-037)
+FF                                                                       [100%]
+=================================== FAILURES ===================================
+___________________ test_the_loader_form_rule_guard_can_fire ___________________
+
+    def test_the_loader_form_rule_guard_can_fire():
+        """The guard's planted must-fail case: a variable event, and a template, are flagged; a
+        literal is not."""
+>       assert nonliteral_on_calls("on(evt, h)") and nonliteral_on_calls("on(`a${b}`, h)")
+E       AssertionError: assert ([])
+E        +  where [] = nonliteral_on_calls('on(evt, h)')
+
+tests/test_mod_gates.py:152: AssertionError
+_________________ test_the_case_table_is_internally_consistent _________________
+
+    def test_the_case_table_is_internally_consistent():
+        """AC-3: no row's TS class differs from its Python class; and the check can fail (planted)."""
+        rows = table_rows()
+        assert {r["case"] for r in rows} == {"missing", "refused", "too_long", "engine_abort_read",
+                                             "engine_abort_write", "unknown_errno", "non_json_body"}
+        check_table_consistent(rows)
+        bad = json.loads(json.dumps(rows))
+        bad[0]["expect"]["ts_class"] = "TransportUndialable"       # must fail: absent paired with undialable
+>       with pytest.raises(AssertionError, match="missing"):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE <class 'AssertionError'>
+
+tests/test_modgen.py:533: Failed
+=========================== short test summary info ============================
+FAILED tests/test_mod_gates.py::test_the_loader_form_rule_guard_can_fire - As...
+FAILED tests/test_modgen.py::test_the_case_table_is_internally_consistent - F...
+2 failed in 0.21s
+exit 1

@@ -1,0 +1,64 @@
+{
+  "format": 1,
+  "version": "2.1.304",
+  "source": "eval/mod_probe/batch2/logs/c5/probe.log (probe 5, `rpnet`, 2026-10-20; write-up: batch2/batch2-results.md#p5)",
+  "note": "Claude Code 2.1.304, the engine's `$.http.fetch(url, {socketPath})` rejections. The re-probe on the engine in use (re-probe row 21) replaces this file; a regular file, a reset and the 101 / 104 byte paths are still to run.",
+  "rejections": [
+    {
+      "case": "missing",
+      "name": "HooksError",
+      "code": null,
+      "message": "rpnet: $.http.fetch(http://rmx/probe?case=a) over /tmp/rp5/nonexist.sock failed: ENOENT: ENOENT: Was there a typo in the url or port?",
+      "socket_path_bytes": 22,
+      "own_keys": [
+        "message",
+        "name",
+        "stack",
+        "line",
+        "column"
+      ]
+    },
+    {
+      "case": "refused",
+      "name": "HooksError",
+      "code": null,
+      "message": "rpnet: $.http.fetch(http://rmx/probe?case=b) over /tmp/rp5/dead.sock failed: ECONNREFUSED: ECONNREFUSED: Was there a typo in the url or port?",
+      "socket_path_bytes": 18,
+      "own_keys": [
+        "message",
+        "name",
+        "stack",
+        "line",
+        "column"
+      ]
+    },
+    {
+      "case": "too_long",
+      "name": "HooksError",
+      "code": null,
+      "message": "rpnet: $.http.fetch(http://rmx/probe?case=c) over /tmp/rp5/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.sock failed: ENAMETOOLONG: ENAMETOOLONG: Was there a typo in the url or port?",
+      "socket_path_bytes": 124,
+      "own_keys": [
+        "message",
+        "name",
+        "stack",
+        "line",
+        "column"
+      ]
+    },
+    {
+      "case": "engine_abort",
+      "name": "HooksError",
+      "code": null,
+      "message": "rpnet: $.http.fetch(http://rmx/probe?case=d) over /tmp/rp5/hang.sock aborted: no complete answer within 30000ms",
+      "socket_path_bytes": 18,
+      "own_keys": [
+        "message",
+        "name",
+        "stack",
+        "line",
+        "column"
+      ]
+    }
+  ]
+}

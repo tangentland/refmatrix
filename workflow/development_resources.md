@@ -42,6 +42,8 @@ Lance vector datasets, roaring-bitmap fragments, JSONL logs (`facts.log`, `cli.l
 |------|----------|-------|
 | pytest | `.venv-eval/` | primary runner; ~1380 tests, ~13 min |
 | GMD lint | `tools/gmd/lint.py` | doc/memory validation |
+| `claude` (Claude Code CLI) | `~/.local/bin/claude` (2.1.333 when 24.4 was built; the engine updates itself, so the gate log records `claude --version`) | the TypeScript gates of the mod (task 24.4 R7, d9): `claude plugin validate mod` and `claude plugin test mod`, run by `tests/test_mod_gates.py`. A missing binary is a FAILURE naming this entry, never a skip. They run on the LOCAL lane (`scripts/lane-local.sh`, which runs the workstation's `claude` from the caller's PATH under the slot's own HOME; re-probe row 26: yes, as `rmxtest4` with no login) and on the dev tree. They do NOT run on the mini, which has no `claude`: installing it there is a system change the user approves |
+| modgen | `python -m refmatrix.modgen --write \| --check` (`scripts/check-generated.sh` runs `--check` beside `rmx install-hooks --check`) | the mod's generated surface, `mod/src/generated/*`, committed; regenerate after any verb change, or `tests/test_verb_parity.py` fails |
 | eval harnesses | `eval/production/`, `eval/memaware/` | production-path benchmarks |
 
 ## Planning & Documentation Infrastructure {#planning-documentation-infrastructure}

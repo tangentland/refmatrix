@@ -78,6 +78,63 @@ PRECOMPACT_SAVE_TIMEOUT_S = 10
 # (interpreter start, the instruction, a last short attempt).
 PRECOMPACT_HOOK_MARGIN_S = 30
 
+# task 24.4 a6 (L443), 24.6 d2: the arguments the generated hook commands carry, as ONE table.
+# `_claude_hook_block` formats its commands from these names, and `hook_args` reads the same
+# names into the rows `modgen` emits as `mod/src/generated/hookargs.ts` -- the mod passes what the
+# shell entries pass, from one place. A test holds `hook_args` to what `render_managed` renders.
+STOP_SUMMARIZE_TIMEOUT_S = 8          # Stop: `rmx focus summarize --promote --timeout 8`
+SCAN_PROMPT_MAX_TOKENS = 2000         # UserPromptSubmit: `rmx scan-prompt --max-tokens 2000`
+SCAN_PROMPT_TIMEOUT_S = 5             #   ... `--timeout 5`
+PROMPT_RECALL_K = 12                  # UserPromptSubmit: `rmx memory recall --stdin-json --k 12`
+PROMPT_RECALL_SCOPE = "both"
+PROMPT_RECALL_TIMEOUT_S = 5
+# The recorded-flag defaults `render_managed` reads (`rmx-hooks.json`) for the four options the
+# mod's hook arguments depend on.
+HOOK_FLAG_DEFAULTS = {"scan_prompt": True, "memory_hooks": True, "composite_every": 3,
+                      "stop_promote": True}
+
+
+def hook_args(flags: "dict | None" = None) -> dict:
+    """`{"events": {<event>: [row]}, "flags": {...}}`: per hook command that carries `--k`,
+    `--scope`, `--pack`, `--max-tokens` or `--timeout`, a row `{verb, action, k, scope, pack,
+    max_tokens, timeout}` (null when absent), under `flags` (recorded options; the defaults
+    when None). The SessionStart pack's values come from `handoff.SESSION_START_PACK_ARGV`, the
+    argv `session_start_pack` runs and the startup entry renders, so no number is copied."""
+    from refmatrix.handoff import SESSION_START_PACK_ARGV
+    f = {**HOOK_FLAG_DEFAULTS, **(flags or {})}
+    ss = list(SESSION_START_PACK_ARGV)
+
+    def after(argv: "list[str]", opt: str) -> "str | None":
+        return argv[argv.index(opt) + 1] if opt in argv else None
+
+    def num(v: "str | None") -> "int | None":
+        return None if v is None else int(v)
+
+    def row(verb: str, action: "str | None", *, k=None, scope=None, pack=False, max_tokens=None,
+            timeout=None) -> dict:
+        return {"verb": verb, "action": action, "k": k, "scope": scope, "pack": pack,
+                "max_tokens": max_tokens, "timeout": timeout}
+
+    events: "dict[str, list[dict]]" = {}
+    if f["stop_promote"]:
+        events.setdefault("Stop", []).append(row(
+            "rmx_focus", "summarize", timeout=STOP_SUMMARIZE_TIMEOUT_S))
+    if f["memory_hooks"]:
+        events.setdefault("SessionStart", []).append(row(
+            "rmx_memory_recall", None, k=num(after(ss, "--k")), scope=after(ss, "--scope"),
+            pack="--pack" in ss, timeout=num(after(ss, "--timeout"))))
+        events.setdefault("UserPromptSubmit", []).append(row(
+            "rmx_memory_recall", None, k=PROMPT_RECALL_K, scope=PROMPT_RECALL_SCOPE, pack=True,
+            timeout=PROMPT_RECALL_TIMEOUT_S))
+        if f.get("precompact_checkpoint", True):
+            events.setdefault("PreCompact", []).append(row(
+                "rmx_save_state", None, timeout=int(PRECOMPACT_SAVE_TIMEOUT_S)))
+    if f["scan_prompt"]:
+        events.setdefault("UserPromptSubmit", []).append(row(
+            "rmx_scan_prompt", None, max_tokens=SCAN_PROMPT_MAX_TOKENS,
+            timeout=SCAN_PROMPT_TIMEOUT_S))
+    return {"events": {ev: rows for ev, rows in sorted(events.items())}, "flags": f}
+
 
 
 # The focus capture's tool matcher (PreToolUse + PostToolUse). Task U1 D2c (bug-326, L255):
@@ -412,7 +469,8 @@ def _claude_hook_block(refmatrix_root: Path, primer: bool = True,
                     # GMD re-ingests held the writer past 5 s four times in six
                     # minutes (bug-177 seen 3); the real fix is 23.1's queue.
                     *([{"type": "command",
-                        "command": HOOK_ENV + "rmx focus summarize --promote --timeout 8"}]
+                        "command": HOOK_ENV + "rmx focus summarize --promote --timeout "
+                        f"{STOP_SUMMARIZE_TIMEOUT_S}"}]
                       if stop_promote else []),
                 ]}
             ],
@@ -451,7 +509,8 @@ def _claude_hook_block(refmatrix_root: Path, primer: bool = True,
                      if composite_every else "")
         scan_cmd = (
             HOOK_ENV
-            + f"rmx scan-prompt{composite} --max-tokens 2000 --timeout 5 2>/dev/null || true ; "
+            + f"rmx scan-prompt{composite} --max-tokens {SCAN_PROMPT_MAX_TOKENS} "
+            f"--timeout {SCAN_PROMPT_TIMEOUT_S} 2>/dev/null || true ; "
             # stderr kept, no drain (task 3.7 remedy r1 R-B1): the count shows until the
             # gmd-curator drains by token; `|| true` stays.
             "rmx curator status || true"
@@ -593,8 +652,8 @@ def _claude_hook_block(refmatrix_root: Path, primer: bool = True,
                 # 15-59 kB, i.e. a 2 kB preview of the first row.
                 "command": (
                     HOOK_ENV
-                    + "rmx memory recall --stdin-json --k 12 --scope both --pack "
-                    "--timeout 5"
+                    + f"rmx memory recall --stdin-json --k {PROMPT_RECALL_K} "
+                    f"--scope {PROMPT_RECALL_SCOPE} --pack --timeout {PROMPT_RECALL_TIMEOUT_S}"
                 ),
             }],
         })
@@ -1372,11 +1431,11 @@ def render_managed(project_root: Path, flags: dict) -> dict:
         return block
     block = _claude_hook_block(
         project_root / ".refmatrix", primer=flags.get("primer", True),
-        scan_prompt=flags.get("scan_prompt", True),
-        memory_hooks=flags.get("memory_hooks", True),
-        composite_every=flags.get("composite_every", 3),
+        scan_prompt=flags.get("scan_prompt", HOOK_FLAG_DEFAULTS["scan_prompt"]),
+        memory_hooks=flags.get("memory_hooks", HOOK_FLAG_DEFAULTS["memory_hooks"]),
+        composite_every=flags.get("composite_every", HOOK_FLAG_DEFAULTS["composite_every"]),
         precompact_checkpoint=flags.get("precompact_checkpoint", True),
-        stop_promote=flags.get("stop_promote", True),
+        stop_promote=flags.get("stop_promote", HOOK_FLAG_DEFAULTS["stop_promote"]),
         resume_focus=flags.get("resume_focus", 15),
         enforce=flags.get("enforce"),
         project_root=project_root,

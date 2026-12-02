@@ -77,7 +77,7 @@ def verb_run(name: str, session: "str | None", as_json: bool) -> None:
         _emit(out, as_json)
         sys.exit(exit_code(status, out))
     sock = root / daemon_mod.HTTP_SOCKET_NAME
-    budget = min(float(body.get("deadline_s") or verbs_host.SYNC_DEADLINE_S),
+    budget = min(float(body.get("deadline_s") or verbs.SYNC_DEADLINE_S),
                  verbs_host.SUBMIT_DEADLINE_S) + REPLY_MARGIN_S
     try:
         status, _hdrs, raw_out = httpsock.request(sock, "POST", f"/v1/verbs/{name}", body,

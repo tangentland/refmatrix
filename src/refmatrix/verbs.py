@@ -1091,6 +1091,15 @@ class SessionUnresolved(VerbError):
 from refmatrix.caller import CALLER, Caller, caller, push_caller  # noqa: E402,F401
 
 
+# task 24.4 B4 (L443): the synchronous deadline, in seconds, of the verb host and of the mod's route
+# client: the most a sync request (and every `rmx_job` poll) may wait. It sits below the engine's
+# 30 s `$.http.fetch` abort (re-probe row 21). One number: `verbs_host` reads it for its ceiling,
+# `modgen` uses it as the threshold of `modes` and emits it into `verbs.ts`, and an action with no
+# bound of its own DECLARES it in `@verb(timeouts=...)` instead of `None` (a `None` is "may outrun
+# any budget": submit-then-poll).
+SYNC_DEADLINE_S = 25.0
+
+
 def verb_timeout(name: str, action: "str | None" = None) -> "float | None":
     """The default bound `@verb(timeouts=...)` declares for `name` (R13): the entry for `action`,
     else the `"*"` entry. `None` is a deliberate "unbounded". An undeclared verb or action is a
@@ -1205,7 +1214,7 @@ def resolve_session_source(root: Path, session: "str | None" = None, *,
       "Token-budgeted context bundle for a symbol/concept (anchor + typed "
       "neighbors + helix staleness notes). expand=N adds source lines per "
       "code hit; hit_lines=nums|text lists every hit line per file.",
-      timeouts={"*": 60.0})
+      timeouts={"*": SYNC_DEADLINE_S})
 def context(root: Path, ref: str, *, degree: int = 1, expand: int = 0,
             hit_lines: typing.Literal["first", "nums", "text"] = "first",
             max_entities: int | None = None, max_tokens: int | None = None,
@@ -1259,7 +1268,7 @@ def context(root: Path, ref: str, *, degree: int = 1, expand: int = 0,
 @verb("rmx_query",
       "Run a refmatrix DSL query in the current project "
       "(e.g. 'mentions:parser AND defines:parser').",
-      timeouts={"*": 30.0})
+      timeouts={"*": SYNC_DEADLINE_S})
 def query(root: Path, dsl: str) -> dict:
     from refmatrix import discovery
     payload = {**payload_query(dsl), "partition": discovery.store_name(root)}
@@ -1456,7 +1465,8 @@ def pack_recall(root: Path, rows: "list[dict]", *, mode: str, query: "str | None
       "max_bytes UTF-8 budget. Pass `project` (name) or `root` to target another store. "
       "`warnings` names the leg that served (replica snapshot or daemon RPC, and which "
       "embedder) and any degraded leg — never a silent partial answer.",
-      descriptions=_RECALL_DESCRIPTIONS, timeouts={"*": 30.0}, tier="both", hub_clamped={"*"})
+      descriptions=_RECALL_DESCRIPTIONS, timeouts={"*": SYNC_DEADLINE_S}, tier="both",
+      hub_clamped={"*"})
 def memory_recall(root: Path, *, query: str | None = None, k: int = 10,
                   scope: typing.Literal["project", "global", "both"] = "project",
                   kinds: list[str] | None = None, fuse: bool = False,
@@ -1900,7 +1910,7 @@ def _memory_recall_rows(root: Path, *, query: str | None = None, k: int = 10,
 @verb("rmx_ingest",
       "Fire-and-poll ingest/embed: enqueues on the daemon, returns a job_id "
       "immediately; poll rmx_ingest_status. mode=embed for dense vectors.",
-      writes=True, timeouts={"*": 30.0}, idempotent_by={"*": "natural"})
+      writes=True, timeouts={"*": 10.0}, idempotent_by={"*": "natural"})
 def ingest(root: Path, *, path: str | None = None,
            mode: typing.Literal["ingest", "embed"] = "ingest",
            source: str = "auto", semantic: bool = True,
@@ -1940,7 +1950,8 @@ def ingest(root: Path, *, path: str | None = None,
       "active subject, and run the memory bridge (ingest-gmd --as-memory "
       "over the memory dir so the next SessionStart recall sees every "
       "memory file) — identical post-steps to the CLI.",
-      writes=True, idempotent_by={"*": None})
+      writes=True, idempotent_by={"*": None},
+      timeouts={"*": None})
 def save_state(root: Path, *, message: str | None = None,
                promote: bool = True, dry_run: bool = False,
                session: str | None = None, memory_dir: str | None = None,
@@ -2032,8 +2043,6 @@ ACTION_DEFAULTS: dict[tuple[str, str], dict[str, Any]] = {
     ("rmx_focus", "tail"): {"n": 20},
     ("rmx_focus", "show"): {"context": 0},
     ("rmx_focus", "composite"): {"k": 3, "max_tokens": 1200},
-    ("rmx_focus", "subjects"): {"timeout": 10.0},
-    ("rmx_focus", "summarize"): {"timeout": 60.0},
 }
 
 
@@ -2062,7 +2071,7 @@ _FOCUS_WRITE_ACTIONS = frozenset({"clear_subject", "detour", "return", "clear", 
       writes=_FOCUS_WRITE_ACTIONS,
       # R13: `subjects` is a 10 s read, `summarize` a 60 s promote (the Stop hook passes 5);
       # every other action is a local read or ring write.
-      timeouts={"*": None, "subjects": 10.0, "summarize": 60.0},
+      timeouts={"*": SYNC_DEADLINE_S, "subjects": 10.0, "summarize": 60.0},
       # R14: a ring or subject write is `natural` when a repeat leaves the state of one run; a
       # detour or a return pushes or pops a mark, so a repeat is not confirmable.
       idempotent_by={"clear_subject": "natural", "clear": "natural", "summarize": "natural",
@@ -2333,7 +2342,8 @@ def _focus_subjects(root: Path, *, timeout: float) -> dict:
       "Record a deliberate reasoning note into the project's short-term "
       "memory — the WHY behind a decision/tradeoff. `note` is an accepted "
       "alias for `text`.", aliases={"note": "text"},
-      writes=True, idempotent_by={"*": None})
+      writes=True, idempotent_by={"*": None},
+      timeouts={"*": SYNC_DEADLINE_S})
 def focus_note(root: Path, text: str, *, session: str | None = None) -> dict:
     """A `write`: an unresolved session raises `SessionUnresolved` (task 21.1 D2), never the
     newest ring. The note is also R12's `focus_note` evidence: every delivered name it names
@@ -2394,7 +2404,8 @@ def change_subject(root: Path, label: str, *,
       "List all refmatrix projects on this machine: name, store root, "
       "daemon + supervision state; footprint=true adds disk usage "
       "(slower — stats every store).",
-      tier="hub")
+      tier="hub",
+      timeouts={"*": SYNC_DEADLINE_S})
 def projects(root: Path, *, footprint: bool = False) -> dict:
     # `root` is the transport convention; discovery is machine-wide.
     from refmatrix import discovery
@@ -2409,7 +2420,8 @@ def projects(root: Path, *, footprint: bool = False) -> dict:
       "verb_schema_hash}}`. A directory with no store, or an unknown project name, answers "
       "`store_root: null` and `state: null` (never an error): the caller refuses visibly. "
       "Read-only: it never starts a daemon.",
-      surface="engine", tier="hub")
+      surface="engine", tier="hub",
+      timeouts={"*": SYNC_DEADLINE_S})
 def discover(root: Path, *, cwd: str | None = None, project: str | None = None) -> dict:
     """The mod asks once per session so store discovery is not re-implemented in TypeScript
     (D2). `cwd` is `discovery.store_for_cwd`'s walk -- the same one the CLI and the MCP server
@@ -2464,21 +2476,24 @@ def _verb_host_hash() -> "str | None":
 
 
 @verb("rmx_where", "Find where something is across ALL your refmatrix projects + global memory — code, docs, concepts, memories. The 'where are my keys?' tool.",
-      tier="hub")
+      tier="hub",
+      timeouts={"*": SYNC_DEADLINE_S})
 def where(root: Path, query: str, *, limit: int = 40) -> dict:
     from refmatrix import search as search_mod
     return search_mod.federated_where(query, limit=int(limit))
 
 
 @verb("rmx_search", "Run a refmatrix DSL query across all projects (e.g. 'mentions:parser AND defines:parser').",
-      tier="hub")
+      tier="hub",
+      timeouts={"*": SYNC_DEADLINE_S})
 def search(root: Path, dsl: str, *, limit: int = 50) -> dict:
     from refmatrix import search as search_mod
     return search_mod.federated_query(dsl, limit=int(limit))
 
 
 @verb("rmx_locate", 'Locate full filesystem paths by filename (basename, no path) and/or keywords/concepts, across all live stores.',
-      tier="hub")
+      tier="hub",
+      timeouts={"*": SYNC_DEADLINE_S})
 def locate(root: Path, *, file: str | None = None,
            keywords: list[str] | None = None, n: int = 10) -> dict:
     from refmatrix import search as search_mod
@@ -2486,7 +2501,8 @@ def locate(root: Path, *, file: str | None = None,
 
 
 @verb("rmx_task", 'Task pushdown stack for the active session: push, pop, list, current, swap. Snapshots focus on push; restores it on pop (git-stash semantics).',
-      writes={"push", "pop", "swap"}, idempotent_by={"push": None, "pop": None, "swap": None})
+      writes={"push", "pop", "swap"}, idempotent_by={"push": None, "pop": None, "swap": None},
+      timeouts={"*": SYNC_DEADLINE_S})
 def task(root: Path, *, action: typing.Literal["push", "pop", "list", "current", "swap"] = "list",
          desc: str | None = None, selector: str | None = None,
          session: str | None = None) -> dict:
@@ -2514,7 +2530,8 @@ def task(root: Path, *, action: typing.Literal["push", "pop", "list", "current",
 
 
 @verb("rmx_queues", 'Change-queue visibility: pending sync/stale work per project + refinement-queue depth.',
-      tier="hub")
+      tier="hub",
+      timeouts={"*": SYNC_DEADLINE_S})
 def queues(root: Path) -> dict:
     return _hub_rpc("queues")
 
@@ -2528,7 +2545,8 @@ def ingest_status(root: Path, *, job_id: str | None = None,
     return _call(root, "ingest_gmd_status", payload, timeout=verb_timeout("rmx_ingest_status"))
 
 
-@verb("rmx_recall_state", "Recall session state — pull the prior handoff and orient (read-only). Returns: the latest save-state handoff (prior git/focus/tasks/recent-memory links), the live session's STM focus digest (top symbols, topics, milestones, intent arc), recent memories, current git state, daemon health, and anomalies (dirty tree, unmerged/undeployed commits, stale daemon, and each stdout line or failure of the project's .claude/recall-checks/ executables, run only in a project listed in ~/.refmatrix/recall-checks.allow). Mirror of rmx_save_state.")
+@verb("rmx_recall_state", "Recall session state — pull the prior handoff and orient (read-only). Returns: the latest save-state handoff (prior git/focus/tasks/recent-memory links), the live session's STM focus digest (top symbols, topics, milestones, intent arc), recent memories, current git state, daemon health, and anomalies (dirty tree, unmerged/undeployed commits, stale daemon, and each stdout line or failure of the project's .claude/recall-checks/ executables, run only in a project listed in ~/.refmatrix/recall-checks.allow). Mirror of rmx_save_state.",
+      timeouts={"*": SYNC_DEADLINE_S})
 def recall_state(root: Path, *, session: str | None = None,
                  memory_dir: str | None = None, max_bytes: int | None = None) -> dict:
     """The resume report. With `max_bytes` (task 25.1 R11: the SessionStart `compact|clear`
@@ -3030,7 +3048,10 @@ def derive_denotes(root: Path, *, partition: str | None = None,
                  retries=0, write=True)
 
 
-@verb("rules_check",
+from refmatrix.checks import CHECK_TIMEOUT_S  # noqa: E402  (the runner's per-check bound)
+
+
+@verb("rmx_rules_check",
       "Run this repository's compiled check units for a git event and report each failure. "
       "on=commit runs the commit checks over the staged files; merge runs the merge and "
       "commit checks over the merging branch's range (MERGE_HEAD); release runs the release "
@@ -3045,7 +3066,8 @@ def derive_denotes(root: Path, *, partition: str | None = None,
           "repo": "the repository to check (default: the store's project directory)",
       },
       # every run appends ledger rows, so a repeat is not confirmable
-      writes=True, idempotent_by={"*": None})
+      writes=True, idempotent_by={"*": None},
+      timeouts={"*": CHECK_TIMEOUT_S})
 def rules_check(root: Path, on: typing.Literal["commit", "merge", "release", "auto"], *,
                 message: "str | None" = None, repo: "str | None" = None) -> dict:
     """task-I1.e #d1 (plan-32; ADR-0007 #contract): the check runner as the ONE capability the
@@ -3110,7 +3132,7 @@ def rules_check(root: Path, on: typing.Literal["commit", "merge", "release", "au
       "PostToolUse tool, Stop say) in the named session's short-term memory ring. `session` is "
       "required and used as given. A `tool` event for a tool_use_id the ring already holds is "
       "dropped and answered recorded=false.",
-      surface="engine", writes=True, timeouts={"*": None},
+      surface="engine", writes=True, timeouts={"*": SYNC_DEADLINE_S},
       idempotent_by={"*": "tool_use_id"})
 def focus_observe(root: Path, event: typing.Literal["input", "tool-pre", "tool", "say"],
                   session: str, *, tool: str | None = None, input: dict | None = None,
@@ -3373,7 +3395,7 @@ def _scan_holdout(s, plan, result: str, trace: dict, gate: "list[str]") -> "tupl
       surface="engine", writes=True,
       # `flush`: the one attempt a hook-time caller makes; `flush-wait`: a caller that will wait
       # for a big drain; `flush-async`: the CLI twin's `--async` hand-off (an ack, not a flush)
-      timeouts={"flush": 60.0, "flush-wait": 600.0, "flush-async": 60.0, "enqueue": None},
+      timeouts={"flush": 60.0, "flush-wait": 600.0, "flush-async": 60.0, "enqueue": SYNC_DEADLINE_S},
       idempotent_by={"flush": "natural", "enqueue": "natural"})
 def sync(root: Path, action: typing.Literal["flush", "enqueue"], *,
          files: list[str] | None = None, wait: bool = False,
@@ -3503,7 +3525,8 @@ def _hub_rpc(op: str, args: "dict | None" = None) -> dict:
       descriptions={"about": "The project this message is about: a free tag stored on the "
                              "message (the hub row's `project`), never resolved to a store. "
                              "Default: the <name> of a proj:<name>:<topic> channel."},
-      tier="hub", writes=True, idempotent_by={"*": None})
+      tier="hub", writes=True, idempotent_by={"*": None},
+      timeouts={"*": SYNC_DEADLINE_S})
 def bus_pub(root: Path, channel: str, body: str, *, type: str = "announce",
             sender: str | None = None, about: str | None = None,
             reply_to: str | None = None) -> dict:
@@ -3521,14 +3544,16 @@ def bus_pub(root: Path, channel: str, body: str, *, type: str = "announce",
 
 
 @verb("rmx_bus_history", 'Read recent messages on a bus channel.',
-      tier="hub")
+      tier="hub",
+      timeouts={"*": SYNC_DEADLINE_S})
 def bus_history(root: Path, channel: str, *, n: int = 20,
                 status: typing.Literal["active", "archived", "deleted", "all"] = "active") -> dict:
     return _hub_rpc("bus_history", {"channel": channel, "n": int(n), "status": status})
 
 
 @verb("rmx_bus_channels", 'List live bus channels (with message counts), optionally filtered by a glob like `proj:*` or `proj:cliquedb:*`. Channel discovery for the bus.',
-      tier="hub")
+      tier="hub",
+      timeouts={"*": SYNC_DEADLINE_S})
 def bus_channels(root: Path, *, glob: str | None = None) -> dict:
     import fnmatch
     chans = _hub_rpc("bus_channels").get("channels", [])
@@ -3538,7 +3563,8 @@ def bus_channels(root: Path, *, glob: str | None = None) -> dict:
 
 
 @verb("rmx_bus_read", 'Read bus messages you have NOT seen yet across matching channels, advancing your read-cursor (unless peek=true). `channels` is a list of patterns (`proj:*`, `global:`, exact); default `*`. Use this instead of bus_history to poll for new messages without re-reading old ones.', aliases={"from": "agent"},
-      tier="hub", writes=True, idempotent_by={"*": "natural"})
+      tier="hub", writes=True, idempotent_by={"*": "natural"},
+      timeouts={"*": SYNC_DEADLINE_S})
 def bus_read(root: Path, *, channels: list[str] | None = None, channel: str | None = None,
              agent: str | None = None, peek: bool = False, n: int | None = None) -> dict:
     chans = channels if channels is not None else ([channel] if channel else ["*"])
@@ -3549,7 +3575,8 @@ def bus_read(root: Path, *, channels: list[str] | None = None, channel: str | No
 
 
 @verb("rmx_bus_mark_read", 'Mark a channel read up to a point (default: everything) without returning the messages.', aliases={"from": "agent"},
-      tier="hub", writes=True, idempotent_by={"*": "natural"})
+      tier="hub", writes=True, idempotent_by={"*": "natural"},
+      timeouts={"*": SYNC_DEADLINE_S})
 def bus_mark_read(root: Path, channel: str, *, agent: str | None = None,
                   upto_seq: int | None = None) -> dict:
     return _hub_rpc("bus_mark_read", {"agent": _bus_sender(root, agent),
@@ -3557,33 +3584,38 @@ def bus_mark_read(root: Path, channel: str, *, agent: str | None = None,
 
 
 @verb("rmx_bus_delete", 'Soft-delete a bus message by id — hidden from history/read, recoverable until purge.',
-      tier="hub", writes=True, idempotent_by={"*": "natural"})
+      tier="hub", writes=True, idempotent_by={"*": "natural"},
+      timeouts={"*": SYNC_DEADLINE_S})
 def bus_delete(root: Path, id: str) -> dict:
     return _hub_rpc("bus_delete", {"id": id})
 
 
 @verb("rmx_bus_archive", 'Archive bus messages (still readable via bus_history status=archived): by `id`, or a whole `channel` (optionally only those with ts < `before_ts`).',
-      tier="hub", writes=True, idempotent_by={"*": "natural"})
+      tier="hub", writes=True, idempotent_by={"*": "natural"},
+      timeouts={"*": SYNC_DEADLINE_S})
 def bus_archive(root: Path, *, id: str | None = None, channel: str | None = None,
                 before_ts: float | None = None) -> dict:
     return _hub_rpc("bus_archive", {"id": id, "channel": channel, "before_ts": before_ts})
 
 
 @verb("rmx_bus_unarchive", 'Restore an archived bus message to active.',
-      tier="hub", writes=True, idempotent_by={"*": "natural"})
+      tier="hub", writes=True, idempotent_by={"*": "natural"},
+      timeouts={"*": SYNC_DEADLINE_S})
 def bus_unarchive(root: Path, id: str) -> dict:
     return _hub_rpc("bus_unarchive", {"id": id})
 
 
 @verb("rmx_bus_purge", 'Hard-remove bus messages — the only destructive path. Default reaps soft-deleted rows; status=archived reaps the archive; status=all + before_ts prunes old history.',
-      tier="hub", writes=True, idempotent_by={"*": "natural"})
+      tier="hub", writes=True, idempotent_by={"*": "natural"},
+      timeouts={"*": SYNC_DEADLINE_S})
 def bus_purge(root: Path, *, status: str = "deleted", channel: str | None = None,
               before_ts: float | None = None) -> dict:
     return _hub_rpc("bus_purge", {"status": status, "channel": channel, "before_ts": before_ts})
 
 
 @verb("rmx_bus_stats", 'Bus overview: per-status totals + per-channel breakdown (active/archived/deleted) + your unread counts.', aliases={"from": "agent"},
-      tier="hub")
+      tier="hub",
+      timeouts={"*": SYNC_DEADLINE_S})
 def bus_stats(root: Path, *, agent: str | None = None) -> dict:
     return _hub_rpc("bus_stats", {"agent": _bus_sender(root, agent)})
 
@@ -3599,7 +3631,8 @@ _CURATE_FLAGS = {"protect": ("protected", True), "unprotect": ("protected", Fals
       "Select by names, like (SQL LIKE glob), namespace, and/or kind. forget previews by "
       "default (dry_run=true); a destructive forget selected only by kind/namespace also "
       "needs broad=true.",
-      writes=True, idempotent_by={"*": "natural"})
+      writes=True, idempotent_by={"*": "natural"},
+      timeouts={"*": 60.0, "forget": 600.0})
 def curate(root: Path, action: typing.Literal["protect", "unprotect", "noise", "unnoise",
                                               "forget"], *,
            names: list[str] | None = None, like: str | None = None,
@@ -3623,13 +3656,15 @@ def curate(root: Path, action: typing.Literal["protect", "unprotect", "noise", "
         flag, value = _CURATE_FLAGS[action]
         return _write_or_local(
             root, "set_flag", {"flag": flag, "value": value, **sel},
-            timeout=float(timeout) if timeout is not None else 60.0, partition=part,
+            timeout=float(timeout) if timeout is not None else verb_timeout("rmx_curate", action),
+            partition=part,
             local=lambda s: s.set_flag_by_selector(flag, value, **sel))
     if action != "forget":
         raise VerbArgsError(f"unknown curate action {action!r}")
     # The preview runs the same selector scan as the purge, so it carries the same 600 s
     # budget (remedy r1 R-RM5: 60 s cut a large preview short).
-    preview_budget = float(timeout) if timeout is not None else 600.0
+    forget_budget = float(timeout) if timeout is not None else verb_timeout("rmx_curate", "forget")
+    preview_budget = forget_budget
 
     def _preview() -> dict:
         return _write_or_local(root, "forget", {"dry_run": True, **sel},
@@ -3644,8 +3679,7 @@ def curate(root: Path, action: typing.Literal["protect", "unprotect", "noise", "
             f"{'y' if n == 1 else 'ies'}; pass broad=true to confirm a sweep that wide "
             f"(or narrow it with names / like)")
     return _write_or_local(root, "forget", {"dry_run": False, **sel},
-                           timeout=float(timeout) if timeout is not None else 600.0,
-                           partition=part,
+                           timeout=forget_budget, partition=part,
                            local=lambda s: s.forget_by_selector(dry_run=False, **sel))
 
 
@@ -3653,7 +3687,8 @@ def curate(root: Path, action: typing.Literal["protect", "unprotect", "noise", "
       "The shared memory-tag vocabulary (~/.refmatrix/taxonomy.json): list it, add a tag "
       "under a category, or remove a tag. Memory tags outside it come back as tag_warnings "
       "from rmx_memory_add / rmx_memory retag.",
-      writes={"add", "remove"}, idempotent_by={"add": "natural", "remove": "natural"})
+      writes={"add", "remove"}, idempotent_by={"add": "natural", "remove": "natural"},
+      timeouts={"*": SYNC_DEADLINE_S})
 def taxonomy(root: Path, action: typing.Literal["list", "add", "remove"], *,
              category: str | None = None, tag: str | None = None,
              desc: str = "", color: str = "#64748b") -> dict:
@@ -3692,7 +3727,8 @@ def taxonomy(root: Path, action: typing.Literal["list", "add", "remove"], *,
       "queued {ts, path, reason} entries of the oldest spool files plus a `token` naming "
       "exactly those files; action=drain with that token deletes exactly them — a flush "
       "written after the status is never in the token, so nothing is drained unread.",
-      writes={"drain"}, idempotent_by={"drain": "natural"})
+      writes={"drain"}, idempotent_by={"drain": "natural"},
+      timeouts={"*": SYNC_DEADLINE_S})
 def curator(root: Path, action: typing.Literal["status", "drain"] = "status", *,
             max_entries: int = 500, token: list[str] | None = None) -> dict:
     """Task 3.7 #fam-refine-drain (r1 B3, redesigned r4). The shared `curator.queue` file was
@@ -3723,12 +3759,9 @@ ACTION_DEFAULTS.update({
     ("rmx_graph", "neighbors"): {"limit": 50},
     ("rmx_graph", "co_occur"): {"limit": 20, "linkage": "mentions"},
     ("rmx_graph", "top"): {"linkage": "mentions", "k": 10},
-    ("rmx_graph", "describe"): {"timeout": 10.0},
-    ("rmx_graph", "recall"): {"k": 10, "timeout": 180.0},
-    ("rmx_graph", "dense"): {"k": 10, "timeout": 180.0},
-    ("rmx_graph", "stats"): {"timeout": 10.0},
-    ("rmx_graph", "timeline"): {"k": 40, "timeout": 60.0},
-    ("rmx_canon", "link"): {"timeout": 60.0},
+    ("rmx_graph", "recall"): {"k": 10},
+    ("rmx_graph", "dense"): {"k": 10},
+    ("rmx_graph", "timeline"): {"k": 40},
 })
 
 
@@ -3825,7 +3858,8 @@ def _timeline_git_leg(project: str, concept: str, files: dict, warnings: list[st
       "linkage walk), co_occur (concepts sharing entities), top (top-k by weight), describe "
       "(every stored fact about one entity), recall (bitmap-prefiltered dense recall, RRF "
       "with symbolic ids), dense (raw ANN), stats (catalog counts; stale=true lists stale "
-      "files), timeline (when a concept was introduced / worked on).")
+      "files), timeline (when a concept was introduced / worked on).",
+      timeouts={"*": 10.0, "recall": 180.0, "dense": 180.0, "timeline": 60.0})
 def graph(root: Path, action: typing.Literal["neighbors", "co_occur", "top", "describe",
                                              "recall", "dense", "stats", "timeline"], *,
           concept: str | list[str] | None = None, depth: int = 1,
@@ -4055,7 +4089,8 @@ def _graph_timeline(root: Path, concept: str, *, hops: int, since: "str | None",
       # task 24.3 R5 (L438 (4)): `find` is federated and served on the hub, bounded there by the
       # request's deadline (it declares no timeout of its own); `siblings` and `link` need a
       # project store and stay on its socket.
-      tier="both", hub_actions={"find"}, hub_clamped={"find"})
+      tier="both", hub_actions={"find"}, hub_clamped={"find"},
+      timeouts={"find": None, "siblings": SYNC_DEADLINE_S, "link": 60.0})
 def canon(root: Path, action: typing.Literal["find", "siblings", "link"], *,
           concept: str | None = None, canon_name: str | None = None,
           canon_partition: str = "canon", partition: str | None = None,
@@ -4415,7 +4450,8 @@ def refine_rows(status: str) -> list[dict]:
       "and the gmd-curator): action=list (filter by status / scope / project_filter; "
       "limit caps the rows shown, total counts all), show (one candidate by id or unique "
       "prefix). Accepting / rejecting is the human approval gate (CLI / hub UI only).",
-      tier="hub")
+      tier="hub",
+      timeouts={"*": SYNC_DEADLINE_S})
 def refine(root: Path, action: typing.Literal["list", "show"], *,
            status: typing.Literal["pending", "accepted", "rejected", "all"] = "pending",
            scope: str | None = None, project_filter: str | None = None, limit: int = 20,
@@ -4450,16 +4486,28 @@ def _json_safe_default(value):
     return value
 
 
-def verb_schema() -> dict:
+# task 24.4 a2 (L443): an action's default `timeout` is its DECLARED bound, read from
+# `@verb(timeouts=...)` -- one source. The CLI twins' click defaults are compared with these
+# (tests/test_verb_parity.py), so they must stay present in `ACTION_DEFAULTS`.
+for _vname, _actions in (("rmx_focus", ("subjects", "summarize")),
+                         ("rmx_graph", ("describe", "recall", "dense", "stats", "timeline")),
+                         ("rmx_canon", ("link",))):
+    for _action in _actions:
+        ACTION_DEFAULTS.setdefault((_vname, _action), {})["timeout"] = verb_timeout(_vname, _action)
+del _vname, _actions, _action
+
+
+def verb_schema(registry: "dict[str, Verb] | None" = None) -> dict:
     """The export every consumer of the verb surface reads (the daemon's identity record, the
     mod's handshake, 24.4's artifact): `{"format": 1, "verbs": [{name, description, schema,
     defaults, aliases}, ...]}` sorted by `name`, JSON-safe. A pure function of `VERBS`, no I/O,
     so two calls and two interpreter runs give the same bytes. 24.2a's `@verb` fields (`surface`,
     `writes`, `tier`, `deferred`, `timeouts`, `idempotent_by`) joined each entry, and so its hash,
-    when they landed."""
+    when they landed; so did 24.3's `hub_actions` and `hub_clamped` (task 24.4 a3)."""
+    reg = VERBS if registry is None else registry
     entries = []
-    for name in sorted(VERBS):
-        v = VERBS[name]
+    for name in sorted(reg):
+        v = reg[name]
         entries.append({
             "name": name,
             "description": v.description,
@@ -4474,6 +4522,10 @@ def verb_schema() -> dict:
             "deferred": v.deferred,
             "timeouts": dict(sorted((v.timeouts or {}).items())),
             "idempotent_by": dict(sorted((v.idempotent_by or {}).items())),
+            # task 24.4 a3 (L443): what the HUB serves of a `tier="both"` verb. The client acts
+            # on it (a hub target never gets a submit), so it is in the export and its hash.
+            "hub_actions": None if v.hub_actions is None else sorted(v.hub_actions),
+            "hub_clamped": sorted(v.hub_clamped),
         })
     return {"format": 1, "verbs": entries}
 
@@ -4484,11 +4536,12 @@ def _canonical_sha256(obj) -> str:
     return hashlib.sha256(blob.encode("utf-8")).hexdigest()
 
 
-def verb_schema_hashes() -> "tuple[str, dict[str, str]]":
+def verb_schema_hashes(registry: "dict[str, Verb] | None" = None
+                       ) -> "tuple[str, dict[str, str]]":
     """`(all_hash, {verb name: hash})`: sha256 over the canonical JSON of the full export and of
     each verb's entry. The whole-set hash is the fast equality check; the per-verb hashes let a
     client register only the tools whose schema matches (plan-24 D5)."""
-    export = verb_schema()
+    export = verb_schema(registry)
     return (_canonical_sha256(export),
             {e["name"]: _canonical_sha256(e) for e in export["verbs"]})
 
@@ -4500,7 +4553,8 @@ def verb_schema_hashes() -> "tuple[str, dict[str, str]]":
       "`live: {up, busy, pid, heartbeat_age_s}` from the daemon's own state and `consistent` "
       "(the recorded pid is the live pid; null when no daemon is up). With no record and no "
       "daemon the store is absent (the one condition that licenses a fallback); with no record "
-      "and a daemon up or booting the record's write failed, and the error says so.")
+      "and a daemon up or booting the record's write failed, and the error says so.",
+      timeouts={"*": SYNC_DEADLINE_S})
 def store_identity(root: Path) -> dict:
     """task 24.1 R5 (plan-24, d6): the read side of `daemon.write_identity`. Reads the file
     (never the live store), asks `discovery.daemon_status(root, retries=0)` for the live half,
@@ -4582,7 +4636,7 @@ CLI_MAP: dict[str, "tuple[str, ...] | None"] = {
     "rmx_memory_compile": ("memory", "compile"),
     # bug-216 R14: the `denotes` derive (the op `denotes_link`).
     "rmx_derive_denotes": ("derive", "denotes"),
-    "rules_check": ("rules", "check"),
+    "rmx_rules_check": ("rules", "check"),
     # task 24.1 R5 (plan-24): the store's runtime identity.
     "rmx_store_identity": ("daemon", "identity"),
     # task 24.2a R10 (plan-24): the hook paths the mod takes over are twins of their engine verbs.

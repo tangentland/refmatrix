@@ -211,6 +211,9 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-509 | 2026-12-02 | - | [`top_concepts` without `partition` reads the writer's ambient partition under `_store_lock`; movable off the lock, but its test builds a fake daemon…](#bug-509) | open | - | 1 | daemon-concurrency | prose-only |
 | bug-510 | 2026-12-02 | - | [`memory_recall`'s daemon leg still runs its dense search under `_store_lock`, exposed to a flush hold; moving it needs its own measurement…](#bug-510) | open | - | 1 | daemon-concurrency | prose-only |
 | bug-511 | 2026-12-02 | - | [`_op_flush_queue`, `_op_flush_queue_async`, `_op_sync_files`, `_op_sync_since` hold `_store_lock` across a whole batch; they could reuse `_sync_watch_batch` once a per-chunk report merge is ruled…](#bug-511) | open | - | 1 | daemon-concurrency | prose-only |
+| bug-512 | 2026-12-02 | - | [`test_docs_generated.py::test_cli_tree_section_equals_its_render` and `::test_check_mode_reports_drift_and_apply_fixes_it` fail on the lane: the committed cli-tree section says 231 visible commands, the lane's render 230; same E lines at base `3426a12f`…](#bug-512) | open | - | 1 | generated-config | prose-only |
+| bug-513 | 2026-12-02 | - | [24.2a R13's code-scan check for default bounds outside `@verb` misses `hub.rpc(timeout=30.0)` and module constants (`_MATRIX_WRITE_BUDGET_S`, `DERIVE_DENOTES_TIMEOUT_S`); widen it (arch-244 a2 (a))…](#bug-513) | open | - | 1 | generated-config | prose-only |
+| bug-514 | 2026-12-02 | - | [the mod's `callVerb` picks a route mode from `args.action`; a call that omits `action` gets the `"*"` entry while the host runs the verb's default action (`_action_of`); a generated `defaultAction` per route closes it (no verb affected today)…](#bug-514) | open | - | 1 | other | prose-only |
 
 ## Details {#details}
 
@@ -2401,6 +2404,45 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Tags:** fix-498, lock, flush
 - **Prior:** `none` / n/a / novel
 - **Seen:** 1 · family daemon-concurrency · guard prose-only
+
+### bug-512 {#bug-512}
+
+- **Opened:** 2026-12-02
+- **Release:** -
+- **Symptom:** green-244's touched-module sweep (`green-244-c.log`) and its base run (`green-244-base-docs.log`, 2 failed, 5 passed): E line `- .main` (231 visible commands)` against `+ .main` (230 visible commands)`: `test_docs_generated.py::test_cli_tree_section_equals_its_render` and `::test_check_mode_reports_drift_and_apply_fixes_it` fail on the lane: the committed cli-tree section says 231 visible commands, the lane's render 230; same E lines at base `3426a12f`.
+- **Files:** `docs/` cli-tree section, `tests/test_docs_generated.py`
+- **Root cause:** not diagnosed: the dev tree's render and the lane's differ by one visible command (an environment-dependent command, or a section regenerated from a tree with one more).
+- **Fix:** open.
+- **Status:** open
+- **Tags:** docs, cli-tree, generated, lane
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family generated-config · guard prose-only
+
+### bug-513 {#bug-513}
+
+- **Opened:** 2026-12-02
+- **Release:** -
+- **Symptom:** green-244's summary `#open` item 3 and `#census`: 24.2a R13's code-scan check for default bounds outside `@verb` misses `hub.rpc(timeout=30.0)` and module constants (`_MATRIX_WRITE_BUDGET_S`, `DERIVE_DENOTES_TIMEOUT_S`); widen it (arch-244 a2 (a)).
+- **Files:** `src/refmatrix/hub.py`, `src/refmatrix/verbs.py`, the R13 check
+- **Root cause:** the check matches inline literals in a verb body only; a keyword default on a call and a module constant are other forms.
+- **Fix:** open.
+- **Status:** open
+- **Tags:** verbs, timeouts, task-24.4
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family generated-config · guard prose-only
+
+### bug-514 {#bug-514}
+
+- **Opened:** 2026-12-02
+- **Release:** -
+- **Symptom:** green-244's summary `#open` item 4: the mod's `callVerb` picks a route mode from `args.action`; a call that omits `action` gets the `"*"` entry while the host runs the verb's default action (`_action_of`); a generated `defaultAction` per route closes it (no verb affected today).
+- **Files:** `src/refmatrix/modgen.py`, `mod/src/generated/client.ts`
+- **Root cause:** `ROUTES` carries no default action, so the client cannot resolve an omitted one the way the host does.
+- **Fix:** open.
+- **Status:** open
+- **Tags:** mod, verbs, task-24.4
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family other · guard prose-only
 
 ## Archived rows {#archived}
 

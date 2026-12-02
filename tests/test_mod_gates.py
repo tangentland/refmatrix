@@ -1,0 +1,181 @@
+"""Task 24.4 RED (L377, L379): the TypeScript gates -- `claude plugin validate mod` (AC-5),
+`claude plugin test mod` (the TS half of AC-3 and of AC-2's client / prefilter / hookargs), and
+the mutation run over copies of `mod/src/transport.ts` (AC-3: the copied probe cells prove nothing
+about the twin, so each of three mutations must fail the TS half, for the case it breaks).
+
+d9: a missing `claude` binary is a FAILURE naming the gap, never a skip. These tests need the
+binary where the dev tree's gate legs run (not an `rmxtest*` lane slot, which has none): on a
+slot without `claude` they fail with that message, by design.
+
+Pinned (the spec names none): `Transport*` classes take `(message: string)`; the loader-form rule
+(every `on(` call in the mod's own source names its event as a literal) is checked here too.
+"""
+from __future__ import annotations
+
+import json
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+REPO = Path(__file__).resolve().parents[1]
+MOD = REPO / "mod"
+TS_TEST_FILES = ("transport.test.ts", "client.test.ts", "prefilter.test.ts", "hookargs.test.ts")
+
+
+def claude() -> str:
+    exe = shutil.which("claude")
+    if exe is None:
+        pytest.fail("the `claude` binary is not on PATH: `claude plugin validate` and `claude plugin "
+                    "test` are build gates (24.4 R7, d9) and a missing binary is a failure, not a "
+                    "skip. Where it is installed and why is recorded in "
+                    "workflow/development_resources.md (24.4 adds the entry).", pytrace=False)
+    return exe
+
+
+def run_claude(*args: str, timeout: int = 300) -> subprocess.CompletedProcess:
+    return subprocess.run([claude(), *args], capture_output=True, text=True, timeout=timeout)
+
+
+def tail(r: subprocess.CompletedProcess) -> str:
+    return f"exit {r.returncode}\n{(r.stdout + r.stderr)[-2500:]}"
+
+
+def copy_mod(tmp_path: Path) -> Path:
+    dest = tmp_path / "mod"
+    shutil.copytree(MOD, dest, ignore=shutil.ignore_patterns("node_modules", ".git"))
+    return dest
+
+
+# ---- AC-5, R7 ---------------------------------------------------------------------------------
+
+def test_the_plugin_is_named_rmx_and_has_a_hooks_module():
+    """d10, AC-5: `mod/.claude-plugin/plugin.json` names the plugin `rmx` (the tools' server
+    segment, `mcp__rmx__<verb>`, L364) and `mod/hooks/hooks.json` names a module that exists."""
+    manifest = json.loads((MOD / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
+    assert manifest["name"] == "rmx"
+    hooks = json.loads((MOD / "hooks" / "hooks.json").read_text(encoding="utf-8"))
+    assert hooks["modules"], "hooks.json names no module"
+    for rel in hooks["modules"]:
+        assert (MOD / "hooks" / rel).exists(), f"hooks.json names {rel}, which is not there"
+
+
+def test_claude_plugin_validate_exits_0_on_the_generated_surface():
+    """AC-5, R7: `claude plugin validate mod` exits 0 (24.4's minimal `register` imports the
+    generated modules and registers nothing)."""
+    r = run_claude("plugin", "validate", str(MOD))
+    assert r.returncode == 0, f"claude plugin validate mod: {tail(r)}"
+
+
+def test_claude_plugin_test_passes_every_ts_test_file():
+    """R7, AC-2, AC-3 (TS half): `claude plugin test mod` exits 0, runs each of this task's four
+    test files and reports no failure."""
+    r = run_claude("plugin", "test", str(MOD))
+    assert r.returncode == 0, f"claude plugin test mod: {tail(r)}"
+    out = r.stdout + r.stderr
+    for name in TS_TEST_FILES:
+        assert name in out, f"claude plugin test ran no {name}: {out[-1500:]}"
+    assert re.search(r"(?m)^\s*0 fail\b", out), f"no `0 fail` tally: {out[-800:]}"
+
+
+# ---- AC-3: the mutation run over copies of transport.ts ---------------------------------------
+
+DECL = re.compile(r"export\s+(?:async\s+)?(function|const)\s+classifyTransportError\b")
+WRAP_HEAD = """
+import * as __E from './generated/errors.ts'
+export function classifyTransportError(err: any, ctx: any): any {
+  const r: any = __classifyOrig(err, ctx)
+"""
+MUTATIONS = {
+    # swap the absent / undialable branches: absent would license the D4 spawn
+    "swap_absent_undialable": (
+        "  if (r instanceof (__E as any).TransportAbsent) return new (__E as any).TransportUndialable(r.message)\n"
+        "  if (r instanceof (__E as any).TransportUndialable) return new (__E as any).TransportAbsent(r.message)\n",
+        "classify missing"),
+    # classify the engine's 30 s abort as absent
+    "abort_as_absent": (
+        "  if (/aborted: no complete answer/.test(String(err?.message))) "
+        "return new (__E as any).TransportAbsent(r.message)\n",
+        "classify engine_abort_read"),
+    # drop the write wording
+    "drop_write_wording": (
+        "  if (ctx.write) return new r.constructor(String(r.message)"
+        ".replace(/not confirmed/gi, 'unknown').replace(/may still complete/gi, 'may be done'))\n",
+        "classify engine_abort_write"),
+}
+
+
+def mutate_transport(mod: Path, mutation: str) -> None:
+    path = mod / "src" / "transport.ts"
+    text = path.read_text(encoding="utf-8")
+    m = DECL.search(text)
+    assert m, "mod/src/transport.ts has no `export function|const classifyTransportError`"
+    text = text[:m.start()] + f"{m.group(1)} __classifyOrig" + text[m.end():]
+    body, _case = MUTATIONS[mutation]
+    path.write_text(text + WRAP_HEAD + body + "  return r\n}\n", encoding="utf-8")
+
+
+def test_the_unmutated_copy_passes_the_transport_tests(tmp_path):
+    """The mutation run's control: the copy before any mutation passes."""
+    mod = copy_mod(tmp_path)
+    r = run_claude("plugin", "test", str(mod))
+    assert r.returncode == 0, f"the unmutated copy: {tail(r)}"
+
+
+@pytest.mark.parametrize("mutation", sorted(MUTATIONS))
+def test_a_mutated_transport_twin_fails_the_ts_half_for_the_case_it_breaks(tmp_path, mutation):
+    """AC-3: the table's TS cells are COPIED from the probe, so equality proves nothing about the
+    twin; each mutation of a copy of `transport.ts` must fail the TS half, naming the case."""
+    mod = copy_mod(tmp_path)
+    mutate_transport(mod, mutation)
+    r = run_claude("plugin", "test", str(mod))
+    assert r.returncode != 0, f"{mutation}: the mutated twin passed `claude plugin test`"
+    out = r.stdout + r.stderr
+    case = MUTATIONS[mutation][1]
+    assert f"(fail) {case}" in out, f"{mutation}: the run did not fail `{case}`:\n{out[-1800:]}"
+
+
+# ---- the loader's form rule (re-probe row 2), a guard on a stated rule ------------------------
+
+NONLITERAL_ON = re.compile(r"(?<![\w.$])on\(\s*(?![\"'])")
+
+
+def nonliteral_on_calls(text: str) -> "list[str]":
+    return [text[m.start():m.start() + 40] for m in NONLITERAL_ON.finditer(text)]
+
+
+def test_the_loader_form_rule_guard_can_fire():
+    """The guard's planted must-fail case: a variable event, and a template, are flagged; a
+    literal is not."""
+    assert nonliteral_on_calls("on(evt, h)") and nonliteral_on_calls("on(`a${b}`, h)")
+    assert nonliteral_on_calls('on("session.start", h)') == []
+
+
+def test_every_on_call_in_the_mods_source_names_a_literal_event():
+    """24.4 R1, re-probe row 2: the loader refuses any form but `on("<event>", hook)` with a
+    literal event (and `$.noun.event(...)` at the call site); `claude plugin validate` exits 1 on
+    the refused form. Generated and hand-written modules alike."""
+    files = [p for root in (MOD / "src", MOD / "hooks") for p in root.rglob("*.ts")]
+    assert files, "mod/ has no TypeScript source"
+    bad = {str(p.relative_to(MOD)): nonliteral_on_calls(p.read_text(encoding="utf-8"))
+           for p in files}
+    assert {k: v for k, v in bad.items() if v} == {}
+
+
+# ---- R2: the generated-file check runs with install-hooks --check -----------------------------
+
+def check_generated_runs_both(text: str) -> bool:
+    return "refmatrix.modgen" in text and "--check" in text and "install-hooks" in text
+
+
+def test_check_generated_script_runs_modgen_check_and_install_hooks_check():
+    """R2: `scripts/check-generated.sh` runs `modgen --check` with `rmx install-hooks --check`
+    (a guard on a stated rule; the planted case is a script that runs only one)."""
+    assert not check_generated_runs_both("python -m refmatrix.modgen --check\n")
+    assert not check_generated_runs_both("rmx install-hooks --check\n")
+    script = REPO / "scripts" / "check-generated.sh"
+    assert script.exists(), "scripts/check-generated.sh is not there (R2)"
+    text = script.read_text(encoding="utf-8")
+    assert check_generated_runs_both(text), text[:600]
