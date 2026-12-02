@@ -135,7 +135,7 @@ consumers until the mod build-out retires it).
 - `ch-architect`: on Opus 5.5 (`model: opus`, L389), effort `xhigh`, task specs and ADRs (the lead writes plans, L391).
 - `ch-runner` (lane suites, E-line comparison): effort `medium`, on Sonnet 5.5 (`model: sonnet`, L405).
 - A read-only lookup: effort `low` to `medium`.
-- `general-purpose`: Never, for rmx work. The `cavecrew-*` agents are outside this table.
+- `general-purpose`: Never, for rmx work.
 - Every other definition states its own effort; unset is `high` (L390).
 
 ## Domain glossary {#glossary}

@@ -186,7 +186,6 @@ MCP server is a per-client stdio process: after a deploy, `/mcp` reconnect to lo
 |------|---------|-------|
 | **rmx** | `rmx context/query/grep`, GMD memory, STM focus | this repo; `rmx` = deploy build |
 | **llm-tldr** (`tldr`) | call graphs, token-efficient code analysis | `tldr context <symbol>` |
-| **caveman** | compressed communication mode | `/caveman`, `/commit` |
 
 **Discovery ladder:** `rmx context <symbol>` → `rmx grep` → `tldr` → raw grep. Indexes before
 search: `docs/INDEX.md`, `docs/architecture/ARCHITECTURE_INDEX.md`, `workflow/plan-of-plans.md`.
