@@ -83,7 +83,7 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-210 | 2026-11-10 | - | [Follow-ups from ch-bsd 26.2 r3 ((bsd-task-26.2-r3-remedy-b8f920a)) (MEH, merged GO):…](#bug-210) | open | - | 1 | silent-failure | - |
 | bug-213 | 2026-11-11 | - | [rmx ingest-gmd --as-memory given a FILE or a SUBDIR of the memdir misjudges the 26.4…](#bug-213) | open | - | 1 | graph-consistency | - |
 | bug-218 | 2026-11-13 | - | [reinforcement.py reads reinforces/contradicts edges reversed: it treats…](#bug-218) | open (suspected — channel is off…) | - | 1 | graph-consistency | - |
-| bug-219 | 2026-11-13 | - | [linkage_evidence rows outlive the edges and entities they describe: of 36,121 rel:…](#bug-219) | open | - | 1 | graph-consistency | - |
+| bug-219 | 2026-11-13 | - | [linkage_evidence rows outlive the edges and entities they describe: of 36,121 rel:…](#bug-219) | open | - | 2 | graph-consistency | - |
 | bug-220 | 2026-11-13 | - | [A memory dir ingested WITHOUT --as-memory (rmx ingest-gmd <memdir>, or any doc walk…](#bug-220) | open | - | 1 | graph-consistency | - |
 | bug-221 | 2026-11-13 | - | [Re-ingesting a GMD doc whose rel: line CHANGED (e.g. derives-from → related-to) keeps…](#bug-221) | open | - | 1 | graph-consistency | - |
 | bug-222 | 2026-11-13 | - | [rmx grep rejects a pattern that begins with - even after --: printf 'an---n' / rmx grep…](#bug-222) | open | - | 1 | retrieval-ranking | - |
@@ -102,7 +102,7 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-248 | 2026-11-14 | post-mod | [Store.transaction() rolls back the catalog only: facts.log events appended inside it and…](#bug-248) | open (deferred: post-mod under…) | - | 2 | graph-consistency | - |
 | bug-250 | 2026-11-14 | post-mod | [A path that does not exist is not refused on the verb / daemon-op ingest routes…](#bug-250) | open (deferred: post-mod under…) | - | 1 | graph-consistency | - |
 | bug-251 | 2026-11-14 | - | [After 0.84.0's forced reingest the AC-6 recount (2026-11-15,…](#bug-251) | open | - | 1 | graph-consistency | - |
-| bug-259 | 2026-11-15 | - | [dump_catalog_to_log (facts.log compaction) leaves orphan evidence out of the new log…](#bug-259) | open | - | 1 | graph-consistency | - |
+| bug-259 | 2026-11-15 | - | [dump_catalog_to_log (facts.log compaction) leaves orphan evidence out of the new log…](#bug-259) | open | - | 2 | graph-consistency | - |
 | bug-260 | 2026-11-15 | - | [_apply_event_body does not apply rel_evidence_clear, so a replica keeps rel: evidence…](#bug-260) | open | - | 1 | graph-consistency | - |
 | bug-261 | 2026-11-15 | - | [atlftpd's .refmatrix/ is untracked and NOT ignored (catalogs, STM rings, the helix…](#bug-261) | open | - | 1 | generated-config | - |
 | bug-262 | 2026-11-15 | - | [_apply_event_body does not apply pending_refs_clear either (bug-260's sibling):…](#bug-262) | open | - | 1 | graph-consistency | - |
@@ -214,6 +214,17 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-512 | 2026-12-02 | - | [`test_docs_generated.py::test_cli_tree_section_equals_its_render` and `::test_check_mode_reports_drift_and_apply_fixes_it` fail on the lane: the committed cli-tree section says 231 visible commands, the lane's render 230; same E lines at base `3426a12f`…](#bug-512) | open | - | 1 | generated-config | prose-only |
 | bug-513 | 2026-12-02 | - | [24.2a R13's code-scan check for default bounds outside `@verb` misses `hub.rpc(timeout=30.0)` and module constants (`_MATRIX_WRITE_BUDGET_S`, `DERIVE_DENOTES_TIMEOUT_S`); widen it (arch-244 a2 (a))…](#bug-513) | open | - | 1 | generated-config | prose-only |
 | bug-514 | 2026-12-02 | - | [the mod's `callVerb` picks a route mode from `args.action`; a call that omits `action` gets the `"*"` entry while the host runs the verb's default action (`_action_of`); a generated `defaultAction` per route closes it (no verb affected today)…](#bug-514) | open | - | 1 | other | prose-only |
+| bug-515 | 2026-12-02 | - | [an unchanged entity upsert leaves a dead DuckDB row slot and burns an id: 17.0 M slots for 211,244 live rows, catalog 1,951 MiB against a 270 MiB rebu…](#bug-515) | open | - | 1 | budget-latency | prose-only |
+| bug-516 | 2026-12-02 | - | [the `facts.log` compaction gate (256 MiB) is below the smallest log the catalog can produce (the 600 MiB snapshot), so compaction runs on the bug-115 …](#bug-516) | open | - | 1 | budget-latency | prose-only |
+| bug-517 | 2026-12-02 | - | [re-ingest writes net-zero events: 99% of re-links carry the same weight, 71.5% of entity events repeat the previous one; about 85% of the `facts.log` …](#bug-517) | open | - | 1 | budget-latency | prose-only |
+| bug-518 | 2026-12-02 | - | [`rmxd.log` is 93% two repeated line classes (ingest pass skips, the learn-disabled drain skip every tick) and is never rotated: 28.6 MiB…](#bug-518) | open | - | 1 | budget-latency | prose-only |
+| bug-519 | 2026-12-02 | - | [`cli.log` (66 MiB), `query.log` (5.8 MiB, prompt text kept) and `recall-events.jsonl` (156 MiB, +12.7 MiB a day) have no retention…](#bug-519) | open | - | 1 | budget-latency | prose-only |
+| bug-520 | 2026-12-02 | - | [Lance version history is never cleaned (11,309 manifests in dev) and 14.5% of `code.lance` vectors have no entity…](#bug-520) | open | - | 1 | budget-latency | prose-only |
+| bug-521 | 2026-12-02 | - | [STM rings and `curator.spool` have no age bound: 156 of 234 STM files older than 30 days; 92 of 183 spool files older than 7 days (bug-333 covers `hoo…](#bug-521) | open | - | 1 | memory-session | prose-only |
+| bug-522 | 2026-12-02 | - | [backups and scratch have no retention: 12.3 GiB of store backups, 15.3 GiB of `refmatrix-backup-*` on littlebig, 24.4 GiB under the claude temp root; …](#bug-522) | open | - | 1 | docs-process | prose-only |
+| bug-523 | 2026-12-02 | - | [stale slots and legacy catalogs: viascope `catalog.B.duckdb` 368.5 MiB untouched since June with a `.wal`; cliquedb `.prefix-bak` 175.3 MiB; a legacy …](#bug-523) | open | - | 1 | other | prose-only |
+| bug-524 | 2026-12-02 | - | [a launchd relaunch loop wrote 20,293 identical 'daemon already running' lines to the hub home's `daemon.stderr.log` (orderly 12,295), untimestamped an…](#bug-524) | open | - | 1 | daemon-concurrency | prose-only |
+| bug-525 | 2026-12-02 | - | [the snapshot tick copies the whole 2 GB catalog after each write burst; both it and the adjacency build scale with the bloat of bug-515 and bug-517 (t…](#bug-525) | open | - | 1 | budget-latency | prose-only |
 
 ## Details {#details}
 
@@ -748,7 +759,7 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Status:** open
 - **Tags:** linkages, evidence, purge, ingest
 - **Prior:** `none` / n/a / novel
-- **Seen:** 1 · family graph-consistency · guard -
+- **Seen:** 2 (2026-12-02, perf-consolidate C2: 1,912,593 of 2,192,643 evidence rows orphaned, 87.2%; 46,040 concept-side orphans survive `vacuum`) · family graph-consistency · guard -
 
 ### bug-220 {#bug-220}
 
@@ -996,7 +1007,7 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Status:** open → scheduled: plan-31 31.2
 - **Tags:** evidence, compaction, vacuum, silent-drop, bug-247
 - **Prior:** `none` / n/a / novel
-- **Seen:** 1 · family graph-consistency · guard -
+- **Seen:** 2 (2026-12-02, perf-consolidate C2: 1,912,593 of 2,192,643 evidence rows orphaned, 87.2%; 46,040 concept-side orphans survive `vacuum`) · family graph-consistency · guard -
 
 ### bug-260 {#bug-260}
 
@@ -2443,6 +2454,149 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Tags:** mod, verbs, task-24.4
 - **Prior:** `none` / n/a / novel
 - **Seen:** 1 · family other · guard prose-only
+
+### bug-515 {#bug-515}
+
+- **Opened:** 2026-12-02
+- **Release:** -
+- **Symptom:** perf-consolidate `workflow/measurements/consolidation-inventory-2026-12-02.md` `#c1` (C1): an unchanged entity upsert leaves a dead DuckDB row slot and burns an id: 17.0 M slots for 211,244 live rows, catalog 1,951 MiB against a 270 MiB rebuild.
+- **Files:** `src/refmatrix/store.py` (`_ENTITY_UPSERT_CONFLICT`)
+- **Root cause:** the upsert's conflict clause rewrites a row whose path, tldr and meta are unchanged; DuckDB keeps a dead slot per rewrite.
+- **Fix:** open; POP row 1o's plan (L444).
+- **Status:** open
+- **Tags:** catalog, upsert, gc, plan-18, row-1o
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family budget-latency · guard prose-only
+
+### bug-516 {#bug-516}
+
+- **Opened:** 2026-12-02
+- **Release:** -
+- **Symptom:** perf-consolidate `workflow/measurements/consolidation-inventory-2026-12-02.md` `#c3` (C3): the `facts.log` compaction gate (256 MiB) is below the smallest log the catalog can produce (the 600 MiB snapshot), so compaction runs on the bug-115 floor twice a day, a 17 s `_store_lock` hold at 2.4 GiB RSS.
+- **Files:** `src/refmatrix/daemon.py` (the facts.log tick)
+- **Root cause:** the gate is a constant; the snapshot it is compared with grew past it on 2026-10-15.
+- **Fix:** open; POP row 1o's plan (L444).
+- **Status:** open
+- **Tags:** facts-log, compaction, lock, row-1o
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family budget-latency · guard prose-only
+
+### bug-517 {#bug-517}
+
+- **Opened:** 2026-12-02
+- **Release:** -
+- **Symptom:** perf-consolidate `workflow/measurements/consolidation-inventory-2026-12-02.md` `#c4` (C4): re-ingest writes net-zero events: 99% of re-links carry the same weight, 71.5% of entity events repeat the previous one; about 85% of the `facts.log` tail is rewrites.
+- **Files:** `src/refmatrix/ingest.py`, `src/refmatrix/store.py`
+- **Root cause:** an ingest unlinks and relinks a doc's whole edge set instead of writing its difference.
+- **Fix:** open; POP row 1o's plan (L444).
+- **Status:** open
+- **Tags:** ingest, facts-log, churn, row-1o
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family budget-latency · guard prose-only
+
+### bug-518 {#bug-518}
+
+- **Opened:** 2026-12-02
+- **Release:** -
+- **Symptom:** perf-consolidate `workflow/measurements/consolidation-inventory-2026-12-02.md` `#c5` (C5): `rmxd.log` is 93% two repeated line classes (ingest pass skips, the learn-disabled drain skip every tick) and is never rotated: 28.6 MiB.
+- **Files:** `src/refmatrix/daemon.py` (`Daemon._log`)
+- **Root cause:** a skip is logged per file and per tick, not per change of state; the file opens `a` with no cap.
+- **Fix:** open; POP row 1o's plan (L444).
+- **Status:** open
+- **Tags:** logs, retention, row-1o
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family budget-latency · guard prose-only
+
+### bug-519 {#bug-519}
+
+- **Opened:** 2026-12-02
+- **Release:** -
+- **Symptom:** perf-consolidate `workflow/measurements/consolidation-inventory-2026-12-02.md` `#c6` (C6): `cli.log` (66 MiB), `query.log` (5.8 MiB, prompt text kept) and `recall-events.jsonl` (156 MiB, +12.7 MiB a day) have no retention.
+- **Files:** `src/refmatrix/` telemetry writers
+- **Root cause:** they are plain appends outside `jsonl_ledger`.
+- **Fix:** open; POP row 1o's plan (L444).
+- **Status:** open
+- **Tags:** logs, retention, telemetry, row-1o
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family budget-latency · guard prose-only
+
+### bug-520 {#bug-520}
+
+- **Opened:** 2026-12-02
+- **Release:** -
+- **Symptom:** perf-consolidate `workflow/measurements/consolidation-inventory-2026-12-02.md` `#c7` (C7): Lance version history is never cleaned (11,309 manifests in dev) and 14.5% of `code.lance` vectors have no entity.
+- **Files:** `src/refmatrix/` (no `cleanup_old_versions` / `compact_files` call)
+- **Root cause:** no code path compacts or cleans a Lance dataset (plan-17 17.1 is post-mod).
+- **Fix:** open; POP row 1o's plan (L444).
+- **Status:** open
+- **Tags:** lance, gc, plan-17, row-1o
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family budget-latency · guard prose-only
+
+### bug-521 {#bug-521}
+
+- **Opened:** 2026-12-02
+- **Release:** -
+- **Symptom:** perf-consolidate `workflow/measurements/consolidation-inventory-2026-12-02.md` `#c8` (C8): STM rings and `curator.spool` have no age bound: 156 of 234 STM files older than 30 days; 92 of 183 spool files older than 7 days (bug-333 covers `hook_failures.jsonl`).
+- **Files:** `src/refmatrix/stm.py`, the curator spool
+- **Root cause:** no reaper for either.
+- **Fix:** open; POP row 1o's plan (L444).
+- **Status:** open
+- **Tags:** stm, curator, retention, row-1o
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family memory-session · guard prose-only
+
+### bug-522 {#bug-522}
+
+- **Opened:** 2026-12-02
+- **Release:** -
+- **Symptom:** perf-consolidate `workflow/measurements/consolidation-inventory-2026-12-02.md` `#c9` (C9): backups and scratch have no retention: 12.3 GiB of store backups, 15.3 GiB of `refmatrix-backup-*` on littlebig, 24.4 GiB under the claude temp root; nothing records which backup guards which release.
+- **Files:** release-deploy procedure, backups
+- **Root cause:** backups are taken by procedure and never listed or reaped.
+- **Fix:** open; POP row 1o's plan (L444).
+- **Status:** open
+- **Tags:** backups, retention, row-1o
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family docs-process · guard prose-only
+
+### bug-523 {#bug-523}
+
+- **Opened:** 2026-12-02
+- **Release:** -
+- **Symptom:** perf-consolidate `workflow/measurements/consolidation-inventory-2026-12-02.md` `#c10` (C10): stale slots and legacy catalogs: viascope `catalog.B.duckdb` 368.5 MiB untouched since June with a `.wal`; cliquedb `.prefix-bak` 175.3 MiB; a legacy `catalog.duckdb` in every store.
+- **Files:** store slot handling
+- **Root cause:** the inactive slot is not kept in step or removed; legacy files are never cleaned.
+- **Fix:** open; POP row 1o's plan (L444).
+- **Status:** open
+- **Tags:** catalog, slots, gc, row-1o
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family other · guard prose-only
+
+### bug-524 {#bug-524}
+
+- **Opened:** 2026-12-02
+- **Release:** -
+- **Symptom:** perf-consolidate `workflow/measurements/consolidation-inventory-2026-12-02.md` `#c11` (C11): a launchd relaunch loop wrote 20,293 identical 'daemon already running' lines to the hub home's `daemon.stderr.log` (orderly 12,295), untimestamped and uncapped; the loops' causes were not investigated.
+- **Files:** launchd stderr logs, `src/refmatrix/launchctl.py`
+- **Root cause:** a supervised start meets a running daemon and exits; launchd relaunches it.
+- **Fix:** open; POP row 1o's plan (L444).
+- **Status:** open
+- **Tags:** launchd, logs, row-1o
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family daemon-concurrency · guard prose-only
+
+### bug-525 {#bug-525}
+
+- **Opened:** 2026-12-02
+- **Release:** -
+- **Symptom:** perf-consolidate `workflow/measurements/consolidation-inventory-2026-12-02.md` `#c12` (C12): the snapshot tick copies the whole 2 GB catalog after each write burst; both it and the adjacency build scale with the bloat of bug-515 and bug-517 (the adjacency key was moved off the `facts.log` size by bug-499).
+- **Files:** `src/refmatrix/daemon.py` (`_snapshot_catalog`)
+- **Root cause:** a full-file copy per burst; cost follows the catalog's dead-slot size.
+- **Fix:** open; POP row 1o's plan (L444).
+- **Status:** open
+- **Tags:** snapshot, catalog, row-1o
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family budget-latency · guard prose-only
 
 ## Archived rows {#archived}
 
