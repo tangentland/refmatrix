@@ -188,6 +188,9 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-486 | 2026-12-01 | - | [the seen-failing check names at most 5 unnamed tests per run and does not read a notes row's `..._` short names…](#bug-486) | open | - | 1 | docs-process | prose-only |
 | bug-487 | 2026-12-01 | - | [a teammate idle on its own background lane runs is never woken by their task-notifications; red-0904fix sat 2 h after both runs ended…](#bug-487) | fixed (`9879f7c4`) | - | 3 | other | tests/test_agent_limits.py::test_watch_stops_on_an_agent_idle_on_a_queued_completion |
 | bug-488 | 2026-12-01 | - | [`lane_runs=N` stops an agent at the START of its Nth lane run: every tool but SendMessage is denied, so it cannot poll, read or kill the run it was allowed to start…](#bug-488) | open | - | 1 | other | prose-only |
+| bug-489 | 2026-12-01 | - | [`test_repo_guards::test_every_repo_wide_scanner_carries_the_repo_guard_mark`: 4 tests read the repo tree without `@pytest.mark.repo_guard` (process-v2-texts, row 1l)…](#bug-489) | open | - | 1 | test-isolation | tests/test_repo_guards.py |
+| bug-490 | 2026-12-01 | - | [`test_instruction_dispatch::test_prefilter_starts_no_process[subagent-miss]`: a non-matching subagent call starts `rmx rules fire --event PreToolUse`…](#bug-490) | open | - | 1 | generated-config | tests/test_instruction_dispatch.py |
+| bug-491 | 2026-12-01 | - | [a teammate's final report (full-0904, 18:36) never reached the lead: no idle notice, no message; read from its transcript 90 min later…](#bug-491) | open | - | 1 | other | prose-only |
 
 ## Details {#details}
 
@@ -2076,6 +2079,45 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Status:** open
 - **Tags:** agent-limits, lane, runner, brief
 - **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family other · guard prose-only
+
+### bug-489 {#bug-489}
+
+- **Opened:** 2026-12-01
+- **Release:** -
+- **Symptom:** the 0.90.4 change set at `6346b38a` (`rel-0904-changeset.log`, mini): `tests/test_repo_guards.py::test_every_repo_wide_scanner_carries_the_repo_guard_mark` failed: 4 tests read the repo's tree without `@pytest.mark.repo_guard`
+- **Files:** the 4 tests the E line names; `tests/test_repo_guards.py`
+- **Root cause:** tests added by process-v2-texts (`18553ced` / `d40fb7f8`) and row 1l (`495496c1` / `5b67e66d`) scan the repo without the mark; 0.90.2 and 0.90.3 ran no full suite, so nothing caught it (full-0904's reading)
+- **Fix:** open: mark the 4 (a change)
+- **Status:** open
+- **Tags:** tests, repo-guard, 0.90.3
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family test-isolation · guard `tests/test_repo_guards.py`
+
+### bug-490 {#bug-490}
+
+- **Opened:** 2026-12-01
+- **Release:** -
+- **Symptom:** the 0.90.4 change set at `6346b38a`: `tests/test_instruction_dispatch.py::test_prefilter_starts_no_process[subagent-miss]` failed: `AssertionError: D2: a non-matching call started a process: 'rmx rules fire --event PreToolUse\n'`; it passed in full-0901 (0.90.1, local slot)
+- **Files:** the generated PreToolUse prefilter line, `src/refmatrix/agent_limits.py` (suspected), `tests/test_instruction_dispatch.py`
+- **Root cause:** not measured; full-0904 suspects row 1m's run limits (`48a7adda`, 0.90.3), which must count every subagent call, so D2's "a non-matching call starts no process" no longer holds for subagents
+- **Fix:** open: measure first; then the test's subagent case states what 1m requires, or the line skips
+- **Status:** open
+- **Tags:** instructions, prefilter, agent-limits, 0.90.3
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family generated-config · guard `tests/test_instruction_dispatch.py`
+
+### bug-491 {#bug-491}
+
+- **Opened:** 2026-12-01
+- **Release:** -
+- **Symptom:** full-0904 (ch-runner teammate) wrote its final report at 2026-12-02T02:36:43Z (its transcript's last record); no idle notification or message reached the lead's session (its transcript has no record naming full-0904 between 02:20Z and 04:02Z); the lead read the report from the agent's transcript at 04:02Z. An AskUserQuestion was pending in the lead from about 02:2xZ to 04:02Z
+- **Files:** none in rmx (Claude Code's teammate delivery); `scripts/utilization.py` cannot see it (the agent is idle, not stalled)
+- **Root cause:** not measured (a report finished while the lead waits on the user may be dropped)
+- **Fix:** open: briefs ask a teammate to SendMessage its report before its final text; the watch could flag an agent idle with an unsent final report
+- **Status:** open
+- **Tags:** agents, delivery, harness
+- **Prior:** `bug_registry#bug-487` / read / novel
 - **Seen:** 1 · family other · guard prose-only
 
 ## Archived rows {#archived}

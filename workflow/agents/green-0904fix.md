@@ -68,3 +68,19 @@ marker's own directory. The lead's test (`1f381df8` on `green-0904fix`, cherry-p
 `switches.py`'s docstrings (`:21-25`, `:167`), keep the status reader following it, and run
 `tests/test_scan_prompt_dedup.py` once per branch at the committed sha (foreground lane). Never
 change the test. No further confirm round; report as text. {#amend-l430}
+
+**2026-12-01, L432 (the user: Q185 = a, "then deploy"):** the change set at `6346b38a`
+(`workflow/review-output/rel-0904-changeset.log` on master) failed three tests from the switch
+on both branches: `tests/test_docs_generated.py::test_cli_tree_section_equals_its_render` and
+`::test_check_mode_reports_drift_and_apply_fixes_it` (`docs/ARCHITECTURE.md`'s cli tree has
+226 commands, the code 227: regenerate it with the script the section names), and
+`tests/test_hooks_reproducible.py::test_hint_census_ratchet[ratchet]` (`cli/learn_cmds.py:switch_cmd`,
+`switches.py:SWITCHES`, `switches.py:set_on` print `rmx` hints outside a class table: table
+them with the existing helper, PATTERN hint-route-not-followed). Work on a branch `fold-0904b`
+from `rel-0904` `6346b38a` (fetch it from `/Volumes/littlebig/refmatrix-rel-0904`) and on
+`green-0904fix-master`. `_HINT_TABLES` / `_UNTABLED_HINTS` are in the test file: send the lead
+the exact entry; the lead commits it on both branches. Re-test once per branch at the committed
+sha (foreground): the three tests' files and the touched files' tests. Report as text and
+SendMessage it before your final text (bug-491). {#amend-l432}
+
+limits: tool_calls=550 commits=40 lane_runs=10 active_min=300
