@@ -240,6 +240,10 @@ def hub_main():
     mp.setitem(sys.modules, "fastapi", None)         # `find_spec` answers None: no ui extra
     mp.setitem(sys.modules, "uvicorn", None)
     h = hub_mod.Hub(port=0)
+    # The watchdog is not under test here: on its 15 s tick it restarts a daemon for every
+    # discovered root, the test process's `$REFMATRIX_ROOT` store included, so the 25 s
+    # held test (two ticks) leaked one (green-243-7/-8.log, bug-229's check).
+    h.watchdog.interval = 3600.0
     th = threading.Thread(target=h.run, name="test-hub-run", daemon=True)
     th.start()
     try:
