@@ -106,6 +106,14 @@ class Verb:
     deferred: bool = True        # the mod may register the tool deferred (24.4)
     timeouts: "dict[str, float | None] | None" = None   # action -> default bound; "*" = all
     idempotent_by: "dict[str, str | None] | None" = None   # write action -> how a repeat is told
+    # task 24.3 R5, R9 (L438 (2), (4)): what the HUB serves of a `tier="both"` verb, as data beside
+    # the declared `timeouts` (never a list in `hub.py`). `hub_actions`: the actions served on the
+    # hub (None = every action); the others answer 404 naming the store's socket.
+    # `hub_clamped`: the actions (or `"*"`) the hub serves clamped to its 25 s budget although
+    # their declared timeout is over it or None; any other action declared over 25 s or unbounded
+    # answers 422 `HubJobUnsupported` (d14: the hub has no job lane).
+    hub_actions: "frozenset[str] | None" = None
+    hub_clamped: "frozenset[str]" = frozenset()
 
     def run(self, root: Path, args: dict) -> dict:
         """Invoke with an MCP-style args dict: unknown keys are ignored so
@@ -213,7 +221,9 @@ def verb(name: str, description: str, *,
          surface: str = "model", writes: "bool | set[str] | frozenset[str]" = False,
          tier: str = "store", deferred: bool = True,
          timeouts: "dict[str, float | None] | None" = None,
-         idempotent_by: "dict[str, str | None] | None" = None) -> Callable:
+         idempotent_by: "dict[str, str | None] | None" = None,
+         hub_actions: "set[str] | frozenset[str] | None" = None,
+         hub_clamped: "set[str] | frozenset[str]" = frozenset()) -> Callable:
     """Register `fn` as the ONE implementation of tool `name`. `aliases` maps
     an extra tool-arg spelling onto a verb param (`{"from": "sender"}` —
     `from` is a Python keyword; `{"note": "text"}` — a documented convenience).
@@ -227,11 +237,15 @@ def verb(name: str, description: str, *,
     `writes` (True, or the set of the verb's write actions), `tier`, `deferred`, `timeouts`
     (action -> the default bound the body applies, `"*"` without actions, `None` = deliberately
     unbounded; bodies read it through `verb_timeout`) and `idempotent_by` (R14, required for every
-    write action: `"transaction"`, a stored field name, `"natural"`, or `None` = not confirmable)."""
+    write action: `"transaction"`, a stored field name, `"natural"`, or `None` = not confirmable).
+
+    `hub_actions` and `hub_clamped` (task 24.3, `tier="both"` only): see `Verb`."""
     if surface not in VERB_SURFACES:
         raise ValueError(f"@verb {name}: surface {surface!r} is not one of {VERB_SURFACES}")
     if tier not in VERB_TIERS:
         raise ValueError(f"@verb {name}: tier {tier!r} is not one of {VERB_TIERS}")
+    if tier != "both" and (hub_actions is not None or hub_clamped):
+        raise ValueError(f"@verb {name}: hub_actions / hub_clamped belong to tier=\"both\" verbs")
     write_set: "bool | frozenset[str]" = (writes if isinstance(writes, bool)
                                            else frozenset(writes))
     aliases = dict(aliases or {})
@@ -255,7 +269,10 @@ def verb(name: str, description: str, *,
                            surface=surface, writes=write_set, tier=tier, deferred=deferred,
                            timeouts=dict(timeouts) if timeouts is not None else None,
                            idempotent_by=(dict(idempotent_by) if idempotent_by is not None
-                                          else None))
+                                          else None),
+                           hub_actions=(frozenset(hub_actions) if hub_actions is not None
+                                        else None),
+                           hub_clamped=frozenset(hub_clamped))
         return fn
     return _register
 
@@ -355,7 +372,8 @@ def _dial(root: Path, op: str, payload: dict, *, timeout: float, retries: int,
     `classify_transport_error`, an answered `ok:false` raised as `VerbError`. Split out
     (task-hook-writes-queue, 2026-11-24) so `_write_or_local`'s queued path can probe once,
     derive the dial's budget from what the probe left, and dial without a second probe."""
-    from refmatrix import daemon as daemon_mod
+    from refmatrix import daemon as daemon_mod, httpsock
+    timeout = httpsock.bounded(timeout)       # in the hub's host: the request's deadline (R9)
     try:
         r = daemon_mod.call(root, op, payload, timeout=timeout, retries=retries)
     except Exception as e:  # noqa: BLE001 — transport-level only (call does socket+json)
@@ -385,13 +403,17 @@ def global_write(op: str, args: dict, *, timeout: "float | None" = None) -> dict
       be started, `VerbAbsentError` saying "not running" with the spawn cause.
 
     `timeout=None` keeps `memory add --global`'s documented unbounded wait
-    (ensure, then `global_call`'s defaults). With a `timeout` the whole thing —
+    (ensure, then `global_call`'s defaults) -- except in the hub's verb host, where every
+    write is within the request's deadline (`httpsock.bounded`). With a `timeout` the whole thing —
     status probe, spawn readiness, the write — fits that budget: the spawn
     waits only what is left, and the write is one attempt (`retries=0`) bounded
     by what is left after that. Returns the op's `result`."""
     import time as _time
-    from refmatrix import discovery, hub as hub_mod
+    from refmatrix import discovery, hub as hub_mod, httpsock
     groot = hub_mod.global_store_root()
+    # In the hub's host the whole write is bounded by the request's deadline, whatever the
+    # caller asked (task 24.3 R9, d14): an unbounded `timeout=None` becomes what is left of it.
+    timeout = httpsock.bounded(timeout)
     deadline = (_time.monotonic() + float(timeout)) if timeout is not None else None
 
     def left() -> "float | None":
@@ -1247,7 +1269,8 @@ def query(root: Path, dsl: str) -> dict:
 @verb("rmx_memory_add",
       "Add or update a durable memory in the project memory store "
       "(daemon-routed write; legacy-aware partition).",
-      writes=True, timeouts={"*": 30.0}, idempotent_by={"*": "transaction"})
+      writes=True, timeouts={"*": 30.0}, idempotent_by={"*": "transaction"},
+      tier="both", hub_clamped={"*"})
 def memory_add(root: Path, name: str, content: str, *,
                mtype: str = "observation",
                tags: list[str] | None = None,
@@ -1270,7 +1293,10 @@ def memory_add(root: Path, name: str, content: str, *,
 
 
 def _memory_add_write(root: Path, payload: dict, *, to_global: bool, timeout: float) -> dict:
-    if to_global:
+    from refmatrix import httpsock
+    # On the hub the store IS the global one (task 24.3 d6): every add is `global_write`'s
+    # path, whichever verb carried it (`rmx_memory_add`, `rmx_memory` action=add).
+    if to_global or httpsock.in_hub() is not None:
         # DELIBERATELY unbounded (`timeout=None`), unlike the `promote` action's
         # global write, which passes its remaining budget. The difference is the
         # caller, not an oversight: `memory add --global` is a user-initiated
@@ -1430,7 +1456,7 @@ def pack_recall(root: Path, rows: "list[dict]", *, mode: str, query: "str | None
       "max_bytes UTF-8 budget. Pass `project` (name) or `root` to target another store. "
       "`warnings` names the leg that served (replica snapshot or daemon RPC, and which "
       "embedder) and any degraded leg — never a silent partial answer.",
-      descriptions=_RECALL_DESCRIPTIONS, timeouts={"*": 30.0})
+      descriptions=_RECALL_DESCRIPTIONS, timeouts={"*": 30.0}, tier="both", hub_clamped={"*"})
 def memory_recall(root: Path, *, query: str | None = None, k: int = 10,
                   scope: typing.Literal["project", "global", "both"] = "project",
                   kinds: list[str] | None = None, fuse: bool = False,
@@ -2375,6 +2401,65 @@ def projects(root: Path, *, footprint: bool = False) -> dict:
     return {"projects": discovery.all_projects(with_footprint=footprint)}
 
 
+@verb("rmx_discover",
+      "Which store owns a directory or a named project, and what is its daemon doing (task 24.3 "
+      "R2): pass exactly one of `cwd` or `project`. Answers `{store_root, project_root, "
+      "store_name, state: up | busy | absent | null, pid, identity (the store's identity.json "
+      "verbatim, or null), identity_error, socket, http_socket, rmx_bin, hub: {version, "
+      "verb_schema_hash}}`. A directory with no store, or an unknown project name, answers "
+      "`store_root: null` and `state: null` (never an error): the caller refuses visibly. "
+      "Read-only: it never starts a daemon.",
+      surface="engine", tier="hub")
+def discover(root: Path, *, cwd: str | None = None, project: str | None = None) -> dict:
+    """The mod asks once per session so store discovery is not re-implemented in TypeScript
+    (D2). `cwd` is `discovery.store_for_cwd`'s walk -- the same one the CLI and the MCP server
+    use; `project` is `discovery.root_for_project`'s. The record is read as written
+    (`daemon.identity_path`), never rebuilt (d11); `state` is `discovery.daemon_status`
+    (busy is alive and not answering, never absent). `rmx_bin` is the identity's, else the
+    store's launchd registration, else null (d12; L438 (7))."""
+    from refmatrix import daemon as daemon_mod, discovery, hub as hub_mod
+    if (cwd is None) == (project is None):
+        raise VerbArgsError("rmx_discover takes exactly one of `cwd` or `project`")
+    store = (discovery.store_for_cwd(Path(cwd).expanduser()) if cwd is not None
+             else discovery.root_for_project(str(project)))
+    hub_part = {"version": hub_mod._hub_identity().get("version"),
+                "verb_schema_hash": _verb_host_hash()}
+    out: dict = {"store_root": None, "project_root": None, "store_name": None, "state": None,
+                 "pid": None, "identity": None, "identity_error": None, "socket": None,
+                 "http_socket": None, "rmx_bin": None, "rmx_bin_error": None, "hub": hub_part}
+    if store is None:
+        return out
+    store = Path(store)
+    st = discovery.daemon_status(store, retries=1)
+    state = "up" if st["up"] else ("busy" if st["busy"] else "absent")
+    ident = None
+    try:
+        ident = json.loads(daemon_mod.identity_path(store).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        pass
+    except (OSError, ValueError) as e:
+        out["identity_error"] = f"{daemon_mod.identity_path(store)} cannot be read: {e}"
+    try:
+        out["rmx_bin"] = discovery.rmx_bin_for(store, ident if isinstance(ident, dict) else None)
+    except (OSError, ValueError) as e:      # plistlib.InvalidFileException is a ValueError
+        out["rmx_bin_error"] = f"{type(e).__name__}: {e}"
+    out.update(
+        store_root=str(store),
+        project_root=str(store.parent) if store.name == ".refmatrix" else None,
+        store_name=discovery.store_name(store), state=state,
+        pid=st["pid"] if state != "absent" else None, identity=ident,
+        socket=str(daemon_mod.socket_path(store)),
+        http_socket=str(store / daemon_mod.HTTP_SOCKET_NAME))
+    return out
+
+
+def _verb_host_hash() -> "str | None":
+    """The process's verb-registry hash (the host's, computed once)."""
+    from refmatrix import httpsock
+    host = httpsock.registered_host()
+    return host.schema_hashes()[0] if host is not None else None
+
+
 # ---- verbs migrated from mcp.py (plan-3, 2026-09-14): every tool is a verb ----
 
 
@@ -2637,7 +2722,15 @@ _MEMORY_DESCRIPTIONS = {
       idempotent_by={"add": "natural", "forget": "natural", "reclassify": "natural",
                      "retag": "natural", "link": "natural", "score": "natural",
                      "bulk_forget": "natural", "dedup": "natural", "promote": "natural",
-                     "brief": "natural"})
+                     "brief": "natural"},
+      # task 24.3 R9 (L438 (2), amended by L439 (1)): the global actions the mod sends are served
+      # on the hub within its 25 s clamp although `"*"` declares 120 s; every other action
+      # declared over 25 s (dedup, reclassify, score, bulk_forget, a compiling brief) is refused
+      # there. `promote` is store-tier: it copies a PROJECT memory to the global store, and the
+      # hub has no project store (L439), so it answers 404 naming the store's socket.
+      tier="both", hub_clamped={"recall", "add", "forget", "retag", "link"},
+      hub_actions={"recall", "add", "get", "list", "search", "forget", "reclassify", "retag",
+                   "link", "score", "bulk_forget", "dedup", "brief"})
 def memory(root: Path, action: typing.Literal[
                "recall", "add", "get", "list", "search", "forget", "reclassify",
                "retag", "link", "score", "bulk_forget", "dedup", "promote",
@@ -3382,16 +3475,24 @@ def _hub_rpc(op: str, args: "dict | None" = None) -> dict:
     answers ok:false, or a socket that times out are all a typed VerbError
     with the hub's own words — never `{}` (ch-bsd plan-3 r2 #b-1: ten bus
     twins and `rmx hub queues` swallowed refusals and died on the empty
-    dict)."""
+    dict).
+
+    In the hub's own verb host (`hub-http.sock`, task 24.3 d7) the op is dispatched in
+    process (`Hub.dispatch`, the handler `hub.sock`'s own connection runs), never dialled:
+    the hub dialling itself is the self-dial of 24.2's ADR 0008 one level up."""
     import socket as _socket
-    from refmatrix import hub as hub_mod
-    if not hub_mod.is_running():
-        raise VerbError(f"hub not running — `{op}` needs it (`rmx hub start`)")
-    try:
-        resp = hub_mod.rpc(op, args) if args is not None else hub_mod.rpc(op)
-    except (TimeoutError, _socket.timeout, OSError) as e:
-        raise VerbError(f"hub rpc {op} failed ({e}) — a daemon is busy or the hub "
-                        f"is wedged; retry, or `rmx hub status`") from e
+    from refmatrix import hub as hub_mod, httpsock
+    in_hub = httpsock.in_hub()
+    if in_hub is not None:
+        resp = json.loads(json.dumps(in_hub.daemon.dispatch(op, args or {}), default=str))
+    else:
+        if not hub_mod.is_running():
+            raise VerbError(f"hub not running — `{op}` needs it (`rmx hub start`)")
+        try:
+            resp = hub_mod.rpc(op, args) if args is not None else hub_mod.rpc(op)
+        except (TimeoutError, _socket.timeout, OSError) as e:
+            raise VerbError(f"hub rpc {op} failed ({e}) — a daemon is busy or the hub "
+                            f"is wedged; retry, or `rmx hub status`") from e
     if not isinstance(resp, dict) or not resp.get("ok"):
         err = (resp or {}).get("error") if isinstance(resp, dict) else resp
         raise VerbError(f"hub {op} refused: {err or 'no response'}")
@@ -3950,7 +4051,11 @@ def _graph_timeline(root: Path, concept: str, *, hops: int, since: "str | None",
       "concept; `skipped` names stores that could not be read), siblings (concepts in other "
       "partitions sharing this concept's canon hub), link (wire this partition's concept to "
       "a canonical concept, created if missing).",
-      writes={"link"}, idempotent_by={"link": "natural"})
+      writes={"link"}, idempotent_by={"link": "natural"},
+      # task 24.3 R5 (L438 (4)): `find` is federated and served on the hub, bounded there by the
+      # request's deadline (it declares no timeout of its own); `siblings` and `link` need a
+      # project store and stay on its socket.
+      tier="both", hub_actions={"find"}, hub_clamped={"find"})
 def canon(root: Path, action: typing.Literal["find", "siblings", "link"], *,
           concept: str | None = None, canon_name: str | None = None,
           canon_partition: str = "canon", partition: str | None = None,
@@ -4309,7 +4414,8 @@ def refine_rows(status: str) -> list[dict]:
       "Read-only views of the hub's refinement queue (promotion candidates from the bus "
       "and the gmd-curator): action=list (filter by status / scope / project_filter; "
       "limit caps the rows shown, total counts all), show (one candidate by id or unique "
-      "prefix). Accepting / rejecting is the human approval gate (CLI / hub UI only).")
+      "prefix). Accepting / rejecting is the human approval gate (CLI / hub UI only).",
+      tier="hub")
 def refine(root: Path, action: typing.Literal["list", "show"], *,
            status: typing.Literal["pending", "accepted", "rejected", "all"] = "pending",
            scope: str | None = None, project_filter: str | None = None, limit: int = 20,
@@ -4443,6 +4549,8 @@ CLI_MAP: dict[str, "tuple[str, ...] | None"] = {
     "rmx_focus_note": ("focus", "note"),
     "rmx_change_subject": ("focus", "change-subject"),
     "rmx_projects": ("projects",),
+    # task 24.3 R2 (d5): the mod's one discovery question, asked from a shell
+    "rmx_discover": ("discover",),
     "rmx_where": None,
     "rmx_search": None,
     "rmx_locate": ("locate",),

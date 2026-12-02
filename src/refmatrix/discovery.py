@@ -117,13 +117,27 @@ def root_from_projects_slug(cwd: Path) -> "Path | None":
     return None
 
 
+def _store_walk(cwd: Path) -> "Path | None":
+    """THE one walk from a directory to its project store (bug-389; task 24.3 R3, d10): a
+    `~/.claude/projects/<slug>/` cwd's project store first (the generic walk would climb past it
+    to the home store and mis-resolve every memory op run there to partition `global`), else
+    the nearest `.refmatrix` at or above `cwd` that is NOT the user-level global store, else
+    None. `resolve_root` and `store_for_cwd` are this walk with their own tails; there is no
+    second walk."""
+    proj_root = root_from_projects_slug(cwd)
+    if proj_root is not None:
+        return proj_root
+    for p in [cwd, *cwd.parents]:
+        cand = p / ".refmatrix"
+        if cand.is_dir() and not is_global_root(cand):
+            return cand
+    return None
+
+
 def resolve_root(cwd: Path) -> Path:
     """The store `rmx` opens from directory `cwd` when no root is named (`REFMATRIX_ROOT`
-    unset, no `--root`): a `~/.claude/projects/<slug>/` cwd's project store first (the
-    generic walk would climb past it to the home store and mis-resolve every memory op run
-    there to partition `global`), else the nearest project `.refmatrix` at or above `cwd`,
-    else the user-level GLOBAL store (`user_home()`), never an auto-created
-    `cwd/.refmatrix`.
+    unset, no `--root`): `_store_walk`'s answer, else the user-level GLOBAL store
+    (`user_home()`), never an auto-created `cwd/.refmatrix`.
 
     `cli._root` calls it with the process's cwd. In the instruction dispatcher only
     `where: user-store` calls it (`instructions._opens_user_store`, with a call's target;
@@ -132,13 +146,54 @@ def resolve_root(cwd: Path) -> Path:
     `instructions.store_tree`, which skips the home store and knows no projects-slug mapping,
     so it can disagree with this resolver: a write from a `~/.claude/projects/<slug>/` cwd
     reaches the slug's project store here but is no store there (bug-395, open)."""
-    proj_root = root_from_projects_slug(cwd)
-    if proj_root is not None:
-        return proj_root
-    for p in [cwd, *cwd.parents]:
-        if (p / ".refmatrix").is_dir():
-            return p / ".refmatrix"
-    return user_home()
+    return _store_walk(cwd) or user_home()
+
+
+def env_root() -> "Path | None":
+    """`$REFMATRIX_ROOT` when set and non-empty, else None: the one reading of the override,
+    which wins over every walk (it needs no cwd, so a vanished cwd does not stop it)."""
+    env = os.environ.get("REFMATRIX_ROOT")
+    return Path(env) if env else None
+
+
+def store_for_cwd(cwd: Path) -> "Path | None":
+    """The project store a session in `cwd` belongs to, or None (task 24.3 R3, d10):
+    `$REFMATRIX_ROOT` first, then `_store_walk` -- the walk `resolve_root` falls back from. No
+    store is None, never the global store: the CLI's fall-back to it is `resolve_root`'s, and a
+    session under `~` with no project store must not discover `~/.refmatrix` as its project.
+    24.5's hub-down walk in the mod is parity-tested against a table this function generates
+    (`python -m refmatrix.modgen --discovery-cases`, 24.4)."""
+    return env_root() or _store_walk(Path(cwd))
+
+
+def root_for_project(project: str) -> "Path | None":
+    """Map a project NAME (e.g. 'cliquedb') to its `.refmatrix` root among the discovered
+    stores, or None. Matches on the store's default partition name (its parent dir basename), so
+    'cliquedb' resolves wherever the caller runs. THE one implementation: `mcp` and
+    `rmx_discover` both call it (moved here from `mcp._resolve_project_root`, task 24.3 R2).
+
+    No per-root `except Exception: continue` (task 25.1 R10 #r10-no-skip): `store_name` absorbs
+    its own failures, so that clause could only hide a defect on a memory path."""
+    for root in discover_roots():
+        if store_name(root) == project:
+            return root
+    return None
+
+
+def rmx_bin_for(root: Path, identity: "dict | None") -> "str | None":
+    """The rmx binary that runs `root`'s daemon, for a mod that must start one (d12): the
+    identity record's `rmx_bin` when the store has one, else the first argument of the store's
+    launchd plist (the registration the hub supervises it by), else None. Never a guess: a
+    store with no plist is None; a plist that exists and cannot be read raises (`OSError`,
+    `plistlib.InvalidFileException`) for the caller to name."""
+    if identity and identity.get("rmx_bin"):
+        return str(identity["rmx_bin"])
+    try:
+        data = plistlib.loads(launchctl.plist_path(root).read_bytes())
+    except FileNotFoundError:
+        return None
+    args = data.get("ProgramArguments") or []
+    return str(args[0]) if args else None
 
 
 def _cwd_root() -> Path | None:

@@ -83,6 +83,7 @@ PAIRING = {
     "rmx_focus_note": (("focus", "note"), {}, {"session"}),
     "rmx_change_subject": (("focus", "change-subject"), {}, set()),
     "rmx_projects": (("projects",), {}, set()),
+    "rmx_discover": (("discover",), {}, set()),   # task 24.3 R2 (L439 lead edit, L421 (7))
     "rmx_locate": (("locate",), {"file": "filename", "n": "limit"}, {"keywords"}),
     "rmx_task": (("task", "list"), {}, {"action", "desc", "selector"}),
     "rmx_queues": (("hub", "queues"), {}, set()),
@@ -319,6 +320,9 @@ CLI_INVOKE = {
     "rmx_change_subject": (["focus", "change-subject", "topic"],
                            {"subject": "canary-slug", "label": "topic", "id": 1, "session": "s"},
                            {"label": "topic"}, "canary-slug"),
+    "rmx_discover": (["discover", "--cwd", "/x/dir"],                 # task 24.3 R2
+                     {"store_root": "/x/CANARY-store", "state": "up", "rmx_bin": None},
+                     {"cwd": "/x/dir"}, "CANARY-store"),
     "rmx_projects": (["projects", "--footprint"],
                      {"projects": [{"name": "CANARY-proj", "root": "/r", "daemon": {"up": True}}]},
                      {"footprint": True}, "CANARY-proj"),

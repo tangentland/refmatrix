@@ -16,6 +16,8 @@ What lives here, and nowhere else (ADR 0008 #new-modules):
 - the job registry for submit-then-poll and `rmx_job` (R13), the key reservation (425
   `InFlight`, d10c) and the not-confirmable `pending` marker file (d10, class `None`);
 - the one telemetry row per request (R9);
+- the HUB's host (task 24.3): `parse(..., hub=True)`, `HubHandler` and `VerbHost.serve_hub` serve
+  the hub-tier and `tier="both"` verbs on `hub-http.sock` in process, within the 25 s clamp;
 - `handle_in_process`, the same request handler `rmx verb run` runs when no daemon answers
   (R11, d9).
 
@@ -43,6 +45,8 @@ from refmatrix import verbs as _verbs
 _log = logging.getLogger(__name__)
 
 SYNC_DEADLINE_S = 25.0          # R7: below the engine's 30 s fetch abort (re-probe row 21)
+HUB_WORKERS_KNOB = "RMX_HUB_VERB_WORKERS"    # 24.3 R7: the hub's one verb pool, default 8
+HUB_WORKERS_DEFAULT = 8
 SUBMIT_DEADLINE_S = 600.0       # R13
 JOB_POLL_MAX_S = 20.0           # R13: rmx_job's wait_s ceiling
 JOB_KEEP_S = 600.0              # R13: a job is kept 10 minutes after it ends
@@ -128,6 +132,15 @@ class VerbHost:
         handler = Handler(daemon, lanes)
         return httpsock.HttpServer(path, handler.route, lanes, daemon._log, json_default=str)
 
+    def serve_hub(self, hub: Any, path: Path) -> httpsock.HttpServer:
+        """The HTTP server for the HUB on `path` (task 24.3 R1, R7): one `hub-verb` lane, apart
+        from the hub's line-JSON threads, built and not bound yet."""
+        lane = httpsock.Lane("hub", _knob(HUB_WORKERS_KNOB, HUB_WORKERS_DEFAULT),
+                             thread_prefix="hub-verb")
+        handler = HubHandler(hub, {"hub": lane})
+        return httpsock.HttpServer(path, handler.route, {"hub": lane}, handler.note,
+                                   json_default=str)
+
     def prune_markers(self, root: Path) -> int:
         return prune_pending(Path(root))
 
@@ -192,13 +205,95 @@ def _params(v) -> "set[str]":
     return {p for p in inspect.signature(v.fn).parameters if p != "root"}
 
 
+# ============================================================================== the hub's rules ===
+
+def _hub_scope(v, args: dict) -> "httpsock.Response | None":
+    """R4, L438 (3): on the hub a `tier="both"` request serves the global store only. A `scope`
+    other than `global` (`project`, `both`) is refused 400 BEFORE dispatch, whether or not the
+    verb has a `scope` parameter (`rmx_memory_add` has none, and `Verb.run` would drop the key
+    and write global); no `scope` means global (d6), set for a verb that reads one. `brief`
+    refuses a `scope` (it is recall's, bug-200), so it is not given one."""
+    if v.tier != "both":
+        return None
+    scope = args.get("scope")
+    if scope not in (None, "global"):
+        return _error(400, "VerbArgsError",
+                      f"scope {scope!r}: project scope is served by the store's socket "
+                      f"(<its .refmatrix>/rmxd-http.sock); the hub serves the global store "
+                      f"(scope=global, the default) only")
+    if scope is None and "scope" in _params(v) and args.get("action") != "brief":
+        args["scope"] = "global"
+    return None
+
+
+def _declared_timeout(v, action: "str | None", args: dict) -> "float | None":
+    """The bound `v` declares for this call (R13): a truthy flag argument that names a `timeouts`
+    entry (`compile` of `rmx_memory brief`: a mode, not an action) first, else the action's
+    entry, else `"*"`; no entry is `None`, unbounded."""
+    t = v.timeouts or {}
+    for k in t:
+        if k != "*" and k != action and args.get(k) is True:
+            return t[k]
+    if action is not None and action in t:
+        return t[action]
+    return t.get("*")
+
+
+def _hub_cli_hint(name: str, action: "str | None") -> str:
+    if name.startswith("rmx_memory"):
+        verb = action or ("recall" if name.endswith("recall") else "add")
+        return f"rmx memory {verb} --global"
+    return f"rmx verb run {name}"
+
+
+def _hub_refusal(v, name: str, action: "str | None", args: dict,
+                 submit: bool) -> "httpsock.Response | None":
+    """What the hub refuses of an otherwise valid request (task 24.3 R5, R9, d14, L438):
+
+    - `mode: "submit"`: the hub has no job lane, so every submit is 422 `HubJobUnsupported`;
+    - a `tier="both"` verb's action outside its `hub_actions`: 404 naming the store's socket
+      (`rmx_canon` `link` and `siblings` need a project store);
+    - a `tier="both"` (verb, action) whose declared timeout is over 25 s or None and that the
+      verb's `hub_clamped` data does not name: 422 `HubJobUnsupported`, naming the action, the
+      limit and the CLI command that runs it. The hub-served set is the verb's declaration, not
+      a list here; the declared timeouts, and so the store socket's behaviour, are unchanged."""
+    hint = _hub_cli_hint(name, action)
+    if submit:
+        return _error(422, "HubJobUnsupported",
+                      f"{name}: the hub has no job lane, so mode \"submit\" is refused; send it "
+                      f"synchronously (at most {SYNC_DEADLINE_S:g}s) or run `{hint}`")
+    if v.tier != "both":
+        return None
+    if v.hub_actions is not None and action not in v.hub_actions:
+        return _error(404, "UnknownVerb",
+                      f"{name} action {action!r} needs a project store: use the store's socket "
+                      f"(<its .refmatrix>/rmxd-http.sock); the hub serves "
+                      f"{', '.join(sorted(v.hub_actions))} only")
+    declared = _declared_timeout(v, action, args)
+    served = "*" in v.hub_clamped or (action is not None and action in v.hub_clamped)
+    if (declared is None or declared > SYNC_DEADLINE_S) and not served:
+        what = "unbounded" if declared is None else f"declared {declared:g}s"
+        return _error(422, "HubJobUnsupported",
+                      f"{name} action {action!r} is {what}, over the hub's {SYNC_DEADLINE_S:g}s "
+                      f"synchronous limit (the hub has no job lane); it ran nothing. Run "
+                      f"`{hint}`")
+    return None
+
+
 def parse(name: str, body: dict, headers: "dict[str, str]", root: Path, *,
-          in_process: bool = False) -> "Call | httpsock.Response":
+          in_process: bool = False, hub: bool = False) -> "Call | httpsock.Response":
     """Validate one request (R5, R6, d6, d7, R7, R8). Returns the `Call` or the refusal. Shared
-    by the socket and by `rmx verb run`'s in-process path (R11)."""
+    by the socket and by `rmx verb run`'s in-process path (R11). `hub=True` is the hub's door
+    (task 24.3): `root` is the global store, the verbs are the `hub` and `both` tiers, and
+    `_hub_refusal` / `_hub_scope` apply."""
     v = _verbs.VERBS.get(name)
-    if v is None or v.tier not in ("store", "both"):
-        return _error(404, "UnknownVerb", f"no store-tier verb {name!r} on this socket")
+    if v is None or v.tier not in (("hub", "both") if hub else ("store", "both")):
+        if hub and v is not None:
+            return _error(404, "UnknownVerb",
+                          f"{name} is a store-tier verb: use the store's socket "
+                          f"(<its .refmatrix>/rmxd-http.sock); the hub's socket does not serve it")
+        return _error(404, "UnknownVerb", f"no {'hub' if hub else 'store'}-tier verb {name!r} "
+                                          f"on this socket")
     if not isinstance(body, dict):
         return _error(400, "VerbArgsError", "the request body must be a JSON object")
     args = body.get("args", {})
@@ -255,14 +350,20 @@ def parse(name: str, body: dict, headers: "dict[str, str]", root: Path, *,
             return _error(400, "VerbArgsError",
                           f"{named} is another store: use that store's socket "
                           f"(<its .refmatrix>/rmxd-http.sock); this socket serves {root} only")
-    project = args.pop("project", None)
+    params = _params(v)
+    # a hub verb with its OWN `project` parameter (rmx_discover) keeps it; on every other verb
+    # `project` is the transport's target, which must be the store this socket serves
+    project = None if (hub and "project" in params) else args.pop("project", None)
     if project is not None:
         from refmatrix import discovery
         if str(project) != discovery.store_name(root):
             return _error(400, "VerbArgsError",
                           f"project {project!r} is another store: use that store's socket; "
                           f"this socket serves {discovery.store_name(root)!r} only")
-    params = _params(v)
+    if hub:
+        refusal = _hub_scope(v, args)
+        if refusal is not None:
+            return refusal
     if "session" in params:
         given = args.get("session")
         if given not in (None, "") and given != session:
@@ -273,6 +374,10 @@ def parse(name: str, body: dict, headers: "dict[str, str]", root: Path, *,
     if "timeout" in params and args.get("timeout") is None:
         args["timeout"] = deadline_s
     action = _action_of(v, args)
+    if hub:
+        refusal = _hub_refusal(v, name, action, args, submit)
+        if refusal is not None:
+            return refusal
     writes = _is_write(v, action)
     klass = _class_of(v, action) if writes else "natural"
     if (key is not None and writes and isinstance(klass, str)
@@ -406,7 +511,7 @@ class Handler:
             resp = _error(400, "VerbArgsError", f"the body is not JSON: {exc}")
             self._row(req, name, None, resp, t_start=req.t_complete)
             return resp
-        call = parse(name, body, req.headers, self.root)
+        call = self._parse(name, body, req.headers)
         if isinstance(call, httpsock.Response):
             self._row(req, name, body if isinstance(body, dict) else None, call,
                       t_start=req.t_complete)
@@ -427,7 +532,7 @@ class Handler:
                 self._reserved.add(call.key)
         if call.submit:
             return self._submit(req, call, body)
-        lane = "wait" if name == "rmx_job" else ("write" if call.writes else "read")
+        lane = self._lane_for(call)
 
         def rejected() -> httpsock.Response:
             self._release(call)
@@ -436,6 +541,25 @@ class Handler:
             return resp
         return httpsock.Routed(lane=lane, work=lambda: self._sync(req, call, body),
                                rejected=rejected)
+
+    def _parse(self, name: str, body: dict, headers: "dict[str, str]") -> "Call | httpsock.Response":
+        return parse(name, body, headers, self.root)
+
+    def _lane_for(self, call: Call) -> str:
+        return "wait" if call.name == "rmx_job" else ("write" if call.writes else "read")
+
+    def note(self, msg: str) -> None:
+        """One line in the host's own log (the daemon's `rmxd.log`; the hub's `hub.log`)."""
+        self.daemon._log(msg)
+
+    def _invalidated(self, exc: BaseException, what: str) -> None:
+        """A DuckDB invalidation is the daemon's to fast-exit on; the verb ran in its process."""
+        self.daemon._fast_exit_if_invalidated(exc, what)
+
+    def _marker(self, call: Call, deadline: float) -> httpsock.InHost:
+        return httpsock.InHost(
+            daemon=self.daemon, deadline=deadline, verb=call.name, handler=self,
+            key=call.key if call.klass == "transaction" and call.writes else None)
 
     def _release(self, call: Call) -> None:
         if call.key is not None:
@@ -480,8 +604,8 @@ class Handler:
         status, etype = map_for(call, exc, deadline)
         if status == 500:
             tb = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))
-            self.daemon._log(f"verb {call.name} raised (500): {exc!r}\n{tb.rstrip()}")
-            self.daemon._fast_exit_if_invalidated(exc, f"verb {call.name}")
+            self.note(f"verb {call.name} raised (500): {exc!r}\n{tb.rstrip()}")
+            self._invalidated(exc, f"verb {call.name}")
         return _error(status, etype, message_for(etype, exc))
 
     def run_in_host(self, call: Call, deadline: float) -> "tuple[Any, bool, list[str]]":
@@ -495,9 +619,7 @@ class Handler:
                     f"stopped: it may have completed; not run again")
             if call.key in self._none_done:
                 return self._none_done[call.key], True, []
-        marker = httpsock.InHost(
-            daemon=self.daemon, deadline=deadline, verb=call.name, handler=self,
-            key=call.key if call.klass == "transaction" and call.writes else None)
+        marker = self._marker(call, deadline)
         c = call.caller
         none_keyed = call.klass is None and call.key is not None and call.writes
         if none_keyed:
@@ -521,7 +643,7 @@ class Handler:
             if marker.keyed_ops == 0:
                 msg = (f"idempotency_key {call.key!r} was settled by no op: {call.name} made no "
                        f"keyed write on this store")
-                self.daemon._log(msg)
+                self.note(msg)
                 warnings.append(msg)
             replayed = marker.keyed_ops > 0 and marker.replayed_ops == marker.keyed_ops
         elif isinstance(out, dict) and out.get("replayed") is True:
@@ -535,7 +657,7 @@ class Handler:
                                         "result": out if state == "done" else None},
                             fsync=False)
         except OSError as exc:
-            self.daemon._log(f"idempotency marker {state} for {call.key!r} NOT written: {exc!r}")
+            self.note(f"idempotency marker {state} for {call.key!r} NOT written: {exc!r}")
         if state == "done":
             self._none_done[call.key] = out
 
@@ -562,8 +684,8 @@ class Handler:
                     if status == 500:
                         tb = "".join(traceback.format_exception(type(exc), exc,
                                                                 exc.__traceback__))
-                        self.daemon._log(f"job {job.id} {call.name} raised: {exc!r}\n{tb}")
-                        self.daemon._fast_exit_if_invalidated(exc, f"job {call.name}")
+                        self.note(f"job {job.id} {call.name} raised: {exc!r}\n{tb}")
+                        self._invalidated(exc, f"job {call.name}")
                     job.error = {"type": etype, "message": message_for(etype, exc)}
                 else:
                     job.result, job.replayed, job.warnings = out, replayed, warnings
@@ -670,6 +792,47 @@ def map_status(etype: str) -> int:
     return {"UnknownJob": 410, "SessionUnresolved": 400, "VerbArgsError": 400,
             "NotConfirmed": 503, "VerbBusyError": 503, "VerbAbsentError": 424,
             "DeadlineExceeded": 504, "InternalError": 500}.get(etype, 422)
+
+
+# ====================================================================================== the hub ===
+
+class HubHandler(Handler):
+    """The hub's request handler (task 24.3): `Handler` with the hub's rules. One `hub-verb` lane
+    (R7), the hub's `parse` (tier, scope, the 25 s rules), the `InHub` marker so `_hub_rpc` and
+    every dial the verb makes run in process / within the deadline (d7, R9), and the hub's own
+    log. The "store" is the global store: `root` is `hub.global_store_root()`, where the
+    telemetry rows and the class-None markers go (R8). There are no jobs: `_hub_refusal` refuses
+    every submit, so `_submit` is never reached."""
+
+    def _parse(self, name: str, body: dict, headers: "dict[str, str]") -> "Call | httpsock.Response":
+        return parse(name, body, headers, self.root, hub=True)
+
+    def _lane_for(self, call: Call) -> str:
+        return "hub"
+
+    def note(self, msg: str) -> None:
+        from refmatrix import hub as _hub
+        _hub._log(msg)
+
+    def _invalidated(self, exc: BaseException, what: str) -> None:
+        """Nothing to fast-exit: the hub opens no catalog (`_bootstrap_global_store` closes its
+        one open); a store's DuckDB invalidation is that store's daemon's."""
+
+    def _marker(self, call: Call, deadline: float) -> httpsock.InHost:
+        return httpsock.InHub(
+            daemon=self.daemon, deadline=deadline, verb=call.name, handler=self,
+            key=call.key if call.klass == "transaction" and call.writes else None)
+
+    def _failure(self, call: Call, exc: BaseException, deadline: float) -> httpsock.Response:
+        """`Handler._failure`, with a hub write's `NotConfirmed` saying the hub's own limit: the
+        wait was cut by this request's deadline (at most 25 s), not by the verb's declared bound
+        (`rmx_memory` declares 120 s), so the number in the message is the one that held."""
+        resp = super()._failure(call, exc, deadline)
+        err = resp.body.get("error") if isinstance(resp.body, dict) else None
+        if err and err.get("type") == "NotConfirmed":
+            err["message"] += (f" (the hub waits at most {call.deadline_s:g}s for a global "
+                               f"write; it is not retried)")
+        return resp
 
 
 # ======================================================================= the in-process twin ===

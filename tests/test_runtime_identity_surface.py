@@ -190,6 +190,8 @@ def test_hub_status_renders_unverified_and_hub_identity(monkeypatch):
 def test_hub_info_carries_identity(monkeypatch):
     class FakeHub:
         port = 7777
+        _http_sock = None              # task 24.3 R1: hub_info reports the HTTP socket
+        _http_error = None
         class watchdog: interval = 5
     monkeypatch.setattr("refmatrix.discovery.load_registry", lambda: {})
     info = hub_mod.Hub._op_hub_info(FakeHub(), {})
