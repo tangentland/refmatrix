@@ -190,7 +190,7 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-488 | 2026-12-01 | - | [`lane_runs=N` stops an agent at the START of its Nth lane run: every tool but SendMessage is denied, so it cannot poll, read or kill the run it was allowed to start…](#bug-488) | open | - | 1 | other | prose-only |
 | bug-489 | 2026-12-01 | - | [`test_repo_guards::test_every_repo_wide_scanner_carries_the_repo_guard_mark`: 4 tests read the repo tree without `@pytest.mark.repo_guard` (process-v2-texts, row 1l)…](#bug-489) | open | - | 1 | test-isolation | tests/test_repo_guards.py |
 | bug-490 | 2026-12-01 | - | [`test_instruction_dispatch::test_prefilter_starts_no_process[subagent-miss]`: a non-matching subagent call starts `rmx rules fire --event PreToolUse`…](#bug-490) | open | - | 1 | generated-config | tests/test_instruction_dispatch.py |
-| bug-491 | 2026-12-01 | - | [a teammate's final report (full-0904, 18:36) never reached the lead: no idle notice, no message; read from its transcript 90 min later…](#bug-491) | open | - | 1 | other | prose-only |
+| bug-491 | 2026-12-01 | - | [a teammate's final report (full-0904, 18:36) reached the lead ~2 h late, after a pending AskUserQuestion; the lead read it from its transcript first…](#bug-491) | open | - | 1 | other | prose-only |
 
 ## Details {#details}
 
@@ -2111,9 +2111,9 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 
 - **Opened:** 2026-12-01
 - **Release:** -
-- **Symptom:** full-0904 (ch-runner teammate) wrote its final report at 2026-12-02T02:36:43Z (its transcript's last record); no idle notification or message reached the lead's session (its transcript has no record naming full-0904 between 02:20Z and 04:02Z); the lead read the report from the agent's transcript at 04:02Z. An AskUserQuestion was pending in the lead from about 02:2xZ to 04:02Z
+- **Symptom:** full-0904 (ch-runner teammate) wrote its final report and SendMessage at 2026-12-02T02:36:43Z; neither reached the lead's session until about 04:10Z (delivered with the user's next message), while an AskUserQuestion was pending in the lead from about 02:2xZ to 04:02Z; the lead read the report from the agent's transcript at 04:02Z
 - **Files:** none in rmx (Claude Code's teammate delivery); `scripts/utilization.py` cannot see it (the agent is idle, not stalled)
-- **Root cause:** not measured (a report finished while the lead waits on the user may be dropped)
+- **Root cause:** not measured (teammate messages appear held while the lead waits on an AskUserQuestion, and delivered only with the next user turn)
 - **Fix:** open: briefs ask a teammate to SendMessage its report before its final text; the watch could flag an agent idle with an unsent final report
 - **Status:** open
 - **Tags:** agents, delivery, harness
