@@ -23,39 +23,26 @@ rel: depends-on -> [[process-v2]]
 **No active goal.** The mod-start goal was met and cleared by the user (L424); if it still shows
 as set, a bare `/goal` clears it. {#active-goal-body}
 
-**Position (2026-12-01, session 40f5047c).** [[plan-of-plans#queue]] row R4 holds the release's
-state cell by cell; rows 1g and 7a are new (L427).
-- **0.90.4 (cut from 0.90.3 on `rel-0904`, clone `/Volumes/littlebig/refmatrix-rel-0904`):**
-  - The fix round is done: red-0904fix, then green-0904fix (`70018e09`), then confirm-0904fix
-    NO-GO ([[bsd-0904-confirm-a9453124]]: B1 fixed, B2 open at global scope), then the L430
-    fold (`12fab8f1`).
-  - Merged into `rel-0904` as `070c35f1`; the GMD links fixed in `aed86ff1`; **cut `6346b38a`**.
-  - No full suite (L431). The change set at `6346b38a` (`workflow/review-output/rel-0904-changeset.log`)
-    gave 9 failed and 2285 passed:
-    - 3 new from the switch: `test_docs_generated` x2 (the cli tree has no `rmx switch`) and
-      `test_hint_census_ratchet[ratchet]` (switch hints outside a class table). Master has the
-      same 3.
-    - 6 already in 0.90.3: bug-479 x2, bug-282 x2 (mini only), bug-489, bug-490.
-  - **L432 (Q185 = a, "then deploy"):** green-0904fix folds the 3, on branch `fold-0904b` from
-    `6346b38a` and on `green-0904fix-master`, then re-tests the failed tests and the touched
-    files' tests. **The user's go to deploy is given** (L428, L432).
-  - CLASS-FIX 0904-CF1 is deferred to the next release (L429).
-- **Master** `42f4e479`:
-  - Merged fix-487 (bug-487 fixed, `9879f7c4`: the stall is the parent transcript's unremoved
-    `queue-operation` enqueue).
-  - Logged bug-487..491 and Q180-Q185 / L427-L432.
-  - `green-0904fix-master` (`a3cd3a9d`, plus the coming fold) is NOT merged yet.
+**Position (2026-12-02, session 57db795b).** 0.90.4 is deployed and pushed; its row R4 is in
+`workflow/finished/work.md`. [[plan-of-plans#queue]] holds what is next.
+- **0.90.4 deployed** (`cd330a51`, cut from 0.90.3 on `rel-0904`): the L432 fold passed 234 on
+  each branch; the deploy tree fast-forwarded from `ed83e448`; the daemon, the 8 fleet daemons and
+  the hub run 0.90.4; fleet hooks in sync; 0 FatalException; backups
+  `~/.refmatrix/backups/live-0904-20261202T021618`. Each client needs a `/mcp` reconnect
+  (`mcp.py` changed).
+- **Master** `9040beb0` merged `rel-0904` (version line 0.90.4, tree otherwise master's) after
+  `6f99e67f` (`green-0904fix-master`). **Pushed** to `origin/main` with tag `v0.90.4` (L433).
+- **bug-492:** the dev tree's hooks are generated from master and call `rmx handoff nudge` /
+  `rmx handoff agent`, which 0.90.4 lacks; they fail until the next release from master. Do not
+  `install-hooks --apply` the dev tree with the deploy build. bug-448 (deploy-tree checks on the
+  ff) is `recurring`, seen 3.
+- CLASS-FIX 0904-CF1 holds the next release (L429).
 - **Due 2026-12-07:** `scripts/stats-window1-asks.py` (L351) and `scripts/stats-limits-review.py`
   (snapshot again by 12-06; on 12-07 before `review`). {#position}
 
-**Pending user decisions:** none; the deploy has the user's go (L432). {#pending}
+**Pending user decisions:** none. {#pending}
 
-**Agents at save time** (name · type · branch · clone · base · artifact · brief):
-- **green-0904fix** · ch-builder (GREEN, then the area owner's folds), Sonnet · `fold-0904b`
-  (from `rel-0904` `6346b38a`) and `green-0904fix-master` (`a3cd3a9d`) ·
-  `/Volumes/littlebig/refmatrix-green-0904fix` · fold commits, a SendMessage report, and the
-  `_HINT_TABLES` entry for the lead to commit (the lead edits tests) · `workflow/agents/green-0904fix.md`
-  (`#amend-l432`, limits lane_runs=10) · running. {#agents}
+**Agents at save time:** none running; green-0904fix reported done (L432). {#agents}
 
 ## This session {#did}
 
