@@ -2130,17 +2130,25 @@ def live_turn(root: Path, session: "str | None") -> "int | None":
 HOOK_PROMPT_KEYS = ("prompt", "user_prompt", "text", "message")
 
 AGENT_MESSAGE_PREFIX = "<agent-message "
+# bsd-0904 S1 (L426, 2026-12-01): the harness's wrappers for a prompt that is not the user's.
+# In 7 days of the dev store's query.log `<task-notification>` drew 330 scans and
+# `<cross-session-message` 33, against 56 agent messages, while only the first was skipped.
+NOT_USER_PROMPT_PREFIXES = (AGENT_MESSAGE_PREFIX, "<task-notification>",
+                            "<cross-session-message ")
 
 
 def is_agent_message(prompt: str) -> bool:
-    """True for a prompt that is a subagent's report, not the user's (bug-475, 2026-12-01).
+    """True for a prompt that is a harness delivery, not the user's (bug-475, 2026-12-01).
 
     Claude Code delivers a subagent's report to the lead as a UserPromptSubmit whose prompt
     starts `<agent-message from="...">`; scan-prompt and memory recall searched it and injected
-    context for the symbols in the agent's text on every report. The ONE predicate, read where
-    the hook's prompt is resolved (`cli._resolve_query_env`) so every verb that reads the
-    prompt from the envelope, the mod's `prompt.submit` included, inherits it."""
-    return prompt.lstrip().startswith(AGENT_MESSAGE_PREFIX)
+    context for the symbols in the agent's text on every report. A background task's
+    `<task-notification>` and a `<cross-session-message from="...">` arrive the same way and
+    are skipped the same way (bsd-0904 S1, L426): `NOT_USER_PROMPT_PREFIXES`. The ONE
+    predicate, read where the hook's prompt is resolved (`cli._resolve_query_env`) so every
+    verb that reads the prompt from the envelope, the mod's `prompt.submit` included, inherits
+    it."""
+    return prompt.lstrip().startswith(NOT_USER_PROMPT_PREFIXES)
 
 
 class HookEnvelope(typing.NamedTuple):

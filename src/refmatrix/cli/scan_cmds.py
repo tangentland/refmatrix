@@ -145,9 +145,13 @@ def scan_prompt_cmd(query, text, max_tokens, per_concept_tokens, max_concepts,
         from refmatrix import switches as _sw
         sw = _sw.state(_cli._root(), "scan-prompt")
         if sw.marker_error:
-            # An unreadable marker is not an answer (the walk fell through it), but it is SAID.
-            click.echo(f"rmx: switch scan-prompt: marker UNREADABLE ({sw.marker_error}); the "
-                       f"switch reads {'ON' if sw.on else 'OFF'} (rule: {sw.rule})", err=True)
+            # An unreadable marker is not an answer (the walk fell through it), but it is SAID
+            # where the hook keeps it (bsd-0904 B2, L426): the generated command discards
+            # stderr, so the report goes to `switches.hook_reports_log()`, which `rmx switch
+            # scan-prompt` prints.
+            _sw.say_hook_report("scan-prompt", (
+                f"marker UNREADABLE ({sw.marker_error}); the switch reads "
+                f"{'ON' if sw.on else 'OFF'} (rule: {sw.rule})"))
         if not sw.on:
             return
     composite_root = _cli._root() if composite else None

@@ -373,8 +373,10 @@ def serve_stdio() -> None:
     # Task 21.1 R1, before the first request: every verb this server serves, and every child
     # it spawns, logs `invocation=mcp` (the docstring at telemetry.invocation_source said the
     # server set it; it never did, so no MCP call was countable). And the spawn-time
-    # `CLAUDE_CODE_SESSION_ID` is dropped from our environment: no resolver reads it, and a
-    # child must not inherit an id that names a dead session after /resume or /clear.
+    # `CLAUDE_CODE_SESSION_ID` is dropped from our environment: no session resolver reads it
+    # (the hook's curator-line dedupe, `cli.hub_cmds._curator_line_already_said`, does, and
+    # applies only under `RMX_INVOCATION_SOURCE=hook`), and a child must not inherit an id
+    # that names a dead session after /resume or /clear.
     saved = {k: os.environ.get(k) for k in ("RMX_INVOCATION_SOURCE", "CLAUDE_CODE_SESSION_ID")}
     os.environ["RMX_INVOCATION_SOURCE"] = "mcp"
     os.environ.pop("CLAUDE_CODE_SESSION_ID", None)
