@@ -1002,8 +1002,10 @@ def resolve_session_source(root: Path, session: "str | None" = None, *,
               into the newest ring, another session's whenever two ran at once);
       event → `(None, "none")`: telemetry rows and events carry `session: null`, never a
               guess (the round-4 #m-2 rule).
-    `CLAUDE_CODE_SESSION_ID` is read by no path: the MCP server's copy is a snapshot of its
-    spawn and names a dead session after `/resume` or `/clear` (live 2026-10-14). A miss is
+    `CLAUDE_CODE_SESSION_ID` is read by no session resolver: the MCP server's copy is a
+    snapshot of its spawn and names a dead session after `/resume` or `/clear` (live
+    2026-10-14). (One path does read it, and is no resolver: the hook's curator line,
+    `cli.hub_cmds._curator_line_already_said`, keys its once-per-session dedupe on it.) A miss is
     recorded for every purpose (round-7 #s-4): `owner-lookup-failed` when the process lookup
     failed, `pointer-unresolved` when an owner was found, `$CLAUDE_PID` is set or the
     process is long-lived; nothing in a plain terminal, which has no pointer to miss. There
