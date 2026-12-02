@@ -37,6 +37,12 @@ code your branch changed is read from the clone's files.
   `scripts/lane-local.sh …`, in the clone's group of `scripts/lane-groups.conf`, on a committed
   sha. At most 2 runs at once per agent; never slot 7 (`rmxtest7`), which is the release full
   suite's.
+- **In the foreground (bug-487):** a lane script runs as a foreground Bash call with
+  `timeout: 600000`; never `run_in_background` and then end the turn. Claude Code starts no turn
+  for an idle agent's finished background run (its completion is only queued as a
+  `task-notification`), so the agent sits idle until someone messages it: red-0904fix sat 2 h
+  with its logs on disk. A longer run waits inside the turn (Monitor on its log until the tally
+  line), never by ending it.
 - Run your task's own tests (as GREEN, RED's and yours) at your committed sha; no importer
   sweep, no repo guards (`lane-verify`; verification is the release's full suite). A test you
   write that reads the repo's tree carries `@pytest.mark.repo_guard`.

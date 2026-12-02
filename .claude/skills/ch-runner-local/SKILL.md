@@ -30,6 +30,12 @@ Effort is `medium` by role (L362).
   sha. At most 2 runs at once; never slot 7 (`rmxtest7`) except for the release full suite,
   which runs there with `LANE_GROUP=FULL`, one run at a time (`workflow/ORCHESTRATION.md`
   `#full-suite`).
+- **In the foreground (bug-487):** a lane script runs as a foreground Bash call with
+  `timeout: 600000`; never `run_in_background` and then end the turn. Claude Code starts no turn
+  for an idle agent's finished background run (its completion is only queued as a
+  `task-notification`), so the agent sits idle until someone messages it: red-0904fix sat 2 h
+  with its logs on disk. A longer run waits inside the turn (Monitor on its log until the tally
+  line), never by ending it.
 - The repo-wide guards ride every run: the lanes add each test marked `repo_guard` (the
   `lane-verify` skill, bug-417); a verify set names only the task's tests and the importers.
 - A run that crawls with little CPU: check `pmset -g` for battery and sleep before blaming load.

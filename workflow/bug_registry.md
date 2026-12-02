@@ -186,7 +186,7 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-484 | 2026-12-01 | - | [`tools/split_maps/cli.json` lists under `focus_cmds` the eight helpers 24.2a moved to `stm_capture`…](#bug-484) | open | - | 1 | docs-process | prose-only |
 | bug-485 | 2026-12-01 | - | [write ops dialled without `write=True` (embed_start, ingest_path_start, subject_upsert, the rmx_memory writes…) say busy, not not-confirmed…](#bug-485) | open | - | 1 | daemon-concurrency | prose-only |
 | bug-486 | 2026-12-01 | - | [the seen-failing check names at most 5 unnamed tests per run and does not read a notes row's `..._` short names…](#bug-486) | open | - | 1 | docs-process | prose-only |
-| bug-487 | 2026-12-01 | - | [a teammate idle on its own background lane runs is never woken by their task-notifications; red-0904fix sat 2 h after both runs ended…](#bug-487) | open | - | 3 | other | prose-only |
+| bug-487 | 2026-12-01 | - | [a teammate idle on its own background lane runs is never woken by their task-notifications; red-0904fix sat 2 h after both runs ended…](#bug-487) | fixed (`9879f7c4`) | - | 3 | other | tests/test_agent_limits.py::test_watch_stops_on_an_agent_idle_on_a_queued_completion |
 | bug-488 | 2026-12-01 | - | [`lane_runs=N` stops an agent at the START of its Nth lane run: every tool but SendMessage is denied, so it cannot poll, read or kill the run it was allowed to start…](#bug-488) | open | - | 1 | other | prose-only |
 
 ## Details {#details}
@@ -2059,11 +2059,11 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Symptom:** red-0904fix (session 40f5047c, 2026-12-01) started two `scripts/lane-mini.sh` runs with `run_in_background: true` at 23:18:46Z, said "Both lane runs are in progress; I'll continue when they complete." and ended its turn at 23:19:01Z. Its transcript records both `<task-notification>` (status completed, exit 0) as `queued_command` attachments at 23:19:21Z and 23:19:50Z, then nothing until the lead's SendMessage at 01:21:53Z: 2 h idle with its results on disk. The lead's /recall-state had not re-armed `scripts/utilization.py watch`, and the watch has no alert for this state anyway
 - **Files:** `scripts/utilization.py` (STOP alerts: a stalled ask only), `.claude/skills/lane-verify/SKILL.md`, the `ch-builder` / `ch-runner` definitions (how an agent waits on a lane)
 - **Root cause:** Claude Code queues a background task's completion for an idle teammate in the PARENT session: a `queue-operation` `enqueue` record in the parent transcript (the lead's 40f5047c.jsonl lines 215-216, 23:19:21Z / 23:19:50Z) whose content names the agent's `<tool-use-id>`; it starts no turn for it, and `remove`s it (lines 270-271, 01:21:55Z) only when something else wakes the agent (here the lead's SendMessage). The agent's own transcript gains nothing during the stall; the `queued_command` attachments are written there at the dequeue, after the wake, stamped with the enqueue time (measured by fix-487, 2026-12-01; the lead's first reading, an attachment written at enqueue time, was wrong). The lead's watch looked only for a tool call left waiting (an ask)
-- **Fix:** open (a change, L413): (1) `utilization.py watch` gets a STOP alert: an `enqueue` in a launch's parent transcript naming an open agent's tool_use, with no `remove`, past 5 min (a transcript ending in the late attachment is an agent mid-turn, never a stall); it exits 3, which wakes the lead, and the lead sends the agent a message; (2) lane-verify and the agent definitions say: wait on a lane run inside the turn (Monitor on the run's log, until its tally line), never by ending the turn; (3) the lead re-arms the watch at every recall-state with agents in flight
-- **Status:** open
+- **Fix:** `9879f7c4` (fix-487, a change; the lead's tests `54b516d8`, merged 2026-12-01): `agent_ledger.queued_completions` reads the parent transcript's tail for `queue-operation` enqueues naming a `<tool-use-id>` with no later remove; `last_activity` says `queued` when one names a tool call of the agent with no assistant record after it; `open_agents` reads the agent's transcript where its newest stop row puts it (it moves after a /clear) and keeps a queued stall over `idle since <stop>`; `utilization.py watch` STOP alert past 5 min; recall-state says it and the re-arm line; lane-verify `#foreground` and the ch-builder / ch-runner overlays. SA-1: a replay of red-0904fix's stall alerts at 6 min, none after the wake
+- **Status:** fixed (`9879f7c4`)
 - **Tags:** agents, background, task-notification, lane, utilization, harness
 - **Prior:** `feedback_check_the_log_when_an_agent_idles_on_a_background_run#root` / injected / salience-miss (the lead had the rule in its index and said it would read the logs, then set no timer; the user asked "well?" 2 h later)
-- **Seen:** 3 (green-216, 73 min; the 2026-11-26 utilization report's "agents idle with their runs long finished"; red-0904fix, 2 h) · family other · guard prose-only
+- **Seen:** 3 (green-216, 73 min; the 2026-11-26 utilization report's "agents idle with their runs long finished"; red-0904fix, 2 h) · family other · guard `tests/test_agent_limits.py::test_watch_stops_on_an_agent_idle_on_a_queued_completion`
 
 ### bug-488 {#bug-488}
 
@@ -2412,6 +2412,7 @@ rel: catalogs -> [[finished-bugs]]
 | bug-481 | fixed (`83b238fd`) | `83b238fd` | unreleased |
 | bug-482 | fixed (`83b238fd`) | `83b238fd` | unreleased |
 | bug-478 | fixed (`af25e60b`) | `af25e60b` | unreleased |
+| bug-487 | fixed (`9879f7c4`) | `9879f7c4` | unreleased |
 
 ## New rows {#new}
 

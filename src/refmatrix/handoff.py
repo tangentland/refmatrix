@@ -1871,11 +1871,21 @@ _SAVED_AGENT_LINE = re.compile(r"^- .*\(`([^`]*)`\) launched ")
 _LEDGER_KIND = {"async_launched": "background", "teammate_spawned": "teammate"}
 
 
+# bug-487, L427 (1): said when the section lists an open ledger agent. The watch's STOP alerts
+# (a stalled call, a queued completion with no turn after it) are the only thing that wakes the
+# lead for an idle agent, and a recall-state is where a lead that lost it re-arms it.
+REARM_WATCH_LINE = ("- re-arm the watch now, in the background, while an agent here is open: "
+                    "`scripts/utilization.py watch --interval 300 --until 7200` (exit 3 is a "
+                    "STOP alert: act on it, then re-arm)")
+
+
 def _activity_text(act: dict) -> str:
     from refmatrix import agent_ledger
     st = act.get("state")
     if st == "waiting":
         out = f"waiting on {act.get('tool')} since {_utc_second(act.get('since'))}"
+    elif st == "queued":
+        out = f"completion queued since {_utc_second(act.get('since'))}, no turn after it"
     elif st == "written":
         out = f"last written {agent_ledger.iso(act.get('mtime'))}"
     elif st == "idle":
@@ -1885,7 +1895,10 @@ def _activity_text(act: dict) -> str:
     else:
         out = f"transcript unreadable ({act.get('error') or 'no reason recorded'})"
     n = act.get("unparsable") or 0
-    return out + (f" ({n} unparsable tail line{'s' if n != 1 else ''})" if n else "")
+    out += f" ({n} unparsable tail line{'s' if n != 1 else ''})" if n else ""
+    if act.get("queue_error"):          # bug-487: its queued completions could not be read
+        out += f" (parent transcript unreadable, queued completions unknown: {act['queue_error']})"
+    return out
 
 
 def _ledger_agent_lines(a: dict) -> "list[str]":
@@ -1907,14 +1920,15 @@ def _ledger_agent_lines(a: dict) -> "list[str]":
 
 def agents_in_flight_text(view: "dict | None", saved: "str | None") -> "str | None":
     """recall-state's `## Agents in flight` block (Q141, L367, 2026-11-30): the launch ledger's
-    open launches (`agent_ledger.open_agents`, across sessions; the waiting ones first, then
-    newest first: bsd-0900 S1), then the lines of the save-state's transcript parse (`saved`,
+    open launches (`agent_ledger.open_agents`, across sessions; the stalled ones first, waiting
+    or queued (bsd-0900 S1, bug-487), then newest first), then the lines of the save-state's transcript parse (`saved`,
     bug-318 part 3) whose agent the ledger has no launch row for: agents launched before the
     ledger existed. A ledger stop row closes a parse line of a background agent
     (`ASYNC_RUNNING`), never a teammate's (lead fold, 2026-11-30: a teammate stays listed with
     its last state). Bounded by `AGENTS_SECTION_MAX_BYTES`: the parse's lines are cut first,
-    then the launches from the end of that order (the oldest that are not waiting), each cut
-    counted. With no ledger the save-state's section is carried whole, as before; None when
+    then the launches from the end of that order (the oldest that are not stalled), each cut
+    counted. When it lists a ledger agent it ends its list with `REARM_WATCH_LINE` (bug-487).
+    With no ledger the save-state's section is carried whole, as before; None when
     there is neither."""
     state = (view or {}).get("state")
     if state in (None, "absent"):
@@ -1947,9 +1961,13 @@ def agents_in_flight_text(view: "dict | None", saved: "str | None") -> "str | No
             L.extend(it)
         if not agents and state == "read":
             L.append("- none open: every background launch in the ledger has a stop row")
+        if agents:
+            # bug-487 (L427 (1)): a /clear on 2026-12-01 left the watch unarmed for 2 h while an
+            # agent sat idle on its queued lane completions; only the watch sees that stall.
+            L.append(REARM_WATCH_LINE)
         dropped = cut + len(items) - n_items
         if dropped:
-            L.append(f"- +{dropped} older open launch(es) not listed (listed: the waiting ones "
+            L.append(f"- +{dropped} older open launch(es) not listed (listed: the stalled ones "
                      f"first, then the newest); every row is in the ledger")
         L.append(src)
         if legacy:
@@ -2974,7 +2992,8 @@ def _clone_work(clone: str, deadline: float) -> dict:
 
 def classify_agent(a: dict, work: dict, facts: dict, now: float) -> str:
     """D9 3's class, computed (risk 5: `ListAgents` overrides LIVE):
-    LIVE = waiting on a call, or its transcript written within `LIVE_WINDOW_S` and not idle;
+    LIVE = waiting on a call, or its transcript written within `LIVE_WINDOW_S` and not idle
+    (a `queued` completion with no turn after it is idle, never LIVE: bug-487);
     NOT-STARTED = no transcript, or no commits, a clean clone and no tool call;
     DONE = not live, a message (SendMessage) after its last commit, and a clean clone when it
     has one; else PARTIAL."""
