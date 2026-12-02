@@ -439,6 +439,12 @@ class Watchdog:
 class Hub:
     """Holds shared state (watchdog) and serves the hub.sock control RPC."""
 
+    # task 24.3 R1: the HTTP verb socket (the server, its path), or why there is none. Class-level
+    # so a hub that never bound one -- stopped before `run`, or built bare -- reads None.
+    _http: "httpsock.HttpServer | None" = None
+    _http_sock: "str | None" = None
+    _http_error: "str | None" = None
+
     def __init__(self, *, port: int = DEFAULT_PORT):
         self.port = port
         self.watchdog = Watchdog()
@@ -454,10 +460,6 @@ class Hub:
         self._models = None
         self._sock: socket.socket | None = None
         self._alert_thread: threading.Thread | None = None
-        # task 24.3 R1: the HTTP verb socket, its path, or why there is none
-        self._http: "httpsock.HttpServer | None" = None
-        self._http_sock: "str | None" = None
-        self._http_error: "str | None" = None
 
     @property
     def root(self) -> Path:
