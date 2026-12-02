@@ -155,10 +155,9 @@ def switch_cmd(name, action, is_global):
     try:
         marker = _sw.set_on(root, name, on, scope=scope)
     except OSError as e:
-        raise click.ClickException(
-            f"switch {name} {action} ({scope}): {type(e).__name__}: {e} -- see "
-            f"`rmx switch {name}` for what took effect (the marker is written before the "
-            f"flip line)") from e
+        raise click.ClickException(_sw.switch_line(
+            "flip-unrecorded", name=name, action=action, scope=scope,
+            error=f"{type(e).__name__}: {e}")) from e
     _cli.console.print(f"{name} {action} for the {scope} scope ({marker})", soft_wrap=True)
     st = _sw.state(root, name)
     if st.marker_error:

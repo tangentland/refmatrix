@@ -37,11 +37,39 @@ from pathlib import Path
 
 from refmatrix import learn_switch as _ls
 
+# Every line of this module and of `rmx switch` that names an `rmx` command, one class each
+# (L432, 2026-12-01; PATTERN hint-route-not-followed #class-fix-per-function: a printed route is
+# a claim, so it lives in one table a test follows, and the code prints only through
+# `switch_line`). Fields are filled by `str.format`.
+SWITCH_LINES: dict[str, str] = {
+    # `rmx switch scan-prompt` status's "pauses:" line: what the pause covers, and the route
+    # that still answers while it is paused.
+    "pauses-scan-prompt": ("the context block of the generated UserPromptSubmit scan-prompt "
+                           "entry (a hook or mod push only: an explicit `rmx scan-prompt` still "
+                           "answers; the curator line, prompt recall and input capture are "
+                           "untouched)"),
+    # The body of a scope's `<name>.off` marker file: the routes that write and clear it.
+    "marker-body": ("off\n"
+                    "# the rmx injection point {name!r} is PAUSED for this scope.\n"
+                    "# Written by `rmx switch {name} off`. Remove this file (or `rmx switch "
+                    "{name} on`)\n"
+                    "# to resume it.\n"),
+    # `rmx switch NAME on|off` when the flip line could not be appended after the marker was
+    # flipped: the route that shows what took effect.
+    "flip-unrecorded": ("switch {name} {action} ({scope}): {error} -- see `rmx switch {name}` "
+                        "for what took effect (the marker is written before the flip line)"),
+}
+SWITCH_CLASSES = tuple(SWITCH_LINES)
+
+
+def switch_line(cls: str, **fields: str) -> str:
+    """The line of class `cls` (SWITCH_LINES), its fields filled."""
+    return SWITCH_LINES[cls].format(**fields)
+
+
 # The switchable injection points: name -> what turning it off pauses. One row per point.
 SWITCHES: dict[str, str] = {
-    "scan-prompt": ("the context block of the generated UserPromptSubmit scan-prompt entry "
-                    "(a hook or mod push only: an explicit `rmx scan-prompt` still answers; "
-                    "the curator line, prompt recall and input capture are untouched)"),
+    "scan-prompt": switch_line("pauses-scan-prompt"),
 }
 
 DIR_NAME = "switches"
@@ -117,11 +145,7 @@ def set_on(root: "str | os.PathLike | None", name: str, on: bool, *, scope: str)
     log = flip_log(root, scope)
     marker = store_marker(root, name) if scope == "store" else global_marker(name)
     word = "on" if on else "off"
-    _ls.write_marker(marker, on, (
-        "off\n"
-        f"# the rmx injection point {name!r} is PAUSED for this scope.\n"
-        f"# Written by `rmx switch {name} off`. Remove this file (or `rmx switch {name} on`)\n"
-        "# to resume it.\n"))
+    _ls.write_marker(marker, on, switch_line("marker-body", name=name))
     line = {"at": datetime.now(timezone.utc).isoformat(timespec="microseconds"),
             "switch": name, "state": word, "scope": scope, "marker": str(marker)}
     log.parent.mkdir(parents=True, exist_ok=True)
