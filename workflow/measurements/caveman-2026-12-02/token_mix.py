@@ -40,3 +40,16 @@ print('  median cache-write share of cost (%):', round(st.median(100*1.25*r['cw'
 print('  median visible-text share of output tokens (%, chars/4):', round(st.median(100*(r['text_chars']/4)/max(r['out'],1) for r in g), 1))
 tot_out = sum(r['out'] for r in g); tot_txt = sum(r['text_chars']/4 for r in g); tot_cost = sum(cost(r) for r in g)
 print(f'  pooled: text {100*tot_txt/tot_out:.1f}% of output; output {100*5*tot_out/tot_cost:.1f}% of cost; text {100*5*tot_txt/tot_cost:.2f}% of cost')
+
+print('--- k: the rule window (no caveman marker) over the caveman sessions')
+on = [r for r in rows if r['cave'] and r['msgs'] >= 20]
+off = [r for r in rows if not r['cave'] and r['msgs'] >= 20]
+if len(off) < 3:
+    print(f'  {len(off)} rule-window session(s) with 20+ API messages; the test needs 3 (Q186, L435)')
+else:
+    per_block = lambda g: st.median(r['text_chars'] / max(r['texts'], 1) for r in g)
+    per_msg = lambda g: st.median(r['text_chars'] / r['msgs'] for r in g)
+    k1, k2 = per_block(off) / per_block(on), per_msg(off) / per_msg(on)
+    print(f'  sessions: rule {len(off)}, caveman {len(on)}')
+    print(f'  k (reply chars per text block) = {k1:.2f}; k (reply chars per API message) = {k2:.2f}')
+    print(f'  cost change, rule vs caveman, about 2% x (k - 1) = {2 * (k1 - 1):+.1f}% (bands: README #bands)')

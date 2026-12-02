@@ -37,6 +37,9 @@ as set, a bare `/goal` clears it. {#active-goal-body}
   `install-hooks --apply` the dev tree with the deploy build. bug-448 (deploy-tree checks on the
   ff) is `recurring`, seen 3.
 - CLASS-FIX 0904-CF1 holds the next release (L429).
+- **Caveman A/B (L435):** after 3 lead sessions with 20+ API messages, run
+  `python3 workflow/measurements/caveman-2026-12-02/token_mix.py` and put k and the cost change
+  to the user with `#bands`; ask how the rule's replies read.
 - **Due 2026-12-07:** `scripts/stats-window1-asks.py` (L351) and `scripts/stats-limits-review.py`
   (snapshot again by 12-06; on 12-07 before `review`). {#position}
 

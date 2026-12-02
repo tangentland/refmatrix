@@ -107,3 +107,12 @@ find a use): caveman skill calls 0 (`caveman-commit`, `compress`, `caveman-stats
 `CLAUDE.md` (its `CLAUDE.original.md`); that file has since grown past the original (26 KB vs
 20 KB). Disabling the plugin loses nothing in use. {#feature-use-read}
 
+## The window {#window}
+
+Q186 = a (L435, 2026-12-02): the rule arm starts at the uninstall (L434, about 10:35Z); every
+lead session after it runs under `~/.claude/CLAUDE.md` `#reply-style`, with no caveman. Once 3
+lead sessions with 20+ API messages have run, `python3 token_mix.py` prints k (reply characters
+per text block and per API message, rule over caveman) and the cost change, about 2% x (k - 1),
+which `#bands` reads with caveman's saving as that change. The user's own read of the two arms is
+the other measure. {#window-body}
+
