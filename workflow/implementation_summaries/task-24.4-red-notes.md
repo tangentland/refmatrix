@@ -168,3 +168,18 @@ The sketch with the L443 behaviour passes `client.test.ts` and `transport.test.t
 most 25" case passes against the pre-L443 sketch too (a poll was always 25): it pins the ruling as a guard, not a RED. The new
 cases read `ROUTES.rmx_graph.timeouts.recall` and `ROUTES.rmx_memory.timeouts.compile`, so GREEN's artifact must carry the declared
 `timeouts` (B5's `rmx_graph` values are still held). {#l443-notes}
+
+## L446 edits {#l446-edits}
+
+L446 settled B1 and B5 by measurement: no `store_clamped`, the four verbs declare what they take, every other verb declares the
+`#a2` table of arch-244's spec answers. Run `workflow/review-output/red-244-l446.log` (lane slot rmxtest5, sha `fa24a3b7`, the three
+tests below): 2 failed, 1 error. {#l446-summary}
+
+| node (`tests/test_modgen.py::`) | what it pins | E line at base |
+|---|---|---|
+| `test_every_verb_declares_a_timeout_and_only_two_actions_are_unbounded` (new, B5) | no verb without `timeouts`; the only `None` entries are `rmx_save_state` `*` and `rmx_canon` find | `AssertionError: verbs with no declared timeout: ['rmx_bus_archive', ... 28 verbs]` |
+| `test_the_declared_values_are_arch_244s_a2_table` (new, B1, B5) | `rmx_context`, `rmx_query`, `rmx_memory_recall` = `SYNC_DEADLINE_S`; `rmx_ingest` 10; graph, canon, curate, save-state, rules-check, focus, focus-observe and the 14 other verbs of the table | `AttributeError: module 'refmatrix.verbs' has no attribute 'SYNC_DEADLINE_S'` |
+| `test_route_modes_match_24_5_r3s_table` (changed) | graph recall / dense / timeline submit, describe sync; save-state, canon find and link, curate, rules-check submit; canon siblings, the four verbs and a bus verb sync | setup `ImportError: cannot import name 'modgen' from 'refmatrix'` |
+
+The "no timeouts" note is gone. `rmx_session` and the other verbs that already declare a bound are not listed in the table test; the
+every-verb test covers them. {#l446-notes}
