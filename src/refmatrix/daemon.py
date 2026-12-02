@@ -3380,9 +3380,11 @@ class Daemon:
         the yield is only ever between transactions, the safe place its comment names.
         What the split costs: a GMD doc citing a doc synced in a later chunk of the same
         flush meets it as a pending `rel:` row, resolved when the target registers
-        (`resolve_pending_refs`, bug-216 R10), not in a shared two-pass; one `sync.log`
-        line per chunk; and a failing chunk raises with the earlier chunks committed
-        (the whole batch used to roll back). The flush binds no partition, so there is
+        (`resolve_pending_refs`, bug-216 R10), not in a shared two-pass. A bold-label ref
+        (`**Related:** ...`) or an ADR header ref between docs of DIFFERENT chunks has no
+        pending row and is lost, as base already lost it when only the target was edited
+        (bsd-fix498 S2, tracked as bug-508). One `sync.log` line per chunk; and a failing
+        chunk raises with the earlier chunks committed (the whole batch used to roll back). The flush binds no partition, so there is
         no binding to carry across the release (contrast `_partition_keeping_yield`).
 
         Returns `(reports, repaired, shut)`: each chunk's `sync_files` report, whether
@@ -3498,6 +3500,12 @@ class Daemon:
                 total_purged = tot["purged"]
                 total_vec_failed = tot["vector_delete_failed"]
                 cancelled = tot["cancelled"] or shut
+                if total_added or total_updated or total_purged:
+                    # The snapshot tick wakes only on a request (the write ops and
+                    # `flush_queue` make one; this flush never did). Every snapshot
+                    # reader, `rmx_query` since bug-498 among them, would see the
+                    # watcher's edits only after some unrelated write (bsd-fix498 S1).
+                    self._request_snapshot()
                 queued = _enqueue_curator(paths)
                 tail = f" curator+{queued}" if queued else ""
                 cancel_tail = " cancelled" if cancelled else ""
@@ -5429,8 +5437,14 @@ def _op_query(d: Daemon, args: dict) -> dict:
     lock and queued behind every holder: 2 of 53 probes took 6.8 s and 42.2 s,
     each returning the second a watch flush finished (perf-slowverbs
     `#query-tail`), against 0.02-0.2 s of work. Cost: the answer lags the
-    writer by the snapshot debounce, as `context` and `describe` do. A
-    partition the snapshot lacks answers empty (a read never creates one).
+    writer by the snapshot debounce (the watch flush requests a snapshot after
+    a flush that wrote, bsd-fix498 S1), as `context` and `describe` do. A
+    partition the snapshot lacks is looked up on the writer, and only there:
+    unknown to it too, it answers empty (a read never creates one); newer than
+    the snapshot, the writer answers it. That lookup is bounded by
+    `writer_wait_s=0`, the value `ping` and the derive-status probe already
+    use (bug-098): a held writer is `LookupError`, busy to the caller, never a
+    queue (bsd-fix498 S3).
 
     `explain=True` STAYS on the writer under the lock: `rmx query --explain` is
     the CLI's one route to this op and its contract is the writer's own,
@@ -5514,7 +5528,7 @@ def _op_query(d: Daemon, args: dict) -> dict:
     if explain:
         with d._store_lock, d._st().with_partition(_q_part):
             return _run(d._st())
-    return _read_with_fallback(d, _q_part, _run, private=True)
+    return _read_with_fallback(d, _q_part, _run, private=True, writer_wait_s=0)
 
 
 # `.py` paths of one watch flush sync together in groups of this many: `sync_files`

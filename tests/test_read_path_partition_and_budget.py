@@ -560,6 +560,12 @@ def test_the_query_op_answers_beside_a_held_writer():
         try:
             wait_for(lambda: box, timeout=30, what="the query reply beside a held _store_lock")
             assert hd.is_held(), "fixture: the hold ended before the reply"
+            # bsd-fix498 S3: a partition the snapshot lacks is looked up on the writer; beside a
+            # held writer that lookup answers busy at once, it never queues behind the hold.
+            ghost = dm.call(root, "query", {**args, "partition": "no_such_partition"},
+                            timeout=20, retries=0)
+            assert hd.is_held(), "fixture: the hold ended before the unknown-partition reply"
+            assert not ghost.get("ok") and "writer is busy" in str(ghost.get("error")), ghost
         finally:
             hd.release()
             t.join(timeout=60)
@@ -567,3 +573,51 @@ def test_the_query_op_answers_beside_a_held_writer():
     reply = box["reply"]
     assert reply.get("ok") and reply["result"] == before["result"], (reply, before)
     assert [r["name"] for r in reply["result"]["rows"]] == ["held_query_doc.md"], reply
+
+
+def test_a_watch_flush_refreshes_the_snapshot_the_query_op_reads():
+    """bsd-fix498 S1: a doc synced by the WATCH FLUSH, with no write op after it, is returned by
+    the `rmx_query` verb (the daemon `query` op, no `explain`, which reads the snapshot). A real
+    daemon with a real watcher and snapshot tick; the doc is re-written (each write is a fresh
+    fs event: the first can land before the observer is scheduled) until a `watch flush` line
+    appears, then the verb is asked for up to 15 s (many debounces). Planted must-fail: with the
+    flush's `_request_snapshot()` call removed this test fails for that reason (the mutant's log
+    is in the summary)."""
+    from refmatrix import daemon as dm
+    from refmatrix import verbs
+    from tests.timing import wait_for
+    root = Path(os.environ["REFMATRIX_ROOT"])
+    proj = root.parent
+    docs = proj / "docs"
+    docs.mkdir(exist_ok=True)
+    doc = docs / "snapdoc.md"
+    term = "flushsnapprobe"
+    body = ('---\ngmd: "0.1"\nid: snapdoc\ntitle: "S"\ntags: [t]\n---\n\n'
+            "# S {#root}\n\nBody names " + term + " " + term + ", rev %d.\n")
+
+    def flushes() -> list:
+        p = root / dm.LOG_NAME
+        lines = p.read_text(encoding="utf-8", errors="replace").splitlines() if p.exists() else []
+        return [ln for ln in lines if "watch flush" in ln]
+
+    def rows() -> list:
+        out = verbs.VERBS["rmx_query"].run(root, {"dsl": f"mentions:{term}"})
+        return [r["name"] for r in out["rows"]]
+
+    assert dm.spawn_daemon_subprocess(root, watch_root=[proj]) and dm.ping(root)
+    try:
+        assert rows() == [], "fixture: the doc is in the store before the watcher synced it"
+        n = [0]
+
+        def touch() -> bool:
+            n[0] += 1
+            doc.write_text(body % n[0], encoding="utf-8")
+            time.sleep(1.0)
+            return bool(flushes())
+        wait_for(touch, timeout=120, interval=0.1, what="a watch flush line")
+        assert not any("failed" in ln for ln in flushes()), flushes()
+        got = wait_for(rows, timeout=15, what="the query op to return the watcher-synced doc")
+        assert any(name.startswith("snapdoc") for name in got), got
+    finally:
+        if dm.ping(root):
+            dm.stop_daemon(root)
