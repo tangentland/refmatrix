@@ -1101,8 +1101,10 @@ def resolve_session_source(root: Path, session: "str | None" = None, *,
               into the newest ring, another session's whenever two ran at once);
       event → `(None, "none")`: telemetry rows and events carry `session: null`, never a
               guess (the round-4 #m-2 rule).
-    `CLAUDE_CODE_SESSION_ID` is read by no path: the MCP server's copy is a snapshot of its
-    spawn and names a dead session after `/resume` or `/clear` (live 2026-10-14). A miss is
+    `CLAUDE_CODE_SESSION_ID` is read by no session resolver: the MCP server's copy is a
+    snapshot of its spawn and names a dead session after `/resume` or `/clear` (live
+    2026-10-14). (One path does read it, and is no resolver: the hook's curator line,
+    `cli.hub_cmds._curator_line_already_said`, keys its once-per-session dedupe on it.) A miss is
     recorded for every purpose (round-7 #s-4): `owner-lookup-failed` when the process lookup
     failed, `pointer-unresolved` when an owner was found, `$CLAUDE_PID` is set or the
     process is long-lived; nothing in a plain terminal, which has no pointer to miss. There
@@ -3099,16 +3101,17 @@ def scan_prompt(root: Path, *, text: str, session: str | None, max_tokens: int =
     # written (no query row, no events, no capture record, no hold-out).
     switch_warnings: list = []
     if push_caller() is not None and _tel.invocation_source() in ("hook", "mod"):
-        import sys
         from refmatrix import switches as _sw
         sw = _sw.state(root, "scan-prompt")
         if sw.marker_error:
-            # An unreadable marker is not an answer (the walk fell through it), but it is SAID:
-            # on stderr and on the call's warnings.
-            msg = (f"switch scan-prompt: marker UNREADABLE ({sw.marker_error}); "
-                   f"the switch reads {'ON' if sw.on else 'OFF'} (rule: {sw.rule})")
-            print(f"rmx: {msg}", file=sys.stderr)
-            switch_warnings.append(msg)
+            # An unreadable marker is not an answer (the walk fell through it), but it is SAID
+            # where the hook keeps it (bsd-0904 B2, L426): the generated command discards
+            # stderr, so the report goes to `switches.hook_reports_log()` (which `rmx switch
+            # scan-prompt` prints) as well as stderr, and on the call's warnings.
+            text = (f"marker UNREADABLE ({sw.marker_error}); "
+                    f"the switch reads {'ON' if sw.on else 'OFF'} (rule: {sw.rule})")
+            _sw.say_hook_report("scan-prompt", text)
+            switch_warnings.append(f"switch scan-prompt: {text}")
         if not sw.on:
             return {"text": "", "blocks": [], "warnings": switch_warnings}
     composite_root = root if composite else None

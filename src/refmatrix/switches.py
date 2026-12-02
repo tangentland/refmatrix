@@ -17,6 +17,12 @@ toggle that a stray export could override would make a comparison's off-stretch 
 
 Flip logs: `<store>/switches/flips.jsonl` for a store-scope flip, `<rmx home>/switches/
 flips.jsonl` for a global one; status shows the newest line for the switch across both.
+
+Hook reports: `<rmx home>/switches/hook-reports.log` (bsd-0904 B2, L426). The generated hook
+command discards stderr (`2>/dev/null || true`), so a report the hook path makes (an unreadable
+marker) is kept here, one line per distinct report per `HOOK_REPORT_EVERY_S`, and status prints
+the last day's. It lives under the rmx home, as bug-080's `learn-switch.log` does, because the
+store's `switches/` dir may be the unreadable thing.
 """
 from __future__ import annotations
 
@@ -40,6 +46,12 @@ FLIP_LOG_NAME = "flips.jsonl"
 SCOPES = ("store", "global")
 # The rules, in the order they are consulted; status prints the one that decided.
 RULES = ("store-marker", "global-marker", "default")
+HOOK_REPORTS_NAME = "hook-reports.log"
+# One line per distinct report per hour: the hook fires on every prompt, the log must not.
+HOOK_REPORT_EVERY_S = 3600.0
+# What status shows and what the rate limit consults: the last day, read from the log's tail.
+HOOK_REPORT_WINDOW_S = 86400.0
+_HOOK_REPORT_TAIL_BYTES = 256 * 1024
 
 
 @dataclass(frozen=True)
@@ -149,3 +161,87 @@ def last_flip(root: "str | os.PathLike | None", name: str) -> "tuple[dict | None
             problems.append(f"{log}: {bad} malformed line(s)")
     return newest, problems
 
+
+
+def hook_reports_log() -> Path:
+    """`<rmx home>/switches/hook-reports.log`: the reports the hook path cannot print."""
+    return rmx_home() / DIR_NAME / HOOK_REPORTS_NAME
+
+
+def _read_hook_reports(log: Path) -> "tuple[list[tuple[float, str]], int]":
+    """The `(epoch, rest)` lines in the log's tail and how many were malformed. A missing log
+    is no lines; any other `OSError` is RAISED to the caller."""
+    try:
+        with open(log, "rb") as f:
+            f.seek(0, os.SEEK_END)
+            size = f.tell()
+            f.seek(max(0, size - _HOOK_REPORT_TAIL_BYTES))
+            data = f.read()
+    except FileNotFoundError:
+        return [], 0
+    lines = data.decode("utf-8", errors="replace").splitlines()
+    if size > _HOOK_REPORT_TAIL_BYTES and lines:
+        lines = lines[1:]           # the first line of a tail read is cut, not malformed
+    out: list[tuple[float, str]] = []
+    bad = 0
+    for raw in lines:
+        if not raw.strip():
+            continue
+        head, _, rest = raw.partition(" ")
+        try:
+            out.append((float(head), rest))
+        except ValueError:
+            bad += 1
+    return out, bad
+
+
+def report_from_hook(name: str, text: str, *, now: "float | None" = None) -> bool:
+    """Keep one hook-path report for switch `name` in `hook_reports_log()`: the line
+    `<epoch> switch <name>: <text>`, unless the same line was kept less than
+    `HOOK_REPORT_EVERY_S` ago. True when a line was written. An `OSError` reading or writing
+    the log is RAISED: the caller says it on whatever surface it still has."""
+    import time
+    _check(name)
+    now = time.time() if now is None else now
+    log = hook_reports_log()
+    rest = f"switch {name}: {text}"
+    lines, _bad = _read_hook_reports(log)
+    if any(r == rest and 0 <= now - ts < HOOK_REPORT_EVERY_S for ts, r in lines):
+        return False
+    log.parent.mkdir(parents=True, exist_ok=True)
+    with open(log, "a", encoding="utf-8") as f:
+        f.write(f"{now:.3f} {rest}\n")
+    return True
+
+
+def recent_hook_reports(name: str, *, now: "float | None" = None
+                        ) -> "tuple[list[tuple[float, str]], list[str]]":
+    """Switch `name`'s hook reports of the last `HOOK_REPORT_WINDOW_S`, oldest first, and the
+    problems met reading the log (unreadable, malformed lines: counted and said)."""
+    import time
+    _check(name)
+    now = time.time() if now is None else now
+    log = hook_reports_log()
+    try:
+        lines, bad = _read_hook_reports(log)
+    except OSError as e:
+        return [], [f"{log}: {type(e).__name__}: {e}"]
+    prefix = f"switch {name}: "
+    recent = [(ts, r) for ts, r in lines
+              if r.startswith(prefix) and now - ts < HOOK_REPORT_WINDOW_S]
+    return recent, ([f"{log}: {bad} malformed line(s)"] if bad else [])
+
+
+def say_hook_report(name: str, text: str) -> None:
+    """The hook path's one way to say a switch report: kept by `report_from_hook` AND said on
+    stderr (an explicit run with a hook's environment still sees it). A log that cannot be
+    written is said on stderr with the report, the only surface left (bsd-0904 B2; the
+    recording helper for the whole scan / recall hook path is CLASS-FIX 0904-CF1's)."""
+    import sys
+    line = f"rmx: switch {name}: {text}"
+    try:
+        report_from_hook(name, text)
+    except OSError as e:
+        line += (f" (and the report could not be kept in {hook_reports_log()}: "
+                 f"{type(e).__name__}: {e})")
+    print(line, file=sys.stderr)
