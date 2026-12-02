@@ -2491,7 +2491,7 @@ def _str_of(node) -> str:
 
 def _class_map_breaches(sources: dict) -> list:
     """D2's one-reader rule over `{file name: source}`: `_read_class_map` and `_class_map` are
-    defined once each, in `memory_index.py`, with D2's `(memdir, kind)`; a `reference_*_classes.md`
+    defined once each, in `memory_index.py`, both `(memdir, kind)`; a `reference_*_classes.md`
     string literal (a docstring is prose) appears once in all of `src/`, in `memory_index.py`; no
     second `re` call carries a class-line pattern."""
     out: list = []
@@ -2520,7 +2520,7 @@ def _class_map_breaches(sources: dict) -> list:
         where = [f"{n}:{f.lineno}" for n, f in found]
         if len(found) != 1 or found[0][0] != "memory_index.py":
             out.append(f"{fn} is defined {len(found)} times ({', '.join(where)}): one reader")
-        elif fn == "_read_class_map" and [a.arg for a in found[0][1].args.args] != _READER_ARGS:
+        elif [a.arg for a in found[0][1].args.args] != _READER_ARGS:
             out.append(f"{fn} takes {[a.arg for a in found[0][1].args.args]}, not {_READER_ARGS}")
     if len(regexes) > 1:
         out.append(f"{len(regexes)} class-line regexes ({', '.join(regexes)}): one `_CLASS_RE`")
