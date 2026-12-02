@@ -187,6 +187,7 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-485 | 2026-12-01 | - | [write ops dialled without `write=True` (embed_start, ingest_path_start, subject_upsert, the rmx_memory writes…) say busy, not not-confirmed…](#bug-485) | open | - | 1 | daemon-concurrency | prose-only |
 | bug-486 | 2026-12-01 | - | [the seen-failing check names at most 5 unnamed tests per run and does not read a notes row's `..._` short names…](#bug-486) | open | - | 1 | docs-process | prose-only |
 | bug-487 | 2026-12-01 | - | [a teammate idle on its own background lane runs is never woken by their task-notifications; red-0904fix sat 2 h after both runs ended…](#bug-487) | open | - | 3 | other | prose-only |
+| bug-488 | 2026-12-01 | - | [`lane_runs=N` stops an agent at the START of its Nth lane run: every tool but SendMessage is denied, so it cannot poll, read or kill the run it was allowed to start…](#bug-488) | open | - | 1 | other | prose-only |
 
 ## Details {#details}
 
@@ -2063,6 +2064,19 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Tags:** agents, background, task-notification, lane, utilization, harness
 - **Prior:** `feedback_check_the_log_when_an_agent_idles_on_a_background_run#root` / injected / salience-miss (the lead had the rule in its index and said it would read the logs, then set no timer; the user asked "well?" 2 h later)
 - **Seen:** 3 (green-216, 73 min; the 2026-11-26 utilization report's "agents idle with their runs long finished"; red-0904fix, 2 h) · family other · guard prose-only
+
+### bug-488 {#bug-488}
+
+- **Opened:** 2026-12-01
+- **Release:** -
+- **Symptom:** full-0904 (ch-runner, brief `limits: … lane_runs=1`) started the one full-suite run its brief allowed, in the background, and the next call was denied: `LIMIT lane_runs 1/1`; it could not poll the log and, told to stop the run (L431), could not kill it (`pkill -TERM -P 97441; kill -TERM 97441` denied). The lead killed it. Raised to `lane_runs=2`, the agent's next run (the change set) put it at 2/2 at once, the same lock
+- **Files:** `src/refmatrix/agent_limits.py` (the stop at a limit), `.claude/skills/brief/SKILL.md` (item 8), `workflow/agents/full-0904.md`
+- **Root cause:** the limit stops the agent when the count REACHES N (L403: at a limit every tool but SendMessage is denied), and a lane run is counted when it starts, so the Nth run can never be watched; a background run (the only way to wait past 10 min) is left unattended. The lead's brief gave a one-run runner `lane_runs=1`
+- **Fix:** open (a change): at the lane limit deny only a further lane start (polls, reads and kills of the running one pass), or stop at an attempt past N; until then the brief skill's item 8 says a runner's `lane_runs` is its runs + 1
+- **Status:** open
+- **Tags:** agent-limits, lane, runner, brief
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family other · guard prose-only
 
 ## Archived rows {#archived}
 
