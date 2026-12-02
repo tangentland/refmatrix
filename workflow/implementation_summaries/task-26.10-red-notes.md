@@ -71,6 +71,7 @@ Each E line is the first failing assertion at `9ac98319` / `cb2184a9` (the file 
 | R5 guard | `test_the_check_passes_where_every_feedback_memory_is_classed_or_no_map_is_needed[complete-map]` and `[flat-dir-without-a-map]` | none: green at base by design (spec R5) | r1 |
 | R6 | `test_the_check_fails_a_successor_ranked_below_its_target[amends]` | `AssertionError: (0, 'MEMORY.md: in sync\n')` / `assert (0 == 1)` (the bad-order leg's exit) | r2 |
 | R6 | `test_the_check_fails_a_successor_ranked_below_its_target[supersedes]` | same | r2 |
+| R6 (Q195) | `test_the_check_fails_a_successor_ranked_below_its_target[cross-class]` | `assert None == {'feedback_am_old': ['feedback_am_new'], ...}` (the snapshot has no `successors`); see below | r4 |
 | R7 | `test_unclassified_feedback_is_named_on_one_note_line[flat]` | `AssertionError: no index note line naming the map:` / `assert 0 == 1` | r1 |
 | R7 | `test_unclassified_feedback_is_named_on_one_note_line[marked]` | same (the only note line is the existing `no score snapshot yet` one) | r1 |
 | R8 | `test_the_sessionstart_bridge_renders_class_lines_and_drops_a_superseded_lesson` | `AssertionError: no `- [feedback: ` class line:` | r2 |
@@ -81,6 +82,14 @@ Each E line is the first failing assertion at `9ac98319` / `cb2184a9` (the file 
 | R10 | `test_one_class_map_reader_serves_every_kind` | `AttributeError: module 'refmatrix.memory_index' has no attribute 'CLASS_MAPS'. Did you mean: 'CLASS_MAP_REL'?` | r1 |
 
 {#tests-table}
+
+The `cross-class` variant (added at the lead's request, L440 / Q195; `70e96f0f`, log `red-2610-r4`: 3 failed,
+the three R6 variants) puts the `amends` pair's target at the end of `Rules A` and its successor at the head
+of `Pairs`, then the other way round, each after `rmx save-state` on the daemon's graph; `--check` must exit 0
+with the ranking leg run (no `ranking: not checked`). Its exit-0 assertion is green at base. It is not a pure
+guard: it also asserts the snapshot's `successors` census, which fails at base, because a cross-class pass
+proves nothing unless the graph path ran. Mutant it kills: a rank rule applied across classes. I did not
+merge `26452aee` (arch-1f); the notes' spec issues are against `2afb9323`'s wording. {#cross-class}
 
 ## What each test reads {#reads}
 
