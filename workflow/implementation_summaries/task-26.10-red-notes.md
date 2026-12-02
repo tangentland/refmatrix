@@ -91,6 +91,27 @@ guard: it also asserts the snapshot's `successors` census, which fails at base, 
 proves nothing unless the graph path ran. Mutant it kills: a rank rule applied across classes. I did not
 merge `26452aee` (arch-1f); the notes' spec issues are against `2afb9323`'s wording. {#cross-class}
 
+## Maintenance edits to three layout tests {#maintenance}
+
+Not REDs: all three pass at base before and after. Each ran `--check` on an organised dir with feedback
+memories and no feedback map, which Q190 / D4 now fails. Commit `3623a1f7`, log `red-2610-r5` (the layout file
+and both memory-index files at that sha: 24 failed, 195 passed; the 24 are the 22 26.10 tests, the three R6
+variants counted, plus `test_no_second_supersedes_mapper_in_src` (bug-493), and every layout test passes).
+`write_feedback_map` moved to a new support module, `tests/memory_index_support.py` (there was none for these
+files; `task21_1_support.py` and `task3_7_helpers.py` belong to other features), and the three memory-index
+test files import it from there.
+
+- `test_ac5_re_rendering_a_carried_block_carries_it_once` follows the ruling: the fixture gets a map with
+  `feedback_f1`, `f2`, `f3` in one class, the exit-0 `--check` kept.
+- `test_b1_long_title_organised_render_is_stable_over_three_renders` and
+  `test_fu_hooks_a_long_curated_hook_keeps_its_full_text_over_three_renders[organised]` do NOT take a map, a
+  departure from the ruling: both read the cut line of a feedback memory (`assert_every_entry_keeps_its_link`,
+  `_line_for`), and under D3 a classified memory has no line, so a map would turn their exit-0 check green and
+  their line assertions red once GREEN lands. Their long-title and long-hook memories are `reference` memories
+  instead (`build_long_title_dir`, shared with the two other b1 tests, and the fu-hooks fixture, both layouts),
+  so no feedback memory is in the dir, `--check` keeps its exit-0 `in sync` assertion, and the line cut stays
+  what they test. If the lead wants the map there, the line assertions must go instead.
+
 ## What each test reads {#reads}
 
 - **Entry points.** R1, R2, R7, R9 (flat): `rmx save-state --no-sync` in a subprocess, the budget through
