@@ -18,11 +18,14 @@ toggle that a stray export could override would make a comparison's off-stretch 
 Flip logs: `<store>/switches/flips.jsonl` for a store-scope flip, `<rmx home>/switches/
 flips.jsonl` for a global one; status shows the newest line for the switch across both.
 
-Hook reports: `<rmx home>/switches/hook-reports.log` (bsd-0904 B2, L426). The generated hook
-command discards stderr (`2>/dev/null || true`), so a report the hook path makes (an unreadable
-marker) is kept here, one line per distinct report per `HOOK_REPORT_EVERY_S`, and status prints
-the last day's. It lives under the rmx home, as bug-080's `learn-switch.log` does, because the
-store's `switches/` dir may be the unreadable thing.
+Hook reports: `<rmx home>/switch-hook-reports.log` (bsd-0904 B2, L426, L430). The generated
+hook command discards stderr (`2>/dev/null || true`), so a report the hook path makes (an
+unreadable marker) is kept here, one line per distinct report per `HOOK_REPORT_EVERY_S`, and
+status prints the last day's. It sits in the rmx home itself, beside bug-080's
+`learn-switch.log`, outside EVERY marker directory: the store's `switches/` dir and the rmx
+home's `switches/` dir (the global marker's own) can each be the unreadable thing, and the
+log's first placement in the latter went down with an unreadable global marker (bsd-0904
+confirm, L430).
 """
 from __future__ import annotations
 
@@ -46,7 +49,7 @@ FLIP_LOG_NAME = "flips.jsonl"
 SCOPES = ("store", "global")
 # The rules, in the order they are consulted; status prints the one that decided.
 RULES = ("store-marker", "global-marker", "default")
-HOOK_REPORTS_NAME = "hook-reports.log"
+HOOK_REPORTS_NAME = "switch-hook-reports.log"
 # One line per distinct report per hour: the hook fires on every prompt, the log must not.
 HOOK_REPORT_EVERY_S = 3600.0
 # What status shows and what the rate limit consults: the last day, read from the log's tail.
@@ -164,8 +167,10 @@ def last_flip(root: "str | os.PathLike | None", name: str) -> "tuple[dict | None
 
 
 def hook_reports_log() -> Path:
-    """`<rmx home>/switches/hook-reports.log`: the reports the hook path cannot print."""
-    return rmx_home() / DIR_NAME / HOOK_REPORTS_NAME
+    """`<rmx home>/switch-hook-reports.log`: the reports the hook path cannot print. Never
+    under a marker directory (`DIR_NAME`), which may be the unreadable thing it reports
+    (L430)."""
+    return rmx_home() / HOOK_REPORTS_NAME
 
 
 def _read_hook_reports(log: Path) -> "tuple[list[tuple[float, str]], int]":

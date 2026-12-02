@@ -187,7 +187,7 @@ def _switch_status(root, name: str) -> None:
         shown = {"present": "present", "absent": "-"}.get(ms, "[red]UNREADABLE[/]")
         _cli.console.print(f"  {label} marker: {m}  {shown}", soft_wrap=True)
     # bsd-0904 B2 (L426): the hook path cannot print (its stderr is discarded), so its reports
-    # are kept in `<rmx home>/switches/hook-reports.log` and shown here, the last day's.
+    # are kept in `<rmx home>/switch-hook-reports.log` and shown here, the last day's.
     from rich.markup import escape as _esc
     import time as _time
     reports, rproblems = _sw.recent_hook_reports(name)
