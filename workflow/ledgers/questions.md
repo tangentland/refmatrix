@@ -18,7 +18,7 @@ Moved out of [[plan-of-plans]] on 2026-11-26 (the user, 2026-11-26: "we need to 
 ## Questions {#questions}
 
 
-Next id: **Q186**. Open: none. Q185 answered (L432). Q184 withdrawn (the suite ended first). Q183 answered (L431). Q182 answered (L430). Q181 answered (L429). Q180 answered (L427). Q177-Q179 answered (L426). Q173-Q176 answered (L424). Q172 answered (L414). Q171 answered (L411), Q170 (L410). Q156, Q167-Q169 answered (L402). Q160 answered (L386). Q157-Q159 answered (L384). Q155 answered (L383). Q151-Q153 answered (L380), Q154 (L381). Q148 (L379), Q144 (L376), Q149 (L377), Q150 (L378), Q146 (L375), Q145 (L373), Q147 (L374) answered. Q143 answered (L372); Q127-Q129 and Q142 answered (L368-L371). Each reply that asks anything ends with the ids still open.
+Next id: **Q188**. Open: none. Q187 answered (L434). Q186 answered (L435, then withdrawn by L436). Q185 answered (L432). Q184 withdrawn (the suite ended first). Q183 answered (L431). Q182 answered (L430). Q181 answered (L429). Q180 answered (L427). Q177-Q179 answered (L426). Q173-Q176 answered (L424). Q172 answered (L414). Q171 answered (L411), Q170 (L410). Q156, Q167-Q169 answered (L402). Q160 answered (L386). Q157-Q159 answered (L384). Q155 answered (L383). Q151-Q153 answered (L380), Q154 (L381). Q148 (L379), Q144 (L376), Q149 (L377), Q150 (L378), Q146 (L375), Q145 (L373), Q147 (L374) answered. Q143 answered (L372); Q127-Q129 and Q142 answered (L368-L371). Each reply that asks anything ends with the ids still open.
 
 | id | asked | question | options (lead's recommendation first) | status |
 |---|---|---|---|---|
