@@ -240,8 +240,8 @@ def test_first_context_after_a_write_meets_a_warm_adjacency(live_root, model_hub
 
     assert (npz.stat().st_ino, npz.stat().st_mtime_ns) == before, \
         "the context call rebuilt the adjacency on its own path"
-    assert _reranks_in(model_hub) > ranked_before, "the rerank never ran: the fixture is too small"
     assert not [w for w in body.get("warnings", []) if "rerank skipped" in w], body["warnings"]
+    assert _reranks_in(model_hub) > ranked_before, "the rerank never ran: the fixture is too small"
     assert not [w for w in result.get("warnings", []) if "rerank" in w], result
     assert "g.md" in json.dumps(body), body
     ro = Store(root, read_only=True)
