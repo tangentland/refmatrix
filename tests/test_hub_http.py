@@ -189,10 +189,22 @@ def make_hub():
     """Child hubs, each on its own short home; every hub, global daemon and tree is cleaned up."""
     made: "list[tuple[HubProc, Path]]" = []
 
-    def _make(tag: str, *, home: "Path | None" = None, **env) -> HubProc:
-        """`home` names a directory the caller owns and removes; otherwise a fresh short one."""
-        base = Path(rmx_sandbox.short_root(tag)) if home is None else None
-        hp = HubProc(home if home is not None else base / "home" / ".refmatrix", **env)
+    def _make(tag: str, *, pad_home_to: "int | None" = None, **env) -> HubProc:
+        """A hub on a fresh short home; `pad_home_to` pads the home path to exactly that many
+        bytes (a project-dir name of `p`s), for the sun_path limit."""
+        base = Path(rmx_sandbox.short_root(tag))
+        if pad_home_to is None:
+            home = base / "home" / ".refmatrix"
+        else:
+            pad = pad_home_to - len(str(base)) - len("/") - len("/.refmatrix")
+            assert pad > 0, (base, pad_home_to)
+            home = base / ("p" * pad) / ".refmatrix"
+            assert len(str(home)) == pad_home_to
+        try:
+            hp = HubProc(home, **env)
+        except BaseException:
+            shutil.rmtree(base, ignore_errors=True)
+            raise
         made.append((hp, base))
         return hp
     yield _make
@@ -201,8 +213,7 @@ def make_hub():
             hp.stop()
             stop_global_daemon(hp.home)
         finally:
-            if base is not None:
-                shutil.rmtree(base, ignore_errors=True)
+            shutil.rmtree(base, ignore_errors=True)
 
 
 # ============================================================ the in-process hub and its stores ===
@@ -323,24 +334,16 @@ def test_r1_rmx_hub_http_0_disables_the_socket_and_says_so(make_hub):
 
 
 def test_r1_an_overlong_socket_path_is_a_hub_log_line_and_an_http_error(make_hub):
-    base = Path(rmx_sandbox.short_root("hl"))
     # `<home>/hub-http.sock` is 14 bytes past the home, `<home>/rmxd.sock` 10: a 92-byte home puts
     # the first at 106 (refused: sun_path holds 103) and leaves hub.sock and the daemon's own
     # socket bindable.
-    pad = 92 - len(str(base)) - len("/") - len("/.refmatrix")
-    assert pad > 0, base
-    home = base / ("p" * pad) / ".refmatrix"
-    assert len(str(home)) == 92
-    try:
-        hp = make_hub("hl", home=home)
-        info = hp.info()
-        assert not (home / HUB_HTTP).exists()
-        assert not info.get("http_sock"), info
-        assert "sun_path" in str(info.get("http_error")), info
-        assert HUB_HTTP in hp.hub_log(), f"hub.log has no line about {HUB_HTTP}:\n{hp.hub_log()}"
-        assert rpc_at(home, "ping").get("ok") is True, "a refused HTTP bind must not stop hub.sock"
-    finally:
-        shutil.rmtree(base, ignore_errors=True)
+    hp = make_hub("hl", pad_home_to=92)
+    info = hp.info()
+    assert not (hp.home / HUB_HTTP).exists()
+    assert not info.get("http_sock"), info
+    assert "sun_path" in str(info.get("http_error")), info
+    assert HUB_HTTP in hp.hub_log(), f"hub.log has no line about {HUB_HTTP}:\n{hp.hub_log()}"
+    assert rpc_at(hp.home, "ping").get("ok") is True, "a refused HTTP bind must not stop hub.sock"
 
 
 # ============================================================================== AC-2 (R2, R3) ===
