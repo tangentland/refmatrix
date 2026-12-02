@@ -65,3 +65,33 @@ is large and easy to see, and applies the shares above. {#ceiling-read}
 {#bands-table}
 
 Expected from `#ceiling`: 2% to 4%. {#expected}
+
+## Which rule earns {#which-rule}
+
+The plugin's own eval (`evals/snapshots/results.json`, 10 generic dev questions, Opus 4.6,
+2026-04-08; one run per prompt and arm) has a control arm, `Answer concisely.`: total words
+1211 baseline, 1258 terse, 608 caveman, so caveman is 52% shorter than terse. In the terse arm's
+words, articles are 4.5%, filler words 0.1% and hedges 0.3%. Dropping them accounts for about a
+tenth of the cut. The rest is content: on "Explain database connection pooling" terse gives a
+bold-headed explainer with numbered steps and a parameter list, and caveman gives one five-line
+paragraph. The rule that earns is "say only what the reader needs, in a few lines", not the
+grammar rules. In this workload (one hand-written status report, `#example`) the same holds:
+the off version adds connective clauses and framing sentences more than articles. {#which-rule-read}
+
+**The example (2026-12-02):** one deploy report written both ways: on 362 chars / 54 words, off
+756 chars / 132 words, k = 2.09. One sample, written knowing the test. {#example}
+
+## The replacement {#replacement}
+
+One rule in place of the plugin, keeping full sentences:
+
+> Replies lead with the answer or the result. Say only what the reader needs to act on: no
+> restating the question, no recap of what you did unless asked, no headings or lists for a
+> reply under five lines, no pleasantries or hedges. Plain sentences, short words. Code,
+> commits and docs are written normally.
+
+Its home is the user's own `~/.claude/CLAUDE.md`, loaded once and cached, for every project; a
+reply style is the user's preference, not something rmx ships to consumers. If it drifts in long
+sessions (caveman drifted in session 57db795b too), a one-line per-prompt reminder moves into the
+user-level config rmx's UserPromptSubmit entry already runs. The A/B gains a third arm: caveman,
+the rule, neither. {#replacement-home}
