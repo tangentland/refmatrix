@@ -264,7 +264,7 @@ def fleet(hub_main):
         finally:
             s.close()
         roots[name] = r
-    (base / "a" / "b" / "c").mkdir()
+    (base / "a" / "b" / "c").mkdir(parents=True)
     env = {"RMX_HOME": str(hub_main.home)}
     daemons = {n: HostDaemon(roots[n], fx=fx, serial=0, env=env) for n in ("a", "busy")}
     for d in daemons.values():
