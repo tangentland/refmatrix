@@ -3218,17 +3218,36 @@ class Daemon:
         its own rerank budget (bug-499). The cache key is the identity of the
         snapshot file the store opened (`Store._snapshot_ident`), so a write the
         snapshot has not absorbed yet cannot make a stale graph look current.
-        Never touches `_store_lock` or the writer. Warms the daemon's own
-        partition, the one a context call defaults to."""
+        Never touches `_store_lock` or the writer. Warms the partition
+        `verbs.context` asks for, `discovery.store_name(root)`, resolved once when
+        the thread starts: never the writer's `_partition_name`, which
+        `with_partition` rebinds under other ops (bsd-fix499 S1).
+
+        Returns `{"nodes", "seconds"}` when the build's key is on disk, else
+        `{"skipped": reason}` or `{"error": reason}`; `_start_adjacency_warm`
+        logs every result without `nodes` (bsd-fix499 S3)."""
+        import json as _json
+
         from refmatrix.pagerank import cached_adjacency
         t0 = time.monotonic()
-        rs = self._open_read_store(None, allow_mirror=False)
+        rs = self._open_read_store(getattr(self, "_adj_warm_partition", None),
+                                   allow_mirror=False)
         if rs is None:
             return {"skipped": "no read snapshot"}
         try:
-            if getattr(rs, "_snapshot_ident", None) is None:
+            ident = getattr(rs, "_snapshot_ident", None)
+            if ident is None:
                 return {"skipped": "snapshot not identifiable"}
             adj = cached_adjacency(rs)
+            try:
+                meta = _json.loads(
+                    (Path(rs.root) / "adjacency.cache.json").read_text())
+                landed = meta["key"][-1] == ["snapshot", *ident]
+            except (OSError, ValueError, KeyError, IndexError) as exc:
+                return {"error": f"the disk tier cannot be read back ({exc!r})"}
+            if not landed:
+                return {"error": "the disk tier does not hold this snapshot's key "
+                                 "(the write failed, or another process wrote its own)"}
             return {"nodes": len(adj), "seconds": time.monotonic() - t0}
         finally:
             rs.close()
@@ -3238,10 +3257,17 @@ class Daemon:
         (set by `_snapshot_catalog` after each new snapshot, and once now for
         the snapshot the daemon booted with), waits for a quiet period of
         `RMX_ADJ_WARM_QUIET_S` (default 1.0 s) with no newer snapshot so a write
-        burst pays one build, then runs `_warm_adjacency`. A failure is logged,
-        never raised: the request path still builds on a miss."""
+        burst pays one build, then runs `_warm_adjacency`. Every outcome other
+        than a persisted build is logged (an exception, a skip, a build whose
+        disk-tier write did not land), never raised: the request path still
+        builds on a miss (bsd-fix499 S3)."""
         import threading as _t
+
+        from refmatrix import discovery
         quiet = env_float("RMX_ADJ_WARM_QUIET_S", 1.0, logger=__name__)
+        # Resolved ONCE, not read from the writer per warm: `_st()._partition_name` is
+        # rebound by `with_partition` under ingest jobs and memory ops (bsd-fix499 S1).
+        self._adj_warm_partition = discovery.store_name(Path(self.root))
         stop = self._snapshot_stop
         ev = _t.Event()
         self._adj_warm_event = ev
@@ -3260,7 +3286,9 @@ class Daemon:
                 if stop.is_set():
                     return
                 try:
-                    self._warm_adjacency()
+                    res = self._warm_adjacency()
+                    if "nodes" not in res:
+                        self._log(f"adjacency warm: not persisted: {res}")
                 except Exception as exc:
                     self._log(f"adjacency warm failed: {exc!r}")
                     self._fast_exit_if_invalidated(exc, "adjacency warm")
