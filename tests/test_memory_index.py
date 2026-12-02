@@ -2264,6 +2264,17 @@ def _syn_classes(swap: "tuple | None" = None) -> list:
             ("Pairs", "pairs", pairs)]
 
 
+def _syn_cross_classes(target_first: bool) -> list:
+    """`_syn_classes()` with the `amends` pair split across classes (Q195): the target ends
+    `Rules A`, the successor leads `Pairs` (`target_first`), or the other way round."""
+    classes = _syn_classes()
+    pairs = [m for m in classes[2][2] if m not in ("feedback_am_new", "feedback_am_old")]
+    a, b = ("feedback_am_old", "feedback_am_new") if target_first else (
+        "feedback_am_new", "feedback_am_old")
+    return [("Rules A", "rules-a", [*classes[0][2], a]), classes[1],
+            ("Pairs", "pairs", [b, *pairs])]
+
+
 def _names(out: str, mid: str) -> bool:
     """Whether `out` names memory `mid`, by its id or its id without `feedback_` (the class lines'
     short form), as a whole token."""
@@ -2272,15 +2283,32 @@ def _names(out: str, mid: str) -> bool:
                           out))
 
 
-@pytest.mark.parametrize("verb", ["amends", "supersedes"])
+@pytest.mark.parametrize("verb", ["amends", "supersedes", "cross-class"])
 def test_the_check_fails_a_successor_ranked_below_its_target(tmp_path, syn_fresh, verb):
     """R6 / D1 / D4 / Q195: the snapshot records `successors` from the graph op (`supersede.py`'s
     mapping, never a second parse); with a successor ranked below the rule it `amends` or
     `supersedes`, `rmx memory index --check` (after `rmx save-state` on a real daemon's graph)
     exits 1 naming the pair and no other; reordered, exit 0 with the ranking leg run. In a flat
     dir no graph is read: the check says `ranking: not checked`, which is not a pass. Mutant: the
-    ranking leg skipped when `successors` exist."""
+    ranking leg skipped when `successors` exist.
+
+    `cross-class` (Q195, L440) is the guard case, green at base: an `amends` pair whose successor
+    and target sit in DIFFERENT classes has no rank rule across classes, so `--check` exits 0
+    with the ranking leg run, in either class order. Mutant: a rank rule applied across classes."""
     from tests import task21_1_support as h
+
+    if verb == "cross-class":
+        root, mem, _part, _d = syn_fresh()
+        for target_first in (True, False):
+            write_feedback_map(mem, _syn_cross_classes(target_first))
+            r, _t = _save_state(root, mem, "--no-sync")
+            assert r.returncode == 0, r.stderr[-2000:]
+            res = h.run_rmx(["memory", "index", str(mem), "--check"], root=root, timeout=300)
+            out = res.stdout + res.stderr
+            assert res.returncode == 0 and "ranking: not checked" not in out, (
+                target_first, res.returncode, out[-2000:])
+            assert json.loads((mem / SNAP).read_text()).get("successors") == SYN_SUCCESSORS
+        return
 
     pair = ("feedback_am_new", "feedback_am_old") if verb == "amends" else (
         "feedback_new", "feedback_old")
