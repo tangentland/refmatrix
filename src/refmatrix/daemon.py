@@ -670,13 +670,21 @@ def call(root: Path, op: str, args: dict | None = None,
         # self-dial: an op queued behind the request waiting for it, a second snapshot attach,
         # bug-135). The reply and the transport failures are the socket's.
         return _inproc_call(marker, op, args or {}, float(timeout))
+    hub = httpsock.in_hub()
+    keyed = False
+    if hub is not None:
+        # task 24.3 R9, d14: a verb in the hub's host dials a store's daemon (the global one)
+        # within the request's deadline, whatever bound the verb declares, and a keyed op
+        # carries its `<key>#<index>` as it does in a store's host (R8).
+        args, keyed = _keyed_args(hub, op, args or {})
     sock = socket_path(root)
-    payload = json.dumps({"op": op, "args": args or {},
-                          "deadline_s": float(timeout)}).encode() + b"\n"
     last_exc: Exception | None = None
     backoff = retry_backoff
     for attempt in range(retries + 1):
         sent = False
+        timeout = httpsock.bounded(timeout)       # per attempt: the retries share one deadline
+        payload = json.dumps({"op": op, "args": args or {},
+                              "deadline_s": float(timeout)}).encode() + b"\n"
         try:
             with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
                 s.settimeout(timeout)
@@ -684,7 +692,10 @@ def call(root: Path, op: str, args: dict | None = None,
                 s.sendall(payload)
                 sent = True
                 data = _recv_line(s, timeout)
-            return json.loads(data)
+            resp = json.loads(data)
+            if keyed:
+                _settle_keyed(hub, resp)
+            return resp
         except (socket.timeout, TimeoutError) as exc:
             last_exc = exc
             if sent or attempt >= retries:
@@ -707,6 +718,30 @@ def call(root: Path, op: str, args: dict | None = None,
 KEYED_OPS: frozenset = frozenset({"memory_add"})
 
 
+def _keyed_args(marker: "httpsock.InHost", op: str, args: dict) -> "tuple[dict, bool]":
+    """`args` passed through JSON as the socket would carry them, with a keyed op given its
+    `<key>#<index>` (R8). `(args, keyed)`; `keyed` says `_settle_keyed` has a reply to read."""
+    a = json.loads(json.dumps(args))
+    if op in KEYED_OPS:
+        k = marker.next_key()
+        if k is not None:
+            a["idempotency_key"] = k
+            a["idempotency_verb"] = marker.verb or ""
+            return a, True
+    return a, False
+
+
+def _settle_keyed(marker: "httpsock.InHost", resp: dict) -> None:
+    """What a keyed op's reply says about its key: a replay counts, a warning is the request's."""
+    if resp.get("ok"):
+        res = resp.get("result")
+        if isinstance(res, dict):
+            if res.get("replayed") is True:
+                marker.replayed_ops += 1
+            if res.get("idempotency_warning"):
+                marker.warnings.append(str(res["idempotency_warning"]))
+
+
 def _inproc_call(marker: "httpsock.InHost", op: str, args: dict, timeout: float) -> dict:
     """`call` for a verb running in this store's host: `Daemon.dispatch` with the request's
     deadline as the bound (R7), the args and the reply passed through JSON exactly as the socket
@@ -716,22 +751,10 @@ def _inproc_call(marker: "httpsock.InHost", op: str, args: dict, timeout: float)
     t = float(timeout)
     if marker.deadline is not None:
         t = min(t, max(0.001, marker.deadline - time.monotonic()))
-    a = json.loads(json.dumps(args))
-    keyed = False
-    if op in KEYED_OPS:
-        k = marker.next_key()
-        if k is not None:
-            a["idempotency_key"] = k
-            a["idempotency_verb"] = marker.verb or ""
-            keyed = True
+    a, keyed = _keyed_args(marker, op, args)
     resp = json.loads(json.dumps(marker.daemon.dispatch(op, a, t)))
-    if keyed and resp.get("ok"):
-        res = resp.get("result")
-        if isinstance(res, dict):
-            if res.get("replayed") is True:
-                marker.replayed_ops += 1
-            if res.get("idempotency_warning"):
-                marker.warnings.append(str(res["idempotency_warning"]))
+    if keyed:
+        _settle_keyed(marker, resp)
     return resp
 
 

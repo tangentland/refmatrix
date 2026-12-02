@@ -17,7 +17,8 @@ It holds
 - `Lane`: a bounded executor with its own admission (the wait lane answers 503 at once when it
   is full, d3).
 
-The server has no dependency outside the stdlib (d4). 24.3 reuses it unchanged."""
+The server has no dependency outside the stdlib (d4). 24.3 reuses it for the hub (`hub-http.sock`),
+adding only the HUB MARKER (`InHub`, `bounded`) beside the store host's."""
 from __future__ import annotations
 
 import json
@@ -59,6 +60,19 @@ def register_host(host: Any) -> None:
 
 
 def registered_host() -> "Any | None":
+    return _HOST
+
+
+def load_host() -> "Any | None":
+    """The registered host, importing the host module first when none is registered (task 24.3
+    R1). The hub is started by `rmx hub start` (whose entry imports `refmatrix.verbs_host`, ADR
+    0008 #host-registration) AND bare, as `Hub(...).run()` in a test or an embedding process;
+    a hub that bound no HTTP socket for the second reason would be a silent absence. The engine
+    still imports no `verbs`: this module imports the host member by name, and the host
+    registers itself in the slot (the one hand-off the ADR allows)."""
+    if _HOST is None:
+        import importlib
+        importlib.import_module("refmatrix.verbs_host")
     return _HOST
 
 
@@ -117,20 +131,49 @@ def in_host_for(root: "Path | str") -> "InHost | None":
     return m if same else None
 
 
+@dataclass
+class InHub(InHost):
+    """What a lane thread of the HUB's verb host carries while it runs a verb (task 24.3 d7, d14).
+
+    The same bookkeeping as `InHost` (the request's `deadline`, the keyed-op counter, the
+    warnings), with `daemon` = the hub, which has no store to dispatch into: `hub.dispatch`
+    serves a hub op in process (`verbs._hub_rpc`), and `bounded` limits every dial the verb makes
+    to another store's daemon by `deadline` (the 25 s synchronous clamp, R9). It lives in its OWN
+    thread-local slot, so `in_host_for` (a store's host) never reads a hub marker."""
+
+
+def in_hub() -> "InHub | None":
+    """The marker when this thread runs a verb in the hub's host, else None."""
+    return getattr(_LOCAL, "hub_marker", None)
+
+
+def bounded(timeout: "float | None") -> "float | None":
+    """`timeout` bounded by what is left of the hub request's deadline (R9): the ONE clamp every
+    dial and every budgeted write reads. Outside the hub it is `timeout` unchanged; `None`
+    (unbounded) inside the hub is what is left. Never below 1 ms."""
+    m = in_hub()
+    if m is None or m.deadline is None:
+        return timeout
+    left = max(0.001, m.deadline - time.monotonic())
+    return left if timeout is None else min(float(timeout), left)
+
+
 class entering:
-    """`with entering(marker):` sets the marker for the block and restores the prior one."""
+    """`with entering(marker):` sets the marker for the block and restores the prior one. An
+    `InHub` marker goes in the hub slot, an `InHost` in the store host's."""
 
     def __init__(self, marker: InHost):
         self.marker = marker
+        self._attr = "hub_marker" if isinstance(marker, InHub) else "marker"
         self._prev: "InHost | None" = None
 
     def __enter__(self) -> InHost:
-        self._prev = in_host()
-        _LOCAL.marker = self.marker
+        self._prev = getattr(_LOCAL, self._attr, None)
+        setattr(_LOCAL, self._attr, self.marker)
         return self.marker
 
     def __exit__(self, *exc) -> None:
-        _LOCAL.marker = self._prev
+        setattr(_LOCAL, self._attr, self._prev)
 
 
 # ===================================================================================== requests ===
@@ -184,12 +227,13 @@ class Lane:
     the lane (queued or running), so a caller is answered at once instead of queueing (the wait
     lane, d3). Otherwise requests queue and the host's own deadline drop applies."""
 
-    def __init__(self, name: str, workers: int, *, reject_when_full: bool = False):
+    def __init__(self, name: str, workers: int, *, reject_when_full: bool = False,
+                 thread_prefix: "str | None" = None):
         self.name = name
         self.workers = max(1, int(workers))
         self.reject_when_full = reject_when_full
         self.pool = ThreadPoolExecutor(max_workers=self.workers,
-                                       thread_name_prefix=f"rmxd-verb-{name}")
+                                       thread_name_prefix=thread_prefix or f"rmxd-verb-{name}")
         self._lock = threading.Lock()
         self._in = 0
 

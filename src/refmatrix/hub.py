@@ -9,6 +9,9 @@ Responsibilities:
     `rmx hub …` / terminal agents can query and drive the hub.
   * **Global store** — owns `~/.refmatrix/global/.refmatrix/` (partition
     `global`) for cross-project "Claude behavior" memories.
+  * **Verb socket** (`~/.refmatrix/hub-http.sock`, task 24.3) — the mod's HTTP tier for what
+    belongs to no one store: global memory, federated lookups, the bus, discovery. Served by
+    `verbs_host` through `httpsock`; verbs run in process (`Hub.dispatch`).
   * **UI host** — when `refmatrix[ui]` is installed, `run()` also serves the
     FastAPI web app; otherwise it supervises headless.
 
@@ -27,7 +30,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from refmatrix import daemon as daemon_mod
-from refmatrix import discovery, launchctl
+from refmatrix import discovery, httpsock, launchctl
 from refmatrix.bus import Bus
 from refmatrix.taxonomy import user_home
 
@@ -35,6 +38,7 @@ HUB_SOCK = "hub.sock"
 HUB_PID = "hub.pid"
 HUB_LOG = "hub.log"
 HUB_LOCK = "hub.lock"
+HUB_HTTP_SOCK = "hub-http.sock"
 GLOBAL_PARTITION = "global"
 DEFAULT_PORT = 7777
 WATCHDOG_INTERVAL_S = float(os.environ.get("RMX_HUB_WATCH_INTERVAL", "15"))
@@ -88,6 +92,11 @@ def hub_home() -> Path:
 
 def hub_sock_path() -> Path:
     return hub_home() / HUB_SOCK
+
+
+def hub_http_sock_path() -> Path:
+    """The mod's tier of the hub (task 24.3 R1, d1): `hub-http.sock`, 0600, beside `hub.sock`."""
+    return hub_home() / HUB_HTTP_SOCK
 
 
 def hub_pid_path() -> Path:
@@ -445,6 +454,16 @@ class Hub:
         self._models = None
         self._sock: socket.socket | None = None
         self._alert_thread: threading.Thread | None = None
+        # task 24.3 R1: the HTTP verb socket, its path, or why there is none
+        self._http: "httpsock.HttpServer | None" = None
+        self._http_sock: "str | None" = None
+        self._http_error: "str | None" = None
+
+    @property
+    def root(self) -> Path:
+        """The store the hub fronts: the global one (task 24.3 d6). The hub's verb host reads it
+        as the `root` of every request, as a store's daemon's `root` is its own."""
+        return global_store_root()
 
     # -- ops ----
     def _op_ping(self, args: dict) -> dict:
@@ -457,6 +476,8 @@ class Hub:
             "home": str(hub_home()),
             "watch_interval_s": self.watchdog.interval,
             "registry_size": len(discovery.load_registry()),
+            "http_sock": self._http_sock,
+            "http_error": self._http_error,
             # the hub supervises everything else; it says which tree IT runs
             **_hub_identity(),
         }
@@ -728,6 +749,23 @@ class Hub:
             # retention, and a sweep needing its own thread is a thread that can
             # go missing without anyone noticing.
             self._bus_retention_once()
+            self._prune_http_markers_once()
+
+    def _prune_http_markers_once(self) -> int:
+        """Drop the verb host's `idempotency-pending.jsonl` records past their 7 days (R8's
+        retention, the daemon's flush tick does the same for a store); a failure is logged. A
+        hub with no HTTP socket has no markers to prune."""
+        host = httpsock.registered_host()
+        if host is None or self._http is None:
+            return 0
+        try:
+            n = host.prune_markers(global_store_root())
+        except OSError as exc:
+            _log(f"idempotency marker prune failed: {exc!r}")
+            return 0
+        if n:
+            _log(f"idempotency pending markers pruned: {n} older than 7 days")
+        return n
 
     def _bus_retention_once(self) -> int:
         """Reap expired messages on the hub's own channels. Returns the count.
@@ -880,6 +918,19 @@ class Hub:
         except OSError:
             pass
 
+    def dispatch(self, op: str, args: dict) -> dict:
+        """One hub op and its reply envelope, `{"ok": True, "result": ...}` or `{"ok": False,
+        "error": "<Type>: <message>"}`: THE handler `hub.sock`'s connections run and the one
+        the hub's own verb host runs in process (task 24.3 d7), so the two never differ in the
+        words of a refusal."""
+        handler = self.OPS.get(op)
+        if handler is None:
+            return {"ok": False, "error": f"unknown op: {op}"}
+        try:
+            return {"ok": True, "result": handler(args)}
+        except Exception as e:  # noqa: BLE001 -- the op's failure is the reply, as on hub.sock
+            return {"ok": False, "error": f"{type(e).__name__}: {e}"}
+
     def _handle(self, conn: socket.socket) -> None:
         try:
             buf = b""
@@ -894,11 +945,7 @@ class Hub:
             if op == "bus_sub":
                 self._stream_bus_sub(conn, req.get("args") or {})
                 return
-            handler = self.OPS.get(op)
-            if handler is None:
-                resp = {"ok": False, "error": f"unknown op: {op}"}
-            else:
-                resp = {"ok": True, "result": handler(req.get("args") or {})}
+            resp = self.dispatch(op, req.get("args") or {})
         except Exception as e:
             resp = {"ok": False, "error": f"{type(e).__name__}: {e}"}
         try:
@@ -982,6 +1029,10 @@ class Hub:
         self._alert_thread = threading.Thread(
             target=self._queue_alert_loop, name="rmx-hub-queue-alert", daemon=True)
         self._alert_thread.start()
+        # Bound BEFORE `hub.sock` accepts (the control socket's first answer therefore means the
+        # verb socket is bound or its absence is reported in `hub_info`); a refusal is a log line
+        # and `http_error`, never a stop (task 24.3 R1).
+        self._start_http_sock()
         threading.Thread(target=self.serve_sock, name="rmx-hub-sock",
                          daemon=True).start()
 
@@ -1004,6 +1055,43 @@ class Hub:
         while not self._stop.is_set():
             self._stop.wait(1.0)
         self.shutdown()
+
+    def _start_http_sock(self) -> None:
+        """Bind `hub-http.sock` and start the hub's verb host on it (task 24.3 R1, R7, d1).
+        Every reason there is no socket is `_http_error` and one `hub.log` line; `hub.sock`
+        serves on regardless."""
+        path = hub_http_sock_path()
+        n = len(os.fsencode(str(path)))
+        host = None
+        if os.environ.get("RMX_HUB_HTTP", "1").strip() == "0":
+            self._http_error = "disabled by RMX_HUB_HTTP=0"
+        elif n >= httpsock.SUN_PATH_MAX:
+            self._http_error = (f"HTTP socket path {path} is {n} bytes; AF_UNIX allows at most "
+                                f"{httpsock.SUN_PATH_MAX - 1} (macOS sun_path)")
+        else:
+            try:
+                host = httpsock.load_host()
+            except ImportError as exc:
+                self._http_error = f"the verb host cannot be imported: {exc!r}"
+            else:
+                if host is None:
+                    self._http_error = httpsock.NO_HOST_ERROR
+        if self._http_error is None:
+            try:
+                if path.exists() or path.is_symlink():
+                    path.unlink()                   # a predecessor's: hub.lock says it is gone
+                server = host.serve_hub(self, path)
+                server.bind()
+                server.start()
+            except Exception as exc:  # noqa: BLE001 -- recorded and logged; hub.sock serves on
+                self._http_error = f"bind failed: {path}: {exc!r}"
+            else:
+                self._http = server
+                self._http_sock = os.path.abspath(path)
+        if self._http_error is not None:
+            _log(f"{HUB_HTTP_SOCK} NOT bound: {self._http_error}")
+        else:
+            _log(f"{HUB_HTTP_SOCK} listening at {self._http_sock}")
 
     def _serve_http(self, host: str) -> None:
         import uvicorn  # noqa: F401  (ImportError bubbles to run())
@@ -1039,6 +1127,13 @@ class Hub:
         # blocking on a socket nobody is accepting on.
         self._stop_models()
         self.watchdog.stop()
+        if self._http is not None:
+            # task 24.3 R1: the selector stops first (no new request is read), then the verb lane
+            # drains without waiting out a 25 s request: its thread ends with the verb, and the
+            # socket file is unlinked here.
+            self._http.stop(timeout_s=2.0)
+            for lane in self._http.lanes.values():
+                lane.pool.shutdown(wait=False, cancel_futures=True)
         _release_pid_file(os.getpid())
         _drop_hub_lock(getattr(self, "_lock", None))
 
