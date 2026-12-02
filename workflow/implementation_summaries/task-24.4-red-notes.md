@@ -138,3 +138,33 @@ meet. {#ts-run}
 Early on I ran `find /` (a read-only filename search, from the filesystem root) while looking for the engine's type files, against the
 brief's rule. It ran about two minutes before I killed it; it wrote nothing and read no store. The kit's API came from probing a
 scratch mod instead. {#slip-body}
+
+## L443 edits {#l443-edits}
+
+rel: derives-from -> [[task-24.4-red-notes#spec-issues]]
+
+L443's edit list is `#test-edits` of `task-24.4-spec-answers` on branch `arch-244` (`c42d00e2`), not yet in this clone.
+
+The test edits L443 ordered, on the same branch. Python run `workflow/review-output/red-244-l443.log` (lane slot rmxtest5, sha
+`f4c0eb5b`, files `tests/test_modgen.py`, `tests/test_verb_parity.py`, and the one `tests/test_store_identity.py` case): 10 failed,
+20 errors, 191 passed. TS run `workflow/review-output/red-244-ts-scratch-l443.log` (scratch mod, nothing committed). Held, as the
+lead said: `store_clamped`, the four verbs `rmx_context` / `rmx_query` / `rmx_memory_recall` / `rmx_ingest`, B5's per-verb values
+(`test_route_modes_match_24_5_r3s_table` is unchanged). {#l443-summary}
+
+| edit | node | E line at base |
+|---|---|---|
+| B6 | `tests/test_verb_parity.py::test_rules_check_is_one_verb_two_adapters` | `AssertionError: AC-10: no rmx_rules_check verb (B6, L443)` |
+| B6 | `tests/test_verb_parity.py::test_pairing_covers_every_cli_twin`, `::test_every_cli_twin_declares_its_wiring_class` | `AssertionError: ['rmx_rules_check', 'rules_check']` |
+| B6 | `tests/test_verb_parity.py::test_click_defaults_match_verb_defaults`, `::test_cli_twin_calls_its_verb[rmx_rules_check]` | `KeyError: 'rmx_rules_check'` |
+| B6 | `tests/test_modgen.py::test_a_verb_without_the_rmx_prefix_fails_generation_naming_it` (the `pop("rules_check")` is gone: master renders once renamed) | setup ImportError (`modgen`) |
+| B3 | `tests/test_modgen.py::test_the_probe_record_holds_every_table_rejection_taken_from_a_probe` (`normalise` also replaces the URL; the fixture's `comment` says so) | `AssertionError: eval/mod_probe/fetch_rejections.json is not committed (R5)`: the URL edit is reached only once GREEN writes the record; checked by hand that batch 2's `c5` message and the table cell now normalise equal |
+| B4 | `tests/test_modgen.py::test_local_actions_declare_the_sync_deadline_not_none` (no `modgen` needed) | `AttributeError: module 'refmatrix.verbs' has no attribute 'SYNC_DEADLINE_S'` |
+| B4 | `tests/test_modgen.py::test_local_actions_are_sync_in_the_routes_and_the_deadline_is_emitted` | setup ImportError (`modgen`) |
+| a6 | `tests/test_modgen.py::test_hookargs_equal_what_hooks_py_renders` (rows `{verb, action, k, scope, pack, max_tokens, timeout}`, timeout-only commands in; the five rendered commands map by CLI path) | setup ImportError (`modgen`) |
+| a3 | `tests/test_store_identity.py::test_ac1_the_schema_export_is_the_spec_shape_and_its_hashes_are_the_spec_hashes` (key set gains `hub_actions`, `hub_clamped`; values are the sorted sets or null) | `AssertionError: rmx_bus_archive` ... `Extra items in the right set: 'hub_actions', 'hub_clamped'` |
+| B2 | `mod/tests/client.test.ts`: submit carries the job deadline (`ROUTES.rmx_graph.timeouts.recall`, a call's own `timeout` wins); an unbounded submit omits `deadline_s`; a sync request and every poll at most 25; a second 425 throws `InFlight`; a `Retry-After` over 5 s waits 5 s (a12); `warnings` / `replayed` reach `opts.onMeta`; `rmx_memory` brief submits only with `compile: true` | file level at base: `cannot import "../src/generated/errors.ts": no such file`. Against a sketch with the pre-L443 behaviour (scratch only): `Expected: 180, Received: 25`; `Expected: false, Received: true`; `expect(caught instanceof InFlight) Expected: true`; `Expected: [5000], Received: [30000]`; `Expected: [{replayed: true, ...}], Received: []`; `Expected: {brief: "y"}, Received: undefined` |
+
+The sketch with the L443 behaviour passes `client.test.ts` and `transport.test.ts` 42/42 (scratch). The "sync request and every poll at
+most 25" case passes against the pre-L443 sketch too (a poll was always 25): it pins the ruling as a guard, not a RED. The new
+cases read `ROUTES.rmx_graph.timeouts.recall` and `ROUTES.rmx_memory.timeouts.compile`, so GREEN's artifact must carry the declared
+`timeouts` (B5's `rmx_graph` values are still held). {#l443-notes}
