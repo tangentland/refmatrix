@@ -154,7 +154,10 @@ def test_first_context_after_a_write_meets_a_warm_adjacency(live_root):
     root = live_root
     verbs.matrix(root, action="add_concept", name="gamma")
     verbs.matrix(root, action="add_entity", kind="doc", name="g.md")
-    verbs.matrix(root, action="link", concept="gamma", entity="g.md")
+    # a typed edge: it reaches the snapshot through entity_links. A `mentions` bitmap
+    # waits for the daemon's next fragment flush, and the snapshot (so any adjacency
+    # built from it) lacks it until then, with or without this fix.
+    verbs.matrix(root, action="link", concept="gamma", entity="g.md", linkage="defines")
     _wait_warm_for_current_snapshot(root)
     npz = root / "adjacency.cache.npz"
     before = (npz.stat().st_ino, npz.stat().st_mtime_ns)
