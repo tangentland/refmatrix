@@ -1837,7 +1837,9 @@ def memory_sync_disk(paths: tuple[Path, ...]):
 @memory_grp.command("index")
 @click.argument("memdir", type=click.Path(exists=True, file_okay=False, path_type=Path))
 @click.option("--check", "check_only", is_flag=True,
-              help="Exit 1 when MEMORY.md is not what a write would produce; write nothing.")
+              help="Exit 1 when MEMORY.md is not what a write would produce, or a class map has a "
+                   "finding (a feedback memory in no class or two, a stale lesson, a successor "
+                   "ranked below its target, an unreadable map); write nothing.")
 @click.option("--check-reach", is_flag=True,
               help="Run every route command the index prints; exit 1 when a memory on disk "
                    "is neither inline, returned by a route nor exempt.")
