@@ -322,6 +322,10 @@ without it and `--apply` removes a generated one.
   fields. **Amended 2026-11-30 (L372, [[#amend-12]]):** one exception, by the user's ruling.
   A feedback memory's `MEMORY.md` line may fold at the cap before its unit exists. It is then
   delivered by pull, through its type route line, which `check_reach` runs as printed.
+  **Amended 2026-12-02 (L375, [[#amend-13]]):** where the feedback class map reads, a
+  classified feedback memory's own line gives way to its class line. A rule its class line does
+  not show is delivered by pull: the map section the class line links, and in a marked dir the
+  feedback type route.
   {#removal-order}
 
 ### 4. Agent composition {#composition}
@@ -703,7 +707,10 @@ the census (L216). With both, a session loads at most 17,849 B plus the open row
   (L372, [[#amend-12]]):** the never-folds rule is gone before the unit exists: 26.7's render
   folds feedback at today's 24,000-char cap, as the last tier of 19.3's fold by value. A
   folded feedback memory is reached by its type route line, not an always-on line. The order
-  within the feedback tier is open (Q146). {#memory-index}
+  within the feedback tier is open (Q146). **Amended 2026-12-02 (L375, [[#amend-13]]):** Q146
+  is closed and nothing folds feedback by age. Where the feedback class map reads, in either
+  layout, feedback renders one line per class, ranked, and those class lines join what remains
+  in the index. A dir with no map renders as before. {#memory-index}
 - **Order:** this is the last I1 task. Text leaves always-on only by [[#removal-order]].
 
 ### 8. What stays for the mod {#split}
@@ -1136,4 +1143,46 @@ rel: specified-by -> [[task-26.7-memory-index-by-subject#cap]]
 - **Which feedback memory folds first is open** (Q146, the user's: bsd-267 S1). 19.3 R3's
   tie-break folds the newer of two equal scores first. Every feedback memory has the same
   virtual score, so that tie-break folds the newest rules first. Q143 (a) said "oldest first".
-  The order is settled before the live dir is marked (Q145).
+  The order is settled before the live dir is marked (Q145). **Closed 2026-12-02 by L375
+  ([[#amend-13]]):** no age order at all. A curated class map ranks feedback, and the marker
+  waits on it.
+
+**2026-12-02, feedback renders by class** (L375, the user's answer to Q146; L440, L442;
+[[task-26.10-feedback-class-map]]): {#amend-13}
+
+rel: derives-from -> [[ledger-rulings#rulings]]
+rel: derives-from -> [[bsd-267-257fe8f6#s1]]
+rel: amends -> [[#memory-index]]
+rel: amends -> [[#removal-order]]
+rel: amends -> [[#amend-12]]
+rel: specified-by -> [[task-26.10-feedback-class-map#decisions]]
+
+- **Q146 is closed: nothing folds feedback by age** ([[#memory-index]]). Feedback memories get
+  a curated class map, `reference/reference_feedback_classes.md`, in the ch-bsd impressions
+  map's shape. It has about 10 classes, and every feedback memory is in exactly one. Rules are
+  ranked within each class, with a successor above the rule it amends or supersedes; the edges
+  are `supersede.py`'s mapping (bug-325). Where the map reads, `MEMORY.md` renders one line per
+  class in both layouts: the curated hooks of the top-ranked rules that fit 300 chars. Under the
+  cap the class lines give only after the other tiers fold, impressions before feedback, by
+  rank and never by `created`. 26.7's feedback tier is empty there. An unclassified feedback
+  memory keeps its own line and never folds.
+- **Delivery ([[#removal-order]]).** A classified rule's always-on delivery is its class line
+  while its rank fits. Otherwise it is pull: the map section the class line links, and in a
+  marked dir the feedback type route, which `check_reach` runs. This stays inside
+  [[#amend-12]]'s one exception: it widens nothing to any other always-on text or agent file.
+- **The no-line rule holds on class lines** (marked dirs, both maps). A superseded or encoded
+  memory is on no class line and in no count. So at I1.h each new `encoded-as` edge takes its
+  rule off its class line, and the feedback lines (at most 10 × 300 chars) shrink toward
+  [[#always-on]]'s 3,000 B row as the units land.
+- **Loud on the surface that loads.** `rmx memory index <memdir> --check` fails on any of:
+  - a feedback memory in no class or in two;
+  - a lesson naming no memory file, or a memory that is not feedback;
+  - a successor ranked below its target;
+  - an unreadable map;
+  - a marked dir with feedback memories and no map.
+
+  Every index write also names these on an `- index note:` line in `MEMORY.md` itself, because
+  stderr on the hook path reaches no one.
+- **No map, no change; the map before the marker.** A dir with no feedback map renders as before
+  26.10, byte for byte. The lead writes the live dir's map after a backup, once 26.10 ships.
+  L373's marker follows it and never precedes it (bsd-267 S1).
