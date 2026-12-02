@@ -27,7 +27,10 @@ Two classes of alert (task 1m D13, bug-452: on 2026-11-30 the watch exited three
 on load and POP drift and on stale registrations, and was not armed when a real stop came):
 - STOP (the watch exits 3): an agent stopped at a run limit (task 1m D10: a `stop` row written
   after the watch started; rows already there are its baseline); an open launch-ledger agent
-  whose last tool call has been waiting over 30 min (a stalled ask, which no hook can see);
+  whose last tool call has been waiting over 30 min (a stalled ask, which no hook can see); an
+  open launch-ledger agent whose transcript ends in a queued `task-notification` with no turn
+  after it for over 5 min (bug-487: Claude Code starts no turn for an idle agent's finished
+  background run, so the lead must message it);
   memory free below its floor; a lane run waiting for a slot past its threshold.
 - ADVISORY (printed once when it first appears, logged in every sample, the watch goes on): load,
   Spotlight, hogs, the per-repo lane cap, POP drift, an agent past 150% of a lane-groups.conf box,
@@ -67,6 +70,7 @@ PER_REPO_MAX = 3            # lane runs in flight per repo (lane-local.sh's cap)
 AGENT_QUIET_S = 30 * 60     # a registered clone with no lane run and nothing new for this long
 POP_DRIFT_MIN_AGE_MIN = 45  # an agent head the POP has not named past one check-in interval (L287)
 WAITING_MAX_MIN = 30        # a ledger agent whose last tool call has no result this long (D13)
+QUEUED_MAX_MIN = 5          # a ledger agent idle this long on a queued completion (bug-487)
 LIMIT_NEAR = 0.8            # an agent at this fraction of any run limit gets a snapshot line (D10)
 
 
@@ -399,9 +403,12 @@ def limit_stop_alerts(lim: dict, state: dict) -> list[str]:
 
 
 def waiting_alerts(store: Path, advisories: list[str]) -> list[str]:
-    """STOP alerts (D13): a launch-ledger agent whose last tool call has had no result for over
-    `WAITING_MAX_MIN` (a stalled ask no hook can see: bug-396). An unreadable ledger is an
-    advisory line, not a skip."""
+    """STOP alerts for a stalled launch-ledger agent (`agent_ledger.STALLED_STATES`): its last
+    tool call has had no result for over `WAITING_MAX_MIN` (D13: a stalled ask or a hung call,
+    which no hook can see: bug-396), or a background run's completion has been queued with no
+    turn after it for over `QUEUED_MAX_MIN` (bug-487: Claude Code starts no turn for an idle
+    agent's queued `task-notification`; only a message wakes it). An unreadable ledger, or a
+    stalled agent whose time does not parse, is an advisory line, not a skip."""
     from refmatrix import agent_ledger
     st = agent_ledger.open_agents(store)
     if st.get("state") == "unknown":
@@ -411,16 +418,23 @@ def waiting_alerts(store: Path, advisories: list[str]) -> list[str]:
     out = []
     for a in st.get("agents", []):
         act = a.get("activity", {})
-        if act.get("state") != "waiting":
+        state = act.get("state")
+        if state not in agent_ledger.STALLED_STATES:
             continue
+        who = a.get("name") or a.get("agent_id")
         since = agent_ledger._epoch_of(act.get("since"))
         if since is None:
+            advisories.append(f"agent {who} is {state} since an unparsed time "
+                              f"({str(act.get('since'))[:40]}): its stall cannot be timed")
             continue
         mins = (now - since) / 60
-        if mins > WAITING_MAX_MIN:
-            out.append(f"agent {a.get('name') or a.get('agent_id')} waiting on "
-                       f"{act.get('tool')} for {mins:.0f} min (a stalled ask or a hung call: "
-                       "no hook can see it)")
+        if state == "waiting" and mins > WAITING_MAX_MIN:
+            out.append(f"agent {who} waiting on {act.get('tool')} for {mins:.0f} min (a stalled "
+                       "ask or a hung call: no hook can see it)")
+        elif state == "queued" and mins > QUEUED_MAX_MIN:
+            out.append(f"agent {who} idle for {mins:.0f} min on a queued task-notification (a "
+                       "background run finished and no turn followed: send it a message, "
+                       "bug-487)")
     return out
 
 

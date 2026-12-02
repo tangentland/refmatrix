@@ -31,7 +31,8 @@ removes the run limits files of task 1m by mtime, D12). No daemon call,
 no store open: a file append, so a subagent's hook may write it.
 
 The reader (`open_agents`) joins stops to launches by agent id in any order and returns the
-open launches, the waiting ones first (bsd-0900 S1), then newest first, each with its
+open launches, the stalled ones first (waiting on a call, bsd-0900 S1; or queued on a finished
+background run, bug-487), then newest first, each with its
 transcript's last activity. A stop closes a
 background agent; a teammate stays listed, `idle since <stop>` (lead fold, 2026-11-30: it can be
 resumed by SendMessage, and whether SubagentStop fires at its every idle is unprobed; the reader
@@ -178,18 +179,35 @@ def record(root: Path, env: dict, event: str, *, t: "float | None" = None
 # ---- the reader -------------------------------------------------------------------------------
 
 
+# The activity states of an agent that is stalled and the lead must see first (bug-405's
+# waiting-first order): a call with no result (bug-396), and a background run's completion queued
+# with no turn after it (bug-487).
+STALLED_STATES = ("waiting", "queued")
+
+
+def _queued_completion(rec: dict) -> bool:
+    """A background task's completion that Claude Code queued for an idle agent: an
+    `attachment` record of type `queued_command` in `task-notification` mode (bug-487: measured
+    from red-0904fix's transcript, 2026-12-01; no turn starts for it)."""
+    att = _dict(rec.get("attachment"))
+    return (rec.get("type") == "attachment" and att.get("type") == "queued_command"
+            and att.get("commandMode") == "task-notification")
+
+
 def _scan(data: bytes, partial_head: bool,
           seen: "dict | None" = None) -> "tuple[dict | None, set, int]":
     """(the last `tool_use` {tool, id, ts}, the tool_result ids after it, unparsable lines).
     `seen`, when given, also collects `tool_calls` (how many `tool_use` records the window
-    holds) and `last_message` (the newest `SendMessage` call's timestamp): task 1k D9 3's
-    agent class reads them."""
+    holds) and `last_message` (the newest `SendMessage` call's timestamp), which task 1k D9 3's
+    agent class reads, and `queued` (bug-487): the timestamp of the first queued
+    `task-notification` with no assistant record after it, else None."""
     lines = data.split(b"\n")
     if partial_head:
         lines = lines[1:]               # the window began inside a line
     last = None
     results_after: set = set()
     bad = 0
+    queued = None
     for ln in lines:
         if not ln.strip():
             continue
@@ -201,6 +219,10 @@ def _scan(data: bytes, partial_head: bool,
         if not isinstance(rec, dict):
             bad += 1
             continue
+        if rec.get("type") == "assistant":
+            queued = None               # the agent took a turn after the completion
+        elif queued is None and _queued_completion(rec):
+            queued = rec.get("timestamp") or "?"
         content = _dict(rec.get("message")).get("content")
         if not isinstance(content, list):
             continue
@@ -216,13 +238,18 @@ def _scan(data: bytes, partial_head: bool,
                         seen["last_message"] = rec.get("timestamp")
             elif rec.get("type") == "user" and c.get("type") == "tool_result":
                 results_after.add(c.get("tool_use_id"))
+    if seen is not None:
+        seen["queued"] = queued
     return last, results_after, bad
 
 
 def last_activity(path: "str | None") -> dict:
     """What an agent transcript last shows: `{"state": "waiting", "tool", "since"}` when its
     last `tool_use` has no result after it (a call still running, or held on a permission
-    ask: bug-396), else `{"state": "written", "mtime"}`; `missing` when there is no file yet;
+    ask: bug-396); `{"state": "queued", "since"}` when it ends in a queued `task-notification`
+    with no assistant record after it (a background run finished while the agent was idle, and
+    Claude Code starts no turn for it: bug-487; `since` is the first such completion's
+    timestamp); else `{"state": "written", "mtime"}`; `missing` when there is no file yet;
     `unreadable` with the error. Reads the file's tail, widening to `TAIL_MAX_BYTES` until a
     `tool_use` is in the window; `unparsable` counts lines in the window that were not JSON
     objects (a line still being written among them)."""
@@ -241,7 +268,8 @@ def last_activity(path: "str | None") -> dict:
             while True:
                 start = max(0, size - window)
                 f.seek(start)
-                last, results, bad = _scan(f.read(size - start), start > 0)
+                seen: dict = {}
+                last, results, bad = _scan(f.read(size - start), start > 0, seen)
                 if last is not None or start == 0 or window >= TAIL_MAX_BYTES:
                     break
                 window *= 4
@@ -250,6 +278,8 @@ def last_activity(path: "str | None") -> dict:
     out: dict = {"mtime": st.st_mtime, "unparsable": bad}
     if last is not None and last.get("id") not in results:
         out.update(state="waiting", tool=last.get("tool") or "?", since=last.get("ts"))
+    elif seen.get("queued") is not None:
+        out.update(state="queued", since=seen["queued"])
     else:
         out["state"] = "written"
     return out
@@ -301,9 +331,10 @@ def _epoch_of(ts) -> "float | None":
 
 def _after_stop(act: dict, stop_t: float) -> dict:
     """A teammate with a stop row: `idle since <stop>` when the stop is newer than the
-    transcript's last activity (a pending call's start, else its last write; none when there is
-    no transcript), else the transcript's activity (it was resumed after the stop)."""
-    seen = (_epoch_of(act.get("since")) if act.get("state") == "waiting"
+    transcript's last activity (a pending call's start or a queued completion's time, else its
+    last write; none when there is no transcript), else the transcript's activity (it was
+    resumed after the stop, or a completion was queued for it after the stop: bug-487)."""
+    seen = (_epoch_of(act.get("since")) if act.get("state") in STALLED_STATES
             else act.get("mtime") if act.get("state") == "written" else None)
     if seen is None or stop_t > float(seen):
         return {"state": "idle", "since": stop_t}
@@ -331,7 +362,8 @@ def _idle_by_stop(row: dict, stop_t: "float | None") -> "dict | None":
 
 
 def open_agents(root: Path) -> dict:
-    """The ledger's open launches, the `waiting` ones first, then the rest, each group newest
+    """The ledger's open launches, the stalled ones (`STALLED_STATES`: `waiting` on a call, or
+    `queued` on a finished background run, bug-487) first, then the rest, each group newest
     first: no stop row (stops join by agent id in any order), or a teammate whatever its stop
     rows say (`STAYS_AFTER_STOP`: listed `idle since <newest stop>` unless its transcript moved
     on after it); a `completed` launch is closed.
@@ -377,7 +409,7 @@ def open_agents(root: Path) -> dict:
             if aid in stops:
                 act = _after_stop(act, stops[aid])
         rows_act.append(dict(r, activity=act))
-    rows_act.sort(key=lambda a: a["activity"].get("state") != "waiting")   # stable: newest first
+    rows_act.sort(key=lambda a: a["activity"].get("state") not in STALLED_STATES)   # stable
     shown = rows_act[:AGENTS_MAX]
     return {"state": "read", "ledger": str(p), "agents": shown,
             "cut": max(0, len(live) - AGENTS_MAX), "launched_ids": sorted(launches),

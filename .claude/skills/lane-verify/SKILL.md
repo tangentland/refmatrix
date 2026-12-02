@@ -5,7 +5,7 @@ title: "lane-verify: run a task's own tests in an isolated lane on a committed s
 tags: [instruction-unit, skill, lane, verify, tests, local]
 metadata:
   node_type: skill
-  version: 2.0.1
+  version: 2.1.0
 name: lane-verify
 description: "Run tests the way this repo does: an isolated lane slot (scripts/lane-mini.sh or scripts/lane-local.sh) on a committed sha; a task runs its own tests, no importer sweep and no repo guards (LANE_GUARDS=1 opts in); re-run only a test that is wrong, insufficient, broken or regressed; verification is the release's full suite; tallies read from the log, failures compared by E line."
 unit:
@@ -71,7 +71,7 @@ names this repo's lanes.
    merged `master`, failures by E line against the last release; after it, a fix re-runs only
    the tests that failed and its touched files' tests, never a second full suite (L404).
 4. **Bounded:** at most 3 runs in flight per clone; a mutant runs on the file of its killing
-   test only; a wait has a deadline.
+   test only; a wait has a deadline, inside the turn ([[#foreground]]).
 5. **Read the tally from the log,** never from streamed output.
 6. **Compare failures by E line** with the last release's full-suite log: "also fails at
    master" means the same error, not the same test name.
@@ -79,6 +79,14 @@ names this repo's lanes.
    `xfail(strict=True, reason="bug-NNN")` with a registry row.
 
 If this call was held, retry it.
+
+## In the foreground {#foreground}
+
+A lane script runs as a foreground Bash call with `timeout: 600000`; never `run_in_background`
+and then end the turn. Claude Code starts no turn for an idle agent's finished background run:
+its completion is only queued as a `task-notification`, and the agent sits idle until someone
+messages it (bug-487: red-0904fix sat 2 h with its logs on disk). A run that cannot fit 10
+minutes waits inside the turn (Monitor on its log until the tally line), never by ending it.
 
 ## Where each run goes {#where}
 
