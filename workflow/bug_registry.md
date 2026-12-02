@@ -191,6 +191,7 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-489 | 2026-12-01 | - | [`test_repo_guards::test_every_repo_wide_scanner_carries_the_repo_guard_mark`: 4 tests read the repo tree without `@pytest.mark.repo_guard` (process-v2-texts, row 1l)…](#bug-489) | open | - | 1 | test-isolation | tests/test_repo_guards.py |
 | bug-490 | 2026-12-01 | - | [`test_instruction_dispatch::test_prefilter_starts_no_process[subagent-miss]`: a non-matching subagent call starts `rmx rules fire --event PreToolUse`…](#bug-490) | open | - | 1 | generated-config | tests/test_instruction_dispatch.py |
 | bug-491 | 2026-12-01 | - | [a teammate's final report (full-0904, 18:36) reached the lead ~2 h late, after a pending AskUserQuestion; the lead read it from its transcript first…](#bug-491) | open | - | 1 | other | prose-only |
+| bug-492 | 2026-12-01 | - | [the dev tree's generated hooks call `rmx handoff nudge` / `rmx handoff agent` (1k, master only); `~/bin/rmx` is 0.90.3, so they fail on every prompt and agent stop: 70 + 42 failures, and 0.90.4 (cut from 0.90.3) does not clear them…](#bug-492) | open | - | 2 | generated-config | prose-only |
 
 ## Details {#details}
 
@@ -2119,6 +2120,19 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Tags:** agents, delivery, harness
 - **Prior:** `bug_registry#bug-487` / read / novel
 - **Seen:** 1 · family other · guard prose-only
+
+### bug-492 {#bug-492}
+
+- **Opened:** 2026-12-01
+- **Release:** -
+- **Symptom:** the session start after a /clear (2026-12-01) said `rmx handoff: 70 compaction hook failures since 2026-11-30T17:28:42-08:00 (last: UserPromptSubmit: Error: No such command 'nudge'.)` and `rmx handoff agent: 42 agent-ledger failures since 2026-11-30T11:06:28-08:00 (last: stop: Error: No such command 'agent'.)`
+- **Files:** `.claude/settings.json` (generated, committed), `src/refmatrix/cli/state_cmds.py` (`handoff nudge`, `handoff agent`: master since 1k, `402f67bc`), `src/refmatrix/hooks.py`
+- **Root cause:** the dev tree's hook config is generated from master's code, but every hook runs `~/bin/rmx` (the deploy). When master adds a hook that calls a new command, the dev tree's hooks call a command the deploy lacks until the next release from master. Q165 saw the same class at 0.90.1 (105 `No such command 'agent'`), cleared by that deploy; 0.90.4 is cut from 0.90.3 (L423), so this time the deploy does not clear it
+- **Fix:** open: the installed config names only commands the binary it runs has (generate the dev tree's hooks with the deploy build, or have `install-hooks --check` compare each hook's command against `~/bin/rmx`'s command tree); until then, the failures stop at the next release from master
+- **Status:** open
+- **Tags:** hooks, deploy, generated-config
+- **Prior:** `ledger-questions` (Q165: "Deploying clears 105 `No such command 'agent'` hook failures") / read / salience-miss
+- **Seen:** 2 · family generated-config · guard prose-only
 
 ## Archived rows {#archived}
 
