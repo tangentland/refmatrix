@@ -15,7 +15,7 @@ rel: implements -> [[agent-brief-red-243]]
 rel: evidence-for -> [[task-24.3-hub-http-discovery#acceptance]]
 rel: related-to -> [[task-24.2-red-notes]]
 
-Branch `red-243`, base `c200125f` (master). Tests `tests/test_hub_http.py` (34 cases), one row in
+Branch `red-243`, base `c200125f` (master). Tests `tests/test_hub_http.py` (44 cases: 34, then 10 for L438), one row in
 `workflow/test_mock_registry.md`. No `src/` code. {#summary}
 
 ## Orient {#orient}
@@ -66,11 +66,36 @@ desk-checked ([[#limits]]). Every node id below is `tests/test_hub_http.py::<nam
 | R5 | `test_r5_rmx_projects_names_the_global_store` | E1 |
 | R8 | `test_r8_a_hub_request_leaves_one_mod_row_in_the_hub_homes_cli_log` | E1 |
 | AC-7 R9 d14 | `test_ac7_a_global_promote_on_a_held_daemon_is_not_confirmed_within_the_deadline`, `test_ac7_a_global_promote_on_a_held_daemon_is_clamped_to_25s_at_the_default_budget`, `test_ac7_an_action_declared_over_25s_is_refused_on_the_hub_without_running`, `test_ac7_a_submit_request_is_refused_on_the_hub` | E1 (under the held child hub's home) |
-| AC-6 d13 | `test_ac6_the_global_daemon_has_no_http_socket_and_a_project_daemon_has` | **passes at base** ([[#spec-issues]] 1) |
+| AC-6 d13 | `test_ac6_the_global_daemon_has_no_http_socket_and_a_project_daemon_has` | **a regression guard, not a RED (L438 (1)): passes at base** ([[#spec-issues]] 1) |
 
 AC-5 moved to the mod work with R6 (L361, Q137): no test. R7 (the `hub-verb` pool) has no AC and no
 test: a thread name is visible only to a verb registered in the hub's own process, and a fixture verb
 there would change the process-wide registry and schema hash. {#table}
+
+## L438 cases {#l438}
+
+Added after the lead's rulings (L438, master `1962061e`), at sha `4b3c32c982b1b17cfdb7fc416e063ec84aee1280`, log
+`workflow/review-output/red-243-base-5.log`: **43 failed, 1 passed in 213.40 s** (the 1 is AC-6), no leaked
+process. Every new case fails on E1 (the hub-http.sock bind), so its later steps are desk-checked only. Node
+ids are `tests/test_hub_http.py::<name>`. Two cases the lead named are covered by existing ones: "no scope
+means global" for `rmx_memory_add` is `test_ac3_memory_add_over_the_hub_socket_lands_in_the_global_store`
+(it sends no `scope`); the new `test_ac3_no_scope_means_global_for_add_and_for_recall` adds the recall side,
+whose own default is `project`.
+
+| ruling | node id | E line at base |
+|---|---|---|
+| (2) | `test_ac7_the_global_actions_the_mod_sends_are_served_on_the_hub[forget]`, `[retag]`, `[link]` | E1 |
+| (3) | `test_ac3_a_project_scope_request_on_the_hub_is_a_400[recall-both]`, `[memory-recall-both]`, `[memory-add-both]` | E1 |
+| (3) | `test_ac3_no_scope_means_global_for_add_and_for_recall` | E1 |
+| (4) | `test_r5_rmx_canon_link_and_siblings_are_store_tier_and_404_on_the_hub[link]`, `[siblings]` | E1 |
+| (7) | `test_ac2_no_store_for_the_cwd_is_200_with_a_null_store_root_and_null_state` (renamed; also asserts null `state` and `rmx_bin` null) | E1 |
+| (7) | `test_ac2_an_unknown_project_name_is_200_with_a_null_store_root_and_null_state` | E1 |
+| (7) | `rmx_bin` present in every state: asserted inside `test_ac2_state_is_up_busy_or_absent_and_nothing_is_spawned` (up: str or null, busy: present, absent: null) | E1 |
+
+E1 is `AssertionError: timed out waiting for hub-http.sock to be bound under <hub home>: elapsed 5.00 s
+(hang guard 5 s); last value False`. The value of `rmx_bin` for an up or busy store is not pinned (the
+ruling says the hub registry's row, else null; the registry holds roots only), so only its presence is
+asserted there. {#l438-table}
 
 ## Limits of what was seen failing {#limits}
 
