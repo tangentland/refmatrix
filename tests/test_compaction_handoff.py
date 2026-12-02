@@ -1813,11 +1813,13 @@ def test_recall_state_lists_open_ledger_agents_across_sessions_waiting_first(fx)
 
 
 def test_recall_state_says_an_agent_is_idle_on_a_queued_completion_and_to_rearm_the_watch(fx):
-    """bug-487, L427 (1), written by the lead (L418). An agent whose transcript ends in a queued
-    `task-notification` (a background run finished; Claude Code started no turn for it) is shown
-    as `completion queued since <ts>, no turn after it`, so the lead sees the stall at
-    recall-state; and a section that lists an open agent tells the lead to re-arm
-    `scripts/utilization.py watch` (the /clear of 2026-12-01 left it unarmed for 2 h)."""
+    """bug-487, L427 (1), written by the lead (L418); rewritten 2026-12-01 on fix-487's
+    measurement. A background run of an agent finished and Claude Code started no turn for it:
+    the PARENT transcript holds a `queue-operation` `enqueue` naming the agent's tool_use in its
+    `<tool-use-id>`, with no `remove` after it (the agent's own transcript gains nothing until
+    the wake). The agent is shown as `completion queued since <ts>, no turn after it`, so the
+    lead sees the stall at recall-state; and a section that lists an open agent tells the lead to
+    re-arm `scripts/utilization.py watch` (the /clear of 2026-12-01 left it unarmed for 2 h)."""
     s = "ledgerqueue01"
     t_q = T_L0 + 90
     q = ledger_env(fx, "post_agent_async", session=s, agent_id="aledgerqueue1", name="queued",
@@ -1825,18 +1827,21 @@ def test_recall_state_says_an_agent_is_idle_on_a_queued_completion_and_to_rearm_
     _write_agent_transcript(agent_transcript_of(fx, s, "aledgerqueue1"), [
         _tool_use("t1", "Bash", _iso(T_L0 + 50)), _tool_result("t1", _iso(T_L0 + 51)),
         {"type": "assistant", "timestamp": _iso(T_L0 + 60), "isSidechain": True, "message": {
-            "role": "assistant", "content": [{"type": "text", "text": "Waiting on the lane."}]}},
-        {"type": "attachment", "timestamp": _iso(t_q), "isSidechain": True, "attachment": {
-            "type": "queued_command", "commandMode": "task-notification",
-            "origin": {"kind": "task-notification", "producer": "session-task"},
-            "prompt": "<task-notification>\n<status>completed</status>\n</task-notification>"}}],
-        mtime=t_q)
+            "role": "assistant", "content": [{"type": "text", "text": "Waiting on the lane."}]}}],
+        mtime=T_L0 + 60)
+    parent = _projects_dir(fx) / f"{s}.jsonl"
+    parent.parent.mkdir(parents=True, exist_ok=True)
+    parent.write_text(json.dumps({
+        "type": "queue-operation", "operation": "enqueue", "timestamp": _iso(t_q),
+        "sessionId": s, "content": ("<task-notification>\n<task-id>bq0487</task-id>\n"
+                                    "<tool-use-id>t1</tool-use-id>\n<status>completed</status>\n"
+                                    "</task-notification>")}) + "\n", encoding="utf-8")
     fire_ledger(fx, "launch", q, T_L0)
     p, _out = start_with(fx, "clear", CLEAR_SESSION, goal_transcript(fx, [], name="fresh.jsonl"))
     sec = agents_section(p.read_text(encoding="utf-8"))
     b = _agent_block(sec, "aledgerqueue1")
     assert f"completion queued since {_iso(t_q)}, no turn after it" in b, (
-        f"bug-487: the queued completion is not said in the agent's lines: {b!r}")
+        f"bug-487: the parent's unremoved enqueue is not said in the agent's lines: {b!r}")
     assert "scripts/utilization.py watch" in sec, (
         f"bug-487: an open agent is listed and the lead is not told to re-arm the watch: {sec!r}")
 

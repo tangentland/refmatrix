@@ -933,34 +933,58 @@ def test_watch_stops_on_an_agent_waiting_over_thirty_minutes(tmp_path, minutes, 
 
 
 # ---- bug-487, L427: an agent idle on a finished background run --------------------------------
-# Written by the lead (L418). 2026-12-01: red-0904fix ran two lanes with `run_in_background` and
-# ended its turn; both completions were recorded as queued `task-notification` attachments and no
-# turn followed for 2 h, until the lead's SendMessage. Claude Code starts no turn for an idle
-# teammate's queued completion, so the watch must see it and wake the lead (exit 3).
+# Written by the lead (L418); rewritten 2026-12-01 on fix-487's measurement. red-0904fix ran two
+# lanes with `run_in_background` and ended its turn; no turn followed for 2 h, until the lead's
+# SendMessage. DURING the stall the agent's own transcript gained nothing: the completions sat in
+# the PARENT session's transcript as `queue-operation` `enqueue` records (the lead's
+# 40f5047c.jsonl lines 215-216, 23:19:21Z / 23:19:50Z), whose content names the agent's
+# `<tool-use-id>`, and were `remove`d (lines 270-271, 01:21:55Z) only when the wake came. Claude
+# Code writes them into the agent's transcript as `queued_command` attachments at the dequeue,
+# AFTER the wake's first records, stamped with the enqueue time: a transcript that ends in one is
+# an agent mid-turn, not a stalled one. So the stall is an enqueue with no remove, naming a
+# tool_use of an open agent, past 5 minutes; the watch exits 3 and wakes the lead.
 
-def _queued_completion(stamp: str) -> dict:
-    """A background task's completion as Claude Code records it for an idle teammate (the shape
-    of red-0904fix's transcript, 2026-12-01T23:19:21Z)."""
-    return {"type": "attachment", "timestamp": stamp, "isSidechain": True, "attachment": {
-        "type": "queued_command", "commandMode": "task-notification",
-        "origin": {"kind": "task-notification", "producer": "session-task"},
-        "prompt": ("<task-notification>\n<task-id>bq0487</task-id>\n<status>completed</status>\n"
-                   "<summary>Background command \"Run the lane\" completed (exit code 0)"
-                   "</summary>\n</task-notification>")}}
+def _notification(tool_use_id: str) -> str:
+    return ("<task-notification>\n<task-id>bq0487</task-id>\n"
+            f"<tool-use-id>{tool_use_id}</tool-use-id>\n<status>completed</status>\n"
+            "<summary>Background command \"Run the lane\" completed (exit code 0)</summary>\n"
+            "</task-notification>")
 
 
-@pytest.mark.parametrize("minutes,turn_after,exits", [(6, False, 3), (4, False, 0), (6, True, 0)],
-                         ids=["queued-6-min", "queued-4-min", "turn-taken"])
-def test_watch_stops_on_an_agent_idle_on_a_queued_completion(tmp_path, minutes, turn_after,
-                                                              exits):
-    """bug-487 (L427 (1)): a launch row whose transcript ends in a queued `task-notification`
-    with no turn after it for over 5 minutes exits 3 naming the agent; at 4 minutes, or with an
-    assistant record after the completion (the agent took its turn), the watch runs on."""
+def _queue_op(op: str, stamp: str, session: str, tool_use_id: str) -> dict:
+    """A parent-transcript queue record, the shape of the lead's 40f5047c.jsonl line 215."""
+    return {"type": "queue-operation", "operation": op, "timestamp": stamp, "sessionId": session,
+            "content": _notification(tool_use_id)}
+
+
+_QUEUED_CASES = [
+    # (id, minutes since the enqueue, removed?, woken (attachment + records after it), whose, exits)
+    ("enqueued-6-min", 6, False, False, "agent", 3),
+    ("enqueued-4-min", 4, False, False, "agent", 0),
+    ("removed-6-min", 6, True, False, "agent", 0),
+    # Right after a wake: the agent transcript ENDS in the late-written attachment stamped with
+    # the old enqueue time, and the parent has the remove. No alert (the attachment is no stall).
+    ("woken-mid-turn", 120, True, True, "agent", 0),
+    # An enqueue for a tool_use of no open agent (the lead's own run) names no agent: no alert.
+    ("not-an-agents", 6, False, False, "lead", 0),
+]
+
+
+@pytest.mark.parametrize("minutes,removed,woken,whose,exits",
+                         [c[1:] for c in _QUEUED_CASES], ids=[c[0] for c in _QUEUED_CASES])
+def test_watch_stops_on_an_agent_idle_on_a_queued_completion(tmp_path, minutes, removed, woken,
+                                                              whose, exits):
+    """bug-487 (L427 (1)): an `enqueue` in the launch's parent transcript whose `<tool-use-id>`
+    is a tool_use in an open agent's transcript, with no `remove` after it, older than 5 minutes,
+    exits 3 naming the agent and the task-notification. At 4 minutes, after the remove, right
+    after a wake (the agent transcript ending in the late attachment) or for a tool_use of no
+    agent, the watch runs on."""
     rig = Rig()
     session = "lim-queued"
     parent = rig.proj / "projects" / "-p" / f"{session}.jsonl"
     aid = "lim-queued-agent"
     queued = T0 + 120
+    tu = "toolu_lane0487" if whose == "agent" else "toolu_leadown0487"
 
     def ts(t: float) -> str:
         return time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(t))
@@ -977,12 +1001,23 @@ def test_watch_stops_on_an_agent_idle_on_a_queued_completion(tmp_path, minutes, 
                 "type": "tool_result", "tool_use_id": "toolu_lane0487",
                 "content": "Command running in background with ID: bq0487."}]}},
         {"type": "assistant", "timestamp": ts(queued - 30), "message": {
-            "role": "assistant", "content": [{"type": "text", "text": "Waiting on the lane."}]}},
-        _queued_completion(ts(queued))]
-    if turn_after:
-        recs.append({"type": "assistant", "timestamp": ts(queued + 20), "message": {
-            "role": "assistant", "content": [{"type": "text", "text": "The lane is done."}]}})
+            "role": "assistant", "content": [{"type": "text", "text": "Waiting on the lane."}]}}]
+    woke = queued + minutes * MIN - 30
+    if woken:
+        recs += [
+            {"type": "user", "timestamp": ts(woke), "message": {
+                "role": "user", "content": "<teammate-message teammate_id=\"team-lead\">"
+                                           "your lanes finished</teammate-message>"}},
+            {"type": "attachment", "timestamp": ts(queued), "attachment": {
+                "type": "queued_command", "commandMode": "task-notification",
+                "origin": {"kind": "task-notification", "producer": "session-task"},
+                "prompt": _notification("toolu_lane0487")}}]
     at.write_text("".join(json.dumps(r) + "\n" for r in recs), encoding="utf-8")
+    ops = [_queue_op("enqueue", ts(queued), session, tu)]
+    if removed:
+        ops.append(_queue_op("remove", ts(woke if woken else queued + 20), session, tu))
+    parent.parent.mkdir(parents=True, exist_ok=True)
+    parent.write_text("".join(json.dumps(r) + "\n" for r in ops), encoding="utf-8")
     env = json.loads((FIXTURES / "post_agent_async.json").read_text(encoding="utf-8"))
     env.update(session_id=session, cwd=str(rig.proj), transcript_path=str(parent))
     env["tool_input"].update(name="queued-agent", prompt="Do not use any tools.")
@@ -992,9 +1027,8 @@ def test_watch_stops_on_an_agent_idle_on_a_queued_completion(tmp_path, minutes, 
     p, log = _start_watch(rig, tmp_path, until=6, **{NOW: str(queued + minutes * MIN)})
     out, err = p.communicate(timeout=240)
     assert p.returncode == exits, (
-        f"bug-487: an agent whose completion was queued {minutes} min ago "
-        f"({'with' if turn_after else 'no'} turn after it): want exit {exits}, got "
-        f"{p.returncode}\n{out[-1200:]}\n{err[-600:]}")
+        f"bug-487: an enqueue {minutes} min old (removed={removed}, woken={woken}, "
+        f"whose={whose}): want exit {exits}, got {p.returncode}\n{out[-1200:]}\n{err[-600:]}")
     if exits == 3:
         assert "queued-agent" in out and "task-notification" in out, (
             f"bug-487: the alert must name the agent and the queued completion:\n{out[-1200:]}")
