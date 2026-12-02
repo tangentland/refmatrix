@@ -201,6 +201,9 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-499 | 2026-12-02 | - | [`rmx_context` rebuilds the 157k-node adjacency graph on the first call after any catalog write (cache keyed by `facts.log` size): +2.4 s, and the 3 s rerank budget is spent, so the answer comes back unreranked…](#bug-499) | open | - | 1 | budget-latency | prose-only |
 | bug-500 | 2026-12-02 | - | [a watch flush holds `_store_lock` for its whole batch (two docs held it 8.75 s on a copy of the 2 GB catalog; `upsert_entity` 53 ms a call), so every writer-lock waiter (query, the recall daemon leg) waits it out…](#bug-500) | open | - | 1 | daemon-concurrency | prose-only |
 | bug-501 | 2026-12-02 | - | [the MCP routes of `rmx_query` and `rmx_ingest` write no `query.log` row, so their real agent latency is not measurable from telemetry…](#bug-501) | open | - | 1 | silent-failure | prose-only |
+| bug-502 | 2026-12-02 | - | [`cached_adjacency`'s build lock is global: a miss on one key waits behind another key's in-flight build; a per-key wait (one event per in-flight key) is needed…](#bug-502) | open | - | 1 | budget-latency | prose-only |
+| bug-503 | 2026-12-02 | - | [the adjacency warm's landing time after a flush and the daemon op latency during a warm are unmeasured on a live-sized catalog…](#bug-503) | open | - | 1 | budget-latency | prose-only |
+| bug-504 | 2026-12-02 | - | [the adjacency cache's npz and json are written under shared temp names and the key lives outside the npz, so two writers can pair one's graph with the other's key…](#bug-504) | open | - | 1 | graph-consistency | prose-only |
 
 ## Details {#details}
 
@@ -2260,6 +2263,45 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Tags:** telemetry, mcp, query.log
 - **Prior:** `none` / n/a / novel
 - **Seen:** 1 · family silent-failure · guard prose-only
+
+### bug-502 {#bug-502}
+
+- **Opened:** 2026-12-02
+- **Release:** -
+- **Symptom:** bsd-fix499 (`workflow/bullshit/2026-12-02-bsd-fix499-e929ccac.md` `#fix-list`), fix list item 7 (M1).
+- **Files:** `src/refmatrix/pagerank.py` (`_ADJ_BUILD_LOCK`, `cached_adjacency`)
+- **Root cause:** fix-499's single `_ADJ_BUILD_LOCK` serialises builds of different keys.
+- **Fix:** open: a per-key event.
+- **Status:** open
+- **Tags:** adjacency, cache, fix-499
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family budget-latency · guard prose-only
+
+### bug-503 {#bug-503}
+
+- **Opened:** 2026-12-02
+- **Release:** -
+- **Symptom:** bsd-fix499 (`workflow/bullshit/2026-12-02-bsd-fix499-e929ccac.md` `#fix-list`), fix list item 8 (M2).
+- **Files:** `src/refmatrix/daemon.py` (`_warm_adjacency`)
+- **Root cause:** fix-499 measured on a test store only.
+- **Fix:** open: measure on a copy of the live catalog (M lane).
+- **Status:** open
+- **Tags:** adjacency, cache, fix-499
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family budget-latency · guard prose-only
+
+### bug-504 {#bug-504}
+
+- **Opened:** 2026-12-02
+- **Release:** -
+- **Symptom:** bsd-fix499 (`workflow/bullshit/2026-12-02-bsd-fix499-e929ccac.md` `#fix-list`), fix list item 9 (M3).
+- **Files:** `src/refmatrix/pagerank.py` (the disk cache write)
+- **Root cause:** temp names carry no writer identity; the key is a sidecar file.
+- **Fix:** open: per-writer temp names (pid, thread id) and the key stored inside the npz.
+- **Status:** open
+- **Tags:** adjacency, cache, fix-499
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family graph-consistency · guard prose-only
 
 ## Archived rows {#archived}
 
