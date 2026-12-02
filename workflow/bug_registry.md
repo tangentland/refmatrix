@@ -198,7 +198,7 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-496 | 2026-12-02 | - | [red-244 ran `find /` while looking for the engine's type files, against its brief's hard rule; killed after about 2 minutes, nothing written…](#bug-496) | open | - | 1 | docs-process | prose-only |
 | bug-497 | 2026-12-02 | - | [26.10: a stale impression lesson is reported on stderr only, and the missing-feedback-map finding by `--check` only; neither is on `MEMORY.md`'s `- index note:` line, the surface that loads…](#bug-497) | open | - | 1 | silent-failure | prose-only |
 | bug-498 | 2026-12-02 | - | [`_op_query` runs under `_store_lock`, so a 0.02-0.2 s read waits behind a watch flush: 42.2 s and 6.8 s in 53 probes, each returning the second a flush was logged…](#bug-498) | open | - | 1 | daemon-concurrency | prose-only |
-| bug-499 | 2026-12-02 | - | [`rmx_context` rebuilds the 157k-node adjacency graph on the first call after any catalog write (cache keyed by `facts.log` size): +2.4 s, and the 3 s rerank budget is spent, so the answer comes back unreranked…](#bug-499) | open | - | 1 | budget-latency | prose-only |
+| bug-499 | 2026-12-02 | - | [`rmx_context` rebuilds the 157k-node adjacency graph on the first call after any catalog write (cache keyed by `facts.log` size): +2.4 s, and the 3 s rerank budget is spent, so the answer comes back unreranked…](#bug-499) | open | - | 1 | budget-latency | `tests/test_adjacency_cache.py::test_first_context_after_a_write_meets_a_warm_adjacency` |
 | bug-500 | 2026-12-02 | - | [a watch flush holds `_store_lock` for its whole batch (two docs held it 8.75 s on a copy of the 2 GB catalog; `upsert_entity` 53 ms a call), so every writer-lock waiter (query, the recall daemon leg) waits it out…](#bug-500) | open | - | 1 | daemon-concurrency | prose-only |
 | bug-501 | 2026-12-02 | - | [the MCP routes of `rmx_query` and `rmx_ingest` write no `query.log` row, so their real agent latency is not measurable from telemetry…](#bug-501) | open | - | 1 | silent-failure | prose-only |
 
@@ -2229,11 +2229,11 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Symptom:** measured by perf-slowverbs, `workflow/measurements/slow-verbs-2026-12-02.md` (branch `perf-slowverbs` `650a1a45`): 3.31 s against 0.75-1.0 s with a valid cache on a quiet copy; the 4 live calls after a write took 3.9-5.2 s and all skipped the rerank.
 - **Files:** `src/refmatrix/context.py` / `daemon.py` (the adjacency cache, the snapshot store per call)
 - **Root cause:** the adjacency cache key changes on every write and the op opens a fresh snapshot store each call, so the first read after a write pays the rebuild inside its own budget.
-- **Fix:** open: refresh the adjacency when the daemon refreshes the snapshot after a write batch, or key the cache by something a write does not change (candidates).
+- **Fix:** branch `fix-499` (merge pending): the daemon builds the new snapshot's adjacency off the request path (`Daemon._warm_adjacency`, `_start_adjacency_warm`, woken by `_snapshot_catalog`), and the disk tier of a snapshot reader is keyed by the identity of the snapshot file it opened (`Store._snapshot_ident`, `pagerank._adj_freshness`), not by the `facts.log` size, so the call after a write finds the cache; one build at a time (`_ADJ_BUILD_LOCK`) lets a call that races the warm build wait for it instead of building twice.
 - **Status:** open
 - **Tags:** context, adjacency, cache, rerank
 - **Prior:** `none` / n/a / novel
-- **Seen:** 1 · family budget-latency · guard prose-only
+- **Seen:** 1 · family budget-latency · guard `tests/test_adjacency_cache.py::test_first_context_after_a_write_meets_a_warm_adjacency`
 
 ### bug-500 {#bug-500}
 
