@@ -4048,9 +4048,10 @@ def _graph_timeline(root: Path, concept: str, *, hops: int, since: "str | None",
       "partitions sharing this concept's canon hub), link (wire this partition's concept to "
       "a canonical concept, created if missing).",
       writes={"link"}, idempotent_by={"link": "natural"},
-      # task 24.3 R5 (L438 (4)): `find` is federated and served on the hub; `siblings` and `link`
-      # need a project store and stay on its socket.
-      tier="both", hub_actions={"find"})
+      # task 24.3 R5 (L438 (4)): `find` is federated and served on the hub, bounded there by the
+      # request's deadline (it declares no timeout of its own); `siblings` and `link` need a
+      # project store and stay on its socket.
+      tier="both", hub_actions={"find"}, hub_clamped={"find"})
 def canon(root: Path, action: typing.Literal["find", "siblings", "link"], *,
           concept: str | None = None, canon_name: str | None = None,
           canon_partition: str = "canon", partition: str | None = None,
