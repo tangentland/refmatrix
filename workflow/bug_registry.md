@@ -197,6 +197,10 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-495 | 2026-12-02 | - | [the lead committed a questions-ledger change with `./scripts/lint-gmd.sh` failing (2 dangling-doc errors): the `&&` chain ran `grep` on the lint output, not the lint's exit…](#bug-495) | open | - | 1 | docs-process | prose-only |
 | bug-496 | 2026-12-02 | - | [red-244 ran `find /` while looking for the engine's type files, against its brief's hard rule; killed after about 2 minutes, nothing written…](#bug-496) | open | - | 1 | docs-process | prose-only |
 | bug-497 | 2026-12-02 | - | [26.10: a stale impression lesson is reported on stderr only, and the missing-feedback-map finding by `--check` only; neither is on `MEMORY.md`'s `- index note:` line, the surface that loads…](#bug-497) | open | - | 1 | silent-failure | prose-only |
+| bug-498 | 2026-12-02 | - | [`_op_query` runs under `_store_lock`, so a 0.02-0.2 s read waits behind a watch flush: 42.2 s and 6.8 s in 53 probes, each returning the second a flush was logged…](#bug-498) | open | - | 1 | daemon-concurrency | prose-only |
+| bug-499 | 2026-12-02 | - | [`rmx_context` rebuilds the 157k-node adjacency graph on the first call after any catalog write (cache keyed by `facts.log` size): +2.4 s, and the 3 s rerank budget is spent, so the answer comes back unreranked…](#bug-499) | open | - | 1 | budget-latency | prose-only |
+| bug-500 | 2026-12-02 | - | [a watch flush holds `_store_lock` for its whole batch (two docs held it 8.75 s on a copy of the 2 GB catalog; `upsert_entity` 53 ms a call), so every writer-lock waiter (query, the recall daemon leg) waits it out…](#bug-500) | open | - | 1 | daemon-concurrency | prose-only |
+| bug-501 | 2026-12-02 | - | [the MCP routes of `rmx_query` and `rmx_ingest` write no `query.log` row, so their real agent latency is not measurable from telemetry…](#bug-501) | open | - | 1 | silent-failure | prose-only |
 
 ## Details {#details}
 
@@ -2203,6 +2207,58 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Status:** open
 - **Tags:** memory-index, class-map, hook-path, stderr
 - **Prior:** `2026-12-01-pattern-scan-hook-stderr-not-a-surface` / brief / salience-miss
+- **Seen:** 1 · family silent-failure · guard prose-only
+
+### bug-498 {#bug-498}
+
+- **Opened:** 2026-12-02
+- **Release:** -
+- **Symptom:** measured by perf-slowverbs, `workflow/measurements/slow-verbs-2026-12-02.md` (branch `perf-slowverbs` `650a1a45`): 2 of 53 `rmx_query` daemon-op probes took 6.8 s and 42.2 s, each returning at the second `rmxd.log` logged a `watch flush`.
+- **Files:** `src/refmatrix/daemon.py` (`_op_query`, `_store_lock`)
+- **Root cause:** the query op takes the writer lock though it only reads; the CLI twin reads the snapshot in process, so `cli.log` never showed the wait.
+- **Fix:** open: serve `_op_query` from the mirror or snapshot as `context` does (a candidate, not measured as a fix). One agent, a bug fix.
+- **Status:** open
+- **Tags:** query, lock, daemon, latency
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family daemon-concurrency · guard prose-only
+
+### bug-499 {#bug-499}
+
+- **Opened:** 2026-12-02
+- **Release:** -
+- **Symptom:** measured by perf-slowverbs, `workflow/measurements/slow-verbs-2026-12-02.md` (branch `perf-slowverbs` `650a1a45`): 3.31 s against 0.75-1.0 s with a valid cache on a quiet copy; the 4 live calls after a write took 3.9-5.2 s and all skipped the rerank.
+- **Files:** `src/refmatrix/context.py` / `daemon.py` (the adjacency cache, the snapshot store per call)
+- **Root cause:** the adjacency cache key changes on every write and the op opens a fresh snapshot store each call, so the first read after a write pays the rebuild inside its own budget.
+- **Fix:** open: refresh the adjacency when the daemon refreshes the snapshot after a write batch, or key the cache by something a write does not change (candidates).
+- **Status:** open
+- **Tags:** context, adjacency, cache, rerank
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family budget-latency · guard prose-only
+
+### bug-500 {#bug-500}
+
+- **Opened:** 2026-12-02
+- **Release:** -
+- **Symptom:** measured by perf-slowverbs, `workflow/measurements/slow-verbs-2026-12-02.md` (branch `perf-slowverbs` `650a1a45`): one copy measurement, 8.75 s for two new docs; live bursts of continuous `facts.log` growth of 16 s and 60 s.
+- **Files:** `src/refmatrix/daemon.py` (the watch flush), `src/refmatrix/store.py` (`upsert_entity`)
+- **Root cause:** the flush holds the lock across the batch instead of yielding between files as the ingest jobs do.
+- **Fix:** open: shorter holds or a yield between files (a candidate); bounds every waiter at once. Grouped with bug-498 (same lock).
+- **Status:** open
+- **Tags:** flush, lock, daemon
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family daemon-concurrency · guard prose-only
+
+### bug-501 {#bug-501}
+
+- **Opened:** 2026-12-02
+- **Release:** -
+- **Symptom:** measured by perf-slowverbs, `workflow/measurements/slow-verbs-2026-12-02.md` (branch `perf-slowverbs` `650a1a45`): `#unmeasured`: "The MCP routes of rmx_query and rmx_ingest have no log".
+- **Files:** `src/refmatrix/mcp.py`, `src/refmatrix/verbs.py` (the query and ingest paths' telemetry)
+- **Root cause:** the telemetry row is written on the CLI path and the context and recall MCP paths, not on these two.
+- **Fix:** open: one telemetry row per call on every route (a change); feeds the consolidation plan (L444).
+- **Status:** open
+- **Tags:** telemetry, mcp, query.log
+- **Prior:** `none` / n/a / novel
 - **Seen:** 1 · family silent-failure · guard prose-only
 
 ## Archived rows {#archived}
