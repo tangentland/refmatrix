@@ -2723,10 +2723,14 @@ _MEMORY_DESCRIPTIONS = {
                      "retag": "natural", "link": "natural", "score": "natural",
                      "bulk_forget": "natural", "dedup": "natural", "promote": "natural",
                      "brief": "natural"},
-      # task 24.3 R9 (L438 (2)): the global actions the mod sends are served on the hub within
-      # its 25 s clamp although `"*"` declares 120 s; every other action declared over 25 s
-      # (dedup, reclassify, score, bulk_forget, a compiling brief) is refused there.
-      tier="both", hub_clamped={"recall", "add", "forget", "retag", "link"})
+      # task 24.3 R9 (L438 (2), amended by L439 (1)): the global actions the mod sends are served
+      # on the hub within its 25 s clamp although `"*"` declares 120 s; every other action
+      # declared over 25 s (dedup, reclassify, score, bulk_forget, a compiling brief) is refused
+      # there. `promote` is store-tier: it copies a PROJECT memory to the global store, and the
+      # hub has no project store (L439), so it answers 404 naming the store's socket.
+      tier="both", hub_clamped={"recall", "add", "forget", "retag", "link"},
+      hub_actions={"recall", "add", "get", "list", "search", "forget", "reclassify", "retag",
+                   "link", "score", "bulk_forget", "dedup", "brief"})
 def memory(root: Path, action: typing.Literal[
                "recall", "add", "get", "list", "search", "forget", "reclassify",
                "retag", "link", "score", "bulk_forget", "dedup", "promote",
