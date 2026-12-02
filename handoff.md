@@ -66,12 +66,11 @@ state cell by cell; rows 1g and 7a are new (L427).
 ## Resume {#resume}
 
 1. Read the compaction handoff file if named; `ListAgents`; this file; POP row R4.
-2. green-0904fix tabled the switch hints as `switches.SWITCH_LINES` (via `switch_line`) and asked for:
-   the `_HINT_TABLES` entry `"switches.py:SWITCH_LINES": "test_scan_prompt_dedup.py::test_every_switch_hint_works"`
-   and that test, which the LEAD writes (L418): cases derived from `switches.SWITCH_CLASSES`
-   (`pauses-scan-prompt`, `marker-body`, `flip-unrecorded`), each route followed literally. Commit
-   it on `fold-0904b` and `green-0904fix-master`, send green the shas; it re-tests; read both
-   lane logs (verdict lines).
+2. L432 fold state: green-0904fix's src + docs `f2e43274` (`fold-0904b`) / `10d2da92` (master port);
+   the lead's test `test_every_switch_hint_works` + `_HINT_TABLES` entry `2f1152e1` (`fold-0904b`) /
+   `123d1d8b` (`green-0904fix-master`). green-0904fix re-tests 4 files once per branch
+   (test_docs_generated, test_hooks_reproducible, test_scan_prompt_dedup, test_learn_switch);
+   read both lane logs (verdict lines).
 3. Merge `fold-0904b` into `rel-0904` (`--no-ff`). That gives a new release head; the version
    is already 0.90.4. Then merge `rel-0904` into master: master's copies win for the registry,
    the plan-of-plans and the fix-hooknoise brief. Then merge `green-0904fix-master` into master.
