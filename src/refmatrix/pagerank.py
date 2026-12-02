@@ -26,6 +26,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import re
+import threading
 import time
 from typing import TYPE_CHECKING
 
@@ -175,6 +176,49 @@ def _adj_log_size(store: "Store") -> "int | None":
         return None
 
 
+def _adj_freshness(store: "Store"):
+    """The freshness stamp the disk tier is keyed by, or None (no disk tier).
+
+    A store reading the daemon's snapshot (`catalog.read.duckdb`, replaced by
+    rename on every snapshot) is keyed by the identity of the file it OPENED
+    (`Store._snapshot_ident`, taken at connect): that names exactly the graph
+    it can build, and a write the snapshot has not yet absorbed leaves the key
+    alone, so the daemon can build the next adjacency off the request path
+    (`Daemon._warm_adjacency`, bug-499) and every reader of that snapshot (the
+    daemon's context op, the CLI replica path, the scan hook) shares one cache
+    file. Any other store (a writer, a legacy `read_only.duckdb` link) keeps the
+    `facts.log` size, as before (bug-499: that key moved on every write, so the
+    first read after a write rebuilt the 157k-node graph inside its own
+    budget)."""
+    ident = getattr(store, "_snapshot_ident", None)
+    if ident is not None:
+        return ["snapshot", *ident]
+    return _adj_log_size(store)
+
+
+# One build at a time per process: a request that arrives while the daemon's
+# warm build of the same snapshot is running waits for it and reads its result
+# from the disk tier, instead of building the graph a second time (bug-499).
+_ADJ_BUILD_LOCK = threading.Lock()
+
+
+def _adj_disk_load(store: "Store", disk_key: list):
+    """The CSR the disk tier holds for `disk_key`, or None."""
+    import json as _json
+    npz_path, meta_path = _adj_disk_paths(store)
+    try:
+        meta = _json.loads(meta_path.read_text())
+        if meta.get("key") == disk_key:
+            import numpy as np
+            z = np.load(npz_path)
+            index = {int(k): int(v) for k, v in
+                     zip(z["idx_keys"], z["idx_vals"])}
+            return CSRAdjacency(index, z["offsets"], z["nbrs"], z["wts"])
+    except Exception:
+        pass
+    return None
+
+
 def cached_adjacency(store: "Store", *, link_weight: float = 2.0,
                      exclude_operational: bool = True) -> CSRAdjacency:
     """CSR adjacency with two cache tiers sharing one freshness key.
@@ -184,9 +228,10 @@ def cached_adjacency(store: "Store", *, link_weight: float = 2.0,
     Serves the long-lived daemon.
 
     On-disk (.refmatrix/adjacency.cache.npz): keyed by (partition, params,
-    facts.log size). Serves the ONE-SHOT processes — the CLI's replica-first
-    context path and the scan-prompt hook — where an instance cache dies
-    with the process (measured: warm CLI calls paid the full ~0.6s rebuild).
+    freshness stamp: `_adj_freshness`). Serves the ONE-SHOT processes — the
+    CLI's replica-first context path and the scan-prompt hook — where an
+    instance cache dies with the process (measured: warm CLI calls paid the
+    full ~0.6s rebuild), and the daemon's per-call snapshot stores.
     Written atomically by whoever builds; a stale or unreadable file falls
     back to a fresh build. Best-effort throughout."""
     import json as _json
@@ -196,45 +241,45 @@ def cached_adjacency(store: "Store", *, link_weight: float = 2.0,
     if cached is not None and cached[0] == key:
         return cached[1]
 
-    log_size = _adj_log_size(store)
+    stamp = _adj_freshness(store)
     npz_path, meta_path = _adj_disk_paths(store)
-    disk_key = list(key) + [log_size]
-    if log_size is not None:
-        try:
-            meta = _json.loads(meta_path.read_text())
-            if meta.get("key") == disk_key:
-                import numpy as np
-                z = np.load(npz_path)
-                index = {int(k): int(v) for k, v in
-                         zip(z["idx_keys"], z["idx_vals"])}
-                csr = CSRAdjacency(index, z["offsets"], z["nbrs"], z["wts"])
+    disk_key = list(key) + [stamp]
+    if stamp is not None:
+        csr = _adj_disk_load(store, disk_key)
+        if csr is not None:
+            store._adjacency_cache = (key, csr)
+            return csr
+
+    with _ADJ_BUILD_LOCK:
+        if stamp is not None:
+            # A build that held the lock while this call waited may have
+            # written exactly this key.
+            csr = _adj_disk_load(store, disk_key)
+            if csr is not None:
                 store._adjacency_cache = (key, csr)
                 return csr
-        except Exception:
-            pass
-
-    adj = build_adjacency(store, link_weight=link_weight,
-                          exclude_operational=exclude_operational)
-    csr = CSRAdjacency.from_dict(adj)
-    store._adjacency_cache = (key, csr)
-    if log_size is not None:
-        try:
-            import numpy as np
-            tmp = npz_path.with_suffix(".tmp.npz")
-            np.savez(
-                tmp,
-                idx_keys=np.fromiter(csr._index.keys(), dtype=np.int64,
-                                     count=len(csr._index)),
-                idx_vals=np.fromiter(csr._index.values(), dtype=np.int64,
-                                     count=len(csr._index)),
-                offsets=csr._offsets, nbrs=csr._nbrs, wts=csr._wts,
-            )
-            tmp.replace(npz_path)
-            mtmp = meta_path.with_suffix(".tmp.json")
-            mtmp.write_text(_json.dumps({"key": disk_key}))
-            mtmp.replace(meta_path)
-        except Exception:
-            pass
+        adj = build_adjacency(store, link_weight=link_weight,
+                              exclude_operational=exclude_operational)
+        csr = CSRAdjacency.from_dict(adj)
+        store._adjacency_cache = (key, csr)
+        if stamp is not None:
+            try:
+                import numpy as np
+                tmp = npz_path.with_suffix(".tmp.npz")
+                np.savez(
+                    tmp,
+                    idx_keys=np.fromiter(csr._index.keys(), dtype=np.int64,
+                                         count=len(csr._index)),
+                    idx_vals=np.fromiter(csr._index.values(), dtype=np.int64,
+                                         count=len(csr._index)),
+                    offsets=csr._offsets, nbrs=csr._nbrs, wts=csr._wts,
+                )
+                tmp.replace(npz_path)
+                mtmp = meta_path.with_suffix(".tmp.json")
+                mtmp.write_text(_json.dumps({"key": disk_key}))
+                mtmp.replace(meta_path)
+            except Exception:
+                pass
     return csr
 
 

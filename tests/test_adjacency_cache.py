@@ -88,3 +88,134 @@ def test_disk_tier_serves_a_fresh_process_stand_in(store):
     store.flush_fragments()
     a3 = cached_adjacency(store)
     assert d in a3 or c in a3
+
+
+# ---- bug-499: the first context call after a write meets a warm adjacency ----------------
+
+def _snapshot_ident_of(root):
+    st = (root / "catalog.read.duckdb").stat()
+    return [st.st_ino, st.st_mtime_ns, st.st_size]
+
+
+def _wait_warm_for_current_snapshot(root, timeout=60.0):
+    """Wait until the disk tier is keyed by the snapshot file now on disk."""
+    import json
+    import time
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        try:
+            meta = json.loads((root / "adjacency.cache.json").read_text())
+            if meta["key"][-3:] == _snapshot_ident_of(root):
+                return meta
+        except (OSError, ValueError, KeyError):
+            pass
+        time.sleep(0.1)
+    raise AssertionError("the daemon never warmed the adjacency of its current snapshot")
+
+
+@pytest.fixture(scope="module")
+def live_root():
+    import shutil
+    from pathlib import Path
+
+    import rmx_sandbox
+    from refmatrix import daemon as dm
+
+    base = Path(rmx_sandbox.short_root("rmxa-"))
+    root = base / "proj" / ".refmatrix"
+    root.parent.mkdir()
+    s = Store(root)
+    s.init()
+    c = s.add_concept("alpha")
+    d = s.upsert_entity(kind="doc", name="a.md", tldr="alpha doc")
+    s.link("mentions", c, d, weight=2.0)
+    s.close()
+    pid = dm.spawn_daemon_subprocess(root, watch_root=[])
+    assert pid and dm.ping(root)
+    yield root
+    dm.stop_daemon(root)
+    shutil.rmtree(base, ignore_errors=True)
+
+
+@pytest.mark.timeout(300)
+def test_first_context_after_a_write_meets_a_warm_adjacency(live_root):
+    """bug-499: a catalog write used to leave the disk tier keyed by the old
+    facts.log size, so the first `context` call after it rebuilt the graph inside
+    its own budget. The daemon now builds the new snapshot's adjacency off the
+    request path; the call must find it (the cache file untouched by the call)
+    and the graph must hold what the write added."""
+    import json
+
+    import numpy as np
+
+    from refmatrix import daemon as dm
+    from refmatrix import verbs
+
+    root = live_root
+    verbs.matrix(root, action="add_concept", name="gamma")
+    verbs.matrix(root, action="add_entity", kind="doc", name="g.md")
+    verbs.matrix(root, action="link", concept="gamma", entity="g.md")
+    _wait_warm_for_current_snapshot(root)
+    npz = root / "adjacency.cache.npz"
+    before = (npz.stat().st_ino, npz.stat().st_mtime_ns)
+
+    resp = dm.call(root, "context", {"ref": "gamma", "format": "json", "degree": 1,
+                                     "grep_backstop": False})
+    result = resp["result"]
+
+    assert (npz.stat().st_ino, npz.stat().st_mtime_ns) == before, \
+        "the context call rebuilt the adjacency on its own path"
+    assert not [w for w in result.get("warnings", []) if "rerank" in w], result
+    assert "g.md" in json.dumps(json.loads(result["body"])), result["body"]
+    ro = Store(root, read_only=True)
+    try:
+        gamma = ro.resolve_concept_ids("gamma")
+    finally:
+        ro.close()
+    nodes = set(int(k) for k in np.load(npz)["idx_keys"])
+    assert set(gamma) <= nodes, "the warm graph does not hold the write"
+
+
+def test_snapshot_reader_key_ignores_writes_the_snapshot_lacks(tmp_path):
+    """The disk key of a snapshot reader is the snapshot file, not facts.log: a
+    write the snapshot has not absorbed leaves a cache built from it valid, and a
+    new snapshot file misses it."""
+    import shutil
+
+    s = Store(tmp_path / ".refmatrix")
+    s.init()
+    c = s.add_concept("alpha")
+    d = s.upsert_entity(kind="doc", name="a.md", tldr="alpha doc")
+    s.link("mentions", c, d, weight=2.0)
+    s.flush_fragments()
+    s._connect().execute("CHECKPOINT")
+    snap = s.root / "catalog.read.duckdb"
+    shutil.copy(s.db_path, snap)
+
+    def reader():
+        r = Store(s.root, read_only=True)
+        r._connect()
+        assert r.db_path == snap and r._snapshot_ident is not None
+        return r
+
+    r1 = reader()
+    a1 = cached_adjacency(r1)
+    r1.close()
+    npz = s.root / "adjacency.cache.npz"
+    built = (npz.stat().st_ino, npz.stat().st_mtime_ns)
+    s.add_concept("later")            # grows facts.log; the snapshot lacks it
+    s.flush_fragments()
+    r2 = reader()
+    a2 = cached_adjacency(r2)
+    assert a2 is not a1 and len(a2) == len(a1)
+    assert (npz.stat().st_ino, npz.stat().st_mtime_ns) == built   # served from disk
+    r2.close()
+    meta_before = (s.root / "adjacency.cache.json").read_text()
+    # a new snapshot file (different inode) is a different graph: it misses
+    shutil.copy(s.db_path, s.root / "snap.tmp")
+    (s.root / "snap.tmp").replace(snap)
+    r3 = reader()
+    cached_adjacency(r3)
+    assert (s.root / "adjacency.cache.json").read_text() != meta_before
+    r3.close()
+    s.close()
