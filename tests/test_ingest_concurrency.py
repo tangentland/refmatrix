@@ -429,3 +429,79 @@ def test_open_read_store_falls_back_to_snapshot_when_mirror_empty(tmp_path):
         assert rs is None
     finally:
         s.close()
+
+
+# ---- bug-500: the watch flush yields the writer lock between files ----------------------------
+
+
+def _synced_docs(store) -> int:
+    return store._connect().execute(
+        "SELECT COUNT(*) FROM entities WHERE kind='doc'").fetchone()[0]
+
+
+def test_a_watch_flush_yields_the_writer_lock_between_files(tmp_path):
+    """bug-500: a REAL watcher (real fs events, the Debouncer, `_flush`, `sync_files`) over N new
+    docs hands `_store_lock` to a waiter after ONE file, not after the batch. The queue is
+    gated, never slept: the test holds the lock first, the flush queues behind it, the waiter
+    queues behind the flush (`_FairLock` is FIFO), then the test releases. At HEAD the flush
+    held the lock across all N files, so the waiter saw N docs; now it sees the first chunk's
+    one (a flush the OS splits in two can let the second flush's first file in beforehand, so
+    the bound is 1 <= seen < N). Everything lands after the waiter lets go."""
+    from refmatrix.store import Store
+    from tests.timing import wait_for
+
+    n = 6
+    root = tmp_path / ".refmatrix"
+    s = Store(root)
+    s.init()
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    d = Daemon(root, watch_root=tmp_path, watch_debounce_ms=200)
+    d.store = s
+    seen: dict = {}
+
+    def waiter() -> None:
+        with d._store_lock:
+            seen["docs"] = _synced_docs(s)
+
+    t = threading.Thread(target=waiter, name="test-lock-waiter")
+    d._store_lock.acquire()
+    held = True
+    try:
+        d._start_watcher()
+        for i in range(n):
+            (docs / f"flush_{i}.md").write_text(f"# Flush {i}\n\nbody {i} of the batch.\n")
+        wait_for(lambda: len(d._store_lock._waiters) >= 1, timeout=30,
+                 what="the watch flush to queue on _store_lock")
+        t.start()
+        wait_for(lambda: len(d._store_lock._waiters) >= 2, timeout=30,
+                 what="the test waiter to queue behind the flush")
+        d._store_lock.release()
+        held = False
+        t.join(timeout=60)
+        assert not t.is_alive(), "the waiter never got _store_lock"
+
+        def landed() -> bool:
+            with d._store_lock:
+                return _synced_docs(s) == n
+        wait_for(landed, timeout=60, what=f"all {n} docs to land after the waiter")
+    finally:
+        if held:
+            d._store_lock.release()
+        d._watch_stop.set()
+        d._watch_thread.join(timeout=10)
+        s.close()
+    assert 1 <= seen["docs"] < n, (
+        f"the waiter saw {seen['docs']} of {n} docs: the flush held _store_lock across the batch")
+
+
+def test_a_watch_flush_syncs_py_paths_in_groups_and_every_other_path_alone():
+    """`_flush_chunks` is what a hold covers: `sync_files` re-walks the tldr call graph once per
+    call that touched a `.py` file, so `.py` paths go together (bug-500), the rest one each."""
+    from refmatrix import daemon as dm
+    paths = [f"/p/a{i}.md" for i in range(3)] + [f"/p/m{i}.py" for i in range(19)]
+    chunks = list(dm._flush_chunks(paths))
+    assert chunks[:3] == [[f"/p/a{i}.md"] for i in range(3)], chunks
+    py = chunks[3:]
+    assert [len(c) for c in py] == [dm._WATCH_FLUSH_PY_CHUNK] * 2 + [19 - 2 * dm._WATCH_FLUSH_PY_CHUNK]
+    assert [p for c in py for p in c] == paths[3:]

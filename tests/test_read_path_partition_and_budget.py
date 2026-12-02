@@ -18,6 +18,7 @@ the external boundary.
 from __future__ import annotations
 
 import importlib.util
+import os
 import threading
 import time
 from pathlib import Path
@@ -255,6 +256,10 @@ def test_a_compiling_brief_never_plans_under_the_mirror_use_lock(tmp_path, monke
 LIVE_COPY_MS = {
     "context": "private",
     "graph_recall": "private",
+    # bug-498: the daemon op reads the snapshot, as the CLI's `query-replica` route does; the
+    # work was 0.016-0.20 s on a copy (perf-slowverbs `#query-work`), private all the same:
+    # an expression's cost is the caller's, not a bound.
+    "query": "private",
     "describe": 10,
     "memory_brief": 651,
     "memory_facets": 2,
@@ -284,6 +289,7 @@ PRIVATE_OP_RUN = {
                       "symbolic": [1]},
                      {"_embedder": None, "partition": None}),
     "memory_brief": ({"partition": "pa"}, {}),
+    "query": ({"expr": "kind:concept", "partition": "pa", "limit": 5}, {}),
     "memory_index_graph": ({"partition": "pa"}, {}),
     "top_concepts": ({"partition": "pa", "n": 5}, {}),
 }
@@ -513,3 +519,49 @@ def test_a_context_answer_from_the_writer_is_not_reranked(tmp_path):
     assert scored == [], "reranked under the writer lock"
     warns = out.get("warnings") or []
     assert any("writer" in w and "unreranked" in w for w in warns), out
+
+
+# ---- bug-498 ----------------------------------------------------------------------------------
+
+def test_the_query_op_answers_beside_a_held_writer():
+    """bug-498: `rmx_query`'s daemon op never waits on `_store_lock`. A REAL daemon (its own
+    process, the shipped dispatcher and ops) whose writer lock the test holds answers `query`
+    with the rows it answered before the hold, while the hold is still on. At HEAD the op ran
+    `with d._store_lock` and queued behind every holder (a watch flush: 42.2 s in one of 53
+    live probes), so the call below returned no reply until the hold ended. The test-sized
+    call timeout turns that wait into a failure; a pass never sits it out."""
+    from refmatrix import daemon as dm
+    from tests.held_writer import HeldWriterDaemon
+    from tests.timing import wait_for
+    root = Path(os.environ["REFMATRIX_ROOT"])
+    st = Store(root)
+    st.init()
+    st.add_concept("held_query_probe")
+    st.close()
+    args = {"expr": "kind:concept", "name_filter": "held_query_probe", "limit": 10}
+    box: dict = {}
+
+    def ask() -> None:
+        try:
+            box["reply"] = dm.call(root, "query", args, timeout=20, retries=0)
+        except Exception as exc:  # the wait this test exists to catch
+            box["error"] = repr(exc)
+
+    with HeldWriterDaemon(root, flush_s=3600) as hd:
+        snap = dm.call(root, "snapshot", {"force": True}, timeout=300)
+        assert snap.get("ok"), snap
+        before = dm.call(root, "query", args, timeout=60, retries=0)
+        assert before.get("ok"), before
+        hd.hold()
+        t = threading.Thread(target=ask)
+        t.start()
+        try:
+            wait_for(lambda: box, timeout=30, what="the query reply beside a held _store_lock")
+            assert hd.is_held(), "fixture: the hold ended before the reply"
+        finally:
+            hd.release()
+            t.join(timeout=60)
+    assert "error" not in box, f"the query op did not answer beside the hold: {box}"
+    reply = box["reply"]
+    assert reply.get("ok") and reply["result"] == before["result"], (reply, before)
+    assert [r["name"] for r in reply["result"]["rows"]] == ["held_query_probe"], reply

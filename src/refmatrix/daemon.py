@@ -3364,6 +3364,54 @@ class Daemon:
         except Exception as exc:
             self._log(f"rotation bootstrap failed: {exc!r}")
 
+    def _sync_watch_batch(self, groups: "dict[Path, list[str]]", *,
+                          repair: bool = False) -> "tuple[list[dict], bool, bool]":
+        """Sync one watch flush's paths, holding `_store_lock` for ONE chunk at a time.
+
+        bug-500 (2026-12-02): the flush held the lock for its whole batch. On a copy of
+        the 2 GB catalog two new docs held it 8.75 s (`upsert_entity` 53 ms a call), the
+        live flush that stalled a `query` probe wrote for 60 s, and a batch of 190 paths
+        is in the 30-day log. Every writer-lock waiter waited the batch out. The lock is
+        released between chunks (`_FairLock` hands it to the first waiter on release), so
+        a waiter waits at most one chunk's hold, as the ingest jobs' yield does. A chunk
+        is one path, except `.py` paths, grouped (`_flush_chunks`).
+
+        What a chunk keeps: `sync_files`' own transaction (it never spans a release), so
+        the yield is only ever between transactions, the safe place its comment names.
+        What the split costs: a GMD doc citing a doc synced in a later chunk of the same
+        flush meets it as a pending `rel:` row, resolved when the target registers
+        (`resolve_pending_refs`, bug-216 R10), not in a shared two-pass; one `sync.log`
+        line per chunk; and a failing chunk raises with the earlier chunks committed
+        (the whole batch used to roll back). The flush binds no partition, so there is
+        no binding to carry across the release (contrast `_partition_keeping_yield`).
+
+        Returns `(reports, repaired, shut)`: each chunk's `sync_files` report, whether
+        the pre-flush index repair ran, and whether shutdown ended the batch early."""
+        from refmatrix.sync import sync_files
+        reports: list[dict] = []
+        repaired = False
+        first = True
+        for owner, owner_paths in groups.items():
+            for chunk in _flush_chunks(owner_paths):
+                if self._shutdown_event.is_set():
+                    return reports, repaired, True
+                with self._store_lock:
+                    if first and repair:
+                        try:
+                            self._st().repair_entity_links_index()
+                            repaired = True
+                        except Exception as rexc:
+                            self._log(f"pre-flush repair failed: {rexc!r}")
+                            self._fast_exit_if_invalidated(rexc, "pre-flush repair")
+                    first = False
+                    reports.append(sync_files(
+                        self._st(), chunk,
+                        project_root=owner,
+                        semantic=self.watch_semantic,
+                        cancel_check=self._shutdown_event.is_set,
+                    ))
+        return reports, repaired, False
+
     def _start_watcher(self) -> None:
         """Spawn a watchdog thread that debounces fs events and syncs the
         changed files through the daemon's Store. The flush callback grabs
@@ -3376,7 +3424,7 @@ class Daemon:
             self._log(f"watchdog not installed; watcher disabled: {exc}")
             return
         from refmatrix.watch import Debouncer, is_relevant, is_curator_relevant
-        from refmatrix.sync import refusal_summary, sync_files, sync_refusals
+        from refmatrix.sync import refusal_summary, sync_refusals
 
         self._watch_stop = threading.Event()
         def _enqueue_curator(paths: list[str]) -> int:
@@ -3438,32 +3486,18 @@ class Daemon:
                 groups.setdefault(owner, []).append(raw)
             if not groups:
                 return
-            # Take the store_lock so the watcher and the socket request
-            # handler never touch the shared Store concurrently.
+            # The watcher and the socket request handlers never touch the shared
+            # Store concurrently: `_sync_watch_batch` takes `_store_lock` per
+            # chunk and releases it between chunks (bug-500).
             try:
-                with self._store_lock:
-                    repaired = False
-                    if (pre_repair_threshold > 0
-                            and len(paths) >= pre_repair_threshold):
-                        try:
-                            self._st().repair_entity_links_index()
-                            repaired = True
-                        except Exception as rexc:
-                            self._log(f"pre-flush repair failed: {rexc!r}")
-                            self._fast_exit_if_invalidated(rexc, "pre-flush repair")
-                    reports = []
-                    for owner, owner_paths in groups.items():
-                        reports.append(sync_files(
-                            self._st(), owner_paths,
-                            project_root=owner,
-                            semantic=self.watch_semantic,
-                            cancel_check=self._shutdown_event.is_set,
-                        ))
-                    tot = _sum_sync_reports(reports)
-                    total_added, total_updated = tot["added"], tot["updated"]
-                    total_purged = tot["purged"]
-                    total_vec_failed = tot["vector_delete_failed"]
-                    cancelled = tot["cancelled"]
+                reports, repaired, shut = self._sync_watch_batch(
+                    groups, repair=(pre_repair_threshold > 0
+                                    and len(paths) >= pre_repair_threshold))
+                tot = _sum_sync_reports(reports)
+                total_added, total_updated = tot["added"], tot["updated"]
+                total_purged = tot["purged"]
+                total_vec_failed = tot["vector_delete_failed"]
+                cancelled = tot["cancelled"] or shut
                 queued = _enqueue_curator(paths)
                 tail = f" curator+{queued}" if queued else ""
                 cancel_tail = " cancelled" if cancelled else ""
@@ -5386,8 +5420,17 @@ def _op_merge_verb_aliases(d: Daemon, args: dict) -> dict:
 
 def _op_query(d: Daemon, args: dict) -> dict:
     """Run a DSL or PQL expression and return result ids + names rendered
-    as text or json. Routes through the daemon so reads work while the
-    daemon holds the catalog write lock."""
+    as text or json. Routes through the daemon so the MCP verb works with no
+    local store open.
+
+    A READ, so it runs on the read store (`_read_with_fallback`, private: the
+    same snapshot the CLI's `query-replica` route reads) and never takes
+    `_store_lock` (bug-498, 2026-12-02). It used to read the WRITER under the
+    lock and queued behind every holder: 2 of 53 probes took 6.8 s and 42.2 s,
+    each returning the second a watch flush finished (perf-slowverbs
+    `#query-tail`), against 0.02-0.2 s of work. Cost: the answer lags the
+    writer by the snapshot debounce, as `context` and `describe` do. A
+    partition the snapshot lacks answers empty (a read never creates one)."""
     from refmatrix.query import QueryEngine
     expr = args["expr"]
     is_pql = bool(args.get("pql", False))
@@ -5397,13 +5440,14 @@ def _op_query(d: Daemon, args: dict) -> dict:
     name_filter = args.get("name_filter")
     explain = bool(args.get("explain", False))
     _q_part = args.get("partition") or d._st()._partition_name
-    with d._store_lock, d._st().with_partition(_q_part):
-        qe = QueryEngine(d._st(), include_noise=include_noise, strict=strict)
+
+    def _run(s):
+        qe = QueryEngine(s, include_noise=include_noise, strict=strict)
         result = qe.run_pql(expr) if is_pql else qe.run(expr)
         if name_filter:
             from pyroaring import BitMap
             matching = BitMap(
-                r[0] for r in d._st()._connect().execute(
+                r[0] for r in s._connect().execute(
                     "SELECT id FROM entities WHERE name LIKE ?", (name_filter,)
                 )
             )
@@ -5417,7 +5461,7 @@ def _op_query(d: Daemon, args: dict) -> dict:
         if isinstance(result, list):
             rows = []
             for eid, w in result[:limit]:
-                e = d._st().get_entity_by_id(eid)
+                e = s.get_entity_by_id(eid)
                 rows.append({
                     "id": eid,
                     "weight": w,
@@ -5430,7 +5474,7 @@ def _op_query(d: Daemon, args: dict) -> dict:
         ids = list(result)
         rows = []
         for eid in ids[:limit]:
-            e = d._st().get_entity_by_id(eid)
+            e = s.get_entity_by_id(eid)
             rows.append({
                 "id": eid,
                 "name": e.name if e else None,
@@ -5441,7 +5485,7 @@ def _op_query(d: Daemon, args: dict) -> dict:
         if explain:
             evidence = {}
             for eid in ids[:limit]:
-                ev_rows = d._st()._connect().execute(
+                ev_rows = s._connect().execute(
                     """
                     SELECT lt.name AS linkage, c.name AS concept_name,
                            ev.file, ev.line
@@ -5459,6 +5503,28 @@ def _op_query(d: Daemon, args: dict) -> dict:
                 ]
             out["evidence"] = evidence
         return out
+
+    return _read_with_fallback(d, _q_part, _run, private=True)
+
+
+# `.py` paths of one watch flush sync together in groups of this many: `sync_files`
+# re-walks the 5-10 MB tldr call graph once per call that touched a `.py` file, so one
+# path a call would pay that walk per file (bug-500). Every other path is its own chunk.
+_WATCH_FLUSH_PY_CHUNK = 8
+
+
+def _flush_chunks(paths: "list[str]"):
+    """The chunks one watch flush syncs, one `_store_lock` hold each (bug-500): every
+    non-`.py` path alone, then the `.py` paths `_WATCH_FLUSH_PY_CHUNK` at a time.
+    Chunks are independent: `sync_files` keys each path on its own entity row."""
+    py: list[str] = []
+    for p in paths:
+        if p.lower().endswith(".py"):
+            py.append(p)
+        else:
+            yield [p]
+    for i in range(0, len(py), _WATCH_FLUSH_PY_CHUNK):
+        yield py[i:i + _WATCH_FLUSH_PY_CHUNK]
 
 
 def _sum_sync_reports(reports) -> dict:
