@@ -248,8 +248,11 @@ def test_ac1_the_schema_export_is_the_spec_shape_and_its_hashes_are_the_spec_has
         # 24.2a R11-R14 (L421 (7), the lead): the four `@verb` fields, `timeouts` and
         # `idempotent_by` join each entry.
         assert set(e) == {"name", "description", "schema", "defaults", "aliases", "surface",
-                          "writes", "tier", "deferred", "timeouts", "idempotent_by"}, e["name"]
+                          "writes", "tier", "deferred", "timeouts", "idempotent_by",
+                          "hub_actions", "hub_clamped"}, e["name"]       # a3 (L443): the hub's data
         assert e["description"] == v.description and e["aliases"] == v.aliases, e["name"]
+        assert e["hub_actions"] == (None if v.hub_actions is None else sorted(v.hub_actions)), e["name"]
+        assert e["hub_clamped"] == sorted(v.hub_clamped), e["name"]
         assert e["schema"] == json.loads(json.dumps(v.schema)), e["name"]
     json.dumps(export)                           # JSON-safe: nothing raises
     by_name = {e["name"]: e for e in export["verbs"]}

@@ -242,3 +242,80 @@ test('the hub is called synchronously for a clamped action: no submit, though th
   expect(onStore).toEqual({ id: 2 })
   expect(e.reqs[1].body.mode).toBe('submit')
 })
+
+// ---- L443 (B2, a4, a7, a12): the deadline of a submit, the 425 bound, meta, the compile flag ----
+
+test('a submit carries the JOB deadline: the declared bound, never the 25 s sync cap', async () => {
+  // B2: `deadline_s` of a submit is the job's deadline (24.2 R13: the host keeps min(it, 600));
+  // rmx_graph recall declares a bound over 25 s, which is what 24.5's job lane must be given
+  const bound = ROUTES.rmx_graph.timeouts.recall
+  expect(bound).toBeGreaterThan(25)
+  const e = engine([() => accepted('j1'), () => poll('done', { result: {} }),
+                    () => accepted('j2'), () => poll('done', { result: {} })])
+  await callVerb(e.$, STORE, 'rmx_graph', { action: 'recall', query: 'q' }, SESSION)
+  await callVerb(e.$, STORE, 'rmx_graph', { action: 'recall', query: 'q', timeout: 90 }, SESSION)
+  expect(e.reqs[0].body.mode).toBe('submit')
+  expect(e.reqs[0].body.deadline_s).toBe(bound)
+  expect(e.reqs[2].body.deadline_s).toBe(90)            // the call's own `timeout` wins
+})
+
+test('a submit with an unbounded declaration omits deadline_s (the host keeps its 600 s)', async () => {
+  const e = engine([() => accepted('j'), () => poll('done', { result: {} })])
+  await callVerb(e.$, STORE, 'rmx_save_state', {}, SESSION)
+  expect(e.reqs[0].body.mode).toBe('submit')
+  expect('deadline_s' in e.reqs[0].body).toBe(false)
+})
+
+test('a sync request and every rmx_job poll carry deadline_s of at most 25', async () => {
+  const e = engine([() => ok({}), () => accepted('j'), () => poll('running'), () => poll('done', { result: {} })])
+  await callVerb(e.$, STORE, 'rmx_context', { ref: 'x' }, { ...SESSION, deadlineS: 300 })
+  await callVerb(e.$, STORE, 'rmx_save_state', {}, { ...SESSION, deadlineS: 300 })
+  const sync = e.reqs[0]
+  const polls = e.reqs.filter(q => verbOf(q) === 'rmx_job')
+  expect(polls.length).toBe(2)
+  expect(sync.body.deadline_s).toBe(25)
+  for (const p of polls) {
+    expect(p.body.deadline_s).toBeLessThan(26)
+    expect(p.body.deadline_s).toBeGreaterThan(0)
+  }
+})
+
+test('a second 425 throws InFlight, after one wait', async () => {
+  const e = engine([
+    () => fail(425, 'InFlight', 'still running', { 'Retry-After': '2' }),
+    () => fail(425, 'InFlight', 'still running', { 'Retry-After': '2' }),
+  ])
+  let caught: any
+  try { await callVerb(e.$, STORE, 'rmx_save_state', {}, { ...SESSION, idempotencyKey: 'k-2' }) } catch (x) { caught = x }
+  expect(caught instanceof (InFlight as any)).toBe(true)
+  expect(e.reqs.length).toBe(2)
+  expect(e.slept).toEqual([2000])
+})
+
+test('a Retry-After over 5 s is waited at most 5 s (a12)', async () => {
+  const e = engine([() => fail(425, 'InFlight', 'busy', { 'Retry-After': '30' }), () => accepted('j'), () => poll('done', { result: {} })])
+  await callVerb(e.$, STORE, 'rmx_save_state', {}, { ...SESSION, idempotencyKey: 'k-3' })
+  expect(e.slept).toEqual([5000])
+})
+
+test("a body's warnings and replayed reach opts.onMeta, and the result is unchanged", async () => {
+  // a7: a key that fails to record is a `warnings` entry (ADR 0008 #key-loud); dropping it is a
+  // silent failure on a memory path
+  const metas: any[] = []
+  const e = engine([() => reply(200, { ok: true, result: { saved: 1 }, replayed: true, warnings: ['key not recorded'] })])
+  const r = await callVerb(e.$, STORE, 'rmx_context', { ref: 'x' }, { ...SESSION, onMeta: (m: any) => metas.push(m) })
+  expect(r).toEqual({ saved: 1 })
+  expect(metas).toEqual([{ replayed: true, warnings: ['key not recorded'] }])
+})
+
+test('rmx_memory brief submits only with compile: true (the flag names a declared timeout, a4)', async () => {
+  expect(ROUTES.rmx_memory.timeouts.compile).toBeGreaterThan(25)
+  const e = engine([() => ok({ brief: 'x' }), () => accepted('j'), () => poll('done', { result: { brief: 'y' } })])
+  const plain = await callVerb(e.$, STORE, 'rmx_memory', { action: 'brief', name: 'n' }, SESSION)
+  const compiled = await callVerb(e.$, STORE, 'rmx_memory', { action: 'brief', name: 'n', compile: true }, SESSION)
+  expect(plain).toEqual({ brief: 'x' })
+  expect(e.reqs[0].body.mode).toBeUndefined()
+  expect(compiled).toEqual({ brief: 'y' })
+  expect(e.reqs[1].body.mode).toBe('submit')
+  expect(e.reqs[1].body.deadline_s).toBe(ROUTES.rmx_memory.timeouts.compile)
+})

@@ -218,8 +218,7 @@ def test_a_new_model_verb_changes_the_render_and_an_engine_verb_adds_no_tool(
 def test_a_verb_without_the_rmx_prefix_fails_generation_naming_it(registry_copy, modgen):
     """AC-2 / d4: the tool name is the verb's name without `rmx_`; a model verb whose name lacks
     the prefix has no tool name, so generation fails naming it."""
-    registry_copy.pop("rules_check", None)           # master's one prefix-less verb (spec issue)
-    modgen.render(dict(registry_copy))               # the base renders
+    modgen.render(dict(registry_copy))               # the base renders (B6: `rmx_rules_check`, L443)
     add_verb("plainname")
     with pytest.raises(ValueError, match="plainname"):
         modgen.render(registry_copy)
@@ -296,6 +295,33 @@ def test_route_modes_match_24_5_r3s_table(modgen):
     assert routes["rmx_save_state"]["modes"].get("*") == "submit"
 
 
+def test_local_actions_declare_the_sync_deadline_not_none():
+    """B4 (L443): an action with no bound of its own declares `SYNC_DEADLINE_S` (25.0, in the
+    verbs core), never `None`: `rmx_focus` `*`, `rmx_focus_observe` `*`, `rmx_sync` `enqueue`. A
+    `None` makes the action submit-then-poll under R1, an observe write per tool call through the
+    2-thread job lane. (Fails at base on the constant, then on the three declarations.)"""
+    from refmatrix import verbs
+    assert verbs.SYNC_DEADLINE_S == 25.0
+    s = verbs.SYNC_DEADLINE_S
+    assert verbs.VERBS["rmx_focus"].timeouts["*"] == s
+    assert verbs.VERBS["rmx_focus_observe"].timeouts == {"*": s}
+    assert verbs.VERBS["rmx_sync"].timeouts["enqueue"] == s
+
+
+def test_local_actions_are_sync_in_the_routes_and_the_deadline_is_emitted(modgen):
+    """B4: the generated `ROUTES` has `rmx_focus` `*`, `rmx_focus_observe` `*` and `rmx_sync`
+    enqueue as `sync` (and `rmx_focus` summarize, 60 s, as `submit`); `verbs.ts` exports
+    `SYNC_DEADLINE_S` (the number the client caps at, one source)."""
+    text = verbs_ts(modgen.render())
+    routes = ts_const(text, "ROUTES")
+    assert routes["rmx_focus"]["modes"]["*"] == "sync"
+    assert routes["rmx_focus"]["modes"]["summarize"] == "submit"
+    assert routes["rmx_focus_observe"]["modes"]["*"] == "sync"
+    assert routes["rmx_sync"]["modes"]["enqueue"] == "sync"
+    assert routes["rmx_sync"]["modes"]["flush"] == "submit"
+    assert ts_const(text, "SYNC_DEADLINE_S") == 25.0
+
+
 def test_routes_carry_the_hub_per_action_tier(modgen):
     """L438 (4), L439 (1): a `tier="both"` verb's hub-served actions and clamped actions are data
     on the route (`hubActions`: the actions the hub serves, null = every action; `hubClamped`:
@@ -325,11 +351,20 @@ def test_error_classes_and_the_client_entry_are_exported(modgen):
                      files[GEN + "client.ts"]), "client.ts exports no callVerb"
 
 
+# the rendered CLI path -> (verb, action) (a6): the table the rows are read against
+HOOK_COMMANDS = (("focus summarize", "rmx_focus", "summarize"),
+                 ("memory recall", "rmx_memory_recall", None),
+                 ("scan-prompt", "rmx_scan_prompt", None),
+                 ("save-state", "rmx_save_state", None))
+
+
 def test_hookargs_equal_what_hooks_py_renders(modgen, tmp_path):
-    """AC-2, R1, 24.6 d2: `HOOK_ARGS.events[<event>]` lists, per recall / scan entry `hooks.py`
-    renders for that event, its `k`, `scope`, `pack` and `max_tokens` (null when absent), and
-    `HOOK_ARGS.flags` holds the recorded-flag defaults (`scan_prompt`, `memory_hooks`,
-    `composite_every`, `stop_promote`). Read from the render, not a second copy."""
+    """AC-2, R1, 24.6 d2, a6 (L443): `HOOK_ARGS.events[<event>]` lists, per command `hooks.py`
+    renders for that event that carries `--k`, `--scope`, `--pack`, `--max-tokens` or
+    `--timeout`, a row `{verb, action, k, scope, pack, max_tokens, timeout}` (null when absent;
+    the verb and action from the command's CLI path), timeout-only commands included
+    (`focus summarize` on Stop, `save-state` on PreCompact); and `HOOK_ARGS.flags` holds the
+    recorded-flag defaults. Read from the render, not a second copy."""
     from refmatrix import hooks
     block = hooks.render_managed(tmp_path, {"enforce": False, "search": False})
     want: "dict[str, list[dict]]" = {}
@@ -340,14 +375,21 @@ def test_hookargs_equal_what_hooks_py_renders(modgen, tmp_path):
                 k = re.search(r"--k\s+(\d+)", cmd)
                 scope = re.search(r"--scope\s+(\w+)", cmd)
                 mt = re.search(r"--max-tokens\s+(\d+)", cmd)
+                to = re.search(r"--timeout\s+(\d+)", cmd)
                 pack = "--pack" in cmd
-                if k or scope or mt or pack:
-                    want.setdefault(event, []).append({
-                        "k": int(k.group(1)) if k else None,
-                        "scope": scope.group(1) if scope else None,
-                        "pack": pack,
-                        "max_tokens": int(mt.group(1)) if mt else None})
-    assert want, "fixture: hooks.py renders no recall / scan entry with arguments"
+                if not (k or scope or mt or to or pack):
+                    continue
+                path = next(((v, a) for p, v, a in HOOK_COMMANDS if re.search(rf"\brmx {p}\b", cmd)),
+                            None)
+                assert path, f"fixture: {event} renders an unmapped command {cmd[:120]!r}"
+                want.setdefault(event, []).append({
+                    "verb": path[0], "action": path[1],
+                    "k": int(k.group(1)) if k else None,
+                    "scope": scope.group(1) if scope else None,
+                    "pack": pack,
+                    "max_tokens": int(mt.group(1)) if mt else None,
+                    "timeout": int(to.group(1)) if to else None})
+    assert {"Stop", "PreCompact", "SessionStart", "UserPromptSubmit"} <= set(want), set(want)
     got = ts_const(modgen.render()[GEN + "hookargs.ts"], "HOOK_ARGS")
     key = lambda d: json.dumps(d, sort_keys=True)          # noqa: E731
     assert {e: sorted(map(key, rows)) for e, rows in got["events"].items()} == {
@@ -471,9 +513,9 @@ def test_the_generated_case_table_is_the_fixture(modgen):
 
 
 def normalise(msg: str) -> str:
-    """The only edit R4 allows between a probe message and a table cell: the plugin name and the
-    socket path."""
-    msg = re.sub(r"^\S+: \$\.http\.fetch", "<plugin>: $.http.fetch", msg)
+    """The edits R4 allows between a probe message and a table cell (B3, L443): the plugin name,
+    the `$.http.fetch(<url>)` and the socket path."""
+    msg = re.sub(r"^\S+: \$\.http\.fetch\([^)]*\)", "<plugin>: $.http.fetch(<url>)", msg)
     return re.sub(r" over \S+ (failed|aborted)", r" over <socket> \1", msg)
 
 

@@ -139,7 +139,7 @@ PAIRING = {
     "rmx_derive_denotes": (("derive", "denotes"), {}, {"partition", "timeout"}),
     # task-I1.e #d1 (AC-10): the check runner. `repo` is a verb duty with no CLI option (the
     # CLI checks the work tree it runs in); `--json` is the CLI's rendering switch.
-    "rules_check": (("rules", "check"), {}, {"repo"}),
+    "rmx_rules_check": (("rules", "check"), {}, {"repo"}),
     # task 24.1 R5 (plan-24): the store's runtime identity. The verb takes no parameter beyond
     # the transport's; the twin's `--json` is the CLI's rendering switch.
     "rmx_store_identity": (("daemon", "identity"), {}, set()),
@@ -448,7 +448,7 @@ CLI_INVOKE = {
                            {}, "added=7"),
     # task-I1.e #d1 (AC-10): `rmx rules check` CALLS the verb (CLI_WIRING `calls`) and, with
     # `--json`, prints its result.
-    "rules_check": (["rules", "check", "--on", "commit", "--message", "msg.txt", "--json"],
+    "rmx_rules_check": (["rules", "check", "--on", "commit", "--message", "msg.txt", "--json"],
                     {"event": "commit", "ran": ["CANARY-check"], "passed": ["CANARY-check"],
                      "failed": [], "rows": 0, "problems": [], "repo": "/r"},
                     {"on": "commit", "message": "msg.txt"}, "CANARY-check"),
@@ -548,7 +548,7 @@ def _rules_check_work_tree(root: Path, monkeypatch) -> None:
 
 
 # Twins whose command needs a real state beyond `_cli_env` before it can reach its verb.
-_TWIN_SETUP = {"rules_check": _rules_check_work_tree}
+_TWIN_SETUP = {"rmx_rules_check": _rules_check_work_tree}
 
 
 @pytest.mark.parametrize("vname", sorted(CLI_INVOKE))
@@ -1481,9 +1481,9 @@ def test_rules_check_is_one_verb_two_adapters():
     """task-I1.e AC-10 (D1). `rules_check` is a verb with its CLI twin `rmx rules check` in
     `verbs.CLI_MAP` and its MCP tool; `rmx rules builtin` is hook plumbing in INTERNAL_CLI.
     HEAD: no such verb."""
-    assert "rules_check" in verbs.VERBS, "AC-10: no rules_check verb"
-    assert verbs.CLI_MAP.get("rules_check") == ("rules", "check"), verbs.CLI_MAP.get("rules_check")
-    assert "rules_check" in mcp.TOOLS, "AC-10: no rules_check MCP tool"
+    assert "rmx_rules_check" in verbs.VERBS, "AC-10: no rmx_rules_check verb (B6, L443)"
+    assert verbs.CLI_MAP.get("rmx_rules_check") == ("rules", "check"), verbs.CLI_MAP.get("rmx_rules_check")
+    assert "rmx_rules_check" in mcp.TOOLS, "AC-10: no rmx_rules_check MCP tool"
     assert ("rules", "builtin") in verbs.INTERNAL_CLI
 
 
