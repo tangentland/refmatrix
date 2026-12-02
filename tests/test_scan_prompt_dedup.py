@@ -737,29 +737,37 @@ def test_the_scan_prompt_switch_pauses_only_the_hook_entry(supersede_store, tmp_
 # bsd-0904 B2 (L426, 2026-12-01): with the switch off at store scope and `<store>/switches`
 # unreadable, the marker walk falls through it (the pause fails open, the entry injects) and the
 # report went to stderr, which the generated command sends to /dev/null: no word anywhere while
-# the flip log says off. The report lands where the hook keeps it, `<rmx home>/switches/
-# hook-reports.log` (rmx home = `RMX_HOME`), and `rmx switch scan-prompt` status prints it once
-# the marker reads again. Through the GENERATED entry, its redirect included.
+# the flip log says off. The report lands where the hook keeps it, and `rmx switch scan-prompt`
+# status prints it once the marker reads again. Through the GENERATED entry, its redirect
+# included.
+#
+# bsd-0904 confirm (L430, the lead's edit, 2026-12-01): the global scope failed. The log was in
+# `<rmx home>/switches/`, the global marker's own directory, so an unreadable global marker took
+# the log with it. The log is pinned at `<rmx home>/switch-hook-reports.log`, beside bug-080's
+# `learn-switch.log`, outside every marker directory, and the test runs at both scopes.
 
+@pytest.mark.parametrize("scope", ["store", "global"])
 def test_an_unreadable_switch_marker_is_reported_where_the_hook_keeps_it(
-        supersede_store, tmp_path, _live_logs_untouched_here):
+        supersede_store, tmp_path, _live_logs_untouched_here, scope):
     import os
     root = supersede_store
     scan_cmd = h.generated_cmd(root, "UserPromptSubmit", "scan-prompt")
     assert "rmx scan-prompt" in scan_cmd and " 2>/dev/null" in scan_cmd, scan_cmd
     rmx_home = tmp_path / "rmxhome"
     rmx_home.mkdir()
-    report = rmx_home / "switches" / "hook-reports.log"
-    sw_dir = root / "switches"
+    report = rmx_home / "switch-hook-reports.log"
+    sw_dir = (root if scope == "store" else rmx_home) / "switches"
+    flag = () if scope == "store" else ("--global",)
 
     def switch(*args: str) -> str:
         r = h.run_rmx(["switch", "scan-prompt", *args], root=root, RMX_HOME=str(rmx_home))
         assert r.returncode == 0, (args, r.stdout[-1000:], r.stderr[-2000:])
         return r.stdout
 
-    switch("off")
+    switch("off", *flag)
     try:
-        assert "OFF" in switch(), "control: the store marker did not turn the switch off"
+        assert "OFF" in switch(), f"control: the {scope} marker did not turn the switch off"
+        assert sw_dir.is_dir(), f"control: the {scope} marker's directory is not {sw_dir}"
         mode = sw_dir.stat().st_mode & 0o7777
         os.chmod(sw_dir, 0)
         try:
@@ -775,12 +783,12 @@ def test_an_unreadable_switch_marker_is_reported_where_the_hook_keeps_it(
             f"{out[:400]!r}")
         lines = report.read_text(encoding="utf-8").splitlines() if report.exists() else []
         said = [ln for ln in lines if "scan-prompt" in ln and "UNREADABLE" in ln]
-        assert said, (f"0904-B2: the hook's unreadable-marker report reached no surface it "
-                      f"keeps: {report} holds {lines!r}")
+        assert said, (f"0904-B2 ({scope} scope): the hook's unreadable-marker report reached no "
+                      f"surface it keeps: {report} holds {lines!r}")
         st = switch()
         assert "OFF" in st, f"control: the marker reads again, the switch is off: {st!r}"
         assert "UNREADABLE" in st, (
-            f"0904-B2: `rmx switch scan-prompt` status does not print the hook's report "
-            f"{said[-1]!r}: {st!r}")
+            f"0904-B2 ({scope} scope): `rmx switch scan-prompt` status does not print the "
+            f"hook's report {said[-1]!r}: {st!r}")
     finally:
-        switch("on")
+        switch("on", *flag)
