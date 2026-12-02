@@ -289,7 +289,7 @@ PRIVATE_OP_RUN = {
                       "symbolic": [1]},
                      {"_embedder": None, "partition": None}),
     "memory_brief": ({"partition": "pa"}, {}),
-    "query": ({"expr": "kind:concept", "partition": "pa", "limit": 5}, {}),
+    "query": ({"expr": "mentions:alpha_only", "partition": "pa", "limit": 5}, {}),
     "memory_index_graph": ({"partition": "pa"}, {}),
     "top_concepts": ({"partition": "pa", "n": 5}, {}),
 }
@@ -536,9 +536,11 @@ def test_the_query_op_answers_beside_a_held_writer():
     root = Path(os.environ["REFMATRIX_ROOT"])
     st = Store(root)
     st.init()
-    st.add_concept("held_query_probe")
+    part = st._partition_name
+    st.link("mentions", st.add_concept("held_query_probe"),
+            st.upsert_entity(kind="doc", name="held_query_doc.md"))
     st.close()
-    args = {"expr": "kind:concept", "name_filter": "held_query_probe", "limit": 10}
+    args = {"expr": "mentions:held_query_probe", "partition": part, "limit": 10}
     box: dict = {}
 
     def ask() -> None:
@@ -564,4 +566,4 @@ def test_the_query_op_answers_beside_a_held_writer():
     assert "error" not in box, f"the query op did not answer beside the hold: {box}"
     reply = box["reply"]
     assert reply.get("ok") and reply["result"] == before["result"], (reply, before)
-    assert [r["name"] for r in reply["result"]["rows"]] == ["held_query_probe"], reply
+    assert [r["name"] for r in reply["result"]["rows"]] == ["held_query_doc.md"], reply
