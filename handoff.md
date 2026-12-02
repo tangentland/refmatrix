@@ -9,8 +9,8 @@ metadata:
 
 # Session Handoff for refmatrix {#root}
 
-Date: 2026-12-02, saved ~10:45 PST (session 2809b002, after a /clear of 57db795b; a **triggered**
-save at 85% of the context: nothing committed or deployed by the save itself; this file is uncommitted).
+Date: 2026-12-02, saved ~10:50 PST (session 2809b002, after a /clear of 57db795b; a full save,
+committed; no deploy: the next release waits on 0904-CF1, row 1n and its go / no-go).
 The previous handoff is archived as [[handoff-029-32c160d3-mod-start]].
 
 rel: supersedes -> [[handoff-029-32c160d3-mod-start]]
@@ -44,13 +44,13 @@ committed by the save, this block uncommitted).** 0.90.4 is deployed; master run
 
 **Pending user decisions:** confirm L448's reading (fix-498/499). {#pending}
 
-**Agents at save time** (all in littlebig clones, briefs in `workflow/agents/<name>.md`):
+**Agents at save time** (littlebig clones, briefs in `workflow/agents/<name>.md`):
 green-244 (24.4 GREEN, ch-builder, `refmatrix-green-244`, base `3426a12f`); fix-498 (bug-498+500,
-ch-builder, `refmatrix-fix-498`, base `aa09f183`); fix-499 (bug-499, ch-builder,
-`refmatrix-fix-499`, base `aa09f183`); perf-consolidate (L444 inventory, ch-performance-tuner,
-`refmatrix-perf-consolidate`, base `047d5fce`). On each report: fix-498/499 get a changeset-scoped
-ch-bsd review (L448) before merge; green-244 is read and merged; perf-consolidate's numbers feed
-the lead's row-1o plan. {#agents}
+ch-builder, `refmatrix-fix-498`, base `aa09f183`); bsd-fix499 (ch-bsd, fix-499's changeset
+`aa09f183..e929ccac` only, L448, `refmatrix-bsd-fix499` at `afae27aa`). Done, not merged: fix-499
+(`e929ccac`, waits on bsd-fix499's verdict). Done and merged: perf-slowverbs, perf-consolidate
+(measurements on master). On each report: fix-498 gets its own changeset ch-bsd review (L448);
+green-244 is read and merged; perf-consolidate's C1-C12 become bug rows and the row-1o plan. {#agents}
 
 ## This session {#did}
 
