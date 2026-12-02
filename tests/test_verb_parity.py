@@ -1807,3 +1807,13 @@ def test_ac16_rmx_verb_run_is_the_one_transport_cli_entry():
     """24.2 R11: `rmx verb run` is the parity walk's one `TRANSPORT_CLI` entry."""
     assert hasattr(verbs, "TRANSPORT_CLI"), "verbs.TRANSPORT_CLI does not exist (R11)"
     assert ("verb", "run") in verbs.TRANSPORT_CLI and len(verbs.TRANSPORT_CLI) == 1
+
+
+def test_ac4_the_generated_mod_surface_has_no_parity_problem():
+    """24.4 R6, AC-4: a verb added to `verbs.py` without a regenerate fails the build HERE. The
+    committed `mod/src/generated/verbs.ts` has a `TOOLS` entry (equal `inputSchema`) for every
+    model verb and a `ROUTES` entry (tier / surface / writes / hash) for every verb, and
+    `modgen --check` is clean: `modgen.parity_problems()` is empty. (The removed-entry case is
+    `tests/test_modgen.py::test_dropping_a_tool_entry_from_a_copy_fails_the_parity_gate_naming_the_verb`.)"""
+    from refmatrix import modgen
+    assert modgen.parity_problems() == []
