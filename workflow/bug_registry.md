@@ -192,6 +192,10 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-490 | 2026-12-01 | - | [`test_instruction_dispatch::test_prefilter_starts_no_process[subagent-miss]`: a non-matching subagent call starts `rmx rules fire --event PreToolUse`…](#bug-490) | open | - | 1 | generated-config | tests/test_instruction_dispatch.py |
 | bug-491 | 2026-12-01 | - | [a teammate's final report (full-0904, 18:36) reached the lead ~2 h late, after a pending AskUserQuestion; the lead read it from its transcript first…](#bug-491) | open | - | 1 | other | prose-only |
 | bug-492 | 2026-12-01 | - | [the dev tree's generated hooks call `rmx handoff nudge` / `rmx handoff agent` (1k, master only); `~/bin/rmx` is 0.90.3, so they fail on every prompt and agent stop: 70 + 42 failures, and 0.90.4 (cut from 0.90.3) does not clear them…](#bug-492) | open | - | 2 | generated-config | prose-only |
+| bug-493 | 2026-12-02 | - | [`test_memory_index::test_no_second_supersedes_mapper_in_src` fails at master: `{'practices.py': 3}`; the guard's allow-list lacks `practices.py`…](#bug-493) | open | - | 1 | test-isolation | prose-only |
+| bug-494 | 2026-12-02 | - | [the lead's `limits:` amendment to green-243's brief was lost: written uncommitted in the agent's clone, gone after the agent switched to its probe branch; the hook read 12, not 15…](#bug-494) | open | - | 1 | docs-process | prose-only |
+| bug-495 | 2026-12-02 | - | [the lead committed a questions-ledger change with `./scripts/lint-gmd.sh` failing (2 dangling-doc errors): the `&&` chain ran `grep` on the lint output, not the lint's exit…](#bug-495) | open | - | 1 | docs-process | prose-only |
+| bug-496 | 2026-12-02 | - | [red-244 ran `find /` while looking for the engine's type files, against its brief's hard rule; killed after about 2 minutes, nothing written…](#bug-496) | open | - | 1 | docs-process | prose-only |
 
 ## Details {#details}
 
@@ -2134,6 +2138,58 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Tags:** hooks, deploy, generated-config
 - **Prior:** `ledger-questions` (Q165: "Deploying clears 105 `No such command 'agent'` hook failures") / read / salience-miss
 - **Seen:** 2 · family generated-config · guard prose-only
+
+### bug-493 {#bug-493}
+
+- **Opened:** 2026-12-02
+- **Release:** -
+- **Symptom:** red-2610's lane run `red-2610-base-supersedes` at `2afb9323` (master `ac5c4b26` under it): `{'practices.py': 3}`, the same E line as on its branch.
+- **Files:** `tests/test_memory_index.py` (`test_no_second_supersedes_mapper_in_src`), `src/refmatrix/practices.py` (lines 127, 395: `rel: supersedes` / `amends` of practice units, task-H1.c D12)
+- **Root cause:** open: either `practices.py` maps `supersedes` edges a second time (fold it into `supersede.py`, bug-325's one mapping), or its practice-unit edges are outside the memory guard's scope (allow-list it with that reason). Not decided by reading the guard's allow-list alone.
+- **Fix:** open: one agent, a change: read both, then fold or allow-list with the reason in the test
+- **Status:** open
+- **Tags:** guard, supersede, memory-index
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family test-isolation · guard prose-only
+
+### bug-494 {#bug-494}
+
+- **Opened:** 2026-12-02
+- **Release:** -
+- **Symptom:** green-243: `LIMIT lane_runs 13/12. The hook reads 12 as the limit, so your raise to 15 is not seen`; the clone's brief had no amendment line.
+- **Files:** `/Volumes/littlebig/refmatrix-green-243/workflow/agents/green-243.md` (the brief the limits hook reads, `agent_limits.parse_brief_limits`)
+- **Root cause:** the lead appended the amendment to the clone's working copy without committing it; the agent's branch switch (probe branch `green-243-probe-watchdog`) and return dropped the uncommitted change. The hook reads the clone's file on disk.
+- **Fix:** re-written and committed on the agent's branch (`9dac86e1`), master's copy matched (`d83d1afa`). Rule for the lead: an amendment in an agent's clone is a commit, never a working-tree edit.
+- **Status:** open
+- **Tags:** limits, brief, amendment, lead
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family docs-process · guard prose-only
+
+### bug-495 {#bug-495}
+
+- **Opened:** 2026-12-02
+- **Release:** -
+- **Symptom:** `rmx rules check: gmd-lint fail (commit check, commit 6f9e79f)`: `[dangling-doc] [[task-26.10-feedback-class-map#questions]]`.
+- **Files:** `workflow/ledgers/questions.md`
+- **Root cause:** the commit command piped the lint into `grep` for its phase-2 line, so the pipeline's status was grep's; the commit ran with lint failing. The post-commit check caught it.
+- **Fix:** the links became plain paths and the commit was amended (`db820132`). The lead gates a commit on the lint's own exit (`lint > log; [ $? = 0 ] && git commit`).
+- **Status:** open
+- **Tags:** lint, lead, commit
+- **Prior:** `feedback_read_the_gate_verdict_line` / injected / salience-miss
+- **Seen:** 1 · family docs-process · guard prose-only
+
+### bug-496 {#bug-496}
+
+- **Opened:** 2026-12-02
+- **Release:** -
+- **Symptom:** red-244's report, `#slip` of `task-24.4-red-notes.md`: "I ran `find /` while looking for the engine's type files, against the brief's rule".
+- **Files:** `workflow/agents/red-244.md` (hard rules: no filesystem search from `/`)
+- **Root cause:** an instruction breach by the agent: the rule was in its brief and in `CLAUDE.md`-loaded memory; a second breach is BULLSHIT at the next ch-bsd pass (L380 (1)).
+- **Fix:** none in code; the agent reported it. Candidate guard: a PreToolUse rule denying `find /` and `find / …` in Bash for agents.
+- **Status:** open
+- **Tags:** agent, instruction-breach, filesystem
+- **Prior:** `feedback_never_search_from_root` / brief / salience-miss
+- **Seen:** 1 · family docs-process · guard prose-only
 
 ## Archived rows {#archived}
 
