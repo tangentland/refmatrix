@@ -1,7 +1,8 @@
 """TEMPORARY green-243 diagnostic; deleted in the next commit."""
 import json, os, subprocess, time
 from pathlib import Path
-from tests.test_hub_http import *   # fixtures
+from tests.test_hub_http import *  # noqa
+from tests.test_hub_http import _ok
 
 
 def test_dbg_get_after_add(hub_main):
