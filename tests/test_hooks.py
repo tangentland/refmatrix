@@ -1089,3 +1089,29 @@ def _history_row(tmp_path) -> None:
     old.write_text(above)
     r = _iu.versions_script("--templates", tmp_path / "old", "--versions", table, "--history")
     assert r.returncode == 1 and "--append" in r.stderr, r.stderr
+
+
+# ---- task 24.4 a6 (L443): the hook-argument table follows the recorded flags ---------------
+
+HOOK_ARG_COMMANDS = {"rmx_scan_prompt": "rmx scan-prompt ",
+                     "rmx_memory_recall": "rmx memory recall ",
+                     "rmx_save_state": "rmx save-state --precompact ",
+                     "rmx_focus": "rmx focus summarize --promote "}
+
+
+@pytest.mark.parametrize("flags", [
+    {}, {"scan_prompt": False}, {"memory_hooks": False}, {"stop_promote": False},
+    {"precompact_checkpoint": False}, {"scan_prompt": False, "memory_hooks": False,
+                                       "stop_promote": False}], ids=lambda f: "-".join(f) or "defaults")
+def test_hook_args_has_a_row_for_exactly_the_commands_render_managed_renders(tmp_path, flags):
+    """`hooks.hook_args(flags)` is the table `modgen` emits as the mod's `hookargs.ts`; under any
+    recorded flags it names a verb exactly when `render_managed` (the one generator of the shell
+    entries) renders that verb's command, so the mod never passes arguments for a hook the
+    project switched off."""
+    from refmatrix import hooks
+    block = hooks.render_managed(tmp_path, {"enforce": False, "search": False, **flags})
+    rendered = " ".join(h.get("command", "") for entries in block["hooks"].values()
+                        for e in entries for h in e.get("hooks", []))
+    rows = [r for rs in hooks.hook_args(flags)["events"].values() for r in rs]
+    for verb, cmd in HOOK_ARG_COMMANDS.items():
+        assert (cmd in rendered) == any(r["verb"] == verb for r in rows), (verb, flags)

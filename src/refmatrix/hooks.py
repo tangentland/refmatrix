@@ -101,7 +101,7 @@ def hook_args(flags: "dict | None" = None) -> dict:
     when None). The SessionStart pack's values come from `handoff.SESSION_START_PACK_ARGV`, the
     argv `session_start_pack` runs and the startup entry renders, so no number is copied."""
     from refmatrix.handoff import SESSION_START_PACK_ARGV
-    f = {**HOOK_FLAG_DEFAULTS, **(flags or {})}
+    f = {**HOOK_FLAG_DEFAULTS}   # MUTANT: ignores the recorded flags
     ss = list(SESSION_START_PACK_ARGV)
 
     def after(argv: "list[str]", opt: str) -> "str | None":
