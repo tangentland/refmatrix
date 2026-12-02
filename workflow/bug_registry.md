@@ -204,6 +204,13 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-502 | 2026-12-02 | - | [`cached_adjacency`'s build lock is global: a miss on one key waits behind another key's in-flight build; a per-key wait (one event per in-flight key) is needed…](#bug-502) | open | - | 1 | budget-latency | prose-only |
 | bug-503 | 2026-12-02 | - | [the adjacency warm's landing time after a flush and the daemon op latency during a warm are unmeasured on a live-sized catalog…](#bug-503) | open | - | 1 | budget-latency | prose-only |
 | bug-504 | 2026-12-02 | - | [the adjacency cache's npz and json are written under shared temp names and the key lives outside the npz, so two writers can pair one's graph with the other's key…](#bug-504) | open | - | 1 | graph-consistency | prose-only |
+| bug-505 | 2026-12-02 | - | [fix-498's per-chunk watch flush: a failing chunk raises with earlier chunks committed and their reports lost; it should catch per chunk, say "N of M committed" and spool the committed paths to the curator…](#bug-505) | open | - | 1 | silent-failure | prose-only |
+| bug-506 | 2026-12-02 | - | [fix-498's `.py` chunks of 8 re-walk the tldr call graph once per chunk; one `_ingest_tldr` walk per flush, or a chunk size from a measured walk…](#bug-506) | open | - | 1 | budget-latency | prose-only |
+| bug-507 | 2026-12-02 | - | [the flush-yield test does not assert the queued flush carried all 6 paths…](#bug-507) | open | - | 1 | test-isolation | prose-only |
+| bug-508 | 2026-12-02 | - | [a per-chunk watch flush loses bold-label and ADR refs that cross a chunk boundary (no pending rows for them); the same loss exists at base on target-only edits…](#bug-508) | open | - | 1 | graph-consistency | prose-only |
+| bug-509 | 2026-12-02 | - | [`top_concepts` without `partition` reads the writer's ambient partition under `_store_lock`; movable off the lock, but its test builds a fake daemon…](#bug-509) | open | - | 1 | daemon-concurrency | prose-only |
+| bug-510 | 2026-12-02 | - | [`memory_recall`'s daemon leg still runs its dense search under `_store_lock`, exposed to a flush hold; moving it needs its own measurement…](#bug-510) | open | - | 1 | daemon-concurrency | prose-only |
+| bug-511 | 2026-12-02 | - | [`_op_flush_queue`, `_op_flush_queue_async`, `_op_sync_files`, `_op_sync_since` hold `_store_lock` across a whole batch; they could reuse `_sync_watch_batch` once a per-chunk report merge is ruled…](#bug-511) | open | - | 1 | daemon-concurrency | prose-only |
 
 ## Details {#details}
 
@@ -2303,6 +2310,97 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Tags:** adjacency, cache, fix-499
 - **Prior:** `none` / n/a / novel
 - **Seen:** 1 · family graph-consistency · guard prose-only
+
+### bug-505 {#bug-505}
+
+- **Opened:** 2026-12-02
+- **Release:** -
+- **Symptom:** bsd-fix498 (`workflow/bullshit/2026-12-02-bsd-fix498-1078f3df.md`) or fix-498's summary (`#open`), M1: fix-498's per-chunk watch flush: a failing chunk raises with earlier chunks committed and their reports lost; it should catch per chunk, say "N of M committed" and spool the committed paths to the curator.
+- **Files:** `src/refmatrix/daemon.py`
+- **Root cause:** see the symptom; found reviewing fix-498 (bug-498, bug-500).
+- **Fix:** open.
+- **Status:** open
+- **Tags:** fix-498, lock, flush
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family silent-failure · guard prose-only
+
+### bug-506 {#bug-506}
+
+- **Opened:** 2026-12-02
+- **Release:** -
+- **Symptom:** bsd-fix498 (`workflow/bullshit/2026-12-02-bsd-fix498-1078f3df.md`) or fix-498's summary (`#open`), M2: fix-498's `.py` chunks of 8 re-walk the tldr call graph once per chunk; one `_ingest_tldr` walk per flush, or a chunk size from a measured walk.
+- **Files:** `src/refmatrix/daemon.py`
+- **Root cause:** see the symptom; found reviewing fix-498 (bug-498, bug-500).
+- **Fix:** open.
+- **Status:** open
+- **Tags:** fix-498, lock, flush
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family budget-latency · guard prose-only
+
+### bug-507 {#bug-507}
+
+- **Opened:** 2026-12-02
+- **Release:** -
+- **Symptom:** bsd-fix498 (`workflow/bullshit/2026-12-02-bsd-fix498-1078f3df.md`) or fix-498's summary (`#open`), M3: the flush-yield test does not assert the queued flush carried all 6 paths.
+- **Files:** `src/refmatrix/daemon.py`
+- **Root cause:** see the symptom; found reviewing fix-498 (bug-498, bug-500).
+- **Fix:** open.
+- **Status:** open
+- **Tags:** fix-498, lock, flush
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family test-isolation · guard prose-only
+
+### bug-508 {#bug-508}
+
+- **Opened:** 2026-12-02
+- **Release:** -
+- **Symptom:** bsd-fix498 (`workflow/bullshit/2026-12-02-bsd-fix498-1078f3df.md`) or fix-498's summary (`#open`), S2: a per-chunk watch flush loses bold-label and ADR refs that cross a chunk boundary (no pending rows for them); the same loss exists at base on target-only edits.
+- **Files:** `src/refmatrix/daemon.py`
+- **Root cause:** see the symptom; found reviewing fix-498 (bug-498, bug-500).
+- **Fix:** open.
+- **Status:** open
+- **Tags:** fix-498, lock, flush
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family graph-consistency · guard prose-only
+
+### bug-509 {#bug-509}
+
+- **Opened:** 2026-12-02
+- **Release:** -
+- **Symptom:** bsd-fix498 (`workflow/bullshit/2026-12-02-bsd-fix498-1078f3df.md`) or fix-498's summary (`#open`), fix-498 open item 1: `top_concepts` without `partition` reads the writer's ambient partition under `_store_lock`; movable off the lock, but its test builds a fake daemon.
+- **Files:** `src/refmatrix/daemon.py`
+- **Root cause:** see the symptom; found reviewing fix-498 (bug-498, bug-500).
+- **Fix:** open.
+- **Status:** open
+- **Tags:** fix-498, lock, flush
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family daemon-concurrency · guard prose-only
+
+### bug-510 {#bug-510}
+
+- **Opened:** 2026-12-02
+- **Release:** -
+- **Symptom:** bsd-fix498 (`workflow/bullshit/2026-12-02-bsd-fix498-1078f3df.md`) or fix-498's summary (`#open`), fix-498 open item 2: `memory_recall`'s daemon leg still runs its dense search under `_store_lock`, exposed to a flush hold; moving it needs its own measurement.
+- **Files:** `src/refmatrix/daemon.py`
+- **Root cause:** see the symptom; found reviewing fix-498 (bug-498, bug-500).
+- **Fix:** open.
+- **Status:** open
+- **Tags:** fix-498, lock, flush
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family daemon-concurrency · guard prose-only
+
+### bug-511 {#bug-511}
+
+- **Opened:** 2026-12-02
+- **Release:** -
+- **Symptom:** bsd-fix498 (`workflow/bullshit/2026-12-02-bsd-fix498-1078f3df.md`) or fix-498's summary (`#open`), fix-498 open item 3: `_op_flush_queue`, `_op_flush_queue_async`, `_op_sync_files`, `_op_sync_since` hold `_store_lock` across a whole batch; they could reuse `_sync_watch_batch` once a per-chunk report merge is ruled.
+- **Files:** `src/refmatrix/daemon.py`
+- **Root cause:** see the symptom; found reviewing fix-498 (bug-498, bug-500).
+- **Fix:** open.
+- **Status:** open
+- **Tags:** fix-498, lock, flush
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family daemon-concurrency · guard prose-only
 
 ## Archived rows {#archived}
 
