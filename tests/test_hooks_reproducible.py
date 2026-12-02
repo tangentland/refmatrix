@@ -1196,6 +1196,7 @@ _HINT_TABLES = {
     "compose.py:INSTALL_LINES": "test_composition.py::test_every_install_hint_works",
     "compose.py:USER_ROUTES": (
         "test_install_commands_user_level.py::test_every_user_level_hint_works"),
+    "switches.py:SWITCH_LINES": "test_scan_prompt_dedup.py::test_every_switch_hint_works",
 }
 _UNTABLED_HINTS = {
     "brief.py": ("render_gmd",),

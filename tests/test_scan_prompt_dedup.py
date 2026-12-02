@@ -792,3 +792,98 @@ def test_an_unreadable_switch_marker_is_reported_where_the_hook_keeps_it(
             f"hook's report {said[-1]!r}: {st!r}")
     finally:
         switch("on", *flag)
+
+
+# ---- L432: every switch hint routes to a command that works (PATTERN hint-route-not-followed) --
+#
+# Written by the lead (L418, L432, 2026-12-01). The switch's `rmx ...` hints are one class table,
+# `switches.SWITCH_LINES`. The cases come from `SWITCH_CLASSES`: each reads its line where a user
+# meets it (status, the marker file, the refused flip) and runs every `rmx ...` route the line
+# names, literally. A class added to the table with no case here fails (`planted-class`).
+
+_SWITCH_ROUTE = re.compile(r"`(rmx [^`]+)`")
+
+
+def _switch_routes(text: str) -> "list[list[str]]":
+    import shlex
+    return [shlex.split(m)[1:] for m in _SWITCH_ROUTE.findall(" ".join(text.split()))]
+
+
+def _follow_pauses(root, rmx_home, switch):
+    switch("off")
+    routes = _switch_routes(switch())
+    assert ["scan-prompt"] in routes, f"the pauses line names no `rmx scan-prompt`: {routes}"
+    for args in routes:
+        r = h.run_rmx([*args, "--text", _SUP["plain"]], root=root, RMX_HOME=str(rmx_home))
+        assert r.returncode == 0 and "=== context for" in r.stdout, (
+            f"L432: `rmx {' '.join(args)}` (the pauses line's route) answered nothing while "
+            f"paused: {r.stdout[:400]!r} {r.stderr[-400:]!r}")
+
+
+def _follow_marker(root, rmx_home, switch):
+    switch("off")
+    body = (root / "switches" / "scan-prompt.off").read_text(encoding="utf-8")
+    routes = _switch_routes(body)
+    assert (["switch", "scan-prompt", "off"] in routes
+            and ["switch", "scan-prompt", "on"] in routes), f"marker body routes: {body!r}"
+    for args in routes:
+        r = h.run_rmx(args, root=root, RMX_HOME=str(rmx_home))
+        assert r.returncode == 0, (args, r.stderr[-1000:])
+        want = r"\bOFF\b" if args[-1] == "off" else r"\bON\b"
+        st = switch()
+        assert re.search(want, st), f"L432: `rmx {' '.join(args)}` left status {st!r}"
+
+
+def _follow_flip(root, rmx_home, switch):
+    flips = root / "switches" / "flips.jsonl"
+    flips.parent.mkdir(parents=True, exist_ok=True)
+    if flips.exists():
+        flips.unlink()
+    flips.mkdir()
+    try:
+        r = h.run_rmx(["switch", "scan-prompt", "off"], root=root, RMX_HOME=str(rmx_home))
+        text = r.stdout + r.stderr
+        assert r.returncode != 0, f"control: an unwritable flip log was not refused: {text!r}"
+        routes = _switch_routes(text)
+        assert ["switch", "scan-prompt"] in routes, f"the refusal names no route: {text!r}"
+        for args in routes:
+            r2 = h.run_rmx(args, root=root, RMX_HOME=str(rmx_home))
+            assert r2.returncode == 0 and re.search(r"\bOFF\b", r2.stdout), (
+                f"L432: `rmx {' '.join(args)}` (the refusal's route) did not show what took "
+                f"effect: exit {r2.returncode} {r2.stdout[-600:]!r} {r2.stderr[-600:]!r}")
+    finally:
+        flips.rmdir()
+
+
+_SWITCH_HINT_CASES = {"pauses-scan-prompt": _follow_pauses, "marker-body": _follow_marker,
+                      "flip-unrecorded": _follow_flip}
+
+
+def _switch_classes() -> "list[str]":
+    from refmatrix import switches
+    return sorted(switches.SWITCH_CLASSES)
+
+
+@pytest.mark.parametrize("cls", [*_switch_classes(), "planted-class"])
+def test_every_switch_hint_works(supersede_store, tmp_path, _live_logs_untouched_here, cls):
+    """L432 (PATTERN hint-route-not-followed): one case per `switches.SWITCH_CLASSES` class,
+    following every route its line names; `planted-class` proves a class with no case fails."""
+    if cls == "planted-class":
+        missing = (set(_switch_classes()) | {"planted-class"}) - set(_SWITCH_HINT_CASES)
+        assert missing == {"planted-class"}, f"the derivation missed a planted class: {missing}"
+        return
+    assert cls in _SWITCH_HINT_CASES, (
+        f"L432: SWITCH_LINES class {cls!r} has no followed case here")
+    root = supersede_store
+    rmx_home = tmp_path / "rmxhome"
+    rmx_home.mkdir()
+
+    def switch(*args: str) -> str:
+        r = h.run_rmx(["switch", "scan-prompt", *args], root=root, RMX_HOME=str(rmx_home))
+        assert r.returncode == 0, (args, r.stdout[-1000:], r.stderr[-2000:])
+        return r.stdout
+
+    try:
+        _SWITCH_HINT_CASES[cls](root, rmx_home, switch)
+    finally:
+        h.run_rmx(["switch", "scan-prompt", "on"], root=root, RMX_HOME=str(rmx_home))
