@@ -95,3 +95,15 @@ reply style is the user's preference, not something rmx ships to consumers. If i
 sessions (caveman drifted in session 57db795b too), a one-line per-prompt reminder moves into the
 user-level config rmx's UserPromptSubmit entry already runs. The A/B gains a third arm: caveman,
 the rule, neither. {#replacement-home}
+
+## What else the plugin brings, and its use {#feature-use}
+
+`feature_use.py` over every project's transcripts under `~/.claude/projects` (the 90-day local
+window; tool_use ids deduped; it finds this session's `release-deploy` Skill call, so it can
+find a use): caveman skill calls 0 (`caveman-commit`, `compress`, `caveman-stats`,
+`caveman-review`, `cavecrew`), `cavecrew-*` agent spawns 0, `/caveman*` commands 0, `/commit` 0
+(the one hit is CLAUDE.md's own text in session 57db795b). The status line
+(`~/.claude/statusline.sh`) has no caveman part. Compress ran once, 2026-06-10, on viascope's
+`CLAUDE.md` (its `CLAUDE.original.md`); that file has since grown past the original (26 KB vs
+20 KB). Disabling the plugin loses nothing in use. {#feature-use-read}
+
