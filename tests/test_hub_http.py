@@ -412,6 +412,7 @@ def test_ac2_state_is_up_busy_or_absent_and_nothing_is_spawned(hub_main, fleet, 
     assert up["http_socket"] == str(a_root / "rmxd-http.sock"), up
     assert Path(up["project_root"]).resolve() == (base / "a").resolve(), up
     assert up["store_name"] == "a", up
+    assert "rmx_bin" in up and (up["rmx_bin"] is None or isinstance(up["rmx_bin"], str)), up
     assert up["hub"]["version"] == hub_mod._hub_identity()["version"], up["hub"]
     assert up["hub"]["verb_schema_hash"] == verbs_host.VERB_HOST.schema_hashes()[0], up["hub"]
 
@@ -420,12 +421,15 @@ def test_ac2_state_is_up_busy_or_absent_and_nothing_is_spawned(hub_main, fleet, 
     assert busy["state"] == "busy", busy         # alive and not answering is not absent
     assert busy["pid"] == b_d.pid, busy
     assert busy["identity"] == b_d.identity(), busy
+    assert "rmx_bin" in busy, busy
 
     absent_root = fleet.roots["absent"]
     absent = _ok(c.verb("rmx_discover", {"cwd": str(base / "absent")}, session=S))
     assert absent["state"] == "absent", absent
     assert absent["identity"] is None, absent
     assert absent["pid"] is None, absent
+    assert "rmx_bin" in absent and absent["rmx_bin"] is None, (
+        "d12 / L438 (7): an absent store, no registry row for it -> `rmx_bin` is present and null")
     # discovery never spawns (d11): no pid file, no socket, no process naming the store
     assert not (absent_root / "rmxd.pid").exists()
     assert not dm.socket_path(absent_root).exists()
@@ -433,12 +437,27 @@ def test_ac2_state_is_up_busy_or_absent_and_nothing_is_spawned(hub_main, fleet, 
     assert str(absent_root) not in ps.stdout, "a process was started for the absent store"
 
 
-def test_ac2_no_store_for_the_cwd_is_200_with_a_null_store_root(hub_main, fleet, monkeypatch):
+def test_ac2_no_store_for_the_cwd_is_200_with_a_null_store_root_and_null_state(
+        hub_main, fleet, monkeypatch):
+    """L438 (7): the mod refuses visibly (d12), so the answer is 200 with null `store_root` AND
+    null `state`, and still carries `rmx_bin` (null here)."""
     monkeypatch.delenv("REFMATRIX_ROOT", raising=False)
     res = _ok(hub_client(hub_main.home).verb(
         "rmx_discover", {"cwd": str(hub_main.base / "z")}, session=S))
     assert res["store_root"] is None, res
+    assert res["state"] is None, res
     assert res["identity"] is None, res
+    assert "rmx_bin" in res and res["rmx_bin"] is None, res
+
+
+def test_ac2_an_unknown_project_name_is_200_with_a_null_store_root_and_null_state(
+        hub_main, fleet):
+    """L438 (7): the same answer as a cwd with no store, never an error."""
+    res = _ok(hub_client(hub_main.home).verb(
+        "rmx_discover", {"project": "zz-red243-no-such-project"}, session=S))
+    assert res["store_root"] is None, res
+    assert res["state"] is None, res
+    assert "rmx_bin" in res and res["rmx_bin"] is None, res
 
 
 def test_ac2_exactly_one_of_cwd_or_project_and_a_project_name_resolves(hub_main, fleet):
@@ -481,10 +500,28 @@ def test_ac3_the_rmx_memory_add_action_and_a_global_recall_run_on_the_hub(hub_ma
     # `rmx_memory_add` has no `scope` parameter and `Verb.run` ignores unknown keys, so only a
     # check the hub makes on EVERY tier="both" request refuses this one (else it writes global).
     ("rmx_memory_add", {"name": "ac3-proj", "content": "x", "scope": "project"}),
-], ids=["recall", "memory-recall", "memory-add"])
+    # L438 (3): any scope other than global is refused before dispatch, `both` included
+    ("rmx_memory_recall", {"scope": "both", "recent": True}),
+    ("rmx_memory", {"action": "recall", "scope": "both", "recent": True}),
+    ("rmx_memory_add", {"name": "ac3-both", "content": "x", "scope": "both"}),
+], ids=["recall", "memory-recall", "memory-add", "recall-both", "memory-recall-both",
+        "memory-add-both"])
 def test_ac3_a_project_scope_request_on_the_hub_is_a_400(hub_main, verb, args):
     err = _err(hub_client(hub_main.home).verb(verb, args, session=S), 400, "VerbArgsError")
     assert "store's socket" in err["message"], err
+
+
+def test_ac3_no_scope_means_global_for_add_and_for_recall(hub_main):
+    """L438 (3) / d6: `rmx_memory_recall`'s own default is `project`; on the hub a request with
+    no `scope` is the global store's. The add lands there and the scope-less recall finds it."""
+    name = "hub-http-ac3-noscope"
+    c = hub_client(hub_main.home)
+    _ok(c.verb("rmx_memory_add", {"name": name, "content": "noscope zz-noscope-marker",
+                                  "mtype": "feedback"}, session=S))
+    p = run_rmx(["memory", "get", name, "--scope", "global"], root=hub_main.home)
+    assert p.returncode == 0 and "zz-noscope-marker" in _flat(p.stdout), (p.stdout, p.stderr)
+    rec = _ok(c.verb("rmx_memory_recall", {"recent": True, "k": 50}, session=S))
+    assert name in [m.get("name") for m in rec["memories"]], rec
 
 
 # ============================================================================== AC-4 (R5, d7) ===
@@ -531,6 +568,19 @@ def test_r5_the_federated_and_hub_verbs_are_served_on_the_hub_socket(hub_main, v
     resp = hub_client(hub_main.home).verb(verb, args, session=S)
     assert resp.type != "UnknownVerb", (resp.status, resp.raw[:400])
     assert resp.status == 200, (resp.status, resp.raw[:600])
+
+
+@pytest.mark.parametrize("args", [
+    {"action": "link", "concept": "zz-red243-concept", "canon_name": "zz-red243-canon"},
+    {"action": "siblings", "concept": "zz-red243-concept"},
+], ids=["link", "siblings"])
+def test_r5_rmx_canon_link_and_siblings_are_store_tier_and_404_on_the_hub(hub_main, args):
+    """L438 (4): `rmx_canon`'s tier is per action: `find` is served on the hub (above), `link`
+    and `siblings` need a project store and answer 404 naming the store socket."""
+    resp = hub_client(hub_main.home).verb("rmx_canon", args, session=S)
+    assert resp.status == 404, (resp.status, resp.raw[:400])
+    msg = resp.error.get("message", "").lower()
+    assert "store" in msg and "socket" in msg, resp.error
 
 
 def test_r5_rmx_projects_names_the_global_store(hub_main):
@@ -605,6 +655,25 @@ def held_hub():
 
 
 PROMOTE = {"action": "promote", "scope": "global", "name": "zz-red243-no-such-memory"}
+
+
+@pytest.mark.parametrize("action,extra", [
+    ("forget", {}),
+    ("retag", {"add": ["zz-red243-tag"]}),
+    ("link", {"concept": "zz-red243-concept", "linkage": "mentions"}),
+], ids=["forget", "retag", "link"])
+def test_ac7_the_global_actions_the_mod_sends_are_served_on_the_hub(hub_main, action, extra):
+    """L438 (2): add, promote, forget, retag and link (scope global) run on the hub within the
+    25 s clamp: none of them is refused as `HubJobUnsupported`, though `rmx_memory` declares
+    120 s for them on the store socket. The memory exists, so each is a real write."""
+    name = f"hub-http-ac7-{action}"
+    c = hub_client(hub_main.home)
+    _ok(c.verb("rmx_memory_add", {"name": name, "content": f"{action} body",
+                                  "mtype": "feedback"}, session=S))
+    resp = c.verb("rmx_memory", {"action": action, "scope": "global", "name": name, **extra},
+                  session=S)
+    assert resp.type != "HubJobUnsupported", (resp.status, resp.raw[:500])
+    assert resp.status == 200, (resp.status, resp.raw[:600])
 
 
 def test_ac7_a_global_promote_on_a_held_daemon_is_not_confirmed_within_the_deadline(held_hub):
