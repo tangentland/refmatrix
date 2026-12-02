@@ -5430,7 +5430,14 @@ def _op_query(d: Daemon, args: dict) -> dict:
     each returning the second a watch flush finished (perf-slowverbs
     `#query-tail`), against 0.02-0.2 s of work. Cost: the answer lags the
     writer by the snapshot debounce, as `context` and `describe` do. A
-    partition the snapshot lacks answers empty (a read never creates one)."""
+    partition the snapshot lacks answers empty (a read never creates one).
+
+    `explain=True` STAYS on the writer under the lock: `rmx query --explain` is
+    the CLI's one route to this op and its contract is the writer's own,
+    current answer ("never the lock-free replica, which a daemon refreshes on a
+    debounce", tests/test_gmd_edit_keeps_anchors.py `_query_names`); the
+    snapshot answered it stale right after a sync. That caller is a person at a
+    prompt, not the MCP verb (`verbs.query` never sets `explain`)."""
     from refmatrix.query import QueryEngine
     expr = args["expr"]
     is_pql = bool(args.get("pql", False))
@@ -5504,6 +5511,9 @@ def _op_query(d: Daemon, args: dict) -> dict:
             out["evidence"] = evidence
         return out
 
+    if explain:
+        with d._store_lock, d._st().with_partition(_q_part):
+            return _run(d._st())
     return _read_with_fallback(d, _q_part, _run, private=True)
 
 
