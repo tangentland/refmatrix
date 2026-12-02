@@ -114,5 +114,5 @@ lead session after it runs under `~/.claude/CLAUDE.md` `#reply-style`, with no c
 lead sessions with 20+ API messages have run, `python3 token_mix.py` prints k (reply characters
 per text block and per API message, rule over caveman) and the cost change, about 2% x (k - 1),
 which `#bands` reads with caveman's saving as that change. The user's own read of the two arms is
-the other measure. {#window-body}
+the other measure. **Dropped by the user the same day (L436): not run.** {#window-body}
 
