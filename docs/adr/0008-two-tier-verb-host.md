@@ -275,13 +275,17 @@ dependency instead of breaching L2. The spec did not make this decision
 - **The host registers by import.** The `verbs` core imports its members last (ADR 0006's rule
   5). When imported, the host registers itself in one engine-side slot, which the daemon and
   the hub read when they bind. So any process that imports `refmatrix.verbs` before it serves
-  has the host. The CLI entries that start the daemon and the hub import it explicitly. With no
-  host registered, no HTTP socket is bound, and `http_error` says "no verb host registered":
-  loud, never a silent absence. {#host-registration}
-- **The engine never imports `verbs`.** `daemon.py` and `hub.py` reach the host only through
-  the slot. The import in `daemon._verb_schema_hashes` that 24.1 added moves behind it: the
-  host supplies the schema hashes. ADR 0006's census then holds unchanged, with no new entry.
-  {#engine-no-verbs}
+  has the host. The CLI entries that start the daemon and the hub import it explicitly. A hub
+  started bare (`Hub(...).run()` in a test or an embedding process) imports neither, so
+  `httpsock.load_host` imports `refmatrix.verbs_host` by name when the slot is empty (task 24.3
+  R1). With no host registered after that, no HTTP socket is bound, and `http_error` says "no
+  verb host registered": loud, never a silent absence. {#host-registration}
+- **The engine never imports the `verbs` core.** `daemon.py` and `hub.py` reach the host only
+  through the slot. The one engine-side import is `httpsock.load_host`'s, above: the host
+  member by name (`importlib`), which then registers itself in the slot. ADR 0006's census is a
+  static one and does not see it (corrected 2026-12-03, bsd-0910 S3: this bullet said the engine
+  imported nothing of the family). The import in `daemon._verb_schema_hashes` that 24.1 added
+  moves behind the slot: the host supplies the schema hashes. {#engine-no-verbs}
 - **New code goes in new modules** ([[refmatrix/adr-0007-instruction-architecture#implementation]];
   ADR 0006's strict reading for `daemon.py`, its second open question as answered by L348).
   `daemon.py` gains `dispatch`, which is moved out of `_handle` and is not new; the bind and

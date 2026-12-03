@@ -79,8 +79,10 @@ Where the feedback map reads:
 - `load_hooks` returns every classified memory's curated hook byte-identical before and after
   (26.7 AC-E): a class-line item is never read back as a hook.
 
-With no feedback map, both layouts render as at `c200125f`, byte for byte: no fleet dir
-changes. **Budget (bug-398):** feedback costs at most its class lines plus the unclassified
+With no feedback map, a flat dir renders as at `c200125f`, byte for byte; a marked dir with
+feedback memories gains D4's one `- index note:` line and nothing else (CF1,
+[[task-cf1-hook-report-surface#specs-changed]]; this said "no fleet dir changes" until
+bsd-0910 S5). **Budget (bug-398):** feedback costs at most its class lines plus the unclassified
 lines, so adding a classified rule does not grow the index. {#d3-body}
 
 ### D4. The check {#d4-check}

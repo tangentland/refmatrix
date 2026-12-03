@@ -3072,7 +3072,7 @@ def rules_check(root: Path, on: typing.Literal["commit", "merge", "release", "au
                 message: "str | None" = None, repo: "str | None" = None) -> dict:
     """task-I1.e #d1 (plan-32; ADR-0007 #contract): the check runner as the ONE capability the
     generated `commit-msg` hook (`rmx rules check --on auto`), a person and an agent (MCP
-    `rules_check`) all call. Its logic is `checks`: the event and the files are read from the
+    `rmx_rules_check`) all call. Its logic is `checks`: the event and the files are read from the
     repository, every compiled `check` of the event runs as `sh -c` from the repository root,
     side by side, each bounded by `RMX_CHECK_TIMEOUT_S`.
 
