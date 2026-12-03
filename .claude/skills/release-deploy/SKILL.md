@@ -75,6 +75,11 @@ Then retry the edit.
 
 0. **The user's go** on this release's list (`#checklist-release` items 0 and 6, L388, L401):
    no go, no deploy.
+0a. **The mod's first release takes a FULL backup** before step 1 (L452): every fleet store's
+   whole `.refmatrix/`, the hub home `~/.refmatrix` (its `backups/` aside), every
+   `~/.claude/projects/*/memory/`, the Claude settings, hooks, commands and agents, and the deploy
+   tree's sha, to one dated `refmatrix-backup-mod-*` dir on littlebig; then a size and file count
+   per source. It is kept outside the two-release keep rule (L451) until the user releases it.
 1. **First** `git -C ~/refmatrix status --short`: name every file that differs; the deploy tree
    is never edited in place (Q57 = b).
 2. `git -C ~/refmatrix pull --ff-only origin master` (a committed `master` sha only).
