@@ -883,15 +883,13 @@ def test_every_counted_producer_is_reported_at_session_start():
 #
 # The class (bug-256, bug-268, 0904-B2): a prompt hook command whose stderr is discarded, with a
 # line added under it later, reports to nobody. The rule is held at the COMMAND, so a new line
-# cannot dodge it: every `rmx` command a rendered UserPromptSubmit entry runs either keeps its
-# stderr, or is `_counted` (its sink is in the command), or is REPORTED (`hook_reports.REPORTED`:
-# its click callback carries `__rmx_hook_reports__ == <command>`), or is on the named exempt
-# list. A render that holds a REPORTED command also renders the SessionStart report entry. The
+# cannot dodge it: every `rmx` command a rendered UserPromptSubmit entry runs is `_counted` (its
+# sink is in the command), or REPORTED (`hook_reports.REPORTED`: its click callback carries
+# `__rmx_hook_reports__ == <command>`), or on the named exempt list, whether or not its stderr is
+# masked (L460: Claude Code keeps a hook's exit-0 stderr from the model either way). A render that holds a REPORTED command also renders the SessionStart report entry. The
 # census walks every option setting, as the counted-producer census does.
 
 _RMX_CMD_RE = re.compile(r"(?<![\w./-])rmx ([a-z][a-z-]*(?: [a-z][a-z-]*)?)")
-_STDERR_MASK_RE = re.compile(r"\b2>\s*(?:/dev/null|&-)")
-_SEGMENT_END_RE = re.compile(r";|\|\||&&|\n")
 
 
 def _prompt_exempt(name: str, segment: str) -> bool:
@@ -924,7 +922,7 @@ def _prompt_stderr_problems(hooks: dict, reported: "tuple[str, ...]") -> "list[s
             counted = bool(_COUNTED_ROW_RE.search(cmd))
             for m in _RMX_CMD_RE.finditer(cmd):
                 name = m.group(1)
-                seg = _SEGMENT_END_RE.split(cmd[m.end():], 1)[0]
+                seg = re.split(r";|\|\||&&|\n", cmd[m.end():], maxsplit=1)[0]
                 if any(name.startswith(x) for x in reported):
                     holds_reported = True
                     mark = _hook_report_mark(name)
@@ -932,9 +930,8 @@ def _prompt_stderr_problems(hooks: dict, reported: "tuple[str, ...]") -> "list[s
                         out.append(f"{name}: REPORTED but its callback carries the mark {mark!r}")
                 elif counted or _prompt_exempt(name, seg):
                     continue
-                elif _STDERR_MASK_RE.search(seg):
-                    out.append(f"{name}: stderr is discarded and the command is neither "
-                               f"counted, REPORTED nor exempt")
+                else:
+                    out.append(f"{name}: the command is neither counted, REPORTED nor exempt")
     reports = {m.group(1) for e in hooks.get("SessionStart", [])
                if iu.matches(e.get("matcher"), "startup") for hk in e.get("hooks", [])
                for m in [_REPORT_RE.search(hk.get("command", ""))] if m}
@@ -944,16 +941,17 @@ def _prompt_stderr_problems(hooks: dict, reported: "tuple[str, ...]") -> "list[s
 
 
 def test_every_prompt_hook_command_keeps_its_stderr():
-    """CF1 R5 (D6): under every option setting of the census, no UserPromptSubmit command of the
-    rendered block discards its stderr unless it is counted, REPORTED (its callback marked) or
-    exempt, and a render with a REPORTED command renders the SessionStart report entry. The walk
-    sees the generated scan-prompt and memory-recall commands, and fires on three planted
-    breaks: `rmx planted 2>/dev/null || true` added to the render; a REPORTED name whose callback
-    has no mark; the report entry dropped from a render.
+    """CF1 R5 (D6, amended by L460): under every option setting of the census, every `rmx`
+    command of a rendered UserPromptSubmit entry is counted, REPORTED (its callback marked) or
+    exempt, masked or not, and a render with a REPORTED command renders the SessionStart report
+    entry. The walk sees the generated scan-prompt, memory-recall and handoff-remind commands,
+    and fires on four planted breaks: `rmx planted 2>/dev/null || true` and `rmx unmasked` (no
+    redirect) added to the render; a REPORTED name whose callback has no mark; the report entry
+    dropped from a render.
     HEAD: `ModuleNotFoundError: No module named 'refmatrix.hook_reports'`."""
     from refmatrix.hook_reports import REPORTED
 
-    assert set(REPORTED) == {"scan-prompt", "memory recall"}, REPORTED
+    assert set(REPORTED) == {"scan-prompt", "memory recall", "handoff remind"}, REPORTED
     root, proj = iu.sandbox()
     iu.install_local(proj)
     r = iu.apply(root)
@@ -962,16 +960,19 @@ def test_every_prompt_hook_command_keeps_its_stderr():
     base = iu.render_hooks(proj, instructions=iu.DISPATCH_EVENTS)
     seen = {m.group(1) for e in base["UserPromptSubmit"] for hk in e["hooks"]
             for m in _RMX_CMD_RE.finditer(hk["command"])}
-    assert {"scan-prompt", "memory recall", "curator status"} <= seen, (
+    assert {"scan-prompt", "memory recall", "handoff remind", "curator status"} <= seen, (
         f"the walk sees too little of the UserPromptSubmit commands: {sorted(seen)}")
     assert _prompt_stderr_problems(base, REPORTED) == [], _prompt_stderr_problems(base, REPORTED)
 
     planted = iu.render_hooks(proj, instructions=iu.DISPATCH_EVENTS)
     planted["UserPromptSubmit"].append({"hooks": [{"type": "command", "command": (
         'export RMX_INVOCATION_SOURCE=hook; rmx planted 2>/dev/null || true')}]})
+    planted["UserPromptSubmit"].append({"hooks": [{"type": "command", "command": (
+        'export RMX_INVOCATION_SOURCE=hook; rmx unmasked || true')}]})
     got = _prompt_stderr_problems(planted, REPORTED)
-    assert len(got) == 1 and got[0].startswith("planted: stderr is discarded"), (
-        f"the walk passed a masked, uncounted, unmarked command: {got}")
+    assert got == ["planted: the command is neither counted, REPORTED nor exempt",
+                   "unmasked: the command is neither counted, REPORTED nor exempt"], (
+        f"the walk passed an uncounted, unmarked command (masked or not): {got}")
 
     # a REPORTED name whose callback has no mark: `curator status` is a real command, unmarked
     got = _prompt_stderr_problems(base, (*REPORTED, "curator status"))
