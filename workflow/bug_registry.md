@@ -197,9 +197,9 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-495 | 2026-12-02 | - | [the lead committed a questions-ledger change with `./scripts/lint-gmd.sh` failing (2 dangling-doc errors): the `&&` chain ran `grep` on the lint output, not the lint's exit…](#bug-495) | open | - | 1 | docs-process | prose-only |
 | bug-496 | 2026-12-02 | - | [red-244 ran `find /` while looking for the engine's type files, against its brief's hard rule; killed after about 2 minutes, nothing written…](#bug-496) | open | - | 1 | docs-process | prose-only |
 | bug-497 | 2026-12-02 | - | [26.10: a stale impression lesson is reported on stderr only, and the missing-feedback-map finding by `--check` only; neither is on `MEMORY.md`'s `- index note:` line, the surface that loads…](#bug-497) | open | - | 1 | silent-failure | prose-only |
-| bug-498 | 2026-12-02 | - | [`_op_query` runs under `_store_lock`, so a 0.02-0.2 s read waits behind a watch flush: 42.2 s and 6.8 s in 53 probes, each returning the second a flush was logged…](#bug-498) | open | - | 1 | daemon-concurrency | prose-only |
+| bug-498 | 2026-12-02 | - | [`_op_query` runs under `_store_lock`, so a 0.02-0.2 s read waits behind a watch flush: 42.2 s and 6.8 s in 53 probes, each returning the second a flush was logged…](#bug-498) | fixed (`8a24074c`) | - | 1 | daemon-concurrency | `tests/test_read_path_partition_and_budget.py::test_the_query_op_answers_beside_a_held_writer` |
 | bug-499 | 2026-12-02 | - | [`rmx_context` rebuilds the 157k-node adjacency graph on the first call after any catalog write (cache keyed by `facts.log` size): +2.4 s, and the 3 s rerank budget is spent, so the answer comes back unreranked…](#bug-499) | fixed (`199dc57c`) | - | 1 | budget-latency | `tests/test_adjacency_cache.py::test_first_context_after_a_write_meets_a_warm_adjacency` |
-| bug-500 | 2026-12-02 | - | [a watch flush holds `_store_lock` for its whole batch (two docs held it 8.75 s on a copy of the 2 GB catalog; `upsert_entity` 53 ms a call), so every writer-lock waiter (query, the recall daemon leg) waits it out…](#bug-500) | open | - | 1 | daemon-concurrency | prose-only |
+| bug-500 | 2026-12-02 | - | [a watch flush holds `_store_lock` for its whole batch (two docs held it 8.75 s on a copy of the 2 GB catalog; `upsert_entity` 53 ms a call), so every writer-lock waiter (query, the recall daemon leg) waits it out…](#bug-500) | fixed (`8a24074c`) | - | 1 | daemon-concurrency | `tests/test_ingest_concurrency.py::test_a_watch_flush_yields_the_writer_lock_between_files` |
 | bug-501 | 2026-12-02 | - | [the MCP routes of `rmx_query` and `rmx_ingest` write no `query.log` row, so their real agent latency is not measurable from telemetry…](#bug-501) | open | - | 1 | silent-failure | prose-only |
 | bug-502 | 2026-12-02 | - | [`cached_adjacency`'s build lock is global: a miss on one key waits behind another key's in-flight build; a per-key wait (one event per in-flight key) is needed…](#bug-502) | open | - | 1 | budget-latency | prose-only |
 | bug-503 | 2026-12-02 | - | [the adjacency warm's landing time after a flush and the daemon op latency during a warm are unmeasured on a live-sized catalog…](#bug-503) | open | - | 1 | budget-latency | prose-only |
@@ -2241,8 +2241,8 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Symptom:** measured by perf-slowverbs, `workflow/measurements/slow-verbs-2026-12-02.md` (branch `perf-slowverbs` `650a1a45`): 2 of 53 `rmx_query` daemon-op probes took 6.8 s and 42.2 s, each returning at the second `rmxd.log` logged a `watch flush`.
 - **Files:** `src/refmatrix/daemon.py` (`_op_query`, `_store_lock`)
 - **Root cause:** the query op takes the writer lock though it only reads; the CLI twin reads the snapshot in process, so `cli.log` never showed the wait.
-- **Fix:** open: serve `_op_query` from the mirror or snapshot as `context` does (a candidate, not measured as a fix). One agent, a bug fix.
-- **Status:** open
+- **Fix:** `_op_query` (no `explain`) reads the snapshot off `_store_lock` (`8a24074c`); `--explain` stays on the writer (`af799c96`); bsd-fix498 folds: the watch flush requests a snapshot after a flush that wrote (S1) and the writer fallback is bounded by `writer_wait_s=0` (S3) (`2e05dfc6`); merged `d927711a`.
+- **Status:** fixed (`8a24074c`, reachable from master)
 - **Tags:** query, lock, daemon, latency
 - **Prior:** `none` / n/a / novel
 - **Seen:** 1 · family daemon-concurrency · guard prose-only
@@ -2254,8 +2254,8 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Symptom:** measured by perf-slowverbs, `workflow/measurements/slow-verbs-2026-12-02.md` (branch `perf-slowverbs` `650a1a45`): 3.31 s against 0.75-1.0 s with a valid cache on a quiet copy; the 4 live calls after a write took 3.9-5.2 s and all skipped the rerank.
 - **Files:** `src/refmatrix/context.py` / `daemon.py` (the adjacency cache, the snapshot store per call)
 - **Root cause:** the adjacency cache key changes on every write and the op opens a fresh snapshot store each call, so the first read after a write pays the rebuild inside its own budget.
-- **Fix:** branch `fix-499` (merge pending): the daemon builds the new snapshot's adjacency off the request path (`Daemon._warm_adjacency`, `_start_adjacency_warm`, woken by `_snapshot_catalog`), and the disk tier of a snapshot reader is keyed by the identity of the snapshot file it opened (`Store._snapshot_ident`, `pagerank._adj_freshness`), not by the `facts.log` size, so the call after a write finds the cache; one build at a time (`_ADJ_BUILD_LOCK`) lets a call that races the warm build wait for it instead of building twice. The warm lands about 1.25 s plus the snapshot copy plus one build (3.3-4.4 s at 157k nodes) after a write batch; a call before then waits for the warm's build or builds itself.
-- **Status:** open
+- **Fix:** the daemon builds the new snapshot's adjacency off the request path (`Daemon._warm_adjacency`, `_start_adjacency_warm`, woken by `_snapshot_catalog`), keyed by the snapshot file's identity (`199dc57c`); merged `6abd3d89`.
+- **Status:** fixed (`199dc57c`, reachable from master)
 - **Tags:** context, adjacency, cache, rerank
 - **Prior:** `bug_registry#bug-243` / unknown-transcript / check-gap (the lead sets reach and class under the M8 rubric)
 - **Seen:** 1 · family budget-latency · guard `tests/test_adjacency_cache.py::test_first_context_after_a_write_meets_a_warm_adjacency`
@@ -2267,8 +2267,8 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Symptom:** measured by perf-slowverbs, `workflow/measurements/slow-verbs-2026-12-02.md` (branch `perf-slowverbs` `650a1a45`): one copy measurement, 8.75 s for two new docs; live bursts of continuous `facts.log` growth of 16 s and 60 s.
 - **Files:** `src/refmatrix/daemon.py` (the watch flush), `src/refmatrix/store.py` (`upsert_entity`)
 - **Root cause:** the flush holds the lock across the batch instead of yielding between files as the ingest jobs do.
-- **Fix:** open: shorter holds or a yield between files (a candidate); bounds every waiter at once. Grouped with bug-498 (same lock).
-- **Status:** open
+- **Fix:** the watch flush syncs per chunk (`_sync_watch_batch`), yielding `_store_lock` between chunks (`8a24074c`); merged `d927711a`. Cross-chunk bold-label and ADR refs: bug-508.
+- **Status:** fixed (`8a24074c`, reachable from master)
 - **Tags:** flush, lock, daemon
 - **Prior:** `none` / n/a / novel
 - **Seen:** 1 · family daemon-concurrency · guard prose-only
