@@ -225,6 +225,7 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-523 | 2026-12-02 | - | [stale slots and legacy catalogs: viascope `catalog.B.duckdb` 368.5 MiB untouched since June with a `.wal`; cliquedb `.prefix-bak` 175.3 MiB; a legacy …](#bug-523) | open | - | 1 | other | prose-only |
 | bug-524 | 2026-12-02 | - | [a launchd relaunch loop wrote 20,293 identical 'daemon already running' lines to the hub home's `daemon.stderr.log` (orderly 12,295), untimestamped an…](#bug-524) | open | - | 1 | daemon-concurrency | prose-only |
 | bug-525 | 2026-12-02 | - | [the snapshot tick copies the whole 2 GB catalog after each write burst; both it and the adjacency build scale with the bloat of bug-515 and bug-517 (t…](#bug-525) | open | - | 1 | budget-latency | prose-only |
+| bug-526 | 2026-12-02 | - | [the store's `calls` / `called_by` edges come from a `.tldr/cache/call_graph.json` last built 2026-08-28: a function added since has no caller edge (`say_hook_report`: 0, rg finds `verbs.py:3228`)…](#bug-526) | open | - | 1 | graph-consistency | prose-only |
 
 ## Details {#details}
 
@@ -2597,6 +2598,19 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Tags:** snapshot, catalog, row-1o
 - **Prior:** `none` / n/a / novel
 - **Seen:** 1 · family budget-latency · guard prose-only
+
+### bug-526 {#bug-526}
+
+- **Opened:** 2026-12-02
+- **Release:** -
+- **Symptom:** the lead, asked "do you use rmx to find the callers of functions?": `rmx query "calls:say_hook_report"` → `cardinality=0` and `rmx neighbors say_hook_report` lists only docs, while `rg` finds the one caller, `src/refmatrix/verbs.py:3228` (`_sw.say_hook_report("scan-prompt", text)`); `rmx query "calls:parse_gmd"` → 3 rows, `rg` → 4 call sites (`sync.py:75`, `ingest_gmd.py:123`, `:1526`, `:1683`).
+- **Files:** `src/refmatrix/sync.py` (`_ingest_tldr` re-reads the cache on a `.py` touch), `src/refmatrix/cli/ingest_cmds.py` (`tldr-warm`, the only writer), `.tldr/cache/call_graph.json`, `.tldr/cache/semantic/metadata.json`
+- **Root cause:** nothing rebuilds the tldr cache. `call_graph.json` and `semantic/metadata.json` are dated 2026-08-28 and `.tldr/status` reads `stopped`; sync re-ingests the stale file on every `.py` touch, so every function, caller and module path since then (29.5's `cli/` split included) is missing or wrong in the code graph. `say_hook_report` (added `70018e09`, 2026-12-01) is not in the file at all. The `tldr` CLI (1.5.2, `~/claude_tools/tldr-venv`, `~/bin/tldr`) is installed.
+- **Fix:** open. Candidates: rebuild the cache on a schedule or when `.py` files are newer than it (`rmx tldr-warm`), and report a cache older than its newest `.py` file on `rmx stats --stale` / the SessionStart lines; then measure caller recall against `rg` on a sample.
+- **Status:** open
+- **Tags:** tldr, call-graph, code-graph, retrieval
+- **Prior:** `todo#g12` / not-reached / retrieval-miss (G12, 2026-09-15: a code entity missing from the index that `tldr context` found)
+- **Seen:** 1 · family graph-consistency · guard prose-only
 
 ## Archived rows {#archived}
 
