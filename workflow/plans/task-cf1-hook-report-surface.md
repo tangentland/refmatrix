@@ -38,7 +38,9 @@ rel: derives-from -> [[finished-bugs#bug-268]]
 
 ## D1. Census {#census}
 
-Every stderr report the two generated UserPromptSubmit commands can print, at `f149db09`. Twin =
+Every stderr report the two generated UserPromptSubmit commands can print, at `f149db09`. Sites
+and their callers come from `rg -n` over `src/`, none from the store's caller graph, whose
+`calls` / `called_by` edges are stale (bug-526); re-checked by rg after the amendment. Twin =
 where it is recorded today. A row: on demand only (`rmx telemetry --context` reads `query.log`
 and the capture records).
 
