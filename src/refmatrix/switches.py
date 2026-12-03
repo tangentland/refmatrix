@@ -26,6 +26,11 @@ status prints the last day's. It sits in the rmx home itself, beside bug-080's
 home's `switches/` dir (the global marker's own) can each be the unreadable thing, and the
 log's first placement in the latter went down with an unreadable global marker (bsd-0904
 confirm, L430).
+
+CF1 (0904-CF1, L458): the same line is also recorded as a `report` row of the store's
+`hook_failures.jsonl` by `hook_reports.reported` on the scan-prompt command (the tee of its
+stderr), and said at the next SessionStart (`rmx hook reports: ...`). This log stays: it is
+`rmx switch`'s surface (L430), and its dedupe is its own.
 """
 from __future__ import annotations
 

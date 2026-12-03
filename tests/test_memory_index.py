@@ -1585,7 +1585,7 @@ def test_save_state_writes_the_index_from_the_daemons_graph(syn_fresh):
         assert f"{m}.md" not in text, (m, text)
     assert "- **daemon ops** (15 memories)" in text, text
     assert "**pattern stuff**" not in text and "**gone stale**" not in text, text
-    assert "- index note: " not in text, text
+    assert _other_notes(text) == [], text
     assert json.loads((mem / SNAP).read_text())["no_line"] == SYN_NO_LINE
 
 
@@ -1659,7 +1659,7 @@ def test_save_state_is_bounded_when_the_daemon_cannot_answer(tmp_path, state):
         assert list(mem.rglob("savestate_*.md")), f"no handoff file after {took:.1f}s"
         text = (mem / "MEMORY.md").read_text()
         if fresh:
-            assert "- index note: " not in text, text
+            assert _other_notes(text) == [], text
         else:
             assert "- index note: no daemon graph at the last write" in text, text
             assert "- **daemon ops** (15 memories)" in text, text
@@ -1776,7 +1776,7 @@ def test_the_daemon_down_bridge_renders_from_its_own_stores_graph(syn_fresh):
     text = (mem / "MEMORY.md").read_text()
     assert f"{target}.md" not in text, text
     assert "](feedback/feedback_newest_down.md)" in text, text
-    assert "- index note: " not in text, text
+    assert _other_notes(text) == [], text
     snap = json.loads((mem / SNAP).read_text())
     assert snap["source"] == "daemon" and snap["no_line"].get(target), snap.get("no_line")
 
@@ -1950,6 +1950,18 @@ def class_items(line: str) -> "tuple[list, int]":
 
 def _lines_with(text: str, prefix: str) -> list:
     return [ln for ln in text.splitlines() if ln.startswith(prefix)]
+
+
+_MISSING_FB_MAP_NOTE = re.compile(r"^- index note: reference/reference_feedback_classes\.md: "
+                                  r"1 finding: missing \(\d+ feedback memories\)$")
+
+
+def _other_notes(text: str) -> list:
+    """Every `- index note:` line but CF1 D5's one: a marked dir with feedback memories and no
+    feedback class map carries `missing (N feedback memories)`. These fixtures have no map, so
+    that line is expected; any other note still fails the test that reads this."""
+    return [ln for ln in text.splitlines()
+            if ln.startswith("- index note:") and not _MISSING_FB_MAP_NOTE.match(ln)]
 
 
 def _note_lines(text: str, needle: str) -> list:
@@ -2568,3 +2580,118 @@ def test_one_class_map_reader_serves_every_kind(tmp_path):
     assert any("_read_class_map is defined 2 times" in g for g in got), got
     assert any("class-line regexes" in g for g in got), got
     assert _class_map_breaches(real) == []
+
+
+# ---- CF1 R6 (0904-CF1; spec D5, bug-497): every class-map finding is on the note line ------------
+#
+# `_map_findings` is the one judge both surfaces read (26.10 D4): the `- index note:` line of
+# MEMORY.md, the one surface every session loads (stderr on the hook path reaches no one), and
+# `rmx memory index --check`. At HEAD two findings reach neither: an impression map's lesson that
+# names no memory (said on stderr only; `--check` reads "in sync") and the missing feedback map
+# of a marked dir (`--check` only). Each surface is the command a user's hook runs: save-state
+# over a flat dir, the bridge (`rmx ingest-gmd --as-memory`, through the store's daemon) over
+# the store's marked memory dir.
+
+CF1_STALE = "impression_bsd_gone_one"
+
+
+@pytest.fixture(scope="module")
+def bridge_marked():
+    """A store served by a real sandbox daemon whose project memory dir is MARKED (`.memory-layout`):
+    the only dir the bridge writes an index into. Each case clears and refills the dir."""
+    import rmx_sandbox
+    from tests import task21_1_support as h
+    from refmatrix.handoff import default_memory_dir
+    from refmatrix.store import Store
+
+    root = rmx_sandbox.new_store_root(Path(os.environ["RMX_SANDBOX_ROOT"]))
+    st = Store(root)
+    try:
+        st.init()
+    finally:
+        st.close()
+    mem = default_memory_dir(root.parent)
+    mem.mkdir(parents=True)
+    d = h.SandboxDaemon(root, RMX_NO_EMBED_WARMUP="1")
+    try:
+        yield root, mem
+    finally:
+        d.stop()
+        import shutil
+        shutil.rmtree(mem, ignore_errors=True)
+        rmx_sandbox.remove_tree(root.parent)
+
+
+def _cf1_fill(mem: Path, case: str, marked: bool) -> None:
+    """`case` = stale-lesson: an impression class map with one lesson naming no memory file;
+    missing-map: two feedback memories and no feedback class map (a marked dir)."""
+    if marked:
+        _organise(mem)
+    if case == "stale-lesson":
+        class_fixture_impressions = ("impression_bsd_my_fix_needs_measuring",
+                                     "impression_bsd_ledger_2026_11_09",
+                                     "impression_bsd_guard_cannot_fire")
+        for name in class_fixture_impressions:
+            _mem(mem / "impressions", name, title=name, mtype="impression")
+        write_class_map(mem, [*ROWS, {"class": "SA-6", "rank": 2, "lesson": CF1_STALE,
+                                      "citations": 0, "gist": "a lesson whose file was removed"}])
+    else:
+        for mid in ("feedback_a_rule", "feedback_b_rule"):
+            _fb(mem, marked, mid, hook=f"hook of {mid}")
+
+
+_CF1_CASES = {
+    "stale-lesson / save-state flat": ("stale-lesson", "save-state"),
+    "stale-lesson / bridge marked": ("stale-lesson", "bridge"),
+    "missing-map / bridge marked": ("missing-map", "bridge"),
+}
+
+
+@pytest.mark.parametrize("case", list(_CF1_CASES))
+def test_every_class_map_finding_is_on_the_note_line(case, tmp_path, request):
+    """R6 (spec #red, D5). The finding is ONE `- index note:` line of the index the writer
+    wrote (at most `CLASS_LINE_CHARS`, naming the map and the finding); `rmx memory index <dir>
+    --check` exits 1 naming it; and the stale lesson's one stderr line stays (`--check` run).
+    Mutant GREEN kills: the stale finding on stderr only.
+    HEAD: stale lesson: `--check` exits 0 and says `in sync`; missing map: no note line
+    naming the map."""
+    from tests import task21_1_support as h
+
+    finding, surface = _CF1_CASES[case]
+    if surface == "save-state":
+        root = Path(os.environ["REFMATRIX_ROOT"])
+        mem = tmp_path / "mem"
+        mem.mkdir()
+        _cf1_fill(mem, finding, marked=False)
+        r, _t = _save_state(root, mem, "--no-sync", "--timeout", "3")
+        assert r.returncode == 0, r.stderr[-2000:]
+    else:
+        import shutil
+        root, mem = request.getfixturevalue("bridge_marked")
+        for child in mem.iterdir():
+            shutil.rmtree(child) if child.is_dir() else child.unlink()
+        _cf1_fill(mem, finding, marked=True)
+        r = h.run_rmx(["ingest-gmd", "--as-memory", str(mem)], root=root, timeout=600)
+        assert r.returncode == 0, (r.stdout[-2000:], r.stderr[-2000:])
+    text = (mem / "MEMORY.md").read_text(encoding="utf-8")
+    chk = h.run_rmx(["memory", "index", str(mem), "--check"], root=root, timeout=300)
+    out = chk.stdout + chk.stderr
+
+    if finding == "stale-lesson":
+        map_rel, named = "reference_impression_classes.md", "gone_one"
+        assert chk.returncode == 1 and named in out, (
+            f"{case}: `--check` does not fail on a lesson that names no memory: "
+            f"rc={chk.returncode} {out[-1200:]!r}")
+        said = [ln for ln in chk.stderr.splitlines() if "name no memory file" in ln]
+        assert len(said) == 1 and CF1_STALE in said[0], (
+            f"{case}: the stale lesson's stderr line is not said once: {said}")
+    else:
+        map_rel, named = "reference_feedback_classes.md", "missing"
+    notes = _note_lines(text, map_rel)
+    assert len(notes) == 1, f"{case}: want ONE note line naming {map_rel}:\n{text}"
+    assert len(notes[0]) <= mi.CLASS_LINE_CHARS, (len(notes[0]), notes[0])
+    assert named in notes[0], f"{case}: the note names no finding: {notes[0]!r}"
+    if finding == "missing-map":
+        assert "missing (2 feedback memories)" in notes[0], notes[0]
+        assert chk.returncode == 1 and map_rel in out and "missing" in out, (
+            f"{case}: `--check` does not name the missing map: rc={chk.returncode} {out[-1200:]!r}")

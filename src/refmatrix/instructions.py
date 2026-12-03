@@ -3075,7 +3075,10 @@ def _row_cause(r: dict) -> str:
 # kind (a newer release's) is said as the dispatcher's, never dropped; a rendered producer of a
 # kind not here fails `tests/test_hook_wiring.py::
 # test_every_counted_producer_is_reported_at_session_start` (bsd-0900 B1).
-FAILURE_KINDS = ("dispatcher", "capture", "agents", "handoff")
+FAILURE_KINDS = ("dispatcher", "capture", "agents", "handoff", "report")
+# CF1 (0904-CF1, L458, spec D3): the `report` kind is the prompt hook commands' stderr lines
+# (`hook_reports.record`, `hook_reports.REPORTED`), said as `rmx hook reports: N report(s) ...`.
+# It is no `_counted` producer's kind: a REPORTED command records it from inside the command.
 # task 1k (L393-L396): the `handoff` kind is the compaction producers' (`hooks._counted` with
 # kind `handoff`): PreCompact's bridge start (hook `precompact-bridge`, D2) and the nudge (hook
 # `handoff nudge`, D3/D4). A PreCompact row's cause is NOT repeated by the report: the
@@ -3095,16 +3098,23 @@ def _said_rows(state: dict) -> int:
     counts one release knows sum to the rows it read; this release also keeps that sum as
     `rows`. 0.89.1 knows two counts, `capture` and `dispatcher` (everything else, the ledger's
     rows included), and carries keys it does not know as it found them. So: `rows` while it
-    still equals the three counts' sum (this release wrote last); when it does not, a 0.89.1
-    report wrote after this one (a rollback) and its two counts cover the file; with no `rows`
-    (0.89.1's state, or 0.90.0's three counts), the sum of the counts there."""
+    still equals the sum of EVERY kind this release knows (`FAILURE_KINDS`: this release wrote
+    last); when it does not, a 0.89.1 report wrote after this one (a rollback) and its two
+    counts cover the file; with no `rows` (0.89.1's state, or 0.90.0's three counts), the sum
+    of the counts there.
+
+    bug-528 (CF1, L458 Q206 = a): the sum used to leave out `handoff` (task 1k added the kind
+    without it), so on a file with `handoff` rows `rows` never equalled the sum and each
+    SessionStart said the rows past the two counts again (live: 258 rows, 70 `handoff`, 175
+    said again). The sum is now over `FAILURE_KINDS`, so a kind added later is in it."""
     def n(key: str) -> int:
         v = state.get(key)
         return v if isinstance(v, int) and not isinstance(v, bool) and v > 0 else 0
     two = n("dispatcher") + n("capture")
+    known = sum(n(k) for k in FAILURE_KINDS)
     if "rows" in state:
-        return n("rows") if n("rows") == two + n("agents") else two
-    return two + n("agents")
+        return n("rows") if n("rows") == known else two
+    return known
 
 
 def failure_report(root: Path) -> "tuple[list[str], list[str]]":
@@ -3119,6 +3129,11 @@ def failure_report(root: Path) -> "tuple[list[str], list[str]]":
     The subagent launch ledger's entries (`hooks._agent_ledger_cmd`, kind `agents`; Q141,
     L367, 2026-11-30) are a third count, `rmx handoff agent: N agent-ledger failure(s) since
     <ts> (last: <event>: <cause>)`: before it, every kind but `capture` was the dispatcher's.
+
+    A prompt hook command's stderr lines (`hook_reports`, kind `report`; CF1, 0904-CF1, L458) are
+    a fourth count, `rmx hook reports: N report(s) since <ts> (last: <command>: <line>),
+    newest <ts>`: the generated scan-prompt command discards stderr, and at exit 0 Claude Code
+    keeps a hook's stderr from the model, so this line is where those reports are read.
 
     Said once across that change (bsd-0900 M2): which rows were said is one position in the
     file (`_said_rows`), not a count per kind. 0.89.1 said the ledger's rows as "dispatcher
@@ -3169,6 +3184,11 @@ def failure_report(root: Path) -> "tuple[list[str], list[str]]":
             lines.append(f"rmx handoff: {n} compaction hook failure{'' if n == 1 else 's'} "
                          f"since {_row_ts(new[0])} (last: {last.get('event') or '?'}: "
                          f"{cause}){newest}")
+        elif kind == "report":
+            last = new[-1]
+            lines.append(f"rmx hook reports: {n} report{'' if n == 1 else 's'} since "
+                         f"{_row_ts(new[0])} (last: {last.get('hook') or '?'}: "
+                         f"{_row_cause(last)}){newest}")
         else:
             lines.append(f"rmx focus hook: {n} capture failure{'' if n == 1 else 's'} since "
                          f"{_row_ts(new[0])} (last: {new[-1].get('event') or '?'}: "

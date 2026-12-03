@@ -196,7 +196,7 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-494 | 2026-12-02 | - | [the lead's `limits:` amendment to green-243's brief was lost: written uncommitted in the agent's clone, gone after the agent switched to its probe branch; the hook read 12, not 15…](#bug-494) | open | - | 1 | docs-process | prose-only |
 | bug-495 | 2026-12-02 | - | [the lead committed a questions-ledger change with `./scripts/lint-gmd.sh` failing (2 dangling-doc errors): the `&&` chain ran `grep` on the lint output, not the lint's exit…](#bug-495) | open | - | 1 | docs-process | prose-only |
 | bug-496 | 2026-12-02 | - | [red-244 ran `find /` while looking for the engine's type files, against its brief's hard rule; killed after about 2 minutes, nothing written…](#bug-496) | open | - | 1 | docs-process | prose-only |
-| bug-497 | 2026-12-02 | - | [26.10: a stale impression lesson is reported on stderr only, and the missing-feedback-map finding by `--check` only; neither is on `MEMORY.md`'s `- index note:` line, the surface that loads…](#bug-497) | open | - | 1 | silent-failure | prose-only |
+| bug-497 | 2026-12-02 | - | [26.10: a stale impression lesson is reported on stderr only, and the missing-feedback-map finding by `--check` only; neither is on `MEMORY.md`'s `- index note:` line, the surface that loads…](#bug-497) | fixed | `db239847` | 1 | silent-failure | `tests/test_memory_index.py::test_every_class_map_finding_is_on_the_note_line` |
 | bug-498 | 2026-12-02 | - | [`_op_query` runs under `_store_lock`, so a 0.02-0.2 s read waits behind a watch flush: 42.2 s and 6.8 s in 53 probes, each returning the second a flush was logged…](#bug-498) | fixed (`8a24074c`) | - | 1 | daemon-concurrency | `tests/test_read_path_partition_and_budget.py::test_the_query_op_answers_beside_a_held_writer` |
 | bug-499 | 2026-12-02 | - | [`rmx_context` rebuilds the 157k-node adjacency graph on the first call after any catalog write (cache keyed by `facts.log` size): +2.4 s, and the 3 s rerank budget is spent, so the answer comes back unreranked…](#bug-499) | fixed (`199dc57c`) | - | 1 | budget-latency | `tests/test_adjacency_cache.py::test_first_context_after_a_write_meets_a_warm_adjacency` |
 | bug-500 | 2026-12-02 | - | [a watch flush holds `_store_lock` for its whole batch (two docs held it 8.75 s on a copy of the 2 GB catalog; `upsert_entity` 53 ms a call), so every writer-lock waiter (query, the recall daemon leg) waits it out…](#bug-500) | fixed (`8a24074c`) | - | 1 | daemon-concurrency | `tests/test_ingest_concurrency.py::test_a_watch_flush_yields_the_writer_lock_between_files` |
@@ -227,7 +227,7 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-525 | 2026-12-02 | - | [the snapshot tick copies the whole 2 GB catalog after each write burst; both it and the adjacency build scale with the bloat of bug-515 and bug-517 (t…](#bug-525) | open | - | 1 | budget-latency | prose-only |
 | bug-526 | 2026-12-02 | - | [the store's `calls` / `called_by` edges come from a `.tldr/cache/call_graph.json` last built 2026-08-28: a function added since has no caller edge (`say_hook_report`: 0, rg finds `verbs.py:3228`)…](#bug-526) | open | - | 1 | graph-consistency | prose-only |
 | bug-527 | 2026-12-02 | - | [the hub scheduler fires each op with `Popen` and never waits: no bound on concurrent runs, stdout and stderr to /dev/null, and `_loop` swallows every exception…](#bug-527) | open | - | 1 | silent-failure | prose-only |
-| bug-528 | 2026-12-02 | - | [`instructions._said_rows` leaves the `handoff` kind out of its sum, so `rows` never matches and every SessionStart says the same old failure rows again (live: 258 rows, 83 counted as said)…](#bug-528) | open | - | 1 | silent-failure | prose-only |
+| bug-528 | 2026-12-02 | - | [`instructions._said_rows` leaves the `handoff` kind out of its sum, so `rows` never matches and every SessionStart says the same old failure rows again (live: 258 rows, 83 counted as said)…](#bug-528) | fixed | `db239847` | 1 | silent-failure | `tests/test_hook_wiring.py::test_a_failure_row_is_said_once_across_releases[every-kind]` |
 | bug-529 | 2026-12-02 | - | [`rmx tldr-warm --semantic` runs `tldr semantic index`, then ingests with `source="tldr"`, which never reads the `metadata.json` it just wrote…](#bug-529) | open | - | 1 | graph-consistency | prose-only |
 | bug-530 | 2026-12-02 | - | [`scheduler.add_job` / `remove_job` overwrite an unreadable `schedule.json` with the one new job…](#bug-530) | open | - | 1 | silent-failure | prose-only |
 | bug-531 | 2026-12-02 | - | [`rmx tldr-warm --semantic` lets `tldr semantic index` reach the Hugging Face hub: no offline env; it downloads bge-large (1.3 GB) when uncached…](#bug-531) | open | - | 1 | other | prose-only |
@@ -2237,7 +2237,7 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Files:** `src/refmatrix/memory_index.py` (`_say_stale_lessons`, `check_classes`, the note line), `tests/test_memory_index.py`
 - **Root cause:** 26.10 put map findings on the note line for the feedback map's own findings; two reports kept their older channel: a stale impression lesson (stderr, pinned by an existing one-line test) and a marked dir with no feedback map (`--check` only, to leave marked fleet dirs' indexes unchanged).
 - **Fix:** open: in 0904-CF1's class fix (the next release), both reports reach the note line beside their stderr line, with a test through save-state and the SessionStart bridge (L445 (3)).
-- **Status:** open
+- **Status:** fixed `db239847` (CF1, POP row 1p; merged to master 2026-12-03)
 - **Tags:** memory-index, class-map, hook-path, stderr
 - **Prior:** `2026-12-01-pattern-scan-hook-stderr-not-a-surface` / brief / salience-miss
 - **Seen:** 1 · family silent-failure · guard prose-only
@@ -2644,7 +2644,7 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Files:** `src/refmatrix/instructions.py` (`_said_rows`)
 - **Root cause:** `_said_rows` checks `rows` against `dispatcher + capture + agents`; task 1k added the `handoff` kind and the sum was not widened, so the check fails and it falls back to `dispatcher + capture`.
 - **Fix:** open; in CF1 (its R4 covers every kind) unless Q206 says otherwise.
-- **Status:** open
+- **Status:** fixed `db239847` (CF1, POP row 1p; merged to master 2026-12-03)
 - **Tags:** session-start, hook-failures, row-1p
 - **Prior:** `none` / n/a / novel
 - **Seen:** 1 · family silent-failure · guard prose-only

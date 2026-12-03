@@ -993,18 +993,40 @@ def _canon(entries: list) -> dict:
 
 
 def _map_findings(kind: str, classes: "list | None", err: str, entries: list,
-                  successors: "dict | None") -> list:
+                  successors: "dict | None", *, marked: bool = False) -> list:
     """The findings of `kind`'s map (D4), none when it is sound, in this order: an unreadable
-    map; a feedback memory in no class or in two; a lesson naming no memory file or a memory
-    that is not feedback; a successor ranked below the rule it amends or supersedes in its
-    own class (only with `successors`; across classes no rank rule applies, Q195). The
-    impression map is judged on readability alone: its lessons are a curated top, not every
-    impression, and a stale lesson is said on stderr as before."""
+    map; for a marked dir (`marked`) with feedback memories, a missing feedback map; a feedback
+    memory in no class or in two; a lesson naming no memory file or a memory that is not
+    feedback; a successor ranked below the rule it amends or supersedes in its own class (only
+    with `successors`; across classes no rank rule applies, Q195). The impression map is a
+    curated top, not every impression: it is judged on readability and on a lesson naming no
+    memory file, which `_say_stale_lessons` also says on stderr as before.
+
+    CF1 (0904-CF1, bug-497, L458; spec D5): the stale impression lesson and the missing feedback
+    map of a marked dir are findings here, so the index's note line (the one surface every
+    session loads; stderr on the hook path reaches no one) and `--check` read the one judge."""
     spec = CLASS_MAPS[kind]
     if err:
         return [Finding(f"{spec.rel}: unreadable ({err}); rendering {spec.fallback} instead",
                         f"unreadable ({err})")]
-    if kind != "feedback" or classes is None:
+    if kind == "impression" and classes is not None:
+        canon = _canon(entries)
+        stale: list = []
+        for _t, _s, lessons in classes:
+            for target, _g in lessons:
+                base = target.split("#", 1)[0]
+                if base not in canon and base not in stale:
+                    stale.append(base)
+        return [Finding(f"{spec.rel}: lesson {base} names no memory file",
+                        f"{_short_id(spec, base)} names no memory") for base in stale]
+    if kind != "feedback":
+        return []
+    if classes is None:
+        n = sum(1 for e in entries if e.kind == kind)
+        if marked and n:
+            return [Finding(f"{spec.rel}: missing; a marked dir with {n} feedback memories "
+                            f"needs its feedback class map",
+                            f"missing ({n} feedback memories)")]
         return []
     canon = _canon(entries)
     ent = {e.id: e for e in entries}
@@ -1081,7 +1103,8 @@ def _class_sets(memdir: Path, entries: list, by: dict, no_line: dict, *,
         if (memdir / spec.rel).is_file():
             mapped.add(kind)
         classes = _class_map(memdir, kind, reasons=reasons)
-        findings = _map_findings(kind, classes, reasons.get(kind, ""), entries, successors)
+        findings = _map_findings(kind, classes, reasons.get(kind, ""), entries, successors,
+                                 marked=memory_layout.is_organised(memdir))
         if findings:
             notes.append(_note_of(spec, findings))
         if classes is None:
@@ -2168,8 +2191,8 @@ class ClassCheck(NamedTuple):
 
 def check_classes(memdir: Path, graph: "dict | None" = None) -> ClassCheck:
     """THE judge of the class maps (task 26.10 D4): the findings of `_map_findings` over every
-    map, plus the one the index never prints as a note -- a marked dir with feedback memories
-    and no feedback map (Q190; a flat dir without one is unchanged: no fleet dir changes).
+    map, the missing feedback map of a marked dir (Q190; a flat dir without one is unchanged:
+    no fleet dir changes) and a stale impression lesson (CF1, bug-497) included.
     `graph` is the score snapshot (or a daemon graph) of a marked dir; its `successors` switch
     the ranking leg on. Reads no store and writes nothing."""
     memdir = Path(memdir)
@@ -2186,13 +2209,10 @@ def check_classes(memdir: Path, graph: "dict | None" = None) -> ClassCheck:
             classes = _read_class_map(memdir, kind)
         except ClassMapError as exc:
             classes, err = None, str(exc)
-        out.extend(f.text for f in _map_findings(kind, classes, err, entries, successors))
-        if kind == "feedback":
-            if classes is None and not err and memory_layout.is_organised(memdir):
-                out.append(f"{spec.rel}: missing; a marked dir with {len(present)} feedback "
-                           f"memories needs its feedback class map")
-            if classes is not None:
-                ranking = "checked" if successors is not None else "not checked"
+        out.extend(f.text for f in _map_findings(kind, classes, err, entries, successors,
+                                                 marked=memory_layout.is_organised(memdir)))
+        if kind == "feedback" and classes is not None:
+            ranking = "checked" if successors is not None else "not checked"
     return ClassCheck(out, ranking)
 
 

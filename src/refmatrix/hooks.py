@@ -700,7 +700,8 @@ def _claude_hook_block(refmatrix_root: Path, primer: bool = True,
 def _add_failure_report_entry(block: dict, refmatrix_root: Path) -> None:
     """THE coupling of counted failures to the one thing that says them (bsd-0900 B1,
     bug-403, 2026-11-30): when any command of the render goes through `_counted` (its
-    `hook_failures.jsonl` append on THIS store is in the command), append the SessionStart
+    `hook_failures.jsonl` append on THIS store is in the command) or is a REPORTED command
+    (`hook_reports.REPORTED`, CF1), append the SessionStart
     report entry (`_report_cmd`, no matcher: every session start), in an entry of its own.
 
     Why it reads the render instead of an option. i1b3-r1-B3 tied the report to the
@@ -715,11 +716,17 @@ def _add_failure_report_entry(block: dict, refmatrix_root: Path) -> None:
     bypass that census catches. In a render with the option on, the entry lands where
     task-I1.b3 put it (after b2's SessionStart marker; nothing else appends to SessionStart
     after it)."""
+    from refmatrix.hook_reports import REPORTED
     from refmatrix.instructions import HOOK_FAILURES_REL
     sink = f">> '{Path(refmatrix_root)}/{HOOK_FAILURES_REL}'"
+    # CF1 (0904-CF1, L458): a REPORTED command records its stderr lines to the same file from
+    # inside the command (`hook_reports.reported`), so it is a producer too, with no `_counted`
+    # sink in its text.
+    reported_re = re.compile(r"(?<![\w./-])rmx (?:%s)(?![\w-])" % "|".join(
+        re.escape(c) for c in REPORTED))
     hooks = block["hooks"]
-    if any(sink in hk.get("command", "") for entries in hooks.values() for e in entries
-           for hk in e.get("hooks", [])):
+    if any(sink in hk.get("command", "") or reported_re.search(hk.get("command", ""))
+           for entries in hooks.values() for e in entries for hk in e.get("hooks", [])):
         hooks.setdefault("SessionStart", []).append(
             {"hooks": [{"type": "command", "command": _report_cmd(refmatrix_root)}]})
 

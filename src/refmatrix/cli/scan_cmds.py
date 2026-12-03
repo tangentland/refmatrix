@@ -8,6 +8,7 @@ from __future__ import annotations
 import time
 from pathlib import Path
 import click
+from refmatrix.hook_reports import reported as _reported
 from refmatrix.telemetry import log_query
 
 from refmatrix import cli as _cli
@@ -97,6 +98,7 @@ from refmatrix import cli as _cli
               help="UTF-8 byte cap of the text output, whole blocks only, with a one-line "
                    "omitted trailer. Default: refmatrix.hook_budget's scan_prompt entry "
                    "(RMX_HOOK_BUDGET_BYTES overrides). Text format only.")
+@_reported("scan-prompt", root=lambda: _cli._root())
 def scan_prompt_cmd(query, text, max_tokens, per_concept_tokens, max_concepts,
                     exclude_namespace, include_noise, fmt, stdin_json, rank,
                     degree,
