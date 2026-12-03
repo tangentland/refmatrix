@@ -1,0 +1,5 @@
+{"mode": "import", "wall_s": 5.01, "cpu_s": 6.46, "peak_rss_mib": 626, "bytes": 399519744}
+{"mode": "copy", "wall_s": 0.25, "cpu_s": 0.0, "peak_rss_mib": 15, "bytes": 399257600}
+{"mode": "seqcheck", "wall_s": 0.06, "cpu_s": 0.08, "peak_rss_mib": 155, "bytes": 2096902144, "seq_entities_id": {"max_id": 22061843, "nextval": 22061875, "collides": false}, "seq_linkage_types_id": {"max_id": 20281, "nextval": 22199, "collides": false}, "seq_partitions_id": {"max_id": 68, "nextval": 11010, "collides": false}}
+{"mode": "seqcheck", "wall_s": 0.05, "cpu_s": 0.04, "peak_rss_mib": 46, "bytes": 399519744, "seq_entities_id": {"max_id": 22061843, "nextval": 22061875, "collides": false}, "seq_linkage_types_id": {"max_id": 20281, "nextval": 22199, "collides": false}, "seq_partitions_id": {"max_id": 68, "nextval": 11010, "collides": false}}
+{"mode": "seqcheck", "wall_s": 0.04, "cpu_s": 0.04, "peak_rss_mib": 45, "bytes": 399257600, "seq_entities_id": {"max_id": 22061843, "nextval": 22061875, "collides": false}, "seq_linkage_types_id": {"max_id": 20281, "nextval": 22199, "collides": false}, "seq_partitions_id": {"max_id": 68, "nextval": 11010, "collides": false}}

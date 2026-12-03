@@ -1,0 +1,18 @@
+main.bitmap_fragments                    rows=        44 slots=         120 cols=3
+main.concepts                            rows=   197,704 slots=     386,145 cols=2
+main.coref_resolutions                   rows=         0 slots=           0 cols=6
+main.derive_history                      rows=       171 slots=       8,467 cols=9
+main.derive_stamps                       rows=         8 slots=          10 cols=5
+main.entities                            rows=   212,316 slots=  17,211,593 cols=14
+main.entity_links                        rows= 2,203,733 slots=  21,154,751 cols=4
+main.linkage_evidence                    rows= 2,209,293 slots=   2,385,667 cols=7
+main.linkage_types                       rows=        34 slots=          34 cols=5
+main.memory_content                      rows=       770 slots=       1,040 cols=7
+main.pagerank                            rows=   151,323 slots=     837,736 cols=4
+main.pair_index                          rows=         0 slots=           0 cols=5
+main.partitions                          rows=         2 slots=           6 cols=6
+main.pending_refs                        rows=        76 slots=          76 cols=10
+main.saved_queries                       rows=         0 slots=           0 cols=4
+main.tracked_files                       rows=       692 slots=      16,054 cols=4
+sequences [('seq_entities_id', 22061875, 22061875), ('seq_linkage_types_id', 22199, 22199), ('seq_partitions_id', 11010, 11010)]
+partitions [(4, 'refmatrix'), (68, 'sessions-refmatrix')]
