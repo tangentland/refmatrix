@@ -16,6 +16,7 @@ from rich.markup import escape as rich_escape
 from rich.table import Table
 from refmatrix import brief as brief_mod
 from refmatrix import consolidate as _consolidate_mod
+from refmatrix.hook_reports import reported as _reported
 from refmatrix.telemetry import log_query
 
 from refmatrix import cli as _cli
@@ -793,6 +794,8 @@ def _render_memory_gmd_spans(rows, *, query: str | None = None,
                    "at PreCompact). In the hook modes a busy daemon past the "
                    "budget is a stderr warning + an empty result + exit 0 — a "
                    "hook may shout, it may not hold the turn for the store.")
+@_reported("memory recall", root=lambda: _cli._root(),
+           event=lambda kw: "SessionStart" if kw.get("session_start") else "UserPromptSubmit")
 def memory_recall(query, prompt_query, text, stdin_json, k, recent, since,
                   session_start, as_json, as_gmd, kinds, exclude_mtype,
                   include_subjects, pack, max_bytes,

@@ -12,6 +12,7 @@ import click
 from rich.markup import escape as rich_escape
 
 from refmatrix import cli as _cli
+from refmatrix.hook_reports import reported as _reported
 
 
 @_cli.main.command("save-state")
@@ -660,6 +661,7 @@ def handoff_pulled():
 
 
 @handoff_grp.command("remind")
+@_reported("handoff remind", root=lambda: _cli._root())
 def handoff_remind():
     """UserPromptSubmit: the one-line pointer while the session's handoff is unread."""
     from refmatrix import handoff as _handoff
