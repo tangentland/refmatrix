@@ -71,12 +71,13 @@ The four other failures of `green-cf1-run1` are in `#open` 2 and 3. {#rows-table
 | log | sha | what | tally |
 |---|---|---|---|
 | `green-cf1-run1` | `db239847` | RED's three files (`test_hook_reports`, `test_hook_wiring`, `test_memory_index`) | 6 failed, 179 passed; the failures are `#open` 1-3 |
+| `green-cf1-run3` | `6e710239` (red-cf1 `018e9218` merged, L462) | RED's three files again | 1 failed, 184 passed: only bug-493 (`test_no_second_supersedes_mapper_in_src`, `{'practices.py': 3}`, same E at master); R1-R6 all pass |
 | `green-cf1-run2` | `db239847` | the tests of the files touched: `test_context_cost`, `test_hooks_reproducible`, `test_hooks`, `test_hook_install_and_promote`, `test_import_layering_census`, `test_split_module`, `test_pointer_error_surfacing`, `test_recall_hook_budget`, `test_injection_capture`, `test_rerank_degrades_are_surfaced`, `test_repo_hooks_in_sync`, `test_verb_parity`, `test_mcp_parity`, `test_instruction_units`, `test_learn_switch` | 4 failed, 1364 passed, 1 skipped, 1 xpassed |
 | `green-cf1-base-run2` | master `dc9d690d` | the 4 failures of run 2 | the same 4 fail, same E lines (`handoff.py: 2 imports of refmatrix.verbs, ratchet 1`; `state_cmds.py:427: binds from the package ...` (428 at `db239847`: my one import line above it); `.claude/rmx-instructions.json is out of sync with its units` twice) |
 | `green-cf1-base-supersedes` | master `dc9d690d` | `test_no_second_supersedes_mapper_in_src` | fails, `{'practices.py': 3}` |
 | `green-cf1-m1` .. `-m6` | mutant commits | the killing nodes (`#mutants-table`) | each fails for its E line |
 
-Lane runs used: 10 of 12. {#runs-table}
+Lane runs used: 11 of 12. {#runs-table}
 
 ## Mutants {#mutants}
 
@@ -133,7 +134,7 @@ SA-8 handoff:  R2's fixture and the 3 existing index tests -> `#open` 1, 2 (the 
 
 ## Open {#open}
 
-1. **R2 fails on RED's fixture** (`green-cf1-run1`): `[scan]` E `a healthy call recorded a report:
+1. (Settled by L462: red-cf1 moved R2 to a healthy store and the three index tests to D5's note; `green-cf1-run3` passes them.) **R2 failed on RED's fixture** (`green-cf1-run1`): `[scan]` E `a healthy call recorded a report:
    ... 'rmx scan-prompt: supersedes cycle among b325_cycle_a, b325_cycle_b; delivered the original
    (bug-325)'` (`build_b325_store` holds the bug-325 cycle pair on purpose, and the plain prompt
    reaches it); `[recall]` E `... '# rmx: warning: global rows omitted: global store: daemon not
@@ -147,7 +148,7 @@ SA-8 handoff:  R2's fixture and the 3 existing index tests -> `#open` 1, 2 (the 
    `test_the_daemon_down_bridge_renders_from_its_own_stores_graph`; each fails on `assert "- index
    note: " not in text` with `- index note: reference/reference_feedback_classes.md: 1 finding: missing
    (29 feedback memories)`. Their fixtures need a feedback map. Not edited.
-3. Failures at master with the same E line, not CF1's: `test_memory_index.py::test_no_second_supersedes_mapper_in_src` fails with `{'practices.py': 3}`
+3. Failures at master with the same E line, not CF1's: `test_memory_index.py::test_no_second_supersedes_mapper_in_src` (bug-493) fails with `{'practices.py': 3}`
    at `green-cf1-run1` and at master `dc9d690d` (`green-cf1-base-supersedes`); and the 4 of `green-cf1-run2` (the two layering tests and the two `test_repo_hooks_in_sync` drift tests, `green-cf1-base-run2`).
 4. bug-532 (save-state prints the stale-lesson line twice) and bug-533 (`--check` prints `in sync`
    before the findings) stay, as ruled. Registry rows (bug-497 fixed, bug-256 and bug-268's Guard
