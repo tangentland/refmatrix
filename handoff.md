@@ -27,11 +27,14 @@ as set, a bare `/goal` clears it. {#active-goal-body}
 0.90.4 is deployed; master runs ahead of it. The user asked to release the memory/feedback work
 (26.10); the release is cut from master (L456: it carries 24.0-24.4, 24.2a, 26.10, rows 1n, 1g, so
 it is the mod's first release and takes L452's full backup). L456-L464 are this session's rulings;
-Q203-Q211 answered, **Q212 open** (next Q213).
+Q203-Q212 answered (next Q213); L465 moves the code graph to tldr-code; L466 pulls in
+row 1s (a GMD section verb; arch-1s writing its spec).
 - **CF1 first (L456, POP row 1p):** spec approved and merged (L458, L460, `9069ec18`); RED
   red-cf1 done (`018e9218`, incl. the L462 fixture fixes); GREEN green-cf1 **merged** (`def8f700`; final run 184 passed, 1 = bug-493), ADR 0007
-  `#amend-14` merged (`fb4ae5f9`); **bsd-0910's release pass running**; then the go / no-go list
-  (L401), the bump, the full suite, L452's full backup, the deploy.
+  `#amend-14` merged (`fb4ae5f9`); bsd-0910's pass done (`84d060c6`, [[bsd-0910-fb4ae5f9]]: DIRTY); **the user's go after
+  0910-B1 is fixed (L467)**: next, B1's RED (a brief `workflow/agents/red-0910b1.md`) then GREEN, the
+  lead fixes S3-S5's text, then bump 0.91.0, the full suite (`rmxtest7`), L452's full backup,
+  the deploy, then 26.10's live steps.
 - **Row 1q (nightly tldr refresh, a 17.2 slice):** spec approved and revised (L459, L461,
   `ff25a7c6`): `tldr warm` only, a new `ingest_call_graph_start` op; RED/GREEN after CF1.
 - **Row 1r (bug-526):** llm-tldr's module-alias blind spot fixed by `scripts/patch-tldr.py`
