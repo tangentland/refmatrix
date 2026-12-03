@@ -798,6 +798,12 @@ _REPORT_RE = re.compile(r"REFMATRIX_ROOT='([^']+)' rmx rules fire --event Sessio
 HANDOFF_FAILED_RE = re.compile(r"rmx handoff: (\d+) compaction hook failures? since (\S+) ")
 _REPORTED_KINDS = {"dispatcher": iu.DISPATCH_FAILED_RE, "capture": iu.CAPTURE_FAILED_RE,
                    "agents": LEDGER_FAILED_RE, "handoff": HANDOFF_FAILED_RE}
+# CF1 (0904-CF1, L458; spec D3): a prompt hook's stderr line, recorded as a `report` row, is said
+# once as `rmx hook reports: N report(s) since <ts> (last: <command>: <line>), newest <ts>`.
+HOOK_REPORTS_RE = re.compile(r"rmx hook reports: (\d+) reports?(?:\(s\))? since (\S+) ")
+# Every kind a report can say, this release's included: `_said` reads it. `_REPORTED_KINDS` stays
+# the counted producers' (a `report` row is not a `_counted` producer's).
+_SAID_KINDS = {**_REPORTED_KINDS, "report": HOOK_REPORTS_RE}
 _CENSUS_OPTIONS = {
     "off": dict(instructions=None),
     "off-no-memory-hooks": dict(instructions=None, memory_hooks=False),
@@ -873,6 +879,120 @@ def test_every_counted_producer_is_reported_at_session_start():
     assert not misses, f"counted producers no SessionStart report says, by option: {misses}"
 
 
+# ---- CF1 (0904-CF1, L429 / L458; spec D6): no prompt hook command drops its stderr ---------------
+#
+# The class (bug-256, bug-268, 0904-B2): a prompt hook command whose stderr is discarded, with a
+# line added under it later, reports to nobody. The rule is held at the COMMAND, so a new line
+# cannot dodge it: every `rmx` command a rendered UserPromptSubmit entry runs either keeps its
+# stderr, or is `_counted` (its sink is in the command), or is REPORTED (`hook_reports.REPORTED`:
+# its click callback carries `__rmx_hook_reports__ == <command>`), or is on the named exempt
+# list. A render that holds a REPORTED command also renders the SessionStart report entry. The
+# census walks every option setting, as the counted-producer census does.
+
+_RMX_CMD_RE = re.compile(r"(?<![\w./-])rmx ([a-z][a-z-]*(?: [a-z][a-z-]*)?)")
+_STDERR_MASK_RE = re.compile(r"\b2>\s*(?:/dev/null|&-)")
+_SEGMENT_END_RE = re.compile(r";|\|\||&&|\n")
+
+
+def _prompt_exempt(name: str, segment: str) -> bool:
+    """The two commands the spec names as exempt: `focus hook --event input` is I1.b3's counted
+    capture; `curator status`' signal is its stdout."""
+    return name == "curator status" or (name == "focus hook" and "--event input" in segment)
+
+
+def _hook_report_mark(name: str) -> "str | None":
+    """`__rmx_hook_reports__` of the click callback of `rmx <name>` (None: unmarked), or a
+    sentence saying the name is no command."""
+    import click
+
+    from refmatrix.cli import main
+    cmd, ctx = main, click.Context(main)
+    for part in name.split():
+        cmd = cmd.get_command(ctx, part) if isinstance(cmd, click.Group) else None
+        if cmd is None:
+            return f"<no such command: rmx {name}>"
+    return getattr(cmd.callback, "__rmx_hook_reports__", None)
+
+
+def _prompt_stderr_problems(hooks: dict, reported: "tuple[str, ...]") -> "list[str]":
+    """What breaks the rule in a rendered block's UserPromptSubmit entries, one line each."""
+    out = []
+    holds_reported = False
+    for e in hooks.get("UserPromptSubmit", []):
+        for hk in e.get("hooks", []):
+            cmd = hk.get("command", "")
+            counted = bool(_COUNTED_ROW_RE.search(cmd))
+            for m in _RMX_CMD_RE.finditer(cmd):
+                name = m.group(1)
+                seg = _SEGMENT_END_RE.split(cmd[m.end():], 1)[0]
+                if any(name.startswith(x) for x in reported):
+                    holds_reported = True
+                    mark = _hook_report_mark(name)
+                    if mark != name:
+                        out.append(f"{name}: REPORTED but its callback carries the mark {mark!r}")
+                elif counted or _prompt_exempt(name, seg):
+                    continue
+                elif _STDERR_MASK_RE.search(seg):
+                    out.append(f"{name}: stderr is discarded and the command is neither "
+                               f"counted, REPORTED nor exempt")
+    reports = {m.group(1) for e in hooks.get("SessionStart", [])
+               if iu.matches(e.get("matcher"), "startup") for hk in e.get("hooks", [])
+               for m in [_REPORT_RE.search(hk.get("command", ""))] if m}
+    if holds_reported and not reports:
+        out.append("a REPORTED command renders no SessionStart report entry")
+    return sorted(set(out))
+
+
+def test_every_prompt_hook_command_keeps_its_stderr():
+    """CF1 R5 (D6): under every option setting of the census, no UserPromptSubmit command of the
+    rendered block discards its stderr unless it is counted, REPORTED (its callback marked) or
+    exempt, and a render with a REPORTED command renders the SessionStart report entry. The walk
+    sees the generated scan-prompt and memory-recall commands, and fires on three planted
+    breaks: `rmx planted 2>/dev/null || true` added to the render; a REPORTED name whose callback
+    has no mark; the report entry dropped from a render.
+    HEAD: `ModuleNotFoundError: No module named 'refmatrix.hook_reports'`."""
+    from refmatrix.hook_reports import REPORTED
+
+    assert set(REPORTED) == {"scan-prompt", "memory recall"}, REPORTED
+    root, proj = iu.sandbox()
+    iu.install_local(proj)
+    r = iu.apply(root)
+    assert r.returncode == 0, iu.out_of(r)[-1500:]
+
+    base = iu.render_hooks(proj, instructions=iu.DISPATCH_EVENTS)
+    seen = {m.group(1) for e in base["UserPromptSubmit"] for hk in e["hooks"]
+            for m in _RMX_CMD_RE.finditer(hk["command"])}
+    assert {"scan-prompt", "memory recall", "curator status"} <= seen, (
+        f"the walk sees too little of the UserPromptSubmit commands: {sorted(seen)}")
+    assert _prompt_stderr_problems(base, REPORTED) == [], _prompt_stderr_problems(base, REPORTED)
+
+    planted = iu.render_hooks(proj, instructions=iu.DISPATCH_EVENTS)
+    planted["UserPromptSubmit"].append({"hooks": [{"type": "command", "command": (
+        'export RMX_INVOCATION_SOURCE=hook; rmx planted 2>/dev/null || true')}]})
+    got = _prompt_stderr_problems(planted, REPORTED)
+    assert len(got) == 1 and got[0].startswith("planted: stderr is discarded"), (
+        f"the walk passed a masked, uncounted, unmarked command: {got}")
+
+    # a REPORTED name whose callback has no mark: `curator status` is a real command, unmarked
+    got = _prompt_stderr_problems(base, (*REPORTED, "curator status"))
+    assert got == ["curator status: REPORTED but its callback carries the mark None"], got
+
+    dropped = iu.render_hooks(proj, instructions=iu.DISPATCH_EVENTS)
+    dropped["SessionStart"] = [e for e in dropped.get("SessionStart", [])
+                               if not any(_REPORT_RE.search(hk.get("command", ""))
+                                          for hk in e.get("hooks", []))]
+    got = _prompt_stderr_problems(dropped, REPORTED)
+    assert got == ["a REPORTED command renders no SessionStart report entry"], got
+
+    misses = {}
+    for name, kw in _CENSUS_OPTIONS.items():
+        hooks = iu.render_hooks(proj, **kw)
+        found = _prompt_stderr_problems(hooks, REPORTED)
+        if found:
+            misses[name] = found
+    assert not misses, f"prompt hook commands that drop stderr, by option: {misses}"
+
+
 # bsd-0900 M2: a row is said once, whatever release said it. (rows in the file as (kind, event),
 # the report state an earlier report left, {kind: N} the next report says).
 _SAID_ONCE_CASES = {
@@ -889,12 +1009,22 @@ _SAID_ONCE_CASES = {
     "cut": ([("agents", "stop")] * 2,
             {"agents": 5, "capture": 0, "dispatcher": 0, "rows": 5, "unreadable": 0},
             {"agents": 2}),
+    # CF1 (bug-528, L458 Q206 = a): rows of EVERY kind this release knows, and the state this
+    # release's report keeps (`rows` is their sum): nothing is said again. `_said_rows` left out
+    # `handoff`, so on the live file (258 rows, 70 `handoff`) each SessionStart said 175 rows
+    # again. The new row is a `report` (CF1's kind), said once as `report`.
+    "every-kind": ([("dispatcher", None)] * 2 + [("capture", "tool"), ("agents", "launch")]
+                   + [("handoff", "PreCompact")] * 3 + [("report", "UserPromptSubmit")],
+                   {"agents": 1, "capture": 1, "dispatcher": 2, "handoff": 3, "report": 1,
+                    "rows": 8, "unreadable": 0}, {},
+                   ("report", "UserPromptSubmit")),
 }
 
 
 def _failure_row(kind: str, event: "str | None", ts: int) -> dict:
-    row = {"ts": ts, "hook": f"handoff agent {event}" if kind == "agents" else "rules fire x",
-           "kind": kind, "exit": 2, "stderr": "Error: No such command 'agent'."}
+    hook = {"agents": f"handoff agent {event}", "report": "scan-prompt"}.get(kind, "rules fire x")
+    row = {"ts": ts, "hook": hook, "kind": kind, "exit": 2,
+           "stderr": "Error: No such command 'agent'."}
     if event:
         row["event"] = event
     return row
@@ -902,7 +1032,7 @@ def _failure_row(kind: str, event: "str | None", ts: int) -> dict:
 
 def _said(out: str) -> "dict[str, int]":
     return {k: sum(int(m[0]) for m in rx.findall(out))
-            for k, rx in _REPORTED_KINDS.items() if rx.search(out)}
+            for k, rx in _SAID_KINDS.items() if rx.search(out)}
 
 
 @pytest.mark.parametrize("case", list(_SAID_ONCE_CASES))
@@ -914,9 +1044,13 @@ def test_a_failure_row_is_said_once_across_releases(case):
     A file cut below the count is still read from its start. Then one new ledger row is said
     once. Through the generated SessionStart report entry.
     4cb2d13a: `after-0.89.1` says the 3 ledger rows again; `rollback-to-0.89.1` says 1 dispatcher
-    and 2 ledger rows again."""
+    and 2 ledger rows again.
+    CF1 R4: `every-kind` holds rows of all five kinds and this release's state, and says
+    nothing; its one new row is a `report` and is said once as `report`. HEAD: `every-kind:
+    rows said again` (`_said_rows` leaves out `handoff`; `report` reads as the dispatcher's)."""
     from refmatrix import instructions
-    rows, state, want = _SAID_ONCE_CASES[case]
+    rows, state, want, *more = _SAID_ONCE_CASES[case]
+    new_kind, new_event = more[0] if more else ("agents", "launch")
     root, proj = iu.sandbox()
     iu.install_local(proj)
     r = iu.apply(root)
@@ -930,9 +1064,9 @@ def test_a_failure_row_is_said_once_across_releases(case):
     out1, _res = iu.session_report(root, hooks, proj, "saidonce01")
     assert _said(out1) == want, f"{case}: rows said again, or a cut file not read: {out1!r}"
     with path.open("a", encoding="utf-8") as fh:
-        fh.write(json.dumps(_failure_row("agents", "launch", 1764149999)) + "\n")
+        fh.write(json.dumps(_failure_row(new_kind, new_event, 1764149999)) + "\n")
     out2, _res = iu.session_report(root, hooks, proj, "saidonce01")
-    assert _said(out2) == {"agents": 1}, f"{case}: one new row, said {out2!r}"
+    assert _said(out2) == {new_kind: 1}, f"{case}: one new row, said {out2!r}"
 
 
 # ---- task-H1.c3 AC-22 (#d14): `practice: none` at SessionStart ------------------------------
