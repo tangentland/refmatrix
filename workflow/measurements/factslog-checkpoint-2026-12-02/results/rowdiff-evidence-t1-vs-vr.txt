@@ -1,0 +1,2 @@
+== in a not in b: 0 rows
+== in b not in a: 14 rows
