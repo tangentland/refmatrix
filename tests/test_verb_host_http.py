@@ -191,6 +191,23 @@ def test_ac3_local_write_inside_the_host_raises_verb_error(shared):
     assert r.type == "VerbError", r.json
 
 
+def test_an_in_host_snapshot_read_leaves_the_mirror_lock_free(shared):
+    """bsd-0910 B1 (the pattern `bsd-pattern-long-read-under-the-mirror-lock`): a verb read in the
+    host goes `verbs.snapshot_read` -> `Daemon.dispatch` -> `_op_snapshot_read`, whose `fn` may run
+    long (every `rmx_scan_prompt`, `rmx_graph`, `rmx_memory` read), so it must not hold the one
+    shared mirror connection's use-lock against the daemon's other readers. The fixture verb makes
+    a second reader's non-blocking try from a thread of its own while the read's `fn` is running;
+    its control makes the same try inside a plain mirror read, so a probe that cannot see a held
+    lock fails the test for that reason instead of passing."""
+    body = _ok(shared.client().verb("rmx_fx_mirror_probe", {}))
+    got = body["result"]
+    assert got["mirror_ready"] is True, f"the daemon has no ready mirror to hold: {got}"
+    assert got["control_mirror_read_second_reader_got_it"] is False, (
+        f"the probe cannot see a held mirror lock: {got}")
+    assert got["in_host_read_second_reader_got_it"] is True, (
+        f"an in-host snapshot_read held the mirror's use-lock while its fn ran: {got}")
+
+
 # ============================================================================ AC-4 (R5, R6) ===
 
 _ERROR_ROWS = [

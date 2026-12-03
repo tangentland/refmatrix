@@ -245,8 +245,9 @@ def test_a_compiling_brief_never_plans_under_the_mirror_use_lock(tmp_path, monke
 # PATTERN bsd-pattern-long-read-under-the-mirror-lock (3 sightings: r9 #b-2 the context rerank,
 # t05 r1 s-1 the compiling brief, 267-B1 the memory-index graph). Every daemon op that reads
 # through `_read_with_fallback`, directly or through a daemon helper, is found by a census of
-# `daemon.OPS` (not a hand list) and is timed on a copy of the live catalog before it may run on
-# the shared mirror: an op measured at LONG_MS or more runs with `private=True`, which the probe
+# `daemon.OPS` and `daemon.INPROC_OPS` (not a hand list; 0910-B1: the in-process ops, the verb
+# host's `snapshot_read` among them, run on the same read path) and is timed on a copy of the
+# live catalog before it may run on the shared mirror: an op measured at LONG_MS or more runs with `private=True`, which the probe
 # below checks, op by op, on a real daemon shell.
 
 # Each census op's read, timed on a mirror the daemon's own `_MemMirror` loader built from a copy
@@ -260,6 +261,9 @@ LIVE_COPY_MS = {
     # work was 0.016-0.20 s on a copy (perf-slowverbs `#query-work`), private all the same:
     # an expression's cost is the caller's, not a bound.
     "query": "private",
+    # 0910-B1: every verb read the verb host sends (`verbs.snapshot_read`) runs an `fn` of the
+    # verb's own; its cost is the verb's, not a bound.
+    "snapshot_read": "private",
     "describe": 10,
     "memory_brief": 651,
     "memory_facets": 2,
@@ -292,6 +296,7 @@ PRIVATE_OP_RUN = {
     "query": ({"expr": "mentions:alpha_only", "partition": "pa", "limit": 5}, {}),
     "memory_index_graph": ({"partition": "pa"}, {}),
     "top_concepts": ({"partition": "pa", "n": 5}, {}),
+    "snapshot_read": ({"partition": "pa", "fn": lambda store: {"n": 1}}, {}),
 }
 
 
@@ -322,7 +327,28 @@ def _daemon_read_census() -> list:
     tree = ast.parse(_DAEMON_SRC)
     sources = {n.name: ast.get_source_segment(_DAEMON_SRC, n) or "" for n in tree.body
                if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
-    return _read_census(sources, {op: getattr(fn, "__name__", "") for op, fn in dm.OPS.items()})
+    return _read_census(sources, {op: getattr(fn, "__name__", "")
+                                  for op, fn in dm.OPS.items()})
+
+
+def _all_ops(dm) -> dict:
+    """Every op `Daemon.dispatch` can run: the socket's `OPS` and the in-process-only
+    `INPROC_OPS` (0910-B1: the census walked `OPS` alone and never saw `snapshot_read`)."""
+    return {**dm.OPS, **dm.INPROC_OPS}
+
+
+def test_the_read_census_walks_the_in_process_ops():
+    """0910-B1: the census names a read op that only `INPROC_OPS` carries. Planted must-fail: a
+    daemon function that reads, reachable only through an in-process op table, is named; the
+    real census names `snapshot_read`, which the walk of `OPS` alone never did."""
+    from refmatrix import daemon as dm
+    sources = {"_read_with_fallback": "def _read_with_fallback(d, p, fn):\n    ...",
+               "_op_inproc_new": "def _op_inproc_new(d, args):\n"
+                                 "    return _read_with_fallback(d, None, len)"}
+    assert _read_census(sources, {"inproc_new": "_op_inproc_new"}) == ["inproc_new"]
+    assert set(dm.INPROC_OPS) <= set(_all_ops(dm)), "the census table misses an in-process op"
+    census = _daemon_read_census()
+    assert "snapshot_read" in census, census
 
 
 def test_every_read_op_is_timed_on_the_live_catalog():
@@ -396,7 +422,7 @@ def test_a_long_read_op_holds_no_mirror_lock(tmp_path, monkeypatch, op):
     dm._read_with_fallback(d, "pa", lambda st: None)
     assert free == [False], "the probe cannot see a held mirror lock"
     free.clear()
-    dm.OPS[op](d, dict(args))
+    _all_ops(dm)[op](d, dict(args))
     s.close()
     assert free and all(free), (op, free)
 

@@ -297,6 +297,39 @@ def fx_hub_only(root: Path) -> dict:
     return {"served": "by the hub"}
 
 
+def _second_reader_got_the_mirror_lock() -> bool:
+    """A second reader's NON-BLOCKING try of the daemon's shared mirror use-lock, made from a
+    thread of its own while the caller's read is still running (bsd-0910 B1)."""
+    got: list = []
+
+    def run():
+        lk = d._mem_mirror.acquire_use()
+        ok = lk.acquire(blocking=False)
+        got.append(ok)
+        if ok:
+            lk.release()
+
+    t = threading.Thread(target=run, name="test-second-reader")
+    t.start()
+    t.join(30)
+    return got[0]
+
+
+def fx_mirror_probe(root: Path) -> dict:
+    """`verbs.snapshot_read` in this host runs a `fn` that makes the second reader's try while
+    it runs (the read is held open by the join, not a sleep). The control is the same try from a
+    plain `_read_with_fallback` read on the mirror, so a probe that cannot see a held lock is
+    named in the answer."""
+    part = d.store._partition_name
+    in_host = verbs.snapshot_read(
+        root, lambda st: {"second_reader_got_it": _second_reader_got_the_mirror_lock()},
+        partition=part)
+    control = dm._read_with_fallback(d, part, lambda st: _second_reader_got_the_mirror_lock())
+    return {"mirror_ready": d._mem_mirror.ready,
+            "in_host_read_second_reader_got_it": in_host["second_reader_got_it"],
+            "control_mirror_read_second_reader_got_it": control}
+
+
 _reg("rmx_fx_gate", fx_gate, "FIXTURE: park on a gate file (a read)")
 _reg("rmx_fx_echo", fx_echo, "FIXTURE: what the host handed this verb")
 _reg("rmx_fx_mark", fx_mark, "FIXTURE: leave a marker that the verb ran")
@@ -309,6 +342,8 @@ _reg("rmx_fx_write_gate", fx_write_gate, "FIXTURE: park on a gate file (a write)
 _reg("rmx_fx_unconfirmable", fx_unconfirmable, "FIXTURE: a write that cannot be confirmed",
      writes=True, idempotent_by={"*": None})
 _reg("rmx_fx_hub_only", fx_hub_only, "FIXTURE: a hub-tier verb", tier="hub")
+_reg("rmx_fx_mirror_probe", fx_mirror_probe,
+     "FIXTURE: can a second reader take the mirror lock while an in-host snapshot_read runs")
 
 d = dm.Daemon(root)
 
