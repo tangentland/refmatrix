@@ -233,6 +233,10 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-531 | 2026-12-02 | - | [`rmx tldr-warm --semantic` lets `tldr semantic index` reach the Hugging Face hub: no offline env; it downloads bge-large (1.3 GB) when uncached…](#bug-531) | open | - | 1 | other | prose-only |
 | bug-532 | 2026-12-02 | - | [`rmx save-state` prints the stale-lesson stderr line twice (a doubled warning)…](#bug-532) | open | - | 1 | memory-session | prose-only |
 | bug-533 | 2026-12-02 | - | [`rmx memory index --check` prints `in sync` and then its findings, exit 1…](#bug-533) | open | - | 1 | docs-process | prose-only |
+| bug-534 | 2026-12-03 | - | [CF1's D6 exempts `curator status` as stdout-only; it prints the curator verb's warnings with `err=True` behind `|| true` (0910-S1)…](#bug-534) | open | - | 1 | silent-failure | prose-only |
+| bug-535 | 2026-12-03 | - | [26.10's D6 steps 1-3 (the draft feedback map, Q192) have no owner; live MEMORY.md 24,768 chars vs the 24,000 cap (0910-S2)…](#bug-535) | open | - | 1 | memory-session | prose-only |
+| bug-536 | 2026-12-03 | - | [`verbs_host.py` marks a class-None write `released` on an in-process dispatch timeout while the op runs on; a same-key retry runs again (0910-M1)…](#bug-536) | open | - | 1 | daemon-concurrency | prose-only |
+| bug-537 | 2026-12-03 | - | [fix-487's `open_agents` takes 0.47-0.59 s on a copy of the live ledger (0.002 s at v0.90.4), at every SessionStart recall-state and watch tick (0910-M…](#bug-537) | open | - | 1 | budget-latency | prose-only |
 
 ## Details {#details}
 
@@ -2714,6 +2718,58 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Tags:** memory-index, check, misleading-output
 - **Prior:** `none` / n/a / novel
 - **Seen:** 1 · family docs-process · guard prose-only
+
+### bug-534 {#bug-534}
+
+- **Opened:** 2026-12-03
+- **Release:** -
+- **Symptom:** bsd-0910's release pass ([[bsd-0910-fb4ae5f9]]): CF1's D6 exempts `curator status` as stdout-only; it prints the curator verb's warnings with `err=True` behind `|| true` (0910-S1).
+- **Files:** `src/refmatrix/cli/hub_cmds.py`; the CF1 spec, ADR 0007, `tests/test_hook_wiring.py`
+- **Root cause:** in the report.
+- **Fix:** open; triaged after the release's go / no-go.
+- **Status:** open
+- **Tags:** bsd-0910
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family silent-failure · guard prose-only
+
+### bug-535 {#bug-535}
+
+- **Opened:** 2026-12-03
+- **Release:** -
+- **Symptom:** bsd-0910's release pass ([[bsd-0910-fb4ae5f9]]): 26.10's D6 steps 1-3 (the draft feedback map, Q192) have no owner; live MEMORY.md 24,768 chars vs the 24,000 cap (0910-S2).
+- **Files:** POP row 1f; `memory_index.py`
+- **Root cause:** in the report.
+- **Fix:** open; triaged after the release's go / no-go.
+- **Status:** open
+- **Tags:** bsd-0910
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family memory-session · guard prose-only
+
+### bug-536 {#bug-536}
+
+- **Opened:** 2026-12-03
+- **Release:** -
+- **Symptom:** bsd-0910's release pass ([[bsd-0910-fb4ae5f9]]): `verbs_host.py` marks a class-None write `released` on an in-process dispatch timeout while the op runs on; a same-key retry runs again (0910-M1).
+- **Files:** `src/refmatrix/verbs_host.py`
+- **Root cause:** in the report.
+- **Fix:** open; triaged after the release's go / no-go.
+- **Status:** open
+- **Tags:** bsd-0910
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family daemon-concurrency · guard prose-only
+
+### bug-537 {#bug-537}
+
+- **Opened:** 2026-12-03
+- **Release:** -
+- **Symptom:** bsd-0910's release pass ([[bsd-0910-fb4ae5f9]]): fix-487's `open_agents` takes 0.47-0.59 s on a copy of the live ledger (0.002 s at v0.90.4), at every SessionStart recall-state and watch tick (0910-M2).
+- **Files:** `src/refmatrix/agent_ledger.py`
+- **Root cause:** in the report.
+- **Fix:** open; triaged after the release's go / no-go.
+- **Status:** open
+- **Tags:** bsd-0910
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family budget-latency · guard prose-only
 
 ## Archived rows {#archived}
 
