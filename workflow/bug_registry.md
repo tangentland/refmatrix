@@ -237,6 +237,7 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-535 | 2026-12-03 | - | [26.10's D6 steps 1-3 (the draft feedback map, Q192) have no owner; live MEMORY.md 24,768 chars vs the 24,000 cap (0910-S2)…](#bug-535) | open | - | 1 | memory-session | prose-only |
 | bug-536 | 2026-12-03 | - | [`verbs_host.py` marks a class-None write `released` on an in-process dispatch timeout while the op runs on; a same-key retry runs again (0910-M1)…](#bug-536) | open | - | 1 | daemon-concurrency | prose-only |
 | bug-537 | 2026-12-03 | - | [fix-487's `open_agents` takes 0.47-0.59 s on a copy of the live ledger (0.002 s at v0.90.4), at every SessionStart recall-state and watch tick (0910-M…](#bug-537) | open | - | 1 | budget-latency | prose-only |
+| bug-538 | 2026-12-03 | - | [`_read_with_fallback` closes its snapshot read Store under `except Exception: pass`: a close failure on a path that serves memory reads is swallowed (green-0910b1)](#bug-538) | open | - | 1 | silent-failure | prose-only |
 
 ## Details {#details}
 
@@ -2770,6 +2771,19 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Tags:** bsd-0910
 - **Prior:** `none` / n/a / novel
 - **Seen:** 1 · family budget-latency · guard prose-only
+
+### bug-538 {#bug-538}
+
+- **Opened:** 2026-12-03
+- **Release:** -
+- **Symptom:** green-0910b1 (0910-B1's GREEN) read it: `daemon._read_with_fallback` closes the snapshot read Store it opened with `try: rs.close() except Exception: pass`. Since 0910-B1 every in-host verb read takes this path (`private=True`), memory reads among them; a failed close is said nowhere.
+- **Files:** `src/refmatrix/daemon.py` (`_read_with_fallback`)
+- **Root cause:** written at 0.3.26 (`ddb63b82`, 2026-05-29), before the no-silent-failures rule (2026-09-14); no sweep reached it.
+- **Fix:** open: log the close failure (`d._log`) and count it; a change, one agent.
+- **Status:** open
+- **Tags:** daemon, read-path, silent-failure, 0910-B1
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family silent-failure · guard prose-only
 
 ## Archived rows {#archived}
 
