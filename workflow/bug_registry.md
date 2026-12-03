@@ -227,6 +227,7 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-525 | 2026-12-02 | - | [the snapshot tick copies the whole 2 GB catalog after each write burst; both it and the adjacency build scale with the bloat of bug-515 and bug-517 (t…](#bug-525) | open | - | 1 | budget-latency | prose-only |
 | bug-526 | 2026-12-02 | - | [the store's `calls` / `called_by` edges come from a `.tldr/cache/call_graph.json` last built 2026-08-28: a function added since has no caller edge (`say_hook_report`: 0, rg finds `verbs.py:3228`)…](#bug-526) | open | - | 1 | graph-consistency | prose-only |
 | bug-527 | 2026-12-02 | - | [the hub scheduler fires each op with `Popen` and never waits: no bound on concurrent runs, stdout and stderr to /dev/null, and `_loop` swallows every exception…](#bug-527) | open | - | 1 | silent-failure | prose-only |
+| bug-528 | 2026-12-02 | - | [`instructions._said_rows` leaves the `handoff` kind out of its sum, so `rows` never matches and every SessionStart says the same old failure rows again (live: 258 rows, 83 counted as said)…](#bug-528) | open | - | 1 | silent-failure | prose-only |
 
 ## Details {#details}
 
@@ -2623,6 +2624,19 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Fix:** open; with Q204's answer (plan-17 17.2's serial, single-flight tick replaces or wraps it).
 - **Status:** open
 - **Tags:** hub, scheduler, silent-failure, row-1q
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family silent-failure · guard prose-only
+
+### bug-528 {#bug-528}
+
+- **Opened:** 2026-12-02
+- **Release:** -
+- **Symptom:** arch-cf1, writing CF1's spec (read-only on the live state): `hook_failures.jsonl` holds 258 rows, 70 of kind `handoff`; `_said_rows` answers 83, so each SessionStart reports the other 175 rows again. Seen at this session's start: `rmx handoff agent: 33 agent-ledger failures since 2026-11-30…` and `rmx handoff: 70 compaction hook failures since 2026-11-30…`, newest 2026-11-30, re-said on 2026-12-02.
+- **Files:** `src/refmatrix/instructions.py` (`_said_rows`)
+- **Root cause:** `_said_rows` checks `rows` against `dispatcher + capture + agents`; task 1k added the `handoff` kind and the sum was not widened, so the check fails and it falls back to `dispatcher + capture`.
+- **Fix:** open; in CF1 (its R4 covers every kind) unless Q206 says otherwise.
+- **Status:** open
+- **Tags:** session-start, hook-failures, row-1p
 - **Prior:** `none` / n/a / novel
 - **Seen:** 1 · family silent-failure · guard prose-only
 
