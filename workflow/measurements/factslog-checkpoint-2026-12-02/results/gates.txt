@@ -1,0 +1,40 @@
+== live vs import (Parquet IMPORT)
+STRICT gate: FAIL (3 differences)
+   sequences main.seq_entities_id: copy=[22061875, 1, 9223372036854775807, 1, False, 22061875] rewrite=[22061875, 1, 9223372036854775807, 1, False, None]
+   sequences main.seq_linkage_types_id: copy=[22199, 1, 9223372036854775807, 1, False, 22199] rewrite=[22199, 1, 9223372036854775807, 1, False, None]
+   sequences main.seq_partitions_id: copy=[11010, 1, 9223372036854775807, 1, False, 11010] rewrite=[11010, 1, 9223372036854775807, 1, False, None]
+LOGICAL gate: PASS (0 differences)
+  derived rows a: {'pagerank': 151323, 'bitmap_fragments': 44, 'pair_index': 0, 'coref_resolutions': 0, 'derive_history': 171, 'derive_stamps': 8}
+  derived rows b: {'pagerank': 151323, 'bitmap_fragments': 44, 'pair_index': 0, 'coref_resolutions': 0, 'derive_history': 171, 'derive_stamps': 8}
+== live vs rewrite copy
+STRICT gate: PASS (0 differences)
+LOGICAL gate: PASS (0 differences)
+  derived rows a: {'pagerank': 151323, 'bitmap_fragments': 44, 'pair_index': 0, 'coref_resolutions': 0, 'derive_history': 171, 'derive_stamps': 8}
+  derived rows b: {'pagerank': 151323, 'bitmap_fragments': 44, 'pair_index': 0, 'coref_resolutions': 0, 'derive_history': 171, 'derive_stamps': 8}
+== live vs T0 (after one Store open)
+STRICT gate: FAIL (5 differences)
+   columns main.idempotency_keys: copy=None rewrite=[[1, 'key', 'VARCHAR', None, False], [2, 'verb', 'VARCHAR', None, False], [3, 'key_ts', 'DOUBLE', None, False], [4, 'result_json', 'VARCHAR', None, True]]
+   constraints main.idempotency_keys: copy=None rewrite=[['NOT NULL', 'NOT NULL', ['key']], ['NOT NULL', 'NOT NULL', ['key_ts']], ['NOT NULL', 'NOT NULL', ['verb']], ['PRIMARY KEY', 'PRIMARY KEY("key")', ['key']]]
+   rows main.idempotency_keys: copy=None rewrite=0
+   sequences main.seq_linkage_types_id: copy=[22199, 1, 9223372036854775807, 1, False, 22199] rewrite=[22213, 1, 9223372036854775807, 1, False, 22213]
+   sequences main.seq_partitions_id: copy=[11010, 1, 9223372036854775807, 1, False, 11010] rewrite=[11011, 1, 9223372036854775807, 1, False, 11011]
+LOGICAL gate: FAIL (2 differences)
+   entities: a=[212316, 1958249165377102413071508] b=[212316, 1957739171970353015152905]
+   memory_content: a=[770, 6973340622859725587024] b=[770, 7262181444860937623830]
+  derived rows a: {'pagerank': 151323, 'bitmap_fragments': 44, 'pair_index': 0, 'coref_resolutions': 0, 'derive_history': 171, 'derive_stamps': 8}
+  derived rows b: {'pagerank': 151323, 'bitmap_fragments': 44, 'pair_index': 0, 'coref_resolutions': 0, 'derive_history': 171, 'derive_stamps': 8}
+== T1 (catalog after workload) vs checkpoint + segment, apply_log_delta
+STRICT gate: FAIL (8 differences)
+   content main.concepts: copy=1824191930361549633561231 rewrite=1824199487982209326056572
+   content main.derive_history: copy=1625988586921540157038 rewrite=1617980467652429374866
+   content main.derive_stamps: copy=73646173225404311714 rewrite=70922076727807733724
+   content main.entities: copy=1960794287032922520446676 rewrite=1960689742292409266732735
+   content main.linkage_evidence: copy=20370275497573396054788946 rewrite=20370380628542120022546350
+   content main.tracked_files: copy=6358657316617668504592 rewrite=6361505083500376721078
+   rows main.linkage_evidence: copy=2209317 rewrite=2209331
+   sequences main.seq_entities_id: copy=[22075903, 1, 9223372036854775807, 1, False, 22075903] rewrite=[22075905, 1, 9223372036854775807, 1, False, 22075905]
+LOGICAL gate: FAIL (2 differences)
+   entities: a=[212371, 1958824632356192298263379] b=[212371, 1958815733497827178592848]
+   linkage_evidence: a=[2209317, 20341678625568634644055042] b=[2209331, 20341811462818557770983212]
+  derived rows a: {'pagerank': 151323, 'bitmap_fragments': 44, 'pair_index': 0, 'coref_resolutions': 0, 'derive_history': 171, 'derive_stamps': 8}
+  derived rows b: {'pagerank': 151323, 'bitmap_fragments': 44, 'pair_index': 0, 'coref_resolutions': 0, 'derive_history': 171, 'derive_stamps': 8}

@@ -1,0 +1,1 @@
+{"events": 704668, "edge_events": 524912, "edge_keys": 70593, "edge_keys_final_link": 57696, "edge_keys_final_unlink": 12897, "entity_events": 170509, "entity_keys": 23810, "memory_keys": 7, "track_keys": 223, "other_events": {"rel_evidence_clear": 68, "pending_refs_clear": 68, "evidence": 7386, "evidence_delete": 30, "tombstone": 770, "linkage_type": 5, "pending_ref": 18}}

@@ -1,0 +1,9 @@
+LOGICAL gate: FAIL (6 differences)
+   concepts: a=[197704, 1825556345304298562669981] b=[197761, 1826389189842852515995914]
+   entities: a=[212316, 1958249165377102413071508] b=[212374, 1958754023137347814657477]
+   entity_links: a=[2203733, 20323832595308730698855464] b=[2205957, 20344563932979276956527695]
+   linkage_evidence: a=[2209293, 20341448437126660682273801] b=[271617, 2502042166679460812673804]
+   linkage_types: a=[34, 315111588231652916508] b=[34, 312602273811953384671]
+   memory_content: a=[770, 6973340622859725587024] b=[771, 6983907092116168905343]
+  derived rows a: {'pagerank': 151323, 'bitmap_fragments': 44, 'pair_index': 0, 'coref_resolutions': 0, 'derive_history': 171, 'derive_stamps': 8}
+  derived rows b: {'pagerank': 0, 'bitmap_fragments': 44, 'pair_index': 0, 'coref_resolutions': 0, 'derive_history': 0, 'derive_stamps': 0}

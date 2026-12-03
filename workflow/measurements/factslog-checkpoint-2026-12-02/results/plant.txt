@@ -1,0 +1,21 @@
+== planted weight vs live
+STRICT gate: FAIL (1 differences)
+   content main.entity_links: copy=20314369602822553065074816 rewrite=20314372311893996295355864
+LOGICAL gate: FAIL (1 differences)
+   entity_links: a=[2203733, 20323832595308730698855464] b=[2203733, 20323835304380173933168320]
+== planted evidence-row vs live
+STRICT gate: FAIL (2 differences)
+   content main.linkage_evidence: copy=20370076366851164911770963 rewrite=20370063853126522413424209
+   rows main.linkage_evidence: copy=2209293 rewrite=2209292
+LOGICAL gate: FAIL (1 differences)
+   linkage_evidence: a=[2209293, 20341448437126660682273801] b=[2209292, 20341439061940558663753333]
+== planted memory-body vs live
+STRICT gate: FAIL (1 differences)
+   content main.memory_content: copy=7067939361528908860570 rewrite=7054696299632314577265
+LOGICAL gate: FAIL (1 differences)
+   memory_content: a=[770, 6973340622859725587024] b=[770, 6969752782134226751723]
+== planted tracked-mtime vs live
+STRICT gate: FAIL (1 differences)
+   content main.tracked_files: copy=6323211902151728582083 rewrite=6324609469561659766886
+LOGICAL gate: FAIL (1 differences)
+   tracked_files: a=[692, 6522817895709295036321] b=[692, 6526062504828039186432]
