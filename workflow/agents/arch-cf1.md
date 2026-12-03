@@ -51,3 +51,5 @@ separate GREEN makes them pass. You write no `src/` and no test. It holds the ne
 limits: tool_calls=200 commits=8 lane_runs=1 active_min=90
 
 ## Amendments {#amendments}
+
+- 2026-12-02 (bug-526): the store's `calls` / `called_by` edges come from a tldr cache built 2026-08-28. Do not take a caller list from `rmx neighbors`, `rmx query "calls:..."` or `rmx_graph`; build the census of call sites with `rg -n` over `src/` and say so in the spec.
