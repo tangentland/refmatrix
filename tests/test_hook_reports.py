@@ -56,12 +56,17 @@ def _prompt_env(proj: Path, session: str, prompt: str) -> dict:
             "cwd": str(proj), "transcript_path": ""}
 
 
-def _prompt_hook(root: Path, which: str, session: str, prompt: str, **extra):
-    """The generated UserPromptSubmit command (`scan` or `recall`), run as the hook runs it."""
+def _prompt_hook(root: Path, which: str, session: str, prompt: str, *, keep_stderr=False,
+                 **extra):
+    """The generated UserPromptSubmit command (`scan` or `recall`), run as the hook runs it.
+    `keep_stderr` takes the scan command's redirect off: the CONTROL that shows the state really
+    prints its line (the recall command keeps its stderr as generated)."""
     needle = {"scan": "scan-prompt", "recall": "memory recall --stdin-json"}[which]
     cmd = h.generated_cmd(root, "UserPromptSubmit", needle)
     if which == "scan":
         assert " 2>/dev/null" in cmd, f"fixture: the scan command no longer masks stderr: {cmd}"
+        if keep_stderr:
+            cmd = cmd.replace(" 2>/dev/null", "")
     extra.setdefault("RMX_RERANK", "0")
     return h.run_hook_bytes(cmd, root=root, envelope=_prompt_env(root.parent, session, prompt),
                             timeout=180, **extra)
@@ -162,12 +167,19 @@ def test_a_prompt_hook_report_reaches_session_start(case):
     which, state, hook, fragment, row_exit = _R1_CASES[case]
     root, _proj = iu.sandbox()
     sess = _sid("r1")
+    prompt = "how does build_context work in context.py"
     with state(root, sess) as extra:
-        r = _prompt_hook(root, which, sess, "how does build_context work in context.py", **extra)
+        r = _prompt_hook(root, which, sess, prompt, **extra)
+        # the control: the same state, the scan command's redirect off, prints the line
+        c = _prompt_hook(root, which, sess, prompt, keep_stderr=True, **extra)
     err = r.stderr.decode("utf-8", "replace")
     assert r.returncode == 0 and r.stdout == b"", (
         f"{case}: the hook's stdout or exit changed: rc={r.returncode} out={r.stdout[:300]!r} "
         f"err={err[-600:]!r}")
+    cerr = c.stderr.decode("utf-8", "replace")
+    assert fragment in cerr and c.stdout == b"", (
+        f"fixture {case}: the state does not print its line: out={c.stdout[:300]!r} "
+        f"err={cerr[-800:]!r}")
 
     rows = _report_rows(root)
     assert len(rows) == 1, (
