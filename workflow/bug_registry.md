@@ -228,6 +228,9 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-526 | 2026-12-02 | - | [the store's `calls` / `called_by` edges come from a `.tldr/cache/call_graph.json` last built 2026-08-28: a function added since has no caller edge (`say_hook_report`: 0, rg finds `verbs.py:3228`)…](#bug-526) | open | - | 1 | graph-consistency | prose-only |
 | bug-527 | 2026-12-02 | - | [the hub scheduler fires each op with `Popen` and never waits: no bound on concurrent runs, stdout and stderr to /dev/null, and `_loop` swallows every exception…](#bug-527) | open | - | 1 | silent-failure | prose-only |
 | bug-528 | 2026-12-02 | - | [`instructions._said_rows` leaves the `handoff` kind out of its sum, so `rows` never matches and every SessionStart says the same old failure rows again (live: 258 rows, 83 counted as said)…](#bug-528) | open | - | 1 | silent-failure | prose-only |
+| bug-529 | 2026-12-02 | - | [`rmx tldr-warm --semantic` runs `tldr semantic index`, then ingests with `source="tldr"`, which never reads the `metadata.json` it just wrote…](#bug-529) | open | - | 1 | graph-consistency | prose-only |
+| bug-530 | 2026-12-02 | - | [`scheduler.add_job` / `remove_job` overwrite an unreadable `schedule.json` with the one new job…](#bug-530) | open | - | 1 | silent-failure | prose-only |
+| bug-531 | 2026-12-02 | - | [`rmx tldr-warm --semantic` lets `tldr semantic index` reach the Hugging Face hub: no offline env; it downloads bge-large (1.3 GB) when uncached…](#bug-531) | open | - | 1 | other | prose-only |
 
 ## Details {#details}
 
@@ -2639,6 +2642,45 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Tags:** session-start, hook-failures, row-1p
 - **Prior:** `none` / n/a / novel
 - **Seen:** 1 · family silent-failure · guard prose-only
+
+### bug-529 {#bug-529}
+
+- **Opened:** 2026-12-02
+- **Release:** -
+- **Symptom:** arch-1q (17.2a spec, Q-c), confirmed by the lead in `ingest._ingest_path_inner`: `metadata.json` is read only for `source in ("auto", "metadata")`; `rmx tldr-warm --semantic` runs `tldr semantic index` (minutes of bge-large embedding) and then calls `_ingest(..., source="tldr")`, so the file it produced is never ingested. `docs/SYSTEM.md` reads as if it were.
+- **Files:** `src/refmatrix/cli/ingest_cmds.py` (`tldr_warm`), `src/refmatrix/ingest.py` (`_ingest_path_inner`), `docs/SYSTEM.md`
+- **Root cause:** the `--semantic` flag was widened to run `tldr semantic index` (its docstring) without changing the ingest's source.
+- **Fix:** open; Q210 decides what the nightly step does about it.
+- **Status:** open
+- **Tags:** tldr, ingest, row-1q
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family graph-consistency · guard prose-only
+
+### bug-530 {#bug-530}
+
+- **Opened:** 2026-12-02
+- **Release:** -
+- **Symptom:** arch-1q (17.2a spec, finding 2): `scheduler.load_schedule` returns `{}` for an unreadable `schedule.json`, and `add_job` / `remove_job` then write the file with only their one change, losing every other job silently.
+- **Files:** `src/refmatrix/scheduler.py` (`load_schedule`, `add_job`, `remove_job`)
+- **Root cause:** an unreadable file is read as empty.
+- **Fix:** open; in 17.2a (its R9).
+- **Status:** open
+- **Tags:** hub, scheduler, row-1q
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family silent-failure · guard prose-only
+
+### bug-531 {#bug-531}
+
+- **Opened:** 2026-12-02
+- **Release:** -
+- **Symptom:** the user's `rmx tldr-warm . --semantic` (2026-12-02 17:44): during `tldr semantic index` the process held `TCP 192.168.16.129:52855->108.138.246.79:443` (a CloudFront address; the model was cached since 2026-03-01, so a hub check, not a download). arch-1q: with stdin not a TTY and the model uncached, `tldr/semantic.py` `_confirm_download` downloads `BAAI/bge-large-en-v1.5` (1.3 GB).
+- **Files:** `src/refmatrix/cli/ingest_cmds.py` (`tldr_warm`: the child env)
+- **Root cause:** the tldr children inherit the caller's env; nothing sets `HF_HUB_OFFLINE` / `TRANSFORMERS_OFFLINE` (the external-calls policy: models load from the local cache only).
+- **Fix:** open; in 17.2a (D5, R11).
+- **Status:** open
+- **Tags:** tldr, external-calls, row-1q
+- **Prior:** `feedback_external_calls_policy` / not-reached / retrieval-miss
+- **Seen:** 1 · family other · guard prose-only
 
 ## Archived rows {#archived}
 
