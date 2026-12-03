@@ -328,7 +328,7 @@ def _daemon_read_census() -> list:
     sources = {n.name: ast.get_source_segment(_DAEMON_SRC, n) or "" for n in tree.body
                if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
     return _read_census(sources, {op: getattr(fn, "__name__", "")
-                                  for op, fn in dm.OPS.items()})
+                                  for op, fn in _all_ops(dm).items()})
 
 
 def _all_ops(dm) -> dict:
