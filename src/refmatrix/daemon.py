@@ -7687,14 +7687,20 @@ OPS: dict[str, Callable[[Daemon, dict], Any]] = {
 
 def _op_snapshot_read(d: Daemon, args: dict) -> dict:
     """`verbs.snapshot_read` for a verb running in this daemon's host (task 24.2 d8, ADR 0008
-    #file-helpers): `fn(store)` on the daemon's own read path (`_read_with_fallback`: the
-    mirror, the snapshot it already holds, the writer under the lock), never a second attach
-    of `catalog.read.duckdb` in the process that rotates it (bug-135). `args["fn"]` is a
-    callable, so the op is reachable only in process (`INPROC_OPS`)."""
+    #file-helpers): `fn(store)` on the daemon's own read path (`_read_with_fallback`), never a
+    second attach of `catalog.read.duckdb` in the process that rotates it (bug-135).
+    `args["fn"]` is a callable, so the op is reachable only in process (`INPROC_OPS`).
+
+    Private (0910-B1, L467, 2026-12-03): `fn` gets its own snapshot-file Store and connection,
+    then the writer under the lock, never the shared mirror. Every verb read the host sends
+    lands here (scan-prompt, graph, memory, focus, matrix, and every mod read from 24.5), each
+    an `fn` of unbounded cost; on the mirror each held its one use-lock for its whole run and a
+    second reader's non-blocking try failed (bsd-pattern-long-read-under-the-mirror-lock). The
+    price is one read-only open and close of the snapshot file per call."""
     fn = args.get("fn")
     if not callable(fn):
         raise ValueError("snapshot_read takes a callable `fn`; it runs only in process")
-    out = _read_with_fallback(d, args.get("partition"), fn)
+    out = _read_with_fallback(d, args.get("partition"), fn, private=True)
     if not isinstance(out, dict):
         raise TypeError(f"snapshot_read: fn must return a dict, got {type(out).__name__}")
     return {**out, "source": "snapshot"}
