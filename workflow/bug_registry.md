@@ -226,6 +226,7 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-524 | 2026-12-02 | - | [a launchd relaunch loop wrote 20,293 identical 'daemon already running' lines to the hub home's `daemon.stderr.log` (orderly 12,295), untimestamped an…](#bug-524) | open | - | 1 | daemon-concurrency | prose-only |
 | bug-525 | 2026-12-02 | - | [the snapshot tick copies the whole 2 GB catalog after each write burst; both it and the adjacency build scale with the bloat of bug-515 and bug-517 (t…](#bug-525) | open | - | 1 | budget-latency | prose-only |
 | bug-526 | 2026-12-02 | - | [the store's `calls` / `called_by` edges come from a `.tldr/cache/call_graph.json` last built 2026-08-28: a function added since has no caller edge (`say_hook_report`: 0, rg finds `verbs.py:3228`)…](#bug-526) | open | - | 1 | graph-consistency | prose-only |
+| bug-527 | 2026-12-02 | - | [the hub scheduler fires each op with `Popen` and never waits: no bound on concurrent runs, stdout and stderr to /dev/null, and `_loop` swallows every exception…](#bug-527) | open | - | 1 | silent-failure | prose-only |
 
 ## Details {#details}
 
@@ -2611,6 +2612,19 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Tags:** tldr, call-graph, code-graph, retrieval
 - **Prior:** `todo#g12` / not-reached / retrieval-miss (G12, 2026-09-15: a code entity missing from the index that `tldr context` found)
 - **Seen:** 1 · family graph-consistency · guard prose-only
+
+### bug-527 {#bug-527}
+
+- **Opened:** 2026-12-02
+- **Release:** -
+- **Symptom:** read while answering Q204 (a nightly tldr refresh from the hub): `Scheduler._run` starts `python -m refmatrix.cli <op>` with `subprocess.Popen(..., stdout=DEVNULL, stderr=DEVNULL)` and does not wait, and `Scheduler._loop` wraps `tick_once` in `except Exception: pass`. Today `~/.refmatrix/schedule.json` does not exist, so nothing is scheduled and nothing has failed unseen yet.
+- **Files:** `src/refmatrix/scheduler.py` (`Scheduler._loop`, `Scheduler._run`)
+- **Root cause:** fire-and-forget: every due op of every store starts at once on one tick, a failed op leaves no trace, and a tick that raises is dropped silently.
+- **Fix:** open; with Q204's answer (plan-17 17.2's serial, single-flight tick replaces or wraps it).
+- **Status:** open
+- **Tags:** hub, scheduler, silent-failure, row-1q
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family silent-failure · guard prose-only
 
 ## Archived rows {#archived}
 
