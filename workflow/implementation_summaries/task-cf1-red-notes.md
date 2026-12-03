@@ -18,7 +18,7 @@ rel: related-to -> [[bug_registry#bug-528]]
 
 Branch `red-cf1`, base `9069ec18` (master with the approved spec). Tests: new `tests/test_hook_reports.py`
 (R1-R3), `tests/test_hook_wiring.py` (R4 as the `every-kind` case, R5), `tests/test_memory_index.py` (R6).
-No `src/` code. Test head `90f64188` (R5 amended by L460; the other tests last changed at `9870a943`). {#summary}
+No `src/` code. Test head `bf57345d` (R5 amended by L460; R2's fixture and three index tests changed by L462). {#summary}
 
 ## Orient {#orient}
 
@@ -38,6 +38,8 @@ No `src/` code. Test head `90f64188` (R5 amended by L460; the other tests last c
 | `red-cf1-run1` | `92b5e5f9` | all six rows (R1-R6) on the mini | 12 failed, 5 passed (R2's two cases and the three old `said-once` cases) |
 | `red-cf1-run2` | `9870a943` | `tests/test_hook_reports.py` after R1 gained its control run | 7 failed, 2 passed (R2) |
 | `red-cf1-run3` | `90f64188` | R5 alone, amended by L460 | 1 failed: `E       ModuleNotFoundError: No module named 'refmatrix.hook_reports'` |
+| `red-cf1-run4-base` | `bf57345d` | R2 on the L462 quiet store, at base | 2 passed |
+| `red-cf1-run5-green` | `9b62083a` (probe: green-cf1 `db239847` plus this branch's four test files) | R2, the three memory-index tests of L462 | 7 passed |
 
 R2's passes are the point of a guard: a healthy call records nothing, and the case asserts the call
 delivered, so the silence is not an empty call's. {#runs-table}
@@ -86,3 +88,12 @@ other cause. The R1 recall state is the daemon-down degrade (`memory_cmds._degra
 - R2's recall case needs an embedded, daemon-served store (`build_b325_store(embed=True)`): a recall on a
   store with no daemon always warns, so there is no cheaper healthy store. R6's bridge cases need the same
   daemon, with the model warmup off.
+
+## L462 amendment {#l462}
+
+R2's store was not quiet: the bug-325 cycle pair made the scan report `supersedes cycle`, and the recall with
+no global daemon said `global rows omitted`. `build_b325_store` gained `without=` (default none, other
+callers unchanged); R2's store drops `b325_cycle_a` and `b325_cycle_b` and serves the global store with a
+second sandbox daemon. Three existing tests (`test_save_state_writes_the_index_from_the_daemons_graph`,
+`test_save_state_is_bounded_when_the_daemon_cannot_answer`, `test_the_daemon_down_bridge_renders_from_its_own_stores_graph`)
+now read `_other_notes`: any `- index note:` line but D5's `missing (N feedback memories)` still fails them.
