@@ -52,3 +52,7 @@ limits: tool_calls=400 commits=30 lane_runs=5 active_min=120
 ## Amendments {#amendments}
 
 - 2026-12-02 (L460): amend R5 to D6 as written: every `rmx` command a rendered UserPromptSubmit entry runs is counted, REPORTED or exempt, masked or not. `handoff remind` is REPORTED (the spec's D2 tuple now names it), so it is not on the exempt list and R5 fails on it until GREEN marks it. Commit the amendment, run R5 once (it still fails with the ModuleNotFoundError at base), add the E line to your notes, and report. Spec issues 2 and 3 are bug-532 and bug-533, outside CF1; 4-7 are accepted as you wrote them.
+
+- 2026-12-03 (L462): green-cf1 found R2's "healthy" store is not healthy, and three existing `tests/test_memory_index.py` tests encode what D5 changes. (1) Move R2 to a store with no bug-325 cycle pair and a served global store (no `global rows omitted` line), so it again proves a healthy call records nothing; it must still pass at base. (2) Edit `test_save_state_writes_the_index_from_the_daemons_graph`, `test_save_state_is_bounded_when_the_daemon_cannot_answer[held-writer]` and `test_the_daemon_down_bridge_renders_from_its_own_stores_graph`: each still fails on any other `- index note:` line, and either its fixture carries a feedback class map (preferred, if cheap) or it accepts exactly the missing-map finding. Run them at your commit against green-cf1's branch (`/Volumes/littlebig/refmatrix-green-cf1`, fetch `green-cf1`) to show they pass there, and against base to show R2 still passes. Report the sha.
+
+limits: lane_runs=8

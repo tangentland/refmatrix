@@ -215,12 +215,20 @@ def test_a_prompt_hook_report_reaches_session_start(case):
 
 @pytest.fixture(scope="module")
 def served_store():
-    """A healthy store: GMD memories through the real bridge, embedded, served by a real sandbox
-    daemon (the store the recall hook needs to deliver without a warning)."""
-    root, d = h.build_b325_store(embed=True)
+    """A healthy store (L462): GMD memories through the real bridge, embedded, served by a real
+    sandbox daemon, its GLOBAL store served too (a recall on `--scope both` with no global daemon
+    says `global rows omitted`), and no bug-325 cycle pair (a scan that meets one says
+    `supersedes cycle`). Both lines are real reports, so a store that has them is not quiet."""
+    cycle = ("b325_cycle_a", "b325_cycle_b")
+    root, d = h.build_b325_store(embed=True, without=cycle)
+    gd = None
     try:
+        gd = h.SandboxDaemon(h.global_root(), RMX_RERANK="0")
+        gd.wait_models_warm()
         yield root
     finally:
+        if gd is not None:
+            gd.stop()
         h.remove_b325_store(root, d)
 
 

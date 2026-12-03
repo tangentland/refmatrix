@@ -1585,7 +1585,7 @@ def test_save_state_writes_the_index_from_the_daemons_graph(syn_fresh):
         assert f"{m}.md" not in text, (m, text)
     assert "- **daemon ops** (15 memories)" in text, text
     assert "**pattern stuff**" not in text and "**gone stale**" not in text, text
-    assert "- index note: " not in text, text
+    assert _other_notes(text) == [], text
     assert json.loads((mem / SNAP).read_text())["no_line"] == SYN_NO_LINE
 
 
@@ -1659,7 +1659,7 @@ def test_save_state_is_bounded_when_the_daemon_cannot_answer(tmp_path, state):
         assert list(mem.rglob("savestate_*.md")), f"no handoff file after {took:.1f}s"
         text = (mem / "MEMORY.md").read_text()
         if fresh:
-            assert "- index note: " not in text, text
+            assert _other_notes(text) == [], text
         else:
             assert "- index note: no daemon graph at the last write" in text, text
             assert "- **daemon ops** (15 memories)" in text, text
@@ -1776,7 +1776,7 @@ def test_the_daemon_down_bridge_renders_from_its_own_stores_graph(syn_fresh):
     text = (mem / "MEMORY.md").read_text()
     assert f"{target}.md" not in text, text
     assert "](feedback/feedback_newest_down.md)" in text, text
-    assert "- index note: " not in text, text
+    assert _other_notes(text) == [], text
     snap = json.loads((mem / SNAP).read_text())
     assert snap["source"] == "daemon" and snap["no_line"].get(target), snap.get("no_line")
 
@@ -1950,6 +1950,18 @@ def class_items(line: str) -> "tuple[list, int]":
 
 def _lines_with(text: str, prefix: str) -> list:
     return [ln for ln in text.splitlines() if ln.startswith(prefix)]
+
+
+_MISSING_FB_MAP_NOTE = re.compile(r"^- index note: reference/reference_feedback_classes\.md: "
+                                  r"1 finding: missing \(\d+ feedback memories\)$")
+
+
+def _other_notes(text: str) -> list:
+    """Every `- index note:` line but CF1 D5's one: a marked dir with feedback memories and no
+    feedback class map carries `missing (N feedback memories)`. These fixtures have no map, so
+    that line is expected; any other note still fails the test that reads this."""
+    return [ln for ln in text.splitlines()
+            if ln.startswith("- index note:") and not _MISSING_FB_MAP_NOTE.match(ln)]
 
 
 def _note_lines(text: str, needle: str) -> list:
