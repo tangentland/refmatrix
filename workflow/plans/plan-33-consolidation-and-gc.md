@@ -13,7 +13,7 @@ metadata:
 
 The lead's plan for POP row 1o (L444): a policy per class of data, one scheduler, every drop or
 reclaim counted and reported, decay that never loses knowledge. The build slot follows the
-numbers of the inventory. Status `drafting` until the user answers Q198-Q201. {#lead}
+numbers of the inventory. The user answered Q198-Q201 on 2026-12-02 (L449-L451); the plan stays `drafting` until 33.1's one-page spec is approved. {#lead}
 
 rel: implements -> [[ledger-rulings#rulings]]
 rel: derives-from -> [[consolidation-inventory-2026-12-02]]
@@ -91,6 +91,8 @@ registration, not a rewrite. {#scheduler-body}
 path. 33.4 and 33.5 are measured after it, because their numbers change with it. {#order}
 
 ## Questions {#questions}
+
+Answered 2026-12-02: Q198 = a and Q199 = a (L449); Q200 = 60 days, not 30 (L450, the lead's reading open); Q201 = keep the backups of the two prior releases (L451). {#answers}
 
 - **Q198** (slot): (a) 33.1-33.3 pre-mod, as one POP row after the next release; 33.4-33.5 after
   33.1's numbers; 33.6-33.7 on plans 31, 17 and 18 as scheduled; 33.8 in any release
