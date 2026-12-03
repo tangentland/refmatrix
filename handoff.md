@@ -23,37 +23,35 @@ rel: depends-on -> [[process-v2]]
 **No active goal.** The mod-start goal was met and cleared by the user (L424); if it still shows
 as set, a bare `/goal` clears it. {#active-goal-body}
 
-**Position (2026-12-02 ~12:40, session 2809b002; a full save, committed).** 0.90.4 is deployed;
-master runs ahead of it. [[plan-of-plans#queue]] holds the rows; L437-L455 are this session's
-rulings; Q188-Q202 answered, none open (next Q203).
-- **Merged this session:** 24.3 (`beb27afa`), 26.10 (`47a4bb64`), ADR 0007 `#amend-13`, fix-499
-  (`6abd3d89`, bug-499), **24.4** (`85bdad24`: the generated mod surface; 24.5 next), **fix-498**
-  (`d927711a`: bug-498, bug-500; bsd-fix498 no BULLSHIT, S1 and S3 folded as code `2e05dfc6`).
-  26.10 still needs the release after 0.90.4, the live map (backup first, D6 step 4), the Q193
-  line in `~/.claude/MEMORY-RULES.md`, then L373's marker.
-- **The next release** (after 0.90.4) holds 0904-CF1 (bug-497 folded in, L445), row 1n (done:
-  bug-498, bug-499, bug-500), 24.4 and 26.10. fix-498 and fix-499 both changed `daemon.py`; the
-  combined code is first run by the release's full suite.
-- **Row 1o / plan-33** ([[plan-33-consolidation-and-gc]], `drafting`; L444, L449-L455): 33.1
-  (stop no-op writes, bug-515 + bug-517) first, pre-mod after the next release; telemetry 60
-  days with rollups (L450), **every STM ring kept** (L454); the catalog backlog by a hand
-  `rmx compact` after 33.1 (L449); 33.4 is a `facts.log` checkpoint + segments (L455),
-  **perf-checkpoint measuring**. Backups pruned to 0.90.4 + 0.90.3 (L453, 24.9 GiB freed); the
-  mod's first release takes a full backup, kept until the user releases it (L452,
-  `release-deploy` step 0a).
-- Bug rows this session: bug-493..525 (bug-505..511 from bsd-fix498, bug-512..514 from 24.4,
-  bug-515..525 from the inventory). bug-492 still holds (do not `install-hooks --apply` the dev
-  tree with the deploy build).
+**Position (2026-12-03 ~15:20, session 845fc540; a triggered save, nothing committed by it).**
+0.90.4 is deployed; master runs ahead of it. The user asked to release the memory/feedback work
+(26.10); the release is cut from master (L456: it carries 24.0-24.4, 24.2a, 26.10, rows 1n, 1g, so
+it is the mod's first release and takes L452's full backup). L456-L464 are this session's rulings;
+Q203-Q211 answered, **Q212 open** (next Q213).
+- **CF1 first (L456, POP row 1p):** spec approved and merged (L458, L460, `9069ec18`); RED
+  red-cf1 done (`018e9218`, incl. the L462 fixture fixes); GREEN green-cf1 **merged** (`def8f700`; final run 184 passed, 1 = bug-493), ADR 0007
+  `#amend-14` merged (`fb4ae5f9`); **bsd-0910's release pass running**; then the go / no-go list
+  (L401), the bump, the full suite, L452's full backup, the deploy.
+- **Row 1q (nightly tldr refresh, a 17.2 slice):** spec approved and revised (L459, L461,
+  `ff25a7c6`): `tldr warm` only, a new `ingest_call_graph_start` op; RED/GREEN after CF1.
+- **Row 1r (bug-526):** llm-tldr's module-alias blind spot fixed by `scripts/patch-tldr.py`
+  (merged `0630bc7b`), **applied live** and verified; store backed up to
+  `/Volumes/littlebig/refmatrix-backup-tldr-20261203-1501`; patched warm 369 s and loaded (rmx
+  `calls:say_hook_report` 0 → 1). Upstream archived: no PR; the fix is on `tangentland/llm-tldr`
+  (gh now active as `tangentland`, L464).
+- **33.4 measured** (perf-checkpoint merged `5e27ace2`: Parquet checkpoint 35 MB, 0.8 s, off
+  the lock; replay over it fails today on unlogged writes).
+- Bug rows this session: bug-526..533. bug-492 still holds.
 - **Due 2026-12-07:** `scripts/stats-window1-asks.py` (L351) and `scripts/stats-limits-review.py`
   (snapshot again by 12-06; on 12-07 before `review`). {#position}
 
-**Pending user decisions:** none. The user starts 33.1 after the `/clear`. {#pending}
+**Pending user decisions:** (1) Q212: where tldr comes from now (rec: keep the patched 1.5.2,
+install from `tangentland/llm-tldr`; the user pointed at `parcadei/tldr-code`, the Rust rewrite:
+running its checksum-verified binary at `/Volumes/littlebig/scratch-tldr-rs-bin` on a `src/` copy
+needs the user's approval); (2) the user's question on `parcadei/ContinuousClaudeV4.7` is being
+answered. {#pending}
 
-**Agents at save time** (littlebig clones, briefs in `workflow/agents/<name>.md`): perf-checkpoint
-(ch-performance-tuner, read-only measurement for 33.4, clone `refmatrix-perf-checkpoint`, branch
-`perf-checkpoint`, base `9aa95275`; artifact `workflow/measurements/factslog-checkpoint-2026-12-02.md`
-on its branch). Every other agent of this session is done and merged or done with nothing to
-merge. {#agents}
+**Agents at save time** (littlebig clones, briefs in `workflow/agents/<name>.md`): **bsd-0910** (ch-bsd, the release pass over `v0.90.4..fb4ae5f9`, clone `refmatrix-bsd-0910`, branch `bsd-0910` at `506c43a2`; artifact: its report as text, which the lead persists to `workflow/bullshit/`). CF1 merged after the save (`def8f700` code, `fb4ae5f9` ADR `#amend-14`); every other agent of this session is done and merged. {#agents}
 
 ## This session {#did}
 
