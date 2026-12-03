@@ -18,7 +18,7 @@ rel: related-to -> [[bug_registry#bug-528]]
 
 Branch `red-cf1`, base `9069ec18` (master with the approved spec). Tests: new `tests/test_hook_reports.py`
 (R1-R3), `tests/test_hook_wiring.py` (R4 as the `every-kind` case, R5), `tests/test_memory_index.py` (R6).
-No `src/` code. Test head `9870a943`. {#summary}
+No `src/` code. Test head `90f64188` (R5 amended by L460; the other tests last changed at `9870a943`). {#summary}
 
 ## Orient {#orient}
 
@@ -37,6 +37,7 @@ No `src/` code. Test head `9870a943`. {#summary}
 |---|---|---|---|
 | `red-cf1-run1` | `92b5e5f9` | all six rows (R1-R6) on the mini | 12 failed, 5 passed (R2's two cases and the three old `said-once` cases) |
 | `red-cf1-run2` | `9870a943` | `tests/test_hook_reports.py` after R1 gained its control run | 7 failed, 2 passed (R2) |
+| `red-cf1-run3` | `90f64188` | R5 alone, amended by L460 | 1 failed: `E       ModuleNotFoundError: No module named 'refmatrix.hook_reports'` |
 
 R2's passes are the point of a guard: a healthy call records nothing, and the case asserts the call
 delivered, so the silence is not an empty call's. {#runs-table}
@@ -54,7 +55,7 @@ delivered, so the silence is not an empty call's. {#runs-table}
 | R3 | `tests/test_hook_reports.py::test_a_repeated_report_is_one_row_per_hour[default-hourly]` | `want 1 `report` row(s) … got 0` |
 | R3 | `…[knob-0]` | `want 3 `report` row(s) … got 0` |
 | R4 | `tests/test_hook_wiring.py::test_a_failure_row_is_said_once_across_releases[every-kind]` | `AssertionError: every-kind: rows said again, or a cut file not read: …` (said `{agents: 1, dispatcher: 1, handoff: 3}`, wanted `{}`) |
-| R5 | `tests/test_hook_wiring.py::test_every_prompt_hook_command_keeps_its_stderr` | `ModuleNotFoundError: No module named 'refmatrix.hook_reports'` |
+| R5 | `tests/test_hook_wiring.py::test_every_prompt_hook_command_keeps_its_stderr` | `ModuleNotFoundError: No module named 'refmatrix.hook_reports'` (`red-cf1-run3`, after L460: the walk covers every command, masked or not; REPORTED holds `handoff remind`; planted `rmx planted 2>/dev/null \|\| true` and `rmx unmasked`) |
 | R6 | `tests/test_memory_index.py::test_every_class_map_finding_is_on_the_note_line[stale-lesson / save-state flat]` | `AssertionError: stale-lesson / save-state flat: `--check` does not fail on a lesson that names no memory: rc=0 'MEMORY.md: in sync\n…name no memory file: impression_bsd_gone_one'` |
 | R6 | `…[stale-lesson / bridge marked]` | same, rc=0 |
 | R6 | `…[missing-map / bridge marked]` | `AssertionError: missing-map / bridge marked: want ONE note line naming reference_feedback_classes.md` (the index has the two feedback lines and no note) |
@@ -69,16 +70,12 @@ other cause. The R1 recall state is the daemon-down degrade (`memory_cmds._degra
 
 ## Spec issues {#spec-issues}
 
-- D6 says every `rmx` command of a UserPromptSubmit entry is `_counted`, REPORTED or exempt. `rmx handoff
-  remind` (rendered at every option, stderr kept, exit 1 on its own failure) is none of the three, so the rule
-  as written fails on a clean render. R5 holds the rule that the name R5 says (`keeps its stderr`): a command
-  that keeps its stderr passes; a command that discards it (`2>/dev/null`, `2>&-`) must be counted, REPORTED
-  or exempt. The lead should say whether D6's wording or R5 is the intent.
-- `rmx save-state` prints the stale-lesson line twice on stderr at base (two renders), a duplicated line
+- D6 against `rmx handoff remind`: ruled by L460. D6 stands as written; `handoff remind` is in REPORTED, and R5 was amended to it (`#runs`).
+- (bug-532) `rmx save-state` prints the stale-lesson line twice on stderr at base (two renders), a duplicated line
   that `feedback_hook_text_is_paid_in_tokens` calls a defect. R6 counts the one stderr line on the `--check`
   run, where base prints one; the spec's "one stale-lesson stderr line" is true of the render, not of
   save-state.
-- `rmx memory index --check` prints `MEMORY.md: in sync` and then the findings, exit 1. The spec's E for
+- (bug-533) `rmx memory index --check` prints `MEMORY.md: in sync` and then the findings, exit 1. The spec's E for
   the stale lesson ("exit 0, `in sync`") is right at base, but `in sync` stays in the output after the fix;
   R6 asserts exit 1 and the finding, not the absence of `in sync`.
 - D2 cuts a row's `stderr` at `CAUSE_MAX_CHARS` = 200, and the capture line's query id comes after a long
