@@ -50,3 +50,5 @@ L458): you write the spec's RED tests; a separate GREEN makes them pass and neve
 limits: tool_calls=400 commits=30 lane_runs=5 active_min=120
 
 ## Amendments {#amendments}
+
+- 2026-12-02 (L460): amend R5 to D6 as written: every `rmx` command a rendered UserPromptSubmit entry runs is counted, REPORTED or exempt, masked or not. `handoff remind` is REPORTED (the spec's D2 tuple now names it), so it is not on the exempt list and R5 fails on it until GREEN marks it. Commit the amendment, run R5 once (it still fails with the ModuleNotFoundError at base), add the E line to your notes, and report. Spec issues 2 and 3 are bug-532 and bug-533, outside CF1; 4-7 are accepted as you wrote them.
