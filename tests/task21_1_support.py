@@ -701,13 +701,15 @@ def b325_gmd(name: str) -> str:
             + (f"\n{sections}" if sections else ""))
 
 
-def build_b325_store(*, embed: bool) -> "tuple[Path, SandboxDaemon]":
+def build_b325_store(*, embed: bool, without: "tuple[str, ...]" = ()
+                     ) -> "tuple[Path, SandboxDaemon]":
     """A sandbox store holding `B325_MEMORIES`, written as GMD files in the project's memory dir
     (`handoff.default_memory_dir`, under the sandbox HOME and OUTSIDE the project tree, as in
     production: a grep floor over the tree never finds a memory file) and brought in by the real
     bridge (`rmx ingest-gmd --as-memory`), then served by a real sandbox daemon that has (when
     `embed`) embedded the memories and has snapshotted the catalog. Torn down by
-    `remove_b325_store`."""
+    `remove_b325_store`. `without` names memories left out (a cycle pair makes the scan hook
+    report it on stderr, a real report, so a store meant to be quiet drops it)."""
     import rmx_sandbox
     from refmatrix import daemon as dm, verbs
     from refmatrix.handoff import default_memory_dir
@@ -723,6 +725,8 @@ def build_b325_store(*, embed: bool) -> "tuple[Path, SandboxDaemon]":
     assert str(mem).startswith(os.environ["HOME"]), mem
     mem.mkdir(parents=True)
     for name in B325_MEMORIES:
+        if name in without:       # CF1 R2: a store with no cycle pair (its scan reports it)
+            continue
         (mem / f"{name}.md").write_text(b325_gmd(name), encoding="utf-8")
     r = run_rmx(["ingest-gmd", "--as-memory", str(mem)], root=root, timeout=600)
     assert r.returncode == 0, (r.stdout[-2000:], r.stderr[-2000:])
