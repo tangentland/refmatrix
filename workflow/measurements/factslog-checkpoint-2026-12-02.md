@@ -36,15 +36,16 @@ rel: evidence-for -> [[bug_registry#bug-516]]
    written by production paths (`sync.sync_files`, `add_memory`, `upsert_entity`) does NOT
    reproduce the catalog: the logical gate fails on `entities` (3 rows: the GMD content hash
    is an unlogged write) and `linkage_evidence` (14 stale `rel:` rows: the in-order replay
-   ignores `rel_evidence_clear` and five other ops the rebuild handles). Applying the two
+   ignores `rel_evidence_clear` and six other ops the rebuild handles). Applying the two
    ignored ops of this segment in log order (a measurement shim) clears the evidence leg; the
    whole residue left is the 3 content-hash rows. [[#verify]]
 3. **The gate can fail.** Four planted one-row differences (a link weight, a deleted evidence
    row, a memory body, a tracked mtime) each fail both gates and name the table. [[#plant]]
-4. **Replay is slow per event, a fold is not needed per event.** The in-order replay ran at
-   133 events/s (7.5 ms each, 718 MiB): the 5.5 h live tail (258,037 events) would take about
-   32 min. The rebuild's own fold rules collapse that tail to 67,234 keys (26%), the 4.6 h tail
-   before it to 94,403 keys (13%). Today's whole-log rebuild: PENDING-REBUILD [[#load]]
+4. **Replay is slow per event; a fold pays per key.** The in-order replay ran at 133 events/s
+   on the synthetic segment and 47 events/s on the first 20,000 events of the real live tail
+   (21 ms each, 723 MiB, load average 19): the 5.5 h live tail (258,037 events) would take
+   32-91 min in order. The rebuild's own fold rules collapse that tail to 67,234 keys (26%),
+   the 4.6 h tail before it to 94,403 keys (13%). Today's whole-log rebuild: PENDING-REBUILD [[#load]]
 5. **History is cheap.** Old segments compress 17.3-17.7x with zstd-3 (0.03 s for 42.8 MB),
    20.5-20.8x with zstd-9, 27-33x with zstd-19 `--long`. A day of dev tail (about 375 MB by
    the compaction lines) is about 21 MB at zstd-3 and 18 MB at zstd-9: 5.2-6.6 GB a year at
@@ -138,12 +139,14 @@ and loads without a replay. {#encoding-why}
 | `IMPORT DATABASE` of the Parquet export into a new file | 5.01 | 6.46 | 626 | logical PASS; strict 8 of 9 legs (`sequences` reports `last_value` NULL; `nextval` is 22,061,875 on both, no collision) |
 | copy of the rewrite file (`/bin/cp`, no clone) | 0.25 | 0.0 | 15 | strict PASS, logical PASS |
 | in-order segment replay (`apply_log_delta`), 35,151 events | 264.6 | 579.9 | 718 | [[#verify]] |
+| in-order replay of the real live tail's first 20,000 events onto the 17:30 rewrite | 424.4 | 627.1 | 723 | 19,956 applied, 44 unresolved (timing only: the state already holds them) |
 | today: `rebuild_index_from_log`, whole live log (627.9 MB dump of 11:50 + 42.8 MB tail) | PENDING-REBUILD-WALL | | | PENDING-REBUILD-GATE |
 
 {#load-table}
 
-Projected tail cost: at 7.5 ms per event the 5.48 h live tail (258,037 events) replays in
-about 32 min in order. Folded with the rebuild's own rules (`tailfold.py`), it is 48,623 edge
+Projected tail cost: at 7.5-21 ms per event (133 and 47 events/s, both under a load average
+of 12-19 from other agents) the 5.48 h live tail (258,037 events) replays in 32-91 min in
+order. Folded with the rebuild's own rules (`tailfold.py`), it is 48,623 edge
 keys (40,526 end linked) and 18,611 entity keys: 67,234 keys, 26% of the events; the 4.63 h
 backup tail folds 704,668 events to 94,403 keys (13%). A replay that folds the segments first
 and then writes only the surviving keys onto the loaded checkpoint does 4-7x fewer writes.
@@ -229,9 +232,9 @@ then read by hand). Each is a way a segment can fail the bridge verify:
 - **Rolled-back transactions** leave their events in the log (bug-248).
 - **`cli import_`** updates `entities` with no event (cli/ingest_cmds.py:267).
 
-The in-order replay (`_apply_event_body`) handles 11 ops; the rebuild's fold handles 17. Not
-in the in-order replay: `pending_ref`, `pending_ref_delete`, `pending_refs_clear`,
-`rel_evidence_clear`, `evidence_delete` / `rel_evidence_delete`, `idempotency`. The live tail
+The in-order replay (`_apply_event_body`) handles 11 ops; the rebuild's fold handles 18. The
+7 not in the in-order replay: `pending_ref`, `pending_ref_delete`, `pending_refs_clear`,
+`rel_evidence_clear`, `evidence_delete`, `rel_evidence_delete`, `idempotency`. The live tail
 holds 25 + 25 + 18 of them, the backup tail 68 + 68 + 30 + 18. {#coverage-ops}
 
 ## 5. History: compressing old segments {#history}
@@ -297,7 +300,7 @@ Read from the code at `9aa95275`; nothing was run against a daemon.
   canonicalized. A failure never blocks the new checkpoint (the catalog is the authority): it
   marks the segment an unverified bridge, keeps it, and is counted and reported.
 - **The tail replay:** the rebuild's fold seeded with the checkpoint, not `apply_log_delta`,
-  which misses six ops and pays per event (and bug-120's plan retires it).
+  which misses seven ops and pays per event (and bug-120's plan retires it).
 - **History:** zstd-9 per closed segment, off the lock.
 
 ## Risks for the spec {#risks}
@@ -306,9 +309,9 @@ Read from the code at `9aa95275`; nothing was run against a daemon.
    bookkeeping, the Store-open writes and the restructuring ops are unlogged; the spec must
    either log them, exclude them from the logical projection by name, or accept "unverified"
    segments as the normal case. Seen on a 90 s workload.
-2. **Replay throughput.** 133 events/s in order; a 5.5 h tail is 32 min. The verify must fold
+2. **Replay throughput.** 47-133 events/s in order; a 5.5 h tail is 32-91 min. The verify must fold
    first, or it will hold a core for longer than the rollup's budget.
-3. **Two replays exist and disagree** (11 ops against 17). The spec names one.
+3. **Two replays exist and disagree** (11 ops against 18). The spec names one.
 4. **Ids.** Replay renumbers entities; Lance vectors and every id-keyed table follow the ids
    (the reason the checkpoint must be a table copy, not a dump).
 5. **Sequence reporting.** `IMPORT DATABASE` leaves `last_value` NULL; a strict nine-leg

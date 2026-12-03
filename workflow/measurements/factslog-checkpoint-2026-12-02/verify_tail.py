@@ -8,8 +8,9 @@ Phases (each its own process; every root is a scratch dir under /private/tmp):
                              on GMD docs and a .py copied into <tree> (ingest), an edit of two
                              docs and a re-sync (re-ingest churn), a deleted doc re-synced
                              (purge), `Store.add_memory` twice, `Store.upsert_entity(protected=)`
-  apply <root>               `Store.apply_log_delta(0)`: the in-order replay of the segment onto
-                             the checkpoint loaded at <root>/catalog.duckdb
+  apply <root> [start end]   `Store.apply_log_delta(start, end)`: the in-order replay of the
+                             segment (or a byte range of a longer log) onto the checkpoint
+                             loaded at <root>/catalog.duckdb
   apply-shim <root>          the same, plus the two ops it ignores (a measurement shim)
   plant <catalog> <variant>  edit one row of a COPY of a replayed catalog (the must-fail cases)
 
@@ -92,7 +93,10 @@ elif phase == "apply":
     st = Store(root, partition="refmatrix")
     st._connect()
     t0 = time.time(); c0 = time.process_time()
-    res = st.apply_log_delta(0)
+    # Optional byte range [start, end) of a longer log (the live-tail rate run).
+    start = int(sys.argv[4]) if len(sys.argv) > 4 else 0
+    end = int(sys.argv[5]) if len(sys.argv) > 5 else None
+    res = st.apply_log_delta(start, end)
     st.flush_fragments()
     st.close()
     print(json.dumps({"apply": res, "wall_s": round(time.time() - t0, 2),
