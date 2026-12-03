@@ -52,7 +52,7 @@ that returns at 487 k dead slots a day. {#numbers-conclusion}
 | source of truth | `facts.log`, the catalog, Lance datasets, memory files, save-states | never dropped; only rewritten losslessly (compaction, reclaim), behind a gate that compares before and after and a backup | everything |
 | derived | evidence, pagerank, adjacency cache, read snapshot, read copies | rebuildable; orphans reaped, caches regenerated | the source it derives from |
 | telemetry | `cli.log`, `query.log`, `recall-events.jsonl`, `rmxd.log`, `sync.log`, `helix.log`, `hook_failures.jsonl`, launchd stdout and stderr | age or size retention through `jsonl_ledger` (plain logs: a size cap and one rotation); before a row is dropped its counts roll up into a daily summary row | lifetime counts, exact, in the rollup |
-| working state and queues | STM rings, `curator.spool`, the learn queue | dropped only after its content has graduated (the session's digest promoted; the spool drained); an aged row that has not graduated is reported, never dropped | the graduated memory |
+| working state and queues | STM rings, `curator.spool`, the learn queue | STM rings are never dropped (L454: 77 MiB in dev, they may come in handy); the spool and the learn queue drop a row only after it has graduated (drained); an aged row that has not is reported, never dropped | every STM ring; the graduated memory |
 | backups and scratch | store backups, `refmatrix-backup-*` on littlebig, the claude temp root, lane homes, agent clones | a manifest names what each backup guards (store, release, date); a keep rule per store; the first deletion of each kind is confirmed by the user | the backups the keep rule names |
 | garbage | dead row slots, stale slots, legacy catalogs, orphan vectors, old Lance versions | reclaimed by plan-18 18.3 and plan-17 17.1, as specified there | nothing: it held no information |
 
@@ -78,7 +78,7 @@ registration, not a rewrite. {#scheduler-body}
 |---|---|---|---|---|
 | 33.1 | **Stop no-op writes.** An entity upsert whose path, tldr and meta are unchanged writes nothing; a re-ingest writes the difference of a doc's edge set, to the catalog and to `facts.log`. Acceptance: re-ingesting an unchanged tree appends 0 bytes to `facts.log` and 0 row slots; an edited doc appends only its delta; a replay of the log equals the catalog. Measured before and after on a copy of the dev store. | bug-515, bug-517 | feature (RED, GREEN) | pre-mod, after the next release |
 | 33.2 | **Telemetry retention.** `cli.log`, `query.log` (body hashed, not kept) and `recall-events.jsonl` move onto `jsonl_ledger` with a daily rollup row; `rmxd.log` logs a skip on a change of state, one summary line per ingest, and rotates at a size cap; `hook_failures.jsonl` on `jsonl_ledger` (bug-333); the launchd stderr logs get a cap. | bug-518, bug-519, bug-333, part of bug-524 | feature | pre-mod, with 33.1 |
-| 33.3 | **Working state.** STM rings older than the window whose session's digest is promoted are dropped; one that has not graduated is reported. `curator.spool` entries past 7 days are reported on `rmx curator status`, never dropped. | bug-521 | change | pre-mod, with 33.2 |
+| 33.3 | **Working state.** STM rings are kept, all of them (L454). `curator.spool` entries past 7 days are reported on `rmx curator status`, never dropped. | bug-521 | change | pre-mod, with 33.2 |
 | 33.4 | **The `facts.log` gate** becomes a ratio of the last snapshot (compact when the log reaches 2x the snapshot), re-measured after 33.1; no compaction while the writer is under load. | bug-516 | change | after 33.1 deploys and its numbers are in |
 | 33.5 | **One-time reclaim** of the catalogs that pay (Q199), then plan-18's 18.2 bands and 18.3's armed step keep them lean. Stale slots and legacy catalogs removed by hand, backed up first. | bug-515 (the backlog), bug-523, bug-525 | lead's surgery, announced | Q199 |
 | 33.6 | **Derived orphans.** bug-219's one purge helper and a one-time vacuum (plan-31 31.2, already scheduled); Lance cleanup is plan-17 17.1. | bug-219, bug-259, bug-520 | as scheduled there | unchanged |
@@ -92,7 +92,7 @@ path. 33.4 and 33.5 are measured after it, because their numbers change with it.
 
 ## Questions {#questions}
 
-Answered 2026-12-02: Q198 = a and Q199 = a (L449); Q200 = 60 days, not 30 (L450, the lead's reading open); Q201 = keep the backups of the two prior releases (L451). {#answers}
+Answered 2026-12-02: Q198 = a and Q199 = a (L449); Q200 = 60 days, not 30 (L450; STM rings kept, L454); Q201 = keep the backups of the two prior releases (L451). {#answers}
 
 - **Q198** (slot): (a) 33.1-33.3 pre-mod, as one POP row after the next release; 33.4-33.5 after
   33.1's numbers; 33.6-33.7 on plans 31, 17 and 18 as scheduled; 33.8 in any release
