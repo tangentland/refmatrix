@@ -26,8 +26,8 @@ rel: evidence-for -> [[bug_registry#bug-516]]
 
 1. **Encoding: Parquet with zstd, one file per table, from the read snapshot.** 35.0 MB for
    the whole dev catalog (2.10 GB snapshot, 212,316 entities, 2,203,733 links) in 0.73 s wall
-   and 1.7 s CPU, against today's JSONL dump at 624.1 MB, 16.9 s and 2,458 MiB peak RSS under
-   `_store_lock`. With DuckDB `memory_limit=256MB` and 4 threads: 0.80 s, 608 MiB peak. It
+   and 1.7 s CPU, against today's JSONL dump at 624.1 MB, 16.9 s and 2,458 MiB peak RSS (the
+   daemon runs it under `_store_lock`). With DuckDB `memory_limit=256MB` and 4 threads: 0.80 s, 608 MiB peak. It
    holds every column, ids and times included; the load (`IMPORT DATABASE`, 5.0 s) passes the
    logical gate and eight of the nine strict legs (the ninth is a reporting artifact,
    [[#load]]). The DuckDB rewrite file (`COPY FROM DATABASE`) is the only encoding that passes
@@ -45,7 +45,11 @@ rel: evidence-for -> [[bug_registry#bug-516]]
    on the synthetic segment and 47 events/s on the first 20,000 events of the real live tail
    (21 ms each, 723 MiB, load average 19): the 5.5 h live tail (258,037 events) would take
    32-91 min in order. The rebuild's own fold rules collapse that tail to 67,234 keys (26%),
-   the 4.6 h tail before it to 94,403 keys (13%). Today's whole-log rebuild: PENDING-REBUILD [[#load]]
+   the 4.6 h tail before it to 94,403 keys (13%). Today's whole-log rebuild (`rmx rebuild
+   --from-log`'s primitive, 2,987,540 events) took 77 min wall, 4.2 h CPU and 5.1 GiB peak,
+   against 5.0 s for a Parquet load, and it does not reproduce the catalog: the logical gate
+   fails on six tables (1,941,092 orphan evidence rows absent, 3,416 evidence rows, 2,233
+   links, 58 entities and 1 memory brought back). [[#load]]
 5. **History is cheap.** Old segments compress 17.3-17.7x with zstd-3 (0.03 s for 42.8 MB),
    20.5-20.8x with zstd-9, 27-33x with zstd-19 `--long`. A day of dev tail (about 375 MB by
    the compaction lines) is about 21 MB at zstd-3 and 18 MB at zstd-9: 5.2-6.6 GB a year at
@@ -53,8 +57,7 @@ rel: evidence-for -> [[bug_registry#bug-516]]
 6. **The offset tie is exact if the rotation and the snapshot share one `_store_lock` hold.**
    Every write op appends under `_store_lock` (66 of 91 `_op_*` take it in their own body;
    the other 25, read by name, are reads, job starters or callers of a function that takes
-   it), and `_snapshot_catalog`
-   already holds it for CHECKPOINT + copy. Rotating there costs a rename (93 us measured),
+   it), and `_snapshot_catalog` already holds it for CHECKPOINT + copy. Rotating there costs a rename (93 us measured),
    so the new segment starts at offset 0 and the checkpoint covers every segment before it.
    A checkpoint built later from `catalog.read.duckdb` without a pin is NOT tied: the next
    snapshot can replace the file first. [[#consistency]]
@@ -81,7 +84,7 @@ rel: evidence-for -> [[bug_registry#bug-516]]
   that file, then a workload runs through production entry points and writes the segment; the
   checkpoint is loaded into a fresh root, the segment replayed with `Store.apply_log_delta`,
   and both fingerprints compared with the catalog the workload left.
-- **Load.** 16-core, 128 GiB workstation, load average 12-15 from other agents during the
+- **Load.** 16-core, 128 GiB workstation, load average 12-19 from other agents during the
   runs; the whole-log rebuild ran beside the other measurements.
 
 ## Orientation {#orient}
@@ -140,7 +143,7 @@ and loads without a replay. {#encoding-why}
 | copy of the rewrite file (`/bin/cp`, no clone) | 0.25 | 0.0 | 15 | strict PASS, logical PASS |
 | in-order segment replay (`apply_log_delta`), 35,151 events | 264.6 | 579.9 | 718 | [[#verify]] |
 | in-order replay of the real live tail's first 20,000 events onto the 17:30 rewrite | 424.4 | 627.1 | 723 | 19,956 applied, 44 unresolved (timing only: the state already holds them) |
-| today: `rebuild_index_from_log`, whole live log (627.9 MB dump of 11:50 + 42.8 MB tail) | PENDING-REBUILD-WALL | | | PENDING-REBUILD-GATE |
+| today: `rebuild_index_from_log`, whole live log (627.9 MB dump of 11:50 + 42.8 MB tail, 2,987,540 events) | 4,635 | 15,178 | 5,081 | logical FAIL on 6 tables ([[#verify]]); 283 MB catalog; `evidence_skipped_dead` 4,037; derived tables empty |
 
 {#load-table}
 
@@ -168,6 +171,7 @@ tombstone 4, memory_content 2, untrack 1, protect 1).
 | live snapshot vs the same file after one `Store` open | FAIL | PASS | `idempotency_keys` created; 14 `seq_linkage_types_id` and 1 `seq_partitions_id` values burned, none logged |
 | catalog after the workload vs checkpoint + segment (`apply_log_delta`) | FAIL (8) | FAIL (2) | `entities`: 3 doc rows lack `gmd_content_hash` / `gmd_pass2_done` in `meta`; `linkage_evidence`: 14 extra `rel:` rows; 12 events reported unresolved |
 | same, plus the two ignored ops applied in log order (measurement shim, 293 s) | FAIL (6) | FAIL (1) | `entities` only: the same 3 rows, which differ by `gmd_content_hash` / `gmd_pass2_done` alone (`entdiff.py`); evidence equal |
+| live snapshot vs today's rebuild of its own whole log | FAIL | FAIL (6) | `linkage_evidence` 1,941,092 rows absent (bug-259's orphans), 3,416 extra; `entity_links` 2,233 extra, 9 absent; `entities` 58 extra, 10 lack the content hash, 9 other `meta`, 2 `tldr`; `concepts` 57 extra; `memory_content` 1 absent, 2 extra (one memory the catalog no longer holds is back, one body differs); `linkage_types`: `related-to` is directed with the GMD description in the catalog, undirected with the default one after the replay (the dump skips default linkage types); `pagerank`, `derive_*` empty; partition ids 4 and 68 become 1 and 2 |
 
 {#verify-table}
 
@@ -198,11 +202,11 @@ On copies of the rewrite load (which passes both gates), one row edited each:
 | `entities` (212,316) | kind, name, path, tldr, meta, protected, noise | `id` (the key of every link, evidence row and Lance vector), `created_at`, `updated_at`, `vectors_updated_at`, `vectors_partition`, `meta.gmd_content_hash` / `gmd_pass2_done`; `canonical_name` is derived |
 | `entity_links` (2,203,733) | by name; the dump writes 2,203,732 (one cross-partition link is out) | a weight set by `bulk_link(update_weight=True)` on a set bit (bug-186) |
 | `linkage_evidence` (2,209,293) | 268,201 rows in the dump | 1,941,092 orphan rows (bug-259); evidence a purge dropped comes back on replay (bug-247) |
-| `linkage_types` (34) | name, directed, description | `id`, `inverse_of` |
+| `linkage_types` (34) | name, directed, description of the non-default types | `id`, `inverse_of`; a DEFAULT type's changed `directed` / description (`related-to` on dev) |
 | `memory_content` (770) | content, mtype, tags, metadata, updated_at | `created_at` |
 | `tracked_files` (692) | path, mtime | `last_synced` (the replay's clock) |
 | `pending_refs` (76) | every field | `created_at` |
-| `partitions` (2) | the name (auto-created) | `id`, `root_path`, `kind`, `created_at`, `meta` |
+| `partitions` (2) | the name (auto-created) | `id` (4 and 68 on dev become 1 and 2), `root_path`, `kind`, `created_at`, `meta` (defaults on dev, so equal there) |
 | `concepts` (197,704) | as a side effect of `upsert_entity` | the ids |
 | `derive_stamps`, `derive_history` (8, 171) | nothing | the stamps: a replayed store re-derives every pass |
 | `pagerank`, `bitmap_fragments`, `pair_index`, `coref_resolutions`, `saved_queries` | fragments from links; the rest nothing | everything (derived, or empty here) |
@@ -274,8 +278,14 @@ Read from the code at `9aa95275`; nothing was run against a daemon.
   replaces that file by rename after every write burst, so a builder that opens it after the
   release can read a later state than the rotation; the pin (or the snapshot ident,
   `Store._snapshot_ident`) must be recorded with the segment number under the lock.
+- **Lock order.** `_snapshot_catalog` takes `_snapshot_lock`, then `_store_lock`; today's
+  compaction takes only `_store_lock`. A rollup that rotates inside the snapshot must take them
+  in that order, or it can deadlock against the snapshot tick.
 - **The copy stays in a child** (`_copy_out_of_process`, bug-110): a descriptor the daemon
   closes on a DuckDB file drops its lock on it.
+- **Slot offsets.** The compaction resets `catalog.A/B.offset` to the new end of the log
+  (daemon.py:2777); a rotation resets them to 0 of the new segment, or retires them:
+  `_read_slot_offset` has no caller at `9aa95275`, as 17.4 `#why` found.
 - **What still breaks the tie:** a rolled-back transaction's events (bug-248) and every
   unlogged write of [[#coverage]] land between two checkpoints without a matching event; the
   bridge verify sees them, which is what it is for. An in-process CLI write with the daemon
@@ -300,7 +310,10 @@ Read from the code at `9aa95275`; nothing was run against a daemon.
   canonicalized. A failure never blocks the new checkpoint (the catalog is the authority): it
   marks the segment an unverified bridge, keeps it, and is counted and reported.
 - **The tail replay:** the rebuild's fold seeded with the checkpoint, not `apply_log_delta`,
-  which misses seven ops and pays per event (and bug-120's plan retires it).
+  which misses seven ops and pays per event (and bug-120's plan retires it). The fold is lossy
+  over a whole log too (six tables differ above); seeded with a checkpoint it only ever spans
+  the segments since the last one, so a defect is bounded to a segment and the bridge verify
+  names it.
 - **History:** zstd-9 per closed segment, off the lock.
 
 ## Risks for the spec {#risks}

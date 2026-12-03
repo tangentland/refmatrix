@@ -30,7 +30,9 @@ for k in A.keys() | B.keys():
     cols = []
     for i, c in enumerate(("path", "tldr", "meta", "protected", "noise")):
         if a[i] != b[i]:
-            ma, mb = json.loads(a[i] or "null"), json.loads(b[i] or "null")
+            ma = mb = None
+            if c == "meta":
+                ma, mb = json.loads(a[i] or "null"), json.loads(b[i] or "null")
             if c == "meta" and ma == mb:
                 cols.append("meta-key-order-only")
             elif c == "meta" and isinstance(ma, dict) and isinstance(mb, dict) and {
@@ -45,6 +47,4 @@ for k in A.keys() | B.keys():
 print(dict(kinds))
 for key, (k, a, b) in examples.items():
     if key not in ("meta-key-order-only", "meta-differs-only-by-gmd-hash-keys"):
-        print("--", key, k)
-        print("   a:", [str(x)[:200] for x in a])
-        print("   b:", [str(x)[:200] for x in b])
+        print("--", key, k[:2], "(example row; values not printed)")

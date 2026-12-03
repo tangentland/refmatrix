@@ -1,0 +1,41 @@
+{
+ "wall_s": 4635.0,
+ "cpu_s": 15177.7,
+ "peak_rss_mib": 5081,
+ "log_bytes": 670681950,
+ "catalog_bytes": 283389952,
+ "result": {
+  "idempotency_keys": 0,
+  "entities": 212374,
+  "links": 2205957,
+  "evidence": 271617,
+  "tracked": 692,
+  "memory_content": 771,
+  "events_replayed": 2987540,
+  "links_unresolved": 0,
+  "evidence_unresolved": 0,
+  "links_skipped_dead": 0,
+  "evidence_skipped_dead": 4037,
+  "pending_refs": 76,
+  "pending_refs_skipped_dead": 0
+ }
+}
+     4635.03 real     13709.29 user      1468.55 sys
+          5327732736  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+              331845  page reclaims
+                  47  page faults
+                   0  swaps
+                   0  block input operations
+                   8  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+             2931809  voluntary context switches
+           180838750  involuntary context switches
+     111546545605256  instructions retired
+      50071153984942  cycles elapsed
+          4615468992  peak memory footprint
+exit 0
