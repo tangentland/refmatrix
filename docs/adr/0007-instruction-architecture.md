@@ -1195,6 +1195,7 @@ L460; [[task-cf1-hook-report-surface]], the class fix of 0904-CF1): {#amend-14}
 rel: derives-from -> [[ledger-rulings#rulings]]
 rel: derives-from -> [[2026-12-01-pattern-scan-hook-stderr-not-a-surface#class-fix]]
 rel: amends -> [[#dispatcher-failure]]
+rel: amends -> [[#amend-13]]
 rel: specified-by -> [[task-cf1-hook-report-surface#reporter]]
 
 - **One file, one report** ([[#dispatcher-failure]]). The generated `rmx scan-prompt` discards
@@ -1225,3 +1226,7 @@ rel: specified-by -> [[task-cf1-hook-report-surface#reporter]]
   option setting, with planted must-fail cases: a masked command that is none of the three, and
   a REPORTED name with no mark. So a new prompt-hook command lands counted, reported or named,
   never silent.
+- **Two findings join [[#amend-13]]'s list** (bug-497): an impression lesson that names no
+  memory file, and a marked dir with feedback memories and no feedback map. Each fails
+  `rmx memory index <memdir> --check` and is named on the `- index note:` line. `_map_findings`
+  is the one judge that both the note and `--check` read.
