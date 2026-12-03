@@ -178,7 +178,9 @@ follows as a PostToolUse unit; `enforce-rmx-grep.sh` stays until plan-16 decides
   ledger, a timeout or a missing `rmx` never traps a session (C1's rule, bug-308). The failure
   is counted, and the next SessionStart says `rmx rules: dispatcher failed N times` in one
   line. A session whose `rmx` is absent runs without denies; that is said at its start, not
-  hidden. {#dispatcher-failure}
+  hidden. **Amended 2026-12-02 (L458, L460, [[#amend-14]]):** the prompt-hook commands'
+  reports share the file and the report: kind `report`, one `rmx hook reports` line.
+  {#dispatcher-failure}
 
 #### T3's two undocumented routes and their fallbacks {#t3-fallbacks}
 
@@ -1186,3 +1188,40 @@ rel: specified-by -> [[task-26.10-feedback-class-map#decisions]]
 - **No map, no change; the map before the marker.** A dir with no feedback map renders as before
   26.10, byte for byte. The lead writes the live dir's map after a backup, once 26.10 ships.
   L373's marker follows it and never precedes it (bsd-267 S1).
+
+**2026-12-02, prompt-hook reports reach SessionStart** (L458, the user's approval of CF1's spec;
+L460; [[task-cf1-hook-report-surface]], the class fix of 0904-CF1): {#amend-14}
+
+rel: derives-from -> [[ledger-rulings#rulings]]
+rel: derives-from -> [[2026-12-01-pattern-scan-hook-stderr-not-a-surface#class-fix]]
+rel: amends -> [[#dispatcher-failure]]
+rel: specified-by -> [[task-cf1-hook-report-surface#reporter]]
+
+- **One file, one report** ([[#dispatcher-failure]]). The generated `rmx scan-prompt` discards
+  its stderr (`2>/dev/null || true`), and at exit 0 Claude Code keeps any hook's stderr from the
+  model, so a report a prompt-hook command says only on stderr reaches no one. Such a report is
+  a row of kind `report` in `<store>/hook_failures.jsonl`, the file the counted-failure wrapper
+  writes. The SessionStart report says the new `report` rows once, in one line, and only when a
+  new row exists: `rmx hook reports: N report(s) since <ts> (last: <command>: <line>), newest
+  <ts>`. `rmx telemetry --context` counts every row. Which rows were already said is a sum over
+  every kind the release knows (bug-528: the `handoff` kind was left out, so old rows were said
+  again at each SessionStart).
+- **One writer: `hook_reports.record`.** It writes every `report` row. The commands in
+  `hook_reports.REPORTED` (`scan-prompt`, `memory recall`, `handoff remind`) run under
+  `hook_reports.reported`: when a hook runs them, their stderr passes through unchanged and a
+  copy is kept, and each kept line is recorded (an exception leaving the command is one line).
+  The writer is append-only, one `O_APPEND` write per row and never a rewrite, the wrapper's own
+  discipline, so it adds no lock race beside the wrapper's unlocked append. It is rate-limited:
+  one row per command and normalised line per hour, at most 3 rows per call. With no store dir
+  nothing is written, as for the wrapper. The reap and the lock wait for plan-33 33.2
+  (bug-333), which moves both writers onto [[#ledger]]'s helper together.
+- **Every prompt-hook command keeps its stderr.** Every `rmx` command a rendered
+  UserPromptSubmit entry runs, masked or not, is one of three: counted (the command carries the
+  `hook_failures.jsonl` sink), REPORTED (its CLI callback carries the reporter's mark), or on a
+  named exempt list with its reason (`focus hook --event input`, the STM capture, counted with
+  the `instructions` option on; `curator status`, whose signal is stdout). A render with a
+  REPORTED command also renders the SessionStart report entry.
+  `tests/test_hook_wiring.py::test_every_prompt_hook_command_keeps_its_stderr` walks every
+  option setting, with planted must-fail cases: a masked command that is none of the three, and
+  a REPORTED name with no mark. So a new prompt-hook command lands counted, reported or named,
+  never silent.
