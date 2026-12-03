@@ -231,6 +231,8 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-529 | 2026-12-02 | - | [`rmx tldr-warm --semantic` runs `tldr semantic index`, then ingests with `source="tldr"`, which never reads the `metadata.json` it just wrote…](#bug-529) | open | - | 1 | graph-consistency | prose-only |
 | bug-530 | 2026-12-02 | - | [`scheduler.add_job` / `remove_job` overwrite an unreadable `schedule.json` with the one new job…](#bug-530) | open | - | 1 | silent-failure | prose-only |
 | bug-531 | 2026-12-02 | - | [`rmx tldr-warm --semantic` lets `tldr semantic index` reach the Hugging Face hub: no offline env; it downloads bge-large (1.3 GB) when uncached…](#bug-531) | open | - | 1 | other | prose-only |
+| bug-532 | 2026-12-02 | - | [`rmx save-state` prints the stale-lesson stderr line twice (a doubled warning)…](#bug-532) | open | - | 1 | memory-session | prose-only |
+| bug-533 | 2026-12-02 | - | [`rmx memory index --check` prints `in sync` and then its findings, exit 1…](#bug-533) | open | - | 1 | docs-process | prose-only |
 
 ## Details {#details}
 
@@ -2682,6 +2684,32 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Tags:** tldr, external-calls, row-1q
 - **Prior:** `feedback_external_calls_policy` / not-reached / retrieval-miss
 - **Seen:** 1 · family other · guard prose-only
+
+### bug-532 {#bug-532}
+
+- **Opened:** 2026-12-02
+- **Release:** -
+- **Symptom:** red-cf1 (CF1 RED, spec issue 2): with an impression lesson that names no memory file, `rmx save-state` prints the stale-lesson stderr line twice at `9069ec18`; hook text is paid in tokens, a duplicate line is a defect.
+- **Files:** `src/refmatrix/memory_index.py` (`_say_stale_lessons`), its save-state callers
+- **Root cause:** not yet read: two index writes per save-state each say it.
+- **Fix:** open; a small change after CF1.
+- **Status:** open
+- **Tags:** memory-index, save-state, duplicate-line
+- **Prior:** `feedback_hook_text_is_paid_in_tokens` / not-reached / retrieval-miss
+- **Seen:** 1 · family memory-session · guard prose-only
+
+### bug-533 {#bug-533}
+
+- **Opened:** 2026-12-02
+- **Release:** -
+- **Symptom:** red-cf1 (CF1 RED, spec issue 3): `rmx memory index <dir> --check` prints `MEMORY.md: in sync` and then its class-map findings, and exits 1; after CF1 the stale-lesson findings take the same path, so a failing check still says `in sync`.
+- **Files:** `src/refmatrix/memory_index.py` (`run` / `check_classes`), `cli` `memory index`
+- **Root cause:** the sync verdict and the class-map findings are printed by separate steps.
+- **Fix:** open; a small change after CF1 (say `in sync` only when nothing is found, or name it as the index-body verdict).
+- **Status:** open
+- **Tags:** memory-index, check, misleading-output
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family docs-process · guard prose-only
 
 ## Archived rows {#archived}
 

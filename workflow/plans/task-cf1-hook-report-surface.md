@@ -83,7 +83,7 @@ only). Off these two commands (focus hook, save-state; `_counted` since I1.b3 or
 New engine module `src/refmatrix/hook_reports.py` (stdlib, `telemetry.invocation_source`,
 `envknob`, `instructions` constants; no `verbs`, no `cli`: ADR 0006 L1, L2).
 
-- `REPORTED = ("scan-prompt", "memory recall")`: the generated prompt commands it covers.
+- `REPORTED = ("scan-prompt", "memory recall", "handoff remind")`: the generated prompt commands it covers (`handoff remind` added by L460: its one stderr source, the envelope parser, records a pointer-error row no surface prints).
 - `@reported(command, root=<callable>)` wraps the click callback. Inactive unless
   `invocation_source() == "hook"`. Active: for the call `sys.stderr` is a tee (each write passes
   to the real stderr unchanged and is kept, the last 64 KiB). An exception leaving the callback
@@ -146,7 +146,7 @@ reporter: the index is that path's surface, and save-state and the bridge are no
 
 Rule: every `rmx` command a rendered UserPromptSubmit entry runs is `_counted` (its sink in the
 command), REPORTED (its callback carries the mark), or on the test's named exempt list (`focus
-hook --event input`: I1.b3's counted capture; `curator status`: its signal is stdout); and a
+hook --event input`: I1.b3's counted capture; `curator status`: its signal is stdout) (L460: the rule covers every command, masked or not, since Claude Code keeps a hook's exit-0 stderr from the model either way; `handoff remind` is REPORTED, not exempt); and a
 render with a REPORTED command renders the SessionStart report entry. The walk covers every option
 setting (the producer census's sweep). Planted must-fail: the render plus `rmx planted
 2>/dev/null || true`; a REPORTED name whose callback has no mark. The pattern asked for a static
