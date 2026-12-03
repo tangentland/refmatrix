@@ -228,6 +228,11 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-526 | 2026-12-02 | - | [the store's `calls` / `called_by` edges come from a `.tldr/cache/call_graph.json` last built 2026-08-28: a function added since has no caller edge (`say_hook_report`: 0, rg finds `verbs.py:3228`)…](#bug-526) | open | - | 1 | graph-consistency | prose-only |
 | bug-527 | 2026-12-02 | - | [the hub scheduler fires each op with `Popen` and never waits: no bound on concurrent runs, stdout and stderr to /dev/null, and `_loop` swallows every exception…](#bug-527) | open | - | 1 | silent-failure | prose-only |
 | bug-528 | 2026-12-02 | - | [`instructions._said_rows` leaves the `handoff` kind out of its sum, so `rows` never matches and every SessionStart says the same old failure rows again (live: 258 rows, 83 counted as said)…](#bug-528) | open | - | 1 | silent-failure | prose-only |
+| bug-529 | 2026-12-02 | - | [`rmx tldr-warm --semantic` runs `tldr semantic index`, then ingests with `source="tldr"`, which never reads the `metadata.json` it just wrote…](#bug-529) | open | - | 1 | graph-consistency | prose-only |
+| bug-530 | 2026-12-02 | - | [`scheduler.add_job` / `remove_job` overwrite an unreadable `schedule.json` with the one new job…](#bug-530) | open | - | 1 | silent-failure | prose-only |
+| bug-531 | 2026-12-02 | - | [`rmx tldr-warm --semantic` lets `tldr semantic index` reach the Hugging Face hub: no offline env; it downloads bge-large (1.3 GB) when uncached…](#bug-531) | open | - | 1 | other | prose-only |
+| bug-532 | 2026-12-02 | - | [`rmx save-state` prints the stale-lesson stderr line twice (a doubled warning)…](#bug-532) | open | - | 1 | memory-session | prose-only |
+| bug-533 | 2026-12-02 | - | [`rmx memory index --check` prints `in sync` and then its findings, exit 1…](#bug-533) | open | - | 1 | docs-process | prose-only |
 
 ## Details {#details}
 
@@ -2608,7 +2613,8 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Symptom:** the lead, asked "do you use rmx to find the callers of functions?": `rmx query "calls:say_hook_report"` → `cardinality=0` and `rmx neighbors say_hook_report` lists only docs, while `rg` finds the one caller, `src/refmatrix/verbs.py:3228` (`_sw.say_hook_report("scan-prompt", text)`); `rmx query "calls:parse_gmd"` → 3 rows, `rg` → 4 call sites (`sync.py:75`, `ingest_gmd.py:123`, `:1526`, `:1683`).
 - **Files:** `src/refmatrix/sync.py` (`_ingest_tldr` re-reads the cache on a `.py` touch), `src/refmatrix/cli/ingest_cmds.py` (`tldr-warm`, the only writer), `.tldr/cache/call_graph.json`, `.tldr/cache/semantic/metadata.json`
 - **Root cause:** nothing rebuilds the tldr cache. `call_graph.json` and `semantic/metadata.json` are dated 2026-08-28 and `.tldr/status` reads `stopped`; sync re-ingests the stale file on every `.py` touch, so every function, caller and module path since then (29.5's `cli/` split included) is missing or wrong in the code graph. `say_hook_report` (added `70018e09`, 2026-12-01) is not in the file at all. The `tldr` CLI (1.5.2, `~/claude_tools/tldr-venv`, `~/bin/tldr`) is installed.
-- **Fix:** open. Candidates: rebuild the cache on a schedule or when `.py` files are newer than it (`rmx tldr-warm`), and report a cache older than its newest `.py` file on `rmx stats --stale` / the SessionStart lines; then measure caller recall against `rg` on a sample.
+- **Measured after a refresh (2026-12-02, the user's `rmx tldr-warm . --semantic`: warm 480 s, semantic index 780 s, ingest 1,983 s, 54 min, 62,068 entities; `workflow/review-output/tldr-warm-timing-2026-12-02.log`):** staleness is fixed (`parse_gmd`: 4 of 4 `src/` callers), but tldr's resolver, in `call_graph.json` and `metadata.json` alike, makes no edge for a call through a module object: `daemon_mod.ping(` has 51 `src/` sites and 5 known callers, all in `daemon.py`; `daemon.call(` 67 sites, 3 callers; `_sw.say_hook_report` none. This tree has 486 function-local `from refmatrix import <module>` lines, so most cross-module callers stay invisible after any refresh.
+- **Fix:** open. Two parts: (1) keep the cache fresh (POP row 1q, L457); (2) resolve `module.func()` calls, e.g. rmx's own AST pass binding module aliases to their functions. Candidates for (1): rebuild the cache on a schedule or when `.py` files are newer than it (`rmx tldr-warm`), and report a cache older than its newest `.py` file on `rmx stats --stale` / the SessionStart lines; then measure caller recall against `rg` on a sample.
 - **Status:** open
 - **Tags:** tldr, call-graph, code-graph, retrieval
 - **Prior:** `todo#g12` / not-reached / retrieval-miss (G12, 2026-09-15: a code entity missing from the index that `tldr context` found)
@@ -2639,6 +2645,71 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Tags:** session-start, hook-failures, row-1p
 - **Prior:** `none` / n/a / novel
 - **Seen:** 1 · family silent-failure · guard prose-only
+
+### bug-529 {#bug-529}
+
+- **Opened:** 2026-12-02
+- **Release:** -
+- **Symptom:** arch-1q (17.2a spec, Q-c), confirmed by the lead in `ingest._ingest_path_inner`: `metadata.json` is read only for `source in ("auto", "metadata")`; `rmx tldr-warm --semantic` runs `tldr semantic index` (minutes of bge-large embedding) and then calls `_ingest(..., source="tldr")`, so the file it produced is never ingested. `docs/SYSTEM.md` reads as if it were.
+- **Files:** `src/refmatrix/cli/ingest_cmds.py` (`tldr_warm`), `src/refmatrix/ingest.py` (`_ingest_path_inner`), `docs/SYSTEM.md`
+- **Root cause:** the `--semantic` flag was widened to run `tldr semantic index` (its docstring) without changing the ingest's source.
+- **Fix:** open; Q210 decides what the nightly step does about it.
+- **Status:** open
+- **Tags:** tldr, ingest, row-1q
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family graph-consistency · guard prose-only
+
+### bug-530 {#bug-530}
+
+- **Opened:** 2026-12-02
+- **Release:** -
+- **Symptom:** arch-1q (17.2a spec, finding 2): `scheduler.load_schedule` returns `{}` for an unreadable `schedule.json`, and `add_job` / `remove_job` then write the file with only their one change, losing every other job silently.
+- **Files:** `src/refmatrix/scheduler.py` (`load_schedule`, `add_job`, `remove_job`)
+- **Root cause:** an unreadable file is read as empty.
+- **Fix:** open; in 17.2a (its R9).
+- **Status:** open
+- **Tags:** hub, scheduler, row-1q
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family silent-failure · guard prose-only
+
+### bug-531 {#bug-531}
+
+- **Opened:** 2026-12-02
+- **Release:** -
+- **Symptom:** the user's `rmx tldr-warm . --semantic` (2026-12-02 17:44): during `tldr semantic index` the process held `TCP 192.168.16.129:52855->108.138.246.79:443` (a CloudFront address; the model was cached since 2026-03-01, so a hub check, not a download). arch-1q: with stdin not a TTY and the model uncached, `tldr/semantic.py` `_confirm_download` downloads `BAAI/bge-large-en-v1.5` (1.3 GB).
+- **Files:** `src/refmatrix/cli/ingest_cmds.py` (`tldr_warm`: the child env)
+- **Root cause:** the tldr children inherit the caller's env; nothing sets `HF_HUB_OFFLINE` / `TRANSFORMERS_OFFLINE` (the external-calls policy: models load from the local cache only).
+- **Fix:** open; in 17.2a (D5, R11).
+- **Status:** open
+- **Tags:** tldr, external-calls, row-1q
+- **Prior:** `feedback_external_calls_policy` / not-reached / retrieval-miss
+- **Seen:** 1 · family other · guard prose-only
+
+### bug-532 {#bug-532}
+
+- **Opened:** 2026-12-02
+- **Release:** -
+- **Symptom:** red-cf1 (CF1 RED, spec issue 2): with an impression lesson that names no memory file, `rmx save-state` prints the stale-lesson stderr line twice at `9069ec18`; hook text is paid in tokens, a duplicate line is a defect.
+- **Files:** `src/refmatrix/memory_index.py` (`_say_stale_lessons`), its save-state callers
+- **Root cause:** not yet read: two index writes per save-state each say it.
+- **Fix:** open; a small change after CF1.
+- **Status:** open
+- **Tags:** memory-index, save-state, duplicate-line
+- **Prior:** `feedback_hook_text_is_paid_in_tokens` / not-reached / retrieval-miss
+- **Seen:** 1 · family memory-session · guard prose-only
+
+### bug-533 {#bug-533}
+
+- **Opened:** 2026-12-02
+- **Release:** -
+- **Symptom:** red-cf1 (CF1 RED, spec issue 3): `rmx memory index <dir> --check` prints `MEMORY.md: in sync` and then its class-map findings, and exits 1; after CF1 the stale-lesson findings take the same path, so a failing check still says `in sync`.
+- **Files:** `src/refmatrix/memory_index.py` (`run` / `check_classes`), `cli` `memory index`
+- **Root cause:** the sync verdict and the class-map findings are printed by separate steps.
+- **Fix:** open; a small change after CF1 (say `in sync` only when nothing is found, or name it as the index-body verdict).
+- **Status:** open
+- **Tags:** memory-index, check, misleading-output
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family docs-process · guard prose-only
 
 ## Archived rows {#archived}
 
