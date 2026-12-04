@@ -241,6 +241,9 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-539 | 2026-12-03 | - | [8 tests lag intended src changes in 0.91.0's full suite: ac4b_xii_c flags verb_run's verb-request parse; bulk_write's POST_HEAD_TABLES lacks idempotency_keys; ac8b's prompt is a task-notification L426 now skips; deferrals_clean's allow-list and pagerank.py:185 (full-0910)](#bug-539) | open | - | 1 | test-isolation | prose-only |
 | bug-540 | 2026-12-03 | - | [test_run_watcher_picks_up_new_file never gets an FSEvents batch while fseventsd holds 100% CPU; fails at c3e00d42 too (full-0910 triage)](#bug-540) | open | - | 1 | test-isolation | prose-only |
 | bug-541 | 2026-12-04 | - | [`rmx sync -f <tracked file>` reports `synced +1 ~0 -0` on every run and `rmx stats --stale` still lists the file afterwards (two ADRs edited while fseventsd was pegged)](#bug-541) | open | - | 1 | graph-consistency | prose-only |
+| bug-542 | 2026-12-04 | - | [`graph_from_store` on a fresh `Store(read_only=True)` reads `_partition_id` while None: 0 ids, 0 subjects, empty type_counts, no word, `successors` full (draft-2610)](#bug-542) | open | - | 1 | silent-failure | prose-only |
+| bug-543 | 2026-12-04 | - | [4 legacy duplicate feedback rows in the store beside the proper ids (feedback-no-silent-failures, recall-state-means-resume, refmatrix-dev-deploy-split, save-state-means-handoff): the type fold's count reads 132, not 129 (draft-2610)](#bug-543) | open | - | 1 | memory-session | prose-only |
+| bug-544 | 2026-12-04 | - | [`feedback_prefer_existing_infra` has `type: feedback` at the top level, not under `metadata`, so the store reads it as `curated` (draft-2610; 26.7 AC-S1's reference_utilities_dir shape)](#bug-544) | open | - | 1 | memory-session | prose-only |
 
 ## Details {#details}
 
@@ -2826,6 +2829,45 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Tags:** sync, stats, stale, watcher, fsevents
 - **Prior:** `none` / n/a / novel
 - **Seen:** 1 · family graph-consistency · guard prose-only
+
+### bug-542 {#bug-542}
+
+- **Opened:** 2026-12-04
+- **Release:** 0.91.0
+- **Symptom:** draft-2610 (26.10 D6 step 2): `memory_index.graph_from_store` on a fresh `Store(read_only=True)` of a catalog copy reads `store._partition_id` while it is still None and returns 0 ids, 0 subjects and empty `type_counts` with no message, while `successors` stays full; a marked render then had no subject lines and `--check-reach` failed on 290.
+- **Files:** `src/refmatrix/memory_index.py` (`graph_from_store`)
+- **Root cause:** the partition is resolved lazily (`store.partition_id`) and this reader takes the raw attribute; the daemon paths bind it first, so production looks unaffected (draft-2610's read).
+- **Fix:** open: resolve `store.partition_id` first, and refuse loudly on an unresolved partition; a change, one agent.
+- **Status:** open
+- **Tags:** memory-index, silent-failure, partition
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family silent-failure · guard prose-only
+
+### bug-543 {#bug-543}
+
+- **Opened:** 2026-12-04
+- **Release:** 0.91.0
+- **Symptom:** draft-2610: the store holds four legacy feedback rows beside the proper ids (`feedback-no-silent-failures`, `recall-state-means-resume`, `refmatrix-dev-deploy-split`, `save-state-means-handoff`); the type fold's `--limit` reads 132, not 129.
+- **Files:** the live store's memory partition; `src/refmatrix/ingest_gmd.py` (the bridge)
+- **Root cause:** rows from an older id scheme the bridge never purged.
+- **Fix:** open: find their source files (or none) and forget the orphans through the audited path, backed up.
+- **Status:** open
+- **Tags:** memory, bridge, duplicates
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family memory-session · guard prose-only
+
+### bug-544 {#bug-544}
+
+- **Opened:** 2026-12-04
+- **Release:** 0.91.0
+- **Symptom:** draft-2610: `feedback_prefer_existing_infra.md` carries `type: feedback` at the top level of its frontmatter, not under `metadata:`; the store reads it as `curated`.
+- **Files:** `~/.claude/projects/-Users-tholley-claude-tools-refmatrix/memory/feedback_prefer_existing_infra.md`
+- **Root cause:** a hand-written file outside MEMORY-RULES `#frontmatter`; the same shape as 26.7 AC-S1's `reference_utilities_dir`.
+- **Fix:** open: move `type:` under `metadata:` at 26.10's D6 step 4 (the live write, backed up).
+- **Status:** open
+- **Tags:** memory, frontmatter
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family memory-session · guard prose-only
 
 ## Archived rows {#archived}
 
