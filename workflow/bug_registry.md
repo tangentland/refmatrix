@@ -246,6 +246,8 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-544 | 2026-12-04 | - | [`feedback_prefer_existing_infra` has `type: feedback` at the top level, not under `metadata`, so the store reads it as `curated` (draft-2610; 26.7 AC-S1's reference_utilities_dir shape)](#bug-544) | closed 2026-12-04: a live memory file, no repo sha: `type` moved under `metadata` at L475's write (backed up first to `refmatrix-backup-memdir-2610-20261204-0855`) | - | 1 | memory-session | prose-only |
 | bug-545 | 2026-12-04 | - | [`rmx` pointed at a root with no `.refmatrix/` exits 1 ("no refmatrix at ...") but still writes `cli.log` and `query.log` into that root: 200 + 90 lines in the repo root from 50 `--check-reach` routes](#bug-545) | open | - | 1 | silent-failure | prose-only |
 | bug-546 | 2026-12-04 | - | [`KEPT_STDIN_PARSES` and its stale-entry assert (`test_agent_context_usage.py:4005-4019`) have no committed must-fail case; a filter keyed by file, or a dropped stale assert, would pass (bsd-fix539 MEH-1)](#bug-546) | open | - | 1 | test-isolation | prose-only |
+| bug-547 | 2026-12-04 | - | [A reader subagent spawned by teammate perf-relform cannot hand back: `SubagentHandback` answers "Nothing was sent: the agent that spawned you is no longer running" while the teammate waits on the Agent call; the harness's handback-send-enforce stop hook loops it 4-5 times; delivered only after the parent SendMessages it](#bug-547) | open | - | 1 | other | prose-only |
+| bug-548 | 2026-12-04 | - | [A brief's `limits:` line with `lane_runs=0` is refused ("is not a positive integer", `agent_limits.py:135`) and the rules dispatcher fails on every tool call of that agent (11 failures), so none of its limits are enforced; 0 ("no lane runs") is a valid intent](#bug-548) | open | - | 1 | other | prose-only |
 
 ## Details {#details}
 
@@ -2897,6 +2899,32 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Prior:** `claude#test-discipline` / injected / salience-miss
 - **Seen:** 1 · family test-isolation · guard prose-only
 
+### bug-547 {#bug-547}
+
+- **Opened:** 2026-12-04
+- **Release:** -
+- **Symptom:** perf-relform's readers (`a6b85d93…`, `a60b86f4…`, `aa468033…`, `a1694ab3…`; `.refmatrix/agents/launches.jsonl`) each call `SubagentHandback` 4-5 times; each answers `{"success":false,"message":"Nothing was sent: the agent that spawned you is no longer running."}` and `[handback-send-enforce]` blocks the stop again (4-5 `stop` rows per reader). It succeeds after perf-relform sends the reader a message. perf-relform re-spawned the same reader 4 times chasing the answer.
+- **Files:** none in rmx (`handback-send-enforce` is the Claude Code harness's, not rmx's); the cost lands on perf-relform's usage.
+- **Root cause:** suspected harness: a teammate waiting on a foreground Agent call is seen as not running by its child's handback.
+- **Fix:** open: a nested-reader brief tells the reader to write its answer to a named file and the parent reads the file; feedback drafted to Claude Code.
+- **Status:** open
+- **Tags:** agents, handback, harness, perf-relform
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family other · guard prose-only
+
+### bug-548 {#bug-548}
+
+- **Opened:** 2026-12-04
+- **Release:** -
+- **Symptom:** SessionStart: "rmx rules: dispatcher failed 11 times ... rules fire PreToolUse: .../perf-relform.md: line 57: `lane_runs=0` is not a positive integer". The lead's amendment (`94deb3e0`) set `lane_runs=0`; perf-relform ran with no limit enforced from 09:41 to the fix.
+- **Files:** `src/refmatrix/agent_limits.py:135`; the rules dispatcher's PreToolUse path.
+- **Root cause:** the parser accepts only positive integers, and one bad `limits:` line fails the whole dispatch for that agent instead of refusing the line or failing closed.
+- **Fix:** worked around: amendment `99fd314d` sets `lane_runs=1`. Open: accept 0 as "none allowed", and a bad limits line denies with its message instead of disabling the agent's rules.
+- **Status:** open
+- **Tags:** agent-limits, rules, brief, fail-open
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family other · guard prose-only
+
 ## Archived rows {#archived}
 
 Fixed and closed bugs, whole, in [[finished-bugs#rows]]. One line each here, so a commit that names one still finds its row (R158) and its fix sha (R162). {#archived-body}
@@ -3239,3 +3267,8 @@ Append a new bug here as one row (the 11 columns below); the next `scripts/bug-r
 
 | ID | Symptom / error | File(s) | Root cause | Fix | Tags | Status | Seen | Family | Prior | Guard |
 |----|----|----|----|----|----|----|----|----|----|----|
+| bug-549 | `rmx context <function>` (resolved to its concept, the default path) prints the anchor's callers under `CALLS (calls)` and its callees under `CALLED BY`: `build_context`'s 23 tests listed as what it calls; `require_daemon` shown with 4 callers against 14. `PRIMER.md`'s `build_context(224) called_by:15 calls:83` reads backwards the same way (83 callers). perf-relform: 4 of 4 direction questions wrong in prose, Opus and Sonnet | `src/refmatrix/context.py:40` (`LINKAGE_LABELS`), `_concept_rows` (`context.py:1199`); the PRIMER renderer | for a concept anchor the `calls` bitmap holds the entities that call the anchor, but the label reads from the member's side, while every other label (`DEFINED BY`, `MENTIONED IN`) reads from the anchor; for a code-entity anchor (`_entity_anchored_rows`) the labels are right | - (open: label each relation by its direction from the anchor, per anchor kind; the PRIMER the same) | context, render, labels, direction, primer | open | 1 | retrieval-ranking | `none` / n/a / novel | prose-only |
+| bug-550 | `rmx context` prose prints no file for a non-code content hit: 10 of `bug-098`'s 15 rows carry no location though the bundle has `path`; perf-relform: 2 answers lost | `src/refmatrix/context.py:1502` (`_single_location`) | returns `None` for a `content` entry that is not code | - (open: print the entry's path, and its line when known) | context, render, location | open | 1 | retrieval-ranking | `none` / n/a / novel | prose-only |
+| bug-551 | `rmx context plan-of-plans#queue` returns 1 neighbour (`part-of`) while the catalog holds 112 inbound `implements`, 54 `depends-on` and 827 `mentions` rows for it; `claude#no-silent-failures` likewise returns 1 (perf-relform, read-only catalog copy) | `src/refmatrix/context.py:1199` (`_concept_rows`) | a concept anchor reads only its `concept_id` side; typed `rel:` edges INTO a section are stored on the `entity_id` side, and a second entity of the same name exists | - (open: read a section anchor's inbound edges on the entity side; decides whether 24.6 can inject a section's links at all) | context, gmd, sections, inbound-edges | open | 1 | retrieval-ranking | `none` / n/a / novel | prose-only |
+| bug-552 | `estimate_tokens` (chars / 4) estimates 11,111 tokens for the five prose renderings that measured 17,000 to 19,000 (1.7x to 2x under); a `max_tokens` budget admits about twice the tokens it names (the 9,500-byte hook clamp counts bytes and is unaffected) | `src/refmatrix/context.py:55` (`estimate_tokens`) | a fixed 0.25 tokens per byte; this text measures 0.38 to 0.50 tokens per byte (perf-relform's reader-run fits) | - (open: calibrate on measured text, or budget in bytes as the hook clamp does) | context, budget, tokens | open | 1 | budget-latency | `none` / n/a / novel | prose-only |
+| bug-553 | `rmx verb run rmx_context --session s --json` with the daemon absent exits 4 `VerbAbsentError` ("daemon not running"), recorded by red-245 (`mod/tests/fixtures/store_bodies.ts`): 24.5 d5's spawn fallback serves only verbs that run without a daemon, so the mod's `rmx_context`, the main read verb, answers an error whenever the daemon is down | `src/refmatrix/verbs_host.py` (in-process verb run); plan-24 24.5 d5 | `rmx_context` is a daemon-only verb; nothing gives it a daemonless read path on the verb surface | - (open: decide whether the verb gets a daemonless path, as `rmx context`'s grep floor intends, or the error stays; L480 (9) accepts the error for 24.5) | mod, verbs, daemon-absent, rmx-context | open | 1 | other | `none` / n/a / novel | prose-only |

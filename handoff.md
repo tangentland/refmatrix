@@ -23,29 +23,32 @@ rel: depends-on -> [[process-v2]]
 **No active goal.** The mod-start goal was met and cleared by the user (L424); if it still shows
 as set, a bare `/goal` clears it. {#active-goal-body}
 
-**Position (2026-12-04 ~09:15, session 845fc540; a triggered save, nothing committed by it).**
-0.91.0 is deployed and pushed (tag `v0.91.0`; origin/main `29d2ac0c`). **26.10 is done**: the
-feedback class map is live (L475; 12 classes over 129) and the `.memory-layout` marker is placed
-(L373; MEMORY.md 23,906 chars, `--check` 0 with ranking, `--check-reach` ok; backups
-`refmatrix-backup-memdir-2610-20261204-0855`, `...-marker-20261204-0903`). New memory files go
-into type folders now. **Order (L476): plan-24 next, 24.5 -> 24.8; rows 1q-1x and row 3 wait.**
-- **24.5:** arch-245 revising the spec (L443's carried items, checked against 0.91.0, the RED
-  list); then RED and GREEN; re-probe rows 17, 21, 23, 24 are the lead's (two interactive),
-  read before 24.5 merges.
-- **bug-539** (8 lagging tests): fix-539 running beside 24.5.
-- `fseventsd` restarted (L474) after the Contacts churn was killed (L473); bug-541 (`sync -f` leaves
-  files in `stats --stale`), bug-542..544 logged (544 closed, 535 fixed).
-- Rulings L467-L476; questions Q213-Q220 answered, none open (next Q221).
+**Position (2026-12-04 ~09:45, session 845fc540).** 0.91.0 deployed and pushed (tag `v0.91.0`).
+**26.10 done** (map live L475, marker placed L373; MEMORY.md 23,872 chars, `--check` 0). **Order (L476):
+plan-24 first, 24.5 -> 24.8; rows 1q-1x and row 3 wait.** The user is short on weekly usage: keep
+the lead's context small (save-state + `/clear`) and agents cheap.
+- **24.5:** spec revised and approved (arch-245 `75feec2c`, merged `f333ddec`, L477: q1-q7 as
+  recommended); **RED PAUSED by the user ~09:50** (red-245, 42 tests; told to commit WIP, report
+  its position and wait; resume only on the user's word); then GREEN. Before 24.5 merges the lead runs
+  re-probe rows 17, 21, 23, 24, 30 (plan-24 `#reprobe`) and AC-9 / AC-8's headless half.
+- **Row 1y (L478):** compact relational context: perf-relform measuring prose vs sparse rows vs a
+  grid (cut to 3 Sonnet readers); its winner feeds 24.6's injection spec. Still running at the
+  clear; its readers' hand-backs fail (bug-547), its limits line was invalid until `99fd314d`
+  (bug-548).
+- **Merged since the deploy:** fix-539 (bug-539, `e5fe51f8`; bsd-fix539 CLEAN, MEH-1 = bug-546);
+  `pagerank.py` comment only in `src/`, so no deploy.
+- Open bugs this stretch: bug-538, 540-543, 545-548. Rulings L467-L478; questions to Q221 answered,
+  none open (next Q222).
 - **Due 2026-12-07:** `scripts/stats-window1-asks.py` (L351) and `scripts/stats-limits-review.py`
   (snapshot again by 12-06; on 12-07 before `review`). {#position}
 
-**Pending user decisions:** none open (Q221 is next). {#pending}
+**Pending user decisions:** none open (Q222 is next). {#pending}
 
 **Agents at save time** (littlebig clones, briefs in `workflow/agents/<name>.md`, lane group B):
-- **arch-245** · ch-architect (Opus) · branch `arch-245` · `/Volumes/littlebig/refmatrix-arch-245` ·
-  base `93762f65` · artifact: the revised `task-24.5-mod-core.md` on its branch, report as text.
-- **fix-539** · ch-builder (Sonnet) · branch `fix-539` · `/Volumes/littlebig/refmatrix-fix-539` ·
-  base `e91a4700` · artifact: commits + `workflow/implementation_summaries/fix-539.md`, report as text.
+- **red-245** · ch-builder (Sonnet), RED for 24.5 · branch `red-245` · `/Volumes/littlebig/refmatrix-red-245` ·
+  base `36b44479` · artifact: commits + `workflow/implementation_summaries/task-24.5-red-notes.md`, report as text.
+- **perf-relform** · ch-performance-tuner, row 1y · branch `perf-relform` · `/Volumes/littlebig/refmatrix-perf-relform` ·
+  base `a8630dab` (amendment `94deb3e0`) · artifact: `workflow/measurements/relational-context-form-2026-12.md`, report as text.
 {#agents}
 
 ## This session {#did}
@@ -58,10 +61,11 @@ into type folders now. **Order (L476): plan-24 next, 24.5 -> 24.8; rows 1q-1x an
 ## Resume {#resume}
 
 1. Read the compaction handoff file if named; `ListAgents`; this file's `#agents`.
-2. **arch-245 reports:** read the revised 24.5 spec and its questions; put them to the user
-   (Q221+); on approval merge it and dispatch RED (red-245), then GREEN in separate hands.
-3. **fix-539 reports:** read the diff and the tally; merge `--no-ff` with the POP.
-4. Run re-probe rows 17, 21, 23, 24 (plan-24 `#reprobe`) before 24.5 merges.
+2. **red-245 reports:** read its notes and spec issues; rule the issues (an L-row), then dispatch
+   GREEN (green-245, separate hands) from RED's sha.
+3. **perf-relform reports:** read the table; record the winning form as a 24.6 spec input (row 1y).
+4. Run re-probe rows 17, 21, 23, 24, 30 and AC-9 / AC-8 headless before 24.5 merges.
 5. Then 24.6 -> 24.7 -> 24.8 (L476); rows 1q-1x and 3 after.
+6. The user pushes (14+ commits ahead of origin/main at this save).
 
 {#resume-body}

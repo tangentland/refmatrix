@@ -1,0 +1,8 @@
+{"q1": ["src.refmatrix.context.py.ContextEntry", "src.refmatrix.context.py.ContextBundle", "tests/test_ingest_refuses_a_file.py::_rows_for"],
+"q2": 23,
+"q3": 8,
+"q4": ["tests/test_context_degree.py", "tests/test_kwic.py", "tests/test_context.py", "tests/test_rrf.py"],
+"q5": "no",
+"q6": 28,
+"q7": ["src.refmatrix.context.py.ContextEntry", "src.refmatrix.context.py.ContextBundle", "tests/test_ingest_refuses_a_file.py::_rows_for"],
+"q8": ["tests/test_rrf.py::test_build_context_fuse_includes_high_rank_from_late_linkage", "tests/test_rrf.py::test_build_context_fuse_preserves_anchor_and_groups"]}
