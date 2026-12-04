@@ -117,7 +117,9 @@ four bear on 24.6 whatever form it picks, because P stays `rmx context`'s output
   while every other label (`DEFINED BY`, `MENTIONED IN`, `IMPORTED BY`) reads from the anchor.
   For a code-entity anchor (`_entity_anchored_rows`) the same labels are right. `rmx context
   <function>` resolves to the concept first, so the default path shows the wrong reading.
-  Measured cost: 4 of 4 direction questions wrong in P, both models. {#d1}
+  Measured cost: 4 of 4 direction questions wrong in P, both models. `.refmatrix/PRIMER.md`
+  prints the same bitmaps under the same names (`build_context(224) called_by:15 calls:83`:
+  83 callers, 15 callees), so it reads backwards too. {#d1}
 - **D2. A non-code content hit prints no file.** `_single_location`
   (`src/refmatrix/context.py:1502`) returns nothing for a `content` entry that is not code, so
   10 of s3's 15 rows carry no file in P; the bundle has it (`path`). {#d2}
