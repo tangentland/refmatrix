@@ -1,0 +1,82 @@
+fit: subagent_tokens = 82033 + 0.4309 x prompt_bytes  (r2 0.941, n=30)
+
+| form | model | right / asked | accuracy | parity set | rendering bytes | est tokens (chars/4) | fit tokens | accuracy per 1,000 fit tokens |
+|---|---|---|---|---|---|---|---|---|
+| P | opus | 38 / 40 | 95.0% | 100.0% | 44,448 (5 subgraphs) | 11,111 | 19,153 | 0.248 |
+| P | sonnet | 35 / 40 | 87.5% | 97.2% | 44,448 (5 subgraphs) | 11,111 | 19,153 | 0.228 |
+| P | both | 73 / 80 | 91.2% | 98.6% | 44,448 (5 subgraphs) | 11,111 | 19,153 | 0.238 |
+| S | opus | 40 / 40 | 100.0% | 100.0% | 17,475 (5 subgraphs) | 4,366 | 7,530 | 0.664 |
+| S | sonnet | 39 / 40 | 97.5% | 97.2% | 17,475 (5 subgraphs) | 4,366 | 7,530 | 0.647 |
+| S | both | 79 / 80 | 98.8% | 98.6% | 17,475 (5 subgraphs) | 4,366 | 7,530 | 0.656 |
+| G | opus | 40 / 40 | 100.0% | 100.0% | 19,016 (5 subgraphs) | 4,752 | 8,194 | 0.610 |
+| G | sonnet | 39 / 40 | 97.5% | 97.2% | 19,016 (5 subgraphs) | 4,752 | 8,194 | 0.595 |
+| G | both | 79 / 80 | 98.8% | 98.6% | 19,016 (5 subgraphs) | 4,752 | 8,194 | 0.603 |
+
+accuracy per 1,000 fit tokens = accuracy / (mean fit tokens per subgraph / 1,000); parity set = without the 4 direction questions and the 2 P-absent ones (s3 q4, q7): 34 per form and model
+per-form fit (shared intercept 83230, r2 0.961): tokens per byte P 0.383, S 0.221, G 0.218; rendering tokens over the 5 subgraphs: P 17,043, S 3,861, G 4,155
+
+Measured token differences: the same subgraph and model, one reader per form, so the system context and questions cancel; what is left is the rendering difference plus the answer's own variance.
+
+| subgraph | model | P - S tokens | G - S tokens | P - S bytes | G - S bytes |
+|---|---|---|---|---|---|
+| s1-hub-function | opus | 1,740 | -454 | 3,170 | 232 |
+| s1-hub-function | sonnet | 2,119 | 1 | 3,170 | 232 |
+| s2-memory | opus | 5,785 | 396 | 14,121 | 490 |
+| s2-memory | sonnet | 6,364 | 84 | 14,121 | 490 |
+| s3-bug | opus | 1,436 | -255 | 816 | 105 |
+| s3-bug | sonnet | -74 | -554 | 816 | 105 |
+| s4-doc-section | opus | 3,113 | 342 | 5,606 | 380 |
+| s4-doc-section | sonnet | 2,963 | 209 | 5,606 | 380 |
+| s5-mixed | opus | 1,467 | 539 | 3,260 | 334 |
+| s5-mixed | sonnet | 1,607 | -80 | 3,260 | 334 |
+| all 5 | opus | 13,541 | 568 | 26,973 | 1,541 |
+| all 5 | sonnet | 12,979 | -340 | 26,973 | 1,541 |
+
+| subgraph | form | bytes | est tokens | fit tokens | opus | sonnet |
+|---|---|---|---|---|---|---|
+| s1-hub-function | P | 6,888 | 1,722 | 2,968 | 7/8 | 7/8 |
+| s1-hub-function | S | 3,718 | 929 | 1,602 | 8/8 | 7/8 |
+| s1-hub-function | G | 3,950 | 987 | 1,702 | 8/8 | 7/8 |
+| s2-memory | P | 17,676 | 4,419 | 7,617 | 8/8 | 8/8 |
+| s2-memory | S | 3,555 | 888 | 1,532 | 8/8 | 8/8 |
+| s2-memory | G | 4,045 | 1,011 | 1,743 | 8/8 | 8/8 |
+| s3-bug | P | 3,199 | 799 | 1,378 | 8/8 | 6/8 |
+| s3-bug | S | 2,383 | 595 | 1,027 | 8/8 | 8/8 |
+| s3-bug | G | 2,488 | 622 | 1,072 | 8/8 | 8/8 |
+| s4-doc-section | P | 9,813 | 2,453 | 4,228 | 8/8 | 8/8 |
+| s4-doc-section | S | 4,207 | 1,051 | 1,813 | 8/8 | 8/8 |
+| s4-doc-section | G | 4,587 | 1,146 | 1,977 | 8/8 | 8/8 |
+| s5-mixed | P | 6,872 | 1,718 | 2,961 | 7/8 | 6/8 |
+| s5-mixed | S | 3,612 | 903 | 1,556 | 8/8 | 8/8 |
+| s5-mixed | G | 3,946 | 986 | 1,700 | 8/8 | 8/8 |
+
+| form | model | missed-row | wrong-column | invented | no-answer |
+|---|---|---|---|---|---|
+| P | opus | 0 | 2 | 0 | 0 |
+| P | sonnet | 1 | 2 | 1 | 1 |
+| S | opus | 0 | 0 | 0 | 0 |
+| S | sonnet | 1 | 0 | 0 | 0 |
+| G | opus | 0 | 0 | 0 | 0 |
+| G | sonnet | 1 | 0 | 0 | 0 |
+
+| tag | P | S | G |
+|---|---|---|---|
+| count | 15/16 | 15/16 | 15/16 |
+| direction | 0/4 | 4/4 | 4/4 |
+| location | 6/6 | 6/6 | 6/6 |
+| membership | 12/12 | 12/12 | 12/12 |
+| multi | 2/2 | 2/2 | 2/2 |
+| negative | 4/4 | 4/4 | 4/4 |
+| two-hop | 24/26 | 26/26 | 26/26 |
+| typed | 10/10 | 10/10 | 10/10 |
+
+wrong answers:
+- s1-hub-function P opus q7 (direction, wrong-column): got ["tests/test_context_degree.py::test_anchor_memory_body_attached_to_bundle", "tests/test_context_degree.py::test_memory_neighbor_carries_body_through_one_hop_wa want ["src.refmatrix.context.py.ContextBundle", "src.refmatrix.context.py.ContextEntry", "tests/test_ingest_refuses_a_file.py::_rows_for"]
+- s5-mixed P opus q2 (direction, wrong-column): got 4 want 14
+- s1-hub-function P sonnet q7 (direction, wrong-column): got ["tests/test_context_degree.py::test_anchor_memory_body_attached_to_bundle", "tests/test_context_degree.py::test_memory_neighbor_carries_body_through_one_hop_wa want ["src.refmatrix.context.py.ContextBundle", "src.refmatrix.context.py.ContextEntry", "tests/test_ingest_refuses_a_file.py::_rows_for"]
+- s1-hub-function S sonnet q6 (count, missed-row): got 26 want 28
+- s1-hub-function G sonnet q6 (count, missed-row): got 26 want 28
+- s3-bug P sonnet q4 (two-hop, missed-row): got ["bsd-plan23-spec-review-3104a81"] want ["bsd-plan23-spec-review-3104a81", "bsd-plan23-spec-review-3104a81#b-1"]
+- s3-bug P sonnet q7 (two-hop, no-answer): got null want ["impression_bsd_ledger_2026_10_14#imp-binding-is-every-cache", "impression_bsd_ledger_2026_10_14#imp-yield-owns-the-binding"]
+- s5-mixed P sonnet q2 (direction, wrong-column): got 4 want 14
+- s5-mixed P sonnet q8 (count, invented): got 9 want 8

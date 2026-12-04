@@ -1,0 +1,62 @@
+{
+ "k01": [
+  "s5-mixed",
+  "G"
+ ],
+ "k02": [
+  "s2-memory",
+  "P"
+ ],
+ "k03": [
+  "s4-doc-section",
+  "G"
+ ],
+ "k04": [
+  "s3-bug",
+  "S"
+ ],
+ "k05": [
+  "s4-doc-section",
+  "S"
+ ],
+ "k06": [
+  "s4-doc-section",
+  "P"
+ ],
+ "k07": [
+  "s5-mixed",
+  "P"
+ ],
+ "k08": [
+  "s3-bug",
+  "P"
+ ],
+ "k09": [
+  "s2-memory",
+  "S"
+ ],
+ "k10": [
+  "s1-hub-function",
+  "P"
+ ],
+ "k11": [
+  "s3-bug",
+  "G"
+ ],
+ "k12": [
+  "s1-hub-function",
+  "S"
+ ],
+ "k13": [
+  "s1-hub-function",
+  "G"
+ ],
+ "k14": [
+  "s5-mixed",
+  "S"
+ ],
+ "k15": [
+  "s2-memory",
+  "G"
+ ]
+}

@@ -1,0 +1,6 @@
+bundles/
+renderings/
+prompts/
+scores.json
+__pycache__/
+data.tar.gz

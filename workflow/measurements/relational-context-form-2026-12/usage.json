@@ -1,0 +1,4 @@
+{"_note": "subagent_tokens as the Agent tool reported each reader's run (whole run: the reader's system context, the cat output, its answer); tool_uses in brackets where not 2. Readers: subagent_type claude, effort low, 2026-12-04.",
+ "opus": {"k01": 84759, "k02": 89667, "k03": 84524, "k04": 83812, "k05": 84182, "k06": 87295, "k07": 85687, "k08": 85248, "k09": 83882, "k10": 86327, "k11": 83557, "k12": 84587, "k13": 84133, "k14": 84220, "k15": 84278},
+ "sonnet": {"k01": 84011, "k02": 90200, "k03": 84023, "k04": 83790, "k05": 83814, "k06": 86777, "k07": 85698, "k08": 83716, "k09": 83836, "k10": 86000, "k11": 83236, "k12": 83881, "k13": 83882, "k14": 84091, "k15": 83920},
+ "tool_uses_not_2": {"opus": {"k01": 3, "k03": 3, "k04": 3, "k08": 3}}}
