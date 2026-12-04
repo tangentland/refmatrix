@@ -234,7 +234,7 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-532 | 2026-12-02 | - | [`rmx save-state` prints the stale-lesson stderr line twice (a doubled warning)…](#bug-532) | open | - | 1 | memory-session | prose-only |
 | bug-533 | 2026-12-02 | - | [`rmx memory index --check` prints `in sync` and then its findings, exit 1…](#bug-533) | open | - | 1 | docs-process | prose-only |
 | bug-534 | 2026-12-03 | - | [CF1's D6 exempts `curator status` as stdout-only; it prints the curator verb's warnings with `err=True` behind `|| true` (0910-S1)…](#bug-534) | open | - | 1 | silent-failure | prose-only |
-| bug-535 | 2026-12-03 | - | [26.10's D6 steps 1-3 (the draft feedback map, Q192) have no owner; live MEMORY.md 24,768 chars vs the 24,000 cap (0910-S2)…](#bug-535) | open | - | 1 | memory-session | prose-only |
+| bug-535 | 2026-12-03 | - | [26.10's D6 steps 1-3 (the draft feedback map, Q192) have no owner; live MEMORY.md 24,768 chars vs the 24,000 cap (0910-S2)…](#bug-535) | fixed 2026-12-04: the map drafted and merged `646c5941`, live per L475 (backup `refmatrix-backup-memdir-2610-20261204-0855`); MEMORY.md 23,088 chars, `--check` 0 | - | 1 | memory-session | prose-only |
 | bug-536 | 2026-12-03 | - | [`verbs_host.py` marks a class-None write `released` on an in-process dispatch timeout while the op runs on; a same-key retry runs again (0910-M1)…](#bug-536) | open | - | 1 | daemon-concurrency | prose-only |
 | bug-537 | 2026-12-03 | - | [fix-487's `open_agents` takes 0.47-0.59 s on a copy of the live ledger (0.002 s at v0.90.4), at every SessionStart recall-state and watch tick (0910-M…](#bug-537) | open | - | 1 | budget-latency | prose-only |
 | bug-538 | 2026-12-03 | - | [`_read_with_fallback` closes its snapshot read Store under `except Exception: pass`: a close failure on a path that serves memory reads is swallowed (green-0910b1)](#bug-538) | open | - | 1 | silent-failure | prose-only |
@@ -243,7 +243,7 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-541 | 2026-12-04 | - | [`rmx sync -f <tracked file>` reports `synced +1 ~0 -0` on every run and `rmx stats --stale` still lists the file afterwards (two ADRs edited while fseventsd was pegged)](#bug-541) | open | - | 1 | graph-consistency | prose-only |
 | bug-542 | 2026-12-04 | - | [`graph_from_store` on a fresh `Store(read_only=True)` reads `_partition_id` while None: 0 ids, 0 subjects, empty type_counts, no word, `successors` full (draft-2610)](#bug-542) | open | - | 1 | silent-failure | prose-only |
 | bug-543 | 2026-12-04 | - | [4 legacy duplicate feedback rows in the store beside the proper ids (feedback-no-silent-failures, recall-state-means-resume, refmatrix-dev-deploy-split, save-state-means-handoff): the type fold's count reads 132, not 129 (draft-2610)](#bug-543) | open | - | 1 | memory-session | prose-only |
-| bug-544 | 2026-12-04 | - | [`feedback_prefer_existing_infra` has `type: feedback` at the top level, not under `metadata`, so the store reads it as `curated` (draft-2610; 26.7 AC-S1's reference_utilities_dir shape)](#bug-544) | open | - | 1 | memory-session | prose-only |
+| bug-544 | 2026-12-04 | - | [`feedback_prefer_existing_infra` has `type: feedback` at the top level, not under `metadata`, so the store reads it as `curated` (draft-2610; 26.7 AC-S1's reference_utilities_dir shape)](#bug-544) | closed 2026-12-04: a live memory file, no repo sha: `type` moved under `metadata` at L475's write (backed up first to `refmatrix-backup-memdir-2610-20261204-0855`) | - | 1 | memory-session | prose-only |
 
 ## Details {#details}
 
@@ -2747,7 +2747,7 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Files:** POP row 1f; `memory_index.py`
 - **Root cause:** in the report.
 - **Fix:** open; triaged after the release's go / no-go.
-- **Status:** open
+- **Status:** fixed 2026-12-04: the map drafted and merged `646c5941`, live per L475 (backup `refmatrix-backup-memdir-2610-20261204-0855`); MEMORY.md 23,088 chars, `--check` 0
 - **Tags:** bsd-0910
 - **Prior:** `none` / n/a / novel
 - **Seen:** 1 · family memory-session · guard prose-only
@@ -2864,7 +2864,7 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Files:** `~/.claude/projects/-Users-tholley-claude-tools-refmatrix/memory/feedback_prefer_existing_infra.md`
 - **Root cause:** a hand-written file outside MEMORY-RULES `#frontmatter`; the same shape as 26.7 AC-S1's `reference_utilities_dir`.
 - **Fix:** open: move `type:` under `metadata:` at 26.10's D6 step 4 (the live write, backed up).
-- **Status:** open
+- **Status:** closed 2026-12-04: a live memory file, no repo sha: `type` moved under `metadata` at L475's write (backed up first to `refmatrix-backup-memdir-2610-20261204-0855`)
 - **Tags:** memory, frontmatter
 - **Prior:** `none` / n/a / novel
 - **Seen:** 1 · family memory-session · guard prose-only
