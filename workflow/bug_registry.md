@@ -245,6 +245,7 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-543 | 2026-12-04 | - | [4 legacy duplicate feedback rows in the store beside the proper ids (feedback-no-silent-failures, recall-state-means-resume, refmatrix-dev-deploy-split, save-state-means-handoff): the type fold's count reads 132, not 129 (draft-2610)](#bug-543) | open | - | 1 | memory-session | prose-only |
 | bug-544 | 2026-12-04 | - | [`feedback_prefer_existing_infra` has `type: feedback` at the top level, not under `metadata`, so the store reads it as `curated` (draft-2610; 26.7 AC-S1's reference_utilities_dir shape)](#bug-544) | closed 2026-12-04: a live memory file, no repo sha: `type` moved under `metadata` at L475's write (backed up first to `refmatrix-backup-memdir-2610-20261204-0855`) | - | 1 | memory-session | prose-only |
 | bug-545 | 2026-12-04 | - | [`rmx` pointed at a root with no `.refmatrix/` exits 1 ("no refmatrix at ...") but still writes `cli.log` and `query.log` into that root: 200 + 90 lines in the repo root from 50 `--check-reach` routes](#bug-545) | open | - | 1 | silent-failure | prose-only |
+| bug-546 | 2026-12-04 | - | [`KEPT_STDIN_PARSES` and its stale-entry assert (`test_agent_context_usage.py:4005-4019`) have no committed must-fail case; a filter keyed by file, or a dropped stale assert, would pass (bsd-fix539 MEH-1)](#bug-546) | open | - | 1 | test-isolation | prose-only |
 
 ## Details {#details}
 
@@ -2882,6 +2883,19 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Tags:** telemetry, check-reach, stray-files
 - **Prior:** `none` / n/a / novel
 - **Seen:** 1 · family silent-failure · guard prose-only
+
+### bug-546 {#bug-546}
+
+- **Opened:** 2026-12-04
+- **Release:** -
+- **Symptom:** bsd-fix539 MEH-1 ([[bsd-fix539-47d4ab38#meh-1]]): fix-539's exemption filter and stale-entry assert have no committed must-fail case; the control at `:4030` plants only into the scanner. The probe (`3e321832`) showed both fire today.
+- **Files:** `tests/test_agent_context_usage.py`
+- **Root cause:** the fixer's SA-6 disclosed it; no control was committed.
+- **Fix:** open: commit the probe's q1a / q1b cases (a parse beside `verb_run` in `verb_cmds.py`, a stale entry) as a control; a change, one agent.
+- **Status:** open
+- **Tags:** guard, must-fail, bsd-fix539
+- **Prior:** `claude#test-discipline` / injected / salience-miss
+- **Seen:** 1 · family test-isolation · guard prose-only
 
 ## Archived rows {#archived}
 
