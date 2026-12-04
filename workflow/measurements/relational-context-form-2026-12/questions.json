@@ -1,0 +1,349 @@
+{
+ "s1-hub-function": [
+  {
+   "id": "q1",
+   "tag": "membership",
+   "type": "set",
+   "text": "Which entities are listed under linkage `called_by`?",
+   "answer": [
+    "src.refmatrix.context.py.ContextBundle",
+    "src.refmatrix.context.py.ContextEntry",
+    "tests/test_ingest_refuses_a_file.py::_rows_for"
+   ]
+  },
+  {
+   "id": "q2",
+   "tag": "count",
+   "type": "int",
+   "text": "How many entities are listed under linkage `calls`?",
+   "answer": 23
+  },
+  {
+   "id": "q3",
+   "tag": "two-hop",
+   "type": "int",
+   "text": "How many of the entities listed under linkage `calls` live in the file tests/test_context.py?",
+   "answer": 8
+  },
+  {
+   "id": "q4",
+   "tag": "two-hop",
+   "type": "fileset",
+   "text": "Which files hold the entities listed under linkage `calls`? List the file names.",
+   "answer": [
+    "test_context.py",
+    "test_context_degree.py",
+    "test_kwic.py",
+    "test_rrf.py"
+   ]
+  },
+  {
+   "id": "q5",
+   "tag": "negative",
+   "type": "bool",
+   "text": "Is src.refmatrix.context.py.ContextEntry listed under linkage `calls`?",
+   "answer": "no"
+  },
+  {
+   "id": "q6",
+   "tag": "count",
+   "type": "int",
+   "text": "How many distinct entities does the rendering list, not counting the anchor?",
+   "answer": 28
+  },
+  {
+   "id": "q7",
+   "tag": "direction",
+   "type": "set",
+   "text": "Which entities does build_context itself call (its callees)?",
+   "answer": [
+    "src.refmatrix.context.py.ContextBundle",
+    "src.refmatrix.context.py.ContextEntry",
+    "tests/test_ingest_refuses_a_file.py::_rows_for"
+   ]
+  },
+  {
+   "id": "q8",
+   "tag": "two-hop",
+   "type": "set",
+   "text": "List every entity that lives in tests/test_rrf.py.",
+   "answer": [
+    "tests/test_rrf.py::test_build_context_fuse_includes_high_rank_from_late_linkage",
+    "tests/test_rrf.py::test_build_context_fuse_preserves_anchor_and_groups"
+   ]
+  }
+ ],
+ "s2-memory": [
+  {
+   "id": "q1",
+   "tag": "typed",
+   "type": "str",
+   "text": "Which memory does the anchor reinforce?",
+   "answer": "feedback_no_silent_failures"
+  },
+  {
+   "id": "q2",
+   "tag": "two-hop",
+   "type": "str",
+   "text": "project_write_control_point declares a `depends-on` edge of its own. To what?",
+   "answer": "project_snapshot_tier_shipped"
+  },
+  {
+   "id": "q3",
+   "tag": "two-hop",
+   "type": "set",
+   "text": "List every target of project_write_control_point's own `related-to` edges.",
+   "answer": [
+    "project_daemon_supervision_aware",
+    "project_replica_read_audit"
+   ]
+  },
+  {
+   "id": "q4",
+   "tag": "multi",
+   "type": "set",
+   "text": "Which entities are listed under BOTH linkage `mentions` and linkage `lead`?",
+   "answer": [
+    "bsd-decision-log-review-a192ba2#b-4",
+    "feedback-classes-draft-2026-12#deploy",
+    "reference_feedback_classes#deploy",
+    "task-7.2-plan-7-longmemeval#requirements",
+    "task-8.2-plan-8-derived-coverage-notes#requirements"
+   ]
+  },
+  {
+   "id": "q5",
+   "tag": "count",
+   "type": "int",
+   "text": "How many entities are listed under linkage `mentions`?",
+   "answer": 14
+  },
+  {
+   "id": "q6",
+   "tag": "location",
+   "type": "int",
+   "text": "On which line of the anchor's own file is its `related-to` edge to project_write_control_point written?",
+   "answer": 23
+  },
+  {
+   "id": "q7",
+   "tag": "two-hop",
+   "type": "int",
+   "text": "How many distinct listed entities live in files under workflow/bullshit/?",
+   "answer": 6
+  },
+  {
+   "id": "q8",
+   "tag": "membership",
+   "type": "str",
+   "text": "Which listed entity is of kind code? Give its name.",
+   "answer": "tests/test_brief_surfaces.py::test_the_cli_never_opens_a_write_store_directly"
+  }
+ ],
+ "s3-bug": [
+  {
+   "id": "q1",
+   "tag": "membership",
+   "type": "set",
+   "text": "Which entities are listed under linkage `walk`?",
+   "answer": [
+    "bsd-plan23-spec-review-3104a81",
+    "project_bug098_writer_partition_race",
+    "project_bug105_fragment_cache_partition#fact",
+    "savestate_9ff8591467c3"
+   ]
+  },
+  {
+   "id": "q2",
+   "tag": "count",
+   "type": "int",
+   "text": "How many entities are listed under linkage `content`?",
+   "answer": 10
+  },
+  {
+   "id": "q3",
+   "tag": "membership",
+   "type": "str",
+   "text": "Which entity under linkage `content` has the highest score (weight)?",
+   "answer": "savestate_9ff8591467c3#root"
+  },
+  {
+   "id": "q4",
+   "tag": "two-hop",
+   "type": "set",
+   "text": "Which listed entities live in the file workflow/bullshit/2026-10-14-1110-plan23-spec-review-binding-exactly-once-and-the-unseen-wedge-3104a81.md?",
+   "answer": [
+    "bsd-plan23-spec-review-3104a81",
+    "bsd-plan23-spec-review-3104a81#b-1"
+   ]
+  },
+  {
+   "id": "q5",
+   "tag": "count",
+   "type": "int",
+   "text": "How many listed entities are of kind doc?",
+   "answer": 3
+  },
+  {
+   "id": "q6",
+   "tag": "typed",
+   "type": "str",
+   "text": "Which concept is the same as the anchor (linkage `same_as`)?",
+   "answer": "bug_098"
+  },
+  {
+   "id": "q7",
+   "tag": "two-hop",
+   "type": "set",
+   "text": "Which listed entities live in the file impression_bsd_ledger_2026_10_14.md?",
+   "answer": [
+    "impression_bsd_ledger_2026_10_14#imp-binding-is-every-cache",
+    "impression_bsd_ledger_2026_10_14#imp-yield-owns-the-binding"
+   ]
+  },
+  {
+   "id": "q8",
+   "tag": "two-hop",
+   "type": "set",
+   "text": "Which entities listed under linkage `walk` also have their own `#root` section listed under linkage `content`? Give the walk entities' names.",
+   "answer": [
+    "project_bug098_writer_partition_race",
+    "savestate_9ff8591467c3"
+   ]
+  }
+ ],
+ "s4-doc-section": [
+  {
+   "id": "q1",
+   "tag": "typed",
+   "type": "str",
+   "text": "What is the anchor part of?",
+   "answer": "refmatrix/adr-0007-instruction-architecture#root"
+  },
+  {
+   "id": "q2",
+   "tag": "count",
+   "type": "int",
+   "text": "How many entities is the anchor specified by?",
+   "answer": 14
+  },
+  {
+   "id": "q3",
+   "tag": "two-hop",
+   "type": "int",
+   "text": "How many of the entities the anchor is specified by come from task-H1.c-composition-and-detection?",
+   "answer": 9
+  },
+  {
+   "id": "q4",
+   "tag": "location",
+   "type": "int",
+   "text": "On which line of the anchor's file is its `derives-from` edge to ledger-rulings#rulings written?",
+   "answer": 1128
+  },
+  {
+   "id": "q5",
+   "tag": "typed",
+   "type": "set",
+   "text": "Which entities does the anchor derive from?",
+   "answer": [
+    "2026-12-01-pattern-scan-hook-stderr-not-a-surface#class-fix",
+    "bsd-267-257fe8f6#s1",
+    "ledger-rulings#rulings",
+    "plan-24-mod-transport#questions",
+    "spec-alignment-2026-11-26#rows-11-13"
+   ]
+  },
+  {
+   "id": "q6",
+   "tag": "negative",
+   "type": "bool",
+   "text": "Does the anchor amend plan-24-mod-transport#questions?",
+   "answer": "no"
+  },
+  {
+   "id": "q7",
+   "tag": "typed",
+   "type": "str",
+   "text": "What is the anchor evidence for?",
+   "answer": "mod-probe-batch3-results"
+  },
+  {
+   "id": "q8",
+   "tag": "location",
+   "type": "str",
+   "text": "Which entity's edge is written at line 1160 of the anchor's file?",
+   "answer": "task-26.10-feedback-class-map#decisions"
+  }
+ ],
+ "s5-mixed": [
+  {
+   "id": "q1",
+   "tag": "membership",
+   "type": "set",
+   "text": "Which entities are listed under linkage `called_by`?",
+   "answer": [
+    "src/refmatrix/discovery.py::daemon_status",
+    "src/refmatrix/httpsock.py::in_host_for",
+    "src/refmatrix/verbs.py::VerbAbsentError",
+    "src/refmatrix/verbs.py::VerbBusyError"
+   ]
+  },
+  {
+   "id": "q2",
+   "tag": "direction",
+   "type": "int",
+   "text": "How many entities call require_daemon (are its callers)?",
+   "answer": 14
+  },
+  {
+   "id": "q3",
+   "tag": "two-hop",
+   "type": "int",
+   "text": "How many of the entities listed under linkage `calls` live in src/refmatrix/cli/catalog_cmds.py?",
+   "answer": 3
+  },
+  {
+   "id": "q4",
+   "tag": "count",
+   "type": "int",
+   "text": "How many entities are listed under linkage `mentions`?",
+   "answer": 9
+  },
+  {
+   "id": "q5",
+   "tag": "membership",
+   "type": "set",
+   "text": "Which entities listed under linkage `mentions` have weight 3?",
+   "answer": [
+    "bsd-bug241-bug240-r1-13ffd77#m1",
+    "bsd-plan19-21-spec-diffcheck-r10-f6400aa#s10-2",
+    "task-21.1-context-usage-telemetry#rev-round-10"
+   ]
+  },
+  {
+   "id": "q6",
+   "tag": "two-hop",
+   "type": "set",
+   "text": "Which listed entities live in the file workflow/bullshit/2026-10-15-0404-plan19-21-r10-spec-diffcheck-h5-order-inverted-and-23-0-interfaces-unprovided-f6400aa.md?",
+   "answer": [
+    "bsd-plan19-21-spec-diffcheck-r10-f6400aa",
+    "bsd-plan19-21-spec-diffcheck-r10-f6400aa#s10-2"
+   ]
+  },
+  {
+   "id": "q7",
+   "tag": "two-hop",
+   "type": "int",
+   "text": "How many distinct listed entities, of any linkage, live in src/refmatrix/verbs.py?",
+   "answer": 9
+  },
+  {
+   "id": "q8",
+   "tag": "count",
+   "type": "int",
+   "text": "How many listed entities are of kind concept?",
+   "answer": 8
+  }
+ ]
+}
