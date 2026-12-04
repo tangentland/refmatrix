@@ -160,6 +160,35 @@ there, and it does. {#flat-reach}
    In `review` the successor rule puts `fixer_written_tests_get_changeset_bsd` second, above
    the rule it amends.
 
+## L373's marker check on a copy (2026-12-04) {#marker-check}
+
+rel: evidence-for -> [[agent-brief-draft-2610#amend-marker]]
+
+The live dir after the map went live (L475) was copied into a scratch home's
+`.claude/projects/<slug>/memory`, with `.memory-layout` placed on the copy and the store a fresh
+copy of `catalog.read.duckdb`. `marker-run.sh` ran `rmx save-state --no-promote --no-sync` (this
+clone's `src`, daemon down) twice for session `845fc540…`. Between the two saves it ran the index
+write with the daemon's graph (`graph_from_store`, partition resolved). Output:
+`run-output-marker.txt`. No launchd label was added (15 before and after). {#marker-method}
+
+| step | files | `MEMORY.md` chars | check |
+|---|---|---|---|
+| as copied (flat, map live) | | 23,088 | `--check` exit 0, ranking not checked |
+| marker placed | creates `.memory-layout` | 23,088 | `--check` exit 1, STALE (expected before a write) |
+| save-state 1 (no daemon graph) | moves `savestate_845fc540dfba.md` into `savestates/` (rewritten there); creates `.memory_scores.json`, `.memory_index.lock` (empty); rewrites `.memory_hooks.json` (id-keyed, 26.1 AC-4) and `MEMORY.md` | 23,886 | exit 0; `--check` exit 0; one note line: no score snapshot yet |
+| index write, daemon graph | rewrites `.memory_scores.json` (136 successors), `MEMORY.md` | 23,906 | `--check` exit 0 with the ranking leg checked, no findings; `--check-reach` ok: 333 judged, 50 routes, 0 missing, 30 exempt |
+| save-state 2 | rewrites `savestates/savestate_845fc540dfba.md` only | 23,906 | exit 0; `--check` exit 0, in sync |
+
+{#marker-table}
+
+Nothing else is created, moved or removed. The other 58 top-level save-states stay where they
+are until their own session saves again. The walk takes 497 memory files with no duplicate id
+(59 save-states, 129 feedback). All 490 non-empty curated hooks of the flat dir read back
+identical (`load_hooks`). The flat index has no hand prose to carry. The bridge's read-only dry
+run (26.2 AC-3, `--path-map` onto the copy) reports `refresh_pending: 1`: `moved` 1 (not
+itemised; the save-state is the only file whose path changed), `stale_before` 0, `forced` 0, `moved_legacy` 0, and 496 unchanged.
+{#marker-results}
+
 ## Step 4 for the lead (D6) {#step-4}
 
 `python3 gen.py --memory > <live memdir>/reference/reference_feedback_classes.md` after the

@@ -1,0 +1,293 @@
+== clone head 828fa969; launchd refmatrix labels before: 
+== flat (as copied): measure
+{
+ "chars": 23088,
+ "bytes": 23576,
+ "lines": 137,
+-- flat --check
+MEMORY.md: in sync
+MEMORY.md: ranking: not checked (no successor graph: a successor ranked below its target is not judged; save-state in a marked dir records it)
+exit 0
+500 files
+
+== marker placed, before any write
+-- --check
+MEMORY.md: STALE — run without --check
+MEMORY.md: ranking: not checked (no successor graph: a successor ranked below its target is not judged; save-state in a marked dir records it)
+exit 1
+-- bridge dry run (26.2 AC-3) on the catalog copy
+Usage: __main__.py ingest-gmd [OPTIONS] TARGETS...
+Try '__main__.py ingest-gmd -h' for help.
+
+Error: No such option: -p
+exit 2
+
+== save-state 1 (rmx save-state --no-promote --no-sync, daemon down)
+MEMORY.md: no daemon graph (FileNotFoundError: [Errno 2] No such file or directory); the index renders from the last snapshot
+MEMORY.md: 137 -> 148 lines, 23886 chars (caps 200 lines / 24000 chars; 497 memories on disk)
+MEMORY.md: dropped 1 entry whose file is gone: savestate_845fc540dfba.md
+MEMORY.md: no score snapshot yet; virtual scores from the files, no subjects
+save-state 
+/private/tmp/claude-501/mkei1cmrnt/home/.claude/projects/-private-tmp-claude-501
+-mkei1cmrnt-refmatrix/memory/savestates/savestate_845fc540dfba.md  (0 events, 
+session 845fc540-dfba-468d-b6fc-cf4dc9292d60, explicit)
+  moved legacy top-level savestate_845fc540dfba.md into savestates/
+exit 0
+502 files
+-- measure
+{
+ "chars": 23886,
+ "bytes": 24474,
+ "lines": 148,
+ "feedback_section_chars": 3613,
+ "class_lines": 12,
+ "own_feedback_lines": 0,
+ "feedback_fold_lines": 1,
+ "impression_lines": 10,
+ "impression_lessons_shown": 24,
+ "note_lines": [
+  "- index note: no score snapshot yet; virtual scores from the files, no subjects"
+ ],
+ "per_class": [
+  {
+   "class": "Kinds of work",
+   "shown": 3,
+   "more": 7,
+   "chars": 295
+  },
+  {
+   "class": "Review and the lead's tests",
+   "shown": 4,
+   "more": 7,
+   "chars": 290
+  },
+  {
+   "class": "Ledgers and the POP",
+   "shown": 3,
+   "more": 7,
+   "chars": 294
+  },
+  {
+   "class": "Dispatching and watching agents",
+   "shown": 4,
+   "more": 7,
+   "chars": 293
+  },
+  {
+   "class": "Clones and search scope",
+   "shown": 3,
+   "more": 6,
+   "chars": 298
+  },
+  {
+   "class": "Live stores and the deploy tree",
+   "shown": 3,
+   "more": 7,
+   "chars": 294
+  },
+  {
+   "class": "Restarting daemons, hub and hooks",
+   "shown": 3,
+   "more": 7,
+   "chars": 299
+  },
+  {
+   "class": "Tests and gates that can fail",
+   "shown": 3,
+   "more": 9,
+   "chars": 284
+  },
+  {
+   "class": "Evidence before claims",
+   "shown": 3,
+   "more": 12,
+   "chars": 290
+  },
+  {
+   "class": "Loud failures, reuse, one path",
+   "shown": 3,
+   "more": 7,
+   "chars": 294
+  },
+  {
+   "class": "Session state and capture",
+   "shown": 3,
+   "more": 6,
+   "chars": 296
+  },
+  {
+   "class": "Injection and retrieval",
+   "shown": 3,
+   "more": 9,
+   "chars": 298
+  }
+ ],
+ "lessons_shown": 38
+}
+-- --check
+MEMORY.md: in sync
+MEMORY.md: ranking: not checked (no successor graph: a successor ranked below its target is not judged; save-state in a marked dir records it)
+exit 0
+
+== the daemon's graph (graph_from_store over the catalog copy), index write
+partition id 4
+graph: ids 674 subjects 88 successors 136 no_line 30 skipped_edges 739
+MEMORY.md: 148 -> 149 lines, 23906 chars (caps 200 lines / 24000 chars; 497 memories on disk)
+write returned 149
+check_classes ranking: checked findings: []
+502 files
+-- measure
+{
+ "chars": 23906,
+ "bytes": 24460,
+ "lines": 149,
+ "feedback_section_chars": 3613,
+ "class_lines": 12,
+ "own_feedback_lines": 0,
+ "feedback_fold_lines": 1,
+ "impression_lines": 10,
+ "impression_lessons_shown": 24,
+ "note_lines": [],
+ "per_class": [
+  {
+   "class": "Kinds of work",
+   "shown": 3,
+   "more": 6,
+   "chars": 295
+  },
+  {
+   "class": "Review and the lead's tests",
+   "shown": 4,
+   "more": 5,
+   "chars": 290
+  },
+  {
+   "class": "Ledgers and the POP",
+   "shown": 3,
+   "more": 5,
+   "chars": 294
+  },
+  {
+   "class": "Dispatching and watching agents",
+   "shown": 4,
+   "more": 6,
+   "chars": 293
+  },
+  {
+   "class": "Clones and search scope",
+   "shown": 3,
+   "more": 6,
+   "chars": 298
+  },
+  {
+   "class": "Live stores and the deploy tree",
+   "shown": 3,
+   "more": 6,
+   "chars": 294
+  },
+  {
+   "class": "Restarting daemons, hub and hooks",
+   "shown": 3,
+   "more": 7,
+   "chars": 299
+  },
+  {
+   "class": "Tests and gates that can fail",
+   "shown": 3,
+   "more": 9,
+   "chars": 284
+  },
+  {
+   "class": "Evidence before claims",
+   "shown": 3,
+   "more": 12,
+   "chars": 290
+  },
+  {
+   "class": "Loud failures, reuse, one path",
+   "shown": 3,
+   "more": 7,
+   "chars": 294
+  },
+  {
+   "class": "Session state and capture",
+   "shown": 3,
+   "more": 6,
+   "chars": 296
+  },
+  {
+   "class": "Injection and retrieval",
+   "shown": 3,
+   "more": 7,
+   "chars": 298
+  }
+ ],
+ "lessons_shown": 38
+}
+-- --check
+MEMORY.md: in sync
+exit 0
+-- --check-reach
+MEMORY.md: check-reach: 333 memories judged by 50 route command(s) run: ok
+  exempt feedback_bsd_iterate_before_surfacing: superseded by feedback_lean_process_reset
+  exempt feedback_bsd_r4_breaches_patterns_docs: superseded by feedback_bsd_ladder_code_by_consequence
+  exempt feedback_keep_red_and_green_separate_under_urgency: superseded by feedback_one_process_path_cut_queue
+  exempt feedback_ldq_enter_pop_first: superseded by feedback_ledgers_in_own_files
+  exempt feedback_operational_content_not_in_graph: superseded by feedback_operational_content_same_partition_not_skewing
+  exempt feedback_plan_decisions_are_questions: superseded by feedback_plan_d_labels_are_valid_ids
+  exempt feedback_planning_runs_on_fable: superseded by feedback_spec_writer_on_opus
+  exempt feedback_rmx_binary_is_deploy: superseded by feedback_deploy_tree_is_the_runtime
+  exempt feedback_rmxgrep_plain_escape: superseded by feedback_rmxgrep_no_plain_escape
+  exempt impression_bsd_worktree_path_collection_count: superseded by impression_bsd_pythonpath_overwrites_ambient
+  exempt project_0800_wave1_releases: superseded by project_0820_release_fleet_hooks
+  exempt project_0831_plan29_state: superseded by project_1115_afternoon_lean_isolation_state
+  exempt project_0831_ship_plan30_state: superseded by project_1115_afternoon_lean_isolation_state
+  exempt project_1115_premod_execution_state: superseded by project_1115_afternoon_lean_isolation_state
+  exempt project_bug105_bug109_shipped_0780: superseded by project_078x_liveness_and_edge_format
+  exempt project_bug105_fragment_cache_partition: superseded by project_078x_liveness_and_edge_format
+  exempt project_claude_channel_harness_blocker: superseded by project_claude_channel_push_works
+  exempt project_cliquedb_art_index_drift_1497470: superseded by project_entities_unique_index_phantom_repair
+  exempt project_concept_path_negatives_0903: superseded by project_main_path_indexed_nothing
+  exempt project_daemon_ingest_hard_death_open: superseded by project_daemon_ingest_jetsam_diagnosed
+  exempt project_dual_write_audit: superseded by project_dual_write_fix_shipped
+  exempt project_launchctl_supervisor_shipped: superseded by project_session_0328_to_0331
+  exempt project_lint_scope_and_memory_surfaces: superseded by project_lint_scope_and_memory_surfaces_closed
+  exempt project_release_0904_from_older_base: superseded by project_release_0910_deployed
+  exempt project_replica_rotation_hardened: superseded by project_snapshot_tier_shipped
+  exempt project_semantic_python_bulk_gate_plan: superseded by project_semantic_python_bulk_gate_shipped
+  exempt project_session_0623_arc: superseded by project_verbs_layer_antidrift
+  exempt project_slot_rotation_drift: superseded by project_session_0710, project_slot_drift_root_cause_fixed
+  exempt project_snapshot_tier_plan: superseded by project_snapshot_tier_shipped
+  exempt project_structural_signal_lead_wins: superseded by project_cliquedb_baseline_post_rederive, project_main_path_indexed_nothing
+  739 edge(s) mapped to no memory: a memory's rel line whose target is a section, a doc or an unresolved name; they set no line and count no inbound
+exit 0
+
+== save-state 2 (the same session again: idempotence of the moves)
+MEMORY.md: no daemon graph (FileNotFoundError: [Errno 2] No such file or directory); the index renders from the last snapshot
+save-state 
+/private/tmp/claude-501/mkei1cmrnt/home/.claude/projects/-private-tmp-claude-501
+-mkei1cmrnt-refmatrix/memory/savestates/savestate_845fc540dfba.md  (0 events, 
+session 845fc540-dfba-468d-b6fc-cf4dc9292d60, explicit)
+exit 0
+502 files
+-- --check
+MEMORY.md: in sync
+exit 0
+-- measure
+{
+ "chars": 23906,
+ "bytes": 24460,
+ "lines": 149,
+== the walk (26.1 AC-1/AC-2): skipped count
+memory files walked 497 organised True
+savestates (newest first, 3): ['savestate_845fc540dfba.md', 'savestate_2809b0023e35.md', 'savestate_57db795b1615.md']
+collect: 497 {'feedback': 129, 'project': 189, 'reference': 34, 'savestate': 59, 'impression': 86}
+duplicate ids: []
+== launchd refmatrix labels after: 
+dry-run: 498 file(s) under /private/tmp/claude-501/mkei1cmrnt/home/.claude/projects/-private-tmp-claude-501-mkei1cmrnt-refmatrix/memory against partition 'refmatrix' -- nothing written
+refresh_pending: 1
+moved: 1
+stale_before: 0
+forced: 0
+moved_legacy: 0
+skipped_unchanged: 496
