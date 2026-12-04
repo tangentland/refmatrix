@@ -28,13 +28,16 @@ as set, a bare `/goal` clears it. {#active-goal-body}
 plan-24 first, 24.5 -> 24.8; rows 1q-1x and row 3 wait.** The user is short on weekly usage: keep
 the lead's context small (save-state + `/clear`) and agents cheap.
 - **24.5:** spec revised and approved (arch-245 `75feec2c`, merged `f333ddec`, L477: q1-q7 as
-  recommended); **RED running** (red-245, 42 tests); then GREEN. Before 24.5 merges the lead runs
+  recommended); **RED PAUSED by the user ~09:50** (red-245, 42 tests; told to commit WIP, report
+  its position and wait; resume only on the user's word); then GREEN. Before 24.5 merges the lead runs
   re-probe rows 17, 21, 23, 24, 30 (plan-24 `#reprobe`) and AC-9 / AC-8's headless half.
 - **Row 1y (L478):** compact relational context: perf-relform measuring prose vs sparse rows vs a
-  grid (cut to 3 Sonnet readers); its winner feeds 24.6's injection spec.
+  grid (cut to 3 Sonnet readers); its winner feeds 24.6's injection spec. Still running at the
+  clear; its readers' hand-backs fail (bug-547), its limits line was invalid until `99fd314d`
+  (bug-548).
 - **Merged since the deploy:** fix-539 (bug-539, `e5fe51f8`; bsd-fix539 CLEAN, MEH-1 = bug-546);
   `pagerank.py` comment only in `src/`, so no deploy.
-- Open bugs this stretch: bug-538, 540-543, 545, 546. Rulings L467-L478; questions to Q221 answered,
+- Open bugs this stretch: bug-538, 540-543, 545-548. Rulings L467-L478; questions to Q221 answered,
   none open (next Q222).
 - **Due 2026-12-07:** `scripts/stats-window1-asks.py` (L351) and `scripts/stats-limits-review.py`
   (snapshot again by 12-06; on 12-07 before `review`). {#position}

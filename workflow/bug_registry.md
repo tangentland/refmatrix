@@ -246,6 +246,8 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-544 | 2026-12-04 | - | [`feedback_prefer_existing_infra` has `type: feedback` at the top level, not under `metadata`, so the store reads it as `curated` (draft-2610; 26.7 AC-S1's reference_utilities_dir shape)](#bug-544) | closed 2026-12-04: a live memory file, no repo sha: `type` moved under `metadata` at L475's write (backed up first to `refmatrix-backup-memdir-2610-20261204-0855`) | - | 1 | memory-session | prose-only |
 | bug-545 | 2026-12-04 | - | [`rmx` pointed at a root with no `.refmatrix/` exits 1 ("no refmatrix at ...") but still writes `cli.log` and `query.log` into that root: 200 + 90 lines in the repo root from 50 `--check-reach` routes](#bug-545) | open | - | 1 | silent-failure | prose-only |
 | bug-546 | 2026-12-04 | - | [`KEPT_STDIN_PARSES` and its stale-entry assert (`test_agent_context_usage.py:4005-4019`) have no committed must-fail case; a filter keyed by file, or a dropped stale assert, would pass (bsd-fix539 MEH-1)](#bug-546) | open | - | 1 | test-isolation | prose-only |
+| bug-547 | 2026-12-04 | - | [A reader subagent spawned by teammate perf-relform cannot hand back: `SubagentHandback` answers "Nothing was sent: the agent that spawned you is no longer running" while the teammate waits on the Agent call; the harness's handback-send-enforce stop hook loops it 4-5 times; delivered only after the parent SendMessages it](#bug-547) | open | - | 1 | other | prose-only |
+| bug-548 | 2026-12-04 | - | [A brief's `limits:` line with `lane_runs=0` is refused ("is not a positive integer", `agent_limits.py:135`) and the rules dispatcher fails on every tool call of that agent (11 failures), so none of its limits are enforced; 0 ("no lane runs") is a valid intent](#bug-548) | open | - | 1 | other | prose-only |
 
 ## Details {#details}
 
@@ -2896,6 +2898,32 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Tags:** guard, must-fail, bsd-fix539
 - **Prior:** `claude#test-discipline` / injected / salience-miss
 - **Seen:** 1 · family test-isolation · guard prose-only
+
+### bug-547 {#bug-547}
+
+- **Opened:** 2026-12-04
+- **Release:** -
+- **Symptom:** perf-relform's readers (`a6b85d93…`, `a60b86f4…`, `aa468033…`, `a1694ab3…`; `.refmatrix/agents/launches.jsonl`) each call `SubagentHandback` 4-5 times; each answers `{"success":false,"message":"Nothing was sent: the agent that spawned you is no longer running."}` and `[handback-send-enforce]` blocks the stop again (4-5 `stop` rows per reader). It succeeds after perf-relform sends the reader a message. perf-relform re-spawned the same reader 4 times chasing the answer.
+- **Files:** none in rmx (`handback-send-enforce` is the Claude Code harness's, not rmx's); the cost lands on perf-relform's usage.
+- **Root cause:** suspected harness: a teammate waiting on a foreground Agent call is seen as not running by its child's handback.
+- **Fix:** open: a nested-reader brief tells the reader to write its answer to a named file and the parent reads the file; feedback drafted to Claude Code.
+- **Status:** open
+- **Tags:** agents, handback, harness, perf-relform
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family other · guard prose-only
+
+### bug-548 {#bug-548}
+
+- **Opened:** 2026-12-04
+- **Release:** -
+- **Symptom:** SessionStart: "rmx rules: dispatcher failed 11 times ... rules fire PreToolUse: .../perf-relform.md: line 57: `lane_runs=0` is not a positive integer". The lead's amendment (`94deb3e0`) set `lane_runs=0`; perf-relform ran with no limit enforced from 09:41 to the fix.
+- **Files:** `src/refmatrix/agent_limits.py:135`; the rules dispatcher's PreToolUse path.
+- **Root cause:** the parser accepts only positive integers, and one bad `limits:` line fails the whole dispatch for that agent instead of refusing the line or failing closed.
+- **Fix:** worked around: amendment `99fd314d` sets `lane_runs=1`. Open: accept 0 as "none allowed", and a bad limits line denies with its message instead of disabling the agent's rules.
+- **Status:** open
+- **Tags:** agent-limits, rules, brief, fail-open
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family other · guard prose-only
 
 ## Archived rows {#archived}
 
