@@ -238,6 +238,8 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-536 | 2026-12-03 | - | [`verbs_host.py` marks a class-None write `released` on an in-process dispatch timeout while the op runs on; a same-key retry runs again (0910-M1)…](#bug-536) | open | - | 1 | daemon-concurrency | prose-only |
 | bug-537 | 2026-12-03 | - | [fix-487's `open_agents` takes 0.47-0.59 s on a copy of the live ledger (0.002 s at v0.90.4), at every SessionStart recall-state and watch tick (0910-M…](#bug-537) | open | - | 1 | budget-latency | prose-only |
 | bug-538 | 2026-12-03 | - | [`_read_with_fallback` closes its snapshot read Store under `except Exception: pass`: a close failure on a path that serves memory reads is swallowed (green-0910b1)](#bug-538) | open | - | 1 | silent-failure | prose-only |
+| bug-539 | 2026-12-03 | - | [8 tests lag intended src changes in 0.91.0's full suite: ac4b_xii_c flags verb_run's verb-request parse; bulk_write's POST_HEAD_TABLES lacks idempotency_keys; ac8b's prompt is a task-notification L426 now skips; deferrals_clean's allow-list and pagerank.py:185 (full-0910)](#bug-539) | open | - | 1 | test-isolation | prose-only |
+| bug-540 | 2026-12-03 | - | [test_run_watcher_picks_up_new_file never gets an FSEvents batch while fseventsd holds 100% CPU; fails at c3e00d42 too (full-0910 triage)](#bug-540) | open | - | 1 | test-isolation | prose-only |
 
 ## Details {#details}
 
@@ -2784,6 +2786,32 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Tags:** daemon, read-path, silent-failure, 0910-B1
 - **Prior:** `none` / n/a / novel
 - **Seen:** 1 · family silent-failure · guard prose-only
+
+### bug-539 {#bug-539}
+
+- **Opened:** 2026-12-03
+- **Release:** -
+- **Symptom:** 0.91.0's full suite (full-0910, `e6626eeb`): 8 failures whose tests lag an intended `src/` change. `test_ac4b_xii_c_one_hook_envelope_reader` flags `cli/verb_cmds.py:54` (`verb_run` parses a verb request on stdin, not a hook envelope; since `2863a2f9`). `test_ac2_replica_merge_matches_head_and_reference` ×2: `{'rows': 50015} != {'rows': 50014}` (green-242 added `idempotency_keys` to the merge; `tests/test_bulk_write.py:468` `POST_HEAD_TABLES` lacks it). `test_ac8b_ambient_prompt_snapshots_too` ×2: no recall event (its prompt is a `<task-notification>`, which L426's bsd-0904 S1 fix skips; since `6f99e67f`). `test_deferrals_clean` ×3: the `TODO` stoplist line moved to `stm_capture.py` (`5d2b9b95`), allow-list at `tests/test_deferrals_clean.py:106`; `pagerank.py:185` "not yet" (`3c8e3f65`).
+- **Files:** `tests/test_agent_context_usage.py`, `tests/test_bulk_write.py`, `tests/test_deferrals_clean.py`, `src/refmatrix/pagerank.py` (a comment)
+- **Root cause:** each change's own test run did not include these files (a task runs its own tests); the full suite is the first run that sees them.
+- **Fix:** open: one change: a reviewed exemption for `verb_run`, `idempotency_keys` in `POST_HEAD_TABLES`, a non-harness ac8b prompt, the moved allow-list entry, the `pagerank.py` wording.
+- **Status:** open
+- **Tags:** full-suite, 0.91.0, test-lag
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family test-isolation · guard prose-only
+
+### bug-540 {#bug-540}
+
+- **Opened:** 2026-12-03
+- **Release:** -
+- **Symptom:** `tests/test_watch.py::test_run_watcher_picks_up_new_file`: `watcher did not fire: elapsed 30.0 s against the delivery deadline 30 s after 30 write(s); watcher thread alive=True (alive and silent: the observer never delivered ...), batches seen=0`, at `e6626eeb` and at the 0.90.1 baseline `c3e00d42` (passed in full-0901), while `fseventsd` held ~100% CPU all session.
+- **Files:** `tests/test_watch.py` (the machine, not the code)
+- **Root cause:** not measured: a pegged `fseventsd` is the leading guess (full-0910 triage).
+- **Fix:** open: a test that cannot get an FSEvents batch says the observer is starved, not that the watcher is broken; the stuck `fseventsd` is the user's machine to restart.
+- **Status:** open
+- **Tags:** watcher, fsevents, environment, full-suite
+- **Prior:** `finished-bugs#bug-091` / unknown-transcript / salience-miss
+- **Seen:** 1 · family test-isolation · guard prose-only
 
 ## Archived rows {#archived}
 
