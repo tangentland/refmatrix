@@ -54,4 +54,4 @@ G on one only; **readers: Sonnet only, effort low, ONE reader per form** answeri
 subgraph of that form in one call (3 readers in all, not 30). Keep your own work lean: no
 exploratory reruns, one commit of renderers + questions + results. {#amend-usage}
 
-limits: tool_calls=120 commits=4 lane_runs=0 active_min=60
+limits: tool_calls=120 commits=4 lane_runs=1 active_min=60
