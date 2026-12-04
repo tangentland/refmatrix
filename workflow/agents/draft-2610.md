@@ -49,3 +49,15 @@ and check) is deployed. {#lead}
 limits: tool_calls=300 commits=8 lane_runs=1 active_min=120
 
 ## Amendments {#amendments}
+
+**2026-12-04, the lead: L373's marker check on a copy (the map is live per L475).** Copy the
+live memory dir again (it now holds `reference/reference_feedback_classes.md` and bug-544's
+fix) to a short `mkdtemp()` root, place `.memory-layout` on the COPY, and with `HOME` pointed at
+a scratch home whose `.claude/projects/<slug>/memory` is that copy, run the writes save-state
+makes there: the handoff file (where it lands in a marked flat dir, and whether a top-level copy
+is moved or removed), the index write, and the 26.1 guards (`rmx memory index --check`,
+`--check-reach`, and the layout checks 26.1 names). Use your clone's `src` with the dev tree's
+`.venv-eval/bin/python`, on a store copy; never the live dir or a live store. Report every file
+the marked run would create, move or remove, the chars, and each check's exit. {#amend-marker}
+
+limits: tool_calls=300 commits=8 lane_runs=1 active_min=180
