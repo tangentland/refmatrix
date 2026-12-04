@@ -244,6 +244,7 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-542 | 2026-12-04 | - | [`graph_from_store` on a fresh `Store(read_only=True)` reads `_partition_id` while None: 0 ids, 0 subjects, empty type_counts, no word, `successors` full (draft-2610)](#bug-542) | open | - | 1 | silent-failure | prose-only |
 | bug-543 | 2026-12-04 | - | [4 legacy duplicate feedback rows in the store beside the proper ids (feedback-no-silent-failures, recall-state-means-resume, refmatrix-dev-deploy-split, save-state-means-handoff): the type fold's count reads 132, not 129 (draft-2610)](#bug-543) | open | - | 1 | memory-session | prose-only |
 | bug-544 | 2026-12-04 | - | [`feedback_prefer_existing_infra` has `type: feedback` at the top level, not under `metadata`, so the store reads it as `curated` (draft-2610; 26.7 AC-S1's reference_utilities_dir shape)](#bug-544) | closed 2026-12-04: a live memory file, no repo sha: `type` moved under `metadata` at L475's write (backed up first to `refmatrix-backup-memdir-2610-20261204-0855`) | - | 1 | memory-session | prose-only |
+| bug-545 | 2026-12-04 | - | [`rmx` pointed at a root with no `.refmatrix/` exits 1 ("no refmatrix at ...") but still writes `cli.log` and `query.log` into that root: 200 + 90 lines in the repo root from 50 `--check-reach` routes](#bug-545) | open | - | 1 | silent-failure | prose-only |
 
 ## Details {#details}
 
@@ -2868,6 +2869,19 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Tags:** memory, frontmatter
 - **Prior:** `none` / n/a / novel
 - **Seen:** 1 · family memory-session · guard prose-only
+
+### bug-545 {#bug-545}
+
+- **Opened:** 2026-12-04
+- **Release:** 0.91.0
+- **Symptom:** `rmx memory index <memdir> --check-reach --root /Users/tholley/claude_tools/refmatrix` (the repo root, not its `.refmatrix/`) ran 50 route commands; each exited 1 with `Error: no refmatrix at /Users/tholley/claude_tools/refmatrix. Run \`rmx init\` first or set REFMATRIX_ROOT.`, and the telemetry still wrote `cli.log` (200 lines) and `query.log` (90 lines) into the repo root (moved to the session scratchpad).
+- **Files:** `src/refmatrix/telemetry.py` (where `cli.log` / `query.log` resolve), `src/refmatrix/memory_index.py` (`--check-reach --root`)
+- **Root cause:** not measured: the log path is taken from the given root before the store is found, and `--root` accepts a directory with no store.
+- **Fix:** open: write telemetry only under a resolved store; `--check-reach --root` refuses a directory with no store before running any route.
+- **Status:** open
+- **Tags:** telemetry, check-reach, stray-files
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family silent-failure · guard prose-only
 
 ## Archived rows {#archived}
 

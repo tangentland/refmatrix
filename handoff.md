@@ -23,29 +23,30 @@ rel: depends-on -> [[process-v2]]
 **No active goal.** The mod-start goal was met and cleared by the user (L424); if it still shows
 as set, a bare `/goal` clears it. {#active-goal-body}
 
-**Position (2026-12-04 ~00:10, session 845fc540).** **0.91.0 is deployed**, the mod's first
-release (tag `v0.91.0` = `e6626eeb`; deploy tree `74c01340`; fleet of 8 and the hub on 0.91.0;
-hooks applied in 7 repos; `/mcp` reconnected; live: `rmx verb run rmx_memory_recall` through
-`rmxd-http.sock` 1.3 s). L452's full backup: `/Volumes/littlebig/refmatrix-backup-mod-20261203-1751`
-(80,750 files, 12 GB), kept until the user releases it. Rulings this stretch: L467-L472;
-questions Q213-Q217 answered (next Q218, none open).
-- **0910-B1 fixed** (RED red-0910b1 `1bc6b2b4`, GREEN green-0910b1 `6cf3ce92`, merged `e978a386`);
-  S3-S5 doc text fixed (`3d098951`); step 1b closed 5 findings (17 open, none holding).
-- **Full suite** (full-0910 at `e6626eeb`): 18 failed, 7,185 passed; 5 known at master, 3 with
-  rows (bug-512, bug-489), 10 new, none a `src/` regression (triage): **bug-539** (8 tests lag
-  intended changes: one change next) and **bug-540** (the watcher test under a pegged
-  `fseventsd`, which has sat at ~100% CPU all session; restarting it is the user's call).
-- **New rows:** 1t parked (L470: rmx and mem0 target different problems); 1u-1x from the
-  agent-memory post (L471): truncation names dropped ids, commit-stamped memories, constraints
-  never pruned from recall, fail-closed redaction. bug-538 (a silent close in
-  `_read_with_fallback`).
+**Position (2026-12-04 ~09:15, session 845fc540; a triggered save, nothing committed by it).**
+0.91.0 is deployed and pushed (tag `v0.91.0`; origin/main `29d2ac0c`). **26.10 is done**: the
+feedback class map is live (L475; 12 classes over 129) and the `.memory-layout` marker is placed
+(L373; MEMORY.md 23,906 chars, `--check` 0 with ranking, `--check-reach` ok; backups
+`refmatrix-backup-memdir-2610-20261204-0855`, `...-marker-20261204-0903`). New memory files go
+into type folders now. **Order (L476): plan-24 next, 24.5 -> 24.8; rows 1q-1x and row 3 wait.**
+- **24.5:** arch-245 revising the spec (L443's carried items, checked against 0.91.0, the RED
+  list); then RED and GREEN; re-probe rows 17, 21, 23, 24 are the lead's (two interactive),
+  read before 24.5 merges.
+- **bug-539** (8 lagging tests): fix-539 running beside 24.5.
+- `fseventsd` restarted (L474) after the Contacts churn was killed (L473); bug-541 (`sync -f` leaves
+  files in `stats --stale`), bug-542..544 logged (544 closed, 535 fixed).
+- Rulings L467-L476; questions Q213-Q220 answered, none open (next Q221).
 - **Due 2026-12-07:** `scripts/stats-window1-asks.py` (L351) and `scripts/stats-limits-review.py`
   (snapshot again by 12-06; on 12-07 before `review`). {#position}
 
-**Pending user decisions:** none open (Q218 is next). {#pending}
+**Pending user decisions:** none open (Q221 is next). {#pending}
 
-**Agents at save time:** none running. full-0910 (ch-runner) finished its run and triage; every
-agent of this session is done and merged or reported. {#agents}
+**Agents at save time** (littlebig clones, briefs in `workflow/agents/<name>.md`, lane group B):
+- **arch-245** · ch-architect (Opus) · branch `arch-245` · `/Volumes/littlebig/refmatrix-arch-245` ·
+  base `93762f65` · artifact: the revised `task-24.5-mod-core.md` on its branch, report as text.
+- **fix-539** · ch-builder (Sonnet) · branch `fix-539` · `/Volumes/littlebig/refmatrix-fix-539` ·
+  base `e91a4700` · artifact: commits + `workflow/implementation_summaries/fix-539.md`, report as text.
+{#agents}
 
 ## This session {#did}
 
@@ -57,12 +58,10 @@ agent of this session is done and merged or reported. {#agents}
 ## Resume {#resume}
 
 1. Read the compaction handoff file if named; `ListAgents`; this file's `#agents`.
-2. **bug-539** as one change (one ch-builder, no red run; the lead's brief names the 8 tests and
-   each fix from the registry row), run once on a lane, then merge.
-3. **26.10's live steps** (D6 step 4, L373; bug-535: the draft feedback map has no owner;
-   `MEMORY.md` is over its cap).
-4. Row **1u** (a change), bug-538 (a change); then RED/GREEN for rows **1q** and **1s**, row **1r**'s
-   tldr-code adapter, and plan-33 **33.1**'s spec (the user's 2026-12-02 ask).
-5. The user pushes: master and tag `v0.91.0`.
+2. **arch-245 reports:** read the revised 24.5 spec and its questions; put them to the user
+   (Q221+); on approval merge it and dispatch RED (red-245), then GREEN in separate hands.
+3. **fix-539 reports:** read the diff and the tally; merge `--no-ff` with the POP.
+4. Run re-probe rows 17, 21, 23, 24 (plan-24 `#reprobe`) before 24.5 merges.
+5. Then 24.6 -> 24.7 -> 24.8 (L476); rows 1q-1x and 3 after.
 
 {#resume-body}
