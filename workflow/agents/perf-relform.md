@@ -47,3 +47,11 @@ token. Its winner is an input to 24.6's injection spec. You change no `src/`. {#
 limits: tool_calls=300 commits=8 lane_runs=1 active_min=150
 
 ## Amendments {#amendments}
+
+**2026-12-04, the lead: cut for usage (the user: short on weekly usage).** Replaces the build,
+readers and time box above: 3 subgraphs (not 5), 6 questions each; forms P and S on all three,
+G on one only; **readers: Sonnet only, effort low, ONE reader per form** answering every
+subgraph of that form in one call (3 readers in all, not 30). Keep your own work lean: no
+exploratory reruns, one commit of renderers + questions + results. {#amend-usage}
+
+limits: tool_calls=120 commits=4 lane_runs=0 active_min=60
