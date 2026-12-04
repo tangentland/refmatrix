@@ -465,7 +465,8 @@ def _merge_entity_slots(base: Path):
 # golden digests (the golden is HEAD's output and cannot be regenerated on newer src), and
 # pinned separately — this fixture writes no rows to them, so each must merge to 0.
 # `pending_refs`: bug-216 S2 (ruling L81, 2026-11-14) added it to replica_merge's table lists.
-POST_HEAD_TABLES = ("pending_refs",)
+# `idempotency_keys`: task 24.2 d10b (green-242) added it to the merge (bug-539).
+POST_HEAD_TABLES = ("pending_refs", "idempotency_keys")
 
 
 def _merged_dump(target: Path, res: dict):
