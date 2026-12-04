@@ -1,0 +1,950 @@
+== clone head: 7be032aad8af7247705db35568fb820ca7f7e649
+== live copy MEMORY.md (as copied)
+{
+ "chars": 25221,
+ "bytes": 25765,
+ "lines": 173,
+ "feedback_section_chars": 19228,
+ "class_lines": 0,
+ "own_feedback_lines": 129,
+ "feedback_fold_lines": 0,
+ "impression_lines": 10,
+ "impression_lessons_shown": 0,
+ "note_lines": [],
+ "per_class": [],
+ "lessons_shown": 0
+}
+
+######## leg flat-nomap
+MEMORY.md: 173 -> 173 lines, 25221 chars (caps 200 lines / 24000 chars; 496 memories on disk)
+MEMORY.md: STILL OVER the 24000-char budget at 25221 chars — the tail WILL be cut on load; nothing left to fold (feedback entries are never folded)
+write exit 0
+-- measure
+{
+ "chars": 25221,
+ "bytes": 25765,
+ "lines": 173,
+ "feedback_section_chars": 19228,
+ "class_lines": 0,
+ "own_feedback_lines": 129,
+ "feedback_fold_lines": 0,
+ "impression_lines": 10,
+ "impression_lessons_shown": 0,
+ "note_lines": [],
+ "per_class": [],
+ "lessons_shown": 0
+}
+-- --check
+MEMORY.md: in sync
+check exit 0
+-- --check-reach
+MEMORY.md: check-reach: 333 memories judged by 0 route command(s) run: FAILED
+  unreachable impression_bsd_acceptance_in_the_quiet_window: no inline line, no route returned it
+  unreachable impression_bsd_arbiter_cannot_see_mechanism: no inline line, no route returned it
+  unreachable impression_bsd_boot_window_absent: no inline line, no route returned it
+  unreachable impression_bsd_bound_misses_the_cost_leg: no inline line, no route returned it
+  unreachable impression_bsd_bridge_direct_writer_under_busy_daemon: no inline line, no route returned it
+  unreachable impression_bsd_busy_absent_call_tree: no inline line, no route returned it
+  unreachable impression_bsd_callee_returns_sentinel: no inline line, no route returned it
+  unreachable impression_bsd_cap_in_the_wrong_unit: no inline line, no route returned it
+  unreachable impression_bsd_cause_broader_than_diff: no inline line, no route returned it
+  unreachable impression_bsd_collected_count_shrank_silently: no inline line, no route returned it
+  unreachable impression_bsd_complete_without_summary: no inline line, no route returned it
+  unreachable impression_bsd_correction_reverses_decision: no inline line, no route returned it
+  unreachable impression_bsd_cost_measured_idle: no inline line, no route returned it
+  unreachable impression_bsd_count_cannot_see_order: no inline line, no route returned it
+  unreachable impression_bsd_counter_read_at_completion: no inline line, no route returned it
+  unreachable impression_bsd_dead_flag_surface: no inline line, no route returned it
+  unreachable impression_bsd_doc_edit_is_graph_mutation: no inline line, no route returned it
+  unreachable impression_bsd_doc_explains_the_instrument: no inline line, no route returned it
+  unreachable impression_bsd_docstring_is_the_lie: no inline line, no route returned it
+  unreachable impression_bsd_existence_check_tests: no inline line, no route returned it
+  unreachable impression_bsd_faked_wire_field: no inline line, no route returned it
+  unreachable impression_bsd_gate_firing_rate: no inline line, no route returned it
+  unreachable impression_bsd_gate_in_an_artifact_no_deploy_step_rerenders: no inline line, no route returned it
+  unreachable impression_bsd_getsource_mid_run_edit: no inline line, no route returned it
+  unreachable impression_bsd_grace_spent_before_signal: no inline line, no route returned it
+  unreachable impression_bsd_guard_after_irreversible_step: no inline line, no route returned it
+  unreachable impression_bsd_guard_cannot_fire: no inline line, no route returned it
+  unreachable impression_bsd_guard_list_by_length: no inline line, no route returned it
+  unreachable impression_bsd_identifier_recalled_not_read: no inline line, no route returned it
+  unreachable impression_bsd_json_format_drops_the_payload: no inline line, no route returned it
+  unreachable impression_bsd_launchd_is_a_supervisor: no inline line, no route returned it
+  unreachable impression_bsd_ledger_2026_09_14_16: no inline line, no route returned it
+  unreachable impression_bsd_ledger_2026_09_20: no inline line, no route returned it
+  unreachable impression_bsd_ledger_2026_10_01: no inline line, no route returned it
+  unreachable impression_bsd_ledger_2026_10_06: no inline line, no route returned it
+  unreachable impression_bsd_ledger_2026_10_07: no inline line, no route returned it
+  unreachable impression_bsd_ledger_2026_10_14: no inline line, no route returned it
+  unreachable impression_bsd_ledger_2026_10_15_16: no inline line, no route returned it
+  unreachable impression_bsd_ledger_2026_10_19: no inline line, no route returned it
+  unreachable impression_bsd_ledger_2026_10_20: no inline line, no route returned it
+  unreachable impression_bsd_ledger_2026_11_09: no inline line, no route returned it
+  unreachable impression_bsd_ledger_2026_11_09b: no inline line, no route returned it
+  unreachable impression_bsd_ledger_2026_11_09c: no inline line, no route returned it
+  unreachable impression_bsd_ledger_2026_11_09d: no inline line, no route returned it
+  unreachable impression_bsd_ledger_2026_11_09e: no inline line, no route returned it
+  unreachable impression_bsd_ledger_2026_11_10: no inline line, no route returned it
+  unreachable impression_bsd_ledger_2026_11_11_13: no inline line, no route returned it
+  unreachable impression_bsd_ledger_2026_11_14_15: no inline line, no route returned it
+  unreachable impression_bsd_ledger_2026_11_25: no inline line, no route returned it
+  unreachable impression_bsd_lint_scope_is_checkout_derived: no inline line, no route returned it
+  unreachable impression_bsd_liveness_tick_on_the_busy_queue: no inline line, no route returned it
+  unreachable impression_bsd_my_fix_needs_measuring: no inline line, no route returned it
+  unreachable impression_bsd_offset_paging_needs_a_total_order: no inline line, no route returned it
+  unreachable impression_bsd_one_prefix_many_gates: no inline line, no route returned it
+  unreachable impression_bsd_order_fix_regresses_the_unranked: no inline line, no route returned it
+  unreachable impression_bsd_parallel_auditors_one_tree: no inline line, no route returned it
+  unreachable impression_bsd_partial_bound_enumerate_surfaces: no inline line, no route returned it
+  unreachable impression_bsd_partial_bound_guard: no inline line, no route returned it
+  unreachable impression_bsd_partial_bound_guard_2: no inline line, no route returned it
+  unreachable impression_bsd_partition_exists_but_is_not_a_peer: no inline line, no route returned it
+  unreachable impression_bsd_plist_set_is_the_unit: no inline line, no route returned it
+  unreachable impression_bsd_poll_loses_the_partial_read: no inline line, no route returned it
+  unreachable impression_bsd_probe_timeout_leak: no inline line, no route returned it
+  unreachable impression_bsd_pythonpath_overwrites_ambient: no inline line, no route returned it
+  unreachable impression_bsd_quoted_line_sibling: no inline line, no route returned it
+  unreachable impression_bsd_reader_without_producer: no inline line, no route returned it
+  unreachable impression_bsd_registry_row_deferral: no inline line, no route returned it
+  unreachable impression_bsd_renderer_destroys_payload: no inline line, no route returned it
+  unreachable impression_bsd_resolve_is_not_an_identity: no inline line, no route returned it
+  unreachable impression_bsd_right_side_wrong_scope: no inline line, no route returned it
+  unreachable impression_bsd_run_on_the_real_corpus: no inline line, no route returned it
+  unreachable impression_bsd_same_input_guard: no inline line, no route returned it
+  unreachable impression_bsd_scan_hook_stderr_is_not_a_surface: no inline line, no route returned it
+  unreachable impression_bsd_second_enumeration_of_the_universe: no inline line, no route returned it
+  unreachable impression_bsd_silent_memory_paths: no inline line, no route returned it
+  unreachable impression_bsd_substring_signature_widens: no inline line, no route returned it
+  unreachable impression_bsd_suite_measurement_contaminated: no inline line, no route returned it
+  unreachable impression_bsd_suite_writes_its_own_source: no inline line, no route returned it
+  unreachable impression_bsd_suspicion_marks_the_unreproduced: no inline line, no route returned it
+  unreachable impression_bsd_tests_bypass_wiring: no inline line, no route returned it
+  unreachable impression_bsd_the_one_hand_computed_cell: no inline line, no route returned it
+  unreachable impression_bsd_unread_diagnostic_field: no inline line, no route returned it
+  unreachable impression_bsd_verb_bound_twin_bypass: no inline line, no route returned it
+  unreachable impression_bsd_whole_function_diff: no inline line, no route returned it
+  unreachable impression_bsd_whose_stdout_is_it: no inline line, no route returned it
+  unreachable impression_bsd_worktree_path_collection_count: no inline line, no route returned it
+  unreachable project_078x_liveness_and_edge_format: no inline line, no route returned it
+  unreachable project_0800_wave1_releases: no inline line, no route returned it
+  unreachable project_0820_release_fleet_hooks: no inline line, no route returned it
+  unreachable project_0830_release_ready: no inline line, no route returned it
+  unreachable project_0831_plan29_state: no inline line, no route returned it
+  unreachable project_0831_ship_plan30_state: no inline line, no route returned it
+  unreachable project_1113_used_signal_injection_arc: no inline line, no route returned it
+  unreachable project_1115_afternoon_lean_isolation_state: no inline line, no route returned it
+  unreachable project_1115_premod_execution_state: no inline line, no route returned it
+  unreachable project_1125_association_measurements: no inline line, no route returned it
+  unreachable project_1125_m10_and_human_resplit: no inline line, no route returned it
+  unreachable project_agent_rmx_pull_baseline_2026_12_01: no inline line, no route returned it
+  unreachable project_apriori_concept_discovery: no inline line, no route returned it
+  unreachable project_batched_purge_and_footprint: no inline line, no route returned it
+  unreachable project_bodies_and_rerank_tuning: no inline line, no route returned it
+  unreachable project_bsd_five_round_arc_plan12: no inline line, no route returned it
+  unreachable project_bsd_post_deploy_audit_0916: no inline line, no route returned it
+  unreachable project_bsd_three_round_arc_plans_7_10: no inline line, no route returned it
+  unreachable project_bug098_writer_partition_race: no inline line, no route returned it
+  unreachable project_bug105_bug109_shipped_0780: no inline line, no route returned it
+  unreachable project_bug105_fragment_cache_partition: no inline line, no route returned it
+  unreachable project_bulk_forget_shipped: no inline line, no route returned it
+  unreachable project_bus_retention_global_queues: no inline line, no route returned it
+  unreachable project_caveman_replaced_by_reply_rule: no inline line, no route returned it
+  unreachable project_cctree_owned_and_served: no inline line, no route returned it
+  unreachable project_claude_channel_harness_blocker: no inline line, no route returned it
+  unreachable project_claude_channel_push_works: no inline line, no route returned it
+  unreachable project_cli_prioritization: no inline line, no route returned it
+  unreachable project_cli_telemetry: no inline line, no route returned it
+  unreachable project_cliquedb_art_index_drift_1497470: no inline line, no route returned it
+  unreachable project_cliquedb_baseline_post_rederive: no inline line, no route returned it
+  unreachable project_cliquet_catastrophic_repair: no inline line, no route returned it
+  unreachable project_composite_edge_selection_outliers: no inline line, no route returned it
+  unreachable project_concept_path_negatives_0903: no inline line, no route returned it
+  unreachable project_concept_provenance_join: no inline line, no route returned it
+  unreachable project_content_rank_caching: no inline line, no route returned it
+  unreachable project_context_code_snippets_0713: no inline line, no route returned it
+  unreachable project_context_content_fusion: no inline line, no route returned it
+  unreachable project_context_grep_surface_0714: no inline line, no route returned it
+  unreachable project_context_memory_bodies_shipped: no inline line, no route returned it
+  unreachable project_context_nl_ref_fixes: no inline line, no route returned it
+  unreachable project_cooccurrence_beats_dense_for_doc_similarity: no inline line, no route returned it
+  unreachable project_coref_crossdoc_banked: no inline line, no route returned it
+  unreachable project_coref_within_doc_wash: no inline line, no route returned it
+  unreachable project_csn_eval_baseline: no inline line, no route returned it
+  unreachable project_csn_javascript_eval: no inline line, no route returned it
+  unreachable project_csn_production_harness: no inline line, no route returned it
+  unreachable project_csn_typescript_eval: no inline line, no route returned it
+  unreachable project_cwd_projects_slug_resolution: no inline line, no route returned it
+  unreachable project_daemon_arch: no inline line, no route returned it
+  unreachable project_daemon_index_drift_recurrence: no inline line, no route returned it
+  unreachable project_daemon_ingest_hard_death_open: no inline line, no route returned it
+  unreachable project_daemon_ingest_jetsam_diagnosed: no inline line, no route returned it
+  unreachable project_daemon_relaunch_verified: no inline line, no route returned it
+  unreachable project_daemon_shutdown_lock_leak: no inline line, no route returned it
+  unreachable project_daemon_sigabrt_diagnosed: no inline line, no route returned it
+  unreachable project_daemon_signal_hang: no inline line, no route returned it
+  unreachable project_daemon_socket_path_length_open: no inline line, no route returned it
+  unreachable project_daemon_supervision_aware: no inline line, no route returned it
+  unreachable project_daemon_watchdog_grace_spawn: no inline line, no route returned it
+  unreachable project_daemon_wedge_per_entity_lance_delete: no inline line, no route returned it
+  unreachable project_dense_was_searching_filenames: no inline line, no route returned it
+  unreachable project_deploy_removes_fleet_handoff_commands: no inline line, no route returned it
+  unreachable project_deploy_viascope_rmx_memory: no inline line, no route returned it
+  unreachable project_derive_impact_tracking: no inline line, no route returned it
+  unreachable project_dual_write_audit: no inline line, no route returned it
+  unreachable project_dual_write_fix_shipped: no inline line, no route returned it
+  unreachable project_egg_info_untracked: no inline line, no route returned it
+  unreachable project_embed_partition_routing_fix: no inline line, no route returned it
+  unreachable project_entities_unique_index_phantom_repair: no inline line, no route returned it
+  unreachable project_factslog_audit_verdict: no inline line, no route returned it
+  unreachable project_flag_crud_shipped: no inline line, no route returned it
+  unreachable project_fleet_hooks_found_by_marker_not_hub: no inline line, no route returned it
+  unreachable project_fleet_roster_1114: no inline line, no route returned it
+  unreachable project_force_reingest_fleet_rederive: no inline line, no route returned it
+  unreachable project_global_memory_only_guard_shipped: no inline line, no route returned it
+  unreachable project_global_relative_rows_repair: no inline line, no route returned it
+  unreachable project_global_store_foreign_tree_recurrence: no inline line, no route returned it
+  unreachable project_global_store_stale_crawl_drain: no inline line, no route returned it
+  unreachable project_gmd_bulk_link_perf: no inline line, no route returned it
+  unreachable project_gmd_root_seed_fixes: no inline line, no route returned it
+  unreachable project_grep_backstop_shipped: no inline line, no route returned it
+  unreachable project_grep_dropin_sync_stale_sql_calls: no inline line, no route returned it
+  unreachable project_grep_index_rows_verified: no inline line, no route returned it
+  unreachable project_grep_learn_wall_and_queue: no inline line, no route returned it
+  unreachable project_grep_learning_measured: no inline line, no route returned it
+  unreachable project_grep_output_shape_one_resolver: no inline line, no route returned it
+  unreachable project_grep_stdin_race_dialect_fix: no inline line, no route returned it
+  unreachable project_grep_surface_defect_family: no inline line, no route returned it
+  unreachable project_helix_log_confounded: no inline line, no route returned it
+  unreachable project_helix_phase1_shipped: no inline line, no route returned it
+  unreachable project_helix_phase2_decision_criterion: no inline line, no route returned it
+  unreachable project_helix_phase2_storage_fork: no inline line, no route returned it
+  unreachable project_hub_graph_ui_category_toggles: no inline line, no route returned it
+  unreachable project_hub_ui_control_plane: no inline line, no route returned it
+  unreachable project_hub_version_handshake: no inline line, no route returned it
+  unreachable project_hypertree_associative_power: no inline line, no route returned it
+  unreachable project_identifier_expansion: no inline line, no route returned it
+  unreachable project_ingest_gmd_partition_fix: no inline line, no route returned it
+  unreachable project_ingest_markdown_pass_bottleneck: no inline line, no route returned it
+  unreachable project_ingest_visibility_shipped: no inline line, no route returned it
+  unreachable project_latticedb_evaluated: no inline line, no route returned it
+  unreachable project_launchctl_supervisor_shipped: no inline line, no route returned it
+  unreachable project_launchd_background_qos_throttles_workers: no inline line, no route returned it
+  unreachable project_lint_scope_and_memory_surfaces: no inline line, no route returned it
+  unreachable project_lint_scope_and_memory_surfaces_closed: no inline line, no route returned it
+  unreachable project_main_path_indexed_nothing: no inline line, no route returned it
+  unreachable project_mcp_bus_passthrough_fix: no inline line, no route returned it
+  unreachable project_mcp_recall_root_targeting: no inline line, no route returned it
+  unreachable project_memaware_benchmark: no inline line, no route returned it
+  unreachable project_memory_bridge_never_ran: no inline line, no route returned it
+  unreachable project_memory_compile_design: no inline line, no route returned it
+  unreachable project_memory_compile_shipped: no inline line, no route returned it
+  unreachable project_memory_mtype_taxonomy: no inline line, no route returned it
+  unreachable project_memory_recall_cascade_fixes: no inline line, no route returned it
+  unreachable project_memory_recall_fusion_eval: no inline line, no route returned it
+  unreachable project_memory_recall_gmd_and_kinds: no inline line, no route returned it
+  unreachable project_memory_reembed_on_edit_fix: no inline line, no route returned it
+  unreachable project_model_workers_and_rerank: no inline line, no route returned it
+  unreachable project_partitions_canon: no inline line, no route returned it
+  unreachable project_phase_b_intuition_memory: no inline line, no route returned it
+  unreachable project_phase_c_shipped: no inline line, no route returned it
+  unreachable project_phrase_layer_closed: no inline line, no route returned it
+  unreachable project_plan12_six_bugs_closed: no inline line, no route returned it
+  unreachable project_plan24_mod_transport: no inline line, no route returned it
+  unreachable project_plan28_paired_leg_only_session_rates: no inline line, no route returned it
+  unreachable project_ppr_degree_walk_shipped: no inline line, no route returned it
+  unreachable project_python_env: no inline line, no route returned it
+  unreachable project_queue_clear_vacuum_jetsam_0230: no inline line, no route returned it
+  unreachable project_queued_work: no inline line, no route returned it
+  unreachable project_read_surface_rework: no inline line, no route returned it
+  unreachable project_recall_hook_savestate_noise_fix: no inline line, no route returned it
+  unreachable project_recall_state_cmd_mcp_shipped: no inline line, no route returned it
+  unreachable project_refmatrix_entities_index_crashloop_0914: no inline line, no route returned it
+  unreachable project_refmatrix_mission_charter: no inline line, no route returned it
+  unreachable project_release_0904_from_older_base: no inline line, no route returned it
+  unreachable project_release_0910_deployed: no inline line, no route returned it
+  unreachable project_replica_merge_shipped: no inline line, no route returned it
+  unreachable project_replica_read_audit: no inline line, no route returned it
+  unreachable project_replica_rotation_hardened: no inline line, no route returned it
+  unreachable project_retrieval_negatives_2026_09: no inline line, no route returned it
+  unreachable project_rmx_audit_graph_quality: no inline line, no route returned it
+  unreachable project_rmx_audit_integrity_lifecycle: no inline line, no route returned it
+  unreachable project_rmx_ingest_gating_audit: no inline line, no route returned it
+  unreachable project_rmx_scoring_stack: no inline line, no route returned it
+  unreachable project_rrf_landed: no inline line, no route returned it
+  unreachable project_scan_prompt_content_fusion: no inline line, no route returned it
+  unreachable project_scan_prompt_junk_gate: no inline line, no route returned it
+  unreachable project_scan_prompt_ranking_pagerank: no inline line, no route returned it
+  unreachable project_semantic_python_bulk_gate_plan: no inline line, no route returned it
+  unreachable project_semantic_python_bulk_gate_shipped: no inline line, no route returned it
+  unreachable project_sentence_coloc_measured: no inline line, no route returned it
+  unreachable project_session_0110_to_0112_verb_canon: no inline line, no route returned it
+  unreachable project_session_0322_to_0327: no inline line, no route returned it
+  unreachable project_session_0328_to_0331: no inline line, no route returned it
+  unreachable project_session_0506_to_0512: no inline line, no route returned it
+  unreachable project_session_0620_stm_forksafety: no inline line, no route returned it
+  unreachable project_session_0621_focusnote_fixes: no inline line, no route returned it
+  unreachable project_session_0622_mcp_alias_hub_launchd: no inline line, no route returned it
+  unreachable project_session_0623_arc: no inline line, no route returned it
+  unreachable project_session_0710: no inline line, no route returned it
+  unreachable project_session_0906_arc: no inline line, no route returned it
+  unreachable project_session_cli_keyerror_fix: no inline line, no route returned it
+  unreachable project_session_hub_ui_0620_save_state: no inline line, no route returned it
+  unreachable project_session_index_shipped: no inline line, no route returned it
+  unreachable project_session_tandem_audit_fixes: no inline line, no route returned it
+  unreachable project_shared_memory_daemon_plan: no inline line, no route returned it
+  unreachable project_shared_memory_daemon_realized_by_hub: no inline line, no route returned it
+  unreachable project_shared_model_workers_hub: no inline line, no route returned it
+  unreachable project_shared_worker_private_split: no inline line, no route returned it
+  unreachable project_slot_drift_root_cause_fixed: no inline line, no route returned it
+  unreachable project_slot_rotation_drift: no inline line, no route returned it
+  unreachable project_snapshot_tier_plan: no inline line, no route returned it
+  unreachable project_snapshot_tier_shipped: no inline line, no route returned it
+  unreachable project_stale_sync_jetsam_offline_recipe: no inline line, no route returned it
+  unreachable project_stm_composite_and_focus_rebuild: no inline line, no route returned it
+  unreachable project_stm_ltm_helix_design: no inline line, no route returned it
+  unreachable project_storage_redesign_findings: no inline line, no route returned it
+  unreachable project_store_decays_behind_green_health: no inline line, no route returned it
+  unreachable project_structural_signal_lead_wins: no inline line, no route returned it
+  unreachable project_suite_reaches_live_sockets: no inline line, no route returned it
+  unreachable project_sync_mtime_gate_strands_docs: no inline line, no route returned it
+  unreachable project_tandem_build_session: no inline line, no route returned it
+  unreachable project_test_isolation_tiers_m1_mini: no inline line, no route returned it
+  unreachable project_tldr_patched_and_archived: no inline line, no route returned it
+  unreachable project_ts_extractor_shipped: no inline line, no route returned it
+  unreachable project_verbs_layer_antidrift: no inline line, no route returned it
+  unreachable project_worker_queue_measured_1109: no inline line, no route returned it
+  unreachable project_write_control_point: no inline line, no route returned it
+  unreachable savestate_005c1cfc17f6: no inline line, no route returned it
+  unreachable savestate_070141d080c6: no inline line, no route returned it
+  unreachable savestate_0b5225ff7cc8: no inline line, no route returned it
+  unreachable savestate_0f62149c88bd: no inline line, no route returned it
+  unreachable savestate_1b13da4807a6: no inline line, no route returned it
+  unreachable savestate_2809b0023e35: no inline line, no route returned it
+  unreachable savestate_281ea24762dd: no inline line, no route returned it
+  unreachable savestate_2ce302a0a2df: no inline line, no route returned it
+  unreachable savestate_32c160d3bbbe: no inline line, no route returned it
+  unreachable savestate_340bf6f2839b: no inline line, no route returned it
+  unreachable savestate_34bb0f96bd96: no inline line, no route returned it
+  unreachable savestate_37b7498f6952: no inline line, no route returned it
+  unreachable savestate_3ef71120c5b8: no inline line, no route returned it
+  unreachable savestate_405e0625f41a: no inline line, no route returned it
+  unreachable savestate_40728f2377b5: no inline line, no route returned it
+  unreachable savestate_40f5047c1063: no inline line, no route returned it
+  unreachable savestate_47bc8f5e5378: no inline line, no route returned it
+  unreachable savestate_4b2416382067: no inline line, no route returned it
+  unreachable savestate_57db795b1615: no inline line, no route returned it
+  unreachable savestate_5d9c38201125: no inline line, no route returned it
+  unreachable savestate_5f8adc512c1b: no inline line, no route returned it
+  unreachable savestate_6afb6864634c: no inline line, no route returned it
+  unreachable savestate_6e1ece55a5d7: no inline line, no route returned it
+  unreachable savestate_742dab0dbcfe: no inline line, no route returned it
+  unreachable savestate_767af9df786d: no inline line, no route returned it
+  unreachable savestate_7aea273de348: no inline line, no route returned it
+  unreachable savestate_7b4277cc67e3: no inline line, no route returned it
+  unreachable savestate_7efc36ce3694: no inline line, no route returned it
+  unreachable savestate_7fb3430f6091: no inline line, no route returned it
+  unreachable savestate_817dd0e86097: no inline line, no route returned it
+  unreachable savestate_82464028d71d: no inline line, no route returned it
+  unreachable savestate_8adeba5c7501: no inline line, no route returned it
+  unreachable savestate_8d9a255f6b00: no inline line, no route returned it
+  unreachable savestate_8ef651b9b7fa: no inline line, no route returned it
+  unreachable savestate_9080ba4d61da: no inline line, no route returned it
+  unreachable savestate_94f979442f54: no inline line, no route returned it
+  unreachable savestate_96d2fc489525: no inline line, no route returned it
+  unreachable savestate_98b295bb3e04: no inline line, no route returned it
+  unreachable savestate_99ba458bcae2: no inline line, no route returned it
+  unreachable savestate_99ebb612b366: no inline line, no route returned it
+  unreachable savestate_9e021e2a4f20: no inline line, no route returned it
+  unreachable savestate_9ff8591467c3: no inline line, no route returned it
+  unreachable savestate_a9b759237e2c: no inline line, no route returned it
+  unreachable savestate_ac8e7c3f7b70: no inline line, no route returned it
+  unreachable savestate_b38025a7964a: no inline line, no route returned it
+  unreachable savestate_b92019bc4e1c: no inline line, no route returned it
+  unreachable savestate_c4fff9e10998: no inline line, no route returned it
+  unreachable savestate_cf34d85328e3: no inline line, no route returned it
+  unreachable savestate_d259aee101ed: no inline line, no route returned it
+  unreachable savestate_d2835cc7e499: no inline line, no route returned it
+  unreachable savestate_d6dcee49b8a6: no inline line, no route returned it
+  unreachable savestate_db80475a2965: no inline line, no route returned it
+  unreachable savestate_dd1cb4f9189d: no inline line, no route returned it
+  unreachable savestate_e3d37c6de9ae: no inline line, no route returned it
+  unreachable savestate_ed22a0b03cb8: no inline line, no route returned it
+  unreachable savestate_f0521bff0006: no inline line, no route returned it
+  unreachable savestate_fd45323ccbb8: no inline line, no route returned it
+  unreachable savestate_fe702247619b: no inline line, no route returned it
+check-reach exit 1
+-- second write idempotent?
+byte-identical
+
+######## leg flat
+MEMORY.md: 173 -> 137 lines, 23088 chars (caps 200 lines / 24000 chars; 497 memories on disk)
+write exit 0
+-- measure
+{
+ "chars": 23088,
+ "bytes": 23576,
+ "lines": 137,
+ "feedback_section_chars": 3537,
+ "class_lines": 12,
+ "own_feedback_lines": 0,
+ "feedback_fold_lines": 0,
+ "impression_lines": 10,
+ "impression_lessons_shown": 24,
+ "note_lines": [],
+ "per_class": [
+  {
+   "class": "Kinds of work",
+   "shown": 3,
+   "more": 7,
+   "chars": 295
+  },
+  {
+   "class": "Review and the lead's tests",
+   "shown": 4,
+   "more": 7,
+   "chars": 290
+  },
+  {
+   "class": "Ledgers and the POP",
+   "shown": 3,
+   "more": 7,
+   "chars": 294
+  },
+  {
+   "class": "Dispatching and watching agents",
+   "shown": 4,
+   "more": 7,
+   "chars": 293
+  },
+  {
+   "class": "Clones and search scope",
+   "shown": 3,
+   "more": 6,
+   "chars": 298
+  },
+  {
+   "class": "Live stores and the deploy tree",
+   "shown": 3,
+   "more": 7,
+   "chars": 294
+  },
+  {
+   "class": "Restarting daemons, hub and hooks",
+   "shown": 3,
+   "more": 7,
+   "chars": 299
+  },
+  {
+   "class": "Tests and gates that can fail",
+   "shown": 3,
+   "more": 9,
+   "chars": 284
+  },
+  {
+   "class": "Evidence before claims",
+   "shown": 3,
+   "more": 12,
+   "chars": 290
+  },
+  {
+   "class": "Loud failures, reuse, one path",
+   "shown": 3,
+   "more": 7,
+   "chars": 294
+  },
+  {
+   "class": "Session state and capture",
+   "shown": 3,
+   "more": 6,
+   "chars": 296
+  },
+  {
+   "class": "Injection and retrieval",
+   "shown": 3,
+   "more": 9,
+   "chars": 298
+  }
+ ],
+ "lessons_shown": 38
+}
+-- --check
+MEMORY.md: in sync
+MEMORY.md: ranking: not checked (no successor graph: a successor ranked below its target is not judged; save-state in a marked dir records it)
+check exit 0
+-- --check-reach
+MEMORY.md: check-reach: 326 memories judged by 0 route command(s) run: FAILED
+  unreachable feedback_backgrounded_cd_stays_in_subshell: no inline line, no route returned it
+  unreachable feedback_bdep_search_skip_frameworks: no inline line, no route returned it
+  unreachable feedback_bind_capture_to_mandatory: no inline line, no route returned it
+  unreachable feedback_bsd_iterate_before_surfacing: no inline line, no route returned it
+  unreachable feedback_bsd_r4_breaches_patterns_docs: no inline line, no route returned it
+  unreachable feedback_capture_reasoning_in_stm: no inline line, no route returned it
+  unreachable feedback_check_power_before_diagnosing_slow_lanes: no inline line, no route returned it
+  unreachable feedback_check_the_log_when_an_agent_idles_on_a_background_run: no inline line, no route returned it
+  unreachable feedback_check_the_sibling_condition: no inline line, no route returned it
+  unreachable feedback_clear_pycache_after_mutation: no inline line, no route returned it
+  unreachable feedback_clone_cleanup_checks_live_agent_use: no inline line, no route returned it
+  unreachable feedback_commit_amendments_in_agent_clones: no inline line, no route returned it
+  unreachable feedback_commit_before_mutation_revert: no inline line, no route returned it
+  unreachable feedback_compare_failures_by_error_not_name: no inline line, no route returned it
+  unreachable feedback_confirm_lite_reads_green_mutant_logs: no inline line, no route returned it
+  unreachable feedback_converge_repeated_shapes: no inline line, no route returned it
+  unreachable feedback_daemon_call_retries_multiply_timeouts: no inline line, no route returned it
+  unreachable feedback_decay_never_loses_knowledge: no inline line, no route returned it
+  unreachable feedback_deploy_tree_copy_only_under_grant: no inline line, no route returned it
+  unreachable feedback_dry_run_match_real_cost: no inline line, no route returned it
+  unreachable feedback_external_calls_policy: no inline line, no route returned it
+  unreachable feedback_family_list_misses_generated_checks: no inline line, no route returned it
+  unreachable feedback_fleet_discovery_known_list_no_tree_walk: no inline line, no route returned it
+  unreachable feedback_focus_note_no_backticks: no inline line, no route returned it
+  unreachable feedback_follow_approval_pattern_wave01: no inline line, no route returned it
+  unreachable feedback_generated_data_off_watched_tree: no inline line, no route returned it
+  unreachable feedback_go_no_go_before_the_cut: no inline line, no route returned it
+  unreachable feedback_go_no_go_ranges_not_predrop: no inline line, no route returned it
+  unreachable feedback_green_tests_are_not_a_working_command: no inline line, no route returned it
+  unreachable feedback_grep_is_observed_not_answered: no inline line, no route returned it
+  unreachable feedback_hook_exit_127_check_launcher_path: no inline line, no route returned it
+  unreachable feedback_hub_kickstart_orphan_pileup: no inline line, no route returned it
+  unreachable feedback_idle_notification_can_predate_your_message: no inline line, no route returned it
+  unreachable feedback_install_hooks_no_claude_reaps: no inline line, no route returned it
+  unreachable feedback_keep_red_and_green_separate_under_urgency: no inline line, no route returned it
+  unreachable feedback_keep_utilization_watch_armed: no inline line, no route returned it
+  unreachable feedback_ldq_enter_pop_first: no inline line, no route returned it
+  unreachable feedback_lead_tests_count_the_rigs_units: no inline line, no route returned it
+  unreachable feedback_lean_process_reset: no inline line, no route returned it
+  unreachable feedback_low_use_means_improve_not_drop: no inline line, no route returned it
+  unreachable feedback_lsof_the_stuck_process: no inline line, no route returned it
+  unreachable feedback_main_path_must_exercise_core_mechanisms: no inline line, no route returned it
+  unreachable feedback_mcp_first_agent_stm: no inline line, no route returned it
+  unreachable feedback_mcp_server_reload_and_orphans: no inline line, no route returned it
+  unreachable feedback_measurable_benefit_is_not_the_reason: no inline line, no route returned it
+  unreachable feedback_measure_rmx_on_its_own_problem: no inline line, no route returned it
+  unreachable feedback_measure_slow_before_mechanism: no inline line, no route returned it
+  unreachable feedback_measure_the_outcome_not_the_wall: no inline line, no route returned it
+  unreachable feedback_measure_the_path_users_run: no inline line, no route returned it
+  unreachable feedback_merge_on_go_velocity_rules: no inline line, no route returned it
+  unreachable feedback_mutation_commit_must_hold_the_fix: no inline line, no route returned it
+  unreachable feedback_mutation_must_fail_not_hang: no inline line, no route returned it
+  unreachable feedback_never_search_from_root: no inline line, no route returned it
+  unreachable feedback_no_raw_prompts_in_public_repo: no inline line, no route returned it
+  unreachable feedback_one_full_suite_then_targeted: no inline line, no route returned it
+  unreachable feedback_operational_content_not_in_graph: no inline line, no route returned it
+  unreachable feedback_operational_content_same_partition_not_skewing: no inline line, no route returned it
+  unreachable feedback_plan_decisions_are_questions: no inline line, no route returned it
+  unreachable feedback_planning_runs_on_fable: no inline line, no route returned it
+  unreachable feedback_pop_bugs_only_rows_archive: no inline line, no route returned it
+  unreachable feedback_pop_is_source_of_truth: no inline line, no route returned it
+  unreachable feedback_prefer_existing_infra: no inline line, no route returned it
+  unreachable feedback_private_tmp_claude_permission_scope: no inline line, no route returned it
+  unreachable feedback_proportionate_process: no inline line, no route returned it
+  unreachable feedback_push_from_dev_not_deploy: no inline line, no route returned it
+  unreachable feedback_question_ids_are_the_pops_counter: no inline line, no route returned it
+  unreachable feedback_read_the_gate_verdict_line: no inline line, no route returned it
+  unreachable feedback_recall_state_means_resume: no inline line, no route returned it
+  unreachable feedback_refmatrix_dev_deploy_split: no inline line, no route returned it
+  unreachable feedback_replace_running_scripts_atomically: no inline line, no route returned it
+  unreachable feedback_repo_gate_before_persisting_reports: no inline line, no route returned it
+  unreachable feedback_reuse_shared_stoplist: no inline line, no route returned it
+  unreachable feedback_review_clones_cannot_see_dev_tree_failures: no inline line, no route returned it
+  unreachable feedback_rmx_binary_is_deploy: no inline line, no route returned it
+  unreachable feedback_rmx_first_retrieval: no inline line, no route returned it
+  unreachable feedback_rmxgrep_no_plain_escape: no inline line, no route returned it
+  unreachable feedback_rmxgrep_plain_env_is_standing: no inline line, no route returned it
+  unreachable feedback_rmxgrep_plain_escape: no inline line, no route returned it
+  unreachable feedback_search_a_fragment_not_the_whole_message: no inline line, no route returned it
+  unreachable feedback_ship_in_ask_mode_stop_replay_circling: no inline line, no route returned it
+  unreachable feedback_shutdown_fix_needs_a_second_restart: no inline line, no route returned it
+  unreachable feedback_task_reminder_gate_on_signal: no inline line, no route returned it
+  unreachable feedback_test_off_production_path_needs_a_path_test: no inline line, no route returned it
+  unreachable feedback_track_questions_by_id: no inline line, no route returned it
+  unreachable feedback_triage_from_decisions_not_file_status: no inline line, no route returned it
+  unreachable feedback_verify_fix_reachable_from_master: no inline line, no route returned it
+  unreachable feedback_verify_memory_by_recall_not_get: no inline line, no route returned it
+  unreachable feedback_verify_set_includes_repo_guards: no inline line, no route returned it
+  unreachable feedback_version_bust_ui_assets: no inline line, no route returned it
+  unreachable feedback_watch_loop_baselines_existing_files: no inline line, no route returned it
+  unreachable feedback_watch_loops_need_a_deadline: no inline line, no route returned it
+  unreachable impression_bsd_acceptance_in_the_quiet_window: no inline line, no route returned it
+  unreachable impression_bsd_arbiter_cannot_see_mechanism: no inline line, no route returned it
+  unreachable impression_bsd_boot_window_absent: no inline line, no route returned it
+  unreachable impression_bsd_bound_misses_the_cost_leg: no inline line, no route returned it
+  unreachable impression_bsd_bridge_direct_writer_under_busy_daemon: no inline line, no route returned it
+  unreachable impression_bsd_busy_absent_call_tree: no inline line, no route returned it
+  unreachable impression_bsd_callee_returns_sentinel: no inline line, no route returned it
+  unreachable impression_bsd_cap_in_the_wrong_unit: no inline line, no route returned it
+  unreachable impression_bsd_cause_broader_than_diff: no inline line, no route returned it
+  unreachable impression_bsd_collected_count_shrank_silently: no inline line, no route returned it
+  unreachable impression_bsd_complete_without_summary: no inline line, no route returned it
+  unreachable impression_bsd_correction_reverses_decision: no inline line, no route returned it
+  unreachable impression_bsd_count_cannot_see_order: no inline line, no route returned it
+  unreachable impression_bsd_counter_read_at_completion: no inline line, no route returned it
+  unreachable impression_bsd_doc_edit_is_graph_mutation: no inline line, no route returned it
+  unreachable impression_bsd_doc_explains_the_instrument: no inline line, no route returned it
+  unreachable impression_bsd_docstring_is_the_lie: no inline line, no route returned it
+  unreachable impression_bsd_faked_wire_field: no inline line, no route returned it
+  unreachable impression_bsd_gate_firing_rate: no inline line, no route returned it
+  unreachable impression_bsd_gate_in_an_artifact_no_deploy_step_rerenders: no inline line, no route returned it
+  unreachable impression_bsd_getsource_mid_run_edit: no inline line, no route returned it
+  unreachable impression_bsd_grace_spent_before_signal: no inline line, no route returned it
+  unreachable impression_bsd_guard_after_irreversible_step: no inline line, no route returned it
+  unreachable impression_bsd_guard_list_by_length: no inline line, no route returned it
+  unreachable impression_bsd_identifier_recalled_not_read: no inline line, no route returned it
+  unreachable impression_bsd_json_format_drops_the_payload: no inline line, no route returned it
+  unreachable impression_bsd_launchd_is_a_supervisor: no inline line, no route returned it
+  unreachable impression_bsd_ledger_2026_09_20: no inline line, no route returned it
+  unreachable impression_bsd_ledger_2026_10_01: no inline line, no route returned it
+  unreachable impression_bsd_ledger_2026_10_06: no inline line, no route returned it
+  unreachable impression_bsd_ledger_2026_10_15_16: no inline line, no route returned it
+  unreachable impression_bsd_ledger_2026_10_19: no inline line, no route returned it
+  unreachable impression_bsd_ledger_2026_10_20: no inline line, no route returned it
+  unreachable impression_bsd_ledger_2026_11_09c: no inline line, no route returned it
+  unreachable impression_bsd_ledger_2026_11_09d: no inline line, no route returned it
+  unreachable impression_bsd_ledger_2026_11_14_15: no inline line, no route returned it
+  unreachable impression_bsd_ledger_2026_11_25: no inline line, no route returned it
+  unreachable impression_bsd_lint_scope_is_checkout_derived: no inline line, no route returned it
+  unreachable impression_bsd_liveness_tick_on_the_busy_queue: no inline line, no route returned it
+  unreachable impression_bsd_my_fix_needs_measuring: no inline line, no route returned it
+  unreachable impression_bsd_offset_paging_needs_a_total_order: no inline line, no route returned it
+  unreachable impression_bsd_one_prefix_many_gates: no inline line, no route returned it
+  unreachable impression_bsd_order_fix_regresses_the_unranked: no inline line, no route returned it
+  unreachable impression_bsd_parallel_auditors_one_tree: no inline line, no route returned it
+  unreachable impression_bsd_partial_bound_enumerate_surfaces: no inline line, no route returned it
+  unreachable impression_bsd_partial_bound_guard_2: no inline line, no route returned it
+  unreachable impression_bsd_partition_exists_but_is_not_a_peer: no inline line, no route returned it
+  unreachable impression_bsd_plist_set_is_the_unit: no inline line, no route returned it
+  unreachable impression_bsd_poll_loses_the_partial_read: no inline line, no route returned it
+  unreachable impression_bsd_probe_timeout_leak: no inline line, no route returned it
+  unreachable impression_bsd_pythonpath_overwrites_ambient: no inline line, no route returned it
+  unreachable impression_bsd_reader_without_producer: no inline line, no route returned it
+  unreachable impression_bsd_renderer_destroys_payload: no inline line, no route returned it
+  unreachable impression_bsd_resolve_is_not_an_identity: no inline line, no route returned it
+  unreachable impression_bsd_right_side_wrong_scope: no inline line, no route returned it
+  unreachable impression_bsd_run_on_the_real_corpus: no inline line, no route returned it
+  unreachable impression_bsd_scan_hook_stderr_is_not_a_surface: no inline line, no route returned it
+  unreachable impression_bsd_second_enumeration_of_the_universe: no inline line, no route returned it
+  unreachable impression_bsd_silent_memory_paths: no inline line, no route returned it
+  unreachable impression_bsd_substring_signature_widens: no inline line, no route returned it
+  unreachable impression_bsd_suite_measurement_contaminated: no inline line, no route returned it
+  unreachable impression_bsd_suite_writes_its_own_source: no inline line, no route returned it
+  unreachable impression_bsd_suspicion_marks_the_unreproduced: no inline line, no route returned it
+  unreachable impression_bsd_the_one_hand_computed_cell: no inline line, no route returned it
+  unreachable impression_bsd_unread_diagnostic_field: no inline line, no route returned it
+  unreachable impression_bsd_verb_bound_twin_bypass: no inline line, no route returned it
+  unreachable impression_bsd_whole_function_diff: no inline line, no route returned it
+  unreachable impression_bsd_whose_stdout_is_it: no inline line, no route returned it
+  unreachable impression_bsd_worktree_path_collection_count: no inline line, no route returned it
+  unreachable project_apriori_concept_discovery: no inline line, no route returned it
+  unreachable project_batched_purge_and_footprint: no inline line, no route returned it
+  unreachable project_bodies_and_rerank_tuning: no inline line, no route returned it
+  unreachable project_bulk_forget_shipped: no inline line, no route returned it
+  unreachable project_cctree_owned_and_served: no inline line, no route returned it
+  unreachable project_claude_channel_harness_blocker: no inline line, no route returned it
+  unreachable project_claude_channel_push_works: no inline line, no route returned it
+  unreachable project_cliquedb_art_index_drift_1497470: no inline line, no route returned it
+  unreachable project_cliquedb_baseline_post_rederive: no inline line, no route returned it
+  unreachable project_cliquet_catastrophic_repair: no inline line, no route returned it
+  unreachable project_composite_edge_selection_outliers: no inline line, no route returned it
+  unreachable project_concept_path_negatives_0903: no inline line, no route returned it
+  unreachable project_concept_provenance_join: no inline line, no route returned it
+  unreachable project_content_rank_caching: no inline line, no route returned it
+  unreachable project_context_code_snippets_0713: no inline line, no route returned it
+  unreachable project_context_content_fusion: no inline line, no route returned it
+  unreachable project_context_grep_surface_0714: no inline line, no route returned it
+  unreachable project_context_memory_bodies_shipped: no inline line, no route returned it
+  unreachable project_context_nl_ref_fixes: no inline line, no route returned it
+  unreachable project_cooccurrence_beats_dense_for_doc_similarity: no inline line, no route returned it
+  unreachable project_coref_within_doc_wash: no inline line, no route returned it
+  unreachable project_csn_eval_baseline: no inline line, no route returned it
+  unreachable project_csn_typescript_eval: no inline line, no route returned it
+  unreachable project_cwd_projects_slug_resolution: no inline line, no route returned it
+  unreachable project_daemon_relaunch_verified: no inline line, no route returned it
+  unreachable project_daemon_supervision_aware: no inline line, no route returned it
+  unreachable project_daemon_watchdog_grace_spawn: no inline line, no route returned it
+  unreachable project_dense_was_searching_filenames: no inline line, no route returned it
+  unreachable project_dual_write_audit: no inline line, no route returned it
+  unreachable project_dual_write_fix_shipped: no inline line, no route returned it
+  unreachable project_egg_info_untracked: no inline line, no route returned it
+  unreachable project_embed_partition_routing_fix: no inline line, no route returned it
+  unreachable project_entities_unique_index_phantom_repair: no inline line, no route returned it
+  unreachable project_flag_crud_shipped: no inline line, no route returned it
+  unreachable project_force_reingest_fleet_rederive: no inline line, no route returned it
+  unreachable project_global_store_stale_crawl_drain: no inline line, no route returned it
+  unreachable project_gmd_bulk_link_perf: no inline line, no route returned it
+  unreachable project_gmd_root_seed_fixes: no inline line, no route returned it
+  unreachable project_grep_backstop_shipped: no inline line, no route returned it
+  unreachable project_grep_dropin_sync_stale_sql_calls: no inline line, no route returned it
+  unreachable project_helix_phase2_storage_fork: no inline line, no route returned it
+  unreachable project_hub_graph_ui_category_toggles: no inline line, no route returned it
+  unreachable project_hub_ui_control_plane: no inline line, no route returned it
+  unreachable project_ingest_gmd_partition_fix: no inline line, no route returned it
+  unreachable project_ingest_markdown_pass_bottleneck: no inline line, no route returned it
+  unreachable project_ingest_visibility_shipped: no inline line, no route returned it
+  unreachable project_latticedb_evaluated: no inline line, no route returned it
+  unreachable project_lint_scope_and_memory_surfaces: no inline line, no route returned it
+  unreachable project_lint_scope_and_memory_surfaces_closed: no inline line, no route returned it
+  unreachable project_main_path_indexed_nothing: no inline line, no route returned it
+  unreachable project_mcp_bus_passthrough_fix: no inline line, no route returned it
+  unreachable project_mcp_recall_root_targeting: no inline line, no route returned it
+  unreachable project_memaware_benchmark: no inline line, no route returned it
+  unreachable project_memory_mtype_taxonomy: no inline line, no route returned it
+  unreachable project_memory_recall_cascade_fixes: no inline line, no route returned it
+  unreachable project_memory_recall_fusion_eval: no inline line, no route returned it
+  unreachable project_memory_reembed_on_edit_fix: no inline line, no route returned it
+  unreachable project_model_workers_and_rerank: no inline line, no route returned it
+  unreachable project_partitions_canon: no inline line, no route returned it
+  unreachable project_phrase_layer_closed: no inline line, no route returned it
+  unreachable project_python_env: no inline line, no route returned it
+  unreachable project_queue_clear_vacuum_jetsam_0230: no inline line, no route returned it
+  unreachable project_queued_work: no inline line, no route returned it
+  unreachable project_read_surface_rework: no inline line, no route returned it
+  unreachable project_recall_hook_savestate_noise_fix: no inline line, no route returned it
+  unreachable project_recall_state_cmd_mcp_shipped: no inline line, no route returned it
+  unreachable project_refmatrix_mission_charter: no inline line, no route returned it
+  unreachable project_replica_merge_shipped: no inline line, no route returned it
+  unreachable project_replica_read_audit: no inline line, no route returned it
+  unreachable project_retrieval_negatives_2026_09: no inline line, no route returned it
+  unreachable project_rmx_audit_graph_quality: no inline line, no route returned it
+  unreachable project_rmx_audit_integrity_lifecycle: no inline line, no route returned it
+  unreachable project_rmx_ingest_gating_audit: no inline line, no route returned it
+  unreachable project_rmx_scoring_stack: no inline line, no route returned it
+  unreachable project_rrf_landed: no inline line, no route returned it
+  unreachable project_scan_prompt_content_fusion: no inline line, no route returned it
+  unreachable project_scan_prompt_junk_gate: no inline line, no route returned it
+  unreachable project_scan_prompt_ranking_pagerank: no inline line, no route returned it
+  unreachable project_semantic_python_bulk_gate_plan: no inline line, no route returned it
+  unreachable project_semantic_python_bulk_gate_shipped: no inline line, no route returned it
+  unreachable project_session_0110_to_0112_verb_canon: no inline line, no route returned it
+  unreachable project_session_0322_to_0327: no inline line, no route returned it
+  unreachable project_session_0328_to_0331: no inline line, no route returned it
+  unreachable project_session_0506_to_0512: no inline line, no route returned it
+  unreachable project_session_0620_stm_forksafety: no inline line, no route returned it
+  unreachable project_session_0621_focusnote_fixes: no inline line, no route returned it
+  unreachable project_session_0622_mcp_alias_hub_launchd: no inline line, no route returned it
+  unreachable project_session_0623_arc: no inline line, no route returned it
+  unreachable project_session_0710: no inline line, no route returned it
+  unreachable project_session_cli_keyerror_fix: no inline line, no route returned it
+  unreachable project_session_hub_ui_0620_save_state: no inline line, no route returned it
+  unreachable project_session_index_shipped: no inline line, no route returned it
+  unreachable project_session_tandem_audit_fixes: no inline line, no route returned it
+  unreachable project_shared_memory_daemon_plan: no inline line, no route returned it
+  unreachable project_shared_memory_daemon_realized_by_hub: no inline line, no route returned it
+  unreachable project_shared_model_workers_hub: no inline line, no route returned it
+  unreachable project_slot_drift_root_cause_fixed: no inline line, no route returned it
+  unreachable project_slot_rotation_drift: no inline line, no route returned it
+  unreachable project_snapshot_tier_plan: no inline line, no route returned it
+  unreachable project_snapshot_tier_shipped: no inline line, no route returned it
+  unreachable project_stale_sync_jetsam_offline_recipe: no inline line, no route returned it
+  unreachable project_stm_composite_and_focus_rebuild: no inline line, no route returned it
+  unreachable project_stm_ltm_helix_design: no inline line, no route returned it
+  unreachable project_structural_signal_lead_wins: no inline line, no route returned it
+  unreachable project_sync_mtime_gate_strands_docs: no inline line, no route returned it
+  unreachable project_tandem_build_session: no inline line, no route returned it
+  unreachable project_ts_extractor_shipped: no inline line, no route returned it
+  unreachable project_write_control_point: no inline line, no route returned it
+  unreachable savestate_005c1cfc17f6: no inline line, no route returned it
+  unreachable savestate_070141d080c6: no inline line, no route returned it
+  unreachable savestate_0b5225ff7cc8: no inline line, no route returned it
+  unreachable savestate_0f62149c88bd: no inline line, no route returned it
+  unreachable savestate_1b13da4807a6: no inline line, no route returned it
+  unreachable savestate_2809b0023e35: no inline line, no route returned it
+  unreachable savestate_281ea24762dd: no inline line, no route returned it
+  unreachable savestate_2ce302a0a2df: no inline line, no route returned it
+  unreachable savestate_32c160d3bbbe: no inline line, no route returned it
+  unreachable savestate_340bf6f2839b: no inline line, no route returned it
+  unreachable savestate_34bb0f96bd96: no inline line, no route returned it
+  unreachable savestate_37b7498f6952: no inline line, no route returned it
+  unreachable savestate_3ef71120c5b8: no inline line, no route returned it
+  unreachable savestate_405e0625f41a: no inline line, no route returned it
+  unreachable savestate_40728f2377b5: no inline line, no route returned it
+  unreachable savestate_40f5047c1063: no inline line, no route returned it
+  unreachable savestate_47bc8f5e5378: no inline line, no route returned it
+  unreachable savestate_4b2416382067: no inline line, no route returned it
+  unreachable savestate_57db795b1615: no inline line, no route returned it
+  unreachable savestate_5d9c38201125: no inline line, no route returned it
+  unreachable savestate_5f8adc512c1b: no inline line, no route returned it
+  unreachable savestate_6afb6864634c: no inline line, no route returned it
+  unreachable savestate_6e1ece55a5d7: no inline line, no route returned it
+  unreachable savestate_742dab0dbcfe: no inline line, no route returned it
+  unreachable savestate_767af9df786d: no inline line, no route returned it
+  unreachable savestate_7aea273de348: no inline line, no route returned it
+  unreachable savestate_7b4277cc67e3: no inline line, no route returned it
+  unreachable savestate_7efc36ce3694: no inline line, no route returned it
+  unreachable savestate_7fb3430f6091: no inline line, no route returned it
+  unreachable savestate_817dd0e86097: no inline line, no route returned it
+  unreachable savestate_82464028d71d: no inline line, no route returned it
+  unreachable savestate_8adeba5c7501: no inline line, no route returned it
+  unreachable savestate_8d9a255f6b00: no inline line, no route returned it
+  unreachable savestate_8ef651b9b7fa: no inline line, no route returned it
+  unreachable savestate_9080ba4d61da: no inline line, no route returned it
+  unreachable savestate_94f979442f54: no inline line, no route returned it
+  unreachable savestate_96d2fc489525: no inline line, no route returned it
+  unreachable savestate_98b295bb3e04: no inline line, no route returned it
+  unreachable savestate_99ba458bcae2: no inline line, no route returned it
+  unreachable savestate_99ebb612b366: no inline line, no route returned it
+  unreachable savestate_9e021e2a4f20: no inline line, no route returned it
+  unreachable savestate_9ff8591467c3: no inline line, no route returned it
+  unreachable savestate_a9b759237e2c: no inline line, no route returned it
+  unreachable savestate_ac8e7c3f7b70: no inline line, no route returned it
+  unreachable savestate_b38025a7964a: no inline line, no route returned it
+  unreachable savestate_b92019bc4e1c: no inline line, no route returned it
+  unreachable savestate_c4fff9e10998: no inline line, no route returned it
+  unreachable savestate_cf34d85328e3: no inline line, no route returned it
+  unreachable savestate_d259aee101ed: no inline line, no route returned it
+  unreachable savestate_d2835cc7e499: no inline line, no route returned it
+  unreachable savestate_d6dcee49b8a6: no inline line, no route returned it
+  unreachable savestate_db80475a2965: no inline line, no route returned it
+  unreachable savestate_dd1cb4f9189d: no inline line, no route returned it
+  unreachable savestate_e3d37c6de9ae: no inline line, no route returned it
+  unreachable savestate_ed22a0b03cb8: no inline line, no route returned it
+  unreachable savestate_f0521bff0006: no inline line, no route returned it
+  unreachable savestate_fd45323ccbb8: no inline line, no route returned it
+  unreachable savestate_fe702247619b: no inline line, no route returned it
+check-reach exit 1
+-- second write idempotent?
+byte-identical
+
+######## leg marked
+partition id 4
+graph: ids 673 subjects 88 successors 136 no_line 30 skipped_edges 739
+MEMORY.md: 173 -> 149 lines, 23895 chars (caps 200 lines / 24000 chars; 497 memories on disk)
+write returned 149
+write exit 0
+-- measure
+{
+ "chars": 23895,
+ "bytes": 24449,
+ "lines": 149,
+ "feedback_section_chars": 3613,
+ "class_lines": 12,
+ "own_feedback_lines": 0,
+ "feedback_fold_lines": 1,
+ "impression_lines": 10,
+ "impression_lessons_shown": 24,
+ "note_lines": [],
+ "per_class": [
+  {
+   "class": "Kinds of work",
+   "shown": 3,
+   "more": 6,
+   "chars": 295
+  },
+  {
+   "class": "Review and the lead's tests",
+   "shown": 4,
+   "more": 5,
+   "chars": 290
+  },
+  {
+   "class": "Ledgers and the POP",
+   "shown": 3,
+   "more": 5,
+   "chars": 294
+  },
+  {
+   "class": "Dispatching and watching agents",
+   "shown": 4,
+   "more": 6,
+   "chars": 293
+  },
+  {
+   "class": "Clones and search scope",
+   "shown": 3,
+   "more": 6,
+   "chars": 298
+  },
+  {
+   "class": "Live stores and the deploy tree",
+   "shown": 3,
+   "more": 6,
+   "chars": 294
+  },
+  {
+   "class": "Restarting daemons, hub and hooks",
+   "shown": 3,
+   "more": 7,
+   "chars": 299
+  },
+  {
+   "class": "Tests and gates that can fail",
+   "shown": 3,
+   "more": 9,
+   "chars": 284
+  },
+  {
+   "class": "Evidence before claims",
+   "shown": 3,
+   "more": 12,
+   "chars": 290
+  },
+  {
+   "class": "Loud failures, reuse, one path",
+   "shown": 3,
+   "more": 7,
+   "chars": 294
+  },
+  {
+   "class": "Session state and capture",
+   "shown": 3,
+   "more": 6,
+   "chars": 296
+  },
+  {
+   "class": "Injection and retrieval",
+   "shown": 3,
+   "more": 7,
+   "chars": 298
+  }
+ ],
+ "lessons_shown": 38
+}
+-- --check
+MEMORY.md: in sync
+check exit 0
+-- --check-reach
+MEMORY.md: check-reach: 333 memories judged by 50 route command(s) run: ok
+  exempt feedback_bsd_iterate_before_surfacing: superseded by feedback_lean_process_reset
+  exempt feedback_bsd_r4_breaches_patterns_docs: superseded by feedback_bsd_ladder_code_by_consequence
+  exempt feedback_keep_red_and_green_separate_under_urgency: superseded by feedback_one_process_path_cut_queue
+  exempt feedback_ldq_enter_pop_first: superseded by feedback_ledgers_in_own_files
+  exempt feedback_operational_content_not_in_graph: superseded by feedback_operational_content_same_partition_not_skewing
+  exempt feedback_plan_decisions_are_questions: superseded by feedback_plan_d_labels_are_valid_ids
+  exempt feedback_planning_runs_on_fable: superseded by feedback_spec_writer_on_opus
+  exempt feedback_rmx_binary_is_deploy: superseded by feedback_deploy_tree_is_the_runtime
+  exempt feedback_rmxgrep_plain_escape: superseded by feedback_rmxgrep_no_plain_escape
+  exempt impression_bsd_worktree_path_collection_count: superseded by impression_bsd_pythonpath_overwrites_ambient
+  exempt project_0800_wave1_releases: superseded by project_0820_release_fleet_hooks
+  exempt project_0831_plan29_state: superseded by project_1115_afternoon_lean_isolation_state
+  exempt project_0831_ship_plan30_state: superseded by project_1115_afternoon_lean_isolation_state
+  exempt project_1115_premod_execution_state: superseded by project_1115_afternoon_lean_isolation_state
+  exempt project_bug105_bug109_shipped_0780: superseded by project_078x_liveness_and_edge_format
+  exempt project_bug105_fragment_cache_partition: superseded by project_078x_liveness_and_edge_format
+  exempt project_claude_channel_harness_blocker: superseded by project_claude_channel_push_works
+  exempt project_cliquedb_art_index_drift_1497470: superseded by project_entities_unique_index_phantom_repair
+  exempt project_concept_path_negatives_0903: superseded by project_main_path_indexed_nothing
+  exempt project_daemon_ingest_hard_death_open: superseded by project_daemon_ingest_jetsam_diagnosed
+  exempt project_dual_write_audit: superseded by project_dual_write_fix_shipped
+  exempt project_launchctl_supervisor_shipped: superseded by project_session_0328_to_0331
+  exempt project_lint_scope_and_memory_surfaces: superseded by project_lint_scope_and_memory_surfaces_closed
+  exempt project_release_0904_from_older_base: superseded by project_release_0910_deployed
+  exempt project_replica_rotation_hardened: superseded by project_snapshot_tier_shipped
+  exempt project_semantic_python_bulk_gate_plan: superseded by project_semantic_python_bulk_gate_shipped
+  exempt project_session_0623_arc: superseded by project_verbs_layer_antidrift
+  exempt project_slot_rotation_drift: superseded by project_session_0710, project_slot_drift_root_cause_fixed
+  exempt project_snapshot_tier_plan: superseded by project_snapshot_tier_shipped
+  exempt project_structural_signal_lead_wins: superseded by project_cliquedb_baseline_post_rederive, project_main_path_indexed_nothing
+  739 edge(s) mapped to no memory: a memory's rel line whose target is a section, a doc or an unresolved name; they set no line and count no inbound
+check-reach exit 0
+-- second write idempotent?
+(marked: --check above is the idempotence read)
+
+######## the ranking leg on the marked copy
+snapshot successors: 136
+ranking: checked findings: []
+-- planted: lean_process_reset moved above one_process_path_cut_queue on a second copy
+MEMORY.md: STALE — run without --check
+MEMORY.md: feedback_merge_on_go_velocity_rules is ranked below feedback_lean_process_reset in class process of reference/reference_feedback_classes.md; a successor ranks above the rule it amends or supersedes
+MEMORY.md: feedback_one_process_path_cut_queue is ranked below feedback_lean_process_reset in class process of reference/reference_feedback_classes.md; a successor ranks above the rule it amends or supersedes
+MEMORY.md: feedback_ship_in_ask_mode_stop_replay_circling is ranked below feedback_lean_process_reset in class process of reference/reference_feedback_classes.md; a successor ranks above the rule it amends or supersedes
+MEMORY.md: feedback_one_process_path_cut_queue is ranked below feedback_merge_on_go_velocity_rules in class process of reference/reference_feedback_classes.md; a successor ranks above the rule it amends or supersedes
+MEMORY.md: feedback_one_process_path_cut_queue is ranked below feedback_ship_in_ask_mode_stop_replay_circling in class process of reference/reference_feedback_classes.md; a successor ranks above the rule it amends or supersedes
+planted check exit 1
