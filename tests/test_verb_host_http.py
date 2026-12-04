@@ -37,6 +37,7 @@ from refmatrix.store import Store
 from refmatrix.stm import Stm
 from tests.http_unix_support import (HTTP_SOCKET_NAME, HostStore, NoResponse, key_rows,
                                      memory_rows, replayed, run_verb_cli)
+from tests import mod_fixtures
 from tests.timing import HANG_GUARD_S, wait_for
 
 S = "S-red242"
@@ -822,3 +823,68 @@ def test_the_launchd_start_registers_the_host_so_identity_and_ping_carry_the_ver
                 proc.wait(timeout=HANG_GUARD_S)
         log.close()
         st.close()
+
+
+# ======================================================== task 24.5 R13: the recorded bodies ===
+
+STORE_FIXTURE = "store_bodies.ts"
+
+
+def _record_store_bodies(st: HostStore) -> dict:
+    """One recording of the bodies 24.5's TS tests answer `$.http.fetch` / `$.process.run` with,
+    from a REAL daemon on `st` (task 24.5 R13): a verb dict (AC-13), a 422 `VerbError` (AC-13),
+    a 503 `VerbBusyError` (R4, AC-6: the TS tests derive `NotConfirmed` / `InFlight` from its
+    envelope), the store identity (R6), a submit, a running and a done poll (AC-14), the identity
+    file a graceful stop leaves (R6: `stopped_at`), and `rmx verb run --json`'s stdout with the
+    daemon absent (d5, R4)."""
+    d = st.start()
+    c = d.client()
+
+    def rec(r) -> dict:
+        return {"status": r.status, "body": r.json}
+
+    out: dict = {}
+    try:
+        out["context_200"] = rec(c.verb("rmx_context", {"ref": "x"}, session=S))
+        out["verb_error_422"] = rec(c.verb("rmx_fx_raise", {"kind": "VerbError",
+                                                            "message": "the verb failed"},
+                                           session=S))
+        out["verb_busy_503"] = rec(c.verb("rmx_fx_raise", {"kind": "VerbBusyError",
+                                                           "message": "the daemon is busy"},
+                                          session=S))
+        out["store_identity_200"] = rec(c.verb("rmx_store_identity", {}, session=S))
+        sub = c.verb("rmx_fx_gate", {"gate": "rec245"}, mode="submit", deadline_s=600, session=S)
+        out["submit_202"] = rec(sub)
+        jid = sub.json["job_id"]
+        try:
+            d.wait_entered("rec245")
+            out["job_running"] = rec(c.verb("rmx_job", {"job_id": jid, "wait_s": 1}, session=S))
+        finally:
+            d.release("rec245")
+        out["job_done"] = rec(c.verb("rmx_job", {"job_id": jid, "wait_s": 10}, session=S))
+    finally:
+        d.stop()
+    out["identity_file_stopped"] = json.loads((st.root / "identity.json").read_text("utf-8"))
+    wait_for(lambda: not dm.ping(st.root, timeout=0.3, retries=0), what="the daemon to be absent")
+    run = run_verb_cli(st.root, "rmx_context", {"ref": "x"}, session=S)
+    out["verb_run_context_absent"] = {"exit": run.rc, "stdout": json.loads(run.out)}
+    subs = {str(st.root): "<store_root>", str(st.root.parent): "<project_root>",
+            str(st.base): "<base>"}
+    return mod_fixtures.normalise(out, subs)
+
+
+def test_the_recorded_store_bodies_are_what_the_host_answers(make_store):
+    """task 24.5 R13 (a guard, green at HEAD by design): `mod/tests/fixtures/store_bodies.ts` is
+    a recording of THIS host. Two recordings on two fresh stores must agree (a volatile field the
+    normaliser misses fails here, never as a flaky fixture), and the committed file must equal
+    them. The planted case: the committed text with one byte changed is reported."""
+    first = _record_store_bodies(make_store("rsa-"))
+    second = _record_store_bodies(make_store("rsb-"))
+    assert first == second, ("two recordings differ: a field the normaliser does not cover "
+                             f"moves between runs:\n{json.dumps([first, second], indent=1)[:6000]}")
+    fresh = mod_fixtures.render("STORE_BODIES", "tests/test_verb_host_http.py", first)
+    text = mod_fixtures.committed(STORE_FIXTURE)
+    assert mod_fixtures.mismatch(fresh, mod_fixtures.one_byte_edit(fresh), STORE_FIXTURE), (
+        "the planted one-byte edit was not reported: the comparison cannot fail")
+    problem = mod_fixtures.mismatch(fresh, text, STORE_FIXTURE)
+    assert problem is None, problem

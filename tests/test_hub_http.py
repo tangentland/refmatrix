@@ -48,6 +48,7 @@ from refmatrix import discovery
 from refmatrix import hub as hub_mod
 from refmatrix import verbs, verbs_host
 from refmatrix.store import Store
+from tests import mod_fixtures
 from tests.held_writer import QUIET_ENV, HeldWriterDaemon
 from tests.http_unix_support import HostDaemon, HttpUnixClient
 from tests.task21_1_support import clean_env, run_rmx
@@ -768,3 +769,48 @@ def test_ac7_a_submit_request_is_refused_on_the_hub(held_hub):
         "rmx_memory_add", {"name": "ac7-submit", "content": "x"}, session=S,
         mode="submit", idempotency_key="k-ac7-submit"), 422, "HubJobUnsupported")
     assert "25" in err["message"], err
+
+
+# ======================================================== task 24.5 R13: the recorded bodies ===
+
+HUB_FIXTURE = "hub_bodies.ts"
+
+
+def _record_hub_bodies(hub_main, fleet) -> dict:
+    """One recording of the hub bodies 24.5's TS tests answer the hub socket with (task 24.5
+    R13): `rmx_discover` for a cwd under a store with its daemon up (`a/b/c`), for a store with no
+    daemon and no identity (`absent`) and for a cwd with no store (`z`), and `rmx_queues`."""
+    base = hub_main.base
+    c = hub_client(hub_main.home)
+
+    def rec(r) -> dict:
+        return {"status": r.status, "body": r.json}
+
+    out = {
+        "discover_up": rec(c.verb("rmx_discover", {"cwd": str(base / "a" / "b" / "c")},
+                                  session=S)),
+        "discover_absent": rec(c.verb("rmx_discover", {"cwd": str(base / "absent")}, session=S)),
+        "discover_none": rec(c.verb("rmx_discover", {"cwd": str(base / "z")}, session=S)),
+        "queues_200": rec(c.verb("rmx_queues", {}, session=S)),
+    }
+    subs = {str(base): "<base>", str(hub_main.home): "<rmx_home>",
+            str(hub_main.home_dir): "<home>"}
+    for real in list(subs):
+        subs[str(Path(real).resolve())] = subs[real]
+    return mod_fixtures.normalise(out, subs)
+
+
+def test_the_recorded_hub_bodies_are_what_the_hub_answers(hub_main, fleet, monkeypatch):
+    """task 24.5 R13 (a guard, green at HEAD by design): `mod/tests/fixtures/hub_bodies.ts` is a
+    recording of THIS hub. Two recordings must agree (a volatile field the normaliser misses fails
+    here), and the committed file must equal them. The planted case: a one-byte edit is reported."""
+    monkeypatch.delenv("REFMATRIX_ROOT", raising=False)
+    first = _record_hub_bodies(hub_main, fleet)
+    second = _record_hub_bodies(hub_main, fleet)
+    assert first == second, ("two recordings differ: a field the normaliser does not cover "
+                             f"moves between runs:\n{json.dumps([first, second], indent=1)[:6000]}")
+    fresh = mod_fixtures.render("HUB_BODIES", "tests/test_hub_http.py", first)
+    assert mod_fixtures.mismatch(fresh, mod_fixtures.one_byte_edit(fresh), HUB_FIXTURE), (
+        "the planted one-byte edit was not reported: the comparison cannot fail")
+    problem = mod_fixtures.mismatch(fresh, mod_fixtures.committed(HUB_FIXTURE), HUB_FIXTURE)
+    assert problem is None, problem

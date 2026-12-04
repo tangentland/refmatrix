@@ -613,3 +613,53 @@ def test_discovery_cases_agree_with_store_for_cwd_and_reach_the_mod(modgen, tmp_
     r = cli("--discovery-cases")
     assert r.returncode == 0 and json.loads(r.stdout) == cases, out_of(r)
     assert ts_const(modgen.render()[GEN + "discovery_cases.ts"], "DISCOVERY_CASES") == cases
+
+
+# ================================================== task 24.5 R2 (i): the sidecar parse cases ===
+
+SIDECAR_FIXTURE = "sidecar_cases.ts"
+
+
+def _sidecar_cases(modgen) -> list:
+    """What `instructions.render_sidecar` writes for the packaged table, with and without
+    PreToolUse in the recorded option, beside the `sidecar_table` it renders from (null = every
+    envelope is read). 24.5's `parseSidecar` must give the table back from the text."""
+    from refmatrix import instructions
+    _layers, compiled = modgen._packaged_layers()
+    cases = []
+    # a project layer's units beside the packaged ones: a deny whose literals carry ERE
+    # specials (each escaped with `\\` in the line), and a deny bound with no prefilter (that
+    # event reads every envelope: the empty pattern)
+    def with_units(*units) -> bytes:
+        d = json.loads(compiled)
+        d["units"] = list(d["units"]) + list(units)
+        return json.dumps(d).encode("utf-8")
+    escaped = with_units({"id": "fx-escaped", "kind": "deny", "text": "x", "bind": [
+        {"event": "PreToolUse", "tool": "Bash", "prefilter": ".venv/bin/"},
+        {"event": "PreToolUse", "tool": "Bash", "prefilter": "ptest.sh"},
+        {"event": "PreToolUse", "tool": "Bash", "prefilter": "a+b (c)"}]})
+    unfiltered = with_units({"id": "fx-open", "kind": "deny", "text": "x", "bind": [
+        {"event": "PreToolUse", "tool": "Bash"}]})
+    for name, comp, events in (("packaged_with_pretooluse", compiled, ("PreToolUse",)),
+                               ("packaged_no_option", compiled, None),
+                               ("escaped_specials", escaped, ("PreToolUse",)),
+                               ("unfiltered_pretooluse", unfiltered, ("PreToolUse",))):
+        text = instructions.render_sidecar(comp, events)
+        cases.append({"name": name,
+                      "table": instructions.sidecar_table(comp, events),
+                      "text": None if text is None else text.decode("utf-8")})
+    return cases
+
+
+def test_the_sidecar_cases_are_what_render_sidecar_writes(modgen):
+    """task 24.5 R2 (i), L443 a5 (a guard, green at HEAD by design): `mod/tests/fixtures/
+    sidecar_cases.ts` holds what `render_sidecar` writes today, so the TS parse is held to the
+    real writer. The planted case: a one-byte edit of the committed text is reported."""
+    from tests import mod_fixtures
+    fresh = mod_fixtures.render("SIDECAR_CASES", "tests/test_modgen.py",
+                                {"cases": _sidecar_cases(modgen)})
+    assert mod_fixtures.mismatch(fresh, mod_fixtures.one_byte_edit(fresh), SIDECAR_FIXTURE), (
+        "the planted one-byte edit was not reported: the comparison cannot fail")
+    problem = mod_fixtures.mismatch(fresh, mod_fixtures.committed(SIDECAR_FIXTURE),
+                                    SIDECAR_FIXTURE)
+    assert problem is None, problem
