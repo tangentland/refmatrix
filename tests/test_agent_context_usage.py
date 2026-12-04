@@ -765,13 +765,17 @@ def test_ac8b_an_older_identical_prompt_outside_the_window_is_not_matched(
 
 @pytest.mark.parametrize("channel", ["scan_prompt", "prompt_recall"])
 def test_ac8b_ambient_prompt_snapshots_too(store, pristine_stm, channel):
-    """AC-8b ambient leg: an ambient prompt (`<task-notification …>`) with the same parked call:
+    """AC-8b ambient leg: an ambient prompt (`<channel …>`) with the same parked call:
     (i) and (ii) log identical stm_events_n and focus_topics_n, (i) with stm_source=snapshot;
     the ring gains the swept event but no input event."""
     from refmatrix import stm
     root = store
     # `zorbulate` = a real corpus term, so the scan_prompt leg has an event to assert on.
-    prompt = "<task-notification>agent alpha_topic_a zorbulate finished</task-notification>"
+    # A `<channel …>` prompt: ambient to the input hook (`stm.is_ambient_text`) yet still read by
+    # both readers. A `<task-notification>` is no longer read at all (L426, bsd-0904 S1:
+    # `stm.NOT_USER_PROMPT_PREFIXES`), so it left this leg with no event (bug-539).
+    prompt = '<channel source="hub">agent alpha_topic_a zorbulate finished</channel>'
+    assert stm.is_ambient_text(prompt) and not stm.is_agent_message(prompt), prompt
     got = {}
     for how in ("ii", "i"):
         _restore_stm(root, pristine_stm)
@@ -3992,14 +3996,27 @@ def prompt_reads(path: Path) -> set:
 # fails here until it is reviewed and added with its reason.
 KEPT_PROMPT_READS: set = set()
 
+# The reviewed list of stdin JSON parses in cli/ and scan.py that are NOT a hook envelope, as
+# (file, function), each with its reason. A new private stdin parse fails the guard below until it
+# is reviewed and added here.
+#   verb_cmds.py verb_run -- `rmx verb run` reads a verb request (`{"args": {...}}`) on stdin,
+#       the call the mod makes (task 24.2 R11, since 2863a2f9); no hook envelope reaches it, so
+#       `stm.read_hook_envelope` is the wrong reader (bug-539).
+KEPT_STDIN_PARSES: set = {("verb_cmds.py", "verb_run")}
+
 
 @pytest.mark.repo_guard
 def test_ac4b_xii_c_one_hook_envelope_reader():
     """AC-4b (xii)(c) (round-8 #nm-4; round-9 #s9-4). RED at HEAD: `cli.focus_hook`,
     `cli._resolve_query` and `scan.read_stdin_prompt` parse their own envelopes; scan.py holds
-    the constant "user_prompt"; the two prompt reads above are private."""
+    the constant "user_prompt"; the two prompt reads above are private. A reviewed non-envelope
+    parse (`KEPT_STDIN_PARSES`) is exempt by (file, function) only, never by file."""
     files = [*sorted((SRC_PKG / "cli").glob("*.py")), SRC_PKG / "scan.py"]
-    parses = [s for f in files for s in stdin_json_parses(f) if s[1] != "read_hook_envelope"]
+    found = [s for f in files for s in stdin_json_parses(f) if s[1] != "read_hook_envelope"]
+    assert KEPT_STDIN_PARSES <= {(m, fn) for m, fn, _ln in found}, (
+        "stale KEPT_STDIN_PARSES entry (the parse is gone; drop it)",
+        sorted(KEPT_STDIN_PARSES - {(m, fn) for m, fn, _ln in found}))
+    parses = [s for s in found if (s[0], s[1]) not in KEPT_STDIN_PARSES]
     user_prompt = sorted(
         f"{p.relative_to(h.SRC)}:{n.lineno}" for p in _src_modules() if p.name != "stm.py"
         for n in ast.walk(ast.parse(p.read_text()))

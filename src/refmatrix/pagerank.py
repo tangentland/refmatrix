@@ -182,7 +182,7 @@ def _adj_freshness(store: "Store"):
     A store reading the daemon's snapshot (`catalog.read.duckdb`, replaced by
     rename on every snapshot) is keyed by the identity of the file it OPENED
     (`Store._snapshot_ident`, taken at connect): that names exactly the graph
-    it can build, and a write the snapshot has not yet absorbed leaves the key
+    it can build, and a write that lands after that snapshot leaves the key
     alone, so the daemon can build the next adjacency off the request path
     (`Daemon._warm_adjacency`, bug-499) and every reader of that snapshot (the
     daemon's context op, the CLI replica path, the scan hook) shares one cache

@@ -1,0 +1,9 @@
+# local-lane slot=rmxtest4 sha=4ec400e0e07de9cc55ca8f8c6dc39c7fec015ad4 start=2026-12-04 09:08:12 load={ 4.10 4.28 5.66 }
+# local-lane repo guards added: 0 (a task run: LANE_GUARDS=1 adds them)
+pyc-guard: recompiled 50 timestamp pyc(s) under /Users/rmxtest4/lane/runs.noindex/fix-539.AOb5/src/refmatrix as checked-hash (bug-037)
+........................................................................ [ 31%]
+........................................................................ [ 62%]
+........................................................................ [ 93%]
+...............                                                          [100%]
+231 passed in 238.45s (0:03:58)
+exit 0

@@ -238,7 +238,7 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-536 | 2026-12-03 | - | [`verbs_host.py` marks a class-None write `released` on an in-process dispatch timeout while the op runs on; a same-key retry runs again (0910-M1)…](#bug-536) | open | - | 1 | daemon-concurrency | prose-only |
 | bug-537 | 2026-12-03 | - | [fix-487's `open_agents` takes 0.47-0.59 s on a copy of the live ledger (0.002 s at v0.90.4), at every SessionStart recall-state and watch tick (0910-M…](#bug-537) | open | - | 1 | budget-latency | prose-only |
 | bug-538 | 2026-12-03 | - | [`_read_with_fallback` closes its snapshot read Store under `except Exception: pass`: a close failure on a path that serves memory reads is swallowed (green-0910b1)](#bug-538) | open | - | 1 | silent-failure | prose-only |
-| bug-539 | 2026-12-03 | - | [8 tests lag intended src changes in 0.91.0's full suite: ac4b_xii_c flags verb_run's verb-request parse; bulk_write's POST_HEAD_TABLES lacks idempotency_keys; ac8b's prompt is a task-notification L426 now skips; deferrals_clean's allow-list and pagerank.py:185 (full-0910)](#bug-539) | open | - | 1 | test-isolation | prose-only |
+| bug-539 | 2026-12-03 | - | [8 tests lag intended src changes in 0.91.0's full suite: ac4b_xii_c flags verb_run's verb-request parse; bulk_write's POST_HEAD_TABLES lacks idempotency_keys; ac8b's prompt is a task-notification L426 now skips; deferrals_clean's allow-list and pagerank.py:185 (full-0910)](#bug-539) | fixed `4ec400e0` | - | 1 | test-isolation | prose-only |
 | bug-540 | 2026-12-03 | - | [test_run_watcher_picks_up_new_file never gets an FSEvents batch while fseventsd holds 100% CPU; fails at c3e00d42 too (full-0910 triage)](#bug-540) | open | - | 1 | test-isolation | prose-only |
 | bug-541 | 2026-12-04 | - | [`rmx sync -f <tracked file>` reports `synced +1 ~0 -0` on every run and `rmx stats --stale` still lists the file afterwards (two ADRs edited while fseventsd was pegged)](#bug-541) | open | - | 1 | graph-consistency | prose-only |
 | bug-542 | 2026-12-04 | - | [`graph_from_store` on a fresh `Store(read_only=True)` reads `_partition_id` while None: 0 ids, 0 subjects, empty type_counts, no word, `successors` full (draft-2610)](#bug-542) | open | - | 1 | silent-failure | prose-only |
@@ -2800,7 +2800,7 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Files:** `tests/test_agent_context_usage.py`, `tests/test_bulk_write.py`, `tests/test_deferrals_clean.py`, `src/refmatrix/pagerank.py` (a comment)
 - **Root cause:** each change's own test run did not include these files (a task runs its own tests); the full suite is the first run that sees them.
 - **Fix:** open: one change: a reviewed exemption for `verb_run`, `idempotency_keys` in `POST_HEAD_TABLES`, a non-harness ac8b prompt, the moved allow-list entry, the `pagerank.py` wording.
-- **Status:** open
+- **Status:** fixed `4ec400e0` (fix-539; 231 passed on rmxtest4; ac8b's prompt is a `<channel>` prompt, ambient and still read, the lead accepted)
 - **Tags:** full-suite, 0.91.0, test-lag
 - **Prior:** `none` / n/a / novel
 - **Seen:** 1 · family test-isolation · guard prose-only
