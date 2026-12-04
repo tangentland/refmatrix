@@ -23,33 +23,31 @@ rel: depends-on -> [[process-v2]]
 **No active goal.** The mod-start goal was met and cleared by the user (L424); if it still shows
 as set, a bare `/goal` clears it. {#active-goal-body}
 
-**Position (2026-12-04 ~09:45, session 845fc540).** 0.91.0 deployed and pushed (tag `v0.91.0`).
-**26.10 done** (map live L475, marker placed L373; MEMORY.md 23,872 chars, `--check` 0). **Order (L476):
-plan-24 first, 24.5 -> 24.8; rows 1q-1x and row 3 wait.** The user is short on weekly usage: keep
-the lead's context small (save-state + `/clear`) and agents cheap.
-- **24.5:** spec revised and approved (arch-245 `75feec2c`, merged `f333ddec`, L477: q1-q7 as
-  recommended); **RED PAUSED by the user ~09:50** (red-245, 42 tests; told to commit WIP, report
-  its position and wait; resume only on the user's word); then GREEN. Before 24.5 merges the lead runs
-  re-probe rows 17, 21, 23, 24, 30 (plan-24 `#reprobe`) and AC-9 / AC-8's headless half.
-- **Row 1y (L478):** compact relational context: perf-relform measuring prose vs sparse rows vs a
-  grid (cut to 3 Sonnet readers); its winner feeds 24.6's injection spec. Still running at the
-  clear; its readers' hand-backs fail (bug-547), its limits line was invalid until `99fd314d`
-  (bug-548).
-- **Merged since the deploy:** fix-539 (bug-539, `e5fe51f8`; bsd-fix539 CLEAN, MEH-1 = bug-546);
-  `pagerank.py` comment only in `src/`, so no deploy.
-- Open bugs this stretch: bug-538, 540-543, 545-548. Rulings L467-L478; questions to Q221 answered,
-  none open (next Q222).
+**Position (2026-12-04 ~11:00, session cd1dc33d).** 0.91.0 deployed; `master` pushed to
+`origin/main` at `fdfc9778`. **Usage: about 3% of the week left; nothing runs until it resets.**
+Order (L476): plan-24 first, 24.5 -> 24.8; rows 1q-1x and row 3 wait.
+- **24.5:** RED done (red-245 `38bd82f4`, 42 tests + 4b seen failing at `af5b39c2`); its 14
+  issues ruled (L480). **GREEN paused by the user before dispatch**: brief
+  `workflow/agents/green-245.md`, clone `/Volumes/littlebig/refmatrix-green-245` at `1dcc5c34`
+  (red-245 + master `acc188d1`), lane group B. Dispatch it on the user's word; it is a full build
+  (limits 400 calls / 180 min), so not on a low budget. Before 24.5 merges the lead runs re-probe
+  rows 17, 21, 23, 24, 30 (plan-24 `#reprobe`) and AC-9 / AC-8's headless half.
+- **Row 1y done (L479):** perf-relform merged (`c405ede1`): S (labeled sparse rows) for 24.6's
+  relational block. `data.tar.gz` (memory bodies) is off the public repo, on the clone's branch
+  `perf-relform-data`. Its renderer defects: bug-549 (`calls` labels backwards, PRIMER too),
+  bug-550, bug-551 (a section's inbound edges missing; bears on 24.6), bug-552 (`estimate_tokens`
+  1.7x-2x under). bug-553: `rmx_context` answers `VerbAbsentError` with the daemon down.
+- Open bugs this stretch: bug-538, 540-543, 545-553. Rulings to L480; questions to Q221, none
+  open (next Q222).
 - **Due 2026-12-07:** `scripts/stats-window1-asks.py` (L351) and `scripts/stats-limits-review.py`
   (snapshot again by 12-06; on 12-07 before `review`). {#position}
 
 **Pending user decisions:** none open (Q222 is next). {#pending}
 
-**Agents at save time** (littlebig clones, briefs in `workflow/agents/<name>.md`, lane group B):
-- **red-245** · ch-builder (Sonnet), RED for 24.5 · branch `red-245` · `/Volumes/littlebig/refmatrix-red-245` ·
-  base `36b44479` · artifact: commits + `workflow/implementation_summaries/task-24.5-red-notes.md`, report as text.
-- **perf-relform** · ch-performance-tuner, row 1y · branch `perf-relform` · `/Volumes/littlebig/refmatrix-perf-relform` ·
-  base `a8630dab` (amendment `94deb3e0`) · artifact: `workflow/measurements/relational-context-form-2026-12.md`, report as text.
-{#agents}
+**Agents at save time:** none running. green-245 (ch-builder, Sonnet, GREEN for 24.5) is briefed
+and cloned but not dispatched (`workflow/agents/green-245.md`, `/Volumes/littlebig/refmatrix-green-245`,
+base `1dcc5c34`; artifact: commits + `workflow/implementation_summaries/task-24.5-mod-core.md`, report
+as text). red-245 and perf-relform are done. {#agents}
 
 ## This session {#did}
 
