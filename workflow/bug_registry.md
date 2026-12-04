@@ -240,6 +240,7 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-538 | 2026-12-03 | - | [`_read_with_fallback` closes its snapshot read Store under `except Exception: pass`: a close failure on a path that serves memory reads is swallowed (green-0910b1)](#bug-538) | open | - | 1 | silent-failure | prose-only |
 | bug-539 | 2026-12-03 | - | [8 tests lag intended src changes in 0.91.0's full suite: ac4b_xii_c flags verb_run's verb-request parse; bulk_write's POST_HEAD_TABLES lacks idempotency_keys; ac8b's prompt is a task-notification L426 now skips; deferrals_clean's allow-list and pagerank.py:185 (full-0910)](#bug-539) | open | - | 1 | test-isolation | prose-only |
 | bug-540 | 2026-12-03 | - | [test_run_watcher_picks_up_new_file never gets an FSEvents batch while fseventsd holds 100% CPU; fails at c3e00d42 too (full-0910 triage)](#bug-540) | open | - | 1 | test-isolation | prose-only |
+| bug-541 | 2026-12-04 | - | [`rmx sync -f <tracked file>` reports `synced +1 ~0 -0` on every run and `rmx stats --stale` still lists the file afterwards (two ADRs edited while fseventsd was pegged)](#bug-541) | open | - | 1 | graph-consistency | prose-only |
 
 ## Details {#details}
 
@@ -2812,6 +2813,19 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Tags:** watcher, fsevents, environment, full-suite
 - **Prior:** `finished-bugs#bug-091` / unknown-transcript / salience-miss
 - **Seen:** 1 · family test-isolation · guard prose-only
+
+### bug-541 {#bug-541}
+
+- **Opened:** 2026-12-04
+- **Release:** 0.91.0
+- **Symptom:** after `fseventsd` was restarted (L473, Q219), `rmx stats --stale` listed `docs/adr/0007-instruction-architecture.md` and `docs/adr/0008-two-tier-verb-host.md` (on-disk mtime 2026-12-03 22:37 and 23:11, `last_synced` 2026-12-03 01:58: edits the starved watcher never saw). `rmx sync -f <path>` (relative or absolute) printed `synced +1 ~0 -0 (touched=1)` on each of three runs (`sync.log`: `paths=1 +1 ~0 -0 touched=1`), and `rmx stats --stale` still listed both files 5 s later.
+- **Files:** `src/refmatrix/cli/` (sync, stats), `src/refmatrix/store.py` (tracked rows)
+- **Root cause:** not measured: either `sync -f` re-adds instead of updating the tracked row (`+1`, never `~1`) without moving `last_synced`, or `stats --stale` reads a snapshot the sync has not reached.
+- **Fix:** open: measure which first (read the `tracked` row before and after one `sync -f` on a store copy).
+- **Status:** open
+- **Tags:** sync, stats, stale, watcher, fsevents
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family graph-consistency · guard prose-only
 
 ## Archived rows {#archived}
 
