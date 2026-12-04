@@ -120,8 +120,8 @@ the busy / absent rule (busy never spawns, D4) needs a twin held to the original
    cells of the first four are the probe's EXACT strings, e.g. `{"name": "HooksError", "message":
    "refmatrix: $.http.fetch(http://rmx/v1/verbs/rmx_context) over <socketPath> failed: ENOENT:
    ENOENT: Was there a typo in the url or port?"}` and `{"name": "HooksError", "message": "…
-   aborted: no complete answer within 30000ms"}` (with the probe's plugin and path replaced by
-   the mod's; the replacement is the only edit). pytest constructs each `py` exception
+   aborted: no complete answer within 30000ms"}` (with the probe's plugin, URL and socket path replaced by
+   the mod's; those three replacements are the only edits, L443 B3). pytest constructs each `py` exception
    and asserts `classify_transport_error`'s class and that each `words` fragment appears; the TS
    test feeds each `ts.rejection` (an object as the probe recorded it) to the twin with the same
    assertions. {#r4}
