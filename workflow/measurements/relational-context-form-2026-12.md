@@ -166,7 +166,10 @@ sonnet, effort low. Each made two Bash calls: `cat` of its prompt file (an opaqu
 writing its JSON answer. The prompt held the rendering and the questions only. Three trial
 readers, all on k04 with Sonnet, returned nothing (subagents here deliver text only through a
 handback tool, which they did not use); the fourth wrote its file and is the scored
-`k04-sonnet`: 33 spawns, 30 scored. {#readers}
+`k04-sonnet`: 33 spawns, 30 scored. The brief's usage cut (`94deb3e0`: 3 Sonnet readers on 3
+subgraphs) reached the agent after all 33 had run, because its limits line was invalid until
+`99fd314d` (bug-548); the lead kept the 30-reader result rather than spend more on a smaller
+re-run. {#readers}
 
 **Scoring** (`score.py`): exact answers only; a file question compares file names. One rule
 was added after the first pass: a one-element list holding the right name counts as that name.
@@ -210,5 +213,8 @@ G 76 of 80; the order is unchanged. {#scoring}
 `score.py` (scores, token fits; writes `scores.txt`), `reader_key.json` (opaque name to
 subgraph and form), `usage.json` (each reader's tokens), `answers/` (the 30 answer files),
 `data.tar.gz` (the five bundles as JSON and CLI text, the 15 renderings, the 15 prompts; kept
-packed so the watched tree does not ingest memory bodies and paths as corpus). Re-run:
-`tar xzf data.tar.gz`, then `PYTHONPATH=src .venv-eval/bin/python` each script. {#files-list}
+packed so the watched tree does not ingest memory bodies and paths as corpus). It holds memory
+bodies and absolute paths, so it is not committed to the public repo (lead, 2026-12-04): it is on
+branch `perf-relform-data` of the clone `/Volumes/littlebig/refmatrix-perf-relform` only. Re-run:
+`git -C <clone> show perf-relform-data:<this dir>/data.tar.gz > data.tar.gz`, `tar xzf
+data.tar.gz`, then `PYTHONPATH=src .venv-eval/bin/python` each script. {#files-list}
