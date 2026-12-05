@@ -38,7 +38,11 @@ uncommitted changes, so git is no history for it today.
   rows, vectors, edges, blocks, and the derived surfaces (`MEMORY.md`, the PRIMER, STM rings,
   save-states). The file moves to history (G5), and its content-free history entry (id,
   content hash, date, reason) stops every path that could re-add it: the bridge, sync,
-  reingest, import, log replay. Inbound `rel:` edges follow `MEMORY-RULES.md` `#forget`. {#g1}
+  reingest, import, log replay. Inbound `rel:` edges follow `MEMORY-RULES.md` `#forget`.
+  A forget of a secret or private data also reaches the evidence: transcripts (local and the
+  littlebig archive), the session index, STM rings, `recall-events`, save-states (L494). Its
+  test forgets, runs every rebuild (bridge, reingest, log replay) and asserts the memory and
+  its evidence stay gone. {#g1}
 - **G2 Retraction suppresses.** A retracted memory is held back on every channel and its file
   moves to history; a pull by name returns it with one line naming the retraction. {#g2}
 - **G3 Contradictions resolve at once (L486).** An unresolved `contradicts` pair is never
@@ -86,8 +90,11 @@ uncommitted changes, so git is no history for it today.
   docs, `CLAUDE.md`, rules and skills that name or restate it, using the blast-radius census
   of the `retire-concept` skill and rmx's own graph. Each live affirmation is a contradiction
   resolved by L487 (fix, scope split, or ask); the action stays pending until each is
-  resolved, and it reports the count (ids only). A negation that is outnumbered by affirmations
-  it does not name is architectural by default: ask. Measured 2026-12-05: 17 of the 30
+  resolved, and it reports the count (ids only). Affirmations are counted by distinct evidence
+  source, not by occurrence: five memories restating one session's ruling are one affirmation;
+  a memory whose only support is the negated claim becomes a pending check, never a silent
+  survivor (L494). A negation that is outnumbered by affirmations it does not name is
+  architectural by default: ask. Measured 2026-12-05: 17 of the 30
   superseded memories are still referenced by live ones (44 `rel:` edges: 25 `related-to`,
   9 `depends-on`, 6 `amends`, 3 `reinforces`, 1 `contradicts`; and 13 name mentions);
   `feedback_operational_content_not_in_graph` alone has 11 edges. Docs, rulings and skills
@@ -100,8 +107,14 @@ uncommitted changes, so git is no history for it today.
   honours tombstones and supersedes (bug-556). (b) A fold, digest or compile keeps every
   restriction clause of its sources (never, only, must not, except, until, unless, requires
   approval), checked mechanically, or refuses; guardrails and restrictions are never folded,
-  and no permission is ever taken from a digest. (c) History entries and memories gain
-  `valid_until` and a source finer than the session (a ruling, commit or turn). (d) A paired
+  and no permission is ever taken from a digest. (c) Evidence pointers (L494): history entries
+  and memories gain `valid_until` and cite their evidence by a stable id (session plus message
+  uuid, an L-row, a commit sha, or `file:line`), never a copy, since transcripts and git are
+  already durable; a quote is checked at write time against that source for meaning, not
+  spelling (case, spacing and spelling are normalised; a different word, a dropped qualifier or
+  a reordered clause is refused with a class such as `quote_mismatch`; the user,
+  `feedback_quote_spelling_corrections_ok`). The transcript archive
+  (`scripts/archive-transcripts.sh`, 2 of 7 fleet projects today) covers the whole fleet. (d) A paired
   eval over rmx's own write paths (forget, retract, supersede, fold, digest, compile,
   truncation): each case pairs an authorized action with an unauthorized one; memories are
   frozen and hashed between write and delivery; a deterministic oracle; a manifest pinned by
