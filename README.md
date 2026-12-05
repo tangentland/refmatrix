@@ -31,10 +31,14 @@ no benchmark-only tokenizer.
 The rmx column is read from the committed artifact
 `eval/production/results/csn_python/metrics.json` — the full corpus (43827
 docs, 14918 queries), written by `eval/production/csn_code.py --out` at
-a965805 / 0.69.1 on 2026-09-15; `tests/test_eval_artifact_cited.py` fails when
-this table and the artifact disagree. A valid 300-query quick run
+a965805 / 0.69.1 on 2026-09-15. A valid 300-query quick run
 (`--sample-queries 300`, easier haystack) sits beside it as
 `metrics.sample300.json` and is NOT the number defended here.
+
+**Neither llm-tldr nor graphify is used to reach these results.** The harness
+writes each corpus doc as a bare `.py` file with no `.tldr/` or `graphify-out/`
+cache, so ingest builds code structure from rmx's own tree walk and Python AST
+pass alone. The bespoke harness below uses neither tool either.
 
 The historical bespoke harness scores 0.972 — a true number about code users
 never ran; refmatrix defends the production 0.961 instead. On the bespoke
@@ -57,8 +61,7 @@ Read from the committed artifact
 `eval/production/longmemeval/results/summary-120-0.84.0.json` (19 829 session
 docs, 120 type-stratified questions, seed 42, deploy `rmx` 0.84.0, 2026-11-23; the
 graph is the 0.69.1 ingest of 2026-09-15, read from that date's read snapshot,
-which 0.84.0 embedded and queried);
-`tests/test_eval_artifact_cited.py` compares every cell with it. **Every
+which 0.84.0 embedded and queried). **Every
 restricted row is saturated** (hit@5 equals its ceiling): these figures measure
 how often retrieval reached the gold session within depth 50, not ranking
 quality. \* `scan` has no depth knob. † `recall-fuse` is `recall`: the symbolic
@@ -126,11 +129,15 @@ rmx context parser                                   # token-budgeted bundle (bo
 rmx stats
 ```
 
-With [llm-tldr](https://github.com/parcadei/llm-tldr) installed you get a full
-call graph too:
+For a full call graph, pick **one** code-graph source per project:
+[llm-tldr](https://github.com/parcadei/llm-tldr) or
+[graphify](https://github.com/safishamsi/graphify), never both (see
+[Code-graph sources](#code-graph-sources-llm-tldr-or-graphify)):
 
 ```bash
-rmx tldr-warm . --semantic        # warm tldr cache + ingest call graph + Python semantics
+rmx tldr-warm . --semantic        # llm-tldr: warm the cache + ingest call graph + Python semantics
+# or
+graphify update . && rmx ingest . --source graphify   # graphify: code only, no LLM
 ```
 
 ## The query surface
@@ -415,15 +422,30 @@ daemon that cannot reach them falls back to a private worker of its own. Deeper
 detail in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and
 [`docs/SYSTEM.md`](docs/SYSTEM.md).
 
-## Relationship to llm-tldr
+## Code-graph sources: llm-tldr or graphify
 
-refmatrix consumes [llm-tldr](https://github.com/parcadei/llm-tldr) output — tldr
-is the per-function extractor, rmx is the cross-entity index + query engine +
-agent memory surface. They compose; neither bundles the other.
+refmatrix consumes a call graph from one of two extractors:
+[llm-tldr](https://github.com/parcadei/llm-tldr) (`.tldr/cache/`) or
+[graphify](https://github.com/safishamsi/graphify) (`graphify-out/graph.json`).
+The extractor finds functions and calls; rmx is the cross-entity index, query
+engine and agent memory surface. They compose; neither bundles the other.
 
-Source priority (auto): `.tldr/cache/semantic/metadata.json` (richest) →
-`.tldr/cache/call_graph.json` → `tree` walk (file-level only). Force with
-`rmx ingest . --source metadata|tldr|tree`.
+**A project uses one of them, never both.** The two graphs overlap but disagree
+in detail, and merging them gives a mix of two tools' edges at two different
+ages. With neither, rmx's tree walk and `--semantic` Python AST pass still index
+files, imports and docstrings.
+
+**Keeping the chosen source fresh.** A cache is a snapshot: functions added
+after it was built have no call edges. The hub's nightly maintenance will
+refresh each project's chosen source (planned, task 17.2a). Until then, refresh
+it by hand: `rmx tldr-warm .` for llm-tldr, or `graphify update .` followed by
+`rmx ingest . --source graphify`.
+
+Source priority today (`--source auto`): `.tldr/cache/semantic/metadata.json`
+(richest) → `.tldr/cache/call_graph.json` → `tree` walk (file-level only). An
+`auto` ingest still layers a `graphify-out/graph.json` on top of whatever else
+it found, so keep only your chosen tool's cache in the tree. Force a source
+with `rmx ingest . --source metadata|tldr|tree|graphify`.
 
 ## An honest assessment — by the agent that uses it
 
