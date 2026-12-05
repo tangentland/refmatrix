@@ -231,9 +231,11 @@ is the production one. {#honest-harness}
 
 The production row is read from the committed artifact
 `eval/production/results/csn_python/metrics.json` (full corpus, 43 827 docs ·
-14 918 queries; `eval/production/csn_code.py --out …` at a965805 / 0.69.1,
-2026-09-15: ingest 1913 s, retrieval 390 s); `tests/test_eval_artifact_cited.py`
-compares the cited MRR@10 with the artifact. {#benchmark-artifact}
+14 918 queries; `eval/production/csn_code.py --out …` at 5d2de46b / 0.91.0,
+2026-12-05: ingest 1531 s, retrieval 397 s, MRR@10 0.9611; the 0.69.1 run of
+2026-09-15 at a965805 scored 0.9610 with ingest 1913 s, retrieval 390 s). Neither
+llm-tldr nor graphify is used: the corpus is bare `.py` files with no cache of
+either. {#benchmark-artifact}
 
 The production path is within a point of the bespoke index and still beats the
 neural baseline — with no embeddings, no GPU, and `file:line` evidence behind

@@ -12,8 +12,8 @@
   "top_k": 1000,
   "metrics": {
     "MRR@1000": 0.9612,
-    "MRR@10": 0.961,
-    "Recall@1": 0.944,
+    "MRR@10": 0.9611,
+    "Recall@1": 0.9441,
     "Recall@10": 0.9842,
     "Recall@100": 0.9878,
     "Recall@200": 0.9887,
@@ -22,12 +22,12 @@
     "nDCG@10": 0.9669
   },
   "timing_s": {
-    "materialize_s": 50.4,
-    "ingest_s": 1912.6,
-    "retrieval_s": 389.5
+    "materialize_s": 60.0,
+    "ingest_s": 1530.8,
+    "retrieval_s": 396.8
   },
-  "refmatrix_version": "0.69.1",
-  "git_sha": "a965805",
-  "generated_at": "2026-09-15T07:10:47Z",
+  "refmatrix_version": "0.91.0",
+  "git_sha": "5d2de46b",
+  "generated_at": "2026-12-05T02:03:49Z",
   "command": "eval/production/csn_code.py --out eval/production/results/csn_python/metrics.json"
 }

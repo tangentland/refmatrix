@@ -31,7 +31,8 @@ no benchmark-only tokenizer.
 The rmx column is read from the committed artifact
 `eval/production/results/csn_python/metrics.json` — the full corpus (43827
 docs, 14918 queries), written by `eval/production/csn_code.py --out` at
-a965805 / 0.69.1 on 2026-09-15. A valid 300-query quick run
+5d2de46b / 0.91.0 on 2026-12-05 (MRR@10 0.9611; the 0.69.1 run of 2026-09-15
+scored 0.9610). A valid 300-query quick run
 (`--sample-queries 300`, easier haystack) sits beside it as
 `metrics.sample300.json` and is NOT the number defended here.
 
@@ -72,7 +73,8 @@ reranked 119/120. `recall-rr` was reranked on all 120. Full table, per-type rows
 and caveats:
 `eval/production/longmemeval/REPORT.md`.
 
-Latency: rmx ≈ 3–4 min ingest + seconds to retrieve, CPU only. CodeRankEmbed
+Latency (0.91.0, full corpus): rmx ≈ 26 min ingest + 7 min to rank all 14 918
+queries (about 27 ms each), CPU only. CodeRankEmbed
 ≈ 100 min corpus encode (GPU/MPS). And every rmx score traces to `file:line`
 evidence. Full methodology, the proactive-retrieval (MemAware) benchmark, and
 the measured-negatives table live in [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md).
