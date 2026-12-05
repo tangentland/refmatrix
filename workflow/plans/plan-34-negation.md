@@ -56,6 +56,38 @@ uncommitted changes, so git is no history for it today.
 - **G7 Supersede takes the same path.** A superseded memory moves to history; its successor
   stands alone (L484 interpretation, to confirm). {#g7}
 
+- **G8 The agent has explicit instructions** for when each action applies, who decides, and
+  what it reports ([[#instructions]]), delivered by the events that make them relevant, never
+  by recall (L485). {#g8}
+
+## Agent instructions (draft, L485) {#instructions}
+
+The text the agent receives, kept short because it is injected (target under 1,200 B):
+
+| Action | Apply when | Who decides | Effect |
+|---|---|---|---|
+| Fold | a new fact refines a live memory: same rule, a new exception or a narrower scope | agent | edit the memory in place; the old text goes to history |
+| Supersede | a new memory replaces a live one: the rule is inverted or rewritten | agent | write the successor with `rel: supersedes -> [[old]]`; the old goes to history |
+| Retract | a memory is shown false (a measurement, a failing check, the user's correction) and nothing replaces it | agent, naming the evidence | `rmx memory retract <id> --reason "<evidence>"` |
+| Forget | the user says forget, or a memory holds a secret or private data | the user; a secret: the agent, at once | `rmx memory forget <id>` |
+| Contradict | two live memories disagree and the evidence does not decide | the user, at save-state | `rel: contradicts -> [[other]]` on the newer; never resolved alone |
+
+Always: one line per action in the reply (action, id, reason); no history or tombstone text
+in a live memory; a history search result is never treated as live; subagents never act.
+Who decides is Q228's to settle. {#instructions-table}
+
+Delivery, per `feedback_rule_placement_by_injection_event`: {#delivery}
+
+1. A Write or Edit under a memory dir: a PreToolUse hook injects the table once per session
+   (the dir is outside the project, so a path rule cannot reach it).
+2. A prompt that says forget, retract, wrong, no longer or supersede: a scan-prompt trigger
+   unit injects the table.
+3. Save-state: the report lists the session's negation actions and the open contradiction
+   queue, and asks the user to resolve each pair.
+
+When the verbs ship, this table replaces `MEMORY-RULES.md` `#amend-tree` and `#forget` (the
+user's global file, changed with the user's approval). {#replaces}
+
 ## Constraints {#constraints}
 
 - Decay never removes (`feedback_decay_never_loses_knowledge`); this plan's removal path is
