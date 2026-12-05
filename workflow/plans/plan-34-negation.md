@@ -80,6 +80,18 @@ uncommitted changes, so git is no history for it today.
   resolved when it surfaces, by the agent (L488). The 30 superseded files on disk today are
   the first pending set. {#g7}
 
+- **G9 Negation is holistic (L492).** A supersede, retract or forget negates a claim, not one
+  file. Before it completes, the action lists every live affirmation of the claim: inbound
+  `rel:` edges (`depends-on`, `reinforces`, `amends`, `related-to`), live memories, rulings,
+  docs, `CLAUDE.md`, rules and skills that name or restate it, using the blast-radius census
+  of the `retire-concept` skill and rmx's own graph. Each live affirmation is a contradiction
+  resolved by L487 (fix, scope split, or ask); the action stays pending until each is
+  resolved, and it reports the count (ids only). A negation that is outnumbered by affirmations
+  it does not name is architectural by default: ask. Measured 2026-12-05: 17 of the 30
+  superseded memories are still referenced by live ones (44 `rel:` edges: 25 `related-to`,
+  9 `depends-on`, 6 `amends`, 3 `reinforces`, 1 `contradicts`; and 13 name mentions);
+  `feedback_operational_content_not_in_graph` alone has 11 edges. Docs, rulings and skills
+  were not counted. {#g9}
 - **G8 The agent has explicit instructions** for when each action applies, who decides, and
   what it reports ([[#instructions]]), delivered by the events that make them relevant, never
   by recall (L485). {#g8}
@@ -93,7 +105,9 @@ never ahead of it:
    honour, reusing purge's tombstone events, and the file moved to history.
 2. **Token quick win** (G4): strip `rel:` and `amended by:` lines from push injection,
    measured before and after on the logged product path.
-3. **Supersede** (G7): the verb, the trajectory line, the breadcrumb, and the 30 pending files.
+3. **Supersede** (G7, G9): the affirmation census, the verb, the trajectory line, the
+   breadcrumb, and the 30 pending files with their 44 live edges and 13 mentions. The census
+   then serves retract (slice 4) and forget (slice 1's inbound-edge step).
 4. **Retract** (G2), on the same path.
 5. **Contradictions** (G3): ch-bsd's sweep ([[#bsd-sweep]]) measures the unlinked ones
    first; then write-time detection (a memory write shows its three nearest live memories)
@@ -123,7 +137,9 @@ The text the agent receives, kept short because it is injected (target under 1,2
 | Contradict, obvious | the newer corrects a fact, names the older, or a measurement decides | agent | the newer wins: supersede or fold; one reply line |
 | Contradict, architectural | a design decision diverges and neither names the other, or a corner case surfaced it | the user, at once | stop on that point and ask: newer, older, or a scope split; a subagent reports both ids |
 
-Always: one line per action in the reply (action, id, reason); no history or tombstone text
+Always: a negation first lists every live affirmation of the claim (ids only) and resolves each
+before it completes; outnumbered and unnamed means ask (G9). One line per action in the reply
+(action, id, reason, affirmations resolved); no history or tombstone text
 in a live memory; a history search result is never treated as live; subagents never act.
 Who decides: as above (Q228 = a, L488). {#instructions-table}
 
