@@ -73,9 +73,10 @@ uncommitted changes, so git is no history for it today.
   It moves the old memory's file to history and writes one trajectory line into the
   successor: the old id, its date, why the old rule held and what changed (target 25 words or
   fewer), with an anchor that the history verb resolves. The old content is never embedded.
-  Push channels replace each trajectory line with a breadcrumb, a marker naming the old id
-  only (for example `[supersedes: feedback_x]`, target 8 tokens or fewer), that a pull by name
-  or the history verb follows; a pull by name shows the full lines (L490). A pending pair is
+  Push channels replace each trajectory line with a breadcrumb shaped like the existing
+  truncation markers (`recall_pack.py:205`, `+N more: <cmd>`): what was left out and the one
+  command that fetches it, for example `↳ supersedes feedback_x: rmx memory history
+  feedback_x` (target 12 tokens or fewer); a pull by name shows the full lines (L490). A pending pair is
   resolved when it surfaces, by the agent (L488). The 30 superseded files on disk today are
   the first pending set. {#g7}
 
