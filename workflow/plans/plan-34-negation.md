@@ -1,8 +1,8 @@
 ---
 gmd: "0.1"
 id: plan-34-negation
-title: "Plan 34: negation with teeth: what is forgotten, retracted or superseded leaves every default surface, at near-zero token cost"
-tags: [plan, memory, negation, forget, contradiction, supersede, token-budget]
+title: "Plan 34: negation with teeth: forget, retract and supersede move to a history only searched on purpose, at near-zero token cost"
+tags: [plan, memory, negation, forget, contradiction, supersede, history, token-budget]
 metadata:
   node_type: plan
   status: drafting
@@ -13,8 +13,8 @@ metadata:
 
 rel: derives-from -> [[ledger-rulings#rulings]]
 
-> L483 · POP row 1z · drafting; questions Q224-Q227 open. The lead writes the plan (L391);
-> ch-architect specs its tasks once the questions are answered.
+> L483, L484 · POP row 1z · drafting: the goals are the user's (L484); ch-architect specs the
+> tasks next. The lead writes the plan (L391).
 
 ## Why {#why}
 
@@ -28,40 +28,37 @@ Nothing rmx is told to drop actually leaves, and what stays is paid for in token
 | Amend | delivered with an `amended by:` line per amendment | 113 amended files; 2 to 4 such lines on each prompt's recall this session |
 | Contradict | stored; only `brief.contradicted` counts them | both sides delivered as equal truths |
 | Retract | none | a memory cannot say "X is false" and have X held back |
-| Links | `rel:` lines are part of the delivered body | 66 KB of `rel:` lines across the dir |
 
 The memory dir sits in `~/.claude`'s git repo, but its last commit is 2026-09-06 with 765
-uncommitted changes, so git is no archive for it today.
-
-## Principle {#principle}
-
-**Gone means gone from every default surface.** A forgotten, retracted or superseded memory
-is not in the memory dir, the recall pool, `MEMORY.md`, the class maps, the PRIMER, STM or
-any injection. Nothing is delivered in its place but the live memory itself: no tombstone
-text, no "superseded by" or "retracted by" line on a push. History is reached only by an
-explicit history verb, and a pull by name of a gone memory answers in one line. {#gone}
+uncommitted changes, so git is no history for it today.
 
 ## Goals {#goals}
 
-- **G1 Removal persists.** Forget, retract and supersede share one removal path: the file
-  leaves the memory dir (Q224), every store layer is purged (rows, vectors, edges, blocks,
-  derived index lines), and a content-free tombstone row in the store (id, content hash,
-  date, reason, successor) stops the bridge, sync, reingest, import and log replay from
-  re-adding it. Tombstones are never rendered. Inbound `rel:` edges are rewritten per
-  `MEMORY-RULES.md` `#forget`. Every removal is counted and printed. {#g1}
-- **G2 Retraction is a removal with a reason** (Q225). {#g2}
-- **G3 Contradictions cost nothing per prompt** (Q226). {#g3}
-- **G4 Delivered bodies carry only content.** `rel:` lines are stripped from injected
-  bodies; amendments stop costing a line per delivery (Q227). Measured on the logged product
-  path before and after, as bug-325 was. {#g4}
+- **G1 Forget persists.** A forget removes the memory from every layer: the file, its store
+  rows, vectors, edges, blocks, and the derived surfaces (`MEMORY.md`, the PRIMER, STM rings,
+  save-states). The file moves to history (G5), and its content-free history entry (id,
+  content hash, date, reason) stops every path that could re-add it: the bridge, sync,
+  reingest, import, log replay. Inbound `rel:` edges follow `MEMORY-RULES.md` `#forget`. {#g1}
+- **G2 Retraction suppresses.** A retracted memory is held back on every channel and its file
+  moves to history; a pull by name returns it with one line naming the retraction. {#g2}
+- **G3 Contradictions resolve.** An unresolved `contradicts` pair is never delivered as two
+  silent truths: the newer side is delivered with one line naming the other, and resolution
+  is asked for at save-state or by the curator, not per prompt. {#g3}
+- **G4 Token cost near zero.** Suppression adds nothing; a flag is one line (target: 15
+  tokens or fewer); a history entry's text is never injected. Measured on the logged product
+  path, as bug-325 was. {#g4}
+- **G5 History is only searched on purpose.** Forgotten, retracted and superseded memories
+  and folded amendments move to an archive outside every read path and are recorded in a
+  history index. Only an explicit history verb or flag searches it; push channels, default
+  recall, `rmx context` and every index never return it. {#g5}
+- **G6 Amendments fold.** The curator folds each amendment into the memory it amends and
+  pushes the amending file to history, so no `amended by:` line is delivered. {#g6}
+- **G7 Supersede takes the same path.** A superseded memory moves to history; its successor
+  stands alone (L484 interpretation, to confirm). {#g7}
 
 ## Constraints {#constraints}
 
 - Decay never removes (`feedback_decay_never_loses_knowledge`); this plan's removal path is
-  the audited one that rule allows, triggered only by an explicit forget, retract or
-  supersede.
+  the audited one that rule allows, triggered only by an explicit forget, retract, supersede
+  or fold. Every move to history is counted and printed.
 - Every removal is a verb first (CLI and MCP adapt it); subagents stay read-only.
-
-## Questions {#questions}
-
-Q224-Q227 in [[ledger-questions#questions-table]].
