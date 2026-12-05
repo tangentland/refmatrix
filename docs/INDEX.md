@@ -17,6 +17,7 @@ rel: catalogs -> [[ARCHITECTURE]]
 rel: catalogs -> [[INTEGRATION]]
 rel: catalogs -> [[PERFORMANCE]]
 rel: catalogs -> [[system_design_review]]
+rel: catalogs -> [[llm-memory-tools-comparison]]
 
 | Doc | Hook |
 |-----|------|
@@ -25,6 +26,7 @@ rel: catalogs -> [[system_design_review]]
 | [[INTEGRATION]] | Everything touching the outside: llm-tldr, git + Claude Code hooks, GMD ingest, watcher, socket protocol |
 | [[PERFORMANCE]] | Where the speed comes from, scoring stack, honest CSN production harness (0.961), MemAware proactive-retrieval benchmark, measured negatives |
 | [[system_design_review]] | Staff-level system design interview reconstructed for refmatrix (v0.60.x, with the scars). Stale: still describes the retired A/B writer rotation; superseded by [[refmatrix/refmatrix_system_design_interview]] |
+| [[llm-memory-tools-comparison]] | rmx added to InfraNodus's LLM memory tools comparison (10 tools, 8 columns, as of 2026-10-24), with its write-up and sources |
 
 ## ADRs {#adrs}
 
