@@ -73,9 +73,11 @@ uncommitted changes, so git is no history for it today.
   It moves the old memory's file to history and writes one trajectory line into the
   successor: the old id, its date, why the old rule held and what changed (target 25 words or
   fewer), with an anchor that the history verb resolves. The old content is never embedded.
-  Push channels strip trajectory lines, as they strip `rel:` lines; a pull by name shows them.
-  A pending pair is resolved when it surfaces, by the agent (L488). The 30 superseded files on
-  disk today are the first pending set. {#g7}
+  Push channels replace each trajectory line with a breadcrumb, a marker naming the old id
+  only (for example `[supersedes: feedback_x]`, target 8 tokens or fewer), that a pull by name
+  or the history verb follows; a pull by name shows the full lines (L490). A pending pair is
+  resolved when it surfaces, by the agent (L488). The 30 superseded files on disk today are
+  the first pending set. {#g7}
 
 - **G8 The agent has explicit instructions** for when each action applies, who decides, and
   what it reports ([[#instructions]]), delivered by the events that make them relevant, never
