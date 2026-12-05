@@ -1,7 +1,7 @@
 ---
 gmd: "0.1"
 id: plan-34-negation
-title: "Plan 34: negation with teeth: forgetting that persists, retraction, and contradictions resolved, at near-zero token cost"
+title: "Plan 34: negation with teeth: what is forgotten, retracted or superseded leaves every default surface, at near-zero token cost"
 tags: [plan, memory, negation, forget, contradiction, supersede, token-budget]
 metadata:
   node_type: plan
@@ -13,42 +13,55 @@ metadata:
 
 rel: derives-from -> [[ledger-rulings#rulings]]
 
-> L483 · POP row 1z · drafting; questions Q224-Q226 open. The lead writes the plan (L391);
+> L483 · POP row 1z · drafting; questions Q224-Q227 open. The lead writes the plan (L391);
 > ch-architect specs its tasks once the questions are answered.
 
 ## Why {#why}
 
-Three ways to say "no" exist in rmx, and none holds (measured 2026-12-05 unless dated):
+Nothing rmx is told to drop actually leaves, and what stays is paid for in tokens (measured
+2026-12-05 on this repo's memory dir, 499 files, 1.94 MB):
 
-| Kind | Today | Gap |
+| Kind | Today | Cost |
 |---|---|---|
-| Forget | `rmx memory forget` deletes the store row only (`Store.forget_memory`, `store.py:2893`) | the `.md` file stays; the next bridge run (every session start and save-state) re-ingests it, file unchanged (scratch-store probe) |
-| Supersede | push channels deliver the live successor (bug-325, `supersede.py`) | pull calls (`rmx context`, `memory get`, MCP recall) return the superseded memory with no mark |
-| Contradict | `contradicts` edges are stored and only counted by `brief.contradicted` | delivery never reads them: both sides of an unresolved pair reach the agent as equal truths |
+| Forget | `rmx memory forget` deletes the store row only (`store.py:2893`) | the file stays; the next bridge run (every session start and save-state) re-adds it, file unchanged (scratch-store probe) |
+| Supersede | push channels swap in the successor (bug-325, `supersede.py`); pull returns the old memory unmarked | 30 superseded files, 78 KB (4.0%), stay in the dir, the recall pool, 9 class-map lines and 5 `MEMORY.md` mentions |
+| Amend | delivered with an `amended by:` line per amendment | 113 amended files; 2 to 4 such lines on each prompt's recall this session |
+| Contradict | stored; only `brief.contradicted` counts them | both sides delivered as equal truths |
 | Retract | none | a memory cannot say "X is false" and have X held back |
+| Links | `rel:` lines are part of the delivered body | 66 KB of `rel:` lines across the dir |
+
+The memory dir sits in `~/.claude`'s git repo, but its last commit is 2026-09-06 with 765
+uncommitted changes, so git is no archive for it today.
+
+## Principle {#principle}
+
+**Gone means gone from every default surface.** A forgotten, retracted or superseded memory
+is not in the memory dir, the recall pool, `MEMORY.md`, the class maps, the PRIMER, STM or
+any injection. Nothing is delivered in its place but the live memory itself: no tombstone
+text, no "superseded by" or "retracted by" line on a push. History is reached only by an
+explicit history verb, and a pull by name of a gone memory answers in one line. {#gone}
 
 ## Goals {#goals}
 
-- **G1 Forget persists.** A forget removes the memory from every layer: the file, its store
-  rows, vectors, edges, blocks, and the derived surfaces (`MEMORY.md`, the PRIMER, STM rings,
-  save-states). A content-free tombstone (id, content hash, date, reason) stops every path that
-  could re-add it: the bridge, sync, reingest, import, log replay. Inbound `rel:` edges follow
-  `MEMORY-RULES.md` `#forget`. {#g1}
-- **G2 Retraction suppresses.** A retracted memory is held back on every channel; a pull by
-  name returns it with one line naming the retraction. {#g2}
-- **G3 Contradictions resolve.** An unresolved `contradicts` pair is never delivered as two
-  silent truths; resolution is asked for at save-state or by the curator, not per prompt. {#g3}
-- **G4 Token cost near zero.** Suppression adds nothing; a flag is one line (target: 15
-  tokens or fewer); a tombstone's text is never injected. Measured on the logged product path,
-  as bug-325 was. {#g4}
+- **G1 Removal persists.** Forget, retract and supersede share one removal path: the file
+  leaves the memory dir (Q224), every store layer is purged (rows, vectors, edges, blocks,
+  derived index lines), and a content-free tombstone row in the store (id, content hash,
+  date, reason, successor) stops the bridge, sync, reingest, import and log replay from
+  re-adding it. Tombstones are never rendered. Inbound `rel:` edges are rewritten per
+  `MEMORY-RULES.md` `#forget`. Every removal is counted and printed. {#g1}
+- **G2 Retraction is a removal with a reason** (Q225). {#g2}
+- **G3 Contradictions cost nothing per prompt** (Q226). {#g3}
+- **G4 Delivered bodies carry only content.** `rel:` lines are stripped from injected
+  bodies; amendments stop costing a line per delivery (Q227). Measured on the logged product
+  path before and after, as bug-325 was. {#g4}
 
 ## Constraints {#constraints}
 
-- Decay still never removes (`feedback_decay_never_loses_knowledge`); an explicit forget is
-  the audited removal path that rule names. Every removal is counted and printed, never silent.
-- Forget and retract are verbs first (CLI and MCP adapt them); subagents stay read-only.
+- Decay never removes (`feedback_decay_never_loses_knowledge`); this plan's removal path is
+  the audited one that rule allows, triggered only by an explicit forget, retract or
+  supersede.
+- Every removal is a verb first (CLI and MCP adapt it); subagents stay read-only.
 
 ## Questions {#questions}
 
-Q224 (what a forget keeps), Q225 (how a retraction is written), Q226 (what delivery does
-with an unresolved contradiction), in [[ledger-questions#questions-table]].
+Q224-Q227 in [[ledger-questions#questions-table]].
