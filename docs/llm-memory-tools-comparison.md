@@ -27,7 +27,7 @@ against the refmatrix repo and GitHub on 2026-12-05.
 
 | Tool | Storage model | Open source / licence | Hosted or self-hosted | Free tier / starting price | Connects via | Can you read the store yourself | Shows what is missing |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| **rmx (refmatrix)** | Concept × link-type bitmap matrix over docs, code and memories (DuckDB + roaring bitmaps); Lance vectors; memories are Markdown files with typed links (GMD) | MIT declared in `pyproject.toml`; no LICENSE file in the repo | Self-hosted, local only (macOS; daemons run under launchd) | Free; models run locally, no API calls | `rmx` CLI, MCP server (40 tools), Claude Code hooks (session start, every prompt, before compaction), web UI | Yes: memories are plain Markdown, the catalog is a DuckDB file you can open read-only, every hit carries `path:line` | Partly: gaps you ask for (`defines:X AND NOT mentions:X`, `stats --stale`); no automatic report of disconnected clusters |
+| **rmx (refmatrix)** | Concept × link-type bitmap matrix over docs, code and memories (DuckDB + roaring bitmaps); Lance vectors; memories are Markdown files with typed links (GMD) | MIT | Self-hosted, local only (macOS; daemons run under launchd) | Free; models run locally, no API calls | `rmx` CLI, MCP server (40 tools), Claude Code hooks (session start, every prompt, before compaction), web UI | Yes: memories are plain Markdown, the catalog is a DuckDB file you can open read-only, every hit carries `path:line` | Partly: gaps you ask for (`defines:X AND NOT mentions:X`, `stats --stale`); no automatic report of disconnected clusters |
 | Mem0 | Vector + BM25 + entity graph | Apache-2.0 (cloud has proprietary parts) | Both | $0; $19/mo; $249/mo | Python and TS SDKs, CLI, REST | Partly | No |
 | Zep + Graphiti | Temporal knowledge graph | Graphiti Apache-2.0; Zep not published | Graphiti self-hosted; Zep Cloud or BYOC | Free; $125/mo; Graphiti free | pip, MCP, REST, SDKs | Graphiti yes; Zep through SDKs | No |
 | Letta | In-context blocks + vector archive + history | Apache-2.0 | Both | $0; $20/mo; plus $0.10 per active agent | SDKs, REST, CLI, web app | Yes, plain-text blocks | No |
@@ -48,7 +48,7 @@ start of a session and on each prompt, with `path:line` on every hit.
 Memories stay plain Markdown files, the same CLAUDE.md and auto-memory files the page recommends
 for coding agents. They carry typed links between them and are mirrored into a local DuckDB store.
 
-It is MIT-declared, with 0 GitHub stars. It costs nothing to run: a daemon per repo and a hub per
+It is MIT-licensed, with 0 GitHub stars. It costs nothing to run: a daemon per repo and a hub per
 machine, with embedding and reranking models on the local CPU and no hosted tier.
 
 On code search (CodeSearchNet Python, 14,918 queries) it scores MRR@10 0.961 without embeddings,
@@ -60,8 +60,6 @@ apps, many users, or Linux.
 
 ## Before publishing {#before-publishing}
 
-- **Licence file.** `pyproject.toml` says MIT, but the repo has no LICENSE file and GitHub shows
-  no licence. Add the file before calling rmx MIT in public.
 - **The source's position.** The comparison is InfraNodus's own page. InfraNodus is the only tool
   it credits with showing what is missing, and the only proprietary tool marked yes for reading
   the store yourself.
@@ -73,7 +71,7 @@ apps, many users, or Linux.
   the ten original rows, table as of 2026-10-24.
 - [tangentland/refmatrix on GitHub](https://github.com/tangentland/refmatrix): licence field and
   star count, read 2026-12-05.
-- refmatrix 0.91.0 repo: `pyproject.toml` (licence), `rmx --help` (commands), the MCP tool list,
+- refmatrix 0.91.0 repo: `LICENSE` (MIT, added 2026-12-05), `rmx --help` (commands), the MCP tool list,
   `README.md` (storage, hooks, hosting).
 - `eval/production/results/csn_python/metrics.json`: CodeSearchNet Python, re-run 2026-12-05 at
   0.91.0 (MRR@10 0.9611). CodeRankEmbed's 0.959 is from
