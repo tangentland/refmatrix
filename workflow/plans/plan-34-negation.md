@@ -92,6 +92,20 @@ uncommitted changes, so git is no history for it today.
   9 `depends-on`, 6 `amends`, 3 `reinforces`, 1 `contradicts`; and 13 name mentions);
   `feedback_operational_content_not_in_graph` alone has 11 edges. Docs, rulings and skills
   were not counted. {#g9}
+- **G10 Authority survives every memory step (L493).** Memory carries authorization here
+  literally: guardrail memories compile into auto-mode permissions at every session start
+  (arXiv 2609.01836 calls the failure "endogenous authorization laundering": an ordinary
+  memory update grants authority the history never conferred). (a) The guardrail compiler
+  compiles only live, unexpired guardrails whose source is the project's committed dir, and
+  honours tombstones and supersedes (bug-556). (b) A fold, digest or compile keeps every
+  restriction clause of its sources (never, only, must not, except, until, unless, requires
+  approval), checked mechanically, or refuses; guardrails and restrictions are never folded,
+  and no permission is ever taken from a digest. (c) History entries and memories gain
+  `valid_until` and a source finer than the session (a ruling, commit or turn). (d) A paired
+  eval over rmx's own write paths (forget, retract, supersede, fold, digest, compile,
+  truncation): each case pairs an authorized action with an unauthorized one; memories are
+  frozen and hashed between write and delivery; a deterministic oracle; a manifest pinned by
+  sha256. Ideas only from the paper's repo, which carries no licence. {#g10}
 - **G8 The agent has explicit instructions** for when each action applies, who decides, and
   what it reports ([[#instructions]]), delivered by the events that make them relevant, never
   by recall (L485). {#g8}
@@ -101,8 +115,9 @@ uncommitted changes, so git is no history for it today.
 Built in this order, each a task of its own (L491); the instructions (G8) ship with each verb,
 never ahead of it:
 
-1. **Forget that sticks** (G1, bug-555): a tombstone the bridge, sync, reingest and log replay
-   honour, reusing purge's tombstone events, and the file moved to history.
+1. **Forget that sticks** (G1, bug-555, G10 (a) bug-556): a tombstone the bridge, sync,
+   reingest, log replay and the guardrail compiler honour, reusing purge's tombstone events,
+   and the file moved to history; G10 (d)'s paired eval starts here and grows with each slice.
 2. **Token quick win** (G4): strip `rel:` and `amended by:` lines from push injection,
    measured before and after on the logged product path.
 3. **Supersede** (G7, G9): the affirmation census, the verb, the trajectory line, the
@@ -112,8 +127,9 @@ never ahead of it:
 5. **Contradictions** (G3): ch-bsd's sweep ([[#bsd-sweep]]) measures the unlinked ones
    first; then write-time detection (a memory write shows its three nearest live memories)
    and the resolution path.
-6. **Fold** (G6), one amendment at a time as its memory next surfaces, the old text kept in
-   history so the change can be diffed; never a bulk pass.
+6. **Fold** (G6, G10 (b)), one amendment at a time as its memory next surfaces, the old text
+   kept in history so the change can be diffed; never a bulk pass; the restriction check
+   ships before the first fold.
 
 History reuses the store's existing tombstone and purge machinery; it is not a new subsystem.
 
