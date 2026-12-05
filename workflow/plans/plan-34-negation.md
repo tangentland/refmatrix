@@ -84,6 +84,32 @@ uncommitted changes, so git is no history for it today.
   what it reports ([[#instructions]]), delivered by the events that make them relevant, never
   by recall (L485). {#g8}
 
+## Slices {#slices}
+
+Built in this order, each a task of its own (L491); the instructions (G8) ship with each verb,
+never ahead of it:
+
+1. **Forget that sticks** (G1, bug-555): a tombstone the bridge, sync, reingest and log replay
+   honour, reusing purge's tombstone events, and the file moved to history.
+2. **Token quick win** (G4): strip `rel:` and `amended by:` lines from push injection,
+   measured before and after on the logged product path.
+3. **Supersede** (G7): the verb, the trajectory line, the breadcrumb, and the 30 pending files.
+4. **Retract** (G2), on the same path.
+5. **Contradictions** (G3): ch-bsd's sweep ([[#bsd-sweep]]) measures the unlinked ones
+   first; then write-time detection (a memory write shows its three nearest live memories)
+   and the resolution path.
+6. **Fold** (G6), one amendment at a time as its memory next surfaces, the old text kept in
+   history so the change can be diffed; never a bulk pass.
+
+History reuses the store's existing tombstone and purge machinery; it is not a new subsystem.
+
+**ch-bsd's contradiction sweep (L491).** At a release or a plan's completion, ch-bsd checks the
+memories, rulings and docs added or changed in its range against the live ones on the same
+subject, and lists each contradiction it finds with both ids and L487's kind (obvious or
+architectural). It flags only. The lead settles the obvious ones before the cut; the
+architectural ones join the user's go / no-go list. In-the-moment resolution (G3) stays the
+first line; the sweep catches what slipped. {#bsd-sweep}
+
 ## Agent instructions (draft, L485) {#instructions}
 
 The text the agent receives, kept short because it is injected (target under 1,200 B):
