@@ -41,9 +41,14 @@ uncommitted changes, so git is no history for it today.
   reingest, import, log replay. Inbound `rel:` edges follow `MEMORY-RULES.md` `#forget`. {#g1}
 - **G2 Retraction suppresses.** A retracted memory is held back on every channel and its file
   moves to history; a pull by name returns it with one line naming the retraction. {#g2}
-- **G3 Contradictions resolve.** An unresolved `contradicts` pair is never delivered as two
-  silent truths: the newer side is delivered with one line naming the other, and resolution
-  is asked for at save-state or by the curator, not per prompt. {#g3}
+- **G3 Contradictions resolve at once (L486).** An unresolved `contradicts` pair is never
+  delivered as two silent truths, and it is resolved when it surfaces (a memory write that
+  conflicts with a live memory, or a delivery that carries the pair): the lead stops work on
+  the contested point and asks the user one question that turn (each side in one line, the
+  lead's recommendation), and the answer becomes a supersede, retract or fold. A subagent never
+  picks a side: it stops on the contested point and reports both ids to the lead. With no user
+  to ask (an unattended run) the contested action waits and the pair goes in the run's report.
+  Save-state only lists any pair still open. {#g3}
 - **G4 Token cost near zero.** Suppression adds nothing; a flag is one line (target: 15
   tokens or fewer); a history entry's text is never injected. Measured on the logged product
   path, as bug-325 was. {#g4}
@@ -70,7 +75,7 @@ The text the agent receives, kept short because it is injected (target under 1,2
 | Supersede | a new memory replaces a live one: the rule is inverted or rewritten | agent | write the successor with `rel: supersedes -> [[old]]`; the old goes to history |
 | Retract | a memory is shown false (a measurement, a failing check, the user's correction) and nothing replaces it | agent, naming the evidence | `rmx memory retract <id> --reason "<evidence>"` |
 | Forget | the user says forget, or a memory holds a secret or private data | the user; a secret: the agent, at once | `rmx memory forget <id>` |
-| Contradict | two live memories disagree and the evidence does not decide | the user, at save-state | `rel: contradicts -> [[other]]` on the newer; never resolved alone |
+| Contradict | two live memories disagree and the evidence does not decide | the user, at once | stop on the contested point and ask that turn; a subagent reports both ids to the lead; never resolved alone |
 
 Always: one line per action in the reply (action, id, reason); no history or tombstone text
 in a live memory; a history search result is never treated as live; subagents never act.
@@ -82,8 +87,9 @@ Delivery, per `feedback_rule_placement_by_injection_event`: {#delivery}
    (the dir is outside the project, so a path rule cannot reach it).
 2. A prompt that says forget, retract, wrong, no longer or supersede: a scan-prompt trigger
    unit injects the table.
-3. Save-state: the report lists the session's negation actions and the open contradiction
-   queue, and asks the user to resolve each pair.
+3. A delivery that carries an unresolved pair: the pair arrives marked to resolve now
+   (L486), so the lead asks before acting on it, and a subagent stops and reports.
+4. Save-state: the report lists the session's negation actions and any pair still open.
 
 When the verbs ship, this table replaces `MEMORY-RULES.md` `#amend-tree` and `#forget` (the
 user's global file, changed with the user's approval). {#replaces}
