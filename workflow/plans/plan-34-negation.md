@@ -89,7 +89,7 @@ The text the agent receives, kept short because it is injected (target under 1,2
 
 Always: one line per action in the reply (action, id, reason); no history or tombstone text
 in a live memory; a history search result is never treated as live; subagents never act.
-Who decides is Q228's to settle. {#instructions-table}
+Who decides: as above (Q228 = a, L488). {#instructions-table}
 
 Delivery, per `feedback_rule_placement_by_injection_event`: {#delivery}
 
