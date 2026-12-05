@@ -67,8 +67,15 @@ uncommitted changes, so git is no history for it today.
   recall, `rmx context` and every index never return it. {#g5}
 - **G6 Amendments fold.** The curator folds each amendment into the memory it amends and
   pushes the amending file to history, so no `amended by:` line is delivered. {#g6}
-- **G7 Supersede takes the same path.** A superseded memory moves to history; its successor
-  stands alone (L484 interpretation, to confirm). {#g7}
+- **G7 Supersede keeps the trajectory, not the text (L489).** A supersede is an explicit
+  action, never a silent swap: a `supersedes` edge (or an obvious contradiction) leaves the
+  pair pending until the action runs, and the action is where the instructions are injected.
+  It moves the old memory's file to history and writes one trajectory line into the
+  successor: the old id, its date, why the old rule held and what changed (target 25 words or
+  fewer), with an anchor that the history verb resolves. The old content is never embedded.
+  Push channels strip trajectory lines, as they strip `rel:` lines; a pull by name shows them.
+  A pending pair is resolved when it surfaces, by the agent (L488). The 30 superseded files on
+  disk today are the first pending set. {#g7}
 
 - **G8 The agent has explicit instructions** for when each action applies, who decides, and
   what it reports ([[#instructions]]), delivered by the events that make them relevant, never
@@ -81,7 +88,7 @@ The text the agent receives, kept short because it is injected (target under 1,2
 | Action | Apply when | Who decides | Effect |
 |---|---|---|---|
 | Fold | a new fact refines a live memory: same rule, a new exception or a narrower scope | agent | edit the memory in place; the old text goes to history |
-| Supersede | a new memory replaces a live one: the rule is inverted or rewritten | agent | write the successor with `rel: supersedes -> [[old]]`; the old goes to history |
+| Supersede | a new memory replaces a live one: the rule is inverted or rewritten | agent | `rmx memory supersede <old> --by <new> --why "<old rule's reason; what changed>"`: one trajectory line in the successor, the old to history |
 | Retract | a memory is shown false (a measurement, a failing check, the user's correction) and nothing replaces it | agent, naming the evidence | `rmx memory retract <id> --reason "<evidence>"` |
 | Forget | the user says forget, or a memory holds a secret or private data | the user; a secret: the agent, at once | `rmx memory forget <id>` |
 | Contradict, obvious | the newer corrects a fact, names the older, or a measurement decides | agent | the newer wins: supersede or fold; one reply line |
