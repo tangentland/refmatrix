@@ -48,7 +48,16 @@ uncommitted changes, so git is no history for it today.
   lead's recommendation), and the answer becomes a supersede, retract or fold. A subagent never
   picks a side: it stops on the contested point and reports both ids to the lead. With no user
   to ask (an unattended run) the contested action waits and the pair goes in the run's report.
-  Save-state only lists any pair still open. {#g3}
+  Save-state only lists any pair still open. **Which pairs the lead settles alone (L487):** an
+  obvious one, where the newer corrects a fact (a number, path, version, name, date or status),
+  was written knowing the older (it names it, or follows a ruling that does), or a measurement
+  or check decides; the newer wins and the reply says so in one line. **Which go to the user at
+  once:** an architectural divergence, where the two disagree on a design decision (a ruling,
+  ADR, plan goal, component boundary, data contract or process rule) and neither names the
+  other, or the conflict surfaced from a corner case, which can show that the older decision
+  had scope the newer missed. That question offers a third answer beside "newer wins" and
+  "older wins": a scope split, where both hold, each within its stated scope, folded into one
+  memory. {#g3-split}
 - **G4 Token cost near zero.** Suppression adds nothing; a flag is one line (target: 15
   tokens or fewer); a history entry's text is never injected. Measured on the logged product
   path, as bug-325 was. {#g4}
@@ -75,7 +84,8 @@ The text the agent receives, kept short because it is injected (target under 1,2
 | Supersede | a new memory replaces a live one: the rule is inverted or rewritten | agent | write the successor with `rel: supersedes -> [[old]]`; the old goes to history |
 | Retract | a memory is shown false (a measurement, a failing check, the user's correction) and nothing replaces it | agent, naming the evidence | `rmx memory retract <id> --reason "<evidence>"` |
 | Forget | the user says forget, or a memory holds a secret or private data | the user; a secret: the agent, at once | `rmx memory forget <id>` |
-| Contradict | two live memories disagree and the evidence does not decide | the user, at once | stop on the contested point and ask that turn; a subagent reports both ids to the lead; never resolved alone |
+| Contradict, obvious | the newer corrects a fact, names the older, or a measurement decides | agent | the newer wins: supersede or fold; one reply line |
+| Contradict, architectural | a design decision diverges and neither names the other, or a corner case surfaced it | the user, at once | stop on that point and ask: newer, older, or a scope split; a subagent reports both ids |
 
 Always: one line per action in the reply (action, id, reason); no history or tombstone text
 in a live memory; a history search result is never treated as live; subagents never act.
