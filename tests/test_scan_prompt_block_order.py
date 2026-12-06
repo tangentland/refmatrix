@@ -652,6 +652,60 @@ def test_the_stops_count_bytes_and_rows_past_the_budget_are_named_by_id(store_mb
     assert named == cut[:len(named)], "the cut rows are named in rank order"
 
 
+@pytest.fixture
+def store_long_ids(tmp_path):
+    """Forty memories whose ids are 40+ bytes each and all name `widget_registry`: a cut that
+    keeps a few rows cuts a dozen, and the ids it cuts are more than OVERFLOW_LINE_BYTES long
+    together, so the overflow line has to be truncated to hold its cap (0920-B3: every other
+    fixture cut so few short ids that the cap never bound)."""
+    os.environ.pop("REFMATRIX_ROOT", None)
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    for i in range(40):
+        name = f"widget-registry-note-{i:02d}-xxxxxxxxxxxx"
+        (docs / f"{name}.md").write_text(
+            f'---\ngmd: "0.1"\nid: {name}\ntitle: "T{i}"\ntags: [t]\n'
+            f'metadata: {{node_type: memory, type: test/doc}}\n---\n\n# T{i} {{#root}}\n\n'
+            f'The widget_registry note {i} holds widgets.\n', encoding="utf8")
+    s = Store(tmp_path / ".refmatrix")
+    s.init()
+    ingest_gmd_paths(s, sorted(docs.glob("*.md")), as_memory=True, memory_mtype_default="test/doc")
+    yield s
+    s.close()
+
+
+@pytest.mark.parametrize("cap", [300, 450, 600])
+def test_the_overflow_line_holds_its_cap_when_the_cut_ids_overflow_it(store_long_ids, cap):
+    """0920-B3, AC-13, R10 (bsd-pattern-test-sized-below-its-property): the cut rows' ids are
+    longer together than the overflow line's cap, so the line names a rank-order PREFIX of them
+    under OVERFLOW_LINE_BYTES (the printer's newline included), ends `\u2026`, and `N` still counts
+    every cut row. Mutant M7 (`OVERFLOW_LINE_BYTES * 100` in `scan._overflow_line`, bsd-0920's
+    `1b998a4f`) passes every other cap assertion in this file because their cut ids all fit;
+    here it prints every cut id: `AssertionError: the overflow line is <n> B, over its 512 B cap`."""
+    prompt = "how does widget_registry work"
+    full = scan_prompt(store_long_ids, prompt, composite=False)
+    out = scan_prompt(store_long_ids, prompt, composite=False, max_bytes=cap)
+    last = out.rstrip("\n").splitlines()[-1]
+    m = _MORE.match(last)
+    assert m, f"no '+N more' line naming the cut rows; the last line is {last!r}"
+    content = out[: out.rindex(last)]
+    full_ids = [r["id"] for r in _rows(full)]
+    kept = [r["id"] for r in _rows(content)]
+    cut = [i for i in full_ids if i not in kept]
+    assert int(m.group(1)) == len(cut), f"N is {m.group(1)}, the cap cut {len(cut)} rows"
+    # the fixture's point: the ids it cut do not fit one capped line, or the cap is untested
+    ids_bytes = sum(len(i.encode("utf-8")) + 1 for i in cut)
+    assert ids_bytes > OVERFLOW_LINE_BYTES, (
+        f"fixture: the {len(cut)} cut ids are {ids_bytes} B together, they fit the {OVERFLOW_LINE_BYTES} B cap")
+    assert len((last + "\n").encode("utf-8")) <= OVERFLOW_LINE_BYTES, (
+        f"the overflow line is {len((last + chr(10)).encode('utf-8'))} B, over its "
+        f"{OVERFLOW_LINE_BYTES} B cap")
+    assert last.endswith(" \u2026"), f"the truncated line does not end `\u2026`: {last[-40:]!r}"
+    named = [t for t in m.group(2).split() if t != "\u2026"]
+    assert 0 < len(named) < len(cut), f"the line names {len(named)} of {len(cut)} cut ids"
+    assert named == cut[:len(named)], "the cut rows are named in rank order"
+
+
 def _capture_records(root: Path, session: str) -> "list[dict]":
     d = root / "injection-capture"
     out = []
