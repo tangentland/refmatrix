@@ -899,6 +899,7 @@ def test_the_recorded_store_bodies_are_what_the_host_answers(make_store):
 # (`tests/test_use_observations.py::uo`: a real daemon over a real corpus, memories and cue
 # terms); the requests are the mod's own (`session` the mod's, `caller` the ids it sends).
 
+from tests.http_unix_support import HttpUnixClient  # noqa: E402
 from tests.test_use_observations import (  # noqa: E402,F401  (the fixture and its helpers)
     RECALL_PROMPT, SCAN_PROMPT, rate, uo)
 
@@ -920,7 +921,7 @@ def test_a_push_over_http_writes_one_capture_row_per_verb_and_withholds_a_held_o
     `rmx_memory_recall`'s push half stays in `cli.memory_cmds._RecallCall`, so the recall writes
     no capture row (`AssertionError: rmx_memory_recall: expected 1 capture row, received 0`)."""
     root = uo["root"]
-    client = uo["daemon"] and HttpUnixClient(root / HTTP_SOCKET_NAME)
+    client = HttpUnixClient(root / HTTP_SOCKET_NAME)
     sid = f"hv-push-{os.getpid()}"
     pull_sid = f"hv-pull-{os.getpid()}"
     ev = root / "recall-events.jsonl"
@@ -930,18 +931,18 @@ def test_a_push_over_http_writes_one_capture_row_per_verb_and_withholds_a_held_o
         r = client.verb(verb, args, session=session, caller=caller, deadline_s=120, timeout=150)
         return _ok(r)["result"]
 
-    scan_args = {"text": SCAN_PROMPT, "session": None}
+    scan_args = {"text": SCAN_PROMPT}
     recall_args = {"query": RECALL_PROMPT, "k": 12, "scope": "both", "pack": True,
                    "trigger": "prompt"}
     with rate(root, "1"):
-        pulled = ask("rmx_scan_prompt", {**scan_args, "session": pull_sid}, pull_sid, False)
+        pulled = ask("rmx_scan_prompt", dict(scan_args), pull_sid, False)
         ask("rmx_memory_recall", dict(recall_args), pull_sid, False)
         assert _capture_rows(root, pull_sid) == [], "a pull (no hook_event) wrote a capture row"
         assert not [e for e in (json.loads(ln) for ln in ev.read_text().splitlines() if ln.strip())
                     if e.get("session") == pull_sid and e.get("stage") == "held_out"], \
             "a pull held an item out"
         n0 = len(ev.read_text().splitlines()) if ev.exists() else 0
-        pushed = ask("rmx_scan_prompt", {**scan_args, "session": sid}, sid, True)
+        pushed = ask("rmx_scan_prompt", dict(scan_args), sid, True)
         ask("rmx_memory_recall", dict(recall_args), sid, True)
         rows = [json.loads(ln) for ln in ev.read_text().splitlines()[n0:] if ln.strip()]
     caps = _capture_rows(root, sid)
