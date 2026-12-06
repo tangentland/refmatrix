@@ -259,7 +259,7 @@ compaction, an install, or the mod types. {#reprobe-lead}
 | 27 | a plugin skill takes a local override, as the agent overlays do (Q133) | D10 | batch 3 run 6: a plugin skill `rp6:ovskill`, a project skill of the same bare name, a project overlay file the mod appends at `skill.prompt` | **yes, as an overlay through the mod:** the hook's appended project text reached the model beside the plugin's body. A same-named project skill does NOT shadow the plugin's: the two coexist as `rp6:ovskill` and `ovskill` |
 | 28 | `skill.prompt` fires when an agent's `skills:` list preloads the skill, so the overlay reaches a subagent | D10 | batch 3 run 6 | **yes** (it fires at the spawn, in the parent's context); a skill a subagent invokes itself: **to probe** |
 | 29 | probe 1 (Q134): `$.agent.register` exists, and how a registered agent is named | D11 | batch 3 run 6: `$.agent.register({ name, description, prompt, tools, skills })` | **yes, namespaced:** it answers `{"agent": "<plugin>:<name>"}`, and the bare name is not a type. So agents are `rmx:<role>` |
-| 30 | `$.process.run`'s time cap, option names and timeout shape (Q221 q5) | 24.5 R3, R4 | batch 4 (2.1.337), headless: `rp7` `process` cases | **answered:** options `cwd, env, stdin, timeoutMs, terminal, sandbox`; 30 s default, 1..600000 or a host-check rejection; a timeout rejects `aborted: still running after <N>ms` ([[mod-probe-batch4-results#results]]) |
+| 30b | `$.process.run`'s time cap, option names and timeout shape (Q221 q5; cited as row 30 in batch 4, L480 and 24.5 A2, before the duplicate number was seen) | 24.5 R3, R4 | batch 4 (2.1.337), headless: `rp7` `process` cases | **answered:** options `cwd, env, stdin, timeoutMs, terminal, sandbox`; 30 s default, 1..600000 or a host-check rejection; a timeout rejects `aborted: still running after <N>ms` ([[mod-probe-batch4-results#results]]) |
 | 30 | probe 2 (Q134): a registered agent takes a per-project `skills:` list naming bare installer skills | D11 | batch 3 run 6 | **yes:** the bare project skill's body was preloaded |
 | 31 | probe 3 (Q134): the overlay composes | D11 | batch 3 run 6: the mod reads the project's overlay file and joins it to the core in `prompt` | **yes:** the agent held the core's and the overlay's text |
 | 32 | rows 29 to 31 in a background agent, interactively and for a teammate; an agent re-registered after `session.start`; its `tools:` list enforced | D11 (the mod work's spec) | `rp6` in `tmux`, with a second `$.agent.register` of the same name from a timer | **to probe** |
@@ -267,6 +267,7 @@ compaction, an install, or the mod types. {#reprobe-lead}
 | N4 | a change under the loaded folder reloads the mod in a live interactive session | 24.7 R5 | batch 6: `tmux`, the mod by the process env, its code changed mid-session | **yes, by the next turn** (`reloaded`, `session.start` ran again) |
 | N5 | a `--plugin-dir` or process-env dev copy beside the user-settings copy; which copy `claude plugin test` runs | 24.7 R4, 24.4 R7 | batch 6: copies A and B of one name | **`--plugin-dir` wins; a process-env copy loses; `plugin test` tests the given copy** |
 | N6 | a project's `enabledPlugins["<name>@inline"]: false` keeps the mod out (L500 q7) | 24.7 q7 | batch 6: scratch config dirs, `-p` | **yes** (a user-level `false` too) |
+| N7 | a deferred mod tool named in an agent's `tools:` list is offered to it, no search step (24.8 R1 (e), L501 q1) | 24.8 R1 | batch 7: `rp10` (`ping` deferred, `pong` eager), agents with no ToolSearch | **yes** in a foreground subagent (`-p`), a background subagent and a teammate ([[mod-probe-batch7-results#results]]) |
 
 {#reprobe-table}
 
@@ -352,8 +353,9 @@ question, with its options, is at master `403d28a9`. {#questions-lead}
 
 ### Still open {#open}
 
-One question for the user, raised by the answer to Q133 and not asked before. It touches
-24.4 d4, 24.5's tool matcher and 24.8 R7. {#open-lead}
+Nothing is open. The one question below (raised by the answer to Q133; it touches 24.4 d4,
+24.5's tool matcher and 24.8 R7) was answered 2026-11-30 by L364 (Q140 = a): the tools are
+`mcp__rmx__<verb>`, the form the specs were written on. It stays as the record. {#open-lead}
 
 1. **The mod's tool names.** A mod's tools are listed under its plugin's name, so with the
    plugin named `rmx` every tool changes from `mcp__refmatrix__rmx_context` to
