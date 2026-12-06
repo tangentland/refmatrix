@@ -90,9 +90,19 @@ BODY_ERROR_TYPES = ("VerbArgsError", "SessionRequired", "SessionUnresolved", "Sc
 
 # ---- the artifact -----------------------------------------------------------------------------
 
+def _verbs():
+    """The verb registry's module: this file's ONE import of `refmatrix.verbs` (bug-572, L503, ADR
+    0006's L2 ratchet: `L2_RATCHET["modgen"] = 1`). A generator of the verb surface reads the
+    registry by design, so it is a named reader and not a module that grew a stray import; every
+    site below calls this, so a second import line fails the census. Late, so importing this
+    module does not load the registry."""
+    from refmatrix import verbs
+    return verbs
+
+
 def _registry(registry: "dict | None") -> dict:
-    from refmatrix import verbs, verbs_host  # noqa: F401  (verbs_host registers `rmx_job`)
-    return verbs.VERBS if registry is None else registry
+    from refmatrix import verbs_host  # noqa: F401  (verbs_host registers `rmx_job`)
+    return _verbs().VERBS if registry is None else registry
 
 
 def _dumps(obj) -> str:
@@ -233,7 +243,7 @@ def render(registry: "dict | None" = None, release: "str | None" = None) -> "dic
     renders of one registry and release are the same bytes. Raises `ValueError` naming the verb
     for a name without the prefix or a too-long tool description, and naming the file for a
     missing release version, manifest or marketplace."""
-    from refmatrix import verbs
+    verbs = _verbs()
     rel_version = release_version() if release is None else release
     reg = _registry(registry)
     export = json.loads(json.dumps(verbs.verb_schema(reg)))        # the artifact, round-tripped
@@ -399,7 +409,7 @@ def parity_problems(mod_dir: "Path | str | None" = None,
     file differs from a fresh render (what `--check` says), so a verb added to `verbs.py`
     without a regenerate fails the build in `tests/test_verb_parity.py`. Each line names the
     verb."""
-    from refmatrix import verbs
+    verbs = _verbs()
     mod = Path(mod_dir) if mod_dir is not None else MOD_DIR
     reg = _registry(registry)
     problems: "list[str]" = []
@@ -560,11 +570,17 @@ def main(argv: "list[str] | None" = None) -> int:
     if ns.discovery_cases:
         print(json.dumps(discovery_cases(), indent=2))
         return 0
-    if ns.write:
-        for rel in write(ns.mod_dir):
-            print(f"wrote {rel}")
-        return 0
-    code, report = check(ns.mod_dir)
+    try:
+        if ns.write:
+            for rel in write(ns.mod_dir):
+                print(f"wrote {rel}")
+            return 0
+        code, report = check(ns.mod_dir)
+    except ValueError as e:
+        # bug-571: every generation failure raises a ValueError naming its file or verb (a missing
+        # `pyproject.toml`, an unreadable manifest, a bad verb name): one line, exit 1, no traceback.
+        print(f"modgen: {e}", file=sys.stderr)
+        return 1
     sys.stdout.write(report)
     return code
 

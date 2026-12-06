@@ -33,8 +33,11 @@ L1_ALLOWED = {
                 "task-29.3-converge-shapes#slice-h"),
     "telemetry": ({"main"}, "task-29.3-converge-shapes#slice-h"),
 }
-# L2's ratchet (ADR 0006 #census-verbs, Q124): a count may fall, never rise; no module joins.
-L2_RATCHET = {"graphread": 1, "handoff": 1, "recall": 1, "search": 3, "telemetry": 2}
+# L2's ratchet (ADR 0006 #census-verbs, Q124): a count may fall, never rise; no module joins
+# but the one named below.
+# modgen reads `verbs` once, through `modgen._verbs()`: it renders the mod surface from the verb
+# registry, so a generator of the verb surface reads the registry by design (bug-572, L503).
+L2_RATCHET = {"graphread": 1, "handoff": 1, "modgen": 1, "recall": 1, "search": 3, "telemetry": 2}
 ADAPTERS = {"cli", "mcp"}
 CAPABILITY = {"verbs"}
 

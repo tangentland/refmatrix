@@ -676,7 +676,11 @@ class Backup:
         from datetime import datetime
         return datetime.now().strftime("%Y%m%dT%H%M%S%f")
 
-    def save(self, rel: str, data: bytes, backup_dir: "Path | None" = None) -> Path:
+    def save(self, rel: str, data: bytes, backup_dir: "Path | None" = None,
+             mode: "int | None" = None) -> Path:
+        """Back `data` up. `mode` (bug-566): the source's permission bits, kept on the copy, so a
+        0600 settings file is never copied readable by every user; None keeps the umask default
+        (the project instruction files, which hold nothing private)."""
         import hashlib
         digest = hashlib.sha256(data).hexdigest()
         had = self.saved.get(rel)
@@ -692,7 +696,15 @@ class Backup:
             target = self.dir / rel.lstrip("/")
         try:
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(data)
+            if mode is None:
+                target.write_bytes(data)
+            else:
+                # created at `mode` (no window at the umask default), then chmod for a umask that
+                # cleared bits of it
+                fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
+                with os.fdopen(fd, "wb") as f:
+                    f.write(data)
+                os.chmod(target, mode)
         except OSError as e:
             raise BackupFailed(rel, where, e) from e
         self.saved[rel] = (digest, target)

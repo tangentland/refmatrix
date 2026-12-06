@@ -199,6 +199,10 @@ def test_enable_adds_the_deploy_mod_to_the_user_env_and_keeps_other_keys(fx, sha
         k: v for k, v in before.items() if k != "env"}, after
     if shape == "mode-0600":
         assert stat.S_IMODE(os.stat(fx.settings).st_mode) == 0o600, "the file's mode was not kept"
+        # bug-566: the backup holds the same secrets, so it keeps the source's mode too
+        (saved,) = fx.backup_files()
+        assert stat.S_IMODE(os.stat(saved).st_mode) == 0o600, (
+            f"the backup {saved} is {oct(stat.S_IMODE(os.stat(saved).st_mode))}, the source 0600")
     if shape == "symlinked":
         assert fx.settings.is_symlink(), "the symlink was replaced by a file"
         assert os.readlink(fx.settings) == str(target)
@@ -477,6 +481,25 @@ def test_status_json_reports_the_newest_version_and_provenance_per_session(fx, w
     want += [{"session": f"S-c{i:02d}", "ts": f"2026-12-06T09:00:{i:02d}", "mod_version": "0.90.0",
               "mod_provenance": "rmx@inline", "log": str(store_log)} for i in range(9, 2, -1)]
     assert got["sessions"] == want, json.dumps(got["sessions"], indent=1)
+
+
+def test_status_reads_the_logs_tail_not_the_whole_file(fx):
+    """bug-570: the served-copy lookup reads the newest end of `cli.log` (a dev store's is 75 MB).
+    A log whose head is 5 MiB of junk past the tail status reads, with one old mod row before it
+    and the newest rows after, reports the newest session, counts none of the junk as unparsed
+    (the tail starts mid-line by design), and does not reach the old row."""
+    fx.write_settings({})
+    store_log = fx.project / ".refmatrix" / "cli.log"
+    old = json.dumps(_mod_row("S-old", "2026-12-01T09:00:00", "0.90.0", "rmx@inline")) + "\n"
+    junk = ("x" * 99 + "\n") * (5 * 1024 * 1024 // 100)
+    new = "".join(json.dumps(_mod_row("S-new", f"2026-12-06T10:00:0{i}", "0.92.0", "rmx@inline"))
+                  + "\n" for i in range(3))
+    store_log.write_text(old + junk + new, encoding="utf-8")
+    assert store_log.stat().st_size > 5 * 1024 * 1024
+    got = status_json(fx)
+    assert [(x["session"], x["ts"]) for x in got["sessions"]] == [("S-new", "2026-12-06T10:00:02")], (
+        got["sessions"])
+    assert got["unparsed_log_lines"] == {}, got["unparsed_log_lines"]
 
 
 @pytest.mark.parametrize("deploy", ["present", "no-deploy-tree", "no-mod-manifest"])

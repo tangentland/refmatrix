@@ -35,6 +35,7 @@ from __future__ import annotations
 import difflib
 import json
 import os
+import stat
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -43,6 +44,7 @@ PLUGIN = "rmx"
 INLINE_ID = f"{PLUGIN}@inline"
 MANIFEST_REL = "mod/.claude-plugin/plugin.json"
 RECENT_SESSIONS = 10
+LOG_TAIL_BYTES = 4 * 1024 * 1024    # status reads this much of each `cli.log`, newest end (bug-570)
 
 
 class ModCtlError(Exception):
@@ -187,9 +189,13 @@ def _write(path: Path, old: "bytes | None", new: str, dry_run: bool, said: "list
     if old is not None:
         try:
             backup = compose.Backup(path.parent).save(
-                path.name, old, backup_dir=taxonomy.user_home() / "backups" / "settings")
+                path.name, old, backup_dir=taxonomy.user_home() / "backups" / "settings",
+                mode=stat.S_IMODE(path.stat().st_mode))     # bug-566: the source's mode
         except compose.BackupFailed as e:
             raise ModCtlError(e.message("rmx mod")) from e
+        except OSError as e:
+            raise ModCtlError(f"{path}: cannot read its mode for the backup ({type(e).__name__}: "
+                              f"{e}); nothing written") from e
     try:
         now = path.read_bytes()
     except FileNotFoundError:
@@ -300,9 +306,31 @@ def _plugins_of(path: Path) -> "tuple[dict, str | None]":
     return plugins, None
 
 
+def _tail_text(log: Path) -> "str | None":
+    """The last `LOG_TAIL_BYTES` of `log` as text, from a line boundary (the partial first line a
+    mid-file start lands in is dropped, by design: it is not a parse failure); None when there is
+    no log. bug-570: the served-copy lookup wants the newest rows, and a dev store's log is
+    75 MB (0.86 s, 750 MB RSS read whole)."""
+    try:
+        with open(log, "rb") as f:
+            size = f.seek(0, os.SEEK_END)
+            start = max(0, size - LOG_TAIL_BYTES)
+            f.seek(start)
+            data = f.read()
+    except FileNotFoundError:
+        return None
+    if start > 0:
+        nl = data.find(b"\n")
+        data = data[nl + 1:] if nl >= 0 else b""
+    return data.decode("utf-8", errors="replace")
+
+
 def _mod_rows(log: Path) -> "tuple[list[dict], int]":
     from refmatrix import telemetry
-    rows, bad = telemetry._read_jsonl_counted(log)
+    text = _tail_text(log)
+    if text is None:
+        return [], 0
+    rows, bad = telemetry._parse_jsonl_counted(text)
     return [r for r in rows if r.get("invocation") == "mod"], bad
 
 
