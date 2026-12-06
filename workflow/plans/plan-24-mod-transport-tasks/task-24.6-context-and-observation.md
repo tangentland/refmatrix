@@ -438,6 +438,10 @@ renderer and `_concept_rows`): one agent, no red run, merged before 24.6's RED (
   from the session's means R4's git milestones and R6's `where:` units read the wrong directory
   on the mod path (q6). {#rp-n2}
 
+### The user's answers (L497, 2026-12-05) {#rev-answers}
+
+Q231: q1, q2, q4, q5, q6, q7, q9, q10 as recommended. Two amendments govern the text where it differs: **q3** one byte budget per channel, and the overflow line (`+N more: rmx context <id> …`) rides outside it under its own small cap (ids up to the cap, then a count), so the content keeps the whole budget and the hook's clamp is the budget plus that cap (R10's byte cap, AC-13). **q8** the call log keeps the session archive's rules (`scripts/archive-transcripts.sh`): no age reap, never committed, deleted only on the user's word, reached by 34.1b's secret forget like a transcript (R9). {#rev-answers-body}
+
 ### Questions (one line each) {#rev-questions}
 
 - **q1 (R10):** S in the verb, so the shell command and the mod inject the same bytes
