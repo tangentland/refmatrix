@@ -5,9 +5,17 @@
 //
 //   session.start  the handshake (R2): discovery, identity, the tools registered, the tick
 //   session.end    reason `clear` keeps the timers; any other stops them (d1)
+//   tool.call      (24.6 R2, R6) FIRST, every tool: observe it around `next` and run the rules'
+//                  post half; registered before the per-tool hooks so the mod's own tools are
+//                  observed around their answer
 //   tool.call      one matcher per generated tool (R1): serve it, or `next(e)` for a tool this
 //                  session did not register (R11)
 //   agent.spawn    records `agentId -> subagentType` for 24.6 (R2)
+//   prompt.submit  (24.6 R1) the input observe, then scan, recall and the curator line
+//   turn.complete  (24.6 R5) `say`, summarize --promote, the sync hand-off
+//   tool.check     (24.6 R6) the compiled table's pre half through `rmx_rules_fire`
+//
+// Each 24.6 hook works its class only when the project records it in `mod_guard` (q7).
 //
 // Every hook body is in a `try`; the catch writes `rmx: <event>: <Type>: <message>` to the
 // transcript (G6) and continues the chain, except for a `tool.call` on a tool the mod registered:
@@ -15,10 +23,16 @@
 import type { Register } from 'claude-code'
 import { TOOLS } from './generated/verbs.ts'
 import { recordAgent, resetAgents } from './agents.ts'
+import { onPromptSubmit } from './context.ts'
 import { handshake, onSessionEnd } from './handshake.ts'
+import { callOf, observePost, observePre } from './observe.ts'
+import type { Call } from './observe.ts'
 import { serveToolCall } from './route.ts'
+import { onToolCheck, rulesPost } from './rules.ts'
 import { resetSidecar } from './sidecar.ts'
 import { S, TOOL_PREFIX, errText, normaliseOptions, resetModule, say } from './session.ts'
+import { works } from './standdown.ts'
+import { onTurnComplete } from './stop.ts'
 
 // `userConfig` reaches the module as `register`'s second argument, defaults filled (re-probe, 2.1.333)
 export const register: Register = ((on: any, options?: any) => {
@@ -43,6 +57,30 @@ export const register: Register = ((on: any, options?: any) => {
     }
     return next(e)
   })
+
+  // 24.6 R2, R3, R6: every tool call, every loop. The answer `next` gives is returned as given.
+  on('tool.call', async ($: any, e: any, next: any) => {
+    const observing = works('tool')
+    const ruling = works('rules')
+    if (!observing && !ruling) return next(e)
+    let call: Call | undefined
+    try {
+      call = await callOf($, e)
+      if (observing) await observePre($, call)
+    } catch (err) {
+      await say($, `rmx: tool.call: ${errText(err)}`)
+    }
+    const answer = await next(e)
+    if (call !== undefined) {
+      try {
+        if (observing) await observePost($, call, answer)
+        if (ruling) await rulesPost($, call, answer)
+      } catch (err) {
+        await say($, `rmx: tool.call: ${errText(err)}`)
+      }
+    }
+    return answer
+  }).catch(($: any, e: any, next: any) => next(e))
 
   for (const t of TOOLS) {
     on('tool.call', { tool: `${TOOL_PREFIX}${t.name}` }, async ($: any, e: any, next: any) => {
@@ -73,4 +111,13 @@ export const register: Register = ((on: any, options?: any) => {
     }
     return answer
   }).catch(($: any, e: any, next: any) => next(e))
+
+  on('prompt.submit', async ($: any, e: any, next: any) => onPromptSubmit($, e, next))
+    .catch(($: any, e: any, next: any) => next(e))
+
+  on('turn.complete', async ($: any, e: any, next: any) => onTurnComplete($, e, next))
+    .catch(($: any, e: any, next: any) => next(e))
+
+  on('tool.check', async ($: any, e: any, next: any) => onToolCheck($, e, next))
+    .catch(($: any, e: any, next: any) => next(e))
 }) as unknown as Register

@@ -49,7 +49,7 @@ export async function clearHealth($: any): Promise<void> {
   await $.state.set(HEALTH, null)
 }
 
-export function healthNow(failures = 0): Health {
+export function healthNow(failures = S.failures): Health {
   const f = S.found
   return {
     store: f?.storeName ?? '',
@@ -88,6 +88,9 @@ export function statusLine(h: Health): string {
   if (h.hub === 'down') extras.push('hub↓')
   if (h.httpError) extras.push(`http: ${short(h.httpError)}`)
   if (S.collision) extras.push('an MCP server named "rmx" is configured')
+  // 24.6: a leg's latest problem (`rules` failed and allowed, a recorded `sync` error), said at
+  // once and kept until the leg answers clean
+  for (const [leg, text] of S.notes) extras.push(`${leg}: ${short(text, 80)}`)
   const head = `rmx ${h.store} ${GLYPH[h.state]}`
   if (S.options.status_line === 'compact') return [head, ...extras].join(' | ')
   const base = [head, `v${h.version ?? '?'}`, `focus: ${S.focusSubject ?? '-'}`,
@@ -110,6 +113,38 @@ export async function publishHealth($: any): Promise<Health> {
   }
   await drawStatus($, statusLine(h))
   return h
+}
+
+// 24.6 R1: the next prompt's `n` of `prompt_id` `<session>:<n>` (24.5 R5's `rmx.focus.promptSeq`),
+// counted per session: a `rmx.focus` written for another session (a `/clear`, a wiped state) is
+// a new count from 1. A state that cannot be read or written is said, and the module's own
+// counter answers, so a prompt is never sent without an id.
+export async function nextPromptSeq($: any, sid: string): Promise<number> {
+  try {
+    const v = await updateFocus($, (cur: any) => {
+      const base = cur && cur.session === sid && typeof cur.promptSeq === 'number' ? cur : null
+      return { session: sid, subject: base?.subject ?? null, top: base?.top ?? [],
+               updated: new Date().toISOString(), promptSeq: (base?.promptSeq ?? 0) + 1 }
+    })
+    S.promptLocal = { sid, n: v.promptSeq }
+    return v.promptSeq
+  } catch (err) {
+    await say($, `rmx: prompt.submit: rmx.focus could not be counted: ${errText(err)}`)
+    const n = S.promptLocal.sid === sid ? S.promptLocal.n + 1 : 1
+    S.promptLocal = { sid, n }
+    return n
+  }
+}
+
+// A leg's problem on the status line (and in `rmx.health`), or its clearing.
+export async function noteLeg($: any, leg: string, text: string | null): Promise<void> {
+  if (text === null) {
+    if (!S.notes.has(leg)) return
+    S.notes.delete(leg)
+  } else {
+    S.notes.set(leg, text)
+  }
+  await publishHealth($)
 }
 
 export async function writeFocus($: any, focus: any): Promise<void> {

@@ -237,9 +237,10 @@ def tool_event_fields(tool_name: "str | None", tool_input: "dict | None", *,
         return {"terse": str(tool), "refs": [], "detail": None, **fields}
     ti = tool_input or {}
     refs: list[str] = []
-    fp = ti.get("file_path")
-    if isinstance(fp, str):
-        refs.append(fp)
+    for key in ("file_path", "notebook_path"):      # NotebookEdit names its file so (q10)
+        fp = ti.get(key)
+        if isinstance(fp, str):
+            refs.append(fp)
     for e in (ti.get("edits") or []):
         if isinstance(e, dict) and isinstance(e.get("file_path"), str):
             refs.append(e["file_path"])
@@ -457,11 +458,13 @@ def observe(root: Path, event: str, session: str, *, tool: "str | None" = None,
                          refs=cfiles or diff_refs, detail="\n".join(comments), extra=own)
                 n += 1
     if n:
-        return {"recorded": True, "event": event, "events": n}
+        return {"recorded": True, "event": event, "events": n, "refs": refs}
     refused = refusal_text(result)
     s.record("tool", terse, refs=refs, detail=detail,
              extra={**(own or {}), **({"refused": refused} if refused is not None else {})})
-    return {"recorded": True, "event": event, "events": 1}
+    # `refs`: the paths the builder read off the call, which the mod enqueues for an edit (24.6
+    # R2, q10: one Python rule, so the TS side extracts nothing)
+    return {"recorded": True, "event": event, "events": 1, "refs": refs}
 
 
 def refusal_text(result: "dict | str | None") -> "str | None":

@@ -171,7 +171,11 @@ export async function reseedFocus($: any): Promise<void> {
     }
   }
   S.focusSubject = subject
-  const focus: Focus = { session: sid, subject, top, updated: new Date().toISOString(), promptSeq: 0 }
+  // the prompt count of THIS session survives a re-seed (24.6 R1: a `prompt_id` is never reused)
+  const cur = await $.state.get({ plugin: 'rmx', key: 'focus' }).catch(() => undefined)
+  const seq = cur?.value?.session === sid && typeof cur?.value?.promptSeq === 'number'
+    ? cur.value.promptSeq : 0
+  const focus: Focus = { session: sid, subject, top, updated: new Date().toISOString(), promptSeq: seq }
   await writeFocus($, focus)
   S.needReseed = false
 }
@@ -212,13 +216,15 @@ export async function startTimers($: any): Promise<void> {
 }
 
 // R2 (0): the stand-down marker's own timer. 24.6 d8's shell entries read `RMX_MOD_LIVE` (epoch
-// seconds) and stand down while it is under 15 s old; this keeps it fresh across a `/clear`.
+// seconds) and stand down while it is under 45 s old and `RMX_MOD_EVENTS` lists their class;
+// this keeps both fresh across a `/clear` (d8: refreshed every 10 s).
 export function markerTimer($: any): Promise<void> {
   return every($, MARKER_EVERY_MS, async () => {
     try {
       await $.env.set('RMX_MOD_LIVE', epochSeconds())
+      await $.env.set('RMX_MOD_EVENTS', S.modClasses.join(','))
     } catch (err) {
-      await say($, `rmx: stand-down marker RMX_MOD_LIVE could not be set: ${errText(err)}`)
+      await say($, `rmx: stand-down marker could not be set: ${errText(err)}`)
     }
   })
 }
