@@ -1140,6 +1140,23 @@ _MOVED = {
 }
 
 
+_SPEC_GUARD = ('[ -n "${RMX_MOD_LIVE:-}" ] && [ $(( $(/bin/date +%s) - RMX_MOD_LIVE )) -lt 45 ] '
+               '&& case ",${RMX_MOD_EVENTS:-}," in *,%s,*) exit 0;; esac; ')
+
+
+def _prefixed(hooks: dict, classes) -> dict:
+    """`hooks` with R7's guard text in front of every moved entry of a listed class: what a
+    correct `--mod-guard` render holds, built by hand so the census and the run machinery below
+    are SEEN to pass a right render before the option exists (they are then seen to fail it)."""
+    out = {}
+    for event, entries in hooks.items():
+        out[event] = [{**e, "hooks": [
+            {**hk, "command": (_SPEC_GUARD % cls + hk["command"])
+             if (cls := _entry_class(event, hk["command"])) in classes else hk["command"]}
+            for hk in e["hooks"]]} for e in entries]
+    return out
+
+
 def _apply_guard(root, classes, *extra):
     args = list(_iu.APPLY_ARGS)
     args.insert(1, "--no-git")
@@ -1192,6 +1209,11 @@ def test_mod_guard_prefixes_exactly_the_moved_entries_of_the_listed_classes(clas
     `Error: No such option: --mod-guard`."""
     root, proj = _iu.sandbox()
     extra = ("--instructions", ",".join(_iu.DISPATCH_EVENTS)) if "rules" in classes else ()
+    # the census passes a hand-prefixed render and fails the unprefixed one (it can fire)
+    plain = _iu.render_hooks(proj, instructions=_iu.DISPATCH_EVENTS if "rules" in classes else None)
+    assert _guard_problems(_prefixed(plain, classes), classes) == [], \
+        _guard_problems(_prefixed(plain, classes), classes)
+    assert _guard_problems(plain, classes), "the census passed a render with no guard"
     r = _apply_guard(root, classes, *extra)
     assert r.returncode == 0, f"fixture: --apply --mod-guard failed: {_iu.out_of(r)[-1500:]}"
     hooks = _iu.settings_hooks(proj)
@@ -1242,43 +1264,59 @@ _GUARD_CASES = [("prompt", "UserPromptSubmit", r"focus hook --event input"),
                 ("stop", "Stop", r"focus hook --event say")]
 
 
+def _run_cases(hooks: dict, cls: str, event: str, needle: str, base, proj) -> str:
+    """Run the `cls` entry of `event` matching `needle` under `bash -c` against the shim `rmx` in
+    five marker states; `"ok"` or the first state that went wrong."""
+    import time
+    cmd = next(hk["command"] for e in hooks[event] for hk in e["hooks"]
+               if re.search(needle, hk["command"]))
+    start = next(hk["command"] for e in hooks["SessionStart"] for hk in e["hooks"]
+                 if "focus hook --event session-start" in hk["command"])
+    env_in = {"session_id": "s-guard", "hook_event_name": event, "prompt": "p", "cwd": str(proj),
+              "tool_name": "Read", "tool_input": {}, "transcript_path": ""}
+    now = time.time()
+    everything = ("prompt", "tool", "stop")
+    n = [0]
+
+    def ran(live, events, c=cmd):
+        home, log = _shim_world(base / f"w{n[0]}")
+        n[0] += 1
+        res = _run_guarded(c, home, env_in, live=live, events=events)
+        assert res.returncode == 0, res.stderr[-400:]
+        return log.exists()
+
+    if ran(now, ",".join(everything)):
+        return "a fresh marker with the class listed still started rmx"
+    if not ran(now - 60, ",".join(everything)):
+        return "a 60 s old marker stood down"
+    if not ran(now, ",".join(c for c in everything if c != cls)):
+        return "a class not in RMX_MOD_EVENTS stood down"
+    if not ran(None, None):
+        return "no marker at all stood down"
+    if not ran(now, ",".join(everything), start):
+        return "an unmoved entry stood down"
+    return "ok"
+
+
 @pytest.mark.parametrize("cls,event,needle", _GUARD_CASES, ids=[c[0] for c in _GUARD_CASES])
 def test_a_guarded_entry_exits_0_on_a_fresh_marker_and_runs_on_a_60s_old_one(
         cls, event, needle, tmp_path):
     """AC-6, R7, d8: under `bash -c` with a fresh marker and the class listed a guarded entry exits
     0 without starting `rmx`; with a 60 s old marker (the window is 45 s), with the class not in
     `RMX_MOD_EVENTS`, or with no marker at all it runs `rmx`. A moved entry the option does not
-    list, and an unmoved entry, run whatever the marker. HEAD:
+    list, and an unmoved entry, run whatever the marker. The run machinery is first seen on the
+    spec's own guard text put in front of the unguarded render by hand. HEAD:
     `Error: No such option: --mod-guard`. (The two timings of R7 are GREEN's measurement.)"""
-    import time
     root, proj = _iu.sandbox()
+    synthetic = _prefixed(_iu.render_hooks(proj, instructions=None), ["prompt", "tool", "stop"])
+    assert _guard_of(next(hk["command"] for e in synthetic[event] for hk in e["hooks"]
+                          if re.search(needle, hk["command"]))) == cls
+    fixed = _run_cases(synthetic, cls, event, needle, tmp_path / "synthetic", proj)
+    assert fixed == "ok", f"fixture: the run machinery fails on the spec's own guard text: {fixed}"
     r = _apply_guard(root, ["prompt", "tool", "stop"])
     assert r.returncode == 0, f"fixture: --apply --mod-guard failed: {_iu.out_of(r)[-1500:]}"
-    hooks = _iu.settings_hooks(proj)
-    cmd = next(hk["command"] for e in hooks[event] for hk in e["hooks"]
-               if re.search(needle, hk["command"]))
-    assert _guard_of(cmd) == cls, f"fixture: the {event} entry has no `{cls}` guard"
-    start = next(hk["command"] for e in hooks["SessionStart"] for hk in e["hooks"]
-                 if "focus hook --event session-start" in hk["command"])
-    env_in = {"session_id": "s-guard", "hook_event_name": event, "prompt": "p", "cwd": str(proj),
-              "tool_name": "Read", "tool_input": {}, "transcript_path": ""}
-    now = time.time()
-    all_classes = "prompt,tool,stop"
-
-    def ran(live, events, c=cmd):
-        home, log = _shim_world(tmp_path / f"w{ran.n}")
-        ran.n += 1
-        res = _run_guarded(c, home, env_in, live=live, events=events)
-        assert res.returncode == 0, res.stderr[-400:]
-        return log.exists()
-    ran.n = 0
-
-    assert not ran(now, all_classes), "a fresh marker with the class listed still started rmx"
-    assert ran(now - 60, all_classes), "a 60 s old marker stood down"
-    others = ",".join(c for c in ("prompt", "tool", "stop") if c != cls)
-    assert ran(now, others), "a class not in RMX_MOD_EVENTS stood down"
-    assert ran(None, None), "no marker at all stood down"
-    assert ran(now, all_classes, start), "an unmoved entry stood down"
+    got = _run_cases(_iu.settings_hooks(proj), cls, event, needle, tmp_path / "real", proj)
+    assert got == "ok", got
 
 
 def test_check_is_clean_after_apply_with_the_mod_guard():

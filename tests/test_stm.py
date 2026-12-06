@@ -756,12 +756,14 @@ def test_a_refused_call_is_compared_on_both_transports():
                    if e.get("tool_use_id") == "toolu_no"]
         shell_ev = [e for e in _kind(roots["shell"], "sess-refused-shell", "tool")
                     if e.get("tool_use_id") == "toolu_no"]
-        assert len(verb_ev) == 1 and len(shell_ev) == 1, (verb_ev, shell_ev)
+        assert len(verb_ev) == 1, verb_ev
         assert "NO-RM-24-6" in str(verb_ev[0].get("refused", "")), (
             f"the verb's tool event does not hold the refusal: {verb_ev[0]}")
-        # the listed difference: the shell's one event is the abandoned park, with no refusal
-        assert shell_ev[0].get("abandoned") is True and "refused" not in shell_ev[0], shell_ev[0]
         assert not verb_ev[0].get("abandoned"), verb_ev[0]
+        # the listed difference: the shell's one event is the abandoned park (matched by the
+        # park's `tool_use_id`, R4), with no refusal
+        assert len(shell_ev) == 1, f"the shell path left no event for the id: {shell_ev}"
+        assert shell_ev[0].get("abandoned") is True and "refused" not in shell_ev[0], shell_ev[0]
     finally:
         for root in roots.values():
             rmx_sandbox.remove_tree(root.parent)
