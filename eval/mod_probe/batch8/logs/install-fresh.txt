@@ -1,0 +1,23 @@
+ok <scratch>/proj/.git/hooks/post-commit (current)
+ok <scratch>/proj/.git/hooks/post-merge (current)
+ok <scratch>/proj/.git/hooks/post-checkout (current)
+ok <scratch>/proj/.git/hooks/post-rewrite (current)
+write <scratch>/proj/.claude/settings.json
+skip ~/.claude/agent-bashrc.sh (rmx section present; pass --force to refresh)
+skip env block in <scratch>/proj/.claude/settings.local.json (keys present)
+ok <scratch>/hooksdir/grep-rewrite-guard.sh (current)
+ok <scratch>/hooksdir/rmxgrep-rewrite.py (current)
+ok <scratch>/hooksdir/grep-tool-teach.sh (current)
+write <scratch>/proj/.claude/settings.json (search hooks)
+ok <scratch>/proj/.refmatrix/CLAUDE.md (current)
+Suggestion (not auto-applied): add this line to <scratch>/proj/CLAUDE.md so Claude loads the briefing:
+    @.refmatrix/CLAUDE.md
+roster: none recorded in .claude/rmx-hooks.json; agents and commands are not composed (`rmx install-hooks --apply --roster all` composes them)
+ok <scratch>/proj/.claude/rmx-instructions.json (current)
+ok <scratch>/proj/.claude/rmx-instructions.prefilter (current)
+ok <scratch>/proj/.claude/skills/brief/SKILL.md (current)
+ok <scratch>/proj/.claude/skills/bsd-pass/SKILL.md (current)
+ok <scratch>/proj/.claude/skills/dispatch-red-green/SKILL.md (current)
+ok <scratch>/proj/.claude/skills/mutation-loop/SKILL.md (current)
+ok <scratch>/proj/.claude/skills/self-audit/SKILL.md (current)
+write <scratch>/proj/.claude/rmx-hooks.json (flags)

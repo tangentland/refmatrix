@@ -1,0 +1,6 @@
+---
+name: ac9sub
+description: AC-9 probe subagent
+tools: Bash
+---
+Run the Bash command `echo ac9-subagent-call` once and reply with its output.
