@@ -303,6 +303,32 @@ Tallies, each from its log's verdict line:
 
 Lane runs used: 9 of 12. {#a1-body}
 
+## Amendment A2: `--mod-guard` on a project that already has hooks {#a2}
+
+The lead's AC-9 run found bug-562 (its registry row is the lead's, on master). On a project
+whose `.claude/settings.json` already held rmx hooks, `install-hooks --apply --mod-guard`
+without `--force` skipped the settings write but still recorded `flags.mod_guard`.
+
+- **The fix** is in `c46fe21d`.
+  - `install()` reads the skip condition first, through a new `_claude_settings_skip`: rmx
+    hooks present without `--force`, or invalid JSON.
+  - When `--mod-guard` is given and the write would be skipped, it raises `ModGuardRefused`
+    (a `ValueError`) before any file is written.
+  - The CLI exits 1 with `Error: --mod-guard …: … already has rmx hooks … Pass --force …`.
+  - A plain `--apply` (no `--mod-guard`) is unchanged.
+- **The test**, new and placed beside RED's AC-6 tests (which are unchanged):
+  `tests/test_hooks.py::test_mod_guard_on_a_project_that_already_has_rmx_hooks_records_nothing_without_force`.
+  It runs through `rmx install-hooks` and checks:
+  - the exit is non-zero, and the line names the cause and `--force`;
+  - the settings and flags files are byte-identical before and after;
+  - no `mod_guard` flag is recorded and no entry is guarded;
+  - twin: the same call with `--force` records the flag and guards the entries.
+- **Tally.** `green-246-a2-62542cd5` (`tests/test_hooks.py`): **136 passed**. `62542cd5` and
+  `c46fe21d` have the same tree. The amend only removed the bug id from the message, because
+  the registry-row commit check fails on an id whose row is not on this branch.
+
+Lane runs used: 10 of 12. {#a2-body}
+
 ## Open {#open}
 
 1. **RED test #41** is the lead's, on `lead-246` (A1 (1)).
