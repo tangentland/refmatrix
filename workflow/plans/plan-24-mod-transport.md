@@ -5,7 +5,7 @@ title: "Plan 24: refmatrix's Claude Code integration as a mod — tighter integr
 tags: [plan, mod, plugin, hooks, mcp, transport, http, integration]
 metadata:
   node_type: plan
-  status: approved
+  status: in-progress
   created: 2026-10-20
   updated: 2026-11-29
 ---
@@ -251,11 +251,11 @@ compaction, an install, or the mod types. {#reprobe-lead}
 | 19 | `session.compact` fires for a subagent's compaction, with `agentId` | 24.6 (compaction stays shell until it does) | `rp2` under `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=20`, P5's method; expect `session.compact agentId=` | **to probe** |
 | 20 | `$.env.set` at `session.start` reaches the settings hooks 24.6 guards | 24.6 R7 | batch 3 run 5 (`rp5` plus settings hooks logging the variable) | **yes** (batch 5): UserPromptSubmit, PreToolUse, PostToolUse, Stop, SubagentStop, SubagentStart, headless and interactive; SessionStart no (batch 3) ([[mod-probe-batch5-results#results]]) |
 | 21 | the engine aborts any `$.http.fetch` at 30 s; rejection shapes | 24.2 R7, 24.4 R3 | batch 4 (2.1.337): `rp7` with `eval/mod_probe/batch4/mods/servers.py` | **30 s abort, unchanged**; missing and refused strings unchanged; **a path of 104 B or more now rejects ENOENT, not ENAMETOOLONG** (24.5 amendment A1: the mod checks the length before any fetch); 101 and 103 B dial; `timeoutMs` 1..600000 ([[mod-probe-batch4-results#too-long]]) |
-| 22 | an installed copy against a `--plugin-dir` copy of one name: which loads | 24.7 R4 | install from a scratch marketplace (changes this machine's plugin list: the lead's, announced) | **to probe** |
+| 22 | an installed copy against a `--plugin-dir` copy of one name: which loads | 24.7 R4 | install from a scratch marketplace (changes this machine's plugin list: the lead's, announced) | **the inline copy wins in every scope** (batch 6, scratch config dirs: installed at user, project or local scope beside a user-settings copy, only the inline copy loaded; alone the installed copy loads) ([[mod-probe-batch6-results#results]]) |
 | 23 | subagents are offered and call mod tools in an interactive session | 24.8 R1 | `rp2` in `tmux`; expect `rp2_ping SERVED agentId=` | **yes** (batch 4 run 2, 2.1.337, interactive; the engine backgrounded the subagent; headless: yes, batch 3 run 3) ([[mod-probe-batch4-results#run2]]) |
 | 24 | teammates see mod events and tools at all | 24.5, 24.6 | a named teammate in `tmux` (batch 4 run 2) | **yes** (2.1.337): `agent.spawn` fires with `isTeammate`, `next` adds `teammateId`; the teammate's turn events carry its `agentId` and it called a mod tool ([[mod-probe-batch4-results#run2]]; not observable headless: [[instruction-probes-2026-11-25#verdicts]]) |
 | 25 | the mod's `agentId` and `tool_use_id` are the hook envelope's `agent_id` and `tool_use_id` | 24.6 d6, R6 (one once-ledger key and one dedupe key on both transports) | batch 3 run 5 | **yes for both**, main loop and a foreground subagent |
-| 26 | `claude plugin validate` and `claude plugin test` exist and run with no store | 24.4 R7 | run by hand on the probe mods | **yes** (2.1.332); whether they run as an `rmxtest*` user with no login: **to probe** |
+| 26 | `claude plugin validate` and `claude plugin test` exist and run with no store | 24.4 R7 | run by hand on the probe mods | **yes** (2.1.332); with no login: **yes** (batch 6, a scratch config); as an `rmxtest*` user: **to probe** |
 | 27 | a plugin skill takes a local override, as the agent overlays do (Q133) | D10 | batch 3 run 6: a plugin skill `rp6:ovskill`, a project skill of the same bare name, a project overlay file the mod appends at `skill.prompt` | **yes, as an overlay through the mod:** the hook's appended project text reached the model beside the plugin's body. A same-named project skill does NOT shadow the plugin's: the two coexist as `rp6:ovskill` and `ovskill` |
 | 28 | `skill.prompt` fires when an agent's `skills:` list preloads the skill, so the overlay reaches a subagent | D10 | batch 3 run 6 | **yes** (it fires at the spawn, in the parent's context); a skill a subagent invokes itself: **to probe** |
 | 29 | probe 1 (Q134): `$.agent.register` exists, and how a registered agent is named | D11 | batch 3 run 6: `$.agent.register({ name, description, prompt, tools, skills })` | **yes, namespaced:** it answers `{"agent": "<plugin>:<name>"}`, and the bare name is not a type. So agents are `rmx:<role>` |
@@ -263,6 +263,10 @@ compaction, an install, or the mod types. {#reprobe-lead}
 | 30 | probe 2 (Q134): a registered agent takes a per-project `skills:` list naming bare installer skills | D11 | batch 3 run 6 | **yes:** the bare project skill's body was preloaded |
 | 31 | probe 3 (Q134): the overlay composes | D11 | batch 3 run 6: the mod reads the project's overlay file and joins it to the core in `prompt` | **yes:** the agent held the core's and the overlay's text |
 | 32 | rows 29 to 31 in a background agent, interactively and for a teammate; an agent re-registered after `session.start`; its `tools:` list enforced | D11 (the mod work's spec) | `rp6` in `tmux`, with a second `$.agent.register` of the same name from a timer | **to probe** |
+| N3 | `CLAUDE_CODE_PLUGIN_DIRS` in a user settings `env` block loads the mod; a project's does not | 24.7 d4 | batch 6: scratch config dirs, `-p` | **yes, and no** ([[mod-probe-batch6-results#results]]) |
+| N4 | a change under the loaded folder reloads the mod in a live interactive session | 24.7 R5 | batch 6: `tmux`, the mod by the process env, its code changed mid-session | **yes, by the next turn** (`reloaded`, `session.start` ran again) |
+| N5 | a `--plugin-dir` or process-env dev copy beside the user-settings copy; which copy `claude plugin test` runs | 24.7 R4, 24.4 R7 | batch 6: copies A and B of one name | **`--plugin-dir` wins; a process-env copy loses; `plugin test` tests the given copy** |
+| N6 | a project's `enabledPlugins["<name>@inline"]: false` keeps the mod out (L500 q7) | 24.7 q7 | batch 6: scratch config dirs, `-p` | **yes** (a user-level `false` too) |
 
 {#reprobe-table}
 

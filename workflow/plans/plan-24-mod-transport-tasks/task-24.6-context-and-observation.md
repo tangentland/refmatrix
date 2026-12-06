@@ -468,6 +468,30 @@ Q231: q1, q2, q4, q5, q6, q7, q9, q10 as recommended. Two amendments govern the 
   (recommended; `NotebookEdit`'s `notebook_path` is read by neither the builder nor the
   shell's enqueue today), or a TS extraction with a parity test? {#rq10}
 
+### The lead's rulings on RED's issues (2026-12-06) {#red-rulings}
+
+red-246's notes (`task-24.6-red-notes.md` `#issues`, RED head `f8143e01`) raised thirteen
+items. The lead rules them; GREEN builds to these where the spec was open. {#red-rulings-lead}
+
+| # | issue | ruling |
+|---|---|---|
+| C1 | the count: 42 rows (53 REDs, 6 guards), not 37 | accepted as RED wrote them |
+| C2 | row 38's `code` leg: a scan anchors on concepts only (`scan.match_concepts`), so no entry point makes a code anchor | **the leg is dropped** from AC-13 and row 38: R10 is the scan's block, and `rmx context`'s text stays P (R10), so the code anchor never arises here; the entity side of the direction table stays pinned by bug-549's test (`tests/test_context.py`, fix-549g) |
+| C3 | R4's return form | a dict of the seven keys, as RED pinned |
+| C4 | R9's names | as RED pinned: `call_log_get(root, session, tool_use_id)` and `call_log_append(root, session, tool_use_id, text)`, the answer `{text, truncated, length}`, `stm/<session>.calls.log` and `.calls.idx`, `rmx_focus(action="call_text")` and `rmx focus call-text`. GREEN adds the `focus call-text` row to `tests/test_verb_parity.py`'s seeds (not RED's test) |
+| C5 | a refused call (row 11) | the ring's `tool` event carries `refused`, holding the reason string as given, whole; the shell path keeps its abandoned park, matched by `tool_use_id` |
+| C6 | R10's form and q3's cap | the form as RED pinned (`# legend`, `<code> = <text>`, `#<rank> <id> [<kind>] [@<path>] <cells> n=<cells>`, `# memory` / `# doc` / `# code` blocks, the overflow line last); **`OVERFLOW_LINE_BYTES` = 512** is the lead's number for q3's "own small cap" (L497) |
+| C7 | existing tests that pin the P render (`test_scan_prompt_block_order.py`'s older tests, `test_scan_prompt_content_fusion.py`, `test_scan_prompt_dedup.py`, `test_injection_capture.py`, `test_score_injection_blocks.py`, `test_hook_reports.py`, `test_use_observations.py`'s U1 fold tests, `tests/fixtures/injection_score`) | **GREEN moves them to S**: they pin behaviour the approved R10 replaces, and they are not RED's tests. Each changed assertion is listed in GREEN's summary, old line and new |
+| C8 | `mod_guard` | as RED pinned (`flags.mod_guard`, `--apply --mod-guard a,b`, the moved entries in `tests/test_hooks.py::_MOVED`) |
+| C9 | the TS forms | as RED pinned; `tool.check`'s and the post half's `context` answers (rows 6, 7) have no test and are built to the spec's text |
+| C10 | AC-12's heavy real-daemon test; AC-11 and AC-1 share the U1 fixture | accepted |
+| C11 | `test_hook_wiring.py::test_every_prompt_hook_command_keeps_its_stderr` edited (`curator status` reported, R8) | accepted: R8 makes it reported (bug-534's fix) |
+| C12 | the observe hook registered before 24.5's per-tool hooks | accepted (R2) |
+| C13 | AC-7, AC-9 and R7's two timings | AC-7 and AC-9 are the lead's (probes); R7's timings are GREEN's |
+
+RED's slips (a throwaway render probe; a mod sketch in its scratchpad, uncommitted, as red-245
+did) touched no test and no store; GREEN does not see the sketch. {#red-rulings-slips}
+
 ### The RED list {#red-list}
 
 rel: depends-on -> [[task-24.5-mod-core#red-list]]

@@ -67,7 +67,7 @@ captured to a log (the `enforce-test-to-file` hook blocks inline runs).
   100-col soft limit.
 - **Deploy:** commit on `master` → `git -C ~/refmatrix pull --ff-only origin master` →
   `rmx daemon restart --relaunch` (verifies the new pid + version) → the hub and fleet steps of
-  `workflow/ORCHESTRATION.md` `#release` step 3. Never run a dev-venv `rmx` with a bumped version
+  the `release-deploy` skill's `#checklist-deploy` (steps 5 and 6). Never run a dev-venv `rmx` with a bumped version
   against the live store: it trips the hub version handshake and restarts the fleet.
 - **Live store health:** `rmx daemon status`, `rmx hub status`, `tail .refmatrix/daemon.stderr.log`
   (DuckDB `FatalException` lines are the crash-loop signature; status alone cannot see it).

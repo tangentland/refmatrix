@@ -1,20 +1,22 @@
 ---
 gmd: "0.1"
 id: plan-34-negation
-title: "Plan 34: negation with teeth: forget, retract and supersede move to a history only searched on purpose, at near-zero token cost"
-tags: [plan, memory, negation, forget, contradiction, supersede, history, token-budget]
+title: "Plan 34: memory trust: negation with teeth (forget, retract, supersede to a history only searched on purpose) and L471's four rules (honest truncation, constraints kept, commit stamps, fail-closed redaction), at near-zero token cost"
+tags: [plan, memory, negation, forget, contradiction, supersede, history, token-budget, truncation, redaction, freshness]
 metadata:
   node_type: plan
   status: approved
   created: 2026-12-05
 ---
 
-# Plan 34: negation {#root}
+# Plan 34: memory trust {#root}
 
 rel: derives-from -> [[ledger-rulings#rulings]]
 
-> L483, L484 · POP row 1z · drafting: the goals are the user's (L484); ch-architect specs the
-> tasks next. The lead writes the plan (L391).
+> L483, L484 · POP row 1z · the goals are the user's (L484, L471); ch-architect specs the
+> tasks. The lead writes the plan (L391). **L498 (2026-12-06):** POP rows 1u-1x (L471's four
+> rules from the agent-memory post, Q216) fold in as G11-G14 and slices 1c, 2b, 2c and 7; the
+> plan's id stays `plan-34-negation` so its links hold. Their order: L499 (Q232 = a).
 
 ## Why {#why}
 
@@ -31,6 +33,11 @@ Nothing rmx is told to drop actually leaves, and what stays is paid for in token
 
 The memory dir sits in `~/.claude`'s git repo, but its last commit is 2026-09-06 with 765
 uncommitted changes, so git is no history for it today.
+
+The same trust gap shows on four more paths (L471): a recall trailer says `+M more` without
+naming what it dropped; a feedback or guardrail hit can be pruned by the budget like any other
+hit; a memory never says how far the code has moved since it was written; and nothing scrubs
+a secret before STM capture or a memory write stores it. {#why-l471}
 
 ## Goals {#goals}
 
@@ -119,14 +126,41 @@ uncommitted changes, so git is no history for it today.
   truncation): each case pairs an authorized action with an unauthorized one; memories are
   frozen and hashed between write and delivery; a deterministic oracle; a manifest pinned by
   sha256. Ideas only from the paper's repo, which carries no licence. {#g10}
+- **G11 Truncation names what it dropped (L471 R3, row 1u).** Every `+M more` trailer lists
+  the dropped ids before its command: recall's, focus context's and the `MEMORY.md` index
+  fold's. One formatter for every trailer, the one 24.6 builds for the mod's overflow line
+  (L497 q3: ids up to a small cap of their own, then a count, outside the content budget), and
+  G7's breadcrumb takes the same shape. {#g11}
+- **G12 Constraints are never pruned (L471 R4, row 1w).** Feedback and guardrail hits are kept
+  in recall at any budget; when they overrun it the header says so, and the whole stays under
+  the 10,000-char hook cap. A measurement of how often one is pruned today comes before the
+  spec. G10's rule that authority survives every memory step covers the budget step too. {#g12}
+- **G13 A memory says how far the code has moved (L471 R1, row 1v).** A memory stores HEAD at
+  write; a hit says how many commits since then touched the files it mentions, `history
+  rewritten` when the sha is gone, nothing under a floor, and only in the project it belongs
+  to. The stored sha is G10 (c)'s commit evidence pointer: one field, not two. {#g13}
+- **G14 Secrets never land (L471 R2, row 1x).** STM capture and every memory write path scrub
+  secrets before any write; input the scanner cannot read aborts the write; there is no bypass
+  flag. It is the prevention half of G1's secret forget (34.1b, the remedy half), and the two
+  share one scanner. {#g14}
 - **G8 The agent has explicit instructions** for when each action applies, who decides, and
   what it reports ([[#instructions]]), delivered by the events that make them relevant, never
   by recall (L485). {#g8}
 
 ## Slices {#slices}
 
-Built in this order, each a task of its own (L491); the instructions (G8) ship with each verb,
-never ahead of it:
+Each slice is a task of its own (L491); the instructions (G8) ship with each verb, never ahead
+of it. L491 set slices 1-6 in order; the four folded in by L498 carry letters (and 7) so those
+numbers hold. The order (Q232 = a, L499): two tracks by file set, then the negation chain.
+{#slice-order}
+
+- **Write path:** 1 forget, 1b a secret's evidence, 1c fail-closed redaction, 7 commit stamps.
+- **Delivery path:** 2 the token quick win, 2b honest truncation, 2c constraints kept.
+- **Negation chain,** after slice 1's history design: 3 supersede, 4 retract, 5 contradictions,
+  6 fold.
+
+The tracks touch different files (the bridge, store and capture hooks; the push-injection
+renderer), so one slice of each can run at once; within a track, one task at a time.
 
 1. **Forget that sticks** (G1, bug-555, G10 (a) bug-556): a tombstone the bridge, sync,
    reingest, log replay and the guardrail compiler honour, reusing purge's tombstone events,
@@ -143,6 +177,17 @@ never ahead of it:
 6. **Fold** (G6, G10 (b)), one amendment at a time as its memory next surfaces, the old text
    kept in history so the change can be diffed; never a bulk pass; the restriction check
    ships before the first fold.
+
+Folded in by L498: {#slices-l498}
+
+- **1b. A secret's evidence** (G1's evidence half, D8 of 34.1, Q-d): its own RED and GREEN
+  after 34.1 merges.
+- **1c. Fail-closed redaction** (G14, row 1x): a feature, spec first; reuses 1b's scanner.
+- **2b. Honest truncation** (G11, row 1u): a change, one agent; the trailer formatter 24.6
+  builds, applied to recall, focus context and the index fold.
+- **2c. Constraints kept** (G12, row 1w): measure how often a feedback or guardrail hit is
+  pruned today, then a spec.
+- **7. Commit stamps** (G13, row 1v) with G10 (c)'s evidence pointers: a feature, spec first.
 
 History reuses the store's existing tombstone and purge machinery; it is not a new subsystem.
 

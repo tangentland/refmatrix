@@ -1,0 +1,1 @@
+{ "name": "b6mkt", "owner": { "name": "probe" }, "plugins": [ { "name": "pd7", "source": "./plugins/pd7", "description": "batch 6 installed copy" } ] }

@@ -21,16 +21,15 @@ rel: depends-on -> [[plan-34-negation]]
 **Goal (verbatim, set 2026-12-05):** `finsih the mod/plugin development`. Re-issue
 `/goal finsih the mod/plugin development` to resume. {#active-goal-body}
 
-- **Scope:** plan-24's remaining tasks, in order (L476): 24.5 mod core (GREEN, then the lead's
-  re-probe rows 17, 21, 23, 24, 30 and AC-9 / AC-8's headless half, then the merge); 24.6
-  context and observation (its injection spec takes L479's S form, bug-551, bug-552); 24.7
-  distribution; 24.8 retire MCP and retarget. All four specs are `approved`.
+- **Scope:** plan-24's remaining tasks, in order (L476): 24.5 mod core (**merged** `facb3dbd`); 24.6 context and observation (approved for build L497; RED in flight); 24.7 distribution (build revision in flight); 24.8 retire MCP and retarget (build revision next); then the release carrying them (the go / no-go is the user's). Each task: spec revision for build, the user's questions, RED, GREEN, the lead's probes and review, the merge.
 - **Done when:** 24.5-24.8 are merged to `master` `--no-ff`, each with its task tests passing at
   its committed sha; plan-24 `completed`; POP row 6 done; the release carrying them through the
   release procedure (the go / no-go is the user's).
-- **Position (2026-12-05 late):** **24.5 MERGED** (`facb3dbd`; AC-8/AC-9 probes done, batch 4; rulings B1-B4 in its spec; bug-557 fixed, bug-558 (unreproduced mid-turn stall with the mod) and bug-559 open). **24.6** revised (arch-246 merged `785ffeab`), approved L497 (Q231 one by one; q3: overflow ids line outside the byte budget; q8: call log kept like the session archive); its re-probes done (batch 5, `ddd02698`). **In flight:** fix-549g (ch-builder, bug-549/550/551, the prerequisite group; clone `/Volumes/littlebig/refmatrix-fix-549g` at `c4e69977`). **Next:** review and merge fix-549g, then brief and dispatch 24.6 RED (red-246), then GREEN; then 24.7 and 24.8 need the same build revision (24.7 carries B3: generate `mod/src/version.ts`). Plan-34: approved (L495, L496), runs after plan-24.
-- **Agents running at save time:** fix-549g · ch-builder (Sonnet) · branch `fix-549g` · `/Volumes/littlebig/refmatrix-fix-549g` · base `c4e69977` · artifact: commits on `fix-549g`, bug-549..551 Fix cells, `workflow/implementation_summaries/fix-549g.md`, report as text · no DB prefix · brief `workflow/agents/fix-549g.md` (no amendments). Its tests: `tests/test_context.py` and the PRIMER's test file, on lane group B.
-- **Pending user decisions:** none (Q229, Q230, Q231 answered: L495-L497).
+- **Position (2026-12-06 early):** **24.5 MERGED** (`facb3dbd`). **fix-549g MERGED** (`60d79eb1`, bug-549/550/551 fixed). **24.6** approved (L497), probed (batch 5); **RED in flight** (red-246). **24.7 spec revision in flight** (arch-247). bug-558 (unreproduced mid-turn stall with the mod) and bug-559 open. **Next:** red-246's report → the lead rules its issues → brief and dispatch green-246; arch-247's report → the user's questions (ask how: one by one has been chosen twice, `feedback_offer_spec_questions_one_by_one`) → 24.7 RED; then 24.8's revision; then the release. Plan-34 approved (L495, L496), after plan-24.
+- **Agents running at save time:**
+  - red-246 · ch-builder (Sonnet) · branch `red-246` · `/Volumes/littlebig/refmatrix-red-246` · base `fcb2d792` · artifact: tests per 24.6 `#red-list` (37), mock-registry rows, `workflow/implementation_summaries/task-24.6-red-notes.md` · brief `workflow/agents/red-246.md`.
+  - arch-247 · ch-architect (Opus) · branch `arch-247` · `/Volumes/littlebig/refmatrix-arch-247` · base `235132e3` · artifact: 24.7 spec revised in place (`#rev-2026-12-05`, RED list) · brief `workflow/agents/arch-247.md`.
+- **Pending user decisions:** none (Q233 answered: L500).
 
 **Position.** 0.91.0 is live (unchanged this session). Order (L476) stands: plan-24 first,
 24.5 -> 24.8. New this session, queued behind it: {#position}
@@ -46,7 +45,7 @@ rel: depends-on -> [[plan-34-negation]]
   `/Volumes/littlebig/refmatrix-green-245` at `1dcc5c34`); dispatch on the user's word.
 - **Due 2026-12-07:** `scripts/stats-window1-asks.py` (L351) and `scripts/stats-limits-review.py`.
 
-**Pending user decisions:** none open (next Q232). {#pending}
+**Pending user decisions:** none open (next Q234). {#pending}
 
 **Agents at save time:** none running. {#agents}
 
