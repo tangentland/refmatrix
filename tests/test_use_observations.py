@@ -2006,3 +2006,64 @@ def test_prompt_recall_under_a_mod_caller_emits_prompt_recall_events(uo, monkeyp
     assert rows, "the call wrote no recall events for the caller's session"
     assert {(e.get("channel"), e.get("invocation")) for e in rows} == {("prompt_recall", "mod")}, \
         sorted({(e.get("channel"), e.get("invocation")) for e in rows})
+
+
+def test_prompt_recall_under_a_mod_caller_writes_the_rows_the_cli_writes(uo, monkeypatch):
+    """AC-11 (L425 (1), 24.6 d4): the recall PUSH carries its whole channel on the mod path. Under
+    `caller(invocation="mod", hook_event="UserPromptSubmit")` with `trigger="prompt"`,
+    `rmx_memory_recall` writes what the generated `memory recall --stdin-json --pack` hook writes
+    for the same prompt in the same session (the arm is sticky per session): the SAME recall rows
+    per stage (`retrieved`, `delivered`, `held_out`), the same hold-out (rate 1), the `cue` of each
+    delivered row (`cue_n`, ids) and ONE capture record. With no `hook_event` the verb is a pull
+    and writes no capture (the guard half; U1's pull rule). HEAD: `_RecallCall` holds the
+    hold-out arm, the cue and the capture record; the verb emits only the events."""
+    from refmatrix import verbs
+    root = uo["root"]
+    monkeypatch.setenv("RMX_RERANK", "0")
+    monkeypatch.delenv("RMX_INJECTION_CAPTURE", raising=False)
+    sid = _sid("verb-recall-push")
+    ev = root / "recall-events.jsonl"
+    args = {"query": RECALL_PROMPT, "k": 12, "scope": "both", "pack": True, "trigger": "prompt",
+            "session": sid}
+    with rate(root, "1"):
+        n_cap = _capture_lines(root)
+        shell = Call(root, "prompt_recall", RECALL_PROMPT, sid)
+        assert shell.stage("delivered") or shell.stage("held_out"), (
+            f"fixture: the shell hook's recall wrote no row: {shell.stderr[-400:]}")
+        assert _capture_lines(root) == n_cap + 1, "fixture: the shell hook wrote no capture record"
+
+        # a pull (no hook_event) writes no capture and holds nothing out
+        n_cap, n_ev = _capture_lines(root), h.line_count(ev)
+        with verbs.caller(session=sid, invocation="mod", in_host=True):
+            pull = verbs.VERBS["rmx_memory_recall"].run(root, dict(args))
+        assert pull.get("memories"), f"fixture: the pull returned nothing: {pull}"
+        assert _capture_lines(root) == n_cap, "a pull wrote a capture record"
+        assert not [e for e in h.jsonl(ev)[n_ev:] if e.get("stage") == "held_out"], \
+            "a pull held an item out"
+
+        n_cap, n_ev = _capture_lines(root), h.line_count(ev)
+        with verbs.caller(session=sid, invocation="mod", in_host=True,
+                          hook_event="UserPromptSubmit"):
+            verbs.VERBS["rmx_memory_recall"].run(root, dict(args))
+        verb_rows = [e for e in h.jsonl(ev)[n_ev:] if e.get("session") == sid]
+        verb_cap = _capture_lines(root) - n_cap
+
+    def shape(rows):
+        return {st: {(e["name"], e["kind"]) for e in rows if e.get("stage") == st}
+                for st in ("retrieved", "delivered", "held_out")}
+
+    def cues(rows):
+        return {(e["name"], e.get("cue_n"), tuple(sorted(e.get("cue") or [])))
+                for e in rows if e.get("stage") in ("delivered", "held_out")}
+
+    shell_shape, verb_shape = shape(shell.rows), shape(verb_rows)
+    assert verb_cap == 1 and shell_shape == verb_shape, (
+        f"hold-out, cue and capture rows differ: cli 1 capture, verb {verb_cap}; stages "
+        f"cli { {k: len(v) for k, v in shell_shape.items()} } verb "
+        f"{ {k: len(v) for k, v in verb_shape.items()} }")
+    assert shell_shape["held_out"], "fixture: the rate-1 hook held nothing out"
+    assert cues(shell.rows) == cues(verb_rows), (
+        f"the cue differs: cli {sorted(cues(shell.rows))} verb {sorted(cues(verb_rows))}")
+    assert any(e.get("cue") for e in verb_rows), "the verb's rows carry no cue ids"
+    assert {e.get("arm") for e in shell.rows if e.get("stage") in ("delivered", "held_out")} == \
+        {e.get("arm") for e in verb_rows if e.get("stage") in ("delivered", "held_out")}
