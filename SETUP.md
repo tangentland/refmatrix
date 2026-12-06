@@ -55,7 +55,6 @@ Search for these placeholders and replace them with your project values:
 
 Files containing placeholders:
 - `CLAUDE.md` — main Claude instructions
-- `.mcp.json` — MCP server config (database URI)
 - `handoff.md` — session handoff
 - `workflow/QUICK_REFERENCE.md` — quick lookup
 - `workflow/PATTERNS.md` — code patterns
@@ -69,14 +68,14 @@ grep -rn '{PROJECT_NAME}\|{project_package}\|{project_db}\|{pkg}' . --include='*
 
 ## Step 3: Set Up Environment Variables {#step-3}
 
-These environment variables are referenced by `.mcp.json`:
+Set the environment variables your project's tools need, for example:
 
-**Required:**
+**GitHub (for `gh` and API calls):**
 ```bash
 export GITHUB_PERSONAL_ACCESS_TOKEN="ghp_..."
 ```
 
-**Optional (for web search via onmisearch):**
+**Optional (web-search tools):**
 ```bash
 export TAVILY_API_KEY="tvly-..."
 export BRAVE_API_KEY="BSA..."
@@ -90,19 +89,7 @@ export PERPLEXITY_API_KEY="..."
 **Tip:** Add these to your shell profile (`~/.zshrc` or `~/.bashrc`) or use a `.env` file
 with direnv.
 
-## Step 4: Update .mcp.json Paths {#step-4}
-
-The `onmisearch` server path points to the plugin location on the template author's machine.
-Update the path to match your installation:
-
-```json
-"command": "node",
-"args": ["/path/to/your/.claude/plugins/repos/mcp-omnisearch/dist/index.js"]
-```
-
-If you don't have onmisearch installed, remove that server block entirely.
-
-## Step 5: Initialize Claude Code Memory {#step-5}
+## Step 4: Initialize Claude Code Memory {#step-4}
 
 On your first Claude Code session, Claude will:
 1. Read `handoff.md` for initial context
@@ -114,7 +101,7 @@ Memory is authored as GMD files (see `docs/gmd/PRIMER.md`) and indexed for seman
 search`, backed by `rmx memory sync-disk`. If rmx is not installed, memory files are still written
 and linted; only the retrieval layer is unavailable, so the workflow degrades gracefully.
 
-## Step 6: Create Planning & Tracking Directories {#step-6}
+## Step 5: Create Planning & Tracking Directories {#step-5}
 
 The project uses a **status-tracked plan lifecycle**. All plans live permanently in
 `workflow/plans/`; a plan never moves between directories — its stage is recorded ONLY by the
@@ -155,7 +142,7 @@ plan's `metadata.status` frontmatter (`drafting` → `approved` → `in-progress
 | 1 | {first plan name} | drafting | — | — |
 ```
 
-## Step 7: Set Up Docker (REQUIRED) {#step-7}
+## Step 6: Set Up Docker (REQUIRED) {#step-6}
 
 All development and testing runs in Docker. Create a `docker-compose.yml`:
 
@@ -212,7 +199,7 @@ mkdir -p docker/test-output
 `/workspace/.venv`. The entrypoint manages all dependency installation. Never run
 `uv` or `pip install` manually — add deps to `pyproject.toml` and restart the container.
 
-## Step 8: First Session {#step-8}
+## Step 7: First Session {#step-7}
 
 Start Claude Code and it will:
 1. Read the handoff and indexes
@@ -242,7 +229,6 @@ Task Completion Workflow defined in CLAUDE.md automatically.
 | `.claude/agents/` | Agent suite — `ch-architect`, `ch-code-reviewer`, `ch-security-auditor`, `ch-doc-writer`, `ch-bsd`, `ch-performance-tuner`, `ch-work-summary`, `ch-builder` (the one build agent: a change or a bug fix alone, RED and GREEN as two instances for a feature), `ch-runner` (lane runs, E-line comparison), `general-purpose` (kept for consumers; rmx work never dispatches it) |
 | `.claude/commands/` | Commands — `/ch-review`, `/ch-audit`, `/ch-bsd`, `/ch-test-gen`, `/ch-handoff` |
 | `.claude/rules/` | Always-on rules (e.g. `bug-registry.md`) |
-| `.mcp.json` | MCP server configuration — GitHub, Docker, search, PostgreSQL, diagrams |
 | `.gitignore` | Git ignore rules — venv, cache, test output, memory state, IDE files |
 | `handoff.md` | Session handoff template — context between conversations |
 | `workflow/QUICK_REFERENCE.md` | Fast lookup — commands, conventions, checklist |

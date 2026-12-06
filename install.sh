@@ -86,7 +86,7 @@ scaffold_project() {
     ok "scaffold complete (rsync)"
   else
     # Portable fallback: copy known top-level entries, never clobbering existing.
-    local items=(CLAUDE.md SETUP.md handoff.md install.sh .mcp.json .gitignore \
+    local items=(CLAUDE.md SETUP.md handoff.md install.sh .gitignore \
                  .gmd .claude docs workflow tools scripts)
     local it
     for it in "${items[@]}"; do

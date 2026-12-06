@@ -290,6 +290,46 @@ prompt, matches symbol-shape tokens against indexed concepts, fuses
 top hits via RRF, and emits a token-budgeted context bundle. The bundle
 is injected as additional context for the model on that turn.
 
+### The mod's tools {#claude-code-mod}
+
+Claude Code reaches rmx through the plugin `rmx` (`mod/`, installed or loaded from the deploy
+tree by `rmx mod enable`; the install line is in the README, "The Claude Code plugin (`rmx`)").
+There is no `rmx mcp` server on this path and no `.mcp.json`: the mod registers the model verbs
+as tools named `mcp__rmx__<verb>` (the verb's name without `rmx_`: `rmx_context` is
+`mcp__rmx__context`), deferred, so the main loop finds them with `ToolSearch` and a subagent is
+offered the ones its `tools:` list names. They are served over the local daemon's HTTP socket,
+so a deploy needs no `/mcp` reconnect and leaves no per-client process behind. The generated
+hooks capture calls with the matcher `mcp__rmx__.*`, and the packaged agents list
+`mcp__rmx__context`, `query`, `search`, `memory_recall`, `graph`, `locate` and `where`.
+`rmx mod status` shows the mod's build and the copy each recent session used. The design is
+[[refmatrix/adr-0008-two-tier-verb-host]]; `CLAUDE.md` `#mcp-servers` has the workstation's
+wiring.
+
+rel: related-to -> [[refmatrix/adr-0008-two-tier-verb-host]]
+
+## Other MCP clients {#other-mcp-clients}
+
+`rmx mcp` stays for every MCP client other than Claude Code (task 24.8, d1). It is a
+dependency-free JSON-RPC server over stdio, a thin adapter over the same verbs (`mcp.py`
+builds its tools from the model verbs, and the parity gate holds the two surfaces together), and
+it bridges the hub bus to `claude/channel` pushes for clients that take them. Add it to the
+client's server list; for a client that reads a JSON server list:
+
+```json
+{
+  "mcpServers": {
+    "refmatrix": {
+      "command": "rmx",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+Its tools are named `rmx_<verb>` (`rmx_context`, `rmx_memory_recall`, ...). The server is a
+per-client process: after a deploy the client reconnects to load new tools. Claude Code does not
+use it; see [[#claude-code-mod]].
+
 ## Git integration {#git-integration}
 
 ### Hooks installed (`hooks.GIT_HOOK_SCRIPTS`) {#hooks-installed}

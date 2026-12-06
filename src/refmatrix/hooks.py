@@ -140,8 +140,10 @@ def hook_args(flags: "dict | None" = None) -> dict:
 
 # The focus capture's tool matcher (PreToolUse + PostToolUse). Task U1 D2c (bug-326, L255):
 # `Agent|SendMessage|mcp__refmatrix__.*` added; their ring events carry the tool name only.
+# Task 24.8 R7 (L364): the tools are the mod's, `mcp__rmx__<verb without rmx_>`, so the matcher
+# is `mcp__rmx__.*`; Claude Code no longer reaches rmx through an `rmx mcp` server.
 FOCUS_CAPTURE_MATCHER = ("Edit|Write|MultiEdit|NotebookEdit|Read|Bash|Grep|Glob|"
-                         "Agent|SendMessage|mcp__refmatrix__.*")
+                         "Agent|SendMessage|mcp__rmx__.*")
 
 def _store_gate() -> str:
     """The shell lines every generated git hook gates on: exit 0 unless THIS checkout holds a
@@ -541,7 +543,7 @@ def _claude_hook_block(refmatrix_root: Path, primer: bool = True,
     # PostToolUse focus capture on the read/edit/run tools so the focus graph
     # tracks what's being worked on right now (separate matcher so it composes
     # with the enqueue hook above). Task U1 D2c (bug-326, L255): spawns, messages and the
-    # refmatrix MCP reads too, so the ring (and U1's `mode`) can see orchestration work;
+    # mod's rmx reads too, so the ring (and U1's `mode`) can see orchestration work;
     # `focus hook` records those by tool name only, never their prompt or message text.
     block["hooks"]["PostToolUse"].append({
         "matcher": FOCUS_CAPTURE_MATCHER,
@@ -2243,8 +2245,9 @@ def _install_git_hooks(project_root: Path, apply: bool, force: bool,
 
 
 # task-I1.d C12 (feedback_mcp_first_agent_stm): the model as caller records a reasoning note with
-# the MCP tool `rmx_focus_note`; the Bash form is the fallback when no refmatrix MCP server is
-# connected. Until 2026-11-26 the briefing named only the Bash form.
+# the mod's tool `mcp__rmx__focus_note`; the Bash form is the fallback when the mod is not
+# loaded (task 24.8 R3: Claude Code reaches rmx through the mod, not an `rmx mcp` server).
+# Until 2026-11-26 the briefing named only the Bash form.
 CLAUDE_BRIEFING = """\
 # refmatrix briefing for Claude
 
@@ -2431,13 +2434,13 @@ STM auto-captures your prompts, tool calls, replies, and git milestones — but
 your extended-thinking blocks are redacted from the transcript, so the WHY
 behind your decisions is lost unless you record it. When you make a non-obvious
 decision, form a hypothesis, choose between approaches, or hit a gotcha, leave
-a terse reasoning note. With a refmatrix MCP server connected, call its tool:
+a terse reasoning note. With the rmx mod loaded, call its tool:
 
 ```
-rmx_focus_note(text="chose X over Y because Z; risk is W")
+mcp__rmx__focus_note(text="chose X over Y because Z; risk is W")
 ```
 
-When no refmatrix MCP server is connected, fall back to the Bash form:
+When the rmx mod is not loaded, fall back to the Bash form:
 
 ```
 rmx focus note "chose X over Y because Z; risk is W"

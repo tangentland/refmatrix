@@ -390,7 +390,11 @@ def tool_discovery(name: str, inp: dict, cwd: str) -> "list[dict]":
                  "here": cwd}]
     if name == "Bash":
         return bash_discovery(str(inp.get("command") or ""), cwd)
-    if name.startswith("mcp__refmatrix__rmx_") and name[len("mcp__refmatrix__rmx_"):] in MCP_READ:
+    # task 24.8 R7: the transcripts hold both names, the old MCP server's `mcp__refmatrix__rmx_<v>`
+    # and the mod's `mcp__rmx__<v>` (L364); history stays readable under either.
+    verb = next((name[len(p):] for p in ("mcp__refmatrix__rmx_", "mcp__rmx__")
+                 if name.startswith(p)), None)
+    if verb in MCP_READ:
         pats = [str(inp[k]) for k in MCP_NAME_KEYS if isinstance(inp.get(k), str)]
         paths = [inp["path"]] if isinstance(inp.get("path"), str) and inp["path"] else []
         return [{"kind": "search", "patterns": pats, "paths": paths, "here": cwd}]

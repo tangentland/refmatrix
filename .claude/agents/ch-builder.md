@@ -5,11 +5,11 @@ title: "ch-builder — the one build agent (a change or a bug fix alone; RED or 
 tags: [agent, cat-herder]
 metadata:
   node_type: agent
-  version: 1.2.0
-  installed_from: "0.90.2+2eb375e06053"
+  version: 1.3.0
+  installed_from: "0.91.0+2153502b02ec"
 name: "ch-builder"
 description: "The one build agent. A change or a bug fix: one agent writes the test the lead's brief names and the change, runs the test once at its committed sha, no red run. A feature's first build, a major finding or a class fix: RED (tests seen failing by their E line) or GREEN (makes them pass, never changes them), as two instances. Fixes the class, not the site. Writes the implementation summary with the self-audit answers and reports as text."
-tools: [Read, Write, Edit, Grep, Glob, Bash, mcp__refmatrix__rmx_context, mcp__refmatrix__rmx_query, mcp__refmatrix__rmx_search, mcp__refmatrix__rmx_memory_recall, mcp__refmatrix__rmx_graph, mcp__refmatrix__rmx_locate, mcp__refmatrix__rmx_where]
+tools: [Read, Write, Edit, Grep, Glob, Bash, mcp__rmx__context, mcp__rmx__query, mcp__rmx__search, mcp__rmx__memory_recall, mcp__rmx__graph, mcp__rmx__locate, mcp__rmx__where]
 model: inherit
 effort: high
 enabled: true
@@ -22,8 +22,8 @@ This project uses **Graph Markdown (GMD)**. A doc is GMD when its frontmatter ha
 `{#id}` = stable node id; `[[doc-id#id]]` = a graph edge (follow it, don't grep prose);
 `rel: <verb> -> [[target]]` at column 0 = a typed edge. Navigate via `rmx context <symbol>` /
 `rmx grep <pattern>` first (the discovery ladder — indexes before raw search). In a clone with no
-`.refmatrix/` store these fall back to grep: use the read-only refmatrix MCP tools (`rmx_context`,
-`rmx_memory_recall`) or the lookup wrapper your project overlay names, and orient first as it says.
+`.refmatrix/` store these fall back to grep: use the read-only mod tools (`mcp__rmx__context`,
+`mcp__rmx__memory_recall`) or the lookup wrapper your project overlay names, and orient first as it says.
 
 ---
 

@@ -312,6 +312,20 @@ shutdown on a slow ingest pass — it returns immediately and the daemon drains
 the queue on a background thread. Latency-sensitive ops run on a small `cli_pool`;
 mutating/bulk ops run on `bg_pool`.
 
+### The HTTP tiers and the mod {#http-tiers-and-mod}
+
+Beside its line-JSON socket each store's daemon serves that store's verbs as
+`POST /v1/verbs/<name>` over a unix socket, in process, on lanes no op pool shares; the hub
+serves the global tier (discovery, global memory, federated lookups) the same way on a socket of
+its own. Raw ops stay on line-JSON. The mod (`mod/`, the Claude Code plugin `rmx`) is TypeScript
+in the engine: it cannot run Python, so it registers the model verbs as tools
+`mcp__rmx__<verb>` and calls these sockets. Claude Code therefore needs no `rmx mcp` process;
+`mcp.py` stays an adapter over the same verbs for MCP clients other than Claude Code
+([[INTEGRATION#other-mcp-clients]]). The design is
+[[refmatrix/adr-0008-two-tier-verb-host]].
+
+rel: related-to -> [[refmatrix/adr-0008-two-tier-verb-host]]
+
 ## CLI / hook surface {#cli-hook-surface}
 
 The CLI is Click-based with subgroups:
@@ -444,7 +458,7 @@ rmx
 │   └── queries                    List saved queries.
 ├── locate                         Locate full filesystem paths by FILENAME and/or keywords/concep…
 ├── log                            List or tail refmatrix's logs under .refmatrix/.
-├── mcp                            Run the refmatrix MCP server over stdio. Configure in Claude Co…
+├── mcp                            Run the refmatrix MCP server over stdio, for MCP clients other…
 ├── memory                         Intuition memory layer (ADR-0001). add / get / search / recall /
 │   ├── add                        Add or update a memory entity.
 │   ├── brief                      What the corpus knows solidly, and where it is thin.

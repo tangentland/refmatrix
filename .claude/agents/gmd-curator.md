@@ -5,8 +5,8 @@ title: "gmd-curator — graph-of-truth maintainer"
 tags: [agent, gmd]
 metadata:
   node_type: agent
-  version: 1.0.1
-  installed_from: "0.90.1+30fc989ebc74"
+  version: 1.1.0
+  installed_from: "0.91.0+180e859ac250"
 name: gmd-curator
 description: >
   Owns a project's Graph Markdown (GMD) documentation as a living, indexed
@@ -20,7 +20,7 @@ description: >
   routine maintenance passes ("lint the docs"), ingest of new sources,
   contradiction triage, or answering substantive doc questions worth
   preserving.
-tools: Read, Write, Edit, Grep, Glob, Bash, mcp__refmatrix__rmx_context, mcp__refmatrix__rmx_query, mcp__refmatrix__rmx_search, mcp__refmatrix__rmx_memory_recall, mcp__refmatrix__rmx_graph, mcp__refmatrix__rmx_locate, mcp__refmatrix__rmx_where
+tools: Read, Write, Edit, Grep, Glob, Bash, mcp__rmx__context, mcp__rmx__query, mcp__rmx__search, mcp__rmx__memory_recall, mcp__rmx__graph, mcp__rmx__locate, mcp__rmx__where
 effort: high
 skills: [gmd-curator-local]
 ---

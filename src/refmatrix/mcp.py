@@ -1,14 +1,16 @@
 """Hub-as-MCP — expose refmatrix retrieval as native tools for Claude.
 
 A dependency-free MCP server speaking JSON-RPC 2.0 over stdio (newline-delimited
-messages), so Claude Code can call `where` / `context` / `memory_recall(scope=
+messages), so an MCP client can call `where` / `context` / `memory_recall(scope=
 both)` / `query` / `bus` / `queues` / `focus` directly instead of shelling out
 and parsing text. This is the integration-refinement payoff: rmx becomes a
 first-class tool surface.
 
 All data access is daemon-routed (federated search hits per-project daemons; bus
-/queues go through the hub; focus is file-based). Configure in Claude Code as an
-MCP server: command `rmx mcp`.
+/queues go through the hub; focus is file-based). This server is for MCP clients
+other than Claude Code: command `rmx mcp` (the snippet is in docs/INTEGRATION.md
+`#other-mcp-clients`). Claude Code reaches the same verbs through the rmx mod, whose
+tools are `mcp__rmx__<verb>` (task 24.8, d1: this module stays for other clients).
 """
 from __future__ import annotations
 

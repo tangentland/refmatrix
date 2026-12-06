@@ -250,8 +250,13 @@ index, so the next equivalent query lands at the `rmx query` step instead.
   the symbolic leg (corrected 2026-11-24; this line said embeddings were only on the roadmap).
 - **Not a code-execution sandbox.** rmx never runs project code; all
   extraction is static (AST / regex / fenced-block parsing).
-- **Not a network service.** The daemons and the hub talk over local Unix sockets; the only
-  HTTP is the hub's web UI, bound to 127.0.0.1 ([[#what-refmatrix-is]]). No cluster.
+- **Not a network service.** The daemons and the hub talk over local Unix sockets, and nothing
+  listens on a network address but the hub's web UI, bound to 127.0.0.1
+  ([[#what-refmatrix-is]]). Two more HTTP surfaces exist, both on unix sockets: each store's
+  daemon serves that store's verbs as `POST /v1/verbs/<name>`, and the hub serves the global
+  tier the same way ([[refmatrix/adr-0008-two-tier-verb-host]]). Claude Code's plugin `rmx`
+  (the mod, `mod/`) is their client: it registers the model verbs as tools `mcp__rmx__<verb>`
+  ([[INTEGRATION#claude-code-mod]]). No cluster.
 
 ## File layout in a project {#file-layout-in-a-project}
 

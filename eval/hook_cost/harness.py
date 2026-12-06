@@ -45,7 +45,7 @@ DEFAULT_WARMUPS = 10
 SESSION_ID = "0f8e7d6c-1111-4222-8333-444455556666"
 PROMPT_TEXT = "what does the daemon do when a store write times out"
 _TOOL_CANDIDATES = ("Bash", "Edit", "Write", "MultiEdit", "NotebookEdit", "Read", "Grep", "Glob",
-                    "Agent", "SendMessage", "mcp__refmatrix__rmx_context")
+                    "Agent", "SendMessage", "mcp__rmx__context")
 _FILE_TOOLS = ("Edit", "Write", "MultiEdit", "NotebookEdit", "Read")
 _ID_TOKEN = re.compile(r"^[a-z][a-z0-9-]*$")
 _VALUE_TOKEN = re.compile(r"^[A-Za-z0-9_-]+$")

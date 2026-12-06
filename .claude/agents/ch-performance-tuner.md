@@ -5,11 +5,11 @@ title: "ch-performance-tuner — Performance Tuner"
 tags: [agent, cat-herder]
 metadata:
   node_type: agent
-  version: 1.0.3
-  installed_from: "0.90.2+cbae899aea44"
+  version: 1.1.0
+  installed_from: "0.91.0+8a32da986465"
 name: "ch-performance-tuner"
 description: "Profiles hot paths, benchmarks throughput/latency/resource usage, detects regressions, and recommends targeted optimizations. Measures before optimizing."
-tools: [Read, Grep, Glob, Bash, Task, mcp__refmatrix__rmx_context, mcp__refmatrix__rmx_query, mcp__refmatrix__rmx_search, mcp__refmatrix__rmx_memory_recall, mcp__refmatrix__rmx_graph, mcp__refmatrix__rmx_locate, mcp__refmatrix__rmx_where]
+tools: [Read, Grep, Glob, Bash, Task, mcp__rmx__context, mcp__rmx__query, mcp__rmx__search, mcp__rmx__memory_recall, mcp__rmx__graph, mcp__rmx__locate, mcp__rmx__where]
 model: inherit
 effort: xhigh
 enabled: true
