@@ -19,7 +19,8 @@ rel: depends-on -> [[task-24.6-context-and-observation#rev-answers]]
 rel: depends-on -> [[task-24.6-context-and-observation#red-rulings]]
 
 kind: feature GREEN (L415). Branch `green-246`, base `62706860` (red-246's `caf0cab1` with master
-`360e3ff4`). Code head `1fba5c7e`; this summary is the next commit. No test RED wrote was changed
+`360e3ff4`). Code head `1fba5c7e` for the first report; amendment A1's build ends at
+`afca97f2` ([[#a1]]), and this summary's update is the next commit. No test RED wrote was changed
 (checked with `git blame` on every changed hunk: no hunk is in RED's range `360e3ff4..caf0cab1`).
 **At the head every RED test passes but one, #41, which I hold to be wrong ([[#red-41]]).** Lane
 runs used: 6 of 8, all `scripts/lane-local.sh` (group B; slots rmxtest4 and rmxtest5). {#head}
@@ -236,29 +237,85 @@ SA-8 handoff:  every open item is in [[#open]]; none of them is a registry row y
                allocates ids).
 ```
 
+## Amendment A1: the lead's rulings on the open items {#a1}
+
+rel: implements -> [[agent-brief-green-246#amendments]]
+
+Built at `55937fa8`, `9c04b7a3` and `afca97f2` (docs). The tests are listed by ruling:
+
+- **(2) The derived budget.** `hook_budget.CHANNEL_BUDGET_BYTES["scan_prompt"]` is now
+  `HOOK_COMMAND_BUDGET_BYTES - SCAN_OVERFLOW_LINE_BYTES - CURATOR_STATUS_BYTES`, which is
+  8,488 B. `CHANNEL_OUTSIDE_BYTES` counts the overflow line into the command's total in
+  `_check_tables`, and `scan.OVERFLOW_LINE_BYTES` reads it. While building this I found the
+  overflow line was one byte over: it did not hold back the newline the printer adds, so the
+  scan could print 8,488 + 512 + 1 B. `_overflow_line` now holds that byte back, as the curator
+  line does. Tests:
+  - `test_scan_cmd_gets_the_whole_9500` (moved from the 9,000 pin): the channels plus the
+    outside bytes sum to 9,500.
+  - New, `test_the_prompt_command_prints_at_most_its_budget_with_scan_overflow_and_curator`:
+    the generated scan command runs as the hook runs it, on a store whose scan overflows and
+    a 40-path curator spool. It checks content ≤ 8,488, the overflow line ≤ 512 and the
+    curator line ≤ 500 (each with its newline), and the whole stdout ≤ 9,500.
+- **(3) `--max-tokens`.** It is gone from the generated scan entry and from `HOOK_ARGS` (the row
+  is `{verb, action, k, scope, pack, timeout}`); `modgen` regenerated `hookargs.ts`, and
+  `context.ts`'s `Row` type was updated. `rmx scan-prompt --max-tokens` is still accepted,
+  and its help says it is a no-op. `docs/INTEGRATION.md`'s entry was updated. The test
+  `test_modgen.py::test_hookargs_equal_what_hooks_py_renders` was moved: no `max_tokens` key,
+  and the rendered scan entry has no `--max-tokens`.
+- **(4) The curator line once per change.** The rule now lives in the verb: `rmx_curator`
+  status asks `_curator_hook_session()`. For the mod, that is the caller's session when the
+  call has a `hook_event`. For the shell, it is `CLAUDE_CODE_SESSION_ID` under
+  `RMX_INVOCATION_SOURCE=hook`. When that session already got the line, the verb answers
+  `text: ""` and `said_before: true`. A state that cannot be read or written is a `warning`,
+  which the CLI says on stderr. `status --drain` passes the internal `drains`, so a drain is
+  never suppressed. The CLI's `_curator_line_already_said` was removed (the CLI prints the
+  verb's answer), and the references in `mcp.py` and `verbs.py` were updated. Tests:
+  - New, through the mod's request:
+    `test_verb_host_http.py::test_a_mods_prompt_gets_the_curator_line_once_per_change`.
+  - Through the shell, the existing tests, unchanged: the dedup file's
+    `test_the_curator_line_is_said_once_per_change_per_session`,
+    `…_explicit_in_session_curator_status_always_prints` and
+    `…_in_session_curator_drain_prints_every_entry_it_drains[agent, hook]`.
+- **(5) The legend after a hold-out.** `use_observations.legend_edits` rebuilds the `# legend`
+  from the kept rows' codes in first-use order, the same rule rate 0 uses. The legend goes whole
+  when no row is left; when every section went, nothing follows the legend. `_scan_holdout`
+  applies it last. The first lane run failed on that last case (the legend was left with no
+  blank line after it), which `9c04b7a3` fixed. Test, new:
+  `test_use_observations.py::test_a_withheld_payload_has_the_legend_of_its_kept_rows`. Its
+  planted twin is the rate-0 legend's `ct`, which no row at rate 1 uses.
+- **(6) Encoded ids.** `rmx context tern%20colony` did not resolve before the fix (a probe on a
+  throwaway store returned anchor None). `context.row_id_decode` inverts `_row_id`'s whitespace
+  escapes, and `build_context` tries the decoded ref only after the literal ref missed. Test,
+  new: `test_context.py::test_rmx_context_resolves_the_percent_encoded_id_a_scan_row_prints[
+  concept-space, memory-tab]`, through the CLI.
+
+Tallies, each from its log's verdict line:
+
+- `green-246-a1a-55937fa8` (block_order, modgen, verb_host_http, context, hooks,
+  hook_wiring, verb_parity, mod_gates, hook_cost_baseline): **1 failed, 593 passed**. The one
+  failure is RED's #41, which is the lead's (A1 (1)).
+- `green-246-a1b-55937fa8` (use_observations, scan_prompt_dedup, injection_capture,
+  verb_actions, hook_reports): **1 failed, 493 passed**. The failure was the new legend test,
+  on the last case above.
+- `green-246-a1c-9c04b7a3` (use_observations, verb_host_http): **127 passed**.
+- TS, `claude plugin test` on a `git archive` of `9c04b7a3`: **110 pass, 0 fail**
+  (`green-246-ts-9c04b7a3`).
+
+Lane runs used: 9 of 12. {#a1-body}
+
 ## Open {#open}
 
-1. **RED test #41** fails for the reason in [[#red-41]]. The test needs a per-row span check,
-   and that is RED's or the lead's to make.
-2. **q3 arithmetic.** On the prompt event, the scan's 9,000 B, plus the overflow line's 512 B,
-   plus the curator line's 500 B, comes to 10,012 B. That is over the 9,500 B command budget
-   (`hook_budget` tables unchanged). The overflow line sits outside the scan budget as q3 says,
-   so the command budget no longer bounds the command. This needs a ruling: shrink
-   `scan_prompt` to 8,488, or count the overflow line inside the command budget.
-3. **`--max-tokens 2000`** in the generated scan command, and `HOOK_ARGS.max_tokens`, are still
-   emitted. The scan accepts the value and ignores it (the docstring says so). q3 says they "give
-   way". Removing them changes the generated surface and the TS `hookargs`, so I left it for a
-   ruling.
-4. **The curator line on every prompt.** bug-476's once-per-change suppression is in the CLI
-   only. The mod reads `rmx_curator status`'s `text` and adds it on every prompt that has one.
-5. **The rules `context` outcome** has no mod delivery. The mod says it as a line, as R6 allows.
-6. **A stale legend after a hold-out.** A rate-1 payload can keep a legend line for a code that
-   no kept row uses. Rate 0 never prints one, so this payload is not quite one that rate 0 could
-   produce (L298 (2)). Nothing tests it.
-7. **Ids with whitespace** are percent-encoded in S rows and in the overflow line, so a row stays
-   one token. Whether `rmx context <id>` resolves the encoded form was not checked.
-8. **`.claude/settings.json`** in the dev tree is out of date until the user's install window
-   (`--mod-guard` and the counted entries). `test_repo_hooks_in_sync` skips in clones, so
-   `rmx install-hooks --check` was not run against the dev tree.
+1. **RED test #41** is the lead's, on `lead-246` (A1 (1)).
+2. **The rules `context` outcome** has no mod delivery; it is said as a line, accepted (A1 (7)).
+3. **`.claude/settings.json`** in the dev tree is the lead's, at the install window (A1 (7)).
+4. **The overflow line names several ids for one command that takes one.** `rmx context`
+   takes ONE `SYMBOL` (`click.argument("symbol", required=False)`). The line RED pinned,
+   `+N more: rmx context <id> <id> …`, run as printed, would fail with click's "unexpected
+   extra argument". Found while building A1 (6). It needs a ruling: `rmx context` takes
+   several symbols, or the line's form changes.
+5. **Non-ASCII whitespace in an id.** `_row_id` encodes any `\s` as `%` plus at least two hex
+   digits, so U+2028 becomes `%2028`. That is ambiguous, and `row_id_decode` decodes only the
+   ASCII and Latin-1 whitespace (`%09`-`%0D`, `%1C`-`%1F`, `%20`, `%85`, `%A0`). No such
+   name was found.
 
 {#open-list}
