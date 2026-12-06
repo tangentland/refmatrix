@@ -16,7 +16,7 @@ rel: derives-from -> [[ledger-rulings#rulings]]
 > L483, L484 · POP row 1z · the goals are the user's (L484, L471); ch-architect specs the
 > tasks. The lead writes the plan (L391). **L498 (2026-12-06):** POP rows 1u-1x (L471's four
 > rules from the agent-memory post, Q216) fold in as G11-G14 and slices 1c, 2b, 2c and 7; the
-> plan's id stays `plan-34-negation` so its links hold. Their order is Q232.
+> plan's id stays `plan-34-negation` so its links hold. Their order: L499 (Q232 = a).
 
 ## Why {#why}
 
@@ -151,7 +151,7 @@ a secret before STM capture or a memory write stores it. {#why-l471}
 
 Each slice is a task of its own (L491); the instructions (G8) ship with each verb, never ahead
 of it. L491 set slices 1-6 in order; the four folded in by L498 carry letters (and 7) so those
-numbers hold. Proposed order (Q232): two tracks by file set, then the negation chain.
+numbers hold. The order (Q232 = a, L499): two tracks by file set, then the negation chain.
 {#slice-order}
 
 - **Write path:** 1 forget, 1b a secret's evidence, 1c fail-closed redaction, 7 commit stamps.
