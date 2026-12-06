@@ -46,7 +46,7 @@ rel: depends-on -> [[plan-34-negation]]
   `/Volumes/littlebig/refmatrix-green-245` at `1dcc5c34`); dispatch on the user's word.
 - **Due 2026-12-07:** `scripts/stats-window1-asks.py` (L351) and `scripts/stats-limits-review.py`.
 
-**Pending user decisions:** none open (next Q229). {#pending}
+**Pending user decisions:** none open (next Q232). {#pending}
 
 **Agents at save time:** none running. {#agents}
 
