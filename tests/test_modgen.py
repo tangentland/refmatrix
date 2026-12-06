@@ -842,3 +842,21 @@ def test_check_refuses_a_plugin_tree_beyond_the_hooks_module(tmp_path, plant):
     c = cli("--check", "--mod-dir", str(mod))
     assert c.returncode == 1, f"a copy with mod/{rel} passed modgen --check (exit 0)"
     assert named in c.stdout + c.stderr, f"--check did not name {named}: {out_of(c)}"
+
+
+@pytest.mark.parametrize("flag", ["--write", "--check"])
+def test_a_tree_without_pyproject_toml_prints_one_error_line_and_exits_1(tmp_path, flag):
+    """bug-571: the release version comes from `pyproject.toml`; a checkout without it (here the
+    package copied to `<root>/src/refmatrix`, so `REPO` is `<root>`) exits 1 with ONE stderr line
+    naming the file, and no traceback."""
+    shutil.copytree(REPO / "src" / "refmatrix", tmp_path / "src" / "refmatrix",
+                    ignore=shutil.ignore_patterns("__pycache__", "static"))
+    (tmp_path / "mod").mkdir()
+    env = dict(os.environ, PYTHONPATH=str(tmp_path / "src"))
+    env.pop("REFMATRIX_ROOT", None)
+    r = subprocess.run([sys.executable, "-m", "refmatrix.modgen", flag], cwd=tmp_path, env=env,
+                       capture_output=True, text=True, timeout=300)
+    assert r.returncode == 1, out_of(r)
+    lines = r.stderr.strip().splitlines()
+    assert len(lines) == 1 and str(tmp_path / "pyproject.toml") in lines[0], out_of(r)
+    assert "Traceback" not in r.stderr, out_of(r)

@@ -2122,11 +2122,16 @@ def is_test_artifact_row(row: dict, *, reader_root: "Path | None" = None,
 def _read_jsonl_counted(path: Path) -> "tuple[list[dict], int]":
     """Every parseable object row of a JSONL file, plus the count of lines that
     did not parse — counted and printed by the report, never skipped silently."""
+    if not path.exists():
+        return [], 0
+    return _parse_jsonl_counted(path.read_text(encoding="utf-8", errors="replace"))
+
+
+def _parse_jsonl_counted(text: str) -> "tuple[list[dict], int]":
+    """`_read_jsonl_counted` over text already read (a caller that reads a log's tail, bug-570)."""
     rows: list[dict] = []
     bad = 0
-    if not path.exists():
-        return rows, 0
-    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+    for line in text.splitlines():
         if not line.strip():
             continue
         try:
