@@ -314,8 +314,8 @@ class _Scan:
         self.root = root
 
     def _linkages(self) -> "dict[str, str]":
-        """The legend's codes, each to the linkage it names (`an` and `bd`, the anchor and
-        its same-named memory, to None)."""
+        """The legend's codes, each to the linkage it names (`an` to `anchor`, `bd`, the
+        anchor's same-named memory, to `attached`)."""
         from refmatrix.context import RELATION_CODES
         known = {code: key for key, (code, _t) in RELATION_CODES.items()}
         out: dict = {}
@@ -340,7 +340,9 @@ class _Scan:
                 continue
             code = (m.group("cells").split() or [""])[0].split(":", 1)[0]
             link = links.get(code, code)
-            out.append((i, m.group("name"), None if link in ("anchor", "attached") else link))
+            if link == "attached":
+                continue        # P printed the anchor's same-named memory on the anchor's line
+            out.append((i, m.group("name"), None if link == "anchor" else link))
         return out
 
     def prose(self, i: int) -> "list[str]":
