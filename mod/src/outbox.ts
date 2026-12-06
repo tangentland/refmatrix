@@ -117,7 +117,9 @@ async function loadVersioned($: any): Promise<Versioned> {
   return { list: raw as Entry[], version }
 }
 
-const load = async ($: any): Promise<Entry[]> => (await loadVersioned($)).list
+async function load($: any): Promise<Entry[]> {
+  return (await loadVersioned($)).list
+}
 
 // Is the entry this session's store's to send? (0920-B2; an entry with no store is the old shape)
 function mineOf(list: Entry[]): Entry[] {
