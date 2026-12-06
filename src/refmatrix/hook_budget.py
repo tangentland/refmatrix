@@ -34,6 +34,15 @@ HOOK_CAP_UNITS = 10_000
 # 0.9). UTF-8 bytes >= UTF-16 units, so 9,500 B stays 500 units under the harness cap.
 HOOK_COMMAND_BUDGET_BYTES = int(0.95 * HOOK_CAP_UNITS)
 
+# Task 24.6 R10, q3 (L497) and A1 (2): scan-prompt's relational form names the rows its byte fit
+# cut in ONE last line (`+N more: rmx context <id> …`), printed OUTSIDE the scan's content budget
+# under this cap of its own (the printer's newline included). The curator status line shares the
+# prompt command. So the scan's content budget is DERIVED, never typed: the command's budget less
+# the overflow line's cap less the curator line's cap, and content + overflow line + curator line
+# never exceed the command budget (`_check_tables` counts the outside bytes too).
+SCAN_OVERFLOW_LINE_BYTES = 512
+CURATOR_STATUS_BYTES = 500
+
 # Per producer (21.1's channel names, plus R11's `recall_state`). The R1 provisional set was
 # kept after R0: under outcome (A) every value is at or under the per-command budget (9,500 B since 2026-11-15)
 # (`#outcome-r1-fit`), and the per-prompt 4,000 is d3's POINTER list -- 12 hook lines at
@@ -43,8 +52,9 @@ CHANNEL_BUDGET_BYTES: "dict[str, int]" = {
     # scan_cmd = scan-prompt `;` curator status: ONE command, ONE 9,500 B budget split here
     # (2026-11-15: was 4,500 + 500 = 5,000, leaving half the command's room unused while the
     # cap dropped the symbol bundles on nearly every prompt).
-    "scan_prompt": 9_000,
-    "curator_status": 500,
+    # A1 (2): 9,500 - 512 - 500 = 8,488 B today.
+    "scan_prompt": HOOK_COMMAND_BUDGET_BYTES - SCAN_OVERFLOW_LINE_BYTES - CURATOR_STATUS_BYTES,
+    "curator_status": CURATOR_STATUS_BYTES,
     # `rmx focus hook --event input` writes nothing to stdout today; its share is a cap, so a
     # later print cannot grow unbounded beside the other three UserPromptSubmit commands.
     "focus_input": 256,
@@ -71,6 +81,10 @@ CHANNEL_BUDGET_BYTES: "dict[str, int]" = {
     # command (task 1k D7, L395). Since 1k D10 it is also the pointer block's bound.
     "recall_state": 9_000,
 }
+
+# What a channel prints OUTSIDE its own budget, under a cap of its own (A1 (2)): counted into
+# its command's total, so the command budget holds what is really printed.
+CHANNEL_OUTSIDE_BYTES: "dict[str, int]" = {"scan_prompt": SCAN_OVERFLOW_LINE_BYTES}
 
 # Which channels write into ONE generated hook command (hooks._claude_hook_block). A command's
 # budget is the SUM of its channels' budgets, and must be <= HOOK_COMMAND_BUDGET_BYTES.
@@ -128,7 +142,7 @@ def _check_tables() -> None:
         unknown = [c for c in chans if c not in CHANNEL_BUDGET_BYTES]
         if unknown:
             raise ValueError(f"hook_budget: command {cmd!r} names unknown channel(s) {unknown}")
-        total = sum(CHANNEL_BUDGET_BYTES[c] for c in chans)
+        total = sum(CHANNEL_BUDGET_BYTES[c] + CHANNEL_OUTSIDE_BYTES.get(c, 0) for c in chans)
         if total > HOOK_COMMAND_BUDGET_BYTES:
             raise ValueError(f"hook_budget: command {cmd!r} budget {total} B exceeds the "
                              f"per-command {HOOK_COMMAND_BUDGET_BYTES} B (0.95 x R0's cap)")

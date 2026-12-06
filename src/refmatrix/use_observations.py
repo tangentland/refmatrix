@@ -464,6 +464,44 @@ def header_edits(payload: bytes, items: "list[dict]", gone: "list[tuple[int, int
     return edits
 
 
+_S_ROW_RE = re.compile(rb"^#\d+ \S+ \[[^\]\s]+\]")
+
+
+def legend_edits(payload: bytes) -> "list[tuple[int, int, bytes]]":
+    """Task 24.6 A1 (5), L298 (2): the scan's `# legend` (relational form S, task 24.6 R10)
+    rebuilt from the rows `withhold` kept, as an edit of `payload`, so a rate-1 payload is one
+    rate 0 could produce: rate 0 lists exactly the codes its delivered rows use, in the order
+    they first appear (`scan._finish`). A code no kept row uses goes; with no row left the
+    legend goes whole, its blank line with it. Reads the payload's own row lines (`#<rank>
+    <id> [<kind>] [@<path>] <cells> n=<k>`); the legend texts are the payload's own."""
+    if not payload.startswith(b"# legend\n"):
+        return []
+    end = payload.find(b"\n\n")
+    if end < 0:
+        return []
+    texts: "dict[bytes, bytes]" = {}
+    for ln in payload[len(b"# legend\n"):end].split(b"\n"):
+        code, sep, text = ln.partition(b" = ")
+        if sep:
+            texts[code] = text
+    used: "list[bytes]" = []
+    for ln in payload[end + 2:].split(b"\n"):
+        if not _S_ROW_RE.match(ln):
+            continue
+        for tok in ln.split(b" ")[2:]:
+            if tok.startswith((b"[", b"@", b"n=")):
+                continue
+            code = tok.split(b":", 1)[0]
+            if code in texts and code not in used:
+                used.append(code)
+    if list(texts) == used:
+        return []
+    if not used:
+        return [(0, end + 2, b"")]
+    new = b"\n".join([b"# legend"] + [c + b" = " + texts[c] for c in used])
+    return [(0, end, new)]
+
+
 def apply_edits(payload: bytes, kept: "list[dict]", edits: "list[tuple[int, int, bytes]]"
                 ) -> "tuple[bytes, list[dict]]":
     """Replace `payload`'s [start, end) ranges (none overlapping) with new bytes and move the

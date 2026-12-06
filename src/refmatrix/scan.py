@@ -16,6 +16,7 @@ import sys
 import time
 
 from refmatrix.terms import STOPWORDS as _STOPWORDS
+from refmatrix import hook_budget as _hook_budget
 from pathlib import Path
 
 from refmatrix.context import (
@@ -1530,7 +1531,7 @@ def scan_prompt(
 # the same rows, and the fit names exactly what it cut (q3).
 SECTION_BYTES = 3_000
 # q3 (L497) / C6: the overflow line rides OUTSIDE the content's byte budget under its own cap.
-OVERFLOW_LINE_BYTES = 512
+OVERFLOW_LINE_BYTES = _hook_budget.SCAN_OVERFLOW_LINE_BYTES
 
 
 def _row_codes(sec, ri: int) -> "list[str]":
@@ -1549,7 +1550,9 @@ def _row_codes(sec, ri: int) -> "list[str]":
 
 def _overflow_line(ids: "list[str]", composite_cut: bool) -> str:
     """The one line naming what the fit cut (R10, q3): `+N more: rmx context <id> ...`, the
-    ids in rank order up to `OVERFLOW_LINE_BYTES`, then `…`; N is every row cut. A cut composite
+    ids in rank order up to `OVERFLOW_LINE_BYTES` with the printer's newline (one byte held back,
+    as the curator line holds one: A1 (2), the command budget counts what is printed), then `…`;
+    N is every row cut. A cut composite
     is said at its end (`rmx focus composite` re-reads it)."""
     tail = " (+ the topic composite: rmx focus composite)" if composite_cut else ""
     head = f"+{len(ids)} more: rmx context"
@@ -1558,7 +1561,7 @@ def _overflow_line(ids: "list[str]", composite_cut: bool) -> str:
         cand = f"{line} {rid}"
         rest = len(ids) - i - 1
         reserve = (len(" …".encode("utf-8")) if rest else 0) + len(tail.encode("utf-8"))
-        if len(cand.encode("utf-8")) + reserve > OVERFLOW_LINE_BYTES:
+        if len(cand.encode("utf-8")) + reserve + 1 > OVERFLOW_LINE_BYTES:
             line += " …"
             break
         line = cand

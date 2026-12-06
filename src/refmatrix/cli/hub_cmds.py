@@ -882,9 +882,11 @@ def curator_status(drain: bool, quiet_when_empty: bool, limit: int, as_json: boo
     # whose every entry this call PRINTED (task 3.7 remedy r1 R-B1: the hook form drained
     # 15 entries after showing 10, so the curator's `status --json → drain --token`
     # flow never saw the 5).
+    # Task 24.6 A1 (4): the verb decides bug-476's once-per-change rule (a hook call's `text` is
+    # "" with `said_before` when its session already got the line); a drain is never suppressed.
     out = _curator_verb(action="status",
                         max_entries=min(limit, max_entries) if drain else max_entries,
-                        limit=limit, max_bytes=max_bytes)
+                        limit=limit, max_bytes=max_bytes, drains=drain)
     for w in out.get("warnings") or []:
         click.echo(f"rmx curator: {w}", err=True)
     root = _cli._root()
@@ -900,10 +902,12 @@ def curator_status(drain: bool, quiet_when_empty: bool, limit: int, as_json: boo
     text = out.get("text") or ""
     if as_json:
         click.echo(json.dumps(out))
+    elif out.get("said_before"):
+        pass
     elif not text:
         if not quiet_when_empty:
             _cli.console.print("curator queue: empty")
-    elif not _curator_line_already_said(root, text, drain=drain):
+    else:
         click.echo(text)
     if drain and out.get("token"):
         if as_json:
@@ -924,55 +928,6 @@ def curator_status(drain: bool, quiet_when_empty: bool, limit: int, as_json: boo
                     f"`rmx curator drain --token @<status.json>`", err=True)
         if done:
             _curator_verb(action="drain", token=done)
-
-
-def _curator_line_already_said(root: Path, line: str, *, drain: bool) -> bool:
-    """bug-476 (2026-12-01): `curator-queue: 249 ... change(s)` came back unchanged on every
-    prompt of a session, ~500 B each. Claude Code sets `CLAUDE_CODE_SESSION_ID` in every child
-    of a session; with it set, the HOOK's line is said once per session and again only when it
-    changes (the last line said is kept under the store, one file per session, so parallel
-    sessions never share a write). Without it, True is never returned: every call prints, as
-    before. A state that cannot be read or written is said on stderr and the line prints.
-
-    bsd-0904 B1 (L426, 2026-12-01): the session id alone was the key, and every child of a
-    session carries it, so an agent's explicit `rmx curator status` printed '' after the hook
-    had said the line, and `status --drain` printed '' and drained the spool it never showed
-    (bug-157's loss, again). Only the hook invocation (`RMX_INVOCATION_SOURCE=hook`, which
-    HOOK_ENV exports) is ever suppressed, and never with `--drain`: a drain prints every entry
-    it drains. Any other call returns False without reading or writing the state."""
-    import hashlib
-    import re
-    from refmatrix import telemetry as _tel
-    if drain or _tel.invocation_source() != "hook":
-        return False
-    session = os.environ.get("CLAUDE_CODE_SESSION_ID", "").strip()
-    if not session:
-        return False
-    name = re.sub(r"[^A-Za-z0-9._-]", "_", session)[:120]
-    p = root / "curator_said" / f"{name}.sha"
-    digest = hashlib.sha256(line.encode("utf-8")).hexdigest()
-    try:
-        if p.read_text(encoding="ascii").strip() == digest:
-            return True
-    except FileNotFoundError:
-        pass
-    except (OSError, ValueError) as e:
-        click.echo(f"rmx curator: could not read the said-line state {p}: "
-                   f"{type(e).__name__}: {e}", err=True)
-    tmp = p.with_name(f".{p.name}.{os.getpid()}.tmp")
-    try:
-        p.parent.mkdir(parents=True, exist_ok=True)
-        tmp.write_text(digest + "\n", encoding="ascii")
-        os.replace(tmp, p)
-    except OSError as e:
-        click.echo(f"rmx curator: could not keep the said-line state {p}: "
-                   f"{type(e).__name__}: {e}; the line prints again next prompt", err=True)
-        try:
-            tmp.unlink(missing_ok=True)
-        except OSError as e2:
-            click.echo(f"rmx curator: could not remove the temp {tmp}: "
-                       f"{type(e2).__name__}: {e2}", err=True)
-    return False
 
 
 def _expand_drain_token(values) -> "list[str]":

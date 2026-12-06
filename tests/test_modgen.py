@@ -402,11 +402,12 @@ HOOK_COMMANDS = (("focus summarize", "rmx_focus", "summarize"),
 
 def test_hookargs_equal_what_hooks_py_renders(modgen, tmp_path):
     """AC-2, R1, 24.6 d2, a6 (L443): `HOOK_ARGS.events[<event>]` lists, per command `hooks.py`
-    renders for that event that carries `--k`, `--scope`, `--pack`, `--max-tokens` or
-    `--timeout`, a row `{verb, action, k, scope, pack, max_tokens, timeout}` (null when absent;
-    the verb and action from the command's CLI path), timeout-only commands included
-    (`focus summarize` on Stop, `save-state` on PreCompact); and `HOOK_ARGS.flags` holds the
-    recorded-flag defaults. Read from the render, not a second copy."""
+    renders for that event that carries `--k`, `--scope`, `--pack` or `--timeout`, a row
+    `{verb, action, k, scope, pack, timeout}` (null when absent; the verb and action from the
+    command's CLI path), timeout-only commands included (`focus summarize` on Stop, `save-state`
+    on PreCompact); and `HOOK_ARGS.flags` holds the recorded-flag defaults. Read from the render,
+    not a second copy. Task 24.6 q3 / A1 (3): no rendered scan entry carries `--max-tokens`, and
+    no row carries `max_tokens`."""
     from refmatrix import hooks
     block = hooks.render_managed(tmp_path, {"enforce": False, "search": False})
     want: "dict[str, list[dict]]" = {}
@@ -416,10 +417,11 @@ def test_hookargs_equal_what_hooks_py_renders(modgen, tmp_path):
                 cmd = h.get("command", "")
                 k = re.search(r"--k\s+(\d+)", cmd)
                 scope = re.search(r"--scope\s+(\w+)", cmd)
-                mt = re.search(r"--max-tokens\s+(\d+)", cmd)
                 to = re.search(r"--timeout\s+(\d+)", cmd)
                 pack = "--pack" in cmd
-                if not (k or scope or mt or to or pack):
+                if "rmx scan-prompt" in cmd:
+                    assert "--max-tokens" not in cmd, f"q3: the scan entry passes it: {cmd[:200]!r}"
+                if not (k or scope or to or pack):
                     continue
                 path = next(((v, a) for p, v, a in HOOK_COMMANDS if re.search(rf"\brmx {p}\b", cmd)),
                             None)
@@ -429,7 +431,6 @@ def test_hookargs_equal_what_hooks_py_renders(modgen, tmp_path):
                     "k": int(k.group(1)) if k else None,
                     "scope": scope.group(1) if scope else None,
                     "pack": pack,
-                    "max_tokens": int(mt.group(1)) if mt else None,
                     "timeout": int(to.group(1)) if to else None})
     assert {"Stop", "PreCompact", "SessionStart", "UserPromptSubmit"} <= set(want), set(want)
     got = ts_const(modgen.render()[GEN + "hookargs.ts"], "HOOK_ARGS")

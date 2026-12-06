@@ -330,3 +330,39 @@ def test_section_anchor_lists_the_typed_edges_into_it(tmp_path):
             assert [e.entity.name for e in b.groups.get(verb, [])] == ["impl-y#work"], (
                 fuse, verb)
     s.close()
+
+
+@pytest.mark.parametrize("name,kind", [("tern colony", "concept"), ("tern\tnote", "memory")],
+                         ids=["concept-space", "memory-tab"])
+def test_rmx_context_resolves_the_percent_encoded_id_a_scan_row_prints(name, kind):
+    """Task 24.6 A1 (6): an S row (and the scan's `+N more: rmx context <id>` line) prints an
+    entity's name with its whitespace percent-encoded, so the row stays one token
+    (`context._row_id`). `rmx context <that id>`, through the CLI, resolves the entity: the
+    anchor is the named entity, not a content-ranked grep over the encoded string."""
+    import shutil
+    import rmx_sandbox
+    from pathlib import Path
+    from refmatrix.context import _row_id
+    from tests import task21_1_support as h
+    base = Path(rmx_sandbox.short_root("enc.")).resolve()
+    try:
+        root = base / "proj" / ".refmatrix"
+        s = Store(root)
+        s.init()
+        try:
+            c = s.add_concept("tern colony")
+            m = s.add_memory(name="tern\tnote", content="the tern colony counts its nests",
+                             mtype="feedback")
+            s.link("mentions", c, m)
+            s.flush_fragments()
+        finally:
+            s.close()
+        rid = _row_id(name)
+        assert rid != name and not any(ch.isspace() for ch in rid), f"fixture: {rid!r}"
+        r = h.run_rmx(["context", rid, "--format", "json"], root=root)
+        assert r.returncode == 0, r.stderr[-1500:]
+        out = json.loads(r.stdout)
+        assert out["anchor"] is not None and (out["anchor"]["name"], out["anchor"]["kind"]) == (
+            name, kind), f"`rmx context {rid}` did not resolve {name!r}: {r.stdout[:600]}"
+    finally:
+        shutil.rmtree(base, ignore_errors=True)

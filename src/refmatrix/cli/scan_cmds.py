@@ -23,7 +23,10 @@ from refmatrix import cli as _cli
               help="Force-parse stdin as a UserPromptSubmit JSON envelope "
                    "({\"prompt\": ...}). A raw piped envelope is auto-detected "
                    "as JSON too, so the braces are no longer indexed as prose.")
-@click.option("--max-tokens", default=2000, type=int)
+@click.option("--max-tokens", default=2000, type=int,
+              help="Accepted and unused (task 24.6 q3): the text is fitted to the "
+                   "channel's byte budget (--max-bytes). Kept so installed hooks that "
+                   "still pass it keep working until their install window.")
 @click.option("--per-concept-tokens", default=600, type=int)
 @click.option("--max-concepts", default=5, type=int)
 @click.option("--exclude-namespace", multiple=True, default=("keyword",),
@@ -65,16 +68,15 @@ from refmatrix import cli as _cli
                    "covering several of the prompt's terms — on prose that "
                    "costs more than half the recall.")
 @click.option("--content-tokens", default=600, type=int, show_default=True,
-              help="Token budget for the content-ranked bundle. Counts against "
-                   "--max-tokens, so the graph bundles get what is left.")
+              help="Token budget for the content-ranked bundle.")
 @click.option("--composite/--no-composite", default=True, show_default=True,
               help="Append a GMD topic-composite subgraph of the session's "
                    "current STM focus (the running aggregate of every "
-                   "prompt+result), budgeted SEPARATELY from --max-tokens.")
+                   "prompt+result), budgeted by --composite-max-tokens.")
 @click.option("--composite-max-tokens", default=1200, type=int, show_default=True,
               help="Floor budget for the composite; autoscales up with session "
                    "depth to a ceiling (RMX_STM_COMPOSITE_TOKENS_MAX). "
-                   "Independent of --max-tokens.")
+                   "Independent of the scan's byte budget.")
 @click.option("--composite-k", default=3, type=int, show_default=True,
               help="Max topic clusters rendered in the composite.")
 @click.option("--no-composite-expand", "composite_no_expand", is_flag=True,

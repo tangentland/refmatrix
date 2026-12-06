@@ -241,6 +241,19 @@ def build_context(
             e = s.get_entity_by_id(cids[0])
     if e is None:
         e = s.resolve_entity(ref)
+    if e is None and row_id_decode(ref) != ref:
+        # Task 24.6 A1 (6): an S row id / overflow-line id (whitespace percent-encoded so the
+        # row stays one token) names the entity it encodes; the literal ref was tried first.
+        plain = row_id_decode(ref)
+        if not strict and ":" not in plain:
+            cids = s.resolve_concept_ids(plain, strict=False)
+            if cids:
+                e = s.get_entity_by_id(cids[0])
+        if e is None:
+            e = s.resolve_entity(plain)
+        if e is not None:
+            ref = plain
+            bundle.ref = plain
     if e is None:
         # No graph anchor — serve a content-ranked grep over ref's terms so an
         # arbitrary NL phrase (and the scan-prompt hook) gets the ranked-grep
@@ -2050,6 +2063,18 @@ def relation_code(anchor_kind: "str | None", linkage: str) -> "tuple[str, str]":
 def _row_id(name: str) -> str:
     """The row's id: the entity name, whitespace percent-encoded so the row stays one token."""
     return re.sub(r"\s", lambda m: f"%{ord(m.group(0)):02X}", str(name))
+
+
+# `_row_id`'s inverse: only the whitespace it encodes (space, tab, LF, VT, FF, CR, and the rest
+# of `\s`'s ASCII set), so a name with a literal `%` that is not one of these keeps it.
+_ROW_ID_ESC = re.compile(r"%(09|0A|0B|0C|0D|1C|1D|1E|1F|20|85|A0)", re.I)
+
+
+def row_id_decode(ref: str) -> str:
+    """The entity name an S row id (`_row_id`) or an overflow-line id stands for: its
+    percent-encoded whitespace decoded (task 24.6 A1 (6): `rmx context <id>` takes the id a scan
+    printed). A ref with no such escape is returned as given."""
+    return _ROW_ID_ESC.sub(lambda m: chr(int(m.group(1), 16)), ref)
 
 
 def _weight_cell(code: str, w: "float | None") -> "str | None":

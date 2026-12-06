@@ -1590,6 +1590,48 @@ def test_withheld_payload_shows_no_empty_section_or_stale_footer():
     assert not problems, "MEH-c1: " + "; ".join(problems) + shown
 
 
+def _legend_and_row_codes(payload: bytes) -> "tuple[list[str], list[str]]":
+    """(the `# legend`'s codes in order, the codes the S rows use in first-use order)."""
+    lines = payload.decode("utf-8", "replace").splitlines()
+    legend: "list[str]" = []
+    if lines[:1] == ["# legend"]:
+        for ln in lines[1:]:
+            if not ln.strip():
+                break
+            legend.append(ln.split(" = ", 1)[0])
+    used: "list[str]" = []
+    for ln in lines:
+        m = _S_ROW.match(ln)
+        if not m:
+            continue
+        for cell in m.group(5).split():
+            code = cell.split(":", 1)[0]
+            if code not in used:
+                used.append(code)
+    return legend, used
+
+
+def test_a_withheld_payload_has_the_legend_of_its_kept_rows():
+    """Task 24.6 A1 (5), L298 (2): a rate-1 payload is one rate 0 could produce, so its
+    `# legend` names exactly the codes its kept rows use, in first-use order, as rate 0's
+    legend does for its rows. Planted twin: the rate-0 payload's legend has a code (the content
+    section's `ct`) that no row left at rate 1 uses, so a legend kept as rendered fails."""
+    with _scan_store(PLOVER) as root:
+        base = Call(root, "scan_prompt", "ploverize flock", _sid("lg-r0"))
+        with rate(root, "1"):
+            one = Call(root, "scan_prompt", "ploverize flock", _sid("lg-r1"))
+    shown = (f"\n--- rate 0 ---\n{base.stdout.decode('utf-8', 'replace')}"
+             f"\n--- rate 1 ---\n{one.stdout.decode('utf-8', 'replace')}")
+    b_legend, b_used = _legend_and_row_codes(base.stdout)
+    assert b_legend and b_legend == b_used, f"twin: rate 0's legend is not its rows'{shown}"
+    assert one.stage("held_out"), f"fixture: nothing withheld at rate 1{shown}"
+    o_legend, o_used = _legend_and_row_codes(one.stdout)
+    assert set(b_legend) - set(o_used), (
+        f"fixture: every rate-0 code is still used at rate 1, so the twin plants nothing{shown}")
+    assert o_legend == o_used, (
+        f"L298 (2): the rate-1 legend {o_legend} is not its kept rows' codes {o_used}{shown}")
+
+
 def test_withheld_entries_cut_their_kept_anchor_section():
     """L317 (bug-348's residue; L298 (2): a rate-1 payload looks like one rate 0 could
     produce): at rate 1 a symbol section whose kept pathless anchor (`ploverize`, a term

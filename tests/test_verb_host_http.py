@@ -954,3 +954,37 @@ def test_a_push_over_http_writes_one_capture_row_per_verb_and_withholds_a_held_o
     held = [e for e in rows if e.get("session") == sid and e.get("stage") == "held_out"]
     assert held, "a push at hold-out rate 1 withheld nothing"
     assert len(pushed["text"]) < len(pulled["text"]), "the push's scan text was not thinned"
+
+
+# ======================================================= task 24.6 A1 (4): the curator line ===
+
+def test_a_mods_prompt_gets_the_curator_line_once_per_change(shared):
+    """Task 24.6 A1 (4), bug-476 through the mod's request: `rmx_curator(status)` under the
+    mod's push caller (`hook_event` UserPromptSubmit, the request's session) answers the line
+    once per session and again only when it changes; the same call with no hook event (an
+    agent's pull) and another session always get it. The shell's twin is
+    `tests/test_scan_prompt_dedup.py::test_the_curator_line_is_said_once_per_change_per_session`."""
+    from refmatrix import gmd_curator
+    root = shared.root
+    c = shared.client()
+    sess, other = "S-a1-cur-one", "S-a1-cur-two"
+    gmd_curator.write_spool(root, [str(root.parent / "docs" / f"a1_cur_{i}.md")
+                                   for i in range(3)])
+
+    def status(session: str, hook: bool) -> dict:
+        caller = {"hook_event": "UserPromptSubmit", "prompt_id": f"{session}:1"} if hook else None
+        return _ok(c.verb("rmx_curator", {"action": "status"}, session=session,
+                          caller=caller))["result"]
+
+    first = status(sess, True)
+    assert first["text"].startswith("curator-queue: "), f"control: no curator line: {first}"
+    again = status(sess, True)
+    assert again["text"] == "" and again.get("said_before") is True, (
+        f"bug-476: the mod's push got an unchanged line twice: {again}")
+    assert status(sess, False)["text"] == first["text"], "a pull (no hook event) lost the line"
+    assert status(other, True)["text"] == first["text"], "another session never got the line"
+    gmd_curator.write_spool(root, [str(root.parent / "docs" / "a1_cur_3.md")])
+    changed = status(sess, True)
+    assert changed["text"].startswith("curator-queue: ") and changed["text"] != first["text"], (
+        f"a changed line was not given: {changed}")
+    assert status(sess, True)["text"] == "", "bug-476: the changed line given twice"

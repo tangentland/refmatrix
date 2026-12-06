@@ -9,7 +9,6 @@ export const HOOK_ARGS = {
         "k": null,
         "scope": null,
         "pack": false,
-        "max_tokens": null,
         "timeout": 10
       }
     ],
@@ -20,7 +19,6 @@ export const HOOK_ARGS = {
         "k": 12,
         "scope": "both",
         "pack": true,
-        "max_tokens": null,
         "timeout": 10
       }
     ],
@@ -31,7 +29,6 @@ export const HOOK_ARGS = {
         "k": null,
         "scope": null,
         "pack": false,
-        "max_tokens": null,
         "timeout": 8
       }
     ],
@@ -42,7 +39,6 @@ export const HOOK_ARGS = {
         "k": 12,
         "scope": "both",
         "pack": true,
-        "max_tokens": null,
         "timeout": 5
       },
       {
@@ -51,7 +47,6 @@ export const HOOK_ARGS = {
         "k": null,
         "scope": null,
         "pack": false,
-        "max_tokens": 2000,
         "timeout": 5
       }
     ]

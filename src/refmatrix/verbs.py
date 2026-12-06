@@ -1135,7 +1135,7 @@ def resolve_session_source(root: Path, session: "str | None" = None, *,
     `CLAUDE_CODE_SESSION_ID` is read by no session resolver: the MCP server's copy is a
     snapshot of its spawn and names a dead session after `/resume` or `/clear` (live
     2026-10-14). (One path does read it, and is no resolver: the hook's curator line,
-    `cli.hub_cmds._curator_line_already_said`, keys its once-per-session dedupe on it.) A miss is
+    `verbs._curator_hook_session`, keys its once-per-session dedupe on it.) A miss is
     recorded for every purpose (round-7 #s-4): `owner-lookup-failed` when the process lookup
     failed, `pointer-unresolved` when an owner was found, `$CLAUDE_PID` is set or the
     process is long-lived; nothing in a plain terminal, which has no pointer to miss. There
@@ -3628,6 +3628,8 @@ def _scan_holdout(s, plan, result: str, trace: dict, gate: "list[str]") -> "tupl
         payload, kept = _uo.apply_edits(
             payload, kept, _uo.header_edits(payload, delivered, gone)
             + _uo.footer_edits(base, payload, delivered, done, gone))
+        # Task 24.6 A1 (5): the legend names exactly the codes the kept rows use (L298 (2)).
+        payload, kept = _uo.apply_edits(payload, kept, _uo.legend_edits(payload))
     trace["delivered"] = kept
     return payload.decode("utf-8"), held
 
@@ -3983,7 +3985,7 @@ def taxonomy(root: Path, action: typing.Literal["list", "add", "remove"], *,
       timeouts={"*": SYNC_DEADLINE_S})
 def curator(root: Path, action: typing.Literal["status", "drain"] = "status", *,
             max_entries: int = 500, token: list[str] | None = None, limit: int = 10,
-            max_bytes: int | None = None) -> dict:
+            max_bytes: int | None = None, **internal) -> dict:
     """Task 3.7 #fam-refine-drain (r1 B3, redesigned r4). The shared `curator.queue` file was
     the defect: drain read nothing, so entries appended between an agent's status and its
     drain were destroyed unread, and the hooks drained it on every prompt. Now each watcher
@@ -3995,13 +3997,27 @@ def curator(root: Path, action: typing.Literal["status", "drain"] = "status", *,
     summary under `hook_budget`'s `curator_status` bytes, `limit` paths at most, whole paths
     only; `""` for an empty spool), and `shown`, the paths that line names. The render moved
     here from `rmx curator status`, so the mod adds the same line the shell entry prints and
-    renders nothing itself."""
+    renders nothing itself.
+
+    Task 24.6 A1 (4): bug-476's once-per-change rule is decided HERE, so the shell hook and the
+    mod say the line once per session and again only when it changes. A HOOK call's `text` is
+    `""` (and `said_before` true) when its session already got this exact line
+    (`_curator_hook_session` names the session; any other call always gets the line).
+    `**internal` (never in the schema): `drains` (the CLI's `status --drain`, which prints every
+    entry it drains, so it is never suppressed: bsd-0904 B1)."""
     from refmatrix import gmd_curator
     try:
         if action == "status":
             out = gmd_curator.read_spool(root, max_entries=max_entries)
             out["text"], out["shown"] = _curator_line(root, out, limit=limit,
                                                       max_bytes=max_bytes)
+            session = None if internal.get("drains") else _curator_hook_session()
+            if session and out["text"]:
+                said, warns = _curator_line_said_before(Path(root), out["text"], session)
+                if warns:
+                    out["warnings"] = list(out.get("warnings") or []) + warns
+                if said:
+                    out["text"], out["said_before"] = "", True
             return out
         if action == "drain":
             if not token:
@@ -4013,6 +4029,61 @@ def curator(root: Path, action: typing.Literal["status", "drain"] = "status", *,
     except OSError as e:
         raise VerbError(f"curator spool under {root}: {e}") from e
     raise VerbArgsError(f"unknown curator action {action!r}")
+
+
+def _curator_hook_session() -> "str | None":
+    """The session whose hook asks for the curator line, or None when the call is no hook's
+    (task 24.6 A1 (4); bug-476, bsd-0904 B1). The mod's push names it on its caller
+    (`hook_event` set, `session` the request's); the shell hook (`RMX_INVOCATION_SOURCE=hook`,
+    which HOOK_ENV exports) reads `CLAUDE_CODE_SESSION_ID`, which Claude Code sets in every child
+    of a session. An agent's explicit `rmx curator status` (or a mod call with no hook event) is
+    no hook call: it always gets the line."""
+    import os
+    from refmatrix import telemetry as _tel
+    c = CALLER.get()
+    if c is not None and c.hook_event:
+        return (c.session or "").strip() or None
+    if _tel.invocation_source() != "hook":
+        return None
+    return os.environ.get("CLAUDE_CODE_SESSION_ID", "").strip() or None
+
+
+def _curator_line_said_before(root: Path, line: str, session: str
+                              ) -> "tuple[bool, list[str]]":
+    """bug-476 (2026-12-01): `curator-queue: 249 ... change(s)` came back unchanged on every
+    prompt of a session, ~500 B each. (True when `session` was already given exactly `line`,
+    the warnings): the last line said is kept under the store, one file per session, so parallel
+    sessions never share a write. A state that cannot be read or written is a warning (the
+    caller says it on stderr) and the line is given. Moved from `cli.hub_cmds` by task 24.6 A1
+    (4), so the shell hook and the mod share one rule and one state."""
+    import hashlib
+    import os
+    import re
+    import threading
+    name = re.sub(r"[^A-Za-z0-9._-]", "_", session)[:120]
+    p = root / "curator_said" / f"{name}.sha"
+    digest = hashlib.sha256(line.encode("utf-8")).hexdigest()
+    warns: "list[str]" = []
+    try:
+        if p.read_text(encoding="ascii").strip() == digest:
+            return True, warns
+    except FileNotFoundError:
+        pass
+    except (OSError, ValueError) as e:
+        warns.append(f"could not read the said-line state {p}: {type(e).__name__}: {e}")
+    tmp = p.with_name(f".{p.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+    try:
+        p.parent.mkdir(parents=True, exist_ok=True)
+        tmp.write_text(digest + "\n", encoding="ascii")
+        os.replace(tmp, p)
+    except OSError as e:
+        warns.append(f"could not keep the said-line state {p}: {type(e).__name__}: {e}; the "
+                     f"line prints again next prompt")
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError as e2:
+            warns.append(f"could not remove the temp {tmp}: {type(e2).__name__}: {e2}")
+    return False, warns
 
 
 def _curator_line(root: Path, out: dict, *, limit: int,

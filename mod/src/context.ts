@@ -18,7 +18,7 @@ import { works } from './standdown.ts'
 import { nextPromptSeq } from './status.ts'
 
 type Row = { verb: string; k: number | null; scope: string | null; pack: boolean;
-             max_tokens: number | null; timeout: number | null }
+             timeout: number | null }
 
 function row(event: string, verb: string): Row | undefined {
   return ((HOOK_ARGS as any).events[event] ?? []).find((r: Row) => r.verb === verb)

@@ -72,10 +72,78 @@ def test_command_budget_is_095_of_the_measured_cap():
 
 
 def test_scan_cmd_gets_the_whole_9500():
+    """Task 24.6 A1 (2): the scan's content budget is derived, the command's 9,500 less the
+    overflow line's cap less the curator line's cap; with the overflow line (printed outside
+    the content budget) the prompt command's channels still sum to the command budget."""
     chans = hb.HOOK_COMMAND_CHANNELS["scan_cmd"]
-    assert sum(hb.CHANNEL_BUDGET_BYTES[c] for c in chans) == 9_500
-    assert hb.CHANNEL_BUDGET_BYTES["scan_prompt"] == 9_000
-    assert hb.budget("scan_prompt") == 9_000 or os.environ.get(hb.ENV_VAR)
+    assert sum(hb.CHANNEL_BUDGET_BYTES[c] + hb.CHANNEL_OUTSIDE_BYTES.get(c, 0)
+               for c in chans) == 9_500
+    assert hb.CHANNEL_BUDGET_BYTES["scan_prompt"] == 9_500 - 512 - 500 == 8_488
+    assert OVERFLOW_LINE_BYTES == hb.SCAN_OVERFLOW_LINE_BYTES
+    assert hb.budget("scan_prompt") == 8_488 or os.environ.get(hb.ENV_VAR)
+
+
+# A store whose full scan render is over the scan's content budget: five named identifiers, ten
+# notes each with twelve hit lines, so every section fills its byte admission.
+_SUM_IDS = ["widget_registry", "ledger_codec", "harbor_index", "lantern_cache", "closet_store"]
+_SUM_PROMPT = f"how do {' '.join(_SUM_IDS)} relate"
+
+
+def test_the_prompt_command_prints_at_most_its_budget_with_scan_overflow_and_curator(request):
+    """Task 24.6 A1 (2), through the entry point: the GENERATED UserPromptSubmit scan command
+    (`rmx scan-prompt` then `rmx curator status`), run as the hook runs it on a store whose scan
+    overflows and a curator spool past its line's cap, prints the scan's content (at most its
+    derived budget), the `+N more` overflow line and the curator line, and the whole stdout is
+    at most the command budget, 9,500 B."""
+    from refmatrix import gmd_curator
+    from tests import task21_1_support as h
+    os.environ.pop("REFMATRIX_ROOT", None)
+    base = Path(rmx_sandbox.short_root("sum.")).resolve()
+    request.addfinalizer(lambda: shutil.rmtree(base, ignore_errors=True))
+    proj = base / "proj"
+    docs = proj / "docs"
+    docs.mkdir(parents=True)
+    for n in _SUM_IDS:
+        for i in range(10):
+            body = "\n\n".join(f"Line {j} of {n} note {i}: the {n} table keeps every row it was "
+                                f"handed, in the order the caller handed it over, and says so."
+                                for j in range(12))
+            (docs / f"{n}-{i}.md").write_text(_doc(i, body).replace(f"id: doc-{i}",
+                                                                   f"id: {n}-{i}"),
+                                              encoding="utf8")
+    root = proj / ".refmatrix"
+    s = Store(root)
+    s.init()
+    try:
+        ingest_gmd_paths(s, sorted(docs.glob("*.md")), as_memory=True,
+                         memory_mtype_default="test/doc")
+        s.flush_fragments()
+    finally:
+        s.close()
+    gmd_curator.write_spool(root, [str(proj / "docs" / f"sum_change_{i:02d}_with_a_long_name.md")
+                                   for i in range(40)])
+    cmd = h.generated_cmd(root, "UserPromptSubmit", "rmx scan-prompt")
+    assert "rmx curator status" in cmd, f"fixture: the scan command runs no curator: {cmd[:300]}"
+    r = h.run_hook_bytes(cmd, root=root, cwd=proj, envelope={
+        "session_id": "", "prompt": _SUM_PROMPT, "hook_event_name": "UserPromptSubmit",
+        "cwd": str(proj), "transcript_path": ""})
+    assert r.returncode == 0, r.stderr[-1500:]
+    out = r.stdout.decode("utf-8")
+    lines = out.rstrip("\n").splitlines()
+    cur = [i for i, ln in enumerate(lines) if ln.startswith("curator-queue: ")]
+    assert cur, f"fixture: no curator line:\n{out[-800:]}\n{r.stderr[-800:]!r}"
+    more = [i for i, ln in enumerate(lines) if _MORE.match(ln)]
+    assert more and more[-1] == cur[0] - 1, (
+        f"fixture: the scan was not cut (no `+N more` line before the curator line):\n"
+        f"{out[-1500:]}")
+    over = lines[more[-1]]
+    content = out[:out.index(over)]
+    assert len(content.encode("utf-8")) <= hb.CHANNEL_BUDGET_BYTES["scan_prompt"], (
+        len(content.encode("utf-8")))
+    assert len((over + "\n").encode("utf-8")) <= OVERFLOW_LINE_BYTES, len(over)
+    assert len((lines[cur[0]] + "\n").encode("utf-8")) <= hb.CHANNEL_BUDGET_BYTES["curator_status"]
+    assert len(r.stdout) <= hb.HOOK_COMMAND_BUDGET_BYTES, (
+        f"the prompt command printed {len(r.stdout)} B, over its {hb.HOOK_COMMAND_BUDGET_BYTES} B")
 
 
 # ---- the order ---------------------------------------------------------------------------

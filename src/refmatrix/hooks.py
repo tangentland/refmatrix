@@ -83,8 +83,10 @@ PRECOMPACT_HOOK_MARGIN_S = 30
 # names into the rows `modgen` emits as `mod/src/generated/hookargs.ts` -- the mod passes what the
 # shell entries pass, from one place. A test holds `hook_args` to what `render_managed` renders.
 STOP_SUMMARIZE_TIMEOUT_S = 8          # Stop: `rmx focus summarize --promote --timeout 8`
-SCAN_PROMPT_MAX_TOKENS = 2000         # UserPromptSubmit: `rmx scan-prompt --max-tokens 2000`
-SCAN_PROMPT_TIMEOUT_S = 5             #   ... `--timeout 5`
+# (`--max-tokens 2000` left the scan entry and its row, task 24.6 q3 / A1 (3): the scan's text
+# is fitted to its BYTE budget alone; `rmx scan-prompt` still accepts the flag as a no-op for the
+# installed hooks of other repos until their install window.)
+SCAN_PROMPT_TIMEOUT_S = 5             # UserPromptSubmit: `rmx scan-prompt --timeout 5`
 PROMPT_RECALL_K = 12                  # UserPromptSubmit: `rmx memory recall --stdin-json --k 12`
 PROMPT_RECALL_SCOPE = "both"
 PROMPT_RECALL_TIMEOUT_S = 5
@@ -96,8 +98,8 @@ HOOK_FLAG_DEFAULTS = {"scan_prompt": True, "memory_hooks": True, "composite_ever
 
 def hook_args(flags: "dict | None" = None) -> dict:
     """`{"events": {<event>: [row]}, "flags": {...}}`: per hook command that carries `--k`,
-    `--scope`, `--pack`, `--max-tokens` or `--timeout`, a row `{verb, action, k, scope, pack,
-    max_tokens, timeout}` (null when absent), under `flags` (recorded options; the defaults
+    `--scope`, `--pack` or `--timeout`, a row `{verb, action, k, scope, pack, timeout}` (null
+    when absent; `max_tokens` left with q3, A1 (3)), under `flags` (recorded options; the defaults
     when None). The SessionStart pack's values come from `handoff.SESSION_START_PACK_ARGV`, the
     argv `session_start_pack` runs and the startup entry renders, so no number is copied."""
     from refmatrix.handoff import SESSION_START_PACK_ARGV
@@ -110,10 +112,10 @@ def hook_args(flags: "dict | None" = None) -> dict:
     def num(v: "str | None") -> "int | None":
         return None if v is None else int(v)
 
-    def row(verb: str, action: "str | None", *, k=None, scope=None, pack=False, max_tokens=None,
+    def row(verb: str, action: "str | None", *, k=None, scope=None, pack=False,
             timeout=None) -> dict:
         return {"verb": verb, "action": action, "k": k, "scope": scope, "pack": pack,
-                "max_tokens": max_tokens, "timeout": timeout}
+                "timeout": timeout}
 
     events: "dict[str, list[dict]]" = {}
     if f["stop_promote"]:
@@ -131,8 +133,7 @@ def hook_args(flags: "dict | None" = None) -> dict:
                 "rmx_save_state", None, timeout=int(PRECOMPACT_SAVE_TIMEOUT_S)))
     if f["scan_prompt"]:
         events.setdefault("UserPromptSubmit", []).append(row(
-            "rmx_scan_prompt", None, max_tokens=SCAN_PROMPT_MAX_TOKENS,
-            timeout=SCAN_PROMPT_TIMEOUT_S))
+            "rmx_scan_prompt", None, timeout=SCAN_PROMPT_TIMEOUT_S))
     return {"events": {ev: rows for ev, rows in sorted(events.items())}, "flags": f}
 
 
@@ -523,8 +524,7 @@ def _claude_hook_block(refmatrix_root: Path, primer: bool = True,
         # stderr kept (CF1 REPORTS both), no drain (task 3.7 remedy r1 R-B1).
         scan_cmd = (
             HOOK_ENV
-            + "( " + _counted(f"rmx scan-prompt{composite} --max-tokens "
-                              f"{SCAN_PROMPT_MAX_TOKENS} --timeout {SCAN_PROMPT_TIMEOUT_S}",
+            + "( " + _counted(f"rmx scan-prompt{composite} --timeout {SCAN_PROMPT_TIMEOUT_S}",
                               refmatrix_root, hook="scan-prompt", kind=HOOK_KIND,
                               event="UserPromptSubmit")
             + " ) ; " + _curator_status_cmd(refmatrix_root, "UserPromptSubmit")
