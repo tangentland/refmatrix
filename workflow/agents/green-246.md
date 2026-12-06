@@ -56,3 +56,27 @@ to the lead with its E line and the requirement; go on with the rest. Your summa
 limits: tool_calls=500 commits=30 lane_runs=8 active_min=240
 
 ## Amendments {#amendments}
+
+**A1 (the lead, 2026-12-06), rulings on the summary's `#open`; build these, then run the
+touched tests once at your committed sha:**
+
+1. **#41** is the lead's: RED's test is edited on branch `lead-246` (a per-row span check).
+   Do nothing to it.
+2. **The budget (open 2):** the scan's content budget is derived, never typed: the prompt
+   command's budget minus `OVERFLOW_LINE_BYTES` minus the curator line's cap (9,500 − 512 −
+   500 = 8,488 B today), one expression the `hook_budget` table reads, so content + overflow
+   line + curator never exceed the command budget. A test pins the sum through the entry point.
+3. **`--max-tokens` (open 3):** q3 holds: drop `--max-tokens 2000` from the generated scan
+   command and `max_tokens` from `HOOK_ARGS`; regenerate (`modgen`, the TS `hookargs`). The CLI
+   keeps accepting `--max-tokens` as a no-op, since installed hooks in other repos pass it until
+   their install window.
+4. **The curator line (open 4):** move bug-476's once-per-change suppression from the CLI into
+   the verb (`rmx_curator` status decides), so the shell hook and the mod print the line once
+   per change. A test through the mod's request and one through the shell command.
+5. **The legend after a hold-out (open 6):** rebuild the legend from the kept rows, so a rate-1
+   payload is one rate 0 could produce (L298 (2)). A test through the scan entry point.
+6. **Encoded ids (open 7):** check that `rmx context <percent-encoded id>` resolves; if not,
+   decode in the resolver. A test.
+7. Open 5 is accepted as written; open 8 is the lead's at the install window.
+
+limits: tool_calls=650 commits=40 lane_runs=12 active_min=330
