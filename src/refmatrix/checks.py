@@ -967,6 +967,53 @@ def declared_kinds(texts: "list[str]") -> "set[str]":
             for t in texts for m in _KIND_RE.finditer(t)}
 
 
+# bug-574 (0920-B3, L503): the merge notes of 24.6 recorded "M7 ... survived it" and the merge went
+# ahead: a recorded survivor held nothing. A line (or table row) of the merge message, or of a
+# summary or notes file the range adds or changes, that names a mutant (`mutant`, or an id `M7`,
+# `M10table`) beside `survived` / `survives` / `survivor` / `surviving` is a surviving mutant; it
+# stands only when the same line says `killed by <file>::<test>` with that test's `E <error>`, the
+# test existing at the commit judged (bug-418's no-error words give no error). A negated claim
+# (`no mutant survived`, `0 survivors`) is no survivor.
+_SURVIVE_RE = re.compile(r"(?i)\bsurviv(?:ed|es|ing|ors?)\b")
+_NO_SURVIVE_RE = re.compile(
+    r"(?i)\b(?:no|none|zero|0)\s+(?:[\w-]+\s+){0,2}?surviv(?:ed|es|ing|ors?)\b")
+_MUTANT_WORD_RE = re.compile(r"(?i)\bmutants?\b|(?<![\w.-])M\d+[a-z]*(?![\w])")
+_KILLED_BY_RE = re.compile(
+    r"(?i)\bkilled\s+by\b[^|]*?`?(?P<file>[\w./-]+\.py)::(?P<test>test\w*)(?![A-Za-z0-9_])")
+
+
+def _kill_named(env: _Env, line: str) -> bool:
+    """Does the line name the test that kills its survivor: `killed by <file>::<test>`, that test
+    defined in a file of the commit judged, and an `E <error>` after it that names an error."""
+    m = _KILLED_BY_RE.search(line)
+    if not m:
+        return False
+    e = re.search(r"(?:^|[\s|`])E\s+([^|]*\S)", line[m.end():])
+    if not e or _names_no_error(e.group(1).strip().strip("`")):
+        return False
+    for cand in (m.group("file"), "tests/" + m.group("file")):
+        text = env.new(cand)
+        if text is not None and re.search(
+                rf"(?m)^\s*(?:async\s+)?def\s+{re.escape(m.group('test'))}\s*\(", text):
+            return True
+    return False
+
+
+def surviving_mutant_problems(env: _Env, texts: "list[str]") -> "list[str]":
+    """bug-574: every line of `texts` that records a surviving mutant without naming its killer."""
+    problems = []
+    for text in texts:
+        for ln in text.splitlines():
+            rest = _NO_SURVIVE_RE.sub(" ", ln)
+            if (_SURVIVE_RE.search(rest) and _MUTANT_WORD_RE.search(rest)
+                    and not _kill_named(env, ln)):
+                problems.append(
+                    f"a surviving mutant is recorded without the test that kills it "
+                    f"({ln.strip()[:100]!r}): add a test that fails on that mutant and name it "
+                    "on the same line, `killed by <file>::<test> E <error>` (bug-574, L503)")
+    return problems
+
+
 def builtin_seen_failing(env: _Env) -> "list[str]":
     """R057, L229, L230: every test the range adds is named in the merge message or a summary
     the range adds or changes, as `<file>::<test>` with its E line on the same line
@@ -981,17 +1028,21 @@ def builtin_seen_failing(env: _Env) -> "list[str]":
 
     L413-L415 (row 1l): a merge message or summary that declares `kind: bug fix` or `kind:
     change` is the efficient path, which has no red run, so it needs no E line; `kind: feature`
-    (or no declaration) still does."""
+    (or no declaration) still does.
+
+    bug-574 (0920-B3, L503): in every kind, a recorded surviving mutant fails unless its line
+    names the test that kills it (`surviving_mutant_problems`)."""
     extra = []
     ends = env.ends()
     if ends:
         extra = [_show(env.repo, f"{ends[1]}:{p}") or "" for p in _range_summaries(env)]
     texts = [*env.source_texts(), *extra]
+    survivors = surviving_mutant_problems(env, texts)   # bug-574: no kind exempts a survivor
     kinds = declared_kinds(texts)
     if kinds and kinds <= _EXEMPT_KINDS:
-        return []       # L413-L415: a declared bug fix or change is the no-red-run path
+        return survivors    # L413-L415: a declared bug fix or change is the no-red-run path
     entries = _lines_with_sections(texts)
-    problems = []
+    problems = list(survivors)
     for path, lines in sorted(_added(env).items()):
         if not _is_test_file(path):
             continue
