@@ -239,3 +239,67 @@ describe('rules under load (bug-564)', () => {
     expect(/rules/i.test(lastStatus(h.w) ?? ''), 'said on the status line at once').toBe(true)
   })
 })
+
+// green-0920r (A1 of the brief, red-0920's issues 3, 4, 6): the host's own 504, the PostToolUse
+// half and the held pre-context's bound.
+describe('rules under load, beyond the pre half (A1)', () => {
+  test('a host 504 DeadlineExceeded takes the daemon-free path too (a deny unit still denies)', async () => {
+    const h = await ready()
+    h.w.verbs.rmx_rules_fire = () => fail(504, 'DeadlineExceeded', 'the host deadline passed')
+    h.w.spawn = () => hostBody({ ...NONE, decision: 'deny', reason: 'R-DENY: no commits here', units: ['u1'] })
+    const got: any = await h.fire('tool.check', { ...COMMIT }, () => ({ decision: 'allow', rule: ENGINE }))
+    expect(got?.decision, `expected decision deny, received ${got?.decision ?? JSON.stringify(got)}`).toBe('deny')
+    expect(spawns(h.w).filter((s: any) => (s.argv ?? []).includes('rmx_rules_fire')).length,
+           'expected 1 `verb run rmx_rules_fire`').toBe(1)
+    expect(health(h.w)?.failures ?? 0).toBe(0)
+  })
+
+  test('the PostToolUse half takes the daemon-free path on a busy daemon and its context reaches the result', async () => {
+    const h = await ready()
+    h.w.verbs.rmx_rules_fire = (req: any) =>
+      req.body.args.event === 'PreToolUse' ? ok(NONE) : fail(503, 'VerbBusyError', 'the daemon is busy')
+    h.w.spawn = () => hostBody({ ...NONE, context: 'CTX-POST-FREE' })
+    const id = 'toolu_post'
+    await h.fire('tool.check', { ...COMMIT, tool_use_id: id }, () => ALLOW)
+    const got: any = await h.fire('tool.call', { tool: 'Bash', command: 'git commit -m x', tool_use_id: id },
+                                  () => ({ result: 'committed' }))
+    const ran = spawns(h.w).filter((s: any) => (s.argv ?? []).includes('rmx_rules_fire'))
+    expect(ran.length, `expected 1 \`verb run rmx_rules_fire\` for the post half, received ${ran.length}`).toBe(1)
+    expect(JSON.parse(ran[0].init.stdin).args.event).toBe('PostToolUse')
+    expect(JSON.stringify(got?.context ?? []),
+           `expected CTX-POST-FREE in the result, received ${JSON.stringify(got)}`).toContain('CTX-POST-FREE')
+    expect(health(h.w)?.failures ?? 0, 'the daemon-free path answered: nothing failed').toBe(0)
+  })
+
+  test('the post half with both paths failing is counted and said, and the result is the call\'s own', async () => {
+    const h = await ready()
+    h.w.verbs.rmx_rules_fire = (req: any) =>
+      req.body.args.event === 'PreToolUse' ? ok(NONE) : fail(503, 'VerbBusyError', 'the daemon is busy')
+    h.w.spawn = () => ({ deny: `ENOENT: no such file or directory, posix_spawn '${RMX_BIN}'` })
+    const id = 'toolu_post2'
+    await h.fire('tool.check', { ...COMMIT, tool_use_id: id }, () => ALLOW)
+    const got: any = await h.fire('tool.call', { tool: 'Bash', command: 'git commit -m x', tool_use_id: id },
+                                  () => ({ result: 'committed' }))
+    expect(got).toEqual({ result: 'committed' })
+    expect(health(h.w)?.failures, `expected rmx.health.failures 1, received ${health(h.w)?.failures}`).toBe(1)
+  })
+
+  test('the held pre-context is bounded: past 32 waiting calls the oldest is dropped and said once', async () => {
+    const h = await ready()
+    h.w.verbs.rmx_rules_fire = (req: any) =>
+      ok({ ...NONE, context: req.body.args.event === 'PreToolUse' ? `CTX-${req.body.args.envelope.tool_input.command}` : null })
+    const before = logs(h.w).length
+    for (let i = 0; i < 40; i++) {
+      await h.fire('tool.check', { tool: 'Bash', input: { command: `git commit -m n${i}` }, tool_use_id: `toolu_h${i}`, isReadOnly: false }, () => ALLOW)
+    }
+    const said = logs(h.w).slice(before).filter(l => /rules|tool\.check/i.test(l) && /oldest/i.test(l))
+    expect(said.length, `expected 1 line about the dropped oldest, received ${said.length}`).toBe(1)
+    const first: any = await h.fire('tool.call', { tool: 'Bash', command: 'git commit -m n0', tool_use_id: 'toolu_h0' },
+                                    () => ({ result: 'r' }))
+    expect(JSON.stringify(first?.context ?? []), 'the dropped entry was delivered').not.toContain('CTX-git commit -m n0')
+    const last: any = await h.fire('tool.call', { tool: 'Bash', command: 'git commit -m n39', tool_use_id: 'toolu_h39' },
+                                   () => ({ result: 'r' }))
+    expect(JSON.stringify(last?.context ?? []),
+           `expected the newest entry kept, received ${JSON.stringify(last)}`).toContain('CTX-git commit -m n39')
+  })
+})
