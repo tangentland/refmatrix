@@ -477,15 +477,16 @@ def legend_edits(payload: bytes) -> "list[tuple[int, int, bytes]]":
     if not payload.startswith(b"# legend\n"):
         return []
     end = payload.find(b"\n\n")
-    if end < 0:
-        return []
+    whole = end < 0          # nothing after the legend (every section went, its blank line too)
+    if whole:
+        end = len(payload.rstrip(b"\n"))
     texts: "dict[bytes, bytes]" = {}
     for ln in payload[len(b"# legend\n"):end].split(b"\n"):
         code, sep, text = ln.partition(b" = ")
         if sep:
             texts[code] = text
     used: "list[bytes]" = []
-    for ln in payload[end + 2:].split(b"\n"):
+    for ln in ([] if whole else payload[end + 2:].split(b"\n")):
         if not _S_ROW_RE.match(ln):
             continue
         for tok in ln.split(b" ")[2:]:
@@ -497,7 +498,7 @@ def legend_edits(payload: bytes) -> "list[tuple[int, int, bytes]]":
     if list(texts) == used:
         return []
     if not used:
-        return [(0, end + 2, b"")]
+        return [(0, len(payload) if whole else end + 2, b"")]
     new = b"\n".join([b"# legend"] + [c + b" = " + texts[c] for c in used])
     return [(0, end, new)]
 
