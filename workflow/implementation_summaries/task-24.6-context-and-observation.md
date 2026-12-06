@@ -327,21 +327,72 @@ without `--force` skipped the settings write but still recorded `flags.mod_guard
   `c46fe21d` have the same tree. The amend only removed the bug id from the message, because
   the registry-row commit check fails on an id whose row is not on this branch.
 
-Lane runs used: 10 of 12. {#a2-body}
+{#a2-body}
+
+## Amendment A3: `rmx context` with several symbols, one escape table {#a3}
+
+Built at `aaa03623`, with test fixes at `58fa8ca7` and `7179e46b`.
+
+- **(1) The overflow line runs as printed.** The line keeps RED's form.
+  - `rmx context` now takes one or more `SYMBOL`s (`nargs=-1`, still named `symbol`, so the
+    verb-parity map holds). Each symbol runs through `_context_one`, the old body unchanged, in
+    turn, with a blank line between them. With one symbol, nothing changes. Several symbols
+    refuse `--text`, `--stdin-json` and `--since`. A trailing `…` is skipped, and the CLI says
+    so on stderr. The MCP verb is unchanged.
+  - Two changes were needed for the line to be runnable as shell text:
+    - A cut composite is now said as a second command, `+N more: rmx context <id> … ; rmx
+      focus composite`. The old `(+ the topic composite: …)` would not parse in a shell.
+    - The ids are now shell-safe ((2) below).
+  - New test:
+    `test_scan_prompt_block_order.py::test_the_overflow_line_a_scan_printed_runs_as_printed`.
+    It takes the line the CLI's `rmx scan-prompt --max-bytes 1000` printed, with an escaped id
+    `closet%20note%20%28draft%29` on it, and runs the part after `+N more: ` through
+    `bash -c` as printed. It checks:
+    - exit 0;
+    - one `=== context for` section per id, in order;
+    - each entity id anchored on its entity.
+  - A grep-floor id is a file that is not indexed, so it gets the ranked grep. The test reads
+    which ids those are from the same scan uncapped.
+- **(2) One escape table.** `context.ROW_ID_ESCAPED` is read by both `_row_id` and
+  `row_id_decode`.
+  - It holds every `str.isspace` character (U+2028 included), the shell metacharacters
+    ``'"\`$;&|<>()*?[]{}!~`` and `%` itself. `#` is left out, so `doc#anchor` ids are unchanged.
+  - The escape is `%XX` below U+0100 and `%uXXXX` above it. An escape of a character outside
+    the table stays as written.
+  - New test: `test_context.py::test_every_row_id_escape_decodes_back`. It round-trips every
+    character in the table, checks the table covers all of `str.isspace`, and has a planted
+    case where the old narrow decoder loses U+2028.
+- **C7, found by A3's wider run.** `test_agent_context_usage.py` pinned the P scan render. It
+  was never in the earlier runs, and 4 of its tests failed at `aaa03623`:
+  - `ac8d`'s pre-check: the payload's first line → the first line after the `# legend` block;
+  - `ac11b`, `ac11c` and `ac11f`: the `"<name>  [code]"` checks → the S row
+    `^#<rank> <name> [code]`;
+  - the AC-8 scan test's "every item line is delivered" now reads the S rows. It was vacuous
+    on S (the P regex matched nothing) and now asserts at least one row.
+
+Tallies, each from its log's verdict line:
+
+- `green-246-a3a-aaa03623` (context, context_cost, context_rerank_warning,
+  read_surface_grammar, adjacency_cache, memory_recall_degree, v2_features, verb_parity,
+  split_module, block_order): 2 failed, 386 passed. The failures were #41 and the new
+  overflow test, which read grep-floor ids as entities.
+- `green-246-a3b-aaa03623` (use_observations, dedup, verb_actions, telemetry_outcomes,
+  telemetry_adoption, agent_context_usage): 4 failed, 608 passed. All four are the C7 pins
+  above.
+- `green-246-a3c-58fa8ca7` (block_order, agent_context_usage): 2 failed, 184 passed. The
+  failures were #41 and the overflow test again: a cut row's cells are not in the capped
+  payload.
+- `green-246-a3d-7179e46b` (block_order): **1 failed (#41), 32 passed**.
+
+Lane runs used: 14 of 14. {#a3-body}
 
 ## Open {#open}
 
 1. **RED test #41** is the lead's, on `lead-246` (A1 (1)).
 2. **The rules `context` outcome** has no mod delivery; it is said as a line, accepted (A1 (7)).
 3. **`.claude/settings.json`** in the dev tree is the lead's, at the install window (A1 (7)).
-4. **The overflow line names several ids for one command that takes one.** `rmx context`
-   takes ONE `SYMBOL` (`click.argument("symbol", required=False)`). The line RED pinned,
-   `+N more: rmx context <id> <id> …`, run as printed, would fail with click's "unexpected
-   extra argument". Found while building A1 (6). It needs a ruling: `rmx context` takes
-   several symbols, or the line's form changes.
-5. **Non-ASCII whitespace in an id.** `_row_id` encodes any `\s` as `%` plus at least two hex
-   digits, so U+2028 becomes `%2028`. That is ambiguous, and `row_id_decode` decodes only the
-   ASCII and Latin-1 whitespace (`%09`-`%0D`, `%1C`-`%1F`, `%20`, `%85`, `%A0`). No such
-   name was found.
+4. **A3's wider run only reached the files listed.** C7 pins found there
+   (`test_agent_context_usage.py`) show that S-render pins can sit in files no task run has
+   touched. The release's full suite is where any others show.
 
 {#open-list}
