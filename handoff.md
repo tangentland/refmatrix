@@ -18,7 +18,23 @@ rel: depends-on -> [[plan-34-negation]]
 
 ## Active goal {#active-goal}
 
-**No active goal.** {#active-goal-body}
+**Goal (verbatim, set 2026-12-05):** `finsih the mod/plugin development`. Re-issue
+`/goal finsih the mod/plugin development` to resume. {#active-goal-body}
+
+- **Scope:** plan-24's remaining tasks, in order (L476): 24.5 mod core (GREEN, then the lead's
+  re-probe rows 17, 21, 23, 24, 30 and AC-9 / AC-8's headless half, then the merge); 24.6
+  context and observation (its injection spec takes L479's S form, bug-551, bug-552); 24.7
+  distribution; 24.8 retire MCP and retarget. All four specs are `approved`.
+- **Done when:** 24.5-24.8 are merged to `master` `--no-ff`, each with its task tests passing at
+  its committed sha; plan-24 `completed`; POP row 6 done; the release carrying them through the
+  release procedure (the go / no-go is the user's).
+- **Position:** 24.5 RED done (red-245 `38bd82f4`, 42 tests + 4b seen failing at `af5b39c2`;
+  issues ruled L480). GREEN briefed, not dispatched: `workflow/agents/green-245.md`, clone
+  `/Volumes/littlebig/refmatrix-green-245` at `1dcc5c34`, lane group B, ch-builder on Sonnet,
+  limits in the brief. **Next action:** dispatch green-245 (the `/goal` is the user's word to
+  dispatch, which L476's pause was waiting on).
+- **Pending user decisions:** none.
+- **Agents running at save time:** none.
 
 **Position.** 0.91.0 is live (unchanged this session). Order (L476) stands: plan-24 first,
 24.5 -> 24.8. New this session, queued behind it: {#position}
