@@ -17,15 +17,16 @@ rel: implements -> [[task-24.5-mod-core#acceptance]]
 rel: derives-from -> [[task-24.5-red-notes]]
 rel: related-to -> [[impl-task-24.4-generated-mod-surface]]
 
-kind: feature GREEN (L415). Branch `green-245`, base `1dcc5c34`. Head `71dc46d9` plus this summary's
-commit. No test RED wrote was changed; one test was added (`tests/test_mod_gates.py::
-test_the_mod_version_is_the_release_version`, a guard with its planted case). **5 of RED's 93 TS
-tests cannot pass until one line of RED's `mod/tests/support.ts` is fixed ([[#dispute]]); with that
-line changed in a scratch copy all 93 pass.** Lane runs used: 4 of 8, all `scripts/lane-local.sh`
-(group B, slot rmxtest4); logs `workflow/review-output/green-245-{r1,r1b,gates,guards}.log`. Two
-`claude plugin test` runs on a `git archive` of the committed sha (not through the lane, [[#open]]
-item 1): `green-245-ts1.log` (d3be0ef9), `green-245-ts2.log` (71dc46d9, the head),
-`green-245-ts-patched-support.log` (the head with the one support line fixed, scratch). {#head}
+kind: feature GREEN (L415). Branch `green-245`, base `1dcc5c34`. Head `df14ccd6` plus this summary's
+commit; the lead's test edit `7e91df19` (RED's `support.ts` `store.get` double, [[#dispute]]) is merged at
+`d3c627be`. No test RED wrote was changed by GREEN; one test was added
+(`tests/test_mod_gates.py::test_the_mod_version_is_the_release_version`, a guard with its planted
+case). **At the head all 93 TS tests pass and `tests/test_mod_gates.py` is 12 passed.** Lane runs
+used: 5 of 8, all `scripts/lane-local.sh` (group B, slot rmxtest4); logs
+`workflow/review-output/green-245-{r1,r1b,gates,guards,final}.log`. `claude plugin test` on a
+`git archive` of a committed sha (not through the lane, [[#open]] item 1): `green-245-ts1.log`
+(d3be0ef9), `-ts2.log` (71dc46d9, before the merge: 88 pass 5 fail), `-ts3.log` (df14ccd6: 93 pass
+0 fail), `-ts-patched-support.log` (scratch), `-a1-probe.log` (scratch probe of A1). {#head}
 
 ## Orient {#orient}
 
@@ -86,10 +87,10 @@ refused); `$` may be passed to helpers, but never assigned (`S.$ = $` is an erro
 
 ## Acceptance criteria {#acceptance}
 
-Tallies are from `green-245-ts2.log` (head `71dc46d9`, committed tree, 88 pass 5 fail) and
-`green-245-ts-patched-support.log` (93 pass 0 fail, support line fixed in a scratch copy).
+Tallies: `green-245-ts2.log` is the head before the lead's `support.ts` edit (88 pass 5 fail, the
+"at 71dc46d9" column); `green-245-ts3.log` is the head `df14ccd6` (93 pass 0 fail, the second column).
 
-| AC | tests (`mod/tests/`) | at the head | with the support fix |
+| AC | tests (`mod/tests/`) | at 71dc46d9 | at df14ccd6 |
 |---|---|---|---|
 | AC-1 | `handshake`: schema skew 39 + toast + status; equal hashes 40 + `vX≠vY`; register before `next(e)` | pass | pass |
 | AC-2 | `handshake`: hub-down walk, global root skipped, 6 `DISCOVERY_CASES` rows | pass | pass |
@@ -111,12 +112,12 @@ Tallies are from `green-245-ts2.log` (head `71dc46d9`, committed tree, 88 pass 5
 | R13 | `tests/test_mod_gates.py::test_claude_plugin_test_passes_every_ts_test_file` and the unmutated control | fail (the 5) | pass |
 | AC-9, AC-8 headless | the lead's probes | not built | not built |
 
-Python, lane `green-245-gates` (head): `tests/test_mod_gates.py` 10 passed, 2 failed (the two that
-run the whole TS suite, for the 5 above). `green-245-guards`: the three recorders and
-`test_route_modes_match_24_5_r3s_table` 4 passed. `green-245-r1` (d3be0ef9): validate, manifest,
+Python, lane `green-245-final` (df14ccd6): `tests/test_mod_gates.py` 12 passed (at 71dc46d9,
+`green-245-gates`: 10 passed, 2 failed, the two that run the whole TS suite, for the 5 above).
+`green-245-guards`: the three recorders and `test_route_modes_match_24_5_r3s_table` 4 passed. `green-245-r1` (d3be0ef9): validate, manifest,
 version guard passed. {#acceptance-body}
 
-## The disputed helper {#dispute}
+## The disputed helper (ruled) {#dispute}
 
 `mod/tests/support.ts` `answers()['store.get']` is `value: clone(w.store.get(e.key))`, and `clone` is
 `JSON.parse(JSON.stringify(x))`: a key never set (the outbox before the first enqueue) throws
@@ -126,7 +127,8 @@ on the next up tick: AssertionError: expected 1 outbox entry, received 0`, and `
 2, Received: 0` for the other four. The requirement is R8's first read of an empty `$.store`. The fix
 is one line: `value: w.store.has(e.key) ? clone(w.store.get(e.key)) : undefined`. Production code is
 unchanged by it: it does not catch a failing `$.store.get` (that would hide a failing memory path).
-Sent to the lead. {#dispute-body}
+Ruled by the lead: the engine's `$.store.get` answers `undefined` for an unset key, RED's double was
+wrong, and the lead's edit `7e91df19` is this line. {#dispute-body}
 
 ## Census of sites (the mechanisms) {#census}
 
@@ -160,14 +162,28 @@ case: `test_the_mod_version_is_the_release_version` asserts a `plugin.json` at `
 SA-8 handoff: [[#open]], each item with its owner.
 {#self-audit-body}
 
+## Amendment A1: a long socket path is undialable before any fetch {#a1}
+
+The lead's amendment (re-probe row 21 on 2.1.337: a path of 104 or 124 bytes no longer rejects with
+ENAMETOOLONG but with `ENOENT`, which the twin reads as absent, so the mod would spawn; 101 and 103
+bytes dial). `storeTargetOf(f, op)` in `session.ts` is the one place a store `Target` is made (the
+routing, the health tick, the focus seed and the outbox replay all call it): when the UTF-8 byte
+length of the socket path is 104 or more (`SUN_PATH_MAX`) it throws `TransportUndialable` with the
+classifier's words (`cannot dial the daemon for <path>: its socket path is too long for AF_UNIX
+(macOS limit ~104 bytes); <op> was not sent — use a shorter store root`), before any `$.http.fetch`
+and, since only `TransportAbsent` spawns, with no spawn. `classifyTransportError` is unchanged. No
+test was added (the lead adds it). Probe, not a test of record: a scratch test over RED's
+`support.ts` (`green-245-a1-probe.log`) gave, for 101 and 103 bytes, one fetch; for 104 and 124, an
+error result `TransportUndialable: cannot dial the daemon for ...`, 0 fetches, 0 spawns. {#a1-body}
+
 ## Open {#open}
 
 1. **Test runs outside the lane.** The lane's pytest message keeps the last 2,500 characters of
    `claude plugin test`, which hid the failures, so the per-test output came from
    `claude plugin test` on `git archive <committed sha> mod` in the scratchpad (a clean copy of a
    committed tree, no store touched): `green-245-ts1.log`, `-ts2.log`. The lane runs are the gate's.
-2. **The support.ts line** ([[#dispute]]): the lead applies it (or tells GREEN to), then the
-   5 tests and the two gates that run the whole suite are re-run.
+2. **The support.ts line** ([[#dispute]]): done, merged at `d3c627be`; `$.store.get` of a missing
+   key answering `undefined` is now the engine's documented behaviour (2.1.337 types, the lead).
 3. **Not built, no AC pins them:** d8's `$.store` keys `discovery:<cwd>` and `settings` (discovery
    is asked once per session; a named `project` is cached in memory); the per-hook re-seed of R16
    (a changed session id marks the re-seed and the next tick does it, so a hook does not wait on two
@@ -178,8 +194,7 @@ SA-8 handoff: [[#open]], each item with its owner.
    `register`'s type is cast (`Register` takes one argument and the engine passes two).
 5. **Unprobed engine behaviour the code assumes:** `$.clock.every` may return a cancel handle (a
    function or `{ cancel }`; if not, the epoch guard stops the callbacks); `isError` on a hook
-   answer (AC-13's recorded refusal is the lead's, d4's fallback is `"error: <type>: <message>"`);
-   `$.store.get` of a missing key answers `undefined`.
+   answer (AC-13's recorded refusal is the lead's, d4's fallback is `"error: <type>: <message>"`).
 6. **TypeScript warnings:** `claude plugin validate` prints strict-mode warnings
    (`noUncheckedIndexedAccess`, `.ts` import suffix) for the new files as it does for 24.4's;
    none is an error and the gate is exit 0.
