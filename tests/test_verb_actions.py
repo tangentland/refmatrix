@@ -4698,3 +4698,24 @@ def test_a_wellformed_knob_on_an_import_path_is_honoured_silently(name, module, 
     assert rc == 0, err[-600:]
     assert value == want, f"{name}={want!r}: {expr} = {value!r}"
     assert not [ln for ln in err.splitlines() if name in ln], err[-600:]
+
+
+# ---- task 24.6 R1 (red-246): `rmx_curator` status answers the line the hook prints ---------------
+
+def test_curator_status_answers_the_line_the_hook_prints(root_task3_7_curator, monkeypatch):
+    """R1, event map row 1: the curator line is rendered in the VERB (`text`), so the mod adds the
+    same line the shell command prints and renders nothing itself. With watcher flushes queued
+    the verb's `text` is the CLI's stdout (one trailing newline aside); an empty spool answers
+    `text == ""` and the CLI prints nothing. HEAD: the verb answers `{entries, token, spool}`
+    (`KeyError: 'text'`); the line is rendered by `cli/hub_cmds.py`."""
+    monkeypatch.delenv("CLAUDE_CODE_SESSION_ID", raising=False)
+    empty = verbs.curator(root_task3_7_curator, action="status")
+    assert empty["text"] == "", empty
+    assert CliRunner().invoke(cli_mod.main, ["curator", "status"]).output == ""
+    flush(root_task3_7_curator, ["/p/a.md", "/p/b.md"])
+    flush(root_task3_7_curator, ["/p/c.md"])
+    out = verbs.curator(root_task3_7_curator, action="status")
+    r = CliRunner().invoke(cli_mod.main, ["curator", "status"])
+    assert r.exit_code == 0, r.output
+    assert out["text"].rstrip("\n") == r.output.rstrip("\n") != "", (out.get("text"), r.output)
+    assert out["entries"] and out["token"], "the verb's other fields are kept"
