@@ -654,7 +654,7 @@ def test_the_stops_count_bytes_and_rows_past_the_budget_are_named_by_id(store_mb
 
 @pytest.fixture
 def store_long_ids(tmp_path):
-    """Forty memories whose ids are 40+ bytes each and all name `widget_registry`: a cut that
+    """Forty memories whose ids are 65 bytes each and all name `widget_registry`: a cut that
     keeps a few rows cuts a dozen, and the ids it cuts are more than OVERFLOW_LINE_BYTES long
     together, so the overflow line has to be truncated to hold its cap (0920-B3: every other
     fixture cut so few short ids that the cap never bound)."""
@@ -662,7 +662,7 @@ def store_long_ids(tmp_path):
     docs = tmp_path / "docs"
     docs.mkdir()
     for i in range(40):
-        name = f"widget-registry-note-{i:02d}-xxxxxxxxxxxx"
+        name = f"widget-registry-note-{i:02d}-" + "x" * 36
         (docs / f"{name}.md").write_text(
             f'---\ngmd: "0.1"\nid: {name}\ntitle: "T{i}"\ntags: [t]\n'
             f'metadata: {{node_type: memory, type: test/doc}}\n---\n\n# T{i} {{#root}}\n\n'
