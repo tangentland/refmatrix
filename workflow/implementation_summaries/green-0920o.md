@@ -33,7 +33,7 @@ change, all in `mod/src/outbox.ts`, `mod/src/observe.ts` and one line in `mod/sr
   removes what it settled by KEY inside `update`, which re-reads the fresh list under the version
   check. An entry another session queued while the pass awaited the host is therefore kept (it is not
   in `done`) and is sent on the next tick; two replays of one store racing send the same key twice
-  and the host settles it once (24.2 d10). Pinned by the test of `#tests` row 4.
+  and the host settles it once (24.2 d10). Pinned only in part by the test of `#tests` row 4: its race lands during the send, before the re-read, so no test fails when replay's save drops `ifVersion` (confirm-0920 S2, bug-577; corrected by the lead).
 - **bug-567 (A1 item 2).** `observe` now says whether the host answered (`answered`). An edit
   tool's `rmx_sync(enqueue)` takes the observe's `refs` when it answered, and the call's own
   `file_path` / `notebook_path` when it was queued or failed; it goes through `engineWrite`, so with
