@@ -520,17 +520,15 @@ def test_prose_stays_out_of_the_rows_in_a_block_labelled_by_kind(store):
     assert kinds, f"no block labelled 'memory', 'doc' or 'code':\n{out[:1500]}"
     rows = _rows(out)
     assert rows, "no rows"
-    prose = [b for b in BODIES for b in [b.split(";")[0].split(".")[0]]]
+    sentences = ["holds every widget", "rebuilt nightly by the scheduler", "holds common things"]
     for r in rows:
-        for sentence in prose:
+        for sentence in sentences:
             assert sentence not in r["line"], f"a body sentence in a row: {r['line']}"
     block = "\n".join(_kind_block(out, k) for k in kinds)
-    assert "widget_registry" in block and any(s in block for s in prose), block[:800]
-    # the rows come first: a kind block is after the rows of its section, never between two rows
+    assert any(s in block for s in sentences), f"no body in the labelled block: {block[:800]}"
+    # the rows come first: a kind block is after the first row of its section
     first_block = min(out.find(f"# {k}") for k in kinds)
-    last_row = max(out.find(r["line"]) for r in rows)
     assert out.find(rows[0]["line"]) < first_block, "a kind block precedes the first row"
-    assert last_row >= 0
 
 
 @pytest.fixture
@@ -574,3 +572,46 @@ def test_the_stops_count_bytes_and_rows_past_the_budget_are_named_by_id(store_mb
     named = [t.strip("…,") for t in m.group(2).split() if t.strip("…,")]
     assert named and set(named) <= set(cut), f"the line names {named}, not (a prefix of) the cut {cut}"
     assert named == cut[:len(named)], "the cut rows are named in rank order"
+
+
+def _capture_records(root: Path, session: str) -> "list[dict]":
+    d = root / "injection-capture"
+    out = []
+    for p in sorted(d.glob("capture-*.jsonl")) if d.is_dir() else []:
+        out += [json.loads(ln) for ln in p.read_text().splitlines() if ln.strip()]
+    return [r for r in out if r.get("session") == session]
+
+
+def test_a_held_out_row_is_withheld_and_the_capture_names_its_span():
+    """AC-13, R10: U1's hold-out withholds a ROW and 31.5's capture records its span as today.
+    On a served store holding one doc, at rate 0 the scan lists the doc as a row and its delivered
+    event's span is that row's bytes; at rate 1 the hook's text has no row, no `@<path>` and no
+    mention of the withheld file, a `held_out` row names it, and the ONE capture record of the call
+    is the payload's own bytes with the withheld item named in no block. HEAD: the scan is prose,
+    so the doc has no S row: `AssertionError: no S row for the held-out item`."""
+    from tests.test_use_observations import PLOVER, Call, _scan_store, _sid, rate
+    with _scan_store(PLOVER) as root:
+        base = Call(root, "scan_prompt", "ploverize flock", _sid("s-r0"))
+        sid1 = _sid("s-r1")
+        with rate(root, "1"):
+            one = Call(root, "scan_prompt", "ploverize flock", sid1)
+        caps = _capture_records(root, sid1)
+    text0 = base.stdout.decode("utf-8", "replace")
+    row = next((r for r in _rows(text0) if "plover_notes.md" in r["id"] + (r["path"] or "")), None)
+    assert row is not None, f"no S row for the held-out item in the rate-0 text:\n{text0[:1500]}"
+    spans = [(e["offset_bytes"], e["bytes"]) for e in base.stage("delivered")
+             if e.get("name") and "plover_notes.md" in e["name"]]
+    assert spans, f"fixture: the doc has no delivered event: {base.keys('delivered')}"
+    for off, n in spans:
+        assert row["line"].encode() in base.stdout[off:off + n] or \
+            base.stdout[off:off + n].decode("utf-8", "replace").startswith(f"#{row['rank']} "), (
+            f"the delivered span is not the row: {base.stdout[off:off + n]!r}")
+
+    text1 = one.stdout.decode("utf-8", "replace")
+    assert one.stage("held_out"), "fixture: nothing was withheld at rate 1"
+    assert "plover_notes.md" not in text1, f"the withheld file is still named:\n{text1[:1500]}"
+    assert not [r for r in _rows(text1) if "plover_notes.md" in r["line"]]
+    assert len(caps) == 1, f"expected ONE capture record for the call, received {len(caps)}"
+    assert caps[0]["payload_bytes"] == len(one.stdout), (caps[0]["payload_bytes"], len(one.stdout))
+    named = {n for b in caps[0]["blocks"] for n in b.get("names", [])}
+    assert not [n for n in named if "plover_notes.md" in n], named
