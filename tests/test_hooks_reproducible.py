@@ -1215,7 +1215,7 @@ _UNTABLED_HINTS = {
         "focus_subjects", "focus_summarize"),
     "cli/graph_cmds.py": ("canon_find", "canon_siblings", "coref_link_cmd"),
     "cli/grep_cmds.py": ("grep",),
-    "cli/hub_cmds.py": ("_require_hub", "_trailer", "curator_scan", "curator_status", "hub_pause",
+    "cli/hub_cmds.py": ("_require_hub", "curator_scan", "curator_status", "hub_pause",
         "hub_start", "hub_status"),
     # task 1k D1: `start_bridge_job` holds the `--detach` refusal `ingest_gmd` printed (moved)
     "cli/ingest_cmds.py": ("_bail", "_sync_stale", "import_", "ingest_gmd", "start_bridge_job"),
@@ -1249,8 +1249,10 @@ _UNTABLED_HINTS = {
     "store.py": ("_note_vector_delete_failure", "link_cross_doc_coref"),
     "taxonomy.py": ("tag_warnings",),
     "upgrade.py": ("_default_restart", "dev_tree_message", "upgrade"),
+    # 24.6 R1 (`ff6ead98`): the curator overflow trailer moved here from `cli/hub_cmds.py`
+    # (`_trailer`, bug-563); a moved hint, the list does not grow
     "verbs.py": ("LEGACY_UNPAIRED", "MCP_ONLY", "_hub_rpc", "_local_id", "_resolve_concept_id",
-        "curate", "local_write", "memory", "snapshot_read"),
+        "_trailer", "curate", "local_write", "memory", "snapshot_read"),
 }
 
 

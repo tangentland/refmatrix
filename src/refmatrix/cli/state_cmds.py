@@ -417,7 +417,8 @@ def _precompact_hook(root: Path, *, save: bool, message: "str | None" = None,
 
 def _precompact_bridge(root: Path, session: "str | None", memdir: Path, *, tag: str,
                        saved: "dict | None", deadline: "float | None") -> "str | None":
-    """task 1k D1/D2: start the memory bridge (`ingest_cmds.start_bridge_job`, the one start
+    """task 1k D1/D2: start the memory bridge (`_cli.start_bridge_job`, read late from `ingest_cmds` through the core, ADR 0006's
+    member rule, bug-479; the one start
     `ingest-gmd --detach` uses) over the memory dir as a detached daemon job, with what is left
     of the save's deadline (`PRECOMPACT_BRIDGE_FLOOR_S` at least; `RMX_DETACH_WAIT_S` without
     one). Says the outcome in ONE stderr line, records it in the handoffs ledger, and returns
@@ -425,14 +426,13 @@ def _precompact_bridge(root: Path, session: "str | None", memdir: Path, *, tag: 
     import os
     import time as _time
     from refmatrix import handoff as _handoff
-    from refmatrix.cli.ingest_cmds import BridgeStartRefused, start_bridge_job
     if deadline is not None:
         budget = max(PRECOMPACT_BRIDGE_FLOOR_S, deadline - _time.monotonic())
     else:
         budget = float(os.environ.get("RMX_DETACH_WAIT_S", "10") or "10")
     try:
-        job = start_bridge_job(root, [memdir], budget_s=budget)
-    except BridgeStartRefused as e:
+        job = _cli.start_bridge_job(root, [memdir], budget_s=budget)
+    except _cli.BridgeStartRefused as e:
         cause = " ".join(str(e).split())
     except Exception as e:  # noqa: BLE001 -- a refusal like any other: said, counted, pointed at
         cause = " ".join(f"{type(e).__name__}: {e}".split())
