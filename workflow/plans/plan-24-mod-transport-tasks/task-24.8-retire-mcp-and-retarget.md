@@ -299,6 +299,15 @@ stay. Grouped by owner: {#rev-census-lead}
 - **AC-4's spawn** (a packaged agent on GREEN's commit): a no after N7's yes means the sweep
   named a tool wrong; R7's positive guard (q4) is meant to have caught it first. {#rp-ac4}
 
+### The user's answers (L501, 2026-12-06) {#rev-answers}
+
+Q234, asked one by one: q1, q3, q4, q5 and q6 as recommended. q2 was first answered "hold 24.8
+for the wake" (L501); **the user then reversed it (L502, Q235): 24.8 is not held.** Claude Code
+sessions lose `claude/channel` pushes at the merge, the bus stays readable through
+`mcp__rmx__bus_read`, and the wake stays in POP row 7's mod work, reaching sessions when it is
+built. q3 moves out of 24.8: `use_observations.bucket` learns `mcp__rmx__` as a change right
+after 24.6 merges. {#rev-answers-body}
+
 ### Questions (one line each) {#rev-questions}
 
 - **q1 (R1 (e), N7):** if a deferred mod tool named in an agent's `tools:` is not offered to it,
