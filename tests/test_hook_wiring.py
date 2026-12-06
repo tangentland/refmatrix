@@ -893,9 +893,10 @@ _RMX_CMD_RE = re.compile(r"(?<![\w./-])rmx ([a-z][a-z-]*(?: [a-z][a-z-]*)?)")
 
 
 def _prompt_exempt(name: str, segment: str) -> bool:
-    """The two commands the spec names as exempt: `focus hook --event input` is I1.b3's counted
-    capture; `curator status`' signal is its stdout."""
-    return name == "curator status" or (name == "focus hook" and "--event input" in segment)
+    """The one command the spec names as exempt: `focus hook --event input` is I1.b3's counted
+    capture. (`curator status` was exempt as stdout-only until 24.6 R8 / bug-534: it prints its
+    spool warnings on stderr, so it is REPORTED now.)"""
+    return name == "focus hook" and "--event input" in segment
 
 
 def _hook_report_mark(name: str) -> "str | None":
@@ -951,7 +952,8 @@ def test_every_prompt_hook_command_keeps_its_stderr():
     HEAD: `ModuleNotFoundError: No module named 'refmatrix.hook_reports'`."""
     from refmatrix.hook_reports import REPORTED
 
-    assert set(REPORTED) == {"scan-prompt", "memory recall", "handoff remind"}, REPORTED
+    assert set(REPORTED) == {"scan-prompt", "memory recall", "handoff remind",
+                             "curator status"}, REPORTED
     root, proj = iu.sandbox()
     iu.install_local(proj)
     r = iu.apply(root)
@@ -974,9 +976,9 @@ def test_every_prompt_hook_command_keeps_its_stderr():
                    "unmasked: the command is neither counted, REPORTED nor exempt"], (
         f"the walk passed an uncounted, unmarked command (masked or not): {got}")
 
-    # a REPORTED name whose callback has no mark: `curator status` is a real command, unmarked
-    got = _prompt_stderr_problems(base, (*REPORTED, "curator status"))
-    assert got == ["curator status: REPORTED but its callback carries the mark None"], got
+    # a REPORTED name whose callback has no mark: `focus hook` is a real command, unmarked
+    got = _prompt_stderr_problems(base, (*REPORTED, "focus hook"))
+    assert got == ["focus hook: REPORTED but its callback carries the mark None"], got
 
     dropped = iu.render_hooks(proj, instructions=iu.DISPATCH_EVENTS)
     dropped["SessionStart"] = [e for e in dropped.get("SessionStart", [])
@@ -1348,3 +1350,108 @@ def test_no_capture_write_goes_through_a_fixed_temp_name(event):
     assert rows == [], (
         f"bug-474: a {event} capture wrote through a fixed temp name {planted}: "
         f"{[x.get('stderr') for x in rows][:2]}")
+
+
+# ---- task 24.6 R8, AC-8 (red-246): one failure surface -------------------------------------------
+#
+# The generated entries that still mask (`scan-prompt ... 2>/dev/null || true`, both `curator status
+# || true`, the PRIMER regeneration's `>/dev/null 2>&1 || true`, the edit enqueue's `( python3 -c ...
+# 2>/dev/null || true )`) go through `hooks._counted` like the four capture commands; `curator
+# status` joins CF1's REPORTED (bug-534). With the `instructions` option off the four capture
+# commands keep their mask byte for byte (I1.b3 d9).
+
+_MASK_RE = re.compile(r"2>/dev/null|\|\| true")
+_RMX_AT_RE = re.compile(r"(?<![\w./'-])rmx ([a-z][a-z-]*)(?: ([a-z][a-z-]*))?")
+_CENSUS_WITH_PRIMER = {name: {"primer": True, **kw} for name, kw in _CENSUS_OPTIONS.items()}
+
+
+def _masked_rmx_commands(hooks: dict, *, capture_mask_allowed: bool) -> "list[str]":
+    """`<event>: <rmx command>` of every `rmx` command of a rendered block whose own segment (up
+    to the next `;`) carries `2>/dev/null` or `|| true`, the four capture commands left out when
+    `capture_mask_allowed` (the option off). The edit enqueue is `sync --enqueue-only` (its `rmx`
+    is a list item inside a `python3 -c` string, so it is read by its flag)."""
+    two_word = ("focus", "curator", "rules", "memory", "handoff")
+    out = []
+    for event, entries in hooks.items():
+        for e in entries:
+            for hk in e.get("hooks", []):
+                cmd = hk.get("command", "")
+                if "--enqueue-only" in cmd and _MASK_RE.search(cmd):
+                    out.append(f"{event}: sync --enqueue-only")
+                for m in _RMX_AT_RE.finditer(cmd):
+                    tail = cmd[m.end():]
+                    if not _MASK_RE.search(re.split(r";", tail, maxsplit=1)[0]):
+                        continue
+                    name = (f"{m.group(1)} {m.group(2)}" if m.group(1) in two_word and m.group(2)
+                            else m.group(1))
+                    if (capture_mask_allowed and name == "focus hook"
+                            and re.match(r" --event (?:input|tool-pre|tool|say) 2>/dev/null \|\| true\b",
+                                         tail)):
+                        continue
+                    out.append(f"{event}: {name}")
+    return sorted(out)
+
+
+def test_no_generated_rmx_command_masks_outside_counted():
+    """AC-8, R8 (L458's one failure surface): under every option setting of the census, no
+    generated `rmx` command carries `2>/dev/null` or `|| true`, except the four capture commands
+    with the `instructions` option off. The census fires on three planted breaks: an added
+    `rmx planted 2>/dev/null || true`; a capture command masked while the option is ON; and (the
+    control) a `_counted` command, which is not reported. HEAD: scan-prompt, `curator status` (2),
+    the PRIMER and the edit enqueue are masked."""
+    root, proj = iu.sandbox()
+    iu.install_local(proj)
+    r = iu.apply(root)
+    assert r.returncode == 0, iu.out_of(r)[-1500:]
+
+    planted = iu.render_hooks(proj, primer=True, instructions=iu.DISPATCH_EVENTS)
+    planted["UserPromptSubmit"].append({"hooks": [{"type": "command", "command": (
+        'export RMX_INVOCATION_SOURCE=hook; rmx planted 2>/dev/null || true')}]})
+    assert "UserPromptSubmit: planted" in _masked_rmx_commands(planted, capture_mask_allowed=True)
+    counted = iu.render_hooks(proj, primer=True, instructions=iu.DISPATCH_EVENTS)
+    counted["PostToolUse"].append({"hooks": [{"type": "command", "command": hooks_mod._counted(
+        "rmx planted", root, hook="planted", kind="capture")}]})
+    assert not [m for m in _masked_rmx_commands(counted, capture_mask_allowed=True)
+                if "planted" in m], "a `_counted` command was reported as masked"
+    off = iu.render_hooks(proj, primer=True, instructions=None)
+    assert any("focus hook" in m for m in _masked_rmx_commands(off, capture_mask_allowed=False)), (
+        "the census cannot see the option-off capture masks it is told to allow")
+    assert not any("focus hook" in m for m in _masked_rmx_commands(off, capture_mask_allowed=True))
+    assert [m for m in _masked_rmx_commands(iu.render_hooks(proj, primer=True, instructions=("PreCompact",)),
+                                            capture_mask_allowed=False) if "focus hook" in m] == [], (
+        "an option with one event listed still masks a capture command")
+
+    misses = {}
+    for name, kw in _CENSUS_WITH_PRIMER.items():
+        hooks = iu.render_hooks(proj, **kw)
+        off_option = not kw.get("instructions")
+        found = _masked_rmx_commands(hooks, capture_mask_allowed=off_option)
+        if found:
+            misses[name] = found
+    assert not misses, f"masked outside _counted: {misses}"
+
+
+def test_curator_status_is_reported():
+    """AC-8, R8, bug-534: `rmx curator status` is a `hook_reports.REPORTED` command, so a warning
+    it prints on stderr under the hook (a spool line it could not read) is recorded as a `report`
+    row of `hook_failures.jsonl`, which the next SessionStart says. HEAD: it is not REPORTED
+    (`CF1`'s census exempted it as stdout-only; `_counted` sees no exit-0 warning)."""
+    import time
+    import uuid
+
+    from refmatrix import hook_reports
+    assert "curator status" in hook_reports.REPORTED, hook_reports.REPORTED
+    assert _hook_report_mark("curator status") == "curator status"
+    root, proj = iu.sandbox()
+    spool = root / "curator.spool"
+    spool.mkdir(parents=True)
+    (spool / f"{time.time_ns():020d}-{uuid.uuid4()}.jsonl").write_text(
+        json.dumps({"ts": time.time(), "path": "/p/a.md", "reason": "fs-change"}) + "\n"
+        + '{"ts": 1, "path": \n', encoding="utf-8")
+    r = h.run_rmx(["curator", "status"], root=root, cwd=proj, RMX_INVOCATION_SOURCE="hook")
+    assert r.returncode == 0, r.stderr[-800:]
+    assert "rmx curator" in r.stderr, f"fixture: the bad spool line printed no warning: {r.stderr!r}"
+    rows = [json.loads(ln) for ln in (root / "hook_failures.jsonl").read_text().splitlines()
+            if ln.strip()] if (root / "hook_failures.jsonl").exists() else []
+    got = [x for x in rows if x.get("kind") == "report" and "curator" in str(x.get("hook"))]
+    assert got, f"no `report` row for `curator status` in hook_failures.jsonl: {rows}"
