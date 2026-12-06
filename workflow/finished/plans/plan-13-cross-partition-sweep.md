@@ -16,6 +16,22 @@ metadata:
 **Retired 2026-12-06 (L512):** dormant since 2026-10-07 on a sessions gold set that was never
 built. It reopens only if one is. {#retired}
 
+**Re-review, 2026-12-06 (the user: "we need to re-review p13"; Q239).** The lead's L512 review
+gave the wrong reason. The missing sessions gold set is not outside this plan: 13.0 builds it
+([[#question-set]]: 60 or fewer known-item questions mined from past prompts in `query.log`,
+whose answers are memories or ADRs, plus cross-partition `rel:` pairs, judged TREC-style). The
+2026-10-07 dormancy moved the question onto 21.4's harness, and d4b found that harness covers
+code and docs only; nobody went back to 13.0. What changed since:
+(1) `sessions-refmatrix` holds 109 sessions, 118,789 turns and 6,034 prompts, and `query.log`
+4,476 scan prompts to mine; `include_sessions` still defaults to false (`context.py:189`), so
+`rmx context` still cannot see any of it. (2) The MemAware framing is out: rmx is measured on its
+own problem, coding-agent project context ([[feedback_measure_rmx_on_its_own_problem]]); 13.0's
+question set already is that problem. (3) Save-states, STM digests and compaction handoffs now
+carry much session content into memory, which may shrink what only the session leg can reach;
+that is what 13.0 measures. (4) Row 7 may retire scan-prompt (L423), so 13.6 is likely moot, and
+a sweep would be a mod-facing verb. (5) A GO adds a verb, a surface, so it belongs before 1.0.0
+(L511); a STOP costs one report. {#rereview-2026-12-06}
+
 **Date:** 2026-09-20 (revised same day after `@ch-bsd` returned DIRTY, 12 findings)
 **Status:** Drafting, **DORMANT** (plan review C9, user 2026-10-07). Its session-inclusion
 question is re-scoped onto plan-21's frozen NL ranking harness (task 21.4). Correction
