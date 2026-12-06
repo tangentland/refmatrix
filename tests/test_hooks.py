@@ -1319,6 +1319,39 @@ def test_a_guarded_entry_exits_0_on_a_fresh_marker_and_runs_on_a_60s_old_one(
     assert got == "ok", got
 
 
+def test_mod_guard_on_a_project_that_already_has_rmx_hooks_records_nothing_without_force():
+    """bug-562 (task 24.6 A2, the lead's AC-9 run): on a project whose `.claude/settings.json`
+    already holds rmx hooks, `rmx install-hooks --apply --mod-guard <classes>` without `--force`
+    skipped the settings write yet recorded `flags.mod_guard`, so the mod worked every listed
+    class while the unguarded shell entries ran too. The flag and the guarded entries land
+    together or not at all: the call exits non-zero naming `--force`, writes nothing (the flags
+    file and the settings are byte-identical) and no entry is guarded. Twin: the same call with
+    `--force` records the flag and guards the entries."""
+    root, proj = _iu.sandbox()
+    plain = ("install-hooks", "--no-git", "--no-briefing", "--no-agent-env", "--no-search",
+             "--apply")
+    first = _iu.rmx(root, *plain, timeout=180)
+    assert first.returncode == 0, f"fixture: the first --apply failed: {_iu.out_of(first)[-1500:]}"
+    settings, flags_p = proj / ".claude" / "settings.json", proj / ".claude" / "rmx-hooks.json"
+    assert "RMX_INVOCATION_SOURCE=hook" in settings.read_text(), "fixture: no rmx hooks written"
+    before = (settings.read_bytes(), flags_p.read_bytes())
+
+    r = _iu.rmx(root, *plain, "--mod-guard", "prompt,tool,stop", timeout=180)
+    out = _iu.out_of(r)
+    assert r.returncode != 0, f"bug-562: --mod-guard without --force exited 0:\n{out[-1500:]}"
+    assert "--force" in out and "already has rmx hooks" in out, (
+        f"the refusal does not say why or name --force:\n{out[-1500:]}")
+    assert (settings.read_bytes(), flags_p.read_bytes()) == before, (
+        "bug-562: the refused call wrote the settings or the flags")
+    assert "mod_guard" not in json.loads(flags_p.read_text())["flags"], "the flag was recorded"
+    assert "RMX_MOD_LIVE" not in settings.read_text(), "an entry was guarded"
+
+    forced = _iu.rmx(root, *plain, "--force", "--mod-guard", "prompt,tool,stop", timeout=180)
+    assert forced.returncode == 0, f"twin: --force failed: {_iu.out_of(forced)[-1500:]}"
+    assert json.loads(flags_p.read_text())["flags"]["mod_guard"] == ["prompt", "tool", "stop"]
+    assert _guard_problems(_iu.settings_hooks(proj), ["prompt", "tool", "stop"]) == []
+
+
 def test_check_is_clean_after_apply_with_the_mod_guard():
     """AC-6, d9: `rmx install-hooks --check` re-renders from the recorded flags, so it is clean
     after `--apply --mod-guard`, a later plain `--apply` KEEPS the recorded list (as it keeps

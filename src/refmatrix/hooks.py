@@ -1307,9 +1307,19 @@ def install(
     instructions = parse_instruction_events(instructions) or None
     if commit_msg is None and scope == "project":
         commit_msg = recorded_commit_msg(project_root)
+    guard_given = mod_guard is not None
     if mod_guard is None and scope == "project":
         mod_guard = recorded_mod_guard(project_root)
     mod_guard = parse_mod_guard(mod_guard) or None
+    if apply and guard_given and claude and scope == "project":
+        # bug-562 (A2): the flag and the guarded entries land together or not at all.
+        why = _claude_settings_skip(project_root, force=force)
+        if why is not None:
+            raise ModGuardRefused(
+                f"--mod-guard {','.join(mod_guard or []) or 'none'}: {why}, so the shell entries "
+                f"would stay as they are while the flag records the classes and the mod works "
+                f"them (every event of a class twice); nothing written. Pass --force to replace "
+                f"the rmx entries with the guarded ones.")
     if mod_guard:
         hook_opts["mod_guard"] = list(mod_guard)
     artifacts = None
@@ -2631,6 +2641,29 @@ def _install_briefing(
     )
     out.append(f"    @{rel_path}")
     return out
+
+
+class ModGuardRefused(ValueError):
+    """bug-562 (task 24.6 A2, the lead's AC-9 run, 2026-12-06): `install-hooks --apply
+    --mod-guard` on a project whose `.claude/settings.json` already holds rmx hooks skipped the
+    settings write (no `--force`) yet recorded `flags.mod_guard`, so the mod worked every listed
+    class while the unguarded shell entries ran too (`input`, `say` and `Agent` written twice).
+    Raised before any file is written."""
+
+
+def _claude_settings_skip(project_root: Path, *, force: bool) -> "str | None":
+    """Why `_install_claude_hooks` would not write the project's `.claude/settings.json` (the
+    same two conditions, read first), or None when it would."""
+    target = project_root / ".claude" / "settings.json"
+    if not target.exists():
+        return None
+    try:
+        existing = json.loads(target.read_text())
+    except json.JSONDecodeError:
+        return f"{target} is not valid JSON (the claude install is aborted)"
+    if _managed_entries((existing or {}).get("hooks") or {}) and not force:
+        return f"{target} already has rmx hooks and the write is skipped without --force"
+    return None
 
 
 def _install_claude_hooks(
