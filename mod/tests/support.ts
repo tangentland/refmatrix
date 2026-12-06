@@ -302,6 +302,9 @@ export function harness(opts: { options?: Record<string, any> } = {}) {
     if (!f) throw Object.assign(new Error(`no implementation for ${ev}`), { name: 'HooksError' })
     const a = await f(e)
     if (a && typeof a === 'object' && 'deny' in a) throw Object.assign(new Error(`rmx: $.${ev}: ${a.deny}`), { name: 'HooksError' })
+    // a versioned read answers `{ value, version }` (claude-code.d.ts, `$.store.get`); the world's
+    // answer carries `version` beside `value`, so returning `a.value` alone dropped it (green-0920o)
+    if (ev === 'store.get' && e?.isVersioned) return { value: a?.value, version: a?.version }
     return a?.value
   }
   const clockOps = {
