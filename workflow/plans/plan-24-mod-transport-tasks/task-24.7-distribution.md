@@ -289,6 +289,24 @@ not edited here. {#rev-lead}
   wrong copy, and they must run with user settings out of reach (`--setting-sources`, or a
   scratch `CLAUDE_CONFIG_DIR`): a change to `test_mod_gates.py`'s `run_claude`. {#rp-n5}
 
+### The user's answers (L500, 2026-12-06) {#rev-answers}
+
+Q233, asked one by one: q1, q2, q5, q6 and q8 as recommended. Three answers differ, and they
+govern the text where it says otherwise: {#rev-answers-lead}
+
+- **q3: the marketplace entry carries `version`,** rendered by `modgen` from `pyproject.toml`
+  with `plugin.json`'s and `mod/src/version.ts`; `modgen --check` holds all three equal, and
+  R7's test covers the marketplace entry. {#rev-answers-q3}
+- **q4: releases are tagged `rmx--v<version>` by `claude plugin tag`,** which checks that
+  `plugin.json` and the marketplace entry agree; R5's tag step runs it. The existing `v0.90.4`
+  and `v0.91.0` tags stay as they are; no new `v<version>` tag is made. {#rev-answers-q4}
+- **q7: a per-project switch is probed (row N6, the lead's):** whether a project's
+  `.claude/settings.json` `enabledPlugins["rmx@inline"]: false` keeps the mod out of that
+  project's sessions while the user settings load it. A yes: the README documents the switch,
+  `rmx mod status` shows a project that turns it off, and a RED row tests that status line. A
+  no: no switch in 24.7, and the README says the mod is inert in a project with no store
+  (24.5 R2). {#rev-answers-q7}
+
 ### Questions (one line each) {#rev-questions}
 
 - **q1 (d9):** `rmx mod` as a CLI-only operator command in `INTERNAL_CLI`, logic in
