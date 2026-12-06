@@ -49,6 +49,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -288,27 +289,70 @@ def test_enable_under_the_dev_tree_interpreter_writes_the_deploy_tree(fx):
         f"enable wrote the running tree ({REPO}): {got}")
 
 
+@pytest.mark.parametrize("writer", ["enable", "disable"])
 @pytest.mark.parametrize("broken", ["no-deploy-tree", "no-mod-manifest", "not-a-json-object"])
-def test_enable_refuses_and_writes_nothing(fx, broken):
-    """R3, AC-2: no deploy tree, a deploy tree with no `mod/.claude-plugin/plugin.json`, or a
-    settings file that is not a JSON object → exit 1, stderr naming the reason, nothing written
-    (the file unchanged, no backup)."""
+def test_enable_and_disable_refuse_and_write_nothing(fx, broken, writer):
+    """R3, AC-2, D6 (`#red-rulings`: `disable` refuses as `enable` does): no deploy tree, a deploy
+    tree with no `mod/.claude-plugin/plugin.json`, or a settings file that is not a JSON object →
+    exit 1, stderr naming the reason, nothing written (the file unchanged, no backup). Row 12's
+    `enable` legs, and A1's `disable` legs (the file names the deploy folder, so `disable` has
+    something it would remove)."""
     if broken == "not-a-json-object":
         fx.settings.write_text("[1, 2]\n", encoding="utf-8")
     else:
-        fx.write_settings({"model": "opus"})
+        fx.write_settings({"model": "opus", "env": {VAR: str(fx.deploy_mod)}})
     if broken == "no-deploy-tree":
         (fx.deploy / "pyproject.toml").unlink()
     if broken == "no-mod-manifest":
         (fx.deploy_mod / ".claude-plugin" / "plugin.json").unlink()
     data = fx.settings.read_bytes()
-    r = mod(fx, "enable")
-    assert r.returncode == 1, said(r, ["enable"])
+    r = mod(fx, writer)
+    assert r.returncode == 1, said(r, [writer])
     reason = {"no-deploy-tree": "deploy tree", "no-mod-manifest": "mod/.claude-plugin/plugin.json",
               "not-a-json-object": "not a JSON object"}[broken]
     assert reason.lower() in r.stderr.lower(), f"stderr does not name {reason!r}: {r.stderr[-800:]}"
-    assert fx.settings.read_bytes() == data, "a refused enable changed the settings file"
-    assert fx.backup_files() == [], f"a refused enable made a backup: {fx.backup_files()}"
+    assert fx.settings.read_bytes() == data, f"a refused {writer} changed the settings file"
+    assert fx.backup_files() == [], f"a refused {writer} made a backup: {fx.backup_files()}"
+
+
+@pytest.mark.parametrize("state", ["no-entry", "no-file"])
+def test_disable_with_nothing_to_remove_writes_nothing_and_says_so(fx, state):
+    """D6 (A1): `disable` when no entry resolves to the deploy folder, or with no settings file at
+    all → exit 0, nothing written (the file unchanged, or still absent), no backup, and a line
+    saying so. Pinned (red-247's notes): the line names the settings file and holds "nothing"."""
+    if state == "no-entry":
+        fx.write_settings({"model": "opus", "env": {VAR: "/opt/other"}})
+        data, mtime = fx.settings.read_bytes(), fx.settings.stat().st_mtime_ns
+    else:
+        assert not fx.settings.exists()
+    r = ok(fx, "disable")
+    if state == "no-entry":
+        assert fx.settings.read_bytes() == data, "disable with nothing to remove changed the file"
+        assert fx.settings.stat().st_mtime_ns == mtime, "disable with nothing to remove rewrote it"
+    else:
+        assert not fx.settings.exists(), "disable with no settings file created one"
+    assert fx.backup_files() == [], (
+        f"disable with nothing to remove made a backup: {fx.backup_files()}")
+    out = r.stdout + r.stderr
+    hit = [ln for ln in out.splitlines() if str(fx.settings) in ln and "nothing" in ln.lower()]
+    assert hit, f"no line names {fx.settings} and says nothing was removed:\n{out[-1500:]}"
+
+
+def test_enable_with_no_settings_file_writes_only_the_env_block_and_says_none_existed(fx):
+    """D6 (A1): `enable` with no settings file writes a new file holding only
+    `{"env": {"CLAUDE_CODE_PLUGIN_DIRS": "<deploy_root>/mod"}}`, makes no backup (there is nothing
+    to back up), and prints a line naming the file and saying none existed. Pinned (red-247's
+    notes): that line holds "no settings file", "none existed", "did not exist" or "not exist"."""
+    assert not fx.settings.exists()
+    r = ok(fx, "enable")
+    assert fx.settings.exists(), "enable with no settings file wrote none"
+    assert fx.read_settings() == {"env": {VAR: str(fx.deploy_mod)}}, fx.read_settings()
+    assert fx.backup_files() == [], (
+        f"enable with no settings file made a backup: {fx.backup_files()}")
+    out = r.stdout + r.stderr
+    said_none = re.compile(r"no settings file|none existed|did not exist|not exist", re.I)
+    hit = [ln for ln in out.splitlines() if str(fx.settings) in ln and said_none.search(ln)]
+    assert hit, f"no line names {fx.settings} and says none existed:\n{out[-1500:]}"
 
 
 def test_the_settings_file_follows_claude_config_dir(fx):
@@ -354,20 +398,21 @@ def test_status_lists_an_enabled_marketplace_rmx(fx, scope):
     assert got == [{"id": "rmx@tangentland", "scope": scope, "file": str(path)}], got
 
 
-@pytest.mark.parametrize("scope", ["project", "user"])
+@pytest.mark.parametrize("scope", ["project", "local", "user"])
 def test_status_shows_a_settings_file_that_turns_the_inline_copy_off(fx, scope):
     """L500 q7, batch 6 row N6: `enabledPlugins["rmx@inline"]: false` in a project's
     `.claude/settings.json` keeps the mod out of that project's sessions (a user-level false does
-    the same), so `rmx mod status` shows it: `inline_off` names the scope and the file, and the
-    text form has one line naming `rmx@inline` and the file. A true value is not listed."""
+    the same; D7: a project's `.claude/settings.local.json` too, probed yes), so `rmx mod status`
+    shows it: `inline_off` names the scope and the file, and the text form has one line naming
+    `rmx@inline` and the file. A true value in the project's other file is not listed."""
     fx.write_settings({"env": {VAR: str(fx.deploy_mod)}})
     path = _settings_at(fx, scope)
     if path == fx.settings:
         fx.write_settings({"env": {VAR: str(fx.deploy_mod)}, "enabledPlugins": {"rmx@inline": False}})
     else:
         fx.write_settings({"enabledPlugins": {"rmx@inline": False}}, path)
-        fx.write_settings({"enabledPlugins": {"rmx@inline": True}},
-                          _settings_at(fx, "local"))
+        other = _settings_at(fx, "project" if scope == "local" else "local")
+        fx.write_settings({"enabledPlugins": {"rmx@inline": True}}, other)
     got = status_json(fx)
     assert got.get("inline_off") == [{"scope": scope, "file": str(path)}], got.get("inline_off")
     text = ok(fx, "status").stdout
