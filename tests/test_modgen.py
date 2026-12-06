@@ -663,3 +663,24 @@ def test_the_sidecar_cases_are_what_render_sidecar_writes(modgen):
     problem = mod_fixtures.mismatch(fresh, mod_fixtures.committed(SIDECAR_FIXTURE),
                                     SIDECAR_FIXTURE)
     assert problem is None, problem
+
+
+# ---- task 24.6 AC-12, q5 (red-246): the sync hand-off is a declared synchronous action ----------
+
+def test_the_sync_handoff_routes_sync(modgen):
+    """AC-12 (L425 (2), q5): `rmx_sync` gains a public `handoff` flag with a `timeouts` entry
+    `handoff` of at most 25 s, replacing `flush-async`, so `ROUTES` computes `sync` for a flush
+    sent with `handoff: true` (the client's `pick` reads a truthy flag argument that names an
+    entry) while `flush` stays `submit`: the mod's Stop flush returns on the ack, not on the
+    drain. HEAD: `KeyError: 'handoff'` (the hand-off is the undeclared `**internal`
+    `async_handoff`, so the mod's flag was dropped and the call was the waiting `flush`)."""
+    from refmatrix import verbs
+    routes = ts_const(verbs_ts(modgen.render()), "ROUTES")
+    sync = routes["rmx_sync"]
+    assert sync["modes"]["handoff"] == "sync", sync["modes"]
+    assert sync["timeouts"]["handoff"] <= 25.0, sync["timeouts"]
+    assert "flush-async" not in sync["timeouts"] and "flush-async" not in sync["modes"], sync
+    assert sync["modes"]["flush"] == "submit"
+    v = verbs.VERBS["rmx_sync"]
+    assert v.schema["properties"]["handoff"]["type"] == "boolean", v.schema["properties"]
+    assert v.timeouts["handoff"] <= 25.0
