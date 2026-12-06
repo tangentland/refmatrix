@@ -7,6 +7,7 @@ metadata:
   node_type: summary
   kind: red
   created: 2026-12-06
+  updated: 2026-12-06
 ---
 
 # Task 24.7 RED notes {#root}
@@ -15,13 +16,15 @@ rel: implements -> [[agent-brief-red-247]]
 rel: evidence-for -> [[task-24.7-distribution#red-list]]
 rel: depends-on -> [[task-24.6-red-notes#tests]]
 rel: depends-on -> [[mod-probe-batch6-results#results]]
+rel: depends-on -> [[task-24.7-distribution#red-rulings]]
 
 Branch `red-247`, base master `d18969b6` (24.6 merged); the tests' head is `3f7134b0` (this file is
 committed after it). No `src/` and no `mod/src/` code. Written: `tests/test_mod_operator.py` (new,
 the operator command); tests added to `tests/test_modgen.py`, `test_mod_gates.py`,
 `test_verb_parity.py` (`_INTERNAL_SEED` + 3), `test_verb_host_http.py`, `test_instruction_units.py`,
 `mod/tests/client.test.ts`, `mod/tests/handshake.test.ts`; three rows in
-`workflow/test_mock_registry.md`. No existing test is edited beyond the seed. {#summary}
+`workflow/test_mock_registry.md`. No existing test is edited beyond the seed. Amendment A1
+(`#a1`) adds D6's and D7's tests at `386c74b6`. {#summary}
 
 ## Orient {#orient}
 
@@ -63,12 +66,12 @@ tests, 110 pass, 3 fail). Every E line below is quoted from those logs. {#tests-
 | 9 | `::test_a_second_enable_writes_nothing[by-enable, tilde-spelled]` | the same | the same as 6 (both) |
 | 10 | `::test_disable_restores_the_previous_value[absent, other-entry, other-env-keys]` | the same | the same as 6 (all three: the `enable` before the `disable`) |
 | 11 | `::test_enable_under_the_dev_tree_interpreter_writes_the_deploy_tree` | the same | the same as 6 (its fixture check, "the child imports this checkout", passed first) |
-| 12 | `::test_enable_refuses_and_writes_nothing[no-deploy-tree, no-mod-manifest, not-a-json-object]` | the same | `AssertionError: rmx mod enable: exit 2` … `Error: No such command 'mod'.` / `assert 2 == 1` (all three) |
+| 12 | `::test_enable_refuses_and_writes_nothing[no-deploy-tree, no-mod-manifest, not-a-json-object]` (A1 renamed it, `#a1`) | the same | `AssertionError: rmx mod enable: exit 2` … `Error: No such command 'mod'.` / `assert 2 == 1` (all three) |
 | 13 | `::test_the_settings_file_follows_claude_config_dir` | the same | `AssertionError: rmx mod status --json: exit 2` … `Error: No such command 'mod'.` |
 | 14 | `tests/test_verb_parity.py::test_internal_cli_is_exactly_the_seeded_set_and_quotes_the_decision` | `AssertionError: [('mod', 'disable'), ('mod', 'enable'), ('mod', 'status')]` | the same |
 | 15 | dropped (batch 6 row 22: the inline copy wins in every scope; `#rev-batch6`) | - | - |
 | 16 | `tests/test_mod_operator.py::test_status_lists_an_enabled_marketplace_rmx[user, project, local]` | `Error: No such command 'mod'.` | the same as 13 (all three) |
-| 16b | `::test_status_shows_a_settings_file_that_turns_the_inline_copy_off[project, user]` (L500 q7, N6: the status line) | not in the list | the same as 13 (both) |
+| 16b | `::test_status_shows_a_settings_file_that_turns_the_inline_copy_off[project, user]` (L500 q7, N6: the status line; A1 adds `local`, `#a1`) | not in the list | the same as 13 (both) |
 | 17 | `tests/test_modgen.py::test_check_refuses_a_plugin_tree_beyond_the_hooks_module[rules, CLAUDE.md, skills, commands, agents, mcp-json, hooks-entry]` | `AssertionError: a copy with mod/rules/x.md passed modgen --check (exit 0)` | that line for `rules`; `a copy with mod/src/CLAUDE.md`, `mod/skills/x/SKILL.md`, `mod/commands/x.md`, `mod/agents/x.md`, `mod/.mcp.json`, `mod/hooks/hooks.json passed modgen --check (exit 0)` for the others |
 | 18 | `mod/tests/client.test.ts` › every request carries `X-Rmx-Mod-Version` (`MOD_VERSION`) and `X-Rmx-Mod-Provenance`: sync, submit and poll | `expected header X-Rmx-Mod-Version, received undefined` | `AssertionError: expected header X-Rmx-Mod-Version on rmx_context, received undefined` |
 | 19 | `tests/test_verb_host_http.py::test_the_mod_headers_land_in_the_requests_cli_log_row` | none: passes at HEAD | passes (the pin; `#pin`) |
@@ -127,7 +130,7 @@ tests, 110 pass, 3 fail). Every E line below is quoted from those logs. {#tests-
    plugin.json says "…" but … says "…"`; an entry with NO version exits 0, so q3's rendered version
    is what makes the check bite.
 7. **N6 for `settings.local.json` is not probed**, so 16b tests project and user only; `installed`
-   (row 16) reads local as R3 says.
+   (row 16) reads local as R3 says. Ruled D7 (probed yes): 16b's `local` leg, `#a1`.
 8. **q5's source.** The harness's `$.plugin` is `{name, root}` (red-245's probe), so row 20 drives
    `tool.describe`'s `provider.plugin` for a tool the mod registered; an MCP server named `rmx` has
    the same `mcp__rmx__` prefix and the provider `mcp:rmx` and must not be taken. Pinned:
@@ -137,7 +140,7 @@ tests, 110 pass, 3 fail). Every E line below is quoted from those logs. {#tests-
    first read and the replace without patching the function under test; it needs a seam (a pause
    knob) or stays GREEN's and the review's.
 10. **Not pinned:** `disable`'s refusals (row 12 names `enable`); `disable` with nothing to remove;
-    `enable` with no settings file at all (write a new one, or refuse). Folded where the list's
+    `enable` with no settings file at all (write a new one, or refuse). Ruled D6: tests in `#a1`. Folded where the list's
     rows fit: mode and symlink into row 6, the `~`-spelled entry into row 9, a `version.ts` in
     another format into row 4, the 425 retry and the hub tier into row 18.
 11. **The backup (q2)** is pinned at `<user home>/backups/settings/` with `user home` =
@@ -146,6 +149,28 @@ tests, 110 pass, 3 fail). Every E line below is quoted from those logs. {#tests-
 12. **What GREEN's change moves:** the CLI tree in `docs/ARCHITECTURE.md` (bug-512, as the spec
     says); `test_verb_parity.py`'s classification once `mod` exists; the comment at the top of
     `mod/src/version.ts`, which the render replaces. {#issues-body}
+
+## Amendment A1: D6 and D7 {#a1}
+
+rel: implements -> [[agent-brief-red-247#amendments]]
+
+The spec's `#red-rulings` (D1-D7) rule `#issues`: D1-D5 accept the pins and the two untested
+requirements as they stand; D6 and D7 add tests. Tests at `386c74b6`; run
+`workflow/review-output/red-247-b-386c74b6.log` (lane B, 12 nodes, 12 failed). {#a1-lead}
+
+| # | node | predicted | exact at base |
+|---|---|---|---|
+| 12 / D6 | `tests/test_mod_operator.py::test_enable_and_disable_refuse_and_write_nothing[{no-deploy-tree, no-mod-manifest, not-a-json-object}-{enable, disable}]` (row 12 extended by a `writer` parameter and renamed; its `enable` legs are row 12's, now on a file that names the deploy folder) | `Error: No such command 'mod'.` | `AssertionError: rmx mod enable: exit 2` / `rmx mod disable: exit 2` … `Error: No such command 'mod'.` (all six) |
+| D6 | `::test_disable_with_nothing_to_remove_writes_nothing_and_says_so[no-entry, no-file]` | the same | `AssertionError: rmx mod disable: exit 2` … `Error: No such command 'mod'.` (both) |
+| D6 | `::test_enable_with_no_settings_file_writes_only_the_env_block_and_says_none_existed` | the same | `AssertionError: rmx mod enable: exit 2` … `Error: No such command 'mod'.` |
+| 16b / D7 | `::test_status_shows_a_settings_file_that_turns_the_inline_copy_off[project, local, user]` | the same | `AssertionError: rmx mod status --json: exit 2` … `Error: No such command 'mod'.` (all three) |
+
+{#a1-table}
+
+Pinned where D6 names no wording: the "nothing to remove" line names the settings file and holds
+"nothing"; the "none existed" line names the settings file and holds "no settings file", "none
+existed", "did not exist" or "not exist". With no file, `disable` leaves it absent. The `local`
+leg puts a true `rmx@inline` in the project's other file, which must not be listed. {#a1-pins}
 
 ## Self-audit {#self-audit}
 
@@ -166,4 +191,4 @@ tests, 110 pass, 3 fail). Every E line below is quoted from those logs. {#tests-
 - **Isolation.** Every `rmx mod` test runs under the fixture `HOME` and `CLAUDE_CONFIG_DIR` with
   `RMX_DEPLOY_ROOT`, `CLAUDE_CODE_PLUGIN_DIRS`, `REFMATRIX_ROOT`, `RMX_HOME` removed; the probes
   and the TS run used a scratch config dir; no plugin install, marketplace add or settings edit on
-  this machine. Lane runs: 1 of 6. {#self-audit-body}
+  this machine. Lane runs: 2 of 8 (A1 raised the limit). {#self-audit-body}
