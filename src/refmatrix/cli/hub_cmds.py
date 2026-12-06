@@ -12,6 +12,7 @@ import click
 from rich.table import Table
 
 from refmatrix import cli as _cli
+from refmatrix.hook_reports import reported as _reported
 
 
 @_cli.main.command("ui")
@@ -863,6 +864,10 @@ def _curator_verb(**kw) -> dict:
               help="UTF-8 byte cap of the summary line, whole paths only (render only). "
                    "Default: refmatrix.hook_budget's curator_status entry (it shares the "
                    "UserPromptSubmit scan command's budget with scan-prompt).")
+# task 24.6 R8, bug-534: a REPORTED command (CF1): its stderr (an unreadable spool line, a kept
+# file) is recorded as a `report` row the next SessionStart says. The generated entries run it on
+# UserPromptSubmit and SessionStart; nothing in its arguments tells the two apart.
+@_reported("curator status", root=lambda: _cli._root(), event="UserPromptSubmit|SessionStart")
 def curator_status(drain: bool, quiet_when_empty: bool, limit: int, as_json: bool,
                    max_entries: int, max_bytes: "int | None"):
     """Summarize the curator queue for hook injection.
@@ -878,7 +883,8 @@ def curator_status(drain: bool, quiet_when_empty: bool, limit: int, as_json: boo
     # 15 entries after showing 10, so the curator's `status --json → drain --token`
     # flow never saw the 5).
     out = _curator_verb(action="status",
-                        max_entries=min(limit, max_entries) if drain else max_entries)
+                        max_entries=min(limit, max_entries) if drain else max_entries,
+                        limit=limit, max_bytes=max_bytes)
     for w in out.get("warnings") or []:
         click.echo(f"rmx curator: {w}", err=True)
     root = _cli._root()
@@ -888,42 +894,17 @@ def curator_status(drain: bool, quiet_when_empty: bool, limit: int, as_json: boo
             return str(Path(p).resolve().relative_to(root.parent))
         except ValueError:
             return p
-    rels = sorted({_rel(e["path"]) for e in out.get("entries") or [] if e.get("path")})
-    shown = set(rels[:limit])
-    cap: "int | None" = None
+    # Task 24.6 R1: the line is the VERB's render (`text`, `shown`), so the mod injects the
+    # bytes this command prints. Plain stdout: the hook surfaces it as Claude context.
+    shown = set(out.get("shown") or [])
+    text = out.get("text") or ""
     if as_json:
         click.echo(json.dumps(out))
-    elif not rels:
+    elif not text:
         if not quiet_when_empty:
             _cli.console.print("curator queue: empty")
-    else:
-        from refmatrix import hook_budget as _hb
-        try:
-            cap = _hb.resolve("curator_status", max_bytes)
-        except ValueError as e:
-            raise click.ClickException(str(e)) from e
-        overflow = max(0, len(rels) - limit)
-        left = (out.get("spool") or {}).get("remaining_files") or 0
-        spool = f" ({left} more spool file(s) not read yet)" if left else ""
-        # Plain stdout — hook surfaces this as additional Claude context. Task 25.1 R0b: the
-        # line is fitted to `cap` bytes, WHOLE paths only, in its existing order (it printed
-        # 1,885 B with 30 queued long paths, every prompt, inside the scan command).
-        paths = [("" if i == 0 else ", ") + r for i, r in enumerate(rels[:limit])]
-        paths[0] = (f"curator-queue: {len(rels)} curator-relevant file change(s) since "
-                    f"last drain. Spawn `gmd-curator` (ingest mode) to cross-link, "
-                    f"surface drift, and crystallize. Paths: ") + paths[0]
-        tail = (f", +{overflow} more" if overflow else "") + spool
-        blocks = paths + ([tail] if tail else [])
-
-        def _trailer(dropped: int) -> str:
-            not_shown = dropped - (1 if tail else 0) + overflow
-            return (f"+{not_shown} more path(s) not shown within {cap} B{spool}; "
-                    f"`rmx curator status --json` lists all")
-        # One byte held back for click.echo's newline: the cap is on what is PRINTED.
-        f = _hb.fit_blocks(blocks, max(1, cap - 1), trailer=_trailer)
-        shown = set(rels[:min(f.kept, len(paths))])
-        if not _curator_line_already_said(root, f.text, drain=drain):
-            click.echo(f.text)
+    elif not _curator_line_already_said(root, text, drain=drain):
+        click.echo(text)
     if drain and out.get("token"):
         if as_json:
             done = list(out["token"])
@@ -938,7 +919,7 @@ def curator_status(drain: bool, quiet_when_empty: bool, limit: int, as_json: boo
                 # so the hook's stdout context line is unchanged.
                 click.echo(
                     f"rmx curator: kept {kept} spool file(s) not fully shown within "
-                    f"--limit {limit}{f' / {cap} B' if cap else ''}; raise --limit or "
+                    f"--limit {limit} / the line's byte cap; raise --limit or "
                     f"drain with "
                     f"`rmx curator drain --token @<status.json>`", err=True)
         if done:

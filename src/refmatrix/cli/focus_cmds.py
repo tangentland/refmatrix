@@ -624,6 +624,21 @@ def focus_clear(session):
     _cli.console.print(f"[green]focus cleared[/] (session {res.get('session')})")
 
 
+@focus.command("call-text")
+@click.argument("tool_use_id")
+@click.option("-s", "--session", default=None,
+              help="Session id. Default: the resolved active session.")
+def focus_call_text(tool_use_id, session):
+    """Print the full text of one Agent, Task, SendMessage or MCP call the ring keeps by name
+    only (task 24.6 R9: the mod path's call log, read by TOOL_USE_ID; the ring's tool event
+    carries the id). The one read of that log: nothing injects it."""
+    res = _focus_verb(action="call_text", session=session, tool_use_id=tool_use_id)
+    click.echo(res.get("text", ""))
+    if res.get("truncated"):
+        click.echo(f"rmx: the call text was cut at {len(res['text'].encode('utf-8'))} of "
+                   f"{res.get('length')} bytes", err=True)
+
+
 @focus.command("change-subject")
 @click.argument("label")
 @click.option("-s", "--session", default=None,
@@ -705,7 +720,7 @@ def focus_size(session):
 # names here because callers and tests read them as `cli._last_assistant_text` and the like.
 from refmatrix.stm_capture import (  # noqa: E402,F401
     _git_added_comments, _git_commit_rationale, _git_diff_summary, _git_head_line,
-    _git_ref_sig, _last_assistant_text, _tool_call_key, _tool_event_fields,
+    _git_ref_sig, _last_assistant_text, _tool_call_key,
 )
 
 

@@ -325,7 +325,8 @@ def _claude_hook_block(refmatrix_root: Path, primer: bool = True,
                        resume_focus: "int | None" = 15,
                        enforce: "bool | None" = None,
                        project_root: "Path | None" = None,
-                       instructions: "list[str] | tuple[str, ...] | None" = None) -> dict:
+                       instructions: "list[str] | tuple[str, ...] | None" = None,
+                       mod_guard: "list[str] | tuple[str, ...] | None" = None) -> dict:
     """The ONE generator of a project's rmx hook config (Claude Code
     `.claude/settings.json`).
 
@@ -358,11 +359,17 @@ def _claude_hook_block(refmatrix_root: Path, primer: bool = True,
                             renders none, so a flags file without the key renders exactly
                             as before it existed. task-I1.b2 hangs three entries here
                             (`_add_instruction_entries`).
+      mod_guard             the stand-down classes (task 24.6 R7, d9; `MOD_CLASSES`): every
+                            moved entry of a listed class starts with `MOD_GUARD(<class>)`
+                            (`_add_mod_guard`); None or empty guards nothing.
 
     Loudness contract: every command on a memory path (memory recall,
     ingest-gmd, save-state, focus summarize) runs in the foreground with no
-    `2>/dev/null` and no `|| true`. Plumbing (sync flush, primer, focus
-    events, curator status) may stay quiet.
+    `2>/dev/null` and no `|| true`. Task 24.6 R8 (L458's one failure surface): the plumbing
+    that still masked (scan-prompt, both `curator status`, the PRIMER regeneration, the edit
+    enqueue) goes through `_counted` (kind `hook`), so a non-zero exit is a
+    `hook_failures.jsonl` row said at the next SessionStart; only the four STM capture commands
+    keep their mask, with the `instructions` option off (`_capture_cmd`, I1.b3 d9).
 
     Uses python -c instead of jq so the hook works on a fresh box without
     extra deps.
@@ -378,16 +385,21 @@ def _claude_hook_block(refmatrix_root: Path, primer: bool = True,
         "paths.add(fp) if isinstance(fp,str) else None;"
         "[paths.add(e.get('file_path')) for e in (ti.get('edits') or []) "
         "if isinstance(e,dict) and isinstance(e.get('file_path'),str)];"
-        "[subprocess.run(['rmx','sync','--enqueue-only','-f',p],check=False) "
-        "for p in paths if p]"
+        "rc=[subprocess.run(['rmx','sync','--enqueue-only','-f',p]).returncode "
+        "for p in sorted(paths) if p];"
+        "sys.exit(max(rc,default=0))"
     )
     # Run enqueue in a backgrounded subshell so the PostToolUse hook never
     # blocks the agent's next tool call. The queue write is fast (text-file
     # append, no DuckDB lock), but a slow Python startup can still chew
     # 50-100ms per Edit/Write; multiplied by burst hooks it adds up.
+    # Task 24.6 R8: counted, not masked (`( ... 2>/dev/null || true )` hid every failure): the
+    # script exits with the worst `rmx sync` status, and `_counted` records a non-zero one.
     enqueue_cmd = (
         HOOK_ENV
-        + f"( python3 -c \"{enqueue_py}\" 2>/dev/null || true ) & disown"
+        + "( " + _counted(f"python3 -c \"{enqueue_py}\"", refmatrix_root,
+                          hook="sync enqueue", kind=HOOK_KIND, event="PostToolUse")
+        + " ) & disown"
     )
     # The four STM capture commands, from ONE rendering site (`_capture_cmd`; task-I1.b3 #d9):
     # masked as before while the `instructions` option is off, counted when it is on.
@@ -434,18 +446,17 @@ def _claude_hook_block(refmatrix_root: Path, primer: bool = True,
     # separate entry beside it (`flush_cmd`, above).
     bg_parts: list[str] = []
     if primer:
-        bg_parts.append(
-            "rmx primer --out '"
-            + str(refmatrix_root / "PRIMER.md")
-            + "' >/dev/null 2>&1 || true"
-        )
+        # task 24.6 R8: stdout quieted, the failure counted (was `>/dev/null 2>&1 || true`)
+        bg_parts.append(_counted(
+            "rmx primer --out '" + str(refmatrix_root / "PRIMER.md") + "' >/dev/null",
+            refmatrix_root, hook="primer", kind=HOOK_KIND, event="SessionStart"))
     sess_cmd = (
         HOOK_ENV
         + ("( " + " ; ".join(bg_parts) + " ) & disown ; " if bg_parts else "")
         # stderr is NOT discarded (task 3.7, CLAUDE.md#no-silent-failures), and the hook
         # does NOT drain (remedy r1 R-B1): the line is the reminder until the gmd-curator
-        # drains by token. `|| true` keeps the hook from failing the session.
-        + "rmx curator status || true"
+        # drains by token. Task 24.6 R8: counted, not `|| true` (and REPORTED, bug-534).
+        + _curator_status_cmd(refmatrix_root, "SessionStart")
     )
 
     block = {
@@ -507,13 +518,16 @@ def _claude_hook_block(refmatrix_root: Path, primer: bool = True,
         # when empty, drains on read).
         composite = (f" --composite-every {int(composite_every)}"
                      if composite_every else "")
+        # Task 24.6 R8: each command counted in its own subshell (`_counted` ends in `exit 0`),
+        # so a failure is a row said at the next SessionStart, never `2>/dev/null || true`;
+        # stderr kept (CF1 REPORTS both), no drain (task 3.7 remedy r1 R-B1).
         scan_cmd = (
             HOOK_ENV
-            + f"rmx scan-prompt{composite} --max-tokens {SCAN_PROMPT_MAX_TOKENS} "
-            f"--timeout {SCAN_PROMPT_TIMEOUT_S} 2>/dev/null || true ; "
-            # stderr kept, no drain (task 3.7 remedy r1 R-B1): the count shows until the
-            # gmd-curator drains by token; `|| true` stays.
-            "rmx curator status || true"
+            + "( " + _counted(f"rmx scan-prompt{composite} --max-tokens "
+                              f"{SCAN_PROMPT_MAX_TOKENS} --timeout {SCAN_PROMPT_TIMEOUT_S}",
+                              refmatrix_root, hook="scan-prompt", kind=HOOK_KIND,
+                              event="UserPromptSubmit")
+            + " ) ; " + _curator_status_cmd(refmatrix_root, "UserPromptSubmit")
         )
         block["hooks"]["UserPromptSubmit"] = [
             {
@@ -694,7 +708,119 @@ def _claude_hook_block(refmatrix_root: Path, primer: bool = True,
     _add_agent_ledger_entries(block, refmatrix_root)
     # LAST, after every producer: the report renders whenever the render counts a failure.
     _add_failure_report_entry(block, refmatrix_root)
+    # After every entry exists: the stand-down guard on the moved entries of the recorded
+    # classes (task 24.6 R7); the report entry above is SessionStart's and never moves.
+    _add_mod_guard(block, parse_mod_guard(list(mod_guard) if mod_guard else None) or [])
     return block
+
+
+# ---- task 24.6 R7 (d8-d10, q7): the stand-down guard -----------------------------------------
+#
+# A class of hook work the mod's engine events carry once the user records it (`mod_guard` in
+# `.claude/rmx-hooks.json`, written by `rmx install-hooks --apply --mod-guard <classes>`). The
+# mod sets `RMX_MOD_LIVE` (epoch seconds, refreshed every 10 s) and `RMX_MOD_EVENTS` (the
+# recorded class list); a moved entry of a listed class stands down while the marker is under
+# `MOD_GUARD_WINDOW_S` old and lists its class, so exactly one transport carries a class. The
+# guard sits in front of the entry, outside `_counted` (a stand-down is no failure), and tests
+# `[ -n ... ]` before it calls `date`, so a session without the mod pays one test.
+MOD_CLASSES = ("prompt", "tool", "stop", "rules")
+MOD_GUARD_WINDOW_S = 45
+
+# The plan's event map: which generated entries each class moves, by event and by the command
+# the entry runs. The two capture events' `tool` / `tool-pre` and the edit enqueue are `tool`;
+# the dispatcher's `rules fire` on the tool events is `rules`; SessionStart moves nothing.
+_MOD_MOVED: "dict[str, tuple[tuple[str, ...], tuple[str, ...]]]" = {
+    "prompt": (("UserPromptSubmit",), (r"rmx scan-prompt", r"rmx curator status",
+                                       r"rmx focus hook --event input(?![-\w])",
+                                       r"rmx memory recall --stdin-json")),
+    "tool": (("PreToolUse", "PostToolUse"), (r"rmx focus hook --event tool-pre(?![-\w])",
+                                             r"rmx focus hook --event tool(?![-\w])",
+                                             r"--enqueue-only")),
+    "stop": (("Stop", "SubagentStop"), (r"rmx sync --flush-queue", r"rmx focus hook --event "
+                                        r"say(?![-\w])", r"rmx focus summarize")),
+    "rules": (("PreToolUse", "PostToolUse"), (r"rmx rules fire",)),
+}
+
+
+def MOD_GUARD(event_class: str) -> str:  # noqa: N802 -- the spec's name (R7)
+    """The stand-down prefix of a moved entry of `event_class` (R7, d8)."""
+    if event_class not in MOD_CLASSES:
+        raise ValueError(f"mod_guard: unknown class {event_class!r} "
+                         f"(known: {', '.join(MOD_CLASSES)})")
+    return ('[ -n "${RMX_MOD_LIVE:-}" ] && '
+            f'[ $(( $(/bin/date +%s) - RMX_MOD_LIVE )) -lt {MOD_GUARD_WINDOW_S} ] && '
+            f'case ",${{RMX_MOD_EVENTS:-}}," in *,{event_class},*) exit 0;; esac; ')
+
+
+def parse_mod_guard(value: "str | list | tuple | None") -> "list[str] | None":
+    """The `mod_guard` option as a list of known classes in the order given, or None when
+    absent. A string is comma-separated; "" or `none` is an explicit empty list (nothing
+    guarded). An unknown class raises `ValueError` naming it (fail closed)."""
+    if value is None:
+        return None
+    if isinstance(value, str):
+        items = [] if value.strip().lower() in ("", "none") else value.split(",")
+    elif isinstance(value, (list, tuple)):
+        items = list(value)
+    else:
+        raise ValueError(f"mod_guard: want a list of classes, got {type(value).__name__}")
+    out: "list[str]" = []
+    for it in items:
+        c = str(it).strip()
+        if c not in MOD_CLASSES:
+            raise ValueError(f"mod_guard: unknown class {c!r} (known: {', '.join(MOD_CLASSES)})")
+        if c not in out:
+            out.append(c)
+    return out
+
+
+def mod_class(event: str, command: str) -> "str | None":
+    """The class a generated entry of `event` running `command` moves with, or None."""
+    for cls, (events, needles) in _MOD_MOVED.items():
+        if event in events and any(re.search(n, command) for n in needles):
+            return cls
+    return None
+
+
+def _add_mod_guard(block: dict, classes: "list[str]") -> None:
+    """Prefix every moved entry of a listed class with its `MOD_GUARD` (R7). A command is
+    guarded once, at its front, before any process it starts."""
+    if not classes:
+        return
+    for event, entries in block["hooks"].items():
+        for e in entries:
+            for hk in e.get("hooks", []):
+                cmd = hk.get("command", "")
+                cls = mod_class(event, cmd)
+                if cls in classes and not cmd.startswith(MOD_GUARD(cls)):
+                    hk["command"] = MOD_GUARD(cls) + cmd
+
+
+def recorded_mod_guard(project_root: Path) -> "list[str] | None":
+    """The `mod_guard` value recorded in `.claude/rmx-hooks.json`, or None when the file or the
+    key is absent. An unreadable flags file raises `ValueError` naming it (as
+    `recorded_instructions`): a plain `--apply` keeps the recorded value, so it cannot guess."""
+    fp = Path(project_root) / FLAGS_FILE
+    if not fp.exists():
+        return None
+    try:
+        flags = json.loads(fp.read_text()).get("flags") or {}
+    except (OSError, ValueError, AttributeError) as e:
+        raise ValueError(f"{fp}: cannot read the recorded `mod_guard` option "
+                         f"({type(e).__name__}: {e}); pass --mod-guard to set it") from e
+    return parse_mod_guard(flags.get("mod_guard"))
+
+
+# The `_counted` kind of the plumbing commands R8 unmasked (scan-prompt, curator status, the
+# PRIMER, the edit enqueue): `instructions.failure_report` says them as `rmx hooks: ...`.
+HOOK_KIND = "hook"
+
+
+def _curator_status_cmd(refmatrix_root: Path, event: str) -> str:
+    """`rmx curator status`, counted (R8) in its own subshell, so a command after it still
+    runs (`_counted` ends in `exit 0`)."""
+    return "( " + _counted("rmx curator status", refmatrix_root, hook="curator status",
+                           kind=HOOK_KIND, event=event) + " )"
 
 
 def _add_failure_report_entry(block: dict, refmatrix_root: Path) -> None:
@@ -1140,6 +1266,7 @@ def install(
     instructions: "list[str] | None" = None,
     roster: "str | None" = None,
     commit_msg: "bool | None" = None,
+    mod_guard: "list[str] | None" = None,
 ) -> list[str]:
     """Return a list of human-readable plan lines. Performs writes if apply=True.
 
@@ -1155,6 +1282,11 @@ def install(
     are rendered. None KEEPS the value recorded in `.claude/rmx-hooks.json` (a plain `--apply`
     never drops it); a list, empty included, replaces it. It is recorded only when non-empty,
     so a project that never enabled it keeps a flags file without the key.
+
+    `mod_guard` (task 24.6 R7, d9): the stand-down classes (`MOD_CLASSES`) whose moved entries
+    carry `MOD_GUARD`. None KEEPS the recorded value (a plain `--apply` never drops it); a list,
+    empty included, replaces it; recorded only when non-empty. The user's go writes it (an
+    install window), so exactly one transport carries a class.
 
     `commit_msg` (bug-441, window 2's install step): render the blocking `commit-msg` git hook
     where a check is compiled and `instructions` is on. None KEEPS the recorded value (default
@@ -1175,6 +1307,11 @@ def install(
     instructions = parse_instruction_events(instructions) or None
     if commit_msg is None and scope == "project":
         commit_msg = recorded_commit_msg(project_root)
+    if mod_guard is None and scope == "project":
+        mod_guard = recorded_mod_guard(project_root)
+    mod_guard = parse_mod_guard(mod_guard) or None
+    if mod_guard:
+        hook_opts["mod_guard"] = list(mod_guard)
     artifacts = None
     composed = None
     if scope == "project":
@@ -1447,6 +1584,7 @@ def render_managed(project_root: Path, flags: dict) -> dict:
         enforce=flags.get("enforce"),
         project_root=project_root,
         instructions=flags.get("instructions"),
+        mod_guard=flags.get("mod_guard"),
     )
     if flags.get("search", True):
         from refmatrix.search_hooks import search_hook_block

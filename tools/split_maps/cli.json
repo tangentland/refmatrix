@@ -369,7 +369,6 @@
   "_task_verb": "session_cmds",
   "_taxonomy_verb": "memory_cmds",
   "_tool_call_key": "focus_cmds",
-  "_tool_event_fields": "focus_cmds",
   "_ts_short": "ingest_cmds",
   "_walk_files": "grep_cmds",
   "_warn_via_replica": "query_cmds",

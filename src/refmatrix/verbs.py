@@ -2067,7 +2067,8 @@ _FOCUS_WRITE_ACTIONS = frozenset({"clear_subject", "detour", "return", "clear", 
       "subject / subjects / clear_subject manage the active subject; detour / detours / "
       "return are soft return-points; composite is the GMD topic composite; clear empties "
       "the session ring; summarize condenses the session's STM into a digest (promote=true "
-      "writes it to durable memory).",
+      "writes it to durable memory); call_text returns the full text of one Agent, Task, "
+      "SendMessage or MCP call the ring keeps by name only (tool_use_id required).",
       writes=_FOCUS_WRITE_ACTIONS,
       # R13: `subjects` is a 10 s read, `summarize` a 60 s promote (the Stop hook passes 5);
       # every other action is a local read or ring write.
@@ -2079,13 +2080,14 @@ _FOCUS_WRITE_ACTIONS = frozenset({"clear_subject", "detour", "return", "clear", 
 def focus(root: Path, *, action: typing.Literal[
               "context", "tail", "show", "topics", "subject", "subjects", "clear_subject",
               "composite", "export", "detour", "detours", "return", "clear",
-              "summarize"] = "context",
+              "summarize", "call_text"] = "context",
           top: int | None = None, session: str | None = None, n: int | None = None,
           line: int | None = None, context: int | None = None, label: str | None = None,
           selector: str | None = None, k: int | None = None, max_tokens: int | None = None,
           no_expand: bool = False, no_autoscale: bool = False,
           timeout: float | None = None, partition: str | None = None,
-          promote: bool = False, global_: bool = False) -> dict:
+          promote: bool = False, global_: bool = False,
+          tool_use_id: str | None = None) -> dict:
     """One dispatcher over the `rmx focus` group (task 3.7 #fam-focus). `context` is the
     pre-3.7 behaviour unchanged — existing MCP callers send no `action`.
 
@@ -2150,6 +2152,21 @@ def focus(root: Path, *, action: typing.Literal[
     if action == "clear":
         s.clear()
         return {"cleared": True, **prov}
+    if action == "call_text":
+        # task 24.6 R9: the ONE read of the call log (read on demand only; the guard in
+        # tests/test_stm.py holds that `call_log_get` has this one caller).
+        if not tool_use_id:
+            raise VerbArgsError("focus call_text requires 'tool_use_id'")
+        try:
+            got = stm_mod.call_log_get(root, sess, tool_use_id)
+        except (OSError, ValueError) as e:
+            raise VerbError(f"call log of session {sess} not read: "
+                            f"{type(e).__name__}: {e}") from None
+        if got is None:
+            raise VerbArgsError(f"no call text for {tool_use_id} in session {sess}: the call "
+                                f"log keeps only the mod path's Agent, Task, SendMessage and "
+                                f"MCP calls")
+        return {**got, "tool_use_id": tool_use_id, **prov}
     if action == "composite":
         from refmatrix.composite import build_topic_composite
         kk, mt = int(ad("k", k)), int(ad("max_tokens", max_tokens))
@@ -3143,13 +3160,19 @@ def focus_observe(root: Path, event: typing.Literal["input", "tool-pre", "tool",
     """task 24.2a R3: `rmx focus hook --event input / tool-pre / tool / say`'s body
     (`stm_capture.observe`), with the tool's name, input AND result as data (d3). The session is
     never resolved here (R2): the caller names it. A ring that cannot be written raises
-    `VerbError` (the CLI twin's one `Error:` line and exit 1), never swallowed."""
+    `VerbError` (the CLI twin's one `Error:` line and exit 1), never swallowed.
+
+    Task 24.6 R9: under a mod caller (`caller.invocation == "mod"`, set by the verb host and by
+    `rmx verb run`) a `tool-pre` of a textless call also keeps its full text in the session's
+    call log; the shell twin (no mod caller) writes none (U1 D2c unchanged on that path)."""
     from refmatrix import stm_capture
+    c = CALLER.get()
     try:
         return stm_capture.observe(
             root, event, session, tool=tool, input=input, result=result,
             tool_use_id=tool_use_id, prompt=prompt, text=text, transcript_path=transcript_path,
-            agent_id=agent_id, cwd=cwd, owner_pid=owner_pid)
+            agent_id=agent_id, cwd=cwd, owner_pid=owner_pid,
+            call_log=c is not None and c.invocation == "mod")
     except OSError as e:
         raise VerbError(f"STM not written: {type(e).__name__}: {e}") from None
 
@@ -3389,16 +3412,20 @@ def _scan_holdout(s, plan, result: str, trace: dict, gate: "list[str]") -> "tupl
 # R6: ONE attempt per call; busy is `VerbBusyError`, never an in-process fallback for `flush`.
 @verb("rmx_sync",
       "Drain the store's dirty queue (action=flush: one attempt, answered with the flush's counts; "
-      "wait=true allows the long bound a big queue needs) or append paths to it "
+      "wait=true allows the long bound a big queue needs; handoff=true hands the flush to the "
+      "daemon and answers its ack, {queued, sync_errors}) or append paths to it "
       "(action=enqueue, files required). A busy daemon is VerbBusyError, never an in-process "
       "flush.",
       surface="engine", writes=True,
       # `flush`: the one attempt a hook-time caller makes; `flush-wait`: a caller that will wait
-      # for a big drain; `flush-async`: the CLI twin's `--async` hand-off (an ack, not a flush)
-      timeouts={"flush": 60.0, "flush-wait": 600.0, "flush-async": 60.0, "enqueue": SYNC_DEADLINE_S},
+      # for a big drain; `handoff`: the hand-off (an ack, not a flush), the Stop hook's form on
+      # both transports, declared SYNCHRONOUS (at most `SYNC_DEADLINE_S`), so the mod's turn
+      # returns on the ack, not on the drain (task 24.6 AC-12, q5: it replaced `flush-async`)
+      timeouts={"flush": 60.0, "flush-wait": 600.0, "handoff": SYNC_DEADLINE_S,
+                "enqueue": SYNC_DEADLINE_S},
       idempotent_by={"flush": "natural", "enqueue": "natural"})
 def sync(root: Path, action: typing.Literal["flush", "enqueue"], *,
-         files: list[str] | None = None, wait: bool = False,
+         files: list[str] | None = None, wait: bool = False, handoff: bool = False,
          timeout: float | None = None, **internal) -> dict:
     """task 24.2a R6: `rmx sync --flush-queue` / `--enqueue-only` as a verb. `flush` dials the
     daemon's `flush_queue` op ONCE (`retries=0`), under `timeout` (default: the declared `flush`
@@ -3407,9 +3434,11 @@ def sync(root: Path, action: typing.Literal["flush", "enqueue"], *,
     time out as `VerbBusyError` (the caller retries later), never an in-process flush.
     `enqueue` appends `files` to `dirty.queue` and opens no catalog; with no store directory
     there is nothing to enqueue against and it is a no-op (a hook fires on edits outside any
-    indexed project). `**internal` (never in the schema): `project_root`, `semantic` and
-    `async_handoff` (dial `flush_queue_async`, which acks and flushes on a daemon thread: the CLI
-    twin's `--async`, the Stop hook's form; it answers `queued` / `sync_errors`)."""
+    indexed project). `handoff=True` (task 24.6 AC-12, q5; it was the undeclared
+    `async_handoff`, which `Verb.run` dropped for a mod caller) dials `flush_queue_async`, which
+    acks and flushes on a daemon thread: the CLI twin's `--async` and the mod's Stop flush; it
+    answers `queued` and any recorded `sync_errors`. `**internal` (never in the schema):
+    `project_root` and `semantic`."""
     from refmatrix import sync as syncmod
     if action == "enqueue":
         if not files:
@@ -3420,8 +3449,8 @@ def sync(root: Path, action: typing.Literal["flush", "enqueue"], *,
         return {"enqueued": len(files)}
     if action != "flush":
         raise VerbArgsError(f"unknown sync action {action!r}")
-    handoff = bool(internal.get("async_handoff"))
-    key = "flush-async" if handoff else "flush-wait" if wait else "flush"
+    handoff = bool(handoff)
+    key = "handoff" if handoff else "flush-wait" if wait else "flush"
     t = float(timeout) if timeout is not None else verb_timeout("rmx_sync", key)
     op = "flush_queue_async" if handoff else "flush_queue"
     payload = {"project_root": str(internal.get("project_root") or Path(root).parent),
@@ -3730,17 +3759,27 @@ def taxonomy(root: Path, action: typing.Literal["list", "add", "remove"], *,
       writes={"drain"}, idempotent_by={"drain": "natural"},
       timeouts={"*": SYNC_DEADLINE_S})
 def curator(root: Path, action: typing.Literal["status", "drain"] = "status", *,
-            max_entries: int = 500, token: list[str] | None = None) -> dict:
+            max_entries: int = 500, token: list[str] | None = None, limit: int = 10,
+            max_bytes: int | None = None) -> dict:
     """Task 3.7 #fam-refine-drain (r1 B3, redesigned r4). The shared `curator.queue` file was
     the defect: drain read nothing, so entries appended between an agent's status and its
     drain were destroyed unread, and the hooks drained it on every prompt. Now each watcher
     flush is its own spool file (`gmd_curator`), status names the files it read, and drain
     deletes exactly those. A file a concurrent drain already took is `missing`, never an
-    error and never a reason to delete anything else."""
+    error and never a reason to delete anything else.
+
+    Task 24.6 R1 (event map row 1): `status` also answers `text`, the line the hook prints (a
+    summary under `hook_budget`'s `curator_status` bytes, `limit` paths at most, whole paths
+    only; `""` for an empty spool), and `shown`, the paths that line names. The render moved
+    here from `rmx curator status`, so the mod adds the same line the shell entry prints and
+    renders nothing itself."""
     from refmatrix import gmd_curator
     try:
         if action == "status":
-            return gmd_curator.read_spool(root, max_entries=max_entries)
+            out = gmd_curator.read_spool(root, max_entries=max_entries)
+            out["text"], out["shown"] = _curator_line(root, out, limit=limit,
+                                                      max_bytes=max_bytes)
+            return out
         if action == "drain":
             if not token:
                 raise VerbArgsError("curator drain requires the `token` from curator status "
@@ -3751,6 +3790,45 @@ def curator(root: Path, action: typing.Literal["status", "drain"] = "status", *,
     except OSError as e:
         raise VerbError(f"curator spool under {root}: {e}") from e
     raise VerbArgsError(f"unknown curator action {action!r}")
+
+
+def _curator_line(root: Path, out: dict, *, limit: int,
+                  max_bytes: "int | None") -> "tuple[str, list[str]]":
+    """(the curator status line, the paths it names): the queued paths relative to the project,
+    sorted, at most `limit`, fitted to the `curator_status` byte budget WHOLE paths only, in
+    order (task 25.1 R0b: it printed 1,885 B with 30 queued paths, every prompt, inside the scan
+    command); `("", [])` for an empty spool. One byte is held back for the newline a printer
+    adds: the cap is on what is PRINTED."""
+    from refmatrix import hook_budget as _hb
+
+    def _rel(p: str) -> str:
+        try:
+            return str(Path(p).resolve().relative_to(Path(root).parent))
+        except ValueError:
+            return p
+    rels = sorted({_rel(e["path"]) for e in out.get("entries") or [] if e.get("path")})
+    if not rels:
+        return "", []
+    try:
+        cap = _hb.resolve("curator_status", max_bytes)
+    except ValueError as e:
+        raise VerbArgsError(str(e)) from e
+    overflow = max(0, len(rels) - limit)
+    left = (out.get("spool") or {}).get("remaining_files") or 0
+    spool = f" ({left} more spool file(s) not read yet)" if left else ""
+    paths = [("" if i == 0 else ", ") + r for i, r in enumerate(rels[:limit])]
+    paths[0] = (f"curator-queue: {len(rels)} curator-relevant file change(s) since "
+                f"last drain. Spawn `gmd-curator` (ingest mode) to cross-link, "
+                f"surface drift, and crystallize. Paths: ") + paths[0]
+    tail = (f", +{overflow} more" if overflow else "") + spool
+    blocks = paths + ([tail] if tail else [])
+
+    def _trailer(dropped: int) -> str:
+        not_shown = dropped - (1 if tail else 0) + overflow
+        return (f"+{not_shown} more path(s) not shown within {cap} B{spool}; "
+                f"`rmx curator status --json` lists all")
+    f = _hb.fit_blocks(blocks, max(1, cap - 1), trailer=_trailer)
+    return f.text, rels[:min(f.kept, len(paths))]
 
 
 # ---- task 3.7 batch B: graph-read and canon ------------------------------------------
@@ -4721,6 +4799,8 @@ CLI_ACTIONS: dict[tuple[str, ...], tuple[str, str]] = {
     ("focus", "detours"): ("rmx_focus", "detours"),
     ("focus", "return"): ("rmx_focus", "return"),
     ("focus", "clear"): ("rmx_focus", "clear"),
+    # task 24.6 R9: the call log's one read (C4)
+    ("focus", "call-text"): ("rmx_focus", "call_text"),
     # task 24.2a R7: `focus summarize` is the verb action `summarize` (the Stop hook's promote).
     ("focus", "summarize"): ("rmx_focus", "summarize"),
     ("unprotect",): ("rmx_curate", "unprotect"),

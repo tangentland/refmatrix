@@ -775,6 +775,12 @@
               "type": "string"
             }
           },
+          "limit": {
+            "type": "integer"
+          },
+          "max_bytes": {
+            "type": "integer"
+          },
           "root": {
             "type": "string",
             "description": "Store root (path to a project or its .refmatrix); default: the server's project"
@@ -788,6 +794,8 @@
       },
       "defaults": {
         "action": "status",
+        "limit": 10,
+        "max_bytes": null,
         "max_entries": 500,
         "token": null
       },
@@ -887,7 +895,7 @@
     },
     {
       "name": "rmx_focus",
-      "description": "Short-term focus (STM) for the project. action=context (default): the focus graph + task stack + intent dialogue; tail / show / export / topics read the session log; subject / subjects / clear_subject manage the active subject; detour / detours / return are soft return-points; composite is the GMD topic composite; clear empties the session ring; summarize condenses the session's STM into a digest (promote=true writes it to durable memory).",
+      "description": "Short-term focus (STM) for the project. action=context (default): the focus graph + task stack + intent dialogue; tail / show / export / topics read the session log; subject / subjects / clear_subject manage the active subject; detour / detours / return are soft return-points; composite is the GMD topic composite; clear empties the session ring; summarize condenses the session's STM into a digest (promote=true writes it to durable memory); call_text returns the full text of one Agent, Task, SendMessage or MCP call the ring keeps by name only (tool_use_id required).",
       "schema": {
         "type": "object",
         "properties": {
@@ -907,7 +915,8 @@
               "detours",
               "return",
               "clear",
-              "summarize"
+              "summarize",
+              "call_text"
             ]
           },
           "top": {
@@ -955,6 +964,9 @@
           "global_": {
             "type": "boolean"
           },
+          "tool_use_id": {
+            "type": "string"
+          },
           "root": {
             "type": "string",
             "description": "Store root (path to a project or its .refmatrix); default: the server's project"
@@ -982,6 +994,7 @@
         "selector": null,
         "session": null,
         "timeout": null,
+        "tool_use_id": null,
         "top": null
       },
       "aliases": {},
@@ -2986,7 +2999,7 @@
     },
     {
       "name": "rmx_sync",
-      "description": "Drain the store's dirty queue (action=flush: one attempt, answered with the flush's counts; wait=true allows the long bound a big queue needs) or append paths to it (action=enqueue, files required). A busy daemon is VerbBusyError, never an in-process flush.",
+      "description": "Drain the store's dirty queue (action=flush: one attempt, answered with the flush's counts; wait=true allows the long bound a big queue needs; handoff=true hands the flush to the daemon and answers its ack, {queued, sync_errors}) or append paths to it (action=enqueue, files required). A busy daemon is VerbBusyError, never an in-process flush.",
       "schema": {
         "type": "object",
         "properties": {
@@ -3004,6 +3017,9 @@
             }
           },
           "wait": {
+            "type": "boolean"
+          },
+          "handoff": {
             "type": "boolean"
           },
           "timeout": {
@@ -3024,6 +3040,7 @@
       },
       "defaults": {
         "files": null,
+        "handoff": false,
         "timeout": null,
         "wait": false
       },
@@ -3035,8 +3052,8 @@
       "timeouts": {
         "enqueue": 25.0,
         "flush": 60.0,
-        "flush-async": 60.0,
-        "flush-wait": 600.0
+        "flush-wait": 600.0,
+        "handoff": 25.0
       },
       "idempotent_by": {
         "enqueue": "natural",

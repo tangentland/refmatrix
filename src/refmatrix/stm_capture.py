@@ -201,21 +201,41 @@ def _tool_call_key(d: dict) -> str:
 
 _TEXTLESS_TOOLS = ("Agent", "Task", "SendMessage")
 
+# The bulk keys the ring drops from a non-Bash tool's input (`tool_event_fields`'s `detail`): the
+# ONE copy, which `instructions` imports (a bind on a key the ring drops can never be hit by
+# replay, bsd-i1b1 r1 #b-1; task 24.6 R4 folded its second copy here).
+RING_DROPPED_KEYS = frozenset({"content", "new_string", "old_string", "edits"})
 
-def _tool_event_fields(d: dict) -> tuple[str, list[str], str | None]:
-    """(terse, refs, detail) for one tool envelope — shared by the pre and post
-    hooks so a parked call and its completion describe themselves identically.
 
-    `refs` is the graph-facing token set (file paths only, explicitly passed so
-    `record()` never ref-extracts a whole command line). `detail` is the
-    verbatim action — the command string, the grep pattern — which `terse`
-    drops as soon as any path ref is extractable."""
-    tool = d.get("tool_name") or "tool"
-    if tool in _TEXTLESS_TOOLS or str(tool).startswith("mcp__"):
-        # Task U1 D2c (bug-326): a spawn's prompt, a message's text and an MCP call's input
-        # never reach the ring (nor the in-flight sidecar): the tool name only.
-        return str(tool), [], None
-    ti = d.get("tool_input") or {}
+def is_textless(tool: "str | None") -> bool:
+    """Task U1 D2c (bug-326, L255): a spawn, a message and an MCP call are recorded by tool name
+    only, never their prompt, message or arguments (24.6 d5: one ring policy on both
+    transports)."""
+    t = str(tool or "")
+    return t in _TEXTLESS_TOOLS or t.startswith("mcp__")
+
+
+def tool_event_fields(tool_name: "str | None", tool_input: "dict | None", *,
+                      cwd: "str | None", tool_use_id: "str | None",
+                      agent_id: "str | None") -> dict:
+    """THE tool-event builder (task 24.6 R4, L128, Q34): one tool call's ring fields, shared by
+    the pre and the post halves of both transports (the shell hook and `rmx_focus_observe`
+    reach it through `observe`), so a parked call, its completion, its git milestone and its
+    `abandoned` line describe themselves identically.
+
+    `terse` is the graph-facing summary, `refs` the graph-facing token set (file paths only,
+    passed explicitly so `record()` never ref-extracts a whole command line), `detail` the
+    verbatim action (the command string, the structured input less `RING_DROPPED_KEYS`), which
+    `terse` drops as soon as a path ref is extractable. `tool`, `cwd` and `tool_use_id` are the
+    call's own, and `origin` is `agent:<agent_id>` for a subagent's call, else `parent` (19.0
+    R2's field, which `Stm.events_n` reads). A textless tool (`is_textless`) keeps its name
+    only."""
+    tool = tool_name or "tool"
+    fields = {"tool": str(tool), "cwd": cwd, "tool_use_id": tool_use_id,
+              "origin": f"agent:{agent_id}" if agent_id else "parent"}
+    if is_textless(tool):
+        return {"terse": str(tool), "refs": [], "detail": None, **fields}
+    ti = tool_input or {}
     refs: list[str] = []
     fp = ti.get("file_path")
     if isinstance(fp, str):
@@ -233,13 +253,23 @@ def _tool_event_fields(d: dict) -> tuple[str, list[str], str | None]:
     elif isinstance(ti, dict) and ti:
         # Grep/Read/Glob and friends: keep the structured input, minus bulk
         # payloads that would swamp the ring.
-        slim = {k: v for k, v in ti.items()
-                if k not in ("content", "new_string", "old_string", "edits")}
+        slim = {k: v for k, v in ti.items() if k not in RING_DROPPED_KEYS}
         detail = json.dumps(slim, default=str) if slim else None
     else:
         detail = None
     terse = f"{tool} {' '.join(refs) or (cmd or '')}".strip()[:300]
-    return terse, refs, detail
+    return {"terse": terse, "refs": refs, "detail": detail, **fields}
+
+
+# The fields a ring line carries for its call (R4): every tool-call line (the `tool` line, a git
+# milestone, the sweep's `abandoned` line) takes them from the builder.
+CALL_FIELDS = ("tool", "cwd", "tool_use_id", "origin")
+
+
+def call_extra(fields: dict) -> dict:
+    """The builder's call fields as a ring line's `extra` (a None `cwd` or `tool_use_id` is
+    left out: an envelope that names none records none)."""
+    return {k: fields[k] for k in CALL_FIELDS if fields.get(k) is not None}
 
 
 
@@ -272,7 +302,7 @@ def observe(root: Path, event: str, session: str, *, tool: "str | None" = None,
             tool_use_id: "str | None" = None, prompt: "str | None" = None,
             text: "str | None" = None, transcript_path: "str | None" = None,
             agent_id: "str | None" = None, cwd: "str | None" = None,
-            owner_pid: "int | None" = None) -> dict:
+            owner_pid: "int | None" = None, call_log: bool = False) -> dict:
     """Record one Claude Code hook event in `session`'s ring (the body of `rmx focus hook`,
     moved here, task 24.2a R3). Raises `OSError` when the ring cannot be written: the CLI turns
     it into its one `Error:` line and exit 1, the host into a failed verb call, never swallowed.
@@ -285,6 +315,14 @@ def observe(root: Path, event: str, session: str, *, tool: "str | None" = None,
     assistant message of `transcript_path`. `owner_pid` is the Claude pid the CLI twin resolved
     (it names the owner of a recorded sweep failure); the host passes none.
 
+    Every tool-call line carries the builder's `tool`, `cwd`, `tool_use_id` and `origin`
+    (`tool_event_fields`, task 24.6 R4), the park record included, so the sweep's `abandoned`
+    line carries them too. A `tool` event whose `result` is the engine's error answer
+    (`{"isError": true, "result": <text>}`: a call the permission check refused, re-probe row 4)
+    records that text, whole, as `refused` (24.6 C5). `call_log` (24.6 R9: the verb sets it for
+    a mod caller only) makes a `tool-pre` of a textless call (`is_textless`) also append its full
+    text to the session's call log (`stm.call_log_append`); the shell twin never sets it.
+
     Answers `{"recorded": bool, ...}`. A `tool` event for a `tool_use_id` the ring already holds
     records nothing and answers `{"recorded": False, "replayed": True}` (R14)."""
     from refmatrix import stm as stm_mod
@@ -293,8 +331,14 @@ def observe(root: Path, event: str, session: str, *, tool: "str | None" = None,
     s = stm_mod.Stm(root, session)
     d = {"tool_name": tool, "tool_input": input, "tool_use_id": tool_use_id, "cwd": cwd,
          "tool_response": result}
+    fields = (tool_event_fields(tool, input, cwd=cwd, tool_use_id=tool_use_id,
+                                agent_id=agent_id) if event in ("tool-pre", "tool") else {})
     if event == "tool-pre":
-        terse, refs, detail = _tool_event_fields(d)
+        terse, refs, detail = fields["terse"], fields["refs"], fields["detail"]
+        if call_log and tool_use_id and is_textless(tool):
+            # R9: the text the ring leaves out, kept beside it, keyed by `tool_use_id`. A
+            # failure raises (OSError) like the ring's own: a memory path is never masked.
+            stm_mod.call_log_append(root, session, tool_use_id, call_text(tool, input))
         cmd = (input or {}).get("command")
         # bug-318: the ref state BEFORE a command that runs a ref-moving git verb, so the
         # post hook can tell a milestone (something moved) from a failed or no-op verb.
@@ -309,7 +353,8 @@ def observe(root: Path, event: str, session: str, *, tool: "str | None" = None,
                 except Exception as e:  # noqa: BLE001 -- the post hook records it, visibly
                     sig[prepo] = f"!{type(e).__name__}"
             sig = sig or None
-        s.inflight_begin(_tool_call_key(d), terse=terse, refs=refs, detail=detail, sig=sig)
+        s.inflight_begin(_tool_call_key(d), terse=terse, refs=refs, detail=detail, sig=sig,
+                         call=call_extra(fields))
         return {"recorded": True, "event": event, "parked": True}
     if event == "input":
         if prompt:
@@ -341,9 +386,9 @@ def observe(root: Path, event: str, session: str, *, tool: "str | None" = None,
     # event == "tool"
     if tool_use_id and recorded_tool_use(s, tool_use_id):
         return {"recorded": False, "replayed": True, "event": event}
-    own = {"tool_use_id": tool_use_id} if tool_use_id else None
+    own = call_extra(fields) or None
     parked = s.inflight_end(_tool_call_key(d)) or {}
-    terse, refs, detail = _tool_event_fields(d)
+    terse, refs, detail = fields["terse"], fields["refs"], fields["detail"]
     cmd = (input or {}).get("command")
     # Git milestones (bug-318): EVERY ref-moving git call the command ran, each judged in the
     # repo it ran in; recorded as `<verb> <short-sha> <subject>` read from git, never from the
@@ -413,5 +458,32 @@ def observe(root: Path, event: str, session: str, *, tool: "str | None" = None,
                 n += 1
     if n:
         return {"recorded": True, "event": event, "events": n}
-    s.record("tool", terse, refs=refs, detail=detail, extra=own)
+    refused = refusal_text(result)
+    s.record("tool", terse, refs=refs, detail=detail,
+             extra={**(own or {}), **({"refused": refused} if refused is not None else {})})
     return {"recorded": True, "event": event, "events": 1}
+
+
+def refusal_text(result: "dict | str | None") -> "str | None":
+    """The engine's error answer of a call (`{"isError": true, "result": <text>}`, the form the
+    mod's `next` returns for a call the permission check refused, re-probe row 4), as given and
+    whole; None for any other result (24.6 C5)."""
+    if isinstance(result, dict) and result.get("isError") is True:
+        r = result.get("result")
+        return r if isinstance(r, str) else json.dumps(r, default=str)
+    return None
+
+
+def call_text(tool: "str | None", tool_input: "dict | None") -> str:
+    """The full text of a textless call (24.6 R9): an Agent or Task `prompt`, a SendMessage
+    `message`, an MCP call's string arguments (one `key: value` line each, in input order)."""
+    ti = tool_input or {}
+    t = str(tool or "")
+    for key in ({"Agent": ("prompt",), "Task": ("prompt",),
+                 "SendMessage": ("message",)}.get(t) or ()):
+        v = ti.get(key)
+        if isinstance(v, str):
+            return v
+        if v is not None:
+            return json.dumps(v, default=str)
+    return "\n".join(f"{k}: {v}" for k, v in ti.items() if isinstance(v, str))

@@ -32,9 +32,11 @@ from pathlib import Path
 from refmatrix import envknob
 
 # The generated prompt commands this covers (L460: `handoff remind` is in: its one stderr source,
-# the envelope parser, records a pointer-error row no surface prints). `tests/test_hook_wiring.py
-# ::test_every_prompt_hook_command_keeps_its_stderr` walks the render against it.
-REPORTED = ("scan-prompt", "memory recall", "handoff remind")
+# the envelope parser, records a pointer-error row no surface prints; task 24.6 R8, bug-534:
+# `curator status` is in, its spool warnings go to stderr and `_counted` sees no exit-0 line).
+# `tests/test_hook_wiring.py::test_every_prompt_hook_command_keeps_its_stderr` walks the render
+# against it.
+REPORTED = ("scan-prompt", "memory recall", "handoff remind", "curator status")
 
 # A row is skipped when the file's tail holds one with the same hook and key this recently.
 EVERY_S_ENV = "RMX_HOOK_REPORT_EVERY_S"
