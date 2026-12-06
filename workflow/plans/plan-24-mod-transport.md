@@ -5,7 +5,7 @@ title: "Plan 24: refmatrix's Claude Code integration as a mod — tighter integr
 tags: [plan, mod, plugin, hooks, mcp, transport, http, integration]
 metadata:
   node_type: plan
-  status: approved
+  status: in-progress
   created: 2026-10-20
   updated: 2026-11-29
 ---
