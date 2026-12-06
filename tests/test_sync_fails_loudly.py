@@ -668,7 +668,11 @@ def test_the_sync_verbs_handoff_acks_and_carries_the_recorded_error(gitproj):
     _enqueue(x, d)
     n0 = len(_async_lines(root))
     v = verbs.VERBS["rmx_sync"]
-    ack = v.run(root, {"action": "flush", "handoff": True})
+    try:
+        ack = v.run(root, {"action": "flush", "handoff": True})
+    except verbs.VerbError as e:        # HEAD: the flag is dropped and the WAITING flush runs
+        raise AssertionError(f"expected {{'queued': True, …}}, received the waiting flush's "
+                             f"error: {e}") from None
     assert ack.get("queued") is True, f"expected {{'queued': True, …}}, received {ack}"
     assert not ack.get("sync_errors"), f"the first ack already carries an error: {ack}"
     _await_failed_flush(root, n0)

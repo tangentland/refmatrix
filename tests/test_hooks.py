@@ -1141,7 +1141,7 @@ _MOVED = {
 
 
 _SPEC_GUARD = ('[ -n "${RMX_MOD_LIVE:-}" ] && [ $(( $(/bin/date +%s) - RMX_MOD_LIVE )) -lt 45 ] '
-               '&& case ",${RMX_MOD_EVENTS:-}," in *,%s,*) exit 0;; esac; ')
+               '&& case ",${RMX_MOD_EVENTS:-}," in *,<class>,*) exit 0;; esac; ')
 
 
 def _prefixed(hooks: dict, classes) -> dict:
@@ -1151,7 +1151,7 @@ def _prefixed(hooks: dict, classes) -> dict:
     out = {}
     for event, entries in hooks.items():
         out[event] = [{**e, "hooks": [
-            {**hk, "command": (_SPEC_GUARD % cls + hk["command"])
+            {**hk, "command": (_SPEC_GUARD.replace("<class>", cls) + hk["command"])
              if (cls := _entry_class(event, hk["command"])) in classes else hk["command"]}
             for hk in e["hooks"]]} for e in entries]
     return out
