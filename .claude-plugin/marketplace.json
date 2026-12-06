@@ -1,0 +1,15 @@
+{
+  "name": "tangentland",
+  "owner": {
+    "name": "tangentland"
+  },
+  "description": "refmatrix (rmx): a reference matrix and agent memory for Claude Code, as a plugin beside the rmx CLI.",
+  "plugins": [
+    {
+      "name": "rmx",
+      "source": "./mod",
+      "description": "refmatrix for Claude Code: the rmx verbs as mod tools over the local daemon's HTTP socket. Needs a local rmx install (see the README).",
+      "version": "0.91.0"
+    }
+  ]
+}

@@ -10,6 +10,11 @@ import {
   fetches, identity, lastStatus, logs, opsOf, registered, rejection, start, statuses, text, toasts,
   world,
 } from './support.ts'
+// task 24.7 (red-247): the provenance test reads the mod's own module memory (the copy's id), so
+// it runs the module through the harness (red-245's notes, issue 2)
+import { register } from '../src/index.ts'
+import { MOD_VERSION } from '../src/version.ts'
+import { harness } from './support.ts'
 
 describe('handshake', () => {
   test('a verb whose identity hash differs is not registered, the other 39 are, with one toast and `schema: 1 skipped`', async ($, on) => {
@@ -162,4 +167,47 @@ describe('handshake', () => {
     const r = await $.tool.call({ tool: 'mcp__rmx__context', ref: 'x' })
     expect(text(r)).toBe(ENGINE)
   })
+})
+
+// ---- task 24.7 d8, q5 (red-247): which copy sent each request -----------------------------------
+// q5: the provenance is this copy's plugin id: the engine's `$.plugin` gives `{name, root}` only
+// (red-245's probe, the harness), so the mod reads it from `tool.describe`'s `provider.plugin` for
+// a tool it registered (batch 4: `{"plugin": "rmx@inline", "tier": "user"}`); `unknown` until then.
+// A tool of an MCP server named `rmx` has the same `mcp__rmx__` prefix and the provider `mcp:rmx`:
+// it is not this copy. The describe hook returns the engine's answer unchanged.
+const hdr = (o: any, name: string) =>
+  Object.entries(o.e.init?.headers ?? {}).find(([k]) => k.toLowerCase() === name.toLowerCase())?.[1]
+
+describe('provenance', () => {
+  for (const id of ['rmx@inline', 'rmx@tangentland']) {
+    test(`the provenance header is the copy's plugin id once known (${id}), \`unknown\` before (q5)`, async () => {
+      const h = harness()
+      await h.load(register)
+      await h.start()
+      const before = opsOf(h.w, 'http.fetch')
+      expect(before.length, 'the handshake made no request').toBeGreaterThan(0)
+      for (const o of before) {
+        const p = hdr(o, 'X-Rmx-Mod-Provenance')
+        expect(p, `expected X-Rmx-Mod-Provenance 'unknown' before tool.describe, received ${p}`).toBe('unknown')
+        const v = hdr(o, 'X-Rmx-Mod-Version')
+        expect(v, `expected X-Rmx-Mod-Version '${MOD_VERSION}', received ${v}`).toBe(MOD_VERSION)
+      }
+      const answer = { isDeferred: true }
+      const foreign = await h.fire('tool.describe', { tool: 'mcp__rmx__only_mcp', isDeferred: true,
+        provider: { plugin: 'mcp:rmx', tier: 'user' } }, () => answer)
+      expect(foreign, 'tool.describe must return the engine answer unchanged').toEqual(answer)
+      const own = await h.fire('tool.describe', { tool: 'mcp__rmx__context', isDeferred: true,
+        provider: { plugin: id, tier: 'user' } }, () => answer)
+      expect(own, 'tool.describe must return the engine answer unchanged').toEqual(answer)
+      const n = opsOf(h.w, 'http.fetch').length
+      await h.toolCall('mcp__rmx__context', { ref: 'route_request' })
+      const after = opsOf(h.w, 'http.fetch').slice(n)
+      const call = after.find((o: any) => String(o.e.url).endsWith('/v1/verbs/rmx_context'))
+      expect(call, 'mcp__rmx__context made no rmx_context request').toBeDefined()
+      for (const o of after) {
+        const p = hdr(o, 'X-Rmx-Mod-Provenance')
+        expect(p, `expected X-Rmx-Mod-Provenance '${id}', received ${p}`).toBe(id)
+      }
+    })
+  }
 })
