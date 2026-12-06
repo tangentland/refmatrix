@@ -105,7 +105,7 @@ export function rejection(caseName: string, socketPath: string, verb = 'rmx_cont
 export type Op = { ev: string; e: any; seq: number; at: number; phase: string }
 type Req = { url: string; init: any; verb: string; socketPath: string; body: any }
 type FetchAnswer = Reply | { deny: string }
-type Handler = (req: Req, w: World) => FetchAnswer | undefined
+type Handler = (req: Req, w: World) => FetchAnswer | undefined | Promise<FetchAnswer | undefined>
 
 export type World = ReturnType<typeof makeWorld>
 
@@ -174,6 +174,9 @@ function answers(w: any): Record<string, (e: any) => any> {
   const A: Record<string, (e: any) => any> = {
     'session.id': e => w.sessionIdDeny !== undefined ? { deny: w.sessionIdDeny } : { value: w.sid },
     'session.root': () => ({ value: w.root }),
+    // 24.6 (red-246): `$.session.cwd()`, the cwd the mod passes to the observe and to the rules
+    // envelope (q6: the session's, until re-probe row N2 shows a loop's own: it did not)
+    'session.cwd': () => ({ value: w.root }),
     'env.get': e => ({ value: w.env[e.name] }),
     'env.set': e => { w.env[e.name] = e.value; return { value: {} } },
     'fs.stat': e => w.dirs.has(e.path) ? { value: { kind: 'dir', size: 64, mtimeMs: 1, isLink: false } }
@@ -185,12 +188,14 @@ function answers(w: any): Record<string, (e: any) => any> {
       ? { value: [...[...w.dirs].filter(d => d !== e.path && parentOf(d) === e.path).map(d => ({ name: d.slice(e.path.length + 1), kind: 'dir', size: 64, mtimeMs: 1, isLink: false })),
                   ...Object.keys(w.files).filter(f => parentOf(f) === e.path).map(f => ({ name: f.slice(e.path.length + 1), kind: 'file', size: 1, mtimeMs: 1, isLink: false }))] }
       : missing(e.path),
-    'http.fetch': e => {
+    // 24.6 (red-246): a per-verb override may return a Promise (a gate the test releases), so a
+    // test can show the mod AWAITS an answer before it asks for the next
+    'http.fetch': async e => {
       let body: any
       try { body = e.init?.body ? JSON.parse(e.init.body) : undefined } catch { body = undefined }
       const req = { url: e.url, init: e.init, body, verb: String(e.url).split('/v1/verbs/')[1] ?? '',
                     socketPath: e.init?.socketPath }
-      const over = w.verbs[req.verb]?.(req, w)
+      const over = await w.verbs[req.verb]?.(req, w)
       const a = over ?? defaultAnswer(req, w)
       return 'deny' in a ? a : { value: a }
     },
@@ -326,6 +331,7 @@ export function harness(opts: { options?: Record<string, any> } = {}) {
     'tool.register': def => def,
     'session.id': () => ({}),
     'session.root': () => ({}),
+    'session.cwd': () => ({}),
   }
   const $: any = new Proxy({}, {
     get: (_t, noun: string) => {
@@ -393,8 +399,59 @@ export function harness(opts: { options?: Record<string, any> } = {}) {
     },
     async end(reason: string) { return fire('session.end', { reason }, () => ({ sessionId: w.sid })) },
     async toolCall(tool: string, args: Record<string, any> = {}, agentId?: string) {
+      // 24.6 (red-246): the engine's own answer is an op too (`beneath`), so a test can order
+      // the mod's requests before and after it
       return fire('tool.call', { tool, ...args, ...(agentId ? { agentId } : {}), tool_use_id: `toolu_${++w.seq}` },
-                  () => ({ result: ENGINE }))
+                  () => { w.ops.push({ ev: 'beneath', e: {}, seq: ++w.seq, at: now, phase: w.phase }); return { result: ENGINE } })
     },
   }
+}
+
+// ---- 24.6 (red-246): the context and observation tests' helpers ------------------------------
+
+export const HOOKS_FILE = `${PROJECT}/.claude/rmx-hooks.json`
+export const SIDECAR_FILE = `${PROJECT}/.claude/rmx-instructions.prefilter`
+
+// A harness with the mod loaded and started. `guard` is the project's recorded `mod_guard` (24.6
+// d9, R7: the list of classes the mod works, in `.claude/rmx-hooks.json` `flags`); none recorded
+// is no class (q7: exactly one transport carries a class). `sidecar` is the project's prefilter
+// sidecar text. `register` is the test file's own import (a module the kit loads is not the
+// instance a test imports: red-245's notes, issue 2).
+export async function modReady(register: any, opts: {
+  guard?: string[]; sidecar?: string; options?: Record<string, any>; flags?: Record<string, any>
+} = {}) {
+  const h = harness({ options: opts.options })
+  if (opts.guard !== undefined || opts.flags !== undefined) {
+    h.w.files[HOOKS_FILE] = JSON.stringify({ flags: { ...(opts.flags ?? {}),
+      ...(opts.guard !== undefined ? { mod_guard: opts.guard } : {}) } })
+  }
+  if (opts.sidecar !== undefined) h.w.files[SIDECAR_FILE] = opts.sidecar
+  await h.load(register)
+  await h.start()
+  return h
+}
+
+// What stands for the engine beneath the mod's hooks: answers `answer` and records one `beneath`
+// op (seq-ordered with the mod's requests) and the event it was handed.
+export function beneathOf(h: any, answer: any) {
+  const seen: any[] = []
+  const fn = (e: any) => {
+    seen.push(e)
+    h.w.ops.push({ ev: 'beneath', e: clone(e), seq: ++h.w.seq, at: h.w.now(), phase: h.w.phase })
+    return answer
+  }
+  return Object.assign(fn, { seen })
+}
+
+// the request bodies of one verb, in order
+export const bodies = (w: any, verb: string): any[] => fetches(w, verb).map((f: any) => f.body)
+// every verb request the mod made after `phase` started, in order, as `verb`
+export const verbsAsked = (w: any, phase = 'after-start'): string[] =>
+  fetches(w).filter((f: any) => f.phase === phase).map((f: any) => f.verb)
+// the sequence number of a verb's n-th request / of the n-th `beneath` op
+export const seqOf = (w: any, verb: string, n = 0): number | undefined => fetches(w, verb)[n]?.seq
+export const beneathSeq = (w: any, n = 0): number | undefined => opsOf(w, 'beneath')[n]?.seq
+// let every pending microtask run (the mod's awaits settle) without advancing a clock
+export async function settle(n = 40): Promise<void> {
+  for (let i = 0; i < n; i++) await Promise.resolve()
 }
