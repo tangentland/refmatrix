@@ -42,3 +42,5 @@ GREEN owns the other leg, so stay in your files. Your summary declares `kind: fe
 limits: tool_calls=350 commits=16 lane_runs=6 active_min=120
 
 ## Amendments {#amendments}
+
+**A1 (the lead, 2026-12-06), red-0920's issues (`0920-red-notes.md`):** (2) an edit whose observe was queued reaches the store through the `rmx_sync` verb, directly or through the outbox, as RED pinned; no direct `dirty.queue` write. (5) every load / modify / save of the outbox, replay's included, uses `ifVersion` and retries; the replay-versus-enqueue race stays unpinned (the kit has no gate on `store.get`): say how your code closes it in your summary. Issue 7 needs nothing.

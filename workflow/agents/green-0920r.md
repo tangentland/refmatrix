@@ -42,3 +42,5 @@ GREEN owns the other leg, so stay in your files. Your summary declares `kind: fe
 limits: tool_calls=350 commits=16 lane_runs=6 active_min=120
 
 ## Amendments {#amendments}
+
+**A1 (the lead, 2026-12-06), red-0920's issues (`0920-red-notes.md`):** (1) the daemon-free path is `rmx verb run rmx_rules_fire` in the project, as RED pinned (24.5 d5's spawn path, the same verb). (3) a host 504 `DeadlineExceeded` (`HostError` in the mod) is a busy daemon too: it takes the daemon-free path; add a test for it and list it in your summary as yours, with how it was seen failing. (4) the PostToolUse half takes the same busy path (its checks' context must reach the model); add a test likewise. (6) a held pre-context is dropped when its call's `tool.call` returns, and the held map is bounded (oldest first past a small cap, said once); state the cap in your summary. Issue 7 needs nothing.
