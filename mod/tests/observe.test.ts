@@ -59,7 +59,7 @@ describe('observe', () => {
     // the mod's tool answered (the engine beneath was never reached) and the observe saw ITS answer
     expect(r?.result).not.toBe(ENGINE)
     expect(opsOf(h.w, 'beneath').length).toBe(0)
-    expect(JSON.stringify(post.args.result)).toContain(typeof r.result === 'string' ? r.result.slice(0, 40) : 'result')
+    expect(post.args.result, 'the `tool` observe carries the answer the mod gave').toEqual(r)
     // pre, then the verb call, then the post
     expect(seqOf(h.w, 'rmx_focus_observe', 0)!).toBeLessThan(seqOf(h.w, 'rmx_context')!)
     expect(seqOf(h.w, 'rmx_context')!).toBeLessThan(seqOf(h.w, 'rmx_focus_observe', 1)!)
