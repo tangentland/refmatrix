@@ -240,6 +240,7 @@ export async function engineWrite($: any, verb: string, args: Record<string, unk
                       err instanceof VerbBusyError || err instanceof VerbAbsentError
     if (!retryable) throw err
     await enqueue($, { key, verb, args: args as Record<string, unknown>, session: sid, ts,
+                       store: found.storeRoot,
                        ...(opts.agentId ? { agentId: opts.agentId } : {}) })
     return { queued: true, key }
   }

@@ -230,4 +230,54 @@ describe('outbox across stores (0920-B2)', () => {
     const sets = opsOf(s1.w, 'store.set').concat(opsOf(s2.w, 'store.set')).filter((o: any) => o.e.key === 'outbox')
     expect(sets.every((o: any) => o.e.ifVersion !== undefined), 'an outbox save without `ifVersion`').toBe(true)
   })
+
+  // green-0920o: the races RED could not gate (red-0920 notes, issue 5), seen with a writer that
+  // lands between a session's read of `outbox` and its save, as another session's would.
+  test('a save that loses the version race re-reads and keeps the other session\'s entry', async () => {
+    const h = await ready()
+    absent(h.w)
+    const other = { key: 'k-other', verb: VERB, args: tu('tu-other'), session: 's-x', ts: 1, store: STORE }
+    let armed = true
+    class Racing extends Map<string, number> {
+      get(k: string) {
+        const v = super.get(k)
+        if (k === 'outbox' && armed) {          // the other writer lands right after this read
+          armed = false
+          h.w.store.set('outbox', [other]); h.w.storeLast += 1; this.set('outbox', h.w.storeLast)
+        }
+        return v
+      }
+    }
+    h.w.storeVersions = new Racing(h.w.storeVersions)
+    await write(h, tu('tu-mine'))
+    const got = outbox(h.w).map((e: any) => e.args.tool_use_id).sort()
+    expect(got, `expected both entries, received ${JSON.stringify(got)}`).toEqual(['tu-mine', 'tu-other'])
+  })
+
+  test('a replay\'s removal of what it sent keeps an entry queued while it sent', async () => {
+    const h = await ready()
+    absent(h.w)
+    await write(h, tu('tu-1'))
+    upAgain(h.w)
+    h.w.phase = 'replay'
+    // the host's answer for the replayed write is the moment another session queues its own
+    h.w.verbs[VERB] = () => {
+      h.w.store.set('outbox', [...outbox(h.w), { key: 'k-late', verb: VERB, args: tu('tu-late'), session: 's-x', ts: 1, store: STORE }])
+      h.w.storeLast += 1; h.w.storeVersions.set('outbox', h.w.storeLast)
+      return undefined
+    }
+    await h.advance(TICK)
+    const left = outbox(h.w).map((e: any) => e.args.tool_use_id)
+    expect(left, `expected only the late entry to stay, received ${JSON.stringify(left)}`).toEqual(['tu-late'])
+  })
+
+  test('an entry recorded before entries carried a store is replayed by the current store', async () => {
+    const h = await ready()
+    h.w.store.set('outbox', [{ key: 'k-old', verb: VERB, args: tu('tu-old'), session: 's-old', ts: Number(await h.$.clock.now()) }])
+    h.w.storeLast += 1; h.w.storeVersions.set('outbox', h.w.storeLast)
+    h.w.phase = 'replay'
+    await h.advance(TICK)
+    expect(ids(replays(h.w))).toEqual(['tu-old'])
+    expect(outbox(h.w)).toEqual([])
+  })
 })
