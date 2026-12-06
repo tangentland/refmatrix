@@ -5,7 +5,7 @@ title: "Plan 34: negation with teeth: forget, retract and supersede move to a hi
 tags: [plan, memory, negation, forget, contradiction, supersede, history, token-budget]
 metadata:
   node_type: plan
-  status: drafting
+  status: approved
   created: 2026-12-05
 ---
 

@@ -5,7 +5,7 @@ title: "Task 34.1: a forget that sticks: a history entry every rebuild path hono
 tags: [task, plan-34, negation, forget, history, tombstone, guardrail, authorization, row-1z]
 metadata:
   node_type: task
-  status: drafting
+  status: approved
   plan: plan-34-negation
   kind: feature
   pop_row: 1z
