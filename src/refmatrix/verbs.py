@@ -5149,6 +5149,14 @@ INTERNAL_CLI: dict[tuple[str, ...], str] = {
     # point for a comparison (POP row 7); its logic is `refmatrix.switches`.
     ("switch",): (f"the injection-point switch (scan-prompt pause, L423) — "
                   f"{_INTERNAL_DECISION}"),
+    # task 24.7 d9 (q1, L500): an operator command, not an agent verb: it writes the user's
+    # Claude Code settings (CLAUDE_CODE_PLUGIN_DIRS) to load the deploy tree's mod, so only the
+    # operator runs it, in their own process, as `switch`; its logic is `refmatrix.modctl`.
+    **{("mod", sub): (f"the operator command for the deploy tree's Claude Code mod: {what} "
+                      f"(task 24.7) — {_INTERNAL_DECISION}")
+       for sub, what in (("status", "which copy loads and which served each session"),
+                         ("enable", "adds the deploy copy to the user settings' env"),
+                         ("disable", "removes it"))},
     ("learn",): f"the grep→graph learning switch, bare form — {_INTERNAL_DECISION}",
     ("learn", "on"): f"the grep→graph learning switch — {_INTERNAL_DECISION}",
     ("learn", "off"): f"the grep→graph learning switch — {_INTERNAL_DECISION}",

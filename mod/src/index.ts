@@ -14,6 +14,8 @@
 //   prompt.submit  (24.6 R1) the input observe, then scan, recall and the curator line
 //   turn.complete  (24.6 R5) `say`, summarize --promote, the sync hand-off
 //   tool.check     (24.6 R6) the compiled table's pre half through `rmx_rules_fire`
+//   tool.describe  (24.7 d8, q5) learns this copy's plugin id for X-Rmx-Mod-Provenance; the
+//                  engine's answer is returned unchanged
 //
 // Each 24.6 hook works its class only when the project records it in `mod_guard` (q7).
 //
@@ -27,6 +29,7 @@ import { onPromptSubmit } from './context.ts'
 import { handshake, onSessionEnd } from './handshake.ts'
 import { callOf, observePost, observePre } from './observe.ts'
 import type { Call } from './observe.ts'
+import { noteProvider } from './copy.ts'
 import { serveToolCall } from './route.ts'
 import { onToolCheck, rulesPost } from './rules.ts'
 import { resetSidecar } from './sidecar.ts'
@@ -120,4 +123,13 @@ export const register: Register = ((on: any, options?: any) => {
 
   on('tool.check', async ($: any, e: any, next: any) => onToolCheck($, e, next))
     .catch(($: any, e: any, next: any) => next(e))
+
+  on('tool.describe', async ($: any, e: any, next: any) => {
+    try {
+      noteProvider(e)
+    } catch (err) {
+      await say($, `rmx: tool.describe: ${errText(err)}`)
+    }
+    return next(e)
+  })
 }) as unknown as Register

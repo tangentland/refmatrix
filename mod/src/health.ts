@@ -7,7 +7,7 @@
 // HTTP socket the daemon could not bind, raises each as a toast ONCE per change, writes
 // `rmx.health` and redraws the status line, then replays the outbox when the daemon is up. No hook
 // sleeps (R15): the tick is a `$.clock.every` timer.
-import { callVerb } from './generated/client.ts'
+import { callVerb } from './copy.ts'
 import { TransportAbsent, TransportBusy } from './generated/errors.ts'
 import { TOOLS, VERB_HASHES } from './generated/verbs.ts'
 import { readIdentityFile } from './discovery.ts'

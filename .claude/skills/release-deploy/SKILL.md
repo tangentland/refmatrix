@@ -51,7 +51,8 @@ shipped: it names this workstation's deploy tree. {#lead}
    pull-ins the user chose are merged. If not, stop: review first.
 1. **Bump both files** in the release commit on `master`: `pyproject.toml` and
    `src/refmatrix/__init__.py`. A shared path is **major** (`0.N.0`); a fix in a few modules is
-   **minor** (`0.N.x`); when unsure, major. Never bump on a task branch.
+   **minor** (`0.N.x`); when unsure, major. Never bump on a task branch. Then `modgen --write`
+   ([[#mod-release]]).
 2. **Step 1b, the findings ledger** (L217), in the same commit: walk every row of
    `workflow/bullshit/OPEN.md`. A row whose fix sha is reachable from `master`
    (`git merge-base --is-ancestor <sha> master`), or that an L-row ruled, moves to
@@ -68,6 +69,7 @@ shipped: it names this workstation's deploy tree. {#lead}
    (the failed tests and the touched files' tests), never a second full suite (L404).
 6. **A second, short go / no-go** only on what the suite found that item 0's list did not
    (L401); otherwise item 0's go stands. No go, no deploy.
+7. **Tag:** `claude plugin tag mod`; the user pushes the tag and `main`.
 
 Then retry the edit.
 
@@ -82,7 +84,8 @@ Then retry the edit.
 3. `rmx daemon restart --relaunch` (it checks the new pid and version); a stop-path fix needs a
    SECOND restart to be observed.
 4. `rmx version -v`: no `[DEV TREE]`; the import path is `~/refmatrix` (the dist-info version
-   may lag an editable install).
+   may lag an editable install). Then `rmx mod status`: the mod at the new version
+   ([[#mod-release]]).
 5. `rmx hub relaunch-fleet`. A stale hub: `launchctl list` first, then `rmx hub stop` and ONE
    `launchctl kickstart`; never `rmx hub start`.
 6. Per fleet repo: `rmx install-hooks --check`, then `rmx install-hooks --apply` (it writes
@@ -108,6 +111,19 @@ home `~/.refmatrix` (its `backups/` aside), every `~/.claude/projects/*/memory/`
 settings, hooks, commands and agents, and the deploy tree's sha, to one dated
 `refmatrix-backup-mod-*` dir on littlebig, with a size and file count per source. It is kept
 outside the two-release keep rule (L451) until the user releases it. {#mod-full-backup-body}
+
+## The mod in a release {#mod-release}
+
+Task 24.7 (R5, R7; L500 q4; batch 6 rows N4, N5). The bump's commit also holds
+`PYTHONPATH=src .venv-eval/bin/python -m refmatrix.modgen --write`: it renders the mod's
+`plugin.json`, `mod/src/version.ts` and the root marketplace entry from `pyproject.toml`, and
+`--check` fails when one differs. `claude plugin tag mod`, at the repo root on the release
+commit, makes the tag `rmx--v<version>` and refuses when `plugin.json` and the marketplace entry
+disagree; the older `v0.90.4` and `v0.91.0` tags stay. After the deploy, `rmx mod status` shows
+the deploy copy's version and whether the user settings load it. A live session reloads the
+mod by its next turn after the fast-forward, else the next session takes it. A dev copy given by
+`--plugin-dir` wins over the deploy copy in that session; two copies named `rmx` never both
+load, and `rmx mod status` names the copy that served each session. {#mod-release-body}
 
 ## Why {#why}
 

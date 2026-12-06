@@ -9,7 +9,7 @@
 // second process. A model tool's result is a STRING (d4); a failed call is `{ isError, result:
 // "<Type>: <message>" }`. An ENGINE write (24.6's observe and sync) goes through `engineWrite`,
 // which queues it in the outbox when neither the socket nor the spawn delivered it.
-import { callVerb } from './generated/client.ts'
+import { callVerb } from './copy.ts'
 import type { Target } from './generated/client.ts'
 import {
   ERROR_BY_TYPE, HostError, TransportAbsent, TransportBusy, VerbAbsentError, VerbArgsError,

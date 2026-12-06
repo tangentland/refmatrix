@@ -8,7 +8,7 @@
 //       DIRECTORY that is not the user-level global root, then read its identity.json.
 // The slug branch of `_store_walk` (a `~/.claude/projects/<slug>/` cwd) needs `discover_roots()`
 // and is not in this walk: the hub answers it (2).
-import { callVerb } from './generated/client.ts'
+import { callVerb } from './copy.ts'
 import { TransportAbsent, TransportBusy, TransportUndialable } from './generated/errors.ts'
 import { S, errText, say } from './session.ts'
 import type { Found } from './session.ts'

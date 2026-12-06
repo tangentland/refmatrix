@@ -14,7 +14,11 @@
       "type": "string",
       "title": "Status line",
       "description": "How much of the store's health the status line shows: full, compact (the state and what needs attention), or off.",
-      "options": ["full", "compact", "off"],
+      "options": [
+        "full",
+        "compact",
+        "off"
+      ],
       "default": "full"
     },
     "outbox_max_entries": {

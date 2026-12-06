@@ -69,6 +69,8 @@ function fresh() {
     hub: 'unknown' as 'up' | 'down' | 'unknown',
     hubVersion: null as string | null,
     registered: new Set<string>(),
+    // task 24.7 d8, q5: this copy's plugin id, learned at `tool.describe` (copy.ts)
+    provenance: 'unknown' as string,
     collision: false,
     schemaSkipped: [] as string[],
     drift: [] as string[],

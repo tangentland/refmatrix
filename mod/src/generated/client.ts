@@ -4,6 +4,7 @@ import { ROUTES, SYNC_DEADLINE_S } from './verbs.ts'
 import type { Route } from './verbs.ts'
 import { ERROR_BY_TYPE, HostError, InFlight, UnknownJob, VerbArgsError } from './errors.ts'
 import { classifyTransportError } from '../transport.ts'
+import { MOD_VERSION } from '../version.ts'
 
 export type Target = { socketPath: string; tier: 'store' | 'hub' }
 export type Meta = { replayed: boolean; warnings: string[] }
@@ -13,6 +14,9 @@ export type CallOpts = {
   deadlineS?: number
   idempotencyKey?: string
   onMeta?: (meta: Meta) => void
+  // task 24.7 d8, q5: this copy's plugin id (`rmx@inline`, `rmx@<marketplace>`), sent as
+  // X-Rmx-Mod-Provenance on every request; `unknown` when the caller does not know it yet
+  provenance?: string
 }
 
 const POLL_WAIT_S = 20                 // rmx_job's wait_s ceiling (24.2 R13)
@@ -63,13 +67,18 @@ type Answer = { headers: any; body: any }
 
 // One request; a transport failure (the engine's rejection, or a body that is not the host's
 // JSON) is classified by the twin, never by HTTP status.
+// Every request names the mod build and the copy that sent it (task 24.7 d8): the verb host logs
+// both in the request's `cli.log` row, which `rmx mod status` reads.
 async function exchange($: any, target: Target, name: string, body: Record<string, unknown>,
-                        write: boolean): Promise<Answer> {
+                        write: boolean, opts: CallOpts): Promise<Answer> {
   const route = ROUTES[name]
   const ctx = { op: name, socketPath: target.socketPath, write }
   const init = {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-Rmx-Schema': route.hash },
+    headers: {
+      'Content-Type': 'application/json', 'X-Rmx-Schema': route.hash,
+      'X-Rmx-Mod-Version': MOD_VERSION, 'X-Rmx-Mod-Provenance': opts.provenance ?? 'unknown',
+    },
     body: JSON.stringify(body),
     socketPath: target.socketPath,
   }
@@ -95,11 +104,11 @@ async function exchange($: any, target: Target, name: string, body: Record<strin
 // a 425 InFlight waits Retry-After (2 s when unreadable, at most 5 s) and retries ONCE with the
 // same body (the same key); a second 425 is thrown by `unwrap` as InFlight
 async function send($: any, target: Target, name: string, body: Record<string, unknown>,
-                    write: boolean): Promise<Answer> {
-  let a = await exchange($, target, name, body, write)
+                    write: boolean, opts: CallOpts): Promise<Answer> {
+  let a = await exchange($, target, name, body, write, opts)
   if (a.body.ok === false && a.body.error?.type === 'InFlight') {
     await $.clock.sleep(retryAfterMs(a.headers))
-    a = await exchange($, target, name, body, write)
+    a = await exchange($, target, name, body, write, opts)
   }
   return a
 }
@@ -126,7 +135,7 @@ async function pollJob($: any, target: Target, jobId: string, jobDeadlineS: numb
   // the server ends a job at its deadline: this bound only guards a server fault
   const maxPolls = Math.ceil(jobDeadlineS / POLL_WAIT_S) + 1
   for (let i = 0; i < maxPolls; i++) {
-    const answer = unwrap(await exchange($, target, 'rmx_job', body, false)).result
+    const answer = unwrap(await exchange($, target, 'rmx_job', body, false, opts)).result
     if (answer?.status === 'done') {
       meta(answer, opts)
       return answer.result
@@ -154,7 +163,7 @@ export async function callVerb($: any, target: Target, name: string, args: Recor
   if (!submit) {
     body.deadline_s = Math.min(opts.deadlineS ?? SYNC_DEADLINE_S, SYNC_DEADLINE_S)
     if (key !== undefined) body.idempotency_key = key
-    const done = unwrap(await send($, target, name, body, write))
+    const done = unwrap(await send($, target, name, body, write, opts))
     meta(done, opts)
     return done.result
   }
@@ -168,7 +177,7 @@ export async function callVerb($: any, target: Target, name: string, args: Recor
   if (key !== undefined) body.idempotency_key = key
   let resubmitted = false
   for (;;) {
-    const accepted = unwrap(await send($, target, name, body, write))
+    const accepted = unwrap(await send($, target, name, body, write, opts))
     if (accepted.job_id === undefined) {      // answered inline (a replay of a finished key)
       meta(accepted, opts)
       return accepted.result

@@ -399,3 +399,39 @@ def test_claude_plugin_tag_names_rmx_v_the_release_and_reads_the_marketplace_ent
                        capture_output=True, text=True, timeout=300)
     assert b.returncode == 1 and "Version mismatch" in b.stdout + b.stderr, (
         f"an entry at 0.0.0 was not refused: {tail(b)}")
+
+
+# ---- task 24.7 d8 (green-247): no request leaves without the copy's id ---------------------------
+# A guard on a stated rule (mod/src/copy.ts): every verb call in the mod goes through copy.ts's
+# `callVerb`, which adds the copy's plugin id (`X-Rmx-Mod-Provenance`, q5). A module that imports
+# the generated client's `callVerb` directly sends `unknown` from every copy, and `rmx mod status`
+# would read the session's provenance wrong. A type-only import is not a call path.
+_CLIENT_IMPORT = re.compile(
+    r"""(?m)^import\s+(?!type\b)[^;]*?from\s+['"](?:\.\.?/)+generated/client(?:\.ts)?['"]""")
+
+
+def direct_client_importers(src_dir: Path) -> "list[str]":
+    """mod source files, other than the generated tree and copy.ts, holding a value import of
+    the generated route client."""
+    out = []
+    for p in sorted(src_dir.rglob("*.ts")):
+        rel = p.relative_to(src_dir).as_posix()
+        if rel.startswith("generated/") or rel == "copy.ts":
+            continue
+        if _CLIENT_IMPORT.search(p.read_text(encoding="utf-8")):
+            out.append(rel)
+    return out
+
+
+def test_every_mod_request_goes_through_the_copy_wrapper(tmp_path):
+    """task 24.7 d8, q5: no mod source file but copy.ts imports the generated `callVerb`, so
+    every request carries the copy's id. The planted case: a module importing it directly is
+    named; a type-only import is not."""
+    plant = tmp_path / "src"
+    plant.mkdir()
+    (plant / "planted.ts").write_text(
+        "import { callVerb } from './generated/client.ts'\n", encoding="utf-8")
+    (plant / "typed.ts").write_text(
+        "import type { Target } from './generated/client.ts'\n", encoding="utf-8")
+    assert direct_client_importers(plant) == ["planted.ts"], direct_client_importers(plant)
+    assert direct_client_importers(MOD / "src") == []
