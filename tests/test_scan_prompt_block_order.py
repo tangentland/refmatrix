@@ -699,7 +699,8 @@ def test_the_overflow_line_a_scan_printed_runs_as_printed():
     """Task 24.6 A3 (1): the overflow line keeps RED's form, `+N more: rmx context <id> <id> …`,
     and runs as printed: what follows `+N more: `, given to `bash -c` exactly as the CLI's
     `rmx scan-prompt` printed it, exits 0 and prints each id's context in turn, each anchored on
-    the entity the id names. The fixture puts an id with shell metacharacters on the line (a
+    the entity the id names (a grep-floor row's id, an unindexed file, gets the ranked grep over
+    it). The fixture puts an id with shell metacharacters on the line (a
     memory named `closet note (draft)`, printed escaped), so an id the shell would split or
     choke on fails here."""
     import shutil
@@ -739,8 +740,12 @@ def test_the_overflow_line_a_scan_printed_runs_as_printed():
         heads = re.findall(r"^=== context for `(.*)` ===$", r.stdout, re.M)
         assert heads == [row_id_decode(i) for i in ids], (
             f"`{cmd}` printed sections for {heads}, not for each id in turn {ids}")
+        # An entity row's id anchors its context on that entity; a grep-floor row (`gr`, an
+        # unindexed file) names no entity, and its context is the ranked grep over it.
+        floor = {row["id"] for row in _rows(scan.stdout) if row["cells"][0].split(":")[0] == "gr"}
+        assert set(ids) - floor, f"fixture: only grep-floor ids on the line: {ids}"
         chunks = re.split(r"^=== context for .* ===$", r.stdout, flags=re.M)[1:]
-        unanchored = [i for i, c in zip(ids, chunks) if "\nanchor: " not in c]
+        unanchored = [i for i, c in zip(ids, chunks) if i not in floor and "\nanchor: " not in c]
         assert not unanchored, f"ids that resolved to no entity: {unanchored}\n{r.stdout[-1500:]}"
     finally:
         shutil.rmtree(base, ignore_errors=True)
