@@ -333,6 +333,12 @@ _SELF_AUDIT = """## Self-audit
 """
 _TEST_FILE = "def test_alpha_one():\n    assert True\n"
 _NAMED = "- tests/test_alpha.py::test_alpha_one E AssertionError: alpha missing (bug-001)\n"
+# 24.6's merge-notes line (b4d40212, bsd-0920 B3): the test is named with its E line for mutant
+# M10, and M7 is recorded as surviving it.
+_M7_LINE = ("- tests/test_scan_prompt_block_order.py::test_the_prompt_command_prints_at_most_its_"
+            "budget E AssertionError: assert 10411 <= 8488 (mutant b4d40212 M10, log "
+            "lead-246-mut2b.log; M7, the overflow line past its cap, survived it: the fixture's "
+            "overflow line is short)\n")
 
 # check/state -> fails?
 _AC7 = {
@@ -385,6 +391,18 @@ _AC7 = {
     "seen-failing/kind-feature-no-e-line": True,
     "seen-failing/kind-bug-fix-group-no-e-line": True,
     "seen-failing/kind-bug-fix-and-feature-no-e-line": True,
+    # bug-574 (0920-B3, L503): a recorded surviving mutant holds the merge unless the same line
+    # names the test that kills it, with its E line. 24.6's M7 line is the case to catch, and a
+    # declared kind does not exempt it.
+    "seen-failing/mutant-survived-24-6-line": True,
+    "seen-failing/mutant-survived-in-summary-file": True,
+    "seen-failing/mutant-survived-with-feature-test-named": True,
+    "seen-failing/mutant-survived-killed-by-test-with-e-line": False,
+    "seen-failing/mutant-survived-killed-by-table-row": False,
+    "seen-failing/mutant-survived-killed-by-test-that-does-not-exist": True,
+    "seen-failing/mutant-survived-killed-by-test-e-none": True,
+    "seen-failing/mutant-survived-without-a-mutant-id": False,
+    "seen-failing/no-mutant-survived": False,
     "pop-in-commit/pop-in-merge-commit-itself": False,  # the POP staged in the merge commit
     "pop-in-commit/no-pop-in-project": False,         # the no-POP skip
     "registry-row/no-registry-in-project": False,     # the no-file skip
@@ -566,8 +584,34 @@ def test_builtin(cs):
                  "kind-feature-no-e-line": "kind: feature\n",
                  "kind-bug-fix-group-no-e-line": "kind: bug-fix group\n",
                  "kind-bug-fix-and-feature-no-e-line": "kind: bug fix\nkind: feature\n",
+                 # bug-574: 24.6's merge-notes line (b4d40212), the case to catch
+                 "mutant-survived-24-6-line": "kind: bug fix\n" + _M7_LINE,
+                 "mutant-survived-in-summary-file": "kind: bug fix\n",
+                 "mutant-survived-with-feature-test-named": _NAMED + _M7_LINE,
+                 "mutant-survived-killed-by-test-with-e-line": (
+                     "kind: bug fix\n- M7, the overflow line past its cap, survived the old "
+                     "tests; killed by tests/test_alpha.py::test_alpha_one E AssertionError: "
+                     "overflow line over 512 B\n"),
+                 "mutant-survived-killed-by-table-row": (
+                     "kind: bug fix\n| mutant | result | killer | E line |\n|---|---|---|---|\n"
+                     "| M7 | survived the old tests | killed by tests/test_alpha.py::test_alpha_one "
+                     "| E AssertionError: overflow line over 512 B |\n"),
+                 "mutant-survived-killed-by-test-that-does-not-exist": (
+                     "kind: bug fix\n- M7 survived; killed by tests/test_nope.py::test_nope "
+                     "E AssertionError: overflow\n"),
+                 "mutant-survived-killed-by-test-e-none": (
+                     "kind: bug fix\n- M7 survived; killed by tests/test_alpha.py::test_alpha_one "
+                     "E none\n"),
+                 # a survivor word with no mutant beside it is no survivor claim
+                 "mutant-survived-without-a-mutant-id": (
+                     "kind: bug fix\n- the old fixture survived the refactor\n"),
+                 "no-mutant-survived": (
+                     "kind: bug fix\n- every planted mutant failed a test; no mutant survived, "
+                     "0 survivors\n"),
                  }[state]
         files = {"tests/test_alpha.py": _TEST_FILE}
+        if state == "mutant-survived-in-summary-file":
+            files["workflow/implementation_summaries/fix-x-notes.md"] = _M7_LINE
         if state == "test-named-e-none-with-mutant-and-log":
             files["workflow/review-output/alpha-mut1.log"] = "E AssertionError: alpha missing\n"
         argv = _merge(proj, env, files, "merge topic\n\n" + named + "\n" + _SELF_AUDIT)
@@ -600,8 +644,8 @@ _TABLE = {
 
 
 # L241's semver: a packaged check bumped since 1.0.0 (process-v2-texts: seen-failing's text
-# names the short-name table row).
-_CHECK_VERSION = {"seen-failing": "1.2.0"}
+# names the short-name table row; 1.3.0, bug-574: a surviving mutant holds the merge).
+_CHECK_VERSION = {"seen-failing": "1.3.0"}
 
 
 @pytest.mark.repo_guard
