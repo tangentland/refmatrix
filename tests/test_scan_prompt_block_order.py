@@ -742,7 +742,12 @@ def test_the_overflow_line_a_scan_printed_runs_as_printed():
             f"`{cmd}` printed sections for {heads}, not for each id in turn {ids}")
         # An entity row's id anchors its context on that entity; a grep-floor row (`gr`, an
         # unindexed file) names no entity, and its context is the ranked grep over it.
-        floor = {row["id"] for row in _rows(scan.stdout) if row["cells"][0].split(":")[0] == "gr"}
+        # (the cut rows' cells are read from the same scan uncapped: the capped one cut them)
+        whole = h.run_rmx(["scan-prompt", "--no-composite", "--max-bytes", "100000", "--text",
+                           PROMPT], root=root, cwd=proj)
+        assert whole.returncode == 0, whole.stderr[-1500:]
+        floor = {row["id"] for row in _rows(whole.stdout)
+                 if row["cells"][0].split(":")[0] == "gr"}
         assert set(ids) - floor, f"fixture: only grep-floor ids on the line: {ids}"
         chunks = re.split(r"^=== context for .* ===$", r.stdout, flags=re.M)[1:]
         unanchored = [i for i, c in zip(ids, chunks) if i not in floor and "\nanchor: " not in c]
