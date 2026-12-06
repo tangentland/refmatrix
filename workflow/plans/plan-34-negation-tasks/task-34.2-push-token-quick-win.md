@@ -5,7 +5,7 @@ title: "Task 34.2: the push channels deliver memory bodies without their rel: li
 tags: [task, plan-34, negation, token-budget, push-channels, supersede, row-1z]
 metadata:
   node_type: task
-  status: drafting
+  status: approved
   plan: plan-34-negation
   kind: feature
   pop_row: 1z
