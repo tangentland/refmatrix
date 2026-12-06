@@ -1553,8 +1553,10 @@ def _overflow_line(ids: "list[str]", composite_cut: bool) -> str:
     ids in rank order up to `OVERFLOW_LINE_BYTES` with the printer's newline (one byte held back,
     as the curator line holds one: A1 (2), the command budget counts what is printed), then `…`;
     N is every row cut. A cut composite
-    is said at its end (`rmx focus composite` re-reads it)."""
-    tail = " (+ the topic composite: rmx focus composite)" if composite_cut else ""
+    is said at its end as a second command, `; rmx focus composite` (it re-reads it), so the
+    line after `+N more: ` runs as printed in a shell (A3 (1); the ids are shell-safe,
+    `context.ROW_ID_ESCAPED`)."""
+    tail = " ; rmx focus composite" if composite_cut else ""
     head = f"+{len(ids)} more: rmx context"
     line = head
     for i, rid in enumerate(ids):

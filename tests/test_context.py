@@ -366,3 +366,27 @@ def test_rmx_context_resolves_the_percent_encoded_id_a_scan_row_prints(name, kin
             name, kind), f"`rmx context {rid}` did not resolve {name!r}: {r.stdout[:600]}"
     finally:
         shutil.rmtree(base, ignore_errors=True)
+
+
+def test_every_row_id_escape_decodes_back():
+    """Task 24.6 A3 (2): `_row_id`'s escape and `row_id_decode` read ONE table
+    (`context.ROW_ID_ESCAPED`). Every character in it is escaped (the id holds none of them but
+    the escape's own `%`) and decodes back exactly, U+2028 included; the table holds every
+    whitespace character (`str.isspace`, what `\\s` matched before the table); a name with no
+    escaped character is its own id; an escape of a character outside the table is left as
+    written. Planted: a decoder that read its own narrower list (the A1 regex) loses U+2028."""
+    import re as _re
+    from refmatrix.context import ROW_ID_ESCAPED, _row_id, row_id_decode
+    spaces = {chr(i) for i in range(0x110000) if chr(i).isspace()}
+    assert spaces <= ROW_ID_ESCAPED, sorted(hex(ord(c)) for c in spaces - ROW_ID_ESCAPED)
+    assert " " in ROW_ID_ESCAPED and "%" in ROW_ID_ESCAPED
+    for ch in sorted(ROW_ID_ESCAPED):
+        name = f"a{ch}b{ch}"
+        rid = _row_id(name)
+        assert not (set(rid) & (ROW_ID_ESCAPED - {"%"})), (repr(ch), rid)
+        assert row_id_decode(rid) == name, (repr(ch), rid, row_id_decode(rid))
+    assert _row_id("doc-0#root") == "doc-0#root" == row_id_decode("doc-0#root")
+    assert row_id_decode("%41%u0042") == "%41%u0042"            # 'A', 'B': not in the table
+    narrow = _re.compile(r"%(09|0A|0B|0C|0D|1C|1D|1E|1F|20|85|A0)", _re.I)
+    planted = narrow.sub(lambda m: chr(int(m.group(1), 16)), _row_id("a b"))
+    assert planted != "a b", "the planted narrow decoder should lose U+2028"

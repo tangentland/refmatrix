@@ -2060,21 +2060,44 @@ def relation_code(anchor_kind: "str | None", linkage: str) -> "tuple[str, str]":
     return code, f"a `{read}` edge with the anchor"
 
 
+# Task 24.6 R10, A1 (6), A3 (2): the characters an S row id escapes, ONE table both ways
+# (`_row_id` encodes, `row_id_decode` decodes). An id is one token of a row and one argument of
+# the overflow line's `rmx context <id> <id> …`, run as printed in a shell, so the table holds
+# every whitespace character (`str.isspace`, the set `\s` matches; `test_context.py` holds it to
+# that set), the shell's metacharacters, and `%` itself (so a literal `%` decodes back exactly).
+# `#` is not in it: mid-word it is no comment, and the store's ids carry it (`doc#anchor`).
+ROW_ID_ESCAPED: "frozenset[str]" = frozenset(
+    "\t\n\x0b\x0c\r\x1c\x1d\x1e\x1f \x85\xa0 "
+    "           "
+    "    　"
+    "%'\"\\`$;&|<>()*?[]{}!~")
+
+
+def _row_id_escape(ch: str) -> str:
+    """`%XX` (two hex digits) for a code point under 0x100, else `%uXXXX` (four)."""
+    o = ord(ch)
+    return f"%{o:02X}" if o < 0x100 else f"%u{o:04X}"
+
+
+_ROW_ID_ENC = re.compile("[" + "".join(re.escape(c) for c in sorted(ROW_ID_ESCAPED)) + "]")
+_ROW_ID_DEC = re.compile(r"%u([0-9A-Fa-f]{4})|%([0-9A-Fa-f]{2})")
+
+
 def _row_id(name: str) -> str:
-    """The row's id: the entity name, whitespace percent-encoded so the row stays one token."""
-    return re.sub(r"\s", lambda m: f"%{ord(m.group(0)):02X}", str(name))
-
-
-# `_row_id`'s inverse: only the whitespace it encodes (space, tab, LF, VT, FF, CR, and the rest
-# of `\s`'s ASCII set), so a name with a literal `%` that is not one of these keeps it.
-_ROW_ID_ESC = re.compile(r"%(09|0A|0B|0C|0D|1C|1D|1E|1F|20|85|A0)", re.I)
+    """The row's id: the entity name with every `ROW_ID_ESCAPED` character percent-escaped, so
+    the row stays one token and the overflow line runs as printed."""
+    return _ROW_ID_ENC.sub(lambda m: _row_id_escape(m.group(0)), str(name))
 
 
 def row_id_decode(ref: str) -> str:
-    """The entity name an S row id (`_row_id`) or an overflow-line id stands for: its
-    percent-encoded whitespace decoded (task 24.6 A1 (6): `rmx context <id>` takes the id a scan
-    printed). A ref with no such escape is returned as given."""
-    return _ROW_ID_ESC.sub(lambda m: chr(int(m.group(1), 16)), ref)
+    """The entity name an S row id (`_row_id`) or an overflow-line id stands for: each escape of
+    a `ROW_ID_ESCAPED` character decoded (task 24.6 A1 (6), A3 (2): `rmx context <id>` takes the
+    id a scan printed). An escape of any other character is left as written. A ref with no
+    escape is returned as given."""
+    def _one(m: "re.Match") -> str:
+        ch = chr(int(m.group(1) or m.group(2), 16))
+        return ch if ch in ROW_ID_ESCAPED else m.group(0)
+    return _ROW_ID_DEC.sub(_one, ref)
 
 
 def _weight_cell(code: str, w: "float | None") -> "str | None":

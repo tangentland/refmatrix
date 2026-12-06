@@ -43,7 +43,7 @@ def _maybe_learn_grep_backstop(root, daemon_mod, ref, bundle, grep_backstop):
 
 
 @_cli.main.command()
-@click.argument("symbol", required=False)
+@click.argument("symbol", nargs=-1)
 @click.option("--linkage", "-l", multiple=True,
               help="Restrict to these linkage types (repeatable).")
 @click.option("--max-entities", default=20, type=int)
@@ -101,7 +101,37 @@ def _maybe_learn_grep_backstop(root, daemon_mod, ref, bundle, grep_backstop):
 def context(symbol, linkage, max_entities, max_tokens, fmt, since, fuse, strict,
             via_replica, degree, include_sessions, expand, hit_lines,
             grep_backstop, text, stdin_json, session):
-    """Token-budgeted context bundle: anchor + neighbors + their tldr blobs."""
+    """Token-budgeted context bundle: anchor + neighbors + their tldr blobs.
+
+    One or more SYMBOLs (task 24.6 A3 (1)): each is built and printed in turn, exactly as a
+    single symbol is, a blank line between them, so the scan's overflow line (`+N more: rmx
+    context <id> <id> …`) runs as printed. A trailing `…` (the line had no room for more ids)
+    is said on stderr and skipped."""
+    syms = list(symbol)
+    if len(syms) > 1 and syms[-1] == "…":
+        syms.pop()
+        click.echo("rmx context: `…`: the overflow line had no room for more ids; the scan's "
+                   "own budget cut them (a smaller prompt or a narrower scan names them)",
+                   err=True)
+    if len(syms) <= 1:
+        return _context_one(syms[0] if syms else None, linkage, max_entities, max_tokens, fmt,
+                            since, fuse, strict, via_replica, degree, include_sessions, expand,
+                            hit_lines, grep_backstop, text, stdin_json, session)
+    if text is not None or stdin_json or since:
+        raise click.ClickException("several SYMBOLs take no --text, --stdin-json or --since "
+                                   "(each SYMBOL is its own query)")
+    for i, sym in enumerate(syms):
+        if i:
+            click.echo("")
+        _context_one(sym, linkage, max_entities, max_tokens, fmt, since, fuse, strict,
+                     via_replica, degree, include_sessions, expand, hit_lines, grep_backstop,
+                     text, stdin_json, session)
+
+
+def _context_one(symbol, linkage, max_entities, max_tokens, fmt, since, fuse, strict,
+                 via_replica, degree, include_sessions, expand, hit_lines,
+                 grep_backstop, text, stdin_json, session):
+    """One `rmx context` query: the command's body as it was for a single SYMBOL."""
     _cli.phase_mark("click-parse")
     from refmatrix.context import (annotate_items, build_context, render_json,
                                    render_json_spans, render_text, render_text_spans)

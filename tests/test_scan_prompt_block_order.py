@@ -693,3 +693,54 @@ def test_a_held_out_row_is_withheld_and_the_capture_names_its_span():
     assert caps[0]["payload_bytes"] == len(one.stdout), (caps[0]["payload_bytes"], len(one.stdout))
     named = {n for b in caps[0]["blocks"] for n in b.get("names", [])}
     assert not [n for n in named if "plover_notes.md" in n], named
+
+
+def test_the_overflow_line_a_scan_printed_runs_as_printed():
+    """Task 24.6 A3 (1): the overflow line keeps RED's form, `+N more: rmx context <id> <id> …`,
+    and runs as printed: what follows `+N more: `, given to `bash -c` exactly as the CLI's
+    `rmx scan-prompt` printed it, exits 0 and prints each id's context in turn, each anchored on
+    the entity the id names. The fixture puts an id with shell metacharacters on the line (a
+    memory named `closet note (draft)`, printed escaped), so an id the shell would split or
+    choke on fails here."""
+    import shutil
+    from refmatrix.context import row_id_decode
+    from tests import task21_1_support as h
+    os.environ.pop("REFMATRIX_ROOT", None)
+    base = Path(rmx_sandbox.short_root("ovl.")).resolve()
+    try:
+        proj = base / "proj"
+        docs = proj / "docs"
+        docs.mkdir(parents=True)
+        for i, b in enumerate(BODIES):
+            (docs / f"doc-{i}.md").write_text(_doc(i, b), encoding="utf8")
+        root = proj / ".refmatrix"
+        s = Store(root)
+        s.init()
+        try:
+            ingest_gmd_paths(s, sorted(docs.glob("*.md")), as_memory=True,
+                             memory_mtype_default="test/doc")
+            m = s.add_memory(name="closet note (draft)", content="the common closet keeps a draft",
+                             mtype="feedback")
+            s.link("mentions", s.add_concept("closet"), m)
+            s.flush_fragments()
+        finally:
+            s.close()
+        scan = h.run_rmx(["scan-prompt", "--no-composite", "--max-bytes", "1000", "--text", PROMPT],
+                         root=root, cwd=proj)
+        assert scan.returncode == 0, scan.stderr[-1500:]
+        line = scan.stdout.rstrip("\n").splitlines()[-1]
+        m = _MORE.match(line)
+        assert m, f"fixture: the scan printed no overflow line:\n{scan.stdout[-1500:]}"
+        assert "closet%20note%20%28draft%29" in line, f"fixture: no escaped id on the line: {line}"
+        cmd = line.split(": ", 1)[1]
+        ids = [t for t in m.group(2).split() if t != "…"]
+        r = h.run_hook(cmd, root=root, cwd=proj)
+        assert r.returncode == 0, f"`{cmd}` exited {r.returncode}: {r.stderr[-1500:]}"
+        heads = re.findall(r"^=== context for `(.*)` ===$", r.stdout, re.M)
+        assert heads == [row_id_decode(i) for i in ids], (
+            f"`{cmd}` printed sections for {heads}, not for each id in turn {ids}")
+        chunks = re.split(r"^=== context for .* ===$", r.stdout, flags=re.M)[1:]
+        unanchored = [i for i, c in zip(ids, chunks) if "\nanchor: " not in c]
+        assert not unanchored, f"ids that resolved to no entity: {unanchored}\n{r.stdout[-1500:]}"
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
