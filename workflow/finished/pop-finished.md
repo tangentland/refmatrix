@@ -69,6 +69,7 @@ The user, 2026-11-15: "append finished items to a pop-finished.md doc before del
 - [[finished-pop-rewrites#queue-replaced-l226]] — Queue and release rows replaced by the L226 rewrite, as they stood
 - [[finished-pop-rewrites#wording-replaced-l231]] — Wording replaced by L231 (3)
 - [[finished-work#queue-finished-2026-11-25]] — Queue rows finished on 2026-11-25, as they stood
+- [[finished-work#queue-finished-2026-12-06]] — Queue rows finished on 2026-12-06: 1f (feedback class map, 26.10) and 1p (0904-CF1), shipped in 0.91.0
 
 {#entries-list}
 
