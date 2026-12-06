@@ -1016,3 +1016,33 @@ def test_the_shell_twin_writes_no_call_log_and_a_prompt_only_word_reaches_no_dig
             _other_files_holding(root, sid, word))
     finally:
         rmx_sandbox.remove_tree(root.parent)
+
+
+@pytest.mark.parametrize("tool", ["Agent", "SendMessage", "mcp__refmatrix__rmx_context"])
+def test_capture_records_spawns_textless_through_the_verb(tool):
+    """U1 AC-7c / 24.6 d5, the verb's half of `test_capture_records_spawns_textless` (red-246's
+    add; GUARD, green at HEAD by design): the pair of `rmx_focus_observe` calls for a spawn, a
+    message or an MCP call adds ONE ring event that carries the tool name, and the text appears in
+    no file of the store (no mod caller: no call log either). Its must-fail case is the checker
+    `_other_files_holding` seen to report a ring line that does hold the word."""
+    import uuid
+
+    import rmx_sandbox
+
+    from tests import task21_1_support as h
+    root = _obs_store()
+    secret = f"SECRET-VERB-{tool}-{uuid.uuid4().hex[:8]}"
+    h.mark_token(secret)
+    sid = "sess-textless-verb"
+    try:
+        repo = _repo_in(root)
+        _drive("verb", root, repo, sid, tool=tool, ti=_spawn_input(tool, secret),
+               tuid=f"toolu_{tool}")
+        ev = _kind(root, sid, "tool")
+        assert len(ev) == 1 and str(ev[0]["terse"]).split()[:1] == [tool], ev
+        assert _other_files_holding(root, sid, secret) == [], "the text was written into the store"
+        Stm(root, sid).record("say", f"leak {secret}", refs=[])
+        assert _other_files_holding(root, sid, secret) == [f"stm/{sid}.jsonl"], \
+            "the checker cannot see a ring line that holds the word"
+    finally:
+        rmx_sandbox.remove_tree(root.parent)
