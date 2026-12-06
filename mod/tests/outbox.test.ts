@@ -201,8 +201,11 @@ describe('outbox across stores (0920-B2)', () => {
     absent(b.w)
     await write(b, tu('tu-B'))
     upAgain(b.w)
+    // the lead's edit (bug-575): B's own failed direct write (answered `missing` while B's daemon was
+    // absent) is in the fetch list too; only what B's tick sends counts as the replay
+    const beforeTick = fetches(b.w, VERB).length
     await b.advance(TICK)
-    const sentB = fetches(b.w, VERB)
+    const sentB = fetches(b.w, VERB).slice(beforeTick)
     expect(ids(sentB), 'B replays its own entry and none of A\'s').toEqual(['tu-B'])
     expect(sentB[0].socketPath).toBe(`${OTHER_STORE}/rmxd-http.sock`)
     expect(outbox(a1.w).length, 'A\'s entry survived B\'s replay').toBe(1)
