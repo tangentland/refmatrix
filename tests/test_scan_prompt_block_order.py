@@ -822,3 +822,73 @@ def test_the_overflow_line_a_scan_printed_runs_as_printed():
         assert not unanchored, f"ids that resolved to no entity: {unanchored}\n{r.stdout[-1500:]}"
     finally:
         shutil.rmtree(base, ignore_errors=True)
+
+
+@pytest.mark.parametrize("ids,comp,want", [
+    (["a" * 600, "b"], False, "+2 more"),
+    (["a" * 600], True, "+1 more: rmx focus composite"),
+    ([], True, "+0 more: rmx focus composite"),
+    (["a" * 490, "b"], False, "+2 more: rmx context " + "a" * 490),
+    (["a" * 300, "b" * 300], False, "+2 more: rmx context " + "a" * 300 + " …"),
+], ids=["first-id-too-long", "first-id-too-long-composite", "composite-only",
+        "first-id-fits-its-marker-does-not", "second-id-cut"])
+def test_an_overflow_line_never_prints_ellipsis_without_an_id_before_it(ids, comp, want):
+    """bug-569 (bsd-0920 M2): when no id fits the line, `rmx context …` was printed and run, so
+    `rmx context` queried `…` as a symbol. `…` follows at least one id; with none the line is the
+    count (and the composite's own command). Every shape stays under the line's cap, and the
+    cases run the real `_overflow_line` the scan prints through."""
+    from refmatrix.scan import _overflow_line
+    line = _overflow_line(ids, comp)
+    assert line == want, f"{line[:120]!r} ... {line[-60:]!r}"
+    assert len((line + "\n").encode("utf-8")) <= OVERFLOW_LINE_BYTES, len(line)
+    assert not re.search(r"rmx context( ;|$)", line), f"`rmx context` with no id: {line[-80:]!r}"
+
+
+def test_a_scan_whose_first_cut_id_is_longer_than_the_line_prints_no_lone_ellipsis(tmp_path):
+    """bug-569, through the scan: a memory named past the overflow line's cap ranks first among
+    the cut rows (the cap leaves room for the header rows only), so the line cannot name any id.
+    It prints the count alone: no `rmx context`, no `…`, one line under its cap. HEAD printed
+    `+N more: rmx context …`."""
+    os.environ.pop("REFMATRIX_ROOT", None)
+    s = Store(tmp_path / ".refmatrix")
+    s.init()
+    try:
+        m = s.add_memory(name="widget_registry_" + "x" * 600,
+                         content="widget_registry long note about the common closet",
+                         mtype="feedback")
+        s.link("mentions", s.add_concept("widget_registry"), m)
+        for i in range(3):
+            n = s.add_memory(name=f"note{i}", content="widget_registry note", mtype="feedback")
+            s.link("mentions", s.add_concept("widget_registry"), n)
+        s.flush_fragments()
+        out = scan_prompt(s, PROMPT, composite=False, max_bytes=400)
+    finally:
+        s.close()
+    last = out.rstrip("\n").splitlines()[-1]
+    assert re.fullmatch(r"\+\d+ more", last), f"fixture or fix: the last line is {last[:160]!r}"
+    assert "…" not in last and "rmx context" not in last, last
+
+
+@pytest.mark.parametrize("args,heads", [(["…"], []), (["alpha", "…"], ["alpha"])],
+                         ids=["lone-ellipsis", "ellipsis-after-an-id"])
+def test_rmx_context_never_queries_the_overflow_lines_ellipsis(args, heads):
+    """bug-569: `rmx context …` (what a line with no room for any id ran) printed `=== context
+    for `…` ===` and queried the grep backstop for it. A `…` argument is said on stderr and
+    skipped, alone or last; the ids before it still print, and the exit is 0."""
+    from tests import task21_1_support as h
+    os.environ.pop("REFMATRIX_ROOT", None)
+    base = Path(rmx_sandbox.short_root("ell.")).resolve()
+    try:
+        proj = base / "proj"
+        proj.mkdir()
+        root = proj / ".refmatrix"
+        s = Store(root)
+        s.init()
+        s.close()
+        r = h.run_rmx(["context", *args], root=root, cwd=proj)
+        assert r.returncode == 0, r.stderr[-1500:]
+        got = re.findall(r"^=== context for `(.*)` ===$", r.stdout, re.M)
+        assert got == heads, f"`rmx context {' '.join(args)}` printed sections for {got}"
+        assert "the overflow line had no room for more ids" in r.stderr, r.stderr[-800:]
+    finally:
+        shutil.rmtree(base, ignore_errors=True)

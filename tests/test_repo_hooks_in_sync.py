@@ -573,6 +573,7 @@ _SPLIT_CLAUSES = ("A feature's first build, a major ch-bsd finding and a pattern
                   "the brief names any test")
 
 
+@pytest.mark.repo_guard
 def test_the_tdd_stance_teaches_the_split_and_this_checkout_carries_it():
     from refmatrix import compose, practices
     text = (REPO / "src" / "refmatrix" / "templates" / "practices" / "tdd" / "stance.md"

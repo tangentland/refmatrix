@@ -910,6 +910,50 @@ def test_the_get_seeks_by_the_index_past_overwritten_records():
         rmx_sandbox.remove_tree(root.parent)
 
 
+def test_parallel_call_log_appends_each_read_back_their_own_record():
+    """bug-565 (bsd-0920 S2): several Agent calls in one message fire their `tool-pre` observes at
+    once, each ending in `call_log_append`. Unlocked, two appends took the same end of file, so the
+    index named a record that held another call (`the record at 0 is 'toolu_0_0', not
+    'toolu_0_1'`; 45 of 80 unreadable). 4 threads released together by a barrier, 25 trials, each
+    its own session: every id reads back its own text, the index holds one line per id, and a
+    repeated id is still answered False."""
+    import threading
+
+    import rmx_sandbox
+
+    from refmatrix import stm as stm_mod
+    root = _obs_store()
+    n_threads, trials = 4, 25
+    errors: "list[BaseException]" = []
+    try:
+        for t in range(trials):
+            sid = f"sess-parallel-{t}"
+            gate = threading.Barrier(n_threads)
+
+            def one(i, sid=sid, t=t, gate=gate):
+                try:
+                    gate.wait()
+                    assert stm_mod.call_log_append(root, sid, f"toolu_{t}_{i}",
+                                                   f"brief {t}/{i} " + "z" * (50 * (i + 1)))
+                except BaseException as e:      # noqa: BLE001 -- reported by the test below
+                    errors.append(e)
+
+            threads = [threading.Thread(target=one, args=(i,)) for i in range(n_threads)]
+            for th in threads:
+                th.start()
+            for th in threads:
+                th.join()
+            assert not errors, errors
+            for i in range(n_threads):
+                got = stm_mod.call_log_get(root, sid, f"toolu_{t}_{i}")
+                assert got and got["text"].startswith(f"brief {t}/{i} "), (t, i, got)
+            _log, idx = _log_pair(root, sid)
+            assert len(idx.read_text().splitlines()) == n_threads, idx.read_text()
+            assert stm_mod.call_log_append(root, sid, f"toolu_{t}_0", "again") is False
+    finally:
+        rmx_sandbox.remove_tree(root.parent)
+
+
 def test_call_text_answers_through_the_verb_and_the_cli():
     """R9, AC-10: the only read is `rmx_focus(action="call_text", tool_use_id=…)` and its CLI
     twin `rmx focus call-text` (a `CLI_ACTIONS` row); both answer the logged text. HEAD:
@@ -961,6 +1005,7 @@ def _assert_one_reader_caller(src_dir: Path) -> None:
     assert len(got) == 1, f"stm.call_log_get: {len(got)} callers in src/, expected 1: {got}"
 
 
+@pytest.mark.repo_guard
 def test_the_call_log_reader_has_one_caller_and_a_planted_second_fails(tmp_path):
     """R9 ("read on demand only"): scan, recall, the composite, topics, `summarize`, digests,
     save-state and the handoff do not open the log, so `call_log_get` has ONE caller in `src/`

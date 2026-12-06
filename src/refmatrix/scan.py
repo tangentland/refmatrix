@@ -1555,18 +1555,30 @@ def _overflow_line(ids: "list[str]", composite_cut: bool) -> str:
     N is every row cut. A cut composite
     is said at its end as a second command, `; rmx focus composite` (it re-reads it), so the
     line after `+N more: ` runs as printed in a shell (A3 (1); the ids are shell-safe,
-    `context.ROW_ID_ESCAPED`)."""
+    `context.ROW_ID_ESCAPED`). `…` follows at least one id, never `rmx context` itself: when no
+    id fits, the line is `+N more` (and `: rmx focus composite` for a cut composite), bug-569."""
     tail = " ; rmx focus composite" if composite_cut else ""
     head = f"+{len(ids)} more: rmx context"
     line = head
+    kept = 0
     for i, rid in enumerate(ids):
         cand = f"{line} {rid}"
         rest = len(ids) - i - 1
         reserve = (len(" …".encode("utf-8")) if rest else 0) + len(tail.encode("utf-8"))
         if len(cand.encode("utf-8")) + reserve + 1 > OVERFLOW_LINE_BYTES:
-            line += " …"
+            if not kept and (len(cand.encode("utf-8")) + len(tail.encode("utf-8")) + 1
+                             <= OVERFLOW_LINE_BYTES):
+                line, kept = cand, 1        # the first id fits; only its `…` marker does not
+            elif kept:
+                line += " …"
             break
         line = cand
+        kept += 1
+    if not kept:
+        # bug-569 (bsd-0920 M2): no id fits the line, so there is no `rmx context` to print and
+        # no `…` after it (`rmx context …` queried `…` as a symbol). The count says what was
+        # cut; a cut composite is still named, as the one command.
+        return f"+{len(ids)} more" + (": rmx focus composite" if composite_cut else "")
     return line + tail
 
 

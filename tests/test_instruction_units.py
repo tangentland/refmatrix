@@ -3980,6 +3980,7 @@ def _pack_contract_problems(pack: Path) -> "list[str]":
 _PACK_GUARD_PLANTS = ["slot-missing", "unit-in-no-slot", "no-anchor"]
 
 
+@pytest.mark.repo_guard
 @pytest.mark.parametrize("case", ["packaged"] + [f"plant-{c}" for c in _PACK_GUARD_PLANTS])
 def test_practice_packs_hold_their_contract(case, tmp_path):
     """AC-32's repo guard: every `templates/practices/*/` of this checkout holds D9's contract
