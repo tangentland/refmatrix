@@ -452,6 +452,6 @@ export const verbsAsked = (w: any, phase = 'after-start'): string[] =>
 export const seqOf = (w: any, verb: string, n = 0): number | undefined => fetches(w, verb)[n]?.seq
 export const beneathSeq = (w: any, n = 0): number | undefined => opsOf(w, 'beneath')[n]?.seq
 // let every pending microtask run (the mod's awaits settle) without advancing a clock
-export async function settle(n = 40): Promise<void> {
+export async function settle(n = 500): Promise<void> {
   for (let i = 0; i < n; i++) await Promise.resolve()
 }
