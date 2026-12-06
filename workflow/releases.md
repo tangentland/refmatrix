@@ -46,3 +46,39 @@ of post-mod tasks (R1, R3-R8) is replaced: row 6b's triage places each of those 
 
 A store-changing step runs one at a time, announced and backed up, after its release deploys
 ([[orchestration#release]]). {#queue-releases-body}
+
+## Proposed: 0.95.0 to 0.99.0 and the 1.0.0 cut (Q237, not approved) {#proposed-1-0}
+
+The lead's draft, 2026-12-06, on the user's ask ("we should probably plan for releases 96-99 and
+the 1.0.0 cut"). Nothing here is approved until Q237 is answered. Every release holds what row
+6b's placement table puts in it; the themes below are the frame that table fills.
+{#proposed-1-0-lead}
+
+**q1, what 1.0.0 promises.** From 1.0.0 on, the mod's tools and events, the verbs, the CLI and
+the store's on-disk format change only with a migration and a new major version. Until then the
+move to the mod is one-way and may break both (row 7). The cut needs: every fleet repo on the
+mod, with no shell hooks and no `.mcp.json` left; a fresh install from the marketplace working
+for a clean user (a new `rmxtest` user on the mini); row 7's measured goal met (L423: the agent
+pulls from rmx); no open BULLSHIT, GATE or CLASS-FIX row and no registry row without an owner;
+the README and `docs/` current; the full suite with 0 failed outside strict xfails that name a
+bug. {#proposed-1-0-promise}
+
+**q2, what goes before 1.0.0.** Whatever changes a surface or the on-disk format, since 1.0.0
+freezes both. What only adds (maintenance loops, measurements, experiments) follows 1.0.0. Row
+6b's placement table applies this rule to every waiting task. {#proposed-1-0-rule}
+
+| release | theme | holds |
+|---|---|---|
+| **0.95.0** | agents and the bus (row 7, part 1) | agent definitions for every role rmx dispatches; mod-registered agents and the `ch-` → `rmx-` rename; A1 (c): the pane, `rmx_bus_wait` and the wake; row 7a's agent monitor; plugin skills; plan-34 slices 1b and 2b |
+| **0.96.0** | context delivery on the mod (row 7, part 2) | the held hook-shaped specs: plan-10's dedupe with 25.1b, 21.2-21.4, 25.2, 25.3, 19.5 and 19.6's frozen parts, plan-16's grep shim; the `prompt.context` / `session.compact` handoff forms; I1.g or its row-7 form (row 3); L423's measured goal, with scan-prompt retired if a candidate beats it; plan-34 slices 1c, 2c and 3 |
+| **0.97.0** | the store's format and graph integrity | plan-30 (30.0-30.6 with G30), then G22; bug-185, bug-218; 31.2 with 22.6 R4, 31.6; plan-23's bounded writes; 29.2, 29.3; plan-34 slices 4 and 7. Its store-changing steps run one at a time after the deploy, each announced and backed up, in L128's order (plan-30 A, B, C, then G22). It holds what the old grouping spread over R3-R7, so it is the release most likely to split |
+| **0.98.0** | memory organisation and the fleet | T2 (26.5, the 26.6 R3 residual, 26.8, 26.9) and plan-27's fleet rollout; plan-32's I1.f, I1.h, I1.i and H1.d-H1.g (H1.f takes the nine consumers to the mod); plan-34 slices 5 and 6 |
+| **0.99.0** | the release candidate | no new feature: the registry drained to q1's bar; the README and `docs/`; the fresh install from the marketplace; one ch-bsd pass over `v0.91.0..0.99.0`; the upgrade from every fleet store's version tested |
+| **1.0.0** | the cut | 0.99.0 unchanged after a soak in the fleet (**q4:** 7 days with no new BULLSHIT, GATE or data-loss bug); the tag `rmx--v1.0.0`; the user pushes |
+
+{#proposed-1-0-table}
+
+**q3, after 1.0.0:** plan-13 (dormant), plan-20, plan-28 and the charter decision it feeds,
+22.4, plan-17's and plan-18's maintenance loops, plan-22 apart from any format change, plan-7's
+closing runs, and the ideas in [[plan-of-plans#post-mod-earlier]], unless row 6b's triage finds
+that one changes a surface or the format. {#proposed-1-0-after}
