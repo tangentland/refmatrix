@@ -485,17 +485,20 @@ def test_status_json_reports_the_newest_version_and_provenance_per_session(fx, w
 
 def test_status_reads_the_logs_tail_not_the_whole_file(fx):
     """bug-570: the served-copy lookup reads the newest end of `cli.log` (a dev store's is 75 MB).
-    A log whose head is 5 MiB of junk past the tail status reads, with one old mod row before it
-    and the newest rows after, reports the newest session, counts none of the junk as unparsed
-    (the tail starts mid-line by design), and does not reach the old row."""
+    A log of one old mod row and 5 MiB of junk, then 5 MiB of valid shell rows (more than the 4 MiB
+    status reads), then the newest mod rows, reports the newest session and counts none of the
+    junk as unparsed (the head is not read, and the tail starts mid-line by design)."""
     fx.write_settings({})
     store_log = fx.project / ".refmatrix" / "cli.log"
+    mib = 1024 * 1024
     old = json.dumps(_mod_row("S-old", "2026-12-01T09:00:00", "0.90.0", "rmx@inline")) + "\n"
-    junk = ("x" * 99 + "\n") * (5 * 1024 * 1024 // 100)
+    junk = ("x" * 99 + "\n") * (5 * mib // 100)
+    shell = (json.dumps({"ts": "2026-12-06T09:00:00", "invocation": "cli", "session": "S-sh",
+                         "cmd": "status", "pad": "p" * 60}) + "\n") * (5 * mib // 140)
     new = "".join(json.dumps(_mod_row("S-new", f"2026-12-06T10:00:0{i}", "0.92.0", "rmx@inline"))
                   + "\n" for i in range(3))
-    store_log.write_text(old + junk + new, encoding="utf-8")
-    assert store_log.stat().st_size > 5 * 1024 * 1024
+    store_log.write_text(old + junk + shell + new, encoding="utf-8")
+    assert len((shell + new).encode()) > 4 * mib and store_log.stat().st_size > 10 * mib
     got = status_json(fx)
     assert [(x["session"], x["ts"]) for x in got["sessions"]] == [("S-new", "2026-12-06T10:00:02")], (
         got["sessions"])
