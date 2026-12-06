@@ -43,9 +43,9 @@ curator) are reads that open a store: D4's never-spawn-on-busy binds them and th
 
 RED's rules-leg tests, `claude plugin test mod` on `git archive b2f8fb57` (log
 `g0920r-b.log` in the scratchpad): all 5 context tests and the 12 `rules under load (bug-564)`
-tests pass (RED's E lines are in [[0920-red-notes#rules-table]]). Whole TS suite: 134 pass,
-11 fail; the 11 are 10 of green-0920o's (the 8 `observe` path tests and the 2 `outbox across
-stores` tests) and one older test, below. Lane: `scripts/lane-local.sh` at `b2f8fb57`, log
+tests pass (RED's E lines are in [[0920-red-notes#rules-table]]). At `b2f8fb57` the whole TS suite was 134 pass,
+11 fail (10 of green-0920o's, the 8 `observe` path tests and the 2 `outbox across stores` tests, and
+one older test, see `#changed`); at `86c92c24` it is 135 pass, 10 fail. Lane: `scripts/lane-local.sh` at `b2f8fb57`, log
 `green-0920r-gates` (tests/test_mod_gates.py, tests/test_hooks.py): `2 failed, 151 passed`; both
 failures are `test_mod_gates` running the same TS suite (the same 11), `assert 1 == 0`. {#tally}
 
@@ -58,6 +58,17 @@ Tests I added (rules.test.ts, `rules under load, beyond the pre half (A1)`), see
 | the PostToolUse half takes the daemon-free path on a busy daemon and its context reaches the result | `AssertionError: expected 1 \`verb run rmx_rules_fire\` for the post half, received 0` | pass |
 | the held pre-context is bounded (cap 32, oldest said once) | `AssertionError: expected 1 line about the dropped oldest, received 0` | pass |
 | the post half with both paths failing is counted and said, the result is the call's own | passes at `4867f71e`: a regression guard (the base already counted and allowed) | pass |
+
+## Tests changed by a ruling {#changed}
+
+Ruling A2 (the lead, 2026-12-06), commit `86c92c24`: red-246's `rules > a held daemon, a verb error
+and an abort each give next(e), failures + 1, a status and one line` got one line, `h.w.spawn = ()
+=> ({ deny: ENOENT ... })` before its loop, because L503 (2) makes a busy daemon a failure only
+when the daemon-free path fails too (its 422 case is unchanged). Old E line at `b2f8fb57`:
+`AssertionError: expected rmx.health.failures 1, received 0`. New tally at `86c92c24`: the test
+passes; the TS suite is 135 pass, 10 fail (`claude plugin test mod` on the archive, `g0920r-c.log`;
+lane log `green-0920r-gates2`, `tests/test_mod_gates.py`: 2 failed, 15 passed, both the same
+TS suite). The 10 are green-0920o's. red-0920's tests are untouched. {#changed-body}
 
 ## Self-audit {#self-audit}
 
@@ -73,14 +84,7 @@ Tests I added (rules.test.ts, `rules under load, beyond the pre half (A1)`), see
 
 ## Open {#open}
 
-1. **An older test conflicts with L503 (2): `rules > a held daemon, a verb error and an abort each
-   give next(e), failures + 1, a status and one line` (red-246's).** At `b2f8fb57` it fails with
-   `AssertionError: expected rmx.health.failures 1, received 0`: its busy and abort cases now take
-   the daemon-free path, whose default harness `spawn` answers. Proposed edit (not made; the lead
-   rules): `h.w.spawn = () => ({ deny: ... })` before its loop, so the busy cases fail on both
-   paths; the 422 case is unchanged. Until then `test_mod_gates` stays red by this one test and
-   green-0920o's ten.
-2. The 24.6 merge notes' AC-7 line and GREEN open 2 ("as R6 allows") still read as `#docs` says;
+1. The 24.6 merge notes' AC-7 line and GREEN open 2 ("as R6 allows") still read as `#docs` says;
    they are not in my files.
-3. A busy-path spawn can add up to the verb's declared bound plus 5 s after the 9 s the daemon
+2. A busy-path spawn can add up to the verb's declared bound plus 5 s after the 9 s the daemon
    call already waited (`spawnVerb`'s own timeout); not measured on a slow daemon (bug-568's class).
