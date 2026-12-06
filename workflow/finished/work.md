@@ -232,3 +232,13 @@ finished: L498 folds them into [[plan-34-negation]] as G11-G14, and they stand h
 | 1v | **Commit-stamped memories** (L471, R1): HEAD stored at write; a hit says how many commits since touched the files it mentions; `history rewritten` when the sha is gone; silent under a floor; only in its own project | **folded into plan-34 (L498)** as slice 7, commit stamps (G13, one field with G10 (c)'s commit evidence) | plan-34 (row 1z) | L471, L498 |
 | 1w | **Constraints never pruned from recall** (L471, R4): feedback and guardrail hits kept at any budget; the overrun said in the header, bounded under the 10,000-char hook cap | **folded into plan-34 (L498)** as slice 2c, constraints kept (G12); its pruning measurement comes first | plan-34 (row 1z) | L471, L498 |
 | 1x | **Fail-closed redaction** (L471, R2): secrets scrubbed on the STM capture and memory write paths before any write; unscannable input aborts the write; no bypass flag | **folded into plan-34 (L498)** as slice 1c, fail-closed redaction (G14, one scanner with 34.1b) | plan-34 (row 1z) | L471, L498 |
+
+## Plan retired: plan-13 (2026-12-06) {#plan-13-retired-2026-12-06}
+
+Retired by L512 (the user, on Q238: "20 in, 13 retired (Rec)"). Its rows as they stood: the
+plans table, `| 13 | plan-13-cross-partition-sweep | drafting | **Dormant.** Its sessions
+question waits for a sessions gold set; 21.4's gold set covers code and docs only | #dormant |
+the user, 2026-10-07 (C9); d4b |`; the dormant table, `plan-13 (13.0-13.6) | dormant | a
+sessions gold set exists`. The plan and its tasks moved whole to `workflow/finished/plans/`; it
+reopens only if a sessions gold set is built. {#plan-13-retired-body}
+

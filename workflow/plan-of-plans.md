@@ -223,7 +223,7 @@ rel: derives-from -> [[ledger-rulings#rulings]]
 ## Plans {#plans}
 
 Live plans only: in progress, approved and waiting, dormant, or post-mod. Finished plans (1, 3,
-4, 5, 6, 9, 11, 12, 14) and their task specs are in `workflow/finished/plans/` ([[pop-finished#plans]]). The **status** column is the value the plan file's
+4, 5, 6, 9, 11, 12, 14; 13 retired, L512) and their task specs are in `workflow/finished/plans/` ([[pop-finished#plans]]). The **status** column is the value the plan file's
 `metadata.status` carries. **Where** says which queue step holds the remaining work, or that it
 is post-mod. {#plans-lead}
 
@@ -233,7 +233,6 @@ is post-mod. {#plans-lead}
 | 7 | [[plan-7-longmemeval]] | in-progress | Tasks built; symbolic results reported. Closes on T0.6 (dense and fused re-run) and T0.7, which re-owns its four deferral rows as "no host plan; backlog" | steps M1, 4; the four rows are post-mod ([[#post-mod]]) | D-Q6, L33, L128; [[task-t0-suite-trust-sweep#t0-6]] |
 | 8 | [[plan-8-derived-coverage-notes]] | in-progress | Tasks built; **its closing condition is met:** T0.5 merged (`a22cdaa2`, 29.4 stage 3). Deferral rows 43 and 44 are held with the frozen 19.2 | closes in row 6b's triage (rows 43, 44 re-owned with 19.2) | D-Q6, L48; [[task-t0-suite-trust-sweep#t0-5]] |
 | 10 | [[plan-10-injection-dedup]] | approved | rev 5: names-only dedupe of the per-prompt payloads (Q13), no non-human gate (Q10). 10.3, the compaction marker, is built (inside I1.b, L226; `stm.last_marker`). The dedupe itself (10.5 the read-back probe, 10.6 presentation, 10.4 the non-human predicate, 10.2) needs 25.1b and moved post-mod with it | 10.5, 10.6, 10.4, 10.2: post-mod (L355), placed by row 6b's triage | L15, L30, L59, L83, L84, L128; `e2010bd` |
-| 13 | [[plan-13-cross-partition-sweep]] | drafting | **Dormant.** Its sessions question waits for a sessions gold set; 21.4's gold set covers code and docs only | [[#dormant]] | the user, 2026-10-07 (C9); d4b |
 | 15 | [[plan-15-derive-impact-tracking]] | in-progress | Tasks built and deployed. Closes on T0.7 (the r13 remedy and a clean full suite) with T0.8 (bug-196, merged `e997154d`); T0.7's build half merged (`fdfb67be`), its clean full-suite run is left | post-mod (L355), placed by row 6b's triage | D-Q6, L48; [[task-t0-suite-trust-sweep#t0-7]] |
 | 16 | [[plan-16-invisible-grep-shim]] | approved | 16.1 → 16.2 ∥ 16.3 → 16.5 → 16.4, and the 16.6 Wave-1 slice. Grep learning stays off until 31.2. bug-081, 102, 167 and 174 close when 16.5 lands (its R3 floor); bug-222 is 16.5 R2's; bug-120 goes with 16.6 R1f. The bug-174 re-measure (30 or more `bre_meta_literal` rows, or 2026-12-31) reports in 16.4 | post-mod (L355), placed by row 6b's triage | L2, L5, L32, L42, L49, L50, L52; [[task-16.4-measurement#r4-reopen]] |
 | 17 | [[plan-17-nightly-store-maintenance]] | approved | 23.4 first (its verdict reopens 17.1, L21), then 17.1 → 17.2 (which hosts 26.6's compile tick, L28) → 17.4 → 17.3 (user-gated); 17.2a (the nightly code-graph refresh, POP row 1q) has an approved spec | post-mod (L355), placed by row 6b's triage | L21, L28, L40 |
@@ -344,7 +343,7 @@ One line each; the full cells as they stood are in [[finished-pop-rewrites#queue
 
 ### Admitted before the cut {#post-mod-earlier}
 
-Admitted after the mod transition, not before (each with why it waits). **Every item here is re-evaluated against the mod before it is built (L127): keep, re-spec onto the mod surface, merge, or drop. The re-evaluation runs after the initial mod work is finished (L129).**
+Admitted after the mod transition, not before (each with why it waits). **Every item here is re-evaluated against the mod before it is built (L127): keep, re-spec onto the mod surface, merge, or drop. The re-evaluation runs after the initial mod work is finished (L129).** **Placed by L512:** branch-aware lint and inline term introspection after 1.0.0; generated frontmatter and anchors before 1.0.0, extended to standard section anchors (scope, why, depends) pulled by name ([[release-plan#proposed-1-0-table]], 0.97.0); the before/after node check with plan-34 slice 3; pre-split rows' trigger read in 0.95.0.
 
 - **Branch-aware GMD lint** (resolve links against the target branch ∪ `master`; bug-249's shape) —
   the code-span-then-wikilink workaround is cheap and rare.
@@ -393,7 +392,6 @@ them post-mod; each keeps its last decided state. {#post-mod-rule-lead}
 
 | item | state | reopens when | evidence |
 |---|---|---|---|
-| plan-13 (13.0-13.6) | dormant | a sessions gold set exists | the user, 2026-10-07 (C9); d4b |
 | 22.4 and the two merge entry points | deferral rows, no host plan | plan-20 produces a merge signal | L22 |
 | `consolidate.py`'s six declared rows and one silent handler | held | the next release that changes that file's behaviour | L110; [[task-29.3-converge-shapes#c-pass-rows-held]] |
 | bug-088, bug-101 (suite reach to live sockets) | deferred by the user | the user un-defers them | [[plan-review-2026-11-13#f8]] |

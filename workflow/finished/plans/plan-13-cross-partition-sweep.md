@@ -5,13 +5,16 @@ title: "Union the project's own partitions: does reaching sessions + memory + co
 tags: [plan, retrieval, fusion, partitions, sessions, memaware]
 metadata:
   node_type: plan
-  status: drafting
+  status: retired
   created: 2026-09-20
   revised: 2026-09-20
   audit: bsd-plan13-cross-partition-sweep-0cb8b1a
 ---
 
 # Proposed Plan: a cross-partition fusion sweep {#root}
+
+**Retired 2026-12-06 (L512):** dormant since 2026-10-07 on a sessions gold set that was never
+built. It reopens only if one is. {#retired}
 
 **Date:** 2026-09-20 (revised same day after `@ch-bsd` returned DIRTY, 12 findings)
 **Status:** Drafting, **DORMANT** (plan review C9, user 2026-10-07). Its session-inclusion
