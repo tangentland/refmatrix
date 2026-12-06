@@ -116,7 +116,7 @@ file is a template bug — promote it into `hooks.py` or delete it (constitution
 | `Stop`                              | (all)                                    | `rmx sync --flush-queue` (async)         | Drain queue when conversation ends            |
 | `SubagentStop`                      | (all)                                    | `rmx sync --flush-queue` (async)         | Drain queue when subagent ends                |
 | `SessionStart`                      | `startup\|resume`                        | `rmx sync --flush-queue` + `rmx primer`  | Flush + regenerate `PRIMER.md`                |
-| `UserPromptSubmit`                  | (all)                                    | `rmx scan-prompt --max-tokens 2000`      | Inject context bundles for mentioned symbols  |
+| `UserPromptSubmit`                  | (all)                                    | `rmx scan-prompt --timeout 5`            | Inject context bundles for mentioned symbols  |
 | `PreCompact`                        | (all)                                    | `rmx save-state --precompact --no-sync --timeout N` | Save state + promote, then print the one-line summary instruction |
 | `SessionStart`                      | `compact\|clear`                         | `rmx recall-state --handoff`             | Write the full handoff file, inject a pointer |
 | `PreToolUse`                        | (all, MCP included)                      | `rmx handoff gate`                       | Deny other tools until the handoff is Read    |
