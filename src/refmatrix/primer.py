@@ -18,6 +18,7 @@ from __future__ import annotations
 import re
 import time
 
+from refmatrix.context import direction_from_anchor
 from refmatrix.store import Store
 
 
@@ -152,7 +153,13 @@ def build_primer(
     used = sum(len(line) // 4 for line in header) + len(header)
 
     for r in selected:
-        link_str = " ".join(f"{ln}:{n}" for ln, n in sorted(r["by_link"].items()))
+        # bug-549: a primer line is a concept's, so its `calls` count is its callers and its
+        # `called_by` count its callees; the shared direction table names each as it reads.
+        read: dict[str, int] = {}
+        for ln, n in r["by_link"].items():
+            k = direction_from_anchor("concept", ln)
+            read[k] = read.get(k, 0) + n
+        link_str = " ".join(f"{ln}:{n}" for ln, n in sorted(read.items()))
         line = f"{r['name']}({r['total']}) {link_str}"
         cost = len(line) // 4 + 1
         if used + cost > max_tokens:

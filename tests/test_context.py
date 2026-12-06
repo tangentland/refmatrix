@@ -233,3 +233,100 @@ def test_build_context_truncates_long_anchor_body_to_budget(tmp_path):
     assert b.anchor_body is not None
     assert "body truncated to fit budget" in b.anchor_body
     s.close()
+
+
+# --- bug-549/550/551 (fix-549g): one direction table, a non-code hit's file, a section's
+# inbound edges. Real Store rows through build_context / render_text; nothing patched. ---
+
+
+def _sections(text: str) -> "dict[str, str]":
+    """Group label -> the lines under it, from `render_text` output."""
+    out: dict[str, list[str]] = {}
+    cur = None
+    for ln in text.splitlines():
+        if ln.endswith("):") and not ln.startswith(" "):
+            cur = ln
+            out[cur] = []
+        elif cur is not None:
+            out[cur].append(ln)
+    return {k: "\n".join(v) for k, v in out.items()}
+
+
+def _call_graph(tmp_path):
+    """`target` has 2 callers and 1 callee, stored as the ingest passes write it:
+    caller_entity --calls--> callee_concept, then `derive_called_by`."""
+    s = Store(tmp_path / ".refmatrix")
+    s.init()
+    ents, cons = {}, {}
+    for n in ("target", "alpha_caller", "beta_caller", "gamma_callee"):
+        ents[n] = s.upsert_entity("code", f"mod.py::{n}", path="/mod.py", tldr=f"def {n}")
+        cons[n] = s.upsert_entity("concept", n)
+    items = [("defines", cons[n], ents[n], 1.0) for n in ents]
+    items += [("calls", cons["target"], ents["alpha_caller"], 1.0),
+              ("calls", cons["target"], ents["beta_caller"], 1.0),
+              ("calls", cons["gamma_callee"], ents["target"], 1.0)]
+    s.bulk_link(items)
+    s.derive_called_by()
+    return s
+
+
+@pytest.mark.parametrize("ref", ["target", "code:mod.py::target"],
+                         ids=["concept-anchor", "entity-anchor"])
+def test_context_direction_labels_read_from_the_anchor(tmp_path, ref):
+    """bug-549: `CALLS` lists what the anchor calls and `CALLED BY` what calls it, for a
+    concept anchor as for an entity anchor."""
+    s = _call_graph(tmp_path)
+    sections = _sections(render_text(build_context(s, ref, grep_backstop=False)))
+    called_by = next(v for k, v in sections.items() if k.startswith("CALLED BY"))
+    calls = next(v for k, v in sections.items() if k.startswith("CALLS"))
+    assert "alpha_caller" in called_by and "beta_caller" in called_by
+    assert "gamma_callee" not in called_by
+    assert "gamma_callee" in calls
+    assert "alpha_caller" not in calls and "beta_caller" not in calls
+    s.close()
+
+
+def test_markdown_content_hit_prints_its_path_and_line(tmp_path):
+    """bug-550: a doc content hit carries its file (and its line when known) in the
+    rendered prose, as a code hit does."""
+    md = tmp_path / "notes.md"
+    md.write_text("# Notes\n\nintro\n\nThe zephyr gasket seals the manifold.\n")
+    s = Store(tmp_path / ".refmatrix")
+    s.init()
+    ent = s.upsert_entity(kind="doc", name="notes.md", path=str(md),
+                          tldr="The zephyr gasket seals the manifold.")
+    z = s.add_concept("zephyr")
+    g = s.add_concept("gasket")
+    s.weighted_link("mentions", z, ent, weight=3.0)
+    s.weighted_link("mentions", g, ent, weight=3.0)
+    s.flush_fragments()
+    b = build_context(s, "zephyr gasket", max_entities=10, grep_backstop=False)
+    hits = [e for e in b.groups.get("content", []) if e.entity.name == "notes.md"]
+    assert hits, "the doc is a content hit"
+    entry_text = render_text(b).split("CONTENT MATCH (content):", 1)[1]
+    assert str(md) in entry_text
+    s.close()
+
+
+def test_section_anchor_lists_the_typed_edges_into_it(tmp_path):
+    """bug-551: `doc#section` returns the `rel: implements` / `depends-on` edges other docs
+    point at it, not only its own `part-of` edge."""
+    from refmatrix.ingest_gmd import ingest_gmd_paths
+    s = Store(tmp_path / ".refmatrix")
+    s.init()
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    (docs / "plan.md").write_text(
+        '---\ngmd: "0.1"\nid: plan-x\ntitle: "Plan"\ntags: [t]\n---\n\n'
+        "# Plan {#root}\n\n## Queue {#queue}\n\nThe queue text.\n")
+    (docs / "impl.md").write_text(
+        '---\ngmd: "0.1"\nid: impl-y\ntitle: "Impl"\ntags: [t]\n---\n\n'
+        "# Impl {#root}\n\n## Work {#work}\n\n"
+        "rel: implements -> [[plan-x#queue]]\nrel: depends-on -> [[plan-x#queue]]\n")
+    ingest_gmd_paths(s, [docs / "plan.md", docs / "impl.md"])
+    for fuse in (False, True):
+        b = build_context(s, "plan-x#queue", fuse=fuse, grep_backstop=False)
+        for verb in ("implements", "depends-on"):
+            assert [e.entity.name for e in b.groups.get(verb, [])] == ["impl-y#work"], (
+                fuse, verb)
+    s.close()

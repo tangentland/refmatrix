@@ -52,6 +52,33 @@ LINKAGE_LABELS = {
 }
 
 
+# bug-549 (2026-12-05): the direction of a `calls` / `called_by` row depends on which side of
+# the link the anchor stands on. A call is stored `caller_entity --calls--> callee_concept`
+# and `callee_entity --called_by--> caller_concept` (`Store.derive_called_by`). Anchored on an
+# ENTITY (a function's code unit) the row's concept is what it calls (`calls`) or what calls it
+# (`called_by`): the stored name reads right. Anchored on the CONCEPT, the row's entities are
+# the other way round: `calls` holds the entities that call the anchor, `called_by` the
+# entities the anchor calls. Every label that names a direction (the context renderer, the
+# PRIMER's counts) reads through `direction_from_anchor`, so no site keeps its own copy.
+_FLIPPED_FOR_CONCEPT_ANCHOR = {"calls": "called_by", "called_by": "calls"}
+
+
+def direction_from_anchor(anchor_kind: str | None, linkage: str) -> str:
+    """The linkage name that says what a stored `linkage` row IS, read from the anchor.
+
+    For a concept anchor `calls` rows are the anchor's callers (`called_by`) and `called_by`
+    rows are its callees (`calls`); every other (anchor kind, linkage) reads as stored."""
+    if anchor_kind == "concept":
+        return _FLIPPED_FOR_CONCEPT_ANCHOR.get(linkage, linkage)
+    return linkage
+
+
+def linkage_label(anchor_kind: str | None, linkage: str) -> str:
+    """The group label for a stored `linkage`, by the anchor's kind (bug-549)."""
+    read = direction_from_anchor(anchor_kind, linkage)
+    return LINKAGE_LABELS.get(read, linkage.upper())
+
+
 def estimate_tokens(text: str) -> int:
     """~chars/4. Good enough to bound output, not for billing."""
     return max(1, len(text) // 4)
@@ -319,10 +346,15 @@ def build_context(
             companion = None
 
     def _rows_for(anchor):
+        # bug-551: a section anchor (`doc#anchor`) is also the TARGET of typed `rel:` edges,
+        # stored on its entity_id side; read them too, whichever way the rows are walked.
+        inbound = _section_inbound_rows(s, anchor, ordered, max_entities)
         if fuse:
-            return _fused_rows(s, anchor, ordered, max_entities)
+            return itertools.chain(
+                _fused_rows(s, anchor, ordered, max_entities), inbound)
         if anchor.kind == "concept":
-            return _concept_rows(s, anchor.id, ordered, max_entities)
+            return itertools.chain(
+                _concept_rows(s, anchor.id, ordered, max_entities), inbound)
         # A non-concept anchor can still be the SOURCE side of a typed edge:
         # `store.link(verb, src, dst)` packs src into the concept_id column
         # whatever the src entity's kind, so a memory's own `rel:` edges are
@@ -1209,10 +1241,30 @@ def _concept_rows(s: Store, concept_id: int, linkages: list[str], cap: int):
             yield ln, eid, None
 
 
-def _entity_anchored_rows(s: Store, entity_id: int, linkages: list[str], cap: int):
+def _section_inbound_rows(s: Store, anchor: Entity, linkages: list[str], cap: int):
+    """bug-551 (2026-12-05): the typed edges INTO a section anchor (`doc#anchor`).
+
+    `store.link(verb, src, dst)` packs the SOURCE of a `rel:` edge into the concept_id column
+    and the target into entity_id, so `rel: implements -> [[plan-of-plans#queue]]` is a row
+    (implements, entity=queue, concept=<the citing section>). `_concept_rows` reads the
+    concept_id side only and returned one neighbour for a section 112 documents implement.
+    Yields only the citing concepts (no siblings: the other targets of the citing section are
+    not this section's neighbours) and only typed linkages: a section's `mentions` rows on this
+    side are the terms IT mentions, the wrong direction for a neighbour (`DENOTES_TERM_LINKAGES`,
+    the exclusion the denotes walk already uses)."""
+    if anchor.kind != "concept" or "#" not in anchor.name:
+        return iter(())
+    from refmatrix.store import DENOTES_TERM_LINKAGES
+    typed = [ln for ln in linkages if ln not in DENOTES_TERM_LINKAGES]
+    return _entity_anchored_rows(s, anchor.id, typed, cap, siblings=False)
+
+
+def _entity_anchored_rows(s: Store, entity_id: int, linkages: list[str], cap: int,
+                          siblings: bool = True):
     """When the anchor is an entity (not a concept), surface the concepts that
     link to it and, through them, sibling entities under the same (linkage, concept).
-    Uses the entity_links forward index — O(links) per query."""
+    Uses the entity_links forward index — O(links) per query. `siblings=False` yields the
+    concepts only, at most `cap` per linkage (the section-inbound read, bug-551)."""
     con = s._connect()
     rows = con.execute(
         """
@@ -1230,9 +1282,13 @@ def _entity_anchored_rows(s: Store, entity_id: int, linkages: list[str], cap: in
         by_link.setdefault(r["linkage"], []).append((r["concept_id"], r["weight"]))
 
     for ln in linkages:
-        for concept_id, weight in by_link.get(ln, []):
+        for k, (concept_id, weight) in enumerate(by_link.get(ln, [])):
+            if not siblings and k >= cap:
+                break
             # The concept itself is the most useful thing to surface first.
             yield ln, concept_id, weight
+            if not siblings:
+                continue
             # Then sibling entities under the same (linkage, concept), capped.
             bm = s.load_bitmap(ln, concept_id)
             n = 0
@@ -1500,13 +1556,15 @@ def _completeness_note(b: ContextBundle, ln: str) -> str | None:
 
 
 def _single_location(e: ContextEntry) -> str | None:
-    """The `path:line` jump target for an entry (default `first` mode). A code
-    CONTENT hit points at its own def line; a graph/mention entry points at the
-    evidence `file:line` (first occurrence)."""
+    """The `path:line` jump target for an entry (default `first` mode). A CONTENT hit (code,
+    doc, memory or section) points at its own path, with the line when known; a graph/mention
+    entry points at the evidence `file:line` (first occurrence)."""
     if e.linkage == "content":
-        if e.entity.kind == "code" and e.entity.path:
-            return f"{e.entity.path}:{e.line}" if e.line is not None \
-                else e.entity.path
+        # bug-550: a doc / memory / section hit prints its path too (and its line when the
+        # snippet pass found one), not only a code hit.
+        path = e.entity.path or e.file
+        if path:
+            return f"{path}:{e.line}" if e.line is not None else path
         return None
     if e.file and e.line is not None:
         return f"{e.file}:{e.line}"
@@ -1671,7 +1729,7 @@ def render_text_spans(b: ContextBundle) -> "tuple[str, list[dict]]":
     for ln, entries in b.groups.items():
         lines.append("")
         g_first, g_loc = len(lines) - 1, len(locs)
-        lines.append(f"{LINKAGE_LABELS.get(ln, ln.upper())} ({ln}):")
+        lines.append(f"{linkage_label(b.anchor.kind if b.anchor else None, ln)} ({ln}):")
         for e in entries:
             lines.append(_render_entry(e))
             block = ("\n".join(f"    {x}" for x in e.body.splitlines())
