@@ -44,3 +44,10 @@ limits: tool_calls=350 commits=16 lane_runs=6 active_min=120
 ## Amendments {#amendments}
 
 **A1 (the lead, 2026-12-06), red-0920's issues (`0920-red-notes.md`):** (1) the daemon-free path is `rmx verb run rmx_rules_fire` in the project, as RED pinned (24.5 d5's spawn path, the same verb). (3) a host 504 `DeadlineExceeded` (`HostError` in the mod) is a busy daemon too: it takes the daemon-free path; add a test for it and list it in your summary as yours, with how it was seen failing. (4) the PostToolUse half takes the same busy path (its checks' context must reach the model); add a test likewise. (6) a held pre-context is dropped when its call's `tool.call` returns, and the held map is bounded (oldest first past a small cap, said once); state the cap in your summary. Issue 7 needs nothing.
+
+**A2 (the lead, 2026-12-06), on green-0920r's question:** red-246's `rules > a held daemon, a verb
+error and an abort each give next(e), failures + 1, a status and one line` fails at `b2f8fb57`
+(`expected rmx.health.failures 1, received 0`) because L503 (2) changed its requirement: a busy
+daemon is a failure only when the daemon-free path fails too. Edit it as proposed (`h.w.spawn`
+answers `ENOENT` before the loop; the 422 `VerbError` case unchanged), in its own commit naming
+L503 (2) and A2, listed in the summary under "tests changed by a ruling".
