@@ -29,7 +29,7 @@ rel: depends-on -> [[plan-34-negation]]
 - **Agents running at save time:**
   - green-246 · ch-builder (Sonnet) · branch `green-246` · `/Volumes/littlebig/refmatrix-green-246` · base `62706860` (red-246 `caf0cab1` + master `360e3ff4`) · artifact: `mod/src/` and `src/` per 24.6, `task-24.6-context-and-observation.md` summary · brief `workflow/agents/green-246.md`.
   - arch-248 · ch-architect (Opus) · branch `arch-248` · `/Volumes/littlebig/refmatrix-arch-248` · base `7d84ab0b` · artifact: 24.8 spec revised in place (`#rev-2026-12-06`, R7 census, RED list) · brief `workflow/agents/arch-248.md`.
-- **Pending user decisions:** none (Q233 answered: L500).
+- **Pending user decisions:** Q234, 24.8's six build questions (arch-248 merged `eedfe6bf`).
 
 **Position.** 0.91.0 is live (unchanged this session). Order (L476) stands: plan-24 first,
 24.5 -> 24.8. New this session, queued behind it: {#position}
@@ -45,7 +45,7 @@ rel: depends-on -> [[plan-34-negation]]
   `/Volumes/littlebig/refmatrix-green-245` at `1dcc5c34`); dispatch on the user's word.
 - **Due 2026-12-07:** `scripts/stats-window1-asks.py` (L351) and `scripts/stats-limits-review.py`.
 
-**Pending user decisions:** none open (next Q234). {#pending}
+**Pending user decisions:** Q234 (24.8's six questions) open; next Q235. {#pending}
 
 **Agents at save time:** none running. {#agents}
 

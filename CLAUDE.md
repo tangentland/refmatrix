@@ -177,8 +177,10 @@ git checkout master && git merge --no-ff task-X.Y-description
 ## MCP Servers {#mcp-servers}
 
 `.mcp.json` carries one server: `refmatrix` (`rmx mcp`). On this workstation it is pointed at
-`.venv-eval/bin/rmx` so the MCP surface exercises dev code — that file stays uncommitted. The
+`.venv-eval/bin/rmx` so the MCP surface exercises dev code, and it is committed that way
+(`21b4adeb`, a 2026-07-23 save-state; `install.sh` copies it into new projects, bug-560). The
 MCP server is a per-client stdio process: after a deploy, `/mcp` reconnect to load new tools.
+24.8 moves Claude Code to the mod and removes this file; `rmx mcp` stays for other MCP clients.
 
 ## Discovery & Tooling {#discovery-tooling}
 
