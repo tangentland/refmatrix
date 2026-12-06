@@ -21,56 +21,65 @@ rel: depends-on -> [[plan-34-negation]]
 **Goal (verbatim, set 2026-12-05):** `finsih the mod/plugin development`. Re-issue
 `/goal finsih the mod/plugin development` to resume. {#active-goal-body}
 
-- **Scope:** plan-24's remaining tasks, in order (L476): 24.5 mod core (**merged** `facb3dbd`); 24.6 context and observation (**merged**); 24.7 distribution (approved L500, probed batch 6; RED in flight); 24.8 retire MCP and retarget (approved L501, L502); then the release carrying them (the go / no-go is the user's). Each task: spec revision for build, the user's questions, RED, GREEN, the lead's probes and review, the merge.
-- **Done when:** 24.5-24.8 are merged to `master` `--no-ff`, each with its task tests passing at
-  its committed sha; plan-24 `completed`; POP row 6 done; the release carrying them through the
-  release procedure (the go / no-go is the user's).
-- **Position (2026-12-06, 02:15):** **24.5 and 24.6 MERGED** (24.6: `e261da5e` green-246 `869471ba` with A1-A3, `8750586b` the lead's #41 edit; AC-9 holds, batch 8; bug-534, bug-561, bug-562 fixed; block-order file 33 passed at master). **24.7:** RED done (red-247 `a5d4655b`, rulings D1-D7), **GREEN in flight** (green-247). **24.8:** approved (L501, L502), row N7 yes (batch 7), **RED in flight** (red-248); merges only after the deploy of 24.5-24.7 with `rmx mod enable` and a mod row in `rmx mod status` (arch-248 row 6). fix-bucket merged (`436c06d4`). **Next:** red-247's report → rule its issues → green-247; fix-bucket's report → review → merge; then 24.8 RED/GREEN; then the release (the user's go / no-go; the deploy installs `--mod-guard prompt,tool,stop,rules` per repo, `--force` where bug-562's refusal names it, backups first).
+- **Scope:** plan-24's remaining tasks (L476): 24.5 mod core, 24.6 context and observation,
+  24.7 distribution (all **merged**), 24.8 retire MCP and retarget (GREEN done, merges after the
+  0.92.0 deploy); the releases carrying them: **0.92.0** (24.5-24.7, cut) and **0.93.0** (24.8;
+  its release pass is plan-24's completion pass, L510).
+- **Done when:** 24.5-24.8 merged `--no-ff` with their task tests passing; 0.92.0 and 0.93.0
+  through the release procedure and deployed (the go / no-go is the user's); plan-24
+  `completed` after its completion pass; POP row 6 done.
+- **Position (2026-12-06, 11:40):** **0.92.0 cut** on master `725b7abc` (L503 go after
+  0920-B1..B3 fixed; confirm-0920 GO; step 1b: 5 closed, 14 open). **Its full suite is running**
+  (full-0920 on `rmxtest7`, compared by E line with `full-0910.log`: 18 failed, 7185 passed).
+  L452's backup taken (`/Volumes/littlebig/refmatrix-backup-mod-20261206-1123`, 81,616 files,
+  13 GB, 0 failed). **Next:** the suite's report → a second short go / no-go only on what is new
+  (L401) → `claude plugin tag mod` → the deploy (release-deploy `#checklist-deploy`: status, ff
+  `~/refmatrix`, daemon relaunch, `rmx version -v`, `rmx mod enable` and `rmx mod status`, hub
+  fleet, `install-hooks --apply --mod-guard prompt,tool,stop,rules` per repo with `--force` where
+  bug-562's refusal names it, backups first; stderr read; live check) → then merge 24.8
+  (`workflow/implementation_summaries/task-24.8-merge-notes.md` holds the merge list: red-248's
+  two `repo_guard` marks, the dev tree's re-render, two docs, two memories) → 0.93.0 with
+  plan-24's completion pass.
 - **Agents running at save time:**
-  - green-247 · ch-builder (Sonnet) · branch `green-247` · `/Volumes/littlebig/refmatrix-green-247` · base `eb48544c` (red-247 `a5d4655b` + master `f9896c54`) · artifact: `modctl.py`, `rmx mod`, modgen's version files and marketplace entry, client headers, release skill tag step, README; `task-24.7-distribution.md` summary · brief `workflow/agents/green-247.md`.
-  - red-248 · ch-builder (Sonnet) · branch `red-248` · `/Volumes/littlebig/refmatrix-red-248` · base `68950e51` · artifact: 24.8 tests (rows 1-9, 11, 12), `task-24.8-red-notes.md` · brief `workflow/agents/red-248.md`.
-- **Pending user decisions:** none (Q234, Q235 answered: L501, L502).
+  - full-0920 · ch-runner · detached at `725b7abc` · `/Volumes/littlebig/refmatrix-full-0920` ·
+    artifact: `workflow/review-output/full-0920.log` and its E-line comparison report ·
+    brief `workflow/agents/full-0920.md`.
+- **Pending user decisions:** none (Q236 answered, L503; the release order L504-L510).
+- **After the goal (recorded, L504-L510):** 0.94.0 = row 6b (the registry triage, with
+  `#queue-stale`, `#queue-quiet` and row 3; plan-33 for row 1o; plan-34's 34.1, 34.2) with row
+  29b (the `store.py` split; `daemon.py`, `verbs.py`, `ingest.py` assessed), row 7 and 29b
+  specced meanwhile; then row 7's build beside plan-34's later slices.
 
-**Position.** 0.91.0 is live (unchanged this session). Order (L476) stands: plan-24 first,
-24.5 -> 24.8. New this session, queued behind it: {#position}
+**Position.** 0.91.0 is live; 0.92.0 is in its gate. The POP is the source of truth:
+[[plan-of-plans#queue]] rows 6, 6b, 29b, 7, 1z. {#position}
 
-- **Plan-34, negation (POP row 1z, L483-L491):** settled, six slices
-  ([[plan-34-negation#slices]]); next: ch-architect specs slice 1 (bug-555, forget undone by
-  the bridge). ch-bsd gains a contradiction sweep with slice 5; where the instruction lives
-  (overlay or `bsd-pass`) is the lead's.
-- **One code-graph source per project (L481, L482):** tldr or graphify, refreshed by the hub's
-  nightly; POP row 1q's 17.2a spec needs that revision; bug-554 (`rmx graphify-warm` fails on
-  graphify 0.7.16) rides it. This repo's stale `graphify-out/` was deleted.
-- **24.5 GREEN** still briefed and cloned, not dispatched (`workflow/agents/green-245.md`,
-  `/Volumes/littlebig/refmatrix-green-245` at `1dcc5c34`); dispatch on the user's word.
-- **Due 2026-12-07:** `scripts/stats-window1-asks.py` (L351) and `scripts/stats-limits-review.py`.
+**Pending user decisions:** none open (next Q237). {#pending}
 
-**Pending user decisions:** none open (next Q236). {#pending}
-
-**Agents at save time:** none running. {#agents}
+**Agents at save time:** full-0920 (the 0.92.0 full suite). {#agents}
 
 ## This session {#did}
 
-- CSN production-path eval re-run at 0.91.0: MRR@10 0.9611 (0.69.1: 0.9610), ingest 1,531 s;
-  artifact, README and PERFORMANCE updated; README notes neither tldr nor graphify is used.
-- graphify ingest verified on real 0.7.16 output (2,181 of 2,181 edges); L481/L482; README's
-  code-graph section rewritten; `LICENSE` (MIT) added.
-- `docs/llm-memory-tools-comparison.md` (rmx added to InfraNodus's table; also a claude.ai doc).
-- Plan-34 drafted and settled with the user: forget, retract, supersede (trajectory line plus a
-  truncation-marker breadcrumb), contradictions at once (obvious by the agent, architectural by
-  the user), fold lazily, a history searched only on purpose; feedback memory
-  `feedback_negation_authority_and_contradictions`. {#did-body}
+- 24.6 and 24.7 merged (green-246, green-247); fix-bucket, fix-census merged; 24.8 RED and GREEN
+  done (merge after the deploy).
+- 0.92.0's release pass bsd-0920: DIRTY, 3 BULLSHIT (rules context dropped, cross-project
+  outbox replay, an untestable cap); fixed by red-0920 + green-0920r + green-0920o, with
+  fix-0920a/b/c (bug-565..572, bug-574) and the lead's test edit (bug-575); confirm-0920 GO.
+- Rulings L503-L510 (the go, the release order, row 6b's triage scope, plan-34's split, 29b).
+- Teammate reports arrive only between the lead's turns (bug-573; memory
+  `reference_teammate_report_can_go_missing`). {#did-body}
 
 ## Loose ends {#loose-ends}
 
-- The memory dir's lint shows 35 `dangling-doc` errors, all in `impressions/` (pre-existing).
-- `MEMORY.md` is at 23,906 of 24,000 chars.
-- The curator queue holds 249 undrained changes.
+- bug-576..581 (confirm-0920's findings) and bug-489's last two marks (24.8's merge).
+- The curator queue holds undrained changes; `MEMORY.md` 23,872 of 24,000 chars.
+- Due 2026-12-07: `scripts/stats-window1-asks.py` (L351) and `scripts/stats-limits-review.py`.
 
 ## Resume {#resume}
 
-1. `rmx recall-state`; read this file and [[plan-of-plans#queue]].
-2. The user's word on 24.5 GREEN, or ch-architect on plan-34 slice 1 and the 17.2a revision.
-3. The user pushes (commits ahead of `origin/main` at this save; `git log origin/main..master`).
+1. `rmx recall-state`; read this file and [[plan-of-plans#queue]] row 6.
+2. Read full-0920's report (or its log `workflow/review-output/full-0920.log`); compare by E line;
+   then the deploy per `#active-goal`.
+3. The user pushes (commits ahead of `origin/main`; `git log origin/main..master`), and the tag
+   after `claude plugin tag mod`.
 
 {#resume-body}
