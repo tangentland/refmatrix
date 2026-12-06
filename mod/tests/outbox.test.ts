@@ -238,15 +238,17 @@ describe('outbox across stores (0920-B2)', () => {
     absent(h.w)
     const other = { key: 'k-other', verb: VERB, args: tu('tu-other'), session: 's-x', ts: 1, store: STORE }
     let armed = true
-    const real = h.w.storeVersions.get.bind(h.w.storeVersions)
-    h.w.storeVersions.get = (k: string) => {
-      const v = real(k)
-      if (k === 'outbox' && armed) {            // the other writer lands right after this read
-        armed = false
-        h.w.store.set('outbox', [other]); h.w.storeLast += 1; h.w.storeVersions.set('outbox', h.w.storeLast)
+    class Racing extends Map<string, number> {
+      get(k: string) {
+        const v = super.get(k)
+        if (k === 'outbox' && armed) {          // the other writer lands right after this read
+          armed = false
+          h.w.store.set('outbox', [other]); h.w.storeLast += 1; this.set('outbox', h.w.storeLast)
+        }
+        return v
       }
-      return v
     }
+    h.w.storeVersions = new Racing(h.w.storeVersions)
     await write(h, tu('tu-mine'))
     const got = outbox(h.w).map((e: any) => e.args.tool_use_id).sort()
     expect(got, `expected both entries, received ${JSON.stringify(got)}`).toEqual(['tu-mine', 'tu-other'])
