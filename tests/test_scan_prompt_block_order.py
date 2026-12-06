@@ -383,3 +383,194 @@ def test_m1_an_unchanged_composite_is_delivered_again_after_compaction(env):
     assert COMP_MARK in again, (
         "after PreCompact + SessionStart compact the unchanged composite is still "
         f"suppressed; hook commands run (event, command, rc, stderr tail): {ran}")
+
+
+# ---- task 24.6 R10, AC-13 (red-246): the scan's relational block, labeled sparse rows ----------
+#
+# L479 (relational-context-form-2026-12): each scan section renders as S, in the VERB, so the hook's
+# `rmx scan-prompt` and `rmx_scan_prompt` inject the same bytes (the guard in test_use_observations
+# holds that equality). Pinned where the spec leaves a form open (red-246's notes, issues 1-6):
+#   - a `# legend` line, then one `<code> = <text>` line per cell code the rows use; the caller
+#     code's text names "a caller", the callee code's "a callee" (the spec's own example is
+#     `cr = calls the anchor (a caller)`);
+#   - a row is one line `#<rank> <id> [<kind>] [@<path>] <cell>... n=<cells>`, a cell is `code` or
+#     `code:value` (`L<n>`, `w<x>`);
+#   - a block labelled by kind is a line `# memory` / `# doc` / `# code` and the prose under it;
+#   - the overflow is the LAST line, `+N more: rmx context <id> ...`, outside the byte budget and
+#     under its own cap of OVERFLOW_LINE_BYTES.
+
+OVERFLOW_LINE_BYTES = 512
+_ROW = re.compile(r"^#(\d+) (\S+) \[(\w+)\](?: @(\S+))?((?: [A-Za-z][\w-]*(?::[\w.]+)?)*) n=(\d+)$")
+_CELL = re.compile(r"^[a-z]{1,4}(?::(?:L\d+|w[\d.]+))?$")
+_MORE = re.compile(r"^\+(\d+) more: rmx context (.+)$")
+
+
+def _rows(out: str) -> "list[dict]":
+    rows = []
+    for ln in out.splitlines():
+        m = _ROW.match(ln)
+        if m:
+            rows.append({"rank": int(m.group(1)), "id": m.group(2), "kind": m.group(3),
+                         "path": m.group(4), "cells": m.group(5).split(), "n": int(m.group(6)),
+                         "line": ln})
+    return rows
+
+
+def _legend(out: str) -> "dict[str, str]":
+    lines = out.splitlines()
+    at = next((i for i, ln in enumerate(lines) if ln.startswith("# legend")), None)
+    assert at is not None, "no '# legend' line in the scan text"
+    legend = {}
+    for ln in lines[at + 1:]:
+        m = re.match(r"^(\S+) = (.+)$", ln)
+        if not m:
+            break
+        legend[m.group(1)] = m.group(2)
+    return legend
+
+
+GRAPH_PROMPT = "how does route_request pick a worker"
+
+
+@pytest.fixture
+def graph(tmp_path):
+    """`route_request` (the anchor) with two callers and one callee, each a code unit that carries
+    a snippet; stored as the ingest passes write a call (`caller_entity --calls--> callee_concept`,
+    then `derive_called_by`), the shape tests/test_context.py::_call_graph uses."""
+    os.environ.pop("REFMATRIX_ROOT", None)
+    s = Store(tmp_path / ".refmatrix")
+    s.init()
+    ents, cons = {}, {}
+    for n in ("route_request", "alpha_caller", "beta_caller", "gamma_callee"):
+        ents[n] = s.upsert_entity("code", f"mod.py::{n}", path="/mod.py",
+                                  tldr=f"SNIPPET-{n} body of def {n}")
+        cons[n] = s.upsert_entity("concept", n)
+    items = [("defines", cons[n], ents[n], 1.0) for n in ents]
+    items += [("calls", cons["route_request"], ents["alpha_caller"], 1.0),
+              ("calls", cons["route_request"], ents["beta_caller"], 1.0),
+              ("calls", cons["gamma_callee"], ents["route_request"], 1.0)]
+    s.bulk_link(items)
+    s.derive_called_by()
+    s.flush_fragments()
+    yield s
+    s.close()
+
+
+def test_a_symbol_section_is_a_legend_and_labeled_sparse_rows(graph):
+    """AC-13, R10: a named function's section is a legend and labeled sparse rows: one row per
+    entity in bundle rank (`#<rank> <id> [<kind>] @<path>`), its non-empty cells only (a cell
+    names its code, nothing is read by position) and the row total `n=<cells>`; the legend holds
+    exactly the codes the rows use; no row holds a snippet. HEAD: the scan renders `render_text`'s
+    prose (`=== context for ... ===`): `AssertionError: no '# legend' line in the scan text`."""
+    out = scan_prompt(graph, GRAPH_PROMPT, composite=False)
+    legend = _legend(out)
+    rows = _rows(out)
+    assert rows, f"no `#<rank> <id> [<kind>]` row in the scan text:\n{out[:1500]}"
+    used = {c.split(":")[0] for r in rows for c in r["cells"]}
+    assert used == set(legend), f"the legend {sorted(legend)} is not the codes the rows use {sorted(used)}"
+    for r in rows:
+        assert r["n"] == len(r["cells"]), r["line"]
+        assert all(_CELL.match(c) for c in r["cells"]), f"a cell is not `code[:value]`: {r['line']}"
+        assert "SNIPPET-" not in r["line"], f"prose in a row: {r['line']}"
+    assert [r["rank"] for r in rows] == sorted(r["rank"] for r in rows) and rows[0]["rank"] == 1
+    ids = {r["id"] for r in rows}
+    assert {"mod.py::alpha_caller", "mod.py::beta_caller"} <= ids, ids   # `rmx context <id>` names
+    assert any(r["path"] for r in rows), "no row carries its `@<path>`"
+
+
+@pytest.mark.parametrize("anchor", ["concept"])
+def test_the_legend_reads_each_relation_from_the_anchor(graph, anchor):
+    """AC-13, R10 (the direction table bug-549 fixed): the anchor's CALLERS carry the caller code
+    and its CALLEES the callee code, read from the anchor, never from the stored linkage's name.
+    The spec's second leg (`code` anchor) has no entry point here: a scan prompt resolves its
+    symbols to CONCEPTS (`scan.match_concepts`), so a code unit is a row of a concept section and
+    never an anchor (notes, issue 5). HEAD: `AssertionError: no '# legend' line in the scan text`."""
+    out = scan_prompt(graph, GRAPH_PROMPT, composite=False)
+    legend = _legend(out)
+    caller = [c for c, text in legend.items() if "caller" in text]
+    callee = [c for c, text in legend.items() if "callee" in text]
+    assert len(caller) == 1 and len(callee) == 1, f"the legend names no caller/callee code: {legend}"
+    cells = {r["id"]: {c.split(":")[0] for c in r["cells"]} for r in _rows(out)}
+    for fn in ("alpha_caller", "beta_caller"):
+        got = cells.get(f"mod.py::{fn}")
+        assert got is not None and caller[0] in got and callee[0] not in got, (fn, got, legend)
+    got = cells.get("mod.py::gamma_callee")
+    assert got is not None and callee[0] in got and caller[0] not in got, ("gamma_callee", got, legend)
+
+
+def _kind_block(out: str, kind: str) -> str:
+    lines = out.splitlines()
+    at = next((i for i, ln in enumerate(lines) if re.match(rf"^# {kind}(?:\s|$)", ln)), None)
+    if at is None:
+        return ""
+    body = []
+    for ln in lines[at + 1:]:
+        if ln.startswith("# ") or ln.startswith("=== ") or _MORE.match(ln):
+            break
+        body.append(ln)
+    return "\n".join(body)
+
+
+def test_prose_stays_out_of_the_rows_in_a_block_labelled_by_kind(store):
+    """AC-13, R10: a row never holds a snippet or a body; per section, after its rows, a block
+    labelled by kind (`# memory`, `# doc`, `# code`) carries the top-ranked ones. HEAD: the scan
+    renders prose inline: `AssertionError: no block labelled 'memory', 'doc' or 'code'`."""
+    out = scan_prompt(store, PROMPT, composite=False)
+    kinds = [k for k in ("memory", "doc", "code") if _kind_block(out, k).strip()]
+    assert kinds, f"no block labelled 'memory', 'doc' or 'code':\n{out[:1500]}"
+    rows = _rows(out)
+    assert rows, "no rows"
+    prose = [b for b in BODIES for b in [b.split(";")[0].split(".")[0]]]
+    for r in rows:
+        for sentence in prose:
+            assert sentence not in r["line"], f"a body sentence in a row: {r['line']}"
+    block = "\n".join(_kind_block(out, k) for k in kinds)
+    assert "widget_registry" in block and any(s in block for s in prose), block[:800]
+    # the rows come first: a kind block is after the rows of its section, never between two rows
+    first_block = min(out.find(f"# {k}") for k in kinds)
+    last_row = max(out.find(r["line"]) for r in rows)
+    assert out.find(rows[0]["line"]) < first_block, "a kind block precedes the first row"
+    assert last_row >= 0
+
+
+@pytest.fixture
+def store_mb(tmp_path):
+    """The block-order store with multibyte bodies: 600 two-byte characters under each memory's
+    name, so a stop counting characters (or `len // 4`) admits twice what a byte budget does."""
+    os.environ.pop("REFMATRIX_ROOT", None)
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    for i, b in enumerate(BODIES):
+        (docs / f"doc-{i}.md").write_text(_doc(i, b + " " + "é" * 600), encoding="utf8")
+    s = Store(tmp_path / ".refmatrix")
+    s.init()
+    ingest_gmd_paths(s, sorted(docs.glob("*.md")), as_memory=True, memory_mtype_default="test/doc")
+    yield s
+    s.close()
+
+
+def test_the_stops_count_bytes_and_rows_past_the_budget_are_named_by_id(store_mb):
+    """AC-13, R10 (bug-552, q3): every stop counts UTF-8 BYTES against the channel's budget: the
+    content (everything before the overflow line) is at most `max_bytes` bytes whatever the
+    characters; the rows and sections past it are named by id in ONE last line `+N more: rmx
+    context <id> ...`, outside the budget under its own small cap, never dropped unsaid: `N` is
+    the number of rows the cap cut. HEAD: the cap's trailer is `[+N block(s) omitted by
+    --max-bytes N]`: `AssertionError: no '+N more' line naming the cut rows`."""
+    full = scan_prompt(store_mb, PROMPT, composite=False)
+    cap = int(len(full.encode("utf-8")) * 0.55)
+    out = scan_prompt(store_mb, PROMPT, composite=False, max_bytes=cap)
+    last = out.rstrip("\n").splitlines()[-1]
+    m = _MORE.match(last)
+    assert m, f"no '+N more' line naming the cut rows; the last line is {last!r}"
+    content = out[: out.rindex(last)]
+    assert len(content.encode("utf-8")) <= cap, (
+        f"the content is {len(content.encode('utf-8'))} bytes, over its {cap} B budget")
+    assert len(last.encode("utf-8")) <= OVERFLOW_LINE_BYTES, f"the overflow line is {len(last)} B"
+    full_ids = [r["id"] for r in _rows(full)]
+    kept = [r["id"] for r in _rows(content)]
+    cut = [i for i in full_ids if i not in kept]
+    assert kept and cut, f"fixture: the cap {cap} kept {len(kept)} and cut {len(cut)} of {len(full_ids)} rows"
+    assert int(m.group(1)) == len(cut), f"N is {m.group(1)}, the cap cut {len(cut)} rows: {cut}"
+    named = [t.strip("…,") for t in m.group(2).split() if t.strip("…,")]
+    assert named and set(named) <= set(cut), f"the line names {named}, not (a prefix of) the cut {cut}"
+    assert named == cut[:len(named)], "the cut rows are named in rank order"
