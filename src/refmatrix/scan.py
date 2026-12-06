@@ -945,25 +945,25 @@ def scan_prompt(
     `composite_max_tokens`, independent of `max_tokens`. Text mode only; JSON
     output is unchanged.
 
-    `max_bytes` (task 25.1 R0b, 2026-11-11): the TEXT render is fitted to at most that many
-    UTF-8 bytes by `hook_budget.fit_blocks`, in its existing render order (content block,
-    per-symbol bundles, the composite), whole blocks only, with a one-line
-    `# [+N block(s) omitted …]` trailer; `delivered` then names only what the kept blocks
-    carry. scan-prompt reached 11,555 B on its own live (`--max-tokens` is a token estimate,
-    not a byte cap), and Claude Code previews any hook output over 10,000 UTF-16 units.
+    `max_bytes` (task 25.1 R0b, 2026-11-11; task 24.6 R10, q3): the TEXT render (the relational
+    form S) is fitted to at most that many UTF-8 bytes, its legend included, in render order
+    (named symbols, the content matches, the other symbols, the composite), a prefix of rows;
+    the rows and the composite past it are named in ONE last line, `+N more: rmx context <id>
+    …`, outside the budget under its own cap (`OVERFLOW_LINE_BYTES`). `delivered` names only
+    what the kept rows carry. `max_tokens` is no longer a stop on the text (q3: one budget, in
+    the unit the hook cap counts, bug-552); it is accepted and unused, every bundle is built and
+    the byte fit alone decides what is delivered.
 
     `capture` (task 31.5 S0, release A, 2026-11-15): `"full"` or `"names"` asks for the call's
     blocks for the injection capture, handed back through `trace["capture"]` (the same hand-off
     as `retrieved` / `delivered`; the returned text is unchanged). Every block is recorded in
     render order with its kind (`symbol_named`, `content`, `symbol_other`, `composite`,
-    `marker`) and its state: `delivered`, `dropped_bytes` (the `max_bytes` fit dropped it),
-    `dropped_tokens` (the `max_tokens` stop cut it), `not_built`, `suppressed_unchanged`,
-    `suppressed_cadence`. Past the token stop, mode `full` builds the bundles the stop skipped
-    (counted in `built`, timed in `build_ms`) and mode `names` builds none, recording them as
-    `not_built` names; in both modes the tripping bundle (already built) and the content
-    bundle (built before any section) are stored with text. Capture-only bundles never enter
-    `retrieved`, never write a helix readership row (they reached no output) and never touch
-    the payload. `trace["composite_error"]` (bug-256) is the composite build's exception
+    `marker`: the legend and the overflow line) and its state: `delivered`, `dropped_bytes`
+    (what the `max_bytes` fit cut of a section, with its text and the cut rows' names),
+    `suppressed_unchanged`, `suppressed_cadence`. Since every bundle is built for the payload
+    (task 24.6 q3), no block is built for the capture alone (`built` is 0) and the two modes
+    record the same blocks; `dropped_tokens` and `not_built` no longer arise here.
+    `trace["composite_error"]` (bug-256) is the composite build's exception
     class and message, else None; the failure is also said on stderr, one line."""
 
     if capture is not None:
@@ -1404,6 +1404,17 @@ def scan_prompt(
             # withheld leaves no trace. A headed section keeps its tier header: the cut starts
             # at the blank line after it; else it takes the separator before it.
             section_cut = [max(0, base - 1 if sd["header"] else d["start"]), d["end"]]
+            if sd["kind"] == "content":
+                # bug-348 MEH-c1 (L298 (2)): the content bundle's section goes with its own
+                # `# refmatrix content matches` header, so a bundle whose every row is
+                # withheld leaves no header with nothing under it. After a section it takes
+                # the separator before it; as the first section, the newlines after it, so
+                # what follows starts right after the legend.
+                end = min(d["end"], len(text_b))
+                if not si:
+                    while end < len(text_b) and text_b[end:end + 1] == b"\n":
+                        end += 1
+                section_cut = [d["start"], end]
             kept_row_units = {row for ui, (_ua, _ub, row) in enumerate(sec.units)
                               if ui in d["units"] and row is not None}
             # the fit keeps a prefix of a section's units: one interval of the payload
@@ -1494,7 +1505,10 @@ def scan_prompt(
         if joined != text and joined.endswith("\n") and joined[:-1] == text:
             for blk in reversed(out):
                 if blk.get("state") == "delivered" and blk.get("text"):
-                    blk["text"] = blk["text"][:-1]
+                    # rebuilt, so `bytes` and `sha256` describe the text it now holds
+                    blk.update(capture_block(blk["kind"], blk["state"], text=blk["text"][:-1],
+                                             names=blk["names"],
+                                             dedup_rows=blk["dedup_rows"]))
                     break
         return out
 

@@ -64,9 +64,9 @@ def _prompt_hook(root: Path, which: str, session: str, prompt: str, *, keep_stde
     needle = {"scan": "scan-prompt", "recall": "memory recall --stdin-json"}[which]
     cmd = h.generated_cmd(root, "UserPromptSubmit", needle)
     if which == "scan":
-        assert " 2>/dev/null" in cmd, f"fixture: the scan command no longer masks stderr: {cmd}"
-        if keep_stderr:
-            cmd = cmd.replace(" 2>/dev/null", "")
+        # task 24.6 R8: the scan command no longer masks stderr (`_counted`, kind `hook`), so
+        # `keep_stderr` changes nothing: the line reaches the hook's stderr either way
+        assert " 2>/dev/null" not in cmd, f"fixture: the scan command masks stderr again: {cmd}"
     extra.setdefault("RMX_RERANK", "0")
     return h.run_hook_bytes(cmd, root=root, envelope=_prompt_env(root.parent, session, prompt),
                             timeout=180, **extra)

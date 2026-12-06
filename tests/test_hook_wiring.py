@@ -796,8 +796,12 @@ _COUNTED_KIND_RE = re.compile(r'"kind": "([^"]+)"')
 _REPORT_RE = re.compile(r"REFMATRIX_ROOT='([^']+)' rmx rules fire --event SessionStart")
 # task 1k (L393-L396): the compaction producers' kind (PreCompact's bridge start, the nudge).
 HANDOFF_FAILED_RE = re.compile(r"rmx handoff: (\d+) compaction hook failures? since (\S+) ")
+# task 24.6 R8: the plumbing commands that masked their failure (scan-prompt, curator status, the
+# PRIMER, the edit enqueue) are counted producers of kind `hook` (`hooks.HOOK_KIND`).
+HOOK_FAILED_RE = re.compile(r"rmx hooks: (\d+) hook command failures? since (\S+) ")
 _REPORTED_KINDS = {"dispatcher": iu.DISPATCH_FAILED_RE, "capture": iu.CAPTURE_FAILED_RE,
-                   "agents": LEDGER_FAILED_RE, "handoff": HANDOFF_FAILED_RE}
+                   "agents": LEDGER_FAILED_RE, "handoff": HANDOFF_FAILED_RE,
+                   "hook": HOOK_FAILED_RE}
 # CF1 (0904-CF1, L458; spec D3): a prompt hook's stderr line, recorded as a `report` row, is said
 # once as `rmx hook reports: N report(s) since <ts> (last: <command>: <line>), newest <ts>`.
 HOOK_REPORTS_RE = re.compile(r"rmx hook reports: (\d+) reports?(?:\(s\))? since (\S+) ")

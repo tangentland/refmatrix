@@ -99,7 +99,11 @@ def test_plain_word_bundles_come_after_the_content_matches(store):
 
 def test_a_prompt_with_no_identifier_keeps_the_content_matches_first(store):
     out = scan_prompt(store, "the common closet", composite=False)
-    assert out.lstrip().startswith("# refmatrix content matches for prompt"), out
+    # task 24.6 R10 (C7): the S form opens with its `# legend`; the first section follows it
+    body = out.lstrip()
+    if body.startswith("# legend\n"):
+        body = body.split("\n\n", 1)[1].lstrip()
+    assert body.startswith("# refmatrix content matches for prompt"), out
 
 
 # ---- the budget keeps whole sections ------------------------------------------------------
@@ -127,6 +131,12 @@ def _headers_have_bodies(out: str) -> bool:
 @pytest.mark.parametrize("cap", [400, 700, 1000, 1400, 2000])
 def test_the_budget_never_keeps_a_header_without_its_body(store, cap):
     out = scan_prompt(store, PROMPT, composite=False, max_bytes=cap)
+    # task 24.6 R10 (C7, q3): the `+N more` overflow line is outside the byte budget, under
+    # its own cap; the content before it is at most `cap` bytes
+    lines = out.rstrip("\n").splitlines()
+    if lines and _MORE.match(lines[-1]):
+        assert len(lines[-1].encode("utf-8")) <= OVERFLOW_LINE_BYTES, lines[-1]
+        out = out[: out.rindex(lines[-1])]
     assert len(out.encode("utf-8")) <= cap
     assert _headers_have_bodies(out), out
 

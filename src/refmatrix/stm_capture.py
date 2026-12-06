@@ -479,7 +479,7 @@ def refusal_text(result: "dict | str | None") -> "str | None":
 
 def call_text(tool: "str | None", tool_input: "dict | None") -> str:
     """The full text of a textless call (24.6 R9): an Agent or Task `prompt`, a SendMessage
-    `message`, an MCP call's string arguments (one `key: value` line each, in input order)."""
+    `message`, an MCP call's string arguments (their values, one per line, in input order)."""
     ti = tool_input or {}
     t = str(tool or "")
     for key in ({"Agent": ("prompt",), "Task": ("prompt",),
@@ -489,4 +489,4 @@ def call_text(tool: "str | None", tool_input: "dict | None") -> str:
             return v
         if v is not None:
             return json.dumps(v, default=str)
-    return "\n".join(f"{k}: {v}" for k, v in ti.items() if isinstance(v, str))
+    return "\n".join(v for v in ti.values() if isinstance(v, str))

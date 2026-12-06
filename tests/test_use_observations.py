@@ -376,6 +376,28 @@ def _check_new_fields(e: dict, root: Path) -> None:
             f"D2: the {e['kind']} row {e['name']!r} carries path {e['path']!r}, not its file")
 
 
+# Task 24.6 R10 (C7): the scan's relational form S. A row is `#<rank> <id> [<kind>] [@<path>]
+# <cells> n=<cells>`; a section's anchor row carries the `an` cell, its same-named memory the
+# `bd` cell; every other row is an entry. A prose block is `# memory` / `# doc` / `# code`
+# followed by `#<rank> <id>` entry lines.
+_S_ROW = re.compile(r"^#(\d+) (\S+) \[(\w+)\](?: @(\S+))?((?: \S+)*) n=(\d+)$")
+_S_BLOCK = re.compile(r"^# (memory|doc|code)$")
+
+
+def _s_rows(chunk: str) -> "list[tuple[str, str, list[str]]]":
+    """The S rows of `chunk`: (id, kind, cells)."""
+    return [(m.group(2), m.group(3), m.group(5).split())
+            for m in map(_S_ROW.match, chunk.splitlines()) if m]
+
+
+def _s_anchor(chunk: str) -> "tuple[str, str] | None":
+    return next(((n, k) for n, k, cells in _s_rows(chunk) if "an" in cells), None)
+
+
+def _s_entries(chunk: str) -> "set[tuple[str, str]]":
+    return {(n, k) for n, k, cells in _s_rows(chunk) if "an" not in cells and "bd" not in cells}
+
+
 def _emptied_anchor(base: "Call", one: "Call", key: tuple) -> bool:
     """L317: `key` is a scan concept anchor whose base section listed entries, every one of
     them withheld by `one` (so its section goes whole and the anchor is not delivered)."""
@@ -386,9 +408,9 @@ def _emptied_anchor(base: "Call", one: "Call", key: tuple) -> bool:
     for i, m in enumerate(heads):
         chunk = base.stdout[m.start():heads[i + 1].start() if i + 1 < len(heads)
                             else len(base.stdout)].decode("utf-8", "replace")
-        if f"\nanchor: {name}  [" not in chunk:
+        if _s_anchor(chunk) != (name, "concept"):
             continue
-        entries = set(re.findall(r"^  (\S+)  \[(code|doc|concept|memory)\]", chunk, re.M))
+        entries = _s_entries(chunk)
         return bool(entries) and entries <= one.keys("held_out")
     return False
 
@@ -1585,20 +1607,18 @@ def test_withheld_entries_cut_their_kept_anchor_section():
     anchor = ("ploverize", "concept")
     head = b"=== context for `ploverize` ==="
     b_secs, o_secs = _scan_sections(base.stdout), _scan_sections(one.stdout)
-    # The planted twin: rate 0 delivers the anchor with its entries under a footer.
-    assert head in b_secs and b_secs[head][1] is not None, f"twin: no ploverize section{shown}"
-    assert any(_GROUP_LABEL.match(ln) for ln in
-               b_secs[head][0].decode("utf-8", "replace").splitlines()), (
+    # The planted twin: rate 0 delivers the anchor with its entries (task 24.6 R10, C7: S
+    # has no footer; the entries are the section's non-anchor rows).
+    assert head in b_secs, f"twin: no ploverize section{shown}"
+    assert _s_entries(b_secs[head][0].decode("utf-8", "replace")), (
         f"twin: the rate-0 ploverize section has no entries{shown}")
     assert anchor in base.keys("delivered"), f"twin: rate 0 does not deliver {anchor}"
     assert one.stage("held_out"), f"fixture: nothing withheld at rate 1{shown}"
     problems = []
-    for h_line, (body, foot) in o_secs.items():
-        lines = body.decode("utf-8", "replace").splitlines()
-        if any(ln.startswith("anchor: ") for ln in lines) and \
-                not any(_GROUP_LABEL.match(ln) for ln in lines):
-            problems.append(f"{h_line.decode()!r} shows an anchor with no entries (footer "
-                            f"{foot.group(0).decode() if foot else None!r})")
+    for h_line, (body, _foot) in o_secs.items():
+        chunk = body.decode("utf-8", "replace")
+        if _s_anchor(chunk) is not None and not _s_entries(chunk):
+            problems.append(f"{h_line.decode()!r} shows an anchor with no entries")
     if anchor in one.keys("delivered"):
         problems.append(f"{anchor} is delivered with no entries")
     if anchor in one.keys("held_out"):
@@ -1626,7 +1646,7 @@ def _anchor_section(payload: bytes, name: str) -> "tuple[bytes, re.Match | None]
     heads = list(_SECTION_HEAD.finditer(payload))
     for i, m in enumerate(heads):
         chunk = payload[m.start():heads[i + 1].start() if i + 1 < len(heads) else len(payload)]
-        if f"\nanchor: {name}  [".encode() in chunk:
+        if _s_anchor(chunk.decode("utf-8", "replace")) == (name, "concept"):
             f = _FOOTER.search(chunk)
             return (chunk[:f.start()] if f else chunk), f
     return b"", None
@@ -1641,7 +1661,12 @@ def test_withheld_group_beside_a_kept_group_recounts_the_footer():
     memory (never withheld) and its GREP group the file's doc (withheld at rate 1, its label
     with it). The section keeps its footer, and that footer counts what is left: the rate-0
     count less every removed byte / 4, the GREP label and blank line included, and one
-    neighbour less."""
+    neighbour less.
+
+    Task 24.6 R10 (C7): S has no group labels and no footer. A "group" is a prose block (`#
+    doc`, `# memory`), its label riding on its first entry: the `gr` row and the `# doc`
+    block (label included) go, the `reca` / `rein` rows and the `# memory` block stay, and
+    nothing is left to recount."""
     with _scan_store(PLOVER, memories=[(PLOVER_RULE, "feedback",
                                         "Feedback: keep plover notes short.")],
                      links=[("recalls", "ploverize", PLOVER_RULE),
@@ -1653,16 +1678,27 @@ def test_withheld_group_beside_a_kept_group_recounts_the_footer():
              f"\n--- rate 1 ---\n{one.stdout.decode('utf-8', 'replace')}")
     (b_body, b_foot), (o_body, o_foot) = (_anchor_section(base.stdout, "ploverize"),
                                           _anchor_section(one.stdout, "ploverize"))
-    assert b_foot and b"GREP (" in b_body and b"RECALLS (" in b_body, (
+
+    def _cells(body: bytes) -> "set[str]":
+        return {c.split(":", 1)[0] for _n, _k, cells in _s_rows(body.decode("utf-8", "replace"))
+                for c in cells}
+
+    def _blocks(body: bytes) -> "set[str]":
+        return {m.group(1) for m in map(_S_BLOCK.match,
+                                        body.decode("utf-8", "replace").splitlines()) if m}
+    assert b_body and {"gr", "reca"} <= _cells(b_body) and {"doc", "memory"} <= _blocks(b_body), (
         f"fixture: no two-group ploverize section at rate 0{shown}")
-    assert o_foot and b"GREP (" not in o_body and b"RECALLS (" in o_body, (
+    assert o_body and "gr" not in _cells(o_body) and "reca" in _cells(o_body), (
         f"fixture: the GREP group did not empty beside a kept group at rate 1{shown}")
-    removed = len(b_body) - len(o_body)
-    want = (max(1, int(b_foot.group(1)) - removed // 4), int(b_foot.group(2)) - 1)
-    got = (int(o_foot.group(1)), int(o_foot.group(2)))
-    assert got == want, (
-        f"MEH-c1: footer {o_foot.group(0).decode()!r} with {removed} bytes removed, want "
-        f"~{want[0]} tokens and {want[1]} neighbors (base {b_foot.group(0).decode()!r}){shown}")
+    assert b_foot is None and o_foot is None, f"S prints no footer{shown}"
+    assert _blocks(o_body) == {"memory"}, (
+        f"MEH-c1: the emptied `# doc` block left its label, or the kept `# memory` block "
+        f"went: {sorted(_blocks(o_body))}{shown}")
+    lines = o_body.decode("utf-8", "replace").splitlines()
+    for i, ln in enumerate(lines):
+        if _S_BLOCK.match(ln):
+            nxt = lines[i + 1] if i + 1 < len(lines) else ""
+            assert re.match(r"^#\d+ \S+$", nxt), f"MEH-c1: a block label with no entry: {ln!r}{shown}"
 
 
 def test_held_out_arm_is_chosen_by_file():
@@ -1785,7 +1821,11 @@ def test_attached_memory_keeps_its_withheld_anchor():
     (`notes.md#_h1`, which has a path) with an attached same-named memory (`context.build_context` attaches `find_memory_any_partition(e.
     name)`, whose naming span is the anchor's own line). The memory is `feedback`, so it is
     never withheld; withholding the doc would cut the memory's line, so at rate 1 BOTH stay
-    delivered, and every delivered span still names its item."""
+    delivered, and every delivered span still names its item.
+
+    Task 24.6 R10 (C7): in S the attached memory has its own row (`bd`) and its own prose
+    entry, so the anchor's row is withheld alone (U1 withholds a ROW) and the memory's row and
+    body stay delivered, each span still naming its item."""
     # The content match on the prompt's words anchors on the file's section concept
     # (`notes.md#_h1`), a path-bearing concept that goes with its file (L291 (1)); the memory
     # of the same name is attached to it.
@@ -1799,15 +1839,16 @@ def test_attached_memory_keeps_its_withheld_anchor():
     want = {(name, "concept"), (name, "memory")}
     assert want <= base.keys("delivered"), (
         f"fixture: no doc anchor with its attached memory: {sorted(base.keys('delivered'))}")
-    assert want <= one.keys("delivered"), (
-        f"G3: the anchor or its attached memory was cut at rate 1: delivered "
+    assert (name, "memory") in one.keys("delivered"), (
+        f"G3: the attached memory was cut at rate 1: delivered "
         f"{sorted(one.keys('delivered'))}, held {sorted(one.keys('held_out'))}")
+    assert (name, "concept") in one.keys("held_out"), (
+        f"G3: the anchor's own row was not withheld: held {sorted(one.keys('held_out'))}")
+    assert b"Feedback: keep the notes short." in one.stdout, (
+        f"G3: the memory's body went with its anchor:\n{one.stdout.decode('utf-8', 'replace')}")
     for e in one.stage("delivered"):
         span = one.stdout[e["offset_bytes"]:e["offset_bytes"] + e["bytes"]]
         assert e["name"].encode() in span, (e["name"], span)
-
-
-_GROUP_LABEL = re.compile(r"^[A-Z][A-Z \-—()a-z_/]*\([a-z_\-]+\):\s*$")
 
 
 def test_withheld_group_drops_its_label(uo):
@@ -1819,11 +1860,16 @@ def test_withheld_group_drops_its_label(uo):
     with rate(root, "1"):
         one = Call(root, "scan_prompt", SCAN_PROMPT, _sid("lbl-r1"))
     assert one.stage("held_out"), "fixture: nothing withheld at rate 1"
+    # task 24.6 R10 (C7): in S a group is a prose block, `# memory` / `# doc` / `# code`, whose
+    # next line is its first `#<rank> <id>` entry.
+    labels = 0
     for c, what in ((base, "fixture (rate 0)"), (one, "L298 (2)")):
         lines = c.stdout.decode("utf-8", "replace").splitlines()
-        empty = [ln for i, ln in enumerate(lines) if _GROUP_LABEL.match(ln)
-                 and not (i + 1 < len(lines) and lines[i + 1].startswith("  "))]
+        labels += sum(1 for ln in lines if _S_BLOCK.match(ln))
+        empty = [ln for i, ln in enumerate(lines) if _S_BLOCK.match(ln)
+                 and not (i + 1 < len(lines) and re.match(r"^#\d+ \S+$", lines[i + 1]))]
         assert not empty, f"{what}: group labels left with no entries: {empty}"
+    assert labels, "fixture: no prose block label in either payload"
 
 
 def test_cue_helper_never_waits_on_the_writer():
