@@ -66,8 +66,8 @@ export function tierOf(verb: string, args: Record<string, unknown>): 'store' | '
 export type Ctx = { sid: string; agentId?: string; key?: string; deadlineS?: number }
 export type Meta = { warnings: string[]; replayed: boolean }
 
-async function target($: any, found: Found, tier: 'store' | 'hub'): Promise<Target> {
-  return tier === 'hub' ? hubTarget() : storeTargetOf(found)
+async function target($: any, found: Found, tier: 'store' | 'hub', verb: string): Promise<Target> {
+  return tier === 'hub' ? hubTarget() : storeTargetOf(found, verb)
 }
 
 function asError(type: unknown, message: unknown): Error {
@@ -140,7 +140,7 @@ async function spawnVerb($: any, found: Found, verb: string, args: Record<string
 async function dispatch($: any, found: Found, verb: string, args: Record<string, unknown>,
                         ctx: Ctx, meta: (m: Meta) => void): Promise<unknown> {
   const tier = tierOf(verb, args)
-  const t = await target($, found, tier)
+  const t = await target($, found, tier, verb)
   const caller = ctx.agentId ? { agent_id: ctx.agentId } : undefined
   try {
     return await callVerb($, t, verb, args, {

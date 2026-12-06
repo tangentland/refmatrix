@@ -86,7 +86,7 @@ export async function refresh($: any): Promise<void> {
   let rec: Record<string, any> | null = null
   if (f.httpSocket) {
     try {
-      const r: any = await callVerb($, storeTargetOf(f), 'rmx_store_identity', {}, { session: sid })
+      const r: any = await callVerb($, storeTargetOf(f, 'rmx_store_identity'), 'rmx_store_identity', {}, { session: sid })
       rec = r
       live = r?.live?.up ? 'up' : r?.live?.busy ? 'busy' : 'absent'
     } catch (err) {
@@ -161,7 +161,7 @@ export async function reseedFocus($: any): Promise<void> {
   let top: string[] = []
   if (S.live === 'up' && f.httpSocket) {
     try {
-      const t = storeTargetOf(f)
+      const t = storeTargetOf(f, 'rmx_focus')
       const s: any = await callVerb($, t, 'rmx_focus', { action: 'subject' }, { session: sid })
       subject = typeof s?.subject === 'string' && s.subject ? s.subject : null
       const c: any = await callVerb($, t, 'rmx_focus', { action: 'context', top: 5 }, { session: sid })

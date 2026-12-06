@@ -147,11 +147,32 @@ export async function currentSession($: any): Promise<string> {
 
 export const hubTarget = (): Target => ({ socketPath: S.hubSock, tier: 'hub' })
 
-export function storeTargetOf(f: Found): Target {
+// Amendment A1 (re-probe row 21, Claude Code 2.1.337): a socket path too long for AF_UNIX no
+// longer rejects with ENAMETOOLONG; the engine answers ENOENT, which the twin reads as ABSENT and
+// the mod would spawn. So the length is checked BEFORE any fetch: `httpsock.SUN_PATH_MAX` is 104
+// bytes and the daemon never binds a path of that length or more. The classifier's ENAMETOOLONG
+// mapping stays as it is.
+export const SUN_PATH_MAX = 104
+
+export function utf8Bytes(text: string): number {
+  let n = 0
+  for (const ch of text) {
+    const c = ch.codePointAt(0)!
+    n += c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4
+  }
+  return n
+}
+
+export function storeTargetOf(f: Found, op: string): Target {
   if (!f.httpSocket) {
     // never reached by a spawn: an undialable store is the typed error (d5)
     const why = f.httpError ?? 'no HTTP socket in its identity.json'
     throw new TransportUndialable(`the store's HTTP socket is not served: ${why}`)
+  }
+  if (utf8Bytes(f.httpSocket) >= SUN_PATH_MAX) {
+    throw new TransportUndialable(
+      `cannot dial the daemon for ${f.httpSocket}: its socket path is too long for AF_UNIX ` +
+      `(macOS limit ~${SUN_PATH_MAX} bytes); ${op} was not sent — use a shorter store root`)
   }
   return { socketPath: f.httpSocket, tier: 'store' }
 }

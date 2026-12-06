@@ -153,7 +153,7 @@ export async function replay($: any): Promise<void> {
   const done = new Set<string>()
   let target
   try {
-    target = storeTargetOf(S.found)
+    target = storeTargetOf(S.found, list[0]!.verb)
   } catch (err) {
     await say($, `rmx: outbox: cannot replay ${list.length} entries: ${errText(err)}`)
     return
