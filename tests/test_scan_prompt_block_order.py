@@ -680,10 +680,24 @@ def test_a_held_out_row_is_withheld_and_the_capture_names_its_span():
     spans = [(e["offset_bytes"], e["bytes"]) for e in base.stage("delivered")
              if e.get("name") and "plover_notes.md" in e["name"]]
     assert spans, f"fixture: the doc has no delivered event: {base.keys('delivered')}"
-    for off, n in spans:
-        assert row["line"].encode() in base.stdout[off:off + n] or \
-            base.stdout[off:off + n].decode("utf-8", "replace").startswith(f"#{row['rank']} "), (
-            f"the delivered span is not the row: {base.stdout[off:off + n]!r}")
+    # Several rows can name one file: its concept row from the content match, the same id as a
+    # section's anchor row, and its doc row from the grep floor (green-246 #open 1). Each
+    # delivered span is held to a row of its OWN item, found by the event's name, not to the
+    # first row that mentions the file (lead-246, bug-561).
+    own_rows: dict = {}
+    for r in _rows(text0):
+        if "plover_notes.md" in r["id"] + (r["path"] or ""):
+            own_rows.setdefault(r["id"], []).append(r)
+    for e in base.stage("delivered"):
+        if not (e.get("name") and "plover_notes.md" in e["name"]):
+            continue
+        off, n = e["offset_bytes"], e["bytes"]
+        mine = own_rows.get(e["name"], [])
+        assert mine, f"no S row whose id is the delivered item {e['name']!r}: {sorted(own_rows)}"
+        span = base.stdout[off:off + n]
+        assert any(r["line"].encode() in span
+                   or span.decode("utf-8", "replace").startswith(f"#{r['rank']} ") for r in mine), (
+            f"the delivered span is not a row of its own item ({e['name']!r}): {span!r}")
 
     text1 = one.stdout.decode("utf-8", "replace")
     assert one.stage("held_out"), "fixture: nothing was withheld at rate 1"
