@@ -145,6 +145,11 @@ def version_cmd(verbose: bool, as_json: bool):
               help="Comma-separated stand-down classes (task 24.6 R7: prompt, tool, stop, "
                    "rules): each moved entry of a listed class exits 0 while the mod's fresh "
                    "RMX_MOD_LIVE marker lists its class, so exactly one transport carries it. "
+                   "`rules`: the mod answers the compiled table's deny / ask through tool.check "
+                   "and delivers a rules context text as entries of tool.call's result context "
+                   "(the PreToolUse text held by tool_use_id; the PostToolUse text after the "
+                   "call); on a busy daemon it asks `rmx verb run rmx_rules_fire` in the project, "
+                   "and allows the call only when that fails too. "
                    "Recorded in .claude/rmx-hooks.json; a later --apply without it keeps the "
                    "recorded list. An empty value or `none` guards nothing. The user's go.")
 @click.option("--roster", "roster_opt", default=None, metavar="all|none|NAMES",

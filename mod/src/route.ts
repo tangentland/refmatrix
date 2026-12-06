@@ -93,7 +93,7 @@ const firstLine = (s: unknown) => String(s ?? '').split('\n').find(l => l.trim()
 // by status: `NotConfirmed` and `VerbBusyError` both exit 3 and must stay apart. Only stdout that
 // is not the host's JSON is read by exit code (R4). A process that cannot start, or is killed at
 // its timeout, is `TransportBusy` (a write: not confirmed), never a hang (L480 (3)).
-async function spawnVerb($: any, found: Found, verb: string, args: Record<string, unknown>,
+export async function spawnVerb($: any, found: Found, verb: string, args: Record<string, unknown>,
                          ctx: Ctx, meta: (m: Meta) => void): Promise<unknown> {
   const bin = found.rmxBin
   if (!bin) {

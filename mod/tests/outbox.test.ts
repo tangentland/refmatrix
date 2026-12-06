@@ -8,7 +8,9 @@
 import { describe, expect, test } from 'claude-code/testing'
 import { register } from '../src/index.ts'
 import { engineWrite } from '../src/route.ts'
-import { fail, fetches, harness, logs, ok, opsOf, rejection, toasts } from './support.ts'
+import {
+  PROJECT, STORE, discoverUp, fail, fetches, harness, identity, logs, ok, opsOf, rejection, toasts,
+} from './support.ts'
 
 const TICK = 15_000
 const VERB = 'rmx_focus_observe'               // an engine-surface write (24.6's observe)
@@ -150,5 +152,82 @@ describe('clear', () => {
     const sent = replays(h.w)
     const by = Object.fromEntries(sent.map((f: any) => [f.body.args.tool_use_id, f.body.session]))
     expect(by).toEqual({ 'tu-before': 's-1', 'tu-after': 's-2' })
+  })
+})
+
+// 0920-B2 (L503 (3)): `$.store` is ONE file per plugin id, shared by every project's session, so
+// the outbox keeps each entry's STORE and replays only the current store's entries; and it saves
+// with `ifVersion`, so two sessions queuing at once lose none. A session is a harness (its own
+// `$`, its own project, its own daemon answers); the `$.store` beneath them is one.
+const OTHER = '/w/other'
+const OTHER_STORE = `${OTHER}/.refmatrix`
+
+// a session of another project (`/w/other`, its own store and socket) over the SAME `$.store`
+async function sessionOf(shared: any, project: 'a' | 'b', sid: string) {
+  const h = harness()
+  h.w.store = shared.w.store                                  // one plugin file, every session
+  h.w.storeVersions = shared.w.storeVersions
+  Object.defineProperty(h.w, 'storeLast', { get: () => shared.w.storeLast, set: (v: number) => { shared.w.storeLast = v } })
+  h.w.sid = sid
+  if (project === 'b') {
+    h.w.root = OTHER
+    h.w.dirs.add(OTHER); h.w.dirs.add(OTHER_STORE)
+    h.w.files[`${OTHER_STORE}/identity.json`] = JSON.stringify(identity({}, OTHER_STORE))
+    h.w.discover = () => discoverUp({}, {}, OTHER_STORE)
+  }
+  await h.load(register)
+  await h.start()
+  return h
+}
+const ids = (reqs: any[]) => reqs.map((f: any) => f.body.args.tool_use_id)
+
+describe('outbox across stores (0920-B2)', () => {
+  test('an entry queued under store A is never sent to store B, and is sent when A\'s session ticks', async () => {
+    const a1 = await sessionOf({ w: harness().w }, 'a', 's-a1')
+    absent(a1.w)
+    await write(a1, tu('tu-A'))
+    expect(outbox(a1.w).length, 'fixture: store A queued its write').toBe(1)
+
+    // project B opens (its handshake replays) and ticks, its daemon up: nothing of A's goes to B
+    const b = await sessionOf(a1, 'b', 's-b')
+    b.w.phase = 'replay'
+    await b.advance(TICK)
+    await b.advance(TICK)
+    const toB = fetches(b.w, VERB)
+    expect(toB.length, `expected no ${VERB} request from store B's session, received ${toB.length}: ${JSON.stringify(ids(toB))}`).toBe(0)
+    expect(outbox(a1.w).length, 'A\'s entry is still queued after B\'s ticks').toBe(1)
+
+    // B queues its own write (its daemon absent): B's tick sends B's, only B's, to B's socket
+    absent(b.w)
+    await write(b, tu('tu-B'))
+    upAgain(b.w)
+    await b.advance(TICK)
+    const sentB = fetches(b.w, VERB)
+    expect(ids(sentB), 'B replays its own entry and none of A\'s').toEqual(['tu-B'])
+    expect(sentB[0].socketPath).toBe(`${OTHER_STORE}/rmxd-http.sock`)
+    expect(outbox(a1.w).length, 'A\'s entry survived B\'s replay').toBe(1)
+
+    // A's session again: its tick sends A's entry to A's socket, once
+    const a2 = await sessionOf(a1, 'a', 's-a2')
+    a2.w.phase = 'replay'
+    await a2.advance(TICK)
+    const sentA = fetches(a2.w, VERB)
+    expect(ids(sentA), 'A\'s entry is sent when A\'s session ticks').toEqual(['tu-A'])
+    expect(sentA[0].socketPath).toBe(`${STORE}/rmxd-http.sock`)
+    expect(sentA[0].body.session, 'under the session it was recorded under').toBe('s-a1')
+    expect(outbox(a1.w)).toEqual([])
+  })
+
+  test('two sessions queuing at once lose no entry', async () => {
+    const s1 = await sessionOf({ w: harness().w }, 'a', 's-1')
+    const s2 = await sessionOf(s1, 'a', 's-2')
+    absent(s1.w); absent(s2.w)
+    await Promise.all([write(s1, tu('tu-1')), write(s2, tu('tu-2')),
+                       write(s1, tu('tu-3')), write(s2, tu('tu-4'))])
+    const got = outbox(s1.w).map((e: any) => e.args.tool_use_id).sort()
+    expect(got, `expected 4 queued entries, received ${JSON.stringify(got)}`).toEqual(['tu-1', 'tu-2', 'tu-3', 'tu-4'])
+    // the writes carry the store version they read: a save over a newer one is retried, not blind
+    const sets = opsOf(s1.w, 'store.set').concat(opsOf(s2.w, 'store.set')).filter((o: any) => o.e.key === 'outbox')
+    expect(sets.every((o: any) => o.e.ifVersion !== undefined), 'an outbox save without `ifVersion`').toBe(true)
   })
 })
