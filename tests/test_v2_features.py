@@ -60,6 +60,22 @@ def test_build_primer_min_refs_threshold(store):
     assert "foo_bar" not in out
 
 
+def test_primer_counts_read_from_the_concept(store):
+    """bug-549: a primer line is a concept's, so `called_by:N` counts the entities that call
+    it and `calls:N` those it calls (the stored `calls` rows hold its callers)."""
+    target = store.add_concept("target_fn")
+    callee = store.add_concept("callee_fn")
+    callers = [store.upsert_entity(kind="code", name=f"m.py::caller{i}") for i in range(3)]
+    unit = store.upsert_entity(kind="code", name="m.py::target_fn")
+    for c in callers:                    # caller_entity --calls--> target_fn
+        store.link("calls", target, c)
+    store.link("called_by", target, store.upsert_entity(kind="code", name="m.py::callee_fn"))
+    store.link("calls", callee, unit)
+    out = build_primer(store, top_n=10, max_tokens=500, min_refs=1)
+    line = next(ln for ln in out.splitlines() if ln.startswith("target_fn("))
+    assert "called_by:3" in line and "calls:1" in line
+
+
 # --- scan-prompt ------------------------------------------------------------
 
 
