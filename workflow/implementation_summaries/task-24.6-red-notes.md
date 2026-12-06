@@ -15,7 +15,7 @@ rel: implements -> [[agent-brief-red-246]]
 rel: evidence-for -> [[task-24.6-context-and-observation#red-list]]
 rel: depends-on -> [[task-24.5-red-notes#kit]]
 
-Branch `red-246`, base `fcb2d792`; the tests' head is `84c6a545` (this file is committed after it). No
+Branch `red-246`, base `fcb2d792`; the tests' head is `f8143e01` (this file is committed after it). No
 `src/` and no `mod/src/` code. Written: `mod/tests/{context,observe,stop,rules,standdown}.test.ts`;
 `mod/tests/support.ts` (the harness's additions, `modReady`, `beneathOf`); tests added to
 `tests/test_stm.py`, `test_use_observations.py`, `test_verb_host_http.py`, `test_sync_fails_loudly.py`,
@@ -42,10 +42,11 @@ test_every_prompt_hook_command_keeps_its_stderr`: `curator status` is REPORTED a
 
 TS run: `workflow/review-output/red-246-ts-84c6a545.log` (`claude plugin test` on a `git archive` of
 `84c6a545`: 110 tests in 18 files, 95 pass, 15 fail; the 95 are 24.4's and 24.5's and one guard).
-Python run: `workflow/review-output/red-246-final-84c6a545.log` (lane B, `rmxtest4`, 40 nodes: 38 failed,
-2 passed; the two are guards). Earlier runs at earlier shas: `red-246-a-fcbda09e.log`,
-`red-246-b1-b0ed3f58.log`, `red-246-b2-e1c22286.log`. The brief says 37 tests; `#red-table` has 42 rows
-(issue 1), which are the 16 TS tests and 40 pytest nodes below. A TS custom message is cut by `claude plugin
+Python run: `workflow/review-output/red-246-final2-f8143e01.log` (lane B, `rmxtest4`, 43 nodes: 38 failed,
+5 passed; the five are guards) and `red-246-final-84c6a545.log` (the same 38 failures at the tests' head).
+Earlier runs at earlier shas: `red-246-a-fcbda09e.log`, `red-246-b1-b0ed3f58.log`,
+`red-246-b2-e1c22286.log`. The brief says 37 tests; `#red-table` has 42 rows (issue 1), which are the
+16 TS tests and the 43 pytest nodes below (53 REDs, 6 guards). A TS custom message is cut by `claude plugin
 test` (bug-559): a few lines read `expect(received).toBe()` there and the message is the one in the file.
 {#tests-lead}
 
@@ -99,7 +100,7 @@ test` (bug-559): a few lines read `expect(received).toBe()` there and the messag
 
 ### Guards, green at HEAD by design {#guards}
 
-Run `red-246-final-84c6a545.log` and the TS log: each passes at base and plants its must-fail case.
+Run `red-246-final2-f8143e01.log` and the TS log: each passes at base and plants its must-fail case.
 
 - `tests/test_mod_gates.py::test_no_mod_source_builds_an_allow_decision_and_a_planted_one_is_flagged`
   (AC-5, no `allow`): a copy of `mod/src` with `decision: 'allow'` in a planted file is flagged by name; an
@@ -120,8 +121,10 @@ Run `red-246-final-84c6a545.log` and the TS log: each passes at base and plants 
   `::test_capture_records_spawns_textless`; `tests/test_instruction_dispatch.py::test_rules_fire_verb_returns_the_decision_the_cli_prints_for_every_fixture`;
   `tests/test_modgen.py::test_prefilter_table_is_the_bash_sidecars_and_its_cases_agree_with_bash`;
   `mod/tests/prefilter.test.ts`, `sidecar.test.ts`; `tests/test_use_observations.py::test_scan_prompt_verb_returns_the_bytes_the_cli_prints_and_pushes_only_as_a_push`.
-  I did not add the verb half to `test_capture_records_spawns_textless` (the brief's list says RED does):
-  test 31's `Agent` and `SendMessage` ids cover the verb's textless ring event. {#guards-body}
+- `tests/test_stm.py::test_capture_records_spawns_textless_through_the_verb` (3 ids: Agent, SendMessage, mcp):
+  the verb's half of `test_capture_records_spawns_textless` (U1 AC-7c, which the spec says RED adds): one ring
+  event with the tool name, the text in no file; it plants a ring line holding the word and the checker
+  reports it. Passes at base. {#guards-body}
 
 A throwaway sketch of the mod's hooks (scratchpad, not committed: `prompt.submit`, `tool.call` observe,
 `turn.complete`, `tool.check`, the `handoff` route, `RMX_MOD_EVENTS`) made 109 of the 110 TS tests pass on
@@ -131,7 +134,7 @@ the harness can go green. {#sketch}
 ## Spec issues for the lead {#issues}
 
 1. **The count.** `#red-table` has 42 rows, the brief says 37. Row 38's `code` leg has no test (issue 5);
-   parametrised rows expand: 16 TS tests and 40 pytest nodes.
+   parametrised rows expand: 16 TS tests (15 REDs, 1 guard) and 43 pytest nodes (38 REDs, 5 guard nodes).
 2. **R4's return form.** Today `_tool_event_fields` returns a tuple; the spec says it returns `terse`, `refs`
    and `detail` "plus" four. Pinned: a DICT with those seven keys.
 3. **R9's names.** The spec writes `stm.call_log_get(session, tool_use_id)`: there is no root. Pinned
@@ -193,7 +196,7 @@ the harness can go green. {#sketch}
 ## Self-audit {#self-audit}
 
 - Ran it for real (SA-1): the TS tests on a `git archive` of the committed sha with `claude plugin test` (the
-  log above); the Python tests on lane B at four shas, the last `84c6a545`; every E line is quoted from a log.
+  log above); the Python tests on lane B at four shas, the last `f8143e01`; every E line is quoted from a log.
 - The test reaches the wiring (SA-2): the TS tests run the real `register` through the harness, the hooks
   tests run the real `rmx install-hooks` and the generated commands under `bash -c`, the stop and prompt
   tests send the mod's own request bodies, the push tests go through a real daemon (over `rmxd-http.sock` for
@@ -210,4 +213,4 @@ the harness can go green. {#sketch}
   clone) to read what the masks look like; no test and no live store was touched. (2) I ran a sketch of the
   mod's hooks in a scratchpad copy of `84c6a545`'s archive (uncommitted, `src/sketch.ts` and edits of three
   files there), as red-245 did; the committed files are only the tests. (3) `claude plugin test` ran twice on
-  archives of `c29bb0d0` and `84c6a545`; lane runs: 4 of 6. {#self-audit-body}
+  archives of `c29bb0d0` and `84c6a545`; lane runs: 5 of 6. {#self-audit-body}
