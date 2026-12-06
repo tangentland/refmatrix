@@ -133,8 +133,8 @@ async function trackPid($: any, rec: Record<string, any>): Promise<void> {
     S.pidChanges = [...S.pidChanges.filter(t => now - t < CRASH_WINDOW_MS), now]
     if (!S.gracefulPids.has(S.pid)) {
       S.lastFastExit = new Date(now).toISOString()
-      await toast($, `rmx: the daemon for ${S.found?.storeName ?? 'the store'} exited fast: pid ` +
-                     `${S.pid} → ${pid} with no clean stop recorded`)
+      await toast($, `rmx: fast exit: the daemon for ${S.found?.storeName ?? 'the store'} restarted, pid ` +
+                     `${S.pid} → ${pid}, with no clean stop recorded`)
     }
     if (S.pidChanges.length >= CRASH_COUNT && !S.crashLoop) {
       S.crashLoop = true
