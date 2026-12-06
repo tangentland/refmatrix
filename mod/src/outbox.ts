@@ -6,7 +6,7 @@
 // Nothing is dropped silently: an overflow drop, an entry too old to send and a terminal
 // `NotConfirmed` each raise a toast AND a transcript line, and the status line counts what is
 // queued (`outbox:N`).
-import { callVerb } from './generated/client.ts'
+import { callVerb } from './copy.ts'
 import {
   InFlight, NotConfirmed, TransportAbsent, TransportBusy, TransportUndialable, VerbBusyError,
 } from './generated/errors.ts'
