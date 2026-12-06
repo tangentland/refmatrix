@@ -47,10 +47,10 @@ of post-mod tasks (R1, R3-R8) is replaced: row 6b's triage places each of those 
 A store-changing step runs one at a time, announced and backed up, after its release deploys
 ([[orchestration#release]]). {#queue-releases-body}
 
-## 0.95.0 to 0.99.x and the 1.0.0 cut (L511, L512; the order is Q238) {#proposed-1-0}
+## 0.95.0 to 0.99.x and the 1.0.0 cut (L511, L512, L515) {#proposed-1-0}
 
 The lead's draft of 2026-12-06 (Q237), answered by L511 and L512. The release table is built
-from those answers; its order is not approved until Q238's last part is answered; row 6b's
+from those answers; its order is L515's (row 7 right after the efficiency release); row 6b's
 placement table fills each release. {#proposed-1-0-lead}
 
 **What 1.0.0 promises (L511 q1).** From 1.0.0 on, the mod's tools and events, the verbs, the CLI
@@ -64,14 +64,15 @@ registry row without an owner; the README and `docs/` current; the full suite wi
 outside strict xfails that name a bug. {#proposed-1-0-promise}
 
 **What goes before 1.0.0 (L511 q2).** Whatever changes a surface or the on-disk format, since
-1.0.0 freezes both; what only adds may follow it. Efficiency and the store come first, before
-row 7's build, so rmx's own development gets the faster operations soonest. {#proposed-1-0-rule}
+1.0.0 freezes both; what only adds may follow it. Efficiency and the store's format come first,
+so rmx's own development gets the faster operations soonest; row 7 follows at once, then graph
+integrity (L515). {#proposed-1-0-rule}
 
 | release | theme | holds |
 |---|---|---|
 | **0.95.0** | efficiency: the performance release and the store's format | a profiling pass over rmx's hot paths on the product path (the mod's calls and hooks, recall, context, sync and ingest, daemon ops), measured before and after, and the fixes it finds; plan-30's materialisation (30.0-30.6 with G30); plan-23's bounded writes (23.4's measurement first); plan-18 (18.1's measurement re-taken first) and plan-17 (L512); the pre-split rows trigger read after 30.5, built here if it fires (L512 idea 4) |
-| **0.96.0** | graph integrity | G22 (after plan-30's release C, L128), bug-185, bug-218, 31.2 with 22.6 R4, 31.6; 29.2, 29.3; plan-22 (L512); plan-34 slices 4 and 7 |
-| **0.97.0** | the mod work (row 7) | agents and the bus (agent definitions for every role with the packaged lane runner `ch-runner` needs, its alternate-host backend optional (L514), mod-registered agents and the `ch-` → `rmx-` rename, A1 (c)'s pane, `rmx_bus_wait` and the wake, row 7a's monitor); context delivery (the held hook-shaped specs, the handoff forms, I1.g or its row-7 form, L423's goal with scan-prompt retired if a candidate beats it); GMD's standard section anchors (scope, why, depends; L512 idea 2, the lead's placement: it is how an agent pulls a doc's part); plan-34 slices 1b, 1c, 2b, 2c and 3, slice 3's census with the before/after node check on GMD edits (L512 idea 3) |
+| **0.96.0** | the mod work (row 7) | agents and the bus (agent definitions for every role with the packaged lane runner `ch-runner` needs, its alternate-host backend optional (L514), mod-registered agents and the `ch-` → `rmx-` rename, A1 (c)'s pane, `rmx_bus_wait` and the wake, row 7a's monitor); context delivery (the held hook-shaped specs, the handoff forms, I1.g or its row-7 form, L423's goal with scan-prompt retired if a candidate beats it); GMD's standard section anchors (scope, why, depends; L512 idea 2, the lead's placement: it is how an agent pulls a doc's part); plan-34 slices 1b, 1c, 2b, 2c and 3, slice 3's census with the before/after node check on GMD edits (L512 idea 3) |
+| **0.97.0** | graph integrity | G22 (after plan-30's release C, L128), bug-185, bug-218, 31.2 with 22.6 R4, 31.6; 29.2, 29.3; plan-22 (L512); plan-34 slices 4 and 7 |
 | **0.98.0** | memory, the fleet and the measurements | T2 (26.5, the 26.6 R3 residual, 26.8, 26.9) and plan-27's fleet rollout; plan-32's I1.f, I1.h, I1.i and H1.d-H1.g (H1.f takes the nine consumers to the mod); the measurement-dependent work (L511 q1): plan-7's closing runs (T0.6, T0.7), 21.5 phase M, G32, plan-28's paired series and the charter decision it feeds (G18), plan-20 with the user's 50-pair label review (L512); plan-34 slices 5 and 6 |
 | **0.99.0** | the release candidate | no new feature: the registry drained to the cut's bar; the README and `docs/`; the fresh install from the marketplace; one ch-bsd pass over `v0.91.0..0.99.0`; the upgrade from every fleet store's version tested |
 | **0.99.1-0.99.3** | the mop-up and the proving group (L511 q4) | fixes only, each deployed to the fleet; the soak is these releases, not a day count |
@@ -111,19 +112,19 @@ block; 0.98.0 holds only the ends of the chains. {#measurements-lead}
 | 18.1, re-taken | the catalog's reclaimable space (first taken in 0.79.0) | nothing | 18.2's hand runs | 0.95.0, before 18.2 |
 | 30.5's closing measurement, with 7 days of `query.log` | depth-2 `neighbors` and `topn` latency after 30.5 | 30.5 | the pre-split rows trigger (L512 idea 4) | 0.95.0 |
 | G30 (in 30.6) | whether folding `denotes` in-edges into PageRank helps, per type (a ranking input ADR-0004 reserves for measurement) | bug-216 live (since 0.84.0) | whether bug-216 R9's fold stays | 0.95.0, with 30.6 |
-| bug-218's R0 | the reinforcement edges' current direction, as a baseline | nothing | bug-218 R1-R7 | 0.96.0, first |
-| G32 | a ch-bsd confirm of 21.5's measurement corrections | nothing | 21.5 phase M, 25.2's R0 replay; plan-28 needs it clean | before 0.97.0 |
-| 25.2's R0 replay | bug-165's baseline | G32 | 25.2, a row-7 held item | before 0.97.0 |
-| 31.5 steps 1-3 | which scan-prompt blocks earn their bytes | 31.5 step 0 (shipped) | 31.5's cut of the blocks | 0.97.0, with L423's goal (scan-prompt may retire) |
-| L423's goal | whether the agent pulls from rmx (baseline: 59 raw greps, 0 rmx retrieval calls in one session) | row 7's candidates (the Read/Edit-keyed file pack, grep-keyed hits, eager tool loading) | scan-prompt's retirement; the cut (L511 q1) | 0.97.0 |
-| bug-174's re-measure | `bre_meta_literal` rows (30 rows, or 2026-12-31) | nothing | 16.4 (plan-16's grep shim) | 0.97.0, in 16.4 |
+| bug-218's R0 | the reinforcement edges' current direction, as a baseline | nothing | bug-218 R1-R7 | 0.97.0, first |
+| G32 | a ch-bsd confirm of 21.5's measurement corrections | nothing | 21.5 phase M, 25.2's R0 replay; plan-28 needs it clean | before 0.96.0 |
+| 25.2's R0 replay | bug-165's baseline | G32 | 25.2, a row-7 held item | before 0.96.0 |
+| 31.5 steps 1-3 | which scan-prompt blocks earn their bytes | 31.5 step 0 (shipped) | 31.5's cut of the blocks | 0.96.0, with L423's goal (scan-prompt may retire) |
+| L423's goal | whether the agent pulls from rmx (baseline: 59 raw greps, 0 rmx retrieval calls in one session) | row 7's candidates (the Read/Edit-keyed file pack, grep-keyed hits, eager tool loading) | scan-prompt's retirement; the cut (L511 q1) | 0.96.0 |
+| bug-174's re-measure | `bre_meta_literal` rows (30 rows, or 2026-12-31) | nothing | 16.4 (plan-16's grep shim) | 0.96.0, in 16.4 |
 | the `rel:` probe | cross-partition `rel:` edges (one read-only probe) | nothing | 26.5 (T2) | before 0.98.0's T2 |
 | 21.5 phase M | whether delivered context is used (re-measures R12; today scan_prompt delivered 1,733 and 9 were used, prompt_recall 338 and 0) | G32 | plan-28; 21.5 phase B (frozen) | before plan-28 |
 | T0.6, T0.7's clean run | LongMemEval's dense and fused re-run; a clean full suite after T0.7's remedy | nothing | plan-7 closes (T0.6 and T0.7); plan-15 closes (T0.7) | by 0.98.0 (T0.7's run is any release's full suite) |
-| plan-20 | which signal may merge two concepts (read-only, labelled) | 20.1: the user's 50-pair review; 20.2: G22 (0.96.0) | 22.4 and the two merge entry points | 0.98.0 |
+| plan-20 | which signal may merge two concepts (read-only, labelled) | 20.1: the user's 50-pair review; 20.2: G22 (0.97.0) | 22.4 and the two merge entry points | 0.98.0 |
 | plan-28 | whether rmx's handholds cut re-derivation, and whether the pushed or the pulled ones carry it | 10.2 (row 7), 21.5 phase M, G32, bug-216 live | G18, the charter decision | 0.98.0, after 0.97.0 |
 
 **The risk:** plan-28 is the last link, and G18 can change direction (for example, if pushed
 context shows no effect). It lands in 0.98.0, one release before the candidate, and anything it
-removes after 1.0.0 needs a major version. It cannot move earlier, because it needs 10.2 from
-row 7. {#measurements-risk}
+removes after 1.0.0 needs a major version. It needs 10.2 from row 7 (now 0.96.0, L515), so it
+could start in 0.97.0's window once 21.5 phase M and G32 are in; it closes by 0.98.0. {#measurements-risk}
