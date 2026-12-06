@@ -211,3 +211,33 @@ def test_the_manifest_declares_types_and_user_config():
     assert cfg["status_line"]["default"] == "full"
     assert cfg["outbox_max_entries"]["type"] == "number"
     assert cfg["outbox_max_entries"]["default"] == 2000
+
+
+# ---- task 24.5 R5, R7: the mod's own version is the release's ----------------------------------
+
+def mod_version_problems(pyproject: str, manifest: dict, version_ts: str) -> list[str]:
+    """The three places a release version lives for the mod: `pyproject.toml` (the release),
+    `plugin.json` and `mod/src/version.ts` (`MOD_VERSION`, what the status line compares the store's
+    `identity.json` version with). One that differs from the release is named."""
+    m = re.search(r'(?m)^version\s*=\s*"([^"]+)"', pyproject)
+    release = m.group(1) if m else None
+    t = re.search(r"MOD_VERSION\s*=\s*'([^']+)'", version_ts)
+    found = {"plugin.json": manifest.get("version"), "mod/src/version.ts": t.group(1) if t else None}
+    return [f"{name} is {v!r}, the release is {release!r}" for name, v in found.items()
+            if release is None or v != release]
+
+
+def test_the_mod_version_is_the_release_version():
+    """24.5 R7: `MOD_VERSION` and `plugin.json`'s `version` equal `pyproject.toml`'s, so a release
+    bump that misses one is a failure here and not a `vX≠vY` on every status line. The guard plants
+    its must-fail case: a copy with one of the three changed is reported by name."""
+    pyproject = (REPO / "pyproject.toml").read_text(encoding="utf-8")
+    manifest = json.loads((MOD / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
+    version_ts = (MOD / "src" / "version.ts").read_text(encoding="utf-8")
+    release = re.search(r'(?m)^version\s*=\s*"([^"]+)"', pyproject).group(1)
+    assert mod_version_problems(pyproject, manifest, version_ts) == []
+    assert mod_version_problems(pyproject, {**manifest, "version": "0.0.0"}, version_ts) == [
+        f"plugin.json is '0.0.0', the release is {release!r}"]
+    bumped = version_ts.replace("MOD_VERSION = '", "MOD_VERSION = '9.")
+    assert [p.split(" is ")[0] for p in mod_version_problems(pyproject, manifest, bumped)] == [
+        "mod/src/version.ts"]
