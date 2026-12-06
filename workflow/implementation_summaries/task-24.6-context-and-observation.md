@@ -389,7 +389,7 @@ Lane runs used: 14 of 14. {#a3-body}
 ## Open {#open}
 
 1. **RED test #41** is the lead's, on `lead-246` (A1 (1)).
-2. **The rules `context` outcome** has no mod delivery; it is said as a line, accepted (A1 (7)).
+2. **The rules `context` outcome** has no mod delivery; it is said as a line, accepted (A1 (7)). **Corrected 2026-12-06 (0920-B1):** batch 5 row 7 had found a form (`tool.call`'s result `context: string[]`) before this was built, and nothing keeps `rules` off: with `rules` recorded every context answer is dropped while the ledger says `injected`. `rules` is recorded only after B1's fix merges.
 3. **`.claude/settings.json`** in the dev tree is the lead's, at the install window (A1 (7)).
 4. **A3's wider run only reached the files listed.** C7 pins found there
    (`test_agent_context_usage.py`) show that S-render pins can sit in files no task run has

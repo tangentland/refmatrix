@@ -56,6 +56,6 @@ covers GREEN's A1-A3 tests and RED's `allow` guard; three C7 tests are renames.
 
 - **AC-7:** re-probe rows 5, 6, 7, 20, N1 and N2 all hold (batch 5); the recorded `mod_guard`
   that allows exactly those classes is `prompt,tool,stop,rules`, written at the install window
-  with the user's go (d9), where bug-562's refusal makes a skipped settings write loud.
+  with the user's go (d9), where bug-562's refusal makes a skipped settings write loud. **Corrected 2026-12-06 (0920-B1):** not `rules` until the rules leg delivers its `context` answers (B1's fix); until then the recorded mod_guard is `prompt,tool,stop`.
 - **AC-9:** holds (batch 8, run 3): one prompt, one tool call and one subagent tool call each
   left one ring event under the session id, from the mod alone. {#lead-acs-body}
