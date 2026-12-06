@@ -621,8 +621,8 @@ def sync(files, since, flush_queue, invalidate, project_root, semantic,
         op = "flush_queue_async" if async_flag else "flush_queue"
         try:
             r = _verbs.sync(root, action="flush", wait=not async_flag,
-                            project_root=str(proot), semantic=semantic,
-                            async_handoff=bool(async_flag))
+                            handoff=bool(async_flag), project_root=str(proot),
+                            semantic=semantic)
             daemon_answered = True
         except (_verbs.VerbAbsentError, _verbs.VerbBusyError):
             pass

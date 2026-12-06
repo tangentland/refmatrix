@@ -888,3 +888,103 @@ def test_the_recorded_store_bodies_are_what_the_host_answers(make_store):
         "the planted one-byte edit was not reported: the comparison cannot fail")
     problem = mod_fixtures.mismatch(fresh, text, STORE_FIXTURE)
     assert problem is None, problem
+
+
+# ============================================================ 24.6 AC-1 (R1, d4), red-246 ===
+#
+# The mod's `prompt.submit` asks for the scan and the recall as PUSHES: a verb call over the
+# store's HTTP socket whose `caller.hook_event` is `UserPromptSubmit` is the push the shell hook
+# is (31.5's capture record, U1's hold-out and the delivered events), and the same two verbs with
+# no `hook_event` are pulls that write none. The store is the hook ACs' served fixture store
+# (`tests/test_use_observations.py::uo`: a real daemon over a real corpus, memories and cue
+# terms); the requests are the mod's own (`session` the mod's, `caller` the ids it sends).
+
+from tests.http_unix_support import HttpUnixClient  # noqa: E402
+from tests.test_use_observations import (  # noqa: E402,F401  (the fixture and its helpers)
+    RECALL_PROMPT, SCAN_PROMPT, rate, uo)
+
+
+def _capture_rows(root: Path, session: str) -> "list[dict]":
+    out = []
+    d = root / "injection-capture"
+    for p in sorted(d.glob("capture-*.jsonl")) if d.is_dir() else []:
+        out += [json.loads(ln) for ln in p.read_text().splitlines() if ln.strip()]
+    return [r for r in out if r.get("session") == session]
+
+
+def test_a_push_over_http_writes_one_capture_row_per_verb_and_withholds_a_held_out_item(uo):
+    """AC-1 (R1, d4): over `rmxd-http.sock`, `rmx_scan_prompt` and `rmx_memory_recall` called with
+    `caller.hook_event = "UserPromptSubmit"` write ONE capture row each (channels `scan_prompt`
+    and `prompt_recall`, invocation `mod`) and, at hold-out rate 1, withhold an eligible item (the
+    scan's text is shorter than a pull's, and a `held_out` row carries the session); the same two
+    calls with no `hook_event` write no capture row and hold nothing out. HEAD:
+    `rmx_memory_recall`'s push half stays in `cli.memory_cmds._RecallCall`, so the recall writes
+    no capture row (`AssertionError: rmx_memory_recall: expected 1 capture row, received 0`)."""
+    root = uo["root"]
+    client = HttpUnixClient(root / HTTP_SOCKET_NAME)
+    sid = f"hv-push-{os.getpid()}"
+    pull_sid = f"hv-pull-{os.getpid()}"
+    ev = root / "recall-events.jsonl"
+
+    def ask(verb, args, session, push):
+        caller = {"hook_event": "UserPromptSubmit", "prompt_id": f"{session}:1"} if push else None
+        r = client.verb(verb, args, session=session, caller=caller, deadline_s=120, timeout=150)
+        return _ok(r)["result"]
+
+    scan_args = {"text": SCAN_PROMPT}
+    recall_args = {"query": RECALL_PROMPT, "k": 12, "scope": "both", "pack": True,
+                   "trigger": "prompt"}
+    with rate(root, "1"):
+        pulled = ask("rmx_scan_prompt", dict(scan_args), pull_sid, False)
+        ask("rmx_memory_recall", dict(recall_args), pull_sid, False)
+        assert _capture_rows(root, pull_sid) == [], "a pull (no hook_event) wrote a capture row"
+        assert not [e for e in (json.loads(ln) for ln in ev.read_text().splitlines() if ln.strip())
+                    if e.get("session") == pull_sid and e.get("stage") == "held_out"], \
+            "a pull held an item out"
+        n0 = len(ev.read_text().splitlines()) if ev.exists() else 0
+        pushed = ask("rmx_scan_prompt", dict(scan_args), sid, True)
+        ask("rmx_memory_recall", dict(recall_args), sid, True)
+        rows = [json.loads(ln) for ln in ev.read_text().splitlines()[n0:] if ln.strip()]
+    caps = _capture_rows(root, sid)
+    by_channel = {c: [r for r in caps if r["channel"] == c] for c in ("scan_prompt", "prompt_recall")}
+    for verb, channel in (("rmx_scan_prompt", "scan_prompt"), ("rmx_memory_recall", "prompt_recall")):
+        assert len(by_channel[channel]) == 1, (
+            f"{verb}: expected 1 capture row, received {len(by_channel[channel])}")
+        assert by_channel[channel][0]["invocation"] == "mod", by_channel[channel][0]
+    held = [e for e in rows if e.get("session") == sid and e.get("stage") == "held_out"]
+    assert held, "a push at hold-out rate 1 withheld nothing"
+    assert len(pushed["text"]) < len(pulled["text"]), "the push's scan text was not thinned"
+
+
+# ======================================================= task 24.6 A1 (4): the curator line ===
+
+def test_a_mods_prompt_gets_the_curator_line_once_per_change(shared):
+    """Task 24.6 A1 (4), bug-476 through the mod's request: `rmx_curator(status)` under the
+    mod's push caller (`hook_event` UserPromptSubmit, the request's session) answers the line
+    once per session and again only when it changes; the same call with no hook event (an
+    agent's pull) and another session always get it. The shell's twin is
+    `tests/test_scan_prompt_dedup.py::test_the_curator_line_is_said_once_per_change_per_session`."""
+    from refmatrix import gmd_curator
+    root = shared.root
+    c = shared.client()
+    sess, other = "S-a1-cur-one", "S-a1-cur-two"
+    gmd_curator.write_spool(root, [str(root.parent / "docs" / f"a1_cur_{i}.md")
+                                   for i in range(3)])
+
+    def status(session: str, hook: bool) -> dict:
+        caller = {"hook_event": "UserPromptSubmit", "prompt_id": f"{session}:1"} if hook else None
+        return _ok(c.verb("rmx_curator", {"action": "status"}, session=session,
+                          caller=caller))["result"]
+
+    first = status(sess, True)
+    assert first["text"].startswith("curator-queue: "), f"control: no curator line: {first}"
+    again = status(sess, True)
+    assert again["text"] == "" and again.get("said_before") is True, (
+        f"bug-476: the mod's push got an unchanged line twice: {again}")
+    assert status(sess, False)["text"] == first["text"], "a pull (no hook event) lost the line"
+    assert status(other, True)["text"] == first["text"], "another session never got the line"
+    gmd_curator.write_spool(root, [str(root.parent / "docs" / "a1_cur_3.md")])
+    changed = status(sess, True)
+    assert changed["text"].startswith("curator-queue: ") and changed["text"] != first["text"], (
+        f"a changed line was not given: {changed}")
+    assert status(sess, True)["text"] == "", "bug-476: the changed line given twice"

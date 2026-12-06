@@ -648,3 +648,35 @@ def test_sync_flush_against_a_held_writer_raises_busy_and_opens_no_catalog():
         out = sync(action="enqueue", files=["a/queued-24-2a.py"])
         assert isinstance(out, dict), out
         assert "a/queued-24-2a.py" in (root / "dirty.queue").read_text(), "enqueue wrote no line"
+
+
+# =============================================================================================
+# task 24.6 AC-12 (L425 (2), q5; red-246): the verb's public hand-off
+# =============================================================================================
+
+def test_the_sync_verbs_handoff_acks_and_carries_the_recorded_error(gitproj):
+    """AC-12: `rmx_sync(action="flush", handoff=True)` is the Stop hook's `--async` as a declared
+    parameter: it dials `flush_queue_async`, answers the ACK (`queued`), not the flush's counts,
+    and while a failed async flush is recorded the ack carries it (`sync_errors`, naming memory
+    x: the same record `rmx sync --flush-queue --async` prints and exits non-zero on, b2-1).
+    The mod's turn reads that field to say it on the status line. HEAD: `handoff` is not a
+    declared parameter (`async_handoff` is `**internal`), so the call is a waiting `flush` and
+    answers the flush's counts."""
+    from refmatrix import verbs
+    base, proj, root = gitproj
+    memdir, x, d = _setup(base, proj, root, daemon_up=True)
+    _enqueue(x, d)
+    n0 = len(_async_lines(root))
+    v = verbs.VERBS["rmx_sync"]
+    try:
+        ack = v.run(root, {"action": "flush", "handoff": True})
+    except verbs.VerbError as e:        # HEAD: the flag is dropped and the WAITING flush runs
+        raise AssertionError(f"expected {{'queued': True, …}}, received the waiting flush's "
+                             f"error: {e}") from None
+    assert ack.get("queued") is True, f"expected {{'queued': True, …}}, received {ack}"
+    assert not ack.get("sync_errors"), f"the first ack already carries an error: {ack}"
+    _await_failed_flush(root, n0)
+    again = v.run(root, {"action": "flush", "handoff": True})
+    errs = again.get("sync_errors")
+    assert errs and MEMORY_X.search(" ".join(map(str, errs))), (
+        f"the recorded async-flush error is not in the ack: {again}")

@@ -72,10 +72,78 @@ def test_command_budget_is_095_of_the_measured_cap():
 
 
 def test_scan_cmd_gets_the_whole_9500():
+    """Task 24.6 A1 (2): the scan's content budget is derived, the command's 9,500 less the
+    overflow line's cap less the curator line's cap; with the overflow line (printed outside
+    the content budget) the prompt command's channels still sum to the command budget."""
     chans = hb.HOOK_COMMAND_CHANNELS["scan_cmd"]
-    assert sum(hb.CHANNEL_BUDGET_BYTES[c] for c in chans) == 9_500
-    assert hb.CHANNEL_BUDGET_BYTES["scan_prompt"] == 9_000
-    assert hb.budget("scan_prompt") == 9_000 or os.environ.get(hb.ENV_VAR)
+    assert sum(hb.CHANNEL_BUDGET_BYTES[c] + hb.CHANNEL_OUTSIDE_BYTES.get(c, 0)
+               for c in chans) == 9_500
+    assert hb.CHANNEL_BUDGET_BYTES["scan_prompt"] == 9_500 - 512 - 500 == 8_488
+    assert OVERFLOW_LINE_BYTES == hb.SCAN_OVERFLOW_LINE_BYTES
+    assert hb.budget("scan_prompt") == 8_488 or os.environ.get(hb.ENV_VAR)
+
+
+# A store whose full scan render is over the scan's content budget: five named identifiers, ten
+# notes each with twelve hit lines, so every section fills its byte admission.
+_SUM_IDS = ["widget_registry", "ledger_codec", "harbor_index", "lantern_cache", "closet_store"]
+_SUM_PROMPT = f"how do {' '.join(_SUM_IDS)} relate"
+
+
+def test_the_prompt_command_prints_at_most_its_budget_with_scan_overflow_and_curator(request):
+    """Task 24.6 A1 (2), through the entry point: the GENERATED UserPromptSubmit scan command
+    (`rmx scan-prompt` then `rmx curator status`), run as the hook runs it on a store whose scan
+    overflows and a curator spool past its line's cap, prints the scan's content (at most its
+    derived budget), the `+N more` overflow line and the curator line, and the whole stdout is
+    at most the command budget, 9,500 B."""
+    from refmatrix import gmd_curator
+    from tests import task21_1_support as h
+    os.environ.pop("REFMATRIX_ROOT", None)
+    base = Path(rmx_sandbox.short_root("sum.")).resolve()
+    request.addfinalizer(lambda: shutil.rmtree(base, ignore_errors=True))
+    proj = base / "proj"
+    docs = proj / "docs"
+    docs.mkdir(parents=True)
+    for n in _SUM_IDS:
+        for i in range(10):
+            body = "\n\n".join(f"Line {j} of {n} note {i}: the {n} table keeps every row it was "
+                                f"handed, in the order the caller handed it over, and says so."
+                                for j in range(12))
+            (docs / f"{n}-{i}.md").write_text(_doc(i, body).replace(f"id: doc-{i}",
+                                                                   f"id: {n}-{i}"),
+                                              encoding="utf8")
+    root = proj / ".refmatrix"
+    s = Store(root)
+    s.init()
+    try:
+        ingest_gmd_paths(s, sorted(docs.glob("*.md")), as_memory=True,
+                         memory_mtype_default="test/doc")
+        s.flush_fragments()
+    finally:
+        s.close()
+    gmd_curator.write_spool(root, [str(proj / "docs" / f"sum_change_{i:02d}_with_a_long_name.md")
+                                   for i in range(40)])
+    cmd = h.generated_cmd(root, "UserPromptSubmit", "rmx scan-prompt")
+    assert "rmx curator status" in cmd, f"fixture: the scan command runs no curator: {cmd[:300]}"
+    r = h.run_hook_bytes(cmd, root=root, cwd=proj, envelope={
+        "session_id": "", "prompt": _SUM_PROMPT, "hook_event_name": "UserPromptSubmit",
+        "cwd": str(proj), "transcript_path": ""})
+    assert r.returncode == 0, r.stderr[-1500:]
+    out = r.stdout.decode("utf-8")
+    lines = out.rstrip("\n").splitlines()
+    cur = [i for i, ln in enumerate(lines) if ln.startswith("curator-queue: ")]
+    assert cur, f"fixture: no curator line:\n{out[-800:]}\n{r.stderr[-800:]!r}"
+    more = [i for i, ln in enumerate(lines) if _MORE.match(ln)]
+    assert more and more[-1] == cur[0] - 1, (
+        f"fixture: the scan was not cut (no `+N more` line before the curator line):\n"
+        f"{out[-1500:]}")
+    over = lines[more[-1]]
+    content = out[:out.index(over)]
+    assert len(content.encode("utf-8")) <= hb.CHANNEL_BUDGET_BYTES["scan_prompt"], (
+        len(content.encode("utf-8")))
+    assert len((over + "\n").encode("utf-8")) <= OVERFLOW_LINE_BYTES, len(over)
+    assert len((lines[cur[0]] + "\n").encode("utf-8")) <= hb.CHANNEL_BUDGET_BYTES["curator_status"]
+    assert len(r.stdout) <= hb.HOOK_COMMAND_BUDGET_BYTES, (
+        f"the prompt command printed {len(r.stdout)} B, over its {hb.HOOK_COMMAND_BUDGET_BYTES} B")
 
 
 # ---- the order ---------------------------------------------------------------------------
@@ -99,7 +167,11 @@ def test_plain_word_bundles_come_after_the_content_matches(store):
 
 def test_a_prompt_with_no_identifier_keeps_the_content_matches_first(store):
     out = scan_prompt(store, "the common closet", composite=False)
-    assert out.lstrip().startswith("# refmatrix content matches for prompt"), out
+    # task 24.6 R10 (C7): the S form opens with its `# legend`; the first section follows it
+    body = out.lstrip()
+    if body.startswith("# legend\n"):
+        body = body.split("\n\n", 1)[1].lstrip()
+    assert body.startswith("# refmatrix content matches for prompt"), out
 
 
 # ---- the budget keeps whole sections ------------------------------------------------------
@@ -127,6 +199,12 @@ def _headers_have_bodies(out: str) -> bool:
 @pytest.mark.parametrize("cap", [400, 700, 1000, 1400, 2000])
 def test_the_budget_never_keeps_a_header_without_its_body(store, cap):
     out = scan_prompt(store, PROMPT, composite=False, max_bytes=cap)
+    # task 24.6 R10 (C7, q3): the `+N more` overflow line is outside the byte budget, under
+    # its own cap; the content before it is at most `cap` bytes
+    lines = out.rstrip("\n").splitlines()
+    if lines and _MORE.match(lines[-1]):
+        assert len(lines[-1].encode("utf-8")) <= OVERFLOW_LINE_BYTES, lines[-1]
+        out = out[: out.rindex(lines[-1])]
     assert len(out.encode("utf-8")) <= cap
     assert _headers_have_bodies(out), out
 
@@ -383,3 +461,296 @@ def test_m1_an_unchanged_composite_is_delivered_again_after_compaction(env):
     assert COMP_MARK in again, (
         "after PreCompact + SessionStart compact the unchanged composite is still "
         f"suppressed; hook commands run (event, command, rc, stderr tail): {ran}")
+
+
+# ---- task 24.6 R10, AC-13 (red-246): the scan's relational block, labeled sparse rows ----------
+#
+# L479 (relational-context-form-2026-12): each scan section renders as S, in the VERB, so the hook's
+# `rmx scan-prompt` and `rmx_scan_prompt` inject the same bytes (the guard in test_use_observations
+# holds that equality). Pinned where the spec leaves a form open (red-246's notes, issues 1-6):
+#   - a `# legend` line, then one `<code> = <text>` line per cell code the rows use; the caller
+#     code's text names "a caller", the callee code's "a callee" (the spec's own example is
+#     `cr = calls the anchor (a caller)`);
+#   - a row is one line `#<rank> <id> [<kind>] [@<path>] <cell>... n=<cells>`, a cell is `code` or
+#     `code:value` (`L<n>`, `w<x>`);
+#   - a block labelled by kind is a line `# memory` / `# doc` / `# code` and the prose under it;
+#   - the overflow is the LAST line, `+N more: rmx context <id> ...`, outside the byte budget and
+#     under its own cap of OVERFLOW_LINE_BYTES.
+
+OVERFLOW_LINE_BYTES = 512
+_ROW = re.compile(r"^#(\d+) (\S+) \[(\w+)\](?: @(\S+))?((?: [A-Za-z][\w-]*(?::[\w.]+)?)*) n=(\d+)$")
+_CELL = re.compile(r"^[a-z]{1,4}(?::(?:L\d+|w[\d.]+))?$")
+_MORE = re.compile(r"^\+(\d+) more: rmx context (.+)$")
+
+
+def _rows(out: str) -> "list[dict]":
+    rows = []
+    for ln in out.splitlines():
+        m = _ROW.match(ln)
+        if m:
+            rows.append({"rank": int(m.group(1)), "id": m.group(2), "kind": m.group(3),
+                         "path": m.group(4), "cells": m.group(5).split(), "n": int(m.group(6)),
+                         "line": ln})
+    return rows
+
+
+def _legend(out: str) -> "dict[str, str]":
+    lines = out.splitlines()
+    at = next((i for i, ln in enumerate(lines) if ln.startswith("# legend")), None)
+    assert at is not None, "no '# legend' line in the scan text"
+    legend = {}
+    for ln in lines[at + 1:]:
+        m = re.match(r"^(\S+) = (.+)$", ln)
+        if not m:
+            break
+        legend[m.group(1)] = m.group(2)
+    return legend
+
+
+GRAPH_PROMPT = "how does route_request pick a worker"
+
+
+@pytest.fixture
+def graph(tmp_path):
+    """`route_request` (the anchor) with two callers and one callee, each a code unit that carries
+    a snippet; stored as the ingest passes write a call (`caller_entity --calls--> callee_concept`,
+    then `derive_called_by`), the shape tests/test_context.py::_call_graph uses."""
+    os.environ.pop("REFMATRIX_ROOT", None)
+    s = Store(tmp_path / ".refmatrix")
+    s.init()
+    ents, cons = {}, {}
+    for n in ("route_request", "alpha_caller", "beta_caller", "gamma_callee"):
+        ents[n] = s.upsert_entity("code", f"mod.py::{n}", path="/mod.py",
+                                  tldr=f"SNIPPET-{n} body of def {n}")
+        cons[n] = s.upsert_entity("concept", n)
+    items = [("defines", cons[n], ents[n], 1.0) for n in ents]
+    items += [("calls", cons["route_request"], ents["alpha_caller"], 1.0),
+              ("calls", cons["route_request"], ents["beta_caller"], 1.0),
+              ("calls", cons["gamma_callee"], ents["route_request"], 1.0)]
+    s.bulk_link(items)
+    s.derive_called_by()
+    s.flush_fragments()
+    yield s
+    s.close()
+
+
+def test_a_symbol_section_is_a_legend_and_labeled_sparse_rows(graph):
+    """AC-13, R10: a named function's section is a legend and labeled sparse rows: one row per
+    entity in bundle rank (`#<rank> <id> [<kind>] @<path>`), its non-empty cells only (a cell
+    names its code, nothing is read by position) and the row total `n=<cells>`; the legend holds
+    exactly the codes the rows use; no row holds a snippet. HEAD: the scan renders `render_text`'s
+    prose (`=== context for ... ===`): `AssertionError: no '# legend' line in the scan text`."""
+    out = scan_prompt(graph, GRAPH_PROMPT, composite=False)
+    legend = _legend(out)
+    rows = _rows(out)
+    assert rows, f"no `#<rank> <id> [<kind>]` row in the scan text:\n{out[:1500]}"
+    used = {c.split(":")[0] for r in rows for c in r["cells"]}
+    assert used == set(legend), f"the legend {sorted(legend)} is not the codes the rows use {sorted(used)}"
+    for r in rows:
+        assert r["n"] == len(r["cells"]), r["line"]
+        assert all(_CELL.match(c) for c in r["cells"]), f"a cell is not `code[:value]`: {r['line']}"
+        assert "SNIPPET-" not in r["line"], f"prose in a row: {r['line']}"
+    assert [r["rank"] for r in rows] == sorted(r["rank"] for r in rows) and rows[0]["rank"] == 1
+    ids = {r["id"] for r in rows}
+    assert {"mod.py::alpha_caller", "mod.py::beta_caller"} <= ids, ids   # `rmx context <id>` names
+    assert any(r["path"] for r in rows), "no row carries its `@<path>`"
+
+
+@pytest.mark.parametrize("anchor", ["concept"])
+def test_the_legend_reads_each_relation_from_the_anchor(graph, anchor):
+    """AC-13, R10 (the direction table bug-549 fixed): the anchor's CALLERS carry the caller code
+    and its CALLEES the callee code, read from the anchor, never from the stored linkage's name.
+    The spec's second leg (`code` anchor) has no entry point here: a scan prompt resolves its
+    symbols to CONCEPTS (`scan.match_concepts`), so a code unit is a row of a concept section and
+    never an anchor (notes, issue 5). HEAD: `AssertionError: no '# legend' line in the scan text`."""
+    out = scan_prompt(graph, GRAPH_PROMPT, composite=False)
+    legend = _legend(out)
+    caller = [c for c, text in legend.items() if "caller" in text]
+    callee = [c for c, text in legend.items() if "callee" in text]
+    assert len(caller) == 1 and len(callee) == 1, f"the legend names no caller/callee code: {legend}"
+    cells = {r["id"]: {c.split(":")[0] for c in r["cells"]} for r in _rows(out)}
+    for fn in ("alpha_caller", "beta_caller"):
+        got = cells.get(f"mod.py::{fn}")
+        assert got is not None and caller[0] in got and callee[0] not in got, (fn, got, legend)
+    got = cells.get("mod.py::gamma_callee")
+    assert got is not None and callee[0] in got and caller[0] not in got, ("gamma_callee", got, legend)
+
+
+def _kind_block(out: str, kind: str) -> str:
+    lines = out.splitlines()
+    at = next((i for i, ln in enumerate(lines) if re.match(rf"^# {kind}(?:\s|$)", ln)), None)
+    if at is None:
+        return ""
+    body = []
+    for ln in lines[at + 1:]:
+        if ln.startswith("# ") or ln.startswith("=== ") or _MORE.match(ln):
+            break
+        body.append(ln)
+    return "\n".join(body)
+
+
+def test_prose_stays_out_of_the_rows_in_a_block_labelled_by_kind(store):
+    """AC-13, R10: a row never holds a snippet or a body; per section, after its rows, a block
+    labelled by kind (`# memory`, `# doc`, `# code`) carries the top-ranked ones. HEAD: the scan
+    renders prose inline: `AssertionError: no block labelled 'memory', 'doc' or 'code'`."""
+    out = scan_prompt(store, PROMPT, composite=False)
+    kinds = [k for k in ("memory", "doc", "code") if _kind_block(out, k).strip()]
+    assert kinds, f"no block labelled 'memory', 'doc' or 'code':\n{out[:1500]}"
+    rows = _rows(out)
+    assert rows, "no rows"
+    sentences = ["holds every widget", "rebuilt nightly by the scheduler", "holds common things"]
+    for r in rows:
+        for sentence in sentences:
+            assert sentence not in r["line"], f"a body sentence in a row: {r['line']}"
+    block = "\n".join(_kind_block(out, k) for k in kinds)
+    assert any(s in block for s in sentences), f"no body in the labelled block: {block[:800]}"
+    # the rows come first: a kind block is after the first row of its section
+    first_block = min(out.find(f"# {k}") for k in kinds)
+    assert out.find(rows[0]["line"]) < first_block, "a kind block precedes the first row"
+
+
+@pytest.fixture
+def store_mb(tmp_path):
+    """The block-order store with multibyte bodies: 600 two-byte characters under each memory's
+    name, so a stop counting characters (or `len // 4`) admits twice what a byte budget does."""
+    os.environ.pop("REFMATRIX_ROOT", None)
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    for i, b in enumerate(BODIES):
+        (docs / f"doc-{i}.md").write_text(_doc(i, b + " " + "é" * 600), encoding="utf8")
+    s = Store(tmp_path / ".refmatrix")
+    s.init()
+    ingest_gmd_paths(s, sorted(docs.glob("*.md")), as_memory=True, memory_mtype_default="test/doc")
+    yield s
+    s.close()
+
+
+def test_the_stops_count_bytes_and_rows_past_the_budget_are_named_by_id(store_mb):
+    """AC-13, R10 (bug-552, q3): every stop counts UTF-8 BYTES against the channel's budget: the
+    content (everything before the overflow line) is at most `max_bytes` bytes whatever the
+    characters; the rows and sections past it are named by id in ONE last line `+N more: rmx
+    context <id> ...`, outside the budget under its own small cap, never dropped unsaid: `N` is
+    the number of rows the cap cut. HEAD: the cap's trailer is `[+N block(s) omitted by
+    --max-bytes N]`: `AssertionError: no '+N more' line naming the cut rows`."""
+    full = scan_prompt(store_mb, PROMPT, composite=False)
+    cap = int(len(full.encode("utf-8")) * 0.55)
+    out = scan_prompt(store_mb, PROMPT, composite=False, max_bytes=cap)
+    last = out.rstrip("\n").splitlines()[-1]
+    m = _MORE.match(last)
+    assert m, f"no '+N more' line naming the cut rows; the last line is {last!r}"
+    content = out[: out.rindex(last)]
+    assert len(content.encode("utf-8")) <= cap, (
+        f"the content is {len(content.encode('utf-8'))} bytes, over its {cap} B budget")
+    assert len(last.encode("utf-8")) <= OVERFLOW_LINE_BYTES, f"the overflow line is {len(last)} B"
+    full_ids = [r["id"] for r in _rows(full)]
+    kept = [r["id"] for r in _rows(content)]
+    cut = [i for i in full_ids if i not in kept]
+    assert kept and cut, f"fixture: the cap {cap} kept {len(kept)} and cut {len(cut)} of {len(full_ids)} rows"
+    assert int(m.group(1)) == len(cut), f"N is {m.group(1)}, the cap cut {len(cut)} rows: {cut}"
+    named = [t.strip("…,") for t in m.group(2).split() if t.strip("…,")]
+    assert named and set(named) <= set(cut), f"the line names {named}, not (a prefix of) the cut {cut}"
+    assert named == cut[:len(named)], "the cut rows are named in rank order"
+
+
+def _capture_records(root: Path, session: str) -> "list[dict]":
+    d = root / "injection-capture"
+    out = []
+    for p in sorted(d.glob("capture-*.jsonl")) if d.is_dir() else []:
+        out += [json.loads(ln) for ln in p.read_text().splitlines() if ln.strip()]
+    return [r for r in out if r.get("session") == session]
+
+
+def test_a_held_out_row_is_withheld_and_the_capture_names_its_span():
+    """AC-13, R10: U1's hold-out withholds a ROW and 31.5's capture records its span as today.
+    On a served store holding one doc, at rate 0 the scan lists the doc as a row and its delivered
+    event's span is that row's bytes; at rate 1 the hook's text has no row, no `@<path>` and no
+    mention of the withheld file, a `held_out` row names it, and the ONE capture record of the call
+    is the payload's own bytes with the withheld item named in no block. HEAD: the scan is prose,
+    so the doc has no S row: `AssertionError: no S row for the held-out item`."""
+    from tests.test_use_observations import PLOVER, Call, _scan_store, _sid, rate
+    with _scan_store(PLOVER) as root:
+        base = Call(root, "scan_prompt", "ploverize flock", _sid("s-r0"))
+        sid1 = _sid("s-r1")
+        with rate(root, "1"):
+            one = Call(root, "scan_prompt", "ploverize flock", sid1)
+        caps = _capture_records(root, sid1)
+    text0 = base.stdout.decode("utf-8", "replace")
+    row = next((r for r in _rows(text0) if "plover_notes.md" in r["id"] + (r["path"] or "")), None)
+    assert row is not None, f"no S row for the held-out item in the rate-0 text:\n{text0[:1500]}"
+    spans = [(e["offset_bytes"], e["bytes"]) for e in base.stage("delivered")
+             if e.get("name") and "plover_notes.md" in e["name"]]
+    assert spans, f"fixture: the doc has no delivered event: {base.keys('delivered')}"
+    for off, n in spans:
+        assert row["line"].encode() in base.stdout[off:off + n] or \
+            base.stdout[off:off + n].decode("utf-8", "replace").startswith(f"#{row['rank']} "), (
+            f"the delivered span is not the row: {base.stdout[off:off + n]!r}")
+
+    text1 = one.stdout.decode("utf-8", "replace")
+    assert one.stage("held_out"), "fixture: nothing was withheld at rate 1"
+    assert "plover_notes.md" not in text1, f"the withheld file is still named:\n{text1[:1500]}"
+    assert not [r for r in _rows(text1) if "plover_notes.md" in r["line"]]
+    assert len(caps) == 1, f"expected ONE capture record for the call, received {len(caps)}"
+    assert caps[0]["payload_bytes"] == len(one.stdout), (caps[0]["payload_bytes"], len(one.stdout))
+    named = {n for b in caps[0]["blocks"] for n in b.get("names", [])}
+    assert not [n for n in named if "plover_notes.md" in n], named
+
+
+def test_the_overflow_line_a_scan_printed_runs_as_printed():
+    """Task 24.6 A3 (1): the overflow line keeps RED's form, `+N more: rmx context <id> <id> …`,
+    and runs as printed: what follows `+N more: `, given to `bash -c` exactly as the CLI's
+    `rmx scan-prompt` printed it, exits 0 and prints each id's context in turn, each anchored on
+    the entity the id names (a grep-floor row's id, an unindexed file, gets the ranked grep over
+    it). The fixture puts an id with shell metacharacters on the line (a
+    memory named `closet note (draft)`, printed escaped), so an id the shell would split or
+    choke on fails here."""
+    import shutil
+    from refmatrix.context import row_id_decode
+    from tests import task21_1_support as h
+    os.environ.pop("REFMATRIX_ROOT", None)
+    base = Path(rmx_sandbox.short_root("ovl.")).resolve()
+    try:
+        proj = base / "proj"
+        docs = proj / "docs"
+        docs.mkdir(parents=True)
+        for i, b in enumerate(BODIES):
+            (docs / f"doc-{i}.md").write_text(_doc(i, b), encoding="utf8")
+        root = proj / ".refmatrix"
+        s = Store(root)
+        s.init()
+        try:
+            ingest_gmd_paths(s, sorted(docs.glob("*.md")), as_memory=True,
+                             memory_mtype_default="test/doc")
+            m = s.add_memory(name="closet note (draft)", content="the common closet keeps a draft",
+                             mtype="feedback")
+            s.link("mentions", s.add_concept("closet"), m)
+            s.flush_fragments()
+        finally:
+            s.close()
+        scan = h.run_rmx(["scan-prompt", "--no-composite", "--max-bytes", "1000", "--text", PROMPT],
+                         root=root, cwd=proj)
+        assert scan.returncode == 0, scan.stderr[-1500:]
+        line = scan.stdout.rstrip("\n").splitlines()[-1]
+        m = _MORE.match(line)
+        assert m, f"fixture: the scan printed no overflow line:\n{scan.stdout[-1500:]}"
+        assert "closet%20note%20%28draft%29" in line, f"fixture: no escaped id on the line: {line}"
+        cmd = line.split(": ", 1)[1]
+        ids = [t for t in m.group(2).split() if t != "…"]
+        r = h.run_hook(cmd, root=root, cwd=proj)
+        assert r.returncode == 0, f"`{cmd}` exited {r.returncode}: {r.stderr[-1500:]}"
+        heads = re.findall(r"^=== context for `(.*)` ===$", r.stdout, re.M)
+        assert heads == [row_id_decode(i) for i in ids], (
+            f"`{cmd}` printed sections for {heads}, not for each id in turn {ids}")
+        # An entity row's id anchors its context on that entity; a grep-floor row (`gr`, an
+        # unindexed file) names no entity, and its context is the ranked grep over it.
+        # (the cut rows' cells are read from the same scan uncapped: the capped one cut them)
+        whole = h.run_rmx(["scan-prompt", "--no-composite", "--max-bytes", "100000", "--text",
+                           PROMPT], root=root, cwd=proj)
+        assert whole.returncode == 0, whole.stderr[-1500:]
+        floor = {row["id"] for row in _rows(whole.stdout)
+                 if row["cells"][0].split(":")[0] == "gr"}
+        assert set(ids) - floor, f"fixture: only grep-floor ids on the line: {ids}"
+        chunks = re.split(r"^=== context for .* ===$", r.stdout, flags=re.M)[1:]
+        unanchored = [i for i, c in zip(ids, chunks) if i not in floor and "\nanchor: " not in c]
+        assert not unanchored, f"ids that resolved to no entity: {unanchored}\n{r.stdout[-1500:]}"
+    finally:
+        shutil.rmtree(base, ignore_errors=True)

@@ -251,14 +251,19 @@ from tests import task21_1_support as h  # noqa: E402
 
 _SUP = h.B325_PROMPTS
 h.mark_token(*_SUP.values())                       # live-log guard (bug-134)
-_ENTRY = re.compile(r"^  (?P<name>\S+)  \[(?P<kind>memory|concept)\]")
-# A bundle's anchor names an item too: PPR expansion can pick a superseded memory's `#root` node
-# as a symbol the prompt never named, and its bundle then shows the superseded memory as current.
-_ANCHOR = re.compile(r"^anchor: (?P<name>\S+)  \[(?P<kind>memory|concept)\]")
+# Task 24.6 R10 (C7): the payload is the relational form S. An item is a row, `#<rank> <id>
+# [<kind>] [@<path>] <cells> n=<cells>`; its first cell's code names its relation to the
+# section's anchor (the `# legend` says which linkage), `an` the anchor itself. A bundle's
+# anchor names an item too: PPR expansion can pick a superseded memory's `#root` node as a
+# symbol the prompt never named, and its bundle then shows the superseded memory as current.
+# A row's prose (its `superseded by:` / `amended by:` pointers first) is its entry
+# `#<rank> <id>` in the section's prose block, each line indented four spaces.
+_ROW = re.compile(r"^#(?P<rank>\d+) (?P<name>\S+) \[(?P<kind>\w+)\](?: @\S+)?"
+                  r"(?P<cells>(?: \S+)*) n=\d+$")
+_LEGEND_EDGE = re.compile(r"^a `(?P<linkage>[^`]+)` edge with the anchor$")
 # The symbol tier's header lists every symbol it builds a bundle for, delivered or cut.
 _SYMBOLS = re.compile(r"^# refmatrix context for prompt-mentioned symbols: (?P<names>.+)$")
-_GROUP = re.compile(r"^[A-Z][A-Z -]+ \((?P<linkage>[^)]+)\):$")
-_POINTER = re.compile(r"^\s+superseded by: ")
+_POINTER = re.compile(r"^superseded by: ")
 
 
 def _base(name: str) -> str:
@@ -287,11 +292,12 @@ class _Scan:
 
     def __init__(self, root, case: str, *, argv: str = "", **env):
         cmd = h.generated_cmd(root, "UserPromptSubmit", "scan-prompt")
-        cmd = cmd[:cmd.find(" ; rmx curator status")]
+        # task 24.6 R8: `( <counted scan-prompt> ) ; ( <counted curator status> )`
+        cmd = cmd[:cmd.find(" ; ( exec 3>&1; E=$( { rmx curator status")]
         if argv:
-            # A test-sized knob goes on the scan-prompt argv itself, before its redirect.
-            assert cmd.count(" 2>/dev/null") == 1, cmd
-            cmd = cmd.replace(" 2>/dev/null", f" {argv} 2>/dev/null")
+            # A test-sized knob goes on the scan-prompt argv itself, inside its `_counted`.
+            assert cmd.count(" ; } 2>&1") == 1, cmd
+            cmd = cmd.replace(" ; } 2>&1", f" {argv} ; }} 2>&1")
         before_ev = h.line_count(root / "recall-events.jsonl")
         before_q = h.line_count(root / "query.log")
         r = h.run_hook_bytes(cmd, root=root, envelope={
@@ -307,23 +313,54 @@ class _Scan:
         self.row = rows[0]
         self.root = root
 
+    def _linkages(self) -> "dict[str, str]":
+        """The legend's codes, each to the linkage it names (`an` to `anchor`, `bd`, the
+        anchor's same-named memory, to `attached`)."""
+        from refmatrix.context import RELATION_CODES
+        known = {code: key for key, (code, _t) in RELATION_CODES.items()}
+        out: dict = {}
+        if self.lines[:1] != ["# legend"]:
+            return out
+        for ln in self.lines[1:]:
+            if not ln.strip():
+                break
+            code, _sep, text = ln.partition(" = ")
+            m = _LEGEND_EDGE.match(text)
+            out[code] = m.group("linkage") if m else known.get(code, code)
+        return out
+
     def items(self) -> "list[tuple[int, str, str | None]]":
-        """(line index, rendered name, the group's linkage or None for an anchor), every item
-        the payload names."""
-        out, group = [], None
+        """(line index, rendered name, its linkage or None for an anchor), every memory or
+        concept row the payload names."""
+        links = self._linkages()
+        out = []
         for i, ln in enumerate(self.lines):
-            if (g := _GROUP.match(ln)):
-                group = g.group("linkage")
-            elif (m := _ANCHOR.match(ln)):
-                group = None
-                out.append((i, m.group("name"), None))
-            elif (m := _ENTRY.match(ln)):
-                out.append((i, m.group("name"), group))
+            m = _ROW.match(ln)
+            if not m or m.group("kind") not in ("memory", "concept"):
+                continue
+            code = (m.group("cells").split() or [""])[0].split(":", 1)[0]
+            link = links.get(code, code)
+            if link == "attached":
+                continue        # P printed the anchor's same-named memory on the anchor's line
+            out.append((i, m.group("name"), None if link == "anchor" else link))
+        return out
+
+    def prose(self, i: int) -> "list[str]":
+        """The prose lines (stripped) of the row at line `i`: its `#<rank> <id>` entry."""
+        m = _ROW.match(self.lines[i])
+        head = f"#{m.group('rank')} {m.group('name')}"
+        if head not in self.lines:
+            return []
+        out = []
+        for ln in self.lines[self.lines.index(head) + 1:]:
+            if not ln.startswith("    "):
+                break
+            out.append(ln.strip())
         return out
 
     def pointer(self, i: int) -> "str | None":
-        nxt = self.lines[i + 1] if i + 1 < len(self.lines) else ""
-        return nxt.strip() if _POINTER.match(nxt) else None
+        first = (self.prose(i) or [""])[0]
+        return first if _POINTER.match(first) else None
 
     def current(self, *, entries_only: bool = False) -> "list[str]":
         """Base names of the items delivered as current (no `superseded by:` pointer)."""
@@ -430,10 +467,11 @@ def test_scan_prompt_hook_points_a_named_memory_at_its_successor_and_amendment(
     `superseded by:` line an entry gets; a named amended memory gets `amended by:`."""
     sc = _Scan(supersede_store, "named_old")
     anchors = {_base(n): i for i, n, g in sc.items() if g is None}
-    assert sc.lines[anchors["b325_plain_old"] + 1] == "  superseded by: b325_plain_new", \
-        sc.lines[anchors["b325_plain_old"]:anchors["b325_plain_old"] + 3]
-    assert sc.lines[anchors["b325_amend_base"] + 1] == "  amended by: b325_amend_note", \
-        sc.lines[anchors["b325_amend_base"]:anchors["b325_amend_base"] + 3]
+    # task 24.6 R10 (C7): the pointer is the first line of the anchor row's prose entry
+    assert sc.prose(anchors["b325_plain_old"])[:1] == ["superseded by: b325_plain_new"], \
+        sc.prose(anchors["b325_plain_old"])
+    assert sc.prose(anchors["b325_amend_base"])[:1] == ["amended by: b325_amend_note"], \
+        sc.prose(anchors["b325_amend_base"])
     evs = [e for e in sc.evs if _base(e.get("name") or "") == "b325_plain_old"]
     assert evs and all(e.get("superseded_by") == ["b325_plain_new"] for e in evs), evs
 
@@ -446,7 +484,8 @@ def test_scan_prompt_hook_names_an_amendment_on_one_line(supersede_store,
     at = [i for i, n, g in sc.items() if g is not None and _base(n) == "b325_amend_base"]
     assert at, f"amended memory not delivered: {sc.current()}"
     for i in at:
-        assert sc.lines[i + 1:i + 2] == ["    amended by: b325_amend_note"], sc.lines[i:i + 3]
+        # task 24.6 R10 (C7): the line is the first of the row's prose entry
+        assert sc.prose(i)[:1] == ["amended by: b325_amend_note"], sc.prose(i)
 
 
 def test_scan_prompt_hook_cycle_is_counted_once_and_delivers_the_originals(
@@ -458,15 +497,19 @@ def test_scan_prompt_hook_cycle_is_counted_once_and_delivers_the_originals(
     assert sc.row.get("supersede_cycles") == 1, sc.row
 
 
-def test_scan_prompt_capture_past_the_token_stop_carries_the_successor(
+def test_scan_prompt_capture_past_the_byte_fit_carries_the_successor(
         supersede_store, _live_logs_untouched_here):
     """bsd-325 r1 G1: past the token stop the capture builds the bundles the payload could not
     carry (task 31.5). Four named knobs reach the stop; the cut fifth symbol's bundle holds the
     superseded memory's `#ballot` section and the cut content bundle holds the memory itself.
     Neither cut block names the superseded memory: the symbol block carries the successor
-    in its place, and the content block, built after it, drops it as already shown."""
-    sc = _Scan(supersede_store, "token_stop", RMX_INJECTION_CAPTURE="full")
-    cut = [b for b in sc.capture()["blocks"] if b.get("state") == "dropped_tokens"]
+    in its place, and the content block, built after it, drops it as already shown.
+
+    Task 24.6 R10 (C7, q3): the token stop is gone; every bundle is built and a test-sized
+    `--max-bytes 1200` cuts the named tier and the content, stored as `dropped_bytes`."""
+    sc = _Scan(supersede_store, "token_stop", argv="--max-bytes 1200",
+               RMX_INJECTION_CAPTURE="full")
+    cut = [b for b in sc.capture()["blocks"] if b.get("state") == "dropped_bytes"]
     kinds = {b.get("kind") for b in cut}
     assert {"symbol_named", "content"} <= kinds, f"the stop was not reached as built: {kinds}"
     names = {_base(n) for b in cut for n in b.get("names") or []}
@@ -475,18 +518,21 @@ def test_scan_prompt_capture_past_the_token_stop_carries_the_successor(
     assert "b325_plain_new" in got, f"no successor in the cut symbol blocks: {sorted(got)}"
 
 
-def test_scan_prompt_capture_past_a_tier_one_stop_maps_the_other_symbols(
+def test_scan_prompt_capture_past_a_tier_one_cut_maps_the_other_symbols(
         supersede_store, _live_logs_untouched_here):
     """bsd-325 c1 S4: when the named tier reaches the token stop, the capture builds the
     other-symbol tier the stop cut. The walk put `b325_plain_old#ballot` there; it is built as
     the successor (or dropped as already shown), as the payload path maps it, never under the
-    superseded memory's name. Three named knobs reach a test-sized `--max-tokens 1500`."""
-    sc = _Scan(supersede_store, "token_stop_rest", argv="--max-tokens 1500",
+    superseded memory's name. Three named knobs reach a test-sized `--max-tokens 1500`.
+
+    Task 24.6 R10 (C7, q3): the cut is the byte fit's, a test-sized `--max-bytes 800` inside
+    the named tier; what it cut is `dropped_bytes`."""
+    sc = _Scan(supersede_store, "token_stop_rest", argv="--max-bytes 800",
                RMX_INJECTION_CAPTURE="full")
     blocks = sc.capture()["blocks"]
     states = {(b.get("kind"), b.get("state")) for b in blocks}
-    assert ("symbol_named", "dropped_tokens") in states, f"no tier-one stop: {states}"
-    cut = {_base(n) for b in blocks if b.get("state") == "dropped_tokens"
+    assert ("symbol_named", "dropped_bytes") in states, f"no tier-one cut: {states}"
+    cut = {_base(n) for b in blocks if b.get("state") == "dropped_bytes"
            for n in b.get("names") or []}
     assert "b325_plain_old" not in cut, sorted(cut)
 
@@ -569,11 +615,12 @@ def _curator_store() -> "tuple[Path, Path]":
 
 def _curator_hook_cmd(root) -> str:
     cmd = h.generated_cmd(root, "UserPromptSubmit", "rmx curator status")
-    head = cmd.find("rmx ")
-    assert head > 0, cmd
-    segs = [s for s in cmd[head:].split(" ; ") if "rmx scan-prompt" not in s]
-    assert len(segs) == 1 and "rmx curator status" in segs[0], cmd
-    return cmd[:head] + segs[0]
+    # task 24.6 R8: the scan command is `( <counted scan-prompt> ) ; ( <counted curator
+    # status> )`; the curator half runs alone with the command's environment
+    head = cmd.find("( exec 3>&1")
+    at = cmd.find("( exec 3>&1; E=$( { rmx curator status")
+    assert 0 < head < at, cmd
+    return cmd[:head] + cmd[at:]
 
 
 def _curator_status(root, session: "str | None", *, hook: bool, args=(), **env) -> str:
@@ -752,7 +799,8 @@ def test_an_unreadable_switch_marker_is_reported_where_the_hook_keeps_it(
     import os
     root = supersede_store
     scan_cmd = h.generated_cmd(root, "UserPromptSubmit", "scan-prompt")
-    assert "rmx scan-prompt" in scan_cmd and " 2>/dev/null" in scan_cmd, scan_cmd
+    # task 24.6 R8: counted, no longer masked; the report goes where the hook keeps it anyway
+    assert "rmx scan-prompt" in scan_cmd and " 2>/dev/null" not in scan_cmd, scan_cmd
     rmx_home = tmp_path / "rmxhome"
     rmx_home.mkdir()
     report = rmx_home / "switch-hook-reports.log"

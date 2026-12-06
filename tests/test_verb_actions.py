@@ -294,7 +294,8 @@ def test_action_defaults_keys_name_real_verbs_and_actions():
 _BATCH_A_ACTIONS = {
     "rmx_focus": {"context", "tail", "show", "topics", "subject", "subjects", "clear_subject",
                   "composite", "export", "detour", "detours", "return", "clear",
-                  "summarize"},                  # 24.2a R7 (L421 (7))
+                  "summarize",                   # 24.2a R7 (L421 (7))
+                  "call_text"},                  # 24.6 R9 (C4)
     "rmx_curate": {"protect", "unprotect", "noise", "unnoise", "forget"},
     "rmx_taxonomy": {"list", "add", "remove"},
     "rmx_curator": {"status", "drain"},
@@ -1131,16 +1132,20 @@ def test_write_spool_is_tmp_fsync_rename_and_never_visible_half_written(root_tas
 
 def test_the_generated_curator_hook_no_longer_discards_stderr(tmp_path):
     """`rmx curator status --drain 2>/dev/null || true` hid every curator failure from the
-    agent (CLAUDE.md #no-silent-failures). `|| true` stays: a hook never fails the prompt."""
+    agent (CLAUDE.md #no-silent-failures). Task 24.6 R8 (L458's one failure surface): no `||
+    true` either; the command goes through `hooks._counted` (kind `hook`), so it still never
+    fails the prompt and a non-zero exit is counted, said at the next SessionStart."""
     from refmatrix import hooks as hooks_mod
     block = hooks_mod._claude_hook_block(tmp_path / ".refmatrix")
     cmds = [h["command"] for evs in block["hooks"].values() for e in evs
             for h in e.get("hooks", []) if "command" in h]
-    segs = [seg.strip() for c in cmds for seg in c.split(";") if "curator status" in seg]
-    assert segs, "no generated hook runs `rmx curator status`"
-    for seg in segs:
-        assert "2>/dev/null" not in seg and "2>&1" not in seg, seg
-        assert seg.endswith("|| true"), seg
+    runs = [c for c in cmds if "rmx curator status" in c]
+    assert runs, "no generated hook runs `rmx curator status`"
+    for c in runs:
+        seg = c[c.find("{ rmx curator status"):].split(" ; }", 1)[0]
+        assert seg == "{ rmx curator status", seg       # the bare command, inside `_counted`
+        assert '"hook": "curator status", "kind": "hook"' in c, c
+        assert "2>/dev/null" not in seg and "|| true" not in c, c
 
 
 # ---- folded from test_task3_7_focus.py: Task 3.7 batch A — the focus family as actions on `rmx_focus` (RED). 
@@ -4698,3 +4703,24 @@ def test_a_wellformed_knob_on_an_import_path_is_honoured_silently(name, module, 
     assert rc == 0, err[-600:]
     assert value == want, f"{name}={want!r}: {expr} = {value!r}"
     assert not [ln for ln in err.splitlines() if name in ln], err[-600:]
+
+
+# ---- task 24.6 R1 (red-246): `rmx_curator` status answers the line the hook prints ---------------
+
+def test_curator_status_answers_the_line_the_hook_prints(root_task3_7_curator, monkeypatch):
+    """R1, event map row 1: the curator line is rendered in the VERB (`text`), so the mod adds the
+    same line the shell command prints and renders nothing itself. With watcher flushes queued
+    the verb's `text` is the CLI's stdout (one trailing newline aside); an empty spool answers
+    `text == ""` and the CLI prints nothing. HEAD: the verb answers `{entries, token, spool}`
+    (`KeyError: 'text'`); the line is rendered by `cli/hub_cmds.py`."""
+    monkeypatch.delenv("CLAUDE_CODE_SESSION_ID", raising=False)
+    empty = verbs.curator(root_task3_7_curator, action="status")
+    assert empty["text"] == "", empty
+    assert CliRunner().invoke(cli_mod.main, ["curator", "status"]).output == ""
+    flush(root_task3_7_curator, ["/p/a.md", "/p/b.md"])
+    flush(root_task3_7_curator, ["/p/c.md"])
+    out = verbs.curator(root_task3_7_curator, action="status")
+    r = CliRunner().invoke(cli_mod.main, ["curator", "status"])
+    assert r.exit_code == 0, r.output
+    assert out["text"].rstrip("\n") == r.output.rstrip("\n") != "", (out.get("text"), r.output)
+    assert out["entries"] and out["token"], "the verb's other fields are kept"

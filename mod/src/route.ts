@@ -63,7 +63,17 @@ export function tierOf(verb: string, args: Record<string, unknown>): 'store' | '
   return 'store'
 }
 
-export type Ctx = { sid: string; agentId?: string; key?: string; deadlineS?: number }
+export type Ctx = {
+  sid: string; agentId?: string; key?: string; deadlineS?: number
+  // 24.6 R1: the push's caller (`hook_event`, `prompt_id`), sent beside the agent id
+  caller?: Record<string, unknown>
+}
+
+// The request's `caller`: the push fields (24.6 R1) and the subagent's id (24.5)
+function callerOf(ctx: Ctx): Record<string, unknown> | undefined {
+  const c = { ...(ctx.caller ?? {}), ...(ctx.agentId ? { agent_id: ctx.agentId } : {}) }
+  return Object.keys(c).length > 0 ? c : undefined
+}
 export type Meta = { warnings: string[]; replayed: boolean }
 
 async function target($: any, found: Found, tier: 'store' | 'hub', verb: string): Promise<Target> {
@@ -101,7 +111,7 @@ async function spawnVerb($: any, found: Found, verb: string, args: Record<string
   const timeoutMs = Math.max(1, Math.min(SPAWN_MAX_MS, Math.round(bound * 1000) + SPAWN_MARGIN_MS))
   const stdin = JSON.stringify({
     args,
-    ...(ctx.agentId ? { caller: { agent_id: ctx.agentId } } : {}),
+    ...(callerOf(ctx) ? { caller: callerOf(ctx) } : {}),
     ...(ctx.key !== undefined ? { idempotency_key: ctx.key } : {}),
   })
   const argv = [bin, 'verb', 'run', verb, '--session', ctx.sid, '--json']
@@ -141,7 +151,7 @@ async function dispatch($: any, found: Found, verb: string, args: Record<string,
                         ctx: Ctx, meta: (m: Meta) => void): Promise<unknown> {
   const tier = tierOf(verb, args)
   const t = await target($, found, tier, verb)
-  const caller = ctx.agentId ? { agent_id: ctx.agentId } : undefined
+  const caller = callerOf(ctx)
   try {
     return await callVerb($, t, verb, args, {
       session: ctx.sid, caller, deadlineS: ctx.deadlineS, idempotencyKey: ctx.key,
@@ -233,4 +243,24 @@ export async function engineWrite($: any, verb: string, args: Record<string, unk
                        ...(opts.agentId ? { agentId: opts.agentId } : {}) })
     return { queued: true, key }
   }
+}
+
+// 24.6 R1 (rev-table row 25): an ENGINE READ, beside `engineWrite`: the prompt's scan, recall and
+// curator line, sent with the push's `caller` (`hook_event`, `prompt_id`) and the generated
+// `deadlineS`, routed like a model call (the spawn when this store's socket is absent). It is
+// never queued: a read that did not answer is the caller's failed part, said as one line.
+// The envelope's warnings are transcript lines (24.5 d4).
+export async function engineRead($: any, verb: string, args: Record<string, unknown>,
+                                 opts: { caller?: Record<string, unknown>; deadlineS?: number;
+                                         agentId?: string } = {}): Promise<unknown> {
+  const sid = await currentSession($)
+  const found = S.found
+  if (!found) throw new VerbAbsentError('no store for this session: rmx has nothing to call')
+  const warnings: string[] = []
+  const result = await dispatch($, found, verb, args,
+                                { sid, agentId: opts.agentId, caller: opts.caller,
+                                  deadlineS: opts.deadlineS },
+                                m => warnings.push(...m.warnings))
+  for (const w of warnings) await say($, `rmx: ${verb}: warning: ${w}`)
+  return result
 }

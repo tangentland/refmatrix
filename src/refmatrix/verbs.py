@@ -1135,7 +1135,7 @@ def resolve_session_source(root: Path, session: "str | None" = None, *,
     `CLAUDE_CODE_SESSION_ID` is read by no session resolver: the MCP server's copy is a
     snapshot of its spawn and names a dead session after `/resume` or `/clear` (live
     2026-10-14). (One path does read it, and is no resolver: the hook's curator line,
-    `cli.hub_cmds._curator_line_already_said`, keys its once-per-session dedupe on it.) A miss is
+    `verbs._curator_hook_session`, keys its once-per-session dedupe on it.) A miss is
     recorded for every purpose (round-7 #s-4): `owner-lookup-failed` when the process lookup
     failed, `pointer-unresolved` when an owner was found, `$CLAUDE_PID` is set or the
     process is long-lived; nothing in a plain terminal, which has no pointer to miss. There
@@ -1508,13 +1508,26 @@ def memory_recall(root: Path, *, query: str | None = None, k: int = 10,
         return _memory_recall_rows(root, trace=trace, embedder_policy=policy,
                                    channel=channel, cue=internal.get("cue"), **params)
     import json as _json
+    import time as _time
     from refmatrix import context as context_mod, stm as stm_mod, telemetry as tel
+    from refmatrix import use_observations as _uo
     if trigger == "prompt" and query and stm_mod.is_agent_message(query):
         # bug-475 (fix-hooknoise): a subagent's report is no prompt: nothing searched, no query
         # row, no recall events, as the CLI's `--stdin-json` path answers it.
         return {"memories": [], "mode": "dense", "widened": False, "since_seconds": None,
                 "warnings": []}
+    t_call = _time.time()
     inv = tel.invocation_source()
+    ev_channel = tel.recall_channel(session_start=bool(session_start), stdin_json=False,
+                                    recent=bool(recent or session_start), invocation=inv,
+                                    trigger=trigger)
+    # Task 24.6 d4, AC-11 (L425 (1)): under a caller that stands for UserPromptSubmit, a
+    # `trigger="prompt"` pack IS the hook's push, so it carries the push's whole channel, by the
+    # same functions the CLI's `--stdin-json --pack` hook runs (`recall_pack_holdout`,
+    # `recall_observe`, `recall_capture_blocks`): U1's hold-out arm, each served row's `cue`, and
+    # 31.5's capture record. A call with no `hook_event` is a pull: none of them.
+    push = (trigger == "prompt" and bool(pack) and bool(query)
+            and push_caller() is not None)
     trace = []
     with tel.log_query(None, kind="recall", body=(query or "")[:200],
                        source="memory-recall-mcp", root=root, budget_s=timeout) as t:
@@ -1523,12 +1536,36 @@ def memory_recall(root: Path, *, query: str | None = None, k: int = 10,
                        recent=bool(recent or session_start or trigger == "session_start"))
         session = tel.resolve_event_session(root, session=session)
         t.session = session
+        uo_plan = (_uo.plan(root, channel=ev_channel, invocation=inv, session=session)
+                   if push else None)
+        cue_req = ({"terms": _uo.gate_terms(query)}
+                   if push and _uo.observed(ev_channel, inv) else None)
         res = _memory_recall_rows(root, trace=trace, embedder_policy=policy,
-                                  channel=channel, **params)
+                                  channel=channel or (ev_channel if push else None),
+                                  cue=cue_req, **params)
+        if push:
+            base_pack = dict(res)        # the packer's own result: the capture's blocks (31.5)
+            held_view = recall_pack_holdout(root, uo_plan, list(res.get("memories") or []), res)
+            res["text"], res["spans"] = held_view["text"], held_view["spans"]
+            res["named"] = [r.get("name") for r in held_view["delivered"]]
+            res["payload_bytes"] = len(held_view["text"].encode("utf-8"))
+            if uo_plan is not None and uo_plan.skip:
+                t.extra["holdout_skipped"] = uo_plan.skip
+            if held_view["held"]:
+                t.extra["held_out"] = len(held_view["held"])
+            cue_err = recall_cue_error(cue_req, served=bool(held_view["delivered"]
+                                                            or held_view["held"]))
+            if cue_err:
+                t.extra["cue_error"] = cue_err
+                res.setdefault("warnings", []).append(f"prompt_recall: cue not recorded "
+                                                      f"({cue_err})")
+    if push:
+        _recall_push_emit(root, res, base_pack, held_view, uo_plan, cue_req, trace=trace,
+                          query=query, channel=ev_channel, invocation=inv, session=session,
+                          query_id=t.query_id, t0=t_call,
+                          budget_bytes=_recall_pack_budget(ev_channel, max_bytes))
+        return res
     payload = _json.dumps(res, default=str).encode("utf-8")
-    ev_channel = tel.recall_channel(session_start=bool(session_start), stdin_json=False,
-                                    recent=bool(recent or session_start), invocation=inv,
-                                    trigger=trigger)
     rows = res.get("memories") or []
     tel.emit_call(root, channel=ev_channel, invocation=inv, session=session,
                   query_id=t.query_id,
@@ -1538,6 +1575,187 @@ def memory_recall(root: Path, *, query: str | None = None, k: int = 10,
                   payload=payload, block_id=tel.RECALL_BLOCK_IDS[ev_channel],
                   turn=_live_turn(root, session))
     return res
+
+
+# ---- the prompt recall's push half (task U1 D2/D3, 31.5 S0; moved here by 24.6 AC-11) --------
+#
+# ONE implementation for the CLI's `memory recall --stdin-json --pack` hook (`cli.memory_cmds.
+# _RecallCall`) and the verb's push under a UserPromptSubmit caller (the mod's `prompt.submit`):
+# the hold-out on the pack, the cue and path of each served row with the call's `mode`, and the
+# capture's blocks. Before 24.6 they lived only in `_RecallCall`, so the mod's recall wrote no
+# hold-out, no cue and no capture record (L425 (1)).
+
+def recall_pack_holdout(root: Path, plan, rows: "list[dict]", res: dict) -> dict:
+    """Task U1 D3 on a `--pack` payload: the chosen hits' hook lines leave the pack, nothing
+    takes their place. Returns `{text, spans, delivered, held, ranks}`: the pack's text after
+    the hold-out, the kept hits' spans, the delivered (NAMED, kept) rows, the withheld rows and
+    the delivered rows' ranks in the base pack (a withheld hit does not move its neighbours'
+    ranks; None when nothing was withheld). The arm is chosen by file (L291 (1)), so each hit's
+    path is set before selection; a pack whose spans and named rows disagree holds nothing out
+    (L291 (9) M2), said and counted by the plan."""
+    from refmatrix import telemetry as _tel, use_observations as _uo
+    named = list(res.get("named") or [])
+    delivered = list(rows[:len(named)])
+    text, spans = str(res.get("text") or ""), list(res.get("spans") or [])
+    held: list = []
+    ranks = None
+    if plan is not None and text:
+        items = [{**_tel.recall_item(r, rank=i), **sp,
+                  "metadata": r.get("metadata"),
+                  "source_path": r.get("source_path") or r.get("path")}
+                 for i, (r, sp) in enumerate(zip(delivered, spans), 1)]
+        _uo.set_paths(items, {}, Path(root).parent)
+        if len(spans) != len(delivered):
+            plan._stop(f"the pack named {len(delivered)} hit(s) but gave {len(spans)} span(s)")
+        chosen = plan.select(items) if len(items) == len(delivered) else []
+        if chosen:
+            payload, kept, done = _uo.withhold(text.encode("utf-8"), items, chosen)
+            text = payload.decode("utf-8")
+            keep = [i for i in range(len(items)) if i not in set(done)]
+            held = [delivered[i] for i in done]
+            delivered = [delivered[i] for i in keep]
+            ranks = [i + 1 for i in keep]
+            spans = [{k: v for k, v in it.items()
+                      if k in ("offset_bytes", "bytes", "body_offset_bytes", "body_bytes")}
+                     for it in kept]
+    return {"text": text, "spans": spans, "delivered": delivered, "held": held, "ranks": ranks}
+
+
+def recall_observe(root: Path, plan, *, query: str, session: "str | None",
+                   cue_req: "dict | None", delivered: list, delivered_rows: list, held: list,
+                   held_rows: list, phase: "dict | None") -> dict:
+    """Task U1 D2/D2b for the prompt recall: each delivered and withheld hit's `cue` (the
+    prompt's gate-term concepts, returned with the recall itself, L280 (2)) and `path`, and the
+    call's `mode` over the ring as it stood before the prompt. Annotates the items in place and
+    returns the plan's observation."""
+    from refmatrix import use_observations as _uo
+    gate = _uo.gate_terms(query)
+    for it, row in list(zip(delivered, delivered_rows)) + list(zip(held, held_rows)):
+        it["metadata"] = row.get("metadata")
+        it["source_path"] = row.get("source_path") or row.get("path")
+    items = delivered + held
+    req = cue_req or {}
+    term_ids = list(req.get("ids") or [])
+    by_term = req.get("by_term") or {}
+    _uo.set_paths(items, {}, Path(root).parent)
+    _uo.annotate(items, term_ids=term_ids, name_ids={},
+                 names=_uo.name_map((t, (ids or [None])[0]) for t, ids in by_term.items()),
+                 terms=gate)
+    mode, mode_n = _uo.mode_counts(root, session, (phase or {}).get("stm_events_n"))
+    return plan.obs(cue_n=len(gate), mode=mode, mode_n=mode_n)
+
+
+def recall_cue_error(req: "dict | None", *, served: bool) -> "str | None":
+    """Why an observed prompt recall that served rows has no cue ids, else None (L280 (2))."""
+    if req is None or not req.get("terms") or not served:
+        return None
+    if req.get("error"):
+        return str(req["error"])
+    if "ids" not in req:
+        return "no recall leg returned cue ids"
+    return None
+
+
+def recall_capture_blocks(res: "dict | None") -> "list[dict]":
+    """The pack as capture blocks (task 31.5 R0.2): the header line and the `+M more` trailer
+    as `marker`s, and ONE `recall_hit` per hit the packer was given, in rank order: `delivered`
+    (hook line and body), `delivered_hook_only`, or `dropped_bytes` (behind the trailer). From
+    the packer's own result (`named`, `spans`, `line_bytes`), never a search of the text. No
+    body text is stored."""
+    from refmatrix import telemetry as _tel
+    if res is None:
+        return []
+    text = str(res.get("text") or "")
+    lines = text.splitlines(keepends=True)
+    rows = list(res.get("memories") or [])
+    named = list(res.get("named") or [])
+    spans = list(res.get("spans") or [])
+    line_bytes = list(res.get("line_bytes") or [])
+    out: "list[dict]" = []
+    if lines:
+        out.append(_tel.capture_block("marker", "delivered", text=lines[0]))
+    for i, r in enumerate(rows):
+        if i < len(named):
+            sp = spans[i] if i < len(spans) else {}
+            state = ("delivered" if sp.get("body_bytes") is not None
+                     else "delivered_hook_only")
+            hook_bytes = sp.get("bytes")
+        else:
+            state = "dropped_bytes"
+            hook_bytes = line_bytes[i] if i < len(line_bytes) else None
+        out.append(_tel.capture_hit(state=state, name=str(r.get("name")), rank=i + 1,
+                                    mtype=r.get("mtype"), scope=r.get("scope") or "project",
+                                    hook_bytes=hook_bytes, content=r.get("content")))
+    if res.get("more") and len(lines) > 1:
+        out.append(_tel.capture_block("marker", "delivered", text=lines[-1]))
+    return out
+
+
+def recall_pack_spans(delivered: list, spans: "list[dict] | None") -> None:
+    """Each delivered item's byte span from the pack's own layout (task 25.1 R9: the hook line
+    and, when the pack carried it whole, the body), never a search; a count that disagrees spans
+    nothing (`call_events` counts every row `delivered_unspanned`)."""
+    sp_list = spans if spans is not None and len(spans) == len(delivered) else \
+        [None] * len(delivered)
+    for it, sp in zip(delivered, sp_list):
+        if isinstance(sp, dict):
+            it["offset_bytes"], it["bytes"] = sp["offset_bytes"], sp["bytes"]
+            it["body_offset_bytes"] = sp.get("body_offset_bytes")
+            it["body_bytes"] = sp.get("body_bytes")
+            continue
+        it["offset_bytes"], it["bytes"] = sp if sp else (None, None)
+        it["body_offset_bytes"] = it["body_bytes"] = None
+
+
+def _recall_push_emit(root: Path, res: dict, base_pack: dict, held_view: dict, plan,
+                      cue_req: "dict | None", *, trace: list, query: str, channel: str,
+                      invocation: str, session: "str | None", query_id, t0: float,
+                      budget_bytes: int) -> None:
+    """The verb push's ONE emission of recall events and its capture record, as the CLI hook's
+    `_RecallCall.emit` writes them (AC-11: equal rows)."""
+    from refmatrix import stm as stm_mod, telemetry as tel
+    from refmatrix import use_observations as _uo
+    payload = str(res.get("text") or "").encode("utf-8")
+    stm_error = None
+    if trace or held_view["delivered"]:
+        phase, stm_error = stm_mod.phase_fields_checked(root, session, query, t0=t0,
+                                                        prompt_time=True)
+        retrieved = [tel.recall_item(r, rank=i) for i, r in enumerate(trace, 1)]
+        rows = held_view["delivered"]
+        ranks = held_view["ranks"] if held_view["ranks"] is not None and \
+            len(held_view["ranks"]) == len(rows) else list(range(1, len(rows) + 1))
+        delivered = [tel.recall_item(r, rank=rk) for r, rk in zip(rows, ranks)]
+        held = [tel.recall_item(r, rank=0) for r in held_view["held"]]
+        obs = None
+        if plan is not None:
+            obs = recall_observe(root, plan, query=query, session=session, cue_req=cue_req,
+                                 delivered=delivered, delivered_rows=rows, held=held,
+                                 held_rows=held_view["held"], phase=phase)
+            held = _uo.held_rows(held, list(range(len(held))), retrieved)
+        recall_pack_spans(delivered, held_view["spans"])
+        tel.emit_call(root, channel=channel, invocation=invocation, session=session,
+                      query_id=query_id, retrieved=retrieved, delivered=delivered,
+                      payload=payload, block_id=tel.RECALL_BLOCK_IDS[channel], phase=phase,
+                      held=held, obs=obs)
+    if channel in tel.CAPTURE_CHANNELS:
+        mode = tel.capture_state(root).mode
+        if mode is not None:
+            import time as _time
+            tel.write_capture(root, channel=channel, invocation=invocation, session=session,
+                              query_id=query_id, prompt=query,
+                              budget_bytes=budget_bytes, max_tokens=None, payload=payload,
+                              mode=mode, blocks=lambda: recall_capture_blocks(base_pack),
+                              stm_error=stm_error, t0=_time.perf_counter())
+
+
+def _recall_pack_budget(channel: str, max_bytes: "int | None") -> int:
+    """The pack's byte budget as `pack_recall` resolved it (the capture records it)."""
+    from refmatrix import hook_budget
+    key = channel if channel in hook_budget.CHANNEL_BUDGET_BYTES else "prompt_recall"
+    try:
+        return hook_budget.resolve(key, max_bytes)
+    except ValueError as e:
+        raise VerbArgsError(str(e)) from e
 
 
 def _live_successors(root: Path, rows: "list[dict]", partition: str, warnings: "list[str]",
@@ -2067,7 +2285,8 @@ _FOCUS_WRITE_ACTIONS = frozenset({"clear_subject", "detour", "return", "clear", 
       "subject / subjects / clear_subject manage the active subject; detour / detours / "
       "return are soft return-points; composite is the GMD topic composite; clear empties "
       "the session ring; summarize condenses the session's STM into a digest (promote=true "
-      "writes it to durable memory).",
+      "writes it to durable memory); call_text returns the full text of one Agent, Task, "
+      "SendMessage or MCP call the ring keeps by name only (tool_use_id required).",
       writes=_FOCUS_WRITE_ACTIONS,
       # R13: `subjects` is a 10 s read, `summarize` a 60 s promote (the Stop hook passes 5);
       # every other action is a local read or ring write.
@@ -2079,13 +2298,14 @@ _FOCUS_WRITE_ACTIONS = frozenset({"clear_subject", "detour", "return", "clear", 
 def focus(root: Path, *, action: typing.Literal[
               "context", "tail", "show", "topics", "subject", "subjects", "clear_subject",
               "composite", "export", "detour", "detours", "return", "clear",
-              "summarize"] = "context",
+              "summarize", "call_text"] = "context",
           top: int | None = None, session: str | None = None, n: int | None = None,
           line: int | None = None, context: int | None = None, label: str | None = None,
           selector: str | None = None, k: int | None = None, max_tokens: int | None = None,
           no_expand: bool = False, no_autoscale: bool = False,
           timeout: float | None = None, partition: str | None = None,
-          promote: bool = False, global_: bool = False) -> dict:
+          promote: bool = False, global_: bool = False,
+          tool_use_id: str | None = None) -> dict:
     """One dispatcher over the `rmx focus` group (task 3.7 #fam-focus). `context` is the
     pre-3.7 behaviour unchanged — existing MCP callers send no `action`.
 
@@ -2150,6 +2370,21 @@ def focus(root: Path, *, action: typing.Literal[
     if action == "clear":
         s.clear()
         return {"cleared": True, **prov}
+    if action == "call_text":
+        # task 24.6 R9: the ONE read of the call log (read on demand only; the guard in
+        # tests/test_stm.py holds that `call_log_get` has this one caller).
+        if not tool_use_id:
+            raise VerbArgsError("focus call_text requires 'tool_use_id'")
+        try:
+            got = stm_mod.call_log_get(root, sess, tool_use_id)
+        except (OSError, ValueError) as e:
+            raise VerbError(f"call log of session {sess} not read: "
+                            f"{type(e).__name__}: {e}") from None
+        if got is None:
+            raise VerbArgsError(f"no call text for {tool_use_id} in session {sess}: the call "
+                                f"log keeps only the mod path's Agent, Task, SendMessage and "
+                                f"MCP calls")
+        return {**got, "tool_use_id": tool_use_id, **prov}
     if action == "composite":
         from refmatrix.composite import build_topic_composite
         kk, mt = int(ad("k", k)), int(ad("max_tokens", max_tokens))
@@ -3143,13 +3378,19 @@ def focus_observe(root: Path, event: typing.Literal["input", "tool-pre", "tool",
     """task 24.2a R3: `rmx focus hook --event input / tool-pre / tool / say`'s body
     (`stm_capture.observe`), with the tool's name, input AND result as data (d3). The session is
     never resolved here (R2): the caller names it. A ring that cannot be written raises
-    `VerbError` (the CLI twin's one `Error:` line and exit 1), never swallowed."""
+    `VerbError` (the CLI twin's one `Error:` line and exit 1), never swallowed.
+
+    Task 24.6 R9: under a mod caller (`caller.invocation == "mod"`, set by the verb host and by
+    `rmx verb run`) a `tool-pre` of a textless call also keeps its full text in the session's
+    call log; the shell twin (no mod caller) writes none (U1 D2c unchanged on that path)."""
     from refmatrix import stm_capture
+    c = CALLER.get()
     try:
         return stm_capture.observe(
             root, event, session, tool=tool, input=input, result=result,
             tool_use_id=tool_use_id, prompt=prompt, text=text, transcript_path=transcript_path,
-            agent_id=agent_id, cwd=cwd, owner_pid=owner_pid)
+            agent_id=agent_id, cwd=cwd, owner_pid=owner_pid,
+            call_log=c is not None and c.invocation == "mod")
     except OSError as e:
         raise VerbError(f"STM not written: {type(e).__name__}: {e}") from None
 
@@ -3321,10 +3562,15 @@ def scan_prompt(root: Path, *, text: str, session: str | None, max_tokens: int =
         # Task 31.5 R0.2: ONE capture record per call, after the payload is out. The outcome
         # lives on the record; the query.log row is already written (R0.2-outcome).
         cap_info = trace.get("capture") or {}
+        # 24.6 R10 (AC-13): a withheld item is named in no block (the capture records what
+        # was delivered, and the hold-out's own rows name what was withheld)
+        gone = {str(h.get("name")) for h in held if h.get("name")}
+        blocks = [({**b, "names": [n for n in b.get("names") or [] if n not in gone]}
+                   if gone and b.get("names") else b) for b in cap_info.get("blocks") or []]
         _tel.write_capture(root, channel="scan_prompt", invocation=_tel.invocation_source(),
                            session=session, query_id=qid, prompt=prompt, budget_bytes=cap,
                            max_tokens=max_tokens, payload=payload, mode=capture_mode,
-                           blocks=cap_info.get("blocks") or [],
+                           blocks=blocks,
                            blocks_error=cap_info.get("error"),
                            capture_built=int(cap_info.get("built") or 0),
                            build_ms=float(cap_info.get("build_ms") or 0.0),
@@ -3362,8 +3608,8 @@ def _scan_holdout(s, plan, result: str, trace: dict, gate: "list[str]") -> "tupl
     sections = [tuple(c) for it in delivered if (c := it.get("section_cut"))]
     # L298 (2): a group whose every entry is withheld goes with its label.
     sections += [(int(it["offset_bytes"]) + int(g[0]), int(it["offset_bytes"]) + int(g[0])
-                  + int(g[1])) for it in delivered
-                 if (g := it.get("group_cut")) and it.get("offset_bytes") is not None]
+                  + int(g[1])) for it in delivered for key in ("group_cut", "label_cut")
+                 if (g := it.get(key)) and it.get("offset_bytes") is not None]
     gone: list = []
     payload, kept, done = _uo.withhold(base, delivered, chosen, extra=sections, applied=gone)
     # L317 (bug-348): a kept pathless anchor whose every entry went is cut with its section, as
@@ -3382,6 +3628,8 @@ def _scan_holdout(s, plan, result: str, trace: dict, gate: "list[str]") -> "tupl
         payload, kept = _uo.apply_edits(
             payload, kept, _uo.header_edits(payload, delivered, gone)
             + _uo.footer_edits(base, payload, delivered, done, gone))
+        # Task 24.6 A1 (5): the legend names exactly the codes the kept rows use (L298 (2)).
+        payload, kept = _uo.apply_edits(payload, kept, _uo.legend_edits(payload))
     trace["delivered"] = kept
     return payload.decode("utf-8"), held
 
@@ -3389,16 +3637,20 @@ def _scan_holdout(s, plan, result: str, trace: dict, gate: "list[str]") -> "tupl
 # R6: ONE attempt per call; busy is `VerbBusyError`, never an in-process fallback for `flush`.
 @verb("rmx_sync",
       "Drain the store's dirty queue (action=flush: one attempt, answered with the flush's counts; "
-      "wait=true allows the long bound a big queue needs) or append paths to it "
+      "wait=true allows the long bound a big queue needs; handoff=true hands the flush to the "
+      "daemon and answers its ack, {queued, sync_errors}) or append paths to it "
       "(action=enqueue, files required). A busy daemon is VerbBusyError, never an in-process "
       "flush.",
       surface="engine", writes=True,
       # `flush`: the one attempt a hook-time caller makes; `flush-wait`: a caller that will wait
-      # for a big drain; `flush-async`: the CLI twin's `--async` hand-off (an ack, not a flush)
-      timeouts={"flush": 60.0, "flush-wait": 600.0, "flush-async": 60.0, "enqueue": SYNC_DEADLINE_S},
+      # for a big drain; `handoff`: the hand-off (an ack, not a flush), the Stop hook's form on
+      # both transports, declared SYNCHRONOUS (at most `SYNC_DEADLINE_S`), so the mod's turn
+      # returns on the ack, not on the drain (task 24.6 AC-12, q5: it replaced `flush-async`)
+      timeouts={"flush": 60.0, "flush-wait": 600.0, "handoff": SYNC_DEADLINE_S,
+                "enqueue": SYNC_DEADLINE_S},
       idempotent_by={"flush": "natural", "enqueue": "natural"})
 def sync(root: Path, action: typing.Literal["flush", "enqueue"], *,
-         files: list[str] | None = None, wait: bool = False,
+         files: list[str] | None = None, wait: bool = False, handoff: bool = False,
          timeout: float | None = None, **internal) -> dict:
     """task 24.2a R6: `rmx sync --flush-queue` / `--enqueue-only` as a verb. `flush` dials the
     daemon's `flush_queue` op ONCE (`retries=0`), under `timeout` (default: the declared `flush`
@@ -3407,9 +3659,11 @@ def sync(root: Path, action: typing.Literal["flush", "enqueue"], *,
     time out as `VerbBusyError` (the caller retries later), never an in-process flush.
     `enqueue` appends `files` to `dirty.queue` and opens no catalog; with no store directory
     there is nothing to enqueue against and it is a no-op (a hook fires on edits outside any
-    indexed project). `**internal` (never in the schema): `project_root`, `semantic` and
-    `async_handoff` (dial `flush_queue_async`, which acks and flushes on a daemon thread: the CLI
-    twin's `--async`, the Stop hook's form; it answers `queued` / `sync_errors`)."""
+    indexed project). `handoff=True` (task 24.6 AC-12, q5; it was the undeclared
+    `async_handoff`, which `Verb.run` dropped for a mod caller) dials `flush_queue_async`, which
+    acks and flushes on a daemon thread: the CLI twin's `--async` and the mod's Stop flush; it
+    answers `queued` and any recorded `sync_errors`. `**internal` (never in the schema):
+    `project_root` and `semantic`."""
     from refmatrix import sync as syncmod
     if action == "enqueue":
         if not files:
@@ -3420,8 +3674,8 @@ def sync(root: Path, action: typing.Literal["flush", "enqueue"], *,
         return {"enqueued": len(files)}
     if action != "flush":
         raise VerbArgsError(f"unknown sync action {action!r}")
-    handoff = bool(internal.get("async_handoff"))
-    key = "flush-async" if handoff else "flush-wait" if wait else "flush"
+    handoff = bool(handoff)
+    key = "handoff" if handoff else "flush-wait" if wait else "flush"
     t = float(timeout) if timeout is not None else verb_timeout("rmx_sync", key)
     op = "flush_queue_async" if handoff else "flush_queue"
     payload = {"project_root": str(internal.get("project_root") or Path(root).parent),
@@ -3730,17 +3984,41 @@ def taxonomy(root: Path, action: typing.Literal["list", "add", "remove"], *,
       writes={"drain"}, idempotent_by={"drain": "natural"},
       timeouts={"*": SYNC_DEADLINE_S})
 def curator(root: Path, action: typing.Literal["status", "drain"] = "status", *,
-            max_entries: int = 500, token: list[str] | None = None) -> dict:
+            max_entries: int = 500, token: list[str] | None = None, limit: int = 10,
+            max_bytes: int | None = None, **internal) -> dict:
     """Task 3.7 #fam-refine-drain (r1 B3, redesigned r4). The shared `curator.queue` file was
     the defect: drain read nothing, so entries appended between an agent's status and its
     drain were destroyed unread, and the hooks drained it on every prompt. Now each watcher
     flush is its own spool file (`gmd_curator`), status names the files it read, and drain
     deletes exactly those. A file a concurrent drain already took is `missing`, never an
-    error and never a reason to delete anything else."""
+    error and never a reason to delete anything else.
+
+    Task 24.6 R1 (event map row 1): `status` also answers `text`, the line the hook prints (a
+    summary under `hook_budget`'s `curator_status` bytes, `limit` paths at most, whole paths
+    only; `""` for an empty spool), and `shown`, the paths that line names. The render moved
+    here from `rmx curator status`, so the mod adds the same line the shell entry prints and
+    renders nothing itself.
+
+    Task 24.6 A1 (4): bug-476's once-per-change rule is decided HERE, so the shell hook and the
+    mod say the line once per session and again only when it changes. A HOOK call's `text` is
+    `""` (and `said_before` true) when its session already got this exact line
+    (`_curator_hook_session` names the session; any other call always gets the line).
+    `**internal` (never in the schema): `drains` (the CLI's `status --drain`, which prints every
+    entry it drains, so it is never suppressed: bsd-0904 B1)."""
     from refmatrix import gmd_curator
     try:
         if action == "status":
-            return gmd_curator.read_spool(root, max_entries=max_entries)
+            out = gmd_curator.read_spool(root, max_entries=max_entries)
+            out["text"], out["shown"] = _curator_line(root, out, limit=limit,
+                                                      max_bytes=max_bytes)
+            session = None if internal.get("drains") else _curator_hook_session()
+            if session and out["text"]:
+                said, warns = _curator_line_said_before(Path(root), out["text"], session)
+                if warns:
+                    out["warnings"] = list(out.get("warnings") or []) + warns
+                if said:
+                    out["text"], out["said_before"] = "", True
+            return out
         if action == "drain":
             if not token:
                 raise VerbArgsError("curator drain requires the `token` from curator status "
@@ -3751,6 +4029,100 @@ def curator(root: Path, action: typing.Literal["status", "drain"] = "status", *,
     except OSError as e:
         raise VerbError(f"curator spool under {root}: {e}") from e
     raise VerbArgsError(f"unknown curator action {action!r}")
+
+
+def _curator_hook_session() -> "str | None":
+    """The session whose hook asks for the curator line, or None when the call is no hook's
+    (task 24.6 A1 (4); bug-476, bsd-0904 B1). The mod's push names it on its caller
+    (`hook_event` set, `session` the request's); the shell hook (`RMX_INVOCATION_SOURCE=hook`,
+    which HOOK_ENV exports) reads `CLAUDE_CODE_SESSION_ID`, which Claude Code sets in every child
+    of a session. An agent's explicit `rmx curator status` (or a mod call with no hook event) is
+    no hook call: it always gets the line."""
+    import os
+    from refmatrix import telemetry as _tel
+    c = CALLER.get()
+    if c is not None and c.hook_event:
+        return (c.session or "").strip() or None
+    if _tel.invocation_source() != "hook":
+        return None
+    return os.environ.get("CLAUDE_CODE_SESSION_ID", "").strip() or None
+
+
+def _curator_line_said_before(root: Path, line: str, session: str
+                              ) -> "tuple[bool, list[str]]":
+    """bug-476 (2026-12-01): `curator-queue: 249 ... change(s)` came back unchanged on every
+    prompt of a session, ~500 B each. (True when `session` was already given exactly `line`,
+    the warnings): the last line said is kept under the store, one file per session, so parallel
+    sessions never share a write. A state that cannot be read or written is a warning (the
+    caller says it on stderr) and the line is given. Moved from `cli.hub_cmds` by task 24.6 A1
+    (4), so the shell hook and the mod share one rule and one state."""
+    import hashlib
+    import os
+    import re
+    import threading
+    name = re.sub(r"[^A-Za-z0-9._-]", "_", session)[:120]
+    p = root / "curator_said" / f"{name}.sha"
+    digest = hashlib.sha256(line.encode("utf-8")).hexdigest()
+    warns: "list[str]" = []
+    try:
+        if p.read_text(encoding="ascii").strip() == digest:
+            return True, warns
+    except FileNotFoundError:
+        pass
+    except (OSError, ValueError) as e:
+        warns.append(f"could not read the said-line state {p}: {type(e).__name__}: {e}")
+    tmp = p.with_name(f".{p.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+    try:
+        p.parent.mkdir(parents=True, exist_ok=True)
+        tmp.write_text(digest + "\n", encoding="ascii")
+        os.replace(tmp, p)
+    except OSError as e:
+        warns.append(f"could not keep the said-line state {p}: {type(e).__name__}: {e}; the "
+                     f"line prints again next prompt")
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError as e2:
+            warns.append(f"could not remove the temp {tmp}: {type(e2).__name__}: {e2}")
+    return False, warns
+
+
+def _curator_line(root: Path, out: dict, *, limit: int,
+                  max_bytes: "int | None") -> "tuple[str, list[str]]":
+    """(the curator status line, the paths it names): the queued paths relative to the project,
+    sorted, at most `limit`, fitted to the `curator_status` byte budget WHOLE paths only, in
+    order (task 25.1 R0b: it printed 1,885 B with 30 queued paths, every prompt, inside the scan
+    command); `("", [])` for an empty spool. One byte is held back for the newline a printer
+    adds: the cap is on what is PRINTED."""
+    from refmatrix import hook_budget as _hb
+
+    def _rel(p: str) -> str:
+        try:
+            return str(Path(p).resolve().relative_to(Path(root).parent))
+        except ValueError:
+            return p
+    rels = sorted({_rel(e["path"]) for e in out.get("entries") or [] if e.get("path")})
+    if not rels:
+        return "", []
+    try:
+        cap = _hb.resolve("curator_status", max_bytes)
+    except ValueError as e:
+        raise VerbArgsError(str(e)) from e
+    overflow = max(0, len(rels) - limit)
+    left = (out.get("spool") or {}).get("remaining_files") or 0
+    spool = f" ({left} more spool file(s) not read yet)" if left else ""
+    paths = [("" if i == 0 else ", ") + r for i, r in enumerate(rels[:limit])]
+    paths[0] = (f"curator-queue: {len(rels)} curator-relevant file change(s) since "
+                f"last drain. Spawn `gmd-curator` (ingest mode) to cross-link, "
+                f"surface drift, and crystallize. Paths: ") + paths[0]
+    tail = (f", +{overflow} more" if overflow else "") + spool
+    blocks = paths + ([tail] if tail else [])
+
+    def _trailer(dropped: int) -> str:
+        not_shown = dropped - (1 if tail else 0) + overflow
+        return (f"+{not_shown} more path(s) not shown within {cap} B{spool}; "
+                f"`rmx curator status --json` lists all")
+    f = _hb.fit_blocks(blocks, max(1, cap - 1), trailer=_trailer)
+    return f.text, rels[:min(f.kept, len(paths))]
 
 
 # ---- task 3.7 batch B: graph-read and canon ------------------------------------------
@@ -4721,6 +5093,8 @@ CLI_ACTIONS: dict[tuple[str, ...], tuple[str, str]] = {
     ("focus", "detours"): ("rmx_focus", "detours"),
     ("focus", "return"): ("rmx_focus", "return"),
     ("focus", "clear"): ("rmx_focus", "clear"),
+    # task 24.6 R9: the call log's one read (C4)
+    ("focus", "call-text"): ("rmx_focus", "call_text"),
     # task 24.2a R7: `focus summarize` is the verb action `summarize` (the Stop hook's promote).
     ("focus", "summarize"): ("rmx_focus", "summarize"),
     ("unprotect",): ("rmx_curate", "unprotect"),

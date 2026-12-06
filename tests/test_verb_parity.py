@@ -79,7 +79,7 @@ PAIRING = {
     "rmx_focus": (("focus", "context"), {}, {"action", "n", "line", "context", "label",
                                             "selector", "k", "max_tokens", "no_expand",
                                             "no_autoscale", "timeout", "partition",
-                                            "promote", "global_"}),
+                                            "promote", "global_", "tool_use_id"}),
     "rmx_focus_note": (("focus", "note"), {}, {"session"}),
     "rmx_change_subject": (("focus", "change-subject"), {}, set()),
     "rmx_projects": (("projects",), {}, set()),
@@ -743,6 +743,8 @@ _ACTIONS_SEED = {
     ("focus", "clear"): ("rmx_focus", "clear"),
     # task 24.2a R7: `focus summarize` is the verb action `summarize` (the Stop hook's promote).
     ("focus", "summarize"): ("rmx_focus", "summarize"),
+    # task 24.6 R9 (C4): the call log's one read
+    ("focus", "call-text"): ("rmx_focus", "call_text"),
     ("unprotect",): ("rmx_curate", "unprotect"),
     ("noise",): ("rmx_curate", "noise"),
     ("unnoise",): ("rmx_curate", "unnoise"),
@@ -1004,8 +1006,9 @@ def test_cli_actions_are_the_seeded_dispatcher_twins():
     """AC-5: r8 #s-4 item 1 — these 15 would otherwise land in LEGACY. Task 3.7
     batch A adds 19 (focus 12, curation 4, taxonomy 2, curator drain); batch B adds 9
     (graph 7 beside the `neighbors` twin, canon 2 beside the `canon find` twin); batch C
-    adds 12 (matrix 9 beside `add concept`, session 2 beside `session list`, refine show)."""
-    assert len(_ACTIONS_SEED) == 56
+    adds 12 (matrix 9 beside `add concept`, session 2 beside `session list`, refine show); task
+    24.6 R9 adds `focus call-text`."""
+    assert len(_ACTIONS_SEED) == 57
     import typing
     assert dict(verbs.CLI_ACTIONS) == _ACTIONS_SEED, sorted(
         set(verbs.CLI_ACTIONS.items()) ^ set(_ACTIONS_SEED.items()))
@@ -1172,6 +1175,12 @@ CLI_ACTION_INVOKE = {
     ("focus", "clear"): (["focus", "clear"],
                          {"cleared": True, "session": "CANARY-clr", "session_source": "env"},
                          {"action": "clear"}, "CANARY-clr"),
+    ("focus", "call-text"): (["focus", "call-text", "-s", "S1", "toolu_1"],
+                             {"text": "CANARY-calltext", "truncated": False, "length": 15,
+                              "tool_use_id": "toolu_1", "session": "S1",
+                              "session_source": "explicit"},
+                             {"action": "call_text", "session": "S1", "tool_use_id": "toolu_1"},
+                             "CANARY-calltext"),
     # ---- curation (the CLI_MAP twin is `protect`) ----
     ("unprotect",): (["unprotect", "a"], {"count": 4242, "names": ["a"]},
                      {"action": "unprotect", "names": ["a"]}, "4242"),
@@ -1370,6 +1379,7 @@ ACTION_PAIRING = {
     ("focus", "detours"): ({}, set()),
     ("focus", "return"): ({}, set()),
     ("focus", "clear"): ({}, set()),
+    ("focus", "call-text"): ({}, set()),
     # task 24.2a R7: the verb's `global_` is the click `--global` (dest `is_global`).
     ("focus", "summarize"): ({"global_": "is_global"}, set()),
     ("unprotect",): ({}, set()),

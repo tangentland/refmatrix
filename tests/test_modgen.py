@@ -402,11 +402,12 @@ HOOK_COMMANDS = (("focus summarize", "rmx_focus", "summarize"),
 
 def test_hookargs_equal_what_hooks_py_renders(modgen, tmp_path):
     """AC-2, R1, 24.6 d2, a6 (L443): `HOOK_ARGS.events[<event>]` lists, per command `hooks.py`
-    renders for that event that carries `--k`, `--scope`, `--pack`, `--max-tokens` or
-    `--timeout`, a row `{verb, action, k, scope, pack, max_tokens, timeout}` (null when absent;
-    the verb and action from the command's CLI path), timeout-only commands included
-    (`focus summarize` on Stop, `save-state` on PreCompact); and `HOOK_ARGS.flags` holds the
-    recorded-flag defaults. Read from the render, not a second copy."""
+    renders for that event that carries `--k`, `--scope`, `--pack` or `--timeout`, a row
+    `{verb, action, k, scope, pack, timeout}` (null when absent; the verb and action from the
+    command's CLI path), timeout-only commands included (`focus summarize` on Stop, `save-state`
+    on PreCompact); and `HOOK_ARGS.flags` holds the recorded-flag defaults. Read from the render,
+    not a second copy. Task 24.6 q3 / A1 (3): no rendered scan entry carries `--max-tokens`, and
+    no row carries `max_tokens`."""
     from refmatrix import hooks
     block = hooks.render_managed(tmp_path, {"enforce": False, "search": False})
     want: "dict[str, list[dict]]" = {}
@@ -416,10 +417,11 @@ def test_hookargs_equal_what_hooks_py_renders(modgen, tmp_path):
                 cmd = h.get("command", "")
                 k = re.search(r"--k\s+(\d+)", cmd)
                 scope = re.search(r"--scope\s+(\w+)", cmd)
-                mt = re.search(r"--max-tokens\s+(\d+)", cmd)
                 to = re.search(r"--timeout\s+(\d+)", cmd)
                 pack = "--pack" in cmd
-                if not (k or scope or mt or to or pack):
+                if "rmx scan-prompt" in cmd:
+                    assert "--max-tokens" not in cmd, f"q3: the scan entry passes it: {cmd[:200]!r}"
+                if not (k or scope or to or pack):
                     continue
                 path = next(((v, a) for p, v, a in HOOK_COMMANDS if re.search(rf"\brmx {p}\b", cmd)),
                             None)
@@ -429,7 +431,6 @@ def test_hookargs_equal_what_hooks_py_renders(modgen, tmp_path):
                     "k": int(k.group(1)) if k else None,
                     "scope": scope.group(1) if scope else None,
                     "pack": pack,
-                    "max_tokens": int(mt.group(1)) if mt else None,
                     "timeout": int(to.group(1)) if to else None})
     assert {"Stop", "PreCompact", "SessionStart", "UserPromptSubmit"} <= set(want), set(want)
     got = ts_const(modgen.render()[GEN + "hookargs.ts"], "HOOK_ARGS")
@@ -663,3 +664,24 @@ def test_the_sidecar_cases_are_what_render_sidecar_writes(modgen):
     problem = mod_fixtures.mismatch(fresh, mod_fixtures.committed(SIDECAR_FIXTURE),
                                     SIDECAR_FIXTURE)
     assert problem is None, problem
+
+
+# ---- task 24.6 AC-12, q5 (red-246): the sync hand-off is a declared synchronous action ----------
+
+def test_the_sync_handoff_routes_sync(modgen):
+    """AC-12 (L425 (2), q5): `rmx_sync` gains a public `handoff` flag with a `timeouts` entry
+    `handoff` of at most 25 s, replacing `flush-async`, so `ROUTES` computes `sync` for a flush
+    sent with `handoff: true` (the client's `pick` reads a truthy flag argument that names an
+    entry) while `flush` stays `submit`: the mod's Stop flush returns on the ack, not on the
+    drain. HEAD: `KeyError: 'handoff'` (the hand-off is the undeclared `**internal`
+    `async_handoff`, so the mod's flag was dropped and the call was the waiting `flush`)."""
+    from refmatrix import verbs
+    routes = ts_const(verbs_ts(modgen.render()), "ROUTES")
+    sync = routes["rmx_sync"]
+    assert sync["modes"]["handoff"] == "sync", sync["modes"]
+    assert sync["timeouts"]["handoff"] <= 25.0, sync["timeouts"]
+    assert "flush-async" not in sync["timeouts"] and "flush-async" not in sync["modes"], sync
+    assert sync["modes"]["flush"] == "submit"
+    v = verbs.VERBS["rmx_sync"]
+    assert v.schema["properties"]["handoff"]["type"] == "boolean", v.schema["properties"]
+    assert v.timeouts["handoff"] <= 25.0

@@ -1086,6 +1086,88 @@ def _safe(session: str) -> str:
     return re.sub(r"[^A-Za-z0-9._-]+", "_", session) or "default"
 
 
+# ---- the call log (task 24.6 R9, plan D12; L361 Q138, L497 q8) -----------------------------
+#
+# The ring keeps an Agent, Task, SendMessage or `mcp__*` call by tool name only (U1 D2c). On the
+# mod path the `tool-pre` observe also keeps the call's full text here, beside the ring:
+# `stm/<session>.calls.log` (the records, appended) and `stm/<session>.calls.idx` (one line
+# `<tool_use_id> <offset> <length>` per record), so the ring's `tool_use_id` is the key a read
+# seeks by. ONE writer (`call_log_append`), ONE reader (`call_log_get`, whose one caller is
+# `rmx_focus(action="call_text")`; a guard in tests/test_stm.py fails a second). Never an input:
+# scan, recall, the composite, topics, summarize, digests, save-state and the handoff do not open
+# it. Runtime state, never committed; q8: the session archive's rules (no age reap, removed only on
+# the user's word: `Stm.clear`, 34.1b's secret forget).
+
+CALL_LOG_MAX_BYTES = 65_536
+
+
+def call_log_paths(root: Path, session: str) -> "tuple[Path, Path]":
+    d = stm_dir(Path(root))
+    key = _safe(str(session))
+    return d / f"{key}.calls.log", d / f"{key}.calls.idx"
+
+
+def _call_log_index(idx: Path) -> "dict[str, tuple[int, int]]":
+    out: "dict[str, tuple[int, int]]" = {}
+    try:
+        text = idx.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return out
+    for ln in text.splitlines():
+        parts = ln.split()
+        if len(parts) == 3 and parts[1].isdigit() and parts[2].isdigit():
+            out.setdefault(parts[0], (int(parts[1]), int(parts[2])))
+    return out
+
+
+def call_log_append(root: Path, session: str, tool_use_id: str, text: str) -> bool:
+    """Append one call's text (cut at `CALL_LOG_MAX_BYTES` UTF-8 bytes on a character boundary,
+    with `truncated` and the full byte `length` recorded) and its index line. Once per
+    `tool_use_id`: a second append for an id the index holds writes nothing and answers False.
+    A tool_use_id with whitespace cannot be an index key and raises ValueError. Raises OSError
+    when the pair cannot be written (a memory path: never masked)."""
+    if not tool_use_id or any(c.isspace() for c in tool_use_id):
+        raise ValueError(f"call log: tool_use_id {tool_use_id!r} cannot key the index")
+    log, idx = call_log_paths(root, session)
+    if tool_use_id in _call_log_index(idx):
+        return False
+    raw = text.encode("utf-8")
+    cut = raw[:CALL_LOG_MAX_BYTES].decode("utf-8", "ignore").encode("utf-8")
+    rec = (json.dumps({"tool_use_id": tool_use_id, "truncated": len(cut) < len(raw),
+                       "length": len(raw), "text": cut.decode("utf-8")},
+                      ensure_ascii=False) + "\n").encode("utf-8")
+    log.parent.mkdir(parents=True, exist_ok=True)
+    with open(log, "ab") as f:
+        offset = f.seek(0, os.SEEK_END)
+        f.write(rec)
+    with open(idx, "a", encoding="utf-8") as f:
+        f.write(f"{tool_use_id} {offset} {len(rec)}\n")
+    return True
+
+
+def call_log_get(root: Path, session: str, tool_use_id: str) -> "dict | None":
+    """The logged text of one call, `{"text", "truncated", "length"}`, read by seeking to the
+    record the index names (the log is never scanned); None when the index has no such id. A
+    record that does not parse at its indexed place raises ValueError (said, never guessed)."""
+    log, idx = call_log_paths(root, session)
+    at = _call_log_index(idx).get(tool_use_id)
+    if at is None:
+        return None
+    with open(log, "rb") as f:
+        f.seek(at[0])
+        raw = f.read(at[1])
+    try:
+        rec = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError) as e:
+        raise ValueError(f"call log {log}: the record of {tool_use_id} at {at[0]} does not "
+                         f"parse ({type(e).__name__}: {e})") from None
+    if rec.get("tool_use_id") != tool_use_id:
+        raise ValueError(f"call log {log}: the record at {at[0]} is "
+                         f"{rec.get('tool_use_id')!r}, not {tool_use_id!r}")
+    return {"text": rec.get("text", ""), "truncated": bool(rec.get("truncated")),
+            "length": int(rec.get("length", 0))}
+
+
 # ---- the compaction marker (task 10.3 R1-R4 with task-I1.b2 D1-D5; ADR 0007 #once) ----------
 #
 # "The window was emptied here." Compaction and /clear drop every byte a hook injected, so an
@@ -1385,9 +1467,12 @@ class Stm:
             raise
 
     def inflight_begin(self, key: str, *, terse: str, refs: list[str],
-                       detail: str | None = None, sig: dict | None = None) -> dict:
+                       detail: str | None = None, sig: dict | None = None,
+                       call: "dict | None" = None) -> dict:
         """Park a tool call as started. Bounded so a runaway session can't grow
-        the sidecar without limit."""
+        the sidecar without limit. `call` is the builder's call fields (`tool`, `cwd`,
+        `tool_use_id`, `origin`; task 24.6 R4), kept so the sweep's `abandoned` line carries
+        them as the completed `tool` line would."""
         d = self._read_inflight()
         if len(d) > INFLIGHT_BUDGET:
             for k in sorted(d, key=lambda k: d[k].get("t", 0))[:len(d) // 2]:
@@ -1396,6 +1481,8 @@ class Stm:
                "detail": (detail or "")[:DETAIL_MAX] or None}
         if sig is not None:
             rec["sig"] = sig       # bug-318: {repo: ref state} before the ref-moving verbs
+        if call:
+            rec["call"] = dict(call)
         d[key] = rec
         self._write_inflight(d)
         return rec
@@ -1422,11 +1509,12 @@ class Stm:
             return []
         out = []
         for k, v in stale.items():
+            call = v.get("call") if isinstance(v.get("call"), dict) else {}
             out.append(self.record(
                 "tool", v.get("terse") or "tool",
                 refs=list(v.get("refs") or []),
                 detail=v.get("detail"),
-                extra={"abandoned": True},
+                extra={**call, "abandoned": True},
             ))
             d.pop(k, None)
         self._write_inflight(d)
@@ -1532,7 +1620,10 @@ class Stm:
             return 0
 
     def clear(self) -> None:
-        for p in (self._path, self._graph_path, self._tasks_path, self._marks_path):
+        """Empty the session's STM: the ring, graph, tasks and marks, and the call log pair
+        beside the ring (task 24.6 R9: `focus clear` is the user's word, q8)."""
+        for p in (self._path, self._graph_path, self._tasks_path, self._marks_path,
+                  *call_log_paths(self.root, self.session)):
             try:
                 p.unlink()
             except OSError:

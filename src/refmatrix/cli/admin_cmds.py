@@ -141,6 +141,12 @@ def version_cmd(verbose: bool, as_json: bool):
                    "1: checks run as the PostToolUse report only). Recorded in "
                    ".claude/rmx-hooks.json; a later --apply without it keeps the recorded "
                    "value; --no-commit-msg removes a generated hook.")
+@click.option("--mod-guard", "mod_guard_opt", default=None, metavar="CLASSES",
+              help="Comma-separated stand-down classes (task 24.6 R7: prompt, tool, stop, "
+                   "rules): each moved entry of a listed class exits 0 while the mod's fresh "
+                   "RMX_MOD_LIVE marker lists its class, so exactly one transport carries it. "
+                   "Recorded in .claude/rmx-hooks.json; a later --apply without it keeps the "
+                   "recorded list. An empty value or `none` guards nothing. The user's go.")
 @click.option("--roster", "roster_opt", default=None, metavar="all|none|NAMES",
               help="Compose this project (task-H1.c): `all`, `none`, or comma-separated "
                    "agent and command names. Recorded in .claude/rmx-hooks.json with the "
@@ -153,7 +159,7 @@ def version_cmd(verbose: bool, as_json: bool):
 def install_hooks(git, claude, briefing, agent_env, search, apply, force, scope,
                   memory_hooks, primer, scan_prompt, enforce, composite_every,
                   precompact_checkpoint, stop_promote, resume_focus, instructions_opt,
-                  commit_msg_opt, roster_opt, check_only):
+                  commit_msg_opt, mod_guard_opt, roster_opt, check_only):
     """Install, preview, or verify the hooks that keep refmatrix in sync.
 
     The generated block is the ONLY source of a project's rmx hooks: `--apply`
@@ -204,7 +210,9 @@ def install_hooks(git, claude, briefing, agent_env, search, apply, force, scope,
             # task-H1.c D1: None keeps the recorded roster; a value records it.
             roster=roster_opt,
             # bug-441: None keeps the recorded value (default off)
-            commit_msg=commit_msg_opt)
+            commit_msg=commit_msg_opt,
+            # task 24.6 R7: None keeps the recorded classes; a value replaces them
+            mod_guard=hooks_mod.parse_mod_guard(mod_guard_opt))
     except (instructions.CompileRefused, compose.ComposeRefused, compose.ComposeAtHome,
             stacks.DetectionError) as exc:
         # task-I1.b1 #d3, task-H1.c D1/D2/D5/D6: a refused unit or composition, or a stack
@@ -212,7 +220,8 @@ def install_hooks(git, claude, briefing, agent_env, search, apply, force, scope,
         # and nothing was written.
         raise click.ClickException(str(exc)) from exc
     except ValueError as exc:
-        # An unknown --instructions event, or a flags file whose recorded list cannot be read
+        # An unknown --instructions event or --mod-guard class, or a flags file whose recorded
+        # list cannot be read
         # (task-I1.b2): exit 1 with the cause, nothing written.
         raise click.ClickException(" ".join(str(exc).split())) from exc
     for line in plan:

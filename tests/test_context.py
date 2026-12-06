@@ -330,3 +330,63 @@ def test_section_anchor_lists_the_typed_edges_into_it(tmp_path):
             assert [e.entity.name for e in b.groups.get(verb, [])] == ["impl-y#work"], (
                 fuse, verb)
     s.close()
+
+
+@pytest.mark.parametrize("name,kind", [("tern colony", "concept"), ("tern\tnote", "memory")],
+                         ids=["concept-space", "memory-tab"])
+def test_rmx_context_resolves_the_percent_encoded_id_a_scan_row_prints(name, kind):
+    """Task 24.6 A1 (6): an S row (and the scan's `+N more: rmx context <id>` line) prints an
+    entity's name with its whitespace percent-encoded, so the row stays one token
+    (`context._row_id`). `rmx context <that id>`, through the CLI, resolves the entity: the
+    anchor is the named entity, not a content-ranked grep over the encoded string."""
+    import shutil
+    import rmx_sandbox
+    from pathlib import Path
+    from refmatrix.context import _row_id
+    from tests import task21_1_support as h
+    base = Path(rmx_sandbox.short_root("enc.")).resolve()
+    try:
+        root = base / "proj" / ".refmatrix"
+        s = Store(root)
+        s.init()
+        try:
+            c = s.add_concept("tern colony")
+            m = s.add_memory(name="tern\tnote", content="the tern colony counts its nests",
+                             mtype="feedback")
+            s.link("mentions", c, m)
+            s.flush_fragments()
+        finally:
+            s.close()
+        rid = _row_id(name)
+        assert rid != name and not any(ch.isspace() for ch in rid), f"fixture: {rid!r}"
+        r = h.run_rmx(["context", rid, "--format", "json"], root=root)
+        assert r.returncode == 0, r.stderr[-1500:]
+        out = json.loads(r.stdout)
+        assert out["anchor"] is not None and (out["anchor"]["name"], out["anchor"]["kind"]) == (
+            name, kind), f"`rmx context {rid}` did not resolve {name!r}: {r.stdout[:600]}"
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
+
+
+def test_every_row_id_escape_decodes_back():
+    """Task 24.6 A3 (2): `_row_id`'s escape and `row_id_decode` read ONE table
+    (`context.ROW_ID_ESCAPED`). Every character in it is escaped (the id holds none of them but
+    the escape's own `%`) and decodes back exactly, U+2028 included; the table holds every
+    whitespace character (`str.isspace`, what `\\s` matched before the table); a name with no
+    escaped character is its own id; an escape of a character outside the table is left as
+    written. Planted: a decoder that read its own narrower list (the A1 regex) loses U+2028."""
+    import re as _re
+    from refmatrix.context import ROW_ID_ESCAPED, _row_id, row_id_decode
+    spaces = {chr(i) for i in range(0x110000) if chr(i).isspace()}
+    assert spaces <= ROW_ID_ESCAPED, sorted(hex(ord(c)) for c in spaces - ROW_ID_ESCAPED)
+    assert " " in ROW_ID_ESCAPED and "%" in ROW_ID_ESCAPED
+    for ch in sorted(ROW_ID_ESCAPED):
+        name = f"a{ch}b{ch}"
+        rid = _row_id(name)
+        assert not (set(rid) & (ROW_ID_ESCAPED - {"%"})), (repr(ch), rid)
+        assert row_id_decode(rid) == name, (repr(ch), rid, row_id_decode(rid))
+    assert _row_id("doc-0#root") == "doc-0#root" == row_id_decode("doc-0#root")
+    assert row_id_decode("%41%u0042") == "%41%u0042"            # 'A', 'B': not in the table
+    narrow = _re.compile(r"%(09|0A|0B|0C|0D|1C|1D|1E|1F|20|85|A0)", _re.I)
+    planted = narrow.sub(lambda m: chr(int(m.group(1), 16)), _row_id("a b"))
+    assert planted != "a b", "the planted narrow decoder should lose U+2028"

@@ -123,10 +123,10 @@ PREFILTER_FORBIDDEN = ('"', "\\", ":")
 # so a raw literal holding one can never match the envelope's bytes, and a tab or newline would
 # also break the sidecar's `<event><TAB><ERE>` line.
 PREFILTER_FORBIDDEN_BELOW = 0x20
-# What the STM ring keeps of a tool call (`cli._tool_event_fields`): a Bash call's `command`;
-# every other tool's input minus these bulk keys. A bind on a key the ring drops can never be
-# hit by replay (bsd-i1b1 r1 #b-1).
-RING_DROPPED_KEYS = frozenset({"content", "new_string", "old_string", "edits"})
+# What the STM ring keeps of a tool call (`stm_capture.tool_event_fields`): a Bash call's
+# `command`; every other tool's input minus the builder's bulk keys, ONE constant imported here
+# (task 24.6 R4). A bind on a key the ring drops can never be hit by replay (bsd-i1b1 r1 #b-1).
+from refmatrix.stm_capture import RING_DROPPED_KEYS  # noqa: E402
 COMPILED_REL = ".claude/rmx-instructions.json"
 COMPILED_SCHEMA = 1
 TEMPLATE_PKG = "refmatrix.templates"
@@ -1900,14 +1900,17 @@ def find_unit(project_root: "Path | str", uid: str) -> Unit:
 
 
 def _ring_call(ev: dict) -> "tuple[str, dict] | None":
-    """(tool name, tool_input) of a ring tool event, rebuilt from its `terse` and `detail`
-    (`cli._tool_event_fields`: Bash keeps the command, other tools a JSON of their input)."""
+    """(tool name, tool_input) of a ring tool event, rebuilt from its `tool` (the builder's
+    field, task 24.6 R4; `terse`'s first word on a line written before it) and its `detail`
+    (`stm_capture.tool_event_fields`: Bash keeps the command, other tools a JSON of their
+    input)."""
     detail = ev.get("detail")
     if not isinstance(detail, str):
         return None
     if ev.get("kind") == "git":
         return "Bash", {"command": detail}
-    tool = str(ev.get("terse") or "").split(" ", 1)[0] or "tool"
+    tool = (ev.get("tool") if isinstance(ev.get("tool"), str) and ev.get("tool")
+            else str(ev.get("terse") or "").split(" ", 1)[0] or "tool")
     if tool == "Bash":
         return tool, {"command": detail}
     try:
@@ -1923,9 +1926,9 @@ _NON_BASH_TOOLS = ("Write", "Edit", "MultiEdit", "Read", "Grep", "Glob", "Agent"
 
 
 def ring_unmeasurable_keys(b: dict) -> "list[str]":
-    """The `match` keys of bind `b` the STM ring never stores (`cli._tool_event_fields`): the
-    bulk keys it drops for every tool, and for a bind that can only match Bash, every key but
-    `command`. Replay leaves such a bind out of its hit count and names it (bsd-i1b1 r1 #b-1:
+    """The `match` keys of bind `b` the STM ring never stores (`stm_capture.tool_event_fields`):
+    the bulk keys it drops for every tool, and for a bind that can only match Bash, every key
+    but `command`. Replay leaves such a bind out of its hit count and names it (bsd-i1b1 r1 #b-1:
     a Write unit bound to `content` read "hits 0", a false all-clear before a deny ships)."""
     tool = b.get("tool")
     bash_only = bool(tool) and bool(re.fullmatch(tool, "Bash")) and not any(
@@ -3075,7 +3078,7 @@ def _row_cause(r: dict) -> str:
 # kind (a newer release's) is said as the dispatcher's, never dropped; a rendered producer of a
 # kind not here fails `tests/test_hook_wiring.py::
 # test_every_counted_producer_is_reported_at_session_start` (bsd-0900 B1).
-FAILURE_KINDS = ("dispatcher", "capture", "agents", "handoff", "report")
+FAILURE_KINDS = ("dispatcher", "capture", "agents", "handoff", "report", "hook")
 # CF1 (0904-CF1, L458, spec D3): the `report` kind is the prompt hook commands' stderr lines
 # (`hook_reports.record`, `hook_reports.REPORTED`), said as `rmx hook reports: N report(s) ...`.
 # It is no `_counted` producer's kind: a REPORTED command records it from inside the command.
@@ -3084,6 +3087,9 @@ FAILURE_KINDS = ("dispatcher", "capture", "agents", "handoff", "report")
 # `handoff nudge`, D3/D4). A PreCompact row's cause is NOT repeated by the report: the
 # post-compaction pointer, printed by the same SessionStart, names it (D2), and a warning said
 # twice in one injection is paid twice (the user, 2026-11-26).
+# Task 24.6 R8: the `hook` kind is the plumbing commands that used to mask their failure
+# (`2>/dev/null || true`): scan-prompt, `curator status`, the PRIMER regeneration and the edit
+# enqueue, each through `hooks._counted` (`hooks.HOOK_KIND`), said as `rmx hooks: N ...`.
 PRECOMPACT_BRIDGE_HOOK = "precompact-bridge"
 
 
@@ -3184,6 +3190,11 @@ def failure_report(root: Path) -> "tuple[list[str], list[str]]":
             lines.append(f"rmx handoff: {n} compaction hook failure{'' if n == 1 else 's'} "
                          f"since {_row_ts(new[0])} (last: {last.get('event') or '?'}: "
                          f"{cause}){newest}")
+        elif kind == "hook":
+            last = new[-1]
+            lines.append(f"rmx hooks: {n} hook command failure{'' if n == 1 else 's'} since "
+                         f"{_row_ts(new[0])} (last: {last.get('event') or '?'}: "
+                         f"{last.get('hook') or '?'}: {_row_cause(last)}){newest}")
         elif kind == "report":
             last = new[-1]
             lines.append(f"rmx hook reports: {n} report{'' if n == 1 else 's'} since "

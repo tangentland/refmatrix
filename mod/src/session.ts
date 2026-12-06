@@ -87,6 +87,14 @@ function fresh() {
     hubSkew: null as string | null,
     focusSubject: null as string | null,
     hookFlags: {} as Record<string, unknown>,
+    // 24.6 d9, q7: the classes the project records in `mod_guard`, the ONLY ones the mod works
+    modClasses: [] as string[],
+    // 24.6 R6: failures counted into `rmx.health.failures` (a rules failure allows, counted)
+    failures: 0,
+    // 24.6: the latest problem each leg said, shown on the status line until it clears
+    notes: new Map<string, string>(),
+    // 24.6 R1: the prompt counter when `rmx.focus` cannot be read or written
+    promptLocal: { sid: '', n: 0 },
     statusOverride: null as string | null,
     cancels: [] as any[],
     others: new Map<string, Found>(),

@@ -1,11 +1,12 @@
 // The `session.start` handshake (task 24.5 R2) and the `session.end` hook (R1, d1).
 //
 //  (0) FIRST, before any await: the stand-down marker of 24.6 d8 (`RMX_MOD_LIVE`, `RMX_MOD_EVENTS`,
-//      EMPTY here: no class moves yet) and its own 10 s timer;
+//      EMPTY here: the recorded classes are read at (i)) and its own 10 s timer;
 //  (a) the session root; (b) discovery (d2); (c) the store's identity; (d) compare its per-verb
 //  schema hashes with this build's (d3); (e) `await $.tool.register` for each passing model tool,
 //  so they are listed by turn one; (f) write `health`; (g) start the health tick; (h) replay the
-//  outbox; (i) read the project's recorded hook flags and its prefilter sidecar.
+//  outbox; (i) read the project's recorded hook flags and its prefilter sidecar, and publish the
+//  recorded stand-down classes as `RMX_MOD_EVENTS` (24.6 R7).
 // Each failed step is a transcript line naming it and the handshake goes on to the next.
 import { TOOLS, VERB_HASHES } from './generated/verbs.ts'
 import { discoverSession } from './discovery.ts'
@@ -15,6 +16,7 @@ import {
 } from './health.ts'
 import { replay } from './outbox.ts'
 import { loadProjectHooks } from './sidecar.ts'
+import { loadClasses, publishClasses } from './standdown.ts'
 import { S, currentSession, errText, say } from './session.ts'
 import { clearHealth, drawStatus, publishHealth } from './status.ts'
 
@@ -62,6 +64,7 @@ export async function handshake($: any): Promise<void> {
     }
   }
   S.registered = new Set()
+  S.modClasses = []
   S.collision = false
   S.schemaSkipped = []
   S.lastSkewKey = ''
@@ -111,6 +114,12 @@ export async function handshake($: any): Promise<void> {
   await step($, 'health tick', () => startTimers($))
   await step($, 'outbox replay', () => replay($))
   await step($, 'project hooks', () => loadProjectHooks($, f.projectRoot ?? S.sessionRoot))
+  // 24.6 R7, q7: the recorded `mod_guard` classes are the ones the mod works, and the list the
+  // shell's guard reads (`RMX_MOD_EVENTS`, empty until now)
+  await step($, 'stand-down classes', async () => {
+    await loadClasses($)
+    await publishClasses($)
+  })
 }
 
 // `session.end`: reason `clear` keeps everything running (the new session's id is read on the next

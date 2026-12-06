@@ -182,7 +182,16 @@ def _live_logs_untouched():
 _BUNDLE = re.compile(r"^=== context for `([^`]+)` ===$", re.M)
 _SYM_HDR = re.compile(r"^# refmatrix context for prompt-mentioned symbols: (.*)$", re.M)
 CONTENT_HDR = "# refmatrix content matches for prompt"
-TOKEN_MARK = "# [truncated by --max-tokens]"
+# Task 24.6 R10 (C7, q3): the scan's text is the relational form S, fitted to `--max-bytes`
+# alone (no token stop); the rows past the fit are named in one last line outside the budget.
+MORE = re.compile(r"^\+(\d+) more: rmx context (.+)$", re.M)
+S_ROW = re.compile(r"^#\d+ \S+ \[\w+\](?: @\S+)?(?: \S+)* n=\d+$", re.M)
+
+
+def _more(out: str) -> "re.Match | None":
+    """The overflow line, when the fit cut something: the payload's last line."""
+    lines = out.rstrip("\n").splitlines()
+    return MORE.match(lines[-1]) if lines else None
 
 
 def _symbol_bundles(out: str) -> "list[str]":
@@ -190,26 +199,12 @@ def _symbol_bundles(out: str) -> "list[str]":
     return [b for b in _BUNDLE.findall(out) if " " not in b]
 
 
-def _tier3_names(out: str) -> "list[str]":
-    """The names in the tier-3 header (the symbols header after the content matches)."""
-    c = out.find(CONTENT_HDR)
-    for m in _SYM_HDR.finditer(out):
-        if c != -1 and m.start() > c:
-            return [t.strip() for t in m.group(1).split(",")]
-    return []
-
-
-def _timed(time_mod, fn) -> float:
-    t = time_mod.perf_counter()
-    fn()
-    return (time_mod.perf_counter() - t) * 1000.0
-
-
 @pytest.fixture(scope="module")
 def calib():
-    """`t1`: a --max-tokens at which tier 1 trips at its SECOND bundle (widget_registry
-    rendered, ledger_codec the tripping bundle, the content block never rendered).
-    `t3`: one at which tier 1 and the content render and the FIRST tier-3 bundle trips.
+    """Task 24.6 R10 (C7, q3): the byte fit replaced the `--max-tokens` stop, so the cut points
+    are `--max-bytes` values. `t1`: the largest at which the content section is not delivered
+    (widget_registry delivered; the fit cuts inside tier 1). `t3`: the largest at which the
+    FIRST tier-3 section is not delivered (tier 1 and the content delivered).
     `tier3`: the tier-3 bundles an uncapped render shows (at least two)."""
     from refmatrix.scan import scan_prompt
     from refmatrix.store import Store
@@ -218,10 +213,10 @@ def calib():
     s = Store(c["root"])
     try:
         def out_at(m: int) -> str:
-            return scan_prompt(s, PROMPT, composite=False, max_tokens=m)
+            return scan_prompt(s, PROMPT, composite=False, max_bytes=m)
 
         full = out_at(100_000)
-        assert TOKEN_MARK not in full, f"fixture: the uncapped render tripped the stop:\n{full}"
+        assert _more(full) is None, f"fixture: the uncapped render was cut:\n{full}"
         bundles = _symbol_bundles(full)
         assert bundles[:2] == NAMED, f"fixture: tier 1 is not {NAMED}: {bundles}"
         tier3 = [b for b in bundles[2:]]
@@ -238,22 +233,14 @@ def calib():
                     lo = mid + 1
             return lo
 
-        t1 = first_m(lambda o: "widget_registry" in _symbol_bundles(o))
-        t3 = first_m(lambda o: "ledger_codec" in _symbol_bundles(o))
+        t1 = first_m(lambda o: CONTENT_HDR in o) - 1
+        t3 = first_m(lambda o: tier3[0] in _symbol_bundles(o)) - 1
         o1, o3 = out_at(t1), out_at(t3)
-        assert _symbol_bundles(o1) == ["widget_registry"] and TOKEN_MARK in o1 \
-            and CONTENT_HDR not in o1, f"fixture: t1={t1} is not a tier-1 trip:\n{o1}"
-        assert _symbol_bundles(o3) == NAMED and CONTENT_HDR in o3 and TOKEN_MARK in o3, (
-            f"fixture: t3={t3} is not a tier-3 trip:\n{o3}")
-        # M1 (L178): the fastest of three in-process builds of each tier-3 bundle, with the
-        # hook's per-bundle arguments. A cold CLI child builds no faster, so it is a floor.
-        import time as _time
-        from refmatrix.context import build_context
-        build_ms_min = min(
-            min(_timed(_time, lambda n=n: build_context(s, n, max_tokens=600, max_entities=10,
-                                                        degree=0)) for _ in range(3))
-            for n in tier3)
-        return {"t1": t1, "t3": t3, "tier3": tier3, "full": full, "build_ms_min": build_ms_min}
+        assert "widget_registry" in _symbol_bundles(o1) and _more(o1) \
+            and CONTENT_HDR not in o1, f"fixture: t1={t1} is not a tier-1 cut:\n{o1}"
+        assert _symbol_bundles(o3) == NAMED and CONTENT_HDR in o3 and _more(o3), (
+            f"fixture: t3={t3} is not a tier-3 cut:\n{o3}")
+        return {"t1": t1, "t3": t3, "tier3": tier3, "full": full}
     finally:
         s.close()
         _teardown(c)
@@ -435,7 +422,7 @@ def test_a_scan_call_writes_one_record_with_every_block(store):
     set; the record joins `query.log` by `query_id`."""
     from refmatrix import __version__, hook_budget
     r = _scan(store, "--max-tokens", "100000")
-    assert COMP_MARK in r.stdout and "omitted by --max-bytes" not in r.stdout, (
+    assert COMP_MARK in r.stdout and _more(r.stdout) is None, (
         f"fixture: the call must deliver every section and the composite:\n{r.stdout[-600:]}")
     qid = _last_qid(store["root"])
     recs = _records(store["root"])
@@ -483,7 +470,7 @@ def test_delivered_blocks_concatenate_to_the_payload(store, cap):
     extra = ["--max-tokens", "100000"] + ([] if cap is None else ["--max-bytes", str(cap)])
     r = _scan(store, *extra)
     if cap is not None:
-        assert "omitted by --max-bytes" in r.stdout, f"fixture: nothing dropped:\n{r.stdout}"
+        assert _more(r.stdout), f"fixture: nothing dropped:\n{r.stdout}"
     qid = _last_qid(store["root"])
     evs = _events(store["root"], qid)
     shas = {e["block_sha"] for e in evs}
@@ -498,15 +485,19 @@ def test_delivered_blocks_concatenate_to_the_payload(store, cap):
 
 def test_a_block_the_byte_fit_dropped_is_stored_as_dropped_bytes(store):
     """AC-0.3 (RED): every block the `--max-bytes` fit dropped is stored, with its text, as
-    `dropped_bytes`; as many as the omission trailer counts."""
+    `dropped_bytes`; as many as the omission trailer counts.
+
+    Task 24.6 R10 (C7): the fit cuts rows, so what it cut of a section is a `dropped_bytes`
+    block, and the overflow line's N counts the cut ROWS: the S rows in those blocks."""
     r = _scan(store, "--max-tokens", "100000", "--max-bytes", "1500")
-    m = re.search(r"# \[\+(\d+) block\(s\) omitted by --max-bytes", r.stdout)
+    m = _more(r.stdout)
     assert m, f"fixture: the fit dropped nothing:\n{r.stdout}"
     rec = _record_for(store["root"], _last_qid(store["root"]))
     dropped = _blocks(rec, state="dropped_bytes")
-    assert len(dropped) == int(m.group(1)), (
-        f"the trailer says {m.group(1)} block(s) omitted; the record holds {len(dropped)} "
-        f"dropped_bytes: {[(b['kind'], b['state']) for b in rec['blocks']]}")
+    rows = sum(len(S_ROW.findall(b.get("text") or "")) for b in dropped)
+    assert rows == int(m.group(1)), (
+        f"the overflow line says {m.group(1)} row(s) cut; the record's dropped_bytes blocks "
+        f"hold {rows}: {[(b['kind'], b['state']) for b in rec['blocks']]}")
     for b in dropped:
         assert b.get("text"), f"a dropped_bytes block without its text: {b}"
         assert b["text"].strip() not in r.stdout, f"a dropped block's text is in the payload: {b}"
@@ -514,74 +505,49 @@ def test_a_block_the_byte_fit_dropped_is_stored_as_dropped_bytes(store):
     assert {b["kind"] for b in dropped} >= {"composite"}, [b["kind"] for b in dropped]
 
 
-def test_bundles_past_the_token_stop_are_built_and_stored_as_dropped_tokens(store, calib):
-    """AC-0.3 (RED), mode `full`: the bundle that tripped the `--max-tokens` stop and every
-    tier-3 bundle the stop prevented from being built are stored, with text, as
-    `dropped_tokens`; the ones built only for the capture are counted in `capture_built`."""
-    r = _scan(store, "--max-tokens", str(calib["t3"]), RMX_INJECTION_CAPTURE="full")
-    assert TOKEN_MARK in r.stdout and CONTENT_HDR in r.stdout, f"fixture:\n{r.stdout}"
+@pytest.mark.parametrize("mode", ["full", "names"])
+def test_sections_past_the_byte_fit_are_stored_as_dropped_bytes(store, calib, mode):
+    """AC-0.3 (RED), moved by task 24.6 R10 (C7, q3): the byte fit replaced the `--max-tokens`
+    stop and every bundle is built for the payload, so nothing is built for the capture alone.
+    At a cap that cuts tier 3 whole, every tier-3 section the uncapped render shows is stored,
+    with its text, as `dropped_bytes`, in mode `full` and mode `names` alike; `capture_built`
+    is 0, no block is `not_built` or `dropped_tokens`, and the overflow line is a `marker`."""
+    r = _scan(store, "--max-bytes", str(calib["t3"]), RMX_INJECTION_CAPTURE=mode)
+    assert _more(r.stdout) and CONTENT_HDR in r.stdout, f"fixture:\n{r.stdout}"
     assert _symbol_bundles(r.stdout) == NAMED, f"fixture: a tier-3 bundle was delivered"
     rec = _record_for(store["root"], _last_qid(store["root"]))
-    assert rec["capture_mode"] == "full", rec["capture_mode"]
-    cut = _blocks(rec, kind="symbol_other", state="dropped_tokens")
-    assert len(cut) >= 2, (f"tier-3 bundles past the stop: {len(cut)} stored as dropped_tokens; "
-                           f"states {[(b['kind'], b['state']) for b in rec['blocks']]}")
+    assert rec["capture_mode"] == mode, rec["capture_mode"]
+    cut = _blocks(rec, kind="symbol_other", state="dropped_bytes")
     for b in cut:
-        assert b.get("text") and _anchors(b), f"a dropped_tokens bundle without its text: {b}"
+        assert b.get("text") and _anchors(b), f"a dropped_bytes section without its text: {b}"
     seen = {a for b in cut for a in _anchors(b)}
     missing = [n for n in calib["tier3"] if n not in seen]
-    assert not missing, f"tier-3 bundles the stop prevented, not stored: {missing} (have {seen})"
-    assert rec["capture_built"] >= len(cut) - 1, (rec["capture_built"], len(cut))
-    # M1 (L178, X-1): `capture_ms` is the wall time the capture added, the extra builds
-    # included (R0.2); AC-0.17 reads it. A quarter of the fastest in-process build per built
-    # bundle is a floor no honest record falls under (X-1's record read 0.5 ms).
-    floor = 0.25 * rec["capture_built"] * calib["build_ms_min"]
-    assert rec["capture_built"] >= 1 and rec["capture_ms"] >= floor, (
-        f"capture_ms {rec['capture_ms']} does not cover {rec['capture_built']} built bundle(s) "
-        f"(floor {floor:.1f} ms at {calib['build_ms_min']:.1f} ms per in-process build)")
-    assert not _blocks(rec, state="not_built"), "mode full recorded a not_built block"
-    assert [b["kind"] for b in _blocks(rec, kind="marker")], "the token-stop marker is unrecorded"
+    assert not missing, f"tier-3 sections the fit cut, not stored: {missing} (have {seen})"
+    assert rec["capture_built"] == 0, rec["capture_built"]
+    assert not _blocks(rec, state="not_built") and not _blocks(rec, state="dropped_tokens"), (
+        [(b["kind"], b["state"]) for b in rec["blocks"]])
+    markers = [b.get("text") or "" for b in _blocks(rec, kind="marker")]
+    assert any(MORE.match(t) for t in markers), f"the overflow line is unrecorded: {markers}"
 
 
 @pytest.mark.parametrize("mode", ["full", "names"])
-def test_content_after_a_tier_1_token_stop_is_stored_with_text(store, calib, mode):
-    """AC-0.3 (RED), R0.1 `#r0-1-content`: when tier 1 trips the stop, `scan_prompt` returns
-    before rendering the (already built) content bundle; the capture renders it and stores it
-    as `dropped_tokens` with its text, in mode `full` and mode `names` alike; the tripping
-    tier-1 bundle is stored too."""
-    r = _scan(store, "--max-tokens", str(calib["t1"]), RMX_INJECTION_CAPTURE=mode)
-    assert TOKEN_MARK in r.stdout and CONTENT_HDR not in r.stdout, f"fixture:\n{r.stdout}"
+def test_content_after_a_tier_1_cut_is_stored_with_text(store, calib, mode):
+    """AC-0.3 (RED), R0.1 `#r0-1-content`, moved by task 24.6 R10 (C7, q3): when the byte fit
+    cuts inside tier 1, the (built) content section is stored as `dropped_bytes` with its text,
+    in mode `full` and mode `names` alike; what the fit cut of tier 1 is stored too, and every
+    cut row is counted by the overflow line."""
+    r = _scan(store, "--max-bytes", str(calib["t1"]), RMX_INJECTION_CAPTURE=mode)
+    m = _more(r.stdout)
+    assert m and CONTENT_HDR not in r.stdout, f"fixture:\n{r.stdout}"
     rec = _record_for(store["root"], _last_qid(store["root"]))
     content = _blocks(rec, kind="content")
-    assert [b["state"] for b in content] == ["dropped_tokens"], (
-        f"mode {mode}: the content block after a tier-1 stop: "
+    assert [b["state"] for b in content] == ["dropped_bytes"], (
+        f"mode {mode}: the content block after a tier-1 cut: "
         f"{[(b['kind'], b['state']) for b in rec['blocks']]}")
     assert CONTENT_HDR in (content[0].get("text") or ""), content[0]
-    trip = _blocks(rec, kind="symbol_named", state="dropped_tokens")
-    assert trip and _anchors(trip[0]) == ["ledger_codec"], (
-        f"the tripping tier-1 bundle: {[(b['kind'], b['state'], _anchors(b)) for b in trip]}")
-
-
-def test_names_mode_records_later_bundles_as_not_built(store, calib):
-    """AC-0.3 (RED), R0.4 `#r0-4-mode`: mode `names` builds nothing extra: the bundle that
-    tripped the stop (already built) and the content block are stored with text; later symbol
-    bundles are `not_built`, with their names and no text; `capture_built` is 0."""
-    r = _scan(store, "--max-tokens", str(calib["t3"]), RMX_INJECTION_CAPTURE="names")
-    assert TOKEN_MARK in r.stdout and _symbol_bundles(r.stdout) == NAMED, f"fixture:\n{r.stdout}"
-    rec = _record_for(store["root"], _last_qid(store["root"]))
-    assert rec["capture_mode"] == "names", rec["capture_mode"]
-    assert rec["capture_built"] == 0, rec["capture_built"]
-    assert all(b.get("text") for b in _blocks(rec, kind="content")) and \
-        _blocks(rec, kind="content"), "the content block is not stored with its text"
-    tripped = _blocks(rec, kind="symbol_other", state="dropped_tokens")
-    assert len(tripped) == 1 and _anchors(tripped[0]), (
-        f"mode names: the tripping bundle: {[(b['kind'], b['state']) for b in rec['blocks']]}")
-    later = _blocks(rec, state="not_built")
-    assert later, f"no not_built block: {[(b['kind'], b['state']) for b in rec['blocks']]}"
-    tier3 = {n.lower() for n in _tier3_names(calib["full"])} | {n.lower() for n in calib["tier3"]}
-    for b in later:
-        assert not b.get("text"), f"a not_built block carries text: {b}"
-        assert b.get("names") and {n.lower() for n in b["names"]} <= tier3, b
+    dropped = _blocks(rec, state="dropped_bytes")
+    assert sum(len(S_ROW.findall(b.get("text") or "")) for b in dropped) == int(m.group(1)), (
+        m.group(0), [(b["kind"], b["state"]) for b in dropped])
 
 
 def test_an_unchanged_composite_is_recorded_as_suppressed_unchanged(store):
@@ -643,19 +609,20 @@ def test_a_cadence_skip_is_recorded_as_suppressed_cadence(store):
 # ---- AC-0.4 / AC-0.5 (guards) -----------------------------------------------------------------
 
 
-@pytest.mark.parametrize("cut", ["token-stop", "byte-fit"])
+@pytest.mark.parametrize("cut", ["tier-3-cut", "byte-fit"])
 def test_the_capture_never_changes_the_payload(store, calib, cut):
     """AC-0.4 (guard, green at base; M0-1): the same store and prompt give byte-identical
     stdout and exit status with the capture off and on (mode full), for a prompt that trips
     the token stop and one that trips the byte fit. The composite's sent marker is reset
-    between the arms so both start from the same state."""
-    extra = (["--max-tokens", str(calib["t3"])] if cut == "token-stop"
+    between the arms so both start from the same state. Task 24.6 R10 (C7, q3): the token
+    stop is gone; the first arm cuts tier 3 whole with the byte fit (`calib["t3"]`)."""
+    extra = (["--max-bytes", str(calib["t3"])] if cut == "tier-3-cut"
              else ["--max-tokens", "100000", "--max-bytes", "1500"])
     off = _scan_bytes(store, *extra, RMX_INJECTION_CAPTURE="0")
     _reset_composite_marker(store)
     on = _scan_bytes(store, *extra, RMX_INJECTION_CAPTURE="full")
-    mark = b"truncated by --max-tokens" if cut == "token-stop" else b"omitted by --max-bytes"
-    assert mark in off.stdout, f"fixture: {cut} did not trip:\n{off.stdout[-400:]!r}"
+    assert _more(off.stdout.decode("utf-8")), (
+        f"fixture: {cut} did not trip:\n{off.stdout[-400:]!r}")
     assert (on.returncode, on.stdout) == (off.returncode, off.stdout), (
         f"{cut}: the capture changed the payload or exit: rc {off.returncode}->{on.returncode}, "
         f"{len(off.stdout)} B -> {len(on.stdout)} B")
@@ -669,8 +636,9 @@ def test_capture_only_bundles_emit_no_recall_events(store, calib):
     """AC-0.5 (guard; M0-2): with the capture on (mode full, so bundles past the token stop are
     built for it), the call's retrieved and delivered events and its query.log row, apart from
     ts and timing, are those of the same call with the capture off. Both arms write events:
-    the capture switch leaves telemetry on."""
-    extra = ["--max-tokens", str(calib["t3"])]
+    the capture switch leaves telemetry on. Task 24.6 R10 (C7, q3): the cut is the byte fit's
+    (`calib["t3"]`), whose cut sections the capture stores."""
+    extra = ["--max-bytes", str(calib["t3"])]
     _scan(store, *extra, RMX_INJECTION_CAPTURE="0")
     q_off = _last_qid(store["root"])
     _reset_composite_marker(store)
@@ -817,14 +785,16 @@ def test_prompt_text_appears_only_inside_block_text(store, calib):
     The canary is a prompt term the store does not hold, so the only block a render carries it
     in is the content block (its header's first eight terms and its candidate-bag anchor). Call 1 delivers that block; call 2
     (the same prompt, tier 1 tripping the token stop) drops it, so the canary is only in the
-    uncapped render of a dropped block; call 3 is the canary alone, which produces nothing."""
+    uncapped render of a dropped block; call 3 is the canary alone, which produces nothing.
+    Task 24.6 R10 (C7, q3): call 2's cut is the byte fit's inside tier 1 (`calib["t1"]`), and
+    the content section it drops is `dropped_bytes`."""
     p_a = f"{CANARY} {PROMPT}"
     p_b = CANARY
     a = _scan(store, "--no-composite", "--max-tokens", "100000", prompt=p_a)
     assert CANARY in a.stdout, f"fixture: the payload does not carry the canary:\n{a.stdout}"
     rec = _record_for(store["root"], _last_qid(store["root"]))
-    a2 = _scan(store, "--no-composite", "--max-tokens", str(calib["t1"]), prompt=p_a)
-    assert CANARY not in a2.stdout and TOKEN_MARK in a2.stdout, f"fixture:\n{a2.stdout}"
+    a2 = _scan(store, "--no-composite", "--max-bytes", str(calib["t1"]), prompt=p_a)
+    assert CANARY not in a2.stdout and _more(a2.stdout), f"fixture:\n{a2.stdout}"
     rec2 = _record_for(store["root"], _last_qid(store["root"]))
     b = _scan(store, "--no-composite", prompt=p_b)
     assert b.stdout == "", f"fixture: the canary-only prompt produced a payload:\n{b.stdout}"
@@ -846,7 +816,7 @@ def test_prompt_text_appears_only_inside_block_text(store, calib):
                 bad = _canary_lines_outside_header(blk)
                 assert not bad, f"the canary outside a dropped block's header: {bad}"
     held = [blk for blk in rec2["blocks"] if CANARY in (blk.get("text") or "")]
-    assert [(blk["kind"], blk["state"]) for blk in held] == [("content", "dropped_tokens")], (
+    assert [(blk["kind"], blk["state"]) for blk in held] == [("content", "dropped_bytes")], (
         f"the canary of the dropped content header: {[(x['kind'], x['state']) for x in held]}")
     assert rec_b["blocks"] == [], rec_b["blocks"]
     assert CANARY not in json.dumps(rec_b), "the empty call's record carries the canary"

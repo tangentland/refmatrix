@@ -571,8 +571,12 @@ def test_ac8_scan_prompt_emits_retrieved_and_delivered_through_the_generated_hoo
         assert e["scope"] == "project"
     # Every item line the payload names is a delivered event (one per emitted item).
     text = r.stdout.decode("utf-8")
-    named = set(re.findall(r"^  (\S+)  \[(?:code|doc|concept)\]", text, re.M))
-    named |= set(re.findall(r"^anchor: (\S+)  \[", text, re.M))
+    # task 24.6 R10 (C7): an item line is an S row, `#<rank> <id> [<kind>] …` (the anchor's
+    # row included); its id decodes to the item's name
+    from refmatrix.context import row_id_decode
+    named = {row_id_decode(m.group(1)) for m in
+             re.finditer(r"^#\d+ (\S+) \[(?:code|doc|concept)\]", text, re.M)}
+    assert named, f"fixture: the payload names no item row:\n{text[:600]}"
     assert named <= {e["name"] for e in delivered}, named - {e["name"] for e in delivered}
     rows = h.jsonl(root / "query.log")[before_rows:]
     scan_rows = [x for x in rows if x.get("source") == "scan-prompt"]
@@ -615,7 +619,10 @@ def test_ac8d_precheck_the_scan_payload_is_multibyte(store):
     counted as RED): the prompt puts a non-ASCII byte into the payload's first line, ahead of
     every item, and the corpus puts >= 3 `—` into the rendered text."""
     out = _run_scan(store).stdout
-    first_line = out.split(b"\n", 1)[0]
+    # task 24.6 R10 (C7): the S payload opens with its `# legend`; the first line after it
+    # (the first section's header) carries the prompt's bytes, ahead of every item
+    body = out.split(b"\n\n", 1)[1] if out.startswith(b"# legend\n") else out
+    first_line = body.split(b"\n", 1)[0]
     assert any(b >= 0x80 for b in first_line), first_line
     assert out.count("—".encode()) >= 3, out[:400]
 
@@ -1722,7 +1729,9 @@ def test_ac11b_code_symbol_sharing_a_memory_name_is_a_code_use_not_a_memory_use(
     with h.SandboxDaemon(g, RMX_PARTITION="global") as gd, h.SandboxDaemon(root) as pd:
         _prompt_recall_delivering(root, S, ALPHA, daemons=(gd, pd))
         out = _scan(root, S, f"fix alpha_rules in {ALPHA} now")
-        assert f"{ALPHA}  [code]" in out, f"fixture: scan-prompt did not deliver the code item: {out[:600]}"
+        # task 24.6 R10 (C7): the S row `#<rank> <id> [code] …`
+        assert re.search(rf"^#\d+ {re.escape(ALPHA)} \[code\]", out, re.M), (
+            f"fixture: scan-prompt did not deliver the code item: {out[:600]}")
         r = h.run_rmx(["memory", "forget", "--yes", ALPHA], root=root)
         assert r.returncode == 0, r.stderr[-400:]
         _wait_context_without(root, ALPHA, ALPHA_BODY, None)
@@ -1758,7 +1767,9 @@ def test_ac11c_focus_note_emits_one_used_per_distinct_name_global_to_global_file
         rows = _prompt_recall_delivering(root, S, (ALPHA, BETA), daemons=(gd, pd))
         assert {ALPHA, BETA} <= {r.get("name") for r in rows}, f"fixture: recall rows {rows}"
         out = _scan(root, S, "check the runner_loop and run it")
-        assert "run  [code]" in out, f"fixture: scan-prompt did not deliver `run`: {out[:600]}"
+        # task 24.6 R10 (C7): the S row `#<rank> run [code] …`
+        assert re.search(r"^#\d+ run \[code\]", out, re.M), (
+            f"fixture: scan-prompt did not deliver `run`: {out[:600]}")
         r1 = _agent(root, ["focus", "note", note1], S)
         n_after_1 = (len(_used(root, S)), len(_used(g, S)))
         r2 = _agent(root, ["focus", "note", f"see {ALPHA}s and run it"], S)
@@ -1922,7 +1933,9 @@ def test_ac11f_focus_note_sentence_final_name_and_one_used_per_key(root):
         _agent(root, ["focus", "note", f"applied {ALPHA}."], S)
         after_final = len(_all_used(root, g, S))
         out = _scan(root, S, f"fix alpha_rules in {ALPHA} now")
-        assert f"{ALPHA}  [code]" in out, f"fixture: scan-prompt did not deliver the code item: {out[:600]}"
+        # task 24.6 R10 (C7): the S row `#<rank> <id> [code] …`
+        assert re.search(rf"^#\d+ {re.escape(ALPHA)} \[code\]", out, re.M), (
+            f"fixture: scan-prompt did not deliver the code item: {out[:600]}")
         _agent(root, ["focus", "note", f"applied {ALPHA} now"], S)
         kinds = sorted(u["kind"] for u in _all_used(root, g, S))
     assert (after_final, kinds) == (0, ["code", "memory"]), (

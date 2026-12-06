@@ -280,6 +280,15 @@ def _cut_range(it: dict) -> "tuple[int, int]":
     return off + int(rel), off + int(rel) + int(n)
 
 
+def _cut_ranges(it: dict) -> "list[tuple[int, int]]":
+    """Every byte range an item owns: its `cut` and, in the scan's relational form (24.6 R10),
+    its prose entry after the rows (`cuts_extra`, each `(start relative to offset_bytes,
+    length)`)."""
+    off = int(it["offset_bytes"])
+    return [_cut_range(it)] + [(off + int(r), off + int(r) + int(n))
+                               for r, n in it.get("cuts_extra") or ()]
+
+
 def _overlaps(a: "tuple[int, int]", b: "tuple[int, int]") -> bool:
     return a[0] < b[1] and b[0] < a[1]
 
@@ -298,11 +307,17 @@ def withhold(payload: bytes, items: "list[dict]", chosen: "list[int]",
     anchor). The ones removed are appended to `applied`."""
     chosen_set = {i for i in chosen if items[i].get("offset_bytes") is not None}
     while True:
-        cuts = {i: _cut_range(items[i]) for i in chosen_set}
+        cuts = {i: _cut_ranges(items[i]) for i in chosen_set}
+        # What stays keeps its naming span and (24.6 R10) its prose entry, so a block whose
+        # label a kept entry still sits under is never cut.
         keep_spans = [(int(it["offset_bytes"]), int(it["offset_bytes"]) + int(it["bytes"] or 0))
                       for j, it in enumerate(items)
                       if j not in chosen_set and it.get("offset_bytes") is not None]
-        bad = {i for i, c in cuts.items() if any(_overlaps(c, k) for k in keep_spans)}
+        keep_spans += [r for j, it in enumerate(items)
+                       if j not in chosen_set and it.get("offset_bytes") is not None
+                       for r in _cut_ranges(it)[1:]]
+        bad = {i for i, cs in cuts.items()
+               if any(_overlaps(c, k) for c in cs for k in keep_spans)}
         if not bad:
             break
         chosen_set -= bad
@@ -311,7 +326,8 @@ def withhold(payload: bytes, items: "list[dict]", chosen: "list[int]",
              if chosen_set and not any(_overlaps((int(a), int(b)), k) for k in keep_spans)]
     if applied is not None:
         applied.extend(whole)
-    ranges = sorted((max(0, a), min(n, b)) for a, b in list(cuts.values()) + whole)
+    ranges = sorted((max(0, a), min(n, b))
+                    for a, b in [r for cs in cuts.values() for r in cs] + whole)
     merged: "list[list[int]]" = []
     for a, b in ranges:
         if merged and a <= merged[-1][1]:
@@ -446,6 +462,45 @@ def header_edits(payload: bytes, items: "list[dict]", gone: "list[tuple[int, int
         edits.append((at, at + len(hb),
                       (head + ", ".join(n for n in names if n not in drop)).encode("utf-8")))
     return edits
+
+
+_S_ROW_RE = re.compile(rb"^#\d+ \S+ \[[^\]\s]+\]")
+
+
+def legend_edits(payload: bytes) -> "list[tuple[int, int, bytes]]":
+    """Task 24.6 A1 (5), L298 (2): the scan's `# legend` (relational form S, task 24.6 R10)
+    rebuilt from the rows `withhold` kept, as an edit of `payload`, so a rate-1 payload is one
+    rate 0 could produce: rate 0 lists exactly the codes its delivered rows use, in the order
+    they first appear (`scan._finish`). A code no kept row uses goes; with no row left the
+    legend goes whole, its blank line with it. Reads the payload's own row lines (`#<rank>
+    <id> [<kind>] [@<path>] <cells> n=<k>`); the legend texts are the payload's own."""
+    if not payload.startswith(b"# legend\n"):
+        return []
+    end = payload.find(b"\n\n")
+    whole = end < 0          # nothing after the legend (every section went, its blank line too)
+    if whole:
+        end = len(payload.rstrip(b"\n"))
+    texts: "dict[bytes, bytes]" = {}
+    for ln in payload[len(b"# legend\n"):end].split(b"\n"):
+        code, sep, text = ln.partition(b" = ")
+        if sep:
+            texts[code] = text
+    used: "list[bytes]" = []
+    for ln in ([] if whole else payload[end + 2:].split(b"\n")):
+        if not _S_ROW_RE.match(ln):
+            continue
+        for tok in ln.split(b" ")[2:]:
+            if tok.startswith((b"[", b"@", b"n=")):
+                continue
+            code = tok.split(b":", 1)[0]
+            if code in texts and code not in used:
+                used.append(code)
+    if list(texts) == used:
+        return []
+    if not used:
+        return [(0, len(payload) if whole else end + 2, b"")]
+    new = b"\n".join([b"# legend"] + [c + b" = " + texts[c] for c in used])
+    return [(0, end, new)]
 
 
 def apply_edits(payload: bytes, kept: "list[dict]", edits: "list[tuple[int, int, bytes]]"

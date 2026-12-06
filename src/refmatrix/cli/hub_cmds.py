@@ -12,6 +12,7 @@ import click
 from rich.table import Table
 
 from refmatrix import cli as _cli
+from refmatrix.hook_reports import reported as _reported
 
 
 @_cli.main.command("ui")
@@ -863,6 +864,10 @@ def _curator_verb(**kw) -> dict:
               help="UTF-8 byte cap of the summary line, whole paths only (render only). "
                    "Default: refmatrix.hook_budget's curator_status entry (it shares the "
                    "UserPromptSubmit scan command's budget with scan-prompt).")
+# task 24.6 R8, bug-534: a REPORTED command (CF1): its stderr (an unreadable spool line, a kept
+# file) is recorded as a `report` row the next SessionStart says. The generated entries run it on
+# UserPromptSubmit and SessionStart; nothing in its arguments tells the two apart.
+@_reported("curator status", root=lambda: _cli._root(), event="UserPromptSubmit|SessionStart")
 def curator_status(drain: bool, quiet_when_empty: bool, limit: int, as_json: bool,
                    max_entries: int, max_bytes: "int | None"):
     """Summarize the curator queue for hook injection.
@@ -877,8 +882,11 @@ def curator_status(drain: bool, quiet_when_empty: bool, limit: int, as_json: boo
     # whose every entry this call PRINTED (task 3.7 remedy r1 R-B1: the hook form drained
     # 15 entries after showing 10, so the curator's `status --json → drain --token`
     # flow never saw the 5).
+    # Task 24.6 A1 (4): the verb decides bug-476's once-per-change rule (a hook call's `text` is
+    # "" with `said_before` when its session already got the line); a drain is never suppressed.
     out = _curator_verb(action="status",
-                        max_entries=min(limit, max_entries) if drain else max_entries)
+                        max_entries=min(limit, max_entries) if drain else max_entries,
+                        limit=limit, max_bytes=max_bytes, drains=drain)
     for w in out.get("warnings") or []:
         click.echo(f"rmx curator: {w}", err=True)
     root = _cli._root()
@@ -888,42 +896,19 @@ def curator_status(drain: bool, quiet_when_empty: bool, limit: int, as_json: boo
             return str(Path(p).resolve().relative_to(root.parent))
         except ValueError:
             return p
-    rels = sorted({_rel(e["path"]) for e in out.get("entries") or [] if e.get("path")})
-    shown = set(rels[:limit])
-    cap: "int | None" = None
+    # Task 24.6 R1: the line is the VERB's render (`text`, `shown`), so the mod injects the
+    # bytes this command prints. Plain stdout: the hook surfaces it as Claude context.
+    shown = set(out.get("shown") or [])
+    text = out.get("text") or ""
     if as_json:
         click.echo(json.dumps(out))
-    elif not rels:
+    elif out.get("said_before"):
+        pass
+    elif not text:
         if not quiet_when_empty:
             _cli.console.print("curator queue: empty")
     else:
-        from refmatrix import hook_budget as _hb
-        try:
-            cap = _hb.resolve("curator_status", max_bytes)
-        except ValueError as e:
-            raise click.ClickException(str(e)) from e
-        overflow = max(0, len(rels) - limit)
-        left = (out.get("spool") or {}).get("remaining_files") or 0
-        spool = f" ({left} more spool file(s) not read yet)" if left else ""
-        # Plain stdout — hook surfaces this as additional Claude context. Task 25.1 R0b: the
-        # line is fitted to `cap` bytes, WHOLE paths only, in its existing order (it printed
-        # 1,885 B with 30 queued long paths, every prompt, inside the scan command).
-        paths = [("" if i == 0 else ", ") + r for i, r in enumerate(rels[:limit])]
-        paths[0] = (f"curator-queue: {len(rels)} curator-relevant file change(s) since "
-                    f"last drain. Spawn `gmd-curator` (ingest mode) to cross-link, "
-                    f"surface drift, and crystallize. Paths: ") + paths[0]
-        tail = (f", +{overflow} more" if overflow else "") + spool
-        blocks = paths + ([tail] if tail else [])
-
-        def _trailer(dropped: int) -> str:
-            not_shown = dropped - (1 if tail else 0) + overflow
-            return (f"+{not_shown} more path(s) not shown within {cap} B{spool}; "
-                    f"`rmx curator status --json` lists all")
-        # One byte held back for click.echo's newline: the cap is on what is PRINTED.
-        f = _hb.fit_blocks(blocks, max(1, cap - 1), trailer=_trailer)
-        shown = set(rels[:min(f.kept, len(paths))])
-        if not _curator_line_already_said(root, f.text, drain=drain):
-            click.echo(f.text)
+        click.echo(text)
     if drain and out.get("token"):
         if as_json:
             done = list(out["token"])
@@ -938,60 +923,11 @@ def curator_status(drain: bool, quiet_when_empty: bool, limit: int, as_json: boo
                 # so the hook's stdout context line is unchanged.
                 click.echo(
                     f"rmx curator: kept {kept} spool file(s) not fully shown within "
-                    f"--limit {limit}{f' / {cap} B' if cap else ''}; raise --limit or "
+                    f"--limit {limit} / the line's byte cap; raise --limit or "
                     f"drain with "
                     f"`rmx curator drain --token @<status.json>`", err=True)
         if done:
             _curator_verb(action="drain", token=done)
-
-
-def _curator_line_already_said(root: Path, line: str, *, drain: bool) -> bool:
-    """bug-476 (2026-12-01): `curator-queue: 249 ... change(s)` came back unchanged on every
-    prompt of a session, ~500 B each. Claude Code sets `CLAUDE_CODE_SESSION_ID` in every child
-    of a session; with it set, the HOOK's line is said once per session and again only when it
-    changes (the last line said is kept under the store, one file per session, so parallel
-    sessions never share a write). Without it, True is never returned: every call prints, as
-    before. A state that cannot be read or written is said on stderr and the line prints.
-
-    bsd-0904 B1 (L426, 2026-12-01): the session id alone was the key, and every child of a
-    session carries it, so an agent's explicit `rmx curator status` printed '' after the hook
-    had said the line, and `status --drain` printed '' and drained the spool it never showed
-    (bug-157's loss, again). Only the hook invocation (`RMX_INVOCATION_SOURCE=hook`, which
-    HOOK_ENV exports) is ever suppressed, and never with `--drain`: a drain prints every entry
-    it drains. Any other call returns False without reading or writing the state."""
-    import hashlib
-    import re
-    from refmatrix import telemetry as _tel
-    if drain or _tel.invocation_source() != "hook":
-        return False
-    session = os.environ.get("CLAUDE_CODE_SESSION_ID", "").strip()
-    if not session:
-        return False
-    name = re.sub(r"[^A-Za-z0-9._-]", "_", session)[:120]
-    p = root / "curator_said" / f"{name}.sha"
-    digest = hashlib.sha256(line.encode("utf-8")).hexdigest()
-    try:
-        if p.read_text(encoding="ascii").strip() == digest:
-            return True
-    except FileNotFoundError:
-        pass
-    except (OSError, ValueError) as e:
-        click.echo(f"rmx curator: could not read the said-line state {p}: "
-                   f"{type(e).__name__}: {e}", err=True)
-    tmp = p.with_name(f".{p.name}.{os.getpid()}.tmp")
-    try:
-        p.parent.mkdir(parents=True, exist_ok=True)
-        tmp.write_text(digest + "\n", encoding="ascii")
-        os.replace(tmp, p)
-    except OSError as e:
-        click.echo(f"rmx curator: could not keep the said-line state {p}: "
-                   f"{type(e).__name__}: {e}; the line prints again next prompt", err=True)
-        try:
-            tmp.unlink(missing_ok=True)
-        except OSError as e2:
-            click.echo(f"rmx curator: could not remove the temp {tmp}: "
-                       f"{type(e2).__name__}: {e2}", err=True)
-    return False
 
 
 def _expand_drain_token(values) -> "list[str]":

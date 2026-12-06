@@ -28,7 +28,10 @@ TS_TEST_FILES = ("transport.test.ts", "client.test.ts", "prefilter.test.ts", "ho
                  # import, so a missing module fails its whole file: red-245 notes, issue 1)
                  "handshake.test.ts", "routing.test.ts", "health.test.ts", "outbox.test.ts",
                  "config.test.ts", "clear.test.ts", "result_shape.test.ts", "agents.test.ts",
-                 "sidecar.test.ts")
+                 "sidecar.test.ts",
+                 # task 24.6 R13 (red-246): context and observation
+                 "context.test.ts", "observe.test.ts", "stop.test.ts", "rules.test.ts",
+                 "standdown.test.ts")
 
 
 def claude() -> str:
@@ -241,3 +244,35 @@ def test_the_mod_version_is_the_release_version():
     bumped = version_ts.replace("MOD_VERSION = '", "MOD_VERSION = '9.")
     assert [p.split(" is ")[0] for p in mod_version_problems(pyproject, manifest, bumped)] == [
         "mod/src/version.ts"]
+
+
+# ---- task 24.6 R6, AC-5: the mod never returns `allow` of its own -------------------------------
+
+_ALLOW_LITERAL = re.compile(r"""decision\s*:\s*['"]allow['"]""")
+_TS_COMMENT = re.compile(r"//[^\n]*|/\*.*?\*/", re.S)
+
+
+def returned_allows(src_dir: Path) -> "list[str]":
+    """The hand-written modules of `src_dir` (the generated ones carry verb text, not decisions)
+    that build a `decision: 'allow'` of their own, comments left out. ADR 0007 `#dispatcher-allow`:
+    a pass returns `next`'s verdict, so exactly one transport ever says `allow`."""
+    out = []
+    for p in sorted(Path(src_dir).glob("*.ts")):
+        if _ALLOW_LITERAL.search(_TS_COMMENT.sub("", p.read_text(encoding="utf-8"))):
+            out.append(p.name)
+    return out
+
+
+def test_no_mod_source_builds_an_allow_decision_and_a_planted_one_is_flagged(tmp_path):
+    """24.6 AC-5 ("no code path returns `allow`"), a guard on a stated rule (ADR 0007
+    `#dispatcher-allow`). Green at HEAD by design (the mod has no `tool.check` hook). Its must-fail
+    case: a copy of `mod/src` with one `return { decision: 'allow' }` is flagged by file name, and an
+    `allow` in a comment is not."""
+    assert returned_allows(MOD / "src") == [], returned_allows(MOD / "src")
+    plant = tmp_path / "src"
+    shutil.copytree(MOD / "src", plant, ignore=shutil.ignore_patterns("generated"))
+    (plant / "planted.ts").write_text("export const v = () => ({ decision: 'allow', rule: 'x' })\n",
+                                      encoding="utf-8")
+    (plant / "commented.ts").write_text("// returns { decision: 'allow' } only from next\n",
+                                        encoding="utf-8")
+    assert returned_allows(plant) == ["planted.ts"], returned_allows(plant)

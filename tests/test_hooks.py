@@ -1115,3 +1115,262 @@ def test_hook_args_has_a_row_for_exactly_the_commands_render_managed_renders(tmp
     rows = [r for rs in hooks.hook_args(flags)["events"].values() for r in rs]
     for verb, cmd in HOOK_ARG_COMMANDS.items():
         assert (cmd in rendered) == any(r["verb"] == verb for r in rows), (verb, flags)
+
+
+# ---- task 24.6 R7 (AC-6, red-246): the stand-down guard, `rmx install-hooks --mod-guard` ---------
+#
+# `--mod-guard <classes>` records `flags.mod_guard` in `.claude/rmx-hooks.json` (as `--instructions`
+# records its event list) and `MOD_GUARD(class)` prefixes exactly the moved entries of each listed
+# class (d9). The classes and the entries that move (the plan's event map): `prompt` the
+# UserPromptSubmit scan, curator, recall and `input` capture; `tool` the PreToolUse / PostToolUse
+# capture pair and the edit enqueue; `stop` the Stop and SubagentStop flush, `say` and summarize;
+# `rules` the compiled dispatcher `rules fire` (PreToolUse, PostToolUse). Every other entry
+# (SessionStart's, the handoff nudge, the launch ledger, the failure report) is not moved and has
+# no guard.
+
+_MOVED = {
+    "prompt": (("UserPromptSubmit",), (r"rmx scan-prompt", r"rmx curator status",
+                                       r"focus hook --event input", r"memory recall --stdin-json")),
+    "tool": (("PreToolUse", "PostToolUse"), (r"focus hook --event tool-pre",
+                                             r"focus hook --event tool(?![-\w])",
+                                             r"--enqueue-only")),
+    "stop": (("Stop", "SubagentStop"), (r"sync --flush-queue", r"focus hook --event say",
+                                        r"focus summarize")),
+    "rules": (("PreToolUse", "PostToolUse"), (r"rules fire",)),
+}
+
+
+_SPEC_GUARD = ('[ -n "${RMX_MOD_LIVE:-}" ] && [ $(( $(/bin/date +%s) - RMX_MOD_LIVE )) -lt 45 ] '
+               '&& case ",${RMX_MOD_EVENTS:-}," in *,<class>,*) exit 0;; esac; ')
+
+
+def _prefixed(hooks: dict, classes) -> dict:
+    """`hooks` with R7's guard text in front of every moved entry of a listed class: what a
+    correct `--mod-guard` render holds, built by hand so the census and the run machinery below
+    are SEEN to pass a right render before the option exists (they are then seen to fail it)."""
+    out = {}
+    for event, entries in hooks.items():
+        out[event] = [{**e, "hooks": [
+            {**hk, "command": (_SPEC_GUARD.replace("<class>", cls) + hk["command"])
+             if (cls := _entry_class(event, hk["command"])) in classes else hk["command"]}
+            for hk in e["hooks"]]} for e in entries]
+    return out
+
+
+def _apply_guard(root, classes, *extra):
+    args = list(_iu.APPLY_ARGS)
+    args.insert(1, "--no-git")
+    return _iu.rmx(root, *args, "--mod-guard", ",".join(classes), *extra, timeout=180)
+
+
+def _entry_class(event: str, cmd: str) -> "str | None":
+    """The class an entry of the generated block belongs to, None when it is not moved."""
+    for cls, (events, needles) in _MOVED.items():
+        if event in events and any(re.search(n, cmd) for n in needles):
+            return cls
+    return None
+
+
+def _guard_of(cmd: str) -> "str | None":
+    """The class a command's stand-down guard names (`*,<class>,*)` in its `case`), or None."""
+    if "RMX_MOD_LIVE" not in cmd:
+        return None
+    m = re.search(r"\*,([a-z]+),\*\)", cmd)
+    return m.group(1) if m else "?"
+
+
+def _guard_problems(hooks: dict, classes) -> "list[str]":
+    out = []
+    for event, entries in hooks.items():
+        for e in entries:
+            for hk in e.get("hooks", []):
+                cmd = hk.get("command", "")
+                cls = _entry_class(event, cmd)
+                want = cls if cls in classes else None
+                got = _guard_of(cmd)
+                if got != want:
+                    out.append(f"{event}: {cmd[-70:]!r} guard {got!r}, want {want!r}")
+                elif got is not None:
+                    first = min((i for i in (cmd.find("rmx "), cmd.find("python3 "),
+                                             cmd.find("exec 3>&1")) if i >= 0), default=len(cmd))
+                    if cmd.index("RMX_MOD_LIVE") > first:
+                        out.append(f"{event}: the guard is not before the first process: {cmd[:90]!r}")
+    return out
+
+
+@pytest.mark.parametrize("classes", [["prompt"], ["prompt", "tool", "stop"], ["rules"]],
+                         ids=["prompt", "prompt-tool-stop", "rules"])
+def test_mod_guard_prefixes_exactly_the_moved_entries_of_the_listed_classes(classes):
+    """AC-6, R7, d9: after `rmx install-hooks --apply --mod-guard <classes>` every moved entry of a
+    listed class starts with its class guard (before the first process, and outside `_counted`),
+    no moved entry of an unlisted class and no other entry has one, and the list is recorded in
+    `.claude/rmx-hooks.json` `flags.mod_guard`. The census sees a planted bypass (a listed class's
+    entry with its guard stripped; an unmoved entry with one). HEAD:
+    `Error: No such option: --mod-guard`."""
+    root, proj = _iu.sandbox()
+    extra = ("--instructions", ",".join(_iu.DISPATCH_EVENTS)) if "rules" in classes else ()
+    # the census passes a hand-prefixed render and fails the unprefixed one (it can fire)
+    plain = _iu.render_hooks(proj, instructions=_iu.DISPATCH_EVENTS if "rules" in classes else None)
+    assert _guard_problems(_prefixed(plain, classes), classes) == [], \
+        _guard_problems(_prefixed(plain, classes), classes)
+    assert _guard_problems(plain, classes), "the census passed a render with no guard"
+    r = _apply_guard(root, classes, *extra)
+    assert r.returncode == 0, f"fixture: --apply --mod-guard failed: {_iu.out_of(r)[-1500:]}"
+    hooks = _iu.settings_hooks(proj)
+    assert json.loads((proj / ".claude" / "rmx-hooks.json").read_text())["flags"]["mod_guard"] \
+        == classes
+    seen = {_entry_class(ev, hk["command"]) for ev, es in hooks.items() for e in es
+            for hk in e["hooks"]} - {None}
+    assert seen >= set(classes), f"the census walks too little: {seen}"
+    assert _guard_problems(hooks, classes) == [], _guard_problems(hooks, classes)
+
+    # the planted bypasses: the census must fire on each
+    some = next(hk for es in hooks.values() for e in es for hk in e["hooks"]
+                if _guard_of(hk["command"]))
+    stripped = {ev: [{**e, "hooks": [{**hk, "command": hk["command"].replace(
+        "RMX_MOD_LIVE", "RMX_X") if hk is some else hk["command"]} for hk in e["hooks"]]}
+        for e in es] for ev, es in hooks.items()}
+    assert _guard_problems(stripped, classes), "the census passed a stripped guard"
+    unmoved = {**hooks, "SessionStart": hooks["SessionStart"] + [{"hooks": [{
+        "type": "command", "command": some["command"]}]}]}
+    assert _guard_problems(unmoved, classes), "the census passed a guard on an unmoved entry"
+
+
+def _shim_world(tmp_path):
+    """A HOME whose `bin/rmx` records that it was started, so `exits 0 without starting rmx` is
+    seen on the file system (a real process boundary faked, registered in the mock registry)."""
+    home = tmp_path / "home"
+    (home / "bin").mkdir(parents=True)
+    log = tmp_path / "rmx-started.log"
+    shim = home / "bin" / "rmx"
+    shim.write_text(f'#!/bin/sh\necho "$@" >> "{log}"\nexit 0\n', encoding="utf-8")
+    shim.chmod(0o755)
+    return home, log
+
+
+def _run_guarded(cmd, home, env_in, *, live=None, events=None):
+    import subprocess
+    env = {"HOME": str(home), "PATH": "/usr/bin:/bin:/usr/sbin:/sbin"}
+    if live is not None:
+        env["RMX_MOD_LIVE"] = str(int(live))
+    if events is not None:
+        env["RMX_MOD_EVENTS"] = events
+    return subprocess.run(["/bin/bash", "-c", cmd], input=json.dumps(env_in).encode(), env=env,
+                          capture_output=True, timeout=60)
+
+
+_GUARD_CASES = [("prompt", "UserPromptSubmit", r"focus hook --event input"),
+                ("tool", "PostToolUse", r"focus hook --event tool(?![-\w])"),
+                ("stop", "Stop", r"focus hook --event say")]
+
+
+def _run_cases(hooks: dict, cls: str, event: str, needle: str, base, proj) -> str:
+    """Run the `cls` entry of `event` matching `needle` under `bash -c` against the shim `rmx` in
+    five marker states; `"ok"` or the first state that went wrong."""
+    import time
+    cmd = next(hk["command"] for e in hooks[event] for hk in e["hooks"]
+               if re.search(needle, hk["command"]))
+    start = next(hk["command"] for e in hooks["SessionStart"] for hk in e["hooks"]
+                 if "focus hook --event session-start" in hk["command"])
+    env_in = {"session_id": "s-guard", "hook_event_name": event, "prompt": "p", "cwd": str(proj),
+              "tool_name": "Read", "tool_input": {}, "transcript_path": ""}
+    now = time.time()
+    everything = ("prompt", "tool", "stop")
+    n = [0]
+
+    def ran(live, events, c=cmd):
+        home, log = _shim_world(base / f"w{n[0]}")
+        n[0] += 1
+        res = _run_guarded(c, home, env_in, live=live, events=events)
+        assert res.returncode == 0, res.stderr[-400:]
+        return log.exists()
+
+    if ran(now, ",".join(everything)):
+        return "a fresh marker with the class listed still started rmx"
+    if not ran(now - 60, ",".join(everything)):
+        return "a 60 s old marker stood down"
+    if not ran(now, ",".join(c for c in everything if c != cls)):
+        return "a class not in RMX_MOD_EVENTS stood down"
+    if not ran(None, None):
+        return "no marker at all stood down"
+    if not ran(now, ",".join(everything), start):
+        return "an unmoved entry stood down"
+    return "ok"
+
+
+@pytest.mark.parametrize("cls,event,needle", _GUARD_CASES, ids=[c[0] for c in _GUARD_CASES])
+def test_a_guarded_entry_exits_0_on_a_fresh_marker_and_runs_on_a_60s_old_one(
+        cls, event, needle, tmp_path):
+    """AC-6, R7, d8: under `bash -c` with a fresh marker and the class listed a guarded entry exits
+    0 without starting `rmx`; with a 60 s old marker (the window is 45 s), with the class not in
+    `RMX_MOD_EVENTS`, or with no marker at all it runs `rmx`. A moved entry the option does not
+    list, and an unmoved entry, run whatever the marker. The run machinery is first seen on the
+    spec's own guard text put in front of the unguarded render by hand. HEAD:
+    `Error: No such option: --mod-guard`. (The two timings of R7 are GREEN's measurement.)"""
+    root, proj = _iu.sandbox()
+    synthetic = _prefixed(_iu.render_hooks(proj, instructions=None), ["prompt", "tool", "stop"])
+    assert _guard_of(next(hk["command"] for e in synthetic[event] for hk in e["hooks"]
+                          if re.search(needle, hk["command"]))) == cls
+    fixed = _run_cases(synthetic, cls, event, needle, tmp_path / "synthetic", proj)
+    assert fixed == "ok", f"fixture: the run machinery fails on the spec's own guard text: {fixed}"
+    r = _apply_guard(root, ["prompt", "tool", "stop"])
+    assert r.returncode == 0, f"fixture: --apply --mod-guard failed: {_iu.out_of(r)[-1500:]}"
+    got = _run_cases(_iu.settings_hooks(proj), cls, event, needle, tmp_path / "real", proj)
+    assert got == "ok", got
+
+
+def test_mod_guard_on_a_project_that_already_has_rmx_hooks_records_nothing_without_force():
+    """bug-562 (task 24.6 A2, the lead's AC-9 run): on a project whose `.claude/settings.json`
+    already holds rmx hooks, `rmx install-hooks --apply --mod-guard <classes>` without `--force`
+    skipped the settings write yet recorded `flags.mod_guard`, so the mod worked every listed
+    class while the unguarded shell entries ran too. The flag and the guarded entries land
+    together or not at all: the call exits non-zero naming `--force`, writes nothing (the flags
+    file and the settings are byte-identical) and no entry is guarded. Twin: the same call with
+    `--force` records the flag and guards the entries."""
+    root, proj = _iu.sandbox()
+    plain = ("install-hooks", "--no-git", "--no-briefing", "--no-agent-env", "--no-search",
+             "--apply")
+    first = _iu.rmx(root, *plain, timeout=180)
+    assert first.returncode == 0, f"fixture: the first --apply failed: {_iu.out_of(first)[-1500:]}"
+    settings, flags_p = proj / ".claude" / "settings.json", proj / ".claude" / "rmx-hooks.json"
+    assert "RMX_INVOCATION_SOURCE=hook" in settings.read_text(), "fixture: no rmx hooks written"
+    before = (settings.read_bytes(), flags_p.read_bytes())
+
+    r = _iu.rmx(root, *plain, "--mod-guard", "prompt,tool,stop", timeout=180)
+    out = _iu.out_of(r)
+    assert r.returncode != 0, f"bug-562: --mod-guard without --force exited 0:\n{out[-1500:]}"
+    assert "--force" in out and "already has rmx hooks" in out, (
+        f"the refusal does not say why or name --force:\n{out[-1500:]}")
+    assert (settings.read_bytes(), flags_p.read_bytes()) == before, (
+        "bug-562: the refused call wrote the settings or the flags")
+    assert "mod_guard" not in json.loads(flags_p.read_text())["flags"], "the flag was recorded"
+    assert "RMX_MOD_LIVE" not in settings.read_text(), "an entry was guarded"
+
+    forced = _iu.rmx(root, *plain, "--force", "--mod-guard", "prompt,tool,stop", timeout=180)
+    assert forced.returncode == 0, f"twin: --force failed: {_iu.out_of(forced)[-1500:]}"
+    assert json.loads(flags_p.read_text())["flags"]["mod_guard"] == ["prompt", "tool", "stop"]
+    assert _guard_problems(_iu.settings_hooks(proj), ["prompt", "tool", "stop"]) == []
+
+
+def test_check_is_clean_after_apply_with_the_mod_guard():
+    """AC-6, d9: `rmx install-hooks --check` re-renders from the recorded flags, so it is clean
+    after `--apply --mod-guard`, a later plain `--apply` KEEPS the recorded list (as it keeps
+    `instructions`), and a hand edit that drops a guard from the installed settings is reported.
+    HEAD: `Error: No such option: --mod-guard`."""
+    root, proj = _iu.sandbox()
+    r = _apply_guard(root, ["prompt", "stop"])
+    assert r.returncode == 0, f"fixture: --apply --mod-guard failed: {_iu.out_of(r)[-1500:]}"
+    c = _iu.check(root)
+    assert c.returncode == 0, f"--check after --apply --mod-guard: {_iu.out_of(c)[-1500:]}"
+    again = _iu.apply(root)
+    assert again.returncode == 0, _iu.out_of(again)[-1500:]
+    flags = json.loads((proj / ".claude" / "rmx-hooks.json").read_text())["flags"]
+    assert flags["mod_guard"] == ["prompt", "stop"], "a plain --apply dropped the recorded list"
+    assert _guard_problems(_iu.settings_hooks(proj), ["prompt", "stop"]) == []
+    assert _iu.check(root).returncode == 0
+
+    settings = proj / ".claude" / "settings.json"
+    text = settings.read_text()
+    assert "RMX_MOD_LIVE" in text, "fixture: no guard in the installed settings"
+    settings.write_text(text.replace("RMX_MOD_LIVE", "RMX_NOT_THE_MARKER"), encoding="utf-8")
+    assert _iu.check(root).returncode != 0, "--check passed settings with the guards stripped"
