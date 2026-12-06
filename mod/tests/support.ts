@@ -200,7 +200,9 @@ function answers(w: any): Record<string, (e: any) => any> {
     'ui.status': () => ({ value: undefined }),
     'ui.toast': () => ({ value: undefined }),
     'ui.log': () => ({ value: undefined }),
-    'store.get': e => ({ value: clone(w.store.get(e.key)), ...(e.isVersioned && { version: w.storeVersions.get(e.key) ?? 0 }) }),
+    // an unset key reads `undefined`, as the engine's `$.store.get` answers (2.1.337 types); a
+    // `clone` of it would throw (lead's edit, green-245's dispute, 2026-12-05)
+    'store.get': e => ({ value: w.store.has(e.key) ? clone(w.store.get(e.key)) : undefined, ...(e.isVersioned && { version: w.storeVersions.get(e.key) ?? 0 }) }),
     'store.set': e => {
       const cur = w.storeVersions.get(e.key) ?? 0
       const isSet = e.ifVersion === undefined || e.ifVersion === cur
