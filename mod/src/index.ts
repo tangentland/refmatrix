@@ -5,8 +5,8 @@
 //
 //   session.start  the handshake (R2): discovery, identity, the tools registered, the tick
 //   session.end    reason `clear` keeps the timers; any other stops them (d1)
-//   tool.call      (24.6 R2, R6) FIRST, every tool: observe it around `next` and run the rules'
-//                  post half; registered before the per-tool hooks so the mod's own tools are
+//   tool.call      (24.6 R2, R6) FIRST, every tool: observe it around `next`, run the rules'
+//                  post half and attach the rules' context texts to the result; registered before the per-tool hooks so the mod's own tools are
 //                  observed around their answer
 //   tool.call      one matcher per generated tool (R1): serve it, or `next(e)` for a tool this
 //                  session did not register (R11)
@@ -31,7 +31,7 @@ import { callOf, observePost, observePre } from './observe.ts'
 import type { Call } from './observe.ts'
 import { noteProvider } from './copy.ts'
 import { serveToolCall } from './route.ts'
-import { onToolCheck, rulesPost } from './rules.ts'
+import { attachContext, onToolCheck, resetRules, rulesPost, takeHeld } from './rules.ts'
 import { resetSidecar } from './sidecar.ts'
 import { S, TOOL_PREFIX, errText, normaliseOptions, resetModule, say } from './session.ts'
 import { works } from './standdown.ts'
@@ -42,6 +42,7 @@ export const register: Register = ((on: any, options?: any) => {
   resetModule(normaliseOptions(options))
   resetAgents()
   resetSidecar()
+  resetRules()
 
   on('session.start', async ($: any, e: any, next: any) => {
     try {
@@ -61,7 +62,8 @@ export const register: Register = ((on: any, options?: any) => {
     return next(e)
   })
 
-  // 24.6 R2, R3, R6: every tool call, every loop. The answer `next` gives is returned as given.
+  // 24.6 R2, R3, R6: every tool call, every loop. The answer `next` gives is returned as given,
+  // plus the rules' context texts in its `context` array (L503 (1)).
   on('tool.call', async ($: any, e: any, next: any) => {
     const observing = works('tool')
     const ruling = works('rules')
@@ -73,16 +75,25 @@ export const register: Register = ((on: any, options?: any) => {
     } catch (err) {
       await say($, `rmx: tool.call: ${errText(err)}`)
     }
-    const answer = await next(e)
+    let answer: unknown
+    let pre: string[] = []
+    try {
+      answer = await next(e)
+    } finally {
+      // the PreToolUse text held for this call is dropped here, whatever `next` did
+      pre = ruling ? takeHeld(call?.toolUseId ?? (typeof e?.tool_use_id === 'string' ? e.tool_use_id : undefined)) : []
+    }
+    let post: string[] = []
     if (call !== undefined) {
       try {
         if (observing) await observePost($, call, answer)
-        if (ruling) await rulesPost($, call, answer)
+        if (ruling) post = await rulesPost($, call, answer)
       } catch (err) {
         await say($, `rmx: tool.call: ${errText(err)}`)
       }
     }
-    return answer
+    // a rules `context` answer reaches the model as entries of this result's `context` (L503 (1))
+    return await attachContext($, answer, [...pre, ...post])
   }).catch(($: any, e: any, next: any) => next(e))
 
   for (const t of TOOLS) {
