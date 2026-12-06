@@ -115,6 +115,26 @@ describe('routing', () => {
     expect(spawns(w).length, 'busy or undialable licensed a spawn').toBe(0)
   })
 
+  // Amendment A1 (the lead's test, 2026-12-05): on Claude Code 2.1.337 a socket path of 104 bytes
+  // or more rejects ENOENT, not ENAMETOOLONG (eval/mod_probe/batch4, re-probe row 21), so the twin
+  // alone would read it as absent and spawn. The mod checks the length before any fetch.
+  test('a store socket path of 104 bytes or more is undialable before any fetch: zero fetches, zero spawns', async ($, on) => {
+    const dir = `${PROJECT}/.refmatrix/`
+    const long = `${dir}${'s'.repeat(104 - dir.length - '.sock'.length)}.sock`
+    expect(new TextEncoder().encode(long).length).toBe(104)
+    const w = world(on)
+    w.discover = () => discoverUp({ http_socket: long, http_socket_bytes: 104 })
+    w.files[`${dir}identity.json`] = JSON.stringify(identity({ http_socket: long, http_socket_bytes: 104 }))
+    w.verbs.rmx_context = (req: any) => rejection('missing', req.socketPath)   // 2.1.337's answer
+    await start($, w)
+    const r = await $.tool.call({ tool: 'mcp__rmx__context', ref: 'x' })
+    expect(r?.isError, `expected an error result, received ${r === undefined ? 'no answer from the mod' : JSON.stringify(r)}`).toBe(true)
+    expect(text(r).startsWith('TransportUndialable: '), text(r)).toBe(true)
+    expect(text(r)).toContain('too long')
+    expect(fetches(w, undefined, long).length, 'the mod dialed a socket path of 104 bytes').toBe(0)
+    expect(spawns(w).length, 'an undialable store licensed a spawn').toBe(0)
+  })
+
   test('`rmx_bin: null` answers an error naming `identity.json` and `rmx_bin_error`', async ($, on) => {
     const w = world(on)
     w.discover = () => discoverUp({ rmx_bin: null }, { rmx_bin: null, rmx_bin_error: 'FileNotFoundError: no plist for this store' })
