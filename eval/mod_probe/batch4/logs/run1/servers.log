@@ -1,0 +1,11 @@
+18:28:33 ok server on 101 B
+18:28:33 ok server on 103 B
+18:28:33 servers up pid=86613
+18:28:44 reset: closed with linger 0
+18:28:44 ok: served /probe?case=ok on /private/tmp/claude-501/s/812276742440/scratchpad/b4/s/ok.sock
+18:28:44 ok: served /probe?case=len101_ok on /private/tmp/claude-501/s/812276742440/scratchpad/b4/s/LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL.sock
+18:28:44 ok: served /probe?case=len103_ok on /private/tmp/claude-501/s/812276742440/scratchpad/b4/s/LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL.sock
+18:28:44 hang: accepted #1
+18:28:46 hang: #1 closed by client
+18:28:46 hang: accepted #2
+18:29:16 hang: #2 closed by client

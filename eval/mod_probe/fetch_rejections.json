@@ -1,8 +1,8 @@
 {
   "format": 1,
-  "version": "2.1.304",
-  "source": "eval/mod_probe/batch2/logs/c5/probe.log (probe 5, `rpnet`, 2026-10-20; write-up: batch2/batch2-results.md#p5)",
-  "note": "Claude Code 2.1.304, the engine's `$.http.fetch(url, {socketPath})` rejections. The re-probe on the engine in use (re-probe row 21) replaces this file; a regular file, a reset and the 101 / 104 byte paths are still to run.",
+  "version": "2.1.337",
+  "source": "eval/mod_probe/batch2/logs/c5/probe.log (probe 5, `rpnet`, 2026-10-20; write-up: batch2/batch2-results.md#p5); 2.1.337 rows: eval/mod_probe/batch4/logs/run1/probe.log (re-probe rows 21, batch 4, rp7, 2026-12-05; write-up batch4/batch4-results.md)",
+  "note": "Each row names the Claude Code version it was recorded on. 2.1.337 (batch 4) is the engine in use; its strings for missing, refused and the 30 s abort equal 2.1.304's, and a path of 104 B or more rejects ENOENT, not ENAMETOOLONG (24.5 amendment A1). The 2.1.304 rows stay: TRANSPORT_CASES' too_long row still feeds the twin's ENAMETOOLONG mapping from them.",
   "rejections": [
     {
       "case": "missing",
@@ -16,7 +16,8 @@
         "stack",
         "line",
         "column"
-      ]
+      ],
+      "version": "2.1.304"
     },
     {
       "case": "refused",
@@ -30,7 +31,8 @@
         "stack",
         "line",
         "column"
-      ]
+      ],
+      "version": "2.1.304"
     },
     {
       "case": "too_long",
@@ -44,7 +46,8 @@
         "stack",
         "line",
         "column"
-      ]
+      ],
+      "version": "2.1.304"
     },
     {
       "case": "engine_abort",
@@ -52,6 +55,142 @@
       "code": null,
       "message": "rpnet: $.http.fetch(http://rmx/probe?case=d) over /tmp/rp5/hang.sock aborted: no complete answer within 30000ms",
       "socket_path_bytes": 18,
+      "own_keys": [
+        "message",
+        "name",
+        "stack",
+        "line",
+        "column"
+      ],
+      "version": "2.1.304"
+    },
+    {
+      "case": "missing",
+      "version": "2.1.337",
+      "name": "HooksError",
+      "code": null,
+      "message": "rp7: $.http.fetch(http://rmx/probe?case=missing) over /private/tmp/claude-501/s/812276742440/scratchpad/b4/s/nonexist.sock failed: ENOENT: ENOENT: Was there a typo in the url or port?",
+      "socket_path_bytes": 68,
+      "own_keys": [
+        "message",
+        "name",
+        "stack",
+        "line",
+        "column"
+      ]
+    },
+    {
+      "case": "refused",
+      "version": "2.1.337",
+      "name": "HooksError",
+      "code": null,
+      "message": "rp7: $.http.fetch(http://rmx/probe?case=refused) over /private/tmp/claude-501/s/812276742440/scratchpad/b4/s/dead.sock failed: ECONNREFUSED: ECONNREFUSED: Was there a typo in the url or port?",
+      "socket_path_bytes": 64,
+      "own_keys": [
+        "message",
+        "name",
+        "stack",
+        "line",
+        "column"
+      ]
+    },
+    {
+      "case": "regular_file",
+      "version": "2.1.337",
+      "name": "HooksError",
+      "code": null,
+      "message": "rp7: $.http.fetch(http://rmx/probe?case=regular_file) over /private/tmp/claude-501/s/812276742440/scratchpad/b4/s/regular.sock failed: ENOTSOCK: ENOTSOCK: Was there a typo in the url or port?",
+      "socket_path_bytes": 67,
+      "own_keys": [
+        "message",
+        "name",
+        "stack",
+        "line",
+        "column"
+      ]
+    },
+    {
+      "case": "reset",
+      "version": "2.1.337",
+      "name": "HooksError",
+      "code": null,
+      "message": "rp7: $.http.fetch(http://rmx/probe?case=reset) over /private/tmp/claude-501/s/812276742440/scratchpad/b4/s/reset.sock failed: ECONNRESET: ECONNRESET: The socket connection was closed unexpectedly. For more information, pass `verbose: true` in the second argument to fetch()",
+      "socket_path_bytes": 65,
+      "own_keys": [
+        "message",
+        "name",
+        "stack",
+        "line",
+        "column"
+      ]
+    },
+    {
+      "case": "too_long_104",
+      "version": "2.1.337",
+      "name": "HooksError",
+      "code": null,
+      "message": "rp7: $.http.fetch(http://rmx/probe?case=len104_missing) over /private/tmp/claude-501/s/812276742440/scratchpad/b4/s/LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL.sock failed: ENOENT: ENOENT: Was there a typo in the url or port?",
+      "socket_path_bytes": 104,
+      "own_keys": [
+        "message",
+        "name",
+        "stack",
+        "line",
+        "column"
+      ]
+    },
+    {
+      "case": "too_long_124",
+      "version": "2.1.337",
+      "name": "HooksError",
+      "code": null,
+      "message": "rp7: $.http.fetch(http://rmx/probe?case=too_long_124) over /private/tmp/claude-501/s/812276742440/scratchpad/b4/s/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.sock failed: ENOENT: ENOENT: Was there a typo in the url or port?",
+      "socket_path_bytes": 124,
+      "own_keys": [
+        "message",
+        "name",
+        "stack",
+        "line",
+        "column"
+      ]
+    },
+    {
+      "case": "engine_abort_2000",
+      "version": "2.1.337",
+      "name": "HooksError",
+      "code": null,
+      "message": "rp7: $.http.fetch(http://rmx/probe?case=hang_timeout2000) over /private/tmp/claude-501/s/812276742440/scratchpad/b4/s/hang.sock aborted: no complete answer within 2000ms",
+      "socket_path_bytes": 64,
+      "own_keys": [
+        "message",
+        "name",
+        "stack",
+        "line",
+        "column"
+      ]
+    },
+    {
+      "case": "timeout_out_of_range",
+      "version": "2.1.337",
+      "name": "HooksError",
+      "code": null,
+      "message": "rp7: http.fetch: init.timeoutMs is a whole number of ms, 1 to 600000 (host check)",
+      "socket_path_bytes": 62,
+      "own_keys": [
+        "message",
+        "name",
+        "stack",
+        "line",
+        "column"
+      ]
+    },
+    {
+      "case": "engine_abort",
+      "version": "2.1.337",
+      "name": "HooksError",
+      "code": null,
+      "message": "rp7: $.http.fetch(http://rmx/probe?case=hang_default) over /private/tmp/claude-501/s/812276742440/scratchpad/b4/s/hang.sock aborted: no complete answer within 30000ms",
+      "socket_path_bytes": 64,
       "own_keys": [
         "message",
         "name",

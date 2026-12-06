@@ -389,6 +389,8 @@ owner's text and is not edited here. {#rev-lead}
 | 29 | drift | R3: `$.process.run`'s 10 min cap | no probe record names `process.run`'s options, cap or timeout shape | q5 |
 | 30 | drift | R7's example version | `pyproject.toml:7` 0.91.0 | `v0.91.0` |
 | 31 | held | the rest of what the spec cites | identity fields `pid`, `version`, `rmx_bin`, `verb_hashes`, `http_socket`, `http_error`, `stopped_at` (`daemon.py:3915-3937, 4016`); the error classes and `ERROR_BY_TYPE` (`errors.ts`); 425 / 503 / 410 / 424 / 422 (`verbs_host.py` `map_exception`, `RETRY_AFTER_S`); `rmx_job` `wait_s ≤ 20`; keys kept 7 days (`PENDING_KEEP_S`); `rmx_store_identity`, `rmx_queues` (hub), `rmx_focus` context; `hooks.json` → `../src/index.ts`; plugin `rmx`; manifest keys `types`, `userConfig` (2.1.333) | no change |
+| A1 | re-probe row 21 (batch 4, 2.1.337, the lead, 2026-12-05) | R4, AC-4: too-long is `TransportUndialable` because the rejection says ENAMETOOLONG | on 2.1.337 a 104- or 124-byte path rejects `failed: ENOENT: …`, which the twin reads as absent and so would spawn ([[mod-probe-batch4-results#too-long]]) | R4: before any fetch, a socket path of 104 UTF-8 bytes or more (`httpsock.SUN_PATH_MAX`) answers `TransportUndialable` with the twin's words, zero fetches, zero spawns; the ENAMETOOLONG mapping stays; the lead adds the test (a world with a long socket path) |
+| A2 | re-probe rows 17 and 30 (batch 4) | R2 (e), q5 / R3, R4 | row 17: `isDeferred: false` is offered without ToolSearch; row 30: options `cwd, env, stdin, timeoutMs, terminal, sandbox`, 30 s default, 1..600000 or an immediate host-check rejection, a timeout rejects `aborted: still running after <N>ms` | none: both hold the text as written (L480 (3)'s clamp is required) |
 
 {#rev-table}
 

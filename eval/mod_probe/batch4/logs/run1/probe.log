@@ -1,0 +1,58 @@
+2026-12-06T02:28:42.748Z tool.register rp7_eager -> mcp__rp7__rp7_eager
+2026-12-06T02:28:42.759Z tool.register rp7_lazy -> mcp__rp7__rp7_lazy
+2026-12-06T02:28:42.767Z tool.register rp7_all -> mcp__rp7__rp7_all
+2026-12-06T02:28:42.767Z session.start interactive=false
+2026-12-06T02:28:42.952Z tool.describe tool=CronCreate in.isDeferred=true out.isDeferred=true provider={"plugin":"engine","tier":"core"}
+2026-12-06T02:28:42.952Z tool.describe tool=CronDelete in.isDeferred=true out.isDeferred=true provider={"plugin":"engine","tier":"core"}
+2026-12-06T02:28:42.952Z tool.describe tool=CronList in.isDeferred=true out.isDeferred=true provider={"plugin":"engine","tier":"core"}
+2026-12-06T02:28:42.952Z tool.describe tool=DesignSync in.isDeferred=true out.isDeferred=true provider={"plugin":"engine","tier":"core"}
+2026-12-06T02:28:42.952Z tool.describe tool=Edit in.isDeferred=undefined out.isDeferred=undefined provider={"plugin":"engine","tier":"core"}
+2026-12-06T02:28:42.952Z tool.describe tool=EnterWorktree in.isDeferred=true out.isDeferred=true provider={"plugin":"engine","tier":"core"}
+2026-12-06T02:28:42.952Z tool.describe tool=ExitWorktree in.isDeferred=true out.isDeferred=true provider={"plugin":"engine","tier":"core"}
+2026-12-06T02:28:42.952Z tool.describe tool=ListAgents in.isDeferred=undefined out.isDeferred=undefined provider={"plugin":"engine","tier":"core"}
+2026-12-06T02:28:42.952Z tool.describe tool=McpTaskCheck in.isDeferred=true out.isDeferred=true provider={"plugin":"engine","tier":"core"}
+2026-12-06T02:28:42.952Z tool.describe tool=Monitor in.isDeferred=true out.isDeferred=true provider={"plugin":"engine","tier":"core"}
+2026-12-06T02:28:42.952Z tool.describe tool=NotebookEdit in.isDeferred=true out.isDeferred=true provider={"plugin":"engine","tier":"core"}
+2026-12-06T02:28:42.953Z tool.describe tool=PushNotification in.isDeferred=true out.isDeferred=true provider={"plugin":"engine","tier":"core"}
+2026-12-06T02:28:42.953Z tool.describe tool=Read in.isDeferred=undefined out.isDeferred=undefined provider={"plugin":"engine","tier":"core"}
+2026-12-06T02:28:42.953Z tool.describe tool=RemoteTrigger in.isDeferred=true out.isDeferred=true provider={"plugin":"engine","tier":"core"}
+2026-12-06T02:28:42.953Z tool.describe tool=ReportFindings in.isDeferred=undefined out.isDeferred=undefined provider={"plugin":"engine","tier":"core"}
+2026-12-06T02:28:42.953Z tool.describe tool=ScheduleWakeup in.isDeferred=undefined out.isDeferred=undefined provider={"plugin":"engine","tier":"core"}
+2026-12-06T02:28:42.953Z tool.describe tool=SendMessage in.isDeferred=true out.isDeferred=true provider={"plugin":"engine","tier":"core"}
+2026-12-06T02:28:42.953Z tool.describe tool=TaskStop in.isDeferred=true out.isDeferred=true provider={"plugin":"engine","tier":"core"}
+2026-12-06T02:28:42.953Z tool.describe tool=ToolSearch in.isDeferred=undefined out.isDeferred=undefined provider={"plugin":"engine","tier":"core"}
+2026-12-06T02:28:42.953Z tool.describe tool=WebSearch in.isDeferred=true out.isDeferred=true provider={"plugin":"engine","tier":"core"}
+2026-12-06T02:28:42.953Z tool.describe tool=Workflow in.isDeferred=undefined out.isDeferred=undefined provider={"plugin":"engine","tier":"core"}
+2026-12-06T02:28:42.953Z tool.describe tool=Write in.isDeferred=undefined out.isDeferred=undefined provider={"plugin":"engine","tier":"core"}
+2026-12-06T02:28:42.953Z tool.describe tool=mcp__rp7__rp7_all in.isDeferred=undefined out.isDeferred=undefined provider={"plugin":"rp7@inline","tier":"user"}
+2026-12-06T02:28:42.953Z tool.describe tool=mcp__rp7__rp7_eager in.isDeferred=undefined out.isDeferred=undefined provider={"plugin":"rp7@inline","tier":"user"}
+2026-12-06T02:28:42.953Z tool.describe tool=mcp__rp7__rp7_lazy in.isDeferred=true out.isDeferred=true provider={"plugin":"rp7@inline","tier":"user"}
+2026-12-06T02:28:42.953Z tool.describe tool=Agent in.isDeferred=undefined out.isDeferred=undefined provider={"plugin":"engine","tier":"core"}
+2026-12-06T02:28:42.953Z tool.describe tool=Skill in.isDeferred=undefined out.isDeferred=undefined provider={"plugin":"engine","tier":"core"}
+2026-12-06T02:28:42.953Z tool.describe tool=Bash in.isDeferred=undefined out.isDeferred=undefined provider={"plugin":"engine","tier":"core"}
+2026-12-06T02:28:42.969Z engine.request #1 tools=15 deferred=2 rp7=["mcp__rp7__rp7_all","mcp__rp7__rp7_eager"]
+2026-12-06T02:28:43.765Z tool.call tool=mcp__rp7__rp7_eager agentId=MAIN
+2026-12-06T02:28:43.781Z rp7_eager SERVED agentId=MAIN
+2026-12-06T02:28:44.581Z tool.call tool=mcp__rp7__rp7_all agentId=MAIN
+2026-12-06T02:28:44.599Z fetch missing bytes=68 init={} after 8ms REJECTED typeof=object ctor=Error name=HooksError code=undefined message="rp7: $.http.fetch(http://rmx/probe?case=missing) over /private/tmp/claude-501/s/812276742440/scratchpad/b4/s/nonexist.sock failed: ENOENT: ENOENT: Was there a typo in the url or port?" own=message,name,stack,line,column
+2026-12-06T02:28:44.602Z fetch refused bytes=64 init={} after 2ms REJECTED typeof=object ctor=Error name=HooksError code=undefined message="rp7: $.http.fetch(http://rmx/probe?case=refused) over /private/tmp/claude-501/s/812276742440/scratchpad/b4/s/dead.sock failed: ECONNREFUSED: ECONNREFUSED: Was there a typo in the url or port?" own=message,name,stack,line,column
+2026-12-06T02:28:44.606Z fetch regular_file bytes=67 init={} after 3ms REJECTED typeof=object ctor=Error name=HooksError code=undefined message="rp7: $.http.fetch(http://rmx/probe?case=regular_file) over /private/tmp/claude-501/s/812276742440/scratchpad/b4/s/regular.sock failed: ENOTSOCK: ENOTSOCK: Was there a typo in the url or port?" own=message,name,stack,line,column
+2026-12-06T02:28:44.609Z fetch reset bytes=65 init={} after 2ms REJECTED typeof=object ctor=Error name=HooksError code=undefined message="rp7: $.http.fetch(http://rmx/probe?case=reset) over /private/tmp/claude-501/s/812276742440/scratchpad/b4/s/reset.sock failed: ECONNRESET: ECONNRESET: The socket connection was closed unexpectedly. For more information, pass `verbose: true` in the second argument to fetch()" own=message,name,stack,line,column
+2026-12-06T02:28:44.612Z fetch ok bytes=62 init={} after 3ms RESOLVED status=200 ok=true text="hello path=/probe?case=ok"
+2026-12-06T02:28:44.615Z fetch len101_ok bytes=101 init={} after 2ms RESOLVED status=200 ok=true text="hello path=/probe?case=len101_ok"
+2026-12-06T02:28:44.618Z fetch len103_ok bytes=103 init={} after 2ms RESOLVED status=200 ok=true text="hello path=/probe?case=len103_ok"
+2026-12-06T02:28:44.620Z fetch len104_missing bytes=104 init={} after 2ms REJECTED typeof=object ctor=Error name=HooksError code=undefined message="rp7: $.http.fetch(http://rmx/probe?case=len104_missing) over /private/tmp/claude-501/s/812276742440/scratchpad/b4/s/LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL.sock failed: ENOENT: ENOENT: Was there a typo in the url or port?" own=message,name,stack,line,column
+2026-12-06T02:28:44.622Z fetch too_long_124 bytes=124 init={} after 2ms REJECTED typeof=object ctor=Error name=HooksError code=undefined message="rp7: $.http.fetch(http://rmx/probe?case=too_long_124) over /private/tmp/claude-501/s/812276742440/scratchpad/b4/s/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.sock failed: ENOENT: ENOENT: Was there a typo in the url or port?" own=message,name,stack,line,column
+2026-12-06T02:28:46.626Z fetch hang_timeout2000 bytes=64 init={"timeoutMs":2000} after 2004ms REJECTED typeof=object ctor=Error name=HooksError code=undefined message="rp7: $.http.fetch(http://rmx/probe?case=hang_timeout2000) over /private/tmp/claude-501/s/812276742440/scratchpad/b4/s/hang.sock aborted: no complete answer within 2000ms" own=message,name,stack,line,column
+2026-12-06T02:28:46.631Z fetch ok_timeout700000 bytes=62 init={"timeoutMs":700000} after 1ms REJECTED typeof=object ctor=Error name=HooksError code=undefined message="rp7: http.fetch: init.timeoutMs is a whole number of ms, 1 to 600000 (host check)" own=message,name,stack,line,column
+2026-12-06T02:28:46.634Z fetch ok_timeout0 bytes=62 init={"timeoutMs":0} after 0ms REJECTED typeof=object ctor=Error name=HooksError code=undefined message="rp7: http.fetch: init.timeoutMs is a whole number of ms, 1 to 600000 (host check)" own=message,name,stack,line,column
+2026-12-06T02:29:16.644Z fetch hang_default bytes=64 init={} after 30006ms REJECTED typeof=object ctor=Error name=HooksError code=undefined message="rp7: $.http.fetch(http://rmx/probe?case=hang_default) over /private/tmp/claude-501/s/812276742440/scratchpad/b4/s/hang.sock aborted: no complete answer within 30000ms" own=message,name,stack,line,column
+2026-12-06T02:29:16.675Z process exit3 init={} after 23ms RESOLVED exitCode=3 stdout="" stderr="" keys=exitCode,stdout,stderr,isStdoutTruncated,isStderrTruncated
+2026-12-06T02:29:16.683Z process signal_term init={} after 5ms RESOLVED exitCode=1 stdout="" stderr="" keys=exitCode,stdout,stderr,isStdoutTruncated,isStderrTruncated
+2026-12-06T02:29:16.684Z process missing_exe init={} after 0ms REJECTED typeof=object ctor=Error name=HooksError code=undefined message="rp7: $.process.run(/nonexistent/rp7-x) failed to start: ENOENT: no such file or directory, posix_spawn '/nonexistent/rp7-x'" own=message,name,stack,line,column
+2026-12-06T02:29:18.253Z process sleep5_timeout1500 init={"timeoutMs":1500} after 1568ms REJECTED typeof=object ctor=Error name=HooksError code=undefined message="rp7: $.process.run(sleep) aborted: still running after 1500ms" own=message,name,stack,line,column
+2026-12-06T02:29:18.255Z process true_timeout700000 init={"timeoutMs":700000} after 1ms REJECTED typeof=object ctor=Error name=HooksError code=undefined message="rp7: process.run: init.timeoutMs is a whole number of ms, 1 to 600000 (host check)" own=message,name,stack,line,column
+2026-12-06T02:29:18.256Z process true_timeout0 init={"timeoutMs":0} after 1ms REJECTED typeof=object ctor=Error name=HooksError code=undefined message="rp7: process.run: init.timeoutMs is a whole number of ms, 1 to 600000 (host check)" own=message,name,stack,line,column
+2026-12-06T02:29:18.257Z process true_timeout_neg init={"timeoutMs":-1} after 1ms REJECTED typeof=object ctor=Error name=HooksError code=undefined message="rp7: process.run: init.timeoutMs is a whole number of ms, 1 to 600000 (host check)" own=message,name,stack,line,column
+2026-12-06T02:29:48.308Z process sleep40_default init={} after 30050ms REJECTED typeof=object ctor=Error name=HooksError code=undefined message="rp7: $.process.run(sleep) aborted: still running after 30000ms" own=message,name,stack,line,column
+2026-12-06T02:29:49.015Z session.end reason=other
