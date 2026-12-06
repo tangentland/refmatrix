@@ -1314,33 +1314,15 @@ def _echo_pack(rec: "_RecallCall", res: dict) -> None:
             f"the payload does not carry")
     rec.delivered = rows[:len(named)]
     rec.pack_res = res
-    text, spans = res["text"], list(res.get("spans") or [])
-    plan = rec.holdout_plan()
-    if plan is not None and text:
-        # Task U1 D3: the chosen hits' hook lines leave the pack; nothing takes their place.
-        from refmatrix import telemetry as _tel, use_observations as _uo
-        items = [{**_tel.recall_item(r, rank=i), **sp,
-                  "metadata": r.get("metadata"),
-                  "source_path": r.get("source_path") or r.get("path")}
-                 for i, (r, sp) in enumerate(zip(rec.delivered, spans), 1)]
-        # The arm is chosen by file (L291 (1)), so each hit's path is known before selection.
-        _uo.set_paths(items, {}, _cli._root().parent)
-        if len(spans) != len(rec.delivered):
-            # L291 (9) M2: a pack whose spans and named rows disagree holds nothing out; said
-            # and counted, never silent.
-            plan._stop(f"the pack named {len(rec.delivered)} hit(s) but gave {len(spans)} "
-                       f"span(s)")
-        chosen = plan.select(items) if len(items) == len(rec.delivered) else []
-        if chosen:
-            payload, kept, done = _uo.withhold(text.encode("utf-8"), items, chosen)
-            text = payload.decode("utf-8")
-            keep = [i for i in range(len(items)) if i not in set(done)]
-            rec.held = [rec.delivered[i] for i in done]
-            rec.delivered = [rec.delivered[i] for i in keep]
-            rec.delivered_ranks = [i + 1 for i in keep]
-            spans = [{k: v for k, v in it.items()
-                      if k in ("offset_bytes", "bytes", "body_offset_bytes", "body_bytes")}
-                     for it in kept]
+    # Task U1 D3 through the verb's `recall_pack_holdout` (one implementation for the CLI hook
+    # and the verb's push, 24.6 AC-11): the chosen hits' hook lines leave the pack.
+    from refmatrix import verbs as _verbs
+    view = _verbs.recall_pack_holdout(_cli._root(), rec.holdout_plan(), rows, res)
+    text, spans = view["text"], view["spans"]
+    if view["held"]:
+        rec.held = view["held"]
+        rec.delivered = view["delivered"]
+        rec.delivered_ranks = view["ranks"]
     rec.echo(text, spans=spans, nl=False)
 
 
@@ -1546,15 +1528,11 @@ class _RecallCall:
             click.echo(f"rmx: prompt_recall: cue not recorded ({cue_err})", err=True)
 
     def cue_error(self) -> "str | None":
-        """Why an observed prompt recall that served rows has no cue ids, else None."""
-        req = self.cue_req
-        if req is None or not req.get("terms") or not (self.delivered or self.held):
-            return None
-        if req.get("error"):
-            return str(req["error"])
-        if "ids" not in req:
-            return "no recall leg returned cue ids"
-        return None
+        """Why an observed prompt recall that served rows has no cue ids, else None (the
+        verb's `recall_cue_error`, one rule for both transports)."""
+        from refmatrix import verbs as _verbs
+        return _verbs.recall_cue_error(self.cue_req,
+                                       served=bool(self.delivered or self.held))
 
     def emit(self) -> None:
         """The call's recall events (21.1 R11), then its injection-capture record (task 31.5
@@ -1583,39 +1561,11 @@ class _RecallCall:
                                    t0=time.perf_counter())
 
     def _capture_blocks(self) -> "list[dict]":
-        """The pack as capture blocks (task 31.5 R0.2): the header line and the `+M more`
-        trailer as `marker`s, and ONE `recall_hit` per hit the packer was given, in rank
-        order: `delivered` (hook line and body), `delivered_hook_only`, or `dropped_bytes`
-        (behind the trailer). From the packer's own result (`named`, `spans`, `line_bytes`),
-        never a search of the text. No body text is stored."""
-        from refmatrix import telemetry as _tel
-        res = self.pack_res
-        if res is None:
-            return []
-        text = str(res.get("text") or "")
-        lines = text.splitlines(keepends=True)
-        rows = list(res.get("memories") or [])
-        named = list(res.get("named") or [])
-        spans = list(res.get("spans") or [])
-        line_bytes = list(res.get("line_bytes") or [])
-        out: "list[dict]" = []
-        if lines:
-            out.append(_tel.capture_block("marker", "delivered", text=lines[0]))
-        for i, r in enumerate(rows):
-            if i < len(named):
-                sp = spans[i] if i < len(spans) else {}
-                state = ("delivered" if sp.get("body_bytes") is not None
-                         else "delivered_hook_only")
-                hook_bytes = sp.get("bytes")
-            else:
-                state = "dropped_bytes"
-                hook_bytes = line_bytes[i] if i < len(line_bytes) else None
-            out.append(_tel.capture_hit(state=state, name=str(r.get("name")), rank=i + 1,
-                                        mtype=r.get("mtype"), scope=r.get("scope") or "project",
-                                        hook_bytes=hook_bytes, content=r.get("content")))
-        if res.get("more") and len(lines) > 1:
-            out.append(_tel.capture_block("marker", "delivered", text=lines[-1]))
-        return out
+        """The pack as capture blocks (task 31.5 R0.2): the verb's `recall_capture_blocks` over
+        the packer's own result, one implementation for the CLI hook and the verb's push (24.6
+        AC-11)."""
+        from refmatrix import verbs as _verbs
+        return _verbs.recall_capture_blocks(self.pack_res)
 
     def _emit_events(self, channel: str) -> "str | None":
         """The ONE emission of the call's recall events; returns the `stm_error` (bug-268) of
@@ -1647,21 +1597,11 @@ class _RecallCall:
             from refmatrix.context import name_spans
             delivered = name_spans(self.payload, delivered)
         else:
-            # A text payload's spans are its renderer's; a text payload without them (or a
-            # count that disagrees) spans nothing, and `call_events` counts every row as
-            # `delivered_unspanned` -- never a guess.
-            spans = self.spans if self.spans is not None and \
-                len(self.spans) == len(delivered) else [None] * len(delivered)
-            for it, sp in zip(delivered, spans):
-                if isinstance(sp, dict):
-                    # A `--pack` span (task 25.1 R9): the hook line's bytes and, when the
-                    # pack carried it whole, the body's -- the packer's layout, never a search.
-                    it["offset_bytes"], it["bytes"] = sp["offset_bytes"], sp["bytes"]
-                    it["body_offset_bytes"] = sp.get("body_offset_bytes")
-                    it["body_bytes"] = sp.get("body_bytes")
-                    continue
-                it["offset_bytes"], it["bytes"] = sp if sp else (None, None)
-                it["body_offset_bytes"] = it["body_bytes"] = None
+            # A text payload's spans are its renderer's (a `--pack`'s or a table's); a text
+            # payload without them (or a count that disagrees) spans nothing, and `call_events`
+            # counts every row as `delivered_unspanned` -- never a guess.
+            from refmatrix import verbs as _verbs
+            _verbs.recall_pack_spans(delivered, self.spans)
         _tel.emit_call(root, channel=channel, invocation=self.invocation,
                        session=self.session, query_id=self.tlog.query_id,
                        retrieved=retrieved, delivered=delivered, payload=self.payload,
@@ -1671,27 +1611,13 @@ class _RecallCall:
 
     def _observe(self, root: Path, channel: str, retrieved: list, delivered: list, held: list,
                  phase: "dict | None") -> dict:
-        """Task U1 D2/D2b for the hook prompt recall: each delivered and withheld hit's `cue`
-        (the prompt's gate-term concepts, one read on the lock-free snapshot) and `path`, and
-        the call's `mode` over the ring as it stood before the prompt. A snapshot that cannot
-        be read leaves `cue` empty and is said, never guessed."""
-        from refmatrix import use_observations as _uo
-        gate = _uo.gate_terms(self.query)
-        for it, row in list(zip(delivered, self.delivered)) + list(zip(held, self.held)):
-            it["metadata"] = row.get("metadata")
-            it["source_path"] = row.get("source_path") or row.get("path")
-        items = delivered + held
-        # L280 (2): the ids came back with the recall itself (`cue_req`); a failure was counted
-        # on the row (`close_row`). A memory's path is its own source file (`metadata`).
-        req = self.cue_req or {}
-        term_ids = list(req.get("ids") or [])
-        by_term = req.get("by_term") or {}
-        _uo.set_paths(items, {}, root.parent)
-        _uo.annotate(items, term_ids=term_ids, name_ids={},
-                     names=_uo.name_map((t, (ids or [None])[0]) for t, ids in by_term.items()),
-                     terms=gate)
-        mode, mode_n = _uo.mode_counts(root, self.session, (phase or {}).get("stm_events_n"))
-        return self.uo_plan.obs(cue_n=len(gate), mode=mode, mode_n=mode_n)
+        """Task U1 D2/D2b for the hook prompt recall: the verb's `recall_observe` (one
+        implementation for the CLI hook and the verb's push, 24.6 AC-11)."""
+        from refmatrix import verbs as _verbs
+        return _verbs.recall_observe(root, self.uo_plan, query=self.query, session=self.session,
+                                     cue_req=self.cue_req, delivered=delivered,
+                                     delivered_rows=self.delivered, held=held,
+                                     held_rows=self.held, phase=phase)
 
 
 @memory_grp.command("link")

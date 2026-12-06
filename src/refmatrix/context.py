@@ -193,6 +193,7 @@ def build_context(
     grep_backstop: bool = True,
     _entities_explicit: bool = False,
     _tokens_explicit: bool = False,
+    max_bytes: "int | None" = None,
 ) -> ContextBundle:
     """Build a context bundle anchored on `ref` (concept name or entity name).
 
@@ -226,8 +227,13 @@ def build_context(
     concept (or vice versa). The first matching concept id becomes the
     anchor. Falls through to literal `resolve_entity` if no canonical
     concept matches — preserves the existing kind:name and code/doc lookup
-    paths."""
+    paths.
+
+    `max_bytes` (task 24.6 R10, bug-552): the admission budget in UTF-8 BYTES instead of
+    `max_tokens`' `estimate_tokens` (1.7x to 2x under on real text): the scan's injected
+    sections pass it; the pull (`rmx context`, `rmx_context`) keeps `max_tokens`."""
     bundle = ContextBundle(ref=ref, degree=degree)
+    cost = _cost_fn(max_bytes)
     e: object | None = None
     if not strict and ":" not in ref:
         cids = s.resolve_concept_ids(ref, strict=False)
@@ -245,7 +251,7 @@ def build_context(
         # this hand-off dropped it, so `rmx context "<phrase>"` was never
         # reranked although the daemon built a reranker for every such call.
         return content_only_bundle(
-            s, ref, max_entities=max_entities, max_tokens=max_tokens,
+            s, ref, max_entities=max_entities, max_tokens=max_tokens, max_bytes=max_bytes,
             expand=expand, include_sessions=include_sessions,
             hit_lines=hit_lines, grep_backstop=grep_backstop,
             degree=degree, reranker=reranker,
@@ -314,21 +320,21 @@ def build_context(
     # bundle and crowd out the graph view. Matters for the scan-prompt hook's
     # small per-concept budget; `rmx context` runs at 4000 tokens so typical
     # bodies pass through untouched. Reserve ~25% of the budget for neighbors.
+    budget = max_bytes if max_bytes is not None else max_tokens
     if bundle.anchor_body:
-        header_cost = estimate_tokens(_render_header(bundle))
-        tldr_cost = estimate_tokens(e.tldr) if e.tldr else 0
-        body_budget = int(max_tokens * 0.75) - header_cost - tldr_cost
-        if body_budget > 0 and estimate_tokens(bundle.anchor_body) > body_budget:
-            bundle.anchor_body = (
-                bundle.anchor_body[: body_budget * 4].rstrip()
-                + "\n…[body truncated to fit budget]"
-            )
+        header_cost = cost(_render_header(bundle))
+        tldr_cost = cost(e.tldr) if e.tldr else 0
+        body_budget = int(budget * 0.75) - header_cost - tldr_cost
+        if body_budget > 0 and cost(bundle.anchor_body) > body_budget:
+            cut = (bundle.anchor_body.encode("utf-8")[:body_budget].decode("utf-8", "ignore")
+                   if max_bytes is not None else bundle.anchor_body[: body_budget * 4])
+            bundle.anchor_body = cut.rstrip() + "\n…[body truncated to fit budget]"
 
-    used = estimate_tokens(_render_header(bundle))
+    used = cost(_render_header(bundle))
     if e.tldr:
-        used += estimate_tokens(e.tldr)
+        used += cost(e.tldr)
     if bundle.anchor_body:
-        used += estimate_tokens(bundle.anchor_body)
+        used += cost(bundle.anchor_body)
 
     # `<doc-id>` and `<doc-id>#root` are BOTH real entities for an ingested
     # GMD doc, and the typed `rel:` edges land on the `#root` concept — the
@@ -475,7 +481,7 @@ def build_context(
             hit_lines=hit_lines, reranker=reranker, warnings=bundle.warnings,
         )
 
-    _apply_budget(bundle, built, max_entities, max_tokens, used)
+    _apply_budget(bundle, built, max_entities, budget, used, cost=cost)
 
     # Helix: annotate stale NEIGHBORS too (the anchor-only gate measured the
     # wrong thing — a concept the prompt just named is inside the working
@@ -1052,19 +1058,28 @@ def _grep_backstop(
     return out
 
 
+def _cost_fn(max_bytes: "int | None"):
+    """The admission cost of a text: UTF-8 bytes when a byte budget is set (24.6 R10,
+    bug-552), else `estimate_tokens`."""
+    if max_bytes is not None:
+        return lambda text: len(text.encode("utf-8"))
+    return estimate_tokens
+
+
 def _apply_budget(
     bundle: ContextBundle, built: list[ContextEntry],
-    max_entities: int, max_tokens: int, used: int,
+    max_entities: int, max_tokens: int, used: int, *, cost=estimate_tokens,
 ) -> None:
-    """Rank (hits-first, docs-before-sessions) then fill groups under the token
-    / entity budget so real hits and durable docs survive truncation."""
+    """Rank (hits-first, docs-before-sessions) then fill groups under the token (or, with
+    `cost` counting bytes, the byte) / entity budget so real hits and durable docs survive
+    truncation."""
     for entry in _rank_entries(built):
-        cost = estimate_tokens(_render_entry(entry))
-        if used + cost > max_tokens or bundle.total_entities() >= max_entities:
+        c = cost(_render_entry(entry))
+        if used + c > max_tokens or bundle.total_entities() >= max_entities:
             bundle.truncated = True
             break
         bundle.groups.setdefault(entry.linkage, []).append(entry)
-        used += cost
+        used += c
     bundle.estimated_tokens = used
 
 
@@ -1105,7 +1120,7 @@ def content_only_bundle(
     expand: int = 0, include_sessions: bool = False,
     hit_lines: str = "first", grep_backstop: bool = True,
     reranker=None, rerank_query: "str | None" = None,
-    degree: int = 0,
+    degree: int = 0, max_bytes: "int | None" = None,
 ) -> ContextBundle:
     """A ranked-grep bundle for a ref that resolves to NO graph anchor — the
     content-fusion path with `anchor=None`. Lets `rmx context "<phrase>"` and
@@ -1132,8 +1147,10 @@ def content_only_bundle(
                     budget=max(4, max_entities // 4),
                     include_sessions=include_sessions,
                     max_entities=max_entities)
-    _apply_budget(bundle, built, max_entities, max_tokens,
-                  estimate_tokens(_render_header(bundle)))
+    cost = _cost_fn(max_bytes)
+    _apply_budget(bundle, built, max_entities,
+                  max_bytes if max_bytes is not None else max_tokens,
+                  cost(_render_header(bundle)), cost=cost)
     # Coverage: the NL/no-anchor path was invisible to helix entirely, which
     # biased the phase-2 readership signal downward. The hits ARE the
     # neighborhood here — sweep them like graph neighbors.
@@ -1985,3 +2002,280 @@ def render_json(b: ContextBundle) -> str:
         },
         indent=2,
     )
+
+
+# ----------------------------- the relational form S ---------------------------------------
+#
+# Task 24.6 R10 (L479, relational-context-form-2026-12 #recommendation): the scan's injected
+# sections render as S, labeled sparse rows. One row per item in bundle rank (`bundle_items`):
+# `#<rank> <id> [<kind>] [@<path>] <cells> n=<cells>`, a cell naming its code (`code`, or
+# `code:L<n>` the edge's line, `code:w<x>` its weight) so nothing is read by column position,
+# the codes explained once by the payload's `# legend`. Prose (snippets, tldrs, bodies) is never
+# in a row: after a section's rows, a block labelled by kind (`# memory`, `# doc`, `# code`)
+# carries it, one `#<rank> <id>` entry per item that has any. `<id>` is the entity name `rmx
+# context <id>` resolves. `rmx context`'s own text stays P (`render_text_spans`, a pull).
+
+# The cell code and the legend's text of each relation, keyed by the relation READ from the
+# anchor (`direction_from_anchor`: bug-549's one direction table), so a code means one
+# relation in every section of a payload. Only `cr` names a caller and only `ce` a callee.
+RELATION_CODES: "dict[str, tuple[str, str]]" = {
+    "anchor": ("an", "the section's anchor (the symbol the prompt names)"),
+    "attached": ("bd", "the anchor's same-named memory (its body is in the memory block)"),
+    "defines": ("df", "defines the anchor (its definition)"),
+    "implements": ("im", "implements the anchor"),
+    "called_by": ("cr", "calls the anchor (a caller)"),
+    "calls": ("ce", "is called by the anchor (a callee)"),
+    "imports": ("ip", "imports the anchor"),
+    "mentions": ("mn", "mentions the anchor"),
+    "is_a": ("isa", "is-a edge with the anchor"),
+    "related-to": ("rel", "related to the anchor"),
+    "content": ("ct", "matches the prompt's terms (content rank)"),
+    "grep": ("gr", "an unindexed grep hit (the floor)"),
+    "walk": ("wk", "reached by a walk seeded at the anchor"),
+}
+# The prose block an item's text goes to, by its entity kind (anything else: `doc`).
+PROSE_BLOCKS = ("memory", "doc", "code")
+
+
+def relation_code(anchor_kind: "str | None", linkage: str) -> "tuple[str, str]":
+    """(cell code, legend text) of a stored `linkage` row, read from the anchor. A linkage
+    the table does not name gets a code of its own letters (`[a-z]{1,4}`) and says so."""
+    read = direction_from_anchor(anchor_kind, linkage)
+    if read in RELATION_CODES:
+        return RELATION_CODES[read]
+    code = re.sub(r"[^a-z]", "", read.lower())[:4] or "lk"
+    return code, f"a `{read}` edge with the anchor"
+
+
+def _row_id(name: str) -> str:
+    """The row's id: the entity name, whitespace percent-encoded so the row stays one token."""
+    return re.sub(r"\s", lambda m: f"%{ord(m.group(0)):02X}", str(name))
+
+
+def _weight_cell(code: str, w: "float | None") -> "str | None":
+    if w is None or not isinstance(w, (int, float)) or w < 0 or w != w:
+        return None
+    txt = f"{float(w):.3f}".rstrip("0").rstrip(".")
+    return f"{code}:w{txt}" if txt else None
+
+
+def _prose_block(kind: "str | None") -> str:
+    return kind if kind in PROSE_BLOCKS else "doc"
+
+
+def _entry_prose(e: ContextEntry) -> "list[str]":
+    """An entry's prose lines (P's `_render_entry` less its naming and location lines), each
+    indented four spaces: the pointer lines, then the hit lines, the snippet, or the
+    tldr (its first line for a co-mention) and the body."""
+    out: "list[str]" = []
+    if e.superseded_by:
+        out.append(f"superseded by: {', '.join(e.superseded_by)}")
+    if e.amended_by:
+        out.append(f"amended by: {', '.join(e.amended_by)}")
+    if e.hit_lines:
+        out += [f"{n}: {txt}" for n, txt in e.hit_lines]
+        extra = len(e.lines or []) - len(e.hit_lines)
+        if extra > 0:
+            out.append(f"(+{extra} more)")
+    elif e.snippet:
+        out += e.snippet.splitlines()
+    else:
+        if e.entity.tldr:
+            tldr = e.entity.tldr
+            if e.linkage in _KWIC_LINKAGES:
+                tldr = tldr.splitlines()[0] if tldr.strip() else tldr
+            out += tldr.splitlines()
+        if e.body:
+            out += e.body.splitlines()
+    return [f"    {ln}" for ln in out]
+
+
+def _entry_path_line(e: ContextEntry) -> "tuple[str | None, int | None]":
+    """(path, line) of an entry's `@<path>` and `L<n>` cell (`_single_location`'s choice)."""
+    if e.linkage == "content":
+        return (e.entity.path or e.file), e.line
+    if e.file:
+        return e.file, e.line
+    return e.entity.path, e.line
+
+
+@dataclass
+class RelationalSection:
+    """One section in S: its `text` (no trailing newline), its items (`bundle_items` order, with
+    `render_text_spans`' fields relative to `text`: `offset_bytes`/`bytes` the row, `cut` the
+    row line, `cuts_extra` the item's prose entry, `body_*` its body lines, `group_cut` /
+    `label_cut` its prose block), the `codes` its rows use (code -> legend text), the row ids in
+    rank order, and its fitting `units`: `(start, end, row index or None)` byte ranges of
+    `text`, the head and first row one unit, each later row, the helix lines, each prose entry
+    (a block's label rides on its first entry)."""
+    text: str
+    items: "list[dict]"
+    codes: "dict[str, str]"
+    row_ids: "list[str]"
+    units: "list[tuple[int, int, int | None]]"
+
+
+def render_relational_spans(b: ContextBundle, *, rank0: int = 0) -> RelationalSection:
+    """The S render of one bundle (R10), ranks numbered from `rank0 + 1` (a payload's ranks
+    run on across its sections). Flushes the bundle's helix rows as `render_text_spans` does
+    (a rendered bundle is a read)."""
+    _helix_flush(b)
+    named = bundle_items(b)
+    a = b.anchor
+    akind = a.kind if a is not None else None
+    # (row line, prose kind, prose lines, body line range within prose or None)
+    rows: "list[tuple[str, str, list[str], tuple[int, int] | None]]" = []
+    codes: "dict[str, str]" = {}
+
+    def _row(rank: int, name: str, kind: str, path: "str | None", cells: "list[str]") -> str:
+        at = f" @{_row_id(path)}" if path else ""
+        return (f"#{rank} {_row_id(name)} [{kind}]{at}"
+                + "".join(f" {c}" for c in cells) + f" n={len(cells)}")
+
+    rank = rank0
+    if a is not None:
+        rank += 1
+        code, text = RELATION_CODES["anchor"]
+        codes[code] = text
+        prose: "list[str]" = []
+        if b.anchor_superseded_by:
+            prose.append(f"    superseded by: {', '.join(b.anchor_superseded_by)}")
+        if b.anchor_amended_by:
+            prose.append(f"    amended by: {', '.join(b.anchor_amended_by)}")
+        if a.tldr:
+            prose += [f"    {ln}" for ln in a.tldr.splitlines()]
+        body = None
+        if a.kind == "memory" and b.anchor_body:
+            body = (len(prose), len(prose) + len(b.anchor_body.splitlines()))
+            prose += [f"    {ln}" for ln in b.anchor_body.splitlines()]
+        rows.append((_row(rank, a.name, a.kind, a.path, [code]), _prose_block(a.kind), prose,
+                     body))
+        if a.kind != "memory" and b.anchor_memory and b.anchor_body:
+            rank += 1
+            code, text = RELATION_CODES["attached"]
+            codes[code] = text
+            mem = b.anchor_memory
+            lines = [f"    {ln}" for ln in b.anchor_body.splitlines()]
+            rows.append((_row(rank, mem.get("name") or a.name, "memory", mem.get("path"),
+                              [code]), "memory", lines, (0, len(lines))))
+    for ln, entries in b.groups.items():
+        code, text = relation_code(akind, ln)
+        for e in entries:
+            rank += 1
+            codes.setdefault(code, text)
+            path, line = _entry_path_line(e)
+            cells = [f"{code}:L{line}" if isinstance(line, int) and line > 0 else code]
+            wc = _weight_cell(code, e.weight)
+            if wc:
+                cells.append(wc)
+            prose = _entry_prose(e)
+            body = None
+            if e.body and not e.hit_lines and not e.snippet:
+                n = len(e.body.splitlines())
+                body = (len(prose) - n, len(prose))
+            rows.append((_row(rank, e.entity.name, e.entity.kind, path, cells),
+                         _prose_block(e.entity.kind), prose, body))
+    if len(rows) != len(named):
+        raise RuntimeError(f"render_relational_spans: {len(rows)} rows, bundle_items names "
+                           f"{len(named)} -- the renderer and the enumerator disagree")
+    # ---- lay the section out: head, rows, helix, prose blocks ----
+    lines: "list[str]" = [_render_header(b)] + [f"# warning: {w}" for w in b.warnings]
+    if not rows:
+        lines.append("(no linkages found)")
+    unit_of: "list[int | None]" = [None] * len(lines)   # line index -> unit id
+    units_spec: "list[int | None]" = []                  # unit id -> row index
+    row_line: "list[int]" = []
+    for i, (rl, _k, _p, _b) in enumerate(rows):
+        lines.append(rl)
+        row_line.append(len(lines) - 1)
+        if i == 0:
+            units_spec.append(0)
+            unit_of = [0] * len(lines)          # the head rides on the first row
+        else:
+            units_spec.append(i)
+            unit_of.append(len(units_spec) - 1)
+    if not rows:
+        units_spec.append(None)
+        unit_of = [0] * len(lines)
+    notes = ([b.helix_note] if b.helix_note else []) + list(b.helix_neighbor_notes)
+    if notes:
+        units_spec.append(None)
+        for nl in notes:
+            lines.append(nl)
+            unit_of.append(len(units_spec) - 1)
+    prose_at: "dict[int, tuple[int, int, tuple[int, int] | None]]" = {}  # row -> lines, body
+    block_at: "dict[str, tuple[int, int]]" = {}
+    for kind in PROSE_BLOCKS:
+        first = True
+        start = len(lines)
+        for i, (_rl, k, prose, body) in enumerate(rows):
+            if k != kind or not prose:
+                continue
+            units_spec.append(None)
+            u = len(units_spec) - 1
+            if first:
+                lines.append(f"# {kind}")
+                unit_of.append(u)
+                first = False
+            p0 = len(lines)
+            lines.append(f"#{rows[i][0].split(' ', 1)[0][1:]} {rows[i][0].split(' ', 2)[1]}")
+            unit_of.append(u)
+            lines += prose
+            unit_of += [u] * len(prose)
+            prose_at[i] = (p0, len(lines) - 1,
+                           (p0 + 1 + body[0], p0 + body[1]) if body else None)
+        if not first:
+            block_at[kind] = (start, len(lines) - 1)
+    text = "\n".join(lines)
+    offs: "list[int]" = []
+    pos = 0
+    for ln in lines:
+        offs.append(pos)
+        pos += len(ln.encode("utf-8")) + 1
+    total = len(text.encode("utf-8"))
+
+    def _end(li: int) -> int:           # the byte after line li (its newline included)
+        return min(total, offs[li] + len(lines[li].encode("utf-8")) + 1)
+
+    items: "list[dict]" = []
+    for i, it in enumerate(named):
+        it = dict(it)
+        it.pop("attached", None)
+        li = row_line[i]
+        off = offs[li]
+        it["offset_bytes"] = off
+        it["bytes"] = len(lines[li].encode("utf-8"))
+        it["cut"] = (0, _end(li) - off)
+        it["body_offset_bytes"] = it["body_bytes"] = None
+        kind = rows[i][1]
+        if i in prose_at:
+            p0, p1, body = prose_at[i]
+            it["cuts_extra"] = [(offs[p0] - off, _end(p1) - offs[p0])]
+            b0, b1 = block_at[kind]
+            it["label_cut"] = (offs[b0] - off, _end(b1) - offs[b0])
+            if body and body[1] >= body[0]:
+                it["body_offset_bytes"] = offs[body[0]]
+                it["body_bytes"] = (offs[body[1]] + len(lines[body[1]].encode("utf-8"))
+                                    - offs[body[0]])
+        is_entry = i >= (len(named) - b.total_entities())
+        if is_entry:
+            # Task U1 L298 (2): an entry's "group" is its prose block (label included), or, with
+            # no prose, its own row; `emptied_anchors` tells entries from anchors by it.
+            it["group_cut"] = it.get("label_cut") or it["cut"]
+        items.append(it)
+    starts: "dict[int, int]" = {}
+    ends: "dict[int, int]" = {}
+    for li, u in enumerate(unit_of):
+        if u is None:
+            continue
+        starts.setdefault(u, offs[li])
+        ends[u] = _end(li)
+    units = [(starts[u], ends[u], units_spec[u]) for u in sorted(starts)]
+    row_ids = [r[0].split(" ", 2)[1] for r in rows]
+    return RelationalSection(text=text, items=items, codes=codes, row_ids=row_ids, units=units)
+
+
+def relational_legend(codes: "dict[str, str]") -> str:
+    """The payload's `# legend`: one `<code> = <text>` line per code its rows use, in the
+    order the codes first appear."""
+    return "\n".join(["# legend"] + [f"{c} = {t}" for c, t in codes.items()])

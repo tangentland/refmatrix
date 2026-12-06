@@ -280,6 +280,15 @@ def _cut_range(it: dict) -> "tuple[int, int]":
     return off + int(rel), off + int(rel) + int(n)
 
 
+def _cut_ranges(it: dict) -> "list[tuple[int, int]]":
+    """Every byte range an item owns: its `cut` and, in the scan's relational form (24.6 R10),
+    its prose entry after the rows (`cuts_extra`, each `(start relative to offset_bytes,
+    length)`)."""
+    off = int(it["offset_bytes"])
+    return [_cut_range(it)] + [(off + int(r), off + int(r) + int(n))
+                               for r, n in it.get("cuts_extra") or ()]
+
+
 def _overlaps(a: "tuple[int, int]", b: "tuple[int, int]") -> bool:
     return a[0] < b[1] and b[0] < a[1]
 
@@ -298,11 +307,17 @@ def withhold(payload: bytes, items: "list[dict]", chosen: "list[int]",
     anchor). The ones removed are appended to `applied`."""
     chosen_set = {i for i in chosen if items[i].get("offset_bytes") is not None}
     while True:
-        cuts = {i: _cut_range(items[i]) for i in chosen_set}
+        cuts = {i: _cut_ranges(items[i]) for i in chosen_set}
+        # What stays keeps its naming span and (24.6 R10) its prose entry, so a block whose
+        # label a kept entry still sits under is never cut.
         keep_spans = [(int(it["offset_bytes"]), int(it["offset_bytes"]) + int(it["bytes"] or 0))
                       for j, it in enumerate(items)
                       if j not in chosen_set and it.get("offset_bytes") is not None]
-        bad = {i for i, c in cuts.items() if any(_overlaps(c, k) for k in keep_spans)}
+        keep_spans += [r for j, it in enumerate(items)
+                       if j not in chosen_set and it.get("offset_bytes") is not None
+                       for r in _cut_ranges(it)[1:]]
+        bad = {i for i, cs in cuts.items()
+               if any(_overlaps(c, k) for c in cs for k in keep_spans)}
         if not bad:
             break
         chosen_set -= bad
@@ -311,7 +326,8 @@ def withhold(payload: bytes, items: "list[dict]", chosen: "list[int]",
              if chosen_set and not any(_overlaps((int(a), int(b)), k) for k in keep_spans)]
     if applied is not None:
         applied.extend(whole)
-    ranges = sorted((max(0, a), min(n, b)) for a, b in list(cuts.values()) + whole)
+    ranges = sorted((max(0, a), min(n, b))
+                    for a, b in [r for cs in cuts.values() for r in cs] + whole)
     merged: "list[list[int]]" = []
     for a, b in ranges:
         if merged and a <= merged[-1][1]:

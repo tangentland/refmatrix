@@ -19,8 +19,8 @@ from refmatrix.terms import STOPWORDS as _STOPWORDS
 from pathlib import Path
 
 from refmatrix.context import (
-    build_context, bundle_items, content_only_bundle, name_spans, render_json,
-    render_text, render_text_spans,
+    build_context, bundle_items, content_only_bundle, name_spans, relational_legend,
+    render_json, render_relational_spans,
 )
 from refmatrix.store import Store
 
@@ -1068,6 +1068,8 @@ def scan_prompt(
         cb = content_only_bundle(
             s, " ".join(cands),
             max_tokens=content_tokens, max_entities=10,
+            # the text render admits by bytes (24.6 R10, bug-552); a JSON answer keeps tokens
+            max_bytes=SECTION_BYTES if fmt != "json" else None,
             grep_backstop=False, degree=degree,
             # bounded like `memory recall`'s hook path: the probe gets 1 s,
             # the score call the rest (bug-015: the hook hung 20 s+ on a
@@ -1117,26 +1119,10 @@ def scan_prompt(
             trace["supersede"] = dict(sup_stats)
 
     retrieved: list[dict] = []
-    marks: list[tuple[int, list[dict]]] = []
-    # Task 31.5 S0: what the capture knows per `parts` entry (kind, names, dedup_rows), the
-    # capture-only blocks the token stop cut (inserted before the stop's marker), and the
-    # capture's own cost.
-    part_meta: "list[dict]" = []
-    cut_blocks: "list[dict]" = []
-    cut_at: list = []                    # the `parts` index of the token-stop marker
+    # Task 31.5 S0 / 24.6 R10: the capture's own cost (`build_ms`); since q3 no section is cut
+    # before it is built (the byte fit below cuts and names), so nothing is built for the
+    # capture alone (`built` stays 0).
     cap = {"built": 0, "build_ms": 0.0, "error": None}
-
-    def _capture_guarded(work) -> None:
-        """Run capture-only work (past the token stop, before the print) so that no failure
-        of it can cost the payload (bug-276, L178 S1): it is timed into `build_ms`, and an
-        exception is kept for the writer's guard (`capture_failed`) instead of raised."""
-        t = time.perf_counter()
-        try:
-            work()
-        except Exception as e:  # noqa: BLE001 -- counted by the writer, never raised here
-            cap["error"] = cap["error"] or f"{type(e).__name__}: {e}"
-        finally:
-            cap["build_ms"] += (time.perf_counter() - t) * 1000.0
 
     def _retrieve(b) -> None:
         retrieved.extend(bundle_items(b))
@@ -1159,114 +1145,6 @@ def scan_prompt(
         for rank, it in enumerate(delivered, 1):
             it["rank"] = rank
         trace["delivered"] = delivered
-
-    def _capture_blocks(blocks: "list[str]", text: str, kept: int, comp: str) -> "list[dict]":
-        """The call's blocks for the capture, in render order: every `parts` block
-        (`delivered` when the fit kept it, else `dropped_bytes`, with the exact text the fit
-        saw), the capture-only blocks the token stop cut before its marker, the composite
-        (rendered, or why it is absent), and the fit's omission trailer as a `marker`."""
-        from refmatrix.telemetry import capture_block
-        out: "list[dict]" = []
-        stop = cut_at[0] if cut_at else len(parts)
-        for i, meta in enumerate(part_meta):
-            if i == stop:
-                out.extend(cut_blocks)
-            out.append(capture_block(meta["kind"], "delivered" if i < kept else
-                                     "dropped_bytes", text=blocks[i], names=meta["names"],
-                                     dedup_rows=meta["dedup_rows"]))
-        if stop >= len(part_meta):
-            out.extend(cut_blocks)
-        if comp:
-            out.append(capture_block("composite", "delivered" if kept == len(blocks) else
-                                     "dropped_bytes", text=blocks[-1],
-                                     names=_composite_names(comp)))
-        elif _comp_status.get("state") == "cadence":
-            out.append(capture_block("composite", "suppressed_cadence"))
-        elif _comp_status.get("state") == "unchanged":
-            out.append(capture_block("composite", "suppressed_unchanged",
-                                     signature=_comp_status.get("signature")))
-        if kept < len(blocks):
-            head = "".join(blocks[:kept])
-            out.append(capture_block("marker", "delivered", text=text[len(head):]))
-        return out
-
-    def _finish() -> str:
-        """Join the rendered sections (+ the composite), fit them to `max_bytes` when set,
-        and resolve each KEPT section's spans to offsets in the joined text."""
-        comp = _composite_text()
-        blocks = [p + "\n" for p in parts[:-1]] + parts[-1:]
-        if comp:
-            blocks.append(("\n\n" + comp) if "".join(blocks) else comp)
-        kept = len(blocks)
-        if max_bytes is not None:
-            from refmatrix.hook_budget import fit_blocks
-            f = fit_blocks(blocks, int(max_bytes),
-                           trailer=lambda n: f"# [+{n} block(s) omitted by --max-bytes "
-                                             f"{int(max_bytes)}]")
-            text, kept = f.text, f.kept
-        else:
-            text = "".join(blocks)
-        # Mark the composite sent only when its block (the last) survived the fit (ch-bsd
-        # scan-order r1 #s3): marking a dropped block made the next prompt suppress it as
-        # "unchanged", so it was never delivered.
-        if comp and _comp_commit and kept == len(blocks):
-            _comp_commit[0]()
-        _say_cycles()
-        if trace is None:
-            return text
-        trace["composite_error"] = _comp_error[0] if _comp_error else None
-        if capture is not None:
-            t_blocks = time.perf_counter()
-            try:
-                cblocks, cerr = _capture_blocks(blocks, text, kept, comp), cap["error"]
-            except Exception as e:  # noqa: BLE001 -- bug-276: the payload is kept, the
-                # failure goes to the writer's guard as `capture_failed` (L178 S1)
-                cblocks, cerr = [], cap["error"] or f"{type(e).__name__}: {e}"
-            cap["build_ms"] += (time.perf_counter() - t_blocks) * 1000.0
-            trace["capture"] = {"blocks": cblocks, "built": cap["built"],
-                                "build_ms": round(cap["build_ms"], 1), "error": cerr}
-        _set_retrieved()
-        offs, pos = [], 0
-        for p in parts:
-            offs.append(pos)
-            pos += len(p.encode("utf-8")) + 1
-        delivered = []
-        for idx, items in marks:
-            if idx >= kept:
-                continue                  # a block the budget dropped delivers nothing
-            meta = part_meta[idx]
-            cut = None
-            if meta.get("symbol"):
-                # Task U1 L291 (1) B1: the bytes a symbol section takes, so a section whose
-                # every item is withheld leaves no trace (its `=== context for` line names
-                # it). A headed section keeps its tier header: the cut starts at the blank
-                # line after it; else it takes the joiner newline before it.
-                a = offs[idx] + meta["pb"] - 2 if meta["header"] else offs[idx] - 1
-                cut = [max(0, a), offs[idx] + len(parts[idx].encode("utf-8"))]
-            elif meta.get("kind") == "content":
-                # bug-348 MEH-c1 (L298 (2)): the content bundle's section is cut the same way,
-                # its own `# refmatrix content matches` header included, so a bundle whose
-                # every entry is withheld leaves no empty `=== context for` section. After a
-                # section it takes the joiner newline before it; as the first part, the
-                # newlines after it, so what follows starts the payload as a first section.
-                end = offs[idx] + len(parts[idx].encode("utf-8"))
-                if idx:
-                    cut = [offs[idx] - 1, end]
-                else:
-                    tb = text.encode("utf-8")
-                    while end < len(tb) and tb[end:end + 1] == b"\n":
-                        end += 1
-                    cut = [0, end]
-            for it in items:
-                it = dict(it)
-                if cut is not None:
-                    it["section_cut"] = list(cut)
-                it["offset_bytes"] += offs[idx]
-                if it.get("body_offset_bytes") is not None:
-                    it["body_offset_bytes"] += offs[idx]
-                delivered.append(it)
-        _set_delivered(delivered)
-        return text
 
     if fmt == "json":
         out = []
@@ -1292,8 +1170,14 @@ def scan_prompt(
                             if it.get("offset_bytes") is not None])
         return text
 
-    parts: list[str] = []
-    used = 0
+    # ---- the text render: S sections (task 24.6 R10, L479) ---------------------------------
+    # Each section renders as labeled sparse rows (`context.render_relational_spans`), its prose
+    # after its rows in blocks labelled by kind; ranks run on across the payload, and ONE
+    # `# legend` at its head names the cell codes the delivered rows use. `_finish` fits the
+    # sections to `max_bytes` by UTF-8 bytes (bug-552, q3), unit by unit in render order, and
+    # names every row it cut, by id, in one last line outside the budget.
+    sections: "list[dict]" = []
+    rank = [0]
     # Rows already rendered by an earlier section (keyed via `_render_key`).
     # The content bundle and the per-symbol bundles pull from the same graph,
     # so without this a later bundle re-prints the exact memories an earlier
@@ -1302,17 +1186,13 @@ def scan_prompt(
     shown: set[str] = set()
 
     # Section order (the user, 2026-11-15: "fix the scan-prompt ordering right now").
-    # `_finish` fits WHOLE blocks in order and drops the tail, so the order is the ranking.
-    # Measured in session 070141d0: nearly every output ended `[+N block(s) omitted]`, having
-    # kept the keyword content bundle (built from every prompt word) and the bare header of
-    # the symbol section, and dropped the bundles for the identifiers the prompt named. Now:
+    # The fit keeps a PREFIX of the render and cuts the tail, so the order is the ranking:
     #   1. bundles for identifier-shaped tokens the prompt NAMES (`widget_registry`, `bug-241`,
     #      `task-29.5`, a path) — the author cited them deliberately (`_token_shape_score`);
     #   2. the content-ranked bundle over the prompt's terms;
     #   3. the other matched concepts: plain words and PPR expansions;
     #   4. the composite (appended by `_finish`).
-    # A section's header is part of its block, so the cap never keeps a header without its
-    # body.
+    # A section's header rides on its first row, so the fit never keeps a header alone.
     named = {c.lower() for c in cands}
 
     def _is_named_identifier(name: str) -> bool:
@@ -1340,72 +1220,17 @@ def scan_prompt(
             for e in entries:
                 shown.add(_render_key(e.entity.name))
 
-    def _section_prefix(header: str) -> str:
-        prefix = (header + "\n\n") if header else ""
-        if parts or cut_blocks:
-            prefix = "\n" + prefix          # one blank line between sections
-        return prefix
-
-    def _names_of(ritems: "list[dict]") -> "list[str]":
-        return list(dict.fromkeys(str(it["name"]) for it in ritems if it.get("name")))
-
-    def _add_section(header: str, rendered: str, ritems: "list[dict]", *, kind: str,
-                     dedup_rows: int, cue_of: "str | None" = None,
+    def _add_section(header: str, b, *, kind: str, dedup_rows: int,
+                     cue_of: "str | None" = None,
                      tier: "tuple[str, list[str]] | None" = None) -> None:
-        """One block: optional header + body. Item spans shift by the prefix's bytes. `cue_of`
-        (task U1 D2) is the concept a symbol section was built for; None for the content
-        bundle, which every prompt term retrieved. `tier` (task U1 L291 (1) B1) is the symbol
-        tier's header and the names it lists: a section whose every item is withheld leaves
-        the payload whole, its name in that header included (`_finish` gives each item its
-        section's `section_cut`)."""
-        prefix = _section_prefix(header)
-        pb = len(prefix.encode("utf-8"))
-        items = []
-        for it in ritems:
-            it = dict(it)
-            it["cue_of"] = cue_of
-            if tier is not None:
-                it["tier_header"], it["tier_names"] = tier[0], list(tier[1])
-            it["offset_bytes"] += pb
-            if it.get("body_offset_bytes") is not None:
-                it["body_offset_bytes"] += pb
-            items.append(it)
-        parts.append(prefix + rendered)
-        part_meta.append({"kind": kind, "names": _names_of(ritems), "dedup_rows": dedup_rows,
-                          "pb": pb, "header": bool(header), "symbol": cue_of is not None})
-        marks.append((len(parts) - 1, items))
-
-    def _capture_cut(kind: str, names: "list[str]", header: str,
-                     was: "dict[str, str] | None" = None) -> str:
-        """Past the token stop (capture only): the bundles the stop prevented, in render
-        order. Mode `full` builds and renders each one as `dropped_tokens` (counted in
-        `built`); mode `names` builds none and records each name as `not_built`. The
-        cross-section dedup runs on as in an uncapped render. Returns the tier header if no
-        bundle took it. Never `_retrieve`: these items were not retrieved for the payload."""
-        from refmatrix.telemetry import capture_block
-        for name in names:
-            if capture == "names":
-                cut_blocks.append(capture_block(kind, "not_built", names=[name]))
-                continue
-            b = build_context(s, name, max_tokens=per_concept_tokens, max_entities=10,
-                              degree=degree)
-            if was and name in was:
-                b.anchor_superseded = was[name]
-            cap["built"] += 1
-            if b.anchor is None or not b.groups:
-                continue
-            _live(b)
-            ok, removed = _drop_shown(b)
-            if not ok:
-                continue
-            b.helix_pending.clear()           # reached no output: no readership row
-            rendered, ritems = render_text_spans(b)
-            cut_blocks.append(capture_block(kind, "dropped_tokens",
-                                            text=_section_prefix(header) + rendered,
-                                            names=_names_of(ritems), dedup_rows=removed))
-            header = ""
-            _mark_shown(b)
-        return header
+        """One section: optional tier header + the bundle's S render. `cue_of` (task U1 D2)
+        is the concept a symbol section was built for; None for the content bundle, which
+        every prompt term retrieved. `tier` (task U1 L291 (1) B1) is the symbol tier's
+        header and the names it lists."""
+        sec = render_relational_spans(b, rank0=rank[0])
+        rank[0] += len(sec.row_ids)
+        sections.append({"header": header, "sec": sec, "kind": kind, "dedup_rows": dedup_rows,
+                         "cue_of": cue_of, "tier": tier})
 
     def _content_header() -> str:
         terms = [c for c in cands if c.lower() not in _PROMPT_STOPWORDS]
@@ -1453,17 +1278,18 @@ def scan_prompt(
             sup_stats["substituted"] += 1
         return out, was
 
-    def _symbol_sections(names: "list[str]", kind: str) -> bool:
-        """Render `names`' bundles under one header; False when `max_tokens` ran out."""
-        nonlocal used
+    def _symbol_sections(names: "list[str]", kind: str) -> None:
+        """Render `names`' bundles under one tier header (it rides on the tier's first
+        bundle). Every bundle is built: the byte fit, not a build-time stop, decides what is
+        delivered, so a cut row is known and named (R10, q3)."""
         names, was = _live_names(names, kind)
         if not names:
-            return True
+            return
         header = _tier_header(names)
         tier = (header, list(names))
-        for idx, name in enumerate(names):
+        for name in names:
             b = build_context(s, name, max_tokens=per_concept_tokens, max_entities=10,
-                              degree=degree)
+                              degree=degree, max_bytes=SECTION_BYTES)
             if name in was:
                 b.anchor_superseded = was[name]
             if b.anchor is None or not b.groups:
@@ -1473,69 +1299,256 @@ def scan_prompt(
             ok, removed = _drop_shown(b)
             if not ok:
                 continue
-            rendered, ritems = render_text_spans(b)
-            cost = len(rendered) // 4 + (len(header) // 4 if header else 0)
-            if used + cost > max_tokens:
-                if capture is not None:
-                    # Task 31.5 R0.1: the bundle that tripped the stop (already built and
-                    # rendered) is stored with its text, then what the stop prevented.
-                    def _trip(b=b, rendered=rendered, ritems=ritems, removed=removed,
-                              header=header, rest_names=names[idx + 1:]) -> None:
-                        from refmatrix.telemetry import capture_block
-                        cut_blocks.append(capture_block(
-                            kind, "dropped_tokens", text=_section_prefix(header) + rendered,
-                            names=_names_of(ritems), dedup_rows=removed))
-                        _mark_shown(b)
-                        _capture_cut(kind, rest_names, "")
-                    _capture_guarded(_trip)
-                cut_at.append(len(parts))
-                parts.append("# [truncated by --max-tokens]")
-                part_meta.append({"kind": "marker", "names": [], "dedup_rows": 0})
-                return False
-            _add_section(header, rendered, ritems, kind=kind, dedup_rows=removed, cue_of=name,
-                         tier=tier)
+            _add_section(header, b, kind=kind, dedup_rows=removed, cue_of=name, tier=tier)
             header = ""                       # the header rides on the tier's first bundle
-            used += cost
             _mark_shown(b)
-        return True
 
-    if not _symbol_sections(first, "symbol_named"):
+    def _finish() -> str:
+        """The payload: `# legend`, the sections, the composite; fitted to `max_bytes` (the
+        overflow line outside it); each delivered item's spans resolved to the payload."""
+        comp = _composite_text()
+        # ---- the units, in render order: (bytes, section index or None, unit, row index) ----
+        units: "list[dict]" = []
+        sec_start: "list[int]" = []
+        for si, sd in enumerate(sections):
+            sec = sd["sec"]
+            tb = sec.text.encode("utf-8") + b"\n"
+            prefix = ("\n" if si else "") + ((sd["header"] + "\n\n") if sd["header"] else "")
+            pb = prefix.encode("utf-8")
+            sd["pb"] = len(pb)
+            for ui, (ua, ub, row) in enumerate(sec.units):
+                chunk = tb[ua:ub if ub < len(tb) - 1 else len(tb)]
+                if ui == 0:
+                    chunk = pb + chunk
+                units.append({"bytes": chunk, "section": si, "unit": ui, "row": row,
+                              "a": ua, "b": ub})
+        if comp:
+            units.append({"bytes": (("\n" if units else "") + comp + "\n").encode("utf-8"),
+                          "section": None, "unit": None, "row": None})
+        all_codes: "dict[str, str]" = {}
+        for sd in sections:
+            for c, t in sd["sec"].codes.items():
+                all_codes.setdefault(c, t)
+        legend_full = (relational_legend(all_codes) + "\n\n").encode("utf-8") if all_codes \
+            else b""
+        room = None if max_bytes is None else max(0, int(max_bytes) - len(legend_full))
+        used = 0
+        kept_n = len(units)
+        if room is not None:
+            for i, u in enumerate(units):
+                if used + len(u["bytes"]) > room:
+                    kept_n = i
+                    break
+                used += len(u["bytes"])
+        kept = units[:kept_n]
+        cut = units[kept_n:]
+        # the legend names exactly the codes the KEPT rows use
+        kept_rows = {(u["section"], u["row"]) for u in kept if u["row"] is not None}
+        codes: "dict[str, str]" = {}
+        for si, sd in enumerate(sections):
+            sec = sd["sec"]
+            for ri, rid in enumerate(sec.row_ids):
+                if (si, ri) in kept_rows:
+                    for c in _row_codes(sec, ri):
+                        codes.setdefault(c, all_codes.get(c, sec.codes.get(c, c)))
+        legend = (relational_legend(codes) + "\n\n").encode("utf-8") if codes else b""
+        body = b"".join(u["bytes"] for u in kept)
+        cut_ids = [sections[u["section"]]["sec"].row_ids[u["row"]] for u in cut
+                   if u["row"] is not None]
+        comp_cut = bool(comp) and any(u["section"] is None for u in cut)
+        over = _overflow_line(cut_ids, comp_cut) if (cut_ids or comp_cut) else ""
+        payload = legend + body
+        if over:
+            text_b = payload + over.encode("utf-8")
+        else:
+            text_b = payload[:-1] if payload.endswith(b"\n") else payload
+        text = text_b.decode("utf-8")
+        # Mark the composite sent only when its unit survived the fit (ch-bsd scan-order r1
+        # #s3): marking a dropped block made the next prompt suppress it as "unchanged".
+        if comp and _comp_commit and not comp_cut:
+            _comp_commit[0]()
+        _say_cycles()
+        if trace is None:
+            return text
+        trace["composite_error"] = _comp_error[0] if _comp_error else None
+        # ---- where each section and item landed ----
+        pos = len(legend)
+        sec_pos: "dict[int, dict]" = {}
+        for u in kept:
+            si = u["section"]
+            if si is not None:
+                d = sec_pos.setdefault(si, {"start": pos, "units": {}})
+                d["units"][u["unit"]] = pos + (sections[si]["pb"] if u["unit"] == 0 else 0)
+                d["end"] = pos + len(u["bytes"])
+            pos += len(u["bytes"])
         if capture is not None:
-            # R0.1 `#r0-1-content`: the content bundle was built before any section, so the
-            # capture renders it at no build cost, in mode `full` and mode `names` alike; then
-            # tier 3, which the stop never reached.
-            def _after_tier1_stop() -> None:
-                from refmatrix.telemetry import capture_block
-                if cbundle is not None:
-                    _live(cbundle)
-                    ok, removed = _drop_shown(cbundle)
-                    if ok:
-                        cbundle.helix_pending.clear()  # reached no output: no readership row
-                        rendered, ritems = render_text_spans(cbundle)
-                        cut_blocks.append(capture_block(
-                            "content", "dropped_tokens",
-                            text=_section_prefix(_content_header()) + rendered,
-                            names=_names_of(ritems), dedup_rows=removed))
-                        _mark_shown(cbundle)
-                # The other-symbol tier the stop cut, mapped as the payload path maps it
-                # (`_symbol_sections` -> `_live_names`), bsd-325 c1 S4.
-                cut_rest, cut_was = _live_names(rest, "symbol_other")
-                if cut_rest:
-                    _capture_cut("symbol_other", cut_rest, _tier_header(cut_rest), cut_was)
-            _capture_guarded(_after_tier1_stop)
-        return _finish()
+            t_blocks = time.perf_counter()
+            try:
+                cblocks, cerr = _capture_blocks(legend, kept, cut, over, comp, text), \
+                    cap["error"]
+            except Exception as e:  # noqa: BLE001 -- bug-276: the payload is kept, the
+                # failure goes to the writer's guard as `capture_failed` (L178 S1)
+                cblocks, cerr = [], cap["error"] or f"{type(e).__name__}: {e}"
+            cap["build_ms"] += (time.perf_counter() - t_blocks) * 1000.0
+            trace["capture"] = {"blocks": cblocks, "built": cap["built"],
+                                "build_ms": round(cap["build_ms"], 1), "error": cerr}
+        _set_retrieved()
+        delivered = []
+        for si, sd in enumerate(sections):
+            d = sec_pos.get(si)
+            if d is None:
+                continue                  # a section the fit cut delivers nothing
+            sec = sd["sec"]
+            base = d["units"][0]          # where the section's own text starts
+            # Task U1 L291 (1) B1: the bytes a section takes, so a section whose every item is
+            # withheld leaves no trace. A headed section keeps its tier header: the cut starts
+            # at the blank line after it; else it takes the separator before it.
+            section_cut = [max(0, base - 1 if sd["header"] else d["start"]), d["end"]]
+            kept_row_units = {row for ui, (_ua, _ub, row) in enumerate(sec.units)
+                              if ui in d["units"] and row is not None}
+            # the fit keeps a prefix of a section's units: one interval of the payload
+            lo_u, hi_u = base, d["end"]
+
+            def _inside(x: int, n: int, lo_u=lo_u, hi_u=hi_u) -> bool:
+                return lo_u <= x and x + n <= hi_u
+            for ri, it in enumerate(sec.items):
+                if ri not in kept_row_units:
+                    continue
+                it = dict(it)
+                it["cue_of"] = sd["cue_of"]
+                if sd["tier"] is not None:
+                    it["tier_header"], it["tier_names"] = sd["tier"][0], list(sd["tier"][1])
+                it["section_cut"] = list(section_cut)
+                it["offset_bytes"] = base + int(it["offset_bytes"])
+                # a prose entry, a body or a block the fit cut is not this item's to cut
+                extra = [(r, n) for r, n in it.get("cuts_extra") or []
+                         if _inside(it["offset_bytes"] + r, n)]
+                it["cuts_extra"] = extra
+                for key in ("label_cut", "group_cut"):
+                    g = it.get(key)
+                    if g is not None and g != it["cut"] and not _inside(
+                            it["offset_bytes"] + g[0], g[1]):
+                        it[key] = it["cut"] if key == "group_cut" else None
+                if it.get("body_offset_bytes") is not None:
+                    if _inside(base + int(it["body_offset_bytes"]), int(it["body_bytes"])):
+                        it["body_offset_bytes"] = base + int(it["body_offset_bytes"])
+                    else:
+                        it["body_offset_bytes"] = it["body_bytes"] = None
+                delivered.append(it)
+        _set_delivered(delivered)
+        return text
+
+    def _capture_blocks(legend: bytes, kept: list, cut: list, over: str, comp: str,
+                        text: str) -> "list[dict]":
+        """The call's blocks for the capture, in render order: the legend (a `marker`), each
+        section (`delivered` with the bytes the fit kept; what it cut of it, or of a later
+        section, `dropped_bytes`, with the cut rows' names), the composite (rendered, or why it
+        is absent) and the overflow line (a `marker`). The delivered and marker texts, joined,
+        are the payload."""
+        from refmatrix.telemetry import capture_block
+        out: "list[dict]" = []
+        pieces: "list[tuple[dict, str]]" = []
+        if legend:
+            pieces.append((capture_block("marker", "delivered", text=legend.decode("utf-8")),
+                           "legend"))
+        by_sec: "dict[int, dict]" = {}
+        for state, units in (("delivered", kept), ("dropped_bytes", cut)):
+            for u in units:
+                si = u["section"]
+                if si is None:
+                    continue
+                d = by_sec.setdefault((si, state), {"bytes": b"", "rows": []})
+                d["bytes"] += u["bytes"]
+                if u["row"] is not None:
+                    d["rows"].append(sections[si]["sec"].items[u["row"]].get("name"))
+        for si, sd in enumerate(sections):
+            for state in ("delivered", "dropped_bytes"):
+                d = by_sec.get((si, state))
+                if d is None:
+                    continue
+                names = [n for n in d["rows"] if n]
+                blk = capture_block(sd["kind"], state, text=d["bytes"].decode("utf-8"),
+                                    names=list(dict.fromkeys(names)),
+                                    dedup_rows=sd["dedup_rows"] if state == "delivered" or
+                                    (si, "delivered") not in by_sec else 0)
+                pieces.append((blk, state))
+        if comp:
+            comp_kept = not any(u["section"] is None for u in cut)
+            cu = next(u for u in kept + cut if u["section"] is None)
+            pieces.append((capture_block("composite", "delivered" if comp_kept
+                                         else "dropped_bytes",
+                                         text=cu["bytes"].decode("utf-8"),
+                                         names=_composite_names(comp)), "composite"))
+        elif _comp_status.get("state") == "cadence":
+            out_c = capture_block("composite", "suppressed_cadence")
+            pieces.append((out_c, "x"))
+        elif _comp_status.get("state") == "unchanged":
+            pieces.append((capture_block("composite", "suppressed_unchanged",
+                                         signature=_comp_status.get("signature")), "x"))
+        if over:
+            pieces.append((capture_block("marker", "delivered", text=over), "over"))
+        out = [blk for blk, _k in pieces]
+        # the payload drops its last newline when nothing follows it: so does its last block
+        joined = "".join(b.get("text") or "" for b in out
+                         if b.get("state") == "delivered")
+        if joined != text and joined.endswith("\n") and joined[:-1] == text:
+            for blk in reversed(out):
+                if blk.get("state") == "delivered" and blk.get("text"):
+                    blk["text"] = blk["text"][:-1]
+                    break
+        return out
+
+    _symbol_sections(first, "symbol_named")
     if cbundle is not None:
-        header = _content_header()
         _retrieve(cbundle)
         _live(cbundle)
         ok, removed = _drop_shown(cbundle)
         if ok:
-            rendered, ritems = render_text_spans(cbundle)
-            _add_section(header, rendered, ritems, kind="content", dedup_rows=removed)
-            used += (len(header) + len(rendered)) // 4
+            _add_section(_content_header(), cbundle, kind="content", dedup_rows=removed)
             _mark_shown(cbundle)
     _symbol_sections(rest, "symbol_other")
     return _finish()
+
+
+# Task 24.6 R10: a section's own byte budget (`build_context(max_bytes=...)`: the bundle admits
+# entries by UTF-8 bytes, bug-552), a third of the scan channel's budget, so three sections can
+# share it. Fixed, never derived from a call's `max_bytes`: a capped and an uncapped render build
+# the same rows, and the fit names exactly what it cut (q3).
+SECTION_BYTES = 3_000
+# q3 (L497) / C6: the overflow line rides OUTSIDE the content's byte budget under its own cap.
+OVERFLOW_LINE_BYTES = 512
+
+
+def _row_codes(sec, ri: int) -> "list[str]":
+    """The cell codes of a section's row `ri` (read back from its row line)."""
+    line = sec.text.encode("utf-8")
+    it = sec.items[ri]
+    row = line[int(it["offset_bytes"]):int(it["offset_bytes"]) + int(it["bytes"])].decode("utf-8")
+    toks = row.split(" ")
+    out = []
+    for t in toks[2:]:
+        if t.startswith("[") or t.startswith("@") or t.startswith("n="):
+            continue
+        out.append(t.split(":", 1)[0])
+    return out
+
+
+def _overflow_line(ids: "list[str]", composite_cut: bool) -> str:
+    """The one line naming what the fit cut (R10, q3): `+N more: rmx context <id> ...`, the
+    ids in rank order up to `OVERFLOW_LINE_BYTES`, then `…`; N is every row cut. A cut composite
+    is said at its end (`rmx focus composite` re-reads it)."""
+    tail = " (+ the topic composite: rmx focus composite)" if composite_cut else ""
+    head = f"+{len(ids)} more: rmx context"
+    line = head
+    for i, rid in enumerate(ids):
+        cand = f"{line} {rid}"
+        rest = len(ids) - i - 1
+        reserve = (len(" …".encode("utf-8")) if rest else 0) + len(tail.encode("utf-8"))
+        if len(cand.encode("utf-8")) + reserve > OVERFLOW_LINE_BYTES:
+            line += " …"
+            break
+        line = cand
+    return line + tail
 
 
 _COMPOSITE_MEMBERS = re.compile(r"^Members: (.*)$", re.M)
