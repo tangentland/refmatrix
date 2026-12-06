@@ -94,6 +94,8 @@ describe('rules', () => {
 
   test('a held daemon, a verb error and an abort each give `next(e)`, `failures` + 1, a status and one line', async () => {
     const h = await ready()
+    // L503 (2), A2: a busy or aborted daemon is a failure only when the daemon-free path fails too
+    h.w.spawn = () => ({ deny: `ENOENT: no such file or directory, posix_spawn '${RMX_BIN}'` })
     const verdict = { decision: 'allow', rule: ENGINE }
     const cases: Array<[string, (req: any) => any]> = [
       ['a held daemon', () => fail(503, 'VerbBusyError', 'the daemon is busy')],
