@@ -22,7 +22,13 @@ import pytest
 
 REPO = Path(__file__).resolve().parents[1]
 MOD = REPO / "mod"
-TS_TEST_FILES = ("transport.test.ts", "client.test.ts", "prefilter.test.ts", "hookargs.test.ts")
+TS_TEST_FILES = ("transport.test.ts", "client.test.ts", "prefilter.test.ts", "hookargs.test.ts",
+                 # task 24.5 R13 (red-245): the mod core's files. `agents` and `sidecar` hold the
+                 # tests that import a 24.5 module beyond index.ts (the kit refuses a dynamic
+                 # import, so a missing module fails its whole file: red-245 notes, issue 1)
+                 "handshake.test.ts", "routing.test.ts", "health.test.ts", "outbox.test.ts",
+                 "config.test.ts", "clear.test.ts", "result_shape.test.ts", "agents.test.ts",
+                 "sidecar.test.ts")
 
 
 def claude() -> str:
@@ -179,3 +185,29 @@ def test_check_generated_script_runs_modgen_check_and_install_hooks_check():
     assert script.exists(), "scripts/check-generated.sh is not there (R2)"
     text = script.read_text(encoding="utf-8")
     assert check_generated_runs_both(text), text[:600]
+
+
+# ---- task 24.5 R5, R14: the manifest's state contract and the mod-only knobs -------------------
+
+def test_the_manifest_declares_types_and_user_config():
+    """task 24.5 R5, R14 (d6, d14): `plugin.json` names its type contract (`types`, a `.d.ts`
+    under the plugin that declares `PluginState`'s `rmx` entry with `focus` and `health`: the
+    validator refuses a `$.state` key the contract does not declare) and `userConfig` holds the
+    three mod-only knobs with R14's defaults; nothing in it repeats a generated hook argument."""
+    manifest = json.loads((MOD / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
+    types = manifest["types"]
+    assert isinstance(types, str) and types.startswith("./") and types.endswith(".d.ts"), types
+    contract = (MOD / types).read_text(encoding="utf-8")
+    assert re.search(r"interface\s+PluginState\b", contract), contract[:600]
+    assert re.search(r"\brmx\s*:", contract), "PluginState names no `rmx` entry"
+    for key in ("focus", "health"):
+        assert re.search(rf"\b{key}\s*:", contract), f"the contract declares no rmx.{key}"
+    cfg = manifest["userConfig"]
+    assert set(cfg) == {"health_interval_s", "status_line", "outbox_max_entries"}, sorted(cfg)
+    assert cfg["health_interval_s"]["type"] == "number"
+    assert cfg["health_interval_s"]["default"] == 15
+    assert cfg["status_line"]["type"] == "string"
+    assert cfg["status_line"]["options"] == ["full", "compact", "off"]
+    assert cfg["status_line"]["default"] == "full"
+    assert cfg["outbox_max_entries"]["type"] == "number"
+    assert cfg["outbox_max_entries"]["default"] == 2000
