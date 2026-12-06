@@ -1,7 +1,7 @@
 ---
 gmd: "0.1"
 id: mod-probe-batch4-results
-title: "Plan-24 mod probes, batch 4 (2026-12-05): re-probe rows 17, 21 and 30 on Claude Code 2.1.337, headless"
+title: "Plan-24 mod probes, batch 4 (2026-12-05): re-probe rows 17, 21, 30 (headless) and 23, 24 (interactive) on Claude Code 2.1.337"
 tags: [eval, probe, mod, plan-24]
 metadata:
   node_type: measurement
@@ -52,3 +52,27 @@ string. {#too-long}
 check refuses anything outside that range, so the clamp is required, not cosmetic. A timeout is
 a rejection naming the elapsed limit, which L480 reads as `TransportBusy` (a write: not
 confirmed). {#row-30}
+
+## Run 2: interactive, rows 23 and 24 {#run2}
+
+`claude --model haiku --setting-sources project --strict-mcp-config --plugin-dir rp2
+--allowedTools 'mcp__rp2__rp2_ping,Agent,Task,ToolSearch,SendMessage,Bash(echo:*)'` in a `tmux`
+session, an empty scratch directory, `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1`, auto mode on. The
+mod is batch 3's `rp2` ([[mod-probe-batch3-results#files]]) with one line changed: its
+`agent.spawn` hook also logs `next`'s `agentId`, the spawn's `name` and `teamName`. Two prompts:
+a subagent of type `rp2:rp2agent` calling `mcp__rp2__rp2_ping` (n=23), then the same as a named
+teammate `mate24` (n=24). `logs/run2/probe.log` is the mod's log, whole (keys and ids only, no
+model text). {#run2-method}
+
+| re-probe row | fact | result on 2.1.337, interactive | evidence |
+|---|---|---|---|
+| 23 | subagents are offered and call mod tools in an interactive session | **yes.** The engine ran the subagent in the background though the prompt asked for the foreground; it called the mod tool: `rp2_ping SERVED agentId=a69bc49d45f02e616`; `turn.start`, `turn.complete` and `tool.check` (its `SubagentHandback`) carry that `agentId` | `probe.log` 02:34:03-02:34:06 |
+| 24 | teammates see mod events and tools at all | **yes.** `agent.spawn` fires for a teammate with an `isTeammate` key, and its `next` answers `{model, agentId, teammateId}` (`agentId=amate24-fb513d82808e8e29`); the teammate's `turn.start` and `turn.complete` carry that id; it was offered the mod tool and called it: `rp2_ping SERVED agentId=amate24-…` | `probe.log` 02:34:37-02:34:41 |
+
+{#run2-table}
+
+So 24.5 R2's agent map (the type from `agent.spawn`, keyed by `next`'s `agentId`) covers
+background subagents and teammates too, and the stand-down classes of 24.6 d8 need no "no
+mod" case for either. Row 5 (`tool.check` for background and teammate loops) is 24.6's and
+is not settled here: the teammate's only call was the mod's own tool, which the mod answers at
+`tool.call` before any check. {#run2-reading}
