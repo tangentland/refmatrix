@@ -2308,7 +2308,9 @@ from refmatrix.cli.hub_cmds import render_worker_split  # noqa: E402,F401
 from refmatrix.cli.focus_cmds import (  # noqa: E402,F401
     _file_under_active_subject, _is_ambient_prompt, _last_assistant_text, _stm,
 )
-from refmatrix.cli.ingest_cmds import ingest, ingest_gmd, sync  # noqa: E402,F401
+from refmatrix.cli.ingest_cmds import (  # noqa: E402,F401
+    BridgeStartRefused, ingest, ingest_gmd, start_bridge_job, sync,
+)
 from refmatrix.cli.daemon_cmds import (  # noqa: E402,F401
     daemon, render_derive_warning, render_memory_compile_warning,
 )

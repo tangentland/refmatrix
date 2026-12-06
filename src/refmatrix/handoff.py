@@ -549,6 +549,15 @@ MILESTONES_MAX = 30          # the digest keeps the newest 30 (bug-318)
 HANDOFF_MAX_BYTES = 40_000   # the handoff file: ~20k tokens at 2 B/token, under the 25k Read cap
 
 
+def _verbs_late():
+    """The ONE engine import of `refmatrix.verbs` in this module (ADR 0006 #census-verbs,
+    `L2_RATCHET["handoff"] = 1`): `memory_add`'s writer and `focus_block`'s focus graph both
+    reach the capability layer through it. A second `import verbs` here is bug-479's mechanism
+    (green-1k added one past the ratchet); a third reader calls this."""
+    from refmatrix import verbs
+    return verbs
+
+
 def _focus_digest(s) -> str:
     """Condense a session's STM — topics, milestones, intent arc, touched
     files — into a compact markdown digest."""
@@ -646,7 +655,7 @@ def _promote_digest(root: Path, s, *, timeout: float = 30.0) -> dict:
     name = f"focus_summary_{slug}"
     digest = _focus_digest(s)
     try:
-        from refmatrix import verbs as _verbs
+        _verbs = _verbs_late()
         part = discovery.resolve_partition(root)
         authored = _time.time()
         args = {"name": name, "content": digest, "mtype": "session/digest",
@@ -3156,8 +3165,7 @@ def fit_focus_lines(lines: "list[str]", cap: int) -> "tuple[str, int]":
 def focus_block(s, *, top: int = FOCUS_TOP) -> str:
     """D9 10: the session's focus context (`focus_context_lines`), at most the `focus_context`
     channel's bytes; a graph with no node is its header and one line."""
-    from refmatrix import verbs
-    fres = verbs._focus_context(s, top=max(top * 3, 30))
+    fres = _verbs_late()._focus_context(s, top=max(top * 3, 30))
     lines = focus_context_lines(fres, top, milestones=False)
     if not lines:
         return (f"focus · {fres['graph'].get('events', 0)} events · session {s.session}\n"
