@@ -5,7 +5,7 @@ title: "Union the project's own partitions: does reaching sessions + memory + co
 tags: [plan, retrieval, fusion, partitions, sessions, memaware]
 metadata:
   node_type: plan
-  status: retired
+  status: drafting
   created: 2026-09-20
   revised: 2026-09-20
   audit: bsd-plan13-cross-partition-sweep-0cb8b1a
@@ -13,8 +13,10 @@ metadata:
 
 # Proposed Plan: a cross-partition fusion sweep {#root}
 
-**Retired 2026-12-06 (L512):** dormant since 2026-10-07 on a sessions gold set that was never
-built. It reopens only if one is. {#retired}
+**Reinstated 2026-12-06 (L513), measure first.** L512 retired it for a missing sessions gold set;
+the re-review below found 13.0 builds that set itself. Next: 13.0 re-specced for today's tree,
+run on the M lane during row 6b; 13.1-13.5 only on GO, with row 7 in 0.97.0; 13.6 dropped.
+{#retired}
 
 **Re-review, 2026-12-06 (the user: "we need to re-review p13"; Q239).** The lead's L512 review
 gave the wrong reason. The missing sessions gold set is not outside this plan: 13.0 builds it

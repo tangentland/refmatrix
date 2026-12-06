@@ -240,5 +240,6 @@ plans table, `| 13 | plan-13-cross-partition-sweep | drafting | **Dormant.** Its
 question waits for a sessions gold set; 21.4's gold set covers code and docs only | #dormant |
 the user, 2026-10-07 (C9); d4b |`; the dormant table, `plan-13 (13.0-13.6) | dormant | a
 sessions gold set exists`. The plan and its tasks moved whole to `workflow/finished/plans/`; it
-reopens only if a sessions gold set is built. {#plan-13-retired-body}
+reopens only if a sessions gold set is built. **Reinstated the same day by L513** (the re-review found 13.0 builds that set);
+it moved back to `workflow/plans/`. {#plan-13-retired-body}
 
