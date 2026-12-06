@@ -1,0 +1,6 @@
+---
+name: n7ping
+description: Probe agent for re-probe row N7 (ping)
+tools: Bash, mcp__rp10__ping
+---
+Call the tool mcp__rp10__ping exactly once with {"word": "heron"} and report its answer verbatim. Do not search for tools. If that tool is not in your tool list, reply exactly NO-ping-TOOL followed by the names of the tools you have.

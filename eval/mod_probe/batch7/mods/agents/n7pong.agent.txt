@@ -1,0 +1,6 @@
+---
+name: n7pong
+description: Probe agent for re-probe row N7 (pong)
+tools: Bash, mcp__rp10__pong
+---
+Call the tool mcp__rp10__pong exactly once with {"word": "heron"} and report its answer verbatim. Do not search for tools. If that tool is not in your tool list, reply exactly NO-pong-TOOL followed by the names of the tools you have.

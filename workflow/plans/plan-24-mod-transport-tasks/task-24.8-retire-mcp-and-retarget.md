@@ -308,6 +308,10 @@ sessions lose `claude/channel` pushes at the merge, the bus stays readable throu
 built. q3 moves out of 24.8: `use_observations.bucket` learns `mcp__rmx__` as a change right
 after 24.6 merges. {#rev-answers-body}
 
+**Row N7 is answered yes** (batch 7, [[mod-probe-batch7-results#results]]): a deferred mod tool
+named in an agent's `tools:` list reaches a foreground subagent, a background subagent and a
+teammate with no search step, so R1 (e) holds and q1's eager fallback is not built. {#rev-n7-answer}
+
 ### Questions (one line each) {#rev-questions}
 
 - **q1 (R1 (e), N7):** if a deferred mod tool named in an agent's `tools:` is not offered to it,

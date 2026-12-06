@@ -267,6 +267,7 @@ compaction, an install, or the mod types. {#reprobe-lead}
 | N4 | a change under the loaded folder reloads the mod in a live interactive session | 24.7 R5 | batch 6: `tmux`, the mod by the process env, its code changed mid-session | **yes, by the next turn** (`reloaded`, `session.start` ran again) |
 | N5 | a `--plugin-dir` or process-env dev copy beside the user-settings copy; which copy `claude plugin test` runs | 24.7 R4, 24.4 R7 | batch 6: copies A and B of one name | **`--plugin-dir` wins; a process-env copy loses; `plugin test` tests the given copy** |
 | N6 | a project's `enabledPlugins["<name>@inline"]: false` keeps the mod out (L500 q7) | 24.7 q7 | batch 6: scratch config dirs, `-p` | **yes** (a user-level `false` too) |
+| N7 | a deferred mod tool named in an agent's `tools:` list is offered to it, no search step (24.8 R1 (e), L501 q1) | 24.8 R1 | batch 7: `rp10` (`ping` deferred, `pong` eager), agents with no ToolSearch | **yes** in a foreground subagent (`-p`), a background subagent and a teammate ([[mod-probe-batch7-results#results]]) |
 
 {#reprobe-table}
 

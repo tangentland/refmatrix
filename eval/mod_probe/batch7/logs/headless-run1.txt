@@ -1,0 +1,4 @@
+n7ping: PING-OK undefined
+n7pong: PONG-OK undefined
+
+Both subagents passed the word "heron", so each tool should have echoed it back. Both got "undefined" instead. That points to the rp10 plugin's handlers not receiving the `word` argument.
