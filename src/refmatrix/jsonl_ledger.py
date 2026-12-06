@@ -72,9 +72,10 @@ def stamp_path(path: Path) -> Path:
 
 
 @contextlib.contextmanager
-def _locked(path: Path) -> Iterator[None]:
+def locked(path: Path) -> Iterator[None]:
     """An exclusive flock on the ledger's lock file for the body. Creates the ledger's
-    directory (an `OSError` from either names the path)."""
+    directory (an `OSError` from either names the path). Public since bug-565: `stm`'s call
+    log holds it around its check-append-index (the same lock, the same race, one helper)."""
     lp = lock_path(path)
     lp.parent.mkdir(parents=True, exist_ok=True)
     fd = os.open(lp, os.O_WRONLY | os.O_CREAT, 0o644)
@@ -151,7 +152,7 @@ def reap(path: Path, *, now: float, keep_s: float, row_epoch: RowEpoch) -> int:
     """Drop every row older than `keep_s` at `now` (its age from `row_epoch`; a row with no
     readable time is kept), keep every unreadable line, stamp the reap. Returns the rows
     dropped. Raises `OSError`."""
-    with _locked(path):
+    with locked(path):
         return _reap_unlocked(path, now=now, keep_s=keep_s, row_epoch=row_epoch)
 
 
@@ -165,7 +166,7 @@ def append(path: Path, row: dict, *, now: float, keep_s: float,
     # ensure_ascii=True (ch-bsd i1b2 r1 #s-1): a lone surrogate in a row is escaped, as the
     # handoff ledger wrote it before this helper, instead of raising UnicodeEncodeError.
     line = json.dumps(row, sort_keys=True, ensure_ascii=True) + "\n"
-    with _locked(path):
+    with locked(path):
         if reap_due(path, now):
             out.reap_ran = True
             try:

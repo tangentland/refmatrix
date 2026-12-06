@@ -28,6 +28,7 @@ import typing
 from contextlib import contextmanager
 from pathlib import Path
 
+from . import jsonl_ledger
 from .scan import _PROMPT_STOPWORDS
 
 # Event ring (raw provenance).
@@ -1129,19 +1130,23 @@ def call_log_append(root: Path, session: str, tool_use_id: str, text: str) -> bo
     if not tool_use_id or any(c.isspace() for c in tool_use_id):
         raise ValueError(f"call log: tool_use_id {tool_use_id!r} cannot key the index")
     log, idx = call_log_paths(root, session)
-    if tool_use_id in _call_log_index(idx):
-        return False
     raw = text.encode("utf-8")
     cut = raw[:CALL_LOG_MAX_BYTES].decode("utf-8", "ignore").encode("utf-8")
     rec = (json.dumps({"tool_use_id": tool_use_id, "truncated": len(cut) < len(raw),
                        "length": len(raw), "text": cut.decode("utf-8")},
                       ensure_ascii=False) + "\n").encode("utf-8")
-    log.parent.mkdir(parents=True, exist_ok=True)
-    with open(log, "ab") as f:
-        offset = f.seek(0, os.SEEK_END)
-        f.write(rec)
-    with open(idx, "a", encoding="utf-8") as f:
-        f.write(f"{tool_use_id} {offset} {len(rec)}\n")
+    # bug-565 (bsd-0920 S2): several Agent calls in one message fire their `tool-pre` observes
+    # at once. The once-check, the record's offset and the index line are ONE step under the
+    # ledger helper's lock (`jsonl_ledger.locked`, the lock every append-only ledger takes);
+    # unlocked, two appends read the same end of file and the index named the wrong records.
+    with jsonl_ledger.locked(log):
+        if tool_use_id in _call_log_index(idx):
+            return False
+        with open(log, "ab") as f:
+            offset = f.seek(0, os.SEEK_END)
+            f.write(rec)
+        with open(idx, "a", encoding="utf-8") as f:
+            f.write(f"{tool_use_id} {offset} {len(rec)}\n")
     return True
 
 

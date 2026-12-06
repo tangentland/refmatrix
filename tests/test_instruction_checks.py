@@ -640,6 +640,7 @@ _RETIRED = {"handoff-ac": "src/refmatrix/templates/checks",
             "self-audit-section": "src/refmatrix/templates/checks"}
 
 
+@pytest.mark.repo_guard
 @pytest.mark.parametrize("uid", sorted(_RETIRED))
 def test_retired_checks_are_gone(uid):
     """Process v2 (`process-v2#changes` item 1, L386) retired three commit checks. None has a

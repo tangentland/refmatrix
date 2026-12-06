@@ -106,13 +106,17 @@ def context(symbol, linkage, max_entities, max_tokens, fmt, since, fuse, strict,
     One or more SYMBOLs (task 24.6 A3 (1)): each is built and printed in turn, exactly as a
     single symbol is, a blank line between them, so the scan's overflow line (`+N more: rmx
     context <id> <id> …`) runs as printed. A trailing `…` (the line had no room for more ids)
-    is said on stderr and skipped."""
+    is said on stderr and skipped, alone or last (bug-569)."""
     syms = list(symbol)
-    if len(syms) > 1 and syms[-1] == "…":
+    if syms and syms[-1] == "…":
+        # bug-569: a lone `…` (no id fit the line) was queried as a symbol, and the grep
+        # backstop could learn a protected `query/…`. It is never a query, alone or last.
         syms.pop()
         click.echo("rmx context: `…`: the overflow line had no room for more ids; the scan's "
                    "own budget cut them (a smaller prompt or a narrower scan names them)",
                    err=True)
+        if not syms and text is None and not stdin_json:
+            return
     if len(syms) <= 1:
         return _context_one(syms[0] if syms else None, linkage, max_entities, max_tokens, fmt,
                             since, fuse, strict, via_replica, degree, include_sessions, expand,

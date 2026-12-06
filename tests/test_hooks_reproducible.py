@@ -1302,6 +1302,7 @@ def _package_sources() -> "dict[str, str]":
             for p in sorted(src.rglob("*.py"))}
 
 
+@pytest.mark.repo_guard
 @pytest.mark.parametrize("case", ["ratchet", "plant-new", "plant-gone", "plant-table-gone"])
 def test_hint_census_ratchet(case):
     """AC-40 (bug-414). `ratchet`: every hint-printing scope of the package is a class table

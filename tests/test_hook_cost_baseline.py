@@ -548,6 +548,7 @@ def test_the_report_after_a_run_lints_clean_and_holds_no_argv(tmp_path):
     assert not other, other
 
 
+@pytest.mark.repo_guard
 def test_the_committed_baseline_report_exists_lints_clean_and_holds_no_argv():
     """AC-3 (R5): `workflow/measurements/hook-cost-baseline.md`, written by the BEFORE run at mod
     start, has the report's shape and lints clean; the AFTER section is added once 24.6 deploys."""
