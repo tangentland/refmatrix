@@ -11,7 +11,7 @@
 import { describe, expect, test } from 'claude-code/testing'
 import { register } from '../src/index.ts'
 import {
-  ENGINE, PROJECT, beneathSeq, bodies, fetches, modReady, ok, opsOf, rejection, seqOf,
+  ENGINE, PROJECT, beneathSeq, bodies, fail, fetches, modReady, ok, opsOf, rejection, seqOf,
 } from './support.ts'
 
 const outbox = (w: any): any[] => w.store.get('outbox') ?? []
@@ -108,5 +108,57 @@ describe('observe', () => {
     expect(q.length, `expected the two observes in the outbox, received ${q.length}`).toBe(2)
     expect(q.every((e: any) => e.verb === 'rmx_focus_observe')).toBe(true)
     expect(JSON.stringify(q.map((e: any) => e.args.event))).toBe('["tool-pre","tool"]')
+  })
+
+  // bug-567 (L503 (3), 0920-S4): the edited path comes from the observe's answer (`refs`), so an
+  // edit whose observe was queued lost it, and the shell's `--enqueue-only` needed no daemon. An
+  // edit whose observe was queued is enqueued for sync all the same, from the call's own input.
+  const EDITS: Array<[string, string, Record<string, unknown>]> = [
+    ['Edit', 'file_path', { old_string: 'a', new_string: 'b' }],
+    ['Write', 'file_path', { content: 'x' }],
+    ['MultiEdit', 'file_path', { edits: [] }],
+    ['NotebookEdit', 'notebook_path', { new_source: 'x' }],
+  ]
+  for (const [tool, key, rest] of EDITS) {
+    const path = `${PROJECT}/src/${tool.toLowerCase()}.py`
+
+    test(`${tool}: the observe busy, the path is still sent to \`rmx_sync(enqueue)\``, async () => {
+      const h = await modReady(register, { guard: ['tool'] })
+      h.w.verbs.rmx_focus_observe = () => fail(503, 'VerbBusyError', 'the daemon is busy')
+      await h.toolCall(tool, { [key]: path, ...rest })
+      const sent = bodies(h.w, 'rmx_sync')
+      expect(sent.length, `${tool}: expected an rmx_sync request for ${path}, received ${sent.length}`).toBe(1)
+      expect(sent[0].args.action).toBe('enqueue')
+      expect(sent[0].args.files).toEqual([path])
+    })
+
+    test(`${tool}: the daemon absent and the spawn failing, the path waits in the outbox and is replayed`, async () => {
+      const h = await modReady(register, { guard: ['tool'] })
+      const down = (req: any) => rejection('missing', req.socketPath, 'rmx_focus_observe')
+      h.w.verbs.rmx_focus_observe = down
+      h.w.verbs.rmx_sync = (req: any) => rejection('missing', req.socketPath, 'rmx_sync')
+      h.w.spawn = () => ({ deny: "ENOENT: no such file or directory, posix_spawn '/opt/rmx/bin/rmx'" })
+      await h.toolCall(tool, { [key]: path, ...rest })
+      const syncs = outbox(h.w).filter((e: any) => e.verb === 'rmx_sync')
+      expect(syncs.length, `${tool}: expected an rmx_sync entry in the outbox, received verbs ${JSON.stringify(outbox(h.w).map((e: any) => e.verb))}`).toBe(1)
+      expect(syncs[0].args).toEqual({ action: 'enqueue', files: [path] })
+      // the daemon back: the replay sends the path, once
+      delete h.w.verbs.rmx_focus_observe
+      delete h.w.verbs.rmx_sync
+      h.w.phase = 'replay'
+      await h.advance(15_000)
+      const replayed = fetches(h.w, 'rmx_sync').filter((f: any) => f.phase === 'replay')
+      expect(replayed.length, `${tool}: expected 1 replayed rmx_sync, received ${replayed.length}`).toBe(1)
+      expect(replayed[0].body.args.files).toEqual([path])
+      expect(outbox(h.w)).toEqual([])
+    })
+  }
+
+  test('a Read whose observe was queued enqueues no path', async () => {
+    const h = await modReady(register, { guard: ['tool'] })
+    h.w.verbs.rmx_focus_observe = () => fail(503, 'VerbBusyError', 'the daemon is busy')
+    await h.toolCall('Read', { file_path: `${PROJECT}/src/r.py` })
+    expect(fetches(h.w, 'rmx_sync').length, 'a Read enqueued a path').toBe(0)
+    expect(outbox(h.w).filter((e: any) => e.verb === 'rmx_sync').length).toBe(0)
   })
 })

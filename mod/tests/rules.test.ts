@@ -14,7 +14,8 @@
 import { describe, expect, test } from 'claude-code/testing'
 import { register } from '../src/index.ts'
 import {
-  ENGINE, PROJECT, bodies, fail, fetches, lastStatus, logs, modReady, ok, rejection,
+  ENGINE, PROJECT, RMX_BIN, bodies, fail, fetches, lastStatus, logs, modReady, ok, rejection,
+  spawns,
 } from './support.ts'
 
 const SIDECAR = '# prefilter\nPreToolUse\tgit commit\nPostToolUse\tgit commit\n'
@@ -126,5 +127,115 @@ describe('rules', () => {
     const none = await modReady(register, { sidecar: SIDECAR })
     expect(await none.fire('tool.check', { ...COMMIT }, () => v)).toBe(v)
     expect(fetches(none.w, 'rmx_rules_fire').length).toBe(0)
+  })
+
+  // 0920-B1 (L503 (1)): a rules `context` answer reaches the model through `tool.call`'s result
+  // `context: string[]` (re-probe batch 5 row 7). The PreToolUse answer is held from `tool.check`
+  // by `tool_use_id` and attached to THAT call's result; the PostToolUse answer is attached after
+  // `next`. Until it is, the leg says "not delivered" and drops the text.
+  for (const [name, pre, post, answer, want] of [
+    ['a PreToolUse answer', 'CTX-PRE', null, { result: 'committed' }, ['CTX-PRE']],
+    ['a PostToolUse answer', null, 'CTX-POST', { result: 'committed' }, ['CTX-POST']],
+    ['both halves', 'CTX-PRE', 'CTX-POST', { result: 'committed' }, ['CTX-PRE', 'CTX-POST']],
+    ['an answer beside the call\'s own context', 'CTX-PRE', null,
+     { result: 'committed', context: ['ENGINE-CTX'] }, ['ENGINE-CTX', 'CTX-PRE']],
+  ] as Array<[string, string | null, string | null, any, string[]]>) test(`${name} with \`context\` reaches the same call's \`tool.call\` result as \`context\` entries`, async () => {
+    const h = await ready()
+    h.w.verbs.rmx_rules_fire = (req: any) =>
+      ok({ ...NONE, context: req.body.args.event === 'PreToolUse' ? pre : post })
+    const id = 'toolu_ctx'
+    const verdict = await h.fire('tool.check', { ...COMMIT, tool_use_id: id }, () => ALLOW)
+    expect(verdict, 'a context answer is not a decision: next\'s verdict stands').toBe(ALLOW)
+    const got: any = await h.fire('tool.call', { tool: 'Bash', command: 'git commit -m x', tool_use_id: id },
+                                  () => ({ ...answer }))
+    expect(got?.result, 'the call\'s own result is returned as it was').toBe('committed')
+    const ctx: string[] = Array.isArray(got?.context) ? got.context : []
+    for (const text of want) {
+      expect(ctx.some(c => typeof c === 'string' && c.includes(text)),
+             `expected \`${text}\` in tool.call's result context, received ${JSON.stringify(got?.context)}`).toBe(true)
+    }
+    // what the engine's own answer held stays, and nothing is delivered twice
+    if (answer.context) expect(ctx).toContain('ENGINE-CTX')
+    expect(ctx.filter(c => c.includes('CTX-PRE')).length).toBeLessThanOrEqual(1)
+  })
+
+  test('a PreToolUse context answer is attached to its own call only, by `tool_use_id`', async () => {
+    const h = await ready()
+    h.w.verbs.rmx_rules_fire = (req: any) =>
+      ok({ ...NONE, context: req.body.args.event === 'PreToolUse' ? 'CTX-FOR-C1' : null })
+    await h.fire('tool.check', { ...COMMIT, tool_use_id: 'toolu_c1' }, () => ALLOW)
+    // another call (another id) runs first: it must not take the held text
+    const other: any = await h.fire('tool.call', { tool: 'Bash', command: 'git commit -m y', tool_use_id: 'toolu_c9' },
+                                    () => ({ result: 'other' }))
+    expect(JSON.stringify(other?.context ?? []), 'a call with another tool_use_id got the held context')
+      .not.toContain('CTX-FOR-C1')
+    const mine: any = await h.fire('tool.call', { tool: 'Bash', command: 'git commit -m x', tool_use_id: 'toolu_c1' },
+                                   () => ({ result: 'mine' }))
+    expect(JSON.stringify(mine?.context ?? []),
+           `expected CTX-FOR-C1 in the result of toolu_c1, received ${JSON.stringify(mine)}`).toContain('CTX-FOR-C1')
+    // delivered once: a second call under the same id gets none
+    const again: any = await h.fire('tool.call', { tool: 'Bash', command: 'git commit -m x', tool_use_id: 'toolu_c1' },
+                                    () => ({ result: 'again' }))
+    expect(JSON.stringify(again?.context ?? [])).not.toContain('CTX-FOR-C1')
+  })
+})
+
+// bug-564 / L503 (2): `rmx_rules_fire` opens no store, so D4's "busy never spawns" does not bind
+// it. The shell's `rmx rules fire` makes no daemon call and held its ask / deny units under
+// load; the mod must too: on a busy, timed-out or 425 answer it takes the decision from the
+// daemon-free path in the project (`rmx verb run rmx_rules_fire`, the same host handler in its own
+// process, 24.5 d5), and allows the call only when that fails too, counted and said.
+const BUSY: Array<[string, (req: any) => any]> = [
+  ['VerbBusyError (the write lane is full)', () => fail(503, 'VerbBusyError', 'the daemon is busy')],
+  ['NotConfirmed (the 9 s deadline of a write verb)', () => fail(503, 'NotConfirmed', 'the write is not confirmed; it may still complete')],
+  ['TransportBusy (an engine abort)', (req: any) => rejection('engine_abort_read', req.socketPath, 'rmx_rules_fire')],
+  ['425 InFlight twice', () => fail(425, 'InFlight', 'the key is running', { 'retry-after': '1' })],
+]
+const hostBody = (result: any) => ({ value: { exitCode: 0, stdout: JSON.stringify({ ok: true, replayed: false, result }),
+                                              stderr: '', isStdoutTruncated: false, isStderrTruncated: false } })
+
+describe('rules under load (bug-564)', () => {
+  for (const [name, busy] of BUSY) test(`${name}: a deny unit still denies and an ask unit still asks, from the daemon-free path`, async () => {
+    for (const [decision, reason] of [['deny', 'R-DENY: no commits here'], ['ask', 'R-ASK: confirm']]) {
+      const h = await ready()
+      h.w.verbs.rmx_rules_fire = busy
+      h.w.spawn = () => hostBody({ ...NONE, decision, reason, units: ['u1'] })
+      const verdict = { decision: 'allow', rule: ENGINE }
+      const got: any = await h.fire('tool.check', { ...COMMIT }, () => verdict)
+      expect(got?.decision, `${decision}: expected decision ${decision}, received ${got?.decision ?? JSON.stringify(got)}`).toBe(decision)
+      expect(got.reason).toContain(reason)
+      const ran = spawns(h.w).filter((s: any) => (s.argv ?? []).includes('rmx_rules_fire'))
+      expect(ran.length, `${decision}: expected 1 \`verb run rmx_rules_fire\` in the project, received ${ran.length}`).toBe(1)
+      expect(ran[0].argv.slice(0, 4)).toEqual([RMX_BIN, 'verb', 'run', 'rmx_rules_fire'])
+      expect(ran[0].init.cwd).toBe(PROJECT)
+      const sent = JSON.parse(ran[0].init.stdin)
+      expect(sent.args.event).toBe('PreToolUse')
+      expect(sent.args.envelope.tool_input).toEqual({ command: 'git commit -m x' })
+    }
+  })
+
+  for (const [name, busy] of BUSY) test(`${name}: a pass from the daemon-free path is next's verdict, not a failure`, async () => {
+    const h = await ready()
+    h.w.verbs.rmx_rules_fire = busy
+    h.w.spawn = () => hostBody(NONE)
+    const verdict = { decision: 'allow', rule: ENGINE }
+    const got = await h.fire('tool.check', { ...COMMIT }, () => verdict)
+    expect(got, 'a pass is next\'s verdict').toBe(verdict)
+    expect(health(h.w)?.failures ?? 0, 'the daemon-free path answered: nothing failed').toBe(0)
+  })
+
+  for (const [name, busy] of BUSY) test(`${name}: the call is allowed only when the daemon-free path fails too, counted and said`, async () => {
+    const h = await ready()
+    h.w.verbs.rmx_rules_fire = busy
+    h.w.spawn = () => ({ deny: `ENOENT: no such file or directory, posix_spawn '${RMX_BIN}'` })
+    const verdict = { decision: 'allow', rule: ENGINE }
+    const before = logs(h.w).length
+    const got = await h.fire('tool.check', { ...COMMIT }, () => verdict)
+    expect(got, 'both paths failed: next\'s verdict').toBe(verdict)
+    expect(spawns(h.w).filter((s: any) => (s.argv ?? []).includes('rmx_rules_fire')).length,
+           'the daemon-free path was not tried before allowing').toBe(1)
+    expect(health(h.w)?.failures, `expected rmx.health.failures 1, received ${health(h.w)?.failures}`).toBe(1)
+    expect(logs(h.w).slice(before).filter(l => /rules/i.test(l)).length, 'one transcript line naming rules').toBe(1)
+    expect(/rules/i.test(lastStatus(h.w) ?? ''), 'said on the status line at once').toBe(true)
   })
 })
