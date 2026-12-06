@@ -1,0 +1,58 @@
+---
+gmd: "0.1"
+id: agent-brief-green-246
+title: "Brief: green-246 (ch-builder, Sonnet): 24.6's GREEN, context and observation in the mod (make red-246's 53 REDs pass)"
+tags: [agent-brief, green, plan-24, mod]
+metadata:
+  node_type: brief
+  created: 2026-12-06
+---
+
+# green-246: GREEN for 24.6 {#root}
+
+rel: implements -> [[plan-of-plans#queue]]
+
+You are green-246, `ch-builder` in the **GREEN** role for a **feature** (24.6, context and
+observation; L476, L497): make red-246's tests pass. **Never change a test RED wrote**
+(`mod/tests/{context,observe,stop,rules,standdown}.test.ts`, its additions to
+`mod/tests/support.ts` and to the `tests/` files its notes list). A test you think is wrong goes
+to the lead with its E line and the requirement; go on with the rest. Your summary declares
+`kind: feature GREEN`. {#lead}
+
+- **Where:** clone `/Volumes/littlebig/refmatrix-green-246`, branch `green-246`: red-246's tests
+  (`caf0cab1`) with master merged; the dispatch names the sha. Lane group B, at most 2 runs at a
+  time, never slot 7.
+- **Read:** the spec `workflow/plans/plan-24-mod-transport-tasks/task-24.6-context-and-observation.md`
+  whole, above all `#rev-2026-12-05`, `#rev-answers` (L497: q3 the overflow line outside the byte
+  budget under its own cap; q8 the call log kept like the session archive) and **`#red-rulings`
+  (C1-C13: the lead's rulings on RED's issues; they govern where the spec was open: C2 drops
+  AC-13's code leg, C5 `refused`, C6 `OVERFLOW_LINE_BYTES` = 512, C7 the P-render tests are
+  yours to move to S)**; RED's notes `workflow/implementation_summaries/task-24.6-red-notes.md`
+  (`#tests`, `#guards`, `#issues`); 24.5's summary `task-24.5-mod-core.md`; `mod/` as it stands;
+  `eval/mod_probe/batch5/batch5-results.md` (`context` is a string array).
+- **Build:** what the spec's `#files` names in `mod/src/` and `src/` (R1-R12 as revised), to the
+  forms RED pinned. **C7:** the existing tests that pin the old P render move to S; each changed
+  assertion is listed in your summary, old line and new. **C4:** add the `focus call-text` row to
+  `tests/test_verb_parity.py`'s seeds. Nothing else.
+- **Not yours:** AC-7 and AC-9 (the lead's probes); bug-558 and bug-559.
+- **Run:** RED's files and the tests of every file you touch, at your committed sha, on the local
+  lane (`scripts/lane-local.sh`), in the foreground (Bash timeout 600000), never
+  `run_in_background`. The TS tests run through `tests/test_mod_gates.py`, and their per-test
+  lines with `claude plugin test mod` on a `git archive` of the committed sha in the scratchpad
+  (bug-559). No test run on an uncommitted tree. Re-run only what a change touched. Tallies from
+  the log's verdict line; failures compared by E line.
+- **Artifact:** branch commits; `workflow/implementation_summaries/task-24.6-context-and-observation.md`
+  (what changed, each AC with its test and tally, C7's list, the self-audit answers, `#open`).
+  Report as text.
+- **Hard rules:** read-only against every live store; probes never against this repo's live store
+  or settings; no filesystem search from `/`; never export `REFMATRIX_ROOT`; no network installs;
+  caller lists from `rg -n` (bug-526); commit any edit before switching branches.
+- **Orient first:** a memory recall on 24.6, injection, the relational form and the STM ring;
+  context lookups on `scan.py` `scan_prompt`, `stm_capture.py`, `hooks.py`, `mod/src/`; a
+  registry search on the `retrieval-ranking` and `generated-config` families; name what you
+  found.
+- **Time box:** 240 active minutes; report when done or blocked.
+
+limits: tool_calls=500 commits=30 lane_runs=8 active_min=240
+
+## Amendments {#amendments}
