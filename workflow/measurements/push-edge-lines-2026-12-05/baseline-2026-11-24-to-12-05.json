@@ -1,0 +1,67 @@
+{
+ "since": "2026-11-24",
+ "sources": [
+  {
+   "channels": {
+    "prompt_recall": {
+     "amended_bytes": 115050,
+     "amended_lines": 1385,
+     "calls": 1071,
+     "payload_bytes": 3039998
+    },
+    "scan_prompt": {
+     "amended_bytes": 10370,
+     "amended_lines": 145,
+     "calls": 958,
+     "payload_bytes": 5270057,
+     "rel_bytes": 150667,
+     "rel_lines": 1816
+    },
+    "session_start": {
+     "amended_bytes": 103,
+     "amended_lines": 2,
+     "calls": 5,
+     "payload_bytes": 42066,
+     "rel_bytes": 1773,
+     "rel_lines": 29
+    }
+   },
+   "dir": "~/.claude/projects/<this project>",
+   "source": "transcripts",
+   "unparseable_lines": 0
+  },
+  {
+   "channels": {
+    "prompt_recall": {
+     "blocks_with_text": 1202,
+     "calls": 970,
+     "hit_hook_bytes": 2681776,
+     "hits_named": 8311,
+     "payload_bytes": 2766667
+    },
+    "scan_prompt": {
+     "amended_bytes": 9489,
+     "amended_lines": 132,
+     "blocks_with_text": 3016,
+     "calls": 827,
+     "payload_bytes": 4289460,
+     "rel_bytes": 134821,
+     "rel_lines": 1632
+    },
+    "session_start": {
+     "blocks_with_text": 19,
+     "calls": 19,
+     "hit_body_bytes": 94907,
+     "hit_hook_bytes": 60963,
+     "hits_named": 221,
+     "payload_bytes": 160491
+    }
+   },
+   "dir": "/private/tmp/claude-501/s/812276742440/scratchpad/cap",
+   "source": "capture",
+   "unparseable_lines": 0
+  }
+ ],
+ "tokens_per_byte": 0.25,
+ "until": "2026-12-06"
+}
