@@ -547,3 +547,470 @@ def test_observe_say_records_the_turns_answer_and_session_is_required():
         assert after == before, "a call without a session wrote a ring"
     finally:
         rmx_sandbox.remove_tree(root.parent)
+
+
+# ---- task 24.6 R4, R9 (red-246): the one tool-event builder, `origin`, the call log ---------------
+from pathlib import Path  # noqa: E402
+#
+# `stm_capture.tool_event_fields(tool_name, tool_input, *, cwd, tool_use_id, agent_id)` is the
+# public builder (R4; no shim: `_tool_event_fields` goes). Pinned where the spec leaves a form open
+# (red-246's notes): it returns a DICT with `terse`, `refs`, `detail`, `tool`, `cwd`,
+# `tool_use_id` and `origin`; a refused call's tool event carries `refused` (the refusal's text);
+# the call log's reader is `stm.call_log_get(root, session, tool_use_id)` and answers
+# `{"text", "truncated", "length"}` (`length` = the full UTF-8 byte length), its writer
+# `stm.call_log_append(root, session, tool_use_id, text)`.
+
+_BUILDER_KEYS = ("tool", "cwd", "tool_use_id", "origin")
+
+
+def _drive(transport, root, repo, session, *, tool, ti, tuid, agent_id=None, between=None,
+           result=None, post=True):
+    """One tool call as `transport` ("shell": the generated `focus hook` pair; "verb": two
+    `rmx_focus_observe` calls) reports it: `tool-pre`, then `between()` (the call's effect), then
+    `tool` with the result (`post=False`: a call that never completed)."""
+    import json
+
+    from tests import task21_1_support as h
+    result = result if result is not None else {"stdout": "ok", "stderr": "", "interrupted": False}
+    who = {"agent_id": agent_id} if agent_id else {}
+    pre = {"session_id": session, "hook_event_name": "PreToolUse", "tool_name": tool,
+           "tool_input": ti, "tool_use_id": tuid, "cwd": str(repo), **who}
+    post_env = dict(pre, hook_event_name="PostToolUse", tool_response=result)
+    for ev, env_in in (("tool-pre", pre), ("tool", post_env)):
+        if ev == "tool":
+            if not post:
+                break
+            if between:
+                between()
+        if transport == "shell":
+            r = h.run_rmx(["focus", "hook", "--event", ev], root=root, cwd=repo,
+                          input=json.dumps(env_in), RMX_INVOCATION_SOURCE="hook")
+            assert r.returncode == 0, r.stderr[-800:]
+        else:
+            args = dict(event=ev, session=session, tool=tool, input=ti, tool_use_id=tuid,
+                        cwd=str(repo), **who)
+            if ev == "tool":
+                args["result"] = result
+            _observe(root, **args)
+
+
+def _repo_in(root):
+    repo = root.parent / "repo"
+    repo.mkdir()
+    _obs_git(repo, "init", "-q")
+    (repo / "a.txt").write_text("a\n")
+    _obs_git(repo, "add", "-A")
+    _obs_git(repo, "commit", "-q", "-m", "first")
+    return repo
+
+
+def _kind(root, session, kind):
+    return [e for e in Stm(root, session).all_events() if e.get("kind") == kind]
+
+
+@pytest.mark.parametrize("transport,call", [("shell", "read"), ("verb", "read"),
+                                            ("shell", "git"), ("verb", "git")],
+                         ids=["shell-read", "verb-read", "shell-git", "verb-git"])
+def test_a_ring_tool_event_carries_the_builders_fields(transport, call):
+    """R4, AC-2: the ring's `tool` line AND its git-milestone line carry the builder's `tool`,
+    `cwd`, `tool_use_id` and `origin` (`parent` with no agent), whichever transport recorded them.
+    HEAD: the tool line keeps only `tool_use_id`; no event has `tool`, `cwd` or `origin`."""
+    import rmx_sandbox
+    root = _obs_store()
+    try:
+        repo = _repo_in(root)
+        sid, tuid = f"sess-fields-{transport}-{call}", f"toolu_fields_{call}"
+        if call == "read":
+            _drive(transport, root, repo, sid, tool="Read", ti={"file_path": str(repo / "a.txt")},
+                   tuid=tuid)
+            ev = _kind(root, sid, "tool")[0]
+            want_tool = "Read"
+        else:
+            _drive(transport, root, repo, sid, tool="Bash",
+                   ti={"command": "git commit -q --allow-empty -m milestone-24-6"}, tuid=tuid,
+                   between=lambda: _obs_git(repo, "commit", "-q", "--allow-empty", "-m",
+                                            "milestone-24-6"))
+            git = _kind(root, sid, "git")
+            assert git, f"fixture: no git milestone: {Stm(root, sid).all_events()}"
+            ev = git[0]
+            want_tool = "Bash"
+        missing = [k for k in _BUILDER_KEYS if k not in ev]
+        assert not missing, f"ring event has no {missing}: {ev}"
+        assert (ev["tool"], ev["cwd"], ev["tool_use_id"], ev["origin"]) == (
+            want_tool, str(repo), tuid, "parent"), ev
+    finally:
+        rmx_sandbox.remove_tree(root.parent)
+
+
+@pytest.mark.parametrize("transport", ["shell", "verb"])
+def test_a_subagents_call_carries_origin_agent_on_both_transports(transport):
+    """R4, AC-2: a call made by agent `a1` carries `origin: agent:a1` and the parent's own call
+    `origin: parent`; `Stm.events_n` (the `composite_every` count) counts the parent's alone (the
+    regime mark R4 names). HEAD: no event carries `origin`, so both are counted."""
+    import rmx_sandbox
+    root = _obs_store()
+    try:
+        repo = _repo_in(root)
+        sid = f"sess-origin-{transport}"
+        f = str(repo / "a.txt")
+        _drive(transport, root, repo, sid, tool="Read", ti={"file_path": f}, tuid="toolu_sub",
+               agent_id="a1")
+        _drive(transport, root, repo, sid, tool="Read", ti={"file_path": f}, tuid="toolu_main")
+        by_id = {e["tool_use_id"]: e for e in _kind(root, sid, "tool")}
+        assert set(by_id) == {"toolu_sub", "toolu_main"}, by_id
+        assert by_id["toolu_sub"].get("origin") == "agent:a1", (
+            f"origin: expected 'agent:a1', received {by_id['toolu_sub'].get('origin')!r}")
+        assert by_id["toolu_main"].get("origin") == "parent", by_id["toolu_main"]
+        assert Stm(root, sid).events_n() == 1, "a subagent's event moved the parent's count"
+    finally:
+        rmx_sandbox.remove_tree(root.parent)
+
+
+def _age_parked(root, session, seconds=1000.0):
+    """A call parked `seconds` ago (a hang the next prompt finds): the in-flight sidecar's own
+    clock, which is the state a real hang leaves."""
+    import json
+    p = Stm(root, session)._inflight_path
+    d = json.loads(p.read_text())
+    for rec in d.values():
+        rec["t"] = float(rec["t"]) - seconds
+    p.write_text(json.dumps(d))
+
+
+def test_an_abandoned_line_carries_the_park_records_fields():
+    """R4, AC-2: the sweep's `abandoned` line is rebuilt from the park record, which now keeps the
+    builder's `tool`, `cwd`, `tool_use_id` and `origin` (`Stm.inflight_begin`). HEAD: the park
+    record keeps `terse, refs, detail, sig` only."""
+    import rmx_sandbox
+    root = _obs_store()
+    try:
+        repo = _repo_in(root)
+        sid = "sess-abandoned-24-6"
+        _drive("verb", root, repo, sid, tool="Read", ti={"file_path": str(repo / "a.txt")},
+               tuid="toolu_hung", agent_id="a1", post=False)
+        _age_parked(root, sid)
+        _observe(root, event="input", session=sid, prompt="what happened to the read")
+        ab = [e for e in _kind(root, sid, "tool") if e.get("abandoned")]
+        assert len(ab) == 1, f"fixture: {len(ab)} abandoned events: {Stm(root, sid).all_events()}"
+        missing = [k for k in _BUILDER_KEYS if k not in ab[0]]
+        assert not missing, f"abandoned event has no {missing}: {ab[0]}"
+        assert (ab[0]["tool"], ab[0]["cwd"], ab[0]["tool_use_id"], ab[0]["origin"]) == (
+            "Read", str(repo), "toolu_hung", "agent:a1"), ab[0]
+    finally:
+        rmx_sandbox.remove_tree(root.parent)
+
+
+def test_tool_event_fields_is_one_public_builder_with_no_shim():
+    """R4: `stm_capture.tool_event_fields(tool_name, tool_input, *, cwd, tool_use_id, agent_id)`
+    is the one builder (a dict: `terse`, `refs`, `detail` as today, plus `tool`, `cwd`,
+    `tool_use_id`, `origin`); the old private name is gone from `stm_capture`, `cli` and
+    `cli.focus_cmds` (no shim); `RING_DROPPED_KEYS` is one constant in `stm_capture` that
+    `instructions` imports; `instructions._ring_call` reads the event's `tool` before `terse`.
+    HEAD: `stm_capture` has no `tool_event_fields`."""
+    import json
+
+    from refmatrix import cli as cli_mod, instructions, stm_capture
+    from refmatrix.cli import focus_cmds
+    fields = stm_capture.tool_event_fields(
+        "Read", {"file_path": "/p/a.py", "offset": 2}, cwd="/p", tool_use_id="t1", agent_id=None)
+    assert fields["terse"] == "Read /p/a.py" and fields["refs"] == ["/p/a.py"], fields
+    assert json.loads(fields["detail"]) == {"file_path": "/p/a.py", "offset": 2}, fields
+    assert (fields["tool"], fields["cwd"], fields["tool_use_id"], fields["origin"]) == (
+        "Read", "/p", "t1", "parent"), fields
+    sub = stm_capture.tool_event_fields("Edit", {"file_path": "/p/a.py", "new_string": "x" * 50},
+                                        cwd="/p", tool_use_id="t2", agent_id="a9")
+    assert sub["origin"] == "agent:a9" and "x" * 50 not in (sub["detail"] or ""), sub
+    spawn = stm_capture.tool_event_fields("Agent", {"prompt": "SECRET"}, cwd="/p",
+                                          tool_use_id="t3", agent_id=None)
+    assert (spawn["terse"], spawn["refs"], spawn["detail"]) == ("Agent", [], None), spawn
+    for mod in (stm_capture, cli_mod, focus_cmds):
+        assert not hasattr(mod, "_tool_event_fields"), (
+            f"{mod.__name__} still has `_tool_event_fields` (a shim)")
+    assert instructions.RING_DROPPED_KEYS is stm_capture.RING_DROPPED_KEYS
+    assert stm_capture.RING_DROPPED_KEYS >= {"content", "new_string", "old_string", "edits"}
+    ev = {"kind": "tool", "tool": "Edit", "terse": "/p/a.py", "detail": json.dumps({"k": 1})}
+    assert instructions._ring_call(ev)[0] == "Edit", instructions._ring_call(ev)
+
+
+def test_a_refused_call_is_compared_on_both_transports():
+    """AC-2, R2: a call the permission check refused. The mod path sees `next` answer `isError`
+    with the refusal and records it as a `tool` event HOLDING the refusal (`refused`); the shell
+    path never gets a PostToolUse for it, so the same call is left parked and the next prompt's
+    sweep records an `abandoned` line with no refusal. The difference is asserted, not hidden.
+    HEAD: the verb's tool event holds no refusal."""
+    import rmx_sandbox
+    refusal = {"isError": True, "result": "Permission to use Bash denied by plugins rmx: NO-RM-24-6"}
+    ti = {"command": "rm -rf /tmp/never"}
+    roots = {t: _obs_store() for t in ("shell", "verb")}
+    try:
+        for t, root in roots.items():
+            repo = _repo_in(root)
+            sid = f"sess-refused-{t}"
+            if t == "verb":
+                _drive("verb", root, repo, sid, tool="Bash", ti=ti, tuid="toolu_no", result=refusal)
+            else:
+                _drive("shell", root, repo, sid, tool="Bash", ti=ti, tuid="toolu_no", post=False)
+                _age_parked(root, sid)
+                _observe(root, event="input", session=sid, prompt="why was the rm refused")
+        verb_ev = [e for e in _kind(roots["verb"], "sess-refused-verb", "tool")
+                   if e.get("tool_use_id") == "toolu_no"]
+        shell_ev = [e for e in _kind(roots["shell"], "sess-refused-shell", "tool")
+                    if e.get("tool_use_id") == "toolu_no"]
+        assert len(verb_ev) == 1 and len(shell_ev) == 1, (verb_ev, shell_ev)
+        assert "NO-RM-24-6" in str(verb_ev[0].get("refused", "")), (
+            f"the verb's tool event does not hold the refusal: {verb_ev[0]}")
+        # the listed difference: the shell's one event is the abandoned park, with no refusal
+        assert shell_ev[0].get("abandoned") is True and "refused" not in shell_ev[0], shell_ev[0]
+        assert not verb_ev[0].get("abandoned"), verb_ev[0]
+    finally:
+        for root in roots.values():
+            rmx_sandbox.remove_tree(root.parent)
+
+
+# ---- R9 (AC-10): the call log -------------------------------------------------------------------
+
+def _mod_observe(root, sid, **args):
+    """`rmx_focus_observe` as the verb host runs it for the mod: under a caller whose invocation
+    is `mod`."""
+    from refmatrix import verbs
+    with verbs.caller(session=sid, invocation="mod", in_host=True):
+        return verbs.VERBS["rmx_focus_observe"].run(root, {"session": sid, **args})
+
+
+def _agent_input(tool: str, text: str) -> dict:
+    if tool == "Agent":
+        return {"description": "survey", "prompt": text, "subagent_type": "general-purpose"}
+    if tool == "SendMessage":
+        return {"to": "peer-agent", "message": text, "summary": "status"}
+    return {"ref": text, "expand": 3}
+
+
+def _log_pair(root, sid):
+    d = Path(root) / "stm"
+    return d / f"{sid}.calls.log", d / f"{sid}.calls.idx"
+
+
+def _other_files_holding(root, sid, word: str) -> "list[str]":
+    """The files under the store's `stm/` (and the rest of the store, but the log pair) holding `word`."""
+    pair = {p.name for p in _log_pair(root, sid)}
+    out = []
+    for p in Path(root).rglob("*"):
+        if p.is_file() and p.name not in pair and p.suffix not in (".duckdb", ".lance"):
+            try:
+                if word in p.read_text(encoding="utf-8", errors="replace"):
+                    out.append(str(p.relative_to(root)))
+            except OSError:
+                continue
+    return out
+
+
+@pytest.mark.parametrize("tool", ["Agent", "SendMessage", "mcp__refmatrix__rmx_context"])
+def test_an_agent_call_under_a_mod_caller_keeps_its_text_in_the_call_log_only(tool):
+    """R9, AC-10, d5: the `tool-pre` observe of an Agent, SendMessage or `mcp__*` call under a mod
+    caller leaves a ring event with the tool name and `tool_use_id` and NO text, and the text sits
+    in the session's call log, read back by `stm.call_log_get`. HEAD: no call log."""
+    import uuid
+
+    import rmx_sandbox
+
+    from refmatrix import stm as stm_mod
+    from tests import task21_1_support as h
+    root = _obs_store()
+    secret = f"CALLLOG-{tool}-{uuid.uuid4().hex[:10]}"
+    h.mark_token(secret)
+    sid, tuid = "sess-calllog-24-6", f"toolu_calllog_{tool}"
+    try:
+        ti = _agent_input(tool, secret)
+        _mod_observe(root, sid, event="tool-pre", tool=tool, input=ti, tool_use_id=tuid,
+                     cwd=str(root.parent))
+        _mod_observe(root, sid, event="tool", tool=tool, input=ti, tool_use_id=tuid,
+                     cwd=str(root.parent), result={"ok": True})
+        got = stm_mod.call_log_get(root, sid, tuid)
+        ev = [e for e in Stm(root, sid).all_events() if e.get("tool_use_id") == tuid]
+        assert len(ev) == 1 and ev[0].get("tool") == tool and ev[0]["terse"] == tool, ev
+        if tool == "mcp__refmatrix__rmx_context":
+            assert secret in got["text"], got
+        else:
+            assert got["text"] == secret, got
+        assert got["truncated"] is False and got["length"] == len(secret.encode()), got
+        assert _other_files_holding(root, sid, secret) == [], "the text is in a file besides the log"
+    finally:
+        rmx_sandbox.remove_tree(root.parent)
+
+
+def test_a_70000_byte_prompt_is_cut_to_65536_with_truncated_and_its_length():
+    """R9, AC-10: a 70,000-byte Agent prompt comes back as 65,536 bytes with `truncated` true and
+    its full length recorded. HEAD: no call log."""
+    import rmx_sandbox
+
+    from refmatrix import stm as stm_mod
+    root = _obs_store()
+    sid, tuid = "sess-cut-24-6", "toolu_cut"
+    try:
+        _mod_observe(root, sid, event="tool-pre", tool="Agent", tool_use_id=tuid,
+                     input=_agent_input("Agent", "x" * 70_000), cwd=str(root.parent))
+        got = stm_mod.call_log_get(root, sid, tuid)
+        assert len(got["text"].encode("utf-8")) == 65_536, len(got["text"].encode("utf-8"))
+        assert got["truncated"] is True and got["length"] == 70_000, {**got, "text": "…"}
+    finally:
+        rmx_sandbox.remove_tree(root.parent)
+
+
+def test_a_second_tool_pre_for_the_id_appends_nothing():
+    """R9, AC-10: the writer appends once per `tool_use_id` (a retried `tool-pre`, a replay): the
+    log and its index keep their bytes. HEAD: no call log."""
+    import rmx_sandbox
+
+    from refmatrix import stm as stm_mod
+    root = _obs_store()
+    sid, tuid = "sess-twice-24-6", "toolu_twice"
+    try:
+        def pre():
+            _mod_observe(root, sid, event="tool-pre", tool="Agent", tool_use_id=tuid,
+                         input=_agent_input("Agent", "the brief"), cwd=str(root.parent))
+        pre()
+        assert stm_mod.call_log_get(root, sid, tuid)["text"] == "the brief"
+        log, idx = _log_pair(root, sid)
+        first = (log.read_bytes(), idx.read_bytes())
+        pre()
+        assert (log.read_bytes(), idx.read_bytes()) == first, "a second tool-pre appended"
+        assert len(idx.read_text().splitlines()) == 1, idx.read_text()
+    finally:
+        rmx_sandbox.remove_tree(root.parent)
+
+
+def test_the_get_seeks_by_the_index_past_overwritten_records():
+    """R9, AC-10: `call_log_get` reads the index and seeks to the record; it never scans the log.
+    Every byte of the log before the third record is overwritten with junk, and the get for the
+    third id still answers (a scan from the top would not). The index line is
+    `tool_use_id offset length`. HEAD: no call log."""
+    import rmx_sandbox
+
+    from refmatrix import stm as stm_mod
+    root = _obs_store()
+    sid = "sess-seek-24-6"
+    try:
+        for i in range(3):
+            _mod_observe(root, sid, event="tool-pre", tool="Agent", tool_use_id=f"toolu_s{i}",
+                         input=_agent_input("Agent", f"brief number {i} " + "y" * 200),
+                         cwd=str(root.parent))
+        assert stm_mod.call_log_get(root, sid, "toolu_s2")["text"].startswith("brief number 2")
+        log, idx = _log_pair(root, sid)
+        rows = {ln.split()[0]: (int(ln.split()[1]), int(ln.split()[2]))
+                for ln in idx.read_text().splitlines() if ln.strip()}
+        assert set(rows) == {"toolu_s0", "toolu_s1", "toolu_s2"}, rows
+        off = rows["toolu_s2"][0]
+        raw = bytearray(log.read_bytes())
+        raw[:off] = b"\xff" * off
+        log.write_bytes(bytes(raw))
+        assert stm_mod.call_log_get(root, sid, "toolu_s2")["text"].startswith("brief number 2")
+    finally:
+        rmx_sandbox.remove_tree(root.parent)
+
+
+def test_call_text_answers_through_the_verb_and_the_cli():
+    """R9, AC-10: the only read is `rmx_focus(action="call_text", tool_use_id=…)` and its CLI
+    twin `rmx focus call-text` (a `CLI_ACTIONS` row); both answer the logged text. HEAD:
+    `VerbArgsError: unknown focus action 'call_text'`."""
+    import rmx_sandbox
+
+    from refmatrix import verbs
+    from tests import task21_1_support as h
+    root = _obs_store()
+    sid, tuid = "sess-calltext-24-6", "toolu_ct"
+    try:
+        _mod_observe(root, sid, event="tool-pre", tool="Agent", tool_use_id=tuid,
+                     input=_agent_input("Agent", "the call text, whole"), cwd=str(root.parent))
+        res = verbs.VERBS["rmx_focus"].run(root, {"action": "call_text", "session": sid,
+                                                  "tool_use_id": tuid})
+        assert res["text"] == "the call text, whole" and res["truncated"] is False, res
+        assert verbs.CLI_ACTIONS.get(("focus", "call-text")) == ("rmx_focus", "call_text")
+        r = h.run_rmx(["focus", "call-text", "--session", sid, tuid], root=root)
+        assert r.returncode == 0 and "the call text, whole" in r.stdout, (r.stdout, r.stderr[-600:])
+    finally:
+        rmx_sandbox.remove_tree(root.parent)
+
+
+# the one reader's callers: the guard counts the call sites of `call_log_get` in `src/`
+_CALL_LOG_SRC = Path(__file__).resolve().parents[1] / "src" / "refmatrix"
+
+
+def _call_log_get_callers(src_dir: Path) -> "list[str]":
+    """`file:line` of every CALL of a function named `call_log_get` under `src_dir` (its
+    definition and mentions in comments or strings are not calls)."""
+    import ast
+    out = []
+    for p in sorted(Path(src_dir).rglob("*.py")):
+        try:
+            tree = ast.parse(p.read_text(encoding="utf-8"))
+        except SyntaxError as e:                     # a planted file must still parse
+            raise AssertionError(f"{p}: {e}") from None
+        for n in ast.walk(tree):
+            if isinstance(n, ast.Call):
+                f = n.func
+                name = f.id if isinstance(f, ast.Name) else f.attr if isinstance(f, ast.Attribute) else None
+                if name == "call_log_get":
+                    out.append(f"{p.relative_to(src_dir)}:{n.lineno}")
+    return out
+
+
+def _assert_one_reader_caller(src_dir: Path) -> None:
+    got = _call_log_get_callers(src_dir)
+    assert len(got) == 1, f"stm.call_log_get: {len(got)} callers in src/, expected 1: {got}"
+
+
+def test_the_call_log_reader_has_one_caller_and_a_planted_second_fails(tmp_path):
+    """R9 ("read on demand only"): scan, recall, the composite, topics, `summarize`, digests,
+    save-state and the handoff do not open the log, so `call_log_get` has ONE caller in `src/`
+    (the `call_text` action). The guard fires on a planted second one: a copy of `src/refmatrix`
+    plus a module calling it. HEAD: no caller yet."""
+    _assert_one_reader_caller(_CALL_LOG_SRC)
+    import shutil
+    plant = tmp_path / "refmatrix"
+    shutil.copytree(_CALL_LOG_SRC, plant, ignore=shutil.ignore_patterns("__pycache__", "templates"))
+    (plant / "planted_reader.py").write_text(
+        "from refmatrix import stm\n\n\ndef leak(root, s, t):\n    return stm.call_log_get(root, s, t)\n")
+    with pytest.raises(AssertionError, match="2 callers"):
+        _assert_one_reader_caller(plant)
+
+
+def test_the_shell_twin_writes_no_call_log_and_a_prompt_only_word_reaches_no_digest_or_context():
+    """R9, AC-10, U1 D2c: the shell twin (`rmx focus hook`, no mod caller) writes NO call log and
+    keeps the spawn's text out of the whole store; and a code word that is only in the prompt of a
+    mod-observed call is absent from the digest and from the next prompt's topic composite.
+    GUARD: green at HEAD by design (the ring is textless today); it pairs with the call-log tests
+    above, and its must-fail case plants the word in a ring line and in a log-pair-less file,
+    which the checker must report."""
+    import uuid
+
+    import rmx_sandbox
+
+    from refmatrix.composite import build_topic_composite
+    from refmatrix.handoff import _focus_digest
+    from tests import task21_1_support as h
+    root = _obs_store()
+    word = f"PROMPTONLY-{uuid.uuid4().hex[:10]}"
+    h.mark_token(word)
+    sid = "sess-guard-24-6"
+    try:
+        repo = _repo_in(root)
+        ti = _agent_input("Agent", f"please {word} the burrows")
+        _drive("shell", root, repo, sid, tool="Agent", ti=ti, tuid="toolu_shell")
+        stm_dir = Path(root) / "stm"
+        logs = [p.name for p in stm_dir.glob("*.calls.*")] if stm_dir.is_dir() else []
+        assert logs == [], f"the shell twin wrote a call log: {logs}"
+        assert _other_files_holding(root, sid, word) == [], "the shell twin kept the text"
+        # a mod-observed call: the word is in the log pair only, and in no digest or composite
+        _mod_observe(root, sid, event="tool-pre", tool="Agent", tool_use_id="toolu_mod", input=ti,
+                     cwd=str(repo))
+        assert _other_files_holding(root, sid, word) == []
+        s = Stm(root, sid)
+        s.record("input", "work on build_context in context.py", refs=["build_context"])
+        assert word not in _focus_digest(s)
+        assert word not in (build_topic_composite(None, root, expand=False, session=sid) or "")
+        # the must-fail case: a word that IS in the ring is reported by the same checker
+        s.record("say", f"leaked {word}", refs=[])
+        assert _other_files_holding(root, sid, word) == [f"stm/{sid}.jsonl"], (
+            _other_files_holding(root, sid, word))
+    finally:
+        rmx_sandbox.remove_tree(root.parent)
