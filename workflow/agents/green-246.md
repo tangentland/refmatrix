@@ -101,3 +101,5 @@ the line), beside RED's AC-6 tests (do not change those).
    context (exit 0).
 2. **One escape table (open 4).** `_row_id`'s escape and `row_id_decode` read one table, so
    every character escaped decodes back (U+2028 included); a round-trip test over that table.
+
+limits: tool_calls=750 commits=48 lane_runs=14 active_min=360
