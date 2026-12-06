@@ -77,7 +77,7 @@ DENY_TOOLS = (
     ("Edit", {"file_path": "/x/a.py", "old_string": "a", "new_string": "b"}),
     ("Grep", {"pattern": "x"}),
     ("Agent", {"description": "d", "prompt": "p"}),
-    ("mcp__refmatrix__rmx_context", {"ref": "x"}),
+    ("mcp__rmx__context", {"ref": "x"}),
 )
 
 
@@ -885,7 +885,7 @@ SUBAGENT = {"agent_id": "a999", "agent_type": "ch-implementer"}
 SIBLING = {"agent_id": "a777", "agent_type": "ch-test-engineer"}
 TEAMMATE_TOOLS = (("Bash", {"command": "ls"}),
                   ("Edit", {"file_path": "/x/a.py", "old_string": "a", "new_string": "b"}),
-                  ("mcp__refmatrix__rmx_context", {"ref": "x"}))
+                  ("mcp__rmx__context", {"ref": "x"}))
 
 
 def fire_with(fx: Fx, event: str, value, env: dict, **env_extra):

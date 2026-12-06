@@ -323,20 +323,22 @@ def _spawn_input(tool: str, secret: str) -> dict:
 
 
 # The D2b bucket each captured tool lands in.
-_SPAWN_BUCKET = {"Agent": "agent", "SendMessage": "agent", "mcp__refmatrix__rmx_context": "search"}
+_SPAWN_BUCKET = {"Agent": "agent", "SendMessage": "agent", "mcp__rmx__context": "search"}
 
 
 import pytest  # noqa: E402
 
 
-@pytest.mark.parametrize("tool", ["Agent", "SendMessage", "mcp__refmatrix__rmx_context"])
+@pytest.mark.parametrize("tool", ["Agent", "SendMessage", "mcp__rmx__context"])
 def test_capture_records_spawns_textless(tool):
     """Task U1 AC-7c (`workflow/plans/task-U1-use-observations.md` D2c, bug-326): through the
     GENERATED focus hooks (PreToolUse then PostToolUse, each entry whose matcher matches the
     tool, the envelope on stdin), an `Agent` / `SendMessage` call adds ONE ring event that
     carries the tool name; the spawn prompt / message text appears in no file under the store's
     `stm/`; and the next scan-prompt row's `agent` bucket counts it. RED at HEAD: the capture
-    matcher (`Edit|Write|MultiEdit|NotebookEdit|Read|Bash|Grep|Glob`) matches neither tool."""
+    matcher (`Edit|Write|MultiEdit|NotebookEdit|Read|Bash|Grep|Glob`) matches neither tool.
+    Task 24.8 R7 (red-list row 9): the MCP case is the mod's `mcp__rmx__context` (L364), a
+    `search` (fix-bucket); RED at 24.8's base: the matcher's `mcp__refmatrix__.*` misses it."""
     import json
     import os
     import uuid
@@ -806,7 +808,7 @@ def _other_files_holding(root, sid, word: str) -> "list[str]":
     return out
 
 
-@pytest.mark.parametrize("tool", ["Agent", "SendMessage", "mcp__refmatrix__rmx_context"])
+@pytest.mark.parametrize("tool", ["Agent", "SendMessage", "mcp__rmx__context"])
 def test_an_agent_call_under_a_mod_caller_keeps_its_text_in_the_call_log_only(tool):
     """R9, AC-10, d5: the `tool-pre` observe of an Agent, SendMessage or `mcp__*` call under a mod
     caller leaves a ring event with the tool name and `tool_use_id` and NO text, and the text sits
@@ -830,7 +832,7 @@ def test_an_agent_call_under_a_mod_caller_keeps_its_text_in_the_call_log_only(to
         got = stm_mod.call_log_get(root, sid, tuid)
         ev = [e for e in Stm(root, sid).all_events() if e.get("tool_use_id") == tuid]
         assert len(ev) == 1 and ev[0].get("tool") == tool and ev[0]["terse"] == tool, ev
-        if tool == "mcp__refmatrix__rmx_context":
+        if tool == "mcp__rmx__context":
             assert secret in got["text"], got
         else:
             assert got["text"] == secret, got
@@ -1018,7 +1020,7 @@ def test_the_shell_twin_writes_no_call_log_and_a_prompt_only_word_reaches_no_dig
         rmx_sandbox.remove_tree(root.parent)
 
 
-@pytest.mark.parametrize("tool", ["Agent", "SendMessage", "mcp__refmatrix__rmx_context"])
+@pytest.mark.parametrize("tool", ["Agent", "SendMessage", "mcp__rmx__context"])
 def test_capture_records_spawns_textless_through_the_verb(tool):
     """U1 AC-7c / 24.6 d5, the verb's half of `test_capture_records_spawns_textless` (red-246's
     add; GUARD, green at HEAD by design): the pair of `rmx_focus_observe` calls for a spawn, a

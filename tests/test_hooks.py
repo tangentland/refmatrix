@@ -867,11 +867,13 @@ def test_core_preamble_fails_on_a_planted_input(plant):
 
 
 def test_briefing_names_the_mcp_tool_first():
-    """task-I1.d AC-6 (C12): after `rmx install-hooks --apply` in a sandbox project, the
-    generated `.refmatrix/CLAUDE.md` names the MCP tool `rmx_focus_note` first, and the Bash
-    form `rmx focus note` only after it, as the fallback when no refmatrix MCP server is
-    connected (feedback_mcp_first_agent_stm: the model as caller uses the MCP tool). At base the
-    briefing holds only the Bash form."""
+    """task-I1.d AC-6 (C12), moved by task 24.8 R3 (AC-3, red-list row 11): after `rmx
+    install-hooks --apply` in a sandbox project, the generated `.refmatrix/CLAUDE.md` names the
+    mod's tool `mcp__rmx__focus_note` first (the plugin `rmx`, L364: the verb's name without
+    `rmx_`), and the Bash form `rmx focus note` only after it, as the fallback
+    (feedback_mcp_first_agent_stm: the model as caller uses the tool). It names no "refmatrix MCP
+    server": Claude Code reaches rmx through the mod (24.8 d1). HEAD: the briefing names the MCP
+    server's `rmx_focus_note`."""
     from tests import instruction_units_support as u
     root, proj = u.sandbox()
     args = [a for a in u.APPLY_ARGS if a != "--no-briefing"]
@@ -881,13 +883,17 @@ def test_briefing_names_the_mcp_tool_first():
     briefing = root / "CLAUDE.md"
     assert briefing.is_file(), f"--apply wrote no briefing at {briefing}"
     text = briefing.read_text(encoding="utf-8")
-    assert "rmx_focus_note" in text, "the briefing does not name the MCP tool `rmx_focus_note`"
-    mcp_at, bash_at = text.index("rmx_focus_note"), text.find("rmx focus note")
+    assert "mcp__rmx__focus_note" in text, (
+        "the briefing does not name the mod tool mcp__rmx__focus_note")
+    at = text.find("refmatrix MCP server")
+    assert at == -1, f"the briefing still names a refmatrix MCP server: {text[at - 60:at + 60]!r}"
+    mcp_at, bash_at = text.index("mcp__rmx__focus_note"), text.find("rmx focus note")
     assert bash_at != -1, "the briefing dropped the Bash form; it stays as the fallback"
-    assert mcp_at < bash_at, "the briefing names the Bash form before the MCP tool"
+    assert mcp_at < bash_at, "the briefing names the Bash form before the mod tool"
     between = text[mcp_at:bash_at].lower()
-    assert any(w in between for w in ("connected", "fallback", "fall back")), (
-        "the Bash form is not introduced as the fallback when no MCP server is connected:\n"
+    assert any(w in between for w in ("connected", "fallback", "fall back", "not loaded",
+                                      "unavailable")), (
+        "the Bash form is not introduced as the fallback when the mod's tool is unavailable:\n"
         + text[mcp_at:bash_at + 40])
 
 
@@ -1374,3 +1380,273 @@ def test_check_is_clean_after_apply_with_the_mod_guard():
     assert "RMX_MOD_LIVE" in text, "fixture: no guard in the installed settings"
     settings.write_text(text.replace("RMX_MOD_LIVE", "RMX_NOT_THE_MARKER"), encoding="utf-8")
     assert _iu.check(root).returncode != 0, "--check passed settings with the guards stripped"
+
+
+# ---- task 24.8 R4 (AC-2, AC-3): no Claude Code caller of `rmx mcp` -----------------------------
+#
+# `rmx mcp` stays a command for every MCP client other than Claude Code (24.8 d1); Claude Code
+# reaches rmx through the mod. R4's walk: the hook render, every file under
+# `src/refmatrix/templates/`, `install.sh`, the repo root (its rsync branch copies the root into a
+# new project, bug-560), `rmx mcp --help` (and `mcp.py`'s docstring, R3), and `CLAUDE.md`,
+# `README.md`, `docs/INTEGRATION.md` (a server snippet only under `#other-mcp-clients`). Each
+# site's checker is first seen to catch its planted case, then run on the real site. A guard
+# that reads source text, on R4's stated rule.
+
+_REPO = Path(__file__).resolve().parents[1]
+_TEMPLATES = _REPO / "src" / "refmatrix" / "templates"
+_RMX_MCP = re.compile(r"\brmx\s+mcp\b")
+# a server entry: the `.mcp.json` / settings shape, or the CLI that registers one
+_MCP_SNIPPET = re.compile(r'"mcpServers"|"args"\s*:\s*\[\s*"mcp"\s*\]|\bclaude\s+mcp\s+add\b')
+# the settings keys that switch a project's `.mcp.json` servers on
+_SETTINGS_MCP_KEYS = ("mcpServers", "enabledMcpjsonServers", "enableAllProjectMcpServers")
+# an instruction to configure the MCP server in Claude Code (`mcp_cmd`'s help and `mcp.py`'s
+# docstring at base: "Configure in Claude Code as an MCP server")
+_CONFIGURE_IN_CC = re.compile(
+    r"(?i)\b(?:configure|add|register|set up)\b[^.;:—]*?\bclaude code\b[^.;:—]*?"
+    r"\bmcp server\b")
+_MCP_JSON_RUNS = re.compile(r"(?i)\.mcp\.json`?\s+(?:carries|holds|runs|starts|configures)\b")
+
+
+def _configure_problems(where: str, text: str) -> "list[str]":
+    flat = " ".join(text.split())
+    return [f"{where} tells Claude Code to configure it: {m.group(0)!r}"
+            for m in _CONFIGURE_IN_CC.finditer(flat)]
+
+
+def _line_of(text: str, at: int) -> int:
+    return text.count("\n", 0, at) + 1
+
+
+def _r4_install_sh(text: str) -> "list[str]":
+    out = []
+    for n, ln in enumerate(text.splitlines(), 1):
+        if ".mcp.json" in ln:
+            out.append(f"install.sh:{n} names .mcp.json")
+        if _RMX_MCP.search(ln) or _MCP_SNIPPET.search(ln):
+            out.append(f"install.sh:{n} writes an rmx mcp server entry")
+    return out
+
+
+def _r4_repo_root(root: Path) -> "list[str]":
+    return (["a .mcp.json at the repo root (install.sh copies the root into a new project)"]
+            if (root / ".mcp.json").exists() else [])
+
+
+def _r4_help(help_text: str, doc: str) -> "list[str]":
+    out = _configure_problems("rmx mcp --help", help_text)
+    out += _configure_problems("mcp.py's docstring", doc)
+    if "other than claude code" not in " ".join(help_text.split()).lower():
+        out.append("rmx mcp --help does not say it is for MCP clients other than Claude Code")
+    return out
+
+
+def _fences(text: str) -> "list[tuple[int, str]]":
+    return [(m.start(), m.group(0)) for m in re.finditer(r"(?ms)^```.*?^```", text)]
+
+
+def _md_sections(text: str) -> "list[tuple[str | None, int, int]]":
+    """(anchor, start, end) of each heading's section: up to the next heading of its level or
+    higher; a `#` line inside a fenced block is not a heading. Text before the first heading
+    is (None, 0, ...)."""
+    fenced = [(at, at + len(f)) for at, f in _fences(text)]
+    heads = []
+    for m in re.finditer(r"(?m)^(#{1,6}) .*$", text):
+        if any(s <= m.start() < e for s, e in fenced):
+            continue
+        a = re.search(r"\{#([\w-]+)\}", m.group(0))
+        heads.append((m.start(), len(m.group(1)), a.group(1) if a else None))
+    out = [(None, 0, heads[0][0] if heads else len(text))]
+    for i, (at, level, anchor) in enumerate(heads):
+        end = next((a for a, lv, _ in heads[i + 1:] if lv <= level), len(text))
+        out.append((anchor, at, end))
+    return out
+
+
+def _r4_docs(docs: "dict[str, str]") -> "list[str]":
+    out = []
+    integ = docs.get("docs/INTEGRATION.md", "")
+    other = [(s, e) for a, s, e in _md_sections(integ) if a == "other-mcp-clients"]
+    if not other:
+        out.append("no #other-mcp-clients section in docs/INTEGRATION.md")
+    elif not any(_MCP_SNIPPET.search(f) and (_RMX_MCP.search(f) or '"rmx"' in f)
+                 for at, f in _fences(integ) if other[0][0] <= at < other[0][1]):
+        out.append("docs/INTEGRATION.md #other-mcp-clients holds no rmx mcp server snippet")
+    for name, text in docs.items():
+        inside = other if name == "docs/INTEGRATION.md" else []
+        def outside(at: int) -> bool:
+            return not any(s <= at < e for s, e in inside)
+        for at, f in _fences(text):
+            if outside(at) and _MCP_SNIPPET.search(f):
+                out.append(f"{name}:{_line_of(text, at)}: an rmx mcp server snippet outside "
+                           "docs/INTEGRATION.md #other-mcp-clients")
+        for m in _MCP_JSON_RUNS.finditer(text):
+            if outside(m.start()):
+                out.append(f"{name}:{_line_of(text, m.start())}: says a .mcp.json runs a server "
+                           f"for Claude Code: {m.group(0)!r}")
+        for p in _configure_problems(name, "\n".join(
+                text[s:e] for a, s, e in _md_sections(text)
+                if not (name == "docs/INTEGRATION.md" and a == "other-mcp-clients"))):
+            out.append(p)
+    return out
+
+
+def _r4_render(block: dict, briefing: str) -> "list[str]":
+    out = [f"the hook render sets {k}" for k in _SETTINGS_MCP_KEYS if k in block]
+    for ev, entries in block.get("hooks", {}).items():
+        for e in entries:
+            for hk in e.get("hooks", []):
+                c = hk.get("command", "")
+                if _RMX_MCP.search(c) or ".mcp.json" in c:
+                    out.append(f"the {ev} entry runs {c[:120]!r}")
+    out += _configure_problems("the briefing", briefing)
+    if ".mcp.json" in briefing or _MCP_SNIPPET.search(briefing):
+        out.append("the briefing names a .mcp.json or an MCP server entry")
+    return out
+
+
+def _template_files(root: Path = _TEMPLATES) -> "dict[str, str]":
+    return {str(p.relative_to(_REPO)): p.read_text(encoding="utf-8", errors="replace")
+            for p in sorted(root.rglob("*"))
+            if p.is_file() and "__pycache__" not in p.parts and p.suffix != ".pyc"}
+
+
+def _r4_templates(files: "dict[str, str]") -> "list[str]":
+    out = []
+    for rel, text in files.items():
+        for n, ln in enumerate(text.splitlines(), 1):
+            if ".mcp.json" in ln or _RMX_MCP.search(ln) or _MCP_SNIPPET.search(ln):
+                out.append(f"{rel}:{n} names .mcp.json or an rmx mcp server: {ln.strip()[:100]!r}")
+        out += _configure_problems(rel, text)
+    return out
+
+
+_MCP_ENTRY = '{"mcpServers": {"refmatrix": {"command": "rmx", "args": ["mcp"]}}}'
+
+
+def _r4_site(site: str, tmp_path: Path) -> "tuple[list[str], list[str], str]":
+    """(the real site's problems, the planted case's problems, the needle the plant's problem
+    names)."""
+    if site == "install-sh":
+        text = (_REPO / "install.sh").read_text(encoding="utf-8")
+        planted = text + '\ncp "$TEMPLATE_ROOT/.mcp.json" "$PROJECT_ROOT/"\n'
+        return (_r4_install_sh(text), _r4_install_sh(planted),
+                f"install.sh:{len(planted.splitlines())} names .mcp.json")
+    if site == "repo-root":
+        fake = tmp_path / "root"
+        fake.mkdir()
+        (fake / ".mcp.json").write_text(_MCP_ENTRY, encoding="utf-8")
+        return _r4_repo_root(_REPO), _r4_repo_root(fake), "a .mcp.json at the repo root"
+    if site == "mcp-help":
+        import refmatrix.mcp as mcp_mod
+        root, _proj = _iu.sandbox()
+        r = _iu.rmx(root, "mcp", "--help")
+        assert r.returncode == 0, f"fixture: rmx mcp --help: {_iu.out_of(r)[-800:]}"
+        clean = "Run the refmatrix MCP server over stdio, for MCP clients other than Claude Code."
+        planted = clean + " Configure in Claude Code as an MCP server with command `rmx mcp`."
+        return (_r4_help(r.stdout, mcp_mod.__doc__ or ""), _r4_help(planted, ""),
+                "rmx mcp --help tells Claude Code to configure it")
+    if site == "docs":
+        names = ("CLAUDE.md", "README.md", "docs/INTEGRATION.md")
+        docs = {n: (_REPO / n).read_text(encoding="utf-8") for n in names}
+        planted = dict(docs)
+        planted["README.md"] = docs["README.md"] + f"\n```json\n{_MCP_ENTRY}\n```\n"
+        return (_r4_docs(docs), _r4_docs(planted),
+                "README.md:{}: an rmx mcp server snippet outside".format(
+                    len(docs["README.md"].splitlines()) + 2))
+    if site == "render":
+        from refmatrix.hooks import CLAUDE_BRIEFING
+        block = _claude_hook_block(tmp_path / ".refmatrix")
+        planted = json.loads(json.dumps(block))
+        planted["hooks"].setdefault("SessionStart", []).append(
+            {"hooks": [{"type": "command", "command": "rmx mcp"}]})
+        return (_r4_render(block, CLAUDE_BRIEFING), _r4_render(planted, CLAUDE_BRIEFING),
+                "the SessionStart entry runs 'rmx mcp'")
+    if site == "templates":
+        files = _template_files()
+        assert len(files) > 20, f"fixture: the template walk read {len(files)} files"
+        planted = {**files, "src/refmatrix/templates/agents/planted.md":
+                   "---\nname: planted\n---\nAdd the server to `.mcp.json` first.\n"}
+        return (_r4_templates(files), _r4_templates(planted),
+                "src/refmatrix/templates/agents/planted.md:4 names .mcp.json")
+    raise AssertionError(site)
+
+
+@pytest.mark.parametrize("site", ["install-sh", "repo-root", "mcp-help", "docs", "render",
+                                  "templates"])
+def test_no_claude_code_caller_of_rmx_mcp(site, tmp_path):
+    """Task 24.8 R4 (AC-2, AC-3; red-list rows 1 to 5): no site Claude Code reads writes a
+    `.mcp.json`, runs an `rmx mcp` server entry or tells Claude Code to configure `rmx mcp`; the
+    one `rmx mcp` server snippet is under `docs/INTEGRATION.md` `#other-mcp-clients` (24.8 d1:
+    the command stays for other MCP clients). Each site's planted case is caught first. HEAD:
+    `install.sh:89` lists `.mcp.json`, the root holds `.mcp.json` (bug-560), `rmx mcp --help`
+    says "Configure in Claude Code as an MCP server", INTEGRATION.md has no
+    `#other-mcp-clients`; `render` and `templates` are pins, green at HEAD."""
+    real, planted, needle = _r4_site(site, tmp_path)
+    assert any(needle in p for p in planted), (
+        f"the {site} checker missed its planted case ({needle!r}): {planted}")
+    assert not real, "; ".join(real)
+
+
+# ---- task 24.8 R7 (AC-4): no template, unit or hook entry names the old tool prefix ------------
+#
+# L364: `mcp__refmatrix__rmx_<v>` becomes the mod's `mcp__rmx__<v>`, the capture matcher's
+# `mcp__refmatrix__.*` becomes `mcp__rmx__.*`. Packaged units live under the templates
+# (`instructions.packaged_files`), so the template walk reads every unit, skill, check, trigger,
+# command and agent core. The positive half (every agent's `mcp__` tool is a mod tool, q4) is
+# `tests/test_composition.py::test_every_mcp_tool_an_agent_names_is_a_mod_tool`.
+
+_OLD_PREFIX = "mcp__refmatrix__"
+
+
+def _r7_templates(files: "dict[str, str]") -> "list[str]":
+    return [f"{rel}:{n} names {_OLD_PREFIX}"
+            for rel, text in files.items()
+            for n, ln in enumerate(text.splitlines(), 1) if _OLD_PREFIX in ln]
+
+
+def _entry_label(entry: dict) -> str:
+    cmds = " ".join(hk.get("command", "") for hk in entry.get("hooks", []))
+    return "focus" if "focus hook" in cmds else (cmds.split("rmx ", 1)[-1].split()[:1] or ["?"])[0]
+
+
+def _r7_render(block: dict) -> "list[str]":
+    out = []
+    for ev, entries in block.get("hooks", {}).items():
+        for e in entries:
+            alts = [a for a in str(e.get("matcher") or "").split("|") if _OLD_PREFIX in a]
+            out += [f"the {ev} {_entry_label(e)} entry's matcher names {a}" for a in alts]
+            out += [f"the {ev} {_entry_label(e)} entry's command names {_OLD_PREFIX}"
+                    for hk in e.get("hooks", []) if _OLD_PREFIX in hk.get("command", "")]
+    return out
+
+
+def _r7_site(site: str, tmp_path: Path) -> "tuple[list[str], list[str], str]":
+    if site == "templates":
+        files = _template_files()
+        assert len(files) > 20, f"fixture: the template walk read {len(files)} files"
+        planted = {**files, "src/refmatrix/templates/checks/planted.md":
+                   "---\nunit:\n  bind:\n    - tool: mcp__refmatrix__rmx_where\n---\nbody\n"}
+        return (_r7_templates(files), _r7_templates(planted),
+                f"src/refmatrix/templates/checks/planted.md:4 names {_OLD_PREFIX}")
+    if site == "render":
+        block = _claude_hook_block(tmp_path / ".refmatrix")
+        planted = json.loads(json.dumps(block))
+        planted["hooks"].setdefault("PreToolUse", []).append(
+            {"matcher": "Read|mcp__refmatrix__rmx_where",
+             "hooks": [{"type": "command", "command": "rmx planted"}]})
+        return (_r7_render(block), _r7_render(planted),
+                "the PreToolUse planted entry's matcher names mcp__refmatrix__rmx_where")
+    raise AssertionError(site)
+
+
+@pytest.mark.parametrize("site", ["templates", "render"])
+def test_no_template_unit_or_hook_entry_names_the_old_tool_prefix(site, tmp_path):
+    """Task 24.8 R7 (AC-4; red-list rows 6, 7): after the sweep no file under
+    `src/refmatrix/templates/` (agent cores, commands, skills, units) and no generated hook
+    entry (matcher or command) names `mcp__refmatrix__`. Each checker is first seen to catch a
+    planted case. HEAD: the eleven agent cores' `tools:` lines and `FOCUS_CAPTURE_MATCHER`."""
+    real, planted, needle = _r7_site(site, tmp_path)
+    assert any(needle in p for p in planted), (
+        f"the {site} checker missed its planted case ({needle!r}): {planted}")
+    shown = "; ".join(real[:3]) + (f" (+{len(real) - 3} more)" if len(real) > 3 else "")
+    assert not real, shown
