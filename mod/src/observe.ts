@@ -33,16 +33,25 @@ export async function sessionCwd($: any): Promise<string> {
   return S.sessionRoot
 }
 
+// `answered` is false when the observe did not reach the host (queued in the outbox, or failed):
+// then there is no `refs` answer, and an edit's paths come from the call itself (bug-567).
 async function observe($: any, args: Record<string, unknown>, agentId: string | undefined):
-    Promise<unknown> {
+    Promise<{ answered: boolean; result?: unknown }> {
   try {
     const r = await engineWrite($, 'rmx_focus_observe', args, { agentId })
-    return r.result
+    return { answered: !r.queued, result: r.result }
   } catch (err) {
     await say($, `rmx: tool.call: observe ${String(args.event)} of ${String(args.tool)} not ` +
                  `recorded: ${errText(err)}`)
-    return undefined
+    return { answered: false }
   }
+}
+
+// The paths an edit tool names in its own input (bug-567): the observe's `refs` answer is the
+// Python rule's (q10), so this is used only when that answer never came.
+const PATH_KEYS = ['file_path', 'notebook_path']
+function inputPaths(input: Record<string, unknown>): string[] {
+  return PATH_KEYS.map(k => input[k]).filter((p): p is string => typeof p === 'string' && p !== '')
 }
 
 export type Call = { tool: string; input: Record<string, unknown>; toolUseId: string | undefined;
@@ -68,9 +77,12 @@ export async function observePre($: any, c: Call): Promise<void> {
 }
 
 export async function observePost($: any, c: Call, answer: unknown): Promise<void> {
-  const r: any = await observe($, { ...observeArgs(c, 'tool'), result: answer }, c.agentId)
+  const o = await observe($, { ...observeArgs(c, 'tool'), result: answer }, c.agentId)
   if (!EDIT_TOOLS.has(c.tool)) return
-  const refs = Array.isArray(r?.refs) ? r.refs.filter((p: unknown) => typeof p === 'string' && p) : []
+  const r: any = o.result
+  const refs = o.answered
+    ? (Array.isArray(r?.refs) ? r.refs.filter((p: unknown) => typeof p === 'string' && p) : [])
+    : inputPaths(c.input)
   if (refs.length === 0) return
   try {
     await engineWrite($, 'rmx_sync', { action: 'enqueue', files: refs }, { agentId: c.agentId })

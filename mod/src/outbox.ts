@@ -24,6 +24,10 @@ export type Entry = {
   session: string
   ts: number
   agentId?: string
+  // the store the write was first aimed at (0920-B2): `$.store` is one file per plugin, shared by
+  // every project's session, so an entry is replayed only by a session of its own store. An entry
+  // from before this field has none and is read as the current store's, as it was sent then.
+  store?: string
 }
 
 // ---- sha256 (the key is `sha256(verb, args, session, first-attempt ts)`, d10) -------------------
@@ -98,22 +102,48 @@ export function writeKey(verb: string, args: unknown, session: string, ts: numbe
 
 // ---- the queue ---------------------------------------------------------------------------------
 
-async function load($: any): Promise<Entry[]> {
-  const raw = await $.store.get(KEY)
-  if (raw === undefined || raw === null) return []
+const CAS_TRIES = 16                       // sessions racing on `outbox`: each retry is one lost race
+
+type Versioned = { list: Entry[]; version: number }
+
+async function loadVersioned($: any): Promise<Versioned> {
+  const cur = await $.store.get(KEY, { isVersioned: true })
+  const raw = cur?.value
+  const version = Number(cur?.version ?? 0)
+  if (raw === undefined || raw === null) return { list: [], version }
   if (!Array.isArray(raw)) {
     throw new Error(`$.store ${KEY} holds ${typeof raw}, not a list: the queue cannot be read`)
   }
-  return raw as Entry[]
+  return { list: raw as Entry[], version }
 }
 
-async function save($: any, list: Entry[]): Promise<void> {
-  await $.store.set(KEY, list)
-  S.outbox = list.length
+const load = async ($: any): Promise<Entry[]> => (await loadVersioned($)).list
+
+// Is the entry this session's store's to send? (0920-B2; an entry with no store is the old shape)
+function mineOf(list: Entry[]): Entry[] {
+  const store = S.found?.storeRoot
+  return list.filter(e => e.store === undefined || e.store === store)
+}
+
+// Every load-modify-save of the outbox (0920-B2, A1 of green-0920o): read the list with its
+// version, apply `change` to it, save with `ifVersion`, and on a lost race read again and
+// re-apply, so a write of another session's is never overwritten. `change` is pure over the list
+// it is given (it runs again on a retry) and returns the new list.
+async function update($: any, change: (list: Entry[]) => Entry[]): Promise<Entry[]> {
+  for (let i = 0; i < CAS_TRIES; i++) {
+    const cur = await loadVersioned($)
+    const next = change(cur.list.slice())
+    const res = await $.store.set(KEY, next, { ifVersion: cur.version })
+    if (res?.isSet !== false) {
+      S.outbox = mineOf(next).length
+      return next
+    }
+  }
+  throw new Error(`$.store ${KEY}: ${CAS_TRIES} writes lost the version race; the queue was not saved`)
 }
 
 export async function count($: any): Promise<number> {
-  const n = (await load($)).length
+  const n = mineOf(await load($)).length
   S.outbox = n
   return n
 }
@@ -127,14 +157,16 @@ async function dropNotice($: any, why: string, e: Entry): Promise<void> {
 // Queue one undelivered engine write under `key` (R8). Past `outbox_max_entries`, or past what
 // `$.store` can hold, the OLDEST entries are dropped and each drop is loud (d11).
 export async function enqueue($: any, entry: Entry): Promise<void> {
-  const list = await load($)
-  list.push(entry)
   const dropped: Entry[] = []
-  const tooBig = () => JSON.stringify(list).length > MAX_BYTES
-  while (list.length > 1 && (list.length > S.options.outbox_max_entries || tooBig())) {
-    dropped.push(list.shift()!)
-  }
-  await save($, list)
+  const list = await update($, cur => {
+    dropped.length = 0                          // a retry re-derives the drops from the fresh list
+    cur.push(entry)
+    const tooBig = () => JSON.stringify(cur).length > MAX_BYTES
+    while (cur.length > 1 && (cur.length > S.options.outbox_max_entries || tooBig())) {
+      dropped.push(cur.shift()!)
+    }
+    return cur
+  })
   for (const e of dropped) await dropNotice($, 'the outbox is full', e)
   await say($, `rmx: ${entry.verb} was not delivered; queued in the outbox as ${entry.key.slice(0, 12)} ` +
                `(${list.length} waiting)`)
@@ -142,11 +174,14 @@ export async function enqueue($: any, entry: Entry): Promise<void> {
 }
 
 // One FIFO replay pass (d10), run at `session.start` and on a health tick that sees the daemon up.
+// It sends only THIS store's entries (0920-B2): another store's wait for a session of theirs.
 // An entry too old is dropped unsent; a `NotConfirmed` answer is terminal (dropped, the pass goes
 // on); a busy, in-flight or unreachable answer stops the pass and the entry stays for the next
-// tick. Entries keep the session they were recorded under.
+// tick. Entries keep the session they were recorded under. The pass reads a snapshot, sends, and
+// then removes what it settled by key in a versioned update: an entry another session queued
+// meanwhile is neither sent nor lost, it waits for the next tick.
 export async function replay($: any): Promise<void> {
-  const list = await load($)
+  const list = mineOf(await load($))
   S.outbox = list.length
   if (list.length === 0 || !S.found) return
   const now = Number(await $.clock.now())
@@ -186,9 +221,7 @@ export async function replay($: any): Promise<void> {
     }
   }
   if (done.size > 0) {
-    // re-read: an enqueue may have landed while the pass awaited the host
-    const fresh = await load($)
-    await save($, fresh.filter(e => !done.has(e.key)))
+    await update($, cur => cur.filter(e => !done.has(e.key)))
     await publishHealth($)
   }
 }
