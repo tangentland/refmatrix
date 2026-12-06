@@ -22,7 +22,13 @@ import pytest
 
 REPO = Path(__file__).resolve().parents[1]
 MOD = REPO / "mod"
-TS_TEST_FILES = ("transport.test.ts", "client.test.ts", "prefilter.test.ts", "hookargs.test.ts")
+TS_TEST_FILES = ("transport.test.ts", "client.test.ts", "prefilter.test.ts", "hookargs.test.ts",
+                 # task 24.5 R13 (red-245): the mod core's files. `agents` and `sidecar` hold the
+                 # tests that import a 24.5 module beyond index.ts (the kit refuses a dynamic
+                 # import, so a missing module fails its whole file: red-245 notes, issue 1)
+                 "handshake.test.ts", "routing.test.ts", "health.test.ts", "outbox.test.ts",
+                 "config.test.ts", "clear.test.ts", "result_shape.test.ts", "agents.test.ts",
+                 "sidecar.test.ts")
 
 
 def claude() -> str:
@@ -179,3 +185,59 @@ def test_check_generated_script_runs_modgen_check_and_install_hooks_check():
     assert script.exists(), "scripts/check-generated.sh is not there (R2)"
     text = script.read_text(encoding="utf-8")
     assert check_generated_runs_both(text), text[:600]
+
+
+# ---- task 24.5 R5, R14: the manifest's state contract and the mod-only knobs -------------------
+
+def test_the_manifest_declares_types_and_user_config():
+    """task 24.5 R5, R14 (d6, d14): `plugin.json` names its type contract (`types`, a `.d.ts`
+    under the plugin that declares `PluginState`'s `rmx` entry with `focus` and `health`: the
+    validator refuses a `$.state` key the contract does not declare) and `userConfig` holds the
+    three mod-only knobs with R14's defaults; nothing in it repeats a generated hook argument."""
+    manifest = json.loads((MOD / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
+    types = manifest["types"]
+    assert isinstance(types, str) and types.startswith("./") and types.endswith(".d.ts"), types
+    contract = (MOD / types).read_text(encoding="utf-8")
+    assert re.search(r"interface\s+PluginState\b", contract), contract[:600]
+    assert re.search(r"\brmx\s*:", contract), "PluginState names no `rmx` entry"
+    for key in ("focus", "health"):
+        assert re.search(rf"\b{key}\s*:", contract), f"the contract declares no rmx.{key}"
+    cfg = manifest["userConfig"]
+    assert set(cfg) == {"health_interval_s", "status_line", "outbox_max_entries"}, sorted(cfg)
+    assert cfg["health_interval_s"]["type"] == "number"
+    assert cfg["health_interval_s"]["default"] == 15
+    assert cfg["status_line"]["type"] == "string"
+    assert cfg["status_line"]["options"] == ["full", "compact", "off"]
+    assert cfg["status_line"]["default"] == "full"
+    assert cfg["outbox_max_entries"]["type"] == "number"
+    assert cfg["outbox_max_entries"]["default"] == 2000
+
+
+# ---- task 24.5 R5, R7: the mod's own version is the release's ----------------------------------
+
+def mod_version_problems(pyproject: str, manifest: dict, version_ts: str) -> list[str]:
+    """The three places a release version lives for the mod: `pyproject.toml` (the release),
+    `plugin.json` and `mod/src/version.ts` (`MOD_VERSION`, what the status line compares the store's
+    `identity.json` version with). One that differs from the release is named."""
+    m = re.search(r'(?m)^version\s*=\s*"([^"]+)"', pyproject)
+    release = m.group(1) if m else None
+    t = re.search(r"MOD_VERSION\s*=\s*'([^']+)'", version_ts)
+    found = {"plugin.json": manifest.get("version"), "mod/src/version.ts": t.group(1) if t else None}
+    return [f"{name} is {v!r}, the release is {release!r}" for name, v in found.items()
+            if release is None or v != release]
+
+
+def test_the_mod_version_is_the_release_version():
+    """24.5 R7: `MOD_VERSION` and `plugin.json`'s `version` equal `pyproject.toml`'s, so a release
+    bump that misses one is a failure here and not a `vX≠vY` on every status line. The guard plants
+    its must-fail case: a copy with one of the three changed is reported by name."""
+    pyproject = (REPO / "pyproject.toml").read_text(encoding="utf-8")
+    manifest = json.loads((MOD / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
+    version_ts = (MOD / "src" / "version.ts").read_text(encoding="utf-8")
+    release = re.search(r'(?m)^version\s*=\s*"([^"]+)"', pyproject).group(1)
+    assert mod_version_problems(pyproject, manifest, version_ts) == []
+    assert mod_version_problems(pyproject, {**manifest, "version": "0.0.0"}, version_ts) == [
+        f"plugin.json is '0.0.0', the release is {release!r}"]
+    bumped = version_ts.replace("MOD_VERSION = '", "MOD_VERSION = '9.")
+    assert [p.split(" is ")[0] for p in mod_version_problems(pyproject, manifest, bumped)] == [
+        "mod/src/version.ts"]

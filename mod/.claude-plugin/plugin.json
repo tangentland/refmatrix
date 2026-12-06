@@ -1,5 +1,27 @@
 {
   "name": "rmx",
-  "version": "0.1.0",
-  "description": "refmatrix for Claude Code: the verb surface as mod tools over the daemon's HTTP socket (task 24.4 generates the surface; 24.5 registers it)"
+  "version": "0.91.0",
+  "description": "refmatrix for Claude Code: the verb surface as mod tools over the daemon's HTTP socket (task 24.4 generates the surface; 24.5 registers it)",
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "health_interval_s": {
+      "type": "number",
+      "title": "Health tick interval (seconds)",
+      "description": "How often the mod looks at the store's daemon and the hub: the status line, the fast-exit and crash-loop toasts, and the outbox replay.",
+      "default": 15
+    },
+    "status_line": {
+      "type": "string",
+      "title": "Status line",
+      "description": "How much of the store's health the status line shows: full, compact (the state and what needs attention), or off.",
+      "options": ["full", "compact", "off"],
+      "default": "full"
+    },
+    "outbox_max_entries": {
+      "type": "number",
+      "title": "Outbox capacity",
+      "description": "Undelivered engine writes kept for replay; past this the oldest is dropped, loudly.",
+      "default": 2000
+    }
+  }
 }
