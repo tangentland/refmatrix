@@ -80,3 +80,14 @@ touched tests once at your committed sha:**
 7. Open 5 is accepted as written; open 8 is the lead's at the install window.
 
 limits: tool_calls=650 commits=40 lane_runs=12 active_min=330
+
+**A2 (the lead, 2026-12-06), found by the lead's AC-9 run (bug-562):** on a project whose
+`.claude/settings.json` already holds rmx hooks (an uncomposed project, as `rmx init` leaves
+one), `rmx install-hooks --apply --mod-guard prompt,tool,stop,rules` prints `skip
+.claude/settings.json (already has rmx hooks; pass --force to replace)` yet records
+`flags.mod_guard`. The mod then works every listed class while the unguarded shell entries
+also run: the AC-9 run wrote `input`, `say` and `Agent` twice (once per transport). Fix: the
+flag and the guarded entries land together or not at all: when the settings write is skipped,
+`--mod-guard` records nothing, prints why, and exits non-zero naming `--force`. A test through
+`rmx install-hooks` on a project that already has rmx hooks (no flag recorded, the exit code,
+the line), beside RED's AC-6 tests (do not change those).
