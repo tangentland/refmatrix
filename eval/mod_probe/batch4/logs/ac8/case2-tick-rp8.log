@@ -1,0 +1,18 @@
+2026-12-06T03:18:18.895Z http.fetch by=rmx url=http://rmx/v1/verbs/rmx_discover socketPath="~/.refmatrix/hub-http.sock"
+2026-12-06T03:18:18.923Z tool.register by=rmx name=bus_archive THREW "rmx: $.tool.register: the session already has an MCP server named \"rmx\" in its MCP config; registering would replace it"
+2026-12-06T03:18:18.925Z ui.log by=rmx {"text":"rmx: session.start: tool.register: HooksError: rmx: $.tool.register: the session already has an MCP server named \"rmx\" in its MCP config; registering would replace it","to":"transcript"}
+2026-12-06T03:18:18.925Z http.fetch by=rmx url=http://rmx/v1/verbs/rmx_queues socketPath="~/.refmatrix/hub-http.sock"
+2026-12-06T03:18:19.812Z ui.status by=rmx {"text":"rmx proj ●up | v0.91.0 | focus: - | q:? | an MCP server named \"rmx\" is configured"}
+2026-12-06T03:18:19.813Z http.fetch by=rmx url=http://rmx/v1/verbs/rmx_focus socketPath="/private/tmp/claude-501/s/812276742440/scratchpad/ac8/proj/.refmatrix/rmxd-http.sock"
+2026-12-06T03:18:19.825Z http.fetch by=rmx url=http://rmx/v1/verbs/rmx_focus socketPath="/private/tmp/claude-501/s/812276742440/scratchpad/ac8/proj/.refmatrix/rmxd-http.sock"
+2026-12-06T03:18:19.836Z session.start
+2026-12-06T03:18:19.906Z tool.describe tool=mcp__rmx__only_mcp provider={"plugin":"mcp:rmx","tier":"user"} isDeferred=true
+2026-12-06T03:18:19.906Z tool.describe tool=mcp__rmx__t provider={"plugin":"mcp:rmx","tier":"user"} isDeferred=true
+2026-12-06T03:18:20.746Z tool.call tool=ToolSearch isError=undefined result={"matches":["mcp__rmx__t"],"query":"select:mcp__rmx__t","total_deferred_tools":16}
+2026-12-06T03:18:20.767Z tool.describe tool=mcp__rmx__t provider={"plugin":"mcp:rmx","tier":"user"} isDeferred=true
+2026-12-06T03:18:34.835Z http.fetch by=rmx url=http://rmx/v1/verbs/rmx_store_identity socketPath="/private/tmp/claude-501/s/812276742440/scratchpad/ac8/proj/.refmatrix/rmxd-http.sock"
+2026-12-06T03:18:34.857Z http.fetch by=rmx url=http://rmx/v1/verbs/rmx_queues socketPath="~/.refmatrix/hub-http.sock"
+2026-12-06T03:18:35.710Z ui.status by=rmx {"text":"rmx proj ●up | v0.91.0 | focus: - | q:? | an MCP server named \"rmx\" is configured"}
+2026-12-06T03:18:41.380Z tool.call tool=mcp__rmx__t isError=undefined result=[{"type":"text","text":"answered by MCP SERVER pc tool=t"}]
+2026-12-06T03:18:42.110Z session.end reason=other
+# filtered: home paths written as ~; cc-plugin-telemetry lines dropped

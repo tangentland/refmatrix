@@ -1,0 +1,17 @@
+2026-12-06T02:46:35.765Z http.fetch by=rmx url=http://rmx/v1/verbs/rmx_discover socketPath="~/.refmatrix/hub-http.sock"
+2026-12-06T02:46:35.791Z tool.register by=rmx name=bus_archive THREW "rmx: $.tool.register: the session already has an MCP server named \"rmx\" in its MCP config; registering would replace it"
+2026-12-06T02:46:35.794Z ui.log by=rmx {"text":"rmx: session.start: tool.register: HooksError: rmx: $.tool.register: the session already has an MCP server named \"rmx\" in its MCP config; registering would replace it","to":"transcript"}
+2026-12-06T02:46:35.794Z http.fetch by=rmx url=http://rmx/v1/verbs/rmx_queues socketPath="~/.refmatrix/hub-http.sock"
+2026-12-06T02:46:36.620Z ui.status by=rmx {"text":"rmx proj ●up | v0.91.0 | focus: - | q:? | an MCP server named \"rmx\" is configured"}
+2026-12-06T02:46:36.623Z http.fetch by=rmx url=http://rmx/v1/verbs/rmx_focus socketPath="/private/tmp/claude-501/s/812276742440/scratchpad/ac8/proj/.refmatrix/rmxd-http.sock"
+2026-12-06T02:46:36.634Z http.fetch by=rmx url=http://rmx/v1/verbs/rmx_focus socketPath="/private/tmp/claude-501/s/812276742440/scratchpad/ac8/proj/.refmatrix/rmxd-http.sock"
+2026-12-06T02:46:36.646Z session.start
+2026-12-06T02:46:36.702Z tool.describe tool=mcp__rmx__only_mcp provider={"plugin":"mcp:rmx","tier":"user"} isDeferred=true
+2026-12-06T02:46:36.702Z tool.describe tool=mcp__rmx__t provider={"plugin":"mcp:rmx","tier":"user"} isDeferred=true
+2026-12-06T02:46:37.619Z tool.call tool=ToolSearch isError=undefined result={"matches":["mcp__rmx__t","mcp__rmx__only_mcp"],"query":"select:mcp__rmx__t,mcp__rmx__only_mcp","total_deferred_tools":16}
+2026-12-06T02:46:37.637Z tool.describe tool=mcp__rmx__only_mcp provider={"plugin":"mcp:rmx","tier":"user"} isDeferred=true
+2026-12-06T02:46:37.637Z tool.describe tool=mcp__rmx__t provider={"plugin":"mcp:rmx","tier":"user"} isDeferred=true
+2026-12-06T02:46:38.493Z tool.call tool=mcp__rmx__t isError=undefined result=[{"type":"text","text":"answered by MCP SERVER pc tool=t"}]
+2026-12-06T02:46:38.502Z tool.call tool=mcp__rmx__only_mcp isError=undefined result=[{"type":"text","text":"answered by MCP SERVER pc tool=only_mcp"}]
+2026-12-06T02:46:39.259Z session.end reason=other
+# filtered: home paths written as ~; cc-plugin-telemetry lines dropped

@@ -1,0 +1,95 @@
+2026-12-06T02:46:22.579Z http.fetch by=rmx url=http://rmx/v1/verbs/rmx_discover socketPath="~/.refmatrix/hub-http.sock"
+2026-12-06T02:46:22.641Z tool.register by=rmx name=bus_archive -> undefined
+2026-12-06T02:46:22.649Z tool.register by=rmx name=bus_channels -> undefined
+2026-12-06T02:46:22.655Z tool.register by=rmx name=bus_delete -> undefined
+2026-12-06T02:46:22.661Z tool.register by=rmx name=bus_history -> undefined
+2026-12-06T02:46:22.668Z tool.register by=rmx name=bus_mark_read -> undefined
+2026-12-06T02:46:22.675Z tool.register by=rmx name=bus_pub -> undefined
+2026-12-06T02:46:22.682Z tool.register by=rmx name=bus_purge -> undefined
+2026-12-06T02:46:22.688Z tool.register by=rmx name=bus_read -> undefined
+2026-12-06T02:46:22.694Z tool.register by=rmx name=bus_stats -> undefined
+2026-12-06T02:46:22.700Z tool.register by=rmx name=bus_unarchive -> undefined
+2026-12-06T02:46:22.705Z tool.register by=rmx name=canon -> undefined
+2026-12-06T02:46:22.710Z tool.register by=rmx name=change_subject -> undefined
+2026-12-06T02:46:22.715Z tool.register by=rmx name=context -> undefined
+2026-12-06T02:46:22.720Z tool.register by=rmx name=curate -> undefined
+2026-12-06T02:46:22.725Z tool.register by=rmx name=curator -> undefined
+2026-12-06T02:46:22.732Z tool.register by=rmx name=derive_denotes -> undefined
+2026-12-06T02:46:22.736Z tool.register by=rmx name=focus -> undefined
+2026-12-06T02:46:22.741Z tool.register by=rmx name=focus_note -> undefined
+2026-12-06T02:46:22.747Z tool.register by=rmx name=graph -> undefined
+2026-12-06T02:46:22.752Z tool.register by=rmx name=ingest -> undefined
+2026-12-06T02:46:22.757Z tool.register by=rmx name=ingest_status -> undefined
+2026-12-06T02:46:22.762Z tool.register by=rmx name=locate -> undefined
+2026-12-06T02:46:22.767Z tool.register by=rmx name=matrix -> undefined
+2026-12-06T02:46:22.772Z tool.register by=rmx name=memory -> undefined
+2026-12-06T02:46:22.778Z tool.register by=rmx name=memory_add -> undefined
+2026-12-06T02:46:22.789Z tool.register by=rmx name=memory_compile -> undefined
+2026-12-06T02:46:22.796Z tool.register by=rmx name=memory_recall -> undefined
+2026-12-06T02:46:22.801Z tool.register by=rmx name=projects -> undefined
+2026-12-06T02:46:22.806Z tool.register by=rmx name=query -> undefined
+2026-12-06T02:46:22.811Z tool.register by=rmx name=queues -> undefined
+2026-12-06T02:46:22.816Z tool.register by=rmx name=recall_state -> undefined
+2026-12-06T02:46:22.826Z tool.register by=rmx name=refine -> undefined
+2026-12-06T02:46:22.832Z tool.register by=rmx name=rules_check -> undefined
+2026-12-06T02:46:22.837Z tool.register by=rmx name=save_state -> undefined
+2026-12-06T02:46:22.843Z tool.register by=rmx name=search -> undefined
+2026-12-06T02:46:22.848Z tool.register by=rmx name=session -> undefined
+2026-12-06T02:46:22.853Z tool.register by=rmx name=store_identity -> undefined
+2026-12-06T02:46:22.858Z tool.register by=rmx name=task -> undefined
+2026-12-06T02:46:22.862Z tool.register by=rmx name=taxonomy -> undefined
+2026-12-06T02:46:22.867Z tool.register by=rmx name=where -> undefined
+2026-12-06T02:46:22.869Z http.fetch by=rmx url=http://rmx/v1/verbs/rmx_queues socketPath="~/.refmatrix/hub-http.sock"
+2026-12-06T02:46:23.871Z ui.status by=rmx {"text":"rmx proj ●up | v0.91.0 | focus: - | q:?"}
+2026-12-06T02:46:23.872Z http.fetch by=rmx url=http://rmx/v1/verbs/rmx_focus socketPath="/private/tmp/claude-501/s/812276742440/scratchpad/ac8/proj/.refmatrix/rmxd-http.sock"
+2026-12-06T02:46:23.885Z http.fetch by=rmx url=http://rmx/v1/verbs/rmx_focus socketPath="/private/tmp/claude-501/s/812276742440/scratchpad/ac8/proj/.refmatrix/rmxd-http.sock"
+2026-12-06T02:46:23.898Z session.start
+2026-12-06T02:46:23.973Z tool.describe tool=mcp__refmatrix__only_mcp provider={"plugin":"mcp:refmatrix","tier":"user"} isDeferred=true
+2026-12-06T02:46:23.973Z tool.describe tool=mcp__refmatrix__t provider={"plugin":"mcp:refmatrix","tier":"user"} isDeferred=true
+2026-12-06T02:46:23.973Z tool.describe tool=mcp__rmx__bus_archive provider={"plugin":"rmx@inline","tier":"user"} isDeferred=true
+2026-12-06T02:46:23.973Z tool.describe tool=mcp__rmx__bus_channels provider={"plugin":"rmx@inline","tier":"user"} isDeferred=true
+2026-12-06T02:46:23.973Z tool.describe tool=mcp__rmx__bus_delete provider={"plugin":"rmx@inline","tier":"user"} isDeferred=true
+2026-12-06T02:46:23.973Z tool.describe tool=mcp__rmx__bus_history provider={"plugin":"rmx@inline","tier":"user"} isDeferred=true
+2026-12-06T02:46:23.973Z tool.describe tool=mcp__rmx__bus_mark_read provider={"plugin":"rmx@inline","tier":"user"} isDeferred=true
+2026-12-06T02:46:23.973Z tool.describe tool=mcp__rmx__bus_pub provider={"plugin":"rmx@inline","tier":"user"} isDeferred=true
+2026-12-06T02:46:23.973Z tool.describe tool=mcp__rmx__bus_purge provider={"plugin":"rmx@inline","tier":"user"} isDeferred=true
+2026-12-06T02:46:23.973Z tool.describe tool=mcp__rmx__bus_read provider={"plugin":"rmx@inline","tier":"user"} isDeferred=true
+2026-12-06T02:46:23.973Z tool.describe tool=mcp__rmx__bus_stats provider={"plugin":"rmx@inline","tier":"user"} isDeferred=true
+2026-12-06T02:46:23.973Z tool.describe tool=mcp__rmx__bus_unarchive provider={"plugin":"rmx@inline","tier":"user"} isDeferred=true
+2026-12-06T02:46:23.973Z tool.describe tool=mcp__rmx__canon provider={"plugin":"rmx@inline","tier":"user"} isDeferred=true
+2026-12-06T02:46:23.973Z tool.describe tool=mcp__rmx__change_subject provider={"plugin":"rmx@inline","tier":"user"} isDeferred=true
+2026-12-06T02:46:23.973Z tool.describe tool=mcp__rmx__context provider={"plugin":"rmx@inline","tier":"user"} isDeferred=true
+2026-12-06T02:46:23.973Z tool.describe tool=mcp__rmx__curate provider={"plugin":"rmx@inline","tier":"user"} isDeferred=true
+2026-12-06T02:46:23.973Z tool.describe tool=mcp__rmx__curator provider={"plugin":"rmx@inline","tier":"user"} isDeferred=true
+2026-12-06T02:46:23.973Z tool.describe tool=mcp__rmx__derive_denotes provider={"plugin":"rmx@inline","tier":"user"} isDeferred=true
+2026-12-06T02:46:23.973Z tool.describe tool=mcp__rmx__focus provider={"plugin":"rmx@inline","tier":"user"} isDeferred=true
+2026-12-06T02:46:23.973Z tool.describe tool=mcp__rmx__focus_note provider={"plugin":"rmx@inline","tier":"user"} isDeferred=true
+2026-12-06T02:46:23.973Z tool.describe tool=mcp__rmx__graph provider={"plugin":"rmx@inline","tier":"user"} isDeferred=true
+2026-12-06T02:46:23.973Z tool.describe tool=mcp__rmx__ingest provider={"plugin":"rmx@inline","tier":"user"} isDeferred=true
+2026-12-06T02:46:23.973Z tool.describe tool=mcp__rmx__ingest_status provider={"plugin":"rmx@inline","tier":"user"} isDeferred=true
+2026-12-06T02:46:23.973Z tool.describe tool=mcp__rmx__locate provider={"plugin":"rmx@inline","tier":"user"} isDeferred=true
+2026-12-06T02:46:23.973Z tool.describe tool=mcp__rmx__matrix provider={"plugin":"rmx@inline","tier":"user"} isDeferred=true
+2026-12-06T02:46:23.973Z tool.describe tool=mcp__rmx__memory provider={"plugin":"rmx@inline","tier":"user"} isDeferred=true
+2026-12-06T02:46:23.973Z tool.describe tool=mcp__rmx__memory_add provider={"plugin":"rmx@inline","tier":"user"} isDeferred=true
+2026-12-06T02:46:23.973Z tool.describe tool=mcp__rmx__memory_compile provider={"plugin":"rmx@inline","tier":"user"} isDeferred=true
+2026-12-06T02:46:23.973Z tool.describe tool=mcp__rmx__memory_recall provider={"plugin":"rmx@inline","tier":"user"} isDeferred=true
+2026-12-06T02:46:23.973Z tool.describe tool=mcp__rmx__projects provider={"plugin":"rmx@inline","tier":"user"} isDeferred=true
+2026-12-06T02:46:23.973Z tool.describe tool=mcp__rmx__query provider={"plugin":"rmx@inline","tier":"user"} isDeferred=true
+2026-12-06T02:46:23.973Z tool.describe tool=mcp__rmx__queues provider={"plugin":"rmx@inline","tier":"user"} isDeferred=true
+2026-12-06T02:46:23.973Z tool.describe tool=mcp__rmx__recall_state provider={"plugin":"rmx@inline","tier":"user"} isDeferred=true
+2026-12-06T02:46:23.973Z tool.describe tool=mcp__rmx__refine provider={"plugin":"rmx@inline","tier":"user"} isDeferred=true
+2026-12-06T02:46:23.973Z tool.describe tool=mcp__rmx__rules_check provider={"plugin":"rmx@inline","tier":"user"} isDeferred=true
+2026-12-06T02:46:23.974Z tool.describe tool=mcp__rmx__save_state provider={"plugin":"rmx@inline","tier":"user"} isDeferred=true
+2026-12-06T02:46:23.974Z tool.describe tool=mcp__rmx__search provider={"plugin":"rmx@inline","tier":"user"} isDeferred=true
+2026-12-06T02:46:23.974Z tool.describe tool=mcp__rmx__session provider={"plugin":"rmx@inline","tier":"user"} isDeferred=true
+2026-12-06T02:46:23.974Z tool.describe tool=mcp__rmx__store_identity provider={"plugin":"rmx@inline","tier":"user"} isDeferred=true
+2026-12-06T02:46:23.974Z tool.describe tool=mcp__rmx__task provider={"plugin":"rmx@inline","tier":"user"} isDeferred=true
+2026-12-06T02:46:23.974Z tool.describe tool=mcp__rmx__taxonomy provider={"plugin":"rmx@inline","tier":"user"} isDeferred=true
+2026-12-06T02:46:23.974Z tool.describe tool=mcp__rmx__where provider={"plugin":"rmx@inline","tier":"user"} isDeferred=true
+2026-12-06T02:46:25.093Z tool.call tool=ToolSearch isError=undefined result={"matches":["mcp__refmatrix__t","mcp__rmx__context"],"query":"select:mcp__refmatrix__t,mcp__rmx__context","total_deferred_tools":56}
+2026-12-06T02:46:25.116Z tool.describe tool=mcp__refmatrix__t provider={"plugin":"mcp:refmatrix","tier":"user"} isDeferred=true
+2026-12-06T02:46:25.116Z tool.describe tool=mcp__rmx__context provider={"plugin":"rmx@inline","tier":"user"} isDeferred=true
+2026-12-06T02:46:25.885Z tool.call tool=mcp__refmatrix__t isError=undefined result=[{"type":"text","text":"answered by MCP SERVER pc tool=t"}]
+2026-12-06T02:46:25.971Z http.fetch by=rmx url=http://rmx/v1/verbs/rmx_context socketPath="/private/tmp/claude-501/s/812276742440/scratchpad/ac8/proj/.refmatrix/rmxd-http.sock"
+2026-12-06T02:46:26.925Z session.end reason=other
+# filtered: home paths written as ~; cc-plugin-telemetry lines dropped

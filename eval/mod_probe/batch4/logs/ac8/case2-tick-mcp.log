@@ -1,0 +1,6 @@
+19:18:18 mcp server started
+19:18:18 recv {"jsonrpc":"2.0","id":"server-discover-probe-1","method":"server/discover","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientInfo":{"name":"claud
+19:18:18 recv {"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{"roots":{"listChanged":true},"elicitation":{"form":{},"url":{}}},"clientInfo":{"name":"claude-code","title":"Claude Code
+19:18:18 recv {"jsonrpc":"2.0","method":"notifications/initialized"}
+19:18:18 recv {"method":"tools/list","jsonrpc":"2.0","id":1}
+19:18:21 recv {"method":"tools/call","params":{"name":"t","arguments":{},"_meta":{"claudecode/toolUseId":"toolu_01S5vcrWoagmG4ixKh1yCuFB","progressToken":2}},"jsonrpc":"2.0","id":2}

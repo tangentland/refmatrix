@@ -1,7 +1,7 @@
 ---
 gmd: "0.1"
 id: mod-probe-batch4-results
-title: "Plan-24 mod probes, batch 4 (2026-12-05): re-probe rows 17, 21, 30 (headless) and 23, 24 (interactive) on Claude Code 2.1.337"
+title: "Plan-24 mod probes, batch 4 (2026-12-05): re-probe rows 17, 21, 30 (headless), 23, 24 (interactive) and 24.5 AC-8's headless half, on Claude Code 2.1.337"
 tags: [eval, probe, mod, plan-24]
 metadata:
   node_type: measurement
@@ -76,3 +76,34 @@ background subagents and teammates too, and the stand-down classes of 24.6 d8 ne
 mod" case for either. Row 5 (`tool.check` for background and teammate loops) is 24.6's and
 is not settled here: the teammate's only call was the mod's own tool, which the mod answers at
 `tool.call` before any check. {#run2-reading}
+
+## AC-8's headless half (24.5, q6) {#ac8}
+
+The 24.5 mod as merged for build (`lead-245` `7231e746`, `git archive` of `mod/`), headless:
+`claude -p --model haiku --setting-sources project --strict-mcp-config --mcp-config <one
+server> --plugin-dir mod --plugin-dir rp8`, in a scratch project whose throwaway store ran a
+standalone daemon under the deployed 0.91.0 (HTTP socket 84 bytes), with the live hub answering
+discovery. `mods/rp8` is an observer mod: it logs the `rmx` mod's `tool.register` (and any
+throw), `ui.status`, `ui.log`, `http.fetch` and `process.run`, every `mcp__` tool's
+`tool.describe` and every `tool.call`'s result. The MCP server under either name is batch 2's
+`mcp_pc.py` (tools `t`, `only_mcp`); `mods/mcp_slow.py` is the same with `tools/call` held 8 s.
+Afterwards the daemon was stopped and the scratch store deleted; the hub's project list was the
+same 8 roots as before. Logs under `logs/ac8/` (home paths written as `~`). {#ac8-method}
+
+| case | AC-8 asks | result | evidence |
+|---|---|---|---|
+| an MCP server named `refmatrix` | the mod's tools register, both sets are listed, a call to each reaches its own server | **yes.** 40 `tool.register` by `rmx`; `tool.describe` lists `mcp__refmatrix__t`, `mcp__refmatrix__only_mcp` (provider `mcp:refmatrix`) and the 40 `mcp__rmx__*` (provider `rmx@inline`, all deferred); `mcp__refmatrix__t` reached the server (its log has the `tools/call`), `mcp__rmx__context` went to the store's socket and answered the store's body; status `rmx proj ●up \| v0.91.0 \| focus: - \| q:?` | `case1-rp8.log`, `case1-mcp.log` |
+| an MCP server named `rmx` | `$.tool.register` throws, registration stops, the rest of `session.start` runs, the status names it, calls reach that server | **yes.** The first register threw `the session already has an MCP server named "rmx" in its MCP config; registering would replace it`; no further register; one transcript line (`ui.log` `to: transcript`); `rmx_queues` and the focus re-seed still ran; status `… \| an MCP server named "rmx" is configured`; `mcp__rmx__t` and `mcp__rmx__only_mcp` reached the server | `case2-rp8.log`, `case2-mcp.log` |
+| the same, the health tick | the health tick fires after the collision | **yes.** With the default 15 s interval and a 20 s tool call, the tick (`rmx_store_identity`, `rmx_queues`, the status) ran at 15 s during the call; with 5 s (`--settings` `pluginConfigs["rmx@inline"].options`; project settings are not read for plugin options) it ran at 5 s and 10 s | `case2-tick-rp8.log`; the 5 s run's log was not kept (its rows are quoted in the lead's session) |
+
+{#ac8-table}
+
+**An unexplained stall (bug-558).** Two of the runs with the mod and a long tool call (a Bash
+`sleep 20`; the 8 s `mcp_slow.py` call) stalled mid-turn for 11 and 15.5 minutes: the MCP
+server received the call at once, but the session recorded neither its answer nor any health
+tick until it resumed, after which the tick ran and the turn finished. Three later runs under the
+same conditions (the mod, the foreground, ticks of 5 and 15 s, calls of 8 and 20 s) did not
+stall, nor did two runs without the mod. The mod hooks no event on those calls' path
+(`session.start`, `session.end`, `agent.spawn`, and `tool.call` for its own 40 names only); its
+timers (the health tick, the marker's `$.env.set`) are its only activity then. Not reproduced;
+the live check after the deploy watches for it. {#ac8-stall}
