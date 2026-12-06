@@ -29,7 +29,7 @@ rel: depends-on -> [[plan-34-negation]]
 - **Agents running at save time:**
   - red-246 · ch-builder (Sonnet) · branch `red-246` · `/Volumes/littlebig/refmatrix-red-246` · base `fcb2d792` · artifact: tests per 24.6 `#red-list` (37), mock-registry rows, `workflow/implementation_summaries/task-24.6-red-notes.md` · brief `workflow/agents/red-246.md`.
   - arch-247 · ch-architect (Opus) · branch `arch-247` · `/Volumes/littlebig/refmatrix-arch-247` · base `235132e3` · artifact: 24.7 spec revised in place (`#rev-2026-12-05`, RED list) · brief `workflow/agents/arch-247.md`.
-- **Pending user decisions:** none (Q229, Q230, Q231 answered: L495-L497).
+- **Pending user decisions:** Q232 (plan-34's slice order after L498 folded rows 1u-1x in; recommended (a), two tracks by file set).
 
 **Position.** 0.91.0 is live (unchanged this session). Order (L476) stands: plan-24 first,
 24.5 -> 24.8. New this session, queued behind it: {#position}
@@ -45,7 +45,7 @@ rel: depends-on -> [[plan-34-negation]]
   `/Volumes/littlebig/refmatrix-green-245` at `1dcc5c34`); dispatch on the user's word.
 - **Due 2026-12-07:** `scripts/stats-window1-asks.py` (L351) and `scripts/stats-limits-review.py`.
 
-**Pending user decisions:** none open (next Q232). {#pending}
+**Pending user decisions:** Q232 open (plan-34's order, L498); next Q233. {#pending}
 
 **Agents at save time:** none running. {#agents}
 
