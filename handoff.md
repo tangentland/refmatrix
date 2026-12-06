@@ -21,10 +21,7 @@ rel: depends-on -> [[plan-34-negation]]
 **Goal (verbatim, set 2026-12-05):** `finsih the mod/plugin development`. Re-issue
 `/goal finsih the mod/plugin development` to resume. {#active-goal-body}
 
-- **Scope:** plan-24's remaining tasks, in order (L476): 24.5 mod core (GREEN, then the lead's
-  re-probe rows 17, 21, 23, 24, 30 and AC-9 / AC-8's headless half, then the merge); 24.6
-  context and observation (its injection spec takes L479's S form, bug-551, bug-552); 24.7
-  distribution; 24.8 retire MCP and retarget. All four specs are `approved`.
+- **Scope:** plan-24's remaining tasks, in order (L476): 24.5 mod core (**merged** `facb3dbd`); 24.6 context and observation (approved for build L497; RED in flight); 24.7 distribution (build revision in flight); 24.8 retire MCP and retarget (build revision next); then the release carrying them (the go / no-go is the user's). Each task: spec revision for build, the user's questions, RED, GREEN, the lead's probes and review, the merge.
 - **Done when:** 24.5-24.8 are merged to `master` `--no-ff`, each with its task tests passing at
   its committed sha; plan-24 `completed`; POP row 6 done; the release carrying them through the
   release procedure (the go / no-go is the user's).
