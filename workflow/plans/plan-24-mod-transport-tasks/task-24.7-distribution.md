@@ -343,6 +343,21 @@ the status line, a RED row). {#rev-batch6}
 - **q8 (d10):** d2's tree rule enforced by `modgen --check` (recommended: the commit gate and
   `check-generated.sh` see it), or by a test-only guard as first written? {#rq8}
 
+### The lead's rulings on RED's issues (2026-12-06) {#red-rulings}
+
+red-247's notes (`task-24.7-red-notes.md` `#issues`, RED tests `3f7134b0`) raised twelve items;
+the lead rules the ones that need it. GREEN builds to these where the spec was open. {#red-rulings-lead}
+
+| # | issue | ruling |
+|---|---|---|
+| D1 | AC-1's `./nope` exit 1: on 2.1.337 `validate --json` exits 0 with `errors []` and `contents []` | RED's reading stands: the target is the marketplace, its manifest is clean, a `contents` file is under `mod/`; `--strict`'s two warnings (no marketplace description, no plugin author) are not required |
+| D2 | where q3's marketplace entry renders | as pinned: render key `../.claude-plugin/marketplace.json` (keys stay relative to `mod/`), written and checked beside `--mod-dir`'s parent, in `plugin.json`'s JSON format |
+| D3 | `status`'s JSON keys and "the current project" | as pinned; the current project is the cwd's: its `.claude/` and its store |
+| D4 | q5's provenance source | as pinned: `tool.describe`'s `provider.plugin` for the mod's own tools (an `mcp:rmx` provider is never taken); `CallOpts.provenance` defaults to `unknown` |
+| D5 | R3's re-read refusal and R7's missing-`pyproject.toml` failure have no test | accepted: each needs a seam or a patch of what it reads; ch-bsd's release pass reads both |
+| D6 | `disable`'s refusals, `disable` with nothing to remove, `enable` with no settings file | ruled, and red-247 adds the tests: `disable` refuses as `enable` does (no deploy tree, no manifest, a file that is not a JSON object: exit 1, nothing written); nothing to remove (or no file) is exit 0, nothing written, no backup, a line saying so; `enable` with no file writes a new file holding only `{"env": {"CLAUDE_CODE_PLUGIN_DIRS": "<deploy_root>/mod"}}`, no backup, a line saying none existed |
+| D7 | N6 for `settings.local.json` was not probed | probed 2026-12-06: yes ([[mod-probe-batch6-results#results]]); row 16b gains the `local` leg |
+
 ### The RED list {#red-list}
 
 rel: depends-on -> [[task-24.5-mod-core#red-list]]
