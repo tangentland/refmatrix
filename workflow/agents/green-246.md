@@ -91,3 +91,13 @@ flag and the guarded entries land together or not at all: when the settings writ
 `--mod-guard` records nothing, prints why, and exits non-zero naming `--force`. A test through
 `rmx install-hooks` on a project that already has rmx hooks (no flag recorded, the exit code,
 the line), beside RED's AC-6 tests (do not change those).
+
+**A3 (the lead, 2026-12-06), on the A1 report's `#open` 3 and 4; after A2:**
+
+1. **The overflow line must run as printed (open 3).** Keep its form (`+N more: rmx context
+   <id> <id> …`, L497 q3) and make `rmx context` take one or more symbols: each is built and
+   printed in turn as one symbol is today; one symbol behaves exactly as now. The MCP verb is
+   unchanged. A test runs the overflow line a real scan printed, as printed, and gets each id's
+   context (exit 0).
+2. **One escape table (open 4).** `_row_id`'s escape and `row_id_decode` read one table, so
+   every character escaped decodes back (U+2028 included); a round-trip test over that table.
