@@ -1,0 +1,12 @@
+n3-list: 2026-12-06T08:19:18.293Z A session.start interactive=false
+n3-user-env: 2026-12-06T08:19:04.290Z A session.start interactive=false
+n4: 2026-12-06T08:20:40.309Z R1 session.start interactive=true
+n4: 2026-12-06T08:20:49.902Z R2 session.start interactive=true
+n5-plugindir-vs-user: 2026-12-06T08:19:36.124Z B session.start interactive=false
+n5-procenv: 2026-12-06T08:19:36.594Z A session.start interactive=false
+r22-ctl-project: 2026-12-06T08:20:26.934Z INST session.start interactive=false
+r22-ctl-user: 2026-12-06T08:20:26.199Z INST session.start interactive=false
+r22-ctl-user: 2026-12-06T08:20:27.373Z B session.start interactive=false
+r22-local: 2026-12-06T08:20:19.589Z A session.start interactive=false
+r22-project: 2026-12-06T08:20:18.894Z A session.start interactive=false
+r22-user: 2026-12-06T08:20:18.168Z A session.start interactive=false

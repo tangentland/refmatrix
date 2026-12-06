@@ -307,6 +307,16 @@ govern the text where it says otherwise: {#rev-answers-lead}
   no: no switch in 24.7, and the README says the mod is inert in a project with no store
   (24.5 R2). {#rev-answers-q7}
 
+**The lead's probes, batch 6** ([[mod-probe-batch6-results#results]]), settle the re-probe
+rows: **22** the inline copy wins in every scope, so R4's refusal is not built and AC-3 keeps
+only the status listing ([[#rp-22]]); **N3** the user settings `env` block loads the mod and a
+project's does not (d4 as written); **N4** a change under the folder reloads a live session by
+the next turn (R5 says so); **N5** `--plugin-dir` beats the user-settings copy and `claude plugin
+test` tests the copy it is given, so `run_claude` needs no change, while a process-env copy
+loses to the user settings (the README's dev loop uses `--plugin-dir`); **N6** a project's
+`enabledPlugins["rmx@inline"]: false` keeps the mod out, so q7's yes branch holds (the README,
+the status line, a RED row). {#rev-batch6}
+
 ### Questions (one line each) {#rev-questions}
 
 - **q1 (d9):** `rmx mod` as a CLI-only operator command in `INTERNAL_CLI`, logic in
