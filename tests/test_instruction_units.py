@@ -1988,6 +1988,45 @@ def test_release_deploy_checklists_carry_their_rows(anchor):
             "Q57 = b: the deploy checklist names every differing file BEFORE the fast-forward")
 
 
+
+# task 24.7 R5, L500 q4 (red-247): the deploy steps of the mod live in the release skill alone.
+_MOD_STEPS = {
+    "checklist-release": ("modgen --write", "claude plugin tag"),
+    "checklist-deploy": ("rmx mod status",),
+}
+
+
+def _mod_steps_missing(sections: "dict[str, str]") -> "dict[str, list[str]]":
+    missing = {a: [i for i in items if i not in (sections.get(a) or "")]
+               for a, items in _MOD_STEPS.items()}
+    rel = sections.get("checklist-release") or ""
+    if not any(missing.values()) and rel.find("modgen --write") > rel.find("claude plugin tag"):
+        missing["checklist-release"] = ["modgen --write before claude plugin tag"]
+    return {a: m for a, m in missing.items() if m}
+
+
+@pytest.mark.repo_guard
+def test_the_release_skill_carries_the_mod_steps():
+    """task 24.7 R5, AC-5, L500 q4: `release-deploy` `#checklist-release` renders the mod's
+    version files (`python -m refmatrix.modgen --write`) and then tags the release with `claude
+    plugin tag` (`rmx--v<version>`, which checks plugin.json against the marketplace entry);
+    `#checklist-deploy` reads `rmx mod status` after the relaunch; the skill stays under its
+    10,000 B limit. The planted case: a release checklist that tags before it renders fails."""
+    from refmatrix import instructions
+    planted = {"checklist-release": "1. claude plugin tag\n2. modgen --write\n",
+               "checklist-deploy": "1. rmx mod status\n"}
+    assert _mod_steps_missing(planted) == {
+        "checklist-release": ["modgen --write before claude plugin tag"]}, "the guard cannot fail"
+    path = _skill_file("release-deploy")
+    body = instructions.load_unit(path).body
+    sections = {a: instructions.section(body, a) for a in _MOD_STEPS}
+    missing = _mod_steps_missing(sections)
+    assert not missing, "".join(f"#{a} does not name {m!r}; "
+                                for a, m in sorted(missing.items()))
+    size = len(path.read_bytes())
+    assert size < 10_000, f"release-deploy is {size:,} B, over its 10,000 B limit"
+
+
 def _section_by_heading(text: str, heading_starts: str) -> "str | None":
     """The text under the first heading whose title starts with `heading_starts` (a file with
     no anchors, the overlays), to the next heading of the same or a higher level."""

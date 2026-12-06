@@ -276,3 +276,126 @@ def test_no_mod_source_builds_an_allow_decision_and_a_planted_one_is_flagged(tmp
     (plant / "commented.ts").write_text("// returns { decision: 'allow' } only from next\n",
                                         encoding="utf-8")
     assert returned_allows(plant) == ["planted.ts"], returned_allows(plant)
+
+
+# ---- task 24.7 R1, d1, L500 q3, q4 (red-247): the marketplace and the release tag ---------------
+# Read on Claude Code 2.1.337 (red-247's notes): `claude plugin validate --json <repo root>`
+# validates `.claude-plugin/marketplace.json` there (`target`; the repo's `.claude/` is not read),
+# and its report lists the entry's plugin under `contents`; the report names neither the
+# marketplace nor the entry, and an entry whose source is missing still exits 0 with no content.
+# So "names rmx" is read as: the manifest's entry `rmx` and a report that read `mod/`.
+
+MARKETPLACE = REPO / ".claude-plugin" / "marketplace.json"
+
+
+def release_version() -> str:
+    return re.search(r'(?m)^version\s*=\s*"([^"]+)"',
+                     (REPO / "pyproject.toml").read_text(encoding="utf-8")).group(1)
+
+
+def marketplace_problems(report: dict, root: Path) -> "list[str]":
+    """What R1 asks of a `claude plugin validate --json` report on the marketplace at `root`: it
+    validated that manifest, with no error, and read the `rmx` entry's plugin from `root/mod`."""
+    out = []
+    want = str((root / ".claude-plugin" / "marketplace.json").resolve())
+    if str(Path(report.get("target", "")).resolve()) != want:
+        out.append(f"the report's target is {report.get('target')!r}, not {want}")
+    man = report.get("manifest") or {}
+    if man.get("type") != "marketplace" or man.get("errors"):
+        out.append(f"the manifest is not a clean marketplace: {json.dumps(man)[:400]}")
+    mod = (root / "mod").resolve()
+    read = [c.get("file", "") for c in report.get("contents") or []]
+    if not any(Path(f).resolve().is_relative_to(mod) for f in read):
+        out.append(f"the report read no file of the rmx entry's source {mod}: {read}")
+    return out
+
+
+def validate_json(root: Path) -> "tuple[subprocess.CompletedProcess, dict]":
+    r = run_claude("plugin", "validate", "--json", str(root))
+    try:
+        return r, json.loads(r.stdout)
+    except json.JSONDecodeError:
+        raise AssertionError(f"claude plugin validate --json printed no JSON: {tail(r)}")
+
+
+def test_the_marketplace_validates_and_names_rmx(tmp_path):
+    """R1, AC-1: `claude plugin validate --json <repo root>` exits 0 on the root's marketplace and
+    its report read the `rmx` entry's plugin from `mod/`. The planted case: a copy whose entry
+    names `./nope` is reported by the same check (2.1.337 exits 0 on it: red-247's notes)."""
+    assert MARKETPLACE.is_file(), "no .claude-plugin/marketplace.json at the repo root"
+    r, report = validate_json(REPO)
+    assert r.returncode == 0, f"claude plugin validate {REPO}: {tail(r)}"
+    assert marketplace_problems(report, REPO) == [], marketplace_problems(report, REPO)
+    bad = tmp_path / "bad"
+    (bad / ".claude-plugin").mkdir(parents=True)
+    market = json.loads(MARKETPLACE.read_text(encoding="utf-8"))
+    for e in market["plugins"]:
+        e["source"] = "./nope"
+    (bad / ".claude-plugin" / "marketplace.json").write_text(json.dumps(market), encoding="utf-8")
+    _r, bad_report = validate_json(bad)
+    assert any("read no file" in p for p in marketplace_problems(bad_report, bad)), (
+        f"a marketplace entry naming ./nope passed the check: {json.dumps(bad_report)[:800]}")
+
+
+def test_the_marketplace_entry_is_rmx_from_mod_at_the_release_version():
+    """d1, L500 q3: marketplace `tangentland`, one entry `rmx` whose source `./mod` holds a
+    `plugin.json` named `rmx`, and whose `version` is the release (`pyproject.toml`'s; modgen
+    renders it, tests/test_modgen.py holds it). The spec's row said "no version": q3 reversed it."""
+    market = json.loads(MARKETPLACE.read_text(encoding="utf-8"))
+    assert market.get("name") == "tangentland", market.get("name")
+    plugins = market.get("plugins")
+    assert isinstance(plugins, list) and len(plugins) == 1, plugins
+    entry = plugins[0]
+    assert entry.get("name") == "rmx" and entry.get("source") == "./mod", entry
+    manifest = json.loads((REPO / entry["source"] / ".claude-plugin" / "plugin.json")
+                          .read_text(encoding="utf-8"))
+    assert manifest.get("name") == "rmx", manifest.get("name")
+    assert entry.get("version") == release_version(), (
+        f"the entry's version is {entry.get('version')!r}, the release is {release_version()!r}")
+
+
+def _git(root: Path, *args: str) -> None:
+    subprocess.run(["git", "-C", str(root), "-c", "user.email=red-247@example.invalid",
+                    "-c", "user.name=red-247", *args], check=True, capture_output=True, timeout=60)
+
+
+def tag_copy(tmp_path: Path, version: "str | None" = None) -> Path:
+    """A committed git repo holding copies of `mod/` and the root's `.claude-plugin/`, the rmx
+    entry's version set to `version` when given."""
+    root = tmp_path / "tagrepo"
+    copy_mod(root)
+    if (REPO / ".claude-plugin").is_dir():
+        shutil.copytree(REPO / ".claude-plugin", root / ".claude-plugin")
+    if version is not None:
+        p = root / ".claude-plugin" / "marketplace.json"
+        market = json.loads(p.read_text(encoding="utf-8"))
+        for e in market["plugins"]:
+            if e.get("name") == "rmx":
+                e["version"] = version
+        p.write_text(json.dumps(market, indent=2) + "\n", encoding="utf-8")
+    _git(root, "init", "-q")
+    _git(root, "add", "-A")
+    _git(root, "commit", "-q", "-m", "tag probe")
+    return root
+
+
+def test_claude_plugin_tag_names_rmx_v_the_release_and_reads_the_marketplace_entry(tmp_path):
+    """L500 q4, R5: a release is tagged `rmx--v<version>` by `claude plugin tag`, which checks that
+    `plugin.json` and the enclosing marketplace entry agree. `--dry-run` on a committed copy names
+    the tag and the marketplace entry at the release; the planted case, an entry at another
+    version, exits 1 naming the mismatch."""
+    release = release_version()
+    root = tag_copy(tmp_path)
+    r = subprocess.run([claude(), "plugin", "tag", "--dry-run", "mod"], cwd=str(root),
+                       capture_output=True, text=True, timeout=300)
+    out = r.stdout + r.stderr
+    assert r.returncode == 0, f"claude plugin tag --dry-run mod: {tail(r)}"
+    assert re.search(rf"(?m)^Tag:\s+rmx--v{re.escape(release)}$", out), out[-1500:]
+    assert re.search(rf"(?m)^Marketplace entry: .*\.claude-plugin/marketplace\.json "
+                     rf"\(version: {re.escape(release)}\)$", out), (
+        f"claude plugin tag read no marketplace entry at {release}: {out[-1500:]}")
+    bad = tag_copy(tmp_path / "bad", version="0.0.0")
+    b = subprocess.run([claude(), "plugin", "tag", "--dry-run", "mod"], cwd=str(bad),
+                       capture_output=True, text=True, timeout=300)
+    assert b.returncode == 1 and "Version mismatch" in b.stdout + b.stderr, (
+        f"an entry at 0.0.0 was not refused: {tail(b)}")

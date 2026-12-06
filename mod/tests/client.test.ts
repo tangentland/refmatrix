@@ -13,6 +13,7 @@ import {
   VerbBusyError, VerbError,
 } from '../src/generated/errors.ts'
 import { callVerb } from '../src/generated/client.ts'
+import { MOD_VERSION } from '../src/version.ts'
 
 type Req = { url: string; init: any; body: any }
 // The engine's runtime has no global `Headers`: a response's headers are a plain lowercase-keyed
@@ -318,4 +319,34 @@ test('rmx_memory brief submits only with compile: true (the flag names a declare
   expect(compiled).toEqual({ brief: 'y' })
   expect(e.reqs[1].body.mode).toBe('submit')
   expect(e.reqs[1].body.deadline_s).toBe(ROUTES.rmx_memory.timeouts.compile)
+})
+
+// ---- task 24.7 d8 (red-247): every request names the mod build and the copy that sent it -------
+// Pinned (the spec names the headers only): the copy's id reaches `callVerb` as
+// `opts.provenance` (q5: the route's call options); a call without one sends `unknown`.
+test('every request carries X-Rmx-Mod-Version (MOD_VERSION) and X-Rmx-Mod-Provenance: sync, submit and poll', async () => {
+  const e = engine([
+    () => ok({}),                                         // a sync read
+    () => accepted('job-1'), () => poll('running'), () => poll('done', { result: {} }),  // submit, 2 polls
+    () => fail(425, 'InFlight', 'busy', { 'retry-after': '1' }), () => ok({}),          // a 425 retry
+    () => ok({}),                                         // a call with no provenance
+  ])
+  const opts: any = { ...SESSION, provenance: 'rmx@tangentland' }
+  await callVerb(e.$, STORE, 'rmx_context', { ref: 'x' }, opts)
+  await callVerb(e.$, STORE, 'rmx_save_state', {}, opts)
+  await callVerb(e.$, HUB, 'rmx_context', { ref: 'y' }, opts)
+  await callVerb(e.$, STORE, 'rmx_context', { ref: 'z' }, SESSION)
+  expect(e.reqs.length).toBe(7)
+  for (const q of e.reqs) {
+    const v = header(q, 'X-Rmx-Mod-Version')
+    expect(v, `expected header X-Rmx-Mod-Version on ${verbOf(q)}, received ${v}`).toBe(MOD_VERSION)
+  }
+  for (const q of e.reqs.slice(0, 6)) {
+    const p = header(q, 'X-Rmx-Mod-Provenance')
+    expect(p, `expected header X-Rmx-Mod-Provenance on ${verbOf(q)}, received ${p}`).toBe('rmx@tangentland')
+  }
+  const last = header(e.reqs[6], 'X-Rmx-Mod-Provenance')
+  expect(last, `expected X-Rmx-Mod-Provenance 'unknown' with no provenance, received ${last}`).toBe('unknown')
+  // the schema header stays (24.4 R1)
+  for (const q of e.reqs) expect(header(q, 'X-Rmx-Schema')).toBe(ROUTES[verbOf(q)].hash)
 })

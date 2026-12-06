@@ -477,6 +477,38 @@ def test_ac8_a_hook_event_is_kept_when_known_else_other_with_the_raw_value_besid
         assert event in json.dumps(row), f"the raw value {event!r} is nowhere in the row: {row}"
 
 
+def _mod_header_problems(row: dict, sent: "dict[str, str | None]") -> "list[str]":
+    """Task 24.7 d8: the row's `mod_version` / `mod_provenance` are the request's
+    `X-Rmx-Mod-Version` / `X-Rmx-Mod-Provenance` (null when the request sent none)."""
+    return [f"{field} is {row.get(field)!r}, the request sent {sent.get(field)!r}"
+            for field in ("mod_version", "mod_provenance") if row.get(field) != sent.get(field)]
+
+
+def test_the_mod_headers_land_in_the_requests_cli_log_row(shared):
+    """Task 24.7 d8, AC-4 (red-247; a pin, green at HEAD by design: 24.2 built the host half,
+    `verbs_host.py:768`): a request with `X-Rmx-Mod-Version` and `X-Rmx-Mod-Provenance` leaves
+    both in its `cli.log` row, and one without reads null: `rmx mod status` reads these rows. The
+    planted case: the header-less row checked against the sent values is reported."""
+    c = shared.client()
+    sent = {"mod_version": "0.0.0-red247", "mod_provenance": "rmx@tangentland"}
+    with_h = c.request("POST", "/v1/verbs/rmx_fx_echo",
+                       body={"args": {}, "session": "S-247-with"},
+                       headers={"X-Rmx-Mod-Version": sent["mod_version"],
+                                "X-Rmx-Mod-Provenance": sent["mod_provenance"]})
+    _ok(with_h)
+    _ok(c.verb("rmx_fx_echo", {}, session="S-247-without"))
+
+    def row(sess):
+        got = [r for r in shared.cli_rows() if r.get("session") == sess]
+        return got[0] if got else None
+    wait_for(lambda: row("S-247-with") and row("S-247-without"), what="both `mod` rows")
+    assert _mod_header_problems(row("S-247-with"), sent) == [], row("S-247-with")
+    none = {"mod_version": None, "mod_provenance": None}
+    assert _mod_header_problems(row("S-247-without"), none) == [], row("S-247-without")
+    assert len(_mod_header_problems(row("S-247-without"), sent)) == 2, (
+        "the planted case: the header-less row passed against the sent values")
+
+
 # ================================================================== AC-9 (R10) ===
 
 def test_ac9_a_fast_exit_mid_request_resets_the_client_and_the_respawn_serves_again(make_store):

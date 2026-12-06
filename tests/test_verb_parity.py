@@ -710,6 +710,10 @@ _INTERNAL_SEED = {
     # task 1k D3 (L393, L396): `rmx handoff nudge`, the generated PostToolUse / UserPromptSubmit
     # early save-state nudge -- hook plumbing.
     ("handoff", "nudge"),
+    # task 24.7 d9 (q1, L500): `rmx mod status|enable|disable`, the operator command that writes
+    # the user's Claude Code settings (CLAUDE_CODE_PLUGIN_DIRS): CLI-only, as `switch` is (L423);
+    # its logic is `refmatrix.modctl`.
+    ("mod", "status"), ("mod", "enable"), ("mod", "disable"),
 }
 _ACTIONS_SEED = {
     ("memory", "list"): ("rmx_memory", "list"),
