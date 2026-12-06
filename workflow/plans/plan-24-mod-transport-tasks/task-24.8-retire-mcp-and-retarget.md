@@ -338,6 +338,20 @@ teammate with no search step, so R1 (e) holds and q1's eager fallback is not bui
 
 {#rev-questions-list}
 
+### The lead's rulings on RED's issues (2026-12-06) {#red-rulings}
+
+red-248's notes (`task-24.8-red-notes.md` `#issues`, RED tests `b2b5b183`: 9 seen failing, two
+pins with planted cases) raised eight items. All are accepted as RED wrote them: (1) the three
+`tests/test_stm.py` sites 24.6 added are renamed with row 12; (2) row 3 also reads `mcp.py`'s
+docstring and wants "other than Claude Code" in the help (R3's text); (3) GREEN's rewrite of
+`CLAUDE.md` `#mcp-servers` says no `.mcp.json` carries, holds, runs, starts or configures a
+server outside `#other-mcp-clients`; (4) row 2 reads the filesystem (L501 q5: no local dev MCP
+config); (5) row 7 names both focus entries; (6) row 12 is a rename, recorded as one at the
+merge; (7) `bucket` keeps both prefixes (fix-bucket); (8) the MCP files, the hook-sync and the
+generated-docs tests run in the release's full suite. GREEN starts after 24.7 merges (shared
+files: README, `docs/ARCHITECTURE.md`, the compiled instructions), and 24.8 merges only after
+the deploy of 24.5-24.7 shows a mod row in `rmx mod status` (rev row 6). {#red-rulings-body}
+
 ### The RED list {#red-list}
 
 rel: depends-on -> [[task-24.7-distribution#red-list]]
