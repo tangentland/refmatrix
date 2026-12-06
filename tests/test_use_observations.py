@@ -886,6 +886,45 @@ def test_mode_counts_only_the_last_20_events(uo):
             f"edit 0, mode_n 20; got mode={e.get('mode')} mode_n={e.get('mode_n')}")
 
 
+@pytest.mark.parametrize("tool,want", [
+    ("mcp__rmx__context", "search"),
+    ("mcp__rmx__memory_add", "other"),
+    ("mcp__refmatrix__rmx_context", "search"),
+    ("mcp__refmatrix__rmx_memory_add", "other"),
+])
+def test_mode_buckets_a_refmatrix_mcp_tool_under_either_prefix(tool, want):
+    """D2b's "MCP reads" under both clients' names (L501 q3, 2026-12-06): the mod's tools are
+    `mcp__rmx__<verb without rmx_>` (L364), the MCP server's `mcp__refmatrix__<verb>`. One call
+    observed the way the mod observes it (`rmx verb run rmx_focus_observe`, `tool-pre` then
+    `tool`, a real child process, no daemon: the in-process host path) is ONE ring event, and
+    the reader the hook calls (`mode_counts`) buckets a read verb `search` and a write verb
+    `other` under either prefix. Before the change `mcp__rmx__context` counted `other`."""
+    import rmx_sandbox
+
+    from refmatrix.store import Store
+    from refmatrix.use_observations import mode_counts
+    from tests.http_unix_support import run_verb_cli
+    root = rmx_sandbox.new_store_root(Path(os.environ["RMX_SANDBOX_ROOT"]))
+    s = Store(root)
+    s.init()
+    s.close()
+    sid = _sid("mcp-prefix")
+    try:
+        for event in ("tool-pre", "tool"):
+            args = {"event": event, "tool": tool, "input": {"query": "wombatize"},
+                    "tool_use_id": f"toolu_{sid}", "cwd": str(root.parent)}
+            if event == "tool":
+                args["result"] = {"ok": True}
+            r = run_verb_cli(root, "rmx_focus_observe", args, session=sid)
+            assert r.rc == 0, (event, r.rc, r.out[-600:], r.err[-600:])
+        mode, mode_n = mode_counts(root, sid, None)
+        assert mode_n == 1, f"fixture: the pair should leave one ring event; mode={mode}"
+        assert mode == {**dict.fromkeys(BUCKETS, 0), want: 1}, (
+            f"D2b: {tool} should count `{want}`; got mode={mode}")
+    finally:
+        rmx_sandbox.remove_tree(root.parent)
+
+
 # ---- AC-12 ------------------------------------------------------------------------------------
 
 @pytest.fixture(scope="module")
