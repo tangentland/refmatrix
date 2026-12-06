@@ -55,6 +55,11 @@ _AGENT_TOOLS = ("Agent", "Task", "SendMessage")
 _MCP_READ_TOOLS = ("rmx_context", "rmx_query", "rmx_search", "rmx_memory_recall", "rmx_graph",
                    "rmx_locate", "rmx_where", "rmx_neighbors", "rmx_memory_get",
                    "rmx_memory_search", "rmx_memory_list", "rmx_recall_state")
+# The prefix each MCP client gives a refmatrix tool, mapped to the verb name it stands for: the
+# `refmatrix` MCP server keeps the verb's name (`mcp__refmatrix__rmx_context`); the mod drops the
+# verb's `rmx_` (`mcp__rmx__context`, L364). Both are one rule in `bucket` (L501 q3, 2026-12-06:
+# 24.6's `tool.call` observes the mod's own tools, which counted `other` before).
+_MCP_TOOL_PREFIXES = (("mcp__refmatrix__", ""), ("mcp__rmx__", "rmx_"))
 # D2b's `test` bucket: a Bash command `.claude/hooks/enforce-test-to-file.sh` classes as a test
 # run (its runner pattern, minus its "merely mentions a runner" exclusion), one copy here.
 _TEST_RUNNER_RE = re.compile(r"\bpytest\b|\bvitest\b|playwright test|\bnpm (run )?test\b|"
@@ -845,8 +850,10 @@ def bucket(ev) -> str:
     """D2b: one ring event's bucket. Tool events by their tool (the first word of `terse`, the
     form `focus hook --event tool` writes); a Bash call is `test` when the test-to-file hook
     classes its command as a test, `search` when it is `rmx context` / `rmx grep`; a git
-    milestone is `bash` (a Bash call made it); an `rmx` event is `search`; every other event
-    (a prompt, a reply, a reason) is `other` -- it still fills the window (T2)."""
+    milestone is `bash` (a Bash call made it); an `rmx` event is `search`; a refmatrix MCP tool
+    under either client's prefix (`_MCP_TOOL_PREFIXES`) is `search` when its verb is a read
+    (`_MCP_READ_TOOLS`), else `other`; every other event (a prompt, a reply, a reason) is
+    `other` -- it still fills the window (T2)."""
     if not isinstance(ev, dict):
         return "other"
     kind = ev.get("kind")
@@ -861,8 +868,10 @@ def bucket(ev) -> str:
         return "read"
     if tool in ("Grep", "Glob"):
         return "search"
-    if tool.startswith("mcp__refmatrix__"):
-        return "search" if tool[len("mcp__refmatrix__"):] in _MCP_READ_TOOLS else "other"
+    for prefix, verb_prefix in _MCP_TOOL_PREFIXES:
+        if tool.startswith(prefix):
+            verb = verb_prefix + tool[len(prefix):]
+            return "search" if verb in _MCP_READ_TOOLS else "other"
     if tool in _EDIT_TOOLS:
         return "edit"
     if tool in _AGENT_TOOLS:
