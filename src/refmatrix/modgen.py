@@ -458,6 +458,8 @@ def tree_problems(mod_dir: "Path | str | None" = None) -> "list[str]":
         out.append(f"mod/{p.relative_to(mod).as_posix()}: a plugin never carries a CLAUDE.md "
                    "(ADR 0007 #dist-rules-stay)")
     hooks = mod / "hooks" / "hooks.json"
+    if not hooks.exists():
+        return out              # nothing beyond the module: a missing one is validate's to say
     try:
         doc = json.loads(hooks.read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
@@ -641,7 +643,7 @@ type Answer = { headers: any; body: any }
 // One request; a transport failure (the engine's rejection, or a body that is not the host's
 // JSON) is classified by the twin, never by HTTP status.
 // Every request names the mod build and the copy that sent it (task 24.7 d8): the verb host logs
-// both in the request's `cli.log` row, which `rmx mod status` reads.
+// both in the request's cli.log row, which the operator's mod status command reads.
 async function exchange($: any, target: Target, name: string, body: Record<string, unknown>,
                         write: boolean, opts: CallOpts): Promise<Answer> {
   const route = ROUTES[name]

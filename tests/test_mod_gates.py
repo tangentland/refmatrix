@@ -407,7 +407,8 @@ def test_claude_plugin_tag_names_rmx_v_the_release_and_reads_the_marketplace_ent
 # the generated client's `callVerb` directly sends `unknown` from every copy, and `rmx mod status`
 # would read the session's provenance wrong. A type-only import is not a call path.
 _CLIENT_IMPORT = re.compile(
-    r"""(?m)^import\s+(?!type\b)[^;]*?from\s+['"](?:\.\.?/)+generated/client(?:\.ts)?['"]""")
+    r"""(?m)^import\s+(?!type\b)(?:(?!^import\b)[^;])*?from\s+['"][^'"\n]*generated/client"""
+    r"""(?:\.ts)?['"]""")
 
 
 def direct_client_importers(src_dir: Path) -> "list[str]":
@@ -432,6 +433,10 @@ def test_every_mod_request_goes_through_the_copy_wrapper(tmp_path):
     (plant / "planted.ts").write_text(
         "import { callVerb } from './generated/client.ts'\n", encoding="utf-8")
     (plant / "typed.ts").write_text(
-        "import type { Target } from './generated/client.ts'\n", encoding="utf-8")
-    assert direct_client_importers(plant) == ["planted.ts"], direct_client_importers(plant)
+        "import { x } from './copy.ts'\nimport type { Target } from './generated/client.ts'\n",
+        encoding="utf-8")
+    (plant / "multi.ts").write_text(
+        "import {\n  callVerb,\n} from '../src/generated/client.ts'\n", encoding="utf-8")
+    assert direct_client_importers(plant) == ["multi.ts", "planted.ts"], (
+        direct_client_importers(plant))
     assert direct_client_importers(MOD / "src") == []
