@@ -139,6 +139,12 @@ did not.
   `workflow/ledgers/`; a row is entered there before any plan is amended. {#ledgers}
 - **Proportionate process.** Before running a band, a round or a table, say what it buys in
   this case; propose the lighter path first. {#proportionate}
+- **Limits give way to correctness** (L564, the user: "any limit that negatively impacts
+  correctness or required specificity is exceedable"). A length, count, size, round or time limit
+  is a default: where keeping it would make the work wrong or leave out what it must say, exceed
+  it and say why. Run limits by the agent's raise request (L558); a code-enforced cap (an inject
+  unit's size, a hook budget) by moving detail behind a pointer, or a ruling, never by cutting
+  what is needed. {#limits}
 - **Measure before deciding**, read-only, on a copy of `catalog.read.duckdb`. {#measure}
 - **A timing states its conditions** (the user, 2026-11-26: "do the latest changes for the
   utilization/command efficiency have any impact on measurements past or planned?"). Any latency
@@ -153,6 +159,13 @@ did not.
   says. Readings taken on this machine before 14:14 on 2026-11-26, while lanes ran, carry
   Spotlight's indexing of the lane worktrees (bug-336): they err high, never low. {#timing-conditions}
 - **Registry:** every defect found gets a `workflow/bug_registry.md` row. {#registry}
+- **Agents ask; the lead answers at once** (L562). An agent asks by `SendMessage` where its
+  sources are silent or disagree ([[agent-operating-rules#asking]]). The lead answers in its next
+  turn (keep turns short while agents run: a long turn holds their messages), from the rulings,
+  the plan and the work in flight; a question only the user can settle becomes a `Q<n>`. Each
+  question and answer goes under the brief's `## Amendments` as `A<n> (ask: <kind>; <anchor>)`,
+  and a spec answer is folded into the spec. The asks per brief and per spec, by kind, are the
+  measure of where briefs and specs fall short. {#asks}
 - **Watch long runs, automatically** (the user, 2026-11-26: "we need a way to produce these
   utilization signals automatically. we should have seen all of this overhead sooner"). While any
   agent runs, the lead keeps `scripts/utilization.py watch --interval 300 --until <s>` running in

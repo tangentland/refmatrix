@@ -61,6 +61,10 @@
       {
         "sha": "9a1fa525deeee762a4fb437563984f9cd5e7610c1e513e025b5dfe9a58590314",
         "version": "3.1.1"
+      },
+      {
+        "sha": "5a145af72121d115adb39c4c28f6804fc27c59168bc6fddcd66ce80d57298d8f",
+        "version": "3.1.2"
       }
     ],
     "agents/ch-builder.md": [
@@ -695,6 +699,18 @@
       {
         "sha": "225160df86f416bd9636320d0ab435318ccc8ce5757127fc7715b96ce6152630",
         "version": "2.2.1"
+      },
+      {
+        "sha": "ec6f9962b3ee991862c163370c4b2d58cebef8772bb747ab314df641a8ee967b",
+        "version": "2.2.2"
+      },
+      {
+        "sha": "8d1a482a3eaa299cea6b64768c573c8a6c025ec8e2eb9622d0c8ec4d505ecb1d",
+        "version": "2.3.0"
+      },
+      {
+        "sha": "ab723578880a78d80dae43490d526547972986f4c9d09fb3ff33c849402bd15a",
+        "version": "2.3.1"
       }
     ],
     "skills/bsd-pass/SKILL.md": [
@@ -729,6 +745,10 @@
       {
         "sha": "151013cd10d63bf618f0b49df96f89b4c11412b88987b6d6f8261b5b99d507b4",
         "version": "4.1.1"
+      },
+      {
+        "sha": "7c705f4b810c119398768290c15ca1014134c72098860ac58d6ba3ab18517fe2",
+        "version": "4.1.2"
       }
     ],
     "skills/ch-bsd-node/SKILL.md": [
