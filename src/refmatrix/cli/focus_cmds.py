@@ -77,10 +77,17 @@ def _focus_verb(**kw) -> dict:
     """Run one `rmx_focus` action for a `focus` subcommand (task 3.7 #fam-focus, C2: the
     command parses options, CALLS the verb, renders its dict). A refused write (task 21.1
     D2) exits 2 with ONE stderr line naming the sources tried; any other verb error is a
-    ClickException with the verb's words."""
+    ClickException with the verb's words.
+
+    It forwards its caller's action, so a write the store-less refusal covers (`summarize`
+    with `promote`) takes its store through `_memory_write_root` (A2, the lead, 2026-12-06:
+    the resolver guard counts a `**kw`-forwarded action as a write); today's callers pass
+    reads and session-ring actions, which keep `_root()`."""
     from refmatrix import verbs as _verbs
+    root = (_cli._memory_write_root() if _verbs.writes_memory("rmx_focus", kw)
+            else _cli._root())
     try:
-        return _verbs.focus(_cli._root(), partition=_cli._resolve_partition(), **kw)
+        return _verbs.focus(root, partition=_cli._resolve_partition(), **kw)
     except _verbs.SessionUnresolved as e:
         click.echo(f"rmx: {e}", err=True)
         raise SystemExit(2)

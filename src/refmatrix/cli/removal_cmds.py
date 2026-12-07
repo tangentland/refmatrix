@@ -72,13 +72,21 @@ def _report_flag(action, r):
         _cli.console.print(f"  … +{extra} more")
 
 
-def _curate(action: str, names, like, namespace, kind, **kw) -> dict:
+def _curate(action: str, names, like, namespace, kind, *, write: bool = True, **kw) -> dict:
     """One `rmx_curate` call for a curation command (task 3.7 #fam-curation, C2): the
     command parses the selector, CALLS the verb with the CLI's `-p` partition, renders
-    the dict. No daemon → the verb's in-process write; busy / refused → the verb's words."""
+    the dict. No daemon → the verb's in-process write; busy / refused → the verb's words.
+
+    `write` (every flag command, and `forget` without `--dry-run`) takes the store through
+    `_memory_write_root`, so from a store-less dir other than the home dir the command is
+    refused with L516's line before the verb runs (bsd-0930 B3, bug-597, L525): before, it
+    resolved `_root()`, the global store there, and `rmx forget <name> -y` deleted global
+    memory rows. `forget`'s preview passes `write=not dry_run`, so the refusal comes before
+    any preview or prompt; `--dry-run` writes nothing and keeps `_root()` (A1 (7))."""
     from refmatrix import verbs as _verbs
+    root = _cli._memory_write_root() if write else _cli._root()
     try:
-        return _verbs.curate(_cli._root(), action=action, names=list(names) or None, like=like,
+        return _verbs.curate(root, action=action, names=list(names) or None, like=like,
                              namespace=namespace, kind=kind, partition=_cli._resolve_partition(),
                              **kw)
     except _verbs.VerbError as e:
@@ -139,7 +147,9 @@ def forget_cmd(names, like, namespace, kind, dry_run, yes):
     The preview and the purge are both `rmx_curate` forget calls; the confirm
     prompt (or `-y`) is this command's gate, so the purge passes `broad` itself
     (task 3.7 #fam-curation-forget)."""
-    preview = _curate("forget", names, like, namespace, kind, dry_run=True)
+    # The write's store is resolved first (`write=not dry_run`): a store-less refusal comes
+    # before the preview and the prompt (bug-597).
+    preview = _curate("forget", names, like, namespace, kind, write=not dry_run, dry_run=True)
     matched = preview.get("names", [])
     if not matched:
         _cli.console.print("[dim]no matching entities[/]")
