@@ -16,7 +16,7 @@ metadata:
 
 > Plan-35 task 35.0 · kind: feature (RED and GREEN apart) · rulings L523, L524, L534 · 0.94.0,
 > built first · **approved (L536)**, amended by L546 and after the L552 review
-> ([[spec-gaps-2026-12-07#t350]]) · D7 pending Q319-Q321 ([[#d7-pending]]).
+> ([[spec-gaps-2026-12-07#t350]]) · D7 settled by L556 ([[#d7-settled]]).
 
 rel: implements -> [[plan-35-lean-bookkeeping#tasks]]
 rel: derives-from -> [[ledger-rulings#rulings]]
@@ -495,7 +495,7 @@ checked pin end that. {#d6-why}
   No agent writes to `~/claude_tools/gmd` (L342; green-311's brief).
 - **Upstream commits expected in 0.94.0**, in this order:
   1. 35.0's slices (A, then B with the lock, then C);
-  2. D7, once Q319-Q321 are ruled;
+  2. D7 (settled by L556);
   3. 35.4's `--json` on `attr get|set`.
 
   35.3 and 6b's groups are in flight meanwhile, and each takes a re-pin by merging master.
@@ -761,9 +761,9 @@ or `sort` (C5); 15, the directory render rewrites a fresh view (C6). {#amend-l54
 rel: specifies -> [[#amend-folds]]
 rel: derives-from -> [[finished-bugs#bug-249]]
 
-**Pending Q319-Q321.** This section's Q9-Q11 are open as Q319-Q321 in the questions ledger. RED
-does not write L1-L6, and GREEN does not build D7, until the user rules; a (b) answer is folded
-in here first. Slices A-C do not wait. {#d7-pending}
+**Settled (L556).** The user answered this section's three questions (a) each: Q319 (the merge
+result), Q320 (the fetch into the private ref) and Q321 (a conflict falls back). RED writes
+L1-L6 and GREEN builds D7 as written below. {#d7-settled}
 
 **Why.** A doc on a task branch that links a doc master gained after the branch's base fails the
 branch's gate. In bug-249, a summary cited a ch-bsd report that was on master only, and the
@@ -786,7 +786,7 @@ choices are to drop the edge or to merge master into the branch. {#d7-why}
      cross-doc resolution changes.
    - **Effect.** A link to a doc master added resolves. A link still fails if it names a doc
      either side deleted, or an anchor master removed. This is the merge result, not the union
-     of the two sides (Q9).
+     of the two sides (Q319 = a, L556).
    - **Summary line.** It gains `against <REF> <12 hex>: +a ~m -d docs, <k> refs resolved only
      there`.
    - **Exit 2, naming the cause:**
@@ -797,7 +797,7 @@ choices are to drop the edge or to merge master into the branch. {#d7-why}
      - `merge-tree` fails for a reason other than a conflict.
    - **A conflict** (`merge-tree` exit 1). No merge-tree doc is used. One stderr line names the
      count of conflicted paths and up to 3 of them, and the summary says `against <REF>: off
-     (conflict)`. The verdict is the working tree's (Q11).
+     (conflict)`. The verdict is the working tree's (Q321 = a, L556).
    - **Where the flag lives.** `--against` is a generic flag of the canonical toolkit, so D6's
      order applies (upstream first, then mirrored). Like the rest of the toolkit, it is stdlib
      only and runs on Python 3.9.
@@ -808,7 +808,7 @@ choices are to drop the edge or to merge master into the branch. {#d7-why}
      local origins only, at most 5 hops, a cycle stops it; run in the dev tree, it prints the
      dev tree. The target branch is `.gmd/config.yml` `target_branch:`, default `master`.
    - **The target repo is the checkout itself:** REF is the local target branch.
-   - **Otherwise the gate fetches** (Q10): `git fetch --quiet --no-tags <target repo>
+   - **Otherwise the gate fetches** (Q320 = a, L556): `git fetch --quiet --no-tags <target repo>
      +<branch>:refs/gmd-lint/target`, bounded at 10 s, and REF is `refs/gmd-lint/target`. The
      fetch moves no branch and no remote-tracking ref.
    - **HEAD already in REF** (`merge-base --is-ancestor HEAD REF`): no `--against` is passed.
@@ -866,9 +866,17 @@ store. The tests extend `tests/test_gmd_lint_requires_version.py`, the gate's fi
 
 ### Risks {#d7-risks}
 
-1. **Time.** The commit check already ran past its 3.2 s budget in this clone (on the merge of
-   `8985f393`). The local fetch and the `merge-tree` add to that. GREEN times the gate in a clone
-   with and without the step and reports both. If it does not fit, the lead decides.
+1. **Time (L555).** The commit check already overruns its time limit (bug-631). On the merge
+   of `8985f393` in this clone, the PostToolUse dispatcher stopped gmd-lint "by the dispatcher's
+   time budget after 3.2s": that is the elapsed time when it was stopped, not a budget constant
+   (the dispatcher's budget is 9 s). D7's fetch and `merge-tree` add to that path.
+   - A time limit never drops a function or a step, and raising the limit alone is no fix.
+   - perf-cc's review of today's commit check (bug-631, read-only) covers the whole path first:
+     its correctness, its duplicated work and its slow legs, every leg and not only D7's. It
+     runs before D7 builds.
+   - GREEN times the gate in a clone with and without D7's step, and reports both numbers next
+     to perf-cc's findings, with each leg's share.
+   - Only after that review does the budget itself go to the user. {#d7-risk-time}
 2. **A link that resolves only on the target can pass on the branch.** If the target loses the
    doc before the merge, the branch's next gate run (a fresh fetch) or the merge commit's check
    on master names it.
@@ -882,16 +890,12 @@ store. The tests extend `tests/test_gmd_lint_requires_version.py`, the gate's fi
 
 Each decision was checked against these risks; none contradicts them. {#d7-risks-body}
 
-### Questions for the lead {#d7-questions}
+### Questions, answered (L556) {#d7-questions}
 
-- **Q9.** Should lint resolve against the merge result of REF into HEAD, or the union of both
-  sides? **(a, rec)** the merge result: a link to a doc either side deleted, or to an anchor
-  master removed, still fails; (b) the union (L536's wording), where a doc on either side
-  resolves, including one the merge deletes.
-- **Q10.** May the gate fetch the dev tree's master into a clone? **(a, rec)** yes: into the
-  private ref `refs/gmd-lint/target`, from local origins only, within 10 s; (b) no: use
-  `origin/master` as the clone has it. Under (b) the ref is stale until someone fetches, so
-  bug-249's shape still fails.
-- **Q11.** What happens on a merge conflict in a GMD path? **(a, rec)** fall back to today's
-  resolution, with one named line; (b) fail the gate until master is merged into the branch.
-  {#d7-questions-list}
+- **Q9 = Q319: (a).** Lint resolves against the merge result of REF into HEAD. A link to a doc
+  either side deleted, or to an anchor master removed, still fails.
+- **Q10 = Q320: (a).** The gate fetches the dev tree's master into the private ref
+  `refs/gmd-lint/target`, from local origins only, within 10 s, and moves no branch or
+  `origin/*` ref.
+- **Q11 = Q321: (a).** A merge conflict in a GMD path falls back to today's resolution, with
+  one line naming the paths. {#d7-questions-list}
