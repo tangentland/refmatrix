@@ -167,16 +167,29 @@ def _memory_write_root(*, to_global: bool = False, sources: "tuple | list" = ())
     sync-disk`, `save-state` (with `--precompact`; its promote and bridge), `focus summarize
     --promote`, `session ingest`, and (L519, fix-584 A1) `memory forget`, `bulk-forget`,
     `link`, `retag`, `reclassify`, `dedup` (all through `memory_cmds._memory_write`), `memory
-    compile --apply`, `memory brief --save` and `focus change-subject`. A command that writes
-    memory rows and never reaches this resolver fails
-    `tests/test_global_memory.py::test_every_memory_write_command_resolves_through_the_one_resolver`.
-    `rmx verb run` and the MCP server's cwd fallback make the same check through
-    `verbs.refuse_storeless_verb_write`.
+    compile --apply`, `memory brief --save` and `focus change-subject`; (bsd-0930 B3, bug-597,
+    L525) `forget` (not `--dry-run`), `protect`, `unprotect`, `noise` and `unnoise`, refused
+    before any preview or prompt; (L528) the graph writes: `rmx_matrix`'s write commands
+    (`add-concept`, `add-entity`, `add-linkage-type`, `link`, `unlink`, `save-query`, through
+    `_matrix_verb`), `canon link` and `derive denotes`.
+
+    The guard keys on the resource, not on a list of commands:
+    `tests/test_global_memory.py::test_every_memory_write_command_resolves_through_the_one_resolver`
+    fails a command that reaches a memory-write sink and never this resolver, where the verb
+    sinks derive from `verbs.VERBS[...].writes` less the reviewed exempt table, and
+    `::test_every_write_verb_is_refused_storeless_or_exempt` fails a write verb or action that
+    `verbs.writes_memory` does not refuse and the table does not exempt. A call whose action is
+    not a literal read action (a variable, or `**kw` forwarded) is a sink (A2), so a helper
+    that forwards its caller's action (`_matrix_verb`, `_canon_verb`, `focus_cmds._focus_verb`)
+    must take this resolver for a write. Its residual: the CLI's own funnels (`_SINK_NAMES`)
+    stay a hand list. `rmx verb run` and the MCP server's cwd fallback make the same check
+    through `verbs.refuse_storeless_verb_write`.
 
     `to_global` (the command's `--global`) is the explicit route: the global store, and
     `_root()` answers it for the rest of the command. Otherwise a directory with no project
     store gets one `Error: no store here: run rmx init, or pass --global` line and exit 1,
-    before the command writes anything; the home dir and its own memory dir (`sources`, the
+    before the command writes anything (A2: a command with no `--global` flag says `... or run
+    it from your home dir to act on the global store` instead, read from the click context); the home dir and its own memory dir (`sources`, the
     memory dirs the write reads from) still reach the global store. Before this, `_root()`'s
     global fallback took the write: 211 of the global store's 232 memory rows came from other
     projects' memory dirs (leak audit L1), and `--scope both` recall served them everywhere."""
@@ -185,8 +198,12 @@ def _memory_write_root(*, to_global: bool = False, sources: "tuple | list" = ())
         _global_write = True
         return _root()
     from refmatrix import discovery
+    ctx = click.get_current_context(silent=True)
+    has_global = ctx is not None and any("--global" in getattr(p, "opts", ())
+                                         for p in ctx.command.params)
     try:
-        discovery.refuse_storeless_memory_write(_cwd().resolve(), sources)
+        discovery.refuse_storeless_memory_write(_cwd().resolve(), sources,
+                                                global_flag=has_global)
     except discovery.StorelessMemoryWrite as exc:
         raise click.ClickException(str(exc)) from exc
     return _root()
@@ -1137,10 +1154,13 @@ def _alias(src_cmd: click.Command, name: str) -> click.Command:
 
 def _matrix_verb(**kw) -> dict:
     """One `rmx_matrix` call for a matrix-edit command (task 3.7 #fam-matrix-edit, C2),
-    with the CLI's `-p` partition."""
+    with the CLI's `-p` partition. A write action takes its store through
+    `_memory_write_root` (L528: a graph write from a store-less dir other than the home dir is
+    refused like a memory write; before, `_root()` handed it the global store)."""
     from refmatrix import verbs as _verbs
+    root = _memory_write_root() if _verbs.writes_memory("rmx_matrix", kw) else _root()
     try:
-        return _verbs.matrix(_root(), partition=_resolve_partition(), **kw)
+        return _verbs.matrix(root, partition=_resolve_partition(), **kw)
     except _verbs.VerbError as e:
         raise click.ClickException(str(e)) from e
 

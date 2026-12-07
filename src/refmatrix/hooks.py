@@ -744,14 +744,30 @@ _MOD_MOVED: "dict[str, tuple[tuple[str, ...], tuple[str, ...]]]" = {
 }
 
 
+def _mod_live_sh() -> str:
+    """THE shell test "the mod's `RMX_MOD_LIVE` marker is set and under `MOD_GUARD_WINDOW_S`
+    old", ending in `&& ` for the action it gates. One text for every generated reader: the
+    class guard (`MOD_GUARD`) and the agent check's stand-down (`AGENT_CHECK_STANDDOWN`,
+    0930-B1); its Python twin is `agent_ledger.mod_live`."""
+    return ('[ -n "${RMX_MOD_LIVE:-}" ] && '
+            f'[ $(( $(/bin/date +%s) - RMX_MOD_LIVE )) -lt {MOD_GUARD_WINDOW_S} ] && ')
+
+
 def MOD_GUARD(event_class: str) -> str:  # noqa: N802 -- the spec's name (R7)
     """The stand-down prefix of a moved entry of `event_class` (R7, d8)."""
     if event_class not in MOD_CLASSES:
         raise ValueError(f"mod_guard: unknown class {event_class!r} "
                          f"(known: {', '.join(MOD_CLASSES)})")
-    return ('[ -n "${RMX_MOD_LIVE:-}" ] && '
-            f'[ $(( $(/bin/date +%s) - RMX_MOD_LIVE )) -lt {MOD_GUARD_WINDOW_S} ] && '
-            f'case ",${{RMX_MOD_EVENTS:-}}," in *,{event_class},*) exit 0;; esac; ')
+    return (_mod_live_sh()
+            + f'case ",${{RMX_MOD_EVENTS:-}}," in *,{event_class},*) exit 0;; esac; ')
+
+
+# 0930-B1 (bug-492's third sighting, L525): the agent check has nothing to say while the mod is
+# live (the mod serves the agents' `mcp__rmx__*` tools), so its entry exits 0 before any `rmx`
+# starts whenever the marker is fresh, whatever `RMX_MOD_EVENTS` lists: it moves with no class.
+def AGENT_CHECK_STANDDOWN() -> str:  # noqa: N802 -- read beside MOD_GUARD
+    """The agent check's stand-down prefix: exit 0 while `RMX_MOD_LIVE` is fresh."""
+    return _mod_live_sh() + "exit 0; "
 
 
 def parse_mod_guard(value: "str | list | tuple | None") -> "list[str] | None":
@@ -871,9 +887,14 @@ def _agent_ledger_cmd(refmatrix_root: Path, event: str) -> str:
 
 
 def _add_agent_ledger_entries(block: dict, refmatrix_root: Path) -> None:
-    """The subagent launch ledger's two producers (Q141, L367, 2026-11-30; `agent_ledger`),
-    each in an entry of its OWN appended after every other entry, so nothing else in the render
-    moves:
+    """The subagent launch ledger's two producers (Q141, L367, 2026-11-30; `agent_ledger`) and
+    the agent check (0930-B1, L525), each in an entry of its OWN appended after every other
+    entry, so nothing else in the render moves:
+
+    - PreToolUse matcher `Agent`: `rmx handoff agent --event check` (`agent_ledger.check`),
+      behind `AGENT_CHECK_STANDDOWN`: when the definition of the type about to start lists an
+      `mcp__rmx__` tool and no mod is live, a warning (`additionalContext` + `systemMessage`)
+      that the agent will get no rmx tool. Before it, nothing said so (bsd-0930 B1).
 
     - PostToolUse matcher `Agent`: the `launch` row (ids, transcript paths, brief, clone; never
       the prompt). It fires once per launch, after the tool returns: a background agent's
@@ -888,6 +909,14 @@ def _add_agent_ledger_entries(block: dict, refmatrix_root: Path) -> None:
     theirs; bsd-0900 M1): the append's lock (`jsonl_ledger`) waits with no bound of its own."""
     from refmatrix.agent_ledger import HOOK_TIMEOUT_S
     hooks = block["hooks"]
+    # 0930-B1 (L525): the no-mod warning, at dispatch (before the agent starts, so the lead
+    # reads it while it can still act), behind the stand-down prefix that starts no `rmx` while
+    # the mod is live. Counted like the ledger's two; a warning, never a deny.
+    hooks.setdefault("PreToolUse", []).append(
+        {"matcher": "Agent", "hooks": [{"type": "command",
+                                        "command": AGENT_CHECK_STANDDOWN()
+                                        + _agent_ledger_cmd(refmatrix_root, "check"),
+                                        "timeout": HOOK_TIMEOUT_S}]})
     hooks.setdefault("PostToolUse", []).append(
         {"matcher": "Agent", "hooks": [{"type": "command",
                                         "command": _agent_ledger_cmd(refmatrix_root, "launch"),

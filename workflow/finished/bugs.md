@@ -4184,6 +4184,7 @@ rel: part-of -> [[bug_registry]]
 - **Root cause:** the focus graph and the pre-snapshot are written through one fixed temp name per file, so parallel captures of one session take each other's temp file (S2, 2026-11-26, fixed only the inflight write)
 - **Fix:** `stm._tmp_for`: every STM temp write (11 sites) takes a per-process `.<name>.<pid>.tmp` (branch `fix-hooknoise`, merged 2026-12-01)
 - **Status:** fixed (`03ad49cf`)
+- **Superseded:** its per-process temp name was superseded by bug-601's per-writer name (pid, thread, random suffix; fix-601 `c5e32461`, 0.93.0): since 24.6 capture runs in the daemon, whose threads shared the per-process name
 - **Tags:** stm, capture, race, temp-file
 - **Prior:** `finished-bugs#bug-332` / read / salience-miss
 - **Seen:** 1 · family memory-session · guard `tests/test_hook_wiring.py::test_no_capture_write_goes_through_a_fixed_temp_name`

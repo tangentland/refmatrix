@@ -348,7 +348,11 @@ by site six times before):
 - **R3. A yield hands the lock over bound to home.** A cooperative ingest
   (`_partition_keeping_yield`) saves its binding, installs home, releases the lock, and
   reinstalls its own binding after it reacquires. While `_store_lock` is free, the writer is
-  bound to home. {#partition-binding-r3}
+  bound to home. That holds because no writer swap runs in a yield: every yield runs inside
+  `_cooperative_ingest`, and `replica_merge` (the one op that replaces the writer Store, on its
+  real and dry-run paths) is refused while an ingest job or a cooperative ingest is in flight,
+  naming it (`_writer_swap_refusal`, 0930-B2, L525). A yield that reacquires a different
+  writer fails the ingest loudly. {#partition-binding-r3}
 
 The guard is an AST check over `daemon.py` (`tests/test_ingest_partition_yield_race.py`,
 T3): a new op that holds the lock unbound, or defaults to the binding, fails the suite. A

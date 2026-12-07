@@ -101,7 +101,7 @@ Binding attribute accesses in `daemon.py`: 50 at RED's head, 0 now. {#census-bod
 | mutant | killed by |
 |---|---|
 | the yield installs home but never reinstalls the holder's binding | T1 (every case: `_assert_cards_in_sessions`, the card rows land in `p586`) and T2's card check |
-| `_daemon_bind` binds the inherited binding when `partition` is None | T1's U cases (`sync_files`, `sync_since`, `flush_queue`, `watcher`, `ingest_path`, `learn_from_grep`) |
+| `_daemon_bind` binds the inherited binding when `partition` is None (MB) | none: equivalent under R3 (L525). Corrected 2026-12-06 (bsd-0930 `#b2`, bug-598): this row said T1's U cases kill it, with no log and no E line, and MB survived them. R3 leaves the writer bound to home whenever the lock is free, so binding the inherited binding binds home. The one state that told them apart, a writer swapped inside a yield (bsd-0930 `#s2`), is refused (`_writer_swap_refusal`, green-0930r) |
 | one default left on `_partition_name` | T3 `binding-access`; T1 too when it is `derive_stamp` or `forget` (read before the lock) |
 | the yield swaps name and id but not the vector store | no test (spec): `Store.vector_store` raises `ValueError` on the mismatch. Moot here: the yield moves the whole `Binding` through `rebind()` |
 

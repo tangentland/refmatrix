@@ -99,9 +99,12 @@ Mirrored into `.claude/hooks/hooks.env` (`CORPUS_PATHS`, `SRC_DIR`, `ADR_DIR`).
   throwaway stores under a short `mkdtemp()` root only. The `ch-*` agents and
   `gmd-curator` also list the read-only rmx mod tools (`mcp__rmx__context`, `query`,
   `search`, `memory_recall`, `graph`, `locate`, `where`; the old `mcp__refmatrix__rmx_<v>` names
-  went with 24.8, L364); spawned agents are offered them (verified 2026-11-14 on the MCP
-  server's names: a review agent was offered and used `mcp__refmatrix__rmx_memory_recall`; L85;
-  row N7 verified the mod's, batch 7). Agents get no prompt-scan or SessionStart injection; a generated agent-start
+  went with 24.8, L364); spawned agents are offered them only when the dispatching session runs
+  the mod (verified 2026-11-14 on the MCP server's names: a review agent was offered and used
+  `mcp__refmatrix__rmx_memory_recall`; L85; row N7 verified the mod's, batch 7). A session
+  without the mod (started before `rmx mod enable`, or the mod failed to load; `rmx mod status`
+  shows which) gives its agents no rmx tool, silently but for the PreToolUse `Agent` check's
+  warning at dispatch (0930-B1, L525); such an agent uses `scripts/rmx-master`. Agents get no prompt-scan or SessionStart injection; a generated agent-start
   hook is planned (`task-agent-start-context`).
 
 ## Architectural primitives {#primitives}

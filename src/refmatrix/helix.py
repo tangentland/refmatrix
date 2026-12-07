@@ -177,7 +177,10 @@ def build_index(root: Path, *, force: bool = False) -> dict:
     out = {"stamp": stamp, "touch": touch}
     try:
         stm_dir(root).mkdir(parents=True, exist_ok=True)
-        tmp = ipath.with_suffix(".tmp")
+        # The per-writer temp name every STM-dir write takes (bug-601): a fixed
+        # `helix_index.tmp` was shared by the daemon's threads building at once.
+        from .stm import _tmp_for
+        tmp = _tmp_for(ipath)
         tmp.write_text(json.dumps(out), encoding="utf8")
         tmp.replace(ipath)
     except OSError:

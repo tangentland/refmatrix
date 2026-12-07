@@ -1,0 +1,1 @@
+{ "name": "rp12", "version": "0.1.0", "description": "Probe batch 10: does a timer's $.session.send({to:{agentId}}) start a turn in an idle teammate (task-6d R2, L529)" }

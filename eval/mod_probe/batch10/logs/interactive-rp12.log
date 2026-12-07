@@ -1,0 +1,14 @@
+2026-12-07T07:33:12.401Z session.start interactive=true
+2026-12-07T07:33:19.196Z turn.start turnId=21e24247-bd42-403d-8848-03d3f0872caf agentId=MAIN head=Spawn one team
+2026-12-07T07:33:22.491Z turn.start turnId=36c1a035-ef28-415b-8398-afe7833007d1 agentId=aac7dce16e9de3901 head=Answer with th
+2026-12-07T07:33:22.496Z agent.spawn type=general-purpose agentId=aac7dce16e9de3901 teammateId=undefined deny=
+2026-12-07T07:33:23.227Z turn.complete turnId=21e24247-bd42-403d-8848-03d3f0872caf agentId=MAIN reason=answer
+2026-12-07T07:33:24.615Z turn.complete turnId=36c1a035-ef28-415b-8398-afe7833007d1 agentId=aac7dce16e9de3901 reason=answer
+2026-12-07T07:33:24.631Z turn.start turnId=0cbc8a86-2b86-4f78-8ac0-a1dc8cff6142 agentId=MAIN head=<agent-message
+2026-12-07T07:33:26.429Z turn.complete turnId=0cbc8a86-2b86-4f78-8ac0-a1dc8cff6142 agentId=MAIN reason=answer
+2026-12-07T07:33:39.644Z S1 send begin to.agentId=aac7dce16e9de3901
+2026-12-07T07:33:39.661Z turn.start turnId=62ea64bd-b18d-4245-a562-0956b24c7eab agentId=aac7dce16e9de3901 head=The coordinato
+2026-12-07T07:33:39.666Z S1 send resolved {"isDelivered":true}
+2026-12-07T07:33:42.863Z turn.complete turnId=62ea64bd-b18d-4245-a562-0956b24c7eab agentId=aac7dce16e9de3901 reason=answer
+2026-12-07T07:33:42.876Z turn.start turnId=a23dbb99-494b-4c8c-9e12-e4078835dd92 agentId=MAIN head=<agent-message
+2026-12-07T07:33:43.834Z turn.complete turnId=a23dbb99-494b-4c8c-9e12-e4078835dd92 agentId=MAIN reason=answer

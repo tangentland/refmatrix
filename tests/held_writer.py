@@ -71,11 +71,15 @@ if gate:
 
         def _yield():
             if (ctl / "park").exists():
+                _put("writer", str(id(dd.store)))
                 _put("parked", str(len(dd._store_lock._waiters)))
                 while (ctl / "park").exists():
                     _put("waiters", str(len(dd._store_lock._waiters)))
                     time.sleep(0.01)
             real()
+            # 0930-B2: the writer Store each yield hands back to the job (after reacquiring)
+            with open(ctl / "writers", "a") as f:
+                f.write(f"{id(dd.store)}\n")
         return _yield
 
     dm._partition_keeping_yield = _gated_factory
@@ -116,8 +120,10 @@ class HeldWriterDaemon:
     job's binding installed), writing `parked` = the lock's waiter count when it parked and
     refreshing `waiters` while it waits; `unpark()` lets it go. The wrapped `between` appends the
     writer's bound partition name to `released` (the real yield runs it with the lock
-    released), then calls the original. The real yield, dispatcher, ops, pools, ticks and Store
-    are unchanged. `watch_root` starts the daemon's own watcher on that directory with a 50 ms
+    released), then calls the original. 0930-B2: `writer` holds `id()` of the writer Store when
+    the yield parked, and each yield appends the writer's `id()` to `writers` once it has
+    reacquired the lock (`writer()`, `writers()`). The real yield, dispatcher, ops, pools, ticks
+    and Store are unchanged. `watch_root` starts the daemon's own watcher on that directory with a 50 ms
     debounce."""
 
     def __init__(self, root: Path, *, flush_s: float = 1.0, yield_gate: bool = False,
@@ -126,7 +132,8 @@ class HeldWriterDaemon:
         self.root = Path(root)
         self.ctl = self.root.parent / "held-writer.ctl"
         self.ctl.mkdir(exist_ok=True)
-        for f in ("hold", "held", "park", "parked", "waiters", "released"):
+        for f in ("hold", "held", "park", "parked", "waiters", "released", "writer",
+                  "writers"):
             (self.ctl / f).unlink(missing_ok=True)
         self.env = rmx_env(self.root, RMX_DAEMON_FLUSH_S=flush_s, **{**QUIET_ENV, **extra})
         self.log = open(self.root.parent / "held-writer.stderr.log", "wb")
@@ -185,6 +192,16 @@ class HeldWriterDaemon:
     def waiters(self) -> "int | None":
         """The lock's waiter count, refreshed while a yield is parked."""
         return self._int("waiters")
+
+    def writer(self) -> "int | None":
+        """`id()` of the daemon's writer Store when a yield parked (0930-B2), or None."""
+        return self._int("writer")
+
+    def writers(self) -> list:
+        """`id()` of the writer Store after each yield reacquired the lock, in order (0930-B2:
+        a writer swapped inside a yield shows as a second id)."""
+        p = self.ctl / "writers"
+        return [int(x) for x in p.read_text().split()] if p.exists() else []
 
     def released(self) -> list:
         """The writer's bound partition at each yield's release, in order."""

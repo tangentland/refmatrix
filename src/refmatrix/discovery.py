@@ -159,11 +159,17 @@ def resolve_root(cwd: Path) -> Path:
 # project store and fell back to the global store; recall's `--scope both` then served them to
 # every project.
 STORELESS_MEMORY_WRITE = "no store here: run rmx init, or pass --global"
+# A2 (the lead, 2026-12-06): the refusal never advises a flag the caller lacks. A command with no
+# `--global`, `rmx verb run` and the MCP server name the route they do have: the home dir, from
+# which a write acts on the global store (L519 (2)).
+STORELESS_WRITE_FROM_HOME = ("no store here: run rmx init, or run it from your home dir to act "
+                             "on the global store")
 
 
 class StorelessMemoryWrite(Exception):
     """A memory write that would reach the global store only because its directory has no
-    project store (bug-584). Its message starts with `STORELESS_MEMORY_WRITE`."""
+    project store (bug-584). Its message starts with `STORELESS_MEMORY_WRITE` when the caller
+    has a `--global` flag, else with `STORELESS_WRITE_FROM_HOME` (A2)."""
 
 
 def home_projects_dir() -> Path:
@@ -182,7 +188,8 @@ def _home_owned(p: Path) -> bool:
     return p == home_proj or home_proj in p.parents
 
 
-def refuse_storeless_memory_write(cwd: Path, sources: "Iterable[Path]" = ()) -> None:
+def refuse_storeless_memory_write(cwd: Path, sources: "Iterable[Path]" = (), *,
+                                  global_flag: bool = False) -> None:
     """THE check of a memory write that names no store (bug-584, L516). Raises
     `StorelessMemoryWrite` when the write would fall back to the global store from a directory
     with no project store; returns when the write has a store of its own.
@@ -193,7 +200,11 @@ def refuse_storeless_memory_write(cwd: Path, sources: "Iterable[Path]" = ()) -> 
     dir or inside its Claude project dir, and every file source (`sources`: the memory dirs an
     ingest or a save-state writes from) is inside that project dir too. An explicit `--global`
     never reaches here (the CLI's `_memory_write_root` returns the global store first). Reads
-    never call it: a store-less read still answers from the global store."""
+    never call it: a store-less read still answers from the global store.
+
+    `global_flag`: the caller is a command with a `--global` flag, so the refusal may advise it
+    (L516's line); otherwise the line names the home dir (A2: a refusal never advises a flag
+    the command lacks)."""
     if env_root() is not None:
         return
     cwd = Path(cwd)
@@ -207,9 +218,14 @@ def refuse_storeless_memory_write(cwd: Path, sources: "Iterable[Path]" = ()) -> 
     why = (f"{cwd} has no project store at or above it"
            + (f", and {', '.join(foreign)} is not the home dir's memory dir" if foreign
               else ""))
+    memdir = home_projects_dir() / "memory"
+    if global_flag:
+        raise StorelessMemoryWrite(
+            f"{STORELESS_MEMORY_WRITE}\n  ({why}; the global store takes memory only from "
+            f"--global or {memdir})")
     raise StorelessMemoryWrite(
-        f"{STORELESS_MEMORY_WRITE}\n  ({why}; the global store takes memory only from "
-        f"--global or {home_projects_dir() / 'memory'})")
+        f"{STORELESS_WRITE_FROM_HOME}\n  ({why}; the global store takes a write only from the "
+        f"home dir {user_home().parent} or {memdir})")
 
 
 def env_root() -> "Path | None":

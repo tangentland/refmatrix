@@ -607,9 +607,12 @@ def derive_denotes_cmd():
     # verb. Daemon down is an ERROR, not an in-process fallback: the derive
     # writes links, and a write goes through the daemon.
     from refmatrix import verbs as _verbs
+    # L528: the derive writes links, so a store-less dir other than the home dir is refused
+    # here (`_memory_write_root`), not handed the global store by `_root()`.
+    root = _cli._memory_write_root()
     try:
         res = _verbs.derive_denotes(
-            _cli._root(), partition=_cli._partition_override or os.environ.get("RMX_PARTITION") or None)
+            root, partition=_cli._partition_override or os.environ.get("RMX_PARTITION") or None)
     except _verbs.VerbError as e:
         raise click.ClickException(f"derive denotes: {e} — start it with `rmx daemon start`"
                                    if isinstance(e, _verbs.VerbAbsentError) else
@@ -1152,6 +1155,10 @@ def replica_merge(dry_run, as_json, yes):
         _cli.console.print(
             f"[yellow]replica disabled[/] ({report.get('reason') or 'no reason given'})")
         return
+    if report.get("refused"):
+        # 0930-B2 (L525): refused while a cooperative ingest runs; the line names the job and
+        # says to retry when it ends. Nothing was touched, so it is not "merge failed".
+        raise click.ClickException(str(report.get("error")))
     if not report.get("ok"):
         raise click.ClickException(f"merge failed: {report.get('error')}")
 
