@@ -336,7 +336,7 @@ The triage froze the registry; these are the POP's other 0.94.0 items (the user,
 | group | area | rows | what the fix is |
 |---|---|---|---|
 | G24a | the bus and hub after 6d (`bus.py`, `hub.py`) | 604, 608, 612 | reap `bus_keys` and session-keyed `bus_reads` with the session's mail; the CLI's `bus pub` stamps its origin; the CLI's wait goes through the hub-wait lane |
-| G24b | the mod's wake (`mod/src/wake.ts`) | 610, 611 | bound each delivery await, with a line and `waking` cleared on timeout; back off, then hand an unreachable agent's mail to the main loop |
+| G24b | the mod's wake (`mod/src/wake.ts`) | 610, 611, 625 | bound each delivery await, with a line and `waking` cleared on timeout; back off, then hand an unreachable agent's mail to the main loop |
 | G25 | fleet leak cleanup (row 6c's L4-L6; live-store steps, each backed up, own go) | the audit's L4 (project stores), L5 (viascope, cliquedb), L6 | L4: forget the listed rows by name per store; L5: plan-33's orphans step per store; L6: `rmx partition drop` of the strays and the three empty session registrations, prep_prolific's merge or keep |
 {#add-groups}
 
