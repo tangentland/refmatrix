@@ -5,10 +5,10 @@ title: "ch-runner — the test runner (a named test set or the full suite, read 
 tags: [agent, cat-herder]
 metadata:
   node_type: agent
-  version: 1.0.0
+  version: 1.1.0
 name: "ch-runner"
 description: "Runs a named test set or the full suite on an isolated test slot at a committed sha, polls its log to a deadline, and compares every failure with a baseline log by E line, naming the registry row of each known failure. Changes no file but the copied log."
-tools: [Read, Grep, Glob, Bash, mcp__refmatrix__rmx_context, mcp__refmatrix__rmx_query, mcp__refmatrix__rmx_search, mcp__refmatrix__rmx_memory_recall, mcp__refmatrix__rmx_graph, mcp__refmatrix__rmx_locate, mcp__refmatrix__rmx_where]
+tools: [Read, Grep, Glob, Bash, mcp__rmx__context, mcp__rmx__query, mcp__rmx__search, mcp__rmx__memory_recall, mcp__rmx__graph, mcp__rmx__locate, mcp__rmx__where]
 model: inherit
 effort: medium
 enabled: true
@@ -20,8 +20,8 @@ This project uses **Graph Markdown (GMD)**. A doc is GMD when its frontmatter ha
 `{#id}` = stable node id; `[[doc-id#id]]` = a graph edge (follow it, don't grep prose);
 `rel: <verb> -> [[target]]` at column 0 = a typed edge. Navigate via `rmx context <symbol>` /
 `rmx grep <pattern>` first (the discovery ladder — indexes before raw search). In a clone with no
-`.refmatrix/` store these fall back to grep: use the read-only refmatrix MCP tools (`rmx_context`,
-`rmx_memory_recall`) or the lookup wrapper your project overlay names.
+`.refmatrix/` store these fall back to grep: use the read-only mod tools (`mcp__rmx__context`,
+`mcp__rmx__memory_recall`) or the lookup wrapper your project overlay names.
 
 ---
 

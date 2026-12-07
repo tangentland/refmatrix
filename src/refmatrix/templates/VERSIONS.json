@@ -9,6 +9,10 @@
       {
         "sha": "e45431ac08cee265e297f7db67e4acaa2b981b7b2a84b96609114bec0d6d8110",
         "version": "1.0.1"
+      },
+      {
+        "sha": "12e5d3da09f5dd2508c25ad94d34656f2382ab51c57309484827cf9b647bf97a",
+        "version": "1.1.0"
       }
     ],
     "agents/ch-architect.md": [
@@ -23,6 +27,10 @@
       {
         "sha": "ab7dd11051b3c7bc04b860eead4485a3983a91368ad8c0983337cad0bc21bc44",
         "version": "1.0.2"
+      },
+      {
+        "sha": "89f0cd719757708b2626874228fd2e58eb6603485e9ce0fbaa547af3ab715da9",
+        "version": "1.1.0"
       }
     ],
     "agents/ch-bsd.md": [
@@ -45,6 +53,10 @@
       {
         "sha": "1b2ab7b4a1a9103a897043494b4e485e25213128dc18478069eac24d6002b95c",
         "version": "3.0.1"
+      },
+      {
+        "sha": "faef18e5d5285ee179c2c8a014476b7528ae30261bbd05e0640bfadd27aa97a3",
+        "version": "3.1.0"
       }
     ],
     "agents/ch-builder.md": [
@@ -67,6 +79,10 @@
       {
         "sha": "2eb375e06053238338212709a058d9c14ab48b08b7716705a163b6197892bee9",
         "version": "1.2.0"
+      },
+      {
+        "sha": "2153502b02ec20282fa790f9925dce0cb150c43cb2fec4902289347a5980de7d",
+        "version": "1.3.0"
       }
     ],
     "agents/ch-code-reviewer.md": [
@@ -81,6 +97,10 @@
       {
         "sha": "3f0efd672fd672dbda0ebd91ebd4308ad0cb2a5f2d5dbd5ce37ad55953c2407d",
         "version": "1.0.2"
+      },
+      {
+        "sha": "3b8a21baa611b04de09f4d8d7a1b2b69a10e31af1fbc069b30953816583c54b7",
+        "version": "1.1.0"
       }
     ],
     "agents/ch-doc-writer.md": [
@@ -107,6 +127,10 @@
       {
         "sha": "e67bcadc0dd79d2c4f1627d219705457dc5f14b86bbce9f3237ec4b711299b1f",
         "version": "1.2.2"
+      },
+      {
+        "sha": "ee667f75df0d4f3f74d6437126568e45823afad04f08d36c11602f57f14fc5a4",
+        "version": "1.3.0"
       }
     ],
     "agents/ch-gap-master.md": [
@@ -141,12 +165,20 @@
       {
         "sha": "cbae899aea445eba1f262017930fb795f1b5ef643e97f1fa2a89b7f258130c85",
         "version": "1.0.3"
+      },
+      {
+        "sha": "8a32da986465b5d991522313ae262152bd366568a8c4dbd2124953855b450667",
+        "version": "1.1.0"
       }
     ],
     "agents/ch-runner.md": [
       {
         "sha": "81c9e3b0ea83badaccd4a3bd6afa2a8301206307698e16471d5980d14374d71e",
         "version": "1.0.0"
+      },
+      {
+        "sha": "f587f17a1a4a9a2eb8e6b38ba42686b877f03a993900988b34fdc13f5ebea068",
+        "version": "1.1.0"
       }
     ],
     "agents/ch-security-auditor.md": [
@@ -165,6 +197,10 @@
       {
         "sha": "4bcb7a44019244604ed50be887ab02387ea92a0552452b086f441f149d36a190",
         "version": "1.1.2"
+      },
+      {
+        "sha": "e049eb73607219610f3a7467a885116c9c55abad1f03e95da1e6c924a9cd483a",
+        "version": "1.2.0"
       }
     ],
     "agents/ch-test-engineer.md": [
@@ -185,6 +221,10 @@
       {
         "sha": "2d91c356010ecfbb85912b994ee19d7b7c8a07dfd624699787ac101a9ba98df1",
         "version": "1.0.2"
+      },
+      {
+        "sha": "aa15709a86e6b0641b584f1519abe67713c420b8924b14e21ea3f94e04830ed1",
+        "version": "1.1.0"
       }
     ],
     "agents/general-purpose.md": [
@@ -209,6 +249,10 @@
       {
         "sha": "30fc989ebc74b0f29f1ebb5fb49594cae27c6efe7863f9bfdc2b0ff628a1b672",
         "version": "1.0.1"
+      },
+      {
+        "sha": "180e859ac2509e5248758681426b33d4e0eaa430809855e8b328e6a00e95c4a3",
+        "version": "1.1.0"
       }
     ],
     "checks/handoff-ac.md": [
@@ -321,6 +365,10 @@
       {
         "sha": "59b3687637927a577354c2b05e97fe927d61810033acdbc0fbc47b4d4f6fbc98",
         "version": "1.1.0"
+      },
+      {
+        "sha": "d6e99c004b4df0934f71e7424999dcab6deaf038ccd7cad5a6ef6fd57fd63897",
+        "version": "1.2.0"
       }
     ],
     "commands/ch-tasks.md": [

@@ -97,10 +97,11 @@ Mirrored into `.claude/hooks/hooks.env` (`CORPUS_PATHS`, `SRC_DIR`, `ADR_DIR`).
   `partition …`, `daemon …` or `hub …` from any shell, including the dev tree (an agent's default
   cwd). Writes to a live store are the lead's, announced and backed up. Test suites run against
   throwaway stores under a short `mkdtemp()` root only. The `ch-*` agents and
-  `gmd-curator` also list the read-only refmatrix MCP tools (`rmx_context`, `rmx_query`,
-  `rmx_search`, `rmx_memory_recall`, `rmx_graph`, `rmx_locate`, `rmx_where`); spawned agents are
-  offered them (verified 2026-11-14: a review agent was offered and used
-  `mcp__refmatrix__rmx_memory_recall`; L85). Agents get no prompt-scan or SessionStart injection; a generated agent-start
+  `gmd-curator` also list the read-only rmx mod tools (`mcp__rmx__context`, `query`,
+  `search`, `memory_recall`, `graph`, `locate`, `where`; the old `mcp__refmatrix__rmx_<v>` names
+  went with 24.8, L364); spawned agents are offered them (verified 2026-11-14 on the MCP
+  server's names: a review agent was offered and used `mcp__refmatrix__rmx_memory_recall`; L85;
+  row N7 verified the mod's, batch 7). Agents get no prompt-scan or SessionStart injection; a generated agent-start
   hook is planned (`task-agent-start-context`).
 
 ## Architectural primitives {#primitives}

@@ -821,6 +821,69 @@ def test_builder_preloads_the_tdd_practice_skills(site):
     assert not leaked, leaked
 
 
+
+# ---- task 24.8 R7, q4 (AC-4): every MCP tool an agent names is a mod tool ---------------------
+#
+# L364: the mod registers each model verb `rmx_<t>` as `mcp__rmx__<t>`; `mcp__refmatrix__rmx_<v>`
+# was `rmx mcp`'s name, which leaves Claude Code at 24.8. An agent's `tools:` that names a tool
+# nobody serves loses it silently, so absence of the old prefix is not enough (a typo or a later
+# verb rename passes it): each `mcp__` tool must be `mcp__rmx__<t>` with `rmx_<t>` a model verb.
+
+def _agent_tools(text: str) -> "list[str]":
+    """The `tools:` of an agent file's frontmatter, either form (`[A, B]` or `A, B`)."""
+    lines = text.splitlines()
+    if not lines or lines[0].strip() != "---":
+        return []
+    for ln in lines[1:]:
+        if ln.strip() == "---":
+            break
+        if ln.startswith("tools:"):
+            raw = ln[len("tools:"):].strip().strip("[]")
+            return [t.strip().strip("'\"") for t in raw.split(",") if t.strip()]
+    return []
+
+
+def _mod_tool_problems(role: str, text: str, model_verbs: "set[str]") -> "list[str]":
+    out = []
+    for t in _agent_tools(text):
+        if not t.startswith("mcp__"):
+            continue
+        if not (t.startswith("mcp__rmx__") and f"rmx_{t[len('mcp__rmx__'):]}" in model_verbs):
+            out.append(f"{role} names {t}, not mcp__rmx__<a model verb>")
+    return out
+
+
+def test_every_mcp_tool_an_agent_names_is_a_mod_tool(site):
+    """Task 24.8 R7, q4 (AC-4; red-list row 8): through `rmx install-hooks --apply --roster all`
+    in a throwaway project, every `mcp__` tool each rendered agent's `tools:` names is
+    `mcp__rmx__<t>` with `rmx_<t>` a model-surface verb (`verbs.VERBS`, the set `modgen` registers
+    and `mcp.TOOLS` serves). The checker is first seen to flag a planted `mcp__rmx__nope` and to
+    pass the seven read tools as the mod names them; the walk must read every packaged core that
+    names an MCP tool. HEAD: the cores name `mcp__refmatrix__rmx_<v>`."""
+    from refmatrix.verbs import VERBS
+    model = {n for n, v in VERBS.items() if v.surface == "model"}
+    seven = ("context", "query", "search", "memory_recall", "graph", "locate", "where")
+    good = "---\nname: x\ntools: [Read, " + ", ".join(f"mcp__rmx__{t}" for t in seven) + "]\n---\n"
+    assert _mod_tool_problems("planted", good, model) == [], "the checker refuses the mod's seven"
+    bad = good.replace("mcp__rmx__where", "mcp__rmx__nope")
+    assert _mod_tool_problems("planted", bad, model) == [
+        "planted names mcp__rmx__nope, not mcp__rmx__<a model verb>"], "the plant is not caught"
+
+    root, proj = iu.sandbox()
+    repo(proj, fxl(5))
+    ok(apply(root, site, "--roster", "all"))
+    cores = {p.stem for p in (site_templates(site) / "agents").glob("*.md")
+             if any(t.startswith("mcp__") for t in _agent_tools(p.read_text(encoding="utf-8")))}
+    rendered = {p.stem: p.read_text(encoding="utf-8")
+                for p in sorted((proj / ".claude" / "agents").glob("*.md"))
+                if not p.stem.endswith(".local")}
+    assert cores and cores <= set(rendered), (
+        f"fixture: the render lacks cores that name MCP tools: {sorted(cores - set(rendered))}")
+    problems = [pr for role, text in rendered.items()
+                for pr in _mod_tool_problems(role, text, model)]
+    shown = "; ".join(problems[:3]) + (f" (+{len(problems) - 3} more)" if len(problems) > 3 else "")
+    assert not problems, shown
+
 def _force_keeps_project_id(root: Path, proj: Path, tmp_path: Path) -> None:
     """bug-387: a project's agent carries its own GMD `id:` (`<project>/ch-bsd`, task-H1.a
     AC-2), and other docs link to it. When the packaged core changes (a release edits

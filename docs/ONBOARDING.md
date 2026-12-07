@@ -17,12 +17,12 @@ again — subsequent sessions follow the normal `CLAUDE.md` Session Start.
 
 You are in a fresh, un-onboarded clone if ANY of these hold:
 
-- `CLAUDE.md`, `.mcp.json`, or `.claude/PROJECT_PROFILE.md` still contain literal placeholders:
+- `CLAUDE.md` or `.claude/PROJECT_PROFILE.md` still contains literal placeholders:
   `{PROJECT_NAME}`, `{project_package}`, `{project_db}`, `{PATH_TO_OMNISEARCH}`.
 - `.claude/PROJECT_PROFILE.md` still has its `{…}` placeholder values.
 - No `.claude/agents/*.local.md` overlays exist and `.claude/hooks/hooks.env` is absent.
 
-Quick check: `grep -rl "{PROJECT_NAME}\|{project_package}" CLAUDE.md .mcp.json .claude/PROJECT_PROFILE.md`.
+Quick check: `grep -rl "{PROJECT_NAME}\|{project_package}" CLAUDE.md .claude/PROJECT_PROFILE.md`.
 If it matches, run this onboarding. If nothing matches, the project is initialized — skip to
 [normal work](#after).
 
@@ -40,7 +40,7 @@ existing code). Then proceed.
    Docker test/lint/build commands, discovery-corpus paths, architectural primitives, glossary,
    constraints. This is the shared project-fact source every neutral agent reads.
 3. **Expand placeholders** — replace `{PROJECT_NAME}` / `{project_package}` / `{project_db}` /
-   `{PATH_TO_OMNISEARCH}` across `CLAUDE.md`, `.mcp.json`, `handoff.md`, and the workflow docs
+   `{PATH_TO_OMNISEARCH}` across `CLAUDE.md`, `handoff.md`, and the workflow docs
    (`SETUP.md` Step 2 lists them). Never leave a literal `{…}` placeholder in a live project.
 4. **Tune `hooks.env`** — set `SRC_DIR`, `ADR_DIR`, `CORPUS_PATHS`, `CORPUS_EXTS` in
    `.claude/hooks/hooks.env` to this project's real layout (mirrors PROFILE §layout/§corpus).
@@ -56,8 +56,8 @@ existing code). Then proceed.
    (`python3 .claude/p20-0/compile_guardrails.py`). Requires rmx.
 8. **Load hooks + verify** — restart Claude Code so `.claude/settings.json` hooks load; confirm
    `rmx --version` (memory layer) and that `./scripts/lint-gmd.sh` is clean.
-9. **Commit the initialized state** — one commit: filled `PROJECT_PROFILE.md`, expanded CLAUDE.md /
-   `.mcp.json`, `hooks.env`, `<name>.local.md` overlays, and the `/ch-constitution` output.
+9. **Commit the initialized state** — one commit: filled `PROJECT_PROFILE.md`, expanded CLAUDE.md,
+   `hooks.env`, `<name>.local.md` overlays, and the `/ch-constitution` output.
 
 ## After onboarding {#after}
 

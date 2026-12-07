@@ -5,11 +5,11 @@ title: "ch-work-summary — Work Alignment & Summary"
 tags: [agent, cat-herder]
 metadata:
   node_type: agent
-  version: 1.0.2
-  installed_from: "0.90.2+2d91c356010e"
+  version: 1.1.0
+  installed_from: "0.91.0+aa15709a86e6"
 name: "ch-work-summary"
 description: "Pre-implementation alignment. Produces holistic work summaries covering intent, assumptions, constraints, UI flow, backend linkages, and system effects. Modes: describe-work-report (non-interactive) and discuss-work-description (interactive)."
-tools: [Read, Grep, Glob, Bash, Task, mcp__refmatrix__rmx_context, mcp__refmatrix__rmx_query, mcp__refmatrix__rmx_search, mcp__refmatrix__rmx_memory_recall, mcp__refmatrix__rmx_graph, mcp__refmatrix__rmx_locate, mcp__refmatrix__rmx_where]
+tools: [Read, Grep, Glob, Bash, Task, mcp__rmx__context, mcp__rmx__query, mcp__rmx__search, mcp__rmx__memory_recall, mcp__rmx__graph, mcp__rmx__locate, mcp__rmx__where]
 model: inherit
 effort: high
 enabled: true

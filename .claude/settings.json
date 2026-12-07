@@ -11,7 +11,7 @@
         ]
       },
       {
-        "matcher": "Edit|Write|MultiEdit|NotebookEdit|Read|Bash|Grep|Glob|Agent|SendMessage|mcp__refmatrix__.*",
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit|Read|Bash|Grep|Glob|Agent|SendMessage|mcp__rmx__.*",
         "hooks": [
           {
             "type": "command",
@@ -232,7 +232,7 @@
     ],
     "PreToolUse": [
       {
-        "matcher": "Edit|Write|MultiEdit|NotebookEdit|Read|Bash|Grep|Glob|Agent|SendMessage|mcp__refmatrix__.*",
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit|Read|Bash|Grep|Glob|Agent|SendMessage|mcp__rmx__.*",
         "hooks": [
           {
             "type": "command",

@@ -148,7 +148,8 @@ If you're migrating off `~/claude_tools/intuition`, these steps
 finish the cutover after `rmx memory import-sqlite` has migrated the
 data:
 
-1. **`.mcp.json`** — remove the `intuition` block from `mcpServers`.
+1. **`.mcp.json`** (where the project still has one; Claude Code reaches rmx through the mod since
+   task 24.8) — remove the `intuition` block from `mcpServers`.
 2. **`.claude/settings.local.json`** —
    - drop `mcp__intuition__*` from `permissions.allow`.
    - drop `intuition` from `enabledMcpjsonServers`.

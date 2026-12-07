@@ -6,7 +6,7 @@ allowed-tools: [Read, Write, Edit, Grep, Glob, Bash]
 model: inherit
 enabled: true
 metadata:
-  version: 1.1.0
+  version: 1.2.0
 ---
 
 # /ch-specify — Feature specification {#root}
@@ -25,8 +25,8 @@ lead's brief.
    `workflow/specs/NNN-<slug>/spec.md` (seeded from `workflow/templates/spec-template.md`) and a
    feature branch.
    - Then set the rmx STM subject to this feature so working memory partitions per feature and
-     promoted digests / `/save-state` handoffs file under it: call the `refmatrix` MCP tool
-     `rmx_change_subject` with the `<NNN-slug>` label (idempotent). Prefer the MCP tool over
+     promoted digests / `/save-state` handoffs file under it: call the mod's tool
+     `mcp__rmx__change_subject` with the `<NNN-slug>` label (idempotent). Prefer the mod tool over
      `Bash rmx focus change-subject`.
 2. Fill `SPEC_FILE` from the user's intent:
    - Prioritized user stories (P1/P2/P3), each **independently testable** with Given/When/Then

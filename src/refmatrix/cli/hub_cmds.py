@@ -385,9 +385,9 @@ def bus_stats(agent):
 
 @_cli.main.command("mcp")
 def mcp_cmd():
-    """Run the refmatrix MCP server over stdio. Configure in Claude Code as an
-    MCP server with command `rmx mcp` — Claude then calls where/context/
-    memory_recall/query/bus/queues/focus as native tools."""
+    """Run the refmatrix MCP server over stdio, for MCP clients other than
+    Claude Code (Claude Code uses the rmx mod). The client runs `rmx mcp` and
+    calls where/context/memory_recall/query/bus/queues/focus as native tools."""
     from refmatrix.mcp import serve_stdio
     serve_stdio()
 

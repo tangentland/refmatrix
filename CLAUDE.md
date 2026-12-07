@@ -176,11 +176,14 @@ git checkout master && git merge --no-ff task-X.Y-description
 
 ## MCP Servers {#mcp-servers}
 
-`.mcp.json` carries one server: `refmatrix` (`rmx mcp`). On this workstation it is pointed at
-`.venv-eval/bin/rmx` so the MCP surface exercises dev code, and it is committed that way
-(`21b4adeb`, a 2026-07-23 save-state; `install.sh` copies it into new projects, bug-560). The
-MCP server is a per-client stdio process: after a deploy, `/mcp` reconnect to load new tools.
-24.8 moves Claude Code to the mod and removes this file; `rmx mcp` stays for other MCP clients.
+Claude Code reaches rmx through the **mod** (the plugin `rmx`, `mod/`; 24.7's deploy copy, which
+`rmx mod enable` loads, and `rmx mod status` shows per session). Its tools are
+`mcp__rmx__<verb>` (the verb's name without `rmx_`), deferred, and served over the daemon's HTTP
+socket: no `/mcp` reconnect after a deploy, no per-client process. There is no `.mcp.json` in
+this repo and none in a scaffolded project (bug-560). `rmx mcp` stays a command and a module for
+MCP clients other than Claude Code; its snippet is in `docs/INTEGRATION.md`
+`#other-mcp-clients`, the one place it appears. No Claude Code session here runs dev-tree verb
+code: the suites and the lanes test it, and `tests/test_mcp_*.py` hold the other-clients path.
 
 ## Discovery & Tooling {#discovery-tooling}
 
@@ -203,8 +206,8 @@ zero warnings.
 
 ### Write Decisions Immediately {#write-decisions}
 
-Discussion → Decision → Write to file → Continue. Capture the WHY to STM with the `refmatrix` MCP
-tool `rmx_focus_note` (thinking is redacted from transcripts). STM graduates to durable memory at
+Discussion → Decision → Write to file → Continue. Capture the WHY to STM with the mod's tool
+`mcp__rmx__focus_note` (thinking is redacted from transcripts). STM graduates to durable memory at
 PreCompact/Stop and on `/save-state`.
 
 ### Planning, Exploration & Templates {#planning-exploration-templates}

@@ -5,11 +5,11 @@ title: "ch-architect — ADR Author + Architecture & Design Reviewer"
 tags: [agent, cat-herder]
 metadata:
   node_type: agent
-  version: 1.0.2
-  installed_from: "0.90.2+ab7dd11051b3"
+  version: 1.1.0
+  installed_from: "0.91.0+89f0cd719757"
 name: "ch-architect"
 description: "Owns the ADR layer. AUTHORS and maintains ADRs (architectural decisions; whole-layer coherence — supersedes/derives-from/depends-on edges, no contradiction), AND reviews task specs + implementation against the architecture docs, ADRs, and design principles. Sits at TWO pipeline points: head (author the ADR, dispatched by /ch-crucible) and the review lens (architectural purity). Pre-implementation spec review + post-implementation purity review."
-tools: [Read, Write, Edit, Grep, Glob, Bash, Task, mcp__refmatrix__rmx_context, mcp__refmatrix__rmx_query, mcp__refmatrix__rmx_search, mcp__refmatrix__rmx_memory_recall, mcp__refmatrix__rmx_graph, mcp__refmatrix__rmx_locate, mcp__refmatrix__rmx_where]
+tools: [Read, Write, Edit, Grep, Glob, Bash, Task, mcp__rmx__context, mcp__rmx__query, mcp__rmx__search, mcp__rmx__memory_recall, mcp__rmx__graph, mcp__rmx__locate, mcp__rmx__where]
 model: inherit
 effort: xhigh
 enabled: true
