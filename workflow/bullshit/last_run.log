@@ -198,3 +198,4 @@
 2026-12-06T18:38:45-0800 commit=c4e2b034 verdict=DIRTY findings=9 (3B/0G/3S/3M) report=bsd-0930-c4e2b034.md
 2026-12-07T00:48:07-0800 commit=0586298c verdict=CLEAN findings=11 (0B/0G/5S/6M) report=bsd-0930b-0586298c.md
 2026-12-07T12:39:11-0800 commit=933bfa91 verdict=DIRTY findings=6 (3B/0G/1S/2M) report=bsd-0931-933bfa91.md
+2026-12-07T13:49:25-0800 commit=fa8d1db0 verdict=DIRTY findings=1 (0B/0G/1S/0M; B2 stays open) report=bsd-0931-p2-fa8d1db0.md

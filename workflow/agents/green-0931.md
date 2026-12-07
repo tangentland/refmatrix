@@ -24,6 +24,25 @@ You are green-0931, `ch-builder`. **Kind of work: GREEN of a class fix (0931-CF1
 - **Orient first:** a memory recall on project check units and the inject cap; name what you found.
 - **Time box:** 75 active minutes. Near a limit, ask the lead with the shas done, what is left, the amount and why (L558).
 
-limits: tool_calls=220 commits=8 lane_runs=3 active_min=75
+limits: tool_calls=260 commits=10 lane_runs=4 active_min=90
 
 ## Amendments {#amendments}
+- **A1 (ask: gap; red-0931 brief (1)):** `.claude/practices/` in units-compile's trigger set →
+  yes: a class fix covers every path whose units compile; one case of GREEN's own covers it.
+- **A2 (2026-12-07, the lead):** one more lane run. Merge master (`2d92cc9e` or later: bug-650
+  removed the L-row ids from the shipped templates, so `test_packaged_templates_hold_no_project_specifics`
+  passes there), add A1's case in a test of your own, then run `tests/test_instruction_checks.py`
+  and `tests/test_hooks.py` once at that sha. Regenerate `.claude/rmx-instructions.json` after the
+  merge if it differs from the render.
+
+limits: tool_calls=300 commits=12 lane_runs=5 active_min=120
+- **A3 (ask: contradiction; red-0931 brief (1) against A1):** `load_layers('.')` loads no local
+  practice pack, so a practice-path commit would compile nothing of it → (a), as built in
+  `669fe1ab`: a composed project compiles through `compose.render(strict=False)`, what
+  `install-hooks` compiles; an uncomposed one keeps `load_layers('.')`; a failed stack detection
+  exits 127.
+- **A4 (2026-12-07, the lead, at the merge):** the merge check `seen-failing` held
+  `test_units_compile_fires_on_a_practice_pack` (never seen failing on a lane). Done: a throwaway
+  detached commit `e85db663` on `b7ce79af` with `units-compile.sh` at `26ecd8bc`, lane
+  `green0931-a4-seen-failing`, 1 failed: the old `load_layers('.')` compile let the over-cap
+  practice unit through. Never merged.

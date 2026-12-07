@@ -354,7 +354,7 @@ Escalation is the `bsd-pass` skill's `#repeats`, `#patterns`, `#docs` and `#conf
   name its id;
 - documentation that would lead others astray is fixed before the merge, and is BULLSHIT once it
   has led someone astray;
-- a confirm checks the first pass's BULLSHIT rows and the code each fix touched (L559); anything
+- a confirm checks the first pass's BULLSHIT rows and the code each fix touched; anything
   else is "seen, not rated";
 - a mechanism's third independent sighting gets a PATTERN file
   (`workflow/bullshit/{date}-PATTERN-{slug}.md`) naming the class fix; the class fix is its own

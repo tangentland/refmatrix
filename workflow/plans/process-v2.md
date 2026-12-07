@@ -119,7 +119,7 @@ that already happens:
 ## Bookkeeping that stays {#bookkeeping}
 
 The plan-of-plans (one line per item); a spec per feature or group; a brief (a fixed template
-plus the task's delta, 40 lines or fewer); a summary (one page: what changed, tests with E lines,
+plus the task's delta, as long as the task needs and concise; L563 retired the 40-line cap); a summary (one page: what changed, tests with E lines,
 open items; three self-audit questions: ran it for real, the test fails for its reason, nothing
 handed off on paper); a registry row per bug; the rulings ledger for rules that change how work
 runs (task decisions go in the spec or the commit); the session handoff. Test logs stay out of

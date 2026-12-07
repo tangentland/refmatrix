@@ -64,7 +64,7 @@ Re-issue `/goal finsih the mod/plugin development` to resume. {#active-goal-body
 - The OPEN.md rows 0930-B1..B3 leave only after the release pass confirms them.
 - **The littlebig cull resumes after 0.93.x ships** (L532): 60 clones archived and removed
   (`/Volumes/littlebig/refmatrix-archive-2026-12-07/`; the tool is `scripts/littlebig-clones.sh`);
-  `arch-242` and `295` restored (the user: active). Ask the user for the keep list first.
+  `arch-242` and `295` restored (the user: active). Keep list (L565, Q331): `arch-242`, `295` and this session's live agents.
 - Window 1's ask count ran 2026-12-07 (`workflow/review-output/stats/window1/asks-2026-12-07.txt`:
   19 approved asks to judge, 0 declined, 1 unjoined) for L351's promotion; the 1m limits review is
   due after 2026-12-07 23:55 (`scripts/stats-limits-review.py review`; today's snapshot taken).

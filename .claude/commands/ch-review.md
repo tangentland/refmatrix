@@ -6,7 +6,7 @@ allowed-tools: [Task, Read, Grep, Glob, Bash]
 model: inherit
 enabled: true
 metadata:
-  version: 2.0.0
+  version: 2.0.1
   installed_from: "0.90.2+8cd2557d31b3"
 ---
 
@@ -36,7 +36,8 @@ Dispatch in parallel:
 
 - `ch-code-reviewer` (gaps mode) — no mocks/stubs/workarounds in `src/`;
   `docs/architecture/todo.md` and `workflow/plan-of-plans.md` current; mock registry updated.
-  A runtime-integration audit is `ch-bsd`'s, at a release or a plan's completion (not here).
+  A runtime-integration audit is `ch-bsd`'s, at a release, at a plan's completion or at a
+  shared-code feature's merge (not here).
 
 ## Phase 4 — Documentation {#phase-4}
 

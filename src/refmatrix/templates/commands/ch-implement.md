@@ -6,7 +6,7 @@ allowed-tools: [Task, Read, Write, Edit, Grep, Glob, Bash]
 model: inherit
 enabled: true
 metadata:
-  version: 2.0.0
+  version: 2.0.1
 ---
 
 # /ch-implement — Execute the plan {#root}
@@ -49,5 +49,6 @@ Runs the tasks to working code. Last in the SDD chain; hands off to the review g
 Post-implementation gates (see `CLAUDE.md` Quality Gates):
 - `/ch-review` — optional multi-agent review (code, architecture, tests, gaps/docs).
 - `@ch-bsd` — runtime-integration audit: prove the code executes in production paths. It runs
-  at a release and at a plan's completion, never per feature.
+  at a release, at a plan's completion, and over a feature's own commits when it changes shared
+  code (the daemon, the store, hooks, the mod) and merges.
 Resolve Critical/High before commit.
