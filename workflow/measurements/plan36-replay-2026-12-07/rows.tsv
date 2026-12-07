@@ -1,0 +1,78 @@
+# id	source	class	authors (comma)	priors (|; NOPOOL:<why> = not a pool item)	defect files (comma; empty = derived)
+# M7: the 20 agreed rows (13 retrieval, 7 salience); either labeller's prior; authors as M9's routes.py.
+31a-spec-r1-B1	M7	salience-miss	arch-31a	bug-214
+31a-spec-r1-B2	M7	retrieval-miss	arch-31a	impression_bsd_registry_row_deferral
+31b-spec-r1-B1	M7	retrieval-miss	arch-31b	impression_bsd_ledger_2026_11_10#imp-clear-on-the-failed-item
+31b-spec-r1-B2	M7	retrieval-miss	arch-31b	NOPOOL:registry-doc|impression_bsd_registry_row_deferral
+t02-r1-B1	M7	retrieval-miss	red-t02,green-t02	bsd-pattern-guard-cannot-fire
+t02-r1-B2	M7	retrieval-miss	red-t02,green-t02	NOPOOL:registry-doc|impression_bsd_registry_row_deferral
+t03-r1-B1	M7	retrieval-miss	green-t03	bsd-pattern-partial-bound|impression_bsd_ledger_2026_10_07#imp-budget-view-shares-the-lock
+t06-r1-b-1	M7	salience-miss	t06-run	feedback_measure_the_outcome_not_the_wall
+t06-r1-b-2	M7	salience-miss	t06-run	feedback_causal_story_before_evidence
+294a-r1-b-1	M7	retrieval-miss	red-294a,green-294a	impression_bsd_ledger_2026_11_09e#imp-carry-rule-eats-own-output
+cah-r1-b-1	M7	retrieval-miss	red-cah,green-cah	bug-103|reference_claude_code_mod_probe_facts
+cah-r1-b-2	M7	retrieval-miss	red-cah,green-cah	bug-103|reference_claude_code_mod_probe_facts
+t02-r1-S3	M7	salience-miss	red-t02,green-t02	bug-051
+315-r1-S4	M7	retrieval-miss	red-315,green-315	impression_bsd_quoted_line_sibling
+294a-r1-s-1	M7	retrieval-miss	red-294a,green-294a	impression_bsd_ledger_2026_11_09#imp-gate-false-positive-population
+cah-r1-s-2	M7	salience-miss	red-cah,green-cah	feedback_daemon_call_retries_multiply_timeouts
+t08-r1-S2	M7	retrieval-miss	red-t08	impression_bsd_ledger_2026_11_11_13#imp-printed-count-needs-a-fixture
+t03-r1-S3	M7	salience-miss	red-t03,green-t03	feedback_clean_corpus_hides_a_dead_gate
+t03-confirm-A2	M7	salience-miss		NOPOOL:report-finding
+b318-r1-B1	M7	retrieval-miss	fix-handoff	bug-103|bug-307
+# OPEN.md / CLOSED.md rows labelled since the columns existed (bsd-tally's population, SKETCHY included)
+b2-r1-B1	CLOSED	salience-miss	red-i1b2,green-i1b2	NOPOOL:unit(self-audit#q-loud)
+311r6-r1-B2	CLOSED	retrieval-miss	red-311r6,green-311r6	bsd-impressions#imp-dropped-purge-drops-its-cleanup
+i1e-r1-B2	CLOSED	salience-miss	red-i1e,green-i1e	bug-253
+i1e-r1-B3	CLOSED	salience-miss	red-i1e,green-i1e	NOPOOL:always-on(claude#no-silent-failures)
+311-r1-B1	CLOSED	salience-miss	red-311,green-311	project_sync_mtime_gate_strands_docs
+h1c2-r1-B1	CLOSED	salience-miss	build-h1c2	bug-387
+h1c2-r1-B2	CLOSED	salience-miss	build-h1c2	NOPOOL:report-finding(bsd-h1c1-c#c-s1)|bsd-pattern-write-outside-the-preflight
+h1c2-c-B3	CLOSED	salience-miss	build-h1c2	NOPOOL:report-finding(bsd-h1c2-r1#b3)|bsd-pattern-hint-route-not-followed
+0900-r1-B2	CLOSED	salience-miss	build-h1c2	NOPOOL:report-finding(bsd-h1c2-r1#s1)|bsd-pattern-hint-route-not-followed
+0900-r1-B1	CLOSED	salience-miss	build-agent-ledger	NOPOOL:report-finding(bsd-i1b3-r1#b-3)
+267e-B1	CLOSED	salience-miss	build-267	NOPOOL:spec(task-19.3#requirements)
+267e-B4	CLOSED	salience-miss	build-267	NOPOOL:report-finding(bsd-0900-r1#b3)
+267e-B6	CLOSED	retrieval-miss	build-267	bsd-pattern-hint-route-not-followed
+267-B4	CLOSED	salience-miss	build-267	NOPOOL:report-finding(bsd-267-early#b4)
+267-B5	CLOSED	salience-miss	build-267	bsd-pattern-hint-route-not-followed
+0904-B2	CLOSED	salience-miss	change-scan-switch	bug-080
+0910-B1	CLOSED	retrieval-miss	red-cf1,green-cf1	bsd-pattern-long-read-under-the-mirror-lock
+0930-B3	CLOSED	salience-miss	fix-584	bsd-pattern-control-point-claim-without-census
+0902-r1-B1	OPEN	salience-miss	build-1j	bug-418
+# M8: the 26 subagent delivery misses (owner's label); bug-307 is cah-r1-b-1/b-2's defect (counted there)
+bug-228	M8	salience-miss	21.1-RED	NOPOOL:spec(task-21.1#req-query-log)
+bug-184	M8	salience-miss	21.1-RED	NOPOOL:spec(task-21.1#req-query-log)
+bug-196	M8	salience-miss	21.1-GREEN	NOPOOL:spec(task-21.1#req-query-log)
+bug-141	M8	retrieval-miss	bug-109-GREEN	project_session_0621_focusnote_fixes
+bug-226	M8	salience-miss	3.6-r10-GREEN	bug-135
+bug-262	M8	salience-miss	green-216	NOPOOL:spec(task-bug216#r13)
+bug-260	M8	salience-miss	green-216	NOPOOL:spec(task-bug216#r13)
+bug-245	M8	salience-miss	green-216	NOPOOL:always-on(claude#before-commit)
+bug-249	M8	salience-miss	green-216	feedback_repo_gate_before_persisting_reports
+bug-286	M8	retrieval-miss	green-t03	impression_bsd_ledger_2026_11_11_13#imp-default-reaches-every-caller
+bug-278	M8	retrieval-miss	green-t03	impression_bsd_quoted_line_sibling
+bug-213	M8	salience-miss	green-264	NOPOOL:spec(task-26.4#requirements)
+bug-171	M8	salience-miss	Batch A GREEN (3.7)	project_shared_worker_private_split
+bug-158	M8	salience-miss	Batch A GREEN (3.7)	NOPOOL:spec(task-3.7#c7)
+bug-276	M8	salience-miss	green-315	NOPOOL:spec(task-31.5#r0-6-list)
+bug-285	M8	salience-miss	green-315	bug-268
+bug-295	M8	salience-miss	green-t05	NOPOOL:spec(task-26.6#rm-one-corpus)
+bug-254	M8	retrieval-miss	bug-179 RED tests	impression_bsd_lint_scope_is_checkout_derived
+bug-208	M8	retrieval-miss	green-263	bug-142
+bug-199	M8	retrieval-miss	green-bug195	bug-050
+bug-253	M8	retrieval-miss	red-216	bug-127
+bug-198	M8	retrieval-miss	green-266r1	project_verbs_layer_antidrift
+bug-308	M8	salience-miss	green-cah	NOPOOL:spec(task-compaction-as-handoff#r3b)
+bug-200	M8	retrieval-miss	green-bug197	impression_bsd_dead_flag_surface
+bug-224	M8	retrieval-miss	green-251	feedback_no_silent_failures
+# The registry's forward Prior column (rows written since L272), subagent authors only
+bug-563	FWD	retrieval-miss	green-246	bug-414
+bug-564	FWD	retrieval-miss	green-246	bsd-pattern-busy-is-not-absent
+bug-565	FWD	retrieval-miss	green-246	bug-333
+bug-575	FWD	salience-miss	red-0920	bug-561
+bug-605	FWD	salience-miss	green-6d	NOPOOL:spec(task-6d-bus-wake#risk-other)
+bug-618	FWD	salience-miss	green-586	NOPOOL:always-on(claude#test-discipline)
+bug-634	FWD	salience-miss	fix-626	bug-626
+bug-636	FWD	salience-miss	green-i1e	bug-630
+bug-649	FWD	retrieval-miss	fix-v1	bug-253

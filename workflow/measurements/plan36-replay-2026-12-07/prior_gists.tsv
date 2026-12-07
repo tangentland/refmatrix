@@ -1,0 +1,46 @@
+# pool key	gist (one imperative line, <= 160 B), hand-built by rep-365 from the item's text and the labellers' why
+bug-214	a privacy claim about .refmatrix/ in other repos → check each fleet repo ignores and untracks it before relying on it
+impression_bsd_registry_row_deferral	a deferral to another task → check that task's spec holds an AC for it; a row naming a task is not an anchor
+impression_bsd_ledger_2026_11_10#imp-clear-on-the-failed-item	a route record cleared by a later clean run → clear only the item that passed; never forget a refused item
+bsd-pattern-guard-cannot-fire	a new guard or check → name the real state that makes it fire and pin a test that fails without it
+bsd-pattern-partial-bound	bounding one call on a stop or command path → bound every call on that path, the closes and joins included
+impression_bsd_ledger_2026_10_07#imp-budget-view-shares-the-lock	a budget or status view → never take the lock the busy writer holds; read it off the lock
+feedback_measure_the_outcome_not_the_wall	measuring a leg → measure what it produced, under load, not the wall clock in a quiet window
+feedback_causal_story_before_evidence	explaining a result → name the mechanism only after a measurement shows it
+impression_bsd_ledger_2026_11_09e#imp-carry-rule-eats-own-output	a classifier of hand-written text → run it over its own output on real data before trusting it
+bug-103	a hook keyed on session_id → subagent and teammate events carry the parent's session id; key on agent_id too
+reference_claude_code_mod_probe_facts	hook or mod behaviour in subagents → check the probed facts: subagents share the parent's session id
+bug-051	a shutdown or stop budget → sum every stage's constant against the supervisor's grace; one deadline for the whole stop
+impression_bsd_quoted_line_sibling	a fix at a quoted line → grep the file for every sibling of that shape and fix or test each
+impression_bsd_ledger_2026_11_09#imp-gate-false-positive-population	a gate or filter → measure its false positives on the real population, not on the fixture
+feedback_daemon_call_retries_multiply_timeouts	a daemon.call with a timeout → its default retries=2 makes the real bound three times the timeout
+impression_bsd_ledger_2026_11_11_13#imp-printed-count-needs-a-fixture	a printed count or total → pin it against a fixture with a known answer
+feedback_clean_corpus_hides_a_dead_gate	a check on an already clean corpus → plant a must-fail case; a clean corpus cannot show the check stopped working
+bug-307	a gate or marker per session → key it on (session_id, agent_id); teammates and subagents share the session id
+bsd-impressions#imp-dropped-purge-drops-its-cleanup	removing a broad purge → list what it silently cleaned up and keep each cleanup in the replacement
+bug-253	a test or script that finds rmx or the venv → resolve it from sys.executable; a littlebig clone has no .venv-eval
+project_sync_mtime_gate_strands_docs	a skip gate (mtime, content hash) → never let it outrank a refusal; a refused file must be retried, not stamped
+bug-387	a forced template write → keep the project's own id: and preloads, as the out-of-sync branch does
+bsd-pattern-write-outside-the-preflight	an install or replace step → run every write, backups included, inside the preflight, so a failure leaves files untouched
+bsd-pattern-hint-route-not-followed	a printed hint or remedy command → a test runs the hint and shows it fixes the state; class-fix it per function
+bug-080	an existence check for a marker → stat it; on 3.14 Path.exists() returns False on PermissionError and never raises
+bsd-pattern-long-read-under-the-mirror-lock	a verb or read run in-host → never run a long read under the mirror use-lock; census every route, not daemon.OPS
+bsd-pattern-control-point-claim-without-census	a claim that one control point guards a resource → census every route to the resource, not a hand list of commands
+bug-418	a seen-failing or E-line check → require a real error text; reject E none and a table cell that is only an AC id
+feedback_repo_gate_before_persisting_reports	persisting a report or summary with cross-doc links → run ./scripts/lint-gmd.sh at repo scope first
+impression_bsd_ledger_2026_11_11_13#imp-default-reaches-every-caller	changing a default in a shared function → probe every caller it was not aimed at, not only the target
+project_shared_worker_private_split	caching a hub model-worker client → a hub outage splits the fleet onto private workers for good; re-judge on recovery
+bug-268	reading the STM focus graph → treat valid JSON of the wrong shape as corrupt, counted, on every reader
+impression_bsd_lint_scope_is_checkout_derived	a lint or test that derives scope or a memdir from the checkout path → a clone changes the answer; resolve it, never drop it silently
+bug-142	a user-state file write → write tmp, fsync, os.replace under a lock; a corrupt read never writes defaults back
+bug-050	a repair to a generated index → write where the loader reads; the index wins over a sidecar unless load merges both
+bug-127	a real-daemon test in a littlebig clone → the clone has no .venv-eval of its own; resolve the interpreter from sys.executable
+project_verbs_layer_antidrift	a CLI or MCP change → change the one verb both call; a key whose meaning differs per twin is drift
+impression_bsd_dead_flag_surface	an option or scope key → show a production caller reaches its branch; an accepted, ignored option is dead surface
+feedback_no_silent_failures	any drop on a memory path → surface it: no 2>/dev/null, no || true, no bare except; count what is skipped
+bug-414	moving or adding a printed hint → update the hint census table (_UNTABLED_HINTS) and run the census test
+bsd-pattern-busy-is-not-absent	a failure path that allows or falls back → treat a busy daemon as busy, not down; test it on a real held daemon
+bug-333	an append to a jsonl ledger → take jsonl_ledger's lock around the once-check, the offset and the write
+bug-561	a test reading a fetch or call list → count only the entries after the event it tests; see it fail for that line
+bug-626	a read op under _daemon_bind → bound its wait on the writer; never keep a pool worker past the caller's deadline
+bug-630	a check comparing a commit with its parent → for a merge read every parent, not the first parent only
