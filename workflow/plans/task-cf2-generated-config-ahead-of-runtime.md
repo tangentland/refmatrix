@@ -245,8 +245,8 @@ reinstall is needed for this leg.
 ## D4b. The failure-row schema, shared with 33.2 {#failure-schema}
 
 CF2 and 33.2 (telemetry retention, 0.94.0) both change `failure_report` and
-`.hook_failures.reported.json`. Proposed to arch-331 on 2026-12-07 (rev-specs `#t332-cf2`,
-`#tcf2-rotation`); CF2 is written to it, and arch-331's answer is folded here:
+`.hook_failures.reported.json`. Agreed with arch-331 on 2026-12-07 (rev-specs `#t332-cf2`,
+`#tcf2-rotation`). 33.2 states the same schema in its `#d6-cf2`:
 
 - **One rule for a row's kind.** `instructions.failure_kind(kind, usage_error)` returns `skew`
   when `usage_error` is true, and otherwise the written `kind` (absent or unknown reads
@@ -255,20 +255,27 @@ CF2 and 33.2 (telemetry retention, 0.94.0) both change `failure_report` and
   `instructions.py`, the module that reads the rows; `capabilities` imports them.
 - **The rollup key is stable** (33.2 D4): the written `kind`, `hook`, and `usage_error`,
   computed when the row is rolled. Lifetime counts apply `failure_kind` to rollup keys and to
-  raw rows alike. A rollup row without `usage_error` reads false.
+  raw rows alike. A rollup row without `usage_error` reads false. `usage_error` is **frozen
+  when the row is rolled**. A later change to `USAGE_ERROR_RE` reclassifies raw rows only,
+  never rolled ones, so a rollup's `skew` count is history and is never recomputed.
 - **One authority for "new"** (33.2 D6): `said_total`, the rows said in the class's lifetime,
   all kinds together. The new rows are the newest (lifetime total now − `said_total`) rows,
   classified at report time. `lifetime` ({kind: count} under the current rule) is display only
   and is never subtracted, so reclassifying a row never says it again. A state without
   `said_total` starts from `_said_rows(state)`. The legacy `rows` and per-kind keys stay
   written for a rollback.
+- **Clamp.** If the lifetime total now is below `said_total`, nothing new is said. This
+  happens with a state file copied from another store, a hand edit, or a rollback that wrote
+  the legacy keys over a newer state. `said_total` is then reset to the lifetime total now, and
+  the report prints one line saying so. So the subtraction is never negative.
 - **CF2's key** is `capability_said`: `{"runtime": "<version>", "misses": [sorted names]}`. It
   holds no count and no position, so 33.2's rotation of `hook_failures.jsonl` never resets
   it. Whether a `skew` row is new comes from the authority above.
 - **Build order:** CF2 merges first. It adds `skew`, `USAGE_ERROR_RE`, `failure_kind` and
   `capability_said`, and keeps today's position. 33.2's GREEN follows: it adds `said_total`,
-  `lifetime` and the rollup. CF2's GREEN already waits for 26.5 (L548). 33.2's RED can be
-  written against this schema now.
+  `lifetime`, the rollup, the frozen key and the clamp, and tests them (its R7: a state from
+  before CF2 with usage-error rows already said, followed by a rotation). CF2's GREEN already
+  waits for 26.5 (L548). 33.2's RED can be written against this schema now.
 
 {#failure-schema-body}
 
