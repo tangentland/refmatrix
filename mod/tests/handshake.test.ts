@@ -17,12 +17,12 @@ import { MOD_VERSION } from '../src/version.ts'
 import { harness } from './support.ts'
 
 describe('handshake', () => {
-  test('a verb whose identity hash differs is not registered, the other 39 are, with one toast and `schema: 1 skipped`', async ($, on) => {
+  test('a verb whose identity hash differs is not registered, every other one is, with one toast and `schema: 1 skipped`', async ($, on) => {
     const w = world(on)
     w.discover = () => discoverUp({ verb_hashes: { ...VERB_HASHES, rmx_graph: '0'.repeat(64) } })
     await start($, w)
     const names = registered(w)
-    expect(names.length, `expected 39 tool.register ops, received ${names.length}`).toBe(39)
+    expect(names.length, `expected ${TOOL_NAMES.length - 1} tool.register ops, received ${names.length}`).toBe(TOOL_NAMES.length - 1)
     expect(names).not.toContain('graph')
     expect(new Set(names)).toEqual(new Set(TOOL_NAMES.filter(n => n !== 'graph')))
     // each is registered as generated: its description, schema and deferral (24.4 d4, R2 (e))
@@ -36,12 +36,12 @@ describe('handshake', () => {
     expect(lastStatus(w) ?? '').toContain('schema: 1 skipped')
   })
 
-  test('equal hashes under another version register all 40 and show `vX≠vY`', async ($, on) => {
+  test('equal hashes under another version register every tool and show `vX≠vY`', async ($, on) => {
     const w = world(on)
     w.discover = () => discoverUp({ version: '0.0.1-other' })
     await start($, w)
     const n = registered(w).length
-    expect(n, `expected 40 tool.register ops, received ${n}`).toBe(40)
+    expect(n, `expected ${TOOL_NAMES.length} tool.register ops, received ${n}`).toBe(TOOL_NAMES.length)
     expect(new Set(registered(w))).toEqual(new Set(TOOL_NAMES))
     const s = lastStatus(w) ?? ''
     expect(s).toContain('≠')
@@ -72,7 +72,7 @@ describe('handshake', () => {
     expect(touched.length, 'expected store a/.refmatrix, received no fs.stat op').toBeGreaterThan(0)
     expect(reads).toContain('/w/a/.refmatrix/identity.json')
     expect(reads).not.toContain('/w/.refmatrix/identity.json')
-    expect(registered(w).length).toBe(40)
+    expect(registered(w).length).toBe(TOOL_NAMES.length)
     expect(fetches(w, 'rmx_discover').every((f: any) => f.socketPath === '/w/.refmatrix/hub-http.sock')).toBe(true)
   })
 
@@ -123,7 +123,7 @@ describe('handshake', () => {
         const other = `${base}/${s}/.refmatrix`
         if (other !== want) expect(reads).not.toContain(`${other}/identity.json`)
       }
-      expect(registered(w).length).toBe(40)
+      expect(registered(w).length).toBe(TOOL_NAMES.length)
       if (row.env_root) expect(fetches(w, 'rmx_discover').length, 'REFMATRIX_ROOT is set: the hub is not asked').toBe(0)
     })
   }
