@@ -73,6 +73,12 @@ _NORMALISE = [
     # sandbox roots, and the per-test store index under them (rmx_sandbox.make_root /
     # new_store_root: /tmp/rmx-[<tag>-]XXXXXXXX[/r/N])
     (re.compile(r"(?:/private)?/tmp/rmx-[A-Za-z0-9_-]+(?:/r/\d+)?"), "<SANDBOX>"),
+    # a lane slot's worktree (lane-mini.sh / lane-local.sh: ~/lane/runs[.noindex]/<log-name>.XXXX,
+    # mktemp's 4 random characters), as a path or as the memory-dir slug of one: the user and the
+    # log name change every run, so the nightly comparison (scripts/nightly_compare.py, L559)
+    # would read the same failure on two nights as a changed E line
+    (re.compile(r"(?:/Users/|-Users-)rmxtest\d+[/-]lane[/-]runs(?:\.noindex)?[/-]"
+                r"[A-Za-z0-9_-]+\.[A-Za-z0-9]{4}(?=[/\s)'\",:;\]-]|$)"), "<LANE-WT>"),
     # the macOS per-user temp dir, then a random segment directly under a temp root
     (re.compile(r"(?:/private)?/var/folders/[^/\s]+/[^/\s]+/T(?=/|\b)"), "<TMPDIR>"),
     (re.compile(r"pytest-of-[^/\s]+/pytest-\d+"), "pytest-of-<USER>/pytest-<N>"),

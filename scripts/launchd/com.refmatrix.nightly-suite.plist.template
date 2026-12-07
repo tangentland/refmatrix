@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  The nightly full suite (L559): scripts/nightly-suite.sh at 02:00 every night, as the user's
+  LaunchAgent. A TEMPLATE: the lead installs it after review, never an agent. @REPO@ is the dev
+  tree (the checkout whose master is tested and whose workflow/review-output/nightly/ gets the
+  .log and .md). Install:
+
+    mkdir -p ~/claude_tools/refmatrix/workflow/review-output/nightly   # launchd opens its logs there
+    sed "s#@REPO@#$HOME/claude_tools/refmatrix#g" scripts/launchd/com.refmatrix.nightly-suite.plist.template \
+      > ~/Library/LaunchAgents/com.refmatrix.nightly-suite.plist
+    plutil -lint ~/Library/LaunchAgents/com.refmatrix.nightly-suite.plist
+    launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.refmatrix.nightly-suite.plist
+    launchctl kickstart gui/$(id -u)/com.refmatrix.nightly-suite    # one run now, to check it
+
+  Before it can run: rmxtest3 on the mini needs ~/.venv-nightly (see the script's header), and
+  this job's ssh to the mini must pass macOS Local Network privacy (a launchd job is its own
+  responsible process, not the session's host app); the kickstart above shows both.
+  PATH: MacPorts first (python3 = python3.14 for scripts/nightly_compare.py), no Homebrew.
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.refmatrix.nightly-suite</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>@REPO@/scripts/nightly-suite.sh</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>@REPO@</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/opt/local/bin:/opt/local/sbin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+  </dict>
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Hour</key>
+    <integer>2</integer>
+    <key>Minute</key>
+    <integer>0</integer>
+  </dict>
+  <key>RunAtLoad</key>
+  <false/>
+  <key>StandardOutPath</key>
+  <string>@REPO@/workflow/review-output/nightly/launchd.out.log</string>
+  <key>StandardErrorPath</key>
+  <string>@REPO@/workflow/review-output/nightly/launchd.err.log</string>
+</dict>
+</plist>
