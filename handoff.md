@@ -27,12 +27,12 @@ rel: depends-on -> [[plan-34-negation]]
   through the release procedure and deployed (the go / no-go is the user's); plan-24
   `completed` after its completion pass; POP row 6 done.
 - **Position:** [[plan-of-plans#queue]] row 6 (plan-24: 0.92.0 deployed, 0.93.0 next) and row 6c
-  (bug-586: green-586 running); what 0.93.0 holds and its deploy steps:
+  (bug-586 merged `c4e2b034`; 0.93.0's scope is all merged); what 0.93.0 holds and its deploy steps:
   [[release-plan#queue-releases]].
-- **Agents running at save time:** green-586 (ch-builder GREEN, clone
-  `/Volumes/littlebig/refmatrix-green-586`, branch `green-586`, brief `workflow/agents/green-586.md`
-  at `3227f024`, base `45893e6f`; artifact `586-green.md`).
-- **Pending user decisions:** none open (Q237-Q246 answered: L511-L522; next Q247).
+- **Agents running at save time:** bsd-0930 (ch-bsd: 0.93.0's release pass and plan-24's completion
+  pass, clone `/Volumes/littlebig/refmatrix-bsd-0930` at `c4e2b034`, brief `workflow/agents/bsd-0930.md`;
+  the report as text). Next: its findings and the bug rows since 0.92.0 to the user as one go / no-go list.
+- **Pending user decisions:** none open (Q237-Q246 answered: L511-L524; next Q247).
 - **Recorded this session:** L511-L522 ([[ledger-rulings]]); the order to 1.0.0 is
   [[release-plan#proposed-1-0]].
 - **The user's to-dos:** `claude auth login` before 2026-12-08; `/mcp` reconnect in open clients;
@@ -43,7 +43,7 @@ rel: depends-on -> [[plan-34-negation]]
 
 **Pending user decisions:** none open (next Q247). {#pending}
 
-**Agents at save time:** green-586 (GREEN for bug-586). {#agents}
+**Agents at save time:** bsd-0930 (0.93.0's release pass). {#agents}
 
 ## This session {#did}
 
