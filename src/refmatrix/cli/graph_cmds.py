@@ -252,7 +252,7 @@ def _canon_verb(**kw) -> dict:
     through `_memory_write_root` (L528: refused from a store-less dir other than the home dir;
     before, `_root()` handed it the global store); `find` and `siblings` read."""
     from refmatrix import verbs as _verbs
-    root = (_cli._memory_write_root() if kw.get("action") in _verbs.VERBS["rmx_canon"].writes
+    root = (_cli._memory_write_root() if _verbs.writes_memory("rmx_canon", kw)
             else _cli._root())
     try:
         return _verbs.canon(root, **kw)

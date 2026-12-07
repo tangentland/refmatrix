@@ -178,16 +178,18 @@ def _memory_write_root(*, to_global: bool = False, sources: "tuple | list" = ())
     fails a command that reaches a memory-write sink and never this resolver, where the verb
     sinks derive from `verbs.VERBS[...].writes` less the reviewed exempt table, and
     `::test_every_write_verb_is_refused_storeless_or_exempt` fails a write verb or action that
-    `verbs.writes_memory` does not refuse and the table does not exempt. Its residuals: the
-    CLI's own funnels (`_SINK_NAMES`) stay a hand list, and a helper that passes the action
-    through `**kw` (`_matrix_verb`, `_canon_verb`) is not seen as a sink by action, so those two
-    take this resolver by their own write test above. `rmx verb run` and the MCP server's cwd
-    fallback make the same check through `verbs.refuse_storeless_verb_write`.
+    `verbs.writes_memory` does not refuse and the table does not exempt. A call whose action is
+    not a literal read action (a variable, or `**kw` forwarded) is a sink (A2), so a helper
+    that forwards its caller's action (`_matrix_verb`, `_canon_verb`, `focus_cmds._focus_verb`)
+    must take this resolver for a write. Its residual: the CLI's own funnels (`_SINK_NAMES`)
+    stay a hand list. `rmx verb run` and the MCP server's cwd fallback make the same check
+    through `verbs.refuse_storeless_verb_write`.
 
     `to_global` (the command's `--global`) is the explicit route: the global store, and
     `_root()` answers it for the rest of the command. Otherwise a directory with no project
     store gets one `Error: no store here: run rmx init, or pass --global` line and exit 1,
-    before the command writes anything; the home dir and its own memory dir (`sources`, the
+    before the command writes anything (A2: a command with no `--global` flag says `... or run
+    it from your home dir to act on the global store` instead, read from the click context); the home dir and its own memory dir (`sources`, the
     memory dirs the write reads from) still reach the global store. Before this, `_root()`'s
     global fallback took the write: 211 of the global store's 232 memory rows came from other
     projects' memory dirs (leak audit L1), and `--scope both` recall served them everywhere."""
@@ -196,8 +198,12 @@ def _memory_write_root(*, to_global: bool = False, sources: "tuple | list" = ())
         _global_write = True
         return _root()
     from refmatrix import discovery
+    ctx = click.get_current_context(silent=True)
+    has_global = ctx is not None and any("--global" in getattr(p, "opts", ())
+                                         for p in ctx.command.params)
     try:
-        discovery.refuse_storeless_memory_write(_cwd().resolve(), sources)
+        discovery.refuse_storeless_memory_write(_cwd().resolve(), sources,
+                                                global_flag=has_global)
     except discovery.StorelessMemoryWrite as exc:
         raise click.ClickException(str(exc)) from exc
     return _root()
@@ -1152,8 +1158,7 @@ def _matrix_verb(**kw) -> dict:
     `_memory_write_root` (L528: a graph write from a store-less dir other than the home dir is
     refused like a memory write; before, `_root()` handed it the global store)."""
     from refmatrix import verbs as _verbs
-    root = (_memory_write_root() if kw.get("action") in _verbs.VERBS["rmx_matrix"].writes
-            else _root())
+    root = _memory_write_root() if _verbs.writes_memory("rmx_matrix", kw) else _root()
     try:
         return _verbs.matrix(root, partition=_resolve_partition(), **kw)
     except _verbs.VerbError as e:

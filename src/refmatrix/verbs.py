@@ -732,8 +732,10 @@ def refuse_storeless_verb_write(name: str, args: dict, cwd: Path) -> None:
         return
     from refmatrix import discovery
     md = (args or {}).get("memory_dir")
+    # A2: neither `rmx verb run` nor the MCP server has a `--global` flag, so the refusal names
+    # the home dir route, never the flag.
     discovery.refuse_storeless_memory_write(
-        Path(cwd), [Path(md).expanduser().resolve()] if md else [])
+        Path(cwd), [Path(md).expanduser().resolve()] if md else [], global_flag=False)
 
 
 def local_write(root: Path, fn: "Callable[[Any], dict]", *, partition: "str | None",
