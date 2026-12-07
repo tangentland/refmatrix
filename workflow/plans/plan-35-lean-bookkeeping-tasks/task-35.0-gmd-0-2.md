@@ -335,8 +335,9 @@ A1 ask 2). {#d2-schema-why}
     Python 3.9 (D6).
 - **Who declares.** 35.3 declares its record kinds, and plan 36's item kinds declare theirs in the
   same block (arch-360 told). A schema is per `node_type`, so families that share one share a
-  schema. 35.3 D1 names three node types (`pop-row`, `release`, `bsd-finding`), while A3 counts
-  four kinds (Q9).
+  schema. Q9 is (a): one node type per family whose allowed sets differ, five in all. The queue,
+  plans and standalone families each get their own instead of sharing `pop-row`, beside
+  `release` and `bsd-finding`; arch-353 names them in 35.3 D1.
 - **SPEC.** `record_kinds` and the two codes go into canonical SPEC as a new §3b, upstream first
   (D6). {#d2-schema-body}
 
@@ -408,8 +409,9 @@ store, and no attribute lives only in the store. {#d2-source-why}
      difference exits 1. A run that compared no node says `compared none` and exits 1, so an
      empty scope never reads as clean.
 - **Where it runs.** Not in `lint-gmd.sh`: a littlebig clone has no store, and the docs gate must
-  not need one. It runs in the suite on throwaway stores (A14), and at a release on a copy of the
-  dev tree's store after the deploy's sync (where in the checklist is Q10). {#d2-source-body}
+  not need one. It runs in the suite on throwaway stores (A14), and in the release-deploy skill's
+  live check, on a copy of the dev tree's store after the deploy's sync (Q10 = a). Adding that
+  step to the skill is the lead's. {#d2-source-body}
 
 ## D3. Section extent {#d3-extent}
 
@@ -837,7 +839,7 @@ edge attributes, and C's `view render` writes through B's write contract and loc
     - No lane runs it.
   - Refmatrix: `src/refmatrix/ingest_gmd.py` (`parse_gmd` node attributes and
     `GmdNode.rel_attrs`, meta key order, commit refs), `src/refmatrix/instructions.py` (one
-    regex, `PRACTICE_EDGE_RE`, risk 17), `scripts/check-gmd-parity.py` (with
+    regex, `PRACTICE_EDGE_RE`, bug-652), `scripts/check-gmd-parity.py` (with
     `[edge-attrs-unread]`), new `scripts/check-attr-rebuild.py` (D2c), new
     `scripts/gmd-rewrite-colon-edge-attrs.py` and the 24 docs it rewrites, new
     `tools/gmd/UPSTREAM`, new `scripts/check-gmd-vendor.py`, `tools/gmd/audit.py`.
@@ -896,8 +898,8 @@ the verbs and the migration). {#downstream-l569-353}
   migration cannot split is refused and named, never guessed. 35.3 states the splitter.
 - **Verbs and schemas.** 35.3 names its verbs and adds them to `.gmd/config.yml`
   `extra_verbs`, since an undeclared verb fails refmatrix's strict gate. It declares each of its
-  record kinds in `record_kinds` ([[#d2-edges-schema]]), and Q9 settles which node types those
-  are.
+  record kinds in `record_kinds` ([[#d2-edges-schema]]): five node types, one per family (Q9 =
+  a), so 35.3 D1 splits `pop-row` into the queue, plans and standalone families' own types.
 - **Commits.** A fix sha becomes a `[[commit:<sha>]]` target of at least 8 hex characters. The
   migration refuses a shorter sha and names it, and a sha git lacks fails lint as
   `dangling-commit` ([[#d2-edges-commit]]).
@@ -955,7 +957,7 @@ unless a row says otherwise.
 | A12 | A | `test_commit_targets_resolve_in_git` [a real repo under a short `mkdtemp()` root with one commit: its 8-hex prefix as a `rel:` target, its full sha in a body line; a 7-hex prefix; upper-case hex; `[[commit:<sha>#x]]`; a blob's sha; a sha the repo lacks; the doc copied outside any checkout; the 8-hex line in a 0.1 doc; `rmx ingest-gmd` of the first doc] | lint clean on the first; `bad-commit-ref` for the 7-hex, upper-case and anchored forms; `dangling-commit` for the blob and the missing sha, naming each; outside a checkout the `commit-unchecked` warning, and `--strict` exits 1; the 0.1 doc gives `dangling-doc` as at base; after the ingest no pending ref names `commit:`, and the commit refs are linked or counted as D2b's bridge bullet says | lint exit 1, `dangling-doc` on `[[commit:…]]` |
 | A13 | A | `test_record_schema_is_enforced_per_kind` [`.gmd/config.yml` declaring `pop-row` with `attrs: [order, state]` and `edges: [ships-in]`; a 0.2 `pop-row` record carrying `release: 0.94.0`, `rel: refs -> …` and `{#x note=y}` on a heading; the same record at 0.1; a 0.2 doc of an undeclared node type with the same lines; config faults: a kind without `edges:`, a block list `- order` under `attrs:`, a kind twice, an unknown verb in `edges`] | `schema-attr` naming `release` and `note`, `schema-edge` naming `refs`, exit 1; the 0.1 and the undeclared docs: neither code; each config fault: `bad-config` naming `.gmd/config.yml:<line>`, exit 1 | no `schema-attr` or `schema-edge` in lint's output |
 | A14 | A | `test_a_rebuild_from_the_files_reproduces_the_store` [a 0.2 corpus ingested with `rmx ingest-gmd` into a short-root store; then, each followed by `rmx ingest-gmd`, an attribute changed, one removed, a record deleted and an anchor renamed; then `scripts/check-attr-rebuild.py --store`; then a key written into one node's meta in that store only; a file edited after its last ingest; a scope with no GMD file] | after the edits: exit 0, and the summary counts the nodes compared; the store-only key: exit 1, a `[rebuild-parity]` line naming the node and the key as `store-only`; the edited file: skipped, counted and printed, not compared; the empty scope: `compared none`, exit 1 | `can't open file …check-attr-rebuild.py` |
-| A15 | A | `test_practice_amendments` (extended, `tests/test_instruction_units.py`) [a new case: the project's unit carries `rel: amends -> [[practice-fixture-amend#<unit>]] {row=L1}`] | served exactly as the plain `amends` case is: the amended text, and no `rel:` line left in the served text | the packaged text is served and the `rel:` line stays in it (the edge is not read) |
+| A15 | A | `test_practice_amendments` (extended, `tests/test_instruction_units.py`; bug-652) [a new case: the project's unit carries `rel: amends -> [[practice-fixture-amend#<unit>]] {row=L1}`] | served exactly as the plain `amends` case is: the amended text, and no `rel:` line left in the served text | the packaged text is served and the `rel:` line stays in it (the edge is not read) |
 | A16 | A | `test_no_rel_line_carries_an_unread_attribute_tail` (in `test_gmd_anchor_parity.py`) [fixture 0.1 docs with `{ruling: "L130"}`, `{bug: "bug-112", gate: "fixed and reachable from master"}` and `{row=L130}`; the rewrite script on copies of the first two; the real repo scope through the parity script] | the colon lines: exit 1, one `[edge-attrs-unread]` line each, naming file and line; `{row=L130}` is clean; the rewritten copies parse to the same pairs (`ruling=L130`; `bug=bug-112 gate="fixed and reachable from master"`) and pass; the real scope has no `[edge-attrs-unread]` line | no `[edge-attrs-unread]` check: the colon lines pass, and the real scope's 40 lines go unnamed |
 | B1 | B | `test_section_get_returns_the_extent` [heading with a subsection and trailing blanks; a fenced `## Fake`; paragraph; list item with continuation and nested item; table row] | stdout is the file's bytes over D3's extent; `sha == sha256(text)`; the stderr line | `unknown subcommand 'section'` |
 | B2 | B | `test_section_set_splices_only_the_section` [a plain file at mode 0640; a symlinked doc] | `--apply --base`: bytes outside the span identical; the section equals the content; mode 0640 kept; inode changed; no candidate left; a `get` returns the new `sha`; the symlink is still a link and its target holds the change | as B1 |
@@ -1123,7 +1125,7 @@ unless a row says otherwise.
     that an attributed edge breaks. `instructions.PRACTICE_EDGE_RE` ends at `]]`, so an
     attributed `amends` or `supersedes` edge of an instruction unit is silently not read, and
     its line stays in the served text. SPEC §5 always allowed the tail, so this is a defect
-    today, which the lead logs; 35.0 widens the regex (A15). The others read only a target
+    today, bug-652; 35.0 widens the regex (A15). The others read only a target
     prefix or skip `rel:` lines: `memory_index._REL_TARGET_RE`, `practices._REL_LINE`, the
     line skips in `memory_index` and `recall_pack`, `scan._COMPOSITE_TARGET`, and `slice.py`,
     which already reads the tail.
@@ -1155,14 +1157,15 @@ contradicts them. {#risks-body}
   fails on it); (b) an error everywhere.
 - **Q8.** Does a record edit re-render its views? **(a, rec)** no; the gate's `stale-view` names
   the stale views, and 35.3 decides on auto-render; (b) `attr set --render VIEWDOC`.
-- **Q9 (open, for the lead and arch-353).** Which node types does 35.3 declare schemas for? A3
+- **Q9 (answered (a) by the lead).** Which node types does 35.3 declare schemas for? A3
   says four kinds, while 35.3 D1 names three node types (`pop-row`, `release`, `bsd-finding`).
-  **(a, rec)** one per family whose allowed sets differ, so the queue, plans and standalone
-  families each get a node type (five in all); (b) the three, with `pop-row` allowing the union
-  of the three families' keys, so a queue row may carry `what-remains` unflagged.
-- **Q10 (open, for the lead).** Where does the rebuild check run on the live store? **(a, rec)**
-  as a step of the release-deploy skill's live check, on a copy of the dev tree's store after the
-  deploy's sync; (b) there and at each plan's completion. {#questions-list}
+  **(a, rec, taken)** one per family whose allowed sets differ, so the queue, plans and
+  standalone families each get a node type (five in all); (b) the three, with `pop-row` allowing
+  the union of the three families' keys, so a queue row may carry `what-remains` unflagged.
+- **Q10 (answered (a) by the lead).** Where does the rebuild check run on the live store?
+  **(a, rec, taken)** as a step of the release-deploy skill's live check, on a copy of the dev
+  tree's store after the deploy's sync; (b) there and at each plan's completion.
+  {#questions-list}
 
 ## Amendments at approval (L536, 2026-12-07) {#amend-l536}
 
