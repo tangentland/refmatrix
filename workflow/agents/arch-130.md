@@ -34,6 +34,6 @@ You revise task 13.0; no `src/`, no measurement run. {#lead}
 - **Artifact:** the revised 13.0 spec committed on your branch (GMD, linted); report as text.
 - **Time box:** 90 active minutes; report when done or blocked.
 
-limits: tool_calls=250 commits=6 lane_runs=0 active_min=90
+limits: tool_calls=250 commits=6 lane_runs=1 active_min=90
 
 ## Amendments {#amendments}
