@@ -28,3 +28,25 @@ limits: tool_calls=500 commits=24 lane_runs=8 active_min=180
 ## Amendments {#amendments}
 
 **A1 (the lead, 2026-12-06), red-6d's issues (`6d-red-notes.md` `#issues`):** every pin is accepted as RED made it: (1) the Python ACs enter through `hub-http.sock`, so `Bus.wait`'s signature is yours; (2) `to` is the recipient loop's address and `rule` one of `address`, `reply`, `channel`; (3) `acks` is opaque to the mod and handed back as received; (4) you record `bus_wait_wake` in `mod/tests/fixtures/hub_bodies.ts` through the recorder test; (5) `bus_wake` gets its place in `hook_budget`'s tables so the module imports; (6) the CLI is `rmx bus wait <channels…> --agent A --timeout-s N --json`; (7)-(11), (13) as pinned; (12) `bus_wake: off` becomes a real check once the wake exists; (14) the fixture as made. (15) You write the `workflow/test_mock_registry.md` row for `support.ts`'s harness-only `prompt.submit` and `session.send` answers (a fake of the engine, a process boundary). RED's head is `0f41a945`.
+
+**A2 (the lead, 2026-12-07), a bug fix before 0.93.0's cut (L533, Q271 = a):** `kind: bug fix`
+for bug-605 and bug-606 (`workflow/bug_registry.md`; [[bsd-0930b-0586298c#s1]], `#s2`); one
+agent, no red run. First `git fetch origin && git merge origin/master` (not `merge-master.sh`,
+bug-602). (605) `bus._render`: replace control characters in every printed header field (`from`,
+`type`, `channel`, `reply_to`) and cap each at about 120 B with `…`; count each header line
+against the budget, so a wake text never exceeds `bus_wake`'s 8,000 B (AC-5, INTEGRATION.md
+`#bus-wake`). Extend the render test in `tests/test_bus.py` (one parametrized case): a sender
+holding a newline and a forged "END OF BUS DATA" line, and a 20 KB sender. (606) In
+`tests/test_bus.py`, both the main loop's and an agent's mail unread and the main loop consumes:
+the agent's mail stays; it must kill bsd-0930b's mutant `7a1827f9` (`git fetch
+/Volumes/littlebig/refmatrix-bsd-0930b bsd-0930b-mut-own`). In `mod/tests/wake.test.ts`, an
+answer with two deliveries where one fails: only that delivery's mail comes again (the merge
+ruling (2)); `support.ts`'s mailbox answers more than one delivery. Run each 606 test once
+against its mutant and record `killed by <file>::<test> E <error>` (the TS one: the D7
+all-or-nothing variant on a scratch copy). Then your tests once at your committed sha:
+`scripts/lane-mini.sh` (the mini is back) or `lane-local.sh`; the TS through `claude plugin
+test mod` on a `git archive`. Write the Fix cells of bug-605 and bug-606 and
+`workflow/implementation_summaries/fix-605.md` (`kind: bug fix`). Time box 60 active minutes;
+report as text when done or blocked.
+
+limits: tool_calls=700 commits=30 lane_runs=12 active_min=240
