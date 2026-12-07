@@ -1230,3 +1230,31 @@ rel: specified-by -> [[task-cf1-hook-report-surface#reporter]]
   memory file, and a marked dir with feedback memories and no feedback map. Each fails
   `rmx memory index <memdir> --check` and is named on the `- index note:` line. `_map_findings`
   is the one judge that both the note and `--check` read.
+
+**2026-12-07, generated config is served by its runtime** (L525 Q248, L545, L547; [[task-cf2-generated-config-ahead-of-runtime]], the class fix of 0930-CF1): {#amend-15}
+
+rel: derives-from -> [[ledger-rulings#rulings]]
+rel: derives-from -> [[2026-12-07-pattern-generated-config-ahead-of-runtime#class-fix]]
+rel: amends -> [[#installed-equals-generated]]
+rel: amends -> [[#dispatcher-failure]]
+rel: amends -> [[#amend-14]]
+rel: specified-by -> [[task-cf2-generated-config-ahead-of-runtime#mechanism]]
+
+- **Served by its runtime** ([[#installed-equals-generated]]). An installed artifact that equals
+  its render can still name what the runtime executing it lacks. The render comes from the dev
+  tree or `master`, and it takes effect while the deployed `rmx` or the running session is
+  older (bug-492, 0930-B1). So every capability a generated artifact names is checked against
+  that runtime:
+  - every `rmx` call in the hook config, the git hooks, the hook scripts, a check unit's
+    `run:`, and a command, skill, agent or rule body. The check is against the command
+    manifest of the hook PATH's `rmx` (`rmx version --json --cli`).
+  - every `mcp__rmx__` tool an agent lists. The check is against the tools of the mod the
+    settings load.
+
+  `rmx install-hooks --check` fails on a miss, and it fails closed on a runtime that cannot
+  answer. `--apply` writes and says each miss. {#served-by-its-runtime}
+- **The runtime says it once** ([[#dispatcher-failure]]). At SessionStart the hook runtime
+  checks the installed config against itself and says each miss once per change. A counted
+  row whose stderr is a click usage error is of kind `skew`. It is said inside that line,
+  never as a failure of its own kind. Which rows were already said is one count across kinds,
+  never a per-kind subtraction, so a row that is read under a new kind is never said again.
