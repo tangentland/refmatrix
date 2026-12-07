@@ -188,18 +188,32 @@ def recall_cmd(root: Path, event: str) -> str:
 
 
 def scan_prompt_part(root: Path) -> str:
-    """The generated scan-prompt command WITHOUT its chained `curator status` (the same command
-    text up to the ` ; ` that starts the curator leg).
+    """The generated scan-prompt command WITHOUT its chained `curator status`: `HOOK_ENV` and
+    the `rmx scan-prompt …` argv the generator counts, so a caller can append a flag to it.
 
-    The curator leg is found by its generated form (`hooks._curator_status_cmd`), never by a
-    literal: 24.6 GREEN (`ff6ead98`, R8) made it a counted subshell, and the literal
+    Both legs are found by their generated form, never by a literal (bug-588, 2026-12-06):
+    24.6 GREEN (`ff6ead98`, R8) made each a counted subshell, `HOOK_ENV + "( " +
+    _counted(<scan argv>) + " ) ; " + _curator_status_cmd(...)`, and the literal
     `" ; rmx curator status"` this helper cut at vanished, failing 6 budget tests in 0.92.0's
-    full suite (bug-588, 2026-12-06)."""
-    from refmatrix.hooks import _curator_status_cmd
+    full suite. The scan argv is read out of the `_counted` wrapper (rendered here around a
+    sentinel), not returned inside it: the wrapper passes stdout through untouched, but it
+    always exits 0, so a test reading the exit code through it could not see the command
+    fail, and a flag appended after its ` )` is a bash syntax error."""
+    from refmatrix.hooks import HOOK_KIND, _counted, _curator_status_cmd
     cmd = h.generated_cmd(root, "UserPromptSubmit", "scan-prompt")
     leg = " ; " + _curator_status_cmd(root, "UserPromptSubmit")
     assert cmd.endswith(leg), f"the generated scan command chains no curator status: {cmd!r}"
-    return cmd[:-len(leg)]
+    sentinel = "\0SCAN-ARGV\0"
+    wrap = _counted(sentinel, root, hook="scan-prompt", kind=HOOK_KIND, event="UserPromptSubmit")
+    parts = wrap.split(sentinel)
+    assert len(parts) == 2, f"`_counted` renders its body {len(parts) - 1} times, not once"
+    head, tail = HOOK_ENV + "( " + parts[0], parts[1] + " )"
+    scan = cmd[:-len(leg)]
+    assert scan.startswith(head) and scan.endswith(tail), (
+        f"the generated scan command is not HOOK_ENV + a counted subshell: {scan!r}")
+    argv = scan[len(head):len(scan) - len(tail)]
+    assert argv.startswith("rmx scan-prompt"), f"the counted scan leg runs {argv!r}"
+    return HOOK_ENV + argv
 
 
 def after_env(cmd: str) -> str:
