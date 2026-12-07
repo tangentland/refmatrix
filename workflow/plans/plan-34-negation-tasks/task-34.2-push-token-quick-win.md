@@ -15,10 +15,13 @@ metadata:
 # Task 34.2: the push token quick win {#root}
 
 > Plan: [[plan-34-negation]] slice 2 (G4) · POP row 1z · kind: feature (RED and GREEN apart) ·
-> rulings L483, L484, L490, L491 · independent of 34.1 (no shared file but none) · read at
-> `e7eec83b`; every line cited was checked there with `rg -n`.
+> rulings L483, L484, L490, L491, L495 · independent of 34.1 (no shared file but none) · read at
+> `e7eec83b`; every line cited was checked there with `rg -n`. Amended at `ead3eab7` by
+> rev-specs (A2) with the L552 review's items ([[spec-gaps-2026-12-07#t342]]); the lines those
+> items cite were re-read there. Q-c and Q-d are open with the lead.
 
 rel: part-of -> [[plan-34-negation]]
+rel: derives-from -> [[spec-gaps-2026-12-07#t342]]
 rel: implements -> [[plan-34-negation#g4]]
 rel: implements -> [[plan-34-negation#slices]]
 rel: derives-from -> [[ledger-rulings#rulings]]
@@ -35,13 +38,27 @@ path over 2026-11-24 → 2026-12-05 ([[#measure]]): 277,963 B (about 69,500 toke
 lines, about 275 B (69 tokens) on every prompt. They are graph edges the store already holds;
 the model never acts on them in a push, and a pull by name still shows them (L490). {#why}
 
+**Placement.** L508 and L549 put 34.2 in row 6b's release (0.94.0). L508 also holds the
+delivery-path slices (2, 2b, 2c; this is slice 2) for row 7's spec "if it changes how pushed
+context is presented", and row 7 (the mod's `prompt.context` / `session.compact` forms) is not
+specced yet. Whether 34.2 waits for it is Q-d. {#placement}
+
 ## D1. Push is the hook channels, and only them {#d1-push}
 
-Push = a call whose `channel` argument is one of `supersede.HOOK_CHANNELS`
+Push = a call whose channel is one of `supersede.HOOK_CHANNELS`
 (`supersede.py:47`: `scan_prompt`, `prompt_recall`, `session_start`), the set bug-325 already
-treats as push. Pull is everything else and keeps every line: `rmx context`, `rmx memory get`,
-an interactive or MCP recall, and an MCP `rmx_memory_recall(pack=true)` with no `channel` (its
-pack label `_PACK_CHANNEL_OF_MODE`, `verbs.py:1408`, picks a budget, not a channel; Q-b).
+treats as push. It is not `hook_budget.HOOK_CHANNELS`, which names every hook producer's budget
+key (`curator_status`, `focus_input`, …), most of which carry no memory body.
+
+- **The call's channel** is the one it resolves. The CLI takes it from its flags
+  (`telemetry.recall_channel`). The verb takes its `channel` argument, or `prompt_recall` for a
+  `trigger="prompt"` call from a push caller (the verb's `push`, 24.6 d4). That is the mod's only
+  trigger today (`mod/src/context.ts:67`).
+- **A `trigger="session_start"` call** resolves no channel, so it stays a pull, as it does for
+  supersede. No caller sends one today.
+- **Pull is everything else** and keeps every line: `rmx context`, `rmx memory get`, an
+  interactive or MCP recall, and an MCP `rmx_memory_recall(pack=true)` with no `channel`. Its pack
+  label, `_PACK_CHANNEL_OF_MODE` (`verbs.py:1483`), picks a budget, not a channel (Q-b).
 {#d1-body}
 
 ## D2. What leaves {#d2-what}
@@ -54,10 +71,15 @@ pack label `_PACK_CHANNEL_OF_MODE`, `verbs.py:1408`, picks a budget, not a chann
    one blank line. {#d2-rel}
 2. **`amended by:` lines, on every push channel.** `supersede.apply_to_rows` (`:299`, its
    `amended` at `:311`) and `apply_to_bundle` (`:377`, `:406`, `:418`, `:438`) stop attaching
-   `amended_by`. With no producer left, the field and its three renders go too (`context.py:92`,
-   `:146`, `:1555`, `:1627`; `recall_pack.py:140`), and `SupersedeView.amended_by` (`:279`) with
-   any reader that only fed it (GREEN lists them by `rg -n amended_by`): no reader of a key
-   nothing produces. {#d2-amended}
+   `amended_by`. With no producer left, these go too:
+   - the fields `ContextEntry.amended_by` and `ContextBundle.anchor_amended_by`;
+   - their five renders: in `context.py`, `_render_entry`, `render_text_spans`, `_entry_prose`
+     and `render_relational_spans`; and `recall_pack.hook_line`;
+   - `SupersedeView.amended_by` (`:279`), with any reader that only fed it (GREEN lists them by
+     `rg -n amended_by`).
+
+   Nothing is left reading a key that nothing produces. `apply_to_bundle`'s `marked` count
+   counts `superseded by:` marks only, so it stays. {#d2-amended}
 3. **Stays:** `superseded by:` lines (G4's one-line flag; bsd-325 B1's typed groups need them),
    the successor substitution, every hook line, every pull. G7's trajectory breadcrumb is slice
    3's; nothing here pre-builds it. {#d2-stays}
@@ -71,18 +93,32 @@ pack label `_PACK_CHANNEL_OF_MODE`, `verbs.py:1408`, picks a budget, not a chann
   The other `rel:` regexes (`memory_index.py:242`, `practices.py:51`) read targets, not lines;
   they are named here and left. {#d3-one-def}
 - **One step, after supersede, whether or not it ran.** `live_rows` (`supersede.py:343`) can be
-  skipped (budget, read failure) and skips global rows (`verbs.py:1887`,
-  `cli/memory_cmds.py:1136`), so the strip is NOT inside it: it is its own pure step on every
+  skipped (budget, read failure), and it skips global rows (`verbs._live_successors`,
+  `cli/memory_cmds.py:1147`). So the strip is NOT inside it: it is its own pure step on every
   push row and bundle, global rows included, before the pack and before the capture.
-  `scan_prompt` runs it per bundle beside `_live` (`scan.py:1106`). The lines removed are
-  counted on the call's trace beside the supersede counts (`edge_lines_removed`, written to
-  the call's `query.log` row as `trace["supersede"]` is), so the after measurement can
-  cross-check. {#d3-step}
+  `scan_prompt` runs it per bundle beside `_live` (`scan.py`). {#d3-step}
+- **The count has its own field.** `edge_lines_removed` is written whenever the strip runs, 0
+  included, whether supersede ran, was skipped or did not apply (global rows). It never sits
+  inside the supersede counts, which a skipped or global call does not have. It goes to:
+  - scan_prompt: `trace["edge_lines_removed"]`, written to the call's `query.log` row beside
+    `supersede_<k>` (the scan verb's `trace.get("supersede")` update, `verbs.py:3597`);
+  - the recall verb: `out["edge_lines_removed"]`, and its `query.log` row;
+  - the CLI fall-through: `_RecallCall.edge_lines_removed`, logged beside `supersede_<k>`
+    (`cli/memory_cmds.py:1528`).
+
+  The after measurement cross-checks against it. {#d3-count}
+- **A cut anchor body is stripped as cut.** `build_context` cuts a memory anchor's
+  `anchor_body` to its byte budget, adding `…[body truncated to fit budget]`
+  (`context.py:337`-`344`). That happens before scan's per-bundle step. The strip runs on the cut
+  body, so the marker stays, and the bytes it frees are not refilled in this task. A fence the cut
+  leaves open keeps the lines after it, as the parser reads that text. The after report's bytes
+  per call show this. {#d3-cut}
 - **The delivered body is the recorded body.** The capture records a hit's body from the rows
-  the recall returns (`cli/memory_cmds.py:1613`, `capture_hit(content=r.get("content"))`), and
-  recall-events record the pack's spans. So the rows a push call returns ARE the stripped rows:
-  `body_bytes` / `body_sha256` in the capture and `body_bytes` in recall-events describe what
-  the model received, never the stored body. {#d3-recorded}
+  the packer is given: `verbs.recall_capture_blocks` over the pack's `memories`, through
+  `capture_hit(content=r.get("content"))`, `verbs.py:1761`. Recall-events record the pack's
+  spans. So the rows a push call hands the packer ARE the stripped rows: `body_bytes` /
+  `body_sha256` in the capture and `body_bytes` in recall-events describe what the model
+  received, never the stored body. {#d3-recorded}
 
 ## D4. The measurement {#measure}
 
@@ -109,11 +145,19 @@ session_start is 0.7% of the removable bytes. {#measure-gap}
 
 **After** (the lead, from the deploy): the same command over the first 7 days after the deploy
 date, or until 300 prompt_recall calls, whichever is later, on a fresh copy of the capture.
-Expected: 0 `rel:` and 0 `amended by:` lines on all three channels in both sources;
-`superseded by:` lines unchanged in kind. Reported beside the baseline, not gated: payload
-bytes per call (prompt_recall averages 2,838 B of its 4,000 B budget, scan_prompt 5,501 B of
-9,000 B, `hook_budget.py:42`, `:46`, so most calls are under the cap and shrink; a capped call
-refills with more hits instead) and hits named per call from the capture. {#measure-after}
+Expected: 0 `amended by:` lines on all three channels in both sources; 0 `rel:` lines inside
+memory bodies; `superseded by:` lines unchanged in kind. The strip covers memory bodies only
+(`anchor_body` and an entry's `body` come from memory `content`). A doc or code entry in a
+scan_prompt bundle renders its `tldr` (the title and the first 8 body lines, `rel:` lines
+included) or a KWIC window of its section, and keeps those lines unless Q-c widens the strip.
+So the instrument's `rel:` count, which counts every line of the shape, is split before the
+after run by the entry each line sits in (a capture block's `names`, resolved read-only to their
+entities' kinds), and the zero is read on the memory share; the doc and code share is reported
+beside it. Reported beside the baseline, not gated: payload bytes per call (prompt_recall
+averages 2,838 B of its 4,000 B budget, scan_prompt 5,501 B of its 8,488 B,
+`hook_budget.CHANNEL_BUDGET_BYTES`: 9,500 - 512 - 500, so most calls are under the cap and
+shrink; a capped call refills with more hits instead) and hits named per call from the
+capture. {#measure-after}
 
 ## Acceptance criteria {#acs}
 
@@ -136,14 +180,18 @@ refills with more hits instead) and hits named per call from the capture. {#meas
 Through the hook entry points the bug-325 tests already use (the `supersede_store` fixture,
 real GMD memories ingested by the bridge, so the bodies hold real `rel:` lines; one memory body
 is copied from a real memory file holding a fenced `rel:` example, [[spec-lessons#t-real-input]]).
-No new test file. R1 and R2 also assert the call's `edge_lines_removed` count. {#red-lead}
+No new test file. R1 and R2 also assert the call's `edge_lines_removed` field: present on every
+case, the skipped and global ones included, and equal to the edge lines the bodies held. RED
+inverts every test that asserts an `amended by:` line (R3 lists the four;
+`rg -n "amended by" tests/` finds no other), because GREEN may not change a test and would
+otherwise stop on one not on its list. {#red-lead}
 
 | # | test [cases] | file | entry point | asserts | E at HEAD |
 |---|---|---|---|---|---|
 | R1 | `test_scan_prompt_hook_delivers_bodies_without_edge_lines` [anchor body; entry body] | `tests/test_scan_prompt_dedup.py` | scan-prompt hook | no delivered line matches the edge shape; the fenced example stays; the capture block text has none | `AssertionError: edge line delivered on scan_prompt: 'rel: supersedes -> [[b325_old]]'` |
 | R2 | `test_session_start_hook_delivers_bodies_without_edge_lines` [project row; global row; supersede step skipped by a budget under `MIN_BUDGET_S`] | `tests/test_verbs_memory_recall.py` | session_start hook | no edge line in a body; capture `body_bytes` and recall-event `body_bytes` = stripped bytes | `AssertionError: edge line delivered on session_start: 'rel: …'` |
-| R3 | the three bug-325 amendment tests, inverted: `test_scan_prompt_hook_names_an_amendment_on_one_line`, `test_scan_prompt_hook_points_a_named_memory_at_its_successor_and_amendment` (`superseded by:` kept), `test_prompt_recall_hook_names_an_amendment_on_one_line`, renamed for the new behaviour | both files | the hooks | no `amended by:` line on any push channel | `AssertionError: 'amended by: b325_amend_note' delivered` |
-| R4 | `test_pull_calls_return_the_superseded_memory_asked_for`, extended [context; memory get; recall, no channel; MCP pack, no channel] | `tests/test_verbs_memory_recall.py` | CLI, MCP | the body's edge lines present | passes (guard; the mutant "strip in the renderer" fails it) |
+| R3 | the four bug-325 amendment tests, inverted and renamed for the new behaviour: `test_scan_prompt_hook_names_an_amendment_on_one_line` (`test_scan_prompt_dedup.py:479`), `test_scan_prompt_hook_points_a_named_memory_at_its_successor_and_amendment` (`:464`, `superseded by:` kept), `test_prompt_recall_hook_names_an_amendment_on_one_line` (`test_verbs_memory_recall.py:195`) [hook; the mod's push call: `trigger="prompt"` under `caller(invocation="mod", hook_event="UserPromptSubmit")`, as `test_use_observations.py:2140`], `test_session_start_hook_delivers_the_live_successors` (`:221`, its successor lines kept) | both files | the hooks, the verb | no `amended by:` line on any push channel | `AssertionError: 'amended by: b325_amend_note' delivered` |
+| R4 | `test_pull_calls_return_the_superseded_memory_asked_for`, extended [context; memory get; recall, no channel; MCP pack, no channel; verb `trigger="session_start"`, no channel] | `tests/test_verbs_memory_recall.py` | CLI, MCP | the body's edge lines present | passes (guard; the mutant "strip in the renderer" fails it) |
 | R5 | `test_strip_removes_exactly_the_parsers_edge_lines` [col-0 edge; edge with `{attrs}`; indented; fenced; mid-line; CRLF body] | `tests/test_gmd_anchor_parity.py` (the parser-parity file) | `strip_edge_lines`, `parse_gmd` | removed lines = parser's edges, the rest byte-equal | `ImportError: cannot import name 'strip_edge_lines'` |
 
 {#red-table}
@@ -166,7 +214,7 @@ amended line; docstring), `scan.py` (the strip step per bundle), `verbs.py` and
 ## Specs this changes {#specs-changed}
 
 bug-325's fix ([[bug_registry]], `workflow/implementation_summaries/fix-bug325-supersede.md`)
-pinned "an amended memory carries one `amended by:` line"; R3 inverts its three tests
+pinned "an amended memory carries one `amended by:` line"; R3 inverts its four tests
 ([[spec-lessons#m-contradicting-specs]]). Plan-34 G6 then folds amendments without any line to
 retire. ADR 0007 `#contract` (T6, the prompt channels) gains the push-body rule on approval, by
 ch-architect. {#specs-changed-body}
@@ -177,9 +225,16 @@ ch-architect. {#specs-changed-body}
   memories, not hand-built rows.
 - SA-2: entry points are the three hooks and the pull CLI/MCP; `strip_edge_lines` is tested
   directly only for parser parity (R5).
-- SA-3: callers: `live_rows` has two call sites (`verbs.py:1887`, `cli/memory_cmds.py:1136`), the
-  bundle path one (`scan.py:1106`); `amended_by` by `rg -n amended_by` (23 lines in 3 files at
-  HEAD, comments included).
+- SA-3: callers: `live_rows` has two call sites (`verbs._live_successors`,
+  `cli/memory_cmds.py:1151`), the bundle path one (`scan.py`, `_live`); `amended_by` by
+  `rg -n amended_by` (GREEN's census at its base, comments included). The push set is
+  `supersede.HOOK_CHANNELS`, never `hook_budget.HOOK_CHANNELS` ([[#d1-body]]).
+- Deploy cost: `ingest_gmd.py` is a derive-pass module (`store._DERIVE_PASS_MODULES`, `gmd` and
+  `sessions`), so moving its two patterns into `gmd_syntax.py` changes its code hash. After the
+  deploy every fleet store reads `behind_code` for both passes (the hub row's `derive_stale`
+  alert) until it is re-ingested, though the graph it derives is unchanged (35.0's parser edit
+  does the same in 0.94.0). The release's deploy note names it, so the alert is not read as
+  drift.
 - SA-4/SA-5: the strip is pure text, no store read, no new bound; it runs when the store step is
   skipped or busy.
 - SA-6: the guard (R4) fails under the renderer mutant; the fence rule is reached by a real body.
@@ -195,8 +250,21 @@ ch-architect. {#specs-changed-body}
 
 ## Questions {#questions}
 
-- Q-a: the save-state body that `recall_state` and the compaction handoff inject (2-3 `rel:`
-  lines, about 150 B a session): **(a, rec)** not now, its lines are the handoff's own pointers;
-  (b) strip there too. {#q-a}
-- Q-b: an MCP `rmx_memory_recall(pack=true)` with no `channel`: **(a, rec)** pull, lines kept
-  (the channel argument decides, D1); (b) push. {#q-b}
+- Q-a (answered (a), L495): the save-state body that `recall_state` and the compaction handoff
+  inject (2-3 `rel:` lines, about 150 B a session) keeps its lines for now; they are the
+  handoff's own pointers. {#q-a}
+- Q-b (answered (a), L495): an MCP `rmx_memory_recall(pack=true)` with no `channel` is a pull,
+  lines kept (the channel argument decides, D1). {#q-b}
+- Q-c (open, with the lead): a doc or code entry on scan_prompt renders its `tldr` (the title
+  and the first 8 body lines, `ingest_gmd.py`'s node tldr) or a KWIC window, `rel:` lines
+  included; its share of the baseline's `rel:` lines is unknown until the split
+  ([[#measure-after]]). **(a, rec)** narrow: the strip and the after zero cover memory bodies;
+  the doc and code share is reported, and a later slice decides it. A strip at the tldr's
+  build would change the stored tldr the embedder reads (`embedder.py:293`) and the gmd pass's
+  output, so it is not a push-only change. (b) widen: a push-only strip of entry text in scan's
+  per-bundle step, which R1 and R4 then cover for doc and code entries. {#q-c}
+- Q-d (open, with the lead; [[#placement]]): **(a, rec)** build in 0.94.0 as L508 and L549
+  place it. The strip runs on the rows before any pack or render, so a form row 7 adds inherits
+  it whenever its call resolves a push channel ([[#d1-body]]); row 7's spec says so and adds any
+  new channel of its forms to `supersede.HOOK_CHANNELS`. (b) hold 34.2 until row 7's spec is
+  approved, and ship 0.94.0 without it. {#q-d}
