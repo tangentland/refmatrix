@@ -25,3 +25,7 @@ You are rev-specs, `ch-architect`. **Kind of work:** a read-only review. You wri
 limits: tool_calls=450 commits=8 lane_runs=1 active_min=150
 
 ## Amendments {#amendments}
+
+**A1 (L554, 2026-12-07):** add [[task-34.2-push-token-quick-win]] (`workflow/plans/plan-34-negation-tasks/`) to your list, reviewed the same way; it builds in 0.94.0 and had no restore pass. hist-specs compares 26.5, 29b, 10.4 and 1s with their longer versions in history at the same time; where your item and theirs meet, one is enough.
+
+limits: tool_calls=520 active_min=180
