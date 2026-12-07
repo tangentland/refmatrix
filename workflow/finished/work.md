@@ -243,3 +243,15 @@ sessions gold set exists`. The plan and its tasks moved whole to `workflow/finis
 reopens only if a sessions gold set is built. **Reinstated the same day by L513** (the re-review found 13.0 builds that set);
 it moved back to `workflow/plans/`. {#plan-13-retired-body}
 
+## Release 0.92.0 deployed (2026-12-06) {#release-0920-deployed}
+
+Moved from [[release-plan#queue-releases]] when it shipped. Deployed 16:23-16:27 at `84cecc21`
+(tag `rmx--v0.92.0`); the post-release leak cleanups L2, L1 and L4 ran the same evening (L516).
+The row as it stood: {#release-0920-lead}
+
+| release | holds | state | fixed by |
+|---|---|---|---|
+| **0.92.0** | plan-24's 24.5 (the mod core), 24.6 (context and observation), 24.7 (distribution), with everything merged since 0.91.0 ([[plan-of-plans#queue-state]]); the release pass's fixes 0920-B1..B3 (L503: B1 with bug-564, B2 with bug-567, B3's enforcing check bug-574) and its pull-ins bug-489, bug-565, bug-566, bug-569 to bug-572 | **deployed 2026-12-06 16:23-16:27** at `84cecc21` (tag `rmx--v0.92.0`; the gate's 8 test-side failures fixed by fix-0920d, L517, L518; live check passed). Was: **cut** on `master` `725b7abc` (go by L503 once B1-B3 were fixed; confirm-0920 GO; step 1b: 5 closed, 14 open). L452's full backup taken (`/Volumes/littlebig/refmatrix-backup-mod-20261206-1123`: 81,616 files, 13 GB, 0 failed). **Gate running:** full-0920 on `rmxtest7` at `725b7abc`, compared by E line with `full-0910` (18 failed, 7,185 passed). **Next:** a second short go / no-go only on what the suite finds that the first list did not (L401), the tag, the deploy (`rmx mod enable`, `rmx mod status`; per fleet repo `install-hooks --apply --mod-guard prompt,tool,stop,rules`, `--force` where bug-562's refusal names it, backups first) | L476, L503; POP row 6 |
+
+{#release-0920-body}
+

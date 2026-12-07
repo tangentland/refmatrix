@@ -28,36 +28,38 @@ rel: depends-on -> [[plan-34-negation]]
 - **Done when:** 24.5-24.8 merged `--no-ff` with their task tests passing; 0.92.0 and 0.93.0
   through the release procedure and deployed (the go / no-go is the user's); plan-24
   `completed` after its completion pass; POP row 6 done.
-- **Position (2026-12-06, 16:35):** **0.92.0 deployed** (16:23-16:27, master `84cecc21`, tag
-  `rmx--v0.92.0` unpushed): full-0920 10 failed / 7,334 passed, its 8 new failures test-side and
-  fixed by fix-0920d (bug-587, bug-588, bug-591; L517, L518); daemons and hub on 0.92.0; `rmx mod
-  enable` (user settings load the deploy copy); 7 fleet repos `install-hooks --apply --force
-  --mod-guard prompt,tool,stop,rules`, backups first; live check passed (session `8ff1cca5`: the mod
-  carried the prompt class alone); found bug-548 recurring, bug-592, bug-593. **Next:** (1) the
-  leak cleanups (L516): L2 (forget cliquedb's two guardrails here, recompile; bug-592 may block the
-  compile), then L1 (the 211 foreign rows in global) and L4 (learned grep rows in global), each
-  backed up; (2) merge 24.8 (`task-24.8-merge-notes.md`); (3) merge fix-584 (bug-584) and bug-586
-  (RED then GREEN from arch-586's spec, after the user's answers) into 0.93.0; 0.93.0's release
-  pass is plan-24's completion pass.
-- **Agents running at save time** (each brief in `workflow/agents/<name>.md`, clone
-  `/Volumes/littlebig/refmatrix-<name>`, base `02cab87f`):
-  - fix-584 · ch-builder · bug-584's refusal of a store-less memory write · branch `fix-584`.
+- **Position (2026-12-06, 16:45):** **0.92.0 deployed** (16:23-16:27, master `84cecc21`, tag
+  `rmx--v0.92.0` unpushed; the mod enabled in user settings; 7 fleet repos with `mod_guard
+  prompt,tool,stop,rules`; live check passed). **The post-release leak cleanup is done** (L516):
+  L2 (cliquedb's guardrails forgotten here, recompiled), L1 (211 foreign memories forgotten from
+  global), L4 (4,739 learned rows and 645 `query/` concepts forgotten from global, vacuumed);
+  backups `/Volumes/littlebig/refmatrix-backup-global-leak-20261206-1638` and
+  `/Volumes/littlebig/refmatrix-backup-0920-live-20261206-1626`. **Next:** (1) fix-584's A1
+  report → review its diff → merge (bug-584 whole class, bug-594); (2) arch-586's spec → its
+  questions to the user → RED then GREEN for bug-586 → L3's cleanup after it; (3) merge 24.8
+  (`workflow/implementation_summaries/task-24.8-merge-notes.md`); (4) cut 0.93.0 (24.8, bug-584,
+  bug-586; its release pass is plan-24's completion pass, L510).
+- **Agents running at save time** (brief `workflow/agents/<name>.md`; clone
+  `/Volumes/littlebig/refmatrix-<name>`; base `02cab87f`):
+  - fix-584 · ch-builder · amendment A1 (L519: `verb run`, forget/link/organise/compile from a
+    store-less dir, a resolver guard, bug-594) · branch `fix-584` (master `8a877eb1` merged in).
   - arch-586 · ch-architect · bug-586's one-page spec and RED list · branch `arch-586`.
-  - arch-130 · ch-architect · plan-13's 13.0 re-spec · branch `arch-130`.
-- **Pending user decisions:** none open (Q237-Q244 answered: L511-L518; next Q245).
-- **Recorded since (L511-L518):** 1.0.0 freezes surface and format; 0.95.0 efficiency, 0.96.0 row
-  7, 0.97.0 graph integrity, 0.98.0 memory/fleet/closing measurements, 0.99.0 candidate, 0.99.1-3
-  soak ([[release-plan#proposed-1-0]]); plan-13 reinstated measure-first; the leak audit
-  ([[cross-project-leak-audit-2026-12-06]], POP row 6c); a packaged lane runner with the
-  alternate host optional (L514).
+- **Pending user decisions:** none open (Q237-Q245 answered: L511-L521; next Q246).
+- **Recorded this session (L511-L521):** the order to 1.0.0 (0.95.0 efficiency, 0.96.0 row 7,
+  0.97.0 graph integrity, 0.98.0 memory/fleet/measurements with H1.f, 0.99.0 candidate,
+  0.99.1-3 soak; [[release-plan#proposed-1-0]]); plan-13 reinstated, 13.0 rev 2 approved (L520);
+  the leak audit and its rulings (L516, L519); a packaged lane runner, the alternate host
+  optional (L514); row 6b's triage searches bounded and one-pass (L521).
+- **The user's to-dos:** `claude auth login` before 2026-12-08; `/mcp` reconnect in open clients;
+  push `main` and `refs/tags/rmx--v0.92.0`.
 - **After the goal (L504-L510):** 0.94.0 = rows 6b and 29b; then 0.95.0 onward as above.
 
-**Position.** 0.92.0 is live; 0.93.0 (24.8, bug-584, bug-586) is next. The POP is the source of
+**Position.** 0.92.0 is live and its leak cleanup is done; 0.93.0 (24.8, bug-584, bug-586) is next. The POP is the source of
 truth: [[plan-of-plans#queue]] rows 6, 6b, 6c, 29b, 7, 13. {#position}
 
-**Pending user decisions:** none open (next Q245). {#pending}
+**Pending user decisions:** none open (next Q246). {#pending}
 
-**Agents at save time:** fix-584, arch-586, arch-130. {#agents}
+**Agents at save time:** fix-584 (A1), arch-586. {#agents}
 
 ## This session {#did}
 
