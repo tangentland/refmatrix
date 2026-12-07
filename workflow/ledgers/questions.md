@@ -236,14 +236,14 @@ Next id: **Q229**. Open: none. L489's proposals confirmed (L490). Q228 answered 
 | Q280 | 2026-12-07 | 35.0 Q7: an unknown `gmd:` version is a warning | **(a, rec)** yes; (b) no | answered (a), L536 |
 | Q281 | 2026-12-07 | 35.0 Q8: a record edit does not re-render its views; `stale-view` names them and 35.3 decides | **(a, rec)** yes; (b) no | answered (a), L536 |
 | Q282 | 2026-12-07 | the POP's held ideas (`#post-mod-earlier`): fold each into the work that edits its code first | **(a, rec)** fold; (b) keep some held | answered (a), L536 |
-| Q283 | 2026-12-07 | 33.1 Q-a: the acceptance bar for an edited doc's re-ingest: at most 5% of the base's bytes | **(a, rec)** 5%; (b) another bar | open |
-| Q284 | 2026-12-07 | 33.1 Q-b: GREEN runs AC-6 (the measurement on a dev-store copy) at its own sha | **(a, rec)** yes; (b) the lead runs it | open |
-| Q285 | 2026-12-07 | 33.1 Q-c: concept descriptions are last-writer-wins across docs (the comment says first-wins; 4.4% of repeated concept events flip one) | **(a, rec)** a bug row now, decided after AC-6; (b) widen 33.1 | open |
-| Q286 | 2026-12-07 | 33.2 Q-a: the retention reap runs on the daemon's facts.log tick, never on an append (a hook could pay a pass over ~760 MiB) | **(a, rec)** the tick; (b) on append | open |
-| Q287 | 2026-12-07 | 33.2 Q-b: hash only `scan` rows' bodies (the raw prompt); two `rmx telemetry` reports read the other kinds' bodies (the plan said hash every body) | **(a, rec)** scan only; (b) every body | open |
-| Q288 | 2026-12-07 | 33.2 Q-c: old prompt text ages out within 60 days | **(a, rec)** yes; (b) keep it | open |
-| Q289 | 2026-12-07 | 33.2 Q-d: 60 days of `recall-events.jsonl` is 300-760 MiB (today 156 MiB): also cap each ledger at 256 MiB, oldest whole days dropped first | **(a, rec)** cap at 256 MiB; (b) age only | open |
-| Q290 | 2026-12-07 | 33.2 Q-e: the launchd stdout/stderr logs capped at 4 MiB, one `.1` kept | **(a, rec)** yes; (b) another cap | open |
-| Q291 | 2026-12-07 | 33.2 Q-f: `sync.log`, `helix.log`, `hub.log` go to a deferral row for 33.7 | **(a, rec)** yes; (b) into 33.2 | open |
-| Q292 | 2026-12-07 | 33.2 Q-g: an empty `rmx_bus_wait` is one count row per session per hour (bug-609; amends 24.2 R9) | **(a, rec)** an hour; (b) another window | open |
+| Q283 | 2026-12-07 | 33.1 Q-a: the acceptance bar for an edited doc's re-ingest: at most 5% of the base's bytes | **(a, rec)** 5%; (b) another bar | answered (a), L537 |
+| Q284 | 2026-12-07 | 33.1 Q-b: GREEN runs AC-6 (the measurement on a dev-store copy) at its own sha | **(a, rec)** yes; (b) the lead runs it | answered (a), L537 |
+| Q285 | 2026-12-07 | 33.1 Q-c: concept descriptions are last-writer-wins across docs (the comment says first-wins; 4.4% of repeated concept events flip one) | **(a, rec)** a bug row now, decided after AC-6; (b) widen 33.1 | answered (a), L537 |
+| Q286 | 2026-12-07 | 33.2 Q-a: the retention reap runs on the daemon's facts.log tick, never on an append (a hook could pay a pass over ~760 MiB) | **(a, rec)** the tick; (b) on append | answered (a), L537 |
+| Q287 | 2026-12-07 | 33.2 Q-b: hash only `scan` rows' bodies (the raw prompt); two `rmx telemetry` reports read the other kinds' bodies (the plan said hash every body) | **(a, rec)** scan only; (b) every body | answered (a), L537 |
+| Q288 | 2026-12-07 | 33.2 Q-c: old prompt text ages out within 60 days | **(a, rec)** yes; (b) keep it | answered (a), L537 |
+| Q289 | 2026-12-07 | 33.2 Q-d: 60 days of `recall-events.jsonl` is 300-760 MiB (today 156 MiB): also cap each ledger at 256 MiB, oldest whole days dropped first | **(a, rec)** cap at 256 MiB; (b) age only | answered: rotate at 10 MiB, 60 days or 128 MiB per class, archive prompt before delete, L537 |
+| Q290 | 2026-12-07 | 33.2 Q-e: the launchd stdout/stderr logs capped at 4 MiB, one `.1` kept | **(a, rec)** yes; (b) another cap | answered (a), L537 |
+| Q291 | 2026-12-07 | 33.2 Q-f: `sync.log`, `helix.log`, `hub.log` go to a deferral row for 33.7 | **(a, rec)** yes; (b) into 33.2 | answered (a), L537 |
+| Q292 | 2026-12-07 | 33.2 Q-g: an empty `rmx_bus_wait` is one count row per session per hour (bug-609; amends 24.2 R9) | **(a, rec)** an hour; (b) another window | answered (a), L537 |
 {#questions-table}
