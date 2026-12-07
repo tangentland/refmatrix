@@ -26,14 +26,17 @@ rel: depends-on -> [[plan-34-negation]]
 - **Done when:** 24.5-24.8 merged `--no-ff` with their task tests passing; 0.92.0 and 0.93.0
   through the release procedure and deployed (the go / no-go is the user's); plan-24
   `completed` after its completion pass; POP row 6 done.
-- **Position:** [[plan-of-plans#queue]] row 6 (plan-24: 0.92.0 deployed, 0.93.0 next) and row 6c
-  (bug-586 merged `c4e2b034`; 0.93.0's scope is all merged); what 0.93.0 holds and its deploy steps:
-  [[release-plan#queue-releases]].
-- **Agents running at save time:** bsd-0930 (ch-bsd: 0.93.0's release pass and plan-24's completion
-  pass, clone `/Volumes/littlebig/refmatrix-bsd-0930` at `c4e2b034`, brief `workflow/agents/bsd-0930.md`;
-  the report as text). Next: its findings and the bug rows since 0.92.0 to the user as one go / no-go list.
-- **Pending user decisions:** none open (Q237-Q246 answered: L511-L524; next Q247).
-- **Recorded this session:** L511-L522 ([[ledger-rulings]]); the order to 1.0.0 is
+- **Position:** [[plan-of-plans#queue]] row 6 (0.93.0's pass NO-GO, fix round approved, L525)
+  and row 6c (bug-586 merged); the findings: [[bsd-0930-c4e2b034]]. **First, in the fresh session
+  (L525 Q249):** check `rmx mod status` shows this session; record 24.8's merge-notes item 5
+  (AC-1's cites, the R2 session record, an AC-4 `ch-architect` spawn offered `mcp__rmx__*`); then
+  brief and dispatch the fix round (L525: one RED for B1-B3; GREENs by area: B1 the dispatch
+  warning + caveats + deploy step, B2 the `replica_merge` refusal + corrected claims, B3 + S1 the
+  forget route); S3's docs and M2 (`.claude/settings.local.json`'s `refmatrix` MCP entries) are
+  the lead's; then the confirm pass on B1-B3, the go / no-go, the cut.
+- **Agents running at save time:** none.
+- **Pending user decisions:** none open (Q247-Q249 answered: L525; next Q250).
+- **Recorded this session:** L511-L525 ([[ledger-rulings]]); the order to 1.0.0 is
   [[release-plan#proposed-1-0]].
 - **The user's to-dos:** `claude auth login` before 2026-12-08; `/mcp` reconnect in open clients;
   push `main` and `refs/tags/rmx--v0.92.0`.
@@ -41,9 +44,9 @@ rel: depends-on -> [[plan-34-negation]]
 
 **Position.** [[plan-of-plans#queue]] rows 6, 6c, 6b, 29b, 7 and plan-13's row. {#position}
 
-**Pending user decisions:** none open (next Q247). {#pending}
+**Pending user decisions:** none open (next Q250). {#pending}
 
-**Agents at save time:** bsd-0930 (0.93.0's release pass). {#agents}
+**Agents at save time:** none. {#agents}
 
 ## This session {#did}
 
