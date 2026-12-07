@@ -471,10 +471,10 @@ rel: derives-from -> [[task-26.5-memory-organise-verb#questions]]
 - **2026-12-07 (b) (L565 Q326; ADR 0009, Proposed; binds when ADR 0009 is accepted).**
   [[#hooks]] changes in where a memory's one line comes from. The status stays Accepted; no
   folder, identity, marker or gating rule changes. {#amend-2026-12-07-b}
-  - **A memory with a pool header has one line, its gist.** ADR 0009 gives every pool item a
-    header in its frontmatter (`pool:`), whose `gist` is the item's one imperative line. For
-    such a memory the index hook is the gist, so a hook and a gist cannot drift apart; the
-    sidecar keeps the hooks of memories with no header, keyed by id as before.
+  - **A memory with a pool gist has one line, its gist.** ADR 0009 gives every pool item a
+    few intrinsic fields in its frontmatter (`pool:`), whose `gist` is the item's one imperative
+    line. For such a memory the index hook is the gist, so a hook and a gist cannot drift apart;
+    the sidecar keeps the hooks of memories with no gist, keyed by id as before.
   - The backfill seeds each gist from the memory's curated hook (task 36.2).
 
 rel: depends-on -> [[refmatrix/adr-0009-context-pool-and-selection#pool-homes]]

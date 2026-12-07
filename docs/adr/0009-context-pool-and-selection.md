@@ -211,8 +211,9 @@ Built by 36.8, before 36.2 (L569). The file is the source; this is the derived c
   edge's source, so `sighted-in.level:BULLSHIT` is a bitmap like any other. Other keys (dates,
   shas, a `why`) are read by SQL over `link_attrs` for filters and ranking.
 - **Selecting by target.** A verb whose cells must select sources by target (`scoped-to`:
-  "every item scoped to area X") is registered with its inverse linkage (`linkage_types.inverse_of`),
-  and the bridge writes both cells, as `calls` and `called_by` are written today.
+  "every item scoped to area X") is registered with its inverse linkage (`linkage_types.inverse_of`;
+  `scoped-to`'s is `scope-of`, so the cell `scope-of:<area>` holds the items scoped to it), and
+  the bridge writes both cells, as `calls` and `called_by` are written today.
 - **The verbs are declared** in `.gmd/config.yml` `extra_verbs` (the repo gate fails an
   undeclared verb).
 - If 35.0's GMD 0.2 keeps relational record attributes on the same edges, this table and these
@@ -301,8 +302,8 @@ Prompt recall and scan-prompt are channels under it (L571). {#select-lead}
   down daemon costs it nothing ([[#context-arch360]]). A replica older than its bound is used and
   its age said on the row; no replica gives no lesson or graph step, a line in the payload and a
   cause on the row.
-- **Candidates, by set algebra over the pool's cells:** `scoped-to~:<area>` for each cue area,
-  union the general items; intersect the kinds the mode set admits (or a `scoped-to~:<mode>`
+- **Candidates, by set algebra over the pool's cells:** `scope-of:<area>` for each cue area,
+  union the general items; intersect the kinds the mode set admits (or a `scope-of:<mode>`
   edge); intersect `live`; a `lesson` needs at least the push threshold of sightings (2, Q328; a
   table value, so 36.5's replay can test 1); a `rule` is pushed at any strength.
 - **And by a graph walk** from the cue's files and symbols (their entities) to the items that
@@ -343,8 +344,9 @@ Prompt recall and scan-prompt are channels under it (L571). {#select-lead}
   nothing new.
 - **It never fails a call.** Any error ends at exit 0 with what could be built, counted by the
   dispatcher's failure counter ([[refmatrix/adr-0007-instruction-architecture#dispatcher-failure]]).
-- **It is a verb** (read): on the verb host's synchronous read lane, in process in the hook's CLI
-  twin ([[refmatrix/adr-0008-two-tier-verb-host#lanes]]); the mod calls the same verb, a second
+- **It is a verb** (read). In the hook's CLI twin it reads the replica in process; in the verb
+  host it runs on the synchronous read lane beside the store it serves
+  ([[refmatrix/adr-0008-two-tier-verb-host#lanes]]); the mod calls the same verb, a second
   transport for one selection (ADR 0007 `#split`).
 
 ### 6. One once-ledger, the held set, one delivery row {#once}
@@ -381,7 +383,7 @@ Prompt recall and scan-prompt are channels under it (L571). {#select-lead}
   promote ([[#ladder]]), retire, and hold the budget. It uses plan-34's machinery and does not
   rebuild it. 36.3 names the verb against the existing `rmx_curate` and `curator`. {#curator-verb}
 - **Match by mechanism is a graph query** (A1), not a text match: candidates are the items that
-  share the new one's area (`scoped-to~`), Family and question cells, ranked by graph proximity
+  share the new one's area (`scope-of`), Family and question cells, ranked by graph proximity
   (shared code entities their sightings name, `ppr.py`) and gist similarity (the model workers,
   when reachable). A match adds a `sighted-in` edge to the existing item instead of a new item.
 - **It writes files, never the store only** (L570): a sighting is a `rel: sighted-in` line in the
@@ -530,7 +532,8 @@ re-specs the task. {#amends-pointers}
 
 Left to measures, not to asks: the push threshold of 1 or 2 (36.5's replay); the graph-scoped
 block against the glob-scoped one (rep-365, L568); the tool-event leg's cost (36.4); whether
-SubagentStart fires for a named teammate, which gets no preloads (bug-642; I1.g S7), for 36.5.
+SubagentStart fires for a named teammate (I1.g S7; a teammate reads its preloads by the line
+fix-642 renders, bug-642), for 36.5.
 {#open-measures}
 
 ## Implementation {#implementation}

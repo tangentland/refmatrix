@@ -1273,9 +1273,11 @@ rel: amends -> [[#memory-index]]
 rel: amends -> [[#context-review-report]]
 rel: specified-by -> [[refmatrix/adr-0009-context-pool-and-selection#amends]]
 
-- **Rules are one kind of item in one pool.** ADR 0009 decides the pool's header, the place
-  vocabulary (named code areas), the modes of operation, `select(event, who, mode, cue)`, the
-  curator and the ladder. [[#principle]], [[#not-memory]] and [[#removal-order]] are unchanged:
+- **Rules are one kind of item in one pool.** ADR 0009 decides the pool's items (entities with
+  intrinsic fields and attributed edges, the file the source), how the store keeps edge
+  attributes, the place vocabulary (named code areas) beside the Family and question facets, the
+  modes of operation, `select(event, who, mode, cue)` over the read replica, the curator and the
+  ladder. [[#principle]], [[#not-memory]] and [[#removal-order]] are unchanged:
   ADR 0009 depends on them, and a lesson that gains a detector climbs to a unit.
 - **T11, scoped lessons, joins [[#contract]];** T6's packer becomes select's knowledge step and
   T7's SubagentStart block select's agent-start pack. [[#dispatcher]] calls select for every
@@ -1286,6 +1288,6 @@ rel: specified-by -> [[refmatrix/adr-0009-context-pool-and-selection#amends]]
 - **[[#ledger-row]] is schema 2:** `item`, `item_sha`, `kind`, `mode`, `areas`; per-call
   `selected` rows. A schema-1 row reads as kind `unit`.
 - **[[#pointers]] and [[#memory-index]]:** `encoded-as` is read as an item's status; the class
-  maps, `IMPRESSIONS.md` and the spec-lesson sections become views over the header (36.6).
+  maps, `IMPRESSIONS.md` and the spec-lesson sections become views over the pool (36.6).
   **[[#context-review-report]]** reads the one ledger (36.7).
 - The section-by-section table is [[refmatrix/adr-0009-context-pool-and-selection#amends]].
