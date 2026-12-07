@@ -4,17 +4,21 @@
     "type": "split",
     "children": [
       {
-        "id": "134c1b345da508c0",
+        "id": "878447f0303a442d",
         "type": "tabs",
         "children": [
           {
-            "id": "afd5cf7badff8123",
+            "id": "1f816fc564e5fcc0",
             "type": "leaf",
             "state": {
-              "type": "empty",
-              "state": {},
+              "type": "markdown",
+              "state": {
+                "file": "workflow/INDEX.md",
+                "mode": "source",
+                "source": false
+              },
               "icon": "lucide-file",
-              "title": "New tab"
+              "title": "INDEX"
             }
           }
         ]
@@ -90,6 +94,7 @@
             "state": {
               "type": "backlink",
               "state": {
+                "file": "workflow/INDEX.md",
                 "collapseAll": false,
                 "extraContext": false,
                 "sortOrder": "alphabetical",
@@ -99,7 +104,7 @@
                 "unlinkedCollapsed": true
               },
               "icon": "links-coming-in",
-              "title": "Backlinks"
+              "title": "Backlinks for INDEX"
             }
           },
           {
@@ -108,11 +113,12 @@
             "state": {
               "type": "outgoing-link",
               "state": {
+                "file": "workflow/INDEX.md",
                 "linksCollapsed": false,
                 "unlinkedCollapsed": true
               },
               "icon": "links-going-out",
-              "title": "Outgoing links"
+              "title": "Outgoing links from INDEX"
             }
           },
           {
@@ -150,12 +156,13 @@
             "state": {
               "type": "outline",
               "state": {
+                "file": "workflow/INDEX.md",
                 "followCursor": false,
                 "showSearch": false,
                 "searchQuery": ""
               },
               "icon": "lucide-list",
-              "title": "Outline"
+              "title": "Outline of INDEX"
             }
           }
         ]
@@ -176,6 +183,21 @@
       "bases:Create new base": false
     }
   },
-  "active": "afd5cf7badff8123",
-  "lastOpenFiles": []
+  "active": "1f816fc564e5fcc0",
+  "lastOpenFiles": [
+    "workflow/bullshit/bsd-0930-c4e2b034.md",
+    "workflow/implementation_summaries/586-red-notes.md",
+    "workflow/implementation_summaries/586-green.md",
+    "workflow/agents/bsd-0930.md",
+    "workflow/implementation_summaries/curate-351.md",
+    "workflow/agents/curate-351.md",
+    "workflow/plans/plan-35-lean-bookkeeping.md",
+    "workflow/agents/green-586.md",
+    "workflow/implementation_summaries/task-24.8-retire-mcp-and-retarget.md",
+    "workflow/implementation_summaries/task-24.8-red-notes.md",
+    "workflow/agents/red-586.md",
+    "ledger-decisions.md",
+    "workflow/plan-of-plans.md",
+    "ledger-rulings.md"
+  ]
 }
