@@ -85,3 +85,7 @@ limits: tool_calls=450 commits=8 lane_runs=1 active_min=180
   limit: 5 of 8 commits, both documents complete and lint clean.
 
 limits: tool_calls=550 commits=12 lane_runs=1 active_min=225
+
+- **A4 (2026-12-07, the lead, on arch-360's raise request near 180 min):** granted to 240, for A3's fold with rep-365's replay and arch-350's points; the round so far is effective (ADR and spec complete, lint clean, the asks answered).
+
+limits: tool_calls=550 commits=12 lane_runs=1 active_min=240
