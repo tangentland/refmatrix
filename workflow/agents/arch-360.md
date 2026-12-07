@@ -48,3 +48,44 @@ limits: tool_calls=450 commits=8 lane_runs=1 active_min=180
   keeps edge attributes (new task 36.8, before 36.2). arch-350 is amending 35.0 (GMD 0.2) the same
   way; agree the edge-attribute syntax and shape with it by SendMessage. Plan 36 at master `14dc0433`
   carries the amended `#pool` and 36.8.
+
+- **A3 (2026-12-07, the lead; L574, and the lead's review of ADR 0009 and the 36.1 spec at
+  `388e4aa6`):** arch-350 did answer, at 21:57 (its message to you: "Yes, one shared link_attrs;
+  corrections and open points"); its five points are now settled by L574, which takes its
+  recommendations. Fold into ADR 0009:
+  1. `#edge-attrs`: the `weight` rule (an explicit `weight=` overrides the doc's `_authority` for
+     that edge; today the bridge drops the `{...}`, so "a `weight=` attribute still sets it" is
+     wrong); attributes ride pending refs, the `{#root}` mirror, 0.1 duplicates (first line
+     wins, counted and printed) and multi-target lines; one rebuild-parity script, 35.0's,
+     widened to `link_attrs`; the commit node `commit/<full sha>` with the written prefix as
+     alias; no reserved edge key.
+  2. `sighted-in` takes `severity`, not `level` (35.3's name), in `#pool-edges-table` and the
+     facet example (`sighted-in.severity:BULLSHIT`).
+  3. `#open-syntax`: the syntax is agreed (35.0 `#d2-edges-agreed`, L574); only the
+     `guarded-by` test target's form stays open (the registry's text form until GMD 0.2 has a
+     code-reference form).
+  4. `#context-arch360` and `#alternatives` ("Select through a daemon op"): the 4 of 4 busy
+     recalls ran on 0.93.0. bug-626 (`a68fe477`, in 0.93.1) moves the `memory_recall` op off the
+     writer lock. Say so; the decision rests on the busy and down class (an op can still queue
+     behind a lane or fall back to the writer, bug-633), not on that one cause.
+
+  And into the 36.1 spec:
+  5. D9: `.claude/` is outside the corpus roots (`src docs workflow tests eval`), so no doc
+     ingest creates `code-areas#<id>`. Say which writer creates the area node (the derive), and
+     that 36.2's `rel: scoped-to -> [[code-areas#<id>]]` lands on it (a pending ref resolves to
+     it). Add that to R13, or hand it to 36.2 by name. Check the bridge's anchor concept name
+     against `ingest_gmd`.
+  6. AC-9 / R9's checkout case asserts fixed names from shares that move as briefs are added
+     (30% and 29% against 0.2). Assert the measured shares against an independent count over
+     the same briefs instead, or keep the names and state the margin and what a fall below it
+     means.
+
+  The ADR stays Proposed (the user accepts it) and the spec stays drafting (the lead approves
+  it). Commit, run the GMD gate, and report as text. The raise below grants your stop at the
+  limit: 5 of 8 commits, both documents complete and lint clean.
+
+limits: tool_calls=550 commits=12 lane_runs=1 active_min=225
+
+- **A4 (2026-12-07, the lead, on arch-360's raise request near 180 min):** granted to 240, for A3's fold with rep-365's replay and arch-350's points; the round so far is effective (ADR and spec complete, lint clean, the asks answered).
+
+limits: tool_calls=550 commits=12 lane_runs=1 active_min=240
