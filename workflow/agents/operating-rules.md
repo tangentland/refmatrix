@@ -77,6 +77,16 @@ reporting back". These are the failures seen that day:
 
 {#workspace-body}
 
+## Limits give way to correctness {#limits}
+
+L564 (the user, 2026-12-07): "any limit that negatively impacts correctness or required
+specificity is exceedable". A length, count or round limit in your brief, a skill or a template is
+a default: where keeping it would make your work wrong or leave out what it must say, exceed it
+and say why in the artifact. Your run limits are the exception you cannot exceed alone: ask the
+lead for a raise (L558).
+
+{#limits-body}
+
 ## Asking the lead {#asking}
 
 L562 (the user, 2026-12-07): "instruct agents to ask you for additional context/refinement info
