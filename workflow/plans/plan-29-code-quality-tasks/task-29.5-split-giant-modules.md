@@ -229,7 +229,8 @@ them.
    reading. A module that fails is not started.
 8. The defs added since `25c4bc76` and the member each lands in ([[#r9-inflight]]).
 9. Stamps whose pass name is not a key of `_DERIVE_PASS_MODULES`, per fleet store, read-only by
-   the lead. Expected zero ([[#r5]] 3).
+   the lead, and whether this rmx still runs a pass of that name. Expected zero; a non-zero
+   count goes by [[#r9-restamp]] ([[#r5]] 3).
 10. Learned and protected rows keyed on `store.py`, `daemon.py`, `verbs.py`, per live store,
     read-only by the lead ([[#r9-store-event]]).
 11. **Named outside tests:** every place a core's file name, or a `module:qualname` of a moved
@@ -247,6 +248,12 @@ them.
     `ingest_gmd.py` (2,648; 35.0's attributes, 33.1's scope). One that crosses is assessed the
     same way; `ingest_gmd.py` fails criterion 6 as a pass module, and `hooks.py` and
     `memory_index.py`, plain functions, fail criterion 1. {#r0-over}
+14. **Pins in unbuilt specs:** every pin a not-completed spec under `workflow/plans/` holds on
+    a core: a qualified-name exemption (`store.Store.rebuild_entities_indexes`), an AST scope
+    or allow list keyed on `store.py`, `daemon.py` or `verbs.py`, a `module:qualname` key, a
+    non-recursive `src/refmatrix/*.py` walk. A pin that points nowhere passes, so each is
+    listed per spec by the tool's dry run ([[#r8]]) and goes to 29.6 and to every spec built
+    before it ([[#r9-after]]). {#r0-pins}
 
 **R1** {#r1}: ADR 0006, as amended, is the design; this spec restates none of its rules.
 
@@ -283,9 +290,9 @@ families and aliases: `cli` (`_cli`, built), `store` (`_st`), `verbs` (`_verbs`,
 |---|---|---|
 | L1: nothing outside `refmatrix.cli` imports it (built) | the tree | a third importer; an unlisted name; an entry that matches no import |
 | L2: the engine's imports of `verbs`, a shrink-only ratchet (built) | the tree | a count one higher; a module joining |
-| **the member census**, today `cli/` only, read from every `tools/split_maps/*.json` | the tree | per family: `from refmatrix.<core> import <name>`; a sibling import; a `global`; the core under another alias |
+| **the member census**, today `cli/` only, read from every `tools/split_maps/*.json` | the tree | per family: `from refmatrix.<core> import <name>`; a sibling import; a `global`; the core under another alias; **a test that patches a `refmatrix.<core>` attribute that is a re-export** (bound on the core by the generated block, defined in a member: the patch reaches the readers through the alias and misses the member's own calls), named with its test, name and member. Inventory 1 keeps every name patched at the base in its core, so the case guards tests written after the split (34.1's, row 7's) |
 | **the mixin census** | the tree | a mixin with `__init__`; with a class attribute; a method in two mixins, or in a mixin and the class; a mixin imported outside its family (`src` or tests); bases out of the map's order |
-| **the ceiling**, every `src/refmatrix/**/*.py`, re-landed in this file (29.5a's `tests/test_module_size_census.py` was cut) | the tree | a 3,001-line new module; an excepted file one line over its listed size; a row whose owner resolves to no spec; a row for a file that is gone or under 3,000 |
+| **the ceiling**, every `src/refmatrix/**/*.py`, re-landed in this file (29.5a's `tests/test_module_size_census.py` was cut) | the tree | a 3,001-line new module in a subpackage (`src/refmatrix/cli/`), so a non-recursive census fails it; an excepted file one line over its listed size; a row whose owner resolves to no spec; a row for a file that is gone or under 3,000 |
 | **the derive tables** (`tests/test_derive_pass_identity.py`) | the tree | a store member absent from `_DERIVE_CODE_MODULES`; a named file missing; `_DERIVE_PASS_MODULES` changed |
 {#censuses}
 
@@ -340,16 +347,16 @@ in phase 0, each extension with its tests ([[#red-list]]):
 
 | Phase | Commits |
 |---|---|
-| 0 | RED's tests ([[#red-list]]), seen failing; then the tool's extensions and the guards (GREEN); R0 |
+| 0 | RED's tests ([[#red-list]]), seen failing; then the split tool's extensions, `tools/repoint_citations.py` and the guards (GREEN); R0 |
 | 1 `store` | one commit per mixin, smallest first; then one commit adding the `store_*.py` files to `_DERIVE_CODE_MODULES` |
 | 2 `verbs` | if it passed R0: one commit per member, smallest first |
 | 3 `daemon` | if it passed R0: the two mixins, then the op members, smallest first |
-| 4 | the ceiling census with its exception rows (after the last move, as 29.5a placed it: [[impl-task-29.5-cli-package#census-placement]]); R10's docs |
+| 4 | the ceiling census with its exception rows (after the last move, as 29.5a placed it: [[impl-task-29.5-cli-package#census-placement]]); `symbol_map.json` and `module-split-map.md` generated; the citation tool's dry run over the merged tree ([[#r8-dry-run]]); R10's docs |
 {#r4-phases}
 
 | Gate | When | Must be |
 |---|---|---|
-| **the family's surface**: `store`: for each name of `dir(Store)`, its kind, parameters (names, kinds, defaults; no annotation text) and docstring hash; `Store.__mro__` by name; every module-level name of `refmatrix.store` and its kind. `verbs`: `verb_schema()` and `verb_schema_hashes()`, the parity tables, `modgen --check`, CF2's manifest (`rmx version --json --cli`), the MCP tool list sorted (D18). `daemon`: each op table as an ordered (op, handler name) list; the `Daemon` surface as for `Store` | every commit, against its parent | byte-identical |
+| **the family's surface**: `store`: for each name of `dir(Store)`, its kind, parameters (names, kinds, defaults; no annotation text) and docstring hash; `Store.__mro__` by name; every module-level name of `refmatrix.store` and its kind. `verbs`: `verb_schema()` and `verb_schema_hashes()`, the parity tables, `modgen --check`, CF2's manifest (`rmx version --json --cli`), the MCP tool list sorted (D18). `daemon`: each op table as an ordered (op, handler name) list; the `Daemon` surface as for `Store`. **Every dump is deterministic:** a default is written as a literal, or as its type's qualified name when it is not a literal, never a bare `repr` (which carries an object address), as 29.5a's click dump does (`tools/split_module.py` `val`); a mapping is sorted by key | every commit, against its parent | byte-identical |
 | the surface: inventories 1 and 2 resolve on each core; every name that left is in the map; the names that appeared on a core are exactly its generated re-exports and mixin imports | every commit | all three hold |
 | the tool: `check <parent>` | every move commit | exit 0 |
 | **no pass flips:** `git hash-object` of every file in `_DERIVE_PASS_MODULES` | every commit | unchanged |
@@ -370,6 +377,10 @@ in phase 0, each extension with its tests ([[#red-list]]):
   `daemon:Daemon.serve_forever` whose unit moved). {#r4-reproof}
 - **A red gate stops the phase.** The tool is fixed with a test and the commit regenerated; no
   commit is amended by hand. {#r4-red-stops}
+- **A fix the move needs and the tool cannot make** (a coupling the map cannot express) is its
+  own commit, before the move, with its own test, declared `kind: change`. It passes every gate
+  against its parent, surfaces byte-identical included, and the summary lists it. A fix that
+  would change a surface is not made: the phase drops ([[#r4-drop]]). {#r4-prep}
 - **A phase that cannot be made equal is dropped whole:** its commits leave the branch, its
   module takes an exception row at its base size, and the summary says why. The other phases
   stand. {#r4-drop}
@@ -383,7 +394,7 @@ in phase 0, each extension with its tests ([[#red-list]]):
    moves.
 3. `_DERIVE_CODE_MODULES` gains the `store_*.py` files in one commit; `_DERIVE_PASS_MODULES` is
    not changed. The union hash changes once; only a stamp under an unmapped pass name compares
-   against it (R0 9).
+   against it (R0 9), and a non-zero count goes by [[#r9-restamp]] before this commit merges.
 4. **The derive digest stays out** (L355 (b); L509 does not restore it): the byte-for-byte
    replay, the unchanged pass modules and the equal suite cover what it would show.
    {#r5-digest}
@@ -411,21 +422,43 @@ it crossed, the same. `instructions.py`, `handoff.py`, `telemetry.py`, and `hook
 `memory_index.py` if one crossed: the same decision, or a registry they gain. A split module's
 row: its failing criterion fixed, then a 29.5c spec.
 
-**R8, the maps are published** {#r8}: `tools/split_maps/store.json`, `verbs.json`,
-`daemon.json` (symbol, member). The citation tool and the re-pointing of specs, registry rows
-and pins stay 29.6's ([[task-29.6-citation-and-pin-repoint]]); until then the maps resolve a
-`store.py:NNNN` citation by hand, and row 7's specs cite `module.py::symbol` (Q6).
-{#r8-maps}
+**R8, the maps and the citation tool** {#r8}. This task builds the tool and runs it dry; the
+pass that rewrites specs, registry rows and pins is [[task-29.6-citation-and-pin-repoint]]'s,
+which consumes both (its header and step 4).
 
-**The citation form** (Q6): a symbol is cited as its callers reach it, through the core:
-`store.py::Store.link`, `daemon.py::Daemon.serve_forever`, `daemon.py::_op_link`,
-`verbs.py::memory_recall`. That form is true on both sides of the split: a method still
-resolves on its class through the mixin, and the map's `symbols` key is exactly that name
-(`Store.link`), giving its member and mixin (`store_links.py`, `_LinksMixin.link`, the name
-`__qualname__` and rmx's code index show after the split). A citation that names the defining
-place after the split (`store_links.py::_LinksMixin.link`, `verbs_recall.py::context`) also
-resolves, through the map's member and mixin columns. A line citation (`store.py:NNNN`)
-written before the split resolves only by hand. {#r8-citation-form}
+1. **The maps:** `tools/split_maps/store.json`, `verbs.json`, `daemon.json` (symbol, member,
+   mixin), beside `cli.json`. `tools/split_maps/symbol_map.json` is generated from the four: one
+   row per moved def and method (old file, symbol as cited, new module, mixin), the file 29.6's
+   `--verify-map` reads; `docs/architecture/module-split-map.md` is generated from it.
+   {#r8-maps}
+2. **The tool:** `tools/repoint_citations.py`. It finds each `cli.py:NNNN`, `store.py:NNNN`,
+   `daemon.py:NNNN` and `verbs.py:NNNN` in a not-completed spec under `workflow/plans/` and in
+   `docs/`, resolves it at the oldest commit that added the exact token (`git log -G` with a
+   digit boundary; not the spec's last change, not `git blame`), takes the def on that line at
+   that commit, and writes it in [[#r8-citation-form]] through the maps. What it cannot place
+   is listed, never guessed; pins (R0 14) are listed, never rewritten. `--dry-run` writes
+   nothing; `--write` rewrites, and is 29.6's to run. {#r8-tool}
+3. **Its fixtures are [[#ac-8]]** (T11).
+4. **The dry run** over the merged tree is in the summary: per spec, what resolves (to which
+   form), what does not and why, and the pins. No spec is rewritten by this task. {#r8-dry-run}
+5. **29.6 owns the pass** and adds the tool's `--check`, `--check-diff` and `--verify-map`.
+   Until it runs, a spec built after the split re-points its own citations and pins first
+   ([[#r9-after]]); history is not rewritten. {#r8-pass}
+
+{#r8-list}
+
+**The citation form** (Q6): a symbol is cited as its callers reach it, through the core. A
+method: `store.py::Store.link`, `daemon.py::Daemon.serve_forever`. A def the core still binds
+(it stayed, or the generated re-export binds it, as every op is bound for the op tables):
+`daemon.py::_op_link`, `verbs.py::memory_recall`. That form is true on both sides of the split:
+a method still resolves on its class through the mixin, and the map's `symbols` key is exactly
+that name (`Store.link`), giving its member and mixin (`store_links.py`, `_LinksMixin.link`, the
+name `__qualname__` and rmx's code index show after the split). A def that left the core and is
+not re-exported is cited where it is defined (`verbs_recall.py::context`); before the split its
+core form (`verbs.py::context`) resolves through the map. A citation that names the defining
+place of a method (`store_links.py::_LinksMixin.link`) also resolves, through the map's member
+and mixin columns. A line citation (`store.py:NNNN`) resolves through the tool ([[#r8-tool]]),
+which writes this form. {#r8-citation-form}
 
 **R9, the window and the release** {#r9}
 
@@ -448,21 +481,37 @@ written before the split resolves only by hand. {#r8-citation-form}
    | `hub.py`, `bus.py`, `stm.py`, `hooks.py`, `hook_budget.py`, `mcp.py`, `cli/hub_cmds.py`, `cli/state_cmds.py`, `cli/removal_cmds.py`, `cli/memory_cmds.py`, `cli/ingest_cmds.py`, `cli/__init__.py` | 6d, fix-601, green-0930w, green-0930f, 26.5 | not split and not edited: they read the cores by attribute; under the ceiling census |
    | any of the four modules | 0.94.0's other items (6b's fix groups, CF2, 34.2, plan-35's 35.0 and 35.3, plan-33's 33.1 and 33.2) | taken as they stand; a def they add goes by its section's row and the summary lists it (R0 8) |
 
-   **After the split:** 34.1 (moved to 0.95.0, L549) and row 7 are built on the split tree. Their
-   specs cite the unsplit files by line; the maps resolve those citations (R8), and new
-   citations are `module.py::symbol` (Q6). {#r9-after}
+   **After the split:** 34.1 (moved to 0.95.0, L549) and row 7 are built on the split tree.
+   Until 29.6 runs, a spec built after the split re-points its own line citations and its pins
+   (R0 14; its rows in the dry run, [[#r8-dry-run]]) to the split tree in its first commit,
+   before its RED, so a pin that points nowhere cannot pass silently; new citations use
+   [[#r8-citation-form]] (Q6). {#r9-after}
 3. **Released in 0.95.0** (L549): the full suite after the split is its gate ([[#r4-gates]]);
    0.95.0's release pass covers it; it deploys with 0.95.0. The deploy note: after
    the fast-forward the `store_*`, `verbs_*` and `daemon_*` files exist; restart every daemon,
    the hub and the model workers at once, by the `release-deploy` skill's steps (a process that
    imported an old core and then imports a new member fails); smoke checks `rmx version -v`,
    `rmx daemon status`, `rmx hub status`, `rmx verb run rmx_store_identity`,
-   `python -m refmatrix.cli version`.
+   `python -m refmatrix.cli version`. The note also says that the union `code_hash` that
+   `rmx derive status` prints (`cli/catalog_cmds.py:655`) changes once, because
+   `_DERIVE_CODE_MODULES` gained the store's members, and that no pass verdict compares against
+   it ([[#r5]] 3), so a changed value is not a stale store.
+
+   **Stamps under an unmapped pass name (only if R0 9 counts any)** {#r9-restamp}. With a count
+   of zero, which is expected, this and [[#ac-17]] do not apply. Otherwise the task stops before
+   the store phase merges and reports the stores, the pass names and the counts. No stamp is
+   rewritten, not through `stamp_derive` or the `derive_stamp` op (that writes a history row for
+   a derive that never ran) and not by 29.2's rehash (which leaves an unmapped name untouched).
+   The lead chooses a user-gated re-derive through `rmx reingest`, or a release whose note names
+   the stamps that will read `behind_code`; R0 records whether this rmx still runs a pass of
+   that name.
 
 **The store event** {#r9-store-event}. Rewriting `store.py`, `daemon.py` and `verbs.py` in a
 watched tree purges the dev tree's rows keyed on those paths (bug-107). plan-29 D23 = (a), in
 29.5a's short form, the lead's: back up, count and export those rows from the backup, merge,
-count again after the sync, both counts in the merge commit. A deploy changes no fleet store.
+then count again once the sync is done: when the daemon reports no sync or ingest job and an
+empty change queue, read twice a minute apart, with that status line recorded. Both counts and
+the status line go in the merge commit. A deploy changes no fleet store.
 
 **R10, docs** {#r10}: `PROJECT_PROFILE.md` `#layout`, `docs/ARCHITECTURE.md`,
 `docs/SYSTEM.md`, `docs/INDEX.md`, `docs/architecture/ARCHITECTURE_INDEX.md`, and the `ch-bsd`
@@ -476,11 +525,14 @@ each names a moved concern.
 |---|---|
 | `tools/split_module.py` | R3: the family map, `methods` mode, the import point, shared helpers, `dump` and `gate` per family |
 | `tools/split_maps/store.json`, `verbs.json`, `daemon.json` | new: the published maps (R8) |
+| `tools/split_maps/symbol_map.json`, `docs/architecture/module-split-map.md` | new, generated from the four maps (R8 1) |
+| `tools/repoint_citations.py` | new: the citation tool, `--dry-run` and `--write` (R8 2) |
+| `tests/test_repoint_citations.py` | new: [[#ac-8]]'s fixture repository, built by the test in a tmp git repo (T11) |
 | `tools/module_size_exceptions.json` | new: R7's rows |
 | `src/refmatrix/store.py` | the core; new `store_entities.py`, `store_memory.py`, `store_links.py`, `store_rank.py`, `store_fragments.py`, `store_vectors.py`, `store_removal.py`, `store_derive.py`, `store_partition.py`, `store_replay.py`; `_DERIVE_CODE_MODULES` gains them |
 | `src/refmatrix/verbs.py` | if it passes R0: the core; new `verbs_recall.py`, `verbs_session.py`, `verbs_memory.py`, `verbs_hooks.py`, `verbs_bus.py`, `verbs_curation.py`, `verbs_graph.py`, `verbs_matrix.py`, `verbs_identity.py` |
 | `src/refmatrix/daemon.py` | if it passes R0: the core; new `daemon_serve.py`, `daemon_replica.py`, `daemon_ops_ingest.py`, `daemon_ops_read.py`, `daemon_ops_graph.py`, `daemon_ops_catalog.py`, `daemon_ops_memory.py` |
-| `tests/test_split_module.py`, `tests/test_import_layering_census.py`, `tests/test_derive_pass_identity.py`, `tests/test_fork_safety_reexec.py` | RED's T1-T10 |
+| `tests/test_split_module.py`, `tests/test_import_layering_census.py`, `tests/test_derive_pass_identity.py`, `tests/test_fork_safety_reexec.py` | RED's T1-T10 (T11 is `tests/test_repoint_citations.py`, above) |
 | inventory 3's test files | the path, key or glob that names a moved unit, nothing else ([[#r4-tests]]) |
 | R0 11's places outside tests; R10's docs | re-pointed where they name a moved concern |
 {#files-table}
@@ -514,13 +566,13 @@ not edited); the instruction units. {#files-not}
    old core before the fast-forward and loads a new member after it: the deploy restarts every
    such process at once (R9 3). {#risk-loud}
 8. **SA-8 Nothing handed off on paper:** each deferral has a home: the exception rows
-   ([[#exceptions]]), citations (29.6, Q6), L2's shared primitives (ADR 0006 question 1),
-   private names ([[#r6]]), the cost (0.95.0's profiling pass), the `VERBS` order (R0 12, Q7).
-   {#risk-handoff}
+   ([[#exceptions]]), the citation pass (29.6, with this task's tool and dry run, [[#r8]]), new
+   citations' form (Q6), L2's shared primitives (ADR 0006 question 1), private names ([[#r6]]), the
+   cost (0.95.0's profiling pass), the `VERBS` order (R0 12, Q7). {#risk-handoff}
 9. **SA-9 The number measures the claim:** sizes are `wc -l` at the base and after each move;
    criterion 4 is the tool's `plan` projection, checked against the real file after the last
    move of its phase. {#risk-measure}
-10. **SA-10 The test can fail for its reason:** RED's T1-T10 are seen failing at the base for
+10. **SA-10 The test can fail for its reason:** RED's T1-T11 are seen failing at the base for
     the reasons in [[#red-list]]; T6 asserts the unit's `__module__`, so it cannot pass on an
     unmoved unit. {#risk-power}
 
@@ -538,18 +590,22 @@ unless named.
 | T2 | the import point, on a **mixed family**: a synthetic core with a class over one `methods` member and a table naming the defs of one `defs` member, both in one map; the tool moves each member by its own kind, places the class and the table after the block, and refuses a moved default that reads a later core name | no per-member kind, no such rule |
 | T3 | a shared helper lands in one member; its sibling reads `<alias>.<name>`; the core re-exports it; the `symtable` re-check passes that and names a bare read | no such rule |
 | T4 | `check` replays a 29.5a move commit (a regression case, passing), a `methods` move and T2's mixed-family moves, and names a hand edit planted in a moved method (`_st.` removed from one read) | no `methods` replay |
-| T5 | `gate` per family names its surface on a planted change: a `Store` method's default, an op's handler, a verb's description, and on T2's mixed family both a mixin method's default and a table's handler; and the surface gate names an extra public name planted on a core | no dumps for the three families |
+| T5 | `gate` per family names its surface on a planted change: a `Store` method's default, an op's handler, a verb's description, and on T2's mixed family both a mixin method's default and a table's handler; and the surface gate names an extra public name planted on a core. **Determinism:** each family's dump of an unchanged tree, made in two child processes, is byte-identical, with a default whose `repr` carries an address (an object instance) in the synthetic core | no dumps for the three families |
 | T6 | **the patch still lands** (AC-3), per family, through the entry point users call: a Store method on a throwaway store; a verb through `VERBS[name].run`; an op through `daemon.call(root, op, ...)` to an **in-process** `Daemon(root)` served on a daemon thread (`threading.Thread(target=d.serve_forever, daemon=True)`, as `tests/fixtures/suite_health/case_inprocess_daemon.py` does), on a short `mkdtemp()` root, stopped through `OPS["stop"]` within `stop_grace_s()` (conftest's in-process registry checks it). The request crosses the real socket, `_handle` and the op table, and runs on the serve thread in the test's process, so a patch set in the test reaches it; a spawned daemon (`spawn_daemon_subprocess`) never sees the patch and is not used. For each name in inventory 1 that a moved unit reads: patch it on the core, invoke that unit, see the patched object, and the unit's `__module__` is its member. A name no moved unit reads has no probe; the summary lists it | the units are not in members |
-| T7 | the member census per family; the mixin census; the naming check over `src/refmatrix/` with a planted `select.py` | no such families or mixins |
+| T7 | the member census per family, with a synthetic test that patches a re-export on the core (named with its test, name and member); the mixin census; the naming check over `src/refmatrix/` with a planted `select.py` | no such families or mixins |
 | T8 | the ceiling census | seven modules over, no exceptions file |
 | T9 | the derive tables | the store members are absent |
 | T10 | `tests/test_fork_safety_reexec.py`, in a child process: `refmatrix.store:Store`, `refmatrix.daemon:OPS` and `refmatrix.verbs:VERBS` import under those names; `Store.__mro__` names the map's mixins; `python -m refmatrix.cli version` exits 0 | `Store` has no mixins |
+| T11 | `tests/test_repoint_citations.py`: [[#ac-8]]'s cases on a fixture repository built in a tmp git repo: the first-writing commit, the reflow, the longer token, the three unresolved shapes, the pins, the citation form for a method and for a def that left the core, `--dry-run` writes nothing | no `tools/repoint_citations.py` |
 {#red-list}
 
 ## Acceptance {#acceptance}
 
-- **AC-1:** each gate and guard was run once on its planted break and failed, naming it (T1-T9's
-  planted cases; T5 for the gates). {#ac-1}
+- **AC-1:** each gate and guard was run once on its planted break and failed, naming it (T1-T11's
+  planted cases; T5 for the gates). Besides those, on scratch branches: a one-character edit to
+  `pagerank.py` fails the pass-module gate; a test made to fail with a different E line fails
+  the phase-set and the full-suite comparison; the ceiling's 3,001-line plant sits in a
+  subpackage, so a non-recursive census would pass it and this one fails it. {#ac-1}
 - **AC-2:** every commit passed its gates; the two full suites are equal as [[#r4-gates]] says;
   the summary lists the base failures and the same failures at the end (the runner's
   comparison by node id and E line). {#ac-2}
@@ -561,6 +617,29 @@ unless named.
   the mixin census passes on the tree and fails on each plant (T7, T10). {#ac-5}
 - **AC-7, AC-13:** every guard of [[#censuses]] passes on the tree and fails on each planted
   case (T7, T8, T9). {#ac-7}
+- **AC-8: the citation tool is ready and its dry run recorded** (T11, on a fixture repository
+  the test builds in a tmp git repo). The tool:
+  - rewrites a line citation to the right symbol, in [[#r8-citation-form]], when the def moved:
+    a method to `<core>.py::<Class>.<method>`, a def the core no longer binds to its member;
+  - **resolves at the commit that first wrote the citation:** a spec written at commit A cites
+    `mod.py:10`, where line 10 held `def f` at A; the spec is edited at commit B on a different
+    line, by which time line 10 holds `def g`; at `HEAD` it holds `def h`. The tool writes
+    `::f`; resolving at B would write `::g` and at `HEAD` `::h`, and the fixture fails on either;
+  - **follows a reflow:** at commit C the paragraph is re-wrapped so the token sits on another
+    line of the spec, unchanged; the tool still writes `::f` (a `git blame` on the line would
+    resolve at C);
+  - **does not confuse a token with a longer one:** `mod.py:100`, added at a later commit D
+    where line 100 holds `def k`, resolves at D (`::k`) and `mod.py:10` still at A (`::f`); a
+    substring search (`-S'mod.py:10'`) would also hit D;
+  - lists as unresolved a citation whose sentence names `f` while the resolved def is `g`; a
+    token added at two commits where line 10 held different defs; a module-level line (no
+    guess);
+  - lists a qualified-name pin, an allow-list key on a core and a non-recursive glob as pins,
+    never rewritten;
+  - writes nothing under `--dry-run`.
+
+  The dry run over `workflow/plans/` and `docs/` is in the summary ([[#r8-dry-run]]). No spec
+  is rewritten by this task. {#ac-8}
 - **AC-11:** the maps of [[#r8]] are published, and `refmatrix.store:Store`,
   `refmatrix.daemon:OPS` and `refmatrix.verbs:VERBS` import under those names in a child
   process (T10). {#ac-11}
@@ -577,6 +656,10 @@ unless named.
   the same exit code and lines as at the phase's base, with the hook PATH's `rmx` being the
   branch's own console script, and `scripts/gen-cli-tree.py --check` exits 0 (the
   generated-config gate; its PATH rule is in [[#r4-gates]]). {#ac-16}
+- **AC-17: stamps under an unmapped pass name** (only if R0 9 counts any): the task stopped
+  before the store phase merged, the summary names the stores, pass names and counts, no stamp
+  was rewritten, and the lead's choice ([[#r9-restamp]]) is recorded (the lead's read; no
+  test). {#ac-17}
 
 ## Out {#out-of-scope}
 
@@ -585,7 +668,8 @@ unless named.
 - `Store` or `Daemon` as composed objects
   ([[refmatrix/adr-0006-module-layout-and-layering#composition-later]]).
 - The private-name census and its pass rows ([[#r6]]); the derive digest ([[#r5-digest]]).
-- The citation tool and its fixtures; 29.6's pass ([[#r8]]). {#ac-8}
+- 29.6's pass over the specs, and the tool's `--check`, `--check-diff` and `--verify-map`
+  modes ([[#r8-pass]]).
 - Moving L2's shared primitives out of `verbs` (ADR 0006 question 1); the `handoff` and
   `telemetry` seam (29.3 slice h); the test regroup.
 - Any behaviour change or bug fix; a formatter pass; editing `cli/`.
@@ -594,13 +678,12 @@ unless named.
 
 ## Process and decisions {#decisions}
 
-Phase 0 is a first build (the tool's new modes and the guards), so RED and GREEN are two
-`ch-builder` agents ([[#red-list]]; CLAUDE.md `#practice-stance`); GREEN then makes every move.
-No mutation loop; 0.95.0's release pass covers it. Standing: plan-29 D16 (a core keeps its
-module's name), D18 (sorted comparison, applied to `VERBS`), D19 (`refmatrix.store` stays a
-module, `Store` one class), D21 (the store cut by method), D23 (short form), D24 (built); Q124;
-L350 (2); L532 (the eight questions below, each (a)); L549 (first in 0.95.0, alone).
-{#decisions-body}
+Phase 0 is a first build (the split tool's new modes, the citation tool and the guards), so RED and
+GREEN are two `ch-builder` agents ([[#red-list]]; CLAUDE.md `#practice-stance`); GREEN then makes
+every move. No mutation loop; 0.95.0's release pass covers it. Standing: plan-29 D16 (a core keeps
+its module's name), D18 (sorted comparison, applied to `VERBS`), D19 (`refmatrix.store` stays a
+module, `Store` one class), D21 (the store cut by method), D23 (short form), D24 (built); Q124; L350
+(2); L532 (the eight questions below, each (a)); L549 (first in 0.95.0, alone). {#decisions-body}
 
 ## Open questions {#open-questions}
 
