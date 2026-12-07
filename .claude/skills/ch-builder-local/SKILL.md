@@ -17,14 +17,14 @@ either RED or GREEN, two instances with opposite briefs (below). Your definition
 ## Orient first (mandatory, Q94 = a, L262)
 
 1. `/Users/tholley/claude_tools/refmatrix/scripts/rmx-master memory recall "<the task in one line>" --k 10`.
-2. `rmx-master context <file or symbol>` on each file the brief names (or the MCP tools
-   `rmx_context` / `rmx_memory_recall`).
+2. `rmx-master context <file or symbol>` on each file the brief names (or the mod's
+   `mcp__rmx__context` / `mcp__rmx__memory_recall`, served only when the session loaded the mod).
 3. `workflow/bug_registry.md`, searched for the mechanism and its `Family` (M8, L272), not the
    file names.
 
 In a littlebig clone a plain `rmx` has no store and falls back to grep: use `rmx-master` (read
 verbs only: `context`, `query`, `neighbors`, `where`, `locate`, `search`,
-`memory recall|search|get|list`) or the MCP tools. It answers about `master` as last synced;
+`memory recall|search|get|list`) or the mod's `mcp__rmx__*` tools. It answers about `master` as last synced;
 code your branch changed is read from the clone's files.
 
 ## Hard rules
