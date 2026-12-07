@@ -25,7 +25,7 @@ rel: implements -> [[refmatrix/adr-0007-instruction-architecture#memory-index]]
 rel: depends-on -> [[task-26.7-memory-index-by-subject]]
 rel: amends -> [[task-26.7-memory-index-by-subject#cap]]
 rel: derives-from -> [[bsd-267-257fe8f6#s1]]
-rel: derives-from -> [[bug_registry#bug-398]]
+rel: derives-from -> [[finished-bugs#bug-398]]
 rel: derives-from -> [[agent-brief-arch-1f]]
 
 **Why.** 26.7's render folds feedback last, but every feedback memory has the same virtual

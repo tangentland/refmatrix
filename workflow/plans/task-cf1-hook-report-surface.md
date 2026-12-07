@@ -20,7 +20,7 @@ metadata:
 rel: implements -> [[2026-12-01-pattern-scan-hook-stderr-not-a-surface#class-fix]]
 rel: implements -> [[bsd-open-findings#open-table]]
 rel: derives-from -> [[ledger-rulings#rulings]]
-rel: derives-from -> [[bug_registry#bug-497]]
+rel: derives-from -> [[finished-bugs#bug-497]]
 rel: derives-from -> [[agent-brief-arch-cf1]]
 rel: depends-on -> [[refmatrix/adr-0007-instruction-architecture#dispatcher-failure]]
 rel: amends -> [[task-26.10-feedback-class-map#d4-check]]
