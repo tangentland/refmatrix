@@ -76,9 +76,10 @@ Read 2026-12-07; the live dir by listing only.
 
 ## Scope {#parts}
 
-In: the verb, its CLI and mod adapters, the bridge's `root=`, and bug-213 (AC-7). Out, by ruling:
-bug-208 (fix-208, Q312); the bug-220 reroute, its own spec released with 31.6 before 26.8's
-AC-5b (Q313); bug-202's two rows, 27.5's (Q114 = a). This task edits no `_DERIVE_PASS_MODULES`
+In: the verb, its CLI and mod adapters, the bridge's `root=`, bug-213 (AC-7), and bug-202's
+read-only existence check (AC-9). Out, by ruling: bug-208 (fix-208, Q312); the bug-220 reroute,
+its own spec released with 31.6 before 26.8's AC-5b (Q313); bug-202's restore, 27.5's (Q114 = a
+moved the build of `--force-rebridge` there, not the check; L-265-1). This task edits no `_DERIVE_PASS_MODULES`
 module (`ingest.py`, `ingest_gmd.py`, `session_ingest.py`), so its release flips no derive
 verdict and needs no Q40 reingest. {#parts-body}
 
@@ -190,7 +191,8 @@ Each criterion says why, and names its tests (the R ids of [[#red]]).
 - **The cwd never decides.** `--require-cwd-match` refuses (exit 2, both roots named, nothing
   changed) when the caller's store (`discovery.store_for_cwd`) differs. On MCP or the mod an
   explicit `root` or `project` naming another store is a `VerbArgsError` naming both, and nothing
-  runs; the transport's default root is ignored, as the cwd is (s11). R1. {#d2-explicit}
+  runs; one naming the memdir's own store runs exactly as the default does; the transport's
+  default root is ignored, as the cwd is (s11). R1. {#d2-explicit}
 - **The bridge takes the root.** `_sync_memory_dir(memdir, root=None)` and
   `_ingest_gmd_sync(…, root=None)` gain the keyword (None keeps today's callers unchanged);
   `handoff.finalize_save_state` passes its `root`, which fixes r2 m8 for every MCP save-state;
@@ -419,6 +421,33 @@ From the 0.94.0 deploy any session can run the verb on its own dir, four release
 
 R7, R20. {#d10-body}
 
+### AC-9. bug-202's existence check, read-only {#d11-bug202}
+
+bug-202 left two rows in refmatrix's store, `guardrail-coordinator-lane-dispatch` and
+`guardrail-two-writers-one-logical-db`, with all their anchors lost. Whether their files exist
+decides whether 27.5 restores them, and 27.5 AC-5 runs only if this check found the files, so
+this task runs it, at its start, as the archive and plan-26 (`#rev-round-7`, s4) keep it
+(L-265-1). It writes nothing to any store or memory dir. {#r-202a-why}
+
+- **The check.** For each id: read the row with `scripts/rmx-master memory get <id>` (a read
+  verb against the live store) and record its `metadata.source_path`; test that path as written
+  and as resolved; if it is absent, search for a GMD file whose frontmatter `id` equals the id,
+  over `~/.claude/projects/*/memory` and the repo roots in
+  [[plan-27-memory-fleet-rollout#survey]], skipping `_frameworks_and_libraries` and never from
+  `/`. {#r-202a-check}
+- **The log.** Every command and its result goes to
+  `workflow/review-output/26.5-bug202-existence.log`, which names, per id, the `source_path`, the
+  existence result and the branch taken.
+- **Found (expected: on 2026-11-27 both files sat at their rows' `source_path`, in cliquedb's
+  in-repo memdir):** the log hands the decision to 27.5, which settles which store owns the rows
+  and, if they belong, builds and runs the single-file `--force-rebridge`
+  ([[task-27.5-cliquedb-at-session-boundary#r-202b-live]]). Nothing is built or restored here.
+- **Not found:** the bug-202 row's restore note is closed with the reason and the log path; the
+  rows keep their bodies and are not forgotten (`feedback_decay_never_loses_knowledge`).
+
+Its evidence is the log, read by the lead at the merge; there is no pytest, since it reads the
+live store. RED runs it and commits the log. {#d11-body}
+
 ## Bounds {#bounds}
 
 | call | bound | on expiry |
@@ -460,7 +489,9 @@ R7, R20. {#d10-body}
   applied first, and its AC-5b reingest waits on bug-220's spec, not on this task
   ([[task-26.8-refmatrix-live-rollout#ac-5b]]). {#needs-268}
 - **plan-27 (0.98.0).** Each window reads its dir's marker first: a `backup` key means a session
-  organised it already. 27.0's `--merge-from` extends this verb. {#needs-27}
+  organised it already. 27.0's `--merge-from` extends this verb. 27.5 AC-5 reads AC-9's log and
+  runs only if the files were found; its line "the single-file bridge that 26.5 built" is stale,
+  since Q114 = a put that build in 27.5. {#needs-27}
 - **bug-220's spec** reuses `memdir_of` (AC-7). {#needs-220}
 
 ## RED tests {#red}
@@ -480,7 +511,7 @@ runs on the lane slots, group B (rule 9). E is the error at master `54dc52da`.
 
 | # | test | entry point | asserts | E |
 |---|---|---|---|---|
-| R1 | `test_the_store_comes_from_the_memdir` [default, `--store-from-memdir`, `--require-cwd-match`, explicit project] | CLI in root A on B's memdir; the MCP tool with `project=A` | rows in B, none in A (twice) / exit 2 naming both, nothing changed / `VerbArgsError` naming both, nothing changed | `Error: No such command 'organise'.` / unknown tool |
+| R1 | `test_the_store_comes_from_the_memdir` [default, `--store-from-memdir`, `--require-cwd-match`, explicit other project, explicit own project] | CLI in root A on B's memdir; the MCP tool with `project=A`, then `project=B` | rows in B, none in A (twice) / exit 2 naming both, nothing changed / `VerbArgsError` naming both, nothing changed / the default's result: rows in B, none in A | `Error: No such command 'organise'.` / unknown tool |
 | R2 | `test_a_memdir_not_given_as_its_projects_path_is_refused` [relative, symlink target, outside `projects/`, the slug dir, a subdir] | CLI | exit 2 with the fix text; dir and stores unchanged | no such command |
 | R3 | `test_an_unregistered_store_is_named_not_found_from_the_cwd` [inside, outside, home memdir] | CLI | inside: exit 2 naming the root and `rmx daemon start`; outside: `no store`, files moved, no rows; home: files moved, `held (plan-27 Q4)`, no rows | no such command |
 | R4 | `test_save_state_bridges_the_root_it_was_given` (`test_save_state.py`) | MCP `rmx_save_state`, `root=B`, from a process in A | the save-state's row in B, none in A | the row lands in A (r2 m8) |
@@ -536,6 +567,7 @@ missing or not runnable (R20).
 | `src/refmatrix/cli/state_cmds.py` | `save_state` | AC-6's line |
 | `mod/src/generated/*`, `docs/ARCHITECTURE.md` | regenerated | `modgen --write`; `scripts/gen-cli-tree.py` (`tests/test_docs_generated.py` fails on drift) |
 | `tests/test_memory_organise.py` (new), `test_save_state.py`, `test_savestate_mtype.py`, `test_global_memory.py` (`_STORELESS_EXEMPT`) | | R1-R20 |
+| `workflow/review-output/26.5-bug202-existence.log` (new) | | AC-9's log |
 
 {#files-table}
 
@@ -605,7 +637,8 @@ AC-5 (r3 m8, r4 s3) → AC-4 step 7; AC-6 → AC-4's recall paragraph; AC-7 (S3,
 r4 m1, r5 m5) → AC-5; AC-8 (plan Q2, r2 m4, L301) → AC-6; AC-9 → Interface; R-264a-d and AC-264
 (a)-(e) → AC-2, AC-4, AC-7, R17-R19; R-220a → AC-7; the test strategy and mutation table → RED;
 26.3 GREEN's rollback rule → AC-5; plan-29's 29.3 slice a (git calls) and slice h (the bridge's
-root) → [[#fresh-plan29]]; plan-31's 31.1 (refused frontmatter) → AC-2. {#ledger-carried}
+root) → [[#fresh-plan29]]; plan-31's 31.1 (refused frontmatter) → AC-2; R-202a, R-202c and AC-202's log → AC-9
+(L-265-1). {#ledger-carried}
 
 Changed, with the reason:
 - **The forced re-bridge** covered every save-state; it now covers the `mtype_repair` rows,
@@ -645,11 +678,15 @@ Moved out or dropped, with the reason:
 - A non-GMD file on the sync route (P10): bug-220's spec. {#fresh-sync-plain}
 - The wrap-only caller list: bug-220's spec, whose queue it served. {#fresh-callers}
 - AC-220's bounds: bug-220's spec; the general test rules are in [[#red]]. {#fresh-bounds}
-- bug-202's existence check (R-202a): 27.5 decides which store owns the two rows (Q114 = a,
-  [[task-27.5-cliquedb-at-session-boundary#r-202b-live]]). {#r-202a}
-- bug-202's single-file force (R-202b): 27.5's, if it keeps the rows. {#r-202b}
-- bug-202's premise of 2026-11-13: false since 2026-11-27. {#bug202-why}
-- bug-202's amendment (Q114 = a): as above. {#bug202-amended}
+- bug-202's existence check (R-202a): **carried, not moved** (L-265-1, the lead): Q114 = a moved
+  only the build of the force, and 27.5 AC-5 runs on this check's result. It is AC-9. The
+  redo's first ledger sent it to 27.5; that was wrong. {#r-202a}
+- bug-202's single-file force (R-202b) and its sandbox test: 27.5 builds and runs it if the rows
+  belong in refmatrix's store (Q114 = a; the archive's `#bug202-amended`), so nothing is built
+  here. {#r-202b}
+- bug-202's premise of 2026-11-13 (no file found): false since 2026-11-27; AC-9 records the
+  current facts. {#bug202-why}
+- bug-202's amendment (Q114 = a): carried as AC-9's two branches. {#bug202-amended}
 - The lead rulings of 2026-11-13: T2-O1 → bug-220's spec; T2-O2 → 27.5; T2-O3 → fix-208; T2-O4
   → AC-7 (`memdir_of` reads the marker through `is_organised`); T2-O5 → 26.8 AC-8.
 - Q8 b: closed on 2026-11-13 (Q8 = a); nothing changes. P7 → 26.9; P8 → done (ADR-0005
