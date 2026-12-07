@@ -28,7 +28,10 @@ rel: amends -> [[refmatrix/adr-0008-two-tier-verb-host#lanes-five]]
 
 **R1 gate: passed.** A timer's `$.prompt.submit` wakes an idle session, interactive and
 headless; `wait: false` enters a running turn at its next step; the submitting mod's own
-`prompt.submit` hook does not hear its submits ([[mod-probe-batch9-results#meaning]]). **R2
+`prompt.submit` hook does not hear its submits ([[mod-probe-batch9-results#meaning]]). It does
+hear the woken turn's `turn.start` and `turn.complete`, and the submit resolves as that turn
+starts (`logs/interactive-rp11.log` lines 2-5): D6's idle tracking and D7's ack-on-resolve read
+those, never the prompt hook. **R2
 gate (the lead, batch 10, before GREEN merges):** a timer's `$.session.send({ to: { agentId } })`
 starts a turn in an idle teammate (the API says so; it resolves "once queued", so a queued,
 never-woken message would be silent, bug-487's shape). If it reads no, AC-11's fallback (the
