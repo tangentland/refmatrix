@@ -664,6 +664,8 @@ def test_stack_term_guard_reads_a_pack_by_its_forms(line, label):
 # hand only in installed files (I1.d #preloads), never in a core.
 
 STANCE_MARKER = "<!-- rmx:practice-stance -->"
+# bug-642: the marker where the render writes the fallback naming each preloaded skill
+PRELOADS_MARKER = "<!-- rmx:preloads -->"
 _HEADING = re.compile(r"^(#{1,6})[ \t]")
 _PREAMBLE_AGENTS = ("gmd-curator",) + _iu.CORE_ROLES
 
@@ -715,6 +717,14 @@ def preamble_problems(role: str, text: str) -> "list[str]":
                         f"`{STANCE_MARKER}`")
     elif marks[0] not in section:
         problems.append("the practice-stance marker is outside #project-profile")
+    # bug-642: a named teammate gets no preloaded skill body, so every core carries ONE preloads
+    # marker in its preamble, where the render names each skill of its `skills:` line
+    pre = [i for i, ln in enumerate(lines) if "rmx:preloads" in ln]
+    if len(pre) != 1 or lines[pre[0]].strip() != PRELOADS_MARKER:
+        problems.append(f"{len(pre)} preloads marker line(s); want exactly one "
+                        f"`{PRELOADS_MARKER}`")
+    elif pre[0] not in section:
+        problems.append("the preloads marker is outside #project-profile")
     # L332 (1), amending task-H1.c AC-7 (bsd-h1c1 r1 B1): until H1.f composes the last
     # consumer, every core carries ONE canonical overlay line, right in both modes (a composed
     # agent has `<role>-local` preloaded and skips it; an uncomposed one reads the file). Any
@@ -825,6 +835,8 @@ def _plant_preamble(text: str, plant: str) -> str:
         lines = [ln for ln in lines if ln.strip() != STANCE_MARKER]
     elif plant == "marker-outside":
         lines = [ln for ln in lines if ln.strip() != STANCE_MARKER] + ["", STANCE_MARKER]
+    elif plant == "missing-preloads-marker":
+        lines = [ln for ln in lines if ln.strip() != PRELOADS_MARKER]
     elif plant == "skills-line":
         close = lines.index("---", 1)
         lines.insert(close, "skills: [self-audit, lane-verify]")
@@ -849,6 +861,8 @@ _PREAMBLE_PLANTS = {
     "missing-marker": "0 practice-stance marker line(s)",
     "marker-outside": "the practice-stance marker is outside #project-profile",
     "skills-line": "a `skills:` key in the frontmatter",
+    # bug-642: a core without the preloads marker renders no fallback for a teammate
+    "missing-preloads-marker": "0 preloads marker line(s)",
 }
 
 

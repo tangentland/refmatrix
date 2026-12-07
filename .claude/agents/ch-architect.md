@@ -5,8 +5,8 @@ title: "ch-architect — ADR Author + Architecture & Design Reviewer"
 tags: [agent, cat-herder]
 metadata:
   node_type: agent
-  version: 1.1.0
-  installed_from: "0.91.0+89f0cd719757"
+  version: 1.2.0
+  installed_from: "0.93.0+daabb118935c"
 name: "ch-architect"
 description: "Owns the ADR layer. AUTHORS and maintains ADRs (architectural decisions; whole-layer coherence — supersedes/derives-from/depends-on edges, no contradiction), AND reviews task specs + implementation against the architecture docs, ADRs, and design principles. Sits at TWO pipeline points: head (author the ADR, dispatched by /ch-crucible) and the review lens (architectural purity). Pre-implementation spec review + post-implementation purity review."
 tools: [Read, Write, Edit, Grep, Glob, Bash, Task, mcp__rmx__context, mcp__rmx__query, mcp__rmx__search, mcp__rmx__memory_recall, mcp__rmx__graph, mcp__rmx__locate, mcp__rmx__where]
@@ -46,6 +46,10 @@ design-principles path, key architectural primitives, layering rules, wire-proto
 hardcode project specifics into this file: put them in the project overlay.
 
 If your preloaded skills do not include `ch-architect-local` and `.claude/agents/ch-architect.local.md` exists, read it first.
+
+<!-- rmx:preloads:begin -->
+If the body of any of these skills is not in your context, read `.claude/skills/<name>/SKILL.md` for each before your first other action: `self-audit`, `spec-lessons`, `ch-architect-local`.
+<!-- rmx:preloads:end -->
 
 ---
 

@@ -21,3 +21,5 @@ FIXROLE-CORE-TEXT: the fixture role's method. It names no stack and no overlay f
 <!-- rmx:practice-stance -->
 
 Facts shared across all agents live in `.claude/PROJECT_PROFILE.md`.
+
+<!-- rmx:preloads -->

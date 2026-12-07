@@ -56,13 +56,16 @@ same selection. {#constraints}
 Three parts compose (the inventory's shapes 1-3): one **pool** of typed items is the data model,
 the **curator** is the write path, **select** is the read path. {#design-lead}
 
-1. **The pool.** Every piece of applicable context carries one header wherever its file lives:
+1. **The pool.** Every piece of applicable context is an entity with a few intrinsic fields,
    `kind` (feedback, impression lesson, spec lesson, registry lesson, class fix, ruling, unit,
-   fact), `form` (rule, lesson, procedure, fact), `scope` (named code areas, roles, events),
-   `strength` (times seen, with the sighting ids), `status` (live, superseded, retracted,
-   `encoded-as <unit>`, history), `gist` (one imperative line, "a change that does X → do Y"),
-   `guard` (a unit or test id, or `prose-only`). Files stay with their owners; the bridge and
-   ingest index the header as fields, so one query selects across kinds. The class maps,
+   fact), `form` (rule, lesson, procedure, fact) and `gist` (one imperative line, "a change that
+   does X → do Y"), and its relationships are attributed edges (L569): `scoped-to -> [[area]]`
+   (and roles, events), `sighted-in -> [[finding or row]] {date, level}`, `guarded-by` or
+   `encoded-as -> [[unit or test]]`, `supersedes` / `amends`. `strength` (the sightings) and
+   `status` (live, superseded, retracted, encoded, history) are derived from the edges, never
+   kept as fields. Files stay with their owners and are the source: every field and edge attribute is written in
+   the file, and the bridge derives the store's copies (36.8), so a rebuild from file content
+   alone reproduces them (L570) and one graph query selects across kinds (L568). The class maps,
    `IMPRESSIONS.md` and `spec-lessons.md` become views over the header. {#pool}
 2. **The curator** runs on every write path (a memory add or the bridge, a ch-bsd report, a
    registry row, GREEN's `spec issues:` line, an agent's L562 ask, an L-row): classify (kind,
@@ -78,7 +81,9 @@ the **curator** is the write path, **select** is the read path. {#design-lead}
    10.3 emitted dir, extended from units to every item) keeps an item already held from being
    sent again; one delivery-row schema (the instruction ledger's, `unit` widened to `item`)
    feeds the review. The cue is the brief plus its named files for an agent start, the tool and
-   its arguments or the touched path for a tool event, never the prompt text (Q329). {#select}
+   its arguments or the touched path for a tool event, never the prompt text (Q329). Prompt recall
+   and scan-prompt (back on once 34.2's strip ships, L571) are channels under `select`: the
+   prompt text is only their knowledge query, under the one packer and held filter. {#select}
 
 ## Modes of operation {#modes}
 
@@ -107,14 +112,15 @@ and measures it on recorded sessions before any channel trusts it. {#modes-build
 | id | task | kind | when |
 |---|---|---|---|
 | 36.0 | **ADR:** the pool's header, the scope vocabulary, the modes and their detection contract, `select`'s contract and pack order, the one once-ledger and delivery row, the curator verb and its write paths; an amendment of ADR 0007 or ADR 0009 beside it (the architect's call), stating which ADR 0007 sections it amends | ADR (ch-architect) | now |
-| 36.1 | **Code areas:** the named areas with their globs (registry Families and spec subjects merged into them, the SA rubric kept as a second axis); every tracked file under `src/`, `tests/`, `scripts/` and the templates maps to an area, checked by a lint; `brief.py` maps a brief's named files to areas | feature (spec) | spec now; build first |
-| 36.2 | **The header and its first backfill:** the header fields in GMD frontmatter (on 35.0's attributes where an item is not a file), linted; backfilled first for the lesson pools (impressions, spec lessons, PATTERN files, registry rows' `Guard` / `Family` / `Prior`), then feedback memories; `IMPRESSIONS.md`, `spec-lessons.md` and the class maps rendered as views | feature (spec) | after 36.1 and 35.0 |
+| 36.1 | **Code areas:** the named areas with their globs (spec subjects merged into them; the registry's Family kept as the mechanism facet and the SA rubric as the question facet, L572); every tracked file under `src/`, `tests/`, `scripts/` and the templates maps to an area, checked by a lint; a new `code_areas` module maps a brief's named files, and those of the specs it names (one hop), to areas (`brief.py` is the memory-brief detector, not agent briefs) | feature (spec) | spec now; build first |
+| 36.2 | **Items and their edges, and the first backfill:** the intrinsic fields in GMD frontmatter, the relationships as attributed `rel:` edges (L569), linted; backfilled first for the lesson pools (impressions, spec lessons, PATTERN files, registry rows' `Guard` / `Family` / `Prior`), then feedback memories; `IMPRESSIONS.md`, `spec-lessons.md` and the class maps rendered as views | feature (spec) | after 36.1 and 35.0 |
 | 36.3 | **The curator verb:** classify, match by mechanism, fold and supersede (plan-34's G6 fold half and G7's history move, used not rebuilt), the ladder with ask-first denies, retire, the per-scope budget; the write paths in [[#curator]] call it; the daemon's drift report; replaces the `IMPRESSIONS.md` hand fold, the spec-lessons release fold and the three hand promotion ladders. The spec settles the name against the existing `curate` and `curator` verbs | feature (spec) | after 36.2 |
 | 36.4 | **Select, the mode detector, the once-ledger:** `select(event, who, mode, cue)` as one verb every push channel calls; the mode detector over STM with its union fallback; 10.3's emitted dir as the one once-ledger; the delivery row widened to items; replaces the 4 packers and the per-channel `k` and section caps (one ladder from `hook_budget`) | feature (spec) | after 36.3 |
 | 36.5 | **I1.g as select's first slice (Q330):** the agent-start pack re-specced: cue = the brief plus its named files plus the role's mode; a scoped-lesson block before the recall; measured first by replaying M7's and M8's subagent rows (does the block reach their priors, at what bytes), on hand-built gists before 36.2's backfill; leaves row 7 | feature (spec) | spec and replay now; build after 36.4 |
 | 36.6 | **Always-on to target (absorbs I1.h):** prose `encoded-as` a unit leaves always-on text for its pointer line; `MEMORY.md` a view of the header; always-on bytes measured each release against ADR 0007's 17,849 B | change | after 36.3 |
 | 36.7 | **The measures (with I1.i):** `rmx review context` reads the one ledger: delivery then use, misses by class per release, the asks per brief and per spec by kind (POP row ak's tally folded in) | feature (spec) | with 36.4 |
 
+| 36.8 | **Edge attributes in the store (L569):** the bridge keeps a `rel:` edge's `{...}` attributes (GMD SPEC §5), which it parses and drops today, in the shape 36.0 decides; reads and set algebra can filter and rank on them; the facts log carries them; a parity check proves a rebuild from the files reproduces them (L570) | feature (spec) | after 36.0; before 36.2 |
 {#tasks-table}
 
 **Overlap with queued work (ctx-inv Q7):** I1.g moves here as 36.5; I1.h is absorbed by 36.6;

@@ -5,7 +5,7 @@ title: "ch-work-summary — Work Alignment & Summary"
 tags: [agent, cat-herder]
 metadata:
   node_type: agent
-  version: 1.1.0
+  version: 1.2.0
 name: "ch-work-summary"
 description: "Pre-implementation alignment. Produces holistic work summaries covering intent, assumptions, constraints, UI flow, backend linkages, and system effects. Modes: describe-work-report (non-interactive) and discuss-work-description (interactive)."
 tools: [Read, Grep, Glob, Bash, Task, mcp__rmx__context, mcp__rmx__query, mcp__rmx__search, mcp__rmx__memory_recall, mcp__rmx__graph, mcp__rmx__locate, mcp__rmx__where]
@@ -42,6 +42,8 @@ written and the summary conventions for this project). Never hardcode project sp
 file: put them in the project overlay.
 
 If your preloaded skills do not include `ch-work-summary-local` and `.claude/agents/ch-work-summary.local.md` exists, read it first.
+
+<!-- rmx:preloads -->
 
 ---
 
