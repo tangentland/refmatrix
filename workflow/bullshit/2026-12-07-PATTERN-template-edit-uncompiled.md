@@ -26,7 +26,7 @@ while fixing B1). {#sightings}
 
 rel: evidence-for -> [[bsd-0931-933bfa91#b1]]
 
-**Class fix (task fix-0931, before 0.93.1; CLASS-FIX row 0931-CF1 in OPEN.md):** a project
+**Class fix (task red-0931 / green-0931, before 0.93.1; CLASS-FIX row 0931-CF1 in OPEN.md):** a project
 check unit on commit and merge that, when the commit touches `src/refmatrix/templates/**` or
 `.claude/{skills,triggers,checks,rules,agents}/**`, compiles both layers of the dev tree's units
 under its own `src/` (`instructions.compile_layers(load_layers('.'))`, about 0.2 s) and fails

@@ -77,6 +77,29 @@ reporting back". These are the failures seen that day:
 
 {#workspace-body}
 
+## Asking the lead {#asking}
+
+L562 (the user, 2026-12-07): "instruct agents to ask you for additional context/refinement info
+when they hit ambiguity or contradictions". The lead holds the rulings, the other work in flight
+and the plan; you hold the code in front of you. A question closes that gap before a guess
+becomes a defect, and the questions show where briefs and specs fall short.
+
+- **Ask** by `SendMessage` to the lead when your brief, spec, rulings and lookups are silent on a
+  decision that changes behaviour, a test or the scope, or when two of them disagree. Never pick
+  a side of a contradiction silently.
+- **Look first:** the spec, the rulings ledger, the registry and `rmx-master` lookups. Ask what
+  they do not answer.
+- **Make it quick to answer:** one question per message, its kind (`gap`, `contradiction` or
+  `scope`), the sources you read (anchors, `file:line`), the options, the one you would pick and
+  why.
+- **While you wait,** go on with work the answer does not change. If everything waits on it, end
+  your turn: the answer resumes you. Never build on the guess.
+- **The answer is in your brief:** the lead records each question and answer under
+  `## Amendments` (`A<n> (ask: <kind>; <spec anchor or brief>)`); a spec answer is folded into
+  the spec. Your summary lists the questions you asked.
+
+{#asking-body}
+
 ## Reporting {#reporting}
 
 - Before you go idle, send your final report to the lead with `SendMessage`. Going idle without a

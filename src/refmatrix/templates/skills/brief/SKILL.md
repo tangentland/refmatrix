@@ -5,7 +5,7 @@ title: "brief: what a dispatch brief names before an agent starts"
 tags: [instruction-unit, skill, brief, dispatch]
 metadata:
   node_type: skill
-  version: 2.2.1
+  version: 2.2.2
 name: brief
 description: "Write an agent brief: a fixed template plus the task's delta, 40 lines or fewer; the kind of work, the clone, branch, base sha, what to read, the artifact, the hard rules, the orient-first step, and every ruling the agent needs."
 unit:
@@ -57,11 +57,11 @@ Before dispatching, the brief names:
    no importer sweep and no re-run of a test already run.
 6. **Orient first:** a memory recall on the task, a context lookup on each named file, and a
    bug-registry search on the area, with the findings named in the report.
-7. **Every ruling it needs,** sent with the brief, not only written to the plan.
+7. **Every ruling it needs,** sent with the brief; it asks the lead where its sources are
+   silent or disagree (L562).
 8. **A time box and the run limits,** and that it reports when done or blocked. The limits
-   are one column-0 line, `limits: tool_calls=N commits=N lane_runs=N active_min=N` (any
-   subset; an omitted key keeps the class default: build 400 / 30 / 12 / 180, review 300 / 10
-   / 6 / 120). Near a limit the agent is told once and asks for a raise it expects to need:
+   are one column-0 line, `limits: tool_calls=N commits=N lane_runs=N active_min=N`, every key
+   stated (never the class default). Near a limit the agent is told once and asks for a raise it expects to need:
    the shas done, what is left, the amount and why (L558). At a limit the hook denies all but
    SendMessage and the agent reports with that request; it cannot edit its brief. The lead
    judges whether it is effective and grants a raise only on a request: a `limits:` line below
