@@ -99,3 +99,10 @@ limits: tool_calls=450 commits=6 lane_runs=1 active_min=150
   at your committed sha. Read whether `checks.registry_rows` and R162 accept the word. If either
   needs a `src/` change, report it and do not edit `src/`: the lead logs the row. bug-534's Fix
   cell takes `ff6ead98`; escaping its index row's `||` is in scope. Summary `kind: change`.
+
+- **A3 (2026-12-07, the lead, on wd-6b's lane-run request):** granted, +1 lane run. The log's
+  E line is the test's own: `ARCH.write_text` raises at line 409 because the planted repo has no
+  `workflow/finished/` (the lead read `wd-6b-tidy.log`). Fix the fixture, commit, re-run the one
+  file once, write the summary (`kind: change`). The retargeted `finished-bugs#` links stand.
+
+limits: tool_calls=450 commits=6 lane_runs=2 active_min=150
