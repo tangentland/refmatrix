@@ -130,7 +130,7 @@ row, plan or practice holds it), *cost > saves*. {#verdict-key}
 | bug-491 | MOP | WITHDRAW | covered | Claude Code teammate delivery, not code; the operating rules and ch-builder overlay say SendMessage the report before going idle | a teammate report is lost (not delayed) |
 | bug-494 | MOP | WITHDRAW | covered | remedied by hand (`9dac86e1`, `d83d1afa`); the lead's rule: an amendment in a clone is a commit | an uncommitted brief amendment is lost again |
 | bug-496 | MOP | WITHDRAW | covered | one breach; the rule is in briefs and the ch-builder overlay, and a second breach is BULLSHIT at the next ch-bsd pass (L380 (1)) | a second `find /` by an agent |
-| bug-534 | MOP | FIXED | fix on master | `hooks.py:372-378`: both `curator status` entries go through `_counted` (24.6 R8); the installed `.claude/settings.json` wraps it with a counted failure line, no `\|\| true` | - |
+| bug-534 | MOP | FIXED | fix on master (`ff6ead98`) | `hooks.py:372-378`: both `curator status` entries go through `_counted` (24.6 R8); the installed `.claude/settings.json` wraps it with a counted failure line, no `\|\| true` | - |
 | bug-540 | MOP | WITHDRAW | never reproduced | `test_watch.py::test_run_watcher_picks_up_new_file` is not among full-0930's failures; seen under a pegged `fseventsd` | it fails with `fseventsd` at normal CPU |
 | bug-546 | MOP | WITHDRAW | no live consequence | the probe `3e321832` showed both checks fire today; only the committed plant is missing | the exemption filter or stale-entry assert is edited, or either is found not to fire |
 | bug-547 | MOP | WITHDRAW | covered | Claude Code handback behaviour, not code; the nested-reader practice (answer to a named file) holds it | a nested reader's answer is lost after the file practice is used |
@@ -151,7 +151,7 @@ fix-group items, 11 of the 14 mop-up rows. {#counts-ground}
 
 ## Groups that change {#groups}
 
-- **Dissolved:** G2 (all three withdrawn), G6 (all four), G10 (189, 490 withdrawn; 489, 512
+- **Dissolved:** G2 (all three withdrawn), G15 (339 withdrawn; 322 moves), G6 (all four), G10 (189, 490 withdrawn; 489, 512
   fixed; 493 moves), G13 (all five withdrawn), G16 (all four), G19 (355 withdrawn; 354 moves),
   G24b (both withdrawn), G21 (513 withdrawn; 485 moves).
 - **Moves:** bug-493 (practices.py's second supersedes mapper, the red gate test) joins **G8**
@@ -177,7 +177,7 @@ fix-group items, 11 of the 14 mop-up rows. {#counts-ground}
   `git add -A`); bug-604, bug-610, bug-611, bug-612 (6d's new bus and wake rows, a day old,
   none seen live). bug-153 is on a memory path; its ground is no live instance, not cost.
 - **FIXED, not withdrawn:** 208, 489, 512, 534 want `fixed <sha>` (`168be0db`, `90e07f84`,
-  `90e07f84`, 24.6 R8's merge) under the registry's closing rule, not `withdrawn`. {#close-list}
+  `90e07f84`, `ff6ead98`) under the registry's closing rule, not `withdrawn`. {#close-list}
 
 ## Self-audit {#self-audit}
 

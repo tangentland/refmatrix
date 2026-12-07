@@ -78,7 +78,7 @@ tags: [process, bugs]
 def test_withdrawn_rows_in_details_and_new_rows_are_archived(tmp_path: Path) -> None:
     root = tmp_path / "repo"
     (root / "scripts").mkdir(parents=True)
-    (root / "workflow").mkdir()
+    (root / "workflow" / "finished").mkdir(parents=True)   # the archive the script writes
     shutil.copy2(SCRIPT, root / "scripts" / SCRIPT.name)
     (root / "workflow" / "bug_registry.md").write_text(_REGISTRY)
     subprocess.run(["git", "init", "-q", str(root)], check=True)
