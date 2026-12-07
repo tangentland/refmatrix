@@ -1260,7 +1260,7 @@ rel: specified-by -> [[task-cf2-generated-config-ahead-of-runtime#mechanism]]
   never a per-kind subtraction, so a row that is read under a new kind is never said again.
 
 **2026-12-07, the context pool and its selection** (L557, L561, L565, L566; ADR 0009,
-Proposed; binds when ADR 0009 is accepted): {#amend-16}
+Accepted 2026-12-07, L576; binding): {#amend-16}
 
 rel: derives-from -> [[ledger-rulings#rulings]]
 rel: amends -> [[#contract]]

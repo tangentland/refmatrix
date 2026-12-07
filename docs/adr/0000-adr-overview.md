@@ -65,7 +65,7 @@ rel: related-to -> [[adr-format]]
 | [[refmatrix/adr-0006-module-layout-and-layering]] | Module layout and import layering: a file-size split under one namespace per family, imports that point down, a 3,000-line ceiling | Accepted |
 | [[refmatrix/adr-0007-instruction-architecture]] | Every rule delivered by the event that makes it actionable, from one generated source, with a recorded delivery | Accepted |
 | [[refmatrix/adr-0008-two-tier-verb-host]] | The two-tier verb host: each store's daemon serves its verbs over its own HTTP unix socket, in process, on lanes of its own; the hub serves the global tier; raw ops stay on line-JSON | Accepted |
-| [[refmatrix/adr-0009-context-pool-and-selection]] | One pool of typed context items with one header each, curated at write time by one verb and one ladder, selected by event, who, mode and code area through one select step | Proposed |
+| [[refmatrix/adr-0009-context-pool-and-selection]] | One pool of typed context items with one header each, curated at write time by one verb and one ladder, selected by event, who, mode and code area through one select step | Accepted (L576) |
 
 > ADR-0001 predates the GMD-required rule; converted to GMD 2026-09-06. It keeps the
 > extractor's key/value header from [[adr-format]] (id = filename stem, not adr-NNNN-slug).

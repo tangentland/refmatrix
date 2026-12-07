@@ -468,7 +468,7 @@ rel: derives-from -> [[spec-alignment-2026-11-26#rows-11-13]]
 
 rel: derives-from -> [[task-26.5-memory-organise-verb#questions]]
 
-- **2026-12-07 (b) (L565 Q326; ADR 0009, Proposed; binds when ADR 0009 is accepted).**
+- **2026-12-07 (b) (L565 Q326; ADR 0009, Accepted 2026-12-07, L576; binding).**
   [[#hooks]] changes in where a memory's one line comes from. The status stays Accepted; no
   folder, identity, marker or gating rule changes. {#amend-2026-12-07-b}
   - **A memory with a pool gist has one line, its gist.** ADR 0009 gives every pool item a
