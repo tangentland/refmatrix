@@ -21,7 +21,7 @@ rel: depends-on -> [[0930-red-notes#tests-b3]]
 kind: feature GREEN
 
 Branch `green-0930f`, from `15223171` (red-0930's `e28ede97` with master `8e786ed1`). Head of
-the code: `14bf8cc2`. {#summary}
+the code: `149b97dd` (B3 at `14bf8cc2`, then the lead's A2). {#summary}
 
 ## Orient {#orient}
 
@@ -58,6 +58,34 @@ the code: `14bf8cc2`. {#summary}
   - `_memory_write_root`'s docstring names the new commands and the resource-keyed guard, and
     states its two residuals. {#changes-body}
 
+### A2 (the lead, on open items 1 and 2) {#changes-a2}
+
+- `738c8485` (tests, A2): this is a test changed by a ruling.
+  - The resolver guard's `_is_sink_call` counts a call to a write verb as a sink when its action
+    is not a literal read action: a write literal, a write flag, a variable, or no action with
+    `**kw` forwarded. A call naming no action and passing no `**kw` takes the verb's default.
+  - New must-fail case `[planted-kw-helper]`. A helper that forwards `**kw` with `_root()` is
+    named as a bypass. Its twin, whose helper takes the resolver for a write, is a guarded
+    writer. A call with the default action (a read) is not a writer.
+  - The known-writer set gains the graph-write commands.
+  - The refusal is pinned per path: `_HAS_GLOBAL` paths keep `REFUSAL`; the others get
+    `REFUSAL_HOME` and no `--global`. `verb run` and MCP get the home-dir line.
+- `149b97dd` (src, A2):
+  - `focus_cmds._focus_verb`, `_matrix_verb` and `_canon_verb` resolve through
+    `_memory_write_root` when `verbs.writes_memory` says their forwarded call writes. Under the
+    new rule `_focus_verb` was a third forwarding helper; no caller passes a write through it
+    today.
+  - `discovery.refuse_storeless_memory_write(global_flag=)`. `_memory_write_root` reads the flag
+    from the click context: does the command have a `--global` option? `verbs.refuse_storeless_verb_write`
+    passes `False`.
+- Evidence. `scratchpad/guard_at.py` runs the rekeyed guard (the test file at `738c8485`) over
+  a ref's `src/refmatrix/cli/`.
+  - The plant names `planted_zap_kw` as a bypass.
+  - At master `8e786ed1` the bypasses include `add_concept`, `canon_link`, `derive_denotes_cmd`,
+    `forget_cmd`, the focus commands and more.
+  - At `14bf8cc2` only the 13 focus commands are left (through `_focus_verb`).
+  - At `149b97dd`: 96 writers, `bypass=[]`. {#changes-a2-body}
+
 ## Census of sites {#census}
 
 `rg -n "verbs\.(curate|matrix|canon|derive_denotes)\("` over `src/refmatrix/` finds four CLI
@@ -83,8 +111,9 @@ line for the whole file run is below.
 | `test_every_write_verb_is_refused_storeless_or_exempt[census]`, `[planted-verb]`, `[stale-exempt]`, `[planted-command]` | pass |
 | `test_memory_write_with_a_store_or_global_route_still_writes[curate-forget home]` | pass |
 
-Logs. Both ran on `scripts/lane-local.sh` group B, slot `rmxtest4`, at `14bf8cc2`. The mini
-was unreachable: one `DID NOT RUN`, so no run.
+Logs. The first two ran on `scripts/lane-local.sh` group B, slot `rmxtest4`, at `14bf8cc2`.
+The A2 run used slot `rmxtest5`, at `149b97dd`. The mini was unreachable both times
+(`DID NOT RUN`, so no run).
 
 - `workflow/review-output/green-0930f-b3-14bf8cc2.log`: `tests/test_global_memory.py`,
   `tests/test_mcp_*.py` (7 files, `test_mcp_parity.py` among them) and
@@ -94,7 +123,11 @@ was unreachable: one `DID NOT RUN`, so no run.
   `tests/test_verb_actions.py`. Nodes: `tests/test_rule_docs_in_graph.py::test_ac15_the_cli_prints_the_ops_counts`,
   `::test_ac15_daemon_down_the_cli_fails_loudly_and_writes_nothing`, and
   `tests/test_git_hooks_and_store_guard.py::test_every_cli_writer_outside_store_rw_refuses_a_git_tracked_catalog`.
-  Verdict: `344 passed in 90.95s`. {#tallies-body}
+  Verdict: `344 passed in 90.95s`.
+- `workflow/review-output/green-0930f-a2-149b97dd.log` (A2, the files touched):
+  `tests/test_global_memory.py`, `tests/test_verb_parity.py`, `tests/test_verb_actions.py`,
+  `tests/test_verb_daemon_states.py` and `tests/test_mcp_session_pointer.py` (the focus,
+  canon and matrix CLI twins). Verdict: `776 passed in 493.90s`. {#tallies-body}
 
 ## Self-audit {#self-audit}
 
@@ -106,7 +139,14 @@ init, or pass --global` and exited 1, with no preview and no prompt. `rmx forget
 --dry-run` printed `would forget 1: global_seed` and exited 0. `rmx verb run rmx_curate`
 (forget, `dry_run: false`) printed `{"error": {"message": "no store here: ...", "type":
 "StorelessMemoryWrite"}, "ok": false}` and exited 5. From the home dir, `rmx forget global_seed
--y` printed `forgot 1 entities` and exited 0. {#sa-1}
+-y` printed `forgot 1 entities` and exited 0.
+
+After A2, the same script at `149b97dd` gave these results.
+- `rmx forget` and `rmx add-concept` from a store-less dir print `Error: no store here: run
+  rmx init, or run it from your home dir to act on the global store`.
+- `rmx memory add p -c body` (it has `--global`) prints `Error: no store here: run rmx init,
+  or pass --global`.
+- `rmx verb run rmx_curate`'s envelope message starts with the home-dir line. {#sa-1}
 
 SA-10 power: RED's E lines are at `e187b13e` (`0930-red-notes#tests-b3`). For example,
 `test_storeless_memory_write_is_refused_loudly[nostore-curate-forget]` fails with `E
@@ -115,23 +155,24 @@ AssertionError: [curate-forget] a store-less memory write exited 0`, and
 write verbs neither refused store-less nor exempt: ['rmx_curate:forget', ...]`. GREEN wrote no
 new test. {#sa-10}
 
-SA-8 handoff: the residuals are in bug-597's row: `_SINK_NAMES`, and the guard's `**kw` blind
-spot (#open). The `--global` wording is open item 2, for the lead. {#sa-8}
+SA-8 handoff: the residual `_SINK_NAMES` is in bug-597's row. A2 closed the `**kw` blind
+spot and the `--global` wording; item 4 goes to 0.94.0's triage (the lead). {#sa-8}
 
 ## Open items {#open}
 
-1. The AST guard (RED's test, unchanged) does not see a helper that passes the action through
+1. Closed by A2 (`738c8485`, `149b97dd`). It was: the AST guard did not see a helper that passes the action through
    `**kw` as a sink by action. That covers `_matrix_verb` (`rmx_matrix`'s six writes) and
    `_canon_verb` (`link`). So `add-concept`, `link`, `canon link` and the rest are refused
    because their helper takes the resolver, not because the guard requires it. A helper that
    dropped the call would pass the guard. Named in bug-597's row and in
    `_memory_write_root`'s docstring. A guard fix (treat a call with `**kw` to an action-keyed
    write verb as a sink) is RED's file, for the lead to rule.
-2. L516's refusal line says "or pass --global". `rmx forget`, `protect`, `unprotect`, `noise`,
+2. Closed by A2 (`149b97dd`). It was: L516's refusal line says "or pass --global". `rmx forget`, `protect`, `unprotect`, `noise`,
    `unnoise`, the matrix commands, `canon link` and `derive denotes` have no `--global` flag.
    From a store-less dir, their routes are `rmx init`, `REFMATRIX_ROOT`, or the home dir. The
    line is pinned by RED's tests (`REFUSAL`), so it is unchanged here. This needs the lead's
    wording ruling.
 3. `_SINK_NAMES` stays a hand list (A1 (8)); bug-597's row names it as the residual.
 4. bug-600's guard is `prose-only` in family `test-isolation`. If this is the family's second
-   `prose-only` row, a guard task opens (bug-registry rule). {#open-body}
+   `prose-only` row, a guard task opens (bug-registry rule). The lead: 0.94.0's triage.
+   {#open-body}
