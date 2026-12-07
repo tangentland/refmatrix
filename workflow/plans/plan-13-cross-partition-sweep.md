@@ -15,7 +15,7 @@ metadata:
 
 **Reinstated 2026-12-06 (L513), measure first.** L512 retired it for a missing sessions gold set;
 the re-review below found 13.0 builds that set itself. Next: 13.0 re-specced for today's tree,
-run on the M lane during row 6b; 13.1-13.5 only on GO, with row 7 in 0.97.0; 13.6 dropped.
+run on the M lane during row 6b; 13.1-13.5 only on GO, with row 7 in 0.96.0 (L515); 13.6 dropped. 13.0 revision 2 (arch-130, `24caf8cb`): Q245.
 {#retired}
 
 **Re-review, 2026-12-06 (the user: "we need to re-review p13"; Q239).** The lead's L512 review
@@ -198,7 +198,9 @@ An earlier version of this section generalised refmatrix's store to the fleet an
 coming" — the same quote-one-store-as-the-world error this plan has now made twice. The sweep
 therefore DETECTS the dense half per store rather than assuming it, and reports `"dense": true|false`
 per leg, so a half-leg cannot return a healthy candidate count that hides its missing signal.
-{#legs-session}
+**Stale (arch-130, 2026-12-06):** all 109 session cards are now embedded, so the session leg is no longer
+symbolic-only; and `rmx context --include-sessions` reads one partition, so it cannot reach a card at all.
+13.0 revision 2 replaces this section's premises. {#legs-session}
 
 This also rescues [[#gate-0]]'s ceiling argument: the oracle union's ceiling is real precisely
 because the session leg cannot be improved by fusion — it has no second signal to fuse.

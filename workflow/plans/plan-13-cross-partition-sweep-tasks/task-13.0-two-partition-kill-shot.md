@@ -1,193 +1,288 @@
 ---
 gmd: "0.1"
 id: task-13.0-two-partition-kill-shot
-title: "Task 13.0: the oracle-union measurement that can end plan-13 without a verb"
-tags: [task, plan-13, measurement, sessions, partitions]
+title: "Task 13.0: does reaching sessions-refmatrix answer real re-asked questions the project partition misses? (the GO/STOP for plan-13)"
+tags: [task, plan-13, measurement, sessions, partitions, question-set]
 metadata:
   node_type: task
   status: pending
   plan: plan-13-cross-partition-sweep
   gate: GO/STOP
+  revision: 2
+  revised: 2026-12-06
 ---
 
-# Task 13.0: the oracle-union measurement {#root}
+# Task 13.0: the two-partition measurement {#root}
 
-> Plan: [[plan-13-cross-partition-sweep]]
-> Status: Pending
-> Gate: **GO/STOP for the entire plan**
-> Depends on: nothing — this task exists so nothing depends on an unmeasured claim
+> Plan: [[plan-13-cross-partition-sweep]]. Kind: a measurement task (no `src/`).
+> Gate: **GO/STOP for the plan.** GO: 13.1-13.5 are built with row 7 in 0.96.0 (L515).
+> STOP: the plan closes for this one report. Runs on the M lane during row 6b (L513).
+> Revision 2 (arch-130, base `02cab87f`) replaces revision 1 whole ([[#rev-2]]).
 
 rel: part-of -> [[plan-13-cross-partition-sweep]]
+rel: implements -> [[plan-13-cross-partition-sweep#rereview-2026-12-06]]
+rel: amends -> [[plan-13-cross-partition-sweep#gate-0]]
+rel: amends -> [[plan-13-cross-partition-sweep#question-set]]
+rel: derives-from -> [[agent-brief-arch-130]]
 rel: derives-from -> [[bsd-plan13-cross-partition-sweep-0cb8b1a]]
-rel: reinforces -> [[feedback_measure_the_path_users_run]]
+rel: derives-from -> [[bsd-plan13-r2-0cb8b1a]]
+rel: depends-on -> [[feedback_measure_rmx_on_its_own_problem]]
+rel: depends-on -> [[feedback_measure_the_path_users_run]]
+rel: depends-on -> [[refmatrix/adr-0003-canonical-partition-layout#isolate]]
+rel: depends-on -> [[cross-project-leak-audit-2026-12-06#l3]]
 
-## Requirements {#requirements}
+## Revision 2: what changed {#rev-2}
 
-- The audit's #b-1 killed the first arbiter: the MemAware store is ONE partition
-  (`eval/memaware/paths.py:44`), so a cross-partition mechanism cannot fire there. This task builds
-  the arbiter that can: **this repo's own store, which has both a project partition and
-  `sessions-refmatrix`.**
-- **No new production code.** Every condition runs through shipped surfaces. If this task needs a
-  `sweep` verb to produce its number, it has been written wrong.
-- **Composition is pre-registered before the set is built** (r2 #b-8). This task both builds the
-  question set and is judged by it, so the gold-partition mix is declared first — 50% project-gold,
-  50% session-gold, ±10% — and a set outside that band is rejected by the harness, not re-tuned.
-  Every reported delta carries its 95% binomial interval; at n=60 a 0.05 difference is three
-  questions.
-- **Source 2 is dead and source 1 is all there is:** `rel:` edges cannot have a session endpoint,
-  because `session_ingest.build_card` emits no `rel:` lines (r2 #b-7). The set comes from mined
-  `kind="scan"` query.log bodies (2180 available on this store) paired with judged golds.
-  `helix.log` is NOT a gold source — `project_helix_log_confounded` records it as structurally
-  confounded on the hook path.
-- Build a question set of **40–60 known-item questions** whose gold documents are identified, per
-  [[plan-13-cross-partition-sweep#question-set]]:
-  - mined from `.refmatrix/query.log` `kind="scan"` bodies (real prompts; `eval/memory_recall/mine_queries.py`
-    already mines these) paired with a gold document that is a memory, an ADR, or a session card;
-  - and/or `rel:` edges whose two endpoints resolve in DIFFERENT partitions — a labelled positive
-    by construction.
-  - Pooled + judged in the style of `eval/memory_recall/`. Every question records which PARTITION
-    its gold lives in; a set whose golds are all in one partition cannot measure a union and must
-    be rejected by the task's own check.
-- **Freshness check before measuring** (plan risk): report the lag of `sessions-refmatrix` — newest
-  session card vs newest session JSONL in `~/.claude/projects/`. A stale partition understates the
-  union. The lag is REPORTED, never silently accepted.
-- Conditions, all on the same question set and the same store:
-  | condition | command |
-  |---|---|
-  | control | `rmx context <q>` |
-  | sessions-on | `rmx context <q> --include-sessions` |
-  | sessions-only | `rmx session recall <q>` |
-  | memory | `rmx memory recall <q>` |
-  | **oracle union** | set-union of control ∪ sessions-only ∪ memory, scored as one list |
-- The oracle union is the SWEEP'S CEILING measured without building it: a perfect fusion cannot
-  retrieve a document no leg returned.
+- **The MemAware re-encoding arm is gone** (no MemAware framing: rmx is measured on its own
+  problem). **13.6 is dropped** (row 7 may retire scan-prompt, L423).
+- **Cross-partition `rel:` pairs do not exist.** 1 of 2,428,969 `entity_links` rows crosses
+  partitions, and it is L3 leak debris; session cards emit no `rel:`. The provenance pair takes
+  their place: 423 curated memories name an `originSessionId` whose card exists. `helix.log`
+  (1,213 concept-to-session pairs) points at where a concept was last touched, not at an
+  answer, so it is not a gold source.
+- **`--include-sessions` cannot reach a session card on this store** ([[#facts-reach]]), so the
+  conditions are re-pointed and the bar compares the project partition's union with the session
+  partition's ([[#conditions]]).
+- **The session leg is no longer symbolic-only:** all 109 cards are embedded
+  (`vectors/sessions-refmatrix/memory.lance`). This corrects
+  [[plan-13-cross-partition-sweep#legs-session]].
 
-## The re-encoding arm — MemAware under production topology {#reencode}
+### Removed: the MemAware re-encoding arm {#reencode}
 
-The harness ingests the MemAware corpus into the store's DEFAULT partition with doc names
-`answer_*` / `<hex>_*` (`eval/memaware/ingest.py:83`,
-`ingest-gmd --as-memory --memory-mtype memaware/session`, `paths.py:44` `PARTITION = "memaware"`).
-Production puts the same kind of content — past chat — in `sessions-<project>` under `session-<hex>`
-names, where `context.py:346` filters it out of `rmx context` by default
-(`_is_session_card` is `name.startswith("session-")`, so the MemAware docs never match it).
+Revision 1 re-ingested the MemAware corpus under production names and partitions (arms D, P1-P3)
+to price the session gates on a chat benchmark. It is removed, not deferred: rmx is measured on
+its own problem ([[feedback_measure_rmx_on_its_own_problem]]), and this store already has the
+production topology to measure on. ADR-0003 `#benchmarks` and the partition-layout survey still
+cite it; whether a benchmark's chat corpus must mirror production stays their rule, not 13.0's.
+Revision 1 is in git history (`02cab87f`).
 
-**So the benchmark measures a topology the product does not run**, and it measures the favourable
-one: `rmx context` scores 0.511 there because nothing filters the corpus. That violates
-[[claude#development-guidelines]]'s benchmark rule (the benchmark path IS the production path) and
-it is the cheapest available answer to the audit's #b-1 — the corpus already carries 90 labelled
-questions, so no bespoke question set has to be mined for THIS arm. {#reencode-lead}
+## Facts, on a copy of the read snapshot at 2026-12-06 16:15 {#facts}
 
-Re-ingest the same corpus a second time, unchanged in content, changed only in encoding:
+- **Partitions.** `refmatrix` (id 4) holds 16,321 code, 1,909 doc, 687 memory and 175,306
+  concept rows. `sessions-refmatrix` (id 68) holds 109 session cards (`session-<8hex>`, kind
+  memory, mtype `session`, 135 B to 842 KB, median 46 KB), 992 card-section concepts
+  (`session-<8hex>#<anchor>`), and 2,651 code + 12 doc rows that are L3's leak
+  ([[cross-project-leak-audit-2026-12-06#l3]]). {#facts-partitions}
+- **Reach.** `rmx context` binds one partition (`daemon.py` context op, `_ctx_part`), and its
+  content leg is partition-scoped (`context.py:486-487`). Links never cross partitions. So
+  `rmx context` cannot return a card with or without `--include-sessions`. On the project
+  partition `_is_session_card` (`context.py:1353`, filters at `:442`, `:753`, `:916`) hides 67
+  ordinary concepts whose names start `session-` (`session-recall`, `session-indexer`, …), none
+  of them a card. ADR-0003 `#not-exclusion` says the partition only isolates statistics; in
+  practice it also hides cards from every partition-bound surface. {#facts-reach}
+- **What sessions put into the store today:** {#facts-carriers}
 
-The first draft of this arm moved FOUR variables and read one (r2 addendum #b-10). It is split so
-each gate is isolated:
+| carrier | where, how many | reached by |
+|---|---|---|
+| session card: user prompts, decisions | `sessions-refmatrix`; 109. Only 27 transcripts remain on disk, so 82 sessions survive only as cards | `rmx session recall` (symbolic); `rmx -p sessions-refmatrix context` / `memory recall` |
+| save-state `savestate_<12hex>` (`session/recall-state`) | project partition; 62, 53 with a card | `rmx context` content hits; CLI `memory recall` query mode; hidden in hook modes and the MCP tool |
+| STM digest `focus_summary_<12hex>` (`session/digest`) | project partition; 67, 57 with a card | as save-states |
+| compaction handoff `.refmatrix/handoffs/<session>.txt` | not in the store (10 files, 0 rows) | the next context only; its content is the save-state plus the recall pack |
+| curated memory written in a session | project partition; 423 name an origin session with a card | `rmx context`, `rmx memory recall` |
+| `handoff.md`, `workflow/past_handoffs/` (30 docs), ledgers, registries, specs | project partition docs | `rmx context` |
 
-| arm | partition | card name | mtype | what it isolates |
-|---|---|---|---|---|
-| **D** | `memaware` (default) | `answer_*` | `memaware/session` | today's harness — the ceiling reference |
-| **P1** | `memaware` (default) | `session-<hex>` | `memaware/session` | **the name gates alone** — `_is_session_card`, `_OPERATIONAL_RE` ×2, `_is_operational_anchor` |
-| **P2** | `sessions-memaware` | `session-<hex>` | `memaware/session` | P1 + the partition move |
-| **P3** | `sessions-memaware` | `session-<hex>` | `session` | full production topology |
+- **The gates that hide session rows**, and which conditions cross each: {#facts-gates}
 
-**Recovery is measured against P1**, because P1 is the only arm where `--include-sessions`'s gate is
-the one that moved. On P2/P3 non-recovery is guaranteed by construction and would read as "the union
-does work a flag cannot" — the branch that authorises building the sweep. An arm that can only
-return "build it" is not an experiment.
+| gate | hides | lifted by |
+|---|---|---|
+| G1 partition binding (structural) | every card, from `context` and `memory recall` | `-p sessions-refmatrix`, `rmx session recall` |
+| G2 `context._is_session_card` | `session-*` names in a bundle: 67 non-card concepts here | `--include-sessions` |
+| G3 `session/*` exclusion (`verbs.recall_patterns`, `verbs.py:1376`) | save-states and digests, in memory recall's hook modes and the MCP tool, not the CLI query mode (`memory_cmds.py:925-945`) | `--include-session` |
+| G4 `pagerank._OPERATIONAL_RE` (`pagerank.py:42`; used by `ppr.py`, `net.py:195`, `enrich.py:163`) | `session-` / `digest-` names in PPR output, the `--degree` walk; misses `savestate_`, `focus_summary_` | nothing |
 
-**mtype is not cosmetic and P3 pays for it:** `consolidate.DEFAULT_EXCLUDE_MTYPES` is
-`("session", "session/*", "digest", "digest/*", "subject")` (`consolidate.py:66`), so
-`rmx memory compile` drops every P3 card by mtype at `:90` AND by name at `:92` — P3 has no subject
-layer while D compiles fully. Fixing the mtype does not restore it; the name gate fires
-independently. P3 is therefore reported as "production topology including its compile behaviour",
-not as "D with a different label". One thing IS inert and must not be "fixed": bare mtype `session`
-does not trip `rmx memory recall`'s exclusion, because `mt_excluded` uses `fnmatchcase` and
-`session/*` does not match `session`.
+  `scan._is_operational_anchor` (`scan.py:826`) and `consolidate._OPERATIONAL_RE`
+  (`consolidate.py:69`) gate scan-prompt and the compile, neither of them measured here. G22
+  merges G2-G4 into one predicate in 0.97.0 and demotes save-states and digests in default
+  ranking ([[task-dq1-operational-content-out-of-graph#decision]]); 13.0 runs before it.
+- **History to mine.** `query.log` holds 4,476 `kind=scan` prompts (2026-06-03 to 12-02; 3,577
+  distinct; 2,099 cut at 200 chars; 2,883 without a session id). The cards hold the full text.
+  {#facts-history}
 
-**Vectors are a fourth variable and are declared, not discovered:** `rmx embed --kinds memory` walks
-the ACTIVE partition only (`cli.py:6873`), so P2/P3 either have no vectors — a changed retrieval
-stack — or receive an embed pass that production's `sessions-refmatrix` never gets (r2 #b-7). This
-task embeds them and SAYS SO, so the arm is "production topology plus vectors production lacks",
-and the session leg's missing dense half is reported as its own finding rather than smuggled in.
+## The question set {#question-set}
 
-**The harness env must be overridden per arm or every arm-P condition reads the wrong partition**
-(r2 addendum #b-11). `paths.rmx_env()` sets `RMX_PARTITION = PARTITION` (`paths.py:59`), and
-`RMX_PARTITION` wins over `_sessions_partition_default()` in `cli._session_partition()` and over the
-constructor argument in `Store.__init__` (`store.py:700-708`). Unfixed, `rmx session recall` cannot
-answer P2/P3 at all and `context` returns ~nothing — and the collapse would be a PARTITION MISS
-scored as the filter's cost. Every condition records the partition it actually queried, and a
-condition whose recorded partition is not the arm's is a hard error, not a zero.
+A **known-item question**: a real prompt from session S2 whose answer is stored today outside
+S2's own rows. It is a re-ask when a gold predates the prompt; both kinds are kept and
+labelled. The set is built, frozen and approved before any condition runs. {#qs-lead}
 
-Conditions per arm: `rmx context` (control), `rmx context --include-sessions`, `rmx session recall`,
-`rmx memory recall`, and the oracle union.
+1. **Frame:** `query.log` scan bodies, deduplicated, with commands and prompts under 25 chars
+   dropped (about 3,000 remain). A seeded shuffle; the seed is recorded. {#qs-frame}
+2. **Walk** the frame in order. A prompt qualifies when it asks for, or depends on, prior project
+   knowledge (a decision, ruling, finding, convention, where or why), and an answer is stored
+   outside S2's own rows. Every rejected prompt gets a reason code; the yield is reported. Stop
+   at 60 qualified. Under 40 is a result: STOP, "re-asks are too rare to carry a verb" (Q2). At
+   most 4 questions per asking session and 2 per gold. {#qs-walk}
+3. **Query text:** the prompt verbatim from S2's card (located by its `query.log` prefix),
+   trimmed to the sentences that ask, never reworded, at most 500 chars (Q9). A prompt whose
+   card cannot be found is dropped and counted. {#qs-text}
+4. **Gold set, found from the answer side.** The miner states the answer with a quoted span,
+   then greps the answer's distinctive phrase across all three layers (memory bodies, docs,
+   card text). Every record that states the answer is a gold. It never runs a condition on the
+   question, so no gold depends on which surface found it. A card gold names the section that
+   carries the span. {#qs-gold}
+5. **Layer per gold:** `durable` (curated memory, ADR, other `docs/` or `workflow/` doc),
+   `carried` (save-state, digest) or `session` (card). Labels are mechanical from partition,
+   mtype and name. The question's class is the set of its golds' layers; `{session}` alone means
+   only the session partition holds the answer (Q1). {#qs-layers}
+6. **Self-exclusion** (Q3). S2's card, save-state and digest, and every memory whose
+   `originSessionId` is S2, are never golds and are removed from every condition's list before
+   the cut at 20. Each mined prompt sits verbatim in its own card, so without this the session
+   leg finds the question itself. A question whose only carriers are S2's rows is dropped.
+   Golds written after the prompt by other sessions are admitted and flagged. {#qs-self}
+7. **Freeze:** `questions.jsonl` is committed with its sha256 before any run. The harness
+   refuses a file whose hash differs. The user approves it row by row (Q4). {#qs-freeze}
 
-**What each outcome means, written before the run:**
+## Conditions {#conditions}
 
-- `context` on P ≈ `context` on D → the filter is not reached by these queries; the plan's premise
-  weakens and 13.0's own known-item set ([[#requirements]]) becomes the deciding arbiter.
-- `context` on P collapses AND `--include-sessions` recovers D's score → **the default-off filter is
-  the whole cost**, [[task-13.4-include-sessions-policy]] is the answer, and the sweep is not needed.
-- `context` on P collapses and `--include-sessions` does NOT recover it → the union is doing work a
-  flag cannot, which is the only outcome that justifies building the sweep.
+Each runs through the deployed CLI on the copy, `--format json` / `--json`, k = 20. Every
+returned item records the partition it was read from. A partition other than the condition's
+is a hard error, never a zero. {#cond-lead}
 
-This arm is run FIRST because it is hours, not days, and it can end the plan.
+| id | command | partition | role |
+|---|---|---|---|
+| C1 | `rmx context <q>` | project | control |
+| C2a | `rmx context <q> --include-sessions` | project | the flag as named: expected identical to C1 ([[#facts-reach]]) |
+| C2b | `rmx -p sessions-refmatrix context <q> --include-sessions` | sessions | the flag where cards live; returns cards and card sections |
+| C3 | `rmx session recall <q> --k 20 --json` | sessions | the shipped session surface |
+| C4 | `rmx memory recall <q> --k 20` | project | memory leg; CLI query mode shows save-states and digests |
+| C4g | C4 with `--exclude-mtype 'session/*'` | project | G3 as hooks and the MCP tool apply it |
+| C6 | `rmx -p sessions-refmatrix memory recall <q> --k 20` | sessions | dense plus symbolic over cards |
 
-## Acceptance criteria {#acceptance}
+**Unions (oracle, the sweep's ceiling).** U_proj is every project-partition condition; U_sess
+is every sessions-partition condition. A union hits a question when any member has a gold in its
+top 20. **Decoys:** C2b, C3 and C6 run again with a deranged question's text (seeded; no question
+gets its own). A decoy hit on this question's golds measures chance and size: 20 of 109 cards is
+18% of the partition, and a long card matches nearly any query (Q6). {#cond-unions}
 
-- **GO** — oracle-union hit@20 ≥ best single condition **+ 0.05 absolute**, on EITHER
-  the re-encoding arm ([[#reencode]]) or the known-item set — and the report says which.
-- **STOP** — it is not. Write the negative into `docs/PERFORMANCE.md#negatives` and
-  `workflow/bug_registry.md` is untouched (this is not a bug), flip the plan to `closed`, and stop.
-- Either way the report records, per condition: hit@1, hit@20, MRR@20, and **the partition
-  breakdown of the winning documents**. A GO whose gain is carried entirely by the session leg is
-  reported as such, because it makes [[task-13.4-include-sessions-policy]] the cheap answer and the
-  sweep unnecessary.
-- The D-vs-P delta is reported as a number in its own right: it is the measured cost of
-  `include_sessions=False`, which no artifact currently records.
-- The report is committed to `eval/partition_sweep/REPORT.md` with the question set, the store sha
-  (`rmx daemon status` version + `derive_status`), and the freshness lag.
+## Scoring and the bar {#scoring}
 
-## Files {#files}
+- **Hits by identity:** an item hits when its base name (before `#`) and its partition equal a
+  gold's, so a card section hits its card. hit@1, hit@20 and MRR@20 per condition use Layer A's
+  definitions (`eval/memaware/retrieval_eval.py:55`), on the lists left after self-exclusion.
+  {#sc-identity}
+- **Pooling:** depth 10 per condition. Non-card items not already golds go to one judge agent,
+  shuffled and blind to condition, with the question and the quoted answer. Golds the judge
+  confirms are added and marked `pool`. The judge also re-grades the frozen golds, mixed in
+  unlabelled; agreement is reported. Cards are never pool-added (a card is a whole session); this
+  leans toward STOP and is reported. GO is read on frozen plus pool golds; frozen-only sits
+  beside it. {#sc-pool}
+- **The measure:** b = questions where U_proj misses and U_sess hits; b_decoy = the same
+  with decoy U_sess. U_proj never loses a question to the union, so the paired difference is
+  b/n; its interval is the Wilson 95% interval of b/n (Q7). {#sc-measure}
+- **GO** iff `b - b_decoy >= ceil(0.05 n)` and the Wilson lower bound of b/n is at least 0.02.
+  At n = 60: b - b_decoy >= 3 and b >= 4. GO is a screen. Gate 1 (13.5) establishes the effect
+  on the same set. **STOP** otherwise, or n < 40. {#sc-bar}
+- **Always reported:** per condition, per class and per kind (re-ask or later answer): hit@1,
+  hit@20, MRR@20. Also b, b_decoy, both intervals, the class mix with intervals, and the yield
+  and rejection codes. Plus C1 against C2a (the flag's reach), C4 against C4g (G3's cost),
+  U_proj against its best member (fusion inside one partition, row 7's business even on STOP),
+  and which session leg carried each b question. {#sc-report}
 
-- create `eval/partition_sweep/reencode_memaware.py` — re-ingests the SAME corpus under
-  production topology (arm P); content byte-identical, only partition + card name change
-- create `eval/partition_sweep/build_questions.py` — mines + pools + records gold partition
-- create `eval/partition_sweep/run_conditions.py` — drives the five conditions through the CLI
-- create `eval/partition_sweep/REPORT.md` — the artifact
-- create `tests/test_partition_sweep_harness.py`
-- no change under `src/`
+**Read before the run:** {#sc-meaning}
 
-## Test strategy (RED first) {#test-strategy}
+- **STOP.** Reaching sessions adds nothing the project partition misses. The negative goes to
+  `docs/PERFORMANCE.md#negatives`, and the plan moves to `workflow/finished/plans/` with
+  outcome STOP. The C1 = C2a identity also retires 13.4's premise: flipping the flag reaches
+  no card.
+- **GO, carried by `{session}` questions:** sessions hold answers the carry path (save-state,
+  digest, curated memory) never captured. The report says so: row 7 may fix the carry path
+  instead of, or beside, a sweep.
+- **GO, carried by questions that do have a durable or carried gold:** the project legs missed a
+  stored answer. The report names those golds; the cheaper fix may be project-leg ranking.
+- **GO carried by C2b or C6 and not C3:** 13.1's session leg is built on the partition's
+  content and dense legs, not on `session recall`.
 
-The harness is code, so it is tested; the eval it produces is not a test.
+## The run {#run}
 
-1. `test_a_question_set_whose_golds_share_one_partition_is_rejected` — the check that stops this
-   task from measuring a union with nothing to union.
-2. `test_gold_partition_is_recorded_per_question` — every question carries its gold's partition id.
-3. `test_oracle_union_is_the_union_of_its_inputs` — on a fixture: union of three ranked lists
-   contains every id from each, deduped, and hit@20 is monotone ≥ each input's.
-4. `test_a_condition_that_returns_nothing_is_an_error_line_not_an_empty_list` —
-   [[feedback_no_silent_failures]]; a dead condition must not be scored as 0.0 silently.
-5. `test_freshness_lag_is_computed_from_the_newest_card_and_the_newest_jsonl` — on fixture dirs.
-6. `test_each_arm_moves_exactly_the_variables_it_declares` — P1 differs from D in NAME only; P2
-   adds partition; P3 adds mtype. Asserted field by field, not by "bodies are byte-identical" (which
-   passes with three variables moved).
-6b. `test_every_condition_records_the_partition_it_queried` — and a mismatch against the arm's
-   partition raises rather than scoring 0 (the #b-11 guard).
-7. `test_reencoded_cards_match_every_gate_that_keys_on_the_prefix` — the P cards satisfy
-   `context._is_session_card` AND `consolidate._OPERATIONAL_RE` AND `pagerank._OPERATIONAL_RE` AND
-   `scan._is_operational_anchor`. Asserting one of four was the original hole: `--include-sessions`
-   lifts only the first.
-8. `test_scoring_matches_the_layer_a_metric` — same hit@k / MRR definitions as
-   `eval/memaware/retrieval_eval.py`, asserted against a hand-computed fixture, so the two reports
-   are comparable.
+- **Copy:** at run time, the lead copies `catalog.read.duckdb` and `vectors/` into a lane
+  slot. The run never opens or writes a live store, and no `REFMATRIX_ROOT` is exported.
+  It is taken after L3's cleanup (bug-586, 0.93.0); any non-card row left in
+  `sessions-refmatrix` is counted and dropped from C2b's list (Q10). {#run-copy}
+- **Where:** a local slot user (`rmxtest1..6`) with the copy as its store, its own daemon
+  (watcher off) and hub, and learning off (`learning_enabled` gates the backstop's learn step),
+  so the grep backstop stays on but writes nothing (Q8, Q11). The project tree is a worktree
+  at the copy's sync sha. `rmx` is the deployed build; the report records `rmx version -v`,
+  `derive_status` and the model names. {#run-where}
+- **Guards:** entity counts and `derive_history` must be equal before and after the run, or
+  the run is void. Freshness: newest card against newest transcript at copy time (today 14:01
+  against 16:18). A condition that errors or times out is an error row and is never scored as
+  empty. A condition with more than 2% error rows, or any partition mismatch, is void: it leaves
+  its union and the report names it. A void C1 or C3 voids the run. `-p` binds the replica read
+  (`cli/__init__.py:720`) but not the daemon route, which is why C2b and C6 carry the guard.
+  {#run-guards}
 
-**Mutations that must kill a test:** return the control list as the oracle union (kills 3); drop
-the single-partition guard (kills 1); score a failed condition as an empty list (kills 4).
+## Cost {#cost}
 
-## Implementation notes {#notes}
+| step | who | estimate |
+|---|---|---|
+| harness (3 scripts) and its tests | RED and GREEN, two ch-builders (Q5) | about 150 tool calls in all |
+| mining 60 questions (walk about 300-600 prompts, answer-side search) | 2 miner agents, 30 questions each | about 150 calls each, 1-2 h |
+| approving the frozen set | the user (Q4) | 30-45 min for 60 rows |
+| copy and slot setup | the lead | about 3 GB, 15 min |
+| runs: 60 × 7 conditions + 3 decoys | the harness on the slot | about 600 CLI calls, 20-40 min |
+| pool judging (depth 10, about 25 non-card items per question) | 2-3 judge agents | about 1,500 judgments, 0.5-1 M tokens |
+| report | the miner or the lead | one file |
 
-- `rmx` on PATH is the DEPLOY build; the conditions must run the deployed surfaces deliberately
-  ([[feedback_rmx_binary_is_deploy]]), and the report records the version.
-- `--include-sessions` already exists on `context`; confirm the flag name at write time from
-  `cli.py` rather than from this spec ([[feedback_read_identifiers_at_write_time]]).
-- Run against a COPY of the read replica where possible; never open `Store()` on the live slot.
+No `src/`, no release, no lane suite.
+
+## Files and tests {#files}
+
+- create `eval/partition_sweep/build_questions.py` (frame, walk ledger, layer labels,
+  self-exclusion, freeze), `run_conditions.py` (CLI driver, partition guard, decoys, error rows),
+  `score.py` (metrics, Wilson, b and b_decoy, class breakdown), `questions.jsonl`, and
+  `REPORT.md` (GMD, with the copy's version, `derive_status`, lag and seed)
+- create `tests/test_partition_sweep_harness.py`. The CLI is reached through `tests/fake_rmx.py`
+  on PATH, a process boundary registered in `workflow/test_mock_registry.md`.
+
+| test | must fail when |
+|---|---|
+| `test_the_asking_sessions_own_rows_never_score` | self-exclusion is skipped |
+| `test_an_edited_frozen_set_is_refused` | the hash check is removed |
+| `test_every_item_records_its_partition_and_a_mismatch_raises` | a mismatch is scored 0 |
+| `test_a_failed_condition_is_an_error_row` | an error becomes an empty list |
+| `test_union_hits_iff_a_member_hits` | the union returns C1's list |
+| `test_decoys_are_a_derangement_and_count_against_the_gain` | a question keeps its own text |
+| `test_the_bar_reads_as_pre_registered` | GO at b=3, n=60, or at b=6, b_decoy=4 |
+| `test_a_section_hits_its_card_and_no_other_partition` | identity ignores the partition |
+| `test_layers_come_from_partition_mtype_and_name` | a save-state is labelled durable |
+| `test_scoring_matches_layer_a` | hit@k or MRR differ from `retrieval_eval.py` |
+| `test_freshness_lag_from_newest_card_and_transcript` | the lag uses the oldest |
+
+## Questions {#questions}
+
+Recommendation first in each.
+
+1. **What may be a gold?** (a) any stored record that states the answer, labelled by layer. (b)
+   memories and ADRs only, as the re-review wrote. (c) (b) plus cards as secondary golds.
+   Decisions here live mostly in ledger rows and specs, and there are 8 ADRs. (b) also drops the
+   one class only the session partition can answer, which leans the result toward STOP.
+   {#q1}
+2. **Composition?** (a) the natural mix from the seeded walk, measured and reported, never
+   tuned; under 40 qualified is a STOP. (b) revision 1's 50/50 quota (±10%). (c) a stratified
+   sample reweighted to the natural mix. A quota sets the session share by fiat, and that share
+   decides GO. {#q2}
+3. **Self-exclusion and time order?** (a) as [[#qs-self]]: S2's rows are never golds and are
+   removed before the cut; later golds from other sessions are admitted and flagged. (b) also
+   require every gold to predate the prompt. (c) none. {#q3}
+4. **Who approves the frozen set?** (a) the user, row by row. These are the user's own prompts,
+   and the set's builder must not also be its judge (r2 #b-8). (b) the lead. (c) an API judge,
+   as `eval/memory_recall/` did (Haiku): a paid outside service that needs a key. Pool judging
+   is one blind agent judge in every option. {#q4}
+5. **Harness build:** (a) RED and GREEN, because this task's design drew 5 BULLSHIT and 12
+   findings before any code existed and its guards are what make the number trustworthy. (b) one
+   agent, as eval code with no product contract. {#q5}
+6. **Chance control?** (a) decoys, with GO read net of them. (b) the interval alone. {#q6}
+7. **The comparison and bar?** (a) as [[#sc-bar]]: U_sess's gain over U_proj, net of decoys, at
+   least 0.05 with a Wilson lower bound of at least 0.02. (b) revision 1's bar: the union against
+   the best single condition, at least +0.05 hit@20, interval reported. That bar credits
+   fusion inside the project partition to the sessions. (c) (a) at 0.10. {#q7}
+8. **Where the run executes?** (a) a local slot user with its own daemon and hub on the copy.
+   (b) a mini slot (3 GB to sync). (c) in-process verbs on the copy: not the path users run,
+   and `memory recall` needs a daemon for its embedder. {#q8}
+9. **Query text?** (a) the prompt verbatim, trimmed to its asking sentences, 500 chars at most.
+   (b) the 200-char `query.log` body. (c) an agent-written lookup phrase (adds a rewriter as a
+   variable). {#q9}
+10. **When is the copy taken?** (a) after L3's cleanup, with residue counted. (b) now, with
+    C2b's non-card rows dropped and counted. {#q10}
+11. **Grep backstop?** (a) on, with `learn.off` and a worktree, since it is the control's
+    default; the report records how often it fired. (b) `--no-grep` on every context
+    condition. {#q11}
