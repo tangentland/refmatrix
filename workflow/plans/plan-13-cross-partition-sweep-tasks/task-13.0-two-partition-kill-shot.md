@@ -5,7 +5,7 @@ title: "Task 13.0: does reaching sessions-refmatrix answer real re-asked questio
 tags: [task, plan-13, measurement, sessions, partitions, question-set]
 metadata:
   node_type: task
-  status: pending
+  status: approved
   plan: plan-13-cross-partition-sweep
   gate: GO/STOP
   revision: 2
@@ -248,6 +248,9 @@ No `src/`, no release, no lane suite.
 | `test_freshness_lag_from_newest_card_and_transcript` | the lag uses the oldest |
 
 ## Questions {#questions}
+
+**Answered 2026-12-06 (L520, the user on Q245: "Approve all (Recommended)"):** Q1-Q11 each take (a), and
+ADR-0003 `#not-exclusion` is amended. {#questions-answered}
 
 Recommendation first in each.
 
