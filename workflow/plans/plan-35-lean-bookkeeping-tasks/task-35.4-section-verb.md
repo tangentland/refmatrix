@@ -100,6 +100,18 @@ rmx_section(root, ref, *, action: "read" | "replace" | "attr_get" | "attr_set" =
   mode.
 - **Writes need `repo`** (1s Q-a, now also for `attr_set`). Without it, `replace` and `attr_set`
   raise `VerbArgsError`. A read defaults to the tree of `root.parent`.
+- **The tool description** (generated into the mod's `section` tool, at most 2,048 characters)
+  states:
+  - the four actions and the ref form `<doc-id>#<anchor>`;
+  - that a write needs `repo`;
+  - that `replace` is a dry run until `apply=true` with `base` (12 or more hex characters of the
+    section's `sha` from a read or a dry run);
+  - that `attr_set` applies unless `apply=false`;
+  - the lean edit ([[#d4-results]]).
+
+  The `descriptions=` entries cover `base`, `drop_anchors`, `drop_edges` (the form a refusal
+  prints, `#<owner> rel: <verb> -> <target>`), `values` (`KEY=VALUE`), `unset`, `key`,
+  `max_bytes` (0 means whole; it also cuts a replace's diff) and `repo`.
 - **Where the code goes.** The mechanics go in a new engine module, `src/refmatrix/gmd_section.py`:
   resolve, scope, find the toolkit, run it, map the answer. It imports `checks`, `ingest_gmd`,
   `subproc` and `envknob`, and never `verbs` or `cli` (ADR 0006 L2). `verbs.py` holds only the
@@ -113,25 +125,59 @@ rmx_section(root, ref, *, action: "read" | "replace" | "attr_get" | "attr_set" =
 
   If neither exists, the call is refused and both paths are named. The result's `toolkit` field
   names the file that ran.
-- **How it runs.** The argv is `[subproc.python_executable(), <toolkit>, <the argv the gmd
-  dispatcher passes on: section get|set, attr get|set …>, --json]`. The cwd is `top`, content
-  goes on stdin (`--content-file -`), and the process starts with `start_new_session=True`. It is
-  bounded by the verb's remaining budget. The verb never goes through `gmd`, because that runs
-  Python 3.9 ([[#found-toolkit]]).
+- **How it runs.** The argv is `[subproc.python_executable(), <toolkit>, <args>, --json]`. The
+  cwd is `top`, content goes on stdin (`--content-file -`), and the process starts with
+  `start_new_session=True`. The run is bounded by `verb_timeout("rmx_section", action)` less the
+  time already spent; the lock wait is capped 2 s below that remainder. The verb never goes
+  through `gmd`, because that runs Python 3.9 ([[#found-toolkit]]).
+- **The toolkit interface the verb reads.** 35.0's GREEN builds it; R1, R5, R8 and R10 pin it
+  through the verb.
+  - `section.py`'s argv is the `gmd` argv after the dispatcher's own word, so the subcommand
+    word comes first:
+
+    ```text
+    section get FILE#ANCHOR [--max-bytes N]
+    section set FILE#ANCHOR --content-file - [--apply --base HEX] [--drop-anchor ID]...
+                [--drop-edge EDGE]... [--lock-wait S]
+    attr get FILE#ANCHOR [KEY]
+    attr set FILE#ANCHOR KEY=VALUE... [--unset KEY]... [--dry-run] [--lock-wait S]
+    ```
+
+    Each is called with `--json`. `gmd`'s case for `section` and `attr` passes `"$@"` unshifted.
+  - Exit codes are 35.0 D4's: 0 means written or no change (a dry run included), 1 means refused,
+    and 2 is an invocation error.
+  - The JSON keys the verb reads are:
+    - `get`: `anchor`, `kind`, `level`, `lines`, `bytes`, `sha`, `text`, `truncated`,
+      `children`;
+    - `set`: `changed`, `applied`, `base`, `diff`, `graph`, `lint`, and `sha` when applied;
+    - `attr get`: `anchor`, `gmd`, `attrs`;
+    - `attr set`: `changed`, `applied`, `diff`, `attrs`.
 - **Mapping the answer.**
   - Exit 0: the parsed JSON plus the verb's fields.
-  - Exit 1: a `VerbError` that carries the toolkit's reason verbatim, prefixed with the ref.
-  - Exit 2, unparsable stdout, or a JSON missing a key the verb reads: a `VerbError` that names
-    the toolkit path. None of these is ever a result.
+  - Exit 1: a `VerbError` that carries the toolkit's reason verbatim, prefixed with the ref. A
+    gate that refuses a dry run is exit 1, just as on an apply (1s D4: steps 1-5 run on both).
+  - Exit 2, unparsable stdout, or a JSON missing a key above: a `VerbError` that names the
+    toolkit path. None of these is ever a result.
   - A timeout kills the session. The error says the write may or may not have landed, that
     repeating the call is safe (`natural`), and names any `.*.tmp` candidate newer than the call
     that is left beside the file.
-- **The verb's own checks** are only these: the ref's syntax, doc resolution (1s D2's three steps,
-  with ambiguity named), scope, `max_bytes >= 0`, and `repo` for writes. It never checks `base`.
-  The toolkit runs its no-op rule before its base check, and a replay depends on that order.
+- **The verb's own checks** are only these:
+  - the ref's syntax;
+  - a cwd or `repo` that is not in a git work tree (`checks.CheckError`, named);
+  - doc resolution: 1s D2's three steps, with no match or an ambiguous match named;
+  - the scope;
+  - `max_bytes >= 0`;
+  - `repo` for writes;
+  - for `attr_set`: a `values` entry with no `=`, or a key that is both set and unset, is a
+    `VerbArgsError`.
+
+  It never checks `base`. The toolkit runs its no-op rule before its base check, and a replay
+  depends on that order. `max_bytes`, `key`, `values` and `unset` are ignored by the actions
+  that do not take them.
 - **Toolkit changes this task makes,** upstream first (35.0 D6's order, the lead's step between):
-  - `--json` on `attr get|set` (only if Q1 is (a));
+  - `--json` on `attr get|set`;
   - D7's lock and `--lock-wait`;
+  - the unshifted `section`/`attr` argv, if 35.0's build shifted it;
   - one sentence in SPEC §6b;
   - a re-pin of `tools/gmd/UPSTREAM`. {#d3-body}
 
@@ -190,7 +236,7 @@ rmx_section(root, ref, *, action: "read" | "replace" | "attr_get" | "attr_set" =
 
 | case | what each caller gets |
 |---|---|
-| two writes to different sections or records of one file | the second waits, reads the new B0 (its section's `base` still matches), and both land |
+| two writes to different sections or records of one file, or to different keys of one record | the second waits, reads the new B0 (its section's `base` still matches; an `attr_set` has none), and both land |
 | two writes to the same section | the second's `base` is stale, so it is refused naming the current sha; re-read and retry |
 | two `attr_set` calls on the same key | the last writer wins; each result's diff shows the value it replaced |
 | a writer that takes no lock (an editor, the Edit tool, a git checkout or merge) | before the toolkit's re-read: the verb is refused (the file changed). In the milliseconds between that re-read and the rename, one of the two changes can be lost. This is named, not closed: POSIX has no compare-and-rename |
@@ -217,7 +263,9 @@ rmx_section(root, ref, *, action: "read" | "replace" | "attr_get" | "attr_set" =
 | R11 | **carries** as R7, with `attr_set` added |
 | R12 | **carries** as R9, with a host `attr_set` and no `repo` added |
 | R13 | **carries** as R11, with the `attr` rows added: the seed goes 57 → 60 |
-| mutants | **move** to 35.0's mutants 6-9 and its B2 and B3 rows, except scope-by-prefix and the order of the no-op check, which stay here |
+| mutants | **move** to 35.0, one by one: the extent ends at a heading of any level (35.0 mutant 6); the owner left out of an edge's identity (35.0 B3's move case); the graph diff covering the span only (35.0 mutant 7); apply skipping the base check (35.0 mutant 9); lint judged by its exit code (35.0 mutant 8); no chmod (35.0 B2's mode). Two **stay here**: scope by string prefix (mutant 7) and the no-op check after the base check (mutant 4) |
+| live check | **carries**, re-sized: the POP's `#queue` now fits the budget; it adds an `attr-set`, and the lead's mod-tool read after the deploy |
+| files | **changes:** the toolkit is now changed, upstream first; the engine module becomes resolution plus an adapter; `ingest_gmd.py` is still not changed. "No ADR" **carries** |
 | Q-a, Q-c, Q-e, Q-f, Q-h | **carry.** Q-a now covers `attr_set`, Q-e adds `attr-get` and `attr-set`, and Q-f still fits `#queue` |
 | Q-b | **drops:** the toolkit carries its own lint, and a missing toolkit is refused (Q2) |
 | Q-d | **carries:** not on any agent's tool list (risk 1) |
@@ -232,14 +280,22 @@ rmx_section(root, ref, *, action: "read" | "replace" | "attr_get" | "attr_set" =
   `HOME` is `<root>/home`, with no `claude_tools/gmd`. `REFMATRIX_ROOT` is unset and there is no
   `.refmatrix/`.
 - **The docs:**
-  - `docs/a.md` (`id: adoc`, `gmd: "0.2"`): `## One {#one}` with a `rel:`, a list item `{#li}`
-    and `### Sub {#sub}`; `## Two {#two}` with `state: open` and `next: fix`; and a fenced
-    `## Fake {#fake}`;
-  - `docs/b.md` (`bdoc`, 0.1);
-  - `docs/stemonly.md`;
+  - `docs/a.md` (`id: adoc`, `gmd: "0.2"`, mode 0640), in this order:
+    - `# A {#root}`;
+    - `## One {#one}`, with prose, `rel: depends-on -> [[bdoc#x]]`, and a list item `{#li}`
+      that has a continuation line and a nested item;
+    - `### Sub {#sub}`;
+    - `## Two {#two}`, whose attribute block is `state: open`, `next: fix`;
+    - a fence holding `## Fake {#fake}`;
+    - `## Big {#big}`, about 20 KB of short lines.
+  - `docs/b.md` (`id: bdoc`, `gmd: "0.1"`, `## X {#x}`);
+  - `docs/stemonly.md` (GMD, no `id`, `## S {#s}`);
   - `docs/t1.md` and `docs/t2.md` (both `id: twin`);
+  - `docs/dup.md` (GMD, `{#one}` on two headings);
   - `notes/plain.md` (no `gmd:`);
-  - a sibling project, `proj2/`.
+  - a sibling project, `proj2/`, holding `a.md`.
+  - The `.refmatrix/` cases plant a GMD file `.refmatrix/s.md` in their own test, so the refusal
+    is the scope rule, not a missing file.
 - **Entry points.** The CLI (`CliRunner`, with the cwd in the project) runs every row. The verb
   host runs the rows marked H: a module-scoped `HostDaemon` with `HttpUnixClient`, `POST
   /v1/verbs/rmx_section`, which is the mod tool's path. RED's base has 35.0's slice B merged.
@@ -248,16 +304,16 @@ rmx_section(root, ref, *, action: "read" | "replace" | "attr_get" | "attr_set" =
 
 | # | test (`tests/test_gmd_section_verb.py`) | asserts |
 |---|---|---|
-| R1 | `test_read_resolves_the_ref_in_the_tree` [`adoc#one`, `docs/a.md#one`, `fx/adoc#one`, `[[adoc#one]]`, a stem ref, `adoc#li`; H: `adoc#one`] | `text` is the fixture's literal bytes from `## One` through `### Sub`'s last line; `sha`, `lines`, children `[sub]`; `toolkit` is the project's copy; CLI stdout is exactly the text; no `.refmatrix/` is created in the project or in HOME |
-| R2 | `test_read_refuses_what_it_cannot_address` [no doc, `twin`, `notes/plain.md#x`, `adoc` with no anchor, `../proj2/a.md#one`, `.refmatrix/s.md#a`, `adoc#nope`, `adoc#fake`, `adoc#_h1`] | exit 1 with the reason; the last three carry the toolkit's reason verbatim, naming the anchor |
-| R3 | `test_read_is_bounded_by_max_bytes` [the default on a 20 KB section, 100, 0, -1] | whole lines, `truncated`, and the whole section's `bytes` and `sha`; the stderr names the cut and the children; -1 is a usage error |
+| R1 | `test_read_resolves_the_ref_in_the_tree` [`adoc#one`, `docs/a.md#one`, `fx/adoc#one`, `[[adoc#one]]`, `stemonly#s`, `adoc#li`; H: `adoc#one`] | `text` is the fixture's literal bytes from `## One` through `### Sub`'s last line (`adoc#li`: the item, its continuation and the nested item); `bytes`, `sha == sha256(text)`, `lines`, children `[sub]`; `doc_id`, `path`; `toolkit` is the project's copy; CLI stdout is exactly the text, and stderr is 1s D3's line; no `.refmatrix/` is created in the project or in HOME |
+| R2 | `test_read_refuses_what_it_cannot_address` [no doc, `twin`, `notes/plain.md#x`, `adoc` with no anchor, `../proj2/a.md#one`, `.refmatrix/s.md#a`, `adoc#nope`, `adoc#fake`, `adoc#_h1`, `dup#one`, a cwd outside any git tree] | exit 1, each with its reason: the three lookups tried; both twin paths; not GMD; the top-level anchors listed; outside the tree; a store file; not a git tree. The four anchor cases carry the toolkit's reason verbatim, naming the anchor |
+| R3 | `test_read_is_bounded_by_max_bytes` [`adoc#big` at the default, 100, 0, -1] | whole lines, `truncated`, and the whole section's `bytes` and `sha`; the stderr names the cut and the children; -1 is a usage error |
 | R4 | `test_the_toolkit_is_the_trees_then_the_home` [the tree's copy; the tree's copy removed and `<HOME>/claude_tools/gmd` added; neither] | `toolkit` names the one that ran; with neither, it is refused naming both paths and nothing is written |
-| R5 | `test_replace_dry_run_then_apply_with_the_reads_base` [CLI; H with `repo`] | the dry run carries a diff, `base`, the graph and `lint.unjudged`, and leaves the bytes, inode and mtime unchanged. The apply with the *read's* `sha[:12]` leaves the bytes outside the span identical, changes the inode, keeps mode 0640, and a new read returns the new sha. Dropping `### Sub` is refused unnamed and applies with `drop_anchors=["sub"]` / `--drop-anchor sub`. No `.tmp` is left |
-| R6 | `test_replace_refuses_content_that_is_not_the_section` [the level changed, a block split in two, `{#two}` reused, two anchors on one line] | refused; the file is unchanged |
+| R5 | `test_replace_dry_run_then_apply_with_the_reads_base` [CLI; H with `repo`] | the dry run carries a diff, `base`, the graph and `lint.unjudged`, and leaves the bytes, inode and mtime unchanged. The apply with the *read's* `sha[:12]` leaves the bytes outside the span identical, changes the inode, keeps mode 0640, and a new read returns the new sha. Dropping `### Sub` is refused unnamed and applies with `drop_anchors=["sub"]` / `--drop-anchor sub`. Dropping the `rel:` is refused, printing the edge, and applies when that printed form is passed as `drop_edges` / `--drop-edge`. No `.tmp` is left |
+| R6 | `test_replace_refuses_content_that_is_not_the_section` [`#one` at level 3, `#li` split in two, `{#two}` reused, two anchors on one line] | refused; the file is unchanged |
 | R7 | `test_replays_are_no_ops` [replace with the current content and no base; the same with a stale base; `attr_set` of the same values twice] | `changed: false`; the bytes, inode and mtime are unchanged |
-| R8 | `test_attr_get_and_set_by_ref` [get all; get `state`; set; add; `--unset`; `--dry-run`; `bdoc#x` (0.1)] | only the block's lines change; the dry run writes nothing; the 0.1 doc is refused with `attributes need gmd: "0.2"` |
+| R8 | `test_attr_get_and_set_by_ref` [`adoc#two`: get all; get `state`; set `state`; add `owner`; `--unset next`; `--dry-run`; a `values` entry with no `=`; `bdoc#x` (0.1)] | get prints `state: open` and `next: fix`, or the bare value; only the block's lines change; the dry run writes nothing; the entry with no `=` is a usage error; the 0.1 doc is refused with `attributes need gmd: "0.2"` |
 | R9 | `test_writes_stay_in_repo_gmd_files` [a non-GMD file, a `.refmatrix/` file, a `docs/` symlink to a GMD file outside, a memory file under `<HOME>/.claude/projects/-p/memory/` with `repo=<HOME>/.claude` as a git tree; H: `replace` without `repo`; H: `attr_set` without `repo`] | refused; nothing is written at the target |
-| R10 | `test_writes_to_one_directory_serialize` [the test holds `docs/`'s flock with `RMX_SECTION_LOCK_WAIT_S=0.3`; two threads of `VERBS["rmx_section"].run` apply `#one` and `#two`; two apply `#one` with one base] | held: refused naming `docs/`, and the file is unchanged. Two sections: both changes are in the file. Same section: one applies and the other is refused naming the current sha |
+| R10 | `test_writes_to_one_directory_serialize` [the test holds `docs/`'s flock with `RMX_SECTION_LOCK_WAIT_S=0.3`; two threads of `VERBS["rmx_section"].run` apply `#one` and `#two`, each with its read's base; two apply `#one` with one base] | held: refused naming `docs/`, and the file is unchanged. Two sections: both changes are in the file. Same section: one applies and the other is refused naming the current sha |
 
 {#red-table}
 

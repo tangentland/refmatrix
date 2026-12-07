@@ -729,3 +729,301 @@ def test_rm_newer_copy_the_bridge_skips_and_names_the_other_copy(inproc_store, b
     finally:
         s.close()
     assert row and _marker_of(kept) in (row.get("content") or ""), (case, row)
+
+
+# ---- bug-208: every save-state write is atomic (26.5 #ac-208, L551 Q312) ---------------------
+#
+# The fault is real, not patched: the child `rmx` runs under RLIMIT_FSIZE, so the kernel fails
+# a regular-file write past LIMIT bytes with EFBIG AFTER writing up to it -- the part-way
+# failure (ENOSPC, EIO) the row names, with no patch of `compose_save_state` or of the write
+# helper (`#test-discipline` rule 4; the OS-call fault row in workflow/test_mock_registry.md).
+# At HEAD `Path.write_text` truncated first, so the target was left cut at LIMIT bytes with a
+# fresh mtime; the walk then ranked that copy newest.
+
+import subprocess
+import sys
+
+import devbin
+
+BIG_LIMIT = 60_000            # the doc carries BIG_MSG twice (title + body): ~80 KB, past it
+BIG_MSG = "bug-208 part-way " + "x" * 40_000
+
+
+# The limit is set by a small exec trampoline, not `preexec_fn`: a `preexec_fn` fork runs the
+# at-fork handlers of this process (lance warns it is not fork-safe), and the trampoline's
+# setrlimit + exec leaves the test process untouched.
+_LIMIT_EXEC = """
+import os, resource, signal, sys
+signal.signal(signal.SIGXFSZ, signal.SIG_IGN)       # EFBIG, not a SIGXFSZ kill
+lim = int(sys.argv[1])
+resource.setrlimit(resource.RLIMIT_FSIZE, (lim, lim))
+os.execv(sys.argv[2], sys.argv[2:])
+"""
+
+
+def run_limited(argv: list, limit: int, *, cwd: Path, stdin: "str | None" = None):
+    env = devbin.dev_env()
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    return subprocess.run([sys.executable, "-c", _LIMIT_EXEC, str(limit), *map(str, argv)],
+                          input=stdin, capture_output=True, text=True, env=env, cwd=str(cwd),
+                          timeout=180)
+
+
+def save_cli_limited(memdir: Path, base: Path, *, limit: int = BIG_LIMIT,
+                     message: str = BIG_MSG, extra: tuple = (), stdin: "str | None" = None):
+    return run_limited([str(devbin.dev_rmx()), "save-state", "-s", "sess-dup", "--memory-dir",
+                        str(memdir), "--no-lint", "--no-promote", "--no-sync", "-m", message,
+                        *extra], limit, cwd=base, stdin=stdin)
+
+
+def snapshot(memdir: Path) -> dict:
+    """Every file under the memdir (hidden ones too) -> its bytes."""
+    return {str(p.relative_to(memdir)): p.read_bytes()
+            for p in sorted(memdir.rglob("*")) if p.is_file()}
+
+
+def temps_left(memdir: Path) -> list:
+    return sorted(str(p.relative_to(memdir)) for p in memdir.rglob("*.tmp"))
+
+
+def _part_way_setup(memdir: Path, case: str) -> "tuple[Path, Path | None]":
+    """`(kept, other)`: the copy recall-state must return after the failed save, and the other
+    copy of a pair (None when there is one copy)."""
+    if case in ("fresh-top", "fresh-folder"):
+        organise(memdir)
+        return _pair(memdir, case)
+    if case == "moved":
+        organise(memdir)
+        ss(memdir, f"{DUP}.md", created="2026-10-30", updated="2026-10-31",
+           mtime=at(2026, 10, 31), body="LEGACY top-level copy")
+        return memdir / "savestates" / f"{DUP}.md", None
+    assert case == "flat", case
+    return ss(memdir, f"{DUP}.md", created="2026-10-30", updated="2026-10-31",
+              mtime=at(2026, 10, 31), body="FLAT prior copy"), None
+
+
+@pytest.mark.parametrize("case", ["fresh-top", "fresh-folder", "flat", "moved"])
+def test_bug208_a_save_that_fails_part_way_leaves_every_copy_whole(memdir, base, case):
+    """AC-208 (a), and (b) on the CLI: a save-state write that the kernel cuts off part-way
+    leaves the save-state on disk byte for byte as it was, and recall-state still returns the
+    kept copy. fresh-top: the top-level copy stays newest and no truncated `savestates/` copy
+    exists; fresh-folder: the folder copy is its pre-save bytes; flat: the one top-level copy;
+    moved: the legacy file moved into `savestates/` keeps its content, and the error says it
+    was moved (R-208b) instead of only "nothing was saved"."""
+    kept, _other = _part_way_setup(memdir, case)
+    legacy_bytes = (memdir / f"{DUP}.md").read_bytes() if case == "moved" else None
+    before = snapshot(memdir)
+    r = save_cli_limited(memdir, base)
+    err = " ".join(r.stderr.split())
+    assert r.returncode == 1, (r.returncode, r.stdout[-800:], r.stderr[-1500:])
+    assert "save-state could not write" in err and "File too large" in err, err[-1500:]
+    assert "Traceback" not in r.stderr, r.stderr[-1500:]
+    assert temps_left(memdir) == [], f"a temp file was left: {temps_left(memdir)}"
+    after = snapshot(memdir)
+    if case == "moved":
+        # The move is the one change, and it carries the legacy bytes unchanged.
+        assert kept.read_bytes() == legacy_bytes, "the moved legacy copy was truncated"
+        assert not (memdir / f"{DUP}.md").exists()
+        moved_to = memdir.resolve() / kept.relative_to(memdir)    # the verb resolves the dir
+        assert f"was moved to {moved_to}" in err and "content intact" in err, err[-1500:]
+    else:
+        assert after == before, sorted(k for k in set(after) | set(before)
+                                       if after.get(k) != before.get(k))
+    rep = verbs.VERBS["rmx_recall_state"].run(
+        store_root(), {"session": "sess-pair", "memory_dir": str(memdir)})
+    assert rep["savestate"]["path"] == str(memdir.resolve() / kept.relative_to(memdir)), \
+        (case, rep["savestate"]["path"])
+
+
+_VERB_CHILD = """
+import json, sys
+from pathlib import Path
+from refmatrix import verbs
+try:
+    verbs.VERBS["rmx_save_state"].run(Path(sys.argv[1]), json.loads(sys.argv[2]))
+except BaseException as e:
+    print(json.dumps({"mro": [c.__name__ for c in type(e).__mro__], "msg": str(e)}))
+    raise SystemExit(3)
+print(json.dumps({"mro": [], "msg": "saved"}))
+"""
+
+
+def test_bug208_b_the_mcp_verb_raises_a_verb_error_that_names_the_move(memdir, base):
+    """AC-208 (b) on the MCP verb, and R-208d's `SaveStateWriteError` -> `VerbError`
+    conversion through the verb: the moved-legacy failure reaches an MCP caller as a
+    VerbError (never the raw OSError), and its message names the move."""
+    kept, _ = _part_way_setup(memdir, "moved")
+    legacy_bytes = (memdir / f"{DUP}.md").read_bytes()
+    args = {"session": "sess-dup", "memory_dir": str(memdir), "promote": False,
+            "lint": False, "sync": False, "message": BIG_MSG}
+    r = run_limited([sys.executable, "-c", _VERB_CHILD, str(store_root()), json.dumps(args)],
+                    BIG_LIMIT, cwd=base)
+    assert r.returncode == 3, (r.returncode, r.stdout[-800:], r.stderr[-1500:])
+    got = json.loads(r.stdout.strip().splitlines()[-1])
+    assert "VerbError" in got["mro"] and "OSError" not in got["mro"], got["mro"]
+    msg = " ".join(got["msg"].split())
+    assert "File too large" in msg and "content intact" in msg, msg[-800:]
+    assert f"was moved to {memdir.resolve() / 'savestates' / (DUP + '.md')}" in msg, msg[-800:]
+    assert kept.read_bytes() == legacy_bytes, "the moved legacy copy was truncated"
+    assert temps_left(memdir) == []
+
+
+def test_bug208_c_a_flat_dirs_next_save_takes_created_from_the_kept_copy(base, memdir):
+    """AC-208 (c), R-208c: in a flat dir that holds `savestates/`, the walk keeps the newer
+    copy of a pair (here the folder copy, created 2026-11-05), so the next save's frozen
+    `created:` is that copy's -- not the skipped top-level copy's 2026-10-01."""
+    kept, other = _pair(memdir, "fresh-folder")
+    assert not memory_layout.is_organised(memdir)
+    res = compose(base, memdir, session="sess-dup")
+    assert res["target"] == str(other), res["target"]
+    assert fm(other, "created") == fm(kept, "created") == "2026-11-05", \
+        (fm(other, "created"), fm(kept, "created"))
+
+
+@pytest.mark.parametrize("case,said,not_said", [
+    ("fresh-top", "the top-level copy was the newer one; its created: is kept",
+     "removed stale top-level"),
+    ("fresh-folder", f"removed stale top-level {DUP}.md (kept savestates/{DUP}.md, the newer "
+     f"copy)", "the top-level copy was the newer one"),
+    ("tie", f"removed stale top-level {DUP}.md (kept savestates/{DUP}.md, the newer copy)",
+     "the top-level copy was the newer one"),
+])
+def test_bug208_d_each_removal_message_branch_is_its_own(memdir, case, said, not_said):
+    """AC-208 (d), R-208d: the newer-copy removal says WHICH copy was kept, one branch each:
+    the removed top-level copy was the newer one (its `created:` kept), or it was the stale
+    one. Collapsing the two branches into one fails a case here."""
+    organise(memdir)
+    _pair(memdir, case)
+    r = CliRunner().invoke(cli_mod.main, ["save-state", "-s", "sess-dup", "--memory-dir",
+                                          str(memdir), "--no-lint", "--no-promote", "--no-sync",
+                                          "-m", "after the pair"])
+    assert r.exit_code == 0, f"{r.output}\n{r.exception!r}"
+    out = " ".join(r.output.split())
+    assert said in out and not_said not in out, out
+
+
+def test_bug208_d_a_failed_removal_is_said_and_the_save_stands(memdir):
+    """AC-208 (d), R-208d: the `remove_failed` catch, on a real read-only directory (no patch):
+    the save lands in `savestates/`, the top-level copy cannot be unlinked, and the command
+    says so and exits 0 -- the stale copy stays for the walk to name as skipped. Deleting the
+    catch makes the unlink raise and fails this."""
+    organise(memdir)
+    top, folder = _pair(memdir, "fresh-top")
+    os.chmod(memdir, 0o555)              # the top level: no unlink; savestates/ stays writable
+    try:
+        r = CliRunner().invoke(cli_mod.main, ["save-state", "-s", "sess-dup", "--memory-dir",
+                                              str(memdir), "--no-lint", "--no-promote",
+                                              "--no-sync", "-m", "the save stands"])
+    finally:
+        os.chmod(memdir, 0o755)
+    assert r.exit_code == 0, f"{r.output}\n{r.exception!r}"
+    out = " ".join(r.output.split())
+    assert "could not remove the top-level save-state copy" in out, out
+    assert top.is_file(), "the top-level copy was removed from a read-only directory"
+    assert "the save stands" in folder.read_text(encoding="utf-8")
+    assert fm(folder, "created") == "2026-11-05", "the kept (top-level) copy's created: was lost"
+
+
+def test_bug208_e_precompact_part_way_failure_keeps_the_prior_save_and_exits_0(memdir, base):
+    """AC-208 (e): PreCompact (`rmx save-state --precompact --no-sync`) catches a failed save
+    and exits 0, so the part-way failure must leave the prior save-state byte-identical and
+    say FAILED with its reason on stderr; stdout carries only the summary instruction."""
+    prior, _ = _part_way_setup(memdir, "flat")
+    prior_bytes = prior.read_bytes()
+    env = json.dumps({"session_id": "sess-dup", "hook_event_name": "PreCompact",
+                      "trigger": "auto", "cwd": str(base)})
+    r = run_limited([str(devbin.dev_rmx()), "save-state", "--precompact", "--no-sync",
+                     "--memory-dir", str(memdir), "-m", BIG_MSG], BIG_LIMIT, cwd=base,
+                    stdin=env)
+    assert r.returncode == 0, (r.returncode, r.stdout[-800:], r.stderr[-1500:])
+    assert prior.read_bytes() == prior_bytes, "the prior save-state was truncated"
+    assert temps_left(memdir) == []
+    err = " ".join(r.stderr.split())
+    assert "FAILED" in err and "File too large" in err, err[-1500:]
+    assert "Traceback" not in r.stderr, r.stderr[-1500:]
+    out = " ".join(r.stdout.split())
+    assert "FAILED" not in out and "File too large" not in out, out[-800:]
+    assert "could not be written" in out and DUP in out, out[-800:]   # names the last good
+
+
+INDEX_LIMIT = 12_000          # past the save-state doc, short of MEMORY.md and its render
+
+
+def test_bug208_census_a_part_way_index_write_leaves_memory_md_whole(memdir, base):
+    """The class: every save-state write, not only the save-state file. A flat dir's save
+    rewrites MEMORY.md twice (the line replace, then the compaction), and a write the kernel
+    cuts off part-way must leave it whole: byte-identical, or a complete render
+    (`memory_index.check`). At HEAD the line replace truncated it and raised a raw OSError.
+    The save-state file itself (smaller than the limit) lands, the index failure is said on
+    stderr, and the exit is 0. The organised render and the sidecar already took the helper
+    (bug-195, task 26.7); the guard below pins all of them."""
+    for i in range(90):         # ~20 KB of index lines: under MAX_LINES and MAX_INDEX_CHARS
+        p = note(memdir, f"feedback_census_{i:03d}.md", mtype="feedback", mtime=at(2026, 11, 1))
+        p.write_text(p.read_text(encoding="utf-8").replace(
+            f'title: "Title of {p.stem}"',
+            f'title: "Title of {p.stem}, long enough to fill an index line {"y" * 90}"'),
+            encoding="utf-8")
+    mi.write(memdir, out=io.StringIO())
+    idx = memdir / "MEMORY.md"
+    idx_before = idx.read_bytes()
+    assert len(idx_before) > INDEX_LIMIT, f"precondition: MEMORY.md is {len(idx_before)} B"
+    r = save_cli_limited(memdir, base, limit=INDEX_LIMIT, message="census save")
+    assert r.returncode == 0, (r.returncode, r.stdout[-800:], r.stderr[-1500:])
+    assert "Traceback" not in r.stderr, r.stderr[-1500:]
+    target = memdir / f"{DUP}.md"
+    assert target.is_file() and "census save" in target.read_text(encoding="utf-8")
+    assert temps_left(memdir) == [], temps_left(memdir)
+    idx_after = idx.read_bytes()
+    assert idx_after == idx_before or mi.check(memdir), \
+        f"MEMORY.md was left cut: {len(idx_after)} B of {len(idx_before)} B"
+    side = memdir / mi.HOOKS_SIDECAR
+    if side.exists():
+        json.loads(side.read_text(encoding="utf-8"))
+    err = " ".join(r.stderr.split())
+    assert "MEMORY.md could not be written" in err and "File too large" in err, err[-1500:]
+
+
+# The save-state write path: every function that writes a memdir file during a save-state.
+SAVE_STATE_WRITERS = {
+    handoff: ("compose_save_state", "_ss_update_index"),
+    mi: ("write", "_write_organised", "_store_sidecar", "save_hooks"),
+}
+
+
+def _in_place_writes(src: str, names: "tuple[str, ...]") -> list:
+    """`name:line` of every `.write_text(` / `.write_bytes(` call inside the named top-level
+    functions: an in-place write truncates first (bug-208)."""
+    import ast
+    hits = []
+    for node in ast.parse(src).body:
+        if isinstance(node, ast.FunctionDef) and node.name in names:
+            for sub in ast.walk(node):
+                if (isinstance(sub, ast.Call) and isinstance(sub.func, ast.Attribute)
+                        and sub.func.attr in ("write_text", "write_bytes")):
+                    hits.append(f"{node.name}:{sub.lineno}")
+    return hits
+
+
+@pytest.mark.repo_guard
+def test_bug208_guard_every_save_state_write_goes_through_the_atomic_helper():
+    """Stated rule (bug-208, `memory_index._atomic_write_text`'s docstring): every save-state
+    write goes through the one atomic helper. A guard on the source, so a new in-place write
+    on the path fails here even where no part-way test reaches it. The planted case proves it
+    can fire: HEAD's `target.write_text(doc)` is flagged."""
+    planted = "def compose_save_state(s):\n    target.write_text(doc)\n"
+    assert _in_place_writes(planted, ("compose_save_state",)) == ["compose_save_state:2"]
+    for mod, names in SAVE_STATE_WRITERS.items():
+        src = Path(mod.__file__).read_text(encoding="utf-8")
+        missing = [n for n in names if f"\ndef {n}(" not in src]
+        assert not missing, f"{mod.__name__}: no top-level def {missing} (rename? update)"
+        assert _in_place_writes(src, names) == [], (mod.__name__, _in_place_writes(src, names))
+
+
+def test_bug208_a_resave_keeps_the_save_states_mode(base, memdir):
+    """The atomic write keeps the file's mode (impression imp-atomic-write-changes-mode:
+    `mkstemp` creates 0600, and the rename kept it for every sidecar in bug-195 r1)."""
+    p = ss(memdir, f"{MEM_ID}.md", created="2026-10-30", mtime=at(2026, 10, 31))
+    os.chmod(p, 0o640)
+    compose(base, memdir)
+    assert "hand off 26.3" in p.read_text(encoding="utf-8")
+    assert (os.stat(p).st_mode & 0o777) == 0o640, oct(os.stat(p).st_mode & 0o777)
