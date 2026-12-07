@@ -740,8 +740,6 @@ def test_rm_newer_copy_the_bridge_skips_and_names_the_other_copy(inproc_store, b
 # At HEAD `Path.write_text` truncated first, so the target was left cut at LIMIT bytes with a
 # fresh mtime; the walk then ranked that copy newest.
 
-import resource
-import signal
 import subprocess
 import sys
 
@@ -751,18 +749,24 @@ BIG_LIMIT = 60_000            # the doc carries BIG_MSG twice (title + body): ~8
 BIG_MSG = "bug-208 part-way " + "x" * 40_000
 
 
-def _fsize_limit(limit: int):
-    def pre() -> None:
-        signal.signal(signal.SIGXFSZ, signal.SIG_IGN)     # EFBIG, not a SIGXFSZ kill
-        resource.setrlimit(resource.RLIMIT_FSIZE, (limit, limit))
-    return pre
+# The limit is set by a small exec trampoline, not `preexec_fn`: a `preexec_fn` fork runs the
+# at-fork handlers of this process (lance warns it is not fork-safe), and the trampoline's
+# setrlimit + exec leaves the test process untouched.
+_LIMIT_EXEC = """
+import os, resource, signal, sys
+signal.signal(signal.SIGXFSZ, signal.SIG_IGN)       # EFBIG, not a SIGXFSZ kill
+lim = int(sys.argv[1])
+resource.setrlimit(resource.RLIMIT_FSIZE, (lim, lim))
+os.execv(sys.argv[2], sys.argv[2:])
+"""
 
 
 def run_limited(argv: list, limit: int, *, cwd: Path, stdin: "str | None" = None):
     env = devbin.dev_env()
     env["PYTHONDONTWRITEBYTECODE"] = "1"
-    return subprocess.run(argv, input=stdin, capture_output=True, text=True, env=env,
-                          cwd=str(cwd), preexec_fn=_fsize_limit(limit), timeout=180)
+    return subprocess.run([sys.executable, "-c", _LIMIT_EXEC, str(limit), *map(str, argv)],
+                          input=stdin, capture_output=True, text=True, env=env, cwd=str(cwd),
+                          timeout=180)
 
 
 def save_cli_limited(memdir: Path, base: Path, *, limit: int = BIG_LIMIT,
