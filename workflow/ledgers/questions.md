@@ -196,4 +196,6 @@ Next id: **Q229**. Open: none. L489's proposals confirmed (L490). Q228 answered 
 | Q240 | 2026-12-06 | Leak L1 (bug-584): what rmx does on a memory write from a dir with no store (today it falls back to the global store) | **(a, rec)** refuse loudly; only `--global` or the home dir's own memory dir writes to global; (b) auto-init a store; (c) keep global, filter recall by source project | answered: L516 (a) |
 | Q241 | 2026-12-06 | When the leak data is cleaned | **(a, rec)** after 0.92.0's deploy: L2, then L1 (and L4), each backed up; L3 after its fix; L5, L6 in 0.94.0; (b) now, before the deploy; (c) each with its route fix | answered: L516 (a) |
 | Q242 | 2026-12-06 | Where the route fixes go | **(a, rec)** bug-584 and bug-586 into 0.93.0; bug-585 and bug-556's class fix (34.1) in 0.94.0; (b) all in 0.94.0; (c) a 0.92.1 patch | answered: L516 (a) |
+| Q243 | 2026-12-06 | 0.92.0's second go / no-go (L401): 8 new full-suite failures, 2 test-side causes (bug-587, bug-588) | **(a, rec)** go after both are fixed (one agent; targeted re-runs, L404); (b) go now; (c) no-go | answered: L517 (a) |
+| Q244 | 2026-12-06 | What runs in parallel with the 0.92.0 test fix | bug-584's fix (rec); bug-586's spec (rec); plan-13's 13.0 re-spec (multi-select) | answered: L517 (all three) |
 {#questions-table}
