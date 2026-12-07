@@ -20,6 +20,8 @@ metadata:
 > rev-specs (A2) with the L552 review's items ([[spec-gaps-2026-12-07#t342]]); the lines those
 > items cite were re-read there. L559 settles Q-c and Q-d (Q322, Q323 = a), written in at
 > `933bfa91` with scan-prompt's pause ([[#measure-after-scan]]); cited lines re-checked there.
+> The lead's review (L557) adds the paused saving ([[#why-paused]]), the order with 35.0
+> ([[#specs-changed-35-0]]) and 0.2 attributes in a body ([[#d2-stays]]), read at `933bfa91`.
 
 rel: part-of -> [[plan-34-negation]]
 rel: derives-from -> [[spec-gaps-2026-12-07#t342]]
@@ -38,6 +40,16 @@ amended memory carries an `amended by:` line (bug-325's pointer). Measured on th
 path over 2026-11-24 → 2026-12-05 ([[#measure]]): 277,963 B (about 69,500 tokens) of such
 lines, about 275 B (69 tokens) on every prompt. They are graph edges the store already holds;
 the model never acts on them in a push, and a pull by name still shows them (L490). {#why}
+
+**The saving while scan-prompt is paused.** The 69 tokens a prompt are 27 from prompt_recall and
+42 from scan_prompt ([[#measure-before]]), and scan-prompt has been off since 2026-12-02
+([[#measure-after-scan]]). While the pause holds, 34.2 saves two things:
+- prompt_recall's `amended by:` lines: about 107 B (27 tokens) a call, on every prompt;
+- session_start's lines: about 375 B (94 tokens) a session start, from the 5 transcripts that
+  hold one.
+
+scan_prompt's share applies only when the switch reads on: 168 B (42 tokens) a prompt, 58% of
+the window's 277,963 B. {#why-paused}
 
 **Placement.** 34.2 builds in 0.94.0 (L508, L549) and does not wait for row 7's spec, though
 L508 holds the delivery-path slices (2, 2b, 2c; this is slice 2) for it "if it changes how pushed
@@ -85,7 +97,13 @@ key (`curator_status`, `focus_input`, …), most of which carry no memory body.
    counts `superseded by:` marks only, so it stays. {#d2-amended}
 3. **Stays:** `superseded by:` lines (G4's one-line flag; bsd-325 B1's typed groups need them),
    the successor substitution, every hook line, every pull. G7's trajectory breadcrumb is slice
-   3's; nothing here pre-builds it. {#d2-stays}
+   3's; nothing here pre-builds it.
+   - **GMD 0.2 attributes stay too.** 35.0's attribute lines and inline `{#id k=v}` pairs are
+     not edges ([[task-35.0-gmd-0-2#d2-body]]), so the strip leaves them. Memory files stay
+     `gmd: "0.1"` ([[task-35.0-gmd-0-2#d1-body]], MEMORY-RULES), so a memory body holds no
+     attribute block, and its inline pairs are 0.1 syntax that push delivers today, like its
+     `{#id}` anchors. A task that bumps memory files to 0.2 decides whether a pushed body drops
+     its block. {#d2-stays}
 
 ## D3. Where, once {#d3-where}
 
@@ -206,7 +224,7 @@ otherwise stop on one not on its list. {#red-lead}
 | R2 | `test_session_start_hook_delivers_bodies_without_edge_lines` [project row; global row; supersede step skipped by a budget under `MIN_BUDGET_S`] | `tests/test_verbs_memory_recall.py` | session_start hook | no edge line in a body; capture `body_bytes` and recall-event `body_bytes` = stripped bytes | `AssertionError: edge line delivered on session_start: 'rel: …'` |
 | R3 | the four bug-325 amendment tests, inverted and renamed for the new behaviour: `test_scan_prompt_hook_names_an_amendment_on_one_line` (`test_scan_prompt_dedup.py:479`), `test_scan_prompt_hook_points_a_named_memory_at_its_successor_and_amendment` (`:464`, `superseded by:` kept), `test_prompt_recall_hook_names_an_amendment_on_one_line` (`test_verbs_memory_recall.py:195`) [hook; the mod's push call: `trigger="prompt"` under `caller(invocation="mod", hook_event="UserPromptSubmit")`, as `test_use_observations.py::test_prompt_recall_under_a_mod_caller_writes_the_rows_the_cli_writes`], `test_session_start_hook_delivers_the_live_successors` (`:221`, its successor lines kept) | both files | the hooks, the verb | no `amended by:` line on any push channel | `AssertionError: 'amended by: b325_amend_note' delivered` |
 | R4 | `test_pull_calls_return_the_superseded_memory_asked_for`, extended [context; memory get; recall, no channel; MCP pack, no channel; verb `trigger="session_start"`, no channel] | `tests/test_verbs_memory_recall.py` | CLI, MCP | the body's edge lines present | passes (guard; the mutant "strip in the renderer" fails it) |
-| R5 | `test_strip_removes_exactly_the_parsers_edge_lines` [col-0 edge; edge with `{attrs}`; indented; fenced; mid-line; CRLF body] | `tests/test_gmd_anchor_parity.py` (the parser-parity file) | `strip_edge_lines`, `parse_gmd` | removed lines = parser's edges, the rest byte-equal | `ImportError: cannot import name 'strip_edge_lines'` |
+| R5 | `test_strip_removes_exactly_the_parsers_edge_lines` [col-0 edge; edge with `{attrs}`; indented; fenced; mid-line; CRLF body; an attribute-shaped line and an inline `{#id k=v}` pair, which stay] | `tests/test_gmd_anchor_parity.py` (the parser-parity file) | `strip_edge_lines`, `parse_gmd` | removed lines = parser's edges, the rest byte-equal | `ImportError: cannot import name 'strip_edge_lines'` |
 
 {#red-table}
 
@@ -233,6 +251,23 @@ pinned "an amended memory carries one `amended by:` line"; R3 inverts its four t
 retire. ADR 0007 `#contract` (T6, the prompt channels) gains the push-body rule on approval, by
 ch-architect. {#specs-changed-body}
 
+**35.0 (GMD 0.2) edits the same parser module in 0.94.0, and builds first.** Plan-35 goes first
+in the release (L534), and 34.2 comes after 26.5 and CF2 (`releases.md` 0.94.0, L549). The two
+edits are not disjoint:
+- 35.0's D2 changes `parse_gmd`'s body loop: its attribute block runs over attribute and `rel:`
+  lines and ends at a fence.
+- 35.0 adds attribute-parity rows to `tests/test_gmd_anchor_parity.py`, the file R5 extends.
+
+So 34.2's RED and GREEN branch from `master` after 35.0 merges. GREEN moves `_REL_RE` and
+`_CODE_FENCE_RE` together with every use of them, 35.0's included, so the block's run test and
+the strip read one definition. 35.0's attribute-line pattern stays where 35.0 puts it, since the
+strip does not need it. R5's parity is against the parser as 35.0 leaves it. D2 keeps a `rel:`
+line inside a block as an edge of its heading, so the edge set, and therefore the strip, do not
+change. If 35.0 has not merged when 34.2 starts, the lead holds 34.2: rebasing a moved pattern
+over a changed loop is the conflict this order avoids. {#specs-changed-35-0}
+
+rel: depends-on -> [[task-35.0-gmd-0-2#files-body]]
+
 ## Risks {#risks}
 
 - SA-1: the real path is the generated hook command; R1-R3 go through it on bridged GMD
@@ -246,9 +281,9 @@ ch-architect. {#specs-changed-body}
 - Deploy cost: `ingest_gmd.py` is a derive-pass module (`store._DERIVE_PASS_MODULES`, `gmd` and
   `sessions`), so moving its two patterns into `gmd_syntax.py` changes its code hash. After the
   deploy every fleet store reads `behind_code` for both passes (the hub row's `derive_stale`
-  alert) until it is re-ingested, though the graph it derives is unchanged (35.0's parser edit
-  does the same in 0.94.0). The release's deploy note names it, so the alert is not read as
-  drift.
+  alert) until it is re-ingested; 34.2's part changes no derived row. 35.0's parser edit changes
+  the same hash in the same deploy ([[#specs-changed-35-0]]), so the deploy raises one alert for
+  both. The release's deploy note names it, so the alert is not read as drift.
 - SA-4/SA-5: the strip is pure text, no store read, no new bound; it runs when the store step is
   skipped or busy.
 - SA-6: the guard (R4) fails under the renderer mutant; the fence rule is reached by a real body.
