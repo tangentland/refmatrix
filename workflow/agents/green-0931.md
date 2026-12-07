@@ -24,6 +24,6 @@ You are green-0931, `ch-builder`. **Kind of work: GREEN of a class fix (0931-CF1
 - **Orient first:** a memory recall on project check units and the inject cap; name what you found.
 - **Time box:** 75 active minutes. Near a limit, ask the lead with the shas done, what is left, the amount and why (L558).
 
-limits: tool_calls=220 commits=8 lane_runs=3 active_min=75
+limits: tool_calls=260 commits=10 lane_runs=4 active_min=90
 
 ## Amendments {#amendments}
