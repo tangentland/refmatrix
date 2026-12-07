@@ -5,7 +5,7 @@ title: "dispatch-red-green: classify the work, then RED and GREEN in separate ha
 tags: [instruction-unit, skill, practice-tdd, dispatch, red, green]
 metadata:
   node_type: skill
-  version: 2.1.0
+  version: 2.1.1
   practice: tdd
   slot: dispatch
 name: dispatch-red-green
@@ -42,7 +42,7 @@ GREEN preload the whole skill. {#lead-in}
 
 Before dispatching build work:
 
-1. **Classify the work.** A **feature**: functionality a plan defines, with a one-page spec. A
+1. **Classify the work.** A **feature**: functionality a plan defines, with its spec. A
    **change**: anything else small, one area, no new contract. A **bug fix**: one registry row.
    A **bug-fix group**: adjacent rows (one mechanism or area, a handful).
 2. **The dividing line.** **RED and GREEN in separate hands** for initial development (a
