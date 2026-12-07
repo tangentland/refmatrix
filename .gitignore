@@ -36,3 +36,6 @@ workflow/review-output/
 .tldrignore
 graphify-out/
 .idea/
+
+# Obsidian vault state (the user removed it from the repo, 2026-12-07)
+.obsidian/
