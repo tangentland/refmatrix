@@ -903,7 +903,7 @@ def test_agent_check_warns_when_no_mod_serves_the_agents_rmx_tools(case):
     if where in ("home", "both"):
         (home / ".claude" / "agents" / f"{AGENT_CHECK_TYPE}.md").write_text(
             _agent_def(_DEF_MCP_LIST if where == "both" else tools), encoding="utf-8")
-    env = h.rmx_env(root, HOME=str(home), RMX_MOD_LIVE=_marker(marker))
+    env = h.clean_env(HOME=str(home), REFMATRIX_ROOT=str(root), RMX_MOD_LIVE=_marker(marker))
     env_in = _agent_pre_envelope(proj, "b1check01", AGENT_CHECK_TYPE)
     before = len(iu.failure_rows(root))
     bare = subprocess.run([h.rmx_bin(), "handoff", "agent", "--event", "check"],
@@ -950,7 +950,7 @@ def test_agent_check_unreadable_definition_is_counted():
     d.mkdir(parents=True, exist_ok=True)
     defn = d / f"{AGENT_CHECK_TYPE}.md"
     defn.write_text(_agent_def(_DEF_MCP_LIST), encoding="utf-8")
-    env = h.rmx_env(root, HOME=str(home), RMX_MOD_LIVE=None)
+    env = h.clean_env(HOME=str(home), REFMATRIX_ROOT=str(root), RMX_MOD_LIVE=None)
     env_in = _agent_pre_envelope(proj, "b1unread01", AGENT_CHECK_TYPE)
     hooks = iu.render_hooks(proj, instructions=None)
     os.chmod(defn, 0)
