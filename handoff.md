@@ -9,7 +9,7 @@ metadata:
 
 # Session Handoff for refmatrix {#root}
 
-Date: 2026-12-05 (session a49d909e; a full save, committed; no deploy: no `src/` change landed).
+Date: 2026-12-06 (session 14886357, the first with the mod; a triggered save at 85% context: nothing committed by it, no deploy).
 The previous handoff is archived as [[handoff-030-2809b002-0910-deployed]].
 
 rel: supersedes -> [[handoff-030-2809b002-0910-deployed]]
@@ -18,51 +18,49 @@ rel: depends-on -> [[plan-34-negation]]
 
 ## Active goal {#active-goal}
 
-**Goal (verbatim, set 2026-12-05):** `finsih the mod/plugin development`. Re-issue
-`/goal finsih the mod/plugin development` to resume. {#active-goal-body}
+**Goal (verbatim, set 2026-12-05, re-issued 2026-12-06):** `finsih the mod/plugin development`.
+Re-issue `/goal finsih the mod/plugin development` to resume. {#active-goal-body}
 
-- **Scope:** plan-24's remaining tasks (L476), 24.5-24.8, and the releases carrying them, 0.92.0 and
-  0.93.0 (its release pass is plan-24's completion pass, L510).
-- **Done when:** 24.5-24.8 merged `--no-ff` with their task tests passing; 0.92.0 and 0.93.0
-  through the release procedure and deployed (the go / no-go is the user's); plan-24
-  `completed` after its completion pass; POP row 6 done.
-- **Position:** [[plan-of-plans#queue]] row 6 (0.93.0's pass NO-GO, fix round approved, L525)
-  and row 6c (bug-586 merged); the findings: [[bsd-0930-c4e2b034]]. **First, in the fresh session
-  (L525 Q249):** check `rmx mod status` shows this session; record 24.8's merge-notes item 5
-  (AC-1's cites, the R2 session record, an AC-4 `ch-architect` spawn offered `mcp__rmx__*`); then
-  brief and dispatch the fix round (L525: one RED for B1-B3; GREENs by area: B1 the dispatch
-  warning + caveats + deploy step, B2 the `replica_merge` refusal + corrected claims, B3 + S1 the
-  forget route); S3's docs and M2 (`.claude/settings.local.json`'s `refmatrix` MCP entries) are
-  the lead's; then the confirm pass on B1-B3, the go / no-go, the cut.
-- **Agents running at save time:** none.
-- **Pending user decisions:** none open (Q247-Q249 answered: L525; next Q250).
-- **Recorded this session:** L511-L525 ([[ledger-rulings]]); the order to 1.0.0 is
-  [[release-plan#proposed-1-0]].
-- **The user's to-dos:** `claude auth login` before 2026-12-08; `/mcp` reconnect in open clients;
-  push `main` and `refs/tags/rmx--v0.92.0`.
-- **After the goal (L504-L510):** 0.94.0 = rows 6b and 29b; then 0.95.0 onward as above.
-
-**Position.** [[plan-of-plans#queue]] rows 6, 6c, 6b, 29b, 7 and plan-13's row. {#position}
-
-**Pending user decisions:** none open (next Q250). {#pending}
-
-**Agents at save time:** none. {#agents}
+- **Scope:** plan-24's 24.5-24.8 and their releases 0.92.0 (deployed) and 0.93.0; 0.93.0 now
+  also carries the bus wake, row 6d (L530). Its one release pass is plan-24's completion pass.
+- **Done when:** 0.93.0 through the release procedure and deployed (the go / no-go is the
+  user's), plan-24 `completed` after that pass (M3: its frontmatter and `#process`), POP row 6
+  done, and the lead's push of `main` and the tags (L526).
+- **Position:** [[plan-of-plans#queue]] rows 6 and 6d. 0.93.0's fix round is merged
+  (green-0930w/r/f, fix-601; bug-597/598/600/601/332 fixed on master; S3, M2 done; 24.8's item 5
+  recorded). Row 6d: spec approved (L529), R1 and R2 passed (batches 9, 10), red-6d running,
+  green-6d's brief written (`workflow/agents/green-6d.md`). **Next:** red-6d's report → rule its
+  issues → clone green-6d from red-6d's head with master merged (`scripts/merge-master.sh <clone>
+  origin/master`: bug-602) → dispatch → review and merge → ONE release pass over `c4e2b034..HEAD`
+  (the confirm on 0930-B1..B3, 6d's first build, plan-24's completion question; L530 fallback:
+  revert 6d if NO-GO on 6d alone) → go / no-go → cut, full suite on rmxtest7, deploy, live checks
+  (6d `#risk-real`, the L3 cleanup) → push (L526).
+- **Agents running at save time:** red-6d · ch-builder (RED) · branch `red-6d` · clone
+  `/Volumes/littlebig/refmatrix-red-6d` · base `4388e761` · artifact
+  `workflow/implementation_summaries/6d-red-notes.md` + test commits · no DB prefix · brief
+  `workflow/agents/red-6d.md`. Done and idle: green-0930w/r/f, fix-601, arch-6d, red-0930.
+- **Pending user decisions:** start 0.94.0's planning now (row 6b's triage and the 29.5b spec
+  revision, read-only; builds wait for 0.93.0's deploy)? Lead recommends yes; it relaxes
+  L504/L505's start gate for planning only. Next Q is Q256.
+- **Recorded this session:** L526-L530, Q250-Q255 ([[ledger-rulings]], [[ledger-questions]]).
+- **The user's to-dos:** `claude auth login` before 2026-12-08 (the sign-in ends 12-08..12-11).
 
 ## This session {#did}
 
-- 24.6 and 24.7 merged (green-246, green-247); fix-bucket, fix-census merged; 24.8 RED and GREEN
-  done (merge after the deploy).
-- 0.92.0's release pass bsd-0920: DIRTY, 3 BULLSHIT (rules context dropped, cross-project
-  outbox replay, an untestable cap); fixed by red-0920 + green-0920r + green-0920o, with
-  fix-0920a/b/c (bug-565..572, bug-574) and the lead's test edit (bug-575); confirm-0920 GO.
-- Rulings L503-L510 (the go, the release order, row 6b's triage scope, plan-34's split, 29b).
-- Teammate reports arrive only between the lead's turns (bug-573; memory
-  `reference_teammate_report_can_go_missing`). {#did-body}
+- 24.8's merge-notes item 5 recorded (R2's session, AC-4's `ch-architect` spawn offered the mod's
+  tools); 0.93.0's fix round run and merged (red-0930, green-0930w B1, green-0930r B2, green-0930f
+  B3 + S1 + A2, fix-601 for bug-601); S3 docs and M2 by the lead.
+- The bus wake pulled forward (L527), probed (batches 9, 10), specced (task-6d), approved (L529),
+  folded into 0.93.0 (L530); ADR 0008 gains `hub-wait`.
+- Narrow allow rules for the littlebig clones added during a classifier outage
+  (`reference_classifier_outage_and_clone_allow_rules`). {#did-body}
 
 ## Loose ends {#loose-ends}
 
-- bug-576..581 (confirm-0920's findings) and bug-489's last two marks (24.8's merge).
-- The curator queue holds undrained changes; `MEMORY.md` 23,872 of 24,000 chars.
+- bug-599 (nudge on a fresh session's first prompt), bug-602 (`merge-master.sh` merges a stale
+  local master), bug-603 (helix's swallowed OSErrors): 0.94.0's triage.
+- The OPEN.md rows 0930-B1..B3 leave only after the release pass confirms them.
+- The curator queue holds ~250 undrained changes; `MEMORY.md` at 23,880 of 24,000 chars.
 - Due 2026-12-07: `scripts/stats-window1-asks.py` (L351) and `scripts/stats-limits-review.py`.
 
 ## Resume {#resume}
