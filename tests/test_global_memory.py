@@ -465,7 +465,7 @@ _FILES = "file ingest: the global store refuses it on its own (store.is_memory_o
 _STORELESS_EXEMPT = {
     **{(v, None): _BUS for v in ("rmx_bus_archive", "rmx_bus_delete", "rmx_bus_mark_read",
                                  "rmx_bus_pub", "rmx_bus_purge", "rmx_bus_read",
-                                 "rmx_bus_unarchive")},
+                                 "rmx_bus_unarchive", "rmx_bus_wait")},
     ("rmx_curator", "drain"): "deletes the curator spool files its token names; no store row",
     **{("rmx_focus", a): _STM for a in ("clear", "clear_subject", "detour", "return")},
     ("rmx_focus_note", None): _STM,

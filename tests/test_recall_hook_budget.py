@@ -172,10 +172,11 @@ def _pack(r, what) -> "s.Pack":
 # `handoff_remind`, the R3b UserPromptSubmit reminder's own channel (L202 fold); plus the
 # dispatcher's two channels, `instruction_pre` (6,000 B) and `instruction_post` (4,000 B)
 # (task-I1.b3 #d6, ADR-0007 #cap). Task 1k (L395, L396): `focus_context` retired (its resume
-# entry is folded into the handoff file, D8) and `compaction_nudge` (512 B, D3) added.
+# entry is folded into the handoff file, D8) and `compaction_nudge` (512 B, D3) added. Task-6d
+# D5 (AC-5, red-6d): `bus_wake` (8,000 B), the mod's wake text, a new channel in G2's one table.
 CHANNELS = {"prompt_recall", "scan_prompt", "curator_status", "focus_input", "session_start",
             "recall_state", "handoff_remind", "instruction_pre", "instruction_post",
-            "compaction_nudge"}
+            "compaction_nudge", "bus_wake"}
 EVENTS = {"UserPromptSubmit", "SessionStart"}
 
 
@@ -2190,8 +2191,9 @@ def test_m2_by_producer_counts_every_hook_producer(tmp_path):
                      "exit_code": 0, "outcome": "ok", "out_bytes": 7777})
     (root / telemetry.CLI_LOG_NAME).write_text("".join(json.dumps(x) + "\n" for x in rows))
     bp = telemetry.summarize_context(root)["by_producer"]
-    assert set(bp) == set(hook_budget.CHANNEL_BUDGET_BYTES) == set(want), (sorted(bp),
-                                                                           sorted(want))
+    # task-6d: the mod's own channel (`bus_wake`) is no hook producer; every other channel is
+    assert set(hook_budget.HOOK_CHANNELS) == set(hook_budget.CHANNEL_BUDGET_BYTES) - {"bus_wake"}
+    assert set(bp) == set(hook_budget.HOOK_CHANNELS) == set(want), (sorted(bp), sorted(want))
     for prod, sizes in want.items():
         got = bp[prod]
         assert (got["n"], got["total_bytes"], got["max_bytes"]) == (

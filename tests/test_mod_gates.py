@@ -208,7 +208,9 @@ def test_the_manifest_declares_types_and_user_config():
     for key in ("focus", "health"):
         assert re.search(rf"\b{key}\s*:", contract), f"the contract declares no rmx.{key}"
     cfg = manifest["userConfig"]
-    assert set(cfg) == {"health_interval_s", "status_line", "outbox_max_entries"}, sorted(cfg)
+    # task-6d D10: the wake's two knobs (`bus_wake` on/off, `wake_channels` patterns)
+    assert set(cfg) == {"health_interval_s", "status_line", "outbox_max_entries", "bus_wake",
+                        "wake_channels"}, sorted(cfg)
     assert cfg["health_interval_s"]["type"] == "number"
     assert cfg["health_interval_s"]["default"] == 15
     assert cfg["status_line"]["type"] == "string"
@@ -216,6 +218,10 @@ def test_the_manifest_declares_types_and_user_config():
     assert cfg["status_line"]["default"] == "full"
     assert cfg["outbox_max_entries"]["type"] == "number"
     assert cfg["outbox_max_entries"]["default"] == 2000
+    assert cfg["bus_wake"]["type"] == "string" and cfg["bus_wake"]["options"] == ["on", "off"]
+    assert cfg["bus_wake"]["default"] == "on"
+    assert cfg["wake_channels"]["type"] == "string"
+    assert cfg["wake_channels"]["default"] == "proj:{store}:*"
 
 
 # ---- task 24.5 R5, R7: the mod's own version is the release's ----------------------------------

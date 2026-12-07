@@ -182,3 +182,27 @@ def test_a_failing_reap_is_logged_not_swallowed(home, monkeypatch):
     n = hub_mod.Hub._bus_retention_once(h)
     assert n == 0
     assert any("retention" in m and "locked" in m for m in logged), logged
+
+
+# ---- task-6d D11 (RED, red-6d): session addresses are reaped ---------------------------------
+
+def test_session_channels_are_reaped(home):
+    """AC-8 (task-6d D11): `_bus_retention_once` reaps `session:` messages (a session's address
+    and its agents') older than `BUS_RETENTION_DAYS`, so mail to a dead session does not pile up;
+    a `proj:` report of the same age, and a fresh `session:` message, stay. Runs the hub's real
+    sweep on a real bus; nothing is patched."""
+    from refmatrix import hub as hub_mod
+    b = bus_mod.Bus()
+    old = [_seed(b, "session:S-dead", 5, "to a dead session"),
+           _seed(b, "session:S-dead:agent:ag-1", 5, "to its agent")]
+    fresh = _seed(b, "session:S-live", 0.1, "to a live session")
+    report = _seed(b, "proj:refmatrix:bugs", 5, "a five-day-old report")
+    h = object.__new__(hub_mod.Hub)
+    h.bus = b
+    hub_mod.Hub._bus_retention_once(h)
+    left = {m["id"] for ch in ("session:S-dead", "session:S-dead:agent:ag-1")
+            for m in b.history(ch, n=50)}
+    assert not left & set(old), f"session:… still active past {hub_mod.BUS_RETENTION_DAYS}d: {left}"
+    assert fresh in [m["id"] for m in b.history("session:S-live", n=50)], "a fresh session: was reaped"
+    assert report in [m["id"] for m in b.history("proj:refmatrix:bugs", n=50)], (
+        "a proj: report was reaped: retention reaches session addresses only")

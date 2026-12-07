@@ -2,8 +2,14 @@
 // loads: `session.end` reason `clear`, then `$.session.id()` answers a new id, no
 // `session.start`, the timers live on and `$.state` is wiped (batch 2 #p8). The outbox half of
 // AC-12 needs `engineWrite`: outbox.test.ts.
+//
+// Task 6d RED (red-6d), AC-15: the wake's lifecycle, in harness mode (the options are the
+// module's `register` argument): after a sid change the next `rmx_bus_wait` carries both sids in
+// `sessions` (D10); `session.end` reason `exit` stops every wait; `bus_wake: off` makes none;
+// `wake_channels` expands `{store}`, and `''` sends `channels: []`.
 import { describe, expect, test } from 'claude-code/testing'
-import { ENGINE, STORE_SOCK, fetches, opsOf, stateSets, start, text, world } from './support.ts'
+import { register } from '../src/index.ts'
+import { ENGINE, HUB_SOCK, STORE_SOCK, fetches, modReady, ok, opsOf, settle, stateSets, start, text, world } from './support.ts'
 
 async function cleared($: any, on: any) {
   const w = world(on)
@@ -52,5 +58,67 @@ describe('clear', () => {
     expect(sent.length).toBe(1)
     expect(sent[0].body.session).toBe('s-2')
     expect(opsOf(w, 'tool.register', 'cleared').length, 'the tools are process-scoped: none is registered again').toBe(0)
+  })
+})
+
+const EMPTY_WAIT = { key: 'session:s-1', head_seq: 0, messages: [], acks: [], timeout_s: 20, deliveries: [] }
+const busWaits = (w: any) => fetches(w, 'rmx_bus_wait', HUB_SOCK)
+
+describe('clear: the bus wake (task 6d, AC-15)', () => {
+  test('after a sid change the next wait\'s `sessions` holds both sids', async () => {
+    const h = await modReady(register)
+    h.w.verbs.rmx_bus_wait = () => ok(EMPTY_WAIT)
+    await h.advance(1000)
+    await settle()
+    expect(busWaits(h.w).length, 'expected an rmx_bus_wait request, received none').toBeGreaterThan(0)
+    await h.end('clear')
+    h.w.sid = 's-2'
+    h.w.phase = 'cleared'
+    await h.advance(2000)
+    await settle()
+    const after = busWaits(h.w).filter((f: any) => f.phase === 'cleared')
+    expect(after.length, 'no wait after the clear').toBeGreaterThan(0)
+    const last = after.at(-1).body
+    const sids = [last.session, ...(last.args.sessions ?? [])]
+    expect(sids, `the wait after the clear names ${JSON.stringify(sids)}`).toContain('s-1')
+    expect(sids).toContain('s-2')
+  })
+
+  test('`session.end` reason `exit` stops every wait', async () => {
+    const h = await modReady(register)
+    h.w.verbs.rmx_bus_wait = () => ok(EMPTY_WAIT)
+    await h.advance(2000)
+    await settle()
+    expect(busWaits(h.w).length, 'expected an rmx_bus_wait request, received none').toBeGreaterThan(0)
+    await h.end('exit')
+    const n = busWaits(h.w).length
+    await h.advance(60_000)
+    await settle()
+    expect(busWaits(h.w).length, 'a wait after session.end (exit)').toBe(n)
+  })
+
+  test('`bus_wake: off` makes no wait', async () => {
+    const h = await modReady(register, { options: { bus_wake: 'off' } })
+    await h.advance(1000)
+    await settle()
+    expect(fetches(h.w, 'rmx_queues', HUB_SOCK).length, 'the control: the hub was asked nothing at all').toBeGreaterThan(0)
+    await h.advance(9000)
+    expect(busWaits(h.w).length, 'bus_wake off still waited').toBe(0)
+  })
+
+  test('`wake_channels` expands `{store}`; an empty value sends `channels: []`', async () => {
+    const h = await modReady(register, { options: { wake_channels: 'proj:{store}:*' } })
+    h.w.verbs.rmx_bus_wait = () => ok(EMPTY_WAIT)
+    await h.advance(1000)
+    await settle()
+    expect(busWaits(h.w).length, 'expected an rmx_bus_wait request, received none').toBeGreaterThan(0)
+    expect(busWaits(h.w)[0].body.args.channels).toEqual(['proj:proj:*'])
+
+    const e = await modReady(register, { options: { wake_channels: '' } })
+    e.w.verbs.rmx_bus_wait = () => ok(EMPTY_WAIT)
+    await e.advance(1000)
+    await settle()
+    expect(busWaits(e.w).length, 'expected an rmx_bus_wait request, received none').toBeGreaterThan(0)
+    expect(busWaits(e.w)[0].body.args.channels).toEqual([])
   })
 })

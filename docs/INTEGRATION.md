@@ -316,6 +316,42 @@ agent looks things up with `scripts/rmx-master <verb>` (read verbs, this repo's 
 
 rel: related-to -> [[refmatrix/adr-0008-two-tier-verb-host]]
 
+### The bus wake {#bus-wake}
+
+A bus message addressed to a session reaches it without a poll (task-6d). Addresses are
+channels: `session:<sid>` is a session's main loop and `session:<sid>:agent:<agentId>` one of its
+agents. A message also comes back to the loop that published its parent (`reply_to`), and the
+`wake_channels` patterns (plugin option, default `proj:{store}:*`, `''` for none) reach the main
+loop with new messages only: a session gets no backlog from before its first wait. A pattern
+never matches a `session:` channel, and a `session:` pattern is refused. A loop never gets its
+own messages back (the hub reads `origin_session` / `origin_agent`, which `rmx_bus_pub` fills
+from the caller; the CLI's and the hub's own publishes carry none). {#bus-wake-addresses}
+
+The mod long-polls the hub with `rmx_bus_wait` (`loops="session"`, `consume=false`, at most
+20 s, on the hub's `hub-wait` lane, `RMX_HUB_WAIT_WORKERS`, default 16; a full lane answers 503
+at once). The hub renders one text per recipient: at most 10 messages and 8,000 B (the
+`bus_wake` budget), each body cut at 2,000 B with a line naming `rmx_bus_history`, and a header
+saying the text is bus data, not the user's words. The mod starts a turn with
+`$.prompt.submit` only while no main-loop turn runs (a mail that arrives during a turn is sent at
+its end, after a fresh wait), and sends an agent's mail with `$.session.send({ to: { agentId } })`;
+a send that is refused or not delivered goes into the main loop's prompt, naming the agent. It
+acks a delivery on its next wait only once the delivery resolved, so a failed one comes again. At
+most one wake per 30 s and 20 per hour: past that mail is held, not acked, with one toast and
+`wake: N held` on the status line. A failed wait or delivery is one transcript line per distinct
+error and a `wake` note on the status line until a success clears it; the wake backs off 5 s on a
+busy hub and 30 s on an absent one. `bus_wake: off` turns it off. After `/clear` the old session
+id keeps receiving (up to 8 ids). {#bus-wake-mod}
+
+A model or an agent can wait in its own turn: `mcp__rmx__bus_wait` (default `consume=true`
+returns its own loop's mail). The CLI twin is `rmx bus wait <patterns…> --agent <key>
+--timeout-s N [--json]`. `bus_read` keeps its own per-name cursor; the wake's cursors are per
+recipient loop and channel, so mail one consumes the other does not see again. `session:`
+messages are reaped after `RMX_HUB_BUS_RETENTION_DAYS` (3) with `global:queues`; a subscriber
+whose in-process queue is full is counted (`dropped` in `rmx bus stats`, one `hub.log` line per
+episode), and the wake re-reads the bus, so it loses nothing to it. {#bus-wake-model}
+
+rel: implements -> [[task-6d-bus-wake#decisions]]
+
 ## Other MCP clients {#other-mcp-clients}
 
 `rmx mcp` stays for every MCP client other than Claude Code (task 24.8, d1). It is a

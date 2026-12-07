@@ -243,3 +243,16 @@ approval). Overlap: green-0930f (`verbs.py`), fix-601; merged before 29b's split
 3. Default `wake_channels`? **`proj:{store}:*`**; `global:*` stays off. {#q3}
 4. Agent mail before R2 reads yes? **Build `session.send`; GREEN merges only after R2.** {#q4}
 5. Rate numbers? **30 s gap, 20 per hour**, constants in `wake.ts`. {#q5}
+
+## The lead's rulings at the merge (2026-12-07) {#merge-rulings}
+
+On green-6d's open items ([[green-6d]], `acc539d2`): (1) cursor rows keyed by the recipient loop
+and channel, so an agent's consume never moves the main loop's cursor: as built. (2) **Acks per
+delivery** (amends [[#d7]]): a failed delivery re-sends only its own mail; mail an agent already
+took is not sent again; with one delivery the two readings agree. (3) A main-loop delivery held
+for a running turn stops the poll until `turn.complete`'s re-wait: as built, under [[#q1]].
+(4) A refused submit or send retries after 2 s (D9 named no number; 5 s let the "ack before the
+submit" mutant survive AC-10). (5) The non-RED test edits (`test_verb_parity`,
+`test_global_memory`, `test_mod_gates`, `handshake.test.ts`, `test_recall_hook_budget`'s m2,
+which gains an assertion) are accepted; none of RED's tests changed. (6) `bus_keys` rows are not
+reaped: bug-604. (7) The overlap with the fix round was merged in green-6d's base `47b8e651`. {#merge-rulings-body}
