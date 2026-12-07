@@ -62,6 +62,12 @@ Measured at `d29131ff` with a prototype of D2's matcher and the table in [[#star
   briefs name: median 3, mean 4.0, max 12, 13 with none. Share of briefs naming each area (no
   hop): process 90%, instructions 38%, gmd-docs 29%, verbs 27%, retrieval 24%, memory 19%,
   store-daemon 14%, stm 13%, lanes-tests 9%, eval, release-deploy, hub and ingest 5% each.
+- **Re-measured at `76dc9e43`** with the hub files added to `shared` and plans in the hop (263
+  briefs; 196 spec hops and 63 plan or top-level task hops): areas besides `process`, median 3,
+  mean 3.9, max 12, 12 with none (spec hop only: 13 with none). The hub files fall in `process`,
+  so dropping them changes no other area; the plan hop adds little. Code modules named per cue
+  (the `modules` glob, `src/**/*.py`): median 2, mean 4.6, 66 cues with none, which is where the
+  glob leg alone has to carry the cue.
 - **Two real briefs.** `fix-cc.md` (it names no spec): instructions (`checks.py`,
   `instructions.py`, `tests/test_instruction_checks.py`, `tests/test_instruction_dispatch.py`),
   verbs (`verbs.py`, `verbs_host.py`), gmd-docs (`scripts/lint-gmd.sh`, `tools/gmd/lint.py`),
@@ -77,9 +83,9 @@ and verb are packaged; the table is the project's own and never shipped (ADR 000
 
 - **Frontmatter** carries the usual GMD keys plus one block, `code-areas:`, with exactly these
   keys: `version` (must be `1`), `shared` (a list of globs, [[#d6-brief]]), `briefs` (one glob:
-  the project's brief files, for the `shared` measure), `specs` (one glob: the task specs D6's
-  hop follows), `aliases` (a map from an old area id, or a spec-lesson subject, to a current
-  area id). Any other key in the block is a table error naming it, so a typo never disables a
+  the project's brief files, for the `shared` measure), `specs` (a list of globs: the task specs
+  and plans D6's hop follows), `modules` (one glob: the code modules, D6's module grain),
+  `aliases` (a map from an old area id, or a spec-lesson subject, to a current area id). Any other key in the block is a table error naming it, so a typo never disables a
   rule silently. 36.3 adds `budget` and extends the reader then.
 - **Body:** an H1 `{#root}`; then one `## <title> {#<area-id>}` per area (the shape
   `memory_index._CLASS_HEAD_RE` reads, one reading rule); then prose (the description, skipped)
@@ -196,14 +202,19 @@ builtin. {#d5-lead}
 
 `code_areas.brief_areas(text, repo)` (a new module: `brief.py` is the memory-brief detector,
 plan-36 36.1): the areas of the files a brief names, with those of the specs it names, for 36.5's
-cue and for any agent that asks. {#d6-lead}
+cue and for any agent that asks. It gives the cue two grains: the named areas, and the **code
+modules** the texts name, which start select's graph walk (ADR 0009 `#select`, at module grain:
+rep-365 found module grain reaches a little more than the areas alone,
+[[plan36-replay-2026-12-07#for-the-spec-list]] item 3). {#d6-lead}
 
 1. **The texts:** `text` (an Agent prompt, or a brief file's text), and the brief file the text
    names: the first `workflow/agents/<x>.md` path (`agent_ledger._BRIEF_RE`, the rule the launch
    ledger already uses), read from the path as written (a littlebig clone path is read from the
    clone) or against the repo when relative.
-2. **One hop to the specs:** every named file matching the table's `specs` glob is read, and its
-   named files join the brief's. The hop is not followed again from a spec.
+2. **One hop to the specs and plans** (the lead's answer to rep-365): every named file matching
+   one of the table's `specs` globs is read at the repo's current commit (its working tree), and
+   its named files join the brief's. The hop is not followed again from a spec or plan. Most
+   builder briefs name only the spec and hub files, while the spec names the `src` files.
 3. **Named files:** each path-like token, cleaned: wrapping backticks, quotes and brackets;
    trailing `.,;:)`; a `:N` or `:N-M` line suffix; a `#anchor`. An absolute path under the repo's
    top becomes repo-relative; an absolute path `/Volumes/littlebig/<dir>/<rest>` becomes
@@ -212,10 +223,18 @@ cue and for any agent that asks. {#d6-lead}
    token that is not a tracked file after cleaning is skipped and not counted (prose). A glob
    token (`tests/test_x*.py`) is skipped and counted. The brief file itself is not a named file;
    a spec it hops to is (it is in `process`).
-4. **Shared files** (the table's `shared` globs) are dropped and listed.
-5. **Result:** `areas` (each area with its files and whether each came from the brief or a spec,
-   by file count, then id), `specs` (the specs read), `shared`, `ambiguous`, `globs`, `unread` (a
-   brief or spec that could not be read, with the reason). No store, no daemon.
+4. **Shared files give no area** (the table's `shared` globs): they are dropped and listed. They
+   are the files the measure finds in at least 20% of briefs, and the hub files the lead names
+   (plan-of-plans, `handoff.md`, the registry, `CLAUDE.md`, `PROJECT_PROFILE`, ORCHESTRATION,
+   operating-rules, the rulings, OPEN, CLOSED, SELF_AUDIT). The brief file itself is never a
+   named file.
+5. **Modules:** every named file matching the `modules` glob, and every module reference
+   `<stem>.<Name>` (`daemon.OPS`, `verbs.VERBS`) whose `<stem>` is the stem of exactly one module
+   (two or more: `ambiguous`).
+6. **Result:** `areas` (each area with its files and whether each came from the brief or a spec,
+   by file count, then id), `modules` (each with its area and where it came from), `specs` (the
+   specs and plans read), `shared`, `ambiguous`, `globs`, `unread` (a brief or spec that could not
+   be read, with the reason). No store, no daemon.
 
 **The `shared` measure:** `code_areas.shared_measure(repo, threshold=0.2)` lists every tracked
 file named by at least `threshold` of the files matching the table's `briefs` glob, with its
@@ -296,9 +315,11 @@ repos under a short `mkdtemp()` root; D9's run on a sandbox daemon on a throwawa
   file fails. R6.
 - **AC-7 A brief maps to areas:** the fixture copy of `fix-cc.md` at `d29131ff` gives
   `instructions`, `verbs`, `gmd-docs`, `process` with the files in [[#evidence]], and `shared`
-  holding the two lane scripts; a brief naming a spec adds the spec's files, marked as from the
-  spec, and does not follow a spec's own spec; the clone-path brief, `file:line`, `#anchor`, a
-  bare unique basename and an ambiguous basename each resolve as D6 says. R7.
+  holding the two lane scripts; a brief naming a spec or a plan adds its files, marked as from
+  it, and does not follow a spec's own spec; a brief naming only hub files and a spec gets its
+  areas from the spec alone, the hub files listed in `shared`; `modules` holds the named
+  `src` files and a `daemon.OPS`-style reference's module; the clone-path brief, `file:line`,
+  `#anchor`, a bare unique basename and an ambiguous basename each resolve as D6 says. R7.
 - **AC-8 An unreadable brief or spec is said,** never dropped. R8.
 - **AC-9 The shared measure:** on a planted briefs dir, a file named by 3 of 10 briefs is listed
   at 0.3 with `in_table`; on this checkout, `CLAUDE.md` and `workflow/bug_registry.md` are
@@ -327,7 +348,7 @@ copy of a real brief ([[spec-lessons#t-real-input]]). {#red-lead}
 | R4 | `test_table_errors_are_named_with_their_line` [duplicate id; list item with prose; `{a,b}`; `/abs`; `a**`; `../x`; unknown `code-areas` key; alias to a missing id; alias equal to an id; no area section; unreadable file; frontmatter not closed] (same) | `rmx areas check` | exit 2; stderr names the file, the line and the reason; no `ok` | `No such command 'areas'` |
 | R5 | `test_full_check_names_unplaced_and_dead_globs` [unplaced tracked file; glob placing nothing; shared glob placing nothing; an untracked file in no area] (same) | `rmx areas check --json` | exit 1 with the three findings; the untracked file named nowhere | `No such command 'areas'` |
 | R6 | `test_builtin` cases `code-areas/commit-adds-unplaced-file` (fails), `.../commit-adds-placed-file`, `.../unplaced-file-outside-the-commit`, `.../commit-edits-table-unplacing-another-file` (fails), `.../commit-removes-table` (fails), `.../no-table-in-project` (in `_NO_FILE`), `.../merge-range-adds-unplaced-file` (fails) (`tests/test_instruction_checks.py`, `_AC7`) | the generated hook, through `rmx rules check`, with `_copy_local_check(proj, "code-areas")` | the failing cases fail naming the file and the fix; the others pass | `AC-7: this checkout has no local check .claude/checks/code-areas.md` |
-| R7 | `test_brief_maps_named_files_to_areas` [the `fix-cc.md` copy; a prompt naming a `/Volumes/littlebig/<clone>/workflow/agents/<x>.md` brief (a planted clone dir); a brief naming a spec that names a file and another spec; `path:12-40`; `path#anchor`; `hook_budget.py`; an ambiguous basename; a glob token; only shared files] (`tests/test_code_areas.py`, fixtures `tests/fixtures/code_areas/`) | `rmx areas brief <file> --json` and `-` on stdin | areas and files as AC-7 (the spec's files marked `spec`; the second spec's files absent); `shared`, `ambiguous`, `globs` as planted; the brief file in no area | `No such command 'areas'` |
+| R7 | `test_brief_maps_named_files_to_areas` [the `fix-cc.md` copy; a prompt naming a `/Volumes/littlebig/<clone>/workflow/agents/<x>.md` brief (a planted clone dir); a brief naming a spec that names a file and another spec; a brief naming a plan; a brief naming only hub files and one spec; `daemon.OPS` and an ambiguous `<stem>.<Name>`; `path:12-40`; `path#anchor`; `hook_budget.py`; an ambiguous basename; a glob token; only shared files] (`tests/test_code_areas.py`, fixtures `tests/fixtures/code_areas/`) | `rmx areas brief <file> --json` and `-` on stdin | areas and files as AC-7 (the spec's files marked `spec`; the second spec's files absent); `shared`, `ambiguous`, `globs` as planted; the brief file in no area | `No such command 'areas'` |
 | R8 | `test_brief_names_an_unreadable_brief_or_spec` (same) | `rmx areas brief -` naming a brief and a spec that do not exist | exit 0; `unread` holds both paths and reasons; the CLI prints them | `No such command 'areas'` |
 | R9 | `test_shared_measure` [planted 10 briefs, 3 naming X; this checkout] (same; the checkout case `repo_guard`) | `rmx areas shared --json` | X at 0.3, `in_table` as planted; on this checkout `CLAUDE.md` and `workflow/bug_registry.md` listed | `No such command 'areas'` |
 | R10 | the existing parity tests over `rmx_areas` (`tests/test_verb_parity.py`: a twin row and its `_TWIN_SETUP` if it needs a repo) | the verb, its CLI twin and its MCP tool | one set; schemas generated; the twin calls the verb | the verb is not in `VERBS` (each parity test names it) |
@@ -437,9 +458,13 @@ tags: [code-areas, scope, plan-36]
 code-areas:
   version: 1
   briefs: "workflow/agents/*.md"
-  specs: "workflow/**/task-*.md"
+  specs: ["workflow/**/task-*.md", "workflow/plans/*.md", "workflow/finished/plans/*.md"]
+  modules: "src/**/*.py"
   shared: [CLAUDE.md, workflow/bug_registry.md, workflow/ledgers/rulings.md,
-           scripts/lane-local.sh, scripts/lane-mini.sh, scripts/rmx-master]
+           scripts/lane-local.sh, scripts/lane-mini.sh, scripts/rmx-master,
+           workflow/plan-of-plans.md, handoff.md, .claude/PROJECT_PROFILE.md,
+           workflow/ORCHESTRATION.md, workflow/agents/operating-rules.md,
+           workflow/bullshit/OPEN.md, workflow/bullshit/CLOSED.md, workflow/SELF_AUDIT.md]
   aliases: {cli: verbs}
 ---
 
