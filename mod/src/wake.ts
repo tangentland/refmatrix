@@ -38,7 +38,9 @@ const HOUR_MS = 3_600_000
 const PER_HOUR = 20             // q5: 20 wakes per rolling hour
 const BUSY_BACKOFF_MS = 5_000   // D9: 503 or busy
 const OTHER_BACKOFF_MS = 30_000 // D9: an absent hub or any other error
-const DELIVERY_BACKOFF_MS = 5_000
+// a refused delivery is retried after 2 s (D9 sets no number for it): short enough that the
+// next wait comes well inside AC-10's 5 s window, so an ack sent early would be seen there
+const DELIVERY_BACKOFF_MS = 2_000
 const MAX_SESSIONS = 8          // D10
 const AGENT = ':agent:'
 
