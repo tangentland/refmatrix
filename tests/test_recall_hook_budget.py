@@ -2191,8 +2191,9 @@ def test_m2_by_producer_counts_every_hook_producer(tmp_path):
                      "exit_code": 0, "outcome": "ok", "out_bytes": 7777})
     (root / telemetry.CLI_LOG_NAME).write_text("".join(json.dumps(x) + "\n" for x in rows))
     bp = telemetry.summarize_context(root)["by_producer"]
-    assert set(bp) == set(hook_budget.CHANNEL_BUDGET_BYTES) == set(want), (sorted(bp),
-                                                                           sorted(want))
+    # task-6d: the mod's own channel (`bus_wake`) is no hook producer; every other channel is
+    assert set(hook_budget.HOOK_CHANNELS) == set(hook_budget.CHANNEL_BUDGET_BYTES) - {"bus_wake"}
+    assert set(bp) == set(hook_budget.HOOK_CHANNELS) == set(want), (sorted(bp), sorted(want))
     for prod, sizes in want.items():
         got = bp[prod]
         assert (got["n"], got["total_bytes"], got["max_bytes"]) == (

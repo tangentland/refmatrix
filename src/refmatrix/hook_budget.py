@@ -201,6 +201,10 @@ _NON_R0_EVENT_CHANNELS: "tuple[str, ...]" = ("instruction_pre", "instruction_pos
 # text `$.prompt.submit` / `$.session.send` hands the engine). Each still stays under the
 # per-command budget, the one cap a hook-less text is held to.
 MOD_CHANNELS: "tuple[str, ...]" = ("bus_wake",)
+# The channels a generated hook command prints (every channel but the mod's): what the hook
+# telemetry counts per producer (`telemetry.summarize_context`'s `by_producer`).
+HOOK_CHANNELS: "tuple[str, ...]" = tuple(c for c in CHANNEL_BUDGET_BYTES
+                                         if c not in MOD_CHANNELS)
 _RECALL_CHANNELS = ("prompt_recall", "session_start")
 
 
