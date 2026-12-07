@@ -20,7 +20,17 @@
 # per-clone run cap, and the lane-groups.conf registration. The cap's hold directory is the local
 # lane's, so the cap counts a clone's runs on both lanes together. bug-336's `runs.noindex` is not
 # needed: Spotlight indexing is off on the mini's /Users volume (`mdutil -s /Users`, 2026-11-29).
+# Two knobs for the nightly full suite (L559, scripts/nightly-suite.sh), unset for every other run:
+# MINI_LANE_SLOTS (default "1 2", the verify slots) names the slot numbers to try, so the nightly
+# takes rmxtest3 and never holds a builder's slot for ~95 minutes; MINI_LANE_VENV (default
+# .venv-lane) names the venv under the slot's HOME, so the nightly runs rmxtest3 on a venv over
+# the shared pinned packages (~/.venv-nightly) instead of the canary's latest-versions
+# ~/.venv-lane. A slot without that venv is refused in the slot, before any checkout: DID NOT RUN.
 set -u
+SLOTS=${MINI_LANE_SLOTS:-1 2}
+VENV=${MINI_LANE_VENV:-.venv-lane}
+[[ "$SLOTS" =~ ^[0-9]+( [0-9]+)*$ ]] || { echo "mini-lane: MINI_LANE_SLOTS='$SLOTS' is not a list of slot numbers — DID NOT RUN" >&2; exit 2; }
+[[ "$VENV" =~ ^[.A-Za-z0-9_-]+$ ]] || { echo "mini-lane: MINI_LANE_VENV='$VENV' is not a directory name under the slot's HOME — DID NOT RUN" >&2; exit 2; }
 REPO=$(cd "${1:?repo dir}" && pwd); REF=${2:?ref}; NAME=${3:?log name}; shift 3
 # a log name is one path component: "/" would make mktemp and `git worktree add` fail (bug-273)
 NAME=$(printf '%s' "$NAME" | tr '/ ' '--')
@@ -100,7 +110,7 @@ fi
 ARGS=$(printf '%q ' "${_kept[@]}")
 WAIT=${MINI_LANE_WAIT_S:-3600}; waited=0
 while :; do
-  for n in 1 2; do   # rmxtest3 is the latest-versions canary (L172), never a verify slot
+  for n in $SLOTS; do   # default 1 2: rmxtest3 is the latest-versions canary (L172), never a verify slot
     U=rmxtest$n
     "${SSH[@]}" "$U@mini" "bash -s" <<EOF 2>&1 | grep -v 'X11 forwarding\|cargo/env'
 set -u
@@ -111,19 +121,20 @@ export PATH=/opt/local/bin:/opt/local/sbin:\$PATH
 mkdir -p ~/lane/runs ~/lane/logs
 /usr/bin/lockf -t 0 ~/lane/slot.lock bash -c '
   set -u
+  [ -x ~/$VENV/bin/python ] || { echo "mini-lane: \$(whoami) has no ~/$VENV/bin/python — DID NOT RUN"; exit 2; }
   WT=\$(mktemp -d ~/lane/runs/$NAME.XXXX)
   git -C ~/lane/refmatrix fetch -q /Users/Shared/rmx-lane/refmatrix.git "refs/lane/$NAME" \
     && git -C ~/lane/refmatrix worktree add -q --detach "\$WT" $SHA || { echo "mini-lane: checkout failed"; exit 2; }
-  ln -sfn ~/.venv-lane "\$WT/.venv-eval"
+  ln -sfn ~/$VENV "\$WT/.venv-eval"
   cd "\$WT"
   LOG=~/lane/logs/$NAME.log
   # The mini login gets launchd maxfiles soft=256 (hard unlimited); a 163-file verify set
   # hit EMFILE at ~65% and pytest died in sessionfinish with no summary (green-315,
   # 2026-11-15, bug-279). Raise the soft limit to match this workstation; fail loudly if refused.
   ulimit -n 65536 || { echo "mini-lane: cannot raise open-file limit (soft \$(ulimit -n))"; exit 2; }
-  { echo "# mini-lane slot=\$(whoami) sha=$SHA host=\$(hostname) macOS \$(sw_vers -productVersion) py=\$(~/.venv-lane/bin/python -V 2>&1) start=\$(date "+%F %T") load=\$(sysctl -n vm.loadavg) nofile=\$(ulimit -n)"
+  { echo "# mini-lane slot=\$(whoami) sha=$SHA host=\$(hostname) macOS \$(sw_vers -productVersion) py=\$(~/$VENV/bin/python -V 2>&1) venv=$VENV start=\$(date "+%F %T") load=\$(sysctl -n vm.loadavg) nofile=\$(ulimit -n)"
     echo "# mini-lane repo guards added: $NGUARD$GUARD_NOTE"
-    HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 PYTHONPATH="\$WT/src" ~/.venv-lane/bin/python -m pytest -q -p no:cacheprovider $ARGS
+    HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 PYTHONPATH="\$WT/src" ~/$VENV/bin/python -m pytest -q -p no:cacheprovider $ARGS
     echo "exit \$?"; } > "\$LOG" 2>&1
   RC=\$(tail -1 "\$LOG" | awk "{print \\\$2}")
   cd ~ && git -C ~/lane/refmatrix worktree remove --force "\$WT"

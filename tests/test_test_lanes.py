@@ -475,3 +475,84 @@ def test_every_verify_lane_adds_the_marked_repo_guards():
     assert "lane-mini.sh" in _lanes_without_guards(planted), "the guard cannot fire"
     assert _lanes_without_guards(scripts) == [], (
         f"verify lanes that do not add the marked repo-wide guards: {_lanes_without_guards(scripts)}")
+
+
+# ---- the nightly full suite's E-line comparison (L559, scripts/nightly_compare.py) -----------
+
+_NIGHTLY_COMPARE = _REPO / "scripts" / "nightly_compare.py"
+
+
+def _suite_log(slot_wt: str, failures: "dict[str, list[str]]", nested: bool = False) -> str:
+    """A plain `pytest -q` lane log as lane-mini.sh copies it back: one FAILURES section per
+    failed test (its traceback and E lines), the short summary naming each node id with no
+    message (cut to 80 columns, as in full-0901), and the bare tally. `nested` puts a fixture
+    suite's own FAILURES section into the first report's captured output."""
+    out = [f"# mini-lane slot=rmxtest3 sha={'a' * 40} host=mini", "# mini-lane repo guards added: 0",
+           "." * 40 + " [100%]"]
+    if failures:
+        out.append("=" * 35 + " FAILURES " + "=" * 35)
+        for i, (node, body) in enumerate(failures.items()):
+            out.append(f"_____ {'.'.join(node.split('::')[1:])} _____")
+            out += ["", "    def test_it():", ">       assert False"]
+            out += [ln.replace("<WT>", slot_wt) for ln in body]
+            out += ["", f"{node.split('::')[0]}:7: AssertionError"]
+            if nested and i == 0:
+                out += ["----- Captured stdout call -----", "=" * 10 + " FAILURES " + "=" * 10,
+                        "_____ test_inner _____", "E   AssertionError: the fixture suite's own",
+                        "=" * 10 + " short test summary info " + "=" * 10,
+                        "FAILED tests/fixtures/x.py::test_inner"]
+    out.append("=" * 25 + " short test summary info " + "=" * 25)
+    out += [f"FAILED {node}" for node in failures]
+    out += [f"{len(failures)} failed, 7000 passed in 5600.00s (1:33:20)", "exit 1"]
+    return "\n".join(out) + "\n"
+
+
+_A = "tests/test_alpha.py::TestBeta::test_gamma[p-1]"
+_B = "tests/test_delta.py::test_epsilon"
+
+
+@pytest.mark.parametrize("prev,cur,cls,node", [
+    ({}, {_A: ["E       AssertionError: drift"]}, "new", _A),
+    ({_A: ["E       AssertionError: drift"]}, {}, "gone", _A),
+    ({_A: ["E       AssertionError: no memory dir under <WT>/src", "E       assert None"]},
+     {_A: ["E       AssertionError: no memory dir under <WT>/src", "E       assert 0"]},
+     "unchanged", _A),
+    ({_A: ["E       AssertionError: 3 traces"]}, {_A: ["E       AssertionError: 4 traces"]},
+     "changed", _A),
+], ids=["new", "gone", "unchanged", "changed-e-line"])
+def test_the_nightly_comparison_classes_each_failure_by_its_e_line(tmp_path, prev, cur, cls,
+                                                                   node):
+    """L559: the nightly .md lists each failure of tonight's log against the previous nightly
+    log by (node id, phase) and E line (`conftest.e_line`: the first `E ` line of the report),
+    through the helper's CLI as scripts/nightly-suite.sh calls it. Both logs also carry `_B`
+    with one E line and a different lane worktree each night (rmxtest3's
+    ~/lane/runs/nightly-<date>.XXXX): `unchanged` both times, never `changed`. The first report
+    of tonight's log carries a fixture suite's own FAILURES section in its captured output."""
+    common = {_B: ["E       FileNotFoundError: <WT>/tests/fixtures/x.md"]}
+    prev_log, cur_log, md = tmp_path / "prev.log", tmp_path / "cur.log", tmp_path / "n.md"
+    prev_log.write_text(_suite_log("/Users/rmxtest3/lane/runs/nightly-2026-12-06.Ab1Z",
+                                   {**prev, **common}))
+    cur_log.write_text(_suite_log("/Users/rmxtest3/lane/runs/nightly-2026-12-07.q9Xe",
+                                  {**cur, **common}, nested=True))
+    r = subprocess.run([sys.executable, str(_NIGHTLY_COMPARE), "--log", str(cur_log), "--prev",
+                        str(prev_log), "--sha", "a" * 40, "--stamp", "2026-12-07", "--out",
+                        str(md), "--slot", "rmxtest3@mini"],
+                       capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stdout + r.stderr
+    text = md.read_text(encoding="utf-8")
+    listed = {}
+    for c in ("new", "changed", "gone", "unchanged"):
+        part = text.split(f"{{#{c}}}", 1)[1].split("\n## ", 1)[0]
+        listed[c] = {ln.split("`")[1] for ln in part.splitlines() if ln.startswith("- `")}
+    want = {c: set() for c in listed}
+    want[cls].add(node)
+    want["unchanged"].add(_B)
+    assert listed == want, text
+    e = (cur or prev)[node][0].strip()
+    assert f"- `{node}` [call]: `{e}`" in text, text
+    if cls == "changed":
+        assert f"(was: `{prev[node][0].strip()}`)" in text, text
+    assert f"{len(cur) + 1} failed, 7000 passed in 5600.00s (1:33:20)" in text, text
+    n = {c: len(v) for c, v in want.items()}
+    assert (f"{n['new']} new, {n['changed']} changed, {n['gone']} gone, "
+            f"{n['unchanged']} unchanged") in r.stdout, r.stdout
