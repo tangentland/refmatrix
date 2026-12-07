@@ -43,7 +43,7 @@ Re-issue `/goal finsih the mod/plugin development` to resume. {#active-goal-body
 - **Pending user decisions:** none open (Q256-Q262 answered: L531, 0.94.0's planning started
   read-only). Next Q is Q263.
 - **Recorded this session:** L526-L530, Q250-Q255 ([[ledger-rulings]], [[ledger-questions]]).
-- **The user's to-dos:** `claude auth login` before 2026-12-08 (the sign-in ends 12-08..12-11).
+- **The user's to-dos:** none (`claude auth login` done 2026-12-07).
 
 ## This session {#did}
 
