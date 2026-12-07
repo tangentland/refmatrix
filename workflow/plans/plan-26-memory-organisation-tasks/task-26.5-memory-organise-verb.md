@@ -15,8 +15,9 @@ metadata:
 # Task 26.5: `rmx memory organise` {#root}
 
 > Plan: [[plan-26-memory-organisation]] · kind: feature (RED and GREEN apart, L377, L379) ·
-> status: drafting · read at `3b3e4cca` (2026-12-07) · depends on 26.1-26.4 (merged) · rewrites
-> the 1,781-line text of 2026-11-27, archived whole as
+> status: drafting · release: **0.94.0** (L548), merged before 29b's split and before CF2's
+> GREEN; 26.8 stays in 0.98.0 · read at `3b3e4cca`, no `src/` or test change to `27a7bfbd` ·
+> depends on 26.1-26.4 (merged) · rewrites the 1,781-line text of 2026-11-27, archived whole as
 > [[task-26.5-memory-organise-verb-2026-11-27]].
 
 rel: part-of -> [[plan-26-memory-organisation]]
@@ -29,11 +30,12 @@ rel: depends-on -> [[task-26.4-savestate-mtype-normalisation]]
 rel: derives-from -> [[agent-brief-arch-265]]
 rel: derives-from -> [[bug_registry#bug-213]]
 rel: derives-from -> [[ledger-rulings#rulings]]
+rel: related-to -> [[task-cf2-generated-config-ahead-of-runtime]]
 
-**Why.** The user, 2026-12-07: "we need memory organize specs and scheduled". ADR-0005 makes
-this verb the only thing that moves a memory file
+**Why.** The user, 2026-12-07: "we need memory organize specs and scheduled", then "put it in
+0.94.0" (L548). ADR-0005 makes this verb the only thing that moves a memory file
 ([[refmatrix/adr-0005-memory-dir-layout#consequences]]), and the save-state command already
-tells agents so, but 0.93.0 has no such command (bug-624). {#why}
+tells agents so, but 0.93.0 has no such command (bug-624; this task is its fix). {#why}
 
 ## Today's tree {#today}
 
@@ -72,7 +74,14 @@ CLI `rmx memory organise MEMORY_DIR` (`cli/memory_cmds.py`) and the mod tool (ge
 `writes_memory` names it, so the store-less refusal reads its `memory_dir` (bug-594). Preview
 and check stay inside 25 s; apply and rollback declare more, so the mod runs them
 submit-then-poll ([[refmatrix/adr-0008-two-tier-verb-host#budgets]]). It never opens `Store()`;
-every store read and write goes through the resolved store's daemon (old AC-9). {#d1-body}
+every store read and write goes through the resolved store's daemon (old AC-9); the preview's
+row reads use the existing `memory_iter` op, so no new read op. {#d1-body}
+
+**The name is fixed (L548).** The command path is `memory organise` and the verb
+`rmx_memory_organise`, British spelling, exactly as `templates/commands/save-state.md:60` spells
+the route, so CF2's R10 finds it served in this release's manifest (`rmx version --json --cli`).
+No `organize` alias: one name, one route. CF2's R10, built after this task in the same
+release, is the guard on the spelling; this task adds none. {#d1-name}
 
 ### D2. The store comes from the memdir, never the cwd {#d2-store}
 
@@ -165,9 +174,11 @@ included (26.3 GREEN). The bridge then runs again. {#d6-body}
 `--check` changes nothing. It exits 1 on a file out of place, a misfiled save-state stem, a
 mis-typed save-state, a duplicate id, an `mtype_repair` row, `refresh_pending > 0` (with
 `moved_legacy` on its own line, r5 s1; a deferred bridge shows here) or `index: refuse`.
-`type_mismatch`, `by_prefix` and `unplaceable` are reported and do not fail it. `rmx save-state`
-prints its one-line summary on stderr, also on `SaveStateIncompleteError`; never on
-`--precompact`; not under `--no-sync`. Save-state never moves a file (plan Q2, L301). {#d7-body}
+`type_mismatch`, `by_prefix` and `unplaceable` are reported and do not fail it. In a marked dir
+`rmx save-state` prints its one-line summary on stderr, also on `SaveStateIncompleteError`;
+never on `--precompact`; not under `--no-sync`. In a flat dir it prints nothing: from 0.94.0
+until plan-27 (0.98.0) every fleet dir is flat, and a line there would ask agents to organise a
+dir no plan window has reached (Q7). Save-state never moves a file (plan Q2, L301). {#d7-body}
 
 ### D8. bug-213 rides here {#d8-bug213}
 
@@ -187,6 +198,25 @@ GREEN (Q1): its premise, "no live dir takes the `savestates/` branch until 26.5 
 marker", broke on 2026-12-04 (L373). bug-202's two rows are 27.5's (Q114 = a). This task edits
 no `_DERIVE_PASS_MODULES` module, so its release flips no derive verdict and need not wait for
 Q40's window. {#parts-body}
+
+### D10. Safe on the user's own dir from the 0.94.0 deploy {#d10-live-safe}
+
+From the deploy any session can run the verb on its live dir, four releases before 26.8 (L548).
+Nothing gates it; these make it safe:
+- No flag moves nothing, and `--apply` runs only after D4's verdict and D5's backup.
+- **The rollback is named.** Right after the backup, again as the last line, and with any
+  failure after the backup, the apply prints
+  `rollback: rmx memory organise <memdir> --rollback <archive>`. The marker's `backup` key
+  records the same archive.
+- **One run per memdir.** `apply` and `rollback` hold an exclusive lock on
+  `~/.refmatrix/backups/memory-organise/<slug>.lock`, outside the memdir; a second run exits 2
+  naming the holder's pid.
+- **A live writer is not overwritten.** A save-state or an agent may move or write a file while
+  the apply runs. A source that vanished or a target that appeared is skipped and listed
+  (`vanished`, `appeared`), never overwritten and never a crash; the bridge and `--check` read
+  the final state.
+- A tracked dir stops at exit 3, so nothing is committed for the user.
+{#d10-body}
 
 ## RED tests {#red}
 
@@ -215,9 +245,10 @@ slots, group B (rule 9). E is the error at `3b3e4cca`.
 | R12 | `test_apply_refuses_when_the_resolved_daemon_is_down` | CLI `--apply`, B's daemon stopped | exit 2 naming `rmx daemon start`; no archive; nothing moved | no such command |
 | R13 | `test_rollback_is_per_id` [flat archive, marked archive] | CLI `--rollback` after an apply, a re-save and one edit | edited files stay with new bytes, archive copies aside with the line; the rest back with mtimes; prose kept; links resolve; flat: marker aside, `is_organised` False, no `savestates/`; marked: archived marker bytes; recall-state resumes the re-save | no such command |
 | R14 | `test_check_fails_on_each_finding_and_writes_nothing` [out of place, misfiled stem, mis-typed save-state, duplicate id, hand-moved file with a legacy row, index refuse, clean] | CLI `--check` | exit 1 naming each (`moved_legacy: 1` on its line); clean: exit 0; bytes unchanged | no such command |
-| R15 | `test_save_state_prints_the_organise_line_on_stderr_only` [plain, incomplete, `--precompact`, `--no-sync`] (`test_save_state.py`) | `rmx save-state` | stderr / stderr / neither stream / absent | no line |
+| R15 | `test_save_state_prints_the_organise_line_on_stderr_only` [plain, incomplete, `--precompact`, `--no-sync`, flat dir] (`test_save_state.py`) | `rmx save-state` | stderr / stderr / neither stream / absent / absent | no line |
 | R16 | `test_ingest_gmd_as_memory_judges_a_target_against_its_memdir` [file, subdir] x [misfiled project stem, `savestates/` file, unresolvable] (`test_savestate_mtype.py`) | `rmx ingest-gmd --as-memory <target>` | `project`; `session/recall-state`; one `Error:` line | the misfiled stem stored `session/recall-state` (bug-213) |
 | R17 | `test_apply_repairs_sticky_rows_once` | CLI `--apply` on a store holding bug-213's wrong row | preview `mtype_repair: 1`; repaired, `forced: 1`; a second apply repairs 0 | no such command |
+| R18 | `test_apply_names_its_rollback_and_runs_alone` [named, locked] | CLI `--apply`; a second `--apply` while a test process holds the lock | the rollback line after the backup and last, and the marker's `backup` equal to it; the second run exits 2 naming the pid, nothing changed | no such command |
 
 {#red-table}
 
@@ -225,21 +256,36 @@ slots, group B (rule 9). E is the error at `3b3e4cca`.
 the caller's root as a candidate (R3); render after the moves (R6); overwrite on conflict (R9);
 a move without the mtime (R8); `commit -a`, or delete plus add (R10); deferred read as zeros
 (R11); an in-process bridge when the daemon is down (R12); a path-keyed rollback, no aside, the
-marker kept after a flat rollback (R13); the line on `--precompact` (R15); the memdir taken from
-the target (R16).
+marker kept after a flat rollback (R13); the line on `--precompact` or in a flat dir (R15); the
+memdir taken from the target (R16); a second run not refused, the rollback line missing (R18).
 
 ## Files {#files}
 
-| file | change |
-|---|---|
-| `src/refmatrix/memory_organise.py` | new: plan, stage, apply, rollback, check; imports no `refmatrix.cli` |
-| `src/refmatrix/memory_layout.py` | `memdir_of` |
-| `src/refmatrix/verbs.py` | the verb, `writes_memory`, the two CLI-twin tables |
-| `src/refmatrix/cli/memory_cmds.py`, `cli/ingest_cmds.py`, `cli/session_cmds.py` | the command; `ingest-gmd`'s memdir; the save-state line |
-| `src/refmatrix/cli/__init__.py`, `handoff.py` | the bridge's `root=` and `marker_roots`; `finalize_save_state` passes `root`; the bridge entry the verb calls |
-| `src/refmatrix/daemon.py`, `store.py`, `discovery.py` | `ingest_gmd` takes `marker_roots`; a scoped `gmd_content_hash` clear; the resolver without the caller's root |
-| `mod/src/generated/*`, `docs/ARCHITECTURE.md` | regenerated (`modgen --write`, `scripts/gen-cli-tree.py`) |
-| `tests/test_memory_organise.py` (new), `test_save_state.py`, `test_savestate_mtype.py` | R1-R17 |
+For sequencing against 6b's fix groups and 29b's split (L548, L549): 26.5 merges in 0.94.0,
+before 29b opens 0.95.0, so it edits the UNSPLIT `store.py`, `daemon.py` and `verbs.py`, and
+29b's split maps take its new symbols. Symbols at `3b3e4cca`; edits are small except the new
+module. {#files-why}
+
+| file | symbols | change |
+|---|---|---|
+| `src/refmatrix/memory_organise.py` | new | plan, stage, apply, rollback, check, lock; imports no `refmatrix.cli` |
+| `src/refmatrix/memory_layout.py` | `memdir_of` (new) | D8's resolver |
+| `src/refmatrix/verbs.py` (5,473 lines, unsplit) | the verb (new); `writes_memory`; the two CLI-twin tables | D1 |
+| `src/refmatrix/daemon.py` (8,385, unsplit) | `_run_ingest_gmd_body`'s `marker_roots`; one new op in `OPS` | D8; D5 step 7's scoped hash clear |
+| `src/refmatrix/store.py` (9,426, unsplit) | a named-rows form of `Store._clear_gmd_content_hashes` | D5 step 7 (Q4) |
+| `src/refmatrix/discovery.py` | `root_from_projects_slug` | D2: the caller's root left out, for this verb |
+| `src/refmatrix/handoff.py` | `finalize_save_state`; the bridge entry the verb calls | D2 (r2 m8, Q6) |
+| `src/refmatrix/cli/__init__.py` | `_sync_memory_dir`, `_ingest_gmd_sync` | `root=`, `marker_roots` |
+| `src/refmatrix/cli/memory_cmds.py`, `cli/ingest_cmds.py` (`ingest_gmd`), `cli/state_cmds.py` (`save_state`) | the command; the memdir; the save-state line | D1, D8, D7 |
+| `mod/src/generated/*`, `docs/ARCHITECTURE.md` | regenerated | `modgen --write`, `scripts/gen-cli-tree.py` |
+| `tests/test_memory_organise.py` (new), `test_save_state.py`, `test_savestate_mtype.py` | | R1-R18 |
+
+{#files-table}
+
+Not touched: `ingest.py`, `ingest_gmd.py`, `session_ingest.py` (no derive flip, D9),
+`memory_index.py` (D4 calls `write`), `templates/commands/save-state.md` (its route stays as
+spelled, D1). A 6b group that edits a file above merges before or after 26.5, never beside it.
+{#files-untouched}
 
 ## The 2026-11-27 text, item by item {#ledger}
 
@@ -297,25 +343,47 @@ Moved out or cut:
 - The freshness revision of 2026-11-15 → history; its proposals are decided (L138, L162).
   {#rev-note-fresh}
 
+## What L548's order changes {#l548}
+
+26.5 leaves T2 for 0.94.0 (L548); the 0.94.0 row runs it after plan-35 and plan-33, then CF2,
+34.2 and 6b's groups (L549). What that changes:
+- **Files.** It edits the unsplit `store.py`, `daemon.py` and `verbs.py`; 29b, first in
+  0.95.0, splits them with 26.5's symbols in its maps ([[#files]]). {#l548-files}
+- **CF2.** Its GREEN starts after this merge and keeps `commands/save-state.md:60`: the route
+  is served as spelled (D1), so R10 finds it, and bug-624 closes with this task. CF2's line
+  "GREEN removes that route" (its D3 measurement note) no longer holds; arch-cf1b amends it.
+  {#l548-cf2}
+- **The live dir, four releases early.** The verb is deployed in 0.94.0 and 26.8 runs in
+  0.98.0, so any session may preview or apply its own dir first. D10 makes that safe; nothing
+  gates it. {#l548-live}
+- **The save-state line** prints only in a marked dir (D7, Q7): until plan-27, every other fleet
+  dir is flat. {#l548-line}
+- **No derive window.** The task flips no derive verdict (D9), so it needs no Q40 reingest; its
+  release's full suite is 29b's baseline (L549). {#l548-derive}
+- **bug-208 and bug-213.** 6b's group E lists both under "T2 26.5". bug-213 rides here (D8);
+  bug-208 is Q1. {#l548-bugs}
+
 ## What others need from it {#needs}
 
-- **26.8:** this verb at a released sha that previews, applies and checks refmatrix's
-  marked-but-flat dir (406 typed moves, 2 by prefix, the 2 tracked files staged, exit 3); its
-  marker step is done (L373), and its AC-5b reingest now waits on bug-220's spec, not on this
-  task ([[task-26.8-refmatrix-live-rollout#ac-5b]]). {#needs-268}
+- **26.8 (0.98.0):** the released verb to preview, apply and check refmatrix's marked-but-flat
+  dir (406 typed moves, 2 by prefix, the 2 tracked files staged, exit 3). Its marker step is
+  done (L373). It must start by reading the marker's `backup` key, since an apply may already
+  have run (D10), and its AC-5b reingest waits on bug-220's spec, not on this task
+  ([[task-26.8-refmatrix-live-rollout#ac-5b]]). {#needs-268}
 - **26.7 (built):** only that the verb's moves keep each curated hook on its line (its AC-C
   under the real mover, R8) and that D4's verdict is its render, called, never copied.
   {#needs-267}
-- **bug-220 does not fold in** (Q2). Once this task ships, bug-624's route in the save-state
-  command is true again, and CF2's manifest check sees `memory organise` in the runtime.
-  {#needs-220}
+- **plan-27 (0.98.0):** each window reads its dir's marker first; a `backup` key means a
+  session organised it already. {#needs-27}
+- **bug-220 does not fold in** (Q2). {#needs-220}
 
 ## Open questions {#questions}
 
-- **Q1, bug-208:** (a) fix it now as a bug fix, since L373's marker made the `savestates/`
-  branch live on 2026-12-04; (b) keep it inside 26.5. Recommend (a). {#q1}
+- **Q1, bug-208:** (a) a bug fix of its own in 0.94.0 (6b's group E), merged before this
+  task's GREEN, since L373's marker made the `savestates/` branch live on 2026-12-04; (b) keep
+  it inside 26.5. Recommend (a). {#q1}
 - **Q2, bug-220:** (a) its own one-page spec, written from the archive's `#bug220-route` with
-  M2's answer, released with 31.6 in Q40's window before 26.8's AC-5b; (b) keep it as 26.5
+  M2's answer, released with 31.6 in Q40's window (0.98.0) before 26.8's AC-5b; (b) keep it as 26.5
   part 2. Recommend (a). {#q2}
 - **Q3, an apply whose resolved daemon is down:** (a) refuse before the backup, exit 2; (b)
   move, skip the bridge, leave `--check` red. Recommend (a): no store write outside the daemon,
@@ -328,3 +396,8 @@ Moved out or cut:
   its keys) when this spec is approved; (b) leave the ADR. Recommend (a). {#q5}
 - **Q6, the bridge's home:** (a) `root=` on today's `_sync_memory_dir`, reached through
   `handoff`; 29.3 slice h moves it later; (b) move it into the engine now. Recommend (a). {#q6}
+- **Q7, the save-state line in a flat dir:** (a) print nothing there until the dir is
+  organised; (b) print it everywhere, as plan Q2's report-only verdict had it when 26.5 shipped
+  beside 26.8.
+  Recommend (a): from 0.94.0 to 0.98.0 the line would ask agents in every flat fleet dir to
+  organise ahead of plan-27, and it costs tokens on every save. {#q7}
