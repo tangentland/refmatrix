@@ -81,7 +81,9 @@ the **curator** is the write path, **select** is the read path. {#design-lead}
    10.3 emitted dir, extended from units to every item) keeps an item already held from being
    sent again; one delivery-row schema (the instruction ledger's, `unit` widened to `item`)
    feeds the review. The cue is the brief plus its named files for an agent start, the tool and
-   its arguments or the touched path for a tool event, never the prompt text (Q329). {#select}
+   its arguments or the touched path for a tool event, never the prompt text (Q329). Prompt recall
+   and scan-prompt (back on once 34.2's strip ships, L571) are channels under `select`: the
+   prompt text is only their knowledge query, under the one packer and held filter. {#select}
 
 ## Modes of operation {#modes}
 
