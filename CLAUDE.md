@@ -185,6 +185,13 @@ MCP clients other than Claude Code; its snippet is in `docs/INTEGRATION.md`
 `#other-mcp-clients`, the one place it appears. No Claude Code session here runs dev-tree verb
 code: the suites and the lanes test it, and `tests/test_mcp_*.py` hold the other-clients path.
 
+**A session without the mod gives its agents no rmx tool** (0930-B1, L525): the agents list only
+`mcp__rmx__*` tools, which only a session that loaded the mod serves (one started before
+`rmx mod enable`, or whose mod failed to load, has none). Nothing says so but the PreToolUse
+`Agent` check's warning at dispatch (`rmx handoff agent --event check`). `rmx mod status` shows
+which sessions run the mod; restart one without it. Until then an agent looks things up with
+`scripts/rmx-master <verb>`. {#mcp-servers-no-mod}
+
 ## Discovery & Tooling {#discovery-tooling}
 
 | Tool | Purpose | Notes |

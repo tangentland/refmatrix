@@ -491,8 +491,12 @@ def test_a_write_during_a_session_ingest_lands_in_its_own_partition(case):
     its rows in `sessions-t`; the job's card rows all land in `sessions-t`. Ten cases: the three
     sync ops, the watcher, `ingest_path`, `learn_from_grep`, `upsert_entity` (shape U and C),
     `derive_stamp` and `forget` (shape D: their default is read before the lock, R1's pin) and
-    `memory_add` (D, read inside the hold). Mutants: `_daemon_bind` binding the inherited
-    binding when `partition` is None (U cases); one default left on the binding."""
+    `memory_add` (D, read inside the hold). Mutant: one default left on the binding. MB
+    (`_daemon_bind` binding the inherited binding when `partition` is None) is NOT killed here:
+    R3 leaves the writer bound to home whenever the lock is free, so R2's bind-home-when-None
+    is never exercised (bsd-0930 #b2); L525 rules MB equivalent under R3, and the one state
+    that told them apart (a writer swapped inside a yield, #s2) is refused by
+    `test_a_writer_swap_is_refused_while_an_ingest_job_runs`."""
     import threading as _th
 
     prep, send, home = _T1[case]
@@ -580,6 +584,121 @@ def test_the_yield_hands_the_lock_over_bound_to_home():
     assert set(released) == {_HOME}, (
         f"bound while the yield released the lock: {set(released) - {_HOME} or set(released)}"
         f", want {{{_HOME!r}}}")
+    con = _catalog(root)
+    try:
+        _assert_cards_in_sessions(con, _pids(con), cards)
+    finally:
+        con.close()
+
+
+# ---- 0930-B2 (L525; bsd-0930 #s2, #m1): no writer swap while a cooperative ingest job runs ------
+#
+# `_op_replica_merge` force-closes the writer and reopens a NEW Store; inside a session ingest's
+# yield that left the job writing through the swapped-out Store (#m1) and the new writer bound to
+# the job's partition after it (#s2). L525: every daemon op that replaces the writer Store is
+# refused while a cooperative ingest job is registered (`_ingest_jobs` running), naming the job id.
+#
+# The census (`rg -n` over src/, 44f13f38): the writer Store object is replaced only by
+# `Daemon._install_writer_store` (via `_reopen_writer`), `Daemon.serve_forever`'s open and
+# defensive rebind, and `_bootstrap_rotation_if_needed` (with `_repair_missing_slot_locked`).
+# The last three run at startup, before anything is served; `cli._inproc_daemon` sets `d.store`
+# on a bare in-process Daemon. Of the `OPS` handlers only `replica_merge` reaches a reopen
+# (`_reopen_writer_after_merge`, `_repair_missing_slot_locked`), on BOTH its paths: the real
+# merge and the dry run (which closes the writer and reopens the prior slot). `replica_refresh`
+# is a no-op since rotation was dropped; `replica_relink` / `replica_audit` and the repair ops
+# keep the writer. So the cases are the op's two paths and the CLI users call.
+
+_SWAP_CASES = {
+    "replica_merge": ("op", {"dry_run": False}),
+    "replica_merge-dry-run": ("op", {"dry_run": True}),
+    "rmx replica merge": ("cli", ["replica", "merge", "--yes"]),
+    "no-job": ("op", {"dry_run": False}),
+}
+
+
+def _refusal(resp: dict) -> "str | None":
+    """The refusal text of a `replica_merge` reply, or None when it merged: the op may raise
+    (`ok` false) or answer `{ok: false, error}`."""
+    if not resp.get("ok"):
+        return str(resp.get("error") or resp)
+    res = resp.get("result") or {}
+    return None if res.get("ok") else str(res.get("error") or res)
+
+
+@pytest.mark.parametrize("case", list(_SWAP_CASES))
+def test_a_writer_swap_is_refused_while_an_ingest_job_runs(case):
+    """0930-B2 (L525): with a session ingest parked at its first yield (the job registered and
+    running), `replica_merge` (real, dry run, and `rmx replica merge --yes`) is refused naming
+    the job id: the op replies refused, the CLI exits non-zero with the id in its output. The
+    writer Store is the same object at the park and after every yield; once the job ends
+    `done`, the merge runs, and the job's card rows are in `sessions-t`. `no-job` is the
+    control: with no job registered the merge is not refused (a refusal that always fires
+    fails it). 44f13f38: nothing refuses; the merge waits on the parked job's lock and runs
+    inside its yield, swapping the writer under the job (#m1)."""
+    import threading as _th
+    from refmatrix import daemon as dm
+    from tests import task21_1_support as h
+
+    kind, arg = _SWAP_CASES[case]
+    base, proj, root, cards = _gate_tree()
+    out: dict = {}
+
+    def _during_the_job(hd) -> None:
+        hd.park()
+        job = _start_session_ingest(root, cards)
+        wait_for(lambda: hd.parked() is not None or _job_status(root, job) != "running",
+                 what="the session ingest to park at its first yield")
+        assert hd.parked() is not None, (
+            f"the job ended ({_job_status(root, job)}) without a yield to park")
+        w0 = hd.writer()
+        assert w0 is not None, "the parked yield recorded no writer"
+
+        def _client():
+            try:
+                if kind == "op":
+                    out["resp"] = dm.call(root, "replica_merge", arg, timeout=HANG_GUARD_S,
+                                          retries=0)
+                else:
+                    out["cli"] = h.run_rmx(arg, root=root, cwd=proj, timeout=HANG_GUARD_S)
+            except BaseException as exc:  # noqa: BLE001 — surfaced below
+                out["error"] = exc
+
+        t = _th.Thread(target=_client, daemon=True)
+        t.start()
+        wait_for(lambda: out or (hd.waiters() or 0) >= 1,
+                 what=f"{case} to answer or to wait on the writer lock")
+        hd.unpark()
+        t.join(HANG_GUARD_S)
+        assert not t.is_alive(), f"{case} did not return within {HANG_GUARD_S} s"
+        assert "error" not in out, f"{case} failed: {out['error']!r}"
+        if kind == "op":
+            said = _refusal(out["resp"])
+            assert said is not None, (
+                f"{case} was not refused while ingest job {job} ran: {out['resp']}")
+        else:
+            r = out["cli"]
+            said = r.stdout + r.stderr
+            assert r.returncode != 0, (
+                f"`rmx {' '.join(arg)}` exited 0 while ingest job {job} ran:\n{said}")
+        assert job in said, f"{case}: the refusal does not name job {job}: {said}"
+        _wait_job_done(root, job)
+        moved = [w for w in hd.writers() if w != w0]
+        assert not moved, (
+            f"{case}: the writer Store was replaced during the job ({w0} -> {moved})")
+
+    with HeldWriterDaemon(root, flush_s=3600, yield_gate=True, **_GATE_ENV) as hd:
+        try:
+            _call(root, "partition_add", {"name": _SESS})
+            if case == "no-job":
+                _wait_job_done(root, _start_session_ingest(root, cards))
+            else:
+                _during_the_job(hd)
+            merged = _call(root, "replica_merge", {"dry_run": False})
+            assert merged.get("ok") is True, (
+                f"the merge with no ingest job running failed: {merged}")
+        except BaseException:
+            print(hd.stderr_tail())
+            raise
     con = _catalog(root)
     try:
         _assert_cards_in_sessions(con, _pids(con), cards)

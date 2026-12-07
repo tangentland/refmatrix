@@ -779,6 +779,232 @@ def test_agent_ledger_failures_are_counted(option):
         f"M1: a ledger entry carries no 10 s Claude Code timeout: {timeouts}")
 
 
+# ---- 0930-B1 (bug-492's recurrence, L525): the agent-start warning when no mod serves rmx -------
+#
+# 24.8 left every rendered agent definition listing only `mcp__rmx__*` tools, which only a session
+# that loaded the mod serves; an agent spawned from any other session ran with no rmx tool and
+# nothing said so (bsd-0930 #b1). The lead's design: `rmx handoff agent --event check`, a
+# PreToolUse entry matched `Agent`, always rendered beside the ledger's (no option), through
+# `_counted` (kind `agents`), behind a shell prefix that exits 0 without starting `rmx` while
+# `RMX_MOD_LIVE` is under `MOD_GUARD_WINDOW_S` old. It reads `tool_input.subagent_type`, resolves
+# the definition (the project's `.claude/agents/<t>.md`, then `$HOME/.claude/agents/<t>.md`), and
+# when its `tools:` names an `mcp__rmx__` tool and the marker is unset or stale it prints
+# `hookSpecificOutput.additionalContext` and a `systemMessage`; exit 0, never a deny. An
+# unreadable definition is one stderr line and exit 1, counted.
+
+AGENT_CHECK_NEEDLE = "handoff agent --event check"
+AGENT_CHECK_TYPE = "probe-agent"
+# What the warning must name (L525): the type, the loss, the way to see the mod, the fallback.
+AGENT_CHECK_WORDS = (AGENT_CHECK_TYPE, "no rmx tool", "rmx mod status", "scripts/rmx-master")
+
+_DEF_MCP_LIST = ("[Read, Bash, mcp__rmx__context, mcp__rmx__memory_recall]")
+_DEF_MCP_CSV = "Read, Bash, mcp__rmx__context"
+_DEF_NO_MCP = "[Read, Grep, Bash]"
+
+
+def _agent_def(tools: str) -> str:
+    return (f'---\nname: "{AGENT_CHECK_TYPE}"\ndescription: "a probe definition"\n'
+            f"tools: {tools}\n---\n\nA probe agent for the 0930-B1 check.\n")
+
+
+def _agent_check_cmd(hooks: dict) -> "tuple[dict, str]":
+    """(entry, command) of THE PreToolUse(Agent) check entry."""
+    hits = [(e, hk["command"]) for e in hooks.get("PreToolUse", [])
+            if iu.matches(e.get("matcher"), "Agent") for hk in e.get("hooks", [])
+            if AGENT_CHECK_NEEDLE in hk.get("command", "")]
+    assert len(hits) == 1, (
+        f"want one PreToolUse(Agent) `rmx {AGENT_CHECK_NEEDLE}` entry, got {len(hits)}: "
+        f"{[c for _e, c in hits]}")
+    return hits[0]
+
+
+def _agent_pre_envelope(proj: Path, session: str, subagent_type: str) -> dict:
+    return iu.envelope(proj, "PreToolUse", session, tool_name="Agent",
+                       tool_use_id="toolu_b1probe", tool_input={
+                           "description": "b1 probe", "prompt": "Do nothing.",
+                           "subagent_type": subagent_type})
+
+
+def _b1_home() -> Path:
+    import rmx_sandbox
+    home = Path(rmx_sandbox.short_root("b1h")).resolve()
+    (home / ".claude" / "agents").mkdir(parents=True)
+    return home
+
+
+def _marker(state: str) -> "str | None":
+    now = int(time.time())
+    return {"unset": None, "fresh": str(now),
+            "stale": str(now - hooks_mod.MOD_GUARD_WINDOW_S - 60)}[state]
+
+
+def test_agent_check_entry_is_always_rendered():
+    """0930-B1 (L525): under every `instructions` setting (absent, empty, each event, all, and
+    absent with the memory hooks off) the block holds ONE PreToolUse entry matched exactly
+    `Agent` running `rmx handoff agent --event check`, unmasked, through `_counted` with kind
+    `agents` and event `check`, its `RMX_MOD_LIVE` stand-down ahead of the `rmx` start.
+    44f13f38: no such entry; the only Agent entry is the PostToolUse launch ledger."""
+    root, proj = iu.sandbox()
+    bad = {}
+    for name, kw in _CENSUS_OPTIONS.items():
+        hooks = iu.render_hooks(proj, **kw)
+        try:
+            entry, cmd = _agent_check_cmd(hooks)
+        except AssertionError as exc:
+            bad[name] = str(exc)
+            continue
+        problems = []
+        if entry.get("matcher") != "Agent":
+            problems.append(f"matcher {entry.get('matcher')!r}, want 'Agent'")
+        if "2>/dev/null" in cmd or "|| true" in cmd:
+            problems.append("masked")
+        if '"kind": "agents"' not in cmd or '"event": "check"' not in cmd:
+            problems.append("not counted as kind agents, event check")
+        live = cmd.find("RMX_MOD_LIVE")
+        if live < 0 or live > cmd.index(f"rmx {AGENT_CHECK_NEEDLE}"):
+            problems.append("no RMX_MOD_LIVE stand-down ahead of the rmx start")
+        if problems:
+            bad[name] = problems
+    assert not bad, f"the agent check entry, by option: {bad}"
+
+
+# case: (where the definition is: project / home / both / none, its tools, the marker, warns)
+_AGENT_CHECK_CASES = {
+    "mcp-unset": ("project", _DEF_MCP_LIST, "unset", True),
+    "mcp-stale": ("project", _DEF_MCP_LIST, "stale", True),
+    "mcp-fresh": ("project", _DEF_MCP_LIST, "fresh", False),
+    "mcp-csv-unset": ("project", _DEF_MCP_CSV, "unset", True),
+    "no-mcp-unset": ("project", _DEF_NO_MCP, "unset", False),
+    "home-mcp-unset": ("home", _DEF_MCP_LIST, "unset", True),
+    "project-wins-unset": ("both", _DEF_NO_MCP, "unset", False),
+    "unknown-type-unset": ("none", "", "unset", False),
+}
+
+
+@pytest.mark.parametrize("case", list(_AGENT_CHECK_CASES))
+def test_agent_check_warns_when_no_mod_serves_the_agents_rmx_tools(case):
+    """0930-B1 (L525): the generated PreToolUse(Agent) entry, and the bare
+    `rmx handoff agent --event check` it runs, given an Agent call's envelope. The definition
+    names an `mcp__rmx__` tool (a YAML list or a comma string) and `RMX_MOD_LIVE` is unset or
+    older than `MOD_GUARD_WINDOW_S`: stdout is ONE JSON object whose
+    `hookSpecificOutput.additionalContext` (event `PreToolUse`) and `systemMessage` each name
+    the type, "no rmx tool", `rmx mod status` and `scripts/rmx-master`, with no deny or block.
+    A fresh marker, a definition with no `mcp__rmx__` tool, a project definition that shadows a
+    home one, and a type with no definition anywhere (a built-in such as `general-purpose`):
+    nothing on stdout. Always exit 0 and no `hook_failures.jsonl` row.
+    44f13f38: there is no entry, and `--event check` is a usage error (exit 2)."""
+    where, tools, marker, warns = _AGENT_CHECK_CASES[case]
+    root, proj = iu.sandbox()
+    home = _b1_home()
+    if where in ("project", "both"):
+        d = proj / ".claude" / "agents"
+        d.mkdir(parents=True, exist_ok=True)
+        (d / f"{AGENT_CHECK_TYPE}.md").write_text(_agent_def(tools), encoding="utf-8")
+    if where in ("home", "both"):
+        (home / ".claude" / "agents" / f"{AGENT_CHECK_TYPE}.md").write_text(
+            _agent_def(_DEF_MCP_LIST if where == "both" else tools), encoding="utf-8")
+    env = h.clean_env(HOME=str(home), REFMATRIX_ROOT=str(root), RMX_MOD_LIVE=_marker(marker))
+    env_in = _agent_pre_envelope(proj, "b1check01", AGENT_CHECK_TYPE)
+    before = len(iu.failure_rows(root))
+    bare = subprocess.run([h.rmx_bin(), "handoff", "agent", "--event", "check"],
+                          input=json.dumps(env_in).encode(), env=env, cwd=str(proj),
+                          capture_output=True, timeout=120)
+    assert bare.returncode == 0, (
+        f"[{case}] `rmx {AGENT_CHECK_NEEDLE}` exited {bare.returncode}: "
+        f"{bare.stderr.decode()[-600:]}")
+    _entry, cmd = _agent_check_cmd(iu.render_hooks(proj, instructions=None))
+    gen = iu.run_entry(cmd, root, env_in, env=env, timeout=120)
+    assert gen.returncode == 0, (case, gen.returncode, gen.stderr.decode()[-600:])
+    assert iu.failure_rows(root)[before:] == [], (
+        f"[{case}] counted a failure: {iu.failure_rows(root)[before:]}; "
+        f"stderr {gen.stderr.decode()[-600:]!r}")
+    for label, r in (("bare", bare), ("generated", gen)):
+        out = r.stdout.decode()
+        if not warns:
+            assert out == "", f"[{case}] the {label} check printed: {out[:600]!r}"
+            continue
+        assert out.strip(), f"[{case}] the {label} check printed no warning"
+        doc = json.loads(out)
+        hso = doc.get("hookSpecificOutput") or {}
+        assert hso.get("hookEventName") == "PreToolUse", f"[{case}] {label}: {doc}"
+        assert hso.get("permissionDecision") != "deny" and doc.get("decision") != "block", (
+            f"[{case}] the {label} check denied the call: {doc}")
+        for key, text in (("additionalContext", hso.get("additionalContext") or ""),
+                          ("systemMessage", doc.get("systemMessage") or "")):
+            missing = [w for w in AGENT_CHECK_WORDS if w not in text]
+            assert not missing, f"[{case}] {label} {key} lacks {missing}: {text!r}"
+
+
+def test_agent_check_unreadable_definition_is_counted():
+    """0930-B1 (L525): a definition the check cannot read (mode 000) is ONE stderr line and
+    exit 1 from the bare command, nothing on stdout; through the generated entry it exits 0
+    and `hook_failures.jsonl` gains ONE row of kind `agents`, event `check`, said once at the
+    next SessionStart as `rmx handoff agent: 1 agent-ledger failure since <ts> (last: check:
+    <cause>)`. 44f13f38: `--event check` is a usage error, and no entry renders."""
+    root, proj = iu.sandbox()
+    iu.install_local(proj)
+    r = iu.apply(root)
+    assert r.returncode == 0, iu.out_of(r)[-1500:]
+    home = _b1_home()
+    d = proj / ".claude" / "agents"
+    d.mkdir(parents=True, exist_ok=True)
+    defn = d / f"{AGENT_CHECK_TYPE}.md"
+    defn.write_text(_agent_def(_DEF_MCP_LIST), encoding="utf-8")
+    env = h.clean_env(HOME=str(home), REFMATRIX_ROOT=str(root), RMX_MOD_LIVE=None)
+    env_in = _agent_pre_envelope(proj, "b1unread01", AGENT_CHECK_TYPE)
+    hooks = iu.render_hooks(proj, instructions=None)
+    os.chmod(defn, 0)
+    try:
+        bare = subprocess.run([h.rmx_bin(), "handoff", "agent", "--event", "check"],
+                              input=json.dumps(env_in).encode(), env=env, cwd=str(proj),
+                              capture_output=True, timeout=120)
+        _entry, cmd = _agent_check_cmd(hooks)
+        before = len(iu.failure_rows(root))
+        gen = iu.run_entry(cmd, root, env_in, env=env, timeout=120)
+    finally:
+        os.chmod(defn, 0o644)
+    err = [ln for ln in bare.stderr.decode().splitlines() if ln.strip()]
+    assert bare.returncode == 1 and bare.stdout == b"" and len(err) == 1, (
+        f"want exit 1, no stdout, one stderr line; got exit {bare.returncode}, "
+        f"stdout {bare.stdout[:300]!r}, stderr {err}")
+    assert gen.returncode == 0 and gen.stdout == b"", (gen.returncode, gen.stdout[:300])
+    rows = iu.failure_rows(root)[before:]
+    assert len(rows) == 1 and rows[0].get("kind") == "agents" \
+        and rows[0].get("event") == "check", f"want one agents/check row: {rows}"
+    out, _res = iu.session_report(root, hooks, proj, "b1unread01")
+    said = LEDGER_FAILED_RE.findall(out)
+    assert len(said) == 1 and int(said[0][0]) == 1 and said[0][2] == "check", (
+        f"want one agent-ledger failure line naming `check`: {out!r}")
+
+
+@pytest.mark.parametrize("marker", ["fresh", "unset"])
+def test_agent_check_prefix_stands_down_before_rmx_starts(marker):
+    """0930-B1 (L525): the generated entry run by `/bin/sh` with no `rmx` on PATH (PATH
+    `/usr/bin:/bin`, a HOME with no `bin/`). With a fresh `RMX_MOD_LIVE` the prefix exits 0
+    before any `rmx` start: no stdout, no stderr, no `hook_failures.jsonl` row. `unset` is the
+    control that shows `rmx` really is absent: the entry tries it, and `_counted` records ONE
+    row (exit 127) and still exits 0. 44f13f38: no entry renders."""
+    root, proj = iu.sandbox()
+    home = _b1_home()
+    _entry, cmd = _agent_check_cmd(iu.render_hooks(proj, instructions=None))
+    env = {"PATH": "/usr/bin:/bin", "HOME": str(home), "REFMATRIX_ROOT": str(root)}
+    if marker == "fresh":
+        env["RMX_MOD_LIVE"] = _marker("fresh")
+    env_in = _agent_pre_envelope(proj, "b1prefix01", AGENT_CHECK_TYPE)
+    before = len(iu.failure_rows(root))
+    r = subprocess.run(["/bin/sh", "-c", cmd], input=json.dumps(env_in).encode(), env=env,
+                       cwd=str(proj), capture_output=True, timeout=60)
+    rows = iu.failure_rows(root)[before:]
+    assert r.returncode == 0 and r.stdout == b"", (r.returncode, r.stdout[:300])
+    if marker == "fresh":
+        assert r.stderr == b"" and rows == [], (
+            f"the stand-down started rmx: stderr {r.stderr[-400:]!r}, rows {rows}")
+    else:
+        assert len(rows) == 1 and rows[0].get("exit") == 127, (
+            f"control: with no marker the entry must try the absent rmx (one exit-127 row): "
+            f"{rows}; stderr {r.stderr[-400:]!r}")
+
+
 # ---- bsd-0900 B1 (bug-403): every counted producer is said at SessionStart ----------------------
 #
 # i1b3-r1-B3 coupled the SessionStart report to the `instructions` option ("whenever counting is

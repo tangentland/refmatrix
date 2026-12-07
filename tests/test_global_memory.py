@@ -134,6 +134,31 @@ def _init(root: Path, *, partition: "str | None" = None, seed: "str | None" = No
     return root
 
 
+def _flagged_seed(root: Path) -> None:
+    """0930-B3: `curate_flagged`, a global memory row with `protected` and `noise` set, so an
+    `unprotect` / `unnoise` that lands is seen."""
+    from refmatrix.store import Store
+    s = Store(root, partition="global")
+    try:
+        s.add_memory(name="curate_flagged", content="a flagged seed row", mtype="feedback")
+        for flag in ("protected", "noise"):
+            s.set_flag_by_selector(flag, True, names=["curate_flagged"])
+    finally:
+        s.close()
+
+
+def _memory_state(root: Path) -> "list[tuple]":
+    """(name, protected, noise) of every memory row: a curate write (a flag or a delete) shows."""
+    from refmatrix.store import Store
+    s = Store(root)
+    try:
+        return [(r[0], r[1], r[2]) for r in s._connect().execute(
+            "SELECT name, protected, noise FROM entities WHERE kind = 'memory' "
+            "ORDER BY name").fetchall()]
+    finally:
+        s.close()
+
+
 def _memory_rows(root: Path) -> int:
     """The store's memory rows, read after the child exited (no daemon holds it)."""
     from refmatrix.store import Store
@@ -152,6 +177,7 @@ def storeless():
     base = Path(rmx_sandbox.short_root("b584")).resolve()
     home = base / "h"
     groot = _init(home / ".refmatrix", partition="global", seed="global_seed")
+    _flagged_seed(groot)
     nostore = base / "w"
     nostore.mkdir()
     proj = base / "p"
@@ -198,7 +224,17 @@ _REFUSED = {
     "memory-compile-apply": ["memory", "compile", "--apply"],
     "memory-brief-save": ["memory", "brief", "--save"],
     "focus-change-subject": ["focus", "change-subject", "b584 subject"],
+    # 0930-B3 (L525): curate's write actions, refused before any preview or prompt
+    "curate-forget": ["forget", "global_seed", "-y"],
+    "curate-forget-prompt": ["forget", "global_seed"],
+    "curate-forget-kind": ["forget", "--kind", "concept", "-y"],
+    "curate-protect": ["protect", "global_seed"],
+    "curate-unprotect": ["unprotect", "curate_flagged"],
+    "curate-noise": ["noise", "global_seed"],
+    "curate-unnoise": ["unnoise", "curate_flagged"],
 }
+# What a curate command prints when it previews or prompts (`removal_cmds.forget_cmd`).
+_CURATE_PREVIEW = ("proceed", "would forget", "entity?", "entities?", "no matching entities")
 
 
 def _argv(ns: dict, argv: "list[str]") -> "list[str]":
@@ -214,19 +250,27 @@ def _argv(ns: dict, argv: "list[str]") -> "list[str]":
 def test_storeless_memory_write_is_refused_loudly(storeless, cwd_kind, path):
     """L516: from a dir with no store, each memory-write path writes nothing, exits non-zero,
     and says `no store here: run rmx init, or pass --global` on its `Error:` line; the scratch
-    global store's memory rows are unchanged, and no store is created in the dir."""
+    global store's memory rows (and their flags) are unchanged, and no store is created in the
+    dir. 0930-B3 (L525): `rmx forget` / `protect` / `unprotect` / `noise` / `unnoise` too, with
+    no preview and no prompt before the refusal; 44f13f38 ran them on the global store."""
     ns = storeless
     cwd = ns["nostore"] if cwd_kind == "nostore" else ns["home"]
     before = _memory_rows(ns["global"])
+    state = _memory_state(ns["global"])
     r = _rmx(ns, _argv(ns, _REFUSED[path]), cwd=cwd,
              stdin='{"session_id": "b584-sess", "trigger": "auto"}'
              if path == "save-state-precompact" else "")
     text = f"exit {r.returncode}\nstdout:\n{r.stdout}\nstderr:\n{r.stderr}"
     assert "Traceback" not in r.stderr, f"[{path}] crashed\n{text}"
     assert r.returncode != 0, f"[{path}] a store-less memory write exited 0\n{text}"
+    if path.startswith("curate-"):
+        shown = [w for w in _CURATE_PREVIEW if w in r.stdout.lower()]
+        assert not shown, f"[{path}] previewed or prompted before a refusal ({shown})\n{text}"
     assert REFUSAL in r.stderr.splitlines(), f"[{path}] no refusal line\n{text}"
     assert _memory_rows(ns["global"]) == before, \
         f"[{path}] the global store took a store-less memory write\n{text}"
+    assert _memory_state(ns["global"]) == state, \
+        f"[{path}] the global store's memory rows changed\n{text}"
     assert not (ns["nostore"] / ".refmatrix").exists(), f"[{path}] created a store\n{text}"
 
 
@@ -248,6 +292,8 @@ _ALLOWED = {
     # L519: from the home dir a removal still acts on the global store (L1's cleanup runs there)
     "memory-forget home": ("home", ["memory", "forget", "global_seed", "--yes"], "global",
                            -1),
+    # 0930-B3 (L525, L519 (2)): from the home dir `rmx forget` acts on the global store
+    "curate-forget home": ("home", ["forget", "global_seed", "-y"], "global", -1),
 }
 
 
@@ -279,15 +325,20 @@ def test_memory_write_with_a_store_or_global_route_still_writes(storeless, leg):
     ("rmx_memory_add", {"name": "b584_probe", "content": "a probe body"}),
     ("rmx_memory", {"action": "forget", "name": "global_seed"}),
     ("rmx_change_subject", {"label": "b584 subject"}),
+    # 0930-B3 (L525): curate's write actions (44f13f38: `writes_memory` has no `rmx_curate`)
+    ("rmx_curate", {"action": "forget", "names": ["global_seed"], "dry_run": False,
+                    "broad": True}),
+    ("rmx_curate", {"action": "protect", "names": ["global_seed"]}),
 ])
 def test_verb_run_refuses_a_storeless_memory_write_as_an_envelope(storeless, verb, args):
     """`rmx verb run` (the mod's absent path) resolves `_root()`, which is the global store from
     a dir with no store: a memory-write verb is refused before it runs, as the twin's typed
     JSON envelope (`StorelessMemoryWrite`, its message the L516 line), non-zero exit, the
-    global store's memory rows unchanged."""
+    global store's memory rows (and their flags) unchanged."""
     import json
     ns = storeless
     before = _memory_rows(ns["global"])
+    state = _memory_state(ns["global"])
     r = _rmx(ns, ["verb", "run", verb, "--session", "b584-sess", "--json"], cwd=ns["nostore"],
              stdin=json.dumps({"args": args}))
     text = f"exit {r.returncode}\nstdout:\n{r.stdout}\nstderr:\n{r.stderr}"
@@ -298,6 +349,7 @@ def test_verb_run_refuses_a_storeless_memory_write_as_an_envelope(storeless, ver
     assert err.get("message", "").startswith("no store here: run rmx init, or pass --global"), \
         text
     assert _memory_rows(ns["global"]) == before, f"[{verb}] wrote the global store\n{text}"
+    assert _memory_state(ns["global"]) == state, f"[{verb}] changed the global store\n{text}"
 
 
 def _mcp_call(monkeypatch, ns: dict, cwd: Path, name: str, args: dict) -> dict:
@@ -321,6 +373,9 @@ def _mcp_call(monkeypatch, ns: dict, cwd: Path, name: str, args: dict) -> dict:
     ("rmx_save_state", {"message": "probe", "session": "b584-sess"}),
     ("rmx_memory", {"action": "forget", "name": "global_seed"}),
     ("rmx_change_subject", {"label": "b584 subject", "session": "b584-sess"}),
+    # 0930-B3 (L525): the MCP server's `rmx_curate`
+    ("rmx_curate", {"action": "forget", "names": ["global_seed"], "dry_run": False,
+                    "broad": True}),
 ])
 def test_mcp_storeless_memory_write_is_refused_and_creates_no_store(storeless, monkeypatch,
                                                                      verb, args):
@@ -353,15 +408,19 @@ def test_mcp_memory_write_in_a_project_still_writes_that_store(storeless, monkey
 # `cli._memory_write_root` (the rule `_memory_write_root`'s docstring states) ----------------
 #
 # A command is a memory writer when it reaches, through the functions of `src/refmatrix/cli/`,
-# one of the sinks below: the bridge and ingest helpers, `_memory_write` (the `rmx memory` write
-# funnel), a store's `add_memory`, the verbs that write memory rows, a `focus` call with
-# `promote`, or an `rmx_memory` call with a write action. It must also reach the resolver.
+# one of the sinks below: the CLI's own bridge and ingest helpers and `_memory_write` (the
+# `rmx memory` write funnel), a store's `add_memory`, or a call to a verb that writes. It must
+# also reach the resolver.
+#
+# 0930-B3 (L525): the verb sinks are keyed on the RESOURCE, not on a hand list of names. They
+# derive from `verbs.VERBS[...].writes`: every write verb (or write action) is either refused
+# store-less (`verbs.writes_memory` says so, which `refuse_storeless_verb_write` reads) or on
+# `_STORELESS_EXEMPT` with its reason, and every one that is not exempt is a sink here. The hand
+# list (`_SINK_VERB_ATTRS`) missed `rmx_curate`, so `rmx forget` from a store-less dir deleted
+# global memory rows past the resolver and `rmx verb run rmx_curate` past the refusal (#b3).
 
 _SINK_NAMES = {"_ingest_gmd_sync", "start_bridge_job", "_sync_memory_dir",
                "_session_ingest_locked", "_memory_write"}
-_SINK_VERB_ATTRS = {"memory_add", "save_state", "change_subject", "memory_compile"}
-_SINK_MEMORY_ACTIONS = {"add", "forget", "bulk_forget", "link", "retag", "reclassify", "dedup",
-                        "brief"}
 _RESOLVER = "_memory_write_root"
 # Reaches a sink on a path it never takes, with the reason.
 _NOT_WRITERS = {
@@ -369,25 +428,124 @@ _NOT_WRITERS = {
                           "(the bridge runs only under `if save and bridge`)",
 }
 
+# The args that make a call of (verb, action) the write it is listed for: a flag the action
+# writes only with. Merged over `{"action": action}` when the census asks `writes_memory`.
+_WRITE_FLAGS = {
+    ("rmx_memory_compile", None): {"apply": True},
+    ("rmx_memory", "brief"): {"save": True},
+    ("rmx_focus", "summarize"): {"promote": True},
+    ("rmx_curate", "forget"): {"dry_run": False, "broad": True},
+}
 
-def _is_sink_call(n: ast.AST) -> bool:
-    if not (isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)):
+_BUS = "the bus lives in the global store by design (tier hub); no project memory row"
+_STM = "the session's short-term state (ring, focus, task stack); it reaches memory rows only " \
+       "through save-state or summarize --promote, which are refused"
+_FILES = "file ingest: the global store refuses it on its own (store.is_memory_only_root)"
+# PROPOSED by red-0930 for the lead's ruling (0930-red-notes #exempt): (verb, action) -> reason.
+_STORELESS_EXEMPT = {
+    **{(v, None): _BUS for v in ("rmx_bus_archive", "rmx_bus_delete", "rmx_bus_mark_read",
+                                 "rmx_bus_pub", "rmx_bus_purge", "rmx_bus_read",
+                                 "rmx_bus_unarchive")},
+    ("rmx_canon", "link"): "wires a concept to a canon hub concept; no memory row (issue 6)",
+    ("rmx_curator", "drain"): "deletes the curator spool files its token names; no store row",
+    ("rmx_derive_denotes", None): "adds `denotes` edges between rows already in the store; no "
+                                  "memory row added or removed (issue 6)",
+    **{("rmx_focus", a): _STM for a in ("clear", "clear_subject", "detour", "return")},
+    ("rmx_focus_note", None): _STM,
+    ("rmx_focus_observe", None): _STM,
+    ("rmx_task", "push"): _STM, ("rmx_task", "pop"): _STM, ("rmx_task", "swap"): _STM,
+    ("rmx_ingest", None): _FILES,
+    ("rmx_sync", "flush"): _FILES, ("rmx_sync", "enqueue"): _FILES,
+    **{("rmx_matrix", a): "low-level graph edits on the named store, not memory rows (issue 6)"
+       for a in ("add_concept", "add_entity", "add_linkage_type", "link", "save_query",
+                 "unlink")},
+    ("rmx_memory", "promote"): "writes the global store by name: its explicit global route",
+    ("rmx_memory", "score"): "updates recall scores of rows already in the store; adds or "
+                             "removes no row",
+    ("rmx_rules_check", None): "runs the compiled check units; writes the rules ledger file, no "
+                               "store row",
+    ("rmx_rules_fire", None): "the hook dispatcher; writes the rules ledger file, no store row",
+    ("rmx_taxonomy", "add"): "the user-level ~/.refmatrix/taxonomy.json; `root` is unused",
+    ("rmx_taxonomy", "remove"): "the user-level ~/.refmatrix/taxonomy.json; `root` is unused",
+}
+
+
+def _write_keys(vb) -> "list[str | None]":
+    """The write keys of a verb: each action of `writes` when it is a set; when it is True, each
+    value of its `action` parameter's `Literal`, or None when it has no `action`."""
+    import inspect
+    import typing
+    if not vb.writes:
+        return []
+    if vb.writes is not True:
+        return sorted(vb.writes)
+    p = inspect.signature(vb.fn, eval_str=True).parameters.get("action")
+    if p is not None and typing.get_origin(p.annotation) is typing.Literal:
+        return list(typing.get_args(p.annotation))
+    return [None]
+
+
+def storeless_write_census(table: dict, exempt: dict) -> "tuple[list[str], list[str]]":
+    """(uncovered, stale) over a verb table: `verb[:action]` of every write key neither refused
+    store-less (`verbs.writes_memory` with the key's write args) nor exempt; and every exempt
+    key that is not a write key of the table."""
+    from refmatrix import verbs
+    keys = {(name, a) for name, vb in table.items() for a in _write_keys(vb)}
+    uncovered = []
+    for name, a in sorted(keys, key=lambda k: (k[0], k[1] or "")):
+        args = {**({"action": a} if a else {}), **_WRITE_FLAGS.get((name, a), {})}
+        if (name, a) not in exempt and not verbs.writes_memory(name, args):
+            uncovered.append(f"{name}:{a}" if a else name)
+    stale = sorted(f"{n}:{a}" if a else n for n, a in exempt if (n, a) not in keys)
+    return uncovered, stale
+
+
+def _verb_sinks(table: dict, exempt: dict) -> "dict[str, tuple[frozenset | None, frozenset]]":
+    """{verb function name: (its non-exempt write actions, or None for every call; the flags
+    that make a call a write)} for each verb with a write key that is not exempt."""
+    out = {}
+    for name, vb in table.items():
+        keys = _write_keys(vb)
+        live = [a for a in keys if (name, a) not in exempt]
+        if not live:
+            continue
+        acts = None if (vb.writes is True and len(live) == len(keys)) else \
+            frozenset(a for a in live if a)
+        flags = frozenset(k for (n, _a), kw in _WRITE_FLAGS.items() if n == name
+                          for k, v in kw.items() if v is True)
+        out[vb.fn.__name__] = (acts, flags)
+    return out
+
+
+def _is_sink_call(n: ast.AST, sinks: dict) -> bool:
+    """A call `verbs.<fn>(...)` / `_verbs.<fn>(...)` of a write verb with a write action (its
+    second positional argument or `action=`, a constant) or one of its write flags."""
+    if not (isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+            and isinstance(n.func.value, ast.Name) and n.func.value.id in ("_verbs", "verbs")):
         return False
-    if n.func.attr == "focus" and any(k.arg == "promote" for k in n.keywords):
+    spec = sinks.get(n.func.attr)
+    if spec is None:
+        return False
+    acts, flags = spec
+    if acts is None:
         return True
-    if n.func.attr == "memory" and isinstance(n.func.value, ast.Name) \
-            and n.func.value.id in ("_verbs", "verbs"):
-        acts = [a.value for a in n.args[1:2] if isinstance(a, ast.Constant)]
-        acts += [k.value.value for k in n.keywords
-                 if k.arg == "action" and isinstance(k.value, ast.Constant)]
-        return any(a in _SINK_MEMORY_ACTIONS for a in acts)
-    return False
+    given = [a.value for a in n.args[1:2] if isinstance(a, ast.Constant)]
+    given += [k.value.value for k in n.keywords
+              if k.arg == "action" and isinstance(k.value, ast.Constant)]
+    return any(a in acts for a in given) or any(k.arg in flags for k in n.keywords)
 
 
-def memory_write_bypasses(sources: "dict[str, str]") -> "tuple[list[str], list[str]]":
+def memory_write_bypasses(sources: "dict[str, str]", verbs_table: "dict | None" = None,
+                          exempt: "dict | None" = None) -> "tuple[list[str], list[str]]":
     """(the memory-writer commands, those that never reach `_memory_write_root`) over the CLI
     modules' sources `{module name: text}`. A bare name or a `_cli.<name>` reference to a
-    function of the package is an edge (a call, or a callback passed to `ctx.invoke`)."""
+    function of the package is an edge (a call, or a callback passed to `ctx.invoke`). The verb
+    sinks derive from `verbs_table` (default `verbs.VERBS`) less `exempt` (default
+    `_STORELESS_EXEMPT`)."""
+    from refmatrix import verbs
+    sinks = _verb_sinks(verbs.VERBS if verbs_table is None else verbs_table,
+                        _STORELESS_EXEMPT if exempt is None else exempt)
+    whole = {f for f, (acts, _fl) in sinks.items() if acts is None}
     defs: "dict[str, list[ast.AST]]" = {}
     commands: "set[str]" = set()
     for src in sources.values():
@@ -403,7 +561,7 @@ def memory_write_bypasses(sources: "dict[str, str]") -> "tuple[list[str], list[s
         sink = guard = False
         for node in nodes:
             for n in ast.walk(node):
-                sink = sink or _is_sink_call(n)
+                sink = sink or _is_sink_call(n, sinks)
                 if isinstance(n, ast.Name):
                     ref = n.id
                     sink = sink or ref in _SINK_NAMES
@@ -412,7 +570,7 @@ def memory_write_bypasses(sources: "dict[str, str]") -> "tuple[list[str], list[s
                     base = n.value.id if isinstance(n.value, ast.Name) else None
                     sink = (sink or ref == "add_memory"
                             or (ref in _SINK_NAMES and base == "_cli")
-                            or (ref in _SINK_VERB_ATTRS and base in ("_verbs", "verbs")))
+                            or (ref in whole and base in ("_verbs", "verbs")))
                     if base != "_cli":
                         continue
                 else:
@@ -444,13 +602,18 @@ def _cli_sources() -> "dict[str, str]":
 
 def test_every_memory_write_command_resolves_through_the_one_resolver():
     """L519 guard: no CLI command writes memory rows past `cli._memory_write_root`. The census
-    must find today's writers (so a scanner that finds nothing fails too)."""
+    must find today's writers (so a scanner that finds nothing fails too). 0930-B3 (L525): its
+    verb sinks derive from `VERBS[...].writes`; 44f13f38: `forget_cmd`, `protect_cmd`,
+    `unprotect_cmd`, `noise_cmd` and `unnoise_cmd` reach `verbs.curate(_cli._root(), ...)` and
+    never the resolver."""
     writers, bypass = memory_write_bypasses(_cli_sources())
     assert not bypass, f"memory-write commands that bypass `_memory_write_root`: {bypass}"
     assert {"memory_add", "ingest_gmd", "memory_sync_disk", "save_state", "focus_summarize",
             "session_ingest_cmd", "memory_forget", "memory_bulk_forget", "memory_link",
-            "memory_compile", "memory_brief", "focus_change_subject", "reingest"} <= set(writers), \
-        f"the census lost a known writer: {writers}"
+            "memory_compile", "memory_brief", "focus_change_subject", "reingest",
+            # 0930-B3: curate's write commands, found through `rmx_curate`'s `writes`
+            "forget_cmd", "protect_cmd", "unprotect_cmd", "noise_cmd",
+            "unnoise_cmd"} <= set(writers), f"the census lost a known writer: {writers}"
 
 
 _PLANTED = '''
@@ -480,3 +643,67 @@ def test_the_resolver_guard_fires_on_a_planted_bypass():
     writers, bypass = memory_write_bypasses({"planted.py": _PLANTED})
     assert writers == ["planted_bypass", "planted_guarded"], writers
     assert bypass == ["planted_bypass"], bypass
+
+
+# 0930-B3 (L525): the planted cases of the rekeyed guard. A synthetic write verb (`rmx_planted_zap`,
+# writes `{"zap"}`) is in neither list, so the census names it, and a command calling it with
+# `zap` is a sink with no edit to this file; a command calling `verbs.curate(_cli._root(), ...)`
+# is named as a bypass.
+
+_PLANTED_CURATE = '''
+from refmatrix import cli as _cli
+from refmatrix import verbs
+
+@_cli.main.command("planted-forget")
+def planted_forget(names):
+    return verbs.curate(_cli._root(), action="forget", names=list(names), dry_run=False)
+
+@_cli.main.command("planted-zap")
+def planted_zap_cmd():
+    return verbs.planted_zap(_cli._root(), "zap")
+
+@_cli.main.command("planted-zap-read")
+def planted_zap_read():
+    return verbs.planted_zap(_cli._root(), "list")
+'''
+
+
+def planted_zap(root, action="list"):
+    return {"root": str(root), "action": action}
+
+
+def _planted_table() -> dict:
+    from refmatrix import verbs
+    zap = verbs.Verb(name="rmx_planted_zap", fn=planted_zap, description="planted",
+                     writes=frozenset({"zap"}))
+    return {**verbs.VERBS, "rmx_planted_zap": zap}
+
+
+@pytest.mark.parametrize("case", ["census", "planted-verb", "stale-exempt", "planted-command"])
+def test_every_write_verb_is_refused_storeless_or_exempt(case):
+    """0930-B3 (L525): the guard keyed on the resource. `census`: every write verb, or write
+    action, of `verbs.VERBS` is refused store-less (`verbs.writes_memory` with its write args)
+    or on `_STORELESS_EXEMPT` with a reason, and no exempt entry is stale. 44f13f38:
+    `rmx_curate`'s forget, noise, protect, unnoise and unprotect are neither.
+    The planted cases show it can fail: `planted-verb` (a synthetic write verb is named),
+    `stale-exempt` (an exempt entry no verb writes is named), `planted-command` (the CLI guard,
+    its sinks from the same table, names a command calling `verbs.curate(_cli._root(), ...)`
+    and one calling the synthetic verb's write action, not its read)."""
+    from refmatrix import verbs
+    if case == "census":
+        uncovered, stale = storeless_write_census(verbs.VERBS, _STORELESS_EXEMPT)
+        assert not uncovered and not stale, (
+            f"write verbs neither refused store-less nor exempt: {uncovered}"
+            + (f"; stale exempt: {stale}" if stale else ""))
+    elif case == "planted-verb":
+        uncovered, _stale = storeless_write_census(_planted_table(), _STORELESS_EXEMPT)
+        assert "rmx_planted_zap:zap" in uncovered, uncovered
+    elif case == "stale-exempt":
+        _u, stale = storeless_write_census(
+            verbs.VERBS, {**_STORELESS_EXEMPT, ("rmx_planted_gone", None): "planted"})
+        assert stale == ["rmx_planted_gone"], stale
+    else:
+        writers, bypass = memory_write_bypasses({"planted.py": _PLANTED_CURATE},
+                                                verbs_table=_planted_table())
+        assert writers == ["planted_forget", "planted_zap_cmd"], writers
+        assert bypass == ["planted_forget", "planted_zap_cmd"], bypass
