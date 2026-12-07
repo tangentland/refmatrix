@@ -19,7 +19,7 @@ metadata:
 > ([[spec-gaps-2026-12-07#t350]]) · D7 settled by L556 ([[#d7-settled]]) · amended by L569
 > (A1: relational fields are attributed edges, [[#d2-edges]]), by A2 and A3 (commit targets and
 > record schemas, the lead's answers to A1's asks) and by L570 (the file is the source,
-> [[#d2-source]]) · edge attributes settled by L574 ([[#d2-edges-agreed]]).
+> [[#d2-source]]) · edge attributes settled by L574, amended by L575 ([[#d2-edges-agreed]]).
 
 rel: implements -> [[plan-35-lean-bookkeeping#tasks]]
 rel: derives-from -> [[ledger-rulings#rulings]]
@@ -201,10 +201,11 @@ agreed with arch-360 ([[#d2-edges-agreed]]). {#d2-edges-why}
   changed attribute is not a dropped edge (D4).
 - **A table row with no anchor of its own** is targeted through its table's anchor plus a `row`
   attribute (L574 (5)). Two corpus lines already do this; 34 colon-form lines name a row under
-  other keys (`ruling`, `bug`, `bugs`, `rows`), which the rewrite keeps as written
-  ([[#d2-colon-rewrite]]). Several rows of one table on one owner are **one** edge with a
-  comma-separated value. Two edges would share the identity `(owner, verb, target)`, which the
-  store keys one edge on, and a 0.1 doc's duplicate keeps only its first line (L574 (3)):
+  other keys (`ruling`, `bug`, `bugs`, `rows`), which the rewrite renames to `row` (L575)
+  ([[#d2-colon-rewrite]]). Several rows of one table on one owner are **one** edge, with one
+  `row` attribute holding a comma-separated list. Two edges would share the identity
+  `(owner, verb, target)`, which the store keys one edge on, and a 0.1 doc's duplicate keeps only
+  its first line (L574 (3)):
 
   ```text
   rel: derives-from -> [[ledger-rulings#rulings]] {row=L513}
@@ -212,8 +213,7 @@ agreed with arch-360 ([[#d2-edges-agreed]]). {#d2-edges-why}
   ```
 
   `row` is a facet (`edge_facets`, [[#d2-edges-schema]]). 36.8 splits its value on commas into
-  one cell per row, so a query can name one ruling. The colon lines' other keys are not in that
-  facet (Q12).
+  one cell per listed row, so a query can name one ruling (L575).
 - **Errors (0.2 docs only):**
   - `bad-edge-attrs`: the braces do not parse whole, meaning some text inside is neither an
     attribute nor whitespace (the colon form included);
@@ -256,21 +256,23 @@ while 35.3 bumps the POP, `OPEN.md`, `CLOSED.md` and `releases.md`. {#d2-colon-w
 - **The rewrite.** `{k: "v", k2: "v2"}` becomes `{k=v k2="v2"}`.
   - Values stay verbatim. A value is bare when it is a run of non-space characters without `"`,
     `{` or `}`, and quoted otherwise, as `edge set` writes values (D4).
-  - Keys stay as written (L574 (5)): `ruling`, `bug` and `rows` are not renamed to `row`. For
-    example, `{bug: "bug-112", gate: "fixed and reachable from master"}` becomes
-    `{bug=bug-112 gate="fixed and reachable from master"}`.
-  - **Merge.** Lines with one `(owner, verb, target)` (D2b's identity) whose attributes differ
-    only in the value of one row key (`ruling`, `bug`, `bugs`, `row`, `rows`) become one line,
-    at the first line's place, with that key's values joined by `, ` in document order. Without
+  - The row keys `ruling`, `bug`, `bugs` and `rows` become `row` (L575, amending L574 (5)).
+    Every other key (`note`, `order`, `sync`, `owner`, `req`, `gate`) stays as written. A list
+    value stays one attribute: `{rows: "L312, L313"}` becomes `{row="L312, L313"}`, and
+    `{bug: "bug-112", gate: "fixed and reachable from master"}` becomes
+    `{row=bug-112 gate="fixed and reachable from master"}`.
+  - **Merge.** Lines with one `(owner, verb, target)` (D2b's identity) whose attributes other
+    than `row` (after the rename) are equal become one line, at the first line's place, with the
+    `row` values joined by `, ` in document order. Without
     the merge, the store would keep only the first line (L574 (3)), losing a row. The census has
-    two such pairs: `task-bug185-bulk-gmd-ingest.md` lines 62-63 (`bug`) and
-    `task-23.5-read-path-and-holder-bounds.md` lines 1157-1158 (`bug`). Lines with one identity
+    two such pairs: `task-bug185-bulk-gmd-ingest.md` lines 62-63 and
+    `task-23.5-read-path-and-holder-bounds.md` lines 1157-1158. Lines with one identity
     whose other attributes differ are left and named, never merged by guess.
 - **A script, not a hand edit:** `scripts/gmd-rewrite-colon-edge-attrs.py PATH...`, committed by
   GREEN.
   - It rewrites a line only when its tail parses whole as colon pairs, and only when the pairs
-    the new tail parses to equal the old ones (for a merge, with the merged lines' row values
-    joined).
+    the new tail parses to equal the old ones after the rename (for a merge, with the merged
+    lines' row values joined).
   - Any other unparsed tail is printed, counted and left.
   - The lead re-runs it after the merge on any colon line that reached master meanwhile.
 - **The class, not only the site.** Agents wrote the 40 lines by copying the form, so it would
@@ -313,12 +315,16 @@ value (A2, the lead's answer to A1 ask 1). {#d2-commit-why}
   reference. Lint keeps it out of doc resolution; `parse_gmd` keeps it in `rels` and `refs` as
   written. D2b's parity compares it per line like any other target.
 - **The bridge** never records a commit ref as a pending doc ref, which would never resolve.
-  - The store node is the concept `commit/<full sha>`, as `import/<module>` and `kind/<k>` are,
-    with the written prefix as its alias, so two prefixes of one commit are one node (L574 (1);
-    ADR 0009). The full sha comes from the same per-repository batch-check that lint runs.
-  - 36.8 builds the node (L574 (1)). Until then 35.0's bridge skips commit refs, counted and
-    printed (`commit refs deferred: <n>`), never silently. Q11 asks whether 35.0's bridge creates
-    the node itself instead, as arch-360's later answer proposes.
+  35.0's bridge links the edge or the mention to the commit node and creates that node (L575,
+  amending L574 (1); ADR 0009):
+  - The node is the concept `commit/<full sha>`, as `import/<module>` and `kind/<k>` are.
+    Concept and entity ids share one id space, so it stands as a target like a doc node.
+  - The full sha comes from the same per-repository batch-check that lint runs. The written
+    prefix becomes the node's alias in the store's existing form (a variant concept linked
+    `same_as`, as `add_concept` makes), so two prefixes of one commit are one node.
+  - A ref the bridge cannot resolve (outside git, or git answers `missing` or `ambiguous`) links
+    to `commit/<written form>`. It is counted and printed (`commit refs unresolved: <n>`), never
+    silently.
 - **SPEC.** The form goes into canonical SPEC §4, References, as a fourth form, upstream first
   and then mirrored (D6). {#d2-commit-body}
 
@@ -372,7 +378,8 @@ A1 ask 2). {#d2-schema-why}
 ### Agreed with arch-360 {#d2-edges-agreed}
 
 Settled by L574 (the lead, 2026-12-07), one ruling for 35.0 and plan 36's ADR 0009
-(`#edge-attrs`). arch-360's answers agree with it except on two points, which are Q11 and Q12.
+(`#edge-attrs`), amended by L575 (Q11 = a, Q12 = a), which takes arch-360's answers on the two
+points where they differed.
 
 - **Syntax** (agreed with arch-360). The grammar is `_ATTR_LIST_RE` with string values on one
   line; a key twice on one edge is an error; `rel_attrs` is keyed by line; relational fields
@@ -381,9 +388,9 @@ Settled by L574 (the lead, 2026-12-07), one ruling for 35.0 and plan 36's ADR 00
   written with its `entity_links` row and deleted with it. It is shared by 35.0's records and
   plan 36's items, and built once by 36.8. The facts log's link event carries the attributes.
   35.0 stores none; the bridge fills `GmdNode.rel_attrs`.
-- **Commit node** (L574 (1)). The concept `commit/<full sha>`, with the written prefix as its
-  alias; 36.8 builds it, and until then the bridge counts and prints the refs it skips
-  ([[#d2-edges-commit]], Q11).
+- **Commit node** (L574 (1), L575). The concept `commit/<full sha>`, with the written prefix as
+  its alias. 35.0's bridge creates it, and an unresolvable ref is counted and printed
+  ([[#d2-edges-commit]]).
 - **`weight`** (L574 (2)). No edge key is reserved; `weight` is the one with a meaning. An
   explicit `weight=` overrides `_authority` for its edge, and `link_attrs` keeps the verbatim
   string, so rebuild parity compares it like any key. Today no `weight=` reaches the store.
@@ -394,8 +401,9 @@ Settled by L574 (the lead, 2026-12-07), one ruling for 35.0 and plan 36's ADR 00
 - **Rebuild parity** (L574 (4)). One script, 35.0's ([[#d2-source]]), run in the release live
   check (Q10). 36.8 widens it to `link_attrs`, keyed `(owner name, verb, target name)` and
   printing `[rebuild-parity] <owner> <verb> <target>: rebuild {…} store {…}`.
-- **Colon keys** (L574 (5)). The rewrite keeps each key as written, and `row` is the key for a
-  table row's target ([[#d2-colon-rewrite]], Q12).
+- **Row keys** (L574 (5), L575). `row` is the key for a table row's target. The rewrite renames
+  `ruling`, `bug`, `bugs` and `rows` to `row`; a list value stays one attribute, and 36.8 writes
+  one facet cell per listed row ([[#d2-colon-rewrite]]).
 - **Severity** (L574). `sighted-in` takes `severity`, 35.3's name for the same value, not
   `level`.
 - **Schemas and facets** (agreed with arch-360). Plan 36's item kinds declare `record_kinds`
@@ -975,9 +983,9 @@ the verbs and the migration). {#downstream-l569-353}
 - `edge_set`'s target may be a commit (`[[commit:<sha>]]`), passed through as written. A
   commit git lacks is refused through D4 step 5 as `dangling-commit`, and a verb or key outside
   the record kind's schema as `schema-edge` or `schema-attr`.
-- 36.8 (the store) reads `GmdNode.rel_attrs` into `link_attrs`, builds the commit node
-  `commit/<full sha>` (L574 (1), Q11), and widens `check-attr-rebuild.py` to edge attributes
-  ([[#d2-source]]).
+- 36.8 (the store) reads `GmdNode.rel_attrs` into `link_attrs` and widens
+  `check-attr-rebuild.py` to edge attributes ([[#d2-source]]). 35.0's bridge already creates the
+  commit nodes (L575).
   {#downstream-l569-354-body}
 
 ## RED tests {#red}
@@ -1000,11 +1008,11 @@ unless a row says otherwise.
 | A9 | A | `test_where_an_attribute_block_starts` [a `{#root}` heading, then `rel:` lines, then prose with no blank line; a one-line first paragraph `note: see below`; a two-line paragraph starting `note: see`; a block, then a `rel:` line, then a key; the A1 body under an unanchored heading] | the first: no attributes and lint clean; the second: attribute `note`; the third: `attr-block-run-on`; the fourth: both keys, and the edge on the heading; the fifth: `attr-no-anchor` | `unknown subcommand 'attr'` |
 | A10 | A | `test_edge_attributes_are_read_and_checked` [one target with `{items="bug-585, 34.1" since=2026-12-07}`; two targets sharing `{k=v}`; a `[a, b]` value; the colon form `{ruling: "L130"}`; a key twice; one `(owner, verb, target)` on two lines; `weight=high`; the same lines in a 0.1 doc] | `gmd edge get f#x` prints the owned lines; `parse_gmd`'s `rel_attrs` holds each line's attributes, the two-target line's for both targets; in 0.2: `bad-edge-attrs`, `duplicate-edge-attr`, `duplicate-edge`, `bad-edge-weight`, each named; in 0.1: none of these codes, lint as at base | `gmd: unknown subcommand 'edge'` |
 | A11 | A | `test_parity_gate_compares_edge_attributes` (in `test_gmd_anchor_parity.py`) | the gate exits 0 on A10's 0.2 fixture and its summary counts `edges: <n> attribute sets compared` | the output has no edge count |
-| A12 | A | `test_commit_targets_resolve_in_git` [a real repo under a short `mkdtemp()` root with one commit: its 8-hex prefix as a `rel:` target, its full sha in a body line; a 7-hex prefix; upper-case hex; `[[commit:<sha>#x]]`; a blob's sha; a sha the repo lacks; the doc copied outside any checkout; the 8-hex line in a 0.1 doc; `rmx ingest-gmd` of the first doc] | lint clean on the first; `bad-commit-ref` for the 7-hex, upper-case and anchored forms; `dangling-commit` for the blob and the missing sha, naming each; outside a checkout the `commit-unchecked` warning, and `--strict` exits 1; the 0.1 doc gives `dangling-doc` as at base; after the ingest no pending ref names `commit:`, and the ingest prints `commit refs deferred: 2` (the target and the body mention) | lint exit 1, `dangling-doc` on `[[commit:…]]` |
+| A12 | A | `test_commit_targets_resolve_in_git` [a real repo under a short `mkdtemp()` root with one commit: its 8-hex prefix as a `rel:` target, its full sha in a body line; a 7-hex prefix; upper-case hex; `[[commit:<sha>#x]]`; a blob's sha; a sha the repo lacks; the doc copied outside any checkout; the 8-hex line in a 0.1 doc; `rmx ingest-gmd` of the first doc and of the copy outside any checkout] | lint clean on the first; `bad-commit-ref` for the 7-hex, upper-case and anchored forms; `dangling-commit` for the blob and the missing sha, naming each; outside a checkout the `commit-unchecked` warning, and `--strict` exits 1; the 0.1 doc gives `dangling-doc` as at base; after the ingest no pending ref names `commit:`, and both refs link to the one concept `commit/<full sha>` (the 8-hex prefix as its alias); the doc ingested outside any checkout links to `commit/<written form>` and prints `commit refs unresolved: 1` | lint exit 1, `dangling-doc` on `[[commit:…]]` |
 | A13 | A | `test_record_schema_is_enforced_per_kind` [`.gmd/config.yml` declaring `pop-row` with `attrs: [order, state]` and `edges: [ships-in]`; a 0.2 `pop-row` record carrying `release: 0.94.0`, `rel: refs -> …` and `{#x note=y}` on a heading; the same record at 0.1; a 0.2 doc of an undeclared node type with the same lines; config faults: a kind without `edges:`, a block list `- order` under `attrs:`, a kind twice, an unknown verb in `edges`, an `edge_facets` entry for an unknown verb; a valid `edge_facets` entry, `ships-in: [items]`, beside the kind] | `schema-attr` naming `release` and `note`, `schema-edge` naming `refs`, exit 1; the 0.1 and the undeclared docs: neither code; the valid facet changes nothing; each config fault: `bad-config` naming `.gmd/config.yml:<line>`, exit 1 | no `schema-attr` or `schema-edge` in lint's output |
 | A14 | A | `test_a_rebuild_from_the_files_reproduces_the_store` [a 0.2 corpus ingested with `rmx ingest-gmd` into a short-root store; then, each followed by `rmx ingest-gmd`, an attribute changed, one removed, a record deleted and an anchor renamed; then `scripts/check-attr-rebuild.py --store`; then a key written into one node's meta in that store only; a file edited after its last ingest; a scope with no GMD file] | after the edits: exit 0, and the summary counts the nodes compared; the store-only key: exit 1, a `[rebuild-parity]` line naming the node and the key as `store-only`; the edited file: skipped, counted and printed, not compared; the empty scope: `compared none`, exit 1 | `can't open file …check-attr-rebuild.py` |
 | A15 | A | `test_practice_amendments` (extended, `tests/test_instruction_units.py`; bug-652) [a new case: the project's unit carries `rel: amends -> [[practice-fixture-amend#<unit>]] {row=L1}`] | served exactly as the plain `amends` case is: the amended text, and no `rel:` line left in the served text | the packaged text is served and the `rel:` line stays in it (the edge is not read) |
-| A16 | A | `test_no_rel_line_carries_an_unread_attribute_tail` (in `test_gmd_anchor_parity.py`) [fixture 0.1 docs with `{ruling: "L130"}`, `{bug: "bug-112", gate: "fixed and reachable from master"}` and `{row=L130}`; two lines `{bug: "bug-186"}` and `{bug: "bug-221"}` on one owner, verb and target; two such lines whose `note` differs; the rewrite script on copies of all of these; the real repo scope through the parity script] | the colon lines: exit 1, one `[edge-attrs-unread]` line each, naming file and line; `{row=L130}` is clean; the rewritten copies read `ruling=L130` and `bug=bug-112 gate="fixed and reachable from master"` and pass; the first pair becomes one line `{bug="bug-186, bug-221"}`; the pair whose `note` differs is left and named; the real scope has no `[edge-attrs-unread]` line | no `[edge-attrs-unread]` check: the colon lines pass, and the real scope's 40 lines go unnamed |
+| A16 | A | `test_no_rel_line_carries_an_unread_attribute_tail` (in `test_gmd_anchor_parity.py`) [fixture 0.1 docs with `{ruling: "L130"}`, `{bug: "bug-112", gate: "fixed and reachable from master"}`, `{rows: "L312, L313"}` and `{row=L130}`; two lines `{bug: "bug-186"}` and `{bug: "bug-221"}` on one owner, verb and target; two such lines whose `note` differs; the rewrite script on copies of all of these; the real repo scope through the parity script] | the colon lines: exit 1, one `[edge-attrs-unread]` line each, naming file and line; `{row=L130}` is clean; the rewritten copies read `row=L130` and `row=bug-112 gate="fixed and reachable from master"` and `{rows: "L312, L313"}` reads `row="L312, L313"`, one attribute; all pass; the first pair becomes one line `{row="bug-186, bug-221"}`; the pair whose `note` differs is left and named; the real scope has no `[edge-attrs-unread]` line | no `[edge-attrs-unread]` check: the colon lines pass, and the real scope's 40 lines go unnamed |
 | B1 | B | `test_section_get_returns_the_extent` [heading with a subsection and trailing blanks; a fenced `## Fake`; paragraph; list item with continuation and nested item; table row] | stdout is the file's bytes over D3's extent; `sha == sha256(text)`; the stderr line | `unknown subcommand 'section'` |
 | B2 | B | `test_section_set_splices_only_the_section` [a plain file at mode 0640; a symlinked doc] | `--apply --base`: bytes outside the span identical; the section equals the content; mode 0640 kept; inode changed; no candidate left; a `get` returns the new `sha`; the symlink is still a link and its target holds the change | as B1 |
 | B3 | B | `test_section_set_refuses_an_unnamed_graph_drop` [drop `#sub`, drop a `rel:`, move a `rel:` under another anchored heading, an unclosed fence, rename the target, a sibling heading inside; a `rel:` moved past a paragraph anchor under one heading; `--drop-anchor sub` on a replace that keeps `#sub`; the unclosed fence with every anchor it swallows named by `--drop-anchor` (the `6b6a610` shape)] | refused, file unchanged; the first three apply once named; the paragraph-anchor move applies unnamed (same owner, D4 step 4); naming the kept `#sub` is refused, naming it; the fence is refused even with its anchors named (the fence gate, not the graph diff, refuses it) | as B1 |
@@ -1107,12 +1115,14 @@ unless a row says otherwise.
   52. a stale file compared, or skipped uncounted (A14);
   53. `compared none` exits 0 (A14);
   54. `PRACTICE_EDGE_RE` still ends at `]]` (A15);
-  55. the rewrite changes a value, drops a key, or renames one (A16);
+  55. the rewrite changes a value, drops a key, renames a key outside the row set, or splits a
+      list value into several attributes (A16);
   56. the `[edge-attrs-unread]` check skips 0.1 docs (A16);
-  57. a skipped commit ref not counted (A12);
-  58. two row lines on one identity left as two edges, or a pair with differing attributes merged
+  57. two prefixes of one commit make two nodes (A12);
+  58. an unresolvable commit ref linked uncounted (A12);
+  59. two row lines on one identity left as two edges, or a pair with differing attributes merged
       (A16);
-  59. `edge_facets` read leniently, so a facet for an unknown verb passes (A13).
+  60. `edge_facets` read leniently, so a facet for an unknown verb passes (A13).
 - **Untested, by design.** No test covers step 5's refusal of a lint that times out, exits 2 or
   prints no summary. It would need a fake `lint.py`, and `section.py` imports the real one. The
   lead reads that path in the merge review.
@@ -1215,18 +1225,13 @@ contradicts them. {#risks-body}
 - **Q10 (answered (a) by the lead).** Where does the rebuild check run on the live store?
   **(a, rec, taken)** as a step of the release-deploy skill's live check, on a copy of the dev
   tree's store after the deploy's sync; (b) there and at each plan's completion.
-- **Q11 (open, for the lead).** Who creates the commit node? L574 (1) has 36.8 build it, with
-  35.0's bridge counting what it skips. arch-360's later answer fixes the shape now and has 35.0's
-  bridge create it: an `add_concept("commit/<full sha>")` with the prefix as a `same_as`
-  variant, and `commit/<written form>` outside git, counted as unresolved. **(a, rec)** 35.0's
-  bridge creates it, because the shape is settled and nothing is then deferred, so commit edges
-  are in the graph from 35.0's deploy; (b) as L574 says.
-- **Q12 (open, for the lead).** Should the colon rewrite rename the row keys? L574 (5) keeps
-  `ruling`, `bug`, `bugs` and `rows` as written. arch-360's later answer normalizes them to
-  `row`, because `row` is the facet 36.8 indexes; kept as written, those 34 lines' rows are not
-  in the `row` facet. **(a, rec)** normalize to `row`, so a query for a ruling or bug row finds
-  every edge that cites it; the target still names the table, so the key's hint is not lost;
-  (b) as L574 says. {#questions-list}
+- **Q11 (answered (a) by L575).** Who creates the commit node? **(a, rec, taken)** 35.0's
+  bridge, as arch-360 proposed, so commit edges are in the graph from 35.0's deploy; (b) 36.8,
+  with 35.0's bridge counting what it skips (L574 (1) as first written).
+- **Q12 (answered (a) by L575).** Should the colon rewrite rename the row keys? **(a, rec,
+  taken)** rename `ruling`, `bug`, `bugs` and `rows` to `row`, so a query for a row finds every
+  edge that cites it; the target still names the table; (b) keep them as written (L574 (5) as
+  first written). {#questions-list}
 
 ## Amendments at approval (L536, 2026-12-07) {#amend-l536}
 
@@ -1419,10 +1424,10 @@ Each decision was checked against these risks; none contradicts them. {#d7-risks
 
 ### Questions, answered (L556) {#d7-questions}
 
-- **Q9 = Q319: (a).** Lint resolves against the merge result of REF into HEAD. A link to a doc
-  either side deleted, or to an anchor master removed, still fails.
-- **Q10 = Q320: (a).** The gate fetches the dev tree's master into the private ref
+- **Q319 (D7's first question): (a).** Lint resolves against the merge result of REF into
+  HEAD. A link to a doc either side deleted, or to an anchor master removed, still fails.
+- **Q320 (D7's second): (a).** The gate fetches the dev tree's master into the private ref
   `refs/gmd-lint/target`, from local origins only, within 10 s, and moves no branch or
   `origin/*` ref.
-- **Q11 = Q321: (a).** A merge conflict in a GMD path falls back to today's resolution, with
+- **Q321 (D7's third): (a).** A merge conflict in a GMD path falls back to today's resolution, with
   one line naming the paths. {#d7-questions-list}
