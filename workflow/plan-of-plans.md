@@ -7,15 +7,15 @@ metadata:
   node_type: index
 ---
 
-# Plan of Plans — current state and the queue to mod start {#root}
+# Plan of Plans — current state and the queue {#root}
 
 **The single source of truth for what is next and for the state of every live plan** (the user,
 2026-11-15: "the source of truth must be the POP"; [[orchestration#pop-truth]]). Every commit
 that changes state updates this file in the same commit. A plan or task file's
 `metadata.status` **follows** the row here: where the two differ, this file is right and the
-file is corrected ([[#pending-bookkeeping]]). This file holds **current state only**. A finished
+file is corrected. This file holds **current state only**. A finished
 plan, task, ruling, decision or question is appended whole to [[pop-finished]] and deleted here
-or from its ledger ([[#ledgers]]) in the same commit. `@ch-gap-master` keeps this current.
+or from its ledger ([[#ledgers]]) in the same commit. The lead keeps it current.
 
 **Ledgers, each in its own file** (2026-11-26): rulings `L<n>` →
 [[ledger-rulings]] (`workflow/ledgers/rulings.md`); plan decisions `plan-N D<n>` →
@@ -31,8 +31,8 @@ rel: depends-on -> [[release-plan]]
 
 **How rows cite evidence.** A sha in code is a commit on `master`. `L<n>` up to L124 is a row of
 [[plan-review-2026-11-13#lead]]; L125 on is a row of [[ledger-rulings]]. `D-Q1` to `D-Q7` are the
-user's decisions in [[plan-review-2026-11-13#decisions]]. Answered questions are in
-[[pop-finished]]. Review documents are evidence; none of them holds state this file lacks.
+user's decisions in [[plan-review-2026-11-13#decisions]]. Answered questions keep
+their row in [[ledger-questions]]. Review documents are evidence; none of them holds state this file lacks.
 {#evidence}
 
 **A state cell holds the current state only** (plan-35 rule 1, L523): where the item stands, the
@@ -46,77 +46,59 @@ never restate it. {#rule-one-home}
 
 rel: implements -> [[plan-35-lean-bookkeeping#rules]]
 
-## Queue to mod start {#queue}
+## Queue {#queue}
 
-**The queue as cut by L355 (the user, 2026-11-29: "yes on all four").** This list governs; a row below that is not in it is post-mod (re-evaluated against the mod at row 18) and its cells are history. At most 3 rows in flight, release work excluded (L352). One process path (L355 (c), ORCHESTRATION `#task`). {#queue-l355}
+**The queue after the 6b triage** (L504-L510): one row per live item. Every open registry row
+and every waiting plan task is placed by [[6b-triage]], applied at the user's approval (row
+6b); what each release holds is [[release-plan]]'s. At most 3 rows in flight, release work
+excluded (L352). One process path ([[process-v2]], ORCHESTRATION `#task`). {#queue-l355}
 
-Group A runs 1-3 in order; 4 runs in group B beside 2-3 when their files do not meet (`cli.py` is 29.5's alone); 5 is P lane and may run beside anything. The table below holds one line per item: its state, the release it clears in (`release`, L399; ✓ = deployed), its agent and clone while in flight, its merge sha when merged; the rest is in commit messages and summaries (L358). {#queue-l355-list}
-
-One ordered list. It is the freeze line's work ([[#freeze]]) in the order the user approved on
-2026-11-14 (L104, L106), as amended by L117 (plan-30 after plan-29), L118 (29.4's runner first),
-Q28 = a, L128 and L129 (Q32-Q36 = a), and L226 (Q60 = a: the accepted plan-32 re-triage,
-[[plan-32-retriage-2026-11-24#rows]], is the queue). Nothing outside this list is built before the mod
-([[#freeze-rule]]). {#queue-lead}
+Each row holds its state, the release it clears in (`release`, L399; ✓ = deployed), its agent
+and clone while in flight and its merge sha when merged; the rest is in commit messages and
+summaries (L358). The queue head before 2026-12-07 (the L355 cut, the freeze line's order, the
+tracks and the two groups' run orders) is [[finished-pop-rewrites#queue-head-2026-12-07]]. {#queue-l355-list}
 
 **Lanes.** {#lanes}
 
-- **T, the test lane.** Builds. RED and GREEN are written in parallel littlebig clones; their
-  verify runs queue, one test process at a time on this machine. A major release (`0.N.0`)
-  gates on one full suite on merged `master`; since process v2 every release does, with ch-bsd
-  over the release range and the flow report, then the user's go / no-go ([[process-v2]], L386-L388;
-  [[orchestration#release]]).
+- **T, the test lane.** Builds. RED and GREEN are written in parallel littlebig clones; each
+  verify run takes an isolated lane slot at a committed sha (`scripts/lane-mini.sh` or
+  `scripts/lane-local.sh`; CLAUDE.md `#test-discipline` rule 9). Every release gates on one
+  full suite on merged `master`, with ch-bsd over the release range and the flow report, then
+  the user's go / no-go ([[process-v2]], L386-L388; [[orchestration#release]]).
 - **P, the planning lane.** Specs, spec reviews, bookkeeping. It runs no tests and never waits
   on T.
 - **M, the measurement lane.** Read-only runs on copies and review rounds; no `src/`. One at a
   time beside T.
-- **Tracks.** At most two tracks build at once, plus one lane
-  ([[plan-review-2026-11-13#p5]]). 29.5 is the exception: it runs alone. While the mini is away,
-  up to four build at once on the six local slots (L277).
+- **Alone or in parallel.** A split of a giant module (29b) runs alone (L509). While the mini is
+  away, up to four build at once on the six local slots (L277).
 
-**Groups (L285; the user, 2026-11-26: "break the queue into two isolated groups"; work queue and
-its slots).** The rows below are in two groups that run independently. Each group has its own
-agents and clones and its own three lane slots (`scripts/lane-groups.conf`). Neither group waits
-on the other except at the points named here. The `group` column gives each row's group. {#groups}
-
-- **Group A, the instruction chain** (slots rmxtest1-3): B1, I1 with I1.b-I1.i and I1.v, and H1
-  with H1.b-H1.g. Its order is its own rows' order.
-- **Group B, everything else to mod start** (slots rmxtest4-6): U1, the bug rows, P1, T0.9, A1,
-  W1, E1, T1, rows 4-16 (29.4 stage 5, plan-31, 29.1, 29.5, 29.3/29.2, 31.2, plan-30, T2, the hook
-  items, T4, T3, 21.5 phase M, the plan-24 revision), and M2-M10. Its order is its own rows'
-  order.
-- **Where they meet:**
-  - Rows 17 (mod start) and 18 need both groups done.
-  - **29.5** splits the giant modules, so no group-A branch is open across its window. It runs
-    when A is between tasks ([[#queue-quiet]]).
-  - T0.9 (b)'s lane text lands in group A's `lane-verify` skill.
-  - **25.3's STM half** (group B) reads `shell_calls.calls`, so it is built after group A's
-    I1.c fold merges (L301). **I1.h** (group A) lowers `MEMORY.md`'s cap with the allowance
-    that 26.7 (group B) builds (Q112 = a).
-  - Both groups merge into one `master` and one release train ([[release-plan]]). A release gates
-    on everything merged, and its full suite runs outside both groups ([[orchestration#full-suite]]).
-- **Agents:** a clone belongs to one group, registered in `scripts/lane-groups.conf` when it is
-  dispatched. Every agent follows [[agent-operating-rules]].
+**Slot groups (L285).** A clone is registered in `scripts/lane-groups.conf` when its agent is
+dispatched: group A runs on slots rmxtest1-3, group B on rmxtest4-6, and a full suite on
+rmxtest7 from one direct subagent ([[orchestration#full-suite]], L286). Group A was plan-32's
+instruction chain; what is left of it is placed by the triage (I1.g into row 7, the rest in
+0.98.0), so a row runs in group B unless its brief says A. Both groups merge into one `master`
+and one release train ([[release-plan]]). Every agent follows [[agent-operating-rules]]. {#groups}
 
 {#groups-body}
 
 | # | item | state | release | refs |
 |---|---|---|---|---|
-| 1 | **Window 1, ask mode** (I1.c's 15 denies as `ask`) | **installed** (0.89.1); the 7-day count ends 2026-12-07 (L351: `scripts/stats-window1-asks.py`); the replay becomes a table test at the first over-block batch (L368); open before day 7: bug-396 (S1), bug-390 (S4) | post-mod; clears after the 7-day count | L351, L360, L368 |
-| 1q | **Nightly code-graph refresh from the hub** (L457, L481; a slice of [[task-17.2-hub-nightly-tick]]; bug-526, bug-527) | **spec approved, needs a revision for L481** ([[task-17.2a-hub-tldr-refresh]], last at arch-1q `0c288d40`): one code source per store (tldr or graphify, recorded per store), the nightly refreshes it, ingest drops the additive graphify layer, a store with no choice is skipped and named (L482); bug-554; manual refresh 54 min; RED and GREEN after CF1 | the release after the next one | L457, Q204, L481 |
-| 1r | **Move the code graph to tldr-code** (L461, L463, L465; bug-526): the patched llm-tldr 1.5.2 is live meanwhile (`scripts/patch-tldr.py`, applied and verified; upstream archived, fix on `tangentland/llm-tldr`); tldr-code measured best (6,836 edges, cross-module 1,932, method edges) | **waits for plan-24** (L476): an adapter from `tldr calls` JSON to `_ingest_tldr`'s edges, a pinned install, 17.2a's step revised to `tldr calls` | the release after the next one | L461, L463-L465 |
-| 1s | **Read and replace a GMD section by its anchor** (L466): one verb, `<doc-id>#<anchor>`, CLI + MCP twins | **spec approved** (L468, arch-1s `b2eaad52`); RED and GREEN after plan-24 (L476) | a release after the next one | L466 |
+| 1 | **Window 1, ask mode** (I1.c's 15 denies as `ask`) | **installed** (0.89.1); the 7-day count ran 2026-12-07 (19 approved asks, 0 declined, 1 unjoined: `workflow/review-output/stats/window1/asks-2026-12-07.txt`); **next:** the lead judges each ask, and the promotion to `deny` goes to the user with 6b's table, bug-396 and bug-390 with it ([[6b-triage#addendum]]) | 0.94.0, at 6b's approval | L351, L360, L368 |
+| 1q | **Nightly code-graph refresh from the hub** (L457, L481; a slice of [[task-17.2-hub-nightly-tick]]; bug-526, bug-527) | **spec approved, needs a revision for L481** ([[task-17.2a-hub-tldr-refresh]], last at arch-1q `0c288d40`): one code source per store (tldr or graphify, recorded per store), the nightly refreshes it, ingest drops the additive graphify layer, a store with no choice is skipped and named (L482); bug-527, bug-530, bug-531, bug-554 fold in (6b triage) | 0.95.0, with plan-17 (6b triage) | L457, Q204, L481 |
+| 1r | **Move the code graph to tldr-code** (L461, L463, L465; bug-526): the patched llm-tldr 1.5.2 is live meanwhile (`scripts/patch-tldr.py`, applied and verified; upstream archived, fix on `tangentland/llm-tldr`); tldr-code measured best (6,836 edges, cross-module 1,932, method edges) | **waits for 17.2a** (row 1q; plan-24 completes with 0.93.0): an adapter from `tldr calls` JSON to `_ingest_tldr`'s edges, a pinned install, 17.2a's step revised to `tldr calls` | 0.95.0 with 17.2a (the lead's reading; the triage names none) | L461, L463-L465 |
+| 1s | **Read and replace a GMD section by its anchor** (L466): one verb, `<doc-id>#<anchor>`, CLI + MCP twins | **is plan-35's 35.4** (found by 35.0's spec, `#found-1s`): [[task-1s-gmd-section-verb]] (approved L468, arch-1s `b2eaad52`) is 35.4's input, its extent rule now 35.0's (L524); built on 35.0's tooling, first in 0.94.0 (L534) | 0.94.0 (as 35.4, L534) | L466, L468, L534 |
 | 1t | **rmx on mem0's eval** (L469, Q214; **parked by L470**, Q215: different problems) | **parked:** mem0's judged score measures chat memory, not rmx's job; the eval is `github.com/mem0ai/memory-benchmarks` (LOCOMO, LongMemEval, BEAM), kept for a later look; rmx is measured by MemAware and the agent-pull baseline | none | L469, L470 |
 | 1z | **Memory trust** (L483, L498, [[plan-34-negation]]): negation with teeth (forget, retract, supersede, contradictions, fold) and L471's four rules, rows 1u-1x folded in (honest truncation, constraints kept, commit stamps, fail-closed redaction) | **plan approved; split (L508):** 34.1 and 34.2 (approved) ride row 6b's release; slices 1b, 1c, 2b, 2c, 3-7 specced beside row 7, built after 6b beside row 7's build | 6b (34.1, 34.2); the rest after 6b | L471, L483-L499, L508 |
-| 1o | **Log, event and storage consolidation and garbage collection** (Q196 = a, L444) | **plan approved (L535)**: [[plan-33-consolidation-and-gc]]; **33.1's and 33.2's specs approved** (arch-331 `0b0599fa`, `8af677f0`, `09913437`: bug-248 in 33.1; Q289's rotation, L537; the daemon's segment close raises the rotate event that drives retention, L538); Q293 (the event's other subscribers) open; built first in 0.94.0 beside plan-35 | 0.94.0, first (L535) | L444, L449-L455 |
-| 3 | **I1.g's GREEN, then window 2** (ask; owner = the I1.g builder, L370) | **to row 6b's triage (L507):** folded into row 7's specs or a rebased GREEN brief, window 2 after it; RED `d1d33de8`; i1g-early-B1 and G1 open ([[bsd-i1g-early-d1d33de8]]) | per row 6b's triage | L343, L357, L369, L507 |
-| 6 | **Mod start: the transport** (plan-24, 24.0 ∥ 24.1 → … → 24.8; plugin `rmx`, hooks module only) | **24.0-24.8 merged** (24.8 `9c7662c4`, green-248 `bc4ac780`); **0.92.0 deployed** (`84cecc21`, tag `rmx--v0.92.0` unpushed; rollback backups `refmatrix-backup-mod-20261206-1123`, `~/.refmatrix/backups/settings/settings.json.20261206T162357838334`, `~/.refmatrix/backups/deploy-0920-20261206-1624`). **0.93.0's pass NO-GO** (bsd-0930: 0930-B1..B3, [[bsd-0930-c4e2b034]]); **fix round approved** (L525): one RED, GREENs by area (B1 dispatch warning + caveats; B2 replica_merge refused during an ingest job, MB ruled equivalent; B3 + S1 the forget route), then a confirm pass. **24.8's item 5 recorded** (R2's session `14886357`, AC-4 passed: [[task-24.8-merge-notes#item-5]]). **Fix round:** red-0930 done (`e28ede97`, every test seen failing; `0930-red-notes.md` on its branch); green-0930w (B1), green-0930r (B2) and green-0930f (B3 + S1, bug-600; L528) merged; fix-601 (bug-601, bug-332) merged; S3 and M2 done (`59c46e06`), M3 at plan-24's completion; row 6d merged (`0586298c`); **the release pass is GO** ([[bsd-0930b-0586298c]]); **the user's GO** (L533); bug-605 and bug-606 merged (fix-605); **0.93.0 cut**; next: the full suite on rmxtest7; the lead pushes after the release (L526). Open: bug-548, bug-558, bug-559, bug-592, bug-593 | 0.92.0 ✓ (24.5-24.7); 0.93.0 (24.8; its pass is plan-24's completion pass, L510) | L361, L476-L480, L497, L500-L503 |
-| 6b | **Bug-fix release: triage and drain the registry** (L504): every open row (189 on 2026-12-06) either folded into the scheduled item that can own it or grouped by code area into this release's fix groups; with row 1o (plan-33) resolved to cut overhead; the triage also takes [[#queue-stale]] and [[#queue-quiet]] (L506) and row 3 (L507); plan-34's 34.1 and 34.2 ride it (L508); it ends with one placement table for every waiting plan task in [[#plans]] (fold into row 7, its own release after row 7, or retire); **its searches are bounded and one-pass (L521):** a frozen row list, each row placed once, one hop per row, 8 tool calls per row, siblings by Family only, disjoint Family slices per agent, no prior-knowledge research; with plan-33's orphans step, bug-582, bug-583 and the two stray-looking partitions (L513) | **triage done** ([[6b-triage]], tri-6b `b7b36206`: 221 rows placed, 77 in 22 fix groups, 0 unplaced); **next:** the user's one approval of its table (after 0.93.0's go / no-go), then the lead applies it; builds wait for 0.93.0's deploy | 0.94.0, with row 29b (L510) | L504-L508, L510 |
-| 6c | **Cross-project leaks: verify, then clean up** (the user, 2026-12-06: "we need to verify there are no cross project leaks and if htere are, clean them up") | **audit done** ([[cross-project-leak-audit-2026-12-06]]); L1, L2 and global's L4 cleaned (backups `/Volumes/littlebig/refmatrix-backup-0920-live-20261206-1626`, `/Volumes/littlebig/refmatrix-backup-global-leak-20261206-1638`). **bug-586 merged** (red-586 + green-586 `2ed5f2d2`). **Next:** 0.93.0 (release pass bsd-0930 running at `c4e2b034`); after its deploy, L3's cleanup (the spec's `#cleanup`, backed up). **Left:** L4's rows in project stores (refmatrix 138, atldb 99), L5, L6 in 0.94.0 | bug-584 (merged) and bug-586 in 0.93.0; bug-585, 34.1 in 0.94.0; the data cleanups are live steps | bug-556, bug-582..586; L513, L516 |
-| 35 | **Lean bookkeeping** (plan-35; the user, 2026-12-06: "the overhead is slowing us down and costing tokens") | 35.1-35.2 merged (POP 61.1 → 53.8 KB; handoff 5.1 → 3.4 KB); next: 35.0's spec (GMD 0.2) before 0.95.0 | 35.0 (GMD 0.2, L524), 35.3, 35.4 in 0.95.0; 35.5 later | [[plan-35-lean-bookkeeping]]; L523, L524 |
-| 29b | **29.5's remainder: split `store.py`; assess and split `daemon.py`, `verbs.py`, `ingest.py`** (L355 (b), L509; ADR 0006, D3 ~3,000 lines) | **spec drafted** (arch-295b `7c702bcb`: seven modules over 3,000 lines, store split into mixins, verbs and daemon by R0's plan, three exception rows; ADR 0006 amendment proposed); **spec approved** (L532, Q263-Q270 each (a); ADR 0006's amendment in force); runs alone in the quiet window after 6b's fixes merge and after row 6d, before row 7's build | 0.94.0 with row 6b (L510): 6b's full suite is its baseline | L355, L509, L510 |
-| 6d | **The bus wake** (L527, Q250; Q137's part of A1 (c)): the mod delivers a bus message into the session it is addressed to: the `prompt.submit` wake of an idle session and `rmx_bus_wait`, so a lead or agent is interrupted back instead of polling `mcp__rmx__bus_read` | **spec `approved`** ([[task-6d-bus-wake]]; L529, Q251-Q255 each (a)), ADR 0008 amended for `hub-wait`; R1 passed (batch 9), **R2 passed** ([[mod-probe-batch10-results#results]]: `session.send` to an idle agent starts its turn); red-6d done (`0f41a945`, 39 of 40 seen failing); **green-6d merged** (`acc539d2`: RED's tests all pass, none changed; the lead's rulings `#merge-rulings`; bug-604); next: the one release pass (bsd-0930b) | 0.93.0 with the fix round (L530; 0.93.1 only if the fallback fires) | L527, Q137, L502 |
-| 7 | **The mod work, fully specced before any of it is built** (L361): D1's eleven held items; A1 (c) with the pane (the wake and `rmx_bus_wait` moved to row 6d, 0.93.1, L527); mod-registered agents and the `ch-` → `rmx:`/`rmx-` rename; plugin skills if they take a local override; the `prompt.context` / `session.compact` handoff forms; agent definitions for every role rmx dispatches, so no `general-purpose` agent is used (L362: the prober, the builder and runner being row 4b's (L363); ch-implementer / ch-test-engineer reconciled with L355; effort by role). **A packaged lane runner** (L514): an rmx verb running a committed sha in an isolated local slot (a macOS slot user, else a scratch clone with its own HOME and TMPDIR), the alternate-host backend optional, so the packaged test-first process runs on a fresh install. The move to the mod is one-way: breaking API and DDL changes are expected. **Measured goal (L423): the agent pulls from rmx** (baseline: 59 raw greps, 0 rmx retrieval calls in one session); candidates: the Read/Edit-keyed file pack, grep-keyed hits, eager tool loading; scan-prompt retires if one beats it | specced while row 6b's bug-fix release is built (after plan-24; L505), taking the bugs 6b's triage routes to it; built after 6b and 29b (L509), beside plan-34's later slices (L508) | the mod's releases | L361, L362, L505, L508, L509 |
-| 7a | **The rmx-native agent monitor** (L427 (2)): the hub watches the launch ledger and agent transcripts and pushes a stall into the lead's session through the bus wake (row 6d; `claude/channel` no longer reaches Claude Code sessions since 24.8, L502), with no watch to arm | **to plan** in row 7; its transport, the wake, ships in 0.93.1 (L527); row 1g, its prerequisite, shipped in 0.91.0 | mod work | L427, Q137, L527 |
+| 1o | **Log, event and storage consolidation and garbage collection** (Q196 = a, L444) | **plan approved (L535)**: [[plan-33-consolidation-and-gc]]; **33.1's and 33.2's specs approved** (arch-331 `0b0599fa`, `8af677f0`, `09913437`: bug-248 in 33.1; Q289's rotation, L537; the daemon's segment close raises the rotate event, with `rollup`, `limits` and `summary` its subscribers, L538, L540); RED and GREEN first in 0.94.0 beside plan-35, after 0.93.0's deploy | 0.94.0, first (L535) | L444, L449-L455 |
+| 3 | **I1.g's GREEN, then window 2** (ask; owner = the I1.g builder, L370) | **placed by the triage** ([[6b-triage#row-3]], L507): I1.g folds into row 7's specs, no rebased GREEN; row 7's spec adopts AC-6b, AC-6c and AC-10, and i1g-early-B1 and G1 close at its merge; window 2 goes with it; applied at 6b's approval | 0.96.0, with row 7 | L343, L357, L369, L507 |
+| 6 | **Mod start: the transport** (plan-24, 24.0 ∥ 24.1 → … → 24.8; plugin `rmx`, hooks module only) | **0.92.0 deployed** (24.5-24.7; tag `rmx--v0.92.0` unpushed). **0.93.0 cut** `9cb557ab` (24.8, the fix round 0930-B1..B3, row 6d, bug-605/606; release pass GO, [[bsd-0930b-0586298c]]; the user's GO, L533); full-0930 runs the full suite on rmxtest7; **next:** compare by E line with full-0920 → tag → deploy → live checks → 24.0's AFTER run (bug-607) → M3 → plan-24 `completed`; the user pushes (L526) | 0.92.0 ✓ (24.5-24.7); 0.93.0, cut (24.8; plan-24's completion pass, L510) | L361, L476-L480, L497, L500-L503 |
+| 6b | **Bug-fix release: triage and drain the registry** (L504): every open row (189 on 2026-12-06) either folded into the scheduled item that can own it or grouped by code area into this release's fix groups; with row 1o (plan-33) resolved to cut overhead; the triage also takes [[#queue-stale]] and [[#queue-quiet]] (L506) and row 3 (L507); plan-34's 34.1 and 34.2 ride it (L508); it ends with one placement table for every waiting plan task in [[#plans]] (fold into row 7, its own release after row 7, or retire); **its searches are bounded and one-pass (L521):** a frozen row list, each row placed once, one hop per row, 8 tool calls per row, siblings by Family only, disjoint Family slices per agent, no prior-knowledge research; with plan-33's orphans step, bug-582, bug-583 and the two stray-looking partitions (L513) | **triage done** ([[6b-triage]], tri-6b `b7b36206`, addendum `bb96da56`): 221 rows placed, 77 in 22 fix groups, 0 unplaced; **next:** the user's one approval of its table, with window 1's exit (row 1) and the 1m limits review, after 0.93.0's deploy; then the lead applies it; builds wait for that deploy | 0.94.0, with rows 1o, 29b and 35's first three (L510, L534, L535) | L504-L508, L510 |
+| 6c | **Cross-project leaks: verify, then clean up** (the user, 2026-12-06: "we need to verify there are no cross project leaks and if htere are, clean them up") | **audit done** ([[cross-project-leak-audit-2026-12-06]]); L1, L2 and global's L4 cleaned; bug-584 and bug-586 are in 0.93.0 (cut); **next:** after 0.93.0's deploy, L3's cleanup (the spec's `#cleanup`, backed up first); L4's rows in project stores, L5 and L6 are G25 in 0.94.0, L5 as plan-33's orphans step ([[6b-triage#addendum]]) | bug-584, bug-586 in 0.93.0; bug-585, 34.1 and G25 in 0.94.0; the cleanups are live steps | bug-556, bug-582..586; L513, L516 |
+| 35 | **Lean bookkeeping** (plan-35; the user, 2026-12-06: "the overhead is slowing us down and costing tokens") | 35.1-35.2 merged (POP 61.1 → 53.8 KB; handoff 5.1 → 3.4 KB); **35.0's spec approved** (L536: GMD 0.2 with `gmd-view` and branch-aware lint; arch-350 `30c8239d`); next: 35.3's and 35.4's specs (35.4 is row 1s), then the builds, first in 0.94.0, after 0.93.0's deploy | 35.0, 35.3, 35.4 in 0.94.0, first (L534); 35.5 later | [[plan-35-lean-bookkeeping]]; L523, L524, L534, L536 |
+| 29b | **29.5's remainder: split `store.py`; assess and split `daemon.py`, `verbs.py`, `ingest.py`** (L355 (b), L509; ADR 0006, D3 ~3,000 lines) | **spec approved** (arch-295b `7c702bcb`; L532, Q263-Q270 each (a); ADR 0006's amendment in force): seven modules over 3,000 lines, `store.py` into mixins, `verbs.py` and `daemon.py` by R0's plan; runs alone in the quiet window after 6b's fixes merge, before row 7's build | 0.94.0 with row 6b (L510): 6b's full suite is its baseline | L355, L509, L510 |
+| 6d | **The bus wake** (L527, Q250; Q137's part of A1 (c)): the mod delivers a bus message into the session it is addressed to: the `prompt.submit` wake of an idle session and `rmx_bus_wait`, so a lead or agent is interrupted back instead of polling `mcp__rmx__bus_read` | **merged** (green-6d `acc539d2`; bug-605/606 by fix-605 `458e0924`) and in 0.93.0 (cut); release pass GO ([[bsd-0930b-0586298c]]); **next:** its live check ([[task-6d-bus-wake]] `#risk-real`) after the deploy | 0.93.0 (L530) | L527, L529, L530, Q137, L502 |
+| 7 | **The mod work, fully specced before any of it is built** (L361): D1's eleven held items; A1 (c) with the pane (the wake and `rmx_bus_wait` are row 6d's, in 0.93.0, L530); mod-registered agents and the `ch-` → `rmx:`/`rmx-` rename; plugin skills if they take a local override; the `prompt.context` / `session.compact` handoff forms; agent definitions for every role rmx dispatches, so no `general-purpose` agent is used (L362: the prober, the builder and runner being row 4b's (L363); ch-implementer / ch-test-engineer reconciled with L355; effort by role). **A packaged lane runner** (L514): an rmx verb running a committed sha in an isolated local slot (a macOS slot user, else a scratch clone with its own HOME and TMPDIR), the alternate-host backend optional, so the packaged test-first process runs on a fresh install. The move to the mod is one-way: breaking API and DDL changes are expected. **Measured goal (L423): the agent pulls from rmx** (baseline: 59 raw greps, 0 rmx retrieval calls in one session); candidates: the Read/Edit-keyed file pack, grep-keyed hits, eager tool loading; scan-prompt retires if one beats it | specced while row 6b's release is built (after plan-24; L505), taking what 6b's triage routes to it (I1.g by row 3; 25.1b; 21.2 and 21.4); built after 6b and 29b (L509), beside plan-34's later slices (L508) | 0.96.0 (the mod work) | L361, L362, L505, L508, L509 |
+| 7a | **The rmx-native agent monitor** (L427 (2)): the hub watches the launch ledger and agent transcripts and pushes a stall into the lead's session through the bus wake (row 6d; `claude/channel` no longer reaches Claude Code sessions since 24.8, L502), with no watch to arm | **to plan** in row 7; its transport, the wake, is row 6d's, in 0.93.0 (L530); row 1g, its prerequisite, shipped in 0.91.0 | 0.96.0, with row 7 | L427, Q137, L527, L530 |
 
 What is merged for the next release, and what each release holds: [[release-plan]]. The queue table as it stood before the cut is [[finished-pop-rewrites#queue-2026-11-29]]. {#queue-state}
 
@@ -215,7 +197,7 @@ is post-mod. {#plans-lead}
 | [[task-agent-start-context]] | drafting | A generated agent-start hook (Q15) | pulled in: I1.g (L226) | L85, L226 |
 | [[task-linked-readonly-store]] | drafting | A `.refmatrix` symlink in a clone makes a linked, read-only store (Q16 a); usage is measured first (queue review D2) | post-mod ([[#post-mod]]) | L88, L106, L128 |
 
-## Retired sections (2026-12-07, L536, L539, L541) {#retired}
+## Retired sections (2026-12-07, L536, L539, L541, L542) {#retired}
 
 The pre-mod freeze, the post-mod lists, the open flags and the 2026-11-15 pending bookkeeping
 are retired: every item is placed by [[6b-triage]] (its plan-task table, stale points and
@@ -248,6 +230,8 @@ anchors stay here so links resolve. {#retired-lead}
 - Its group table: as archived. {#queue-quiet-lead}
 - The known stale points: each folded, done or obsolete in [[6b-triage#qs-table]]. {#queue-stale}
 - Their review rows: as archived. {#queue-stale-lead}
+- **The queue head before 2026-12-07** (L542): the L355 cut, the freeze line's order, the tracks
+  and the groups' run orders; [[finished-pop-rewrites#queue-head-2026-12-07]]. {#queue-lead}
 
 ## Dormant and held {#dormant}
 

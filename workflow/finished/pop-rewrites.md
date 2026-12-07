@@ -578,3 +578,61 @@ at `1cf3b9f`; 0.83.0 and 0.84.0 shipped after.
 | G30 (in 30.6) | its precondition names the forced reingest after bug-241 and the recorded recount (done, `4c6a0c6`) | [[plan-review-fable-2026-11-14-store#denotes-eval-precondition-names-the-reingest]] |
 | 22.6 R4 (in 31.2) | its `rel:` fixtures and mutations predate `clear_rel_evidence` | [[plan-review-fable-2026-11-14-store#s226-rel-fixtures-predate-rel-evidence-clear]] |
 | every spec with an AST pin or a qualified name on `cli.py` / `store.py` | re-proven to fail on its synthetic bypass after 29.5 | [[plan-review-fable-2026-11-14-store#ast-pins-break-under-29-5]] |
+
+## Queue head retired 2026-12-07 (L542) {#queue-head-2026-12-07}
+
+The POP's queue head as it stood when the user asked for lines 1-121 to be made current: the
+L355 cut, the freeze line's order, the lanes with the tracks, and the two groups' run orders.
+Rows 2, 4, 5, 17 and 18 it names are gone; the current head is [[plan-of-plans#queue]].
+{#queue-head-2026-12-07-lead}
+
+### Queue to mod start
+
+**The queue as cut by L355 (the user, 2026-11-29: "yes on all four").** This list governs; a row below that is not in it is post-mod (re-evaluated against the mod at row 18) and its cells are history. At most 3 rows in flight, release work excluded (L352). One process path (L355 (c), ORCHESTRATION `#task`).
+
+Group A runs 1-3 in order; 4 runs in group B beside 2-3 when their files do not meet (`cli.py` is 29.5's alone); 5 is P lane and may run beside anything. The table below holds one line per item: its state, the release it clears in (`release`, L399; ✓ = deployed), its agent and clone while in flight, its merge sha when merged; the rest is in commit messages and summaries (L358).
+
+One ordered list. It is the freeze line's work ([[plan-of-plans#freeze]]) in the order the user approved on
+2026-11-14 (L104, L106), as amended by L117 (plan-30 after plan-29), L118 (29.4's runner first),
+Q28 = a, L128 and L129 (Q32-Q36 = a), and L226 (Q60 = a: the accepted plan-32 re-triage,
+[[plan-32-retriage-2026-11-24#rows]], is the queue). Nothing outside this list is built before the mod
+([[plan-of-plans#freeze-rule]]).
+
+**Lanes.**
+
+- **T, the test lane.** Builds. RED and GREEN are written in parallel littlebig clones; their
+  verify runs queue, one test process at a time on this machine. A major release (`0.N.0`)
+  gates on one full suite on merged `master`; since process v2 every release does, with ch-bsd
+  over the release range and the flow report, then the user's go / no-go ([[process-v2]], L386-L388;
+  [[orchestration#release]]).
+- **P, the planning lane.** Specs, spec reviews, bookkeeping. It runs no tests and never waits
+  on T.
+- **M, the measurement lane.** Read-only runs on copies and review rounds; no `src/`. One at a
+  time beside T.
+- **Tracks.** At most two tracks build at once, plus one lane
+  ([[plan-review-2026-11-13#p5]]). 29.5 is the exception: it runs alone. While the mini is away,
+  up to four build at once on the six local slots (L277).
+
+**Groups (L285; the user, 2026-11-26: "break the queue into two isolated groups"; work queue and
+its slots).** The rows below are in two groups that run independently. Each group has its own
+agents and clones and its own three lane slots (`scripts/lane-groups.conf`). Neither group waits
+on the other except at the points named here. The `group` column gives each row's group.
+
+- **Group A, the instruction chain** (slots rmxtest1-3): B1, I1 with I1.b-I1.i and I1.v, and H1
+  with H1.b-H1.g. Its order is its own rows' order.
+- **Group B, everything else to mod start** (slots rmxtest4-6): U1, the bug rows, P1, T0.9, A1,
+  W1, E1, T1, rows 4-16 (29.4 stage 5, plan-31, 29.1, 29.5, 29.3/29.2, 31.2, plan-30, T2, the hook
+  items, T4, T3, 21.5 phase M, the plan-24 revision), and M2-M10. Its order is its own rows'
+  order.
+- **Where they meet:**
+  - Rows 17 (mod start) and 18 need both groups done.
+  - **29.5** splits the giant modules, so no group-A branch is open across its window. It runs
+    when A is between tasks ([[plan-of-plans#queue-quiet]]).
+  - T0.9 (b)'s lane text lands in group A's `lane-verify` skill.
+  - **25.3's STM half** (group B) reads `shell_calls.calls`, so it is built after group A's
+    I1.c fold merges (L301). **I1.h** (group A) lowers `MEMORY.md`'s cap with the allowance
+    that 26.7 (group B) builds (Q112 = a).
+  - Both groups merge into one `master` and one release train ([[release-plan]]). A release gates
+    on everything merged, and its full suite runs outside both groups ([[orchestration#full-suite]]).
+- **Agents:** a clone belongs to one group, registered in `scripts/lane-groups.conf` when it is
+  dispatched. Every agent follows [[agent-operating-rules]].
