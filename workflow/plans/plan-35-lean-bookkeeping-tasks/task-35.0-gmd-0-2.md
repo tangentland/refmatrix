@@ -439,10 +439,11 @@ the records, and checked byte for byte by lint, cannot drift. {#d5-why}
     its code, and the exit is 1.
   - A 0.1 doc with a marker prints unchanged, with `needs-0.2` on stderr, exit 1.
   - A file the toolkit cannot address gets D3's refusal.
-  - Refmatrix's alias is `scripts/lint-gmd.sh --view <doc>`. When `--view` is the first
-    argument, the script runs only `python3 tools/gmd/section.py view show <doc>` and exits with
-    its code. That happens before any argument reaches lint, and without the lint, parity or
-    ledger steps. This is slice C, RED row C7. {#d5-view-show}
+  - This is slice C, RED row C7. Refmatrix's alias, `scripts/lint-gmd.sh --view <doc>`, is
+    built by 35.3 D6, which already rewrites the script's argument handling
+    ([[task-35.3-records-and-views#d6-body]]). It runs this command, prints its stdout, and
+    exits with its code. One owner for the alias; 35.0 builds only the command.
+    {#d5-view-show}
 - **Where the code lives.** The renderer is in `lint.py`, and `section.py` imports it; `lint.py`
   imports no sibling module. No test checks the gate's file set any more: 2c57b794 deleted
   `tests/test_gmd_gate_tree.py`, and only the helper `tests/gmd_gate_tree.py` remains, with its
@@ -525,7 +526,7 @@ named below. **Why this order:** B's `attr set` and C's views read A's attribute
 - **B, sections** (35.4 needs it): D3, D4. In `section.py`: `section get|set`, `attr set` and
   the write lock, plus SPEC's new §6a extent and §6b write contract.
 - **C, views** (35.3 needs it): D5, in `lint.py` and `section.py` (`view render`, `view show`),
-  plus SPEC's new §10a, and `scripts/lint-gmd.sh --view`.
+  plus SPEC's new §10a.
 - **Tests:**
   - a new `tests/test_gmd_attributes_sections_views.py`;
   - attribute-parity rows added to `tests/test_gmd_anchor_parity.py`;
@@ -534,7 +535,7 @@ named below. **Why this order:** B's `attr set` and C's views read A's attribute
     `WARN_FIXTURES`. That file's `test_every_warn_class_has_a_must_fail_fixture` reads every
     literal `"warn"` issue in `lint.py`, and GREEN may not change tests.
 - **Not changed:** `store.py`, `daemon.py`, `verbs.py`, `cli/` and the hooks. `scripts/lint-gmd.sh`
-  gains `--view` (C7) and D7's step. 35.0 leaves its gate-file list unchanged; 35.3 adds
+  gains D7's step (35.3 adds `--view`). 35.0 leaves its gate-file list unchanged; 35.3 adds
   `section.py` to it. {#files-body}
 
 ## What 35.3 and 35.4 take from this {#downstream}
@@ -572,8 +573,8 @@ unless a row says otherwise.
 | A9 | A | `test_where_an_attribute_block_starts` [a `{#root}` heading, then `rel:` lines, then prose with no blank line; a one-line first paragraph `note: see below`; a two-line paragraph starting `note: see`; a block, then a `rel:` line, then a key; the A1 body under an unanchored heading] | the first: no attributes and lint clean; the second: attribute `note`; the third: `attr-block-run-on`; the fourth: both keys, and the edge on the heading; the fifth: `attr-no-anchor` | `unknown subcommand 'attr'` |
 | B1 | B | `test_section_get_returns_the_extent` [heading with a subsection and trailing blanks; a fenced `## Fake`; paragraph; list item with continuation and nested item; table row] | stdout is the file's bytes over D3's extent; `sha == sha256(text)`; the stderr line | `unknown subcommand 'section'` |
 | B2 | B | `test_section_set_splices_only_the_section` [a plain file at mode 0640; a symlinked doc] | `--apply --base`: bytes outside the span identical; the section equals the content; mode 0640 kept; inode changed; no candidate left; a `get` returns the new `sha`; the symlink is still a link and its target holds the change | as B1 |
-| B3 | B | `test_section_set_refuses_an_unnamed_graph_drop` [drop `#sub`, drop a `rel:`, move a `rel:` under another anchored heading, an unclosed fence, rename the target, a sibling heading inside; and a `rel:` moved past a paragraph anchor under one heading] | refused, file unchanged; the first three apply once named; the last applies unnamed (same owner, D4 step 4) | as B1 |
-| B4 | B | `test_section_set_refuses_a_new_lint_finding` [new `[[#nolocal]]`, malformed `rel:`, a stale view inside; and an edit elsewhere in a doc that already holds a stale view] | refused naming the code; a new `[[nosuch]]` applies, listed as unjudged; the doc with the old stale view applies (path masked, D4 step 5) | as B1 |
+| B3 | B | `test_section_set_refuses_an_unnamed_graph_drop` [drop `#sub`, drop a `rel:`, move a `rel:` under another anchored heading, an unclosed fence, rename the target, a sibling heading inside; a `rel:` moved past a paragraph anchor under one heading; `--drop-anchor sub` on a replace that keeps `#sub`; the unclosed fence with every anchor it swallows named by `--drop-anchor` (the `6b6a610` shape)] | refused, file unchanged; the first three apply once named; the paragraph-anchor move applies unnamed (same owner, D4 step 4); naming the kept `#sub` is refused, naming it; the fence is refused even with its anchors named (the fence gate, not the graph diff, refuses it) | as B1 |
+| B4 | B | `test_section_set_refuses_a_new_lint_finding` [new `[[#nolocal]]`, a new cross-doc `[[bdoc#nosuch]]` (`dangling-anchor`), malformed `rel:`, a stale view inside; then two findings already in the doc, planted below the span: an `unknown-verb` warning and an old stale view, with a replace that changes the span's line count] | each new one refused naming its code, including the cross-doc `dangling-anchor` (only `dangling-doc` is unjudged); a new `[[nosuch]]` applies, listed as unjudged; the replace over the planted findings applies, because they were already there, though both moved lines and the stale view's message names the path (line numbers and paths masked, D4 step 5) | as B1 |
 | B5 | B | `test_section_set_needs_the_current_base` [none, stale (edited after the dry run), a 12-hex prefix; content equal to the section with a stale base and with none] | none and stale refused (stale names the current sha), file unchanged; the prefix applies; equal content gives `changed: false` either way, with bytes, inode and mtime unchanged | as B1 |
 | B6 | B | `test_attr_set_rewrites_only_the_block` [change, add, `--unset`, create a block on a bare heading, create one on a heading followed by a `rel:`-only run, `--unset` of the last key, a value with `\|`, `--dry-run`; refused: a newline value, `--unset` of an absent key, a reserved key, a key in the inline list, a 0.1 doc, a paragraph anchor; exit 2: a bad key shape, `KEY=`] | only those lines change, and a new block sits between blank lines; the `rel:` run stays separate below the new block; the last `--unset` leaves the section as it was before the block; `--dry-run` writes nothing; each refusal is exit 1 naming its reason, file unchanged; the exit-2 cases name the key | `unknown subcommand 'attr'` |
 | B7 | B | `test_every_real_pop_section_round_trips` (real input: copies of `workflow/plan-of-plans.md` and `workflow/bug_registry.md`) | for every anchored heading, `get` then `set` of the same text gives `changed: false`; the extents nest by level | as B1 |
@@ -584,7 +585,7 @@ unless a row says otherwise.
 | C1 | C | `test_view_render_writes_the_record_table` [`@ref`/`@anchor`/`@title`, `head`, `where`, natural and `-` sort, `7a` against `a7` and `B2` against `b10`, a missing value under `sort=k` and `sort=-k`, `\|`] | exact region bytes; `7a` before `a7`, `B2` before `b10`; the missing value last both ways; a second render is a no-op | `unknown subcommand 'view'` |
 | C2 | C | `test_lint_reports_view_faults` [record edited after the render, a hand edit inside the region, unclosed, unknown param, `head` and `cols` lengths differ, missing source, source outside the repo, a source through a symlink that leaves the repo, a source with no record, two views in one section, a view under an unanchored heading, a view before the first heading] | each code from D5; exit 1 | lint exit 0 |
 | C3 | C | `test_a_view_of_the_open_findings_reads_as_the_table` (real input: today's OPEN.md rows as 0.2 records) | the rendered region with `head=` equal to the current header gives the same `(id, level)` pairs through `checks._table_rows` as the current file | `unknown subcommand 'view'` |
-| C7 | C | `test_view_show_prints_the_rendered_doc` [a stale view and a fresh one; a `view-bad-param` view; a 0.1 doc with a marker; a doc with no view; through `gmd view show` and `scripts/lint-gmd.sh --view`] | stdout is the doc with the stale region rendered; the file's bytes and mtime are unchanged; the bad view keeps its region, with a stderr line and exit 1; the 0.1 doc prints unchanged with `needs-0.2`, exit 1; no view: unchanged, exit 0; `--view` runs no lint step | `unknown subcommand 'view'` |
+| C7 | C | `test_view_show_prints_the_rendered_doc` [a stale view and a fresh one; a `view-bad-param` view; a 0.1 doc with a marker; a doc with no view; through `gmd view show`] | stdout is the doc with the stale region rendered; the file's bytes and mtime are unchanged; the bad view keeps its region, with a stderr line and exit 1; the 0.1 doc prints unchanged with `needs-0.2`, exit 1; no view: unchanged, exit 0 (the `lint-gmd.sh --view` alias is 35.3's test) | `unknown subcommand 'view'` |
 | C8 | C | `test_view_render_refuses_what_it_cannot_render` [one doc with a fresh view, a stale view and a `view-bad-param` view; a 0.1 doc with a marker; a doc whose source is missing] | the stale view is written; each refusal is a named line; exit 1; the other views and docs are still rendered | `unknown subcommand 'view'` |
 
 {#red-table}
@@ -639,7 +640,11 @@ unless a row says otherwise.
   28. the lint comparison leaves the path unmasked (B4, the old stale view);
   29. a `rel:`-only run is read as a block (A9);
   30. natural sort compares an int with a str (C1);
-  31. `view render` skips a view it cannot render, silently (C8).
+  31. `view render` skips a view it cannot render, silently (C8);
+  32. naming a kept item is accepted (B3);
+  33. the unclosed fence passes once its swallowed anchors are named (B3);
+  34. the `dangling-doc` exception widened to `dangling-anchor` (B4);
+  35. findings compared with line numbers unmasked (B4, the planted warning).
 - **Untested, by design.** No test covers step 5's refusal of a lint that times out, exits 2 or
   prints no summary. It would need a fake `lint.py`, and `section.py` imports the real one. The
   lead reads that path in the merge review.
