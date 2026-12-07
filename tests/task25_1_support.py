@@ -189,11 +189,17 @@ def recall_cmd(root: Path, event: str) -> str:
 
 def scan_prompt_part(root: Path) -> str:
     """The generated scan-prompt command WITHOUT its chained `curator status` (the same command
-    text up to the ` ; ` that starts the curator leg)."""
+    text up to the ` ; ` that starts the curator leg).
+
+    The curator leg is found by its generated form (`hooks._curator_status_cmd`), never by a
+    literal: 24.6 GREEN (`ff6ead98`, R8) made it a counted subshell, and the literal
+    `" ; rmx curator status"` this helper cut at vanished, failing 6 budget tests in 0.92.0's
+    full suite (bug-588, 2026-12-06)."""
+    from refmatrix.hooks import _curator_status_cmd
     cmd = h.generated_cmd(root, "UserPromptSubmit", "scan-prompt")
-    cut = cmd.find(" ; rmx curator status")
-    assert cut > 0, f"the generated scan command chains no curator status: {cmd!r}"
-    return cmd[:cut]
+    leg = " ; " + _curator_status_cmd(root, "UserPromptSubmit")
+    assert cmd.endswith(leg), f"the generated scan command chains no curator status: {cmd!r}"
+    return cmd[:-len(leg)]
 
 
 def after_env(cmd: str) -> str:
