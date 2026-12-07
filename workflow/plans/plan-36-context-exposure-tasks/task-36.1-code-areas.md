@@ -233,12 +233,14 @@ rep-365 found module grain reaches a little more than the areas alone,
    (two or more: `ambiguous`).
 6. **Result:** `areas` (each area with its files and whether each came from the brief or a spec,
    by file count, then id), `modules` (each with its area and where it came from), `specs` (the
-   specs and plans read), `shared`, `ambiguous`, `globs`, `unread` (a brief or spec that could not
+   specs and plans read), `shared` (each with where it came from: the brief, or the spec or plan
+   it hopped to), `ambiguous`, `globs`, `unread` (a brief or spec that could not
    be read, with the reason). No store, no daemon.
 
 **The `shared` measure:** `code_areas.shared_measure(repo, threshold=0.2)` lists every tracked
 file named by at least `threshold` of the files matching the table's `briefs` glob, with its
-share and whether the table lists it. The lead refreshes `shared` from it; nothing rewrites the
+count, its share and whether the table lists it. "Named by a brief" is D6 steps 1 and 3 on the
+brief's own text: no hop, and shared files counted (they are what it measures). The lead refreshes `shared` from it; nothing rewrites the
 table. {#d6-shared}
 
 ## D7. The verb {#d7-verb}
@@ -251,7 +253,7 @@ does. {#d7-lead}
 | action | arguments | returns | CLI |
 |---|---|---|---|
 | `of` | `paths` | per path: `area`, the winning `glob`, `tied` (areas), `suggest` (areas, for no match) | `rmx areas of <path>... [--json]` |
-| `brief` | `text` or `path` | D6's result | `rmx areas brief <file>\|- [--json]` |
+| `brief` | `text`, or `paths` (one or more brief files) | D6's result, one per path | `rmx areas brief <file>...\|- [--json]` |
 | `check` | `files` (optional), `at` (optional commit) | `ok`, `mode`, `judged`, `findings` | `rmx areas check [--at <sha>] [<file>...] [--json]`: exit 1 on any finding, 2 on a table error |
 | `shared` | `threshold` (default 0.2) | D6's measure | `rmx areas shared [--threshold 0.2] [--json]` |
 
@@ -276,8 +278,22 @@ Each area is a concept whose membership its globs define (A1, L568). The store's
 from the files (the table and the tracked files), so a rebuild reproduces it (L570).
 {#d9-lead}
 
-- **The node** of area `<id>` is the concept `code-areas#<id>`: the name a GMD ingest gives the
-  table's anchor, so a doc ingest of the table and this derive name one node.
+- **The node** of area `<id>` is the entity of kind `concept` named `code-areas#<id>`: the name
+  and kind `ingest_gmd` gives an anchored node (`_entity_name(doc_id, anchor)` is
+  `<doc id>#<anchor>`, upserted as `kind="concept"`), with the table's frontmatter id
+  `code-areas`. An anchored wikilink resolves concept first (`_resolve_target_eid`), so
+  `[[code-areas#<id>]]` resolves to it.
+- **The derive creates it.** `.claude/` is outside the corpus roots (`src docs workflow tests
+  eval`), so no doc ingest ever reads the table; the in-area derive is the one writer of area
+  nodes. It upserts one node per area (its title in meta) before it writes any link, then
+  resolves the pending refs whose target names an area node (`resolve_pending_refs` with those
+  names). So 36.2's `rel: scoped-to -> [[code-areas#<id>]]` lands on the node whether its file
+  is ingested before the derive (a pending ref, resolved here) or after (resolved at once).
+- **Aliases and removed areas are 36.2's.** No store node is made for an alias: 36.2's parser
+  maps an alias id to its area id before it writes the edge (the table's `aliases`), so no edge
+  pends on an alias. An area removed from the table loses its node and links at the re-derive,
+  and an edge still naming it dangles like any removed anchor's; 36.2's lint names an edge to an
+  area id the table lacks.
 - **The linkage** `in-area`: every `doc` and `code` entity whose `path` is a tracked file of the
   project is linked to its file's area node, so the cell `(in-area, code-areas#<id>)` is the
   bitmap of the area's entities. Memories, concepts and entities with no tracked path get none.
@@ -322,14 +338,20 @@ repos under a short `mkdtemp()` root; D9's run on a sandbox daemon on a throwawa
   `#anchor`, a bare unique basename and an ambiguous basename each resolve as D6 says. R7.
 - **AC-8 An unreadable brief or spec is said,** never dropped. R8.
 - **AC-9 The shared measure:** on a planted briefs dir, a file named by 3 of 10 briefs is listed
-  at 0.3 with `in_table`; on this checkout, `CLAUDE.md` and `workflow/bug_registry.md` are
-  listed. R9.
+  at 0.3 with `in_table`. On this checkout the measure agrees with an independent count over the
+  same briefs: the test runs `rmx areas brief` once over all the brief files and counts, per file, the
+  briefs that name it from their own text (source `brief`, in an area or in `shared`); every
+  file whose count reaches the threshold is listed with that count and share, and no other file
+  is. It names no file and no share, so briefs added later cannot turn it red (the shares move:
+  `CLAUDE.md` 30% and the registry 29% at `d29131ff`, against 0.2). R9.
 - **AC-10 The verb's surfaces:** CLI, MCP tool and verb are one set (verb parity), and the verb
   works in a repo with no `.refmatrix/`. R10, R11.
 - **AC-11 The local unit's fixtures fire and pass.** R12.
 - **AC-12 Areas are concepts:** after `rmx ingest` of a planted repo on a throwaway store, `rmx
   query "in-area:code-areas#<id>"` returns exactly the entities of that area's files; the ingest
-  report counts placed and unplaced; an edit of the table that moves a file to another area,
+  report counts placed and unplaced; a corpus doc's `rel: scoped-to -> [[code-areas#<id>]]`
+  lands on the area node the derive made, both when the doc is ingested in the same run and in a
+  later one, with no unresolved ref left; an edit of the table that moves a file to another area,
   then an ingest, moves its entities' links and records the new table sha; a table that cannot
   be read links nothing and is said. R13, R14.
 
@@ -350,11 +372,11 @@ copy of a real brief ([[spec-lessons#t-real-input]]). {#red-lead}
 | R6 | `test_builtin` cases `code-areas/commit-adds-unplaced-file` (fails), `.../commit-adds-placed-file`, `.../unplaced-file-outside-the-commit`, `.../commit-edits-table-unplacing-another-file` (fails), `.../commit-removes-table` (fails), `.../no-table-in-project` (in `_NO_FILE`), `.../merge-range-adds-unplaced-file` (fails) (`tests/test_instruction_checks.py`, `_AC7`) | the generated hook, through `rmx rules check`, with `_copy_local_check(proj, "code-areas")` | the failing cases fail naming the file and the fix; the others pass | `AC-7: this checkout has no local check .claude/checks/code-areas.md` |
 | R7 | `test_brief_maps_named_files_to_areas` [the `fix-cc.md` copy; a prompt naming a `/Volumes/littlebig/<clone>/workflow/agents/<x>.md` brief (a planted clone dir); a brief naming a spec that names a file and another spec; a brief naming a plan; a brief naming only hub files and one spec; `daemon.OPS` and an ambiguous `<stem>.<Name>`; `path:12-40`; `path#anchor`; `hook_budget.py`; an ambiguous basename; a glob token; only shared files] (`tests/test_code_areas.py`, fixtures `tests/fixtures/code_areas/`) | `rmx areas brief <file> --json` and `-` on stdin | areas and files as AC-7 (the spec's files marked `spec`; the second spec's files absent); `shared`, `ambiguous`, `globs` as planted; the brief file in no area | `No such command 'areas'` |
 | R8 | `test_brief_names_an_unreadable_brief_or_spec` (same) | `rmx areas brief -` naming a brief and a spec that do not exist | exit 0; `unread` holds both paths and reasons; the CLI prints them | `No such command 'areas'` |
-| R9 | `test_shared_measure` [planted 10 briefs, 3 naming X; this checkout] (same; the checkout case `repo_guard`) | `rmx areas shared --json` | X at 0.3, `in_table` as planted; on this checkout `CLAUDE.md` and `workflow/bug_registry.md` listed | `No such command 'areas'` |
+| R9 | `test_shared_measure` [planted 10 briefs, 3 naming X; this checkout] (same; the checkout case `repo_guard`) | `rmx areas shared --json` | X at 0.3, `in_table` as planted; on this checkout the listed set, counts and shares equal the test's own count from one `rmx areas brief <every brief> --json` call's per-brief results (source `brief`), at the same threshold | `No such command 'areas'` |
 | R10 | the existing parity tests over `rmx_areas` (`tests/test_verb_parity.py`: a twin row and its `_TWIN_SETUP` if it needs a repo) | the verb, its CLI twin and its MCP tool | one set; schemas generated; the twin calls the verb | the verb is not in `VERBS` (each parity test names it) |
 | R11 | `test_areas_needs_no_store` (`tests/test_code_areas.py`) | `rmx areas check` in a repo with no `.refmatrix/`, under a sandbox `HOME` | exit 0 on a placed tree; no `.refmatrix/` created | `No such command 'areas'` |
 | R12 | `test_this_checkouts_local_units[code-areas]` (`tests/test_instruction_units.py`, existing, parametrized over the checkout's local units) | the unit's fixtures through the runner and the generated command | `fire` envelopes fire, `pass` envelopes pass | no case (the unit does not exist) |
-| R13 | `test_ingest_links_every_file_entity_to_its_area` [two areas, a code and a doc file in each, one unplaced file] (`tests/test_code_areas.py`, the sandbox daemon fixture) | `rmx ingest` on a throwaway store, then `rmx query "in-area:code-areas#<id>"` | each area returns exactly its files' entities; the report says `in-area: ... 1 unplaced`; the unplaced file's entities have no link | `in-area` returns nothing (no such linkage) |
+| R13 | `test_ingest_links_every_file_entity_to_its_area` [two areas, a code and a doc file in each, one unplaced file; a `docs/` doc with `rel: scoped-to -> [[code-areas#a]]` in the first ingest, and a second such doc added before a second ingest] (`tests/test_code_areas.py`, the sandbox daemon fixture) | `rmx ingest` on a throwaway store, then `rmx query "in-area:code-areas#<id>"` and `rmx neighbors code-areas#a` | each area returns exactly its files' entities; the report says `in-area: ... 1 unplaced`; the unplaced file's entities have no link; both docs reach `code-areas#a` over `scoped-to` and the ingest reports no pending ref left for it | `in-area` returns nothing (no such linkage) |
 | R14 | `test_a_table_change_rederives_membership` [move a glob from one area to another; an unreadable table] (same) | edit the table, `rmx ingest` again, `rmx query` | the file's entities move; the stamp holds the new sha; an unreadable table: no link changes and the ingest says why | `in-area` returns nothing |
 
 {#red-table}

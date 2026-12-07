@@ -98,7 +98,11 @@ Measured for this ADR (arch-360, 2026-12-07, at `d29131ff`): {#context-arch360}
   12.5 s); ctx-inv's two did the same that morning
   ([[context-exposure-inventory-2026-12-07#m-self]]): 4 of 4 in two agent contexts. The same
   agent's `rmx-master memory get` answered from the read replica ("the daemon is busy; reading
-  the replica"). The replica is the store, without the daemon.
+  the replica"). The replica is the store, without the daemon. These ran on 0.93.0: bug-626
+  (`a68fe477`, in 0.93.1) has since moved the `memory_recall` op off the writer lock, so that one
+  cause is gone. The decision does not rest on it but on the class: a daemon op can still be busy
+  or down, queue behind a lane, or fall back to the writer with no wait bound (bug-633); a
+  read of the replica in the calling process has none of these.
 - **A brief's named files discriminate.** Over the 263 briefs in `workflow/agents/`, with the 6
   files named by at least 20% of briefs set aside, a brief names a median of 2 code areas besides
   `process` (mean 1.9, max 7; 34 name none) ([[task-36.1-code-areas#evidence]]).
@@ -155,7 +159,7 @@ with 35.0 ([[#open]] 1)): {#pool-edges}
 | verb | target | attributes | derives |
 |---|---|---|---|
 | `scoped-to` | an area node (`[[code-areas#<area>]]`), a role (an agent definition's node), a mode node (`[[#mode-building]]` and its siblings) | none | the item's scope; no `scoped-to` area: general. Scope is set by hand: a cross-cutting lesson gets no area, never the areas of the paths its example happens to name (rep-365 lost four priors that way, [[#select-replay]]) |
-| `sighted-in` | the finding, registry row, report, `spec issues:` line or L-row that saw it | `date`, `severity` (`BULLSHIT`, `GATE`, `SKETCHY`, `MEH`, `bug`, `spec-issue`, `ask`); A2 wrote `level`, renamed to match 35.3's findings so one value has one facet name | strength = the number of distinct sightings |
+| `sighted-in` | the finding, registry row, report, `spec issues:` line or L-row that saw it | `date`, `severity` (`BULLSHIT`, `GATE`, `SKETCHY`, `MEH`, `bug`, `spec-issue`, `ask`); 35.3's name for the value, not A2's `level`, so one value has one facet name (L574) | strength = the number of distinct sightings |
 | `guarded-by` | the test that guards one site (target form in [[#open]] 1) | none | `guard`: a test; no `guarded-by` and no `encoded-as`: `prose-only` |
 | `encoded-as` | the unit (deny, check, inject, skill) that now carries the rule | none | status `encoded`: the item leaves the lesson step for the unit's binding |
 | `supersedes`, `amends` | another item | plan-34 G7's (`date`, a short `why`) | status `superseded` (the target); an amendment folds (G6) |
@@ -196,8 +200,8 @@ items, and a `pending` pair only as plan-34 G3 and G7 say. {#pool-status}
 
 Built by 36.8, before 36.2 (L569). The file is the source; this is the derived copy. {#edge-attrs-lead}
 
-- **The bridge keeps a `rel:` line's attributes.** The syntax is agreed with 35.0 (its D2b,
-  arch-350, 2026-12-07): SPEC §5's trailing `{...}` read with SPEC §3's attribute-list grammar
+- **The bridge keeps a `rel:` line's attributes.** The syntax is agreed with 35.0 (its D2b and
+  `#d2-edges-agreed`, arch-350, 2026-12-07) and the open points are ruled by L574: SPEC §5's trailing `{...}` read with SPEC §3's attribute-list grammar
   (`parse_gmd`'s `_ATTR_LIST_RE`), values strings with no YAML typing, a key twice on one edge an
   error. `parse_gmd` hands them over as `GmdNode.rel_attrs`, keyed by the rel line's number. A
   line with several targets gives each target the same attributes.
@@ -215,22 +219,26 @@ Built by 36.8, before 36.2 (L569). The file is the source; this is the derived c
 - **The edge rides every bridge path:** a pending ref (target not yet ingested) carries its
   attributes and they land with the edge, so ingest order cannot decide what a rebuild holds;
   the `{#root}` mirror onto the doc entity carries the same attributes.
-- **`weight` is the one reserved edge key.** An edge without it keeps the doc's authority weight
+- **No edge key is reserved; `weight` is the one with a meaning** (L574). An edge without it
+  keeps the doc's authority weight
   (`_doc_authority`, as today); an explicit `weight=` (a decimal, lint's `bad-edge-weight`)
   overrides the authority for that edge only. The verbatim string is also kept in `link_attrs`,
   so `entity_links.weight` stays a derived column and rebuild parity compares it like any key.
 - **A table row is a target's address.** A row with no anchor of its own is targeted by its
   table's anchor plus `row`: `[[ledger-rulings#rulings]] {row=L513}`. 35.0's one-time rewrite of
-  the colon-form lines normalises `ruling`, `bug`, `row` and `rows` to `row`; several rows stay
-  one edge with one comma-separated value (`row="L312, L313"`), because the store's link key has
-  room for one edge per (owner, verb, target). `row` is a facet split on commas, one cell per
-  row.
+  the colon-form lines keeps each key as written (`ruling`, `bug`, `rows` stay, L574 (5));
+  whether it normalises them to `row`, so those lines join the facet, is the lead's question Q12
+  in 35.0. Several rows on one identity stay one edge with one comma-separated value
+  (`row="L312, L313"`), because the store's link key has room for one edge per (owner, verb,
+  target); the rewrite merges same-identity pairs so the first-line rule drops no row. `row` is
+  a facet split on commas, one cell per row.
 - **A commit is a node** (35.0: `[[commit:<sha>]]` in 0.2 docs): the namespaced concept
   `commit/<full sha>`, as `import/<m>` is. The bridge resolves the written prefix to the full sha
   with one `git cat-file --batch-check` per repo and records the written prefix as its alias, so
   two prefixes of one commit are one node; outside git it falls back to `commit/<written>` and
-  counts and prints them. A fix sha is an edge to this node, never an attribute. The shape is
-  fixed here so 35.0's bridge creates the node directly and defers nothing.
+  counts and prints them. A fix sha is an edge to this node, never an attribute. 36.8 builds the
+  node (L574 (1)); until then 35.0's bridge counts and prints the commit refs it skips, never a
+  pending doc ref. Whether 35.0's bridge builds it instead is the lead's question Q11 in 35.0.
 - **The facts log's link event carries `attrs`,** so log replay restores them, and a rebuild from
   the files reproduces them (L570). The read replica carries the table, as it carries every other.
 - **Set algebra over attributes.** A verb's categorical keys are **facets**, declared in
@@ -556,8 +564,10 @@ re-specs the task. {#amends-pointers}
 - **A compiled pool file for select** (the first draft's snapshot). Rejected by L568: a second
   index beside the store, outside the graph. The read replica gives the same daemon-free read and
   is the graph.
-- **Select through a daemon op.** Rejected: 4 of 4 recalls in two agent contexts today answered
-  "daemon busy"; the replica answered.
+- **Select through a daemon op.** Rejected: a daemon op is in the busy-or-down class (it can
+  queue behind a lane or fall back to the writer, bug-633), and a push channel must not wait on
+  it. The 4 of 4 "daemon busy" recalls measured here ran on 0.93.0, before bug-626 moved the
+  recall op off the writer lock ([[#context-arch360]]); the class remains.
 - **Edge attributes as a column on `entity_links`.** Rejected: it alters the hottest table and its
   upsert, the path of this project's DuckDB `ON CONFLICT` crashes, for a sparse need.
 - **Scope from raw file globs, no named areas** (Q325's other option). Rejected: a lesson needs a
@@ -578,8 +588,8 @@ re-specs the task. {#amends-pointers}
 
 1. **A `guarded-by` test target.** The edge-attribute syntax, identity, `weight`, the row
    convention, the commit node, the shared `link_attrs` and the one rebuild-parity script are
-   agreed with arch-350 (35.0 D2b and `#d2-edges-agreed`, 2026-12-07) and decided in
-   [[#edge-attrs]]. Still open: a test is not a GMD node and `repo:tests/x.py::name` is a
+   agreed with arch-350 (35.0 D2b and `#d2-edges-agreed`, 2026-12-07), ruled by L574 and
+   decided in [[#edge-attrs]]. Still open: a test is not a GMD node and `repo:tests/x.py::name` is a
    `rel-target-shape` warning today, so a `guarded-by` test target needs a code-reference form
    in a later GMD version, or the registry's text form (its `Guard` cell) until then. 36.2 reads
    the text form; nothing waits on this. {#open-syntax}
@@ -603,7 +613,7 @@ fix-642 renders, bug-642), for 36.5.
 | task | builds | first |
 |---|---|---|
 | 36.1 | the area table, the matcher, the lint, the brief mapping, the `in-area` membership, the `rmx_areas` verb ([[task-36.1-code-areas]]) | spec now; build first |
-| 36.8 | edge attributes in the store ([[#edge-attrs]]): the bridge keeps them on every path, `link_attrs`, `weight`, `row`, `edge_facets` and their cells, inverse cells, the facts log, the rebuild-parity script widened to edges | after 36.0 and 35.0's parser; before 36.2 |
+| 36.8 | edge attributes in the store ([[#edge-attrs]]): the bridge keeps them on every path, `link_attrs`, `weight`, `row`, the commit node, `edge_facets` and their cells, inverse cells, the facts log, the rebuild-parity script widened to edges | after 36.0 and 35.0's parser; before 36.2 |
 | 36.2 | the parser, the intrinsic fields and edges with the backfill (lessons, then memories), registry rows and L-rows as nodes, the `Lesson` column, the views | after 36.1, 36.8 and 35.0 |
 | 36.3 | the curator verb, its write paths, the ladder, the budget, the drift report | after 36.2 |
 | 36.4 | select on the replica, the graph walk, the mode detector (shadow first), the once-ledger move, the held set, the schema-2 row, the four packers' retirement | after 36.3 |
