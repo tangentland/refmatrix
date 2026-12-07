@@ -319,7 +319,7 @@ The triage froze the registry; these are the POP's other 0.94.0 items (the user,
 | 27.6 (the stale points' 26.8 row) | folded with 26.8 into 0.98.0 (plan-27), reconciled at RED; every other stale point is in [[#qs-table]] |
 | L513's two stray partitions = the leak audit's L6 (`cat-herder` in atlftpd, `global` in thiquet, the three empty session registrations, prep_prolific's merge) | **G25**, below |
 | row 6c's rest: L4 in project stores (refmatrix 138, atldb 99, viascope 3), L5 outside refmatrix (viascope 77,372 under id 3, cliquedb 8,865 under 39) | **G25**; L5 runs as plan-33's orphans step (with bug-582 in G20) |
-| rows opened after the freeze: bug-604 (with M6), bug-608, bug-609, bug-612 (hub and bus side) | **G24a** (L533) |
+| rows opened after the freeze: bug-604 (with M6), bug-608, bug-612 (hub and bus side) | **G24a** (L533); bug-609 moved to 33.2 (L535) |
 | bug-610, bug-611 (the mod's `wake.ts`) | **G24b** (L533) |
 | bug-605, bug-606 | 0.93.0 (L533, pulled in) |
 | bug-607 (24.0's AFTER run) | the lead, at 0.93.0's deploy (L533) |
@@ -330,11 +330,12 @@ The triage froze the registry; these are the POP's other 0.94.0 items (the user,
 | plan-33 (row 1o, "resolved in this release") | the plan is still `drafting`: the lead finishes it and puts it to the user, then 33.1's spec (ch-architect) before 0.94.0's build; its retention rows and the orphans step ride its steps |
 | plan-35 | as [[#plan-tasks]] (35.0, 35.3, 35.4 in 0.95.0); the POP gains its missing `#plans` row |
 | row 6c's L3 cleanup | 0.93.0's deploy, a live step (unchanged) |
+| the POP's held ideas (L536, Q282) | branch-aware lint into 35.0; bug-248 into 33.1; **bug-250 into G1** (its sixth row); inline term introspection into row 7's context-delivery specs; the GMD-edit node check dropped (35.0's D4); pre-split bitmaps stay plan-30's deferred item |
 {#add-table}
 
 | group | area | rows | what the fix is |
 |---|---|---|---|
-| G24a | the bus and hub after 6d (`bus.py`, `hub.py`, the hub log) | 604, 608, 609, 612 | reap `bus_keys` and session-keyed `bus_reads` with the session's mail; the CLI's `bus pub` stamps its origin; a wait that returns nothing is a count, not a log row, and `cli.log` rotates; the CLI's wait goes through the hub-wait lane |
+| G24a | the bus and hub after 6d (`bus.py`, `hub.py`) | 604, 608, 612 | reap `bus_keys` and session-keyed `bus_reads` with the session's mail; the CLI's `bus pub` stamps its origin; the CLI's wait goes through the hub-wait lane |
 | G24b | the mod's wake (`mod/src/wake.ts`) | 610, 611 | bound each delivery await, with a line and `waking` cleared on timeout; back off, then hand an unreachable agent's mail to the main loop |
 | G25 | fleet leak cleanup (row 6c's L4-L6; live-store steps, each backed up, own go) | the audit's L4 (project stores), L5 (viascope, cliquedb), L6 | L4: forget the listed rows by name per store; L5: plan-33's orphans step per store; L6: `rmx partition drop` of the strays and the three empty session registrations, prep_prolific's merge or keep |
 {#add-groups}

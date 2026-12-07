@@ -227,4 +227,23 @@ Next id: **Q229**. Open: none. L489's proposals confirmed (L490). Q228 answered 
 | Q271 | 2026-12-07 | 0.93.0 go / no-go on bsd-0930b's GO ([[bsd-0930b-0586298c]]: 0 BULLSHIT, 0 GATE; 0930-B1..B3 hold): pull in bug-605 (6d-S1: the wake render prints the publisher's header fields unescaped and uncapped, inside the "not the user's words" frame) and bug-606 (6d-S2: two 6d rules no test can fail on) before the cut | **(a, rec)** GO with both pulled in: one bug-fix agent, no red run, then the cut; (b) GO as is: INTEGRATION.md:332 amended, both to 0.94.0; (c) NO-GO | answered (a), L533 |
 | Q272 | 2026-12-07 | plan-24's completion and bug-607 (24.0's R4 AFTER run, never recorded) | **(a, rec)** the lead runs it after 0.93.0's deploy, with the live checks; plan-24 flips `completed` then; (b) ruled dropped; plan-24 flips at the cut | answered (a), L533 |
 | Q273 | 2026-12-07 | bsd-0930b's MEH rows (bug-608..612, bug-604 widened) | **(a, rec)** into 0.94.0 beside 6b's triage table; (b) pull some into 0.93.0 | answered (a), L533 |
+| Q274 | 2026-12-07 | 35.0 Q1: the section write contract lives once, in `tools/gmd/section.py`; row 1s (task-1s-gmd-section-verb) becomes its adapter, and 35.4 is row 1s amended | **(a, rec)** yes; (b) no | answered (a), L536 |
+| Q275 | 2026-12-07 | 35.0 Q2: GMD's home is upstream `~/claude_tools/gmd`, refmatrix a pinned mirror (`tools/gmd/UPSTREAM`, `scripts/check-gmd-vendor.py`; audit.py re-vendored) | **(a, rec)** yes; (b) no | answered (a), L536 |
+| Q276 | 2026-12-07 | 35.0 Q3: the new syntax is read only in `gmd: "0.2"` docs; 0.1 docs read as before | **(a, rec)** yes; (b) no | answered (a), L536 |
+| Q277 | 2026-12-07 | 35.0 Q4: an attribute block is owned by the anchored heading it follows, only | **(a, rec)** yes; (b) no | answered (a), L536 |
+| Q278 | 2026-12-07 | 35.0 Q5: views are declarative tables of records, rendered by lint and compared byte for byte; no command named in a doc runs | **(a, rec)** yes; (b) no | answered (a), amended (gmd-view), L536 |
+| Q279 | 2026-12-07 | 35.0 Q6: the mirror check runs in the suite and the re-vendor step, not in `lint-gmd.sh` | **(a, rec)** yes; (b) no | answered (a), L536 |
+| Q280 | 2026-12-07 | 35.0 Q7: an unknown `gmd:` version is a warning | **(a, rec)** yes; (b) no | answered (a), L536 |
+| Q281 | 2026-12-07 | 35.0 Q8: a record edit does not re-render its views; `stale-view` names them and 35.3 decides | **(a, rec)** yes; (b) no | answered (a), L536 |
+| Q282 | 2026-12-07 | the POP's held ideas (`#post-mod-earlier`): fold each into the work that edits its code first | **(a, rec)** fold; (b) keep some held | answered (a), L536 |
+| Q283 | 2026-12-07 | 33.1 Q-a: the acceptance bar for an edited doc's re-ingest: at most 5% of the base's bytes | **(a, rec)** 5%; (b) another bar | answered (a), L537 |
+| Q284 | 2026-12-07 | 33.1 Q-b: GREEN runs AC-6 (the measurement on a dev-store copy) at its own sha | **(a, rec)** yes; (b) the lead runs it | answered (a), L537 |
+| Q285 | 2026-12-07 | 33.1 Q-c: concept descriptions are last-writer-wins across docs (the comment says first-wins; 4.4% of repeated concept events flip one) | **(a, rec)** a bug row now, decided after AC-6; (b) widen 33.1 | answered (a), L537 |
+| Q286 | 2026-12-07 | 33.2 Q-a: the retention reap runs on the daemon's facts.log tick, never on an append (a hook could pay a pass over ~760 MiB) | **(a, rec)** the tick; (b) on append | answered (a), L537 |
+| Q287 | 2026-12-07 | 33.2 Q-b: hash only `scan` rows' bodies (the raw prompt); two `rmx telemetry` reports read the other kinds' bodies (the plan said hash every body) | **(a, rec)** scan only; (b) every body | answered (a), L537 |
+| Q288 | 2026-12-07 | 33.2 Q-c: old prompt text ages out within 60 days | **(a, rec)** yes; (b) keep it | answered (a), L537 |
+| Q289 | 2026-12-07 | 33.2 Q-d: 60 days of `recall-events.jsonl` is 300-760 MiB (today 156 MiB): also cap each ledger at 256 MiB, oldest whole days dropped first | **(a, rec)** cap at 256 MiB; (b) age only | answered: rotate at 10 MiB, 60 days or 128 MiB per class, archive prompt before delete, L537 |
+| Q290 | 2026-12-07 | 33.2 Q-e: the launchd stdout/stderr logs capped at 4 MiB, one `.1` kept | **(a, rec)** yes; (b) another cap | answered (a), L537 |
+| Q291 | 2026-12-07 | 33.2 Q-f: `sync.log`, `helix.log`, `hub.log` go to a deferral row for 33.7 | **(a, rec)** yes; (b) into 33.2 | answered (a), L537 |
+| Q292 | 2026-12-07 | 33.2 Q-g: an empty `rmx_bus_wait` is one count row per session per hour (bug-609; amends 24.2 R9) | **(a, rec)** an hour; (b) another window | answered (a), L537 |
 {#questions-table}
