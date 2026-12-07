@@ -27,3 +27,5 @@ You are green-0930r, `ch-builder` in the **GREEN** role for a **major ch-bsd fin
 limits: tool_calls=350 commits=16 lane_runs=6 active_min=120
 
 ## Amendments {#amendments}
+
+**A1 (the lead, 2026-12-06), red-0930's issues (`0930-red-notes.md`):** RED's census holds: `replica_merge` is the only op that swaps the writer, on its real and its dry-run path; refuse both. (5) The refusal is decided before the writer lock is taken (never queued behind a parked job), answered `{ok: false, error}` naming the job id; the CLI exits non-zero with that line. (9) T3's false exempt reason (`_op_ann_search`, `:607`) is yours, as the brief says. RED's head is `e28ede97`.

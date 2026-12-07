@@ -27,3 +27,5 @@ You are green-0930f, `ch-builder` in the **GREEN** role for a **major ch-bsd fin
 limits: tool_calls=350 commits=16 lane_runs=6 active_min=120
 
 ## Amendments {#amendments}
+
+**A1 (the lead, 2026-12-06; L528), red-0930's issues (`0930-red-notes.md`):** RED's exempt table is approved except issue 6: `rmx_matrix`'s six write actions, `rmx_canon` `link` and `rmx_derive_denotes` from a store-less dir other than `$HOME` are **refused** like a memory write (the global store is memory-only; only an explicit route writes it, L516). Move them from `_STORELESS_EXEMPT` to the refused set in their own commit naming A1 and L528, listed under "tests changed by a ruling"; the refusal predicate then covers more than memory rows: rename it or say so in its docstring. (7) `--dry-run` writes nothing and is not refused; no test. (8) `_SINK_NAMES` stays a hand list this round; bug-597's row names it as the residual. RED's head is `e28ede97`.

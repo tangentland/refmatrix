@@ -27,3 +27,5 @@ You are green-0930w, `ch-builder` in the **GREEN** role for a **major ch-bsd fin
 limits: tool_calls=350 commits=16 lane_runs=6 active_min=120
 
 ## Amendments {#amendments}
+
+**A1 (the lead, 2026-12-06), red-0930's issues (`0930-red-notes.md`):** (1) an unknown type (no definition in the project or `$HOME`) gives silence, exit 0, no row, as RED predicts; (2) `hookSpecificOutput.hookEventName` is `PreToolUse`, as RED asserts; (3) the check entry carries a Claude Code `timeout` of `agent_ledger.HOOK_TIMEOUT_S`, as the ledger's two do; (4) "the project" is the rendered store root's parent (the entry's `REFMATRIX_ROOT`), not the envelope's `cwd` or the process cwd. RED's head is `e28ede97`.
