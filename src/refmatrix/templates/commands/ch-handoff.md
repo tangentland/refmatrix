@@ -6,7 +6,7 @@ allowed-tools: [Read, Write, Edit, Bash, Glob, Grep]
 model: inherit
 enabled: true
 metadata:
-  version: 1.0.0
+  version: 1.1.0
 ---
 
 # Session Handoff ("save state")
@@ -34,6 +34,13 @@ sessions are archived under `workflow/past_handoffs/`.
    - Next Steps: the concrete next task and its spec path; blockers.
    - User Preferences: anything learned this session.
    - Hand-Off Notes: pending decisions, gotchas.
+
+   **A state cell holds the current state only:** where the item stands, the next step, and the
+   refs that step needs (a sha, a brief, a spec), in about 400 characters. Overwrite the
+   plan-of-plans cell, never append to it; history lives in git and the ledgers.
+
+   **One home per fact:** an item's state lives in its `workflow/plan-of-plans.md` row.
+   `handoff.md` links to the row for where the work stands and what is next, never restates it.
 
 4. **Record durable learnings** as GMD memory files (see `docs/gmd/SPEC.md`) rather than burying
    them in the handoff, if memory is wired for this project.

@@ -4,7 +4,7 @@ argument-hint: "[optional one-line headline for this session]"
 allowed-tools: [Bash, Read, Write, Edit, Grep, Glob]
 model: inherit
 metadata:
-  version: 1.1.0
+  version: 1.2.0
 ---
 
 # Save State
@@ -37,8 +37,16 @@ Do all of this, in this order:
    - every row marked running, in flight or dispatched is checked against the agents and
      branches as they actually are (an agent that finished without reporting still finished);
    - finished rows move where the index's own rules say.
-   Commit it with the work it records. The status file then points at the index instead of
-   restating it.
+
+   **A state cell holds the current state only:** where the item stands, the next step, and the
+   refs that step needs (a sha, a brief, a spec), in about 400 characters. Overwrite the cell,
+   never append to it; what was done, by whom and at which earlier sha lives in git and the
+   ledgers.
+
+   **One home per fact:** an item's state lives in its index row. The status file, the release
+   plan and memories link to the row, never restate it.
+
+   Commit the index with the work it records.
 2. **Enduring memory FIRST** — write/append any feedback rules, project-state facts, or gotchas
    to the memory dir + update its `MEMORY.md` index (per `~/.claude/MEMORY-RULES.md`). Before
    save-state, because save-state's memory bridge ingests the dir as it is at that moment.
@@ -74,7 +82,8 @@ Do all of this, in this order:
    - what the goal's scope means concretely (the slot/phase list it covers, from the
      discussion — not just the one-liner);
    - the completion criteria (what "done" is checked against);
-   - the current position: per branch / slot, what is done, in flight, next;
+   - the current position: a link to each index row in play (one home per fact, step 1a), not
+     a copy of its cells;
    - every pending user decision (numbered, with the recommendation);
    - **every agent running at save time**, one row each: name · agent type · target branch · worktree path ·
      base SHA it started from · expected artifact (commit on branch / ledger path / report file) · DB/role

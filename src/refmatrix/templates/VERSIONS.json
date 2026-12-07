@@ -329,6 +329,10 @@
       {
         "sha": "767f300f585dec9c36fd26185d37d51bcd538f47c72452cc6eee2091630a2d44",
         "version": "1.0.0"
+      },
+      {
+        "sha": "f22bfa64cf721a3ad24a3916231e61910b587e3318a740683bf13f4815e7fe39",
+        "version": "1.1.0"
       }
     ],
     "commands/ch-implement.md": [
@@ -447,6 +451,10 @@
       {
         "sha": "87abb7549a63e53c0e12a8ca0f62117f7c8ee0da0dac2d451fa0c47529be0826",
         "version": "1.1.0"
+      },
+      {
+        "sha": "312d0f60428b6e353895e63d1e1e093261ff838c209c5e97f355df981dab9c06",
+        "version": "1.2.0"
       }
     ],
     "commands/stash-list.md": [
