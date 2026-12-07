@@ -2943,3 +2943,56 @@ def test_replica_recall_leg_sends_a_capped_pool_to_the_reranker(tmp_path, monkey
     assert _recall.RERANK_DOC_CHARS == cli_mod.RERANK_DOC_CHARS
     assert sent["docs"] and max(len(d) for d in sent["docs"]) <= _recall.RERANK_DOC_CHARS, \
         [len(d) for d in sent["docs"]]
+
+
+# ---- bug-626 (L554, 2026-12-07): the mod's prompt recall under a held writer -------------------
+#
+# The mod's UserPromptSubmit recall is the verb running in the daemon's own host
+# (`POST /v1/verbs/rmx_memory_recall` on `rmxd-http.sock`), where no replica leg runs (bug-135),
+# so its dense leg is the `memory_recall` op. That op searched the store under the writer lock:
+# with any write holding the store, the prompt recall answered 503 at its deadline (30 of 81 live
+# prompts on 0.93.0), and each abandoned op kept a cli-pool worker waiting on the lock. The
+# store is test_use_observations' `held` (a real daemon over real memories and vectors, its
+# embedder loaded, its writer held by the test: `held_store`); the request is the mod's own.
+
+from tests.test_use_observations import (  # noqa: E402  (the store and its prompt)
+    HELD_MEMORIES as _UO_HELD_MEMORIES, RECALL_PROMPT as _UO_RECALL_PROMPT, held_store)
+
+# The test-sized budget: the `timeout` the mod passes (the generated 10 s in a session). A held
+# writer is held for the whole call, so an op that waits on it spends the whole budget.
+_HELD_RECALL_BUDGET_S = 3.0
+
+
+@pytest.fixture(scope="module")
+def held_recall_store():
+    with held_store() as root:
+        yield root
+
+
+def test_mod_prompt_recall_answers_rows_under_a_held_writer(held_recall_store):
+    """bug-626: through the mod's entry (the request a `prompt.submit` sends: a UserPromptSubmit
+    caller, `trigger="prompt"`, `pack`, `scope="both"`, its `timeout`), on a real daemon whose
+    writer lock the test holds for the whole call, the prompt recall answers 200 with the
+    fixture's memories, inside its budget, and the writer is still held when it answers.
+    Before the fix the op waited on the lock: 503 `VerbBusyError` ("did not answer within ...
+    in process") at the budget."""
+    from refmatrix.daemon import HTTP_SOCKET_NAME
+    from tests.http_unix_support import HttpUnixClient
+    root = held_recall_store
+    client = HttpUnixClient(root / HTTP_SOCKET_NAME)
+    sid = f"b626-{os.getpid()}"
+    args = {"query": _UO_RECALL_PROMPT, "k": 12, "scope": "both", "pack": True,
+            "trigger": "prompt", "timeout": _HELD_RECALL_BUDGET_S}
+    t0 = time.monotonic()
+    r = client.verb("rmx_memory_recall", args, session=sid,
+                    caller={"hook_event": "UserPromptSubmit", "prompt_id": f"{sid}:1"},
+                    deadline_s=_HELD_RECALL_BUDGET_S)
+    took = time.monotonic() - t0
+    assert (root.parent / "held-writer.ctl" / "held").exists(), "the writer was not held"
+    assert r.status == 200, (f"bug-626: the prompt recall answered {r.status} after {took:.2f}s "
+                             f"beside a held writer: {r.raw[:600]!r}")
+    res = r.json["result"]
+    names = [m["name"] for m in res["memories"]]
+    assert names and set(names) <= set(_UO_HELD_MEMORIES), (names, res.get("warnings"))
+    assert res["text"].strip(), res
+    assert took < _HELD_RECALL_BUDGET_S, f"{took:.2f}s for a {_HELD_RECALL_BUDGET_S:g}s budget"

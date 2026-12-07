@@ -39,7 +39,7 @@ export const HOOK_ARGS = {
         "k": 12,
         "scope": "both",
         "pack": true,
-        "timeout": 5
+        "timeout": 10
       },
       {
         "verb": "rmx_scan_prompt",

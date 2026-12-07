@@ -7465,10 +7465,10 @@ def _op_graph_recall(d: Daemon, args: dict) -> dict:
 def _op_memory_recall(d: Daemon, args: dict) -> dict:
     """Hybrid memory recall: dense ANN ⊕ symbolic content_rank, RRF-fused —
     the lexical side the pure-dense `ann_search` op lacks. `fuse=False` falls
-    back to pure dense. Runs under `with_partition` so content_rank (DuckDB,
-    partition-scoped) and the Lance ANN both target the requested memory
-    partition. Fused hits carry an RRF `score` (higher = better); dense hits
-    carry the raw L2 `distance`."""
+    back to pure dense. Reads on the daemon's read path bound to the requested
+    memory partition, so content_rank (DuckDB, partition-scoped) and the Lance
+    ANN both target it; it never waits on the writer (bug-626). Fused hits carry
+    an RRF `score` (higher = better); dense hits carry the raw L2 `distance`."""
     try:
         emb = d._embedder()
     except ImportError as exc:
@@ -7530,27 +7530,43 @@ def _op_memory_recall(d: Daemon, args: dict) -> dict:
     # nothing says so on BOTH returns below; the verb, CLI and MCP pass
     # `warnings` through.
     fuse_warnings: list[str] = []
-    with _daemon_bind(d, partition):
+
+    # bug-626 (2026-12-07): the search, the rerank docs and the item meta are READS, on the
+    # daemon's own read path (`_read_with_fallback`, private: its own snapshot-file Store, as
+    # `snapshot_read` and `context` run), never the writer under `_store_lock`. Under the lock
+    # this op waited on whatever write held the store, on a cli-pool worker it kept after its
+    # caller left: on 0.93.0 the mod's prompt recall (the verb in the host, where no replica
+    # leg runs) answered 503 at its 5 s deadline on 30 of 81 prompts in the live query.log of
+    # 2026-12-06/07 (19 in this op, 11 in a `snapshot_read` queued behind the blocked cli
+    # workers; `rmxd.log` dropped reads up to 105 s past their deadline), while the CLI's
+    # lock-free replica leg answered the same query in 2.1-2.3 s and this op did not answer in
+    # 30 s (rmx-master, paired, load 6). The read lags the writer by the snapshot debounce,
+    # as every replica-served recall always has.
+    def _search(rs) -> dict:
         if fuse:
-            hits = hybrid_memory_recall(
-                d._st(), q_emb, query, k=retrieve_k, kinds=kinds,
+            got = hybrid_memory_recall(
+                rs, q_emb, query, k=retrieve_k, kinds=kinds,
                 candidate_ids=_cand, warnings=fuse_warnings)
         else:
-            hits = dense_recall(d._st(), q_emb, query, k=retrieve_k, kinds=kinds,
-                                candidate_ids=_cand)
-        docs = None
+            got = dense_recall(rs, q_emb, query, k=retrieve_k, kinds=kinds,
+                               candidate_ids=_cand)
+        rdocs = None
         if want_rerank:
             from refmatrix.reranker import collect_rerank_docs
             try:
-                docs = collect_rerank_docs(d.store, hits, k=k)
+                rdocs = collect_rerank_docs(rs, got, k=k)
             except Exception as exc:
                 d._log(f"rerank doc collect failed: {exc!r}")
-                docs = None
+                rdocs = None
         # Task 21.1 R10/R11: each hit carries its row's name, catalog kind, partition NAME
         # and mtype, so the caller's ONE emission site can log a `retrieved` event for every
         # hit (the hook's payload drops session/* rows, the retrieval does not) without a
         # per-hit round trip. One read query, the partition read from the row itself.
-        meta = d._st().item_meta([int(eid) for eid, _ in hits])
+        return {"hits": got, "docs": rdocs,
+                "meta": rs.item_meta([int(eid) for eid, _ in got])}
+
+    found = _read_with_fallback(d, partition, _search, private=True)
+    hits, docs, meta = found["hits"], found["docs"], found["meta"]
 
     from refmatrix.context import apply_item_meta
 
