@@ -9,3 +9,10 @@ PATH (a python script that inserts the clone's src and calls refmatrix.cli.cli_e
   ingest_gmd.parse_gmd, find_project_root).
 - cachetest.py <root> <memdir> <outdir>: what a content-keyed parse cache costs to hash and load.
 - concurrent_gate.py <throwaway clone>: the side-by-side gate prototype.
+- budget.py <repo> <command> <K> <reps>: `instructions.fire` for a PostToolUse envelope, in
+  process, with `checks.run_checks` wrapped only to stamp its entry and the deadline it got; K
+  CPU-bound threads stand in for a busy daemon (a simulation of GIL contention).
+- gilgit.py <K> <repo>: one `git rev-parse` through subprocess.run with K busy threads.
+The pre-check profile was cProfile over `instructions.fire` with run_checks returning an empty
+Report and 4 busy threads; the live evidence is a copy of the dev store's
+`instructions/ledger.jsonl` and the tail of `rmxd.log`, read in the scratchpad.

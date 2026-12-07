@@ -36,11 +36,27 @@ clone's `src` under `.venv-eval`, in throwaway clones, with no store and no daem
   bring the leg to about 0.45 s (an estimate built from measured parts). Neither fix drops any
   part of the check. {#answer-lint}
 - **No 3.2 s budget exists in code.** The live bounds are 60 s per check, `RMX_CHECK_TIMEOUT_S`
-  (`checks.py:43`), and 9 s for the dispatcher. The 9 s is `DISPATCH_TIMEOUT_S` 10 less 1
-  (`instructions.py:2330`, `:2498-2510`; the mod's `FIRE_DEADLINE_S`, `mod/src/rules.ts:35`). The
-  3.2 s figure matches the leg's own measured wall time. [[#budget]]
+  (`checks.py:43`), and 9 s for the whole dispatcher. The 9 s is `DISPATCH_TIMEOUT_S` 10 less 1
+  (`instructions.py:2330`, `:2498-2510`; the mod's `FIRE_DEADLINE_S`, `mod/src/rules.ts:35`).
+  arch-350 confirmed that the 3.2 s came from a hook message, "gmd-lint could not run ... stopped
+  by the dispatcher's time budget after 3.2s". In that message, 3.2 s is how long the checks had
+  run when they were stopped. [[#budget]] {#answer-budget}
+- **The two budget cuts.** These are arch-350's merge and arch-265's merge `ead3eab7`.
+  - All checks share one window: from the moment the checks start to the dispatcher's deadline.
+    No check gets a share of its own.
+  - In a quiet process, the dispatcher uses 0.04-0.06 s before the checks start. On the mod path
+    it runs inside the daemon, and at both cut times the daemon was saturated.
+  - With 4 busy threads in the same process, the work before the checks took 21-24 s, so the
+    whole budget was gone before they started. gmd-lint was then cut "after 0.9-2.3 s", the same
+    message as both live cases.
+  - Most of that time is one helper. `decide` recomputes the temp roots for every unit: 80 times
+    per PostToolUse call, 1,138 `lstat` syscalls. That takes 2 ms quiet and 15.7 s with 4 busy
+    threads.
+  - A check cut this way is never reported as passed, but the report is wrong in seven ways
+    (F13). [[#dispatcher-budget]] {#answer-cut}
 - **Correctness.** bug-630 is confirmed at `d5215241`, through both triggers, and its fix was
-  checked on five real merges. Trigger one judges a merge of master into a branch as a merge
+  checked on five real merges. The PostToolUse leg runs the dispatcher's own project's checks in
+  any repo a call commits in, including a repo that is not refmatrix (F14). Trigger one judges a merge of master into a branch as a merge
   (latent: no `commit-msg` hook is installed here). The per-check `seconds` are wrong. The
   seen-failing check reads an added summary twice. [[#findings]]
 - **D7 adds 0.1 s in the usual case and up to 0.7 s** for a clone 571 commits behind. That makes
@@ -96,7 +112,8 @@ On S1-S3 the leg measured 3.02-3.20 s end to end. That is about 0.14 s for the d
 and its table, 0.03-0.04 s for the context, and 2.82-2.87 s for `run_checks`. Trigger one measured
 3.01-3.21 s, which includes its fork-safety re-exec of about 0.09 s (the `commit-msg` hook does
 not export `OBJC_DISABLE_INITIALIZE_FORK_SAFETY`). If the lead wants a budget, it should be
-declared from these numbers, and F6 makes it observable. {#budget-body}
+declared from these numbers, and F6 makes it observable. How the 9 s is shared, and what a cut
+looks like, is in [[#dispatcher-budget]]. {#budget-body}
 
 ## Timing per shape {#timing}
 
@@ -124,6 +141,148 @@ The gate's own steps, alone in this clone: memory-dir resolver 0.04 s, `lint.py 
 files 0.03 s, `lint.parse_doc` over 1,846 docs 0.65 s, `ingest_gmd.parse_gmd` 0.64 s, and
 `find_project_root` per file 0.055 s. A `git` call costs 1-1.5 ms and an `rmx` start 0.12-0.13 s.
 Neither is a lever on today's critical path. {#timing-gate}
+
+## The dispatcher's budget, and a check it cuts {#dispatcher-budget}
+
+### How the 9 s is shared {#split}
+
+- **One deadline.** The deadline is the dispatcher's start plus 9 s.
+  - On the hook path, the start is when the CLI module was imported.
+  - On the mod path, it is when the verb starts in the daemon's lane thread. Time spent waiting
+    in the lane is not counted.
+- **What spends it first.** Before any check starts, the dispatcher:
+  - decides every unit twice for PostToolUse: the post units, then the pre-event units
+    (`instructions.py:2724-2745`, 80 `decide` calls);
+  - finds the repo of each `git commit` or `git merge` in the call;
+  - checks for the generated hook, reads HEAD and builds `head_context` (8 git calls).
+- **Then the checks share what is left.** All checks start together and share one window,
+  `end = deadline` (`checks.py:376-380`). No check gets a share of its own. Every check in a run
+  has the same time, so the slowest one, gmd-lint, is the one that gets cut.
+- **More than one repo.** When a call commits in several repos, each repo's checks run one after
+  another (`instructions.py:2796`). The second repo gets only what the first left.
+- **Quiet numbers.** In a quiet process (`budget.py`, S3, K=0), the work before the checks took
+  0.04-0.06 s, so 8.94-8.96 s was left. The checks need 2.8 s.
+- **Under load.**
+  - The live dev-store ledger (a copy) has 8 `could not run` rows. Two are today's, at 11:26:50
+    and 12:01:44 (ch-architect).
+  - The tail of the daemon's log shows it saturated at both times: "dropped expired read(s) ...
+    16.6s past its caller's deadline" at 11:26:28, then 41.6 s and 53.6 s past at 12:00:23 and
+    12:02:20.
+
+{#split-body}
+
+### What eats the budget under load {#under-load}
+
+`budget.py` runs `instructions.fire` in a process with K CPU-bound Python threads beside it. That
+is a simulation of a busy daemon: the threads share the GIL. On S3:
+
+| K busy threads | before the checks | left at their start | gmd-lint |
+|---|---|---|---|
+| 0 | 0.04-0.06 s | 8.94-8.96 s | passes (2.75-2.82 s) |
+| 4 | 20.9-24.1 s | none (-11.9 to -15.1 s) | `could not run`, "after 0.9-1.0s" |
+| 8 | 41.3-52.2 s | none | `could not run`, "after 2.2-2.3s" |
+
+{#under-load-table}
+
+- **The cause.** A cProfile run with K=4 shows where the time goes.
+  - `decide` calls `hook_temp_roots()` once per unit (`instructions.py:1746`, reached once per
+    unit from `:2731`). That is 80 calls, 322 `realpath`s and 1,138 `lstat`s.
+  - Every syscall gives up the GIL, and getting it back from 4 spinning threads costs about
+    14 ms.
+  - The 80 calls take 0.002 s quiet and 15.72 s at K=4.
+- **Git calls slow down too.** One git call through `subprocess.run` takes 4 ms quiet, 153 ms at
+  K=4 and 237 ms at K=8.
+- **A CLI-only cost.** `generated_hook_installed` imports `refmatrix.hooks` and with it
+  `daemon.py` (`checks.py:530`): 11.5 ms quiet, 5.4 s at K=4. The daemon has both modules loaded
+  already, so this hits only the hook path.
+- **Every tool call, not just commits.** The same per-unit recompute runs 40 times in every
+  PreToolUse decision.
+- **What is proven and what is not.** The simulation shows the mechanism and how much load
+  amplifies it. It does not prove what the live daemon's threads were doing at 11:26 and 12:01.
+
+{#under-load-body}
+
+### Is a check cut by the budget reported correctly? {#cut-report}
+
+**Partly.** It is never reported as passed: it comes out as `could not run`, and D2 holds. The
+ledger gets a `check_failed` row. The ways it is reported wrongly:
+
+1. **The why reads like a budget.** "Stopped by the dispatcher's time budget after X s" measures
+   X from when the checks started (`checks.py:412-414`). When the budget was already spent
+   before they started, X is just how long the dispatcher took to reach that check's wait. That
+   is how 3.2 s and 2.1 s came to read as budgets. The message names neither the 9 s nor the time
+   used before the checks. {#cut-why}
+2. **Fast checks pass and slow ones are cut by accident.** With no time left, the checks are
+   still started (`checks.py:376-404`). Then `p.wait(timeout=0)` in table order kills whatever
+   is still running when the loop reaches it. In the K=4 runs, the builtins had finished and
+   passed, and gmd-lint was cut. {#cut-order}
+3. **The header says the commit "breaks" the check** (`instructions.py:2839-2840`). It counts
+   `could not run` as a break, so arch-265's commit "breaks 1 check" while its lint printed 0
+   errors. {#cut-header}
+4. **The next step is wrong.** `NEXT_MADE` (`checks.py:469`) says "fix it and amend". There is
+   nothing to fix, and there is no command that judges a commit already made: `rmx rules check`
+   judges the index. {#cut-next}
+5. **The commit is never judged again in the session.** `_mark_check_once` runs whatever the
+   outcome (`instructions.py:2824`). {#cut-once}
+6. **The ledger cannot tell causes apart.** The row's cause is just `could not run`
+   (`checks.py:520-521`). A budget cut, a missing script (127) and the 60 s timeout all read the
+   same, so today's 8 live rows cannot be sorted. {#cut-ledger}
+7. **Partial output looks like a pass.** The stderr tail shows a killed step's partial output
+   (the lint's "0 errors" line), with no note of which step was killed. {#cut-partial}
+
+{#cut-report-list}
+
+### Findings from this section {#budget-findings}
+
+Under load these outrank F1-F10 in seconds.
+
+**F11. `hook_temp_roots()` runs once per unit. Saving: about 15 s at K=4, about 2 ms quiet.**
+{#f11}
+
+- **Where.** `instructions.py:1746` via `:2731`.
+- **The fix.** Compute it once per `fire` and pass `temp_roots` into each `decide`.
+- **Behaviour: none.** It reads only this process's environment.
+- **Reach.** It also cuts 39 of the 40 calls in every PreToolUse decision.
+
+**F12. The commit-check leg runs in the daemon's lane thread on the mod path. Saving: all of the
+contention, for about 0.14 s of process start.** {#f12}
+
+- **What runs there.** The decide, `head_context`, the 8 `Popen`s and the wait all run in a
+  daemon thread that shares the GIL. The leg also holds a write-lane worker (F10).
+- **The fix.** For a PostToolUse call that matches the leg, run the leg in a child process: the
+  mod's daemon-free spawn path, or `_post_checks` in a subprocess. The checks then get their
+  budget whatever the daemon is doing.
+- **Behaviour: none.**
+
+**F13. A cut check is reported wrongly** ([[#cut-report]] items 1-7). {#f13}
+
+- **The fixes:**
+  - Name the 9 s, the time used before the checks, and the check's own run time.
+  - Do not start checks once the budget is gone. Report them as not started, which is different
+    from cut.
+  - Do not count `could not run` as "breaks".
+  - Give a next step that fits a cut, and a command that judges HEAD (`rmx rules check --head`).
+  - Write the once marker only when every check finished.
+  - Give the ledger cause as `budget`, `timeout` or `cannot-start`, with seconds.
+- **Seconds: 0.** Behaviour: only the report and the retry change. No check is dropped (L555).
+
+**F14. The leg runs the dispatcher's own checks in any repo. Seconds: 0. Behaviour change:
+yes.** {#f14}
+
+- **Where.** `_post_checks` takes the checks from the dispatcher's root table
+  (`instructions.py:2781`). `rmx rules check` instead loads the target repo's own table
+  (`verbs.py:3397`).
+- **Confirmed.** A `git commit` in a non-refmatrix repo got "breaks 4 check(s)": every script
+  check `could not run (exit 127)`.
+- **Seen live.** The ledger copy has the same four units `could not run` together at
+  2026-12-03 14:58 (agent `tldr-fix`, whose work includes the `llm-tldr-alias-fix` repo).
+- **The fix.** Load the target repo's own table (`checks.load_checks(repo)`). A repo with no
+  table is not judged, and a clone is judged by its branch's own units, as trigger one already
+  does.
+
+**D7 under load.** D7's fetch and `merge-tree` run inside gmd-lint's own subprocess, so they do
+not suffer the GIL convoy. They do lengthen gmd-lint, the check a spent budget cuts. Until F11
+and F12 land, D7 makes a cut more likely on a busy daemon. {#d7-under-load}
 
 ## Findings, ranked by the seconds they would save {#findings}
 
@@ -286,6 +445,7 @@ throwaway clone whose branch tip is `90f63d2c`, against the dev tree's master:
   master moved far. {#d7-total}
 - **The leg with D7.** 3.1-3.9 s today. 1.9-2.6 s after F2. About 0.6-1.2 s after F1 and F2,
   where the fetch's tail dominates. {#d7-leg}
+- **Under load.** See [[#d7-under-load]]. {#d7-load}
 - **Asks for D7's build.** Read the merge-tree blobs with one `git cat-file --batch`. Fold
   `--target` into the one resolver call (F9). Time the gate both ways, as risk 1 already asks
   GREEN to; the numbers above are its baseline. [[task-35.0-gmd-0-2#d7-risks]] {#d7-recs}
@@ -298,6 +458,8 @@ throwaway clone whose branch tip is `90f63d2c`, against the dev tree's master:
 - `lintsplit.py`: the gate's parse split.
 - `cachetest.py`: F1's cost to hash the files and load a cache.
 - `concurrent_gate.py`: F2's prototype.
+- `budget.py`: the budget split and the simulation of a busy daemon.
+- `gilgit.py`: one git call under GIL contention.
 - `README.txt`: how they were run.
 
 {#scripts-list}
