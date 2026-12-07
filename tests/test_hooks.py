@@ -1178,7 +1178,12 @@ def _entry_class(event: str, cmd: str) -> "str | None":
 
 
 def _guard_of(cmd: str) -> "str | None":
-    """The class a command's stand-down guard names (`*,<class>,*)` in its `case`), or None."""
+    """The class a command's stand-down guard names (`*,<class>,*)` in its `case`), or None.
+    The agent check's own stand-down (`hooks.AGENT_CHECK_STANDDOWN`, 0930-B1, L525) is no
+    class guard: the entry moves with no class, so it is read past at the command's front."""
+    from refmatrix.hooks import AGENT_CHECK_STANDDOWN
+    if cmd.startswith(AGENT_CHECK_STANDDOWN()):
+        cmd = cmd[len(AGENT_CHECK_STANDDOWN()):]
     if "RMX_MOD_LIVE" not in cmd:
         return None
     m = re.search(r"\*,([a-z]+),\*\)", cmd)
@@ -1350,7 +1355,8 @@ def test_mod_guard_on_a_project_that_already_has_rmx_hooks_records_nothing_witho
     assert (settings.read_bytes(), flags_p.read_bytes()) == before, (
         "bug-562: the refused call wrote the settings or the flags")
     assert "mod_guard" not in json.loads(flags_p.read_text())["flags"], "the flag was recorded"
-    assert "RMX_MOD_LIVE" not in settings.read_text(), "an entry was guarded"
+    assert not [hk["command"] for es in _iu.settings_hooks(proj).values() for e in es
+                for hk in e["hooks"] if _guard_of(hk["command"])], "an entry was guarded"
 
     forced = _iu.rmx(root, *plain, "--force", "--mod-guard", "prompt,tool,stop", timeout=180)
     assert forced.returncode == 0, f"twin: --force failed: {_iu.out_of(forced)[-1500:]}"
