@@ -1,6 +1,6 @@
 {
   "name": "rmx",
-  "version": "0.92.0",
+  "version": "0.93.0",
   "description": "refmatrix for Claude Code: the verb surface as mod tools over the daemon's HTTP socket (task 24.4 generates the surface; 24.5 registers it)",
   "types": "./types/index.d.ts",
   "userConfig": {

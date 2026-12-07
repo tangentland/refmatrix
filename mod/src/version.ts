@@ -2,4 +2,4 @@
 // The rmx build this mod is released with (task 24.5 R5, task 24.7 R7): the status
 // line compares it with the store's `identity.json` version and every request sends
 // it as `X-Rmx-Mod-Version` (d8).
-export const MOD_VERSION = '0.92.0'
+export const MOD_VERSION = '0.93.0'
