@@ -7,12 +7,12 @@ Bugs are tracked in `workflow/bug_registry.md` (a GMD registry, sibling to the m
 registries). The threshold to log is LOW — when in doubt, log it.
 
 - FIRST, for any bug work (triage, a fix group, a bug fix, a routed or mop-up row): can the row
-  plausibly be dropped? If so, strongly prefer dropping it (L577): status `dropped: <reason>;
-  reopen if <...>`. Drop when the code is gone or about to be replaced by a scheduled task, the
+  plausibly be withdrawn? If so, strongly prefer withdrawing it (L577): status `withdrawn:
+  <reason>; reopen if <...>`. Withdraw when the code is gone or about to be replaced by a scheduled task, the
   row duplicates or is covered by another row or plan, it is cosmetic with no live consequence,
   it was never reproduced and nothing shows it, or the fix costs more than it saves. Not for
   cost alone on a memory path, a live store's integrity, or a gate that cannot fail. A builder
-  whose row could have been dropped says so in its report.
+  whose row could have been withdrawn says so in its report.
 - BEFORE writing a change, not only before fixing one: search `workflow/bug_registry.md` for the
   change's mechanism and its `Family`, not for its file names (`rmx grep` on the family and the
   root-cause words). Siblings share a mechanism, not a file (M8, L272). Before fixing any bug or

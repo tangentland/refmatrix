@@ -36,7 +36,7 @@ The threshold is LOW — when in doubt, log it. Log an entry whenever:
 | `open` | Reproduced, not yet fixed |
 | `fixed` | Fix landed + verified |
 | `recurring` | Seen again after a prior fix — needs a durable/root fix |
-| `dropped` | Judged not worth fixing (L577): `dropped: <reason>; reopen if <what would show it matters>`. Archived like `closed` |
+| `withdrawn` | Judged not worth fixing (L577): `withdrawn: <reason>; reopen if <what would show it matters>`. Archived like `closed` |
 
 ## Registry {#registry}
 
