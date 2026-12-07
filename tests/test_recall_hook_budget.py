@@ -54,6 +54,7 @@ from refmatrix import daemon as dm
 from refmatrix import hub as hub_mod
 from refmatrix import verbs
 from refmatrix.hooks import _claude_hook_block
+from refmatrix.hook_budget import SCAN_OVERFLOW_LINE_BYTES
 from refmatrix.store import Store
 from tests.test_hooks_reproducible import _cmds
 from tests.test_hook_install_and_promote import _PingOnlyDaemon
@@ -134,6 +135,23 @@ def _ss(fx, *, append: str = "", session: str = s.SESSION, **extra):
 def _ok(r, what):
     assert r.returncode == 0, (f"{what}: exit {r.returncode}; stderr: "
                                f"{r.stderr.decode('utf-8', 'replace')[-1500:]}")
+
+
+_SCAN_MORE = re.compile(rb"\+\d+ more(?::|$)")
+
+
+def _scan_split(out: bytes) -> "tuple[bytes, bytes]":
+    """scan-prompt's stdout as (content, overflow line), each as its bytes on the wire: the
+    overflow line is the LAST line, `+N more[: rmx context <id> …]`, with the printer's newline;
+    b"" when nothing was cut. L497 q3 (24.6 A1, `55937fa8`) prints it OUTSIDE `--max-bytes`, under
+    its own cap `hook_budget.SCAN_OVERFLOW_LINE_BYTES`, so the clamp is the content <= N and the
+    line <= that cap, never the whole stdout <= N (bug-591, L518)."""
+    body = out[:-1] if out.endswith(b"\n") else out
+    cut = body.rfind(b"\n") + 1
+    last = body[cut:]
+    if _SCAN_MORE.match(last):
+        return out[:cut], out[cut:]
+    return out, b""
 
 
 def _pack(r, what) -> "s.Pack":
@@ -620,7 +638,13 @@ def test_ac2_max_bytes_bounds_every_channel(fx, channel, n):
         r = s.run_cmd(fx, s.HOOK_ENV + f"rmx focus context --top 15{flag}")
     _ok(r, f"{channel} --max-bytes {n}")
     assert r.stdout, f"{channel} --max-bytes {n}: empty payload (R8: never empty)"
-    assert len(r.stdout) <= n, f"{channel}: {len(r.stdout)} B > --max-bytes {n}"
+    if channel == "scan_prompt":
+        content, over = _scan_split(r.stdout)
+        assert len(content) <= n, f"{channel}: content {len(content)} B > --max-bytes {n}"
+        assert len(over) <= SCAN_OVERFLOW_LINE_BYTES, (
+            f"{channel}: overflow line {len(over)} B > its cap {SCAN_OVERFLOW_LINE_BYTES}: {over!r}")
+    else:
+        assert len(r.stdout) <= n, f"{channel}: {len(r.stdout)} B > --max-bytes {n}"
 
 
 # bsd-251 s-1 (2026-11-14): N small enough that each producer's fitted text is CLIPPED to its
@@ -649,6 +673,18 @@ def test_s1_max_bytes_is_n_bytes_on_the_wire_newline_counted(fx, producer, n):
     else:
         r = s.run_cmd(fx, s.HOOK_ENV + f"rmx curator status --max-bytes {n}")
     _ok(r, f"{producer} --max-bytes {n}")
+    if producer == "scan_prompt":
+        # bug-591 (L518): L497 q3 prints the overflow line outside N, so N bounds the content's
+        # bytes on the wire (its newline counted) and the line has its own cap. At 20 and 30 B
+        # no row fits, so the content is not on the edge: the scan's edge (content exactly at
+        # its fit) is test_scan_prompt_block_order's.
+        content, over = _scan_split(r.stdout)
+        assert len(content) <= n, (f"s-1: scan_prompt put {len(content)} B of content on the "
+                                   f"wire > --max-bytes {n}: {content!r}")
+        assert len(over) <= SCAN_OVERFLOW_LINE_BYTES, (
+            f"s-1: scan_prompt's overflow line is {len(over)} B on the wire > its cap "
+            f"{SCAN_OVERFLOW_LINE_BYTES}: {over!r}")
+        return
     assert len(r.stdout) <= n, (f"s-1: {producer} put {len(r.stdout)} B on the wire > "
                                 f"--max-bytes {n}: {r.stdout!r}")
     assert len(r.stdout) == n, (f"s-1 fixture: {producer} at --max-bytes {n} printed "

@@ -20,6 +20,7 @@ import { SCHEMA_HASH, TOOLS, VERB_HASHES } from '../src/generated/verbs.ts'
 import { TRANSPORT_CASES } from '../src/generated/transport_cases.ts'
 import { HUB_BODIES } from './fixtures/hub_bodies.ts'
 import { STORE_BODIES } from './fixtures/store_bodies.ts'
+import { MOD_VERSION } from '../src/version.ts'
 
 export const HOME = '/u/me'
 export const HUB_SOCK = `${HOME}/.refmatrix/hub-http.sock`   // R2 (b): $HOME/.refmatrix, RMX_HOME unset
@@ -27,7 +28,10 @@ export const PROJECT = '/w/proj'
 export const STORE = `${PROJECT}/.refmatrix`
 export const STORE_SOCK = `${STORE}/rmxd-http.sock`
 export const RMX_BIN = '/opt/rmx/bin/rmx'
-export const STORE_VERSION = '0.91.0'
+// The store answers with the version this mod is released with (modgen renders MOD_VERSION from
+// pyproject.toml): a literal here broke the health status-line tests at every release bump
+// (bug-587, 0.92.0's full suite, 2026-12-06).
+export const STORE_VERSION = MOD_VERSION
 export const TOOL_NAMES: string[] = TOOLS.map((t: any) => t.name)
 export const ENGINE = 'ENGINE-ANSWERED'                       // beneath tool.call: not the mod's answer
 export const DEFAULTS = { health_interval_s: 15, status_line: 'full', outbox_max_entries: 2000 }

@@ -2,8 +2,8 @@
 // the kit loads, on the kit's mocked clock (`mock.clock`, tests/support.ts).
 import { describe, expect, test } from 'claude-code/testing'
 import {
-  STORE, STORE_SOCK, discoverUp, fetches, identity, lastStatus, rejection, start, statuses,
-  toasts, world,
+  STORE, STORE_SOCK, STORE_VERSION, discoverUp, fetches, identity, lastStatus, rejection, start,
+  statuses, toasts, world,
 } from './support.ts'
 
 const ID = `${STORE}/identity.json`
@@ -66,7 +66,9 @@ describe('health', () => {
     await w.clock.advance(TICK)
     const up = lastStatus(w)
     expect(up, `up: expected "rmx … ●up …", received ${JSON.stringify(up)}`).toBeDefined()
-    expect(up).toMatch(/^rmx proj ●up \| v0\.91\.0 \| focus: .* \| q:3/)
+    // The store's version is the fixture's STORE_VERSION (MOD_VERSION), never a literal (bug-587).
+    const v = STORE_VERSION.replaceAll('.', '\\.')
+    expect(up).toMatch(new RegExp(`^rmx proj ●up \\| v${v} \\| focus: .* \\| q:3`))
     expect(up).not.toContain('≠')
     expect(up).not.toContain('hub↓')
 
