@@ -154,6 +154,19 @@ no hook config, nothing a CLI or hook process loads. {#d2b-lead}
   print one line per segment and exit 1 naming any segment left. A CLI admin command, not a
   verb: no agent deletes telemetry (subagents are read-only on live stores); GREEN adds it to
   the verb parity test's CLI-only set.
+- **The command's shape.** `rmx telemetry` (`cli/daemon_cmds.py:978`) becomes a click group
+  with `invoke_without_command=True`, so every current `rmx telemetry [options]` call runs as
+  today, and `retention` is its subcommand; the generated CLI-tree docs are regenerated.
+- **Failure modes of the answer.** A destination file of the same name and sha256 counts as
+  archived (a rerun after a crash removes the store copy); one with another sha256 is refused
+  for that segment, which stays. An unwritable `DIR` or a failed check removes nothing.
+  `--delete` with no terminal and no `--yes` reads no answer, so it keeps everything and exits
+  1 saying so. A segment answered while the tick offers more is unaffected: each answer acts
+  only on the segments it listed. The answer takes the class's lock only to remove a segment's
+  file and record it in `telemetry-retention.json`.
+- **Status.** `rmx daemon status --json` carries `retention`: per class the last close (time,
+  segment, reason), the last tick run, the offered segments (count, bytes), subscriber failures
+  and the last error; the text form prints one line per class.
 
 ## D4. Rollup keys {#d4-keys}
 
@@ -215,7 +228,10 @@ The verb host writes no row for an `rmx_bus_wait` request answered 2xx with no d
 "outcome": "empty", "count", "first_ts", "last_ts", "session"}` when the session's next wait
 delivers (before that wait's row), when the window's hour has passed (checked on each wait),
 and at the host's stop. A hard kill loses at most one window's count. This amends 24.2 R9's
-"one row per call" ([[task-24.2-daemon-verb-host-http#r9]]) for this one verb. {#d9-body}
+"one row per call" ([[task-24.2-daemon-verb-host-http#r9]]) for this one verb. Every reader that
+counts calls counts a count row as its `count`: `_aggregate_cli_rows` (`telemetry.py:809`),
+`summarize_context` (`:1125`), `agent_usage_report` (`:2174`) and D4's rollup (`rows` adds
+`count`), so `rmx telemetry` reports the same number of waits as before. {#d9-body}
 
 ## D10. `query.log` keeps no prompt text (Q287, Q288) {#d10-query}
 
@@ -240,7 +256,10 @@ every other kind keeps its body, which two `rmx telemetry` reports read (`teleme
 - **AC-4** The SessionStart entry prints the offer line once per newly offered segment, and
   not again until another is offered; `--archive DIR` moves the offered segments with size and
   sha256 checked; `--delete` removes them after a yes; neither touches the live file or an
-  unoffered segment; lifetime counts are unchanged across both. {#ac-4}
+  unoffered segment; lifetime counts are unchanged across both; a same-sha destination counts
+  as archived, another sha is refused and the segment stays; `--delete` with no terminal and no
+  `--yes` keeps everything and exits 1; `rmx telemetry` with each of its current options runs as
+  before the group. {#ac-4}
 - **AC-5** At each crash point (a `.rotating` file half split; a rollup appended and the
   segment not yet offered; a segment archived and not yet removed) lifetime counts are exact
   and the next run finishes. {#ac-5}
@@ -255,7 +274,8 @@ every other kind keeps its body, which two `rmx telemetry` reports read (`teleme
 - **AC-10** A launchd log over 4 MiB is rotated at the next start; the start's own line is in
   the fresh file. {#ac-10}
 - **AC-11** 20 empty waits and one delivering wait write two rows (one with `count` 20); the
-  hour's end and the host's stop each flush an open count. {#ac-11}
+  hour's end and the host's stop each flush an open count; `rmx telemetry` counts 21 waits.
+  {#ac-11}
 - **AC-12** A `scan` row holds no prompt text; a `context` row keeps its body. {#ac-12}
 - **AC-13** The rotate event: the closing append returns while a subscriber is held on a gate;
   subscribers run on the tick thread in registration order, each once per segment; a raising
@@ -280,7 +300,7 @@ Locks are held by a real `jsonl_ledger.locked` in the test, never patched. {#red
 |---|---|---|---|---|
 | R1 | `test_a_telemetry_class_closes_a_segment_when_it_fills` [daemon's verb-host append crosses the size (cli.log); query.log; recall-events; CLI append past the size (no close); hook_failures by the bash wrapper (tick); a first-run oversized file split] | new `tests/test_telemetry_retention.py` | AC-1 | `AssertionError: cli.log is 70 KiB over a 64 KiB segment and no segment was closed` |
 | R2 | `test_a_segment_past_60_days_or_the_class_size_is_rolled_up_and_offered` [age; size; both; live file over size (not offered); an unreadable line] | `tests/test_telemetry_retention.py` | AC-2, AC-3 | `AssertionError: no retention run in daemon status after the tick` |
-| R3 | `test_the_user_is_asked_before_a_segment_leaves` [SessionStart line once; second session silent; `--archive DIR`; `--delete` with yes; `--delete` answered no (kept); live file and unoffered segment untouched] | `tests/test_telemetry_retention.py` | AC-4 | `Error: No such command 'retention'.` |
+| R3 | `test_the_user_is_asked_before_a_segment_leaves` [SessionStart line once; second session silent; `--archive DIR`; `--delete` with yes; `--delete` answered no (kept); `--delete` with no terminal (kept, exit 1); destination with the same sha; with another sha (refused); live file and unoffered segment untouched; `rmx telemetry --since`, `--agent-usage`, `--zero-results` unchanged (pass)] | `tests/test_telemetry_retention.py` | AC-4 | `Error: No such command 'retention'.` |
 | R4 | `test_an_interrupted_rotation_or_answer_counts_each_row_once` [half-split `.rotating`; rollup without offer; archived and not removed] | `tests/test_telemetry_retention.py` | AC-5 | `AssertionError: no retention run in daemon status after the tick` |
 | R5 | `test_an_append_during_a_rotation_is_kept` [CLI row while the test holds the lock; wrapper row while the lock is held; `lockf` missing (unlocked, said)] | `tests/test_telemetry_retention.py` | AC-6 | `AssertionError: wrapper appended while the ledger lock was held` |
 | R6 | `test_readers_see_the_same_rows_across_a_rotation` [`rmx telemetry`; `--agent-usage`; `rmx cli-log`; `delivered_in_session` across the segment edge] | `tests/test_telemetry_retention.py` | AC-7 | (pass) at HEAD: no rotation exists; a guard for D5 |
@@ -288,7 +308,7 @@ Locks are held by a real `jsonl_ledger.locked` in the test, never patched. {#red
 | R8 | `test_rmxd_log_rotates_at_its_cap_and_tailers_follow` [cap 64 KiB; a streaming `rmx ingest`; two rotations keep one `.1`] | `tests/test_telemetry_retention.py` | AC-9 | `AssertionError: rmxd.log is 70 KiB over a 64 KiB cap, no rmxd.log.1` |
 | R9 | `test_a_repeated_skip_is_logged_once_per_change` [learn-disabled, 5 ticks, same depth; depth changes; 20 unchanged GMD docs] | `tests/test_daemon_learn_guard.py`, `tests/test_ingest_progress.py` | AC-9 | `AssertionError: 5 learn-disabled lines for one state` |
 | R10 | `test_a_launchd_log_is_capped_at_start` [daemon "already running" start; hub; session indexer] | `tests/test_telemetry_retention.py` | AC-10; the test opens the file `O_APPEND` as launchd does (the faked boundary: RED adds its `workflow/test_mock_registry.md` row with the test) | `AssertionError: daemon.stderr.log 5 MiB over a 4 MiB cap at start` |
-| R11 | `test_an_empty_bus_wait_is_a_count_not_a_row` [20 empty + 1 delivering; window end; host stop] | `tests/test_hub_http.py` | AC-11 | `AssertionError: 21 cli.log rows for 20 empty waits and one delivery` |
+| R11 | `test_an_empty_bus_wait_is_a_count_not_a_row` [20 empty + 1 delivering; window end; host stop; `rmx telemetry` counts 21 waits] | `tests/test_hub_http.py` | AC-11 | `AssertionError: 21 cli.log rows for 20 empty waits and one delivery` |
 | R12 | `test_query_log_keeps_no_prompt_text` [scan row; context row keeps its body] | `tests/test_telemetry_outcomes.py` | AC-12 | `AssertionError: prompt text in query.log` |
 | R13 | `test_the_rotate_event_runs_each_subscriber_once_off_the_request_thread` [gated subscriber, append returns; order; a raising subscriber; restart between two subscribers; tick interval set long; one `summary` line per close] | `tests/test_telemetry_retention.py`, an in-process `Daemon` (the `_make_daemon` shape of `tests/test_daemon_dense_ops.py`) with a test subscriber registered through `retention.on_rotate` | AC-13 | `AttributeError: module 'refmatrix' has no attribute 'retention'` |
 | R14 | `test_a_ledger_that_never_fills_is_cut_by_age` [hook_failures rows 61 and 10 days old; a class with no row past 60 days (nothing sealed)] | `tests/test_telemetry_retention.py` | AC-14 | `AssertionError: no retention run in daemon status after the tick` |
@@ -304,16 +324,23 @@ without reopening → R8's tail; the skip logged per tick → R9; the cap checke
 → R10 "already running"; the count never flushed at stop → R11; subscribers run on the
 appending thread → R13 gate case; a subscriber run again after a restart though recorded done →
 R13 restart case; a CLI append closing a segment → R1 CLI case; the age cut keeping old rows
-live → R14; closes left to the tick only → R13's long-interval case. {#mutants}
+live → R14; closes left to the tick only → R13's long-interval case; a count row read as one
+call → R11's `rmx telemetry` case; an archive that removes before its sha check → R3
+other-sha case; `rmx telemetry` turned into a group without `invoke_without_command` → R3's
+unchanged-options case. {#mutants}
 
 ## Files {#files}
 
 `jsonl_ledger.py` (`append(reap=False, rotate_at=)`, the close, the split, `class_files`, the
 limits, the rollup, lifetime counts), a new `retention.py` (the rotate event's registry, queue
-and dispatch record, `rotate_at`, the built-in subscribers), `telemetry.py` (the three writers, the readers, rollup keys, the
-lifetime line, `scan` bodies, the `retention` command's core), `cli/` (`rmx telemetry
-retention`; `rules fire --event SessionStart`'s offer line), `daemon.py` (`telemetry_retention`
-on the tick, status, `_log`'s cap, the skip lines, the launchd cap), `hub.py` and
+and dispatch record, `rotate_at`, the built-in subscribers `rollup`, `limits`, `summary`),
+`telemetry.py` (the three writers, the readers through `class_files`, rollup keys, count rows
+in `_aggregate_cli_rows`, `summarize_context` and `agent_usage_report`, the lifetime line,
+`scan` bodies, the `retention` command's core), `cli/daemon_cmds.py` (`rmx telemetry` as a
+group, its `retention` subcommand, `rmx cli-log` and `rmx log` through `class_files`),
+`cli/admin_cmds.py` (`rules fire --event SessionStart`'s offer line), the generated CLI-tree
+docs, `daemon.py` (`telemetry_retention` on the tick, the tick's wait on the event queue,
+`retention` in status, `_log`'s cap, the skip lines, the launchd cap), `hub.py` and
 `session_ingest.py` (the launchd cap at start), `verbs_host.py` (the empty-wait count),
 `hooks.py` (`_counted`'s `lockf`), `hook_reports.py`, `instructions.py` (`failure_report`),
 `use_observations.py`, `modctl.py`, `cli/ingest_cmds.py`, `ui/server.py` (reopen on rotation),
@@ -334,6 +361,10 @@ against master at the merge ([[spec-lessons#i-stale-by-another-task]]). {#specs-
 
 ## Risks {#risks}
 
+- SA-1: R1 and R2 run the real daemon tick and the real verb host; the seed rows copy the dev
+  logs' row shapes.
+- SA-2: every test goes through `rmx`, the generated SessionStart or wrapper command, the hub's
+  socket or a real daemon; R13's in-process daemon uses the registry's public API, not a patch.
 - SA-3: every writer of the four classes is in D1 and every reader in D5 (`rg -n
   "CLI_LOG_NAME|LOG_NAME|EVENTS_NAME|HOOK_FAILURES_REL|cli.log"` at HEAD; GREEN lists any it
   adds); every writer of `rmxd.log` is the daemon's `_log` (else D7's position count
@@ -346,8 +377,15 @@ against master at the merge ([[spec-lessons#i-stale-by-another-task]]). {#specs-
   ledger lock.
 - SA-5: a store with no running daemon is not rotated and its status says `never`.
 - SA-6: each limit has a real state in R2 (an aged segment, an oversized class).
-- SA-7: a failed rotation, a missed lock, a failed archive check and an offer the user has not
-  answered are each said and counted.
+- SA-7: a failed rotation, a missed lock, a failed archive check, a raising subscriber and an
+  offer the user has not answered are each said and counted.
+- SA-8: handed off with owners: `sync.log`, `helix.log`, `hub.log` to 33.7 (Q291, the lead's
+  deferral row); the bus push, compression and the hook-cost watch to their own tasks, the
+  `global:queues` summary to 17.2 (L540); facts.log's segments to 33.4.
+- SA-9: AC-2 counts rows per key before and after (the rollup's claim), and AC-11 counts waits
+  as `rmx telemetry` reports them, not rows in a file.
+- SA-10: each E line names the missing behaviour (no close, no run in status, no command, a
+  row per wait); R6 passes at HEAD and is marked so.
 - [[spec-lessons#i-decision-against-risks]]: D2's "offer, never delete" means a class can grow
   past 128 MiB when the user does not answer; that is the user's rule (L537: nothing deleted
   unasked), and AC-3 pins it, so no later change may read the limit as a delete trigger. D2b

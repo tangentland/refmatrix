@@ -80,7 +80,7 @@ render, and reads nothing into context. {#why}
 | POP queue rows | `workflow/pop/queue/<row>.md` | `pop/queue/<row>` | `<row>` (`6c`) |
 | POP plan rows | `workflow/pop/plans/<n>.md` | `pop/plans/<n>` | `<n>` |
 | POP standalone rows | `workflow/pop/standalone/<slug>.md` | `pop/standalone/<slug>` | `<slug>` |
-| release rows (both tables) | `workflow/pop/releases/<version>.md` | `pop/releases/<version>` | `<version>`, `row-7` |
+| release rows (both tables) | `workflow/pop/releases/<version>.md` | `pop/releases/<version>` | `<version>`, `row-7-releases` |
 | ch-bsd findings, open and closed | `workflow/bullshit/findings/<id>.md` | `bullshit/findings/<id>` | `<id>` lowercased |
 
 {#d1-table}
@@ -120,9 +120,21 @@ refs: bug-556, bug-582..586; L513, L516
   anything after ` / ` dropped, spaces as `-`: `what remains` → `what-remains`, `what it is` →
   `what-it-is`, `finding (one line)` → `finding`, `owner / next` → `owner`, `fixed by` →
   `fixed-by`. An empty cell is an absent key; `\|` is stored as `|` (the renderer escapes it).
-- **The row id is not an attribute.** The POP's `#` is the anchor (`@anchor`); a finding's id is
-  the heading text as written (`@title`), its anchor the lowercase. Other titles: the bold lead
-  of `item`; `Plan <n>`; the task cell without `[[ ]]`; the release cell without `**`.
+- **The row id is not an attribute.** The anchor (which is also the file name and the id's last
+  part) and the heading text come from the row, per table:
+  - queue and plans: the anchor is the `#` cell (`6c`, `33`); the title is the bold lead of
+    `item` (else the anchor) and `Plan <n>`;
+  - standalone: the anchor is the doc id the `task` cell links (`[[task-agent-start-context]]`
+    → `task-agent-start-context`), else the cell slugged (below: `G32, the m1 r2-lite confirm`
+    → `g32-the-m1-r2-lite-confirm`); the title is the cell without `[[ ]]`;
+  - releases: the anchor is the `release` cell without `**`, slugged (`0.94.0`,
+    `0.99.1-0.99.3`, `Row 7's releases` → `row-7-releases`); the title is that cell without
+    `**`;
+  - findings: the title is the `id` cell as written (`@title`), the anchor its lowercase.
+
+  To slug: lowercase, drop inline-code marks and a trailing `'s`, write each run of characters
+  outside `[a-z0-9.]` as `-`, trim `-` at both ends. A derived anchor that does not match
+  lint's id pattern is refused by the migration (R2).
 - **Prose after a blank line** is the record's body; no view shows it.
 - **An id is never reused** from now on: lint's `duplicate-doc-id` over `workflow/`, `finished/`
   included, refuses one.
@@ -179,11 +191,26 @@ releases.md #queue-releases, #proposed-1-0:
 - **No `--render` flag** (Q307): the render is `lint-gmd.sh`'s hand run (D6), or one
   `gmd view render`. A missed render is `stale-view` at the commit's check-only gate. A view
   region is never hand-edited; a merge conflict inside one is resolved by re-rendering.
-- **Where the recipe is written:** the POP's `#rule-current-state` and `#rule-one-home`,
-  `OPEN.md` `#rules`, `CLOSED.md` `#purpose`, `releases.md` `#moved`, ORCHESTRATION
-  `#pop-truth` and `#reports`, release-deploy `#checklist-release` step 2 (keeping its four
-  literals). Packaged templates stay as they are: a consumer without records edits tables.
-  {#d3-body}
+- **Where the recipe is written** (GREEN's hand edits, in the migration commit):
+  - the POP's `#rule-current-state`: a row is its record under `workflow/pop/<kind>/`, its state
+    the record's `state`; the edit and render recipe; `order` and how to place a row; a fenced
+    record template;
+  - the POP's `#rule-one-home`: a row is cited `[[pop/queue/<row>]]`; the POP's lead paragraph:
+    a finished row's record moves by `git mv` (Q306) instead of being appended;
+  - `OPEN.md` `#rules`: a finding is a record under `findings/`, added by writing it; it leaves
+    the open view only with `outcome`, `evidence` (a fix sha reachable from `master`, or an
+    L-row) and `closed`; the `question`, `prior`, `reach` and `class` rules stand, as
+    attributes;
+  - `CLOSED.md` `#purpose`: its rows are the records with an `outcome`; nothing is appended by
+    hand;
+  - `releases.md` `#moved`: a shipped release's record moves by `git mv`;
+  - ORCHESTRATION `#pop-truth` (the POP row is its record) and `#reports` (a finding is opened
+    and closed as a record);
+  - release-deploy `#checklist-release` step 2: walk `OPEN.md`'s view, close by `attr set`,
+    keeping its four literals;
+  - `pop-finished.md`: one line per archived record.
+
+  Packaged templates stay as they are: a consumer without records edits tables. {#d3-body}
 
 ## D4. The readers and the checks {#d4-readers}
 
@@ -194,6 +221,13 @@ releases.md #queue-releases, #proposed-1-0:
   the POP's directory, with fenced lines skipped; a `/` path means the `*.md` files directly in
   it. A POP with no marker behaves exactly as today. The fix line says "stage the POP or the
   record you changed". A release record is not a POP source, as `releases.md` is not today.
+  - **Interface:** `checks.pop_sources(pop_text) -> list[str]`, repo-relative, a directory
+    ending in `/`. Marker params follow SPEC §3's grammar (`k=v`, `k="v w"`); `from` is split on
+    `,`, joined to the POP's directory and normalized. A path that leaves the repo, or a marker
+    with no `from`, adds nothing (lint reports it as `view-source-outside` or
+    `view-bad-param`). R10 holds it equal to `lint.view_sources`.
+  - **The commit's own change:** `git diff --name-only <parent> <commit>` (while the commit is
+    being made, `--cached` against `HEAD`), limited to the POP and its sources.
 - **`open-findings`: no change.** It reads `OPEN.md`'s rendered view at the commit. The same
   event's `gmd-lint` check refuses a view that differs from its records (strict `stale-view`), so
   the rows it reads are the records'. It is packaged and cannot load the vendored toolkit, and
@@ -211,7 +245,8 @@ releases.md #queue-releases, #proposed-1-0:
   reader, no table fallback.
 - **`pop-drift.py`**: "named in the POP" means named in the POP file or in any file its views
   read (`view_sources`), so a sha in a record's `refs` or body counts. A toolkit that cannot
-  load is exit 1, `cannot run`, never a narrower search.
+  load is exit 1, `cannot run`, never a narrower search. A source file that cannot be read is
+  one `POP drift: cannot read <file>: <error>` line, never a silent skip.
 - **`brief.py`** (Q305): `_WORKFLOW_NODE_RE` gains `^(pop|bullshit)/`, so a `contradicts` edge
   on a record node is skipped as workflow-authored, like the `plan-of-plans` and `bsd-` nodes;
   the `/` keeps a corpus name such as `popcorn-notes` reported (G3).
@@ -233,8 +268,14 @@ seven tables of D1 once, by a per-table map in the script.
   count differs from its header: exit 1 naming the table and row, nothing written to the repo.
 - Equal: it writes the records and the four docs and prints `<table>: N rows -> N records`.
   `--dry-run` writes nothing.
-- The four docs' rule text (D3) and their `gmd: "0.2"` ride the same commit; `lint-gmd.sh
-  --check` exits 0 after it.
+- **Interface:** `python3 scripts/records-migrate.py [--root DIR] [--dry-run]`; `--root` is the
+  checkout to migrate (default: the script's repo; the tests pass a scratch checkout). Exit 0
+  migrated or dry run, 1 refused (above), 2 an invocation error or a missing input (a view doc,
+  the vendored linter), named.
+- **What it writes:** the record files, and in each of the four docs only the replaced table
+  (now a marker, its rendered region and the end marker; the prose and paragraph anchors around
+  it stay) and the `gmd:` line. The rule text (D3) is GREEN's hand edit in the same commit;
+  `lint-gmd.sh --check` exits 0 after it.
 - It stays, its docstring naming this one use; a consumer (H1.f) can run it on its own POP.
   {#d5-body}
 
@@ -302,7 +343,7 @@ amendment) merged. A test that reads the real tree carries `repo_guard`.
 | # | test | asserts | E at HEAD |
 |---|---|---|---|
 | R1 | `test_bookkeeping_records.py::test_migration_writes_one_record_per_row` [the seven tables as fixtures of verbatim real rows: the 4 `\|` rows, an uppercase id, bold items, an empty cell, wikilinks and inline code in cells, two release tables over one directory, a `CLOSED.md` row out of date order] | one record per row at D1's path, id and anchor; `order` seeded 10, 20, … per directory in document order, unique in each; `lint.py --strict` clean on every record and view doc; each view's rows equal its table's in order (findings: stably by date, the moved row printed); a second run is a no-op | `can't open file '…/scripts/records-migrate.py'` |
-| R2 | `…::test_migration_refuses_a_lossy_table` [a duplicate id; ids equal once lowercased; a row with an extra cell] | exit 1 naming the table and row; the scratch tree's bytes unchanged | as R1 |
+| R2 | `…::test_migration_refuses_a_lossy_table` [a duplicate id; ids equal once lowercased; a row with an extra cell; a row whose derived anchor is not anchor-safe] | exit 1 naming the table and row; the scratch tree's bytes unchanged | as R1 |
 | R3 | `test_instruction_checks.py::test_check_states` [`pop-in-commit/plan-status-with-pop-record`, `merge-with-pop-record`, `pop-record-in-merge-commit-itself`, `view-reads-another-dir`] | the hook lets the commit through: the POP's view reads `pop/queue/` (the last case `rows/`) and the commit carries only a record there | `<case>: pop-in-commit failed on its passing state` |
 | R4 | `…::test_check_states` [`question-cell/finding-record-without-question`] | a commit carrying only a findings record whose BULLSHIT `question` is absent is stopped, naming the record | `<case>: the stop does not name question-cell` |
 | R5 | `test_bookkeeping_records.py::test_bsd_tally_reads_the_records` [a stale region whose record has its question and whose region shows `-`; the reverse; a closed record] | exit 0 on the first; exit 1 naming `findings/<id>.md` on the second; the closed record counts as upheld | exit 1, `… OPEN.md:<n>: BULLSHIT-level row has question '-'` |
@@ -310,6 +351,8 @@ amendment) merged. A test that reads the real tree carries `repo_guard`.
 | R7 | `…::test_real_views_serve_their_readers` (repo_guard) [the real tree; planted: `OPEN.md`'s view without `level`] | the POP's `#queue`, `#plans` and `#standalone`, `OPEN.md`, `CLOSED.md` and the two release sections each hold one view; `OPEN.md`'s `head` has `id` and `level`; `bsd-tally.py` exits 0 on the real tree; the planted case fails | `plan-of-plans#queue holds no gmd:view` |
 | R8 | `test_memory_brief_cli.py::test_contradicted_excludes_workflow_authored_citation_edges` [`pop/queue/6c#6c`, `pop/releases/0.94.0#0.94.0`, `bullshit/findings/i1g-early-b1#i1g-early-b1`, each against `adr-0087#zone-class`] | `brief.contradicted(store) == []` and the skip counts as `workflow_authored` | `assert [Brief(cls='contradicted', label='pop/queue/6c#6c vs adr-0087#zone-class', …)] == []` |
 | R9 | `test_bookkeeping_records.py::test_lint_gmd_renders_by_hand_and_only_checks_at_the_gate` [a gate-tree checkout with a record edited after its view was rendered: by hand; `--check`; `RMX_CHECK_ON=commit` and no flag; `scripts/checks/gmd-lint.sh` with `RMX_CHECK_FILES` naming the record] | by hand: exit 0, the view equals its render, one `rendered <file>#<anchor>` line; the other three: exit 1 naming `stale-view`, the tree's bytes unchanged | by hand: exit 1, `[stale-view]`, the doc unchanged |
+
+| R10 | `…::test_pop_in_commit_reads_the_sources_lint_renders` [the real POP (repo_guard); a fixture POP with a quoted `from` naming two paths, a marker inside a fence, a marker with no `from`] | every file `lint.view_sources` lists matches `checks.pop_sources`, and a file no view reads matches none | `AttributeError: module 'refmatrix.checks' has no attribute 'pop_sources'` |
 
 {#red-table}
 
@@ -337,7 +380,8 @@ amendment) merged. A test that reads the real tree carries `repo_guard`.
   11. `order` seeded per table, not per directory (R1, unique in each directory);
   12. the brief namespaces matched without their `/` (G3);
   13. `lint-gmd.sh` renders under `RMX_CHECK_ON` (R9);
-  14. `--check` passed through to `lint.py` (R9: lint refuses the flag, exit 2, not `stale-view`).
+  14. `--check` passed through to `lint.py` (R9: lint refuses the flag, exit 2, not `stale-view`);
+  15. `pop_sources` reads a fenced marker or splits a quoted `from` on its space (R10).
 - **Live check** (GREEN, in its clone, on copies): `records-migrate.py --dry-run` on the real
   tree prints 16, 26, 9, 4 + 7, 15 and 170 and its one `moved:` line; `bsd-tally.py` output
   byte-identical before and after the migration; `pop-drift.py` lines identical;

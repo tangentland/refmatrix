@@ -34,10 +34,10 @@ change (one agent, no red run) ────────────────�
 
 | kind | what it is | spec | tests | hands | review |
 |---|---|---|---|---|---|
-| **Feature** | functionality a plan defines (its first build) | one page: ACs + the RED test list | RED writes them, seen failing at a commit without the fix | RED and GREEN: two `ch-builder` instances (L392) | the lead reads the diff; ch-bsd at the plan's completion or the release |
+| **Feature** | functionality a plan defines (its first build) | complete and concise, no page limit (L550): ACs + the RED test list | RED writes them, seen failing at a commit without the fix | RED and GREEN: two `ch-builder` instances (L392) | the lead reads the diff; ch-bsd at the plan's completion or the release |
 | **Change** | anything else small: one area, no new contract | none | the lead's brief names any test; no red run (L413, L414) | one agent | the lead reads the diff and the test output |
 | **Bug fix** | one registry row | none | the lead's brief names any test; the row's symptom is the seen-failing evidence; no red run (L413) | one agent | the lead reads the diff and the test output |
-| **Bug-fix group** | adjacent bugs fixed together (one mechanism or area) | one page: the rows and their tests | the lead's brief names them; RED and GREEN only when the group holds a major finding or a class fix (L415) | one agent, or RED and GREEN under that condition | as the kind it runs as; the release pass covers it |
+| **Bug-fix group** | adjacent bugs fixed together (one mechanism or area) | the rows and their tests | the lead's brief names them; RED and GREEN only when the group holds a major finding or a class fix (L415) | one agent, or RED and GREEN under that condition | as the kind it runs as; the release pass covers it |
 
 **The dividing line (L415).** RED and GREEN in separate hands for **initial development** (a
 feature's first build, with its spec), a **major ch-bsd finding** (BULLSHIT or GATE) and a
