@@ -39,3 +39,8 @@ graphify-out/
 
 # Obsidian vault state (the user removed it from the repo, 2026-12-07)
 .obsidian/
+
+# Claude Code writes the mod a tsconfig.json (extending .claude-plugin/types/, which ignores
+# itself) each time it loads the mod from an owned folder (2.1.337, the types header); type-check
+# only (noEmit). Seen untracked in the deploy tree at the 0.93.0 deploy.
+mod/tsconfig.json
