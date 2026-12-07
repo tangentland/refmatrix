@@ -5,7 +5,7 @@ title: "Plan 36: one mechanism for exposing context: a typed pool curated at wri
 tags: [plan, context, memory, injection, lessons, agents]
 metadata:
   node_type: plan
-  status: drafting
+  status: approved
   created: 2026-12-07
 ---
 

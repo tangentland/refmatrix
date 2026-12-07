@@ -4,14 +4,14 @@ id: refmatrix/adr-0009-context-pool-and-selection
 title: "ADR-0009: One pool of context items in the graph, related by attributed edges, curated at write time and selected by event, who, mode and scope through one select step"
 tags: [adr, context, memory, lessons, injection, selection, curation, modes, code-areas, graph, edge-attributes, plan-36]
 metadata:
-  status: Proposed
+  status: Accepted
   created: 2026-12-07
 ---
 
 # ADR-0009: The context pool, its curator and its selection {#root}
 
-**Status:** Proposed (ch-architect arch-360, 2026-12-07; the lead reviews it whole, L557; the
-user accepts) · **Date:** 2026-12-07 · **Implementation:** plan 36, tasks 36.1 to 36.8
+**Status:** Accepted (the user, 2026-12-07, L576, Q337; written by ch-architect arch-360 as
+Proposed, reviewed whole by the lead, L557) · **Date:** 2026-12-07 · **Implementation:** plan 36, tasks 36.1 to 36.8
 
 Every piece of context an agent may need (a feedback rule, an impression lesson, a spec lesson,
 a registry lesson, a class fix, a ruling, a unit, a fact) is one **item**: an entity of the
@@ -303,8 +303,8 @@ a concept namespace in the graph (L568). {#scope-lead}
 
 A mode says what kind of work a context is doing, so that select puts first the kinds of item
 that work needs (L561). It is **read from STM and the event, never declared by the agent**, and
-**it orders what is sent; it never excludes a kind and never hides a rule.** This departs from
-L561's intersection, pending the user's answer ([[#open-mode]]): read as a kind filter, the
+**it orders what is sent; it never excludes a kind and never hides a rule.** This refines
+L561's intersection, by the user's answer (L576, Q338, [[#open-mode]]): read as a kind filter, the
 mode lost 3 priors and gained 1 at 2 KB (architects lost their deferral impression, a builder a
 project fact), so it reorders instead ([[plan36-replay-2026-12-07#mode]]). Enforcement and unit bindings ignore it. Each row is a node
 an item can be `scoped-to`. {#modes-lead}
@@ -602,7 +602,7 @@ re-specs the task. {#amends-pointers}
    their knowledge query pending 36.7's comparison: for each, the delivered-then-used rate and
    the held share before and after the held filter, and a decision point on whether the prompt
    query stays; Family stays as the mechanism facet (L572). {#open-answered}
-3. **Mode reorders, or cuts? Pending the user's answer.** L561 (the user) says the selection
+3. **Mode reorders, or cuts? Answered: reorders** (the user, L576, Q338 = a). L561 (the user) says the selection
    step intersects recall with the mode: candidates cut by mode before relevance ranks them.
    This ADR's [[#modes]] and [[#select-rank]] reorder kinds by mode and never exclude one. The
    evidence is rep-365's replay ([[plan36-replay-2026-12-07#mode]]): read as a kind filter, the
@@ -611,8 +611,8 @@ re-specs the task. {#amends-pointers}
    touched a salience row. **Recommendation:** reorder, as written. A mode's need is kept (its
    kinds rank first), the rows a cut loses are kept, and shadow mode (every weight 1) measures
    the order before any channel trusts it. A user answer of "cut" restores the intersection in
-   [[#select]]'s candidate step and the kind column becomes "admits". The lead puts this to the
-   user when the ADR goes up for acceptance. {#open-mode}
+   [[#select]]'s candidate step and the kind column becomes "admits". The user chose reorder
+   (L576). {#open-mode}
 
 Left to measures, not to asks: the push threshold of 1 or 2 and the mode kind weights (36.5's
 replay); the relevance order against the replay's bar ([[#select-replay]]); the tool-event leg's

@@ -5,7 +5,7 @@ title: "Task 36.1: named code areas: every tracked file in exactly one area, eac
 tags: [task, plan-36, code-areas, scope, context, checks, verbs, graph]
 metadata:
   node_type: task
-  status: drafting
+  status: approved
   kind: feature
   pop_row: 36
   plan: plan-36-context-exposure
