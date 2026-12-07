@@ -86,6 +86,7 @@ Moved from `workflow/plans/` on 2026-11-26 (the user: "do the plan-task org too"
 - [[plan-11-helix-phase2-versioned-graph]] — Helix phase 2, Option B — a versioned edge store so the graph has a past tense
 - [[plan-12-open-bug-remediation]] — The six open bugs: make the cost knowable, the decay detectable, the bytes trustworthy (6 task specs)
 - [[plan-14-grep-learning-measurement]] — Does funnelling grep through rmx actually teach the graph anything? Instrument it, give it an off switch, and replay the corpus against both arms (4 task specs)
+- [[plan-24-mod-transport]] — Claude Code integration as a mod: real session identity, in-engine context and observation, the verb host over HTTP, the generated mod surface, distribution, `rmx mcp` retired on the Claude Code path; completed 2026-12-07 (0.92.0, 0.93.0; 10 task specs)
 - [[plan-3-verbs-parity]] — Every MCP tool is a verb; CLI and MCP are adapters; parity is a test (7 task specs)
 - [[plan-4-daemon-resilience]] — A read never kills the daemon; index corruption is repaired in-band; supervisors never SIGKILL a working daemon (6 task specs)
 - [[plan-5-memory-bridge-complete]] — The memory bridge ingests every file, counts what it skips, survives overlap, and is tested for real (3 task specs)
