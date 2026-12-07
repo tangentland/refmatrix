@@ -1197,6 +1197,11 @@ _HINT_TABLES = {
     "compose.py:USER_ROUTES": (
         "test_install_commands_user_level.py::test_every_user_level_hint_works"),
     "switches.py:SWITCH_LINES": "test_scan_prompt_dedup.py::test_every_switch_hint_works",
+    # bug-619: the agent check (0930-B1) and the writer-swap refusal (0930-B2) print through
+    # their tables
+    "agent_ledger.py:CHECK_LINES": "test_hook_wiring.py::test_every_agent_check_hint_works",
+    "daemon.py:SWAP_REFUSAL_LINES": (
+        "test_ingest_partition_yield_race.py::test_every_swap_refusal_hint_works"),
 }
 _UNTABLED_HINTS = {
     "brief.py": ("render_gmd",),

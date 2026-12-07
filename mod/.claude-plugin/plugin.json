@@ -1,6 +1,6 @@
 {
   "name": "rmx",
-  "version": "0.92.0",
+  "version": "0.93.0",
   "description": "refmatrix for Claude Code: the verb surface as mod tools over the daemon's HTTP socket (task 24.4 generates the surface; 24.5 registers it)",
   "types": "./types/index.d.ts",
   "userConfig": {
@@ -26,6 +26,22 @@
       "title": "Outbox capacity",
       "description": "Undelivered engine writes kept for replay; past this the oldest is dropped, loudly.",
       "default": 2000
+    },
+    "bus_wake": {
+      "type": "string",
+      "title": "Bus wake",
+      "description": "Deliver bus mail addressed to this session (its address, replies to what it published, and the wake_channels patterns) by starting a turn when the session is idle; an agent's mail goes to that agent.",
+      "options": [
+        "on",
+        "off"
+      ],
+      "default": "on"
+    },
+    "wake_channels": {
+      "type": "string",
+      "title": "Bus wake channels",
+      "description": "Comma-separated channel patterns whose new messages also wake the session ({store} is this project's store name); empty for addressed mail and replies only. A session: pattern is refused.",
+      "default": "proj:{store}:*"
     }
   }
 }

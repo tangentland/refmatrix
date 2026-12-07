@@ -331,3 +331,308 @@ Eight full-suite gates. 30.6 (with G30), 21.5 phase M and the plan-24 freshness 
 after its release deploys ([[orchestration#release]]).
 
 {#release-plan-pre-mod-body}
+
+## POP tail retired 2026-12-07 (L536) {#pop-tail-2026-12-07}
+
+The pre-mod freeze, the post-mod lists, the open flags and the 2026-11-15 pending bookkeeping, as they stood when the user asked for the POP after line 297 to be updated or removed. Every item is placed by [[6b-triage]] and its `#addendum` (L536). {#pop-tail-lead}
+
+### Pre-mod freeze (user, 2026-11-15)
+
+**The freeze line.** Before the mod transition (plan-24) begins, only this work is admitted:
+
+1. **Plan-29** code quality: 29.4's stages → 29.1 → 29.5 → 29.3 ∥ 29.2 → 29.4f → 29.6
+   (L118, Q29 = a).
+2. **Plan-30** adjacency + bitmap materialisation (30.0-30.5), plus **30.6** edge-type value
+   measurement ([[plan-30-materialisation#t6]]), with G30 folded into it; and G22 after release C
+   (L128).
+3. **Plan-31** pre-mod loose ends ([[plan-31-pre-mod-loose-ends]]): 31.1 bug-244 and bug-255,
+   31.2 bug-107 + bug-247, 31.3 the bug-242 ledger-anchor guard, 31.4 retire the standing lint
+   warnings, 31.5 the scan-prompt injection measured per block, then cut and tightened
+   (Q27 = b), 31.6 bug-251, one wikilink resolver for lint and ingest (Q30 = a).
+4. **From the L106 queue** (the user, Q28 = a, 2026-11-15; [[freeze-triage-2026-11-15]]; as
+   amended by L128):
+   T2 memory organisation (26.5 → 26.7 → 26.6 R3 → 26.8 → 26.9 ∥ plan-27), with the
+   cross-partition `rel:` probe first; bug-218; 25.2, 25.3, 10.3, with G32 first; T4 bounded
+   writes (bug-185 → 23.2 → 23.1 → 23.3 ∥ 23.5; bug-185 since moved to row 5b, Q117, L311); 21.2 → 21.4, after 31.5; 21.5 phase M; 22.6 R4
+   folded into 31.2.
+5. **The last pre-mod step** (L128, L129): the plan-24 freshness revision, to approval. The mod
+   starts when it is approved.
+
+The order is [[plan-of-plans#queue]].
+
+**Specs on master (2026-11-15).** The approved frozen spec branches are merged as they stand (the user: "although they are stale, they should be actionable still"): `spec-wave-t2` (26.5-26.9, plan-27) `3be7676`, `spec-wave-t4` (bug-185, plan-17/18 records) `327703d`, `spec-wave-t3b` (plan-10 10.2-10.6) `e2010bd`, `spec-wave-t3c` (21.5, plan-28 record) `b1be2e4`, `spec-wave-t56` (bug-218, 22.6 with R4; plan-16 / rest of plan-22 as post-mod records) `0a40f4b`, `spec-wave-t3a` (plan-19, 25.1b record, 25.2/25.3 inputs) at this commit. Stale citations are reconciled by RED and GREEN at build time (TDD_GOVERNANCE: stale ground truth is reconciled before the test). Plan-31's six specs are approved (L140, L149) and merged (`606c0c83`, `662abfa8`); what is built is its [[plan-of-plans#plans]] row. 30.6 has no spec yet; under Q55 = a (L221) a spec is needed only when a task is next.
+
+**Amended by L128 (2026-11-15, Q32-Q36 = a).** Admitted: G22 (after plan-30 release C), G30 (folded into 30.6), G32 (the m1 r2-lite confirm; 25.2 and 21.5 phase M wait on it), the cross-partition `rel:` probe (26.5 needs it). Moved post-mod: plan-10's dedupe 10.5 / 10.6 / 10.4 / 10.2 (10.3 and 31.5 stay). **The last pre-mod step:** the plan-24 freshness revision to approval (evidence: 31.5, 21.5 phase M, 30.6; 24.6 takes the tool-event builder); the mod starts when it is approved. The L127 re-evaluation of every post-mod item runs after the initial mod work is finished (L129).
+
+**The rule.** Nothing else is admitted before the mod except a bug that breaks something live
+(a crash, data loss, a wrong answer on the production path, a wedge). Everything else — new ideas,
+the lead's included — goes to the post-mod list below, with one line saying why it waits. A bug
+found during the frozen work is logged in the registry as always; it joins the queue only if it
+breaks something live, else it is marked `post-mod`. The goal the freeze serves (the user,
+2026-11-15): the core concept/graph representation more useful, context succinct and relevant,
+performance improved, busywork removed, loose ends tied up — "at some point I need to stop adding
+things and let the work finish."
+
+rel: depends-on -> [[plan-29-code-quality]]
+rel: depends-on -> [[plan-30-materialisation]]
+rel: depends-on -> [[plan-31-pre-mod-loose-ends]]
+rel: depends-on -> [[orchestration]]
+
+### Post-mod list
+
+### Moved post-mod by the L355 cut (2026-11-29)
+
+One line each; the full cells as they stood are in [[finished-pop-rewrites#queue-2026-11-29]]. Each is re-evaluated against the mod at row 18 before it is built.
+
+- **Instruction chain:** I1.f (rules and nested `CLAUDE.md`), I1.h (shrink always-on), I1.i (context review verb); H1.d (first packs), H1.e (security auditor), H1.f (roll out to the nine consumers), H1.g (archive cat-herder).
+- **Plan-29 cleanup:** row 4 (T0.7's clean run; 29.5 now runs its own baseline), 29.1 (registry triage), 29.3 ∥ 29.2 (converge shapes; mypy gate), 29.5's `store.py` half, 29.6 (citation re-point), T1 steps 2-4 (test hygiene).
+- **Plan-31:** 31.2 (purge / vacuum / replay agree), 31.5 steps 1-3, 31.6 (one wikilink resolver; brief `red-316` drafted), bug-185 (bulk GMD ingest).
+- **Plan-30 with G22 and G30** (materialisation; 30.0-30.6).
+- **Memory and recall:** T2 (26.5, 26.7, 26.8, 26.9, 27.x), 23.x bounded writes, 21.5 phase M; 25.2 / 25.3 and 21.2 / 21.4 are D1 held items, specified with the mod work (row 7, L361).
+- **Infrastructure:** T0.9 (test isolation), W1 (model workers as a service), E1 (environments from the lock), A1 (agent messaging; A1 (c) is in row 7 with the pane and wake, L361), P1 (lean-reset follow-through).
+- **Measurements:** the M-rows still open (M4-M6 follow-ups); U1 / SC follow-ups.
+- **Route-only rows:** bug-317 (`memory dedup` on the live catalog), MB1d (the open GATE).
+
+### Admitted before the cut
+
+Admitted after the mod transition, not before (each with why it waits). **Every item here is re-evaluated against the mod before it is built (L127): keep, re-spec onto the mod surface, merge, or drop. The re-evaluation runs after the initial mod work is finished (L129).** **Placed by L512:** branch-aware lint and inline term introspection after 1.0.0; generated frontmatter and anchors before 1.0.0, extended to standard section anchors (scope, why, depends) pulled by name ([[release-plan#proposed-1-0-table]], 0.96.0 with row 7, L515); the before/after node check with plan-34 slice 3; pre-split rows' trigger read in 0.95.0.
+
+- **Branch-aware GMD lint** (resolve links against the target branch ∪ `master`; bug-249's shape) —
+  the code-span-then-wikilink workaround is cheap and rare.
+- **Generated frontmatter / heading anchors** — new tooling; reduces ceremony but adds a feature.
+- **A before/after node check on GMD edits** (an edit is a graph mutation) — new machinery.
+- **bug-248** (transaction rollback leaves log events and bitmap bits) — a design change; nothing
+  live is known to roll back mid-write today.
+- **bug-250** (a missing path is not refused on the verb/op ingest routes) — validation; the
+  daemon's ingest errors on a missing path anyway.
+- **Pre-split rows / filter bitmaps** — already deferred with a trigger ([[plan-30-materialisation#deferred]]).
+- **Inline term introspection (`term...`)** (the user, 2026-11-15: "the ability to inline access
+  the metadata of a word/term/concept using something like adding an ellipsis… making every
+  word/term introspectable (descend into its associative network)"): an ellipsis-marked prompt
+  term gets the top scan-prompt tier and a fuller associative bundle (neighbours, defining docs,
+  memories, depth 2 for that term only); interactive descent in the hub graph view / the mod. An
+  explicit pull that replaces scan-prompt's guess at which words matter. A UX feature: the mod.
+  **Extension (the user, 2026-11-15):** `w1...w2` / `w1...w2...w3` name seeds whose connecting
+  subgraph to explore (a steered multi-seed walk: paths / connector set between the named terms,
+  the opposite of the unconstrained degree-2 walk that retrieved ~5x worse); three terms read as
+  waypoints. `..` (two dots) walks the type/instance axis instead (`is_a` / kind / instance-of:
+  `function..` = instances, `Store..parse` = the instance's type or siblings). Open: telling it
+  apart from prose ellipsis, Rust/Swift ranges and dotted paths (operators only when glued to
+  tokens, ignored inside code spans); the gestures compile to the `rmx query` DSL, not a second
+  engine.
+- **From freeze-triage-3 (L128, Q32 / Q36 = a):** plan-10's dedupe 10.5 / 10.6 / 10.4 / 10.2 (needs 25.1b); 19.0's remainder with bug-100 / 103 / 104; 19.2; the frozen parts of 19.5 and 19.6; 21.3; 21.5 phase B; 21.6; 21.7; plan-20; plan-7's four W4-a deferral rows; the linked read-only store and its measurement; the `legs_ms` pair (follows 25.1b); bug-182, bug-224, bug-167 / bug-174 with their hosts (bug-182's overruns re-counted after plan-30 release C).
+- **From the L106 queue (Q28 = a):** 25.1b (new hook features; the mod replaces the hook
+  surface); plan-28 (paired series); 23.4, the 16.6 slice and
+  plan-17 (nightly maintenance); plan-22 except 22.6 R4; plan-16 (grep shim; learning stays off
+  until 31.2); plan-18 (duckdb maintenance).
+- **From the re-triage (L226):** A1 (c), the lead→agent subscribe (with 24.5's
+  `session.receive` and the bus wake); R186 and R185's enforcement (with plan-16). Moved in by
+  L226: agent-start context (I1.g) and the injection presentation work beyond 31.5, tool-keyed
+  rules (I1, L214). Compaction-as-handoff was pulled in by L195 and shipped (C1, 0.85.0).
+
+### Also post-mod by the freeze rule
+
+Two groups the list above does not name. The freeze line does not admit them, so the rule makes
+them post-mod; each keeps its last decided state.
+
+| item | last decided state | evidence |
+|---|---|---|
+| plan-8's deferral rows 43 and 44 | held with the frozen 19.2 | L48 |
+| the registry backlog: 206, 210, 097, 180, 119, 121, 124; the `--like` selector | outside the goal; 29.1 gives each row a status | L33; [[plan-review-2026-11-13#queue]] |
+
+### Open flags
+
+The compilation of plans 2-31 flags two kinds of thing: a contradiction between the consolidation
+and the freeze, and a dependency of plan-24's start that is neither met nor admitted. Everything
+else is admitted by [[plan-of-plans#freeze]], named in [[plan-of-plans#post-mod]], or post-mod by the rule. Six of the
+flags it first raised were answered by the user on 2026-11-15 (Q32-Q36 = a, L128, L129) and are
+in [[pop-finished]]. What is left:
+
+- **F5. 31.2 folds 22.6 R4; 22.6 R4 names the post-mod 16.6 slice.** The freeze line: "22.6 R4
+  folded into 31.2". The 22.6 spec: "R4 (the sync edit fix) needs only 16.6's Wave-1 slice and
+  may land first", and the rows R4 keeps include "its sidecar rows". The post-mod list: "23.4,
+  the 16.6 slice and plan-17 (nightly maintenance)". 31.2's spec is written on `spec-plan31b`
+  (`a4d245a`) and was not read for this flag; its ch-bsd round checks that R4 stands without the
+  sidecar. If it names the slice as a dependency, that is a new admission and goes to the user.
+- **Plan-24's start:** no open dependency; the freshness revision (`a43fa1ee`) wrote its amends, and plan-24 is in queue row 6.
+
+### Pending bookkeeping (2026-11-15)
+
+The POP rewrite and the archive of the alternate sources landed together on 2026-11-15 (record in [[pop-finished]]).
+
+**File statuses that do not yet follow this file.** The 2026-11-15 bookkeeping pass applied the
+rest (branch `bookkeeping-1115`; the applied rows are in [[pop-finished]]). Each row left has its
+reason.
+
+| file | edit | why it is still here | evidence |
+|---|---|---|---|
+| `task-26.5-memory-organise-verb.md` | cite the `plan-26 · 26.5 split` row | **stays:** the split is a proposal with no ruling, and no text in the spec holds it yet | [[plan-of-plans#decisions]] |
+| `bug_registry.md` rows 164, 181, 167, 174 and the suite figures in `CLAUDE.md` | not edited by hand | **stays:** 29.1 owns them ([[plan-of-plans#queue]] step 6) | [[task-29.1-registry-triage#root]] |
+
+## Tracks table retired 2026-12-07 (L539) {#tracks-2026-12-07}
+
+The POP's Tracks table as it stood when the user said "please" to the lead's offer to retire it
+like the tail (L536): every item is placed by [[6b-triage]], and 29.1 was retired. Its anchors
+`#tracks` and `#tracks-lead` stay in [[plan-of-plans#retired]]. {#tracks-2026-12-07-lead}
+
+### Tracks
+
+A bug's track is its owning task's track (L8). 29.1 writes the track into every `scheduled`
+registry row.
+
+| track | before the mod | post-mod |
+|---|---|---|
+| **T0 instrument trust** (inside 29.4) | bug-170, 168, 127, 229, 253 (T0.2); 130, 190, 091, 228, 231 (T0.3); 196 (T0.8); the gates of plans 6, 7, 8, 15 | bug-088 and bug-101 stay deferred by the user; the runner shards only once a live touch fails the session |
+| **T2 memory organisation** | 26.5 (bug-208, 213, 220), 26.7, 26.6 R3, 26.8, 26.9, plan-27; the `rel:` probe | backlog 206, 210 |
+| **T3 context delivery** | 10.3 (in I1.b, L226); 25.2 (bug-165); 25.3 (bug-166); 21.2, 21.4; G32; 21.5 phase M; 31.5 | plan-10's dedupe (10.5, 10.6, 10.4, 10.2); 25.1b (bug-182, bug-224, plan-2's riders; the `legs_ms` pair); 19.0's remainder (bugs 100, 103, 104); 19.2; 19.5's remainder; 19.6's frozen parts; 21.3; 21.5 phase B; 21.6; 21.7; plan-28 |
+| **T4 write path** | bug-185 (bug-186, 221); 23.2; 23.1 (bug-099, 106, 177); 23.3; 23.5 (bug-136's rider); adopted 194, 203, 207 | 23.4; the 16.6 slice (bug-120); plan-17; plan-18; backlog 097 |
+| **T5 grep surface** | — | 16.1-16.5 (bug-081, 102, 167, 174, 222); backlog 180; 22.1 after 16.1 |
+| **T6 graph integrity** | bug-218 (bug-223); 31.2 with 22.6 R4 (bug-107, 247); G22; G30 (in 30.6) | plan-22's rest (bug-086 is 22.3; bug-219's census is 22.1a's); plan-20; backlog 119, 121, 124 |
+
+## Queue notes retired 2026-12-07 (L541) {#queue-notes-2026-12-07}
+
+The POP's lines 122-204 (after-mod note, the 29.5 quiet window, the releases pointer, the
+standing notes, the known stale points) as they stood when the user chose to retire them
+and keep the live rules. The pointer, plan-29's rules and L78's delegated starts stay in
+[[plan-of-plans#queue-notes]]; the other anchors are in [[plan-of-plans#retired]].
+{#queue-notes-2026-12-07-lead}
+
+**After the mod's initial work** (not part of this queue): every post-mod item is re-evaluated
+against the mod as built (keep, re-spec, merge or drop) before any is built (L127, L129); the items
+row 7 names are specified with the mod work, not re-evaluated one by one (L361).
+
+
+#### What sequences around 29.5
+
+29.5 shipped in 0.90.4 (the `cli.py` package move, L355 (b)), so no window holds; this section is triaged with [[plan-of-plans#queue-stale]] in row 6b (L506). 29.5 needs `cli.py`, `store.py`, `daemon.py` and `verbs.py` quiet. Read from each spec's Files
+section.
+
+| group | tasks | rule |
+|---|---|---|
+| **Free of the four modules:** may run beside plan-29 at any time, 29.5's window included | M lane: T0.6, G32, the `rel:` probe, 25.2's R0 replay (after G32), bug-218's R0. Build: 31.3 (scripts, `lint-gmd.sh`), 31.4 (`tools/gmd/lint.py`, docs), T0.2 (`conftest.py`, scripts), T0.3 (tests, `eval/`), T0.8 (`telemetry.py`), 29.1 (docs and a checker). P lane: plan-31's spec reviews, 30.6's spec, plan-24's amends notes | no ordering against 29.5 |
+| **Edit the four modules and are scheduled before 29.5:** merged before its window opens, or held until after it | T0.4 (`cli.py`, `daemon.py`, `store.py`), T0.5 (`cli.py`, `verbs.py`), T0.7 (`daemon.py`), 31.5 step 0 (`cli.py`, `verbs.py`, with `scan.py`, `telemetry.py`, `composite.py`; no hook command changes, so no install window; `hooks.py` only in the R8 cut), 31.1 (`cli.py`, `daemon.py`, with `ingest_gmd.py`), 31.6 (one method in `store.py`, with `ingest_gmd.py`; after 31.1); I1.b (a thin `cli.py` registration, with 10.3; or held until after 29.5, L226) | all on `master` at step 4's sha, which is 29.5's baseline |
+| **Edit the four modules and come after 29.5:** built on the split tree | 29.3, 29.2; 31.2 (`daemon.py`, and `store_removal.py`, which exists only after the split); 30.4 (`store.py`, `daemon.py`); G22 (`cli.py`, `store.py`, `verbs.py`); 26.5, 26.7, the 26.6 R3 residual, 26.9, 27.0; 25.2, 25.3; bug-185 (row 5b since Q117 = a; its place against 29.5 is stated in that row), 23.1, 23.3, 23.5; bug-218 R1-R7; 21.2, 21.4; 31.5's cut | none starts its RED before 29.5 merges; 29.6 re-points their citations |
+| **No `src/` at all** | 30.0, 30.6 with G30, 21.5 phase M, 26.8, 27.1 to 27.6 except 27.0 | live steps and measurements; they wait only on what they measure or roll out |
+
+##### Releases
+
+In its own file: [[release-plan]] (`workflow/releases.md`): the order, the gates and the state of each release, and the contingent setting ([[release-plan#queue-releases-contingent]]).
+
+#### Standing notes on the queue
+
+- **Specs are on master as they stand** ([[plan-of-plans#freeze-specs]]). A stale citation is reconciled by
+  the RED author before the test is written; [[plan-of-plans#queue-stale]] lists what is already known.
+- **No task that touches `cli.py` or `store.py` is in flight during step 7.** Everything in
+  steps 9-15 builds on the post-29.5 tree; 29.6 re-points the specs' line citations once.
+- **Rules plan-29 sets for every later task.** Every later write method joins 29.2's writer
+  `Protocol`. A broad `except` already owned by an approved spec is allow-listed with that
+  task's id, not pulled into 29.3 (bug-223 by bug-218; bug-123 by 18.3; bug-119 by 17.4).
+  29.3's query half lands before 29.2's strict `query`. G22's BEFORE and AFTER are both taken
+  after 29.3 ([[plan-review-fable-2026-11-14-queue#p29-4]]).
+- **G22 changes `consolidate.py`,** so its release is the trigger for plan-29's held rows on
+  that file ([[plan-of-plans#dormant]]; L110).
+- **Standing deploy go** (the user, L106): a plan-29 release whose suite equals the baseline by
+  E line deploys with the user told first. A release that changes a store on disk (29.5's merge,
+  29.2 R7's two deploys, plan-30 release B, G22's re-derives) is outside it and has its own go
+  ([[orchestration#release]]).
+- **Freeze and WIP limit (L352, the user, 2026-11-29):** no new spec, measurement or exploratory row until window 1 is installed and H1.c2 and H1.c3 merge; then at most 3 rows in flight, release work excluded. Non-hook instruction work takes the small path (L354).
+- **Install windows are user-gated and batched** where they fall together. I1 has two (L226):
+  the first after I1.b and I1.c's first denies (it carries 10.3's PreCompact entry); the second
+  after I1.d, I1.e and I1.g. I1.f and I1.h (with 21.4 R4) install files and ride the second or a
+  release.
+- **Delegated starts** (L78): plan-27's migration runs when its own preconditions hold, with the
+  user told at the start. Every other user gate in the table stops the queue.
+- **bug-182's overruns are re-counted after plan-30 release C** (L128); its fix stays post-mod
+  with 25.1b.
+
+#### Known stale points, reconciled at RED
+
+**Frozen tracks (Q41 = a, L162; superseded by L231 (2) under L165):** a frozen track that reaches the spec window gets an architect re-read and the lead's read, no ch-bsd round; the held revisions (T2 `3a4d430`, bug-218 `b2e2451`) merge on the lead's read.
+
+**Reingest window (Q40 = a, L162):** one forced reingest per store after 31.1, 31.6 and 26.5 have all landed (refmatrix at 26.8; others in their plan-27 windows), carrying 31.6's re-bind and rel-residue cleanup.
+
+**31.2:** D14's reading is (a) (Q38, L162); its conditional `#r7-line` text takes (a) at RED.
+
+**T2 (26.5-26.9, plan-27):** RED starts from `spec-t2-fresh` `3a4d430` merged on the lead's read (L231 (2); no bsd round), never master's text alone (merged 2026-11-27 on branch `spec-amend-r11-13`, with the row-11 amendments of L301 and Q112 to Q115 on top; 26.9 and plan-27 were merged as the revision left them and are not yet aligned); read [[agent-brief-t2-red-notes]] (L138).
+
+**bug-218:** read [[agent-brief-bug218-red-notes]] (arch-t56, ten traps and two design gaps, L137) with the spec.
+
+Every point here is triaged in row 6b's release (L506): done, obsolete, folded into its owner, routed to row 7, or fixed. From the 2026-11-14 reviews, for the tasks in the queue. The specs were approved on 2026-11-13
+at `1cf3b9f`; 0.83.0 and 0.84.0 shipped after.
+
+| task | what the RED author reconciles first | evidence |
+|---|---|---|
+| 26.5 | the reroute's cause comes from `classify_transport_error`, not a second classifier; a `deferred` bridge is "not proven"; a refused tracked catalog counts as `rerouted_failed`; AC-1's "never from the cwd" is false at its own resolver; an MCP `project` naming another store is a `VerbArgsError`; the twin purge re-pends each inbound `rel:` first (M2's answer) | [[plan-review-fable-2026-11-14-memory#s5]], [[plan-review-fable-2026-11-14-memory#s7]], [[plan-review-fable-2026-11-14-memory#s8]], [[plan-review-fable-2026-11-14-memory#s21]], [[plan-review-fable-2026-11-14-memory#s11]], [[plan-review-fable-2026-11-14-memory#s10]] |
+| 26.8, 27.6 | "zero errors" passes with nothing bridged when the bridge is deferred; the absence of stale subjects from recall is assertable now; 26.8's baseline is the deployed build | [[plan-review-fable-2026-11-14-memory#s7]], [[plan-review-fable-2026-11-14-memory#s9]], [[plan-review-fable-2026-11-14-memory#s12]] |
+| 26.9 | AC-1 is not RED at HEAD: restate it as a guard plus the planted-family measurement | [[plan-review-fable-2026-11-14-memory#s22]] |
+| 27.1 | **AC-0 orders a tree walk the user forbade:** start from the known roster and `discover_roots()`; `install-hooks --check` cannot see git hooks (bug-209) | [[plan-review-fable-2026-11-14-memory#b3]], [[plan-review-fable-2026-11-14-memory#s30]] |
+| 27.3, 27.4 | 27.3 is half done (the `~/enduris/thiquet` LaunchAgent is already uninstalled); 27.4 starts the daemon before it writes | [[plan-review-fable-2026-11-14-memory#s13]], [[plan-review-fable-2026-11-14-memory#s8]] |
+| 25.3 | R8's hub degree must say whether `denotes` rows count | [[plan-review-fable-2026-11-14-memory#s14]] |
+| 10.3 | R4 exits non-zero on SessionStart, which drops the command's stdout; its text assumes 25.1b ships in the same window | [[plan-review-fable-2026-11-14-memory#s19]] |
+| 21.2, 21.4 | three of 21.2's nine gold files are `cli.py` or `store.py`: re-freeze after 29.5; both take their baseline from one catalog copy made after bug-241 went live (it is live, `4c6a0c6`) and before G22 deploys | [[plan-review-fable-2026-11-14-memory#s31]] |
+| bug-185 | the golden is recorded on the post-bug-241 tree; a silent fallback in `ingest_path`'s GMD dispatch is counted and exits non-zero | [[plan-review-fable-2026-11-14-store#bug185-silent-fallback-in-ingest-path]] |
+| 23.1 | **R11 rebuilds the promote path bug-212 removed:** `_write_or_local` gains `create=`, no `Store(` in `handoff.py`; R8's merge text is stale after bug-216 and bug-227 | [[plan-review-fable-2026-11-14-store#t231-promote-digest-predates-bug212]] |
+| 23.3, 23.5 | 23.3 is stale against 26.2; 23.5 AC-5 omits `pending_refs` | [[plan-review-fable-2026-11-14-store#task233-stale-vs-26-2]], [[plan-review-fable-2026-11-14-store#t235-ac5-omits-pending-refs]] |
+| bug-218, G22 | fleet stores are found from the known roster, never by a tree walk | [[plan-review-fable-2026-11-14-store#fleet-list-stale]] |
+| G22 | **AC-5 orders a row that is never in the pack;** the `denotes` fold against the exclusion needs a row and an AC; its adjacency edits land on plan-30's rewritten build | [[plan-review-fable-2026-11-14-store#dq1-recall-leg-and-fifth-gate]], [[plan-review-fable-2026-11-14-store#dq1-denotes-fold-vs-exclusion]] |
+| G30 (in 30.6) | its precondition names the forced reingest after bug-241 and the recorded recount (done, `4c6a0c6`) | [[plan-review-fable-2026-11-14-store#denotes-eval-precondition-names-the-reingest]] |
+| 22.6 R4 (in 31.2) | its `rel:` fixtures and mutations predate `clear_rel_evidence` | [[plan-review-fable-2026-11-14-store#s226-rel-fixtures-predate-rel-evidence-clear]] |
+| every spec with an AST pin or a qualified name on `cli.py` / `store.py` | re-proven to fail on its synthetic bypass after 29.5 | [[plan-review-fable-2026-11-14-store#ast-pins-break-under-29-5]] |
+
+## Queue head retired 2026-12-07 (L542) {#queue-head-2026-12-07}
+
+The POP's queue head as it stood when the user asked for lines 1-121 to be made current: the
+L355 cut, the freeze line's order, the lanes with the tracks, and the two groups' run orders.
+Rows 2, 4, 5, 17 and 18 it names are gone; the current head is [[plan-of-plans#queue]].
+{#queue-head-2026-12-07-lead}
+
+### Queue to mod start
+
+**The queue as cut by L355 (the user, 2026-11-29: "yes on all four").** This list governs; a row below that is not in it is post-mod (re-evaluated against the mod at row 18) and its cells are history. At most 3 rows in flight, release work excluded (L352). One process path (L355 (c), ORCHESTRATION `#task`).
+
+Group A runs 1-3 in order; 4 runs in group B beside 2-3 when their files do not meet (`cli.py` is 29.5's alone); 5 is P lane and may run beside anything. The table below holds one line per item: its state, the release it clears in (`release`, L399; ✓ = deployed), its agent and clone while in flight, its merge sha when merged; the rest is in commit messages and summaries (L358).
+
+One ordered list. It is the freeze line's work ([[plan-of-plans#freeze]]) in the order the user approved on
+2026-11-14 (L104, L106), as amended by L117 (plan-30 after plan-29), L118 (29.4's runner first),
+Q28 = a, L128 and L129 (Q32-Q36 = a), and L226 (Q60 = a: the accepted plan-32 re-triage,
+[[plan-32-retriage-2026-11-24#rows]], is the queue). Nothing outside this list is built before the mod
+([[plan-of-plans#freeze-rule]]).
+
+**Lanes.**
+
+- **T, the test lane.** Builds. RED and GREEN are written in parallel littlebig clones; their
+  verify runs queue, one test process at a time on this machine. A major release (`0.N.0`)
+  gates on one full suite on merged `master`; since process v2 every release does, with ch-bsd
+  over the release range and the flow report, then the user's go / no-go ([[process-v2]], L386-L388;
+  [[orchestration#release]]).
+- **P, the planning lane.** Specs, spec reviews, bookkeeping. It runs no tests and never waits
+  on T.
+- **M, the measurement lane.** Read-only runs on copies and review rounds; no `src/`. One at a
+  time beside T.
+- **Tracks.** At most two tracks build at once, plus one lane
+  ([[plan-review-2026-11-13#p5]]). 29.5 is the exception: it runs alone. While the mini is away,
+  up to four build at once on the six local slots (L277).
+
+**Groups (L285; the user, 2026-11-26: "break the queue into two isolated groups"; work queue and
+its slots).** The rows below are in two groups that run independently. Each group has its own
+agents and clones and its own three lane slots (`scripts/lane-groups.conf`). Neither group waits
+on the other except at the points named here. The `group` column gives each row's group.
+
+- **Group A, the instruction chain** (slots rmxtest1-3): B1, I1 with I1.b-I1.i and I1.v, and H1
+  with H1.b-H1.g. Its order is its own rows' order.
+- **Group B, everything else to mod start** (slots rmxtest4-6): U1, the bug rows, P1, T0.9, A1,
+  W1, E1, T1, rows 4-16 (29.4 stage 5, plan-31, 29.1, 29.5, 29.3/29.2, 31.2, plan-30, T2, the hook
+  items, T4, T3, 21.5 phase M, the plan-24 revision), and M2-M10. Its order is its own rows'
+  order.
+- **Where they meet:**
+  - Rows 17 (mod start) and 18 need both groups done.
+  - **29.5** splits the giant modules, so no group-A branch is open across its window. It runs
+    when A is between tasks ([[plan-of-plans#queue-quiet]]).
+  - T0.9 (b)'s lane text lands in group A's `lane-verify` skill.
+  - **25.3's STM half** (group B) reads `shell_calls.calls`, so it is built after group A's
+    I1.c fold merges (L301). **I1.h** (group A) lowers `MEMORY.md`'s cap with the allowance
+    that 26.7 (group B) builds (Q112 = a).
+  - Both groups merge into one `master` and one release train ([[release-plan]]). A release gates
+    on everything merged, and its full suite runs outside both groups ([[orchestration#full-suite]]).
+- **Agents:** a clone belongs to one group, registered in `scripts/lane-groups.conf` when it is
+  dispatched. Every agent follows [[agent-operating-rules]].

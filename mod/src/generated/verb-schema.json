@@ -471,6 +471,90 @@
       "hub_clamped": []
     },
     {
+      "name": "rmx_bus_wait",
+      "description": "Wait (long poll, at most 20 s) for bus mail addressed to you: messages on your session's address `session:<sid>` (or your agent's, `session:<sid>:agent:<agentId>`), replies to messages you published, and new messages on the `channels` patterns you name (never a `session:` pattern). Returns at once when something is unread, else on the first matching publish, else empty at `timeout_s`. `consume=true` marks what it returns read; otherwise pass the answer's `acks` back as `ack`. Reply to a message with bus_pub and its id as `reply_to`.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "channels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Subscription patterns (`proj:<name>:*`, exact names); a `session:` pattern is refused: addresses are reached only by address."
+          },
+          "timeout_s": {
+            "type": "number",
+            "description": "How long to wait when nothing is unread; clamped to 20 s and to the request's deadline less 1 s."
+          },
+          "consume": {
+            "type": "boolean",
+            "description": "Mark what is returned read (default). False: the same mail comes again until its `acks` are passed back as `ack`."
+          },
+          "ack": {
+            "type": "array",
+            "items": {},
+            "description": "A previous answer's (or delivery's) `acks`, settled before the wait; forward-only, an older ack never un-reads."
+          },
+          "loops": {
+            "type": "string",
+            "enum": [
+              "caller",
+              "session"
+            ],
+            "description": "`caller`: your own loop's mail; `session`: every loop of the session, rendered per recipient into `deliveries` (the mod's wake)."
+          },
+          "sessions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Earlier session ids of this process (after /clear) whose mail is yours too."
+          },
+          "agent": {
+            "type": "string",
+            "description": "The cursor key for a caller with no session (the CLI)."
+          },
+          "n": {
+            "type": "integer",
+            "description": "At most this many messages, oldest first."
+          },
+          "root": {
+            "type": "string",
+            "description": "Store root (path to a project or its .refmatrix); default: the server's project"
+          },
+          "project": {
+            "type": "string",
+            "description": "Target another project by the NAME of a registered refmatrix store; an unknown name is an error (VerbUnknownProjectError), never a fallback to the server's own store"
+          }
+        },
+        "required": []
+      },
+      "defaults": {
+        "ack": null,
+        "agent": null,
+        "channels": null,
+        "consume": true,
+        "loops": "caller",
+        "n": null,
+        "sessions": null,
+        "timeout_s": 20.0
+      },
+      "aliases": {},
+      "surface": "model",
+      "writes": true,
+      "tier": "hub",
+      "deferred": true,
+      "timeouts": {
+        "*": 25.0
+      },
+      "idempotent_by": {
+        "*": "natural"
+      },
+      "hub_actions": null,
+      "hub_clamped": []
+    },
+    {
       "name": "rmx_canon",
       "description": "Cross-project canon view beside rmx_where. action=find (which live stores host a concept; `skipped` names stores that could not be read), siblings (concepts in other partitions sharing this concept's canon hub), link (wire this partition's concept to a canonical concept, created if missing).",
       "schema": {

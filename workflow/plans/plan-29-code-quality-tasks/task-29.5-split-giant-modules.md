@@ -5,7 +5,7 @@ title: "Task 29.5: split the giant modules. 29.5a (built): cli.py becomes the pa
 tags: [task, plan-29, refactor, cli, store, daemon, verbs, mechanical-move, census, adr-0006]
 metadata:
   node_type: task
-  status: drafting
+  status: approved
   plan: plan-29-code-quality
   created: 2026-11-14
   updated: 2026-12-07

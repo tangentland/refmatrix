@@ -141,6 +141,9 @@ function makeWorld() {
     sessionIdDeny: undefined as string | undefined,
     registerDeny: undefined as string | undefined,
     startedAt: [] as number[],
+    // task-6d (red-6d): what `$.prompt.submit` / `$.session.send` answer (harness mode only)
+    submitDeny: undefined as string | undefined,
+    sendDeny: undefined as string | undefined,
   }
   w.files[`${STORE}/identity.json`] = JSON.stringify(identity())
   return w
@@ -237,6 +240,18 @@ function answers(w: any): Record<string, (e: any) => any> {
   return out
 }
 
+// task-6d (red-6d): the wake's two ops, answered in HARNESS mode only. In kit mode
+// `prompt.submit` is also the event the mod hooks (the user's prompt), so an answer beneath it
+// there would change every 24.6 prompt test; the wake tests run in harness mode. Each call is an
+// op (`prompt.submit` / `session.send`) the tests read; a set `submitDeny` / `sendDeny` refuses it.
+function wakeAnswers(w: any): Record<string, (e: any) => any> {
+  const rec = (ev: string, e: any) => { w.seq += 1; w.ops.push({ ev, e: clone(e ?? {}), seq: w.seq, at: w.now(), phase: w.phase }) }
+  return {
+    'prompt.submit': e => { rec('prompt.submit', e); return w.submitDeny !== undefined ? { deny: w.submitDeny } : { value: { text: e?.text, origin: { kind: 'plugin' } } } },
+    'session.send': e => { rec('session.send', e); return w.sendDeny !== undefined ? { deny: w.sendDeny } : { value: undefined } },
+  }
+}
+
 // Kit mode. Call before the test's first `$` call (the kit refuses `on` after it).
 export function world(on: any, opts: { clock?: boolean } = {}) {
   const w: any = makeWorld()
@@ -300,7 +315,7 @@ export function harness(opts: { options?: Record<string, any> } = {}) {
   let tid = 0
   w.now = () => now
   w.slept = [] as number[]
-  const A = answers(w)
+  const A = { ...answers(w), ...wakeAnswers(w) }
   const call = async (ev: string, e: any) => {
     const f = A[ev]
     if (!f) throw Object.assign(new Error(`no implementation for ${ev}`), { name: 'HooksError' })

@@ -277,7 +277,7 @@ Bookkeeping as much as the work needs and no more. In short:
 1. **The lead orchestrates** — agents work in their own `/Volumes/littlebig/<project>-<worker>`
    clones, read-only against every live store.
 2. **Four kinds of work (L413-L415).** *Initial development*: a *feature* (functionality a plan
-   defines, its first build) gets a one-page spec with its RED test list; RED and GREEN are
+   defines, its first build) gets a spec with its RED test list (as long as the work needs, and concise, L550); RED and GREEN are
    separate agents and GREEN never modifies RED's tests; a major ch-bsd finding (BULLSHIT or
    GATE) and a pattern's class fix run the same way. *Every later bug fix and small change*
    (*change*: small, no new contract; *bug fix*: one registry row) is **one agent with no red
@@ -300,7 +300,7 @@ Bookkeeping as much as the work needs and no more. In short:
 
 Plans live permanently in `workflow/plans/<name>.md` (a finished plan, with its tasks, moves to `workflow/finished/plans/`); stage = `metadata.status`
 (`drafting → approved → in-progress → completed`). `approved`: the plan is approved and its next
-task has an approved one-page spec. No production code for a task before that task's spec is
+task has an approved spec. No production code for a task before that task's spec is
 approved. The five queue items after the one in flight always hold such a spec (L232). The
 definition is [[plan-of-plans#status-lifecycle]].
 

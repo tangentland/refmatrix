@@ -361,8 +361,8 @@ suite runs (Q106); the test regroup (Q107, its own step); the citation pass (29.
 
 ## Amendment 2026-12-07: the remainder of 29.5 {#amendment-2026-12-07}
 
-**Proposed** by the ADR's owner with the 29.5b revision of the spec (L509, L531); in force when
-the lead approves that spec ([[task-29.5-split-giant-modules#q8]]). The decision above stands;
+**In force** since 2026-12-07 (L532, Q270 = a); proposed by the ADR's owner with the 29.5b revision of the spec (L509, L531), in force from
+the approval of that spec ([[task-29.5-split-giant-modules#q8]]). The decision above stands;
 this changes when it is built and makes five points precise. {#amend-status}
 
 rel: amends -> [[#late-core-list]]

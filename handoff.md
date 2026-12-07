@@ -18,32 +18,34 @@ rel: depends-on -> [[plan-34-negation]]
 
 ## Active goal {#active-goal}
 
-**Goal (verbatim, set 2026-12-05, re-issued 2026-12-06):** `finsih the mod/plugin development`.
+**Goal (verbatim, set 2026-12-05, re-issued 2026-12-07):** `finsih the mod/plugin development`.
 Re-issue `/goal finsih the mod/plugin development` to resume. {#active-goal-body}
 
-- **Scope:** plan-24's 24.5-24.8 and their releases 0.92.0 (deployed) and 0.93.0; 0.93.0 now
-  also carries the bus wake, row 6d (L530). Its one release pass is plan-24's completion pass.
-- **Done when:** 0.93.0 through the release procedure and deployed (the go / no-go is the
-  user's), plan-24 `completed` after that pass (M3: its frontmatter and `#process`), POP row 6
-  done, and the lead's push of `main` and the tags (L526).
-- **Position:** [[plan-of-plans#queue]] rows 6 and 6d. 0.93.0's fix round is merged
-  (green-0930w/r/f, fix-601; bug-597/598/600/601/332 fixed on master; S3, M2 done; 24.8's item 5
-  recorded). Row 6d: spec approved (L529), R1 and R2 passed (batches 9, 10), red-6d running,
-  green-6d's brief written (`workflow/agents/green-6d.md`). **Next:** red-6d's report → rule its
-  issues → clone green-6d from red-6d's head with master merged (`scripts/merge-master.sh <clone>
-  origin/master`: bug-602) → dispatch → review and merge → ONE release pass over `c4e2b034..HEAD`
-  (the confirm on 0930-B1..B3, 6d's first build, plan-24's completion question; L530 fallback:
-  revert 6d if NO-GO on 6d alone) → go / no-go → cut, full suite on rmxtest7, deploy, live checks
-  (6d `#risk-real`, the L3 cleanup) → push (L526).
-- **Agents running at save time:** red-6d · ch-builder (RED) · branch `red-6d` · clone
-  `/Volumes/littlebig/refmatrix-red-6d` · base `4388e761` · artifact
-  `workflow/implementation_summaries/6d-red-notes.md` + test commits · no DB prefix · brief
-  `workflow/agents/red-6d.md`. Done and idle: green-0930w/r/f, fix-601, arch-6d, red-0930.
-- **Pending user decisions:** start 0.94.0's planning now (row 6b's triage and the 29.5b spec
-  revision, read-only; builds wait for 0.93.0's deploy)? Lead recommends yes; it relaxes
-  L504/L505's start gate for planning only. Next Q is Q256.
-- **Recorded this session:** L526-L530, Q250-Q255 ([[ledger-rulings]], [[ledger-questions]]).
-- **The user's to-dos:** `claude auth login` before 2026-12-08 (the sign-in ends 12-08..12-11).
+- **Scope:** plan-24's 24.5-24.8 and their releases 0.92.0 and 0.93.0 (both deployed); 0.93.0's
+  release pass is plan-24's completion pass.
+- **Done when:** plan-24 `completed` after 24.0's AFTER run (bug-607, after-240 running) and M3
+  (its frontmatter, `#process`, `#tasks`); POP row 6 done; the user's push of `main` and the tags
+  `rmx--v0.92.0`, `rmx--v0.93.0` (L526).
+- **Position:** [[plan-of-plans#queue]] row 6. **0.93.0 deployed** 2026-12-07 at `3bec9ab7` (tag
+  `rmx--v0.93.0`): full suite 12 failed (2 known, 10 new drift fixed first by fix-0930s, L544;
+  bug-623 found and fixed); daemon, hub and 8 stores on 0.93.0; the fleet's hooks forced to its
+  config (settings backed up). Live checks: 6d `#risk-real` (1), (2), (3) and the
+  tool-call-during-a-wait check passed; bug-625 withdrawn (6d D7, as designed); L3's cleanup done
+  (row 6c). **Next:** after-240's report → merge `#after` → M3 → plan-24 `completed` → POP row 6
+  done; bsd-0930b `#live-check`'s `cli.log` row rate after an hour idle.
+- **0.94.0 is specced** (pared by L549: 29b and 34.1 to 0.95.0): approved 35.0 (+ L546 amendment),
+  35.3, 35.4, 33.1, 33.2, CF2 (L545, L547), 34.2; 26.5 drafting (L548, Q312-Q317 open). Builds
+  start after the user's 6b-table approval.
+- **Agents running at save time:**
+  - after-240 · ch-performance-tuner · branch `after-240` · clone
+    `/Volumes/littlebig/refmatrix-after-240` · base `9ffbb515` · artifact `#after` in
+    `workflow/measurements/hook-cost-baseline.md` + its report · brief `workflow/agents/after-240.md`.
+  Done today: fix-0930s, arch-353, arch-354, arch-cf1b, arch-265, full-0930.
+- **Pending user decisions:** (1) Q312-Q317, 26.5's six questions (recommend (a) each; Q312 fixes
+  bug-208, the live non-atomic save-state write, now); (2) the 6b table's one approval with window
+  1's exit (19 asks) and the 1m limits review; (3) the littlebig cull's keep list (L532); (4) the
+  push of `main` and both tags. Next Q is Q318; next L is L550; next bug is bug-626.
+- **Recorded this session:** L538-L549, Q293-Q317 ([[ledger-rulings]], [[ledger-questions]]).
 
 ## This session {#did}
 
@@ -60,8 +62,13 @@ Re-issue `/goal finsih the mod/plugin development` to resume. {#active-goal-body
 - bug-599 (nudge on a fresh session's first prompt), bug-602 (`merge-master.sh` merges a stale
   local master), bug-603 (helix's swallowed OSErrors): 0.94.0's triage.
 - The OPEN.md rows 0930-B1..B3 leave only after the release pass confirms them.
+- **The littlebig cull resumes after 0.93.x ships** (L532): 60 clones archived and removed
+  (`/Volumes/littlebig/refmatrix-archive-2026-12-07/`; the tool is `scripts/littlebig-clones.sh`);
+  `arch-242` and `295` restored (the user: active). Ask the user for the keep list first.
+- Window 1's ask count ran 2026-12-07 (`workflow/review-output/stats/window1/asks-2026-12-07.txt`:
+  19 approved asks to judge, 0 declined, 1 unjoined) for L351's promotion; the 1m limits review is
+  due after 2026-12-07 23:55 (`scripts/stats-limits-review.py review`; today's snapshot taken).
 - The curator queue holds ~250 undrained changes; `MEMORY.md` at 23,880 of 24,000 chars.
-- Due 2026-12-07: `scripts/stats-window1-asks.py` (L351) and `scripts/stats-limits-review.py`.
 
 ## Resume {#resume}
 

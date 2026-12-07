@@ -5,7 +5,7 @@ title: "Plan 33: log, event and storage consolidation and garbage collection (PO
 tags: [plan, retention, gc, facts-log, catalog, telemetry, backups, row-1o]
 metadata:
   node_type: plan
-  status: drafting
+  status: approved
   created: 2026-12-02
 ---
 

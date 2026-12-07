@@ -800,13 +800,35 @@ def _record_hub_bodies(hub_main, fleet) -> dict:
     return mod_fixtures.normalise(out, subs)
 
 
-def test_the_recorded_hub_bodies_are_what_the_hub_answers(hub_main, fleet, monkeypatch):
+WAKE_REC_SESSION = "S-6d-rec"
+
+
+def _record_wake_bodies(make_hub, tag: str) -> dict:
+    """task-6d AC-9 (red-6d): the hub's `rmx_bus_wait` answer the mod's wake reads, recorded on a
+    FRESH child hub (so its seqs are the same each time): mail to the session's address and to
+    one of its agents, waited for as the mod waits (`loops="session"`, `consume=false`). Message
+    ids and stamps are replaced by placeholders, in publish order."""
+    hp = make_hub(tag)
+    c = hub_client(hp.home)
+    sent = [_pub(c, f"session:{WAKE_REC_SESSION}", session="T-6d-rec", sender="sender-a",
+                 body="mail to the session"),
+            _pub(c, f"session:{WAKE_REC_SESSION}:agent:{WAKE_AGENT}", session="T-6d-rec",
+                 sender="sender-a", body="mail to its agent")]
+    r = c.verb("rmx_bus_wait", {"loops": "session", "consume": False, "timeout_s": 1},
+               session=WAKE_REC_SESSION)
+    subs = {m["id"]: f"<msg{i + 1}>" for i, m in enumerate(sent)}
+    subs.update({m["ts"]: "<ts>" for m in sent})
+    return mod_fixtures.normalise({"bus_wait_wake": {"status": r.status, "body": r.json}}, subs)
+
+
+def test_the_recorded_hub_bodies_are_what_the_hub_answers(hub_main, fleet, make_hub, monkeypatch):
     """task 24.5 R13 (a guard, green at HEAD by design): `mod/tests/fixtures/hub_bodies.ts` is a
     recording of THIS hub. Two recordings must agree (a volatile field the normaliser misses fails
-    here), and the committed file must equal them. The planted case: a one-byte edit is reported."""
+    here), and the committed file must equal them. The planted case: a one-byte edit is reported.
+    task-6d AC-9 (red-6d) adds `bus_wait_wake`, each recording on its own fresh hub."""
     monkeypatch.delenv("REFMATRIX_ROOT", raising=False)
-    first = _record_hub_bodies(hub_main, fleet)
-    second = _record_hub_bodies(hub_main, fleet)
+    first = {**_record_hub_bodies(hub_main, fleet), **_record_wake_bodies(make_hub, "wr1")}
+    second = {**_record_hub_bodies(hub_main, fleet), **_record_wake_bodies(make_hub, "wr2")}
     assert first == second, ("two recordings differ: a field the normaliser does not cover "
                              f"moves between runs:\n{json.dumps([first, second], indent=1)[:6000]}")
     fresh = mod_fixtures.render("HUB_BODIES", "tests/test_hub_http.py", first)
@@ -814,3 +836,182 @@ def test_the_recorded_hub_bodies_are_what_the_hub_answers(hub_main, fleet, monke
         "the planted one-byte edit was not reported: the comparison cannot fail")
     problem = mod_fixtures.mismatch(fresh, mod_fixtures.committed(HUB_FIXTURE), HUB_FIXTURE)
     assert problem is None, problem
+
+
+# ============================================== task-6d: the bus wake (RED, red-6d) ===
+#
+# Written by red-6d BEFORE the build (task-6d-bus-wake, approved L529); GREEN makes them pass and
+# never edits them. The E line each failed on at the RED sha is in
+# `workflow/implementation_summaries/6d-red-notes.md`. Every call enters through `hub-http.sock`
+# or the CLI (#risk-wiring); `timeout_s: 1` is the test-sized wait budget (#ac-method) and the
+# 20 s clamp is read from the answer, never sat out.
+
+WAKE_ROWS = {r["id"]: r for r in json.loads(
+    (Path(__file__).parent / "fixtures" / "bus_wake_rows.json").read_text())["rows"]}
+WAKE_THREAD, WAKE_REPLY = "e5f2ccbe0917", "a4a3db1d4d9a"
+WAKE_AGENT = "ag-6d"
+
+
+def _pub(c: HttpUnixClient, channel: str, *, session: "str | None", agent: "str | None" = None,
+         body: str = "x", mtype: str = "note", reply_to: "str | None" = None,
+         sender: "str | None" = None) -> dict:
+    args = {"channel": channel, "body": body, "type": mtype}
+    if sender:
+        args["from"] = sender
+    if reply_to:
+        args["reply_to"] = reply_to
+    return _ok(c.verb("rmx_bus_pub", args, session=session,
+                      caller={"agent_id": agent} if agent else None))["message"]
+
+
+def test_6d_pub_records_origin(hub_main, monkeypatch):
+    """AC-1 (D2): `rmx_bus_pub` with session S and `caller.agent_id` A stores and returns
+    `origin_session` S and `origin_agent` A; `rmx bus pub` (the CLI, no session) leaves both null;
+    a row written by a pre-ALTER bus still reads, its origin null. Mutation: origin not passed to
+    the op."""
+    sess = "S-6d-origin"
+    c = hub_client(hub_main.home)
+    msg = _pub(c, "proj:p6d:origin", session=sess, agent=WAKE_AGENT, body="origin-1")
+    assert (msg["origin_session"], msg["origin_agent"]) == (sess, WAKE_AGENT), msg
+    hist = {m["id"]: m for m in _ok(c.verb("rmx_bus_history", {"channel": "proj:p6d:origin"},
+                                           session=sess))["messages"]}
+    assert (hist[msg["id"]]["origin_session"], hist[msg["id"]]["origin_agent"]) == (
+        sess, WAKE_AGENT), hist[msg["id"]]
+
+    p = run_rmx(["bus", "pub", "proj:p6d:origin", "from-the-cli"], root=hub_main.home)
+    assert p.returncode == 0, (p.returncode, p.stdout, p.stderr)
+    hist = _ok(c.verb("rmx_bus_history", {"channel": "proj:p6d:origin"}, session=sess))["messages"]
+    cli = [m for m in hist if m["body"] == "from-the-cli"]
+    assert len(cli) == 1 and (cli[0]["origin_session"], cli[0]["origin_agent"]) == (None, None), cli
+
+    # a bus.db from before the ALTER: today's columns, no origin; Bus reads it and then writes it
+    from refmatrix import bus as bus_mod
+    old_home = Path(rmx_sandbox.short_root("ob"))
+    try:
+        (old_home / "bus").mkdir(parents=True)
+        con = __import__("sqlite3").connect(old_home / "bus" / "bus.db")
+        con.executescript(
+            "CREATE TABLE bus_messages (seq INTEGER PRIMARY KEY, id TEXT UNIQUE NOT NULL, "
+            "channel TEXT NOT NULL, ts TEXT NOT NULL, sender TEXT, project TEXT, mtype TEXT, "
+            "body TEXT, reply_to TEXT, status TEXT NOT NULL DEFAULT 'active');"
+            "INSERT INTO bus_messages(id,channel,ts,sender,project,mtype,body,reply_to) VALUES "
+            "('old000000001','proj:p6d:old','2026-12-01T10:00:00','old','p6d','note','\"old\"',NULL);")
+        con.commit()
+        con.close()
+        monkeypatch.setenv("RMX_HOME", str(old_home))
+        b = bus_mod.Bus()
+        old = b.history("proj:p6d:old")
+        assert [m["id"] for m in old] == ["old000000001"], old
+        assert (old[0]["origin_session"], old[0]["origin_agent"]) == (None, None), old[0]
+        new = b.publish("proj:p6d:old", "after the alter", sender="t")
+        assert [m["id"] for m in b.history("proj:p6d:old")] == ["old000000001", new["id"]]
+    finally:
+        shutil.rmtree(old_home, ignore_errors=True)
+
+
+@pytest.mark.parametrize("case", ["address", "agent", "reply"])
+def test_6d_wait_over_the_socket(hub_main, case):
+    """AC-2: a wait by S (`loops="session"`) BLOCKED on the socket returns within 1 s of (a) a
+    publish to `session:S`, (b) one to `session:S:agent:A`, (c) a reply to a message S published
+    (the fixture thread, its reply from another sender), each with its `to` and `rule`. The wait's
+    budget is 5 s and the publish lands at 0.3 s, so an answer at the budget is the mutation: the
+    doorbell never rung."""
+    sess, other = f"S-6d-sock-{case}", f"T-6d-sock-{case}"
+    c = hub_client(hub_main.home)
+    if case == "reply":
+        th = WAKE_ROWS[WAKE_THREAD]
+        parent = _pub(c, "proj:refmatrix:process", session=sess, body=th["body"],
+                      mtype=th["type"], sender=th["from"])
+    fut = c.verb_async("rmx_bus_wait", {"loops": "session", "consume": False, "timeout_s": 5},
+                       session=sess)
+    time.sleep(0.3)
+    t0 = time.monotonic()
+    if case == "address":
+        m, to, rule = _pub(c, f"session:{sess}", session=other), f"session:{sess}", "address"
+    elif case == "agent":
+        to, rule = f"session:{sess}:agent:{WAKE_AGENT}", "address"
+        m = _pub(c, to, session=other)
+    else:
+        rep = WAKE_ROWS[WAKE_REPLY]
+        m = _pub(c, "proj:refmatrix:process", session=other, body=rep["body"], mtype=rep["type"],
+                 sender=rep["from"], reply_to=parent["id"])
+        to, rule = f"session:{sess}", "reply"
+    resp = fut.result(timeout=HANG_GUARD_S)
+    took = time.monotonic() - t0
+    got = {x["id"]: x for x in _ok(resp)["messages"]}
+    assert m["id"] in got, f"case {case}: the wait did not return the message: {got}"
+    assert (got[m["id"]]["to"], got[m["id"]]["rule"]) == (to, rule), got[m["id"]]
+    assert took < 1.0 + 0.5, (
+        f"case {case}: answered {took:.2f}s after the publish, not within 1 s: the doorbell")
+
+
+def test_6d_wait_lane_bounds(make_hub):
+    """AC-6 (D3, D4): on a hub with `RMX_HUB_WAIT_WORKERS=2` an empty wait answers empty at
+    `timeout_s: 1`; `timeout_s: 60` is clamped to 20 (read from the answer, a publish at 0.3 s
+    ends it); two blocked waits hold the `hub-wait` lane, a third answers 503 `VerbBusyError` at
+    once while `rmx_bus_history` answers on `hub-verb`; a stopping hub returns the blocked waits
+    with `stopping: true` within 1.5 s. Mutation: the wait on `hub-verb` (8 workers: no 503)."""
+    hp = make_hub("hw6", RMX_HUB_WAIT_WORKERS="2")
+    c = hub_client(hp.home)
+
+    t0 = time.monotonic()
+    empty = _ok(c.verb("rmx_bus_wait", {"timeout_s": 1}, session="S-6d-empty"))
+    assert empty["messages"] == [] and empty["timeout_s"] == 1, empty
+    assert time.monotonic() - t0 >= 0.9, "an empty wait answered before its timeout"
+
+    fut = c.verb_async("rmx_bus_wait", {"timeout_s": 60}, session="S-6d-clamp")
+    time.sleep(0.3)
+    _pub(c, "session:S-6d-clamp", session="T-6d-clamp")
+    clamped = _ok(fut.result(timeout=HANG_GUARD_S))
+    assert clamped["timeout_s"] == 20, f"timeout_s 60 was not clamped to 20: {clamped['timeout_s']}"
+    assert len(clamped["messages"]) == 1, clamped
+
+    held = [c.verb_async("rmx_bus_wait", {"timeout_s": 15}, session=f"S-6d-hold-{i}")
+            for i in range(2)]
+    time.sleep(0.5)
+    t0 = time.monotonic()
+    third = c.verb("rmx_bus_wait", {"timeout_s": 15}, session="S-6d-third")
+    assert (third.status, third.type) == (503, "VerbBusyError"), (third.status, third.raw[:400])
+    assert time.monotonic() - t0 < 2.0, "the third wait was not refused at once"
+    _ok(c.verb("rmx_bus_history", {"channel": "session:S-6d-clamp"}, session="S-6d-third"))
+
+    done: "list[float]" = []
+    for f in held:
+        f.add_done_callback(lambda _f: done.append(time.monotonic()))
+    t_stop = time.monotonic()
+    assert rpc_at(hp.home, "stop").get("ok"), "the hub refused `stop`"
+    answers = [f.result(timeout=HANG_GUARD_S) for f in held]
+    for a in answers:
+        body = _ok(a)
+        assert body.get("stopping") is True and body["messages"] == [], body
+    assert max(done) - t_stop <= 1.5 + 0.5, (
+        f"the blocked waits answered {max(done) - t_stop:.2f}s after the stop, not within 1.5 s")
+
+
+def test_6d_cli_bus_wait(hub_main):
+    """AC-9 (D3): `rmx bus wait` with an explicit agent, the channel `proj:p:*` and
+    `timeout_s` 1 answers the verb's JSON shape. The verb's registration and its generated mod
+    surface are `test_6d_bus_wait_verb_and_mod_surface`."""
+    p = run_rmx(["bus", "wait", "proj:p6d:*", "--agent", "ag-6d-cli", "--timeout-s", "1", "--json"],
+                root=hub_main.home)
+    assert p.returncode == 0, (p.returncode, p.stdout[-800:], p.stderr[-800:])
+    ans = json.loads(p.stdout)
+    assert {"key", "head_seq", "messages", "acks", "timeout_s", "deliveries"} <= set(ans), ans
+    assert "ag-6d-cli" in str(ans["key"]) and ans["timeout_s"] == 1, ans
+
+
+@pytest.mark.repo_guard  # bug-489: it reads mod/src/generated/verbs.ts, so every lane carries it
+def test_6d_bus_wait_verb_and_mod_surface():
+    """AC-9 (D3): the verb is `rmx_bus_wait` on the hub tier, surface model, a natural-idempotent
+    write, its CLI twin `bus wait`; the generated mod surface (`modgen`) carries it as a deferred
+    tool and a hub-tier route. Split from `test_6d_cli_bus_wait` (bug-489) so the repo guard that
+    every lane run carries starts no hub."""
+    from refmatrix import modgen
+    v = verbs.VERBS["rmx_bus_wait"]
+    assert (v.tier, v.surface, v.writes) == ("hub", "model", True), (v.tier, v.surface, v.writes)
+    assert v.idempotent_by == {"*": "natural"}, v.idempotent_by
+    assert verbs.CLI_MAP["rmx_bus_wait"] == ("bus", "wait"), verbs.CLI_MAP.get("rmx_bus_wait")
+    ts = (Path(__file__).resolve().parents[1] / "mod" / "src" / "generated" / "verbs.ts").read_text()
+    tools = {t["name"]: t for t in modgen._read_const(ts, "TOOLS")}
+    assert tools.get("bus_wait", {}).get("isDeferred") is True, sorted(tools)
+    assert modgen._read_const(ts, "ROUTES")["rmx_bus_wait"]["tier"] == "hub"

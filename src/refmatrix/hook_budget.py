@@ -77,6 +77,11 @@ CHANNEL_BUDGET_BYTES: "dict[str, int]" = {
     # line telling the lead to run /save-state (no commit, no deploy) before the auto-compact
     # point. 512 B holds the line with both numbers and the rule; it fires once per crossing.
     "compaction_nudge": 512,
+    # task-6d D5 (L529): the bus wake's text, rendered by the hub per recipient and handed to
+    # `$.prompt.submit` / `$.session.send` by the mod. No hook command prints it (the mod's own
+    # channel, `MOD_CHANNELS`); 8,000 B holds 10 messages' heads with each body cut at 2,000 B
+    # (bus bodies average 1,600 B, the largest seen 36,750 B).
+    "bus_wake": 8_000,
     # R11 (rev 6): `rmx recall-state --max-bytes N` on SessionStart compact|clear|resume, own
     # command (task 1k D7, L395). Since 1k D10 it is also the pointer block's bound.
     "recall_state": 9_000,
@@ -146,7 +151,13 @@ def _check_tables() -> None:
         if total > HOOK_COMMAND_BUDGET_BYTES:
             raise ValueError(f"hook_budget: command {cmd!r} budget {total} B exceeds the "
                              f"per-command {HOOK_COMMAND_BUDGET_BYTES} B (0.95 x R0's cap)")
-    carried = {c for chans in HOOK_COMMAND_CHANNELS.values() for c in chans}
+    carried = {c for chans in HOOK_COMMAND_CHANNELS.values() for c in chans} | set(MOD_CHANNELS)
+    for c in MOD_CHANNELS:
+        if c not in CHANNEL_BUDGET_BYTES:
+            raise ValueError(f"hook_budget: MOD_CHANNELS names unknown channel {c!r}")
+        if CHANNEL_BUDGET_BYTES[c] > HOOK_COMMAND_BUDGET_BYTES:
+            raise ValueError(f"hook_budget: mod channel {c!r} budget {CHANNEL_BUDGET_BYTES[c]} B "
+                             f"exceeds the per-command {HOOK_COMMAND_BUDGET_BYTES} B")
     missing = sorted(set(CHANNEL_BUDGET_BYTES) - carried)
     if missing:
         raise ValueError(f"hook_budget: channel(s) {missing} belong to no hook command")
@@ -166,7 +177,8 @@ def _check_tables() -> None:
             if share > CHANNEL_BUDGET_BYTES[c]:
                 raise ValueError(f"hook_budget: EVENT_SPLIT[{ev!r}][{c!r}] = {share} B exceeds "
                                  f"the channel's own cap {CHANNEL_BUDGET_BYTES[c]} B")
-    placed = {c for split in EVENT_SPLIT.values() for c in split} | set(_NON_R0_EVENT_CHANNELS)
+    placed = ({c for split in EVENT_SPLIT.values() for c in split} | set(_NON_R0_EVENT_CHANNELS)
+              | set(MOD_CHANNELS))
     unplaced = sorted(set(CHANNEL_BUDGET_BYTES) - placed)
     if unplaced:
         raise ValueError(f"hook_budget: channel(s) {unplaced} sit on no EVENT_SPLIT event")
@@ -184,6 +196,15 @@ def _check_tables() -> None:
 # per-command budget, which the check above holds). The recall channels are the
 # `memory recall --pack` producers.
 _NON_R0_EVENT_CHANNELS: "tuple[str, ...]" = ("instruction_pre", "instruction_post")
+# Channels the mod renders into a prompt or an agent message, never into a hook's stdout: no
+# generated hook command carries them and no hook event caps them (task-6d D5: `bus_wake`, the
+# text `$.prompt.submit` / `$.session.send` hands the engine). Each still stays under the
+# per-command budget, the one cap a hook-less text is held to.
+MOD_CHANNELS: "tuple[str, ...]" = ("bus_wake",)
+# The channels a generated hook command prints (every channel but the mod's): what the hook
+# telemetry counts per producer (`telemetry.summarize_context`'s `by_producer`).
+HOOK_CHANNELS: "tuple[str, ...]" = tuple(c for c in CHANNEL_BUDGET_BYTES
+                                         if c not in MOD_CHANNELS)
 _RECALL_CHANNELS = ("prompt_recall", "session_start")
 
 

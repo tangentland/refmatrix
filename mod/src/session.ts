@@ -13,9 +13,14 @@ export type Options = {
   health_interval_s: number
   status_line: 'full' | 'compact' | 'off'
   outbox_max_entries: number
+  // task-6d D10: the bus wake, and the channel patterns that wake the main loop (`{store}` is
+  // this project's store name; '' for addressed mail and replies only)
+  bus_wake: 'on' | 'off'
+  wake_channels: string
 }
 export const DEFAULT_OPTIONS: Options = { health_interval_s: 15, status_line: 'full',
-                                          outbox_max_entries: 2000 }
+                                          outbox_max_entries: 2000, bus_wake: 'on',
+                                          wake_channels: 'proj:{store}:*' }
 
 export type Found = {
   source: 'env' | 'hub' | 'walk'
@@ -119,6 +124,10 @@ export function normaliseOptions(raw: Partial<Options> | undefined): Options {
   o.outbox_max_entries = Math.floor(n(raw?.outbox_max_entries, DEFAULT_OPTIONS.outbox_max_entries))
   const sl = raw?.status_line
   o.status_line = sl === 'compact' || sl === 'off' || sl === 'full' ? sl : 'full'
+  const bw: unknown = raw?.bus_wake
+  o.bus_wake = bw === 'off' || bw === false ? 'off' : 'on'
+  const wc: unknown = raw?.wake_channels
+  o.wake_channels = typeof wc === 'string' ? wc : DEFAULT_OPTIONS.wake_channels
   return o
 }
 

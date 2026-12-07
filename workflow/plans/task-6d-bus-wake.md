@@ -1,7 +1,7 @@
 ---
 gmd: "0.1"
 id: task-6d-bus-wake
-title: "Task 6d: the bus wake: the mod long-polls the hub with rmx_bus_wait and delivers a bus message into the session or agent it is addressed to (0.93.1, L527)"
+title: "Task 6d: the bus wake: the mod long-polls the hub with rmx_bus_wait and delivers a bus message into the session or agent it is addressed to (0.93.0, L527, L530)"
 tags: [task, spec, mod, bus, hub, wake, process-v2]
 metadata:
   node_type: task
@@ -88,7 +88,7 @@ text into the lead's session, naming the agent) becomes the only path. {#gates}
   `reply_to=<id>`); each message line carries id, seq, channel, from, type, ts, `reply_to`.
   `held` counts matched messages left for the next wake; acks cover only what a text holds.
   Never `asUser`: the plugin frame stays ("Prompt from the rmx plugin"). {#d5}
-- **D6 When.** Wait for idle: `$.prompt.submit({ text })`, never `wait: false` in 0.93.1. The
+- **D6 When.** Wait for idle: `$.prompt.submit({ text })`, never `wait: false` in 0.93.0. The
   mod tracks the main loop's `turn.start` / `turn.complete` and submits only while no main-loop
   turn runs; at `turn.complete` it re-waits (`timeout_s: 0`) and submits what is unread then,
   so a turn that consumed its mail itself (`bus_wait`) is not sent it again. {#d6}
@@ -237,9 +237,22 @@ approval). Overlap: green-0930f (`verbs.py`), fix-601; merged before 29b's split
 
 ## Open questions {#questions}
 
-1. `wait: false` for any message? **No in 0.93.1**: idle-only; a running turn sees mail at its
+1. `wait: false` for any message? **No in 0.93.0**: idle-only; a running turn sees mail at its
    end. {#q1}
 2. Move `bus_read`'s default cursor to the session? **No**: every session would re-read history. {#q2}
 3. Default `wake_channels`? **`proj:{store}:*`**; `global:*` stays off. {#q3}
 4. Agent mail before R2 reads yes? **Build `session.send`; GREEN merges only after R2.** {#q4}
 5. Rate numbers? **30 s gap, 20 per hour**, constants in `wake.ts`. {#q5}
+
+## The lead's rulings at the merge (2026-12-07) {#merge-rulings}
+
+On green-6d's open items ([[green-6d]], `acc539d2`): (1) cursor rows keyed by the recipient loop
+and channel, so an agent's consume never moves the main loop's cursor: as built. (2) **Acks per
+delivery** (amends [[#d7]]): a failed delivery re-sends only its own mail; mail an agent already
+took is not sent again; with one delivery the two readings agree. (3) A main-loop delivery held
+for a running turn stops the poll until `turn.complete`'s re-wait: as built, under [[#q1]].
+(4) A refused submit or send retries after 2 s (D9 named no number; 5 s let the "ack before the
+submit" mutant survive AC-10). (5) The non-RED test edits (`test_verb_parity`,
+`test_global_memory`, `test_mod_gates`, `handshake.test.ts`, `test_recall_hook_budget`'s m2,
+which gains an assertion) are accepted; none of RED's tests changed. (6) `bus_keys` rows are not
+reaped: bug-604. (7) The overlap with the fix round was merged in green-6d's base `47b8e651`. {#merge-rulings-body}

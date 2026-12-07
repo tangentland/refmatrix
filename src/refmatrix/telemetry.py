@@ -1206,9 +1206,10 @@ def summarize_context(root: Path, *, since: "str | None" = None,
     # no hook's output. Every channel of the budget table is listed, a silent one with n 0,
     # so a producer that never ran is visible as such. `budget()` honours
     # RMX_HOOK_BUDGET_BYTES, as the producers themselves do; a non-integer value raises
-    # ValueError naming the variable (never a silent fallback to the table).
+    # ValueError naming the variable (never a silent fallback to the table). The mod's own
+    # channels (task-6d's `bus_wake`) are no hook's output, so they are not listed here.
     from refmatrix import hook_budget
-    produced: "dict[str, list[int]]" = {c: [] for c in hook_budget.CHANNEL_BUDGET_BYTES}
+    produced: "dict[str, list[int]]" = {c: [] for c in hook_budget.HOOK_CHANNELS}
     for r in counted:
         if r.get("source") != "hook":
             continue

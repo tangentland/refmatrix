@@ -348,7 +348,9 @@ def test_a_sig_parked_by_the_old_build_is_before_unknown_not_a_crash(tmp_path):
     cmd = f"git -C {repo} commit -q -m x"
     _hook(tmp_path, "tool-pre", tmp_path, cmd)
     inf = tmp_path / ".refmatrix" / "stm"
-    f = next(inf.glob("*inflight*"))
+    # the file by its exact name: a `*inflight*` glob also matched fix-601's hidden
+    # `.m1.inflight.json.lock` beside it (bug-622)
+    f = inf / "m1.inflight.json"
     d = json.loads(f.read_text())
     for rec in d.values():
         rec["sig"] = "abc:def"

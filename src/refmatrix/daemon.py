@@ -4252,6 +4252,16 @@ def _cooperative_ingest(d: Daemon, label: str, what: str):
             d._coop_ingests.pop(label, None)
 
 
+# The writer-swap refusal's lines, one class per busy state (bug-619; PATTERN
+# hint-route-not-followed `#class-fix-per-function`): `_writer_swap_refusal` prints only through
+# this table, and `tests/test_ingest_partition_yield_race.py::test_every_swap_refusal_hint_works`
+# plants each class on a real daemon and follows its line's route.
+SWAP_REFUSAL_LINES = {
+    "ingest-job": "ingest job {label} is running; retry when it ends (`rmx ingest-status {label}`)",
+    "cooperative-ingest": "{what} ({label}) is running; retry when it ends",
+}
+
+
 def _writer_swap_refusal(d: Daemon, op: str) -> "str | None":
     """The refusal of an op that replaces the writer Store, or None when it may run (0930-B2,
     L525, 2026-12-06).
@@ -4265,11 +4275,11 @@ def _writer_swap_refusal(d: Daemon, op: str) -> "str | None":
     a parked job (A1 (5)). Lock order is `_store_lock` before `_ingest_jobs_lock`, never the
     reverse, so an op may call this again inside its hold."""
     with d._ingest_jobs_lock:
-        busy = {jid: f"ingest job {jid} is running; retry when it ends "
-                     f"(`rmx ingest-status {jid}`)"
+        busy = {jid: SWAP_REFUSAL_LINES["ingest-job"].format(label=jid)
                 for jid, js in d._ingest_jobs.items() if js["status"] == "running"}
         for label, what in d._coop_ingests.items():
-            busy.setdefault(label, f"{what} ({label}) is running; retry when it ends")
+            busy.setdefault(label, SWAP_REFUSAL_LINES["cooperative-ingest"].format(
+                label=label, what=what))
     if not busy:
         return None
     return (f"{op} refused: it replaces the writer Store, which a cooperative ingest holds "

@@ -74,6 +74,9 @@ QUEUE_ALERT_INTERVAL_S = float(os.environ.get("RMX_HUB_QUEUE_ALERT_INTERVAL", "1
 # belong here — agent-authored reports are never reaped on a timer.
 BUS_RETENTION_DAYS = float(os.environ.get("RMX_HUB_BUS_RETENTION_DAYS", "3"))
 BUS_RETENTION_CHANNELS = ("global:queues",)
+# task-6d D11: session addresses (`session:<sid>[:agent:<a>]`) are reaped at the same window:
+# mail to a session that ended is read by no one. A prefix, so `proj:` reports are never reached.
+BUS_RETENTION_PREFIXES = ("session:",)
 # Catalog footprint that earns a line in the queue alert. DuckDB reuses freed
 # blocks but never shrinks the file, so a store can grow without bound and
 # nothing notices: cliquet reached 41GB for 45 documents while every health
@@ -448,7 +451,7 @@ class Hub:
     def __init__(self, *, port: int = DEFAULT_PORT):
         self.port = port
         self.watchdog = Watchdog()
-        self.bus = Bus()
+        self.bus = Bus(log=_log)       # task-6d D9: a full subscriber queue is a hub.log line
         from refmatrix.scheduler import Scheduler
         self.scheduler = Scheduler()
         self._stop = threading.Event()
@@ -547,8 +550,22 @@ class Hub:
             args["channel"], args.get("body"),
             sender=args.get("from", "?"), project=args.get("project"),
             mtype=args.get("type", "announce"), reply_to=args.get("reply_to"),
+            origin_session=args.get("origin_session"), origin_agent=args.get("origin_agent"),
         )
         return {"message": msg}
+
+    def _op_bus_wait(self, args: dict) -> dict:
+        """task-6d D3/D4: the long poll of `rmx_bus_wait`. It blocks only on the bus doorbell and
+        `bus.db` (leaves of the wait graph, ADR 0008 #acyclic) and returns `stopping` at once when
+        the hub stops. The verb clamps `timeout_s` to the request deadline; the bus to 20 s."""
+        from refmatrix import hook_budget
+        return self.bus.wait(
+            session=args.get("session"), caller_agent=args.get("caller_agent"),
+            sessions=args.get("sessions") or [], agent=args.get("agent"),
+            channels=args.get("channels") or [], loops=args.get("loops", "caller"),
+            consume=bool(args.get("consume", True)), ack=args.get("ack"),
+            timeout_s=float(args.get("timeout_s", 20)), n=args.get("n"), stop=self._stop,
+            budget_bytes=hook_budget.budget("bus_wake"))
 
     def _op_bus_channels(self, args: dict) -> dict:
         return {"channels": self.bus.channels()}
@@ -628,6 +645,7 @@ class Hub:
             "pause": self._op_pause,
             "resume": self._op_resume,
             "bus_pub": self._op_bus_pub,
+            "bus_wait": self._op_bus_wait,
             "bus_channels": self._op_bus_channels,
             "bus_history": self._op_bus_history,
             "bus_read": self._op_bus_read,
@@ -792,6 +810,19 @@ class Hub:
             total += n
             if n:
                 _log(f"bus retention: purged {n} message(s) from {channel} "
+                     f"older than {BUS_RETENTION_DAYS:g}d "
+                     f"(cutoff {out.get('cutoff')})")
+        for prefix in BUS_RETENTION_PREFIXES:
+            try:
+                out = self.bus.reap_prefix(prefix, older_than_days=BUS_RETENTION_DAYS)
+            except Exception as e:
+                _log(f"bus retention failed on {prefix}*: "
+                     f"{type(e).__name__}: {e}")
+                continue
+            n = out.get("purged", 0)
+            total += n
+            if n:
+                _log(f"bus retention: purged {n} message(s) from {prefix}* "
                      f"older than {BUS_RETENTION_DAYS:g}d "
                      f"(cutoff {out.get('cutoff')})")
         return total

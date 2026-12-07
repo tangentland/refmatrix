@@ -48,6 +48,12 @@ _log = logging.getLogger(__name__)
 # route client and `modgen` read the same one)
 HUB_WORKERS_KNOB = "RMX_HUB_VERB_WORKERS"    # 24.3 R7: the hub's one verb pool, default 8
 HUB_WORKERS_DEFAULT = 8
+# task-6d D3 (ADR 0008 #lanes-five, amended): the hub's long-poll lane. `rmx_bus_wait` blocks up
+# to 20 s on the bus doorbell; on `hub-verb` a dozen sessions' polls would hold all 8 workers and
+# starve every other hub verb. Its own lane, refusing at once (503 VerbBusyError) when full.
+HUB_WAIT_KNOB = "RMX_HUB_WAIT_WORKERS"
+HUB_WAIT_DEFAULT = 16
+HUB_WAIT_VERBS = frozenset({"rmx_bus_wait"})
 SUBMIT_DEADLINE_S = 600.0       # R13
 JOB_POLL_MAX_S = 20.0           # R13: rmx_job's wait_s ceiling
 JOB_KEEP_S = 600.0              # R13: a job is kept 10 minutes after it ends
@@ -136,10 +142,16 @@ class VerbHost:
     def serve_hub(self, hub: Any, path: Path) -> httpsock.HttpServer:
         """The HTTP server for the HUB on `path` (task 24.3 R1, R7): one `hub-verb` lane, apart
         from the hub's line-JSON threads, built and not bound yet."""
-        lane = httpsock.Lane("hub", _knob(HUB_WORKERS_KNOB, HUB_WORKERS_DEFAULT),
-                             thread_prefix="hub-verb")
-        handler = HubHandler(hub, {"hub": lane})
-        return httpsock.HttpServer(path, handler.route, {"hub": lane}, handler.note,
+        lanes = {
+            "hub": httpsock.Lane("hub", _knob(HUB_WORKERS_KNOB, HUB_WORKERS_DEFAULT),
+                                 thread_prefix="hub-verb"),
+            # task-6d D3: the long poll's own lane (its waits are leaves: the bus doorbell and
+            # `bus.db`), refusing when full rather than queueing behind 20 s waits
+            "hub_wait": httpsock.Lane("hub_wait", _knob(HUB_WAIT_KNOB, HUB_WAIT_DEFAULT),
+                                      reject_when_full=True, thread_prefix="hub-wait"),
+        }
+        handler = HubHandler(hub, lanes)
+        return httpsock.HttpServer(path, handler.route, lanes, handler.note,
                                    json_default=str)
 
     def prune_markers(self, root: Path) -> int:
@@ -799,7 +811,8 @@ def map_status(etype: str) -> int:
 
 class HubHandler(Handler):
     """The hub's request handler (task 24.3): `Handler` with the hub's rules. One `hub-verb` lane
-    (R7), the hub's `parse` (tier, scope, the 25 s rules), the `InHub` marker so `_hub_rpc` and
+    (R7) and, since task-6d D3, a `hub-wait` lane for the long poll (`HUB_WAIT_VERBS`); the
+    hub's `parse` (tier, scope, the 25 s rules), the `InHub` marker so `_hub_rpc` and
     every dial the verb makes run in process / within the deadline (d7, R9), and the hub's own
     log. The "store" is the global store: `root` is `hub.global_store_root()`, where the
     telemetry rows and the class-None markers go (R8). There are no jobs: `_hub_refusal` refuses
@@ -809,7 +822,7 @@ class HubHandler(Handler):
         return parse(name, body, headers, self.root, hub=True)
 
     def _lane_for(self, call: Call) -> str:
-        return "hub"
+        return "hub_wait" if call.name in HUB_WAIT_VERBS else "hub"
 
     def note(self, msg: str) -> None:
         from refmatrix import hub as _hub

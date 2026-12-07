@@ -975,3 +975,113 @@ def test_every_writer_swap_is_refused_during_a_cooperative_ingest(case):
     else:
         f = _swap_findings(_PLANTED_YIELD)
         assert f["unmarked"] == ["_op_planted_ingest"], f
+
+
+# ---- bug-619: every class of the writer-swap refusal is planted and its route followed ---------
+#
+# PATTERN hint-route-not-followed `#class-fix-per-function`: `_writer_swap_refusal` prints only
+# through `daemon.SWAP_REFUSAL_LINES`, and the cases are that table's classes (a class with no
+# plant fails). Each class is planted on a real daemon parked at a yield: a session ingest job
+# (`ingest-job`), or a synchronous `ingest_path` op that registers no job (`cooperative-ingest`).
+# `replica_merge` is refused with the class's line; every `rmx` route in the line is run as
+# printed and answers about the named ingest; once the ingest ends, the retry merges (the line's
+# "retry when it ends" turns current).
+
+_BULK_FILES = 450   # past `ingest_path`'s yield_every (200 units), so the synchronous op yields
+
+
+def _plant_job(hd, root: Path, proj: Path, cards: Path):
+    """A session ingest job parked at its first yield: (label, what, wait for its end)."""
+    job = _start_session_ingest(root, cards)
+    wait_for(lambda: hd.parked() is not None or _job_status(root, job) != "running",
+             what="the session ingest to park at its first yield")
+    assert hd.parked() is not None, f"the job ended ({_job_status(root, job)}) unparked"
+    return job, None, lambda: _wait_job_done(root, job)
+
+
+def _plant_sync_ingest(hd, root: Path, proj: Path, cards: Path):
+    """`rmx ingest`'s synchronous op parked at a yield, no job registered: (None, what, wait)."""
+    import threading as _th
+    bulk = proj / "bulk"
+    bulk.mkdir()
+    for i in range(_BULK_FILES):
+        (bulk / f"n{i}.md").write_text(f"# N{i}\n\nBulk note {i} for the yield.\n")
+    out: dict = {}
+
+    def _run():
+        try:
+            out["r"] = _call(root, "ingest_path", {"path": str(bulk), "source": "tree"})
+        except BaseException as exc:  # noqa: BLE001 — surfaced by the wait below
+            out["error"] = exc
+    t = _th.Thread(target=_run, daemon=True)
+    t.start()
+    wait_for(lambda: hd.parked() is not None or not t.is_alive(),
+             what="the synchronous ingest to park at a yield")
+    assert hd.parked() is not None, f"the synchronous ingest ended without a yield: {out}"
+
+    def _done():
+        t.join(HANG_GUARD_S)
+        assert not t.is_alive(), "the synchronous ingest did not end"
+        assert "error" not in out, f"the synchronous ingest failed: {out['error']!r}"
+    return None, f"the ingest of {bulk.resolve()}", _done
+
+
+_SWAP_PLANTS = {"ingest-job": _plant_job, "cooperative-ingest": _plant_sync_ingest}
+
+
+def _line_pattern(template: str) -> "re.Pattern":
+    """A table line as a regex: each `{field}` a named group. A label is one token; any other
+    field starts on a non-space and holds no `;` (the refusal joins its busy lines with `; `), so
+    the leftmost match is the line itself, not the refusal's preamble."""
+    import re
+    import string
+    rx = ""
+    for lit, field, _spec, _conv in string.Formatter().parse(template):
+        rx += re.escape(lit)
+        if field is not None:
+            rx += (f"(?P={field})" if f"(?P<{field}>" in rx
+                   else f"(?P<{field}>[^\\s()`;]+)" if field == "label"
+                   else f"(?P<{field}>[^;\\s][^;]*?)")
+    return re.compile(rx)
+
+
+@pytest.mark.parametrize("cls", ["ingest-job", "cooperative-ingest"])
+def test_every_swap_refusal_hint_works(cls):
+    """bug-619: the refusal's class `cls` is planted on a real daemon; `replica_merge` is refused
+    with exactly the table's line; each `rmx` route in the line, run as printed, exits 0 naming
+    the ingest; the retry after the ingest ends merges."""
+    import re
+    from refmatrix import daemon as dm
+    from refmatrix.daemon import SWAP_REFUSAL_LINES
+    from tests import task21_1_support as h
+
+    assert set(_SWAP_PLANTS) == set(SWAP_REFUSAL_LINES), (
+        f"a refusal class with no plant, or a plant with no class: "
+        f"{sorted(set(_SWAP_PLANTS) ^ set(SWAP_REFUSAL_LINES))}")
+    base, proj, root, cards = _gate_tree()
+    with HeldWriterDaemon(root, flush_s=3600, yield_gate=True, **_GATE_ENV) as hd:
+        try:
+            _call(root, "partition_add", {"name": _SESS})
+            hd.park()
+            label, what, wait_done = _SWAP_PLANTS[cls](hd, root, proj, cards)
+            said = _refusal(dm.call(root, "replica_merge", {"dry_run": False},
+                                    timeout=HANG_GUARD_S, retries=0))
+            assert said is not None, f"{cls}: replica_merge was not refused"
+            m = _line_pattern(SWAP_REFUSAL_LINES[cls]).search(said)
+            assert m, f"{cls}: the refusal does not print the table's line: {said}"
+            if label is not None:
+                assert m.group("label") == label, (m.group("label"), label)
+            if what is not None:
+                assert m.group("what") == what, (m.group("what"), what)
+            label = m.group("label")
+            for route in re.findall(r"`(rmx [^`]+)`", m.group(0)):
+                r = h.run_rmx(route.split()[1:], root=root, cwd=proj, timeout=HANG_GUARD_S)
+                assert r.returncode == 0, f"`{route}` exited {r.returncode}: {r.stderr[-800:]}"
+                assert label in r.stdout + r.stderr, f"`{route}` does not name {label}: {r.stdout}"
+            hd.unpark()
+            wait_done()
+            merged = _call(root, "replica_merge", {"dry_run": False})
+            assert merged.get("ok") is True, f"{cls}: the retry after the ingest ended: {merged}"
+        except BaseException:
+            print(hd.stderr_tail())
+            raise

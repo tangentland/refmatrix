@@ -46,9 +46,9 @@ Write-path safety under the single-writer model (daemon vs in-process fallbacks)
 interactions (launchd + hub watchdog: never SIGKILL a busy daemon), and "two ways to do X"
 (second bridge, second hook source, second runtime) — collapse to one.
 
-## Specs are one page, and their risks are the self-audit (L165, L166)
+## A spec is as long as the work needs and concise, and its risks are the self-audit (L165, L166, L550)
 
-A task spec is one page: goal, acceptance criteria (each naming its test), files, risks. The
+A task spec is as long as defining the work requires, and concise: no restated context, no repetition (L550): goal, acceptance criteria (each naming its test), files, risks. The
 risks section covers ch-bsd's finding classes (`workflow/SELF_AUDIT.md`, SA-1 to SA-10) for this
 change, one line each: the real path to run, the entry point the tests use, the callers and siblings (grep it),
 every call's bound, busy vs down, how each guard is reached, the loud failure, and where any

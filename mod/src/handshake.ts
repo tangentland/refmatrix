@@ -6,7 +6,8 @@
 //  schema hashes with this build's (d3); (e) `await $.tool.register` for each passing model tool,
 //  so they are listed by turn one; (f) write `health`; (g) start the health tick; (h) replay the
 //  outbox; (i) read the project's recorded hook flags and its prefilter sidecar, and publish the
-//  recorded stand-down classes as `RMX_MOD_EVENTS` (24.6 R7).
+//  recorded stand-down classes as `RMX_MOD_EVENTS` (24.6 R7); (j) start the bus wake (task-6d
+//  D10) when `bus_wake` is on.
 // Each failed step is a transcript line naming it and the handshake goes on to the next.
 import { TOOLS, VERB_HASHES } from './generated/verbs.ts'
 import { discoverSession } from './discovery.ts'
@@ -19,6 +20,7 @@ import { loadProjectHooks } from './sidecar.ts'
 import { loadClasses, publishClasses } from './standdown.ts'
 import { S, currentSession, errText, say } from './session.ts'
 import { clearHealth, drawStatus, publishHealth } from './status.ts'
+import { startWake } from './wake.ts'
 
 async function step<T>($: any, name: string, fn: () => Promise<T>): Promise<T | undefined> {
   try {
@@ -120,6 +122,8 @@ export async function handshake($: any): Promise<void> {
     await loadClasses($)
     await publishClasses($)
   })
+  // (j) task-6d D10: the bus wake's 1 s tick, on the health timers' epoch
+  await step($, 'bus wake', () => startWake($))
 }
 
 // `session.end`: reason `clear` keeps everything running (the new session's id is read on the next

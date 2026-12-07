@@ -465,7 +465,7 @@ _FILES = "file ingest: the global store refuses it on its own (store.is_memory_o
 _STORELESS_EXEMPT = {
     **{(v, None): _BUS for v in ("rmx_bus_archive", "rmx_bus_delete", "rmx_bus_mark_read",
                                  "rmx_bus_pub", "rmx_bus_purge", "rmx_bus_read",
-                                 "rmx_bus_unarchive")},
+                                 "rmx_bus_unarchive", "rmx_bus_wait")},
     ("rmx_curator", "drain"): "deletes the curator spool files its token names; no store row",
     **{("rmx_focus", a): _STM for a in ("clear", "clear_subject", "detour", "return")},
     ("rmx_focus_note", None): _STM,
@@ -625,6 +625,7 @@ def _cli_sources() -> "dict[str, str]":
     return {p.name: p.read_text(encoding="utf-8") for p in sorted(pkg.glob("*.py"))}
 
 
+@pytest.mark.repo_guard  # bug-489: it reads src/refmatrix/cli/, so every lane run carries it
 def test_every_memory_write_command_resolves_through_the_one_resolver():
     """L519 guard: no CLI command writes memory rows past `cli._memory_write_root`. The census
     must find today's writers (so a scanner that finds nothing fails too). 0930-B3 (L525): its

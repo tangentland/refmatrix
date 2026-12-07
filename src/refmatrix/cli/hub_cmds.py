@@ -302,6 +302,39 @@ def bus_read(channels, agent, peek, n):
     _cli.console.print(f"[dim]{len(msgs)} message(s){tail}[/]")
 
 
+@bus.command("wait")
+@click.argument("channels", nargs=-1)
+@click.option("--agent", default=None,
+              help="The cursor key to wait as (a CLI caller has no session).")
+@click.option("--timeout-s", type=float, default=20.0, show_default=True,
+              help="Seconds to wait when nothing is unread (at most 20).")
+@click.option("--consume/--no-consume", default=True, show_default=True,
+              help="Mark what is returned read.")
+@click.option("--loops", type=click.Choice(["caller", "session"]), default="caller",
+              show_default=True, help="Your own loop's mail, or every loop of the session.")
+@click.option("-n", type=int, default=None, help="At most N messages, oldest first.")
+@click.option("--json", "as_json", is_flag=True, help="Print the verb's JSON answer.")
+def bus_wait(channels, agent, timeout_s, consume, loops, n, as_json):
+    """Wait (at most 20 s) for unread mail: your address, replies to what you published, and
+    new messages on CHANNELS patterns (task-6d; a `session:` pattern is refused)."""
+    r = _bus_verb("bus_wait", channels=list(channels) or None, agent=agent,
+                  timeout_s=timeout_s, consume=consume, loops=loops, n=n)
+    if as_json:
+        click.echo(json.dumps(r, indent=2, default=str))
+        return
+    msgs = r.get("messages", [])
+    if not msgs:
+        _cli.console.print(f"[dim]nothing unread for {r.get('key')} "
+                           f"(waited up to {r.get('timeout_s')}s)[/]")
+        return
+    for m in msgs:
+        _cli.console.print(f"[dim]{m['ts']}[/] [cyan]{m['channel']}[/] [bold]{m.get('from', '?')}"
+                           f"[/] [magenta]{m['type']}[/] [dim]#{m['id']} {m.get('rule')} → "
+                           f"{m.get('to')}[/]: {m['body']}")
+    _cli.console.print(f"[dim]{len(msgs)} message(s)"
+                       f"{'' if consume else ' (not consumed: pass the acks back)'}[/]")
+
+
 @bus.command("mark-read")
 @click.argument("channel")
 @click.option("--from", "agent", default=None, help="Agent whose cursor to set.")

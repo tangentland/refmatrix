@@ -3867,9 +3867,80 @@ def bus_pub(root: Path, channel: str, body: str, *, type: str = "announce",
     if about is None and channel.startswith("proj:"):
         parts = channel.split(":")
         about = parts[1] if len(parts) > 1 else None
+    # task-6d D2: the publishing loop, from the caller context the verb host seeds (`session`,
+    # `caller.agent_id`); the CLI and the hub's own publishes leave both null. The wake's echo
+    # filter and its reply rule read them; `from` stays the display name.
+    c = CALLER.get()
     return _hub_rpc("bus_pub", {"channel": channel, "body": body, "type": type,
                                 "from": _bus_sender(root, sender), "project": about,
-                                "reply_to": reply_to})
+                                "reply_to": reply_to,
+                                "origin_session": (c.session or None) if c else None,
+                                "origin_agent": (c.agent_id or None) if c else None})
+
+
+@verb("rmx_bus_wait", "Wait (long poll, at most 20 s) for bus mail addressed to you: messages on your session's address `session:<sid>` (or your agent's, `session:<sid>:agent:<agentId>`), replies to messages you published, and new messages on the `channels` patterns you name (never a `session:` pattern). Returns at once when something is unread, else on the first matching publish, else empty at `timeout_s`. `consume=true` marks what it returns read; otherwise pass the answer's `acks` back as `ack`. Reply to a message with bus_pub and its id as `reply_to`.",
+      descriptions={
+          "channels": "Subscription patterns (`proj:<name>:*`, exact names); a `session:` "
+                      "pattern is refused: addresses are reached only by address.",
+          "timeout_s": "How long to wait when nothing is unread; clamped to 20 s and to the "
+                       "request's deadline less 1 s.",
+          "consume": "Mark what is returned read (default). False: the same mail comes again "
+                     "until its `acks` are passed back as `ack`.",
+          "ack": "A previous answer's (or delivery's) `acks`, settled before the wait; "
+                 "forward-only, an older ack never un-reads.",
+          "loops": "`caller`: your own loop's mail; `session`: every loop of the session, "
+                   "rendered per recipient into `deliveries` (the mod's wake).",
+          "sessions": "Earlier session ids of this process (after /clear) whose mail is "
+                      "yours too.",
+          "agent": "The cursor key for a caller with no session (the CLI).",
+          "n": "At most this many messages, oldest first.",
+      },
+      tier="hub", writes=True, idempotent_by={"*": "natural"},
+      timeouts={"*": SYNC_DEADLINE_S})
+def bus_wait(root: Path, *, channels: list[str] | None = None, timeout_s: float = 20.0,
+             consume: bool = True, ack: list[dict] | None = None,
+             loops: typing.Literal["caller", "session"] = "caller",
+             sessions: list[str] | None = None, agent: str | None = None,
+             n: int | None = None) -> dict:
+    """task-6d D3/D4 (the bus wake): the long poll the mod's wake runs (`loops="session"`,
+    `consume=false`) and the one a model or an agent can call in its own turn. It runs on the
+    hub's `hub-wait` lane (`verbs_host.HubHandler`), never on `hub-verb`, so a dozen sessions
+    each holding a 20 s poll never starve the hub's other verbs. The session and the agent come
+    from the caller context the host seeds; `agent` is the key of a caller with none (`rmx bus
+    wait --agent`). The wait is clamped here to the hub request's deadline less 1 s (so the
+    answer always beats the 25 s sync deadline) and in the bus to 20 s."""
+    from refmatrix import bus as bus_mod, httpsock
+    pats = [channels] if isinstance(channels, str) else list(channels or [])
+    bad = [p for p in pats if bus_mod.refused_pattern(p)]
+    if bad:
+        raise VerbArgsError(f"a session: pattern is refused: {bad}; addresses are reached only "
+                            f"by address (your own `session:<sid>` mail comes without one)")
+    c = CALLER.get()
+    session = (c.session or None) if c else None
+    caller_agent = (c.agent_id or None) if c else None
+    if not session and not agent:
+        raise VerbArgsError("rmx_bus_wait needs the caller's session (the mod's request "
+                            "carries it) or an explicit `agent` key")
+    if ack is not None and not isinstance(ack, list):
+        raise VerbArgsError(f"`ack` is a previous answer's `acks` list, got {type(ack).__name__}")
+    for a in ack or []:
+        if not (isinstance(a, dict) and isinstance(a.get("key"), str)
+                and isinstance(a.get("channel"), str) and isinstance(a.get("seq"), int)
+                and not isinstance(a.get("seq"), bool)):
+            raise VerbArgsError(f"an ack is {{key, channel, seq}} as an answer gave it: {a!r}")
+    try:
+        t = float(timeout_s)
+    except (TypeError, ValueError):
+        raise VerbArgsError(f"timeout_s must be a number of seconds, got {timeout_s!r}") from None
+    if t != t or t < 0:
+        raise VerbArgsError(f"timeout_s must be >= 0, got {timeout_s!r}")
+    left = httpsock.bounded(None)
+    if left is not None:
+        t = min(t, max(0.0, left - 1.0))
+    return _hub_rpc("bus_wait", {"session": session, "caller_agent": caller_agent,
+                                 "sessions": list(sessions or []), "agent": agent,
+                                 "channels": pats, "loops": loops, "consume": bool(consume),
+                                 "ack": ack, "timeout_s": t, "n": n})
 
 
 @verb("rmx_bus_history", 'Read recent messages on a bus channel.',
@@ -5061,6 +5132,7 @@ CLI_MAP: dict[str, "tuple[str, ...] | None"] = {
     "rmx_recall_state": ("recall-state",),
     "rmx_memory": ("memory", "get"),
     "rmx_bus_pub": ("bus", "pub"),
+    "rmx_bus_wait": ("bus", "wait"),
     "rmx_bus_history": ("bus", "history"),
     "rmx_bus_channels": ("bus", "channels"),
     "rmx_bus_read": ("bus", "read"),
