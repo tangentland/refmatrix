@@ -36,12 +36,49 @@ from tests.task21_1_support import rmx_env
 from tests.timing import HANG_GUARD_S, wait_for
 
 _CHILD = r'''
-import sys, threading, time
+import os, sys, threading, time
 from pathlib import Path
 from refmatrix import daemon as dm
 
 root, ctl = Path(sys.argv[2]), Path(sys.argv[3])
-d = dm.Daemon(root)
+gate = sys.argv[4] == "1"
+watch = sys.argv[5]
+d = (dm.Daemon(root, watch_root=Path(watch), watch_debounce_ms=50) if watch
+     else dm.Daemon(root))
+
+
+def _put(name, text):
+    tmp = ctl / f".{name}.tmp"
+    tmp.write_text(text)
+    os.replace(tmp, ctl / name)
+
+
+if gate:
+    # The yield gate (task bug-586 #harness). The ingest bodies look the factory up at call
+    # time, so wrapping the module attribute reaches both. `_yield` parks BEFORE the real one,
+    # with the lock held and the job's binding installed; `between` (run while the real yield
+    # has the lock released) records what the writer is bound to, then runs the original.
+    _real_factory = dm._partition_keeping_yield
+
+    def _gated_factory(dd, sleep_s, between=None):
+        def _between():
+            with open(ctl / "released", "a") as f:
+                f.write(dd._st().partition_name + "\n")
+            if between is not None:
+                between()
+
+        real = _real_factory(dd, sleep_s, _between)
+
+        def _yield():
+            if (ctl / "park").exists():
+                _put("parked", str(len(dd._store_lock._waiters)))
+                while (ctl / "park").exists():
+                    _put("waiters", str(len(dd._store_lock._waiters)))
+                    time.sleep(0.01)
+            real()
+        return _yield
+
+    dm._partition_keeping_yield = _gated_factory
 
 
 def _holder():
@@ -71,19 +108,31 @@ QUIET_ENV = {"RMX_NO_EMBED_WARMUP": "1", "RMX_RERANK": "0"}
 class HeldWriterDaemon:
     """A real daemon child on `root` whose `_store_lock` the test holds with `hold()` and frees
     with `release()`. `flush_s` is the child's `RMX_DAEMON_FLUSH_S`: the flush tick that runs
-    the hook-writes drain (D2). A test that must see the BOOT drain alone passes 3600."""
+    the hook-writes drain (D2). A test that must see the BOOT drain alone passes 3600.
 
-    def __init__(self, root: Path, *, flush_s: float = 1.0, **extra):
+    `yield_gate=True` (task bug-586 `#harness`, 2026-12-06): the child wraps
+    `dm._partition_keeping_yield`, the factory both cooperative ingest bodies call. While
+    `park()` is set, the returned `_yield` parks BEFORE calling the real one (the lock held, the
+    job's binding installed), writing `parked` = the lock's waiter count when it parked and
+    refreshing `waiters` while it waits; `unpark()` lets it go. The wrapped `between` appends the
+    writer's bound partition name to `released` (the real yield runs it with the lock
+    released), then calls the original. The real yield, dispatcher, ops, pools, ticks and Store
+    are unchanged. `watch_root` starts the daemon's own watcher on that directory with a 50 ms
+    debounce."""
+
+    def __init__(self, root: Path, *, flush_s: float = 1.0, yield_gate: bool = False,
+                 watch_root: "Path | None" = None, **extra):
         from refmatrix import daemon as dm
         self.root = Path(root)
         self.ctl = self.root.parent / "held-writer.ctl"
         self.ctl.mkdir(exist_ok=True)
-        for f in ("hold", "held"):
+        for f in ("hold", "held", "park", "parked", "waiters", "released"):
             (self.ctl / f).unlink(missing_ok=True)
         self.env = rmx_env(self.root, RMX_DAEMON_FLUSH_S=flush_s, **{**QUIET_ENV, **extra})
         self.log = open(self.root.parent / "held-writer.stderr.log", "wb")
         self.proc = subprocess.Popen(
-            [sys.executable, "-c", _CHILD, "rmx-held-writer", str(self.root), str(self.ctl)],
+            [sys.executable, "-c", _CHILD, "rmx-held-writer", str(self.root), str(self.ctl),
+             "1" if yield_gate else "0", str(watch_root) if watch_root is not None else ""],
             env=self.env, cwd=str(self.root.parent), stdout=self.log, stderr=subprocess.STDOUT)
         try:
             wait_for(lambda: self.proc.poll() is not None or dm.ping(self.root, timeout=0.5,
@@ -114,6 +163,34 @@ class HeldWriterDaemon:
     def is_held(self) -> bool:
         return (self.ctl / "held").exists()
 
+    # ---- the yield gate (yield_gate=True) ----
+
+    def park(self) -> None:
+        """The next cooperative-ingest yield parks before it releases the lock."""
+        (self.ctl / "park").write_text("1")
+
+    def unpark(self) -> None:
+        (self.ctl / "park").unlink(missing_ok=True)
+
+    def _int(self, name: str) -> "int | None":
+        try:
+            return int((self.ctl / name).read_text())
+        except (OSError, ValueError):
+            return None
+
+    def parked(self) -> "int | None":
+        """The lock's waiter count when a yield parked, or None while none has."""
+        return self._int("parked")
+
+    def waiters(self) -> "int | None":
+        """The lock's waiter count, refreshed while a yield is parked."""
+        return self._int("waiters")
+
+    def released(self) -> list:
+        """The writer's bound partition at each yield's release, in order."""
+        p = self.ctl / "released"
+        return p.read_text().splitlines() if p.exists() else []
+
     def release(self) -> None:
         (self.ctl / "hold").unlink(missing_ok=True)
         wait_for(lambda: not (self.ctl / "held").exists() or self.proc.poll() is not None,
@@ -128,6 +205,7 @@ class HeldWriterDaemon:
 
     def stop(self) -> None:
         (self.ctl / "hold").unlink(missing_ok=True)
+        (self.ctl / "park").unlink(missing_ok=True)   # a parked job would hold the shutdown
         if self.proc.poll() is None:
             self.proc.terminate()
             try:

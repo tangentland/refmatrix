@@ -1110,6 +1110,22 @@ def version_key(v: str) -> tuple:
     return tuple(parts)
 
 
+@dataclass(frozen=True)
+class Binding:
+    """One partition binding of a Store, as ONE value: the bound name, its id, and the
+    vector-store handle cached for it (bug-586 R3, 2026-12-06).
+
+    The daemon's single writer Store is re-bound per op, and bug-098 / bug-105 / bug-586 each
+    came from code that moved two of these three fields by hand and left the third, or moved
+    them outside the writer lock. `Store.binding()` reads all three, `Store.rebind()` installs
+    all three, `Store.home_binding()` is the home partition's; `with_partition` and the daemon's
+    cooperative yield move bindings only through them. `vectors=None` means no handle cached:
+    `_vector_store` opens one for `name` on first use."""
+    name: str
+    id: "int | None"
+    vectors: Any = None
+
+
 class Store:
     def __init__(
         self,
@@ -1196,6 +1212,11 @@ class Store:
             or default_partition_name(self.root)
         )
         self._partition_id: int | None = None
+        # The home partition (bug-586 R1): the name this Store was given or defaulted, fixed for
+        # its lifetime; only `rename_partition` moves it, when it renames home. The binding
+        # above moves per op; home does not, so a default read from home cannot be the
+        # partition some other holder of the daemon's writer lock left bound.
+        self._home_partition: str = self._partition_name
         # (inode, mtime_ns, size) of the `catalog.read.duckdb` snapshot a
         # read-only connection opened; None for any other store (bug-499).
         self._snapshot_ident: "tuple[int, int, int] | None" = None
@@ -1260,6 +1281,69 @@ class Store:
     @property
     def partition_name(self) -> str:
         return self._partition_name
+
+    @property
+    def home_partition(self) -> str:
+        """The partition this Store was opened for (bug-586 R1). Every default and every
+        "active" or "own" partition in the daemon reads THIS, never the current binding."""
+        return self._home_partition
+
+    def binding(self) -> Binding:
+        """The current binding as one value (bug-586 R3): name, id, cached vector store."""
+        return Binding(self._partition_name, self._partition_id, getattr(self, "_vs", None))
+
+    def rebind(self, b: Binding) -> None:
+        """Install binding `b` whole (bug-586 R3): name, id and vector-store handle together,
+        so no caller can move two of them and leave the third."""
+        self._partition_name = b.name
+        self._partition_id = b.id
+        self._vs = b.vectors
+
+    def home_binding(self) -> Binding:
+        """Home's binding, with no vector store cached (bug-586 R3). Resolved the way
+        `with_partition` resolves a name: a read-write Store creates the row if it is
+        missing, a read-only one binds an id no row carries."""
+        self._connect()
+        if self._partition_name == self._home_partition:
+            return Binding(self._home_partition, self._partition_id, None)
+        return self._resolve_binding(self._home_partition)
+
+    def _resolve_binding(self, name: str) -> Binding:
+        """The binding for partition `name`, no vector store cached. A read-write Store
+        auto-creates the partition row if new; a READ-ONLY Store never writes, so a
+        partition it lacks binds to id -1 and reads EMPTY rather than another partition's
+        rows (task 3.7, `verbs.snapshot_read`; pinned by remedy r1 R-S2).
+
+        The row is looked up first and inserted (and committed) only when missing: the
+        daemon's cooperative yield resolves home on every unit (bug-586 R3), and an
+        unconditional INSERT + commit there would commit on every yield."""
+        con = self._conn
+        sel = "SELECT id FROM partitions WHERE name=?"
+        row = con.execute(sel, (name,)).fetchone()
+        if row is None and not self._read_only:
+            con.execute(
+                "INSERT OR IGNORE INTO partitions(name, kind, created_at) "
+                "VALUES (?, 'repo', ?)",
+                (name, time.time()),
+            )
+            con.commit()
+            row = con.execute(sel, (name,)).fetchone()
+        return Binding(name, row[0] if row is not None else -1, None)
+
+    def resolve_bound_id_readonly(self) -> int:
+        """Resolve the bound partition's id on the already-open connection without writing:
+        the read-only open's rule, shared with the daemon's in-memory mirror (bug-586 R1: the
+        mirror set `_partition_id` itself). A missing row, or a catalog that cannot answer,
+        is id 1, the default partition."""
+        try:
+            row = self._conn.execute(
+                "SELECT id FROM partitions WHERE name=?",
+                (self._partition_name,),
+            ).fetchone()
+            self._partition_id = row[0] if row else 1
+        except Exception:
+            self._partition_id = 1
+        return self._partition_id
 
     @property
     def partition_id(self) -> int:
@@ -1391,17 +1475,8 @@ class Store:
                 self._snapshot_ident = (
                     ident_before if ident_before == _snapshot_ident(self.db_path)
                     else None)
-                # Resolve partition_id without writing.
-                try:
-                    row = con.execute(
-                        "SELECT id FROM partitions WHERE name=?",
-                        (self._partition_name,),
-                    ).fetchone()
-                    self._partition_id = (
-                        row[0] if row else 1  # 1 = the default partition (id 1)
-                    )
-                except Exception:
-                    self._partition_id = 1
+                # Resolve partition_id without writing (1 = the default partition).
+                self.resolve_bound_id_readonly()
                 return self._conn
             con = self._backend.connect(self.db_path)
             # The schema is created up-front by the native DDL
@@ -1603,9 +1678,13 @@ class Store:
             "UPDATE partitions SET name=? WHERE name=?", (new, old)
         )
         con.commit()
-        # Keep the in-memory binding correct if we renamed the active one.
+        # Keep the in-memory binding correct if we renamed the active one; its cached vector
+        # handle points at the moved directory, so it goes too.
         if self._partition_name == old:
-            self._partition_name = new
+            self.rebind(Binding(new, self._partition_id, None))
+        # Home follows a rename of home (bug-586 R1): the one place home moves.
+        if self._home_partition == old:
+            self._home_partition = new
 
     def _merge_pending_refs(self, con, src_id: int, dst_id: int,
                             collisions: "list[tuple[int, int]]") -> "tuple[int, int]":
@@ -2002,44 +2081,25 @@ class Store:
         whichever partition the CLI requested; this lets the daemon
         re-target per call without re-binding the Store.
 
-        Not safe under concurrent ops on the same Store — wrap with
-        d._store_lock at the daemon op layer."""
+        Not safe under concurrent ops on the same Store: the daemon binds only
+        through `_daemon_bind`, which holds its writer lock (bug-586 R2). The
+        binding moves through `binding()` / `rebind()` (bug-586 R3), so the
+        name, the id and the cached vector store move together; the new
+        binding caches no vector store (its partition would mismatch)."""
         from contextlib import contextmanager
 
         @contextmanager
         def _scope():
             self._connect()
-            prev_id = self._partition_id
-            prev_name = self._partition_name
-            if name == prev_name:
+            if name == self._partition_name:
                 yield self
                 return
-            con = self._conn
-            if not self._read_only:
-                con.execute(
-                    "INSERT OR IGNORE INTO partitions(name, kind, created_at) "
-                    "VALUES (?, 'repo', ?)",
-                    (name, time.time()),
-                )
-                con.commit()
-            row = con.execute(
-                "SELECT id FROM partitions WHERE name=?", (name,)
-            ).fetchone()
-            # A read-only store cannot create the row (the driver refuses the
-            # INSERT — task 3.7 `verbs.snapshot_read`); a partition it does not
-            # have reads as EMPTY (id -1 matches no row), never as another one.
-            self._partition_id = row[0] if row is not None else -1
-            self._partition_name = name
-            # Drop the cached vector store too — its bound partition
-            # would mismatch if we don't.
-            old_vs = getattr(self, "_vs", None)
-            self._vs = None
+            prev = self.binding()
+            self.rebind(self._resolve_binding(name))
             try:
                 yield self
             finally:
-                self._partition_id = prev_id
-                self._partition_name = prev_name
-                self._vs = old_vs
+                self.rebind(prev)
 
         return _scope()
 
