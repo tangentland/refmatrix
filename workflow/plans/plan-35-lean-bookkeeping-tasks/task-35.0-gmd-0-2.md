@@ -17,7 +17,9 @@ metadata:
 > Plan-35 task 35.0 · kind: feature (RED and GREEN apart) · rulings L523, L524, L534 · 0.94.0,
 > built first · **approved (L536)**, amended by L546 and after the L552 review
 > ([[spec-gaps-2026-12-07#t350]]) · D7 settled by L556 ([[#d7-settled]]) · amended by L569
-> (A1: relational fields are attributed edges, [[#d2-edges]]).
+> (A1: relational fields are attributed edges, [[#d2-edges]]), by A2 and A3 (commit targets and
+> record schemas, the lead's answers to A1's asks) and by L570 (the file is the source,
+> [[#d2-source]]).
 
 rel: implements -> [[plan-35-lean-bookkeeping#tasks]]
 rel: derives-from -> [[ledger-rulings#rulings]]
@@ -95,7 +97,8 @@ next: the lead's merge read
 rel: ships-in -> [[pop/releases/0.94.0]]
 rel: refs -> [[task-6d#red]]
 rel: derives-from -> [[ledger-rulings#rulings]] {row=L531}
-rel: worked-by -> [[agent-brief-green-6d]] {head=95e9c42b}
+rel: worked-by -> [[agent-brief-green-6d]]
+rel: head -> [[commit:95e9c42b]]
 rel: depends-on -> [[#6b]]
 
 Prose, if any, after a blank line.
@@ -103,11 +106,13 @@ Prose, if any, after a blank line.
 
 - **Intrinsic or relational (L569).** A field is **relational** when its value names another
   node: a doc, a section, a record, a release, an agent, a row of a ledger or registry, a
-  commit. A relational field is an edge, `rel: <verb> -> <target> {attrs}` ([[#d2-edges]]), and
-  what qualifies the relation (which items, a sha, a reach) goes in the edge's attributes. A
-  field is **intrinsic** when it describes the node itself: its state, next step, order, title
-  text, a date, a severity. **Only intrinsic fields are node attributes.** A `[[…]]` inside an
-  intrinsic value's prose stays a mention (as in a `state` that cites what it waits on).
+  commit (`[[commit:<sha>]]`, [[#d2-edges-commit]]). A relational field is an edge,
+  `rel: <verb> -> <target> {attrs}` ([[#d2-edges]]), and what qualifies the relation (which
+  items, a table row, a reach) goes in the edge's attributes. A field is **intrinsic** when it
+  describes the node itself: its state, next step, order, title text, a date, a severity.
+  **Only intrinsic fields are node attributes**, and a declared kind's schema enforces it
+  ([[#d2-edges-schema]]). A `[[…]]` inside an intrinsic value's prose stays a mention (as in a
+  `state` that cites what it waits on).
   {#d2-intrinsic}
 
 - **Attribute line:** `^([a-z][a-z0-9_-]*): [ \t]*(\S.*?)[ \t]*$` at column 0, with any key
@@ -219,27 +224,162 @@ agreed with arch-360 ([[#d2-edges-agreed]]). {#d2-edges-why}
   - `slice.py` keeps its own `rels` and is not changed: it never read the attributes.
 - **Parity.** `scripts/check-gmd-parity.py` compares lint's and `parse_gmd`'s attributes per
   `rel:` line. A disagreement is `[edge-parity] <file>:<line>: lint {…} ingester {…}`, and the
-  summary adds `edges: <n> attribute sets compared`.
-- **Pending the lead's answers (A1 asks 1 and 2):**
-  - how a commit is targeted ([[#d2-edges-commit]]);
-  - what keeps node attributes intrinsic ([[#d2-edges-schema]]). {#d2-edges-body}
+  summary adds `edges: <n> attribute sets compared`. This is parser parity and never opens a
+  store; L570's store check is D2c's ([[#d2-source]]).
+- **Settled by the lead (A2, A3):** a commit is a target node ([[#d2-edges-commit]]), and a
+  per-kind schema keeps node attributes intrinsic ([[#d2-edges-schema]]). {#d2-edges-body}
 
-**Commit targets.** Pending A1 ask 1. My pick is a reference form `[[commit:<sha>]]`: `:` cannot
-occur in a doc id, so it collides with nothing. Lint resolves it with `git cat-file -e` (an
-error when missing, a warning outside a git checkout), and 36.8 stores it as a commit target.
-Until the answer, a sha is an edge attribute (`{head=95e9c42b}`, `{sha=…}`) on the edge it
-qualifies. {#d2-edges-commit}
+### Commit targets (A2) {#d2-edges-commit}
 
-**Keeping node attributes intrinsic.** Pending A1 ask 2. If a hand-written record puts a relation
-in a node attribute (`release: 0.94.0`), its view's edge column renders empty and nothing says
-so. My pick is a per-kind record schema in `.gmd/config.yml`, mapping each `metadata.node_type`
-to its allowed node attribute keys and edge verbs. Lint would report `schema-attr` and
-`schema-edge` errors in 0.2 docs of a declared kind, and 35.3 would declare its four kinds.
-{#d2-edges-schema}
+A commit is a node, so a sha that names one is an edge target or a mention, never an attribute
+value (A2, the lead's answer to A1 ask 1). {#d2-commit-why}
 
-**Agreed with arch-360.** Pending arch-360's reply: the grammar, several targets per line, the
-identity, `weight` and the `row` convention as above, and who rewrites the nine colon-form
-lines (my recommendation: 36.8's builder). {#d2-edges-agreed}
+- **Form:** `[[commit:<sha>]]`, where `<sha>` is 8 to 64 lowercase hex characters, with no
+  `#anchor`. `:` occurs in no doc id, so the form collides with nothing. Eight characters keep a
+  short sha from being ambiguous; 64 admits a SHA-256 repository.
+- **Where:** anywhere a `[[…]]` reference may stand: a `rel:` target, as in
+  `rel: fixed-by -> [[commit:95e9c42b]]`, a body line, or an intrinsic value, where it is a
+  mention.
+- **Version.** The form is read only in 0.2 docs (D1). In a 0.1 doc it is what it is today, a
+  reference to a doc named `commit:<sha>`, so lint reports `dangling-doc` there (G1: nothing in a
+  0.1 doc changes).
+- **Lint resolves it in git, existence only.**
+  - The doc's repository is the nearest ancestor holding `.git`, by lint's existing walk. Lint
+    runs one `git -C <repo> cat-file --batch-check` per repository per run, bounded at 5 s, with
+    one `<sha>^{commit}` line per distinct ref, so a doc with many shas costs one process.
+  - `dangling-commit` (error): git answers `missing` or `ambiguous`. The message names the sha,
+    git's answer and the repository. The `^{commit}` peel makes a blob's or a tree's sha missing
+    too.
+  - `bad-commit-ref` (error): fewer than 8 or more than 64 characters, a character outside
+    `[0-9a-f]`, or an anchor.
+  - `commit-unchecked` (warning): the doc is outside any git checkout, `git` cannot run, or the
+    batch-check fails or times out; the message names which. Refmatrix's strict gate fails on a
+    warning, so an unchecked ref never reads as resolved there.
+  - Reachability from master is not lint's to check. It stays `fixed-is-reachable`'s job
+    (`checks.builtin_fixed_is_reachable`, R162).
+  - D7's fetch into `refs/gmd-lint/target` brings master's objects into a clone, so a commit
+    master holds resolves in a clone's gate too.
+- **The parsers.** Both read the form, in 0.2 docs, as a commit reference and not a doc
+  reference. Lint keeps it out of doc resolution; `parse_gmd` keeps it in `rels` and `refs` as
+  written. D2b's parity compares it per line like any other target.
+- **The bridge** never records a commit ref as a pending doc ref, which would never resolve. It
+  links the edge or the mention to the commit node in the shape 36.0 decides
+  ([[#d2-edges-agreed]]). My proposal to arch-360: a namespaced concept, `commit/<full sha>`, as
+  `import/<module>` and `kind/<k>` are, with the written prefix kept as an alias, so two prefixes
+  of one commit are one node. The full sha comes from the same batch-check, and outside git the
+  written form stands. If 36.0 has not fixed the shape when GREEN starts, the bridge skips commit
+  refs, counted and printed (`commit refs deferred: <n>`), never silently.
+- **SPEC.** The form goes into canonical SPEC §4, References, as a fourth form, upstream first
+  and then mirrored (D6). {#d2-commit-body}
+
+### Record schemas (A3) {#d2-edges-schema}
+
+A relation written as a node attribute (`release: 0.94.0`) would render empty in its view's edge
+column, and nothing would say so. A per-kind schema makes lint say so (A3, the lead's answer to
+A1 ask 2). {#d2-schema-why}
+
+- **Where.** `.gmd/config.yml` gains `record_kinds:`. Each entry maps a `metadata.node_type` to
+  the node-attribute keys and the edge verbs a record of that kind may carry:
+
+  ```yaml
+  record_kinds:
+    pop-row:
+      attrs: [order, item, state]
+      edges: [ships-in, refs, derives-from, depends-on]
+  ```
+- **What it checks.** In a 0.2 doc whose frontmatter `metadata.node_type` names a declared kind:
+  - `schema-attr` (error): a node attribute, from a block or an inline list, whose key is not in
+    `attrs`. An inline `alias=[…]` is an alias, not an attribute, and is not checked.
+  - `schema-edge` (error): a `rel:` line whose verb is not in `edges`.
+  - A 0.1 doc, a doc with no `node_type` and a doc of an undeclared kind are not checked.
+  - A mention (`[[…]]` in prose or in an intrinsic value) is not an edge and is not checked.
+  - The schema says what is allowed, not what is required. A required key (35.3's `order`) is
+    the kind owner's check.
+- **Read strictly.** Lint's config reader is lenient today: an unparseable line yields the
+  default. A schema read that way would silently become no schema, a gate that cannot fire. So
+  the `record_kinds:` block has its own strict reader:
+  - a kind line at two spaces, `<node_type>:`; under it, exactly one `attrs: [...]` line and one
+    `edges: [...]` line at four spaces, as flow lists (`[]` allowed);
+  - `bad-config` (error, naming `.gmd/config.yml:<line>`): any other line inside the block, a
+    kind missing either list, a kind declared twice, or a verb in `edges` that is neither a
+    recommended verb nor in `extra_verbs`;
+  - the other config keys keep today's reader, and the new reader is stdlib only and runs on
+    Python 3.9 (D6).
+- **Who declares.** 35.3 declares its record kinds, and plan 36's item kinds declare theirs in the
+  same block (arch-360 told). A schema is per `node_type`, so families that share one share a
+  schema. 35.3 D1 names three node types (`pop-row`, `release`, `bsd-finding`), while A3 counts
+  four kinds (Q9).
+- **SPEC.** `record_kinds` and the two codes go into canonical SPEC as a new §3b, upstream first
+  (D6). {#d2-schema-body}
+
+### Agreed with arch-360 {#d2-edges-agreed}
+
+Where each point stands with arch-360 (36.0, 36.8):
+
+- **Pending:** the grammar, several targets per line, the identity, the `row` convention,
+  `rel_attrs` keyed by line, and who rewrites the nine colon-form lines (my recommendation:
+  36.8's builder).
+- **Pending:** the commit node's store shape ([[#d2-edges-commit]]).
+- **Pending:** `weight` against the bridge's authority weight. `_authority` already writes
+  `entity_links.weight` today; whether an edge's `weight` multiplies it, overrides it or takes
+  the larger is 36.8's rule. 35.0 only checks that it is a decimal.
+- **Pending:** one rebuild check, built here for nodes and widened by 36.8 to edges
+  ([[#d2-source]]).
+- **Told:** plan 36's item kinds declare their schemas in `record_kinds`
+  ([[#d2-edges-schema]]). {#d2-edges-agreed-list}
+
+## D2c. The file is the source (L570) {#d2-source}
+
+**Why.** L570, from the user: "the attributes probably should be in both places so rebuilds can
+happen from the file content only". A record's attributes, node and edge, are written in its
+file. The store holds a copy that the bridge derives, so a rebuild from the files reproduces the
+store, and no attribute lives only in the store. {#d2-source-why}
+
+- **Writers write files.** 35.0's writers (`attr set`, `edge set|rm`, `section set`,
+  `view render`) write the file only, and the store's copy follows when the bridge syncs it. 35.0
+  adds no op that writes a record attribute to the store, and 35.3's and 35.4's writers wrap
+  these.
+- **The bridge derives the copy.** A node's attributes go into its entity meta (D2), which each
+  sync replaces whole, so a key removed from the file leaves the store at the next sync. Edge
+  attributes reach the store with 36.8 (D2b). Until then the store has no copy, which is a gap,
+  not a store-only attribute.
+- **Out of scope.** Runtime ledgers (deliveries, the once-ledger) are logs, not attributes
+  (L570). The store's own bookkeeping, such as a doc entity's `gmd_content_hash` or the
+  `protected` column, is not a record attribute.
+- **Two checks answer two questions.**
+  - **Parser parity** (`scripts/check-gmd-parity.py`, run by `lint-gmd.sh`) asks whether lint
+    and `parse_gmd` read a file the same way. It never opens a store, so it cannot answer L570
+    by itself. Today it compares anchors, scope and frontmatter types, and no attribute of any
+    kind, because neither parser keeps one. So the existing step does not cover edge
+    attributes; 35.0 widens it to node attributes (`[attr-parity]`, D2) and edge attributes
+    (`[edge-parity]`, D2b).
+  - **Rebuild parity** (new, `scripts/check-attr-rebuild.py`) asks whether the store equals a
+    rebuild from the files. 35.0 builds it for node attributes, which 35.0 puts in the store.
+    36.8 widens the same script to edge attributes when it stores them (36.8's row names this
+    check), so there is one check, not two ([[#d2-edges-agreed]]).
+- **The rebuild check:** `check-attr-rebuild.py --store <root> [--memory-dir DIR]... [PATH...]`.
+  It is refmatrix-specific, so it lives in `scripts/` beside the parity script and runs under
+  the dev interpreter.
+  1. It copies the store's read snapshot (`catalog.read.duckdb`) to a temp dir and opens the copy
+     read-only. It never opens a writer slot and never calls the daemon.
+  2. It builds a throwaway store under a short `mkdtemp()` root from the files, through the
+     production bridge: `ingest_gmd_paths`, with memory dirs ingested as the bridge ingests them
+     (`as_memory=True`, `lenient=True`). No embedding runs.
+  3. The scope is the PATHs given, else every GMD file that the store's tracked-files table
+     lists for its project partition and that exists on disk. Each `--memory-dir` is added and
+     goes to the memory partition, as the bridge sends it. A file whose mtime is newer than its
+     `last_synced` is stale in the store: it is skipped, counted and printed, never compared.
+  4. It compares each GMD node entity (meta `gmd_node`) by name (`<doc id>#<anchor>`) within its
+     partition, on the whole meta. The bridge derives all of it from the file: the attributes
+     and the structural keys.
+  5. Each difference is one line, `[rebuild-parity] <name>: rebuild {…} store {…}`. A key or a
+     node only the store has is named `store-only`; one only the rebuild has, `rebuild-only`.
+     The summary is `rebuild-parity: <n> nodes compared, <s> stale files skipped`. Any
+     difference exits 1. A run that compared no node says `compared none` and exits 1, so an
+     empty scope never reads as clean.
+- **Where it runs.** Not in `lint-gmd.sh`: a littlebig clone has no store, and the docs gate must
+  not need one. It runs in the suite on throwaway stores (A14), and at a release on a copy of the
+  dev tree's store after the deploy's sync (where in the checklist is Q10). {#d2-source-body}
 
 ## D3. Section extent {#d3-extent}
 
@@ -461,14 +601,16 @@ gmd view show FILE
     - a value that holds a newline;
     - an `--unset` of a key the block does not carry;
     - a 0.1 doc, with `attributes need gmd: "0.2"`.
-  - A reserved key, or a key the heading's inline list already carries, is refused through
-    step 5 as lint's `reserved-attr` or `attr-conflict`.
+  - A reserved key, a key the heading's inline list already carries, or a key outside the
+    record kind's schema is refused through step 5 as lint's `reserved-attr`, `attr-conflict`
+    or `schema-attr`.
   - The dry-run result is `{changed, applied: false, diff, attrs}`.
 - **`edge get`** prints the `rel:` lines the anchor owns (D2b's identity), as written, in
   document order; with a VERB, only that verb's. It reads every version (edge attributes are 0.1
   syntax).
 - **`edge set`** writes one edge, `(owner, VERB, TARGET)`, with the given attributes.
-  - TARGET is a `[[…]]` reference or a URL, as SPEC §5 allows; anything else is exit 2.
+  - TARGET is a `[[…]]` reference, a commit (`[[commit:<sha>]]`, D2b) included, or a URL, as
+    SPEC §5 allows; anything else is exit 2.
   - An existing edge with that identity has its line rewritten: the given keys are set,
     `--unset` keys removed, the others kept in their order.
   - A new edge is a new line `rel: VERB -> TARGET {k=v …}` (no braces when it has no
@@ -482,7 +624,9 @@ gmd view show FILE
     `section set` does that by hand, with the drop named); a 0.1 doc, with `edges with
     attributes are written in gmd: "0.2" docs`; a paragraph or list-item anchor.
   - An unknown VERB is not refused here: step 5's lint reports `unknown-verb` as a new warning,
-    which refuses unless the verb is in the project's `extra_verbs`.
+    which refuses unless the verb is in the project's `extra_verbs`. Step 5 also refuses a verb
+    outside the record kind's schema (`schema-edge`) and a commit git lacks
+    (`dangling-commit`).
 - **`edge rm`** removes that one edge's line. The graph diff then finds exactly that edge
   dropped; the tool names it itself, and any other drop is refused as usual. A line with other
   targets is refused, as in `edge set`.
@@ -498,11 +642,11 @@ the records, and checked byte for byte by lint, cannot drift. {#d5-why}
 ```markdown
 ## Queue {#queue}
 
-<!-- gmd:view from=pop/ cols=@anchor,item,state,release head="#,item,state,release" sort=order -->
+<!-- gmd:view from=pop/ cols=@anchor,item,state,rel:ships-in head="#,item,state,release" sort=order -->
 
 | # | item | state | release |
 |---|---|---|---|
-| 6c | the fix round | GREEN running | 0.94.0 |
+| 6c | the fix round | GREEN running | [[pop/releases/0.94.0]] |
 
 <!-- gmd:view-end -->
 ```
@@ -648,10 +792,11 @@ named below. **Why this order:** B's `attr set` and `edge set` and C's views rea
 edge attributes, and C's `view render` writes through B's write contract and lock.
 {#files-order}
 
-- **A, the format core** (35.3 needs it): D1, D2, D2b, D6, and `gmd attr get` and `gmd edge get`
-  (the first part of the new `section.py`).
-  - Upstream, then mirrored: `lint.py`, `gmd`, `SPEC.md` (§1 home, §2 versions, §3
-    `anchor-on-attr`, new §3a attributes and the intrinsic rule, §5 edge attributes: their
+- **A, the format core** (35.3 needs it): D1, D2, D2b, D2c, D6, and `gmd attr get` and
+  `gmd edge get` (the first part of the new `section.py`).
+  - Upstream, then mirrored: `lint.py` (with the commit check and the strict `record_kinds`
+    reader), `gmd`, `SPEC.md` (§1 home, §2 versions, §3 `anchor-on-attr`, new §3a attributes and
+    the intrinsic rule, new §3b record kinds, §4 the commit form, §5 edge attributes: their
     grammar, identity and the `row` convention, §11 an indexer extracts node and edge
     attributes, §14), `PRIMER.md`.
   - **Upstream only, not mirrored:** `scripts/test-lint-gates.py`, upstream's own gate test.
@@ -661,9 +806,10 @@ edge attributes, and C's `view render` writes through B's write contract and loc
     - The lead runs it before the fast-forward (D6 step 2).
     - No lane runs it.
   - Refmatrix: `src/refmatrix/ingest_gmd.py` (`parse_gmd` node attributes and
-    `GmdNode.rel_attrs`, meta key order),
-    `scripts/check-gmd-parity.py`, new `tools/gmd/UPSTREAM`, new `scripts/check-gmd-vendor.py`,
-    `tools/gmd/audit.py`.
+    `GmdNode.rel_attrs`, meta key order, commit refs), `src/refmatrix/instructions.py` (one
+    regex, `PRACTICE_EDGE_RE`, risk 17), `scripts/check-gmd-parity.py`, new
+    `scripts/check-attr-rebuild.py` (D2c), new `tools/gmd/UPSTREAM`, new
+    `scripts/check-gmd-vendor.py`, `tools/gmd/audit.py`.
 - **B, sections** (35.4 needs it): D3, D4. In `section.py`: `section get|set`, `attr set`,
   `edge set|rm` and the write lock, plus SPEC's new §6a extent and §6b write contract.
 - **C, views** (35.3 needs it): D5, in `lint.py` and `section.py` (`view render`, `view show`),
@@ -672,8 +818,9 @@ edge attributes, and C's `view render` writes through B's write contract and loc
   - a new `tests/test_gmd_attributes_sections_views.py`;
   - attribute-parity and edge-parity rows added to `tests/test_gmd_anchor_parity.py`;
   - D7's rows in `tests/test_gmd_lint_requires_version.py`;
-  - `tests/test_gmd_zero_warnings.py`: RED adds `unknown-gmd-version`'s must-fail fixture to
-    `WARN_FIXTURES`. That file's `test_every_warn_class_has_a_must_fail_fixture` reads every
+  - A15's case in `tests/test_instruction_units.py` `test_practice_amendments`;
+  - `tests/test_gmd_zero_warnings.py`: RED adds `unknown-gmd-version`'s and
+    `commit-unchecked`'s must-fail fixtures to `WARN_FIXTURES`. That file's `test_every_warn_class_has_a_must_fail_fixture` reads every
     literal `"warn"` issue in `lint.py`, and GREEN may not change tests.
 - **Not changed:** `store.py`, `daemon.py`, `verbs.py`, `cli/` and the hooks. `scripts/lint-gmd.sh`
   gains D7's step (35.3 adds `--view`). 35.0 leaves its gate-file list unchanged; 35.3 adds
@@ -706,8 +853,8 @@ the verbs and the migration). {#downstream-l569-353}
   | queue | `order`, `item`, `state` | `release` (`ships-in -> [[pop/releases/<v>]] {items=…}`), `refs` (bugs, specs; rulings as `[[ledger-rulings#rulings]] {row=L…}`) |
   | plans | `order`, `status`, `what-remains` | `plan` (the plan doc), `where`, `evidence` |
   | standalone | `order`, `status`, `what-it-is` | `task` (the spec it links), `where`, `evidence` |
-  | releases | `order`, `state`, `theme` | `holds` (the rows and bugs it holds), `fixed-by` |
-  | findings | `order`, `severity`, `question`, `finding`, `consequence`, `outcome`, `opened`, `closed` | `report` (`reported-in -> [[bsd-…]]`), `prior` with `reach` and `class` as its attributes, `owner`, `evidence` (a fix sha or a ruling row) |
+  | releases | `order`, `state`, `theme` | `holds` (the rows and bugs it holds), `fixed-by` (`[[commit:<sha>]]`) |
+  | findings | `order`, `severity`, `question`, `finding`, `consequence`, `outcome`, `opened`, `closed` | `report` (`reported-in -> [[bsd-…]]`), `prior` with `reach` and `class` as its attributes, `owner`, `evidence` (a fix commit, `[[commit:<sha>]]`, or a ruling row) |
 
   {#downstream-l569-table}
 - **A gain from the graph:** a finding with no `prior` edge is `novel` with reach `n/a` by
@@ -716,9 +863,13 @@ the verbs and the migration). {#downstream-l569-353}
 - **Mixed cells.** A cell such as `bug-584, bug-586 in 0.93.0; bug-585, 34.1 and G25 in 0.94.0`
   is split into one edge per target, with what qualifies it as an attribute. A cell the
   migration cannot split is refused and named, never guessed. 35.3 states the splitter.
-- **Verbs.** 35.3 names its verbs and adds them to `.gmd/config.yml` `extra_verbs`, since an
-  undeclared verb fails refmatrix's strict gate. If A1 ask 2 is (a), it also declares the four
-  kinds' schemas.
+- **Verbs and schemas.** 35.3 names its verbs and adds them to `.gmd/config.yml`
+  `extra_verbs`, since an undeclared verb fails refmatrix's strict gate. It declares each of its
+  record kinds in `record_kinds` ([[#d2-edges-schema]]), and Q9 settles which node types those
+  are.
+- **Commits.** A fix sha becomes a `[[commit:<sha>]]` target of at least 8 hex characters. The
+  migration refuses a shorter sha and names it, and a sha git lacks fails lint as
+  `dangling-commit` ([[#d2-edges-commit]]).
 - **Views (35.3 D2).** Relational columns become edge columns (`rel:<verb>`, D5) under today's
   labels, so `head=` is unchanged. Their cell text changes, from today's prose to rendered
   targets and attributes. So 35.3's migration check (the view equals the table it replaces)
@@ -728,10 +879,12 @@ the verbs and the migration). {#downstream-l569-353}
   - `checks.builtin_open_findings` reads `id` and `level`, both intrinsic, and is unchanged.
   - `bsd-tally.py` reads `prior`, `reach` and `class` from `view_records`' `@edges`, not from
     a rendered cell.
-  - `pop-drift.py` finds a sha in an edge attribute (or a commit target) through `@edges`.
+  - `pop-drift.py` finds a sha as a commit target through `@edges`.
 - **The one-row edit (35.3 D3).** An intrinsic field is `gmd attr set`, and a relation is
   `gmd edge set|rm`. For example, closing a finding is `attr set … outcome=upheld
-  closed=<date>` plus an edge for its evidence. {#downstream-l569-353-body}
+  closed=<date>` plus an edge for its evidence.
+- **L570.** The migration writes records to files only. The store follows by sync, and once the
+  records are synced the rebuild check covers them ([[#d2-source]]). {#downstream-l569-353-body}
 
 **What L569 changes for 35.4** ([[task-35.4-section-verb]]). {#downstream-l569-354}
 
@@ -741,7 +894,11 @@ the verbs and the migration). {#downstream-l569-353}
   reported, not refused.
 - The `drop_edges` form `#<owner> rel: <verb> -> <target>` is unchanged, because attributes are
   not part of an edge's identity.
-- 36.8 (the store) reads `GmdNode.rel_attrs` and needs nothing else from 35.0.
+- `edge_set`'s target may be a commit (`[[commit:<sha>]]`), passed through as written. A
+  commit git lacks is refused through D4 step 5 as `dangling-commit`, and a verb or key outside
+  the record kind's schema as `schema-edge` or `schema-attr`.
+- 36.8 (the store) reads `GmdNode.rel_attrs` and the commit refs, stores the commit node in
+  36.0's shape, and widens `check-attr-rebuild.py` to edge attributes ([[#d2-source]]).
   {#downstream-l569-354-body}
 
 ## RED tests {#red}
@@ -764,6 +921,10 @@ unless a row says otherwise.
 | A9 | A | `test_where_an_attribute_block_starts` [a `{#root}` heading, then `rel:` lines, then prose with no blank line; a one-line first paragraph `note: see below`; a two-line paragraph starting `note: see`; a block, then a `rel:` line, then a key; the A1 body under an unanchored heading] | the first: no attributes and lint clean; the second: attribute `note`; the third: `attr-block-run-on`; the fourth: both keys, and the edge on the heading; the fifth: `attr-no-anchor` | `unknown subcommand 'attr'` |
 | A10 | A | `test_edge_attributes_are_read_and_checked` [one target with `{items="bug-585, 34.1" since=2026-12-07}`; two targets sharing `{k=v}`; a `[a, b]` value; the colon form `{ruling: "L130"}`; a key twice; one `(owner, verb, target)` on two lines; `weight=high`; the same lines in a 0.1 doc] | `gmd edge get f#x` prints the owned lines; `parse_gmd`'s `rel_attrs` holds each line's attributes, the two-target line's for both targets; in 0.2: `bad-edge-attrs`, `duplicate-edge-attr`, `duplicate-edge`, `bad-edge-weight`, each named; in 0.1: none of these codes, lint as at base | `gmd: unknown subcommand 'edge'` |
 | A11 | A | `test_parity_gate_compares_edge_attributes` (in `test_gmd_anchor_parity.py`) | the gate exits 0 on A10's 0.2 fixture and its summary counts `edges: <n> attribute sets compared` | the output has no edge count |
+| A12 | A | `test_commit_targets_resolve_in_git` [a real repo under a short `mkdtemp()` root with one commit: its 8-hex prefix as a `rel:` target, its full sha in a body line; a 7-hex prefix; upper-case hex; `[[commit:<sha>#x]]`; a blob's sha; a sha the repo lacks; the doc copied outside any checkout; the 8-hex line in a 0.1 doc; `rmx ingest-gmd` of the first doc] | lint clean on the first; `bad-commit-ref` for the 7-hex, upper-case and anchored forms; `dangling-commit` for the blob and the missing sha, naming each; outside a checkout the `commit-unchecked` warning, and `--strict` exits 1; the 0.1 doc gives `dangling-doc` as at base; after the ingest no pending ref names `commit:`, and the commit refs are linked or counted as D2b's bridge bullet says | lint exit 1, `dangling-doc` on `[[commit:…]]` |
+| A13 | A | `test_record_schema_is_enforced_per_kind` [`.gmd/config.yml` declaring `pop-row` with `attrs: [order, state]` and `edges: [ships-in]`; a 0.2 `pop-row` record carrying `release: 0.94.0`, `rel: refs -> …` and `{#x note=y}` on a heading; the same record at 0.1; a 0.2 doc of an undeclared node type with the same lines; config faults: a kind without `edges:`, a block list `- order` under `attrs:`, a kind twice, an unknown verb in `edges`] | `schema-attr` naming `release` and `note`, `schema-edge` naming `refs`, exit 1; the 0.1 and the undeclared docs: neither code; each config fault: `bad-config` naming `.gmd/config.yml:<line>`, exit 1 | no `schema-attr` or `schema-edge` in lint's output |
+| A14 | A | `test_a_rebuild_from_the_files_reproduces_the_store` [a 0.2 corpus ingested with `rmx ingest-gmd` into a short-root store; then, each followed by `rmx ingest-gmd`, an attribute changed, one removed, a record deleted and an anchor renamed; then `scripts/check-attr-rebuild.py --store`; then a key written into one node's meta in that store only; a file edited after its last ingest; a scope with no GMD file] | after the edits: exit 0, and the summary counts the nodes compared; the store-only key: exit 1, a `[rebuild-parity]` line naming the node and the key as `store-only`; the edited file: skipped, counted and printed, not compared; the empty scope: `compared none`, exit 1 | `can't open file …check-attr-rebuild.py` |
+| A15 | A | `test_practice_amendments` (extended, `tests/test_instruction_units.py`) [a new case: the project's unit carries `rel: amends -> [[practice-fixture-amend#<unit>]] {row=L1}`] | served exactly as the plain `amends` case is: the amended text, and no `rel:` line left in the served text | the packaged text is served and the `rel:` line stays in it (the edge is not read) |
 | B1 | B | `test_section_get_returns_the_extent` [heading with a subsection and trailing blanks; a fenced `## Fake`; paragraph; list item with continuation and nested item; table row] | stdout is the file's bytes over D3's extent; `sha == sha256(text)`; the stderr line | `unknown subcommand 'section'` |
 | B2 | B | `test_section_set_splices_only_the_section` [a plain file at mode 0640; a symlinked doc] | `--apply --base`: bytes outside the span identical; the section equals the content; mode 0640 kept; inode changed; no candidate left; a `get` returns the new `sha`; the symlink is still a link and its target holds the change | as B1 |
 | B3 | B | `test_section_set_refuses_an_unnamed_graph_drop` [drop `#sub`, drop a `rel:`, move a `rel:` under another anchored heading, an unclosed fence, rename the target, a sibling heading inside; a `rel:` moved past a paragraph anchor under one heading; `--drop-anchor sub` on a replace that keeps `#sub`; the unclosed fence with every anchor it swallows named by `--drop-anchor` (the `6b6a610` shape)] | refused, file unchanged; the first three apply once named; the paragraph-anchor move applies unnamed (same owner, D4 step 4); naming the kept `#sub` is refused, naming it; the fence is refused even with its anchors named (the fence gate, not the graph diff, refuses it) | as B1 |
@@ -851,6 +1012,21 @@ unless a row says otherwise.
   40. `edge set` rewrites a line other than the edge's (B12);
   41. a changed edge attribute counted as a dropped edge (B13);
   42. an edge column rendered in sort order, not document order (C9).
+
+  Added with A2, A3 and L570:
+
+  43. a 7-hex commit ref accepted (A12);
+  44. a blob's sha accepted, with no `^{commit}` peel (A12);
+  45. git absent or failing read as resolved, not `commit-unchecked` (A12);
+  46. the commit form read in a 0.1 doc (A12, G1);
+  47. a commit ref recorded as a pending doc ref (A12);
+  48. `schema-attr` skips inline attributes (A13);
+  49. an unparseable `record_kinds` line read as no schema (A13);
+  50. the schema applied to a 0.1 doc or an undeclared kind (A13);
+  51. the rebuild check compares only the keys the rebuild has, so a store-only key passes (A14);
+  52. a stale file compared, or skipped uncounted (A14);
+  53. `compared none` exits 0 (A14);
+  54. `PRACTICE_EDGE_RE` still ends at `]]` (A15).
 - **Untested, by design.** No test covers step 5's refusal of a lint that times out, exits 2 or
   prints no summary. It would need a fake `lint.py`, and `section.py` imports the real one. The
   lead reads that path in the merge review.
@@ -859,7 +1035,9 @@ unless a row says otherwise.
   - on a scratch 0.2 copy, turns two POP rows into records and runs `attr set` and then
     `view render`;
   - reports the bytes each call read against the whole POP's size at its sha;
-  - reports the time `section set` takes on the POP. {#mutants-body}
+  - reports the time `section set` takes on the POP;
+  - runs `check-attr-rebuild.py` on a copy of the dev tree's store and reports its time and its
+    summary line. {#mutants-body}
 
 ## Risks {#risks}
 
@@ -885,8 +1063,10 @@ unless a row says otherwise.
    two lint runs (0.76 s each on the POP, measured by 35.4), and the wait is bounded at 10 s.
 10. **The upstream fast-forward puts a new linter live before refmatrix merges it.** The lead
     reads the diff and runs upstream's gate test first (D6 step 2).
-11. **A relation written as a node attribute renders empty** in its view's edge column, and
-    nothing reports it unless A1 ask 2's schema check is taken ([[#d2-edges-schema]]).
+11. **A relation written as a node attribute renders empty** in its view's edge column. The
+    kind's schema reports it as `schema-attr` for every declared kind ([[#d2-edges-schema]]).
+    In a doc of an undeclared kind nothing does, so a new record kind declares its schema when
+    it is introduced.
 12. **Splitting mixed cells into edges can lose wording.** 35.3's splitter refuses a cell it
     cannot split, naming it, and the qualifiers it can split become edge attributes, not
     dropped text.
@@ -897,6 +1077,25 @@ unless a row says otherwise.
 14. **Until 36.8, the store drops edge attributes.** Queries on them wait for 36.8. The files,
     the views and `view_records` read them from the source meanwhile, so nothing in 35.0 or 35.3
     depends on the store having them.
+15. **A commit that only an unfetched clone holds is `dangling-commit`** in the tree that records
+    it. If the lead records GREEN's head in the dev tree before fetching the branch, lint and
+    `edge set`'s step 5 refuse. Fetching the branch is the merge read's first step, so the lead
+    fetches before recording, and the error names the sha and the repository. D7's fetch covers
+    the commits master holds.
+16. **The rebuild check runs only where a store is.** Between releases a store-only attribute
+    would go unseen until the release run. Every writer writes files (D2c), so the release run
+    checks the bridge; it is not the only barrier.
+17. **Other `rel:` readers.** A census of the `rel:` readers outside the two parsers found one
+    that an attributed edge breaks. `instructions.PRACTICE_EDGE_RE` ends at `]]`, so an
+    attributed `amends` or `supersedes` edge of an instruction unit is silently not read, and
+    its line stays in the served text. SPEC §5 always allowed the tail, so this is a defect
+    today, which the lead logs; 35.0 widens the regex (A15). The others read only a target
+    prefix or skip `rel:` lines: `memory_index._REL_TARGET_RE`, `practices._REL_LINE`, the
+    line skips in `memory_index` and `recall_pack`, `scan._COMPOSITE_TARGET`, and `slice.py`,
+    which already reads the tail.
+18. **Readers that take every `[[…]]` as a doc** see a commit ref as a doc named
+    `commit:<sha>`. `telemetry._WIKILINK_RE` harvests it as a name that matches no item, so it
+    never fires; `slice.py` lists it as a link. Neither changes.
 
 Each decision was checked against these risks (spec-lessons `#i-decision-against-risks`); none
 contradicts them. {#risks-body}
@@ -922,7 +1121,14 @@ contradicts them. {#risks-body}
   fails on it); (b) an error everywhere.
 - **Q8.** Does a record edit re-render its views? **(a, rec)** no; the gate's `stale-view` names
   the stale views, and 35.3 decides on auto-render; (b) `attr set --render VIEWDOC`.
-  {#questions-list}
+- **Q9 (open, for the lead and arch-353).** Which node types does 35.3 declare schemas for? A3
+  says four kinds, while 35.3 D1 names three node types (`pop-row`, `release`, `bsd-finding`).
+  **(a, rec)** one per family whose allowed sets differ, so the queue, plans and standalone
+  families each get a node type (five in all); (b) the three, with `pop-row` allowing the union
+  of the three families' keys, so a queue row may carry `what-remains` unflagged.
+- **Q10 (open, for the lead).** Where does the rebuild check run on the live store? **(a, rec)**
+  as a step of the release-deploy skill's live check, on a copy of the dev tree's store after the
+  deploy's sync; (b) there and at each plan's completion. {#questions-list}
 
 ## Amendments at approval (L536, 2026-12-07) {#amend-l536}
 
