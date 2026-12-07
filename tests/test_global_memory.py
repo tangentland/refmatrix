@@ -2,6 +2,7 @@
 memory-write refusal (only `--global` or the home dir's own memory dir writes global)."""
 from __future__ import annotations
 
+import ast
 import shutil
 import subprocess
 import sys
@@ -185,6 +186,18 @@ _REFUSED = {
     "save-state-precompact": ["save-state", "--precompact"],
     "focus-summarize-promote": ["focus", "summarize", "--promote"],
     "session-ingest": ["session", "ingest"],
+    # L519 (fix-584 A1): the removal and curation writes, the subject write, and a compile or a
+    # brief that writes
+    "memory-forget": ["memory", "forget", "global_seed"],
+    "memory-bulk-forget": ["memory", "bulk-forget", "--name", "global_seed", "-y"],
+    "memory-link": ["memory", "link", "global_seed", "mentions", "b584_concept"],
+    "memory-retag": ["memory", "retag", "global_seed", "--add", "b584"],
+    "memory-reclassify": ["memory", "reclassify", "--to", "note", "--name", "global_seed",
+                          "-y"],
+    "memory-dedup": ["memory", "dedup"],
+    "memory-compile-apply": ["memory", "compile", "--apply"],
+    "memory-brief-save": ["memory", "brief", "--save"],
+    "focus-change-subject": ["focus", "change-subject", "b584 subject"],
 }
 
 
@@ -232,22 +245,237 @@ _ALLOWED = {
     "ingest-gmd project": ("proj", ["ingest-gmd", "--as-memory", "{foreign}"], "project"),
     "memory-add project": ("proj", ["memory", "add", "b584_probe", "-c", "a probe body"],
                            "project"),
+    # L519: from the home dir a removal still acts on the global store (L1's cleanup runs there)
+    "memory-forget home": ("home", ["memory", "forget", "global_seed"], "global", -1),
 }
 
 
 @pytest.mark.timeout(300)
 @pytest.mark.parametrize("leg", list(_ALLOWED))
 def test_memory_write_with_a_store_or_global_route_still_writes(storeless, leg):
-    """L516's allowed routes write one row where they always did: `--global` and the home
-    dir's own memory dir to the global store, a dir with a store to that store; the other
-    store is unchanged."""
+    """L516's allowed routes write where they always did: `--global` and the home dir's own
+    memory dir to the global store, a dir with a store to that store, one row each; from the
+    home dir a removal still acts on the global store (L519). The other store is unchanged."""
     ns = storeless
-    cwd_kind, argv, target = _ALLOWED[leg]
+    cwd_kind, argv, target, *rest = _ALLOWED[leg]
+    delta = rest[0] if rest else 1
     other = "project" if target == "global" else "global"
     before = {k: _memory_rows(ns[k]) for k in ("global", "project")}
     r = _rmx(ns, _argv(ns, argv), cwd=ns[cwd_kind])
     text = f"exit {r.returncode}\nstdout:\n{r.stdout}\nstderr:\n{r.stderr}"
     assert r.returncode == 0, f"[{leg}] failed\n{text}"
     assert REFUSAL not in r.stderr, f"[{leg}] refused an allowed write\n{text}"
-    assert _memory_rows(ns[target]) == before[target] + 1, f"[{leg}] no row in {target}\n{text}"
+    assert _memory_rows(ns[target]) == before[target] + delta, \
+        f"[{leg}] {target} did not change by {delta}\n{text}"
     assert _memory_rows(ns[other]) == before[other], f"[{leg}] wrote {other}\n{text}"
+
+
+# ---- L519 (fix-584 A1): `rmx verb run` and the MCP server refuse a store-less memory write --
+
+
+@pytest.mark.timeout(300)
+@pytest.mark.parametrize("verb,args", [
+    ("rmx_memory_add", {"name": "b584_probe", "content": "a probe body"}),
+    ("rmx_memory", {"action": "forget", "name": "global_seed"}),
+    ("rmx_change_subject", {"label": "b584 subject"}),
+])
+def test_verb_run_refuses_a_storeless_memory_write_as_an_envelope(storeless, verb, args):
+    """`rmx verb run` (the mod's absent path) resolves `_root()`, which is the global store from
+    a dir with no store: a memory-write verb is refused before it runs, as the twin's typed
+    JSON envelope (`StorelessMemoryWrite`, its message the L516 line), non-zero exit, the
+    global store's memory rows unchanged."""
+    import json
+    ns = storeless
+    before = _memory_rows(ns["global"])
+    r = _rmx(ns, ["verb", "run", verb, "--session", "b584-sess", "--json"], cwd=ns["nostore"],
+             stdin=json.dumps({"args": args}))
+    text = f"exit {r.returncode}\nstdout:\n{r.stdout}\nstderr:\n{r.stderr}"
+    assert r.returncode != 0, f"[{verb}] exited 0\n{text}"
+    out = json.loads(r.stdout.strip().splitlines()[-1])
+    err = out.get("error") or {}
+    assert out.get("ok") is False and err.get("type") == "StorelessMemoryWrite", text
+    assert err.get("message", "").startswith("no store here: run rmx init, or pass --global"), \
+        text
+    assert _memory_rows(ns["global"]) == before, f"[{verb}] wrote the global store\n{text}"
+
+
+def _mcp_call(monkeypatch, ns: dict, cwd: Path, name: str, args: dict) -> dict:
+    """One `tools/call` through the MCP server's dispatcher (`mcp.handle_message`, what a client's
+    request reaches), in this process with the scratch HOME, no REFMATRIX_ROOT and no daemon."""
+    from refmatrix import mcp
+    monkeypatch.setenv("HOME", str(ns["home"]))
+    monkeypatch.setenv("RMX_HOME", str(ns["global"]))
+    monkeypatch.delenv("REFMATRIX_ROOT", raising=False)
+    monkeypatch.delenv("RMX_PARTITION", raising=False)
+    monkeypatch.setenv("RMX_HUB_MODELS", "0")
+    monkeypatch.chdir(cwd)
+    resp = mcp.handle_message({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                               "params": {"name": name, "arguments": args}})
+    return resp["result"]
+
+
+@pytest.mark.timeout(300)
+@pytest.mark.parametrize("verb,args", [
+    ("rmx_memory_add", {"name": "b584_probe", "content": "a probe body"}),
+    ("rmx_save_state", {"message": "probe", "session": "b584-sess"}),
+    ("rmx_memory", {"action": "forget", "name": "global_seed"}),
+    ("rmx_change_subject", {"label": "b584 subject", "session": "b584-sess"}),
+])
+def test_mcp_storeless_memory_write_is_refused_and_creates_no_store(storeless, monkeypatch,
+                                                                     verb, args):
+    """bug-594: an MCP memory write from a cwd with no store and no daemon is an isError reply
+    carrying the L516 line; it creates no `<cwd>/.refmatrix` (before: `local_write(create=True)`
+    made one) and leaves the global store's memory rows unchanged."""
+    ns = storeless
+    before = _memory_rows(ns["global"])
+    res = _mcp_call(monkeypatch, ns, ns["nostore"], verb, args)
+    text = res["content"][0]["text"]
+    assert res["isError"] is True, f"[{verb}] not refused: {text}"
+    assert "no store here: run rmx init, or pass --global" in text, f"[{verb}] {text}"
+    assert not (ns["nostore"] / ".refmatrix").exists(), f"[{verb}] created a store: {text}"
+    assert _memory_rows(ns["global"]) == before, f"[{verb}] wrote the global store: {text}"
+
+
+def test_mcp_memory_write_in_a_project_still_writes_that_store(storeless, monkeypatch):
+    """The refusal does not fire where the cwd has a store: MCP `rmx_memory_add` from the
+    project, no daemon, lands one row in the project store (the bootstrap), none in global."""
+    ns = storeless
+    before = {k: _memory_rows(ns[k]) for k in ("global", "project")}
+    res = _mcp_call(monkeypatch, ns, ns["proj"], "rmx_memory_add",
+                    {"name": "b584_probe", "content": "a probe body"})
+    assert res["isError"] is False, res["content"][0]["text"]
+    assert _memory_rows(ns["project"]) == before["project"] + 1
+    assert _memory_rows(ns["global"]) == before["global"]
+
+
+# ---- L519 (fix-584 A1): the guard, every CLI memory-write command resolves its store through
+# `cli._memory_write_root` (the rule `_memory_write_root`'s docstring states) ----------------
+#
+# A command is a memory writer when it reaches, through the functions of `src/refmatrix/cli/`,
+# one of the sinks below: the bridge and ingest helpers, `_memory_write` (the `rmx memory` write
+# funnel), a store's `add_memory`, the verbs that write memory rows, a `focus` call with
+# `promote`, or an `rmx_memory` call with a write action. It must also reach the resolver.
+
+_SINK_NAMES = {"_ingest_gmd_sync", "start_bridge_job", "_sync_memory_dir",
+               "_session_ingest_locked", "_memory_write"}
+_SINK_VERB_ATTRS = {"memory_add", "save_state", "change_subject", "memory_compile"}
+_SINK_MEMORY_ACTIONS = {"add", "forget", "bulk_forget", "link", "retag", "reclassify", "dedup",
+                        "brief"}
+_RESOLVER = "_memory_write_root"
+# Reaches a sink on a path it never takes, with the reason.
+_NOT_WRITERS = {
+    "handoff_precompact": "`_precompact_hook(save=False)`: no save, so no promote and no bridge "
+                          "(the bridge runs only under `if save and bridge`)",
+}
+
+
+def _is_sink_call(n: ast.AST) -> bool:
+    if not (isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)):
+        return False
+    if n.func.attr == "focus" and any(k.arg == "promote" for k in n.keywords):
+        return True
+    if n.func.attr == "memory" and isinstance(n.func.value, ast.Name) \
+            and n.func.value.id in ("_verbs", "verbs"):
+        acts = [a.value for a in n.args[1:2] if isinstance(a, ast.Constant)]
+        acts += [k.value.value for k in n.keywords
+                 if k.arg == "action" and isinstance(k.value, ast.Constant)]
+        return any(a in _SINK_MEMORY_ACTIONS for a in acts)
+    return False
+
+
+def memory_write_bypasses(sources: "dict[str, str]") -> "tuple[list[str], list[str]]":
+    """(the memory-writer commands, those that never reach `_memory_write_root`) over the CLI
+    modules' sources `{module name: text}`. A bare name or a `_cli.<name>` reference to a
+    function of the package is an edge (a call, or a callback passed to `ctx.invoke`)."""
+    defs: "dict[str, list[ast.AST]]" = {}
+    commands: "set[str]" = set()
+    for src in sources.values():
+        for node in ast.parse(src).body:
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                defs.setdefault(node.name, []).append(node)
+                if any(isinstance(d, ast.Call) and isinstance(d.func, ast.Attribute)
+                       and d.func.attr == "command" for d in node.decorator_list):
+                    commands.add(node.name)
+    info: "dict[str, tuple[set, bool, bool]]" = {}
+    for name, nodes in defs.items():
+        refs: "set[str]" = set()
+        sink = guard = False
+        for node in nodes:
+            for n in ast.walk(node):
+                sink = sink or _is_sink_call(n)
+                if isinstance(n, ast.Name):
+                    ref = n.id
+                    sink = sink or ref in _SINK_NAMES
+                elif isinstance(n, ast.Attribute):
+                    ref = n.attr
+                    base = n.value.id if isinstance(n.value, ast.Name) else None
+                    sink = (sink or ref == "add_memory"
+                            or (ref in _SINK_NAMES and base == "_cli")
+                            or (ref in _SINK_VERB_ATTRS and base in ("_verbs", "verbs")))
+                    if base != "_cli":
+                        continue
+                else:
+                    continue
+                guard = guard or ref == _RESOLVER
+                if ref in defs and ref != name:
+                    refs.add(ref)
+        info[name] = (refs, sink, guard)
+
+    def reaches(start: str, flag: int) -> bool:
+        seen, todo = set(), [start]
+        while todo:
+            f = todo.pop()
+            if f in seen:
+                continue
+            seen.add(f)
+            if info[f][flag]:
+                return True
+            todo.extend(info[f][0])
+        return False
+    writers = sorted(c for c in commands if c not in _NOT_WRITERS and reaches(c, 1))
+    return writers, [c for c in writers if not reaches(c, 2)]
+
+
+def _cli_sources() -> "dict[str, str]":
+    pkg = Path(__file__).resolve().parents[1] / "src" / "refmatrix" / "cli"
+    return {p.name: p.read_text(encoding="utf-8") for p in sorted(pkg.glob("*.py"))}
+
+
+def test_every_memory_write_command_resolves_through_the_one_resolver():
+    """L519 guard: no CLI command writes memory rows past `cli._memory_write_root`. The census
+    must find today's writers (so a scanner that finds nothing fails too)."""
+    writers, bypass = memory_write_bypasses(_cli_sources())
+    assert not bypass, f"memory-write commands that bypass `_memory_write_root`: {bypass}"
+    assert {"memory_add", "ingest_gmd", "memory_sync_disk", "save_state", "focus_summarize",
+            "session_ingest_cmd", "memory_forget", "memory_bulk_forget", "memory_link",
+            "memory_compile", "memory_brief", "focus_change_subject", "reingest"} <= set(writers), \
+        f"the census lost a known writer: {writers}"
+
+
+_PLANTED = '''
+from refmatrix import cli as _cli
+
+def _helper(p):
+    return _cli._sync_memory_dir(p)
+
+@memory_grp.command("planted-bypass")
+def planted_bypass(p):
+    _helper(p)
+
+@memory_grp.command("planted-guarded")
+def planted_guarded(p):
+    _cli._memory_write_root()
+    _helper(p)
+
+@memory_grp.command("planted-read")
+def planted_read(q):
+    return _cli._root() / q
+'''
+
+
+def test_the_resolver_guard_fires_on_a_planted_bypass():
+    """The must-fail case: a command that reaches the bridge through a helper and never calls
+    the resolver is named; its guarded twin and a read are not."""
+    writers, bypass = memory_write_bypasses({"planted.py": _PLANTED})
+    assert writers == ["planted_bypass", "planted_guarded"], writers
+    assert bypass == ["planted_bypass"], bypass

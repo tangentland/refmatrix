@@ -653,6 +653,8 @@ def focus_change_subject(label, session):
     digests / save-state handoffs file under it (`part-of`) so the thread is
     recallable across sessions. Idempotent for the same label."""
     from refmatrix import verbs as _verbs
+    # bug-584 A1 (L519): the subject is a durable memory row; a store-less dir is refused first.
+    _cli._memory_write_root()
     try:
         rec = _verbs.change_subject(_cli._root(), label, session=session)
     except _verbs.VerbError as exc:

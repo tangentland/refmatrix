@@ -663,6 +663,51 @@ def snapshot_read(root: Path, fn: "Callable[[Any], dict]", *, partition: str) ->
     return {**out, "source": source}
 
 
+# The `rmx_memory` actions that write memory rows (bug-584 A1, ruling L519). `score` reads,
+# `promote` writes the global store by name (its explicit route), and `brief` writes only with
+# `save`.
+MEMORY_WRITE_ACTIONS = frozenset({"add", "forget", "bulk_forget", "link", "retag",
+                                   "reclassify", "dedup"})
+
+
+def writes_memory(name: str, args: dict) -> bool:
+    """True when verb `name` called with `args` writes memory rows into the store it is
+    called on (bug-584 A1, L519): the store-less refusal applies to it. An explicit global
+    route (`rmx_memory_add` `to_global`, `rmx_focus` summarize `global_`) is not such a write,
+    and neither is a bus, ring, taxonomy, rules or code write: the global store holds the bus,
+    and refuses code ingest on its own (`store.is_memory_only_root`)."""
+    a = args or {}
+    if name == "rmx_memory_add":
+        return not a.get("to_global")
+    if name in ("rmx_save_state", "rmx_change_subject"):
+        return True
+    if name == "rmx_memory_compile":
+        return bool(a.get("apply"))
+    if name == "rmx_memory":
+        action = a.get("action")
+        return action in MEMORY_WRITE_ACTIONS or (action == "brief" and bool(a.get("save")))
+    if name == "rmx_focus":
+        return (a.get("action") == "summarize" and bool(a.get("promote"))
+                and not (a.get("global_") or a.get("global")))
+    return False
+
+
+def refuse_storeless_verb_write(name: str, args: dict, cwd: Path) -> None:
+    """THE store-less refusal of a verb call whose store came from the caller's directory
+    (bug-584 A1, bug-594; L516, L519): `rmx verb run` and the MCP server's cwd fallback call
+    it before the verb runs. Raises `discovery.StorelessMemoryWrite` when `writes_memory` and
+    `discovery.refuse_storeless_memory_write` say so; `rmx_save_state`'s `memory_dir` is its
+    source. Before it, an MCP `rmx_memory_add` or `rmx_save_state` with no daemon reached
+    `local_write(create=True)` on `<cwd>/.refmatrix` and made a store wherever the client ran
+    (bug-594), and `rmx verb run` wrote the global store."""
+    if not writes_memory(name, args):
+        return
+    from refmatrix import discovery
+    md = (args or {}).get("memory_dir")
+    discovery.refuse_storeless_memory_write(
+        Path(cwd), [Path(md).expanduser().resolve()] if md else [])
+
+
 def local_write(root: Path, fn: "Callable[[Any], dict]", *, partition: "str | None",
                 create: bool = False) -> dict:
     """THE no-daemon writer: open the store read-write in-process, run `fn(store)`, CLOSE,

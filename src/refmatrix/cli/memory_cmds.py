@@ -72,8 +72,15 @@ def _memory_write(action: str, local: "Callable[[], dict]", **kw) -> dict:
       ClickException with the verb's words; never a fallback.
 
     `local` returns the daemon op's result shape, so one render path serves
-    both branches."""
+    both branches.
+
+    A write action resolves its store through `_cli._memory_write_root` first (bug-584 A1,
+    ruling L519): from a dir with no project store, `forget`, `bulk-forget`, `link`, `retag`,
+    `reclassify` and `dedup` are refused (previews too) unless the dir is the home dir's;
+    `score` is a read and keeps the plain root."""
     from refmatrix import verbs as _verbs
+    if action in _verbs.MEMORY_WRITE_ACTIONS:
+        _cli._memory_write_root()
     try:
         return _verbs.memory(_cli._root(), action=action, partition=_cli._resolve_partition(), **kw)
     except _verbs.VerbAbsentError:
@@ -1953,8 +1960,9 @@ def memory_compile(scope, k, threshold, threshold_pct, mutual, beta, gamma,
     from refmatrix import consolidate
     from refmatrix import verbs as _verbs
 
+    # bug-584 A1 (L519): `--apply` writes subject rows; a store-less dir is refused first.
+    root = _cli._memory_write_root() if do_apply else _cli._root()
     _cli._memory_intent("memory_compile")
-    root = _cli._root()
     kw = dict(k=k, threshold=threshold, threshold_pct=threshold_pct,
               mutual=mutual, beta=beta, gamma=gamma, bridge_min=bridge_min,
               hub_df_frac=hub_df_frac, min_size=min_size, signal=signal,
@@ -2142,6 +2150,8 @@ def memory_brief(classes, min_members, min_dates, min_mentions, do_compile,
         # the only surface that could reach corroborated / singleton.
         kw["compile"] = True
     if save:
+        # bug-584 A1 (L519): `--save` writes memory rows; a store-less dir is refused first.
+        _cli._memory_write_root()
         kw["save"] = True
 
     res = _verbs.memory(_cli._root(), "brief", **kw)

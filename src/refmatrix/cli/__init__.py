@@ -165,7 +165,13 @@ def _memory_write_root(*, to_global: bool = False, sources: "tuple | list" = ())
     is one check (`discovery.refuse_storeless_memory_write`) on every path: `memory add`,
     `ingest-gmd --as-memory` (sync, `--detach`, `--progress`, `--prestage`), `memory
     sync-disk`, `save-state` (with `--precompact`; its promote and bridge), `focus summarize
-    --promote` and `session ingest`.
+    --promote`, `session ingest`, and (L519, fix-584 A1) `memory forget`, `bulk-forget`,
+    `link`, `retag`, `reclassify`, `dedup` (all through `memory_cmds._memory_write`), `memory
+    compile --apply`, `memory brief --save` and `focus change-subject`. A command that writes
+    memory rows and never reaches this resolver fails
+    `tests/test_global_memory.py::test_every_memory_write_command_resolves_through_the_one_resolver`.
+    `rmx verb run` and the MCP server's cwd fallback make the same check through
+    `verbs.refuse_storeless_verb_write`.
 
     `to_global` (the command's `--global`) is the explicit route: the global store, and
     `_root()` answers it for the rest of the command. Otherwise a directory with no project
