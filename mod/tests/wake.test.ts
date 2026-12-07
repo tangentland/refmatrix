@@ -202,6 +202,33 @@ describe('wake', () => {
     expect(lastStatus(h.w) ?? '').toMatch(/wake: \d+ held/)
   })
 
+  test('bug-606: two deliveries, one fails: only that delivery\'s mail comes again (acks per delivery)', async () => {
+    // bsd-0930b 6d-S2 (b): the merge ruling acks each delivery once IT resolved; the mailbox
+    // here answers every pending delivery (the RED mailbox answers one), and an ack settles
+    // each delivery whose acks it carries.
+    const h = await modReady(register)
+    const mine = delivery(1)
+    const agents = delivery(2, `${ADDR}:agent:ag-7`, 'mail for the agent ag-7')
+    const box = { queue: [mine, agents] as any[] }
+    h.w.verbs.rmx_bus_wait = (req: any) => {
+      const ack = JSON.stringify(req.body?.args?.ack ?? [])
+      box.queue = box.queue.filter((d: any) => !d.acks.every((a: any) => ack.includes(JSON.stringify(a))))
+      return ok(answer(box.queue))
+    }
+    h.w.submitDeny = 'the session is not accepting prompts'
+    await h.advance(1000)
+    await settle()
+    expect(opsOf(h.w, 'session.send').length, 'the agent delivery was not sent').toBe(1)
+    expect(submits(h.w).length, 'the session delivery was not attempted').toBe(1)
+    await h.advance(40_000)
+    await settle()
+    const acks = acked(h.w).map((f: any) => f.body.args.ack)
+    expect(acks, 'the resolved agent delivery was not acked on its own').toEqual([agents.acks])
+    expect(box.queue, 'the failed session delivery was settled, or the agent one kept').toEqual([mine])
+    expect(opsOf(h.w, 'session.send').length, 'the agent mail came again after its delivery resolved').toBe(1)
+    expect(submits(h.w).length, 'the failed session mail did not come again').toBeGreaterThan(1)
+  })
+
   test('AC-14: an absent hub is one line, a status note and no wait for 30 s; 503 backs off 5 s; a success clears the note', async () => {
     const h = await modReady(register)
     h.w.hubUp = false
