@@ -28,24 +28,22 @@ rel: depends-on -> [[plan-34-negation]]
 - **Done when:** 24.5-24.8 merged `--no-ff` with their task tests passing; 0.92.0 and 0.93.0
   through the release procedure and deployed (the go / no-go is the user's); plan-24
   `completed` after its completion pass; POP row 6 done.
-- **Position (2026-12-06, 16:45):** **0.92.0 deployed** (16:23-16:27, master `84cecc21`, tag
-  `rmx--v0.92.0` unpushed; the mod enabled in user settings; 7 fleet repos with `mod_guard
-  prompt,tool,stop,rules`; live check passed). **The post-release leak cleanup is done** (L516):
-  L2 (cliquedb's guardrails forgotten here, recompiled), L1 (211 foreign memories forgotten from
-  global), L4 (4,739 learned rows and 645 `query/` concepts forgotten from global, vacuumed);
-  backups `/Volumes/littlebig/refmatrix-backup-global-leak-20261206-1638` and
-  `/Volumes/littlebig/refmatrix-backup-0920-live-20261206-1626`. **Next:** (1) fix-584's A1
-  report → review its diff → merge (bug-584 whole class, bug-594); (2) arch-586's spec → its
-  questions to the user → RED then GREEN for bug-586 → L3's cleanup after it; (3) merge 24.8
-  (`workflow/implementation_summaries/task-24.8-merge-notes.md`); (4) cut 0.93.0 (24.8, bug-584,
-  bug-586; its release pass is plan-24's completion pass, L510).
-- **Agents running at save time** (brief `workflow/agents/<name>.md`; clone
-  `/Volumes/littlebig/refmatrix-<name>`; base `02cab87f`):
-  - fix-584 · ch-builder · amendment A1 (L519: `verb run`, forget/link/organise/compile from a
-    store-less dir, a resolver guard, bug-594) · branch `fix-584` (master `8a877eb1` merged in).
-  - arch-586 · ch-architect · bug-586's one-page spec and RED list · branch `arch-586`.
-- **Pending user decisions:** none open (Q237-Q245 answered: L511-L521; next Q246).
-- **Recorded this session (L511-L521):** the order to 1.0.0 (0.95.0 efficiency, 0.96.0 row 7,
+- **Position (2026-12-06, 16:55):** **0.92.0 deployed** (master `84cecc21`, tag `rmx--v0.92.0`
+  unpushed; the mod enabled in user settings; 7 fleet repos with `mod_guard
+  prompt,tool,stop,rules`; live check passed) and **its post-release leak cleanup done** (L516: L2,
+  L1, L4; backups `/Volumes/littlebig/refmatrix-backup-global-leak-20261206-1638`,
+  `/Volumes/littlebig/refmatrix-backup-0920-live-20261206-1626`). **Merged for 0.93.0:** fix-584
+  (`4a2a95fe`: bug-584 whole class, bug-594). **Approved for 0.93.0:** bug-586's class-fix spec
+  (`workflow/plans/task-bug586-write-ops-bind-partition.md`, L522). **Next, in order:** (1) brief
+  and dispatch red-586 (ch-builder RED: T1-T3 of the spec, seen failing), then green-586; (2)
+  merge 24.8 (`workflow/implementation_summaries/task-24.8-merge-notes.md`); (3) cut 0.93.0
+  (24.8, bug-584, bug-594, bug-586): its release pass is plan-24's completion pass (L510), the go /
+  no-go, the full suite on `rmxtest7`, the tag, the deploy (`/mcp` reconnect: `mcp.py` changed in
+  fix-584); (4) after its deploy, L3's cleanup (`untrack <exact paths>`, `forget --kind code/doc`
+  in each sessions partition, backed up).
+- **Agents running at save time:** none.
+- **Pending user decisions:** none open (Q237-Q246 answered: L511-L522; next Q247).
+- **Recorded this session (L511-L522):** the order to 1.0.0 (0.95.0 efficiency, 0.96.0 row 7,
   0.97.0 graph integrity, 0.98.0 memory/fleet/measurements with H1.f, 0.99.0 candidate,
   0.99.1-3 soak; [[release-plan#proposed-1-0]]); plan-13 reinstated, 13.0 rev 2 approved (L520);
   the leak audit and its rulings (L516, L519); a packaged lane runner, the alternate host
@@ -57,9 +55,9 @@ rel: depends-on -> [[plan-34-negation]]
 **Position.** 0.92.0 is live and its leak cleanup is done; 0.93.0 (24.8, bug-584, bug-586) is next. The POP is the source of
 truth: [[plan-of-plans#queue]] rows 6, 6b, 6c, 29b, 7, 13. {#position}
 
-**Pending user decisions:** none open (next Q246). {#pending}
+**Pending user decisions:** none open (next Q247). {#pending}
 
-**Agents at save time:** fix-584 (A1), arch-586. {#agents}
+**Agents at save time:** none. {#agents}
 
 ## This session {#did}
 

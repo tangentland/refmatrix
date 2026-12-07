@@ -5,7 +5,7 @@ title: "Task bug-586: every writer-lock hold binds its partition, and a yield ha
 tags: [task, class-fix, daemon, partition, binding, sessions, bug-586, bug-098]
 metadata:
   node_type: task
-  status: drafting
+  status: approved
   kind: class-fix
   pop_row: 6c
   created: 2026-12-06
@@ -206,6 +206,9 @@ row 272. `docs/ARCHITECTURE.md` `#daemon-concurrency-layer` gains `### Partition
 rel: depends-on -> [[spec-lessons#subject-lanes-tests]]
 
 ## Questions {#questions}
+
+**Answered 2026-12-06 (L522, the user on Q246: "Approve all (Recommended)"):** Q1-Q8 each take (a).
+{#questions-answered}
 
 - **Q1. Scope.** **(a, rec)** R1 + R2 + R3, guard T3: the mechanism has been fixed per site six
   times; R2's helper is work 23.1 needs anyway. (b) R1 + R3 only (about 35 lines: with home on

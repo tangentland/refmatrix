@@ -514,6 +514,8 @@ Added in revision round 13, read at HEAD `5c7d6bf` (`src/` unchanged since `77c9
 `src/refmatrix/bounded.py` holds one core that all three front-ends (R3, R4, R5) run through.
 
 1. **`bind(partition_name) -> ContextManager[Handle]`** is supplied by the store's owner, never
+   **Amended 2026-12-06 (L522, Q246 q2):** `daemon_bind` is bug-586's `_daemon_bind`, built first in 0.93.0
+   ([[task-bug586-write-ops-bind-partition]]); 23.1 adds only `create=False` and the handle.
    built by a consumer (23 #b-1, d2b). The daemon's implementation, `daemon_bind(d)`:
    `with d._store_lock:` then, INSIDE that hold, `with st.with_partition(name, create=False):`
    and yield the store. The binding is entered after the lock is taken and exited before it is
