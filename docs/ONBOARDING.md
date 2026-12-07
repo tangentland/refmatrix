@@ -64,4 +64,5 @@ existing code). Then proceed.
 The project is initialized. Follow `CLAUDE.md` Session Start, then drive real work through the
 spec-driven-development chain — `/ch-specify` a first feature →
 `/ch-clarify → /ch-crucible → /ch-plan → /ch-tasks → /ch-analyze → /ch-implement`. Capture
-decisions to STM via the `refmatrix` MCP tool `rmx_focus_note` as you go.
+decisions to STM via the mod's tool `mcp__rmx__focus_note` as you go (a session that loaded
+the mod; `rmx mod status`), or `rmx focus note` from a shell.

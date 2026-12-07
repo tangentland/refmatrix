@@ -10,13 +10,13 @@ found in your report (one line each; "nothing" is an answer):
 
 1. `/Users/tholley/claude_tools/refmatrix/scripts/rmx-master memory recall "<the task in one line>" --k 10`
    (feedback rules, ch-bsd impressions, project facts about this area).
-2. `rmx-master context <file or symbol>` on each file the brief names (or the MCP tools
-   `rmx_context` / `rmx_memory_recall`).
+2. `rmx-master context <file or symbol>` on each file the brief names (or the mod's
+   `mcp__rmx__context` / `mcp__rmx__memory_recall`, served only when the session loaded the mod).
 3. A search of `workflow/bug_registry.md` for the area (`rmx-master context "<area>"` or a grep
    of the registry): an earlier bug with the same root cause is a known fix.
 
 In a littlebig clone a plain `rmx` has no store and falls back to grep: use `rmx-master` or the
-MCP tools. `rmx-master` answers about `master` as last synced; code your branch changed is read
+mod's `mcp__rmx__*` tools. `rmx-master` answers about `master` as last synced; code your branch changed is read
 from the clone's files.
 
 Read with the neutral `.claude/agents/ch-bsd.md`. Facts the auditor needs for THIS project.
