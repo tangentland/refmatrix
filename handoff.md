@@ -28,20 +28,21 @@ rel: depends-on -> [[plan-34-negation]]
 - **Done when:** 24.5-24.8 merged `--no-ff` with their task tests passing; 0.92.0 and 0.93.0
   through the release procedure and deployed (the go / no-go is the user's); plan-24
   `completed` after its completion pass; POP row 6 done.
-- **Position (2026-12-06, 16:55):** **0.92.0 deployed** (master `84cecc21`, tag `rmx--v0.92.0`
-  unpushed; the mod enabled in user settings; 7 fleet repos with `mod_guard
-  prompt,tool,stop,rules`; live check passed) and **its post-release leak cleanup done** (L516: L2,
-  L1, L4; backups `/Volumes/littlebig/refmatrix-backup-global-leak-20261206-1638`,
-  `/Volumes/littlebig/refmatrix-backup-0920-live-20261206-1626`). **Merged for 0.93.0:** fix-584
-  (`4a2a95fe`: bug-584 whole class, bug-594). **Approved for 0.93.0:** bug-586's class-fix spec
-  (`workflow/plans/task-bug586-write-ops-bind-partition.md`, L522). **Next, in order:** (1) brief
-  and dispatch red-586 (ch-builder RED: T1-T3 of the spec, seen failing), then green-586; (2)
-  merge 24.8 (`workflow/implementation_summaries/task-24.8-merge-notes.md`); (3) cut 0.93.0
-  (24.8, bug-584, bug-594, bug-586): its release pass is plan-24's completion pass (L510), the go /
-  no-go, the full suite on `rmxtest7`, the tag, the deploy (`/mcp` reconnect: `mcp.py` changed in
-  fix-584); (4) after its deploy, L3's cleanup (`untrack <exact paths>`, `forget --kind code/doc`
-  in each sessions partition, backed up).
-- **Agents running at save time:** none.
+- **Position (2026-12-06, 17:20):** **0.92.0 deployed** (master `84cecc21`, tag `rmx--v0.92.0`
+  unpushed) and its leak cleanup done (L516). **Merged for 0.93.0:** fix-584 (`4a2a95fe`: bug-584,
+  bug-594) and **24.8** (`9c7662c4`: `.mcp.json` gone, tools `mcp__rmx__*`; the settings conflict
+  resolved by a project-only render, `~/.claude/hooks` left for 0.93.0's deploy; merge-notes items
+  1-4 done, item 5 needs a session with the mod loaded: AC-1's cites, the R2 session record, an
+  AC-4 `ch-architect` spawn offered `mcp__rmx__*`; item 6: Claude Code sessions lose
+  `claude/channel` bus pushes, `mcp__rmx__bus_read` still reads). **Running:** red-586
+  (ch-builder RED, clone `/Volumes/littlebig/refmatrix-red-586`, branch `red-586`, brief
+  `workflow/agents/red-586.md` at `bc894e87`; artifact `586-red-notes.md`). **Next, in order:**
+  (1) red-586's report, then brief and dispatch green-586 (from RED's commits and notes); (2) the
+  merge-notes item 5 records in a mod session; (3) cut 0.93.0 (24.8, bug-584, bug-594, bug-586):
+  its release pass is plan-24's completion pass (L510), the go / no-go, the full suite on
+  `rmxtest7`, the tag, the deploy (`/mcp` reconnect for other clients); (4) after its deploy,
+  L3's cleanup (the spec's `#cleanup`, backed up).
+- **Agents running at save time:** red-586 (above); the 28 finished teammates were stopped.
 - **Pending user decisions:** none open (Q237-Q246 answered: L511-L522; next Q247).
 - **Recorded this session (L511-L522):** the order to 1.0.0 (0.95.0 efficiency, 0.96.0 row 7,
   0.97.0 graph integrity, 0.98.0 memory/fleet/measurements with H1.f, 0.99.0 candidate,
@@ -57,7 +58,7 @@ truth: [[plan-of-plans#queue]] rows 6, 6b, 6c, 29b, 7, 13. {#position}
 
 **Pending user decisions:** none open (next Q247). {#pending}
 
-**Agents at save time:** none. {#agents}
+**Agents at save time:** red-586 (RED for bug-586). {#agents}
 
 ## This session {#did}
 
