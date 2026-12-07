@@ -18,24 +18,42 @@ rel: depends-on -> [[plan-34-negation]]
 
 ## Active goal {#active-goal}
 
-**Goal (verbatim, set 2026-12-05, re-issued 2026-12-06):** `finsih the mod/plugin development`.
+**Goal (verbatim, set 2026-12-05, re-issued 2026-12-07):** `finsih the mod/plugin development`.
 Re-issue `/goal finsih the mod/plugin development` to resume. {#active-goal-body}
 
-- **Scope:** plan-24's 24.5-24.8 and their releases 0.92.0 (deployed) and 0.93.0; 0.93.0 now
-  also carries the bus wake, row 6d (L530). Its one release pass is plan-24's completion pass.
-- **Done when:** 0.93.0 through the release procedure and deployed (the go / no-go is the
-  user's), plan-24 `completed` after that pass (M3: its frontmatter and `#process`), POP row 6
-  done, and the lead's push of `main` and the tags (L526).
-- **Position:** [[plan-of-plans#queue]] row 6. **0.93.0 cut** `9cb557ab` (release pass GO,
-  the user's GO L533, bug-605/606 merged). **Running:** full-0930 (ch-runner, the full suite on
-  rmxtest7, baseline full-0920) and arch-350 (35.0's spec, L534). **Next:** compare by E line →
-  a short second go / no-go only on new failures (L401) → `claude plugin tag mod` → deploy (the
-  `release-deploy` skill) → live checks (6d `#risk-real` plus bsd-0930b `#live-check`, L3's
-  cleanup, 24.0's AFTER run) → plan-24 `completed` (M3) → the user pushes `main` and the tag.
-- **Pending user decisions:** none open (Q256-Q262 answered: L531, 0.94.0's planning started
-  read-only; Q263-Q273 answered: L532, L533). Next Q is Q274.
-- **Recorded this session:** L526-L532, Q250-Q255, Q263-Q270 ([[ledger-rulings]], [[ledger-questions]]).
-- **The user's to-dos:** none (`claude auth login` done 2026-12-07).
+- **Scope:** plan-24's 24.5-24.8 and their releases 0.92.0 (deployed) and 0.93.0 (with the bus
+  wake, row 6d, L530). 0.93.0's release pass is plan-24's completion pass.
+- **Done when:** 0.93.0 deployed (the user's GO is L533), plan-24 `completed` after the deploy's
+  24.0 AFTER run (bug-607, L533) and M3 (its frontmatter, `#process`, `#tasks`), POP row 6 done,
+  and the user's push of `main` and the tag (L526).
+- **Position:** [[plan-of-plans#queue]] row 6. **0.93.0 cut** `9cb557ab` (bsd-0930b GO,
+  [[bsd-0930b-0586298c]]; bug-605/606 merged `458e0924`). **Next:** full-0930's report → compare
+  by E line with full-0920 → a short second go / no-go only on new failures (L401) → `claude
+  plugin tag mod` → deploy (`release-deploy` skill) → live checks (6d `#risk-real` plus
+  bsd-0930b `#live-check`, L3's cleanup, 24.0's AFTER run) → plan-24 `completed` → the user
+  pushes `main` and `rmx--v0.93.0`.
+- **Agents running at save time:**
+  - full-0930 · ch-runner · detached at `9cb557ab` · clone `/Volumes/littlebig/refmatrix-full-0930`
+    · base `9cb557ab` · artifact its report and `workflow/review-output/full-0930.log` (slot 7)
+    · brief `workflow/agents/full-0930.md`.
+  - arch-350 · ch-architect · branch `arch-350` · clone `/Volumes/littlebig/refmatrix-arch-350` ·
+    base `267acc78` · artifact `workflow/plans/plan-35-lean-bookkeeping-tasks/task-35.0-gmd-0-2.md`
+    · brief `workflow/agents/arch-350.md` (L534).
+  - arch-331 · ch-architect · branch `arch-331` · clone `/Volumes/littlebig/refmatrix-arch-331` ·
+    base `f34e32e7` · artifact `workflow/plans/plan-33-consolidation-and-gc-tasks/task-33.1-*.md`,
+    `task-33.2-*.md` · brief `workflow/agents/arch-331.md` (L535).
+  Done and idle: green-6d (fix-605 merged), bsd-0930b, tri-6b, arch-295b, red-6d, the fix round.
+- **The user's open request:** the POP after line 297 is updated or removed. Plan: remove
+  `#freeze`, `#post-mod-l355`, `#post-mod-rule` and `#pending-bookkeeping` (superseded by
+  [[6b-triage]] and its `#addendum`, with a pointer); update `#flags` (F5; drop the plan-24-start
+  note); trim `#dormant` and `#notes`; keep `#status-lifecycle` and `#ledgers`.
+- **Pending user decisions:** (1) where `#post-mod-earlier`'s held ideas go (branch-aware lint,
+  generated anchors (now 35.0), node check on GMD edits, bug-248, bug-250, pre-split rows, inline
+  term introspection); (2) the 6b table's one approval, with window 1's exit and the 1m limits
+  review, after 0.93.0's deploy; (3) the littlebig cull's keep list, after 0.93.x (L532). Next Q
+  is Q274.
+- **Recorded this session:** L532-L535, Q263-Q273 ([[ledger-rulings]], [[ledger-questions]]).
+- **The user's to-dos:** none.
 
 ## This session {#did}
 
