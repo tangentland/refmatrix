@@ -1,8 +1,8 @@
 ---
 gmd: "0.1"
 id: task-33.1-stop-no-op-writes
-title: "Task 33.1: stop no-op writes: an unchanged entity upsert writes nothing, and a re-derive writes only the difference of a doc's edge set, to the catalog and facts.log"
-tags: [task, plan-33, facts-log, catalog, upsert, re-derive, row-1o]
+title: "Task 33.1: stop no-op writes: an unchanged entity upsert writes nothing, a re-derive writes only the difference of a doc's edge set, and a rolled-back transaction leaves no event and no bit (bug-248)"
+tags: [task, plan-33, facts-log, catalog, upsert, re-derive, transaction, row-1o]
 metadata:
   node_type: task
   status: drafting
@@ -15,7 +15,7 @@ metadata:
 # Task 33.1: stop no-op writes {#root}
 
 > Plan: [[plan-33-consolidation-and-gc]] step 33.1 · POP row 1o · kind: feature (RED and GREEN
-> apart) · rulings L444, L449, L535 · bug-515, bug-517 · read at `f34e32e7`; every line cited
+> apart) · rulings L444, L449, L535, L536 · bug-515, bug-517, bug-248 · read at `f34e32e7`; every line cited
 > was checked there. 33.4 and 33.5 are measured after this task ([[plan-33-consolidation-and-gc#order]]).
 
 rel: part-of -> [[plan-33-consolidation-and-gc]]
@@ -24,6 +24,7 @@ rel: derives-from -> [[consolidation-inventory-2026-12-02#c1]]
 rel: derives-from -> [[consolidation-inventory-2026-12-02#c4]]
 rel: derives-from -> [[bug_registry#bug-515]]
 rel: derives-from -> [[bug_registry#bug-517]]
+rel: derives-from -> [[bug_registry#bug-248]]
 rel: derives-from -> [[agent-brief-arch-331]]
 rel: related-to -> [[task-33.2-telemetry-retention]]
 rel: related-to -> [[spec-lessons#t-real-input]]
@@ -40,7 +41,11 @@ set (`ingest_gmd._clear_previous_links`, `ingest_gmd.py:799`, called at `:1863` 
 (bug-517). A read of the last 80 MB of the dev `facts.log` (copied to scratch, 2026-12-07,
 00:52 to 01:08) shows the shape today: `entity` 52.6% of bytes (181,978 events, 69% equal to
 the previous event of the same key), `link` 24.0% and `unlink` 22.8% (59,552 re-links at the
-weight they had, 233 at another), evidence 0.1%. {#why}
+weight they had, 233 at another), evidence 0.1%. (3) On the same write path, `transaction()`
+(`store.py:4764`) rolls back the catalog only: the events `_log_event(s)` appended inside it and
+the bits `link` set in the cached fragments stay, so a log replay brings back rows the catalog
+never committed (bug-248; seen live by the C2 hook-writes drain, which retried a rolled-back
+entry each tick and logged its `memory_content` each time). L536 folds it in here. {#why}
 
 ## D1. The entity upsert probes before it writes {#d1-probe}
 
@@ -107,6 +112,34 @@ content or mtime (the GMD pass on `gmd_content_hash`, the semantic passes on the
 pass, `_ingest_markdown_semantics`, `ingest.py:3006`, is the one to check) gets a marker of the
 same kind. {#d3-scope}
 
+## D4. A rolled-back transaction leaves no event and no bit (bug-248) {#d4-rollback}
+
+The outermost `transaction()` scope owns two things the catalog's ROLLBACK cannot reach:
+{#d4-lead}
+
+1. **Events.** Inside a scope, `_log_event` and `_log_events` append to a spool beside the log
+   (`facts.log.txn`), not to `facts.log`: a whole-tree ingest is one scope (`ingest.py:421`)
+   and its millions of events must not sit in the daemon's memory (the jetsam history). After
+   COMMIT the spool is renamed `facts.log.txn.committed`, holding the log's size before the
+   append, then appended to `facts.log` and removed (then the fragment flush, as today); on
+   ROLLBACK it is removed. At a writer's open (never a read-only or snapshot open), a leftover
+   spool is removed (its transaction never
+   committed) and a leftover `.committed` one is appended from its recorded size (`facts.log`
+   cut back to it first), so a crash at any point leaves each committed event in the log once;
+   each recovery is one stderr line. Outside a scope nothing changes. A failed append after a
+   COMMIT raises `OSError` to the caller as `_log_event` does today.
+2. **Bits.** The first time a cached fragment (`_fragments`, `store.py:4430`) is mutated inside
+   a scope, a copy of it and its dirty flag are kept, keyed by partition and linkage; a
+   fragment first loaded inside the scope keeps an empty-marker so a rollback evicts it. On
+   ROLLBACK every kept copy and dirty flag is restored and the evicted ones dropped (the next
+   access reloads the committed blob); on COMMIT the copies are dropped. A copy, not a reload,
+   because a fragment can carry bits that are dirty from before the scope.
+
+Nested scopes share the outermost buffer and copies, as they share its transaction. D3's
+scope inside a rolled-back transaction needs nothing more: its exit writes go to the same
+buffer and fragments. In-process state other than these two is the census of SA-3; a Lance
+delete inside a scope is Q-d. {#d4-body}
+
 ## Acceptance {#acceptance}
 
 - **AC-1** An unchanged re-ingest writes nothing: `rmx ingest <proj>` run twice on the same
@@ -135,6 +168,13 @@ same kind. {#d3-scope}
   `workflow/bug_registry.md` (a row's status cell, as the lead edits it), re-ingested: bytes,
   events by op, slots. Pass: (a) 0 and 0; (b) GREEN's bytes at most 5% of the base's. Printed
   with both shas. {#ac-6}
+- **AC-7** A transaction that raises after writing an entity, a link and a memory leaves
+  `facts.log` byte-identical, the bound partition's fragments bit-identical (in memory and,
+  after `flush_fragments` and a fresh `Store`, on disk), and a replay of the log free of its
+  rows; bits dirty before the scope are still dirty after it; a committed transaction's events
+  are in the log in their order, after its rows; a leftover spool and a leftover `.committed`
+  spool (each left on disk by the test, as a crash would) are recovered at the next open as
+  D4 point 1 says. {#ac-7}
 
 ## RED tests {#red}
 
@@ -153,21 +193,31 @@ stays as a guard. {#red-lead}
 | R4 | `test_a_changed_upsert_writes_only_what_changed` [tldr only; meta only; path; protect rise] | `tests/test_reupsert_staleness.py` | AC-3 | `AssertionError: entities slots 4 -> 5 on a tldr-only change` |
 | R5 | `test_a_replay_of_the_log_equals_the_catalog` [after R1; after R3's edits; compact-log then edit; `apply_log_delta` onto a copy] | `tests/test_rebuild_from_log.py` | AC-5 | (pass) at HEAD: a guard for D3's weight-change events |
 | R6 | `test_mark_tracked_writes_only_a_changed_mtime` [same mtime; new mtime; new path] | `tests/test_reupsert_staleness.py` | D2 through `rmx sync -f` | `AssertionError: track event for an unchanged mtime` |
+| R7 | `test_a_rolled_back_transaction_writes_no_event_and_no_bit` [the hook-writes drain with an entry whose apply raises after its first write; an entity, a link and a memory then a raise; nested scopes; a fragment dirty before the scope; a fragment first loaded inside it; a leftover spool; a leftover `.committed` spool, half appended; a committed scope (pass)] | `tests/test_rebuild_from_log.py` | AC-7; the drain case reproduces the C2 probe ([[bsd-c2-r1-9afff800#s-1]]) on a real store | `AssertionError: facts.log grew by <n> bytes in a rolled-back transaction` |
 
 {#red-table}
+
+R7's drain case needs an entry `hook_writes.validate` admits and the apply refuses; RED finds one
+at HEAD (C2's own fold closed the `updated_at` one). If none exists, the case is dropped, the
+direct cases stay, and RED says so in its summary: no patched apply. {#red-r7}
 
 **Mutants, each must fail the named test:** the probe compares `path` only → R4 tldr case; a
 changed row not logged → R5; a weight change inside the scope not logged → R3 weight case, R5;
 the scope unlinks nothing at exit → R3 removed-term case; the scope unlinks a re-written key →
 R3 (an `unlink` of a kept key); `bulk_link`'s first-wins applied to a kept key instead of the
 clear-and-rewrite weight → R3's fresh-store equality; the probe keyed without `partition_id` →
-R2 other-partition case; `mark_tracked` skipping a changed mtime → R6. {#mutants}
+R2 other-partition case; `mark_tracked` skipping a changed mtime → R6; the buffer written before
+COMMIT or on ROLLBACK → R7; the inner scope flushing the buffer → R7 nested; a rollback that
+reloads the fragment instead of restoring the copy → R7 dirty-before case; no eviction of a
+fragment loaded inside the scope → R7 first-loaded case; a `.committed` spool appended without
+the cut → R7 half-appended case. {#mutants}
 
 ## Files {#files}
 
 `store.py` (the classifier, `upsert_entity`, `bulk_upsert_entity`, `mark_tracked`, the
 `replacing_links` scope and its hooks in `link`, `weighted_link`, `link_many`, `bulk_link`,
-`deferred_links`), `ingest_gmd.py` (`_clear_previous_links` returns through the scope; pass 2
+`deferred_links`; `transaction`, `_log_event`, `_log_events`, the fragment copies at each
+mutation of `_fragments`), `ingest_gmd.py` (`_clear_previous_links` returns through the scope; pass 2
 and the coref step hold it), `ingest_records.py` (`clear_record_output`, `apply_record`), the
 measurement script, `docs/SYSTEM.md` (facts.log: no event for a no-op). Tests above. {#files-body}
 
@@ -176,7 +226,8 @@ measurement script, `docs/SYSTEM.md` (facts.log: no event for a no-op). Tests ab
 Task 31.1 R6's re-derive (bug-352, L325 (1)) cleared then rewrote; its tests in
 `test_gmd_edit_keeps_anchors.py` pin the final state and `links_cleared` = unlink events, both
 kept. `bulk_link`'s docstring ("re-links carry no weight") and `upsert_entity`'s comment are
-reworded. In flight on the same files in 0.94.0: 6b's G22 (`daemon.py` watch flush) and G1
+reworded. bug-248's row (deferred post-mod under the pre-mod freeze) is folded here by L536;
+its status changes at the merge. In flight on the same files in 0.94.0: 6b's G22 (`daemon.py` watch flush) and G1
 (sync ops) touch callers, not these functions; re-read against master at the merge. {#specs-changed-body}
 
 ## Risks {#risks}
@@ -186,7 +237,13 @@ reworded. In flight on the same files in 0.94.0: 6b's G22 (`daemon.py` watch flu
   (`rg -n "INSERT INTO entities|UPDATE entities"`) goes through the classifier or is named as
   out of scope; every read of `entity_links` between a scope's open and its exit (pass 2's
   link resolution, `kept_other_end_sql`, pending-ref binding) is listed with whether it may
-  see a kept key's old weight or a removed key before exit.
+  see a kept key's old weight or a removed key before exit; every mutation of `_fragments`
+  and `_dirty_fragments` (`link`, `unlink`, `unlink_many`, `bulk_link`, `link_many`,
+  `merge_verb_alias`, the partition switch) takes D4's copy, and every other in-process state a
+  `transaction()` body writes (counters such as `memory_anchors_kept`, caches, Lance deletes)
+  is listed with what a rollback leaves of it. The 8 `transaction()` callers at HEAD
+  (`daemon.py:5345`, `:6009`, `hook_writes.py:321`, `ingest_gmd.py:1848`, `ingest.py:421`,
+  `:816`, `store.py:4701`, `sync.py:407`) need no change.
 - SA-6: each D1 branch has a real state in R2 and R4; D3's exception path is pinned by the
   equality in point 3 and the mutant list.
 - SA-9: AC-1 reads byte sizes and `estimated_size`, the measures bug-515 and C4 were found by.
@@ -205,3 +262,7 @@ reworded. In flight on the same files in 0.94.0: 6b's G22 (`daemon.py` watch flu
   though `_bulk_add_concepts` says first-wins; 4.4% of repeated concept events in the sample
   flip a description, which D1 still writes: **(a, rec)** a bug row now, decided after AC-6;
   (b) first-wins here. {#q-c}
+- Q-d: a Lance vector delete inside a rolled-back transaction (the batched drops at
+  `store.py:3254`, `:7140`, `:7392`) is not undone, and bug-248's row names only the log and the bits: **(a, rec)**
+  GREEN's census lists each such site and the lead opens one bug row for them; (b) defer Lance
+  deletes to COMMIT here. {#q-d}
