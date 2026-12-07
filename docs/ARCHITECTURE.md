@@ -312,6 +312,37 @@ shutdown on a slow ingest pass — it returns immediately and the daemon drains
 the queue on a background thread. Latency-sensitive ops run on a small `cli_pool`;
 mutating/bulk ops run on `bg_pool`.
 
+### Partition binding {#partition-binding}
+
+The daemon has ONE writer Store, and that Store carries a mutable partition binding (its
+bound name, id and cached vector store). Every op that writes or reads "its partition" runs
+on that one Store, so the binding is state of whoever holds `_store_lock`. Three rules keep
+a write in the partition it names (bug-586, 2026-12-06, L522; the bug-098 class, fixed site
+by site six times before):
+
+- **R1. Home is the Store's, and fixed.** `Store.home_partition` is the name the Store was
+  opened for; only `rename_partition` moves it, when it renames home. Every default and every
+  "active" or "own" partition in `daemon.py` reads it, never the current binding.
+  `daemon.py` touches no binding attribute: the binding is read and set only through the
+  Store's API (`binding()`, `rebind()`, `home_binding()`, `with_partition`). {#partition-binding-r1}
+- **R2. Every hold binds.** `_daemon_bind(d, partition=None, *, wait_s=None)` takes
+  `_store_lock` (a bounded wait that expires raises `LookupError`), resolves the writer inside
+  the hold, binds `partition` or home, and unbinds before it releases. Every `_store_lock`
+  hold in `daemon.py` goes through it, catalog-wide ones included. The exempt sites are store
+  open, swap and close, and the hand-offs to code that binds for itself (`hook_writes.drain`,
+  the flush tick's `flush_fragments`, `ann_search`'s `recall.ann_search`). {#partition-binding-r2}
+- **R3. A yield hands the lock over bound to home.** A cooperative ingest
+  (`_partition_keeping_yield`) saves its binding, installs home, releases the lock, and
+  reinstalls its own binding after it reacquires. While `_store_lock` is free, the writer is
+  bound to home. {#partition-binding-r3}
+
+The guard is an AST check over `daemon.py` (`tests/test_ingest_partition_yield_race.py`,
+T3): a new op that holds the lock unbound, or defaults to the binding, fails the suite. A
+named partition that does not exist is still created; refusing it is 23.1's `create=False`.
+{#partition-binding-guard}
+
+rel: implements -> [[task-bug586-write-ops-bind-partition#rule]]
+
 ## CLI / hook surface {#cli-hook-surface}
 
 The CLI is Click-based with subgroups:

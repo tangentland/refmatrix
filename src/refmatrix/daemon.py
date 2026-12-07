@@ -21,6 +21,7 @@ writer semantics and keeps the protocol trivial.
 from __future__ import annotations
 
 import contextlib
+import dataclasses
 import errno
 import json
 import os
@@ -36,7 +37,7 @@ from typing import Any, Callable
 
 from refmatrix import httpsock
 from refmatrix.envknob import env_float
-from refmatrix.store import Store, version_key
+from refmatrix.store import Binding, Store, version_key
 from refmatrix.subproc import subproc_embed_enabled
 
 
@@ -465,9 +466,12 @@ class _MemMirror:
         # Build a fully-initialized read-only Store, then redirect it
         # to the in-memory backend. read_only=True keeps __init__ off
         # any write-paths and gives us the correct sentinel state.
+        # Bound to the writer's HOME, not its current binding (bug-586 R1): the mirror is
+        # rebuilt from the snapshot tick, which may run while a session ingest holds the
+        # writer bound to its `sessions-*` partition.
         s = Store(
             writer.root,
-            partition=writer._partition_name,
+            partition=writer.home_partition,
             read_only=True,
         )
         # Override db_path AFTER __init__ — the snapshot/symlink block
@@ -496,15 +500,8 @@ class _MemMirror:
                 mc.execute(f'CREATE TABLE "{qt}" AS SELECT * FROM src."{qt}"')
         finally:
             mc.execute("DETACH src")
-        # Resolve partition_id off the freshly-loaded data.
-        try:
-            row = mc.execute(
-                "SELECT id FROM partitions WHERE name=?",
-                (s._partition_name,),
-            ).fetchone()
-            s._partition_id = row[0] if row else 1
-        except Exception:
-            s._partition_id = 1
+        # Resolve partition_id off the freshly-loaded data, the read-only open's rule.
+        s.resolve_bound_id_readonly()
         # Callers `close()` the borrowed Store at end of op — but the
         # mirror Store is shared, not per-op. Swap `close` for a no-op
         # so the convention works without leaking the in-memory state.
@@ -2590,7 +2587,7 @@ class Daemon:
                 stopped = "budget"
                 break
             try:
-                with self._store_lock:
+                with _daemon_bind(self):
                     r = _learn_grep_hits(self.store, entry["pattern"],
                                          entry["hits"], Path(self.root).parent)
                 applied += int(r.get("added") or 0)
@@ -2672,7 +2669,7 @@ class Daemon:
                 if self.store is None:
                     continue
                 try:
-                    with self._store_lock:
+                    with _daemon_bind(self):
                         r = self.store.repair_entity_links_index()
                     self._log(
                         f"periodic index repair: rows={r.get('row_count','?')}"
@@ -2767,7 +2764,7 @@ class Daemon:
         if not force and (threshold <= 0 or size < effective):
             return {"skipped": "under-threshold", "size": size,
                     "threshold": threshold, "floor": floor or None}
-        with self._store_lock:
+        with _daemon_bind(self):
             counts = self.store.dump_catalog_to_log()
             try:
                 new_size = log_path.stat().st_size
@@ -2861,7 +2858,7 @@ class Daemon:
         """task 24.2 R8: keys and pending markers are kept 7 days, pruned by this maintenance
         tick. A failure is a log line (and a fast-exit on an invalidation), never silent."""
         try:
-            with self._store_lock:
+            with _daemon_bind(self):
                 n = self._st().prune_idempotency_keys()
             if n:
                 self._log(f"idempotency keys pruned: {n} older than 7 days")
@@ -2960,7 +2957,7 @@ class Daemon:
         try:
             s = Store(
                 self.root,
-                partition=partition or self._st()._partition_name,
+                partition=partition or self._st().home_partition,
                 read_only=True,
             )
             s.db_path = target
@@ -3108,7 +3105,7 @@ class Daemon:
                 }
             snap_path = self._snapshot_file()
             tmp_path = snap_path.with_name(snap_path.name + ".tmp")
-            with self._store_lock:
+            with _daemon_bind(self):
                 try:
                     self.store._connect().execute("CHECKPOINT")
                 except Exception as exc:
@@ -3482,8 +3479,11 @@ class Daemon:
         (`**Related:** ...`) or an ADR header ref between docs of DIFFERENT chunks has no
         pending row and is lost, as base already lost it when only the target was edited
         (bsd-fix498 S2, tracked as bug-508). One `sync.log` line per chunk; and a failing
-        chunk raises with the earlier chunks committed (the whole batch used to roll back). The flush binds no partition, so there is
-        no binding to carry across the release (contrast `_partition_keeping_yield`).
+        chunk raises with the earlier chunks committed (the whole batch used to roll back). Each chunk
+        holds through `_daemon_bind`, bound to home (bug-586 R2: it bound nothing, so a chunk
+        that took the lock in a session ingest's yield synced project files into the sessions
+        partition); no binding is carried across the release (contrast
+        `_partition_keeping_yield`).
 
         Returns `(reports, repaired, shut)`: each chunk's `sync_files` report, whether
         the pre-flush index repair ran, and whether shutdown ended the batch early."""
@@ -3495,7 +3495,7 @@ class Daemon:
             for chunk in _flush_chunks(owner_paths):
                 if self._shutdown_event.is_set():
                     return reports, repaired, True
-                with self._store_lock:
+                with _daemon_bind(self):
                     if first and repair:
                         try:
                             self._st().repair_entity_links_index()
@@ -4101,7 +4101,7 @@ def _op_flush_queue(d: Daemon, args: dict) -> dict:
     from refmatrix import sync as syncmod
     proot = Path(args.get("project_root") or Path.cwd()).resolve()
     semantic = bool(args.get("semantic"))
-    with d._store_lock:
+    with _daemon_bind(d):
         report = syncmod.flush_queue(
             d._st(), project_root=proot, semantic=semantic,
             cancel_check=d._shutdown_event.is_set,
@@ -4136,7 +4136,7 @@ def _op_flush_queue_async(d: Daemon, args: dict) -> dict:
 
     def _runner():
         try:
-            with d._store_lock:
+            with _daemon_bind(d):
                 report = syncmod.flush_queue(
                     d._st(), project_root=proot, semantic=semantic,
                     cancel_check=d._shutdown_event.is_set,
@@ -4189,18 +4189,79 @@ def _partition_keeping_yield(d: Daemon, sleep_s: float, between=None):
     reingest of this repo wrote project rows and its `ingest`/`semantic` stamps
     into `sessions-refmatrix` while the hook's session-card job ran). The
     binding is state of the LOCK HOLDER: record it before releasing, put it
-    back after reacquiring."""
+    back after reacquiring.
+
+    bug-586 R3 (2026-12-06): it also hands the lock over bound to HOME. bug-098's
+    fix released the lock with the job's binding still installed, so any hold
+    that took the lock in the window and bound nothing (`sync_files`, `sync_since`,
+    the watcher; 2,651 code + 211 `tracked_files` project rows in refmatrix's
+    `sessions-refmatrix`) wrote into the job's partition. Now: save the holder's
+    binding, install home, release; `between` runs with the lock free and home
+    bound; reacquire, reinstall the holder's. While `_store_lock` is free the
+    writer is bound to home. The binding moves only through `Store.binding()` /
+    `rebind()` / `home_binding()`, so its name, id and vector store move together.
+    A writer swapped while the lock was free gets the holder's name and id but no
+    cached vector store (the handle belonged to the old Store)."""
     def _yield() -> None:
         st = d._st()
-        bound = (st._partition_name, st._partition_id)
+        held = st.binding()
+        st.rebind(st.home_binding())
         d._store_lock.release()
-        time.sleep(sleep_s)
-        if between is not None:
-            between()
-        d._store_lock.acquire()
-        st = d._st()
-        st._partition_name, st._partition_id = bound
+        try:
+            time.sleep(sleep_s)
+            if between is not None:
+                between()
+        finally:
+            d._store_lock.acquire()
+            now = d._st()
+            now.rebind(held if now is st else dataclasses.replace(held, vectors=None))
     return _yield
+
+
+@contextlib.contextmanager
+def _daemon_bind(d: Daemon, partition: "str | None" = None, *,
+                 wait_s: "float | None" = None):
+    """THE way daemon code holds the writer (bug-586 R2, 2026-12-06): take `_store_lock`,
+    resolve the writer INSIDE the hold, bind `partition` or the Store's home, yield the
+    Store; on exit unbind, then release.
+
+    Every `_store_lock` hold in daemon.py goes through here, the catalog-wide ones included
+    (binding home costs them nothing, L522 q4); the exempt sites are store open/swap/close
+    and the hand-offs to code that binds for itself, listed in the guard
+    (`tests/test_ingest_partition_yield_race.py`, T3). Before this an op could hold the lock
+    and bind nothing, so it wrote into whatever partition the last holder left bound: the
+    bug-098 class, fixed site by site six times (r9 #b-1, r10 #s-1, bug-098, bug-105,
+    bsd-bug105-hotfix-r4 #b4-1, bsd-fix499 #s1) before this class fix.
+
+    `wait_s` bounds the wait (None = as long as it takes); a bounded wait that expires
+    raises `LookupError`, the caller being a non-blocking read that says "unavailable"
+    rather than queueing. A named partition that does not exist is created, as
+    `with_partition` always has (L522 q3; refusing it is 23.1's `create=False`). This is
+    23.1 R1's `daemon_bind` without `create=False` and the handle (L522 q2)."""
+    lock = d._store_lock
+    if wait_s is None:
+        cm = lock
+    elif lock.acquire(timeout=max(0.0, float(wait_s))):
+        cm = _Acquired(lock)
+    else:
+        raise LookupError("the writer is busy; a non-blocking read does not wait")
+    with cm:
+        st = d._st()
+        with st.with_partition(partition or st.home_partition):
+            yield st
+
+
+class _Acquired:
+    """Releases a lock `_daemon_bind` already acquired with a timeout, on exit."""
+
+    def __init__(self, lock) -> None:
+        self._lock = lock
+
+    def __enter__(self):
+        return self._lock
+
+    def __exit__(self, *exc) -> None:
+        self._lock.release()
 
 
 def _op_sync_files(d: Daemon, args: dict) -> dict:
@@ -4209,7 +4270,7 @@ def _op_sync_files(d: Daemon, args: dict) -> dict:
     proot = Path(args.get("project_root") or Path.cwd()).resolve()
     files = args.get("files") or []
     semantic = bool(args.get("semantic"))
-    with d._store_lock:
+    with _daemon_bind(d):
         report = syncmod.sync_files(
             d._st(), [str(p) for p in files],
             project_root=proot, semantic=semantic,
@@ -4256,35 +4317,25 @@ def _op_ingest_path(d: Daemon, args: dict) -> dict:
         d._log(f"ingest-progress {phase} {detail}job={job_id} "
                f"elapsed={elapsed:.0f}s {path}")
 
-    part = args.get("partition")
-    d._store_lock.acquire()
-    # The GMD pass's failure count rides back in the result (ch-bsd r1 #s2, ruling L112): its
-    # stderr line lands in daemon.stderr.log, which the caller never reads.
-    gmd_failed0 = getattr(d._st(), "gmd_pass_failures", 0)
-    # The rows the markdown GMD pass removed (task 31.1 R6) ride back the same way;
-    # the list is THIS op's (reset under the lock), so it never grows across ops.
-    d._st().gmd_anchors_removed = []
-    d._st().gmd_memory_ownership_refused = []
-    # The files the GMD pass's guard skipped, and how many it was given (task 31.1 R2): THIS
-    # op's, reset under the lock like the lists above.
-    d._st().gmd_files_skipped = []
-    d._st().gmd_files_covered = 0
-    try:
-        if part:
-            with d._st().with_partition(part):
-                n = ingest_path(
-                    d._st(), path, source=source, semantic=semantic,
-                    yield_lock=_yield, yield_every=yield_every,
-                    progress_cb=_progress,
-                )
-        else:
-            n = ingest_path(
-                d._st(), path, source=source, semantic=semantic,
-                yield_lock=_yield, yield_every=yield_every,
-                progress_cb=_progress,
-            )
-    finally:
-        d._store_lock.release()
+    # The named partition, else home (bug-586 R2): with no `partition` this ran in whatever
+    # binding the last holder left, and its own yields then kept that binding for the run.
+    with _daemon_bind(d, args.get("partition")):
+        # The GMD pass's failure count rides back in the result (ch-bsd r1 #s2, ruling
+        # L112): its stderr line lands in daemon.stderr.log, which the caller never reads.
+        gmd_failed0 = getattr(d._st(), "gmd_pass_failures", 0)
+        # The rows the markdown GMD pass removed (task 31.1 R6) ride back the same way;
+        # the list is THIS op's (reset under the lock), so it never grows across ops.
+        d._st().gmd_anchors_removed = []
+        d._st().gmd_memory_ownership_refused = []
+        # The files the GMD pass's guard skipped, and how many it was given (task 31.1 R2):
+        # THIS op's, reset under the lock like the lists above.
+        d._st().gmd_files_skipped = []
+        d._st().gmd_files_covered = 0
+        n = ingest_path(
+            d._st(), path, source=source, semantic=semantic,
+            yield_lock=_yield, yield_every=yield_every,
+            progress_cb=_progress,
+        )
     d._request_snapshot()
     gmd_failed = getattr(d._st(), "gmd_pass_failures", 0) - gmd_failed0
     removed = list(getattr(d._st(), "gmd_anchors_removed", []))
@@ -4372,7 +4423,7 @@ def _run_ingest_gmd_body(d: Daemon, job_id: str, files: list, args: dict, *,
     snapshot_every = int(
         os.environ.get("RMX_INGEST_SNAPSHOT_EVERY", "1") or "1"
     )
-    partition = args.get("partition") or d._st()._partition_name
+    partition = args.get("partition") or d._st().home_partition
     log_every = max(1, yield_every)
     t0 = time.monotonic()
     yield_counter = [0]
@@ -4404,20 +4455,16 @@ def _run_ingest_gmd_body(d: Daemon, job_id: str, files: list, args: dict, *,
     _yield = _partition_keeping_yield(d, yield_sleep_s, _between)
 
     try:
-        d._store_lock.acquire()
-        try:
-            with d._st().with_partition(partition):
-                stats = ingest_gmd_paths(
-                    d._st(), files, verbose=bool(args.get("verbose")),
-                    yield_lock=_yield, yield_every=yield_every,
-                    as_memory=bool(args.get("as_memory")),
-                    memory_mtype_default=args.get("memory_mtype") or "curated",
-                    progress_cb=_progress,
-                    # the marker lookup stops at the bridge's targets (26.2 r1 #m-3)
-                    marker_roots=[Path(p).resolve() for p in (args.get("targets") or [])],
-                )
-        finally:
-            d._store_lock.release()
+        with _daemon_bind(d, partition):
+            stats = ingest_gmd_paths(
+                d._st(), files, verbose=bool(args.get("verbose")),
+                yield_lock=_yield, yield_every=yield_every,
+                as_memory=bool(args.get("as_memory")),
+                memory_mtype_default=args.get("memory_mtype") or "curated",
+                progress_cb=_progress,
+                # the marker lookup stops at the bridge's targets (26.2 r1 #m-3)
+                marker_roots=[Path(p).resolve() for p in (args.get("targets") or [])],
+            )
     except Exception as exc:
         with d._ingest_jobs_lock:
             job["status"] = "error"
@@ -4683,8 +4730,8 @@ def _op_prestage_hashes(d: Daemon, args: dict) -> dict:
     ignored: list = []
     files = collect_gmd_files(targets, as_memory=bool(args.get("as_memory")),
                               skipped=skipped, ignored=ignored)
-    partition = args.get("partition") or d._st()._partition_name
-    with d._store_lock, d._st().with_partition(partition):
+    partition = args.get("partition") or d._st().home_partition
+    with _daemon_bind(d, partition):
         report = prestage_hashes(d._st(), files)
     d._request_snapshot()
     return {**report, "walk_skipped": _skip_fields(skipped),
@@ -4701,7 +4748,7 @@ def _op_sync_since(d: Daemon, args: dict) -> dict:
     proot = Path(args.get("project_root") or Path.cwd()).resolve()
     git_ref = args["git_ref"]
     semantic = bool(args.get("semantic"))
-    with d._store_lock:
+    with _daemon_bind(d):
         report = syncmod.sync_since(
             d._st(), git_ref, project_root=proot, semantic=semantic,
             cancel_check=d._shutdown_event.is_set,
@@ -4717,7 +4764,7 @@ def _op_sync_since(d: Daemon, args: dict) -> dict:
 def _op_stats(d: Daemon, args: dict) -> dict:
     """Catalog counts (+ `stale_files` with `include_stale`). Honours `partition` (task
     3.7 C7: the `rmx_graph` stats action forwards the CLI's `-p`)."""
-    with d._store_lock, _op_part_ctx(d, args):
+    with _daemon_bind(d, args.get("partition")):
         out = d._st().stats()
         # Task 21.1 R7: reads this daemon dropped at their caller's deadline (bug-116's
         # counter), so the R7 usage report (R7) can reconcile them with the client-side
@@ -4817,7 +4864,7 @@ def _store_health(d: Daemon) -> dict:
         # held the lock: an ingest's rows and stamps landed in the partition
         # the loop was visiting (bug-098). `writer_wait_s=0`: ping never waits
         # on the lock either; a busy writer is "unavailable".
-        own_name = d._st()._partition_name
+        own_name = d._st().home_partition
         names = _read_with_fallback(
             d, None, lambda rs: [r[0] for r in rs._connect().execute(
                 "SELECT name FROM partitions ORDER BY name").fetchall()],
@@ -4877,7 +4924,7 @@ def _op_checkpoint(d: Daemon, args: dict) -> dict:
     table after `prune-noise --drop` (DuckDB FATAL during the next
     DELETE — "Failed to delete all rows from index"). Drop+recreate
     self-heals without losing data."""
-    with d._store_lock:
+    with _daemon_bind(d):
         con = d._st()._connect()._duck
         con.execute("DROP INDEX IF EXISTS idx_entity_links_lk_concept")
         con.execute(
@@ -4894,7 +4941,7 @@ def _op_prune_noise(d: Daemon, args: dict) -> dict:
     min_df = int(args.get("min_df", 2))
     max_df_ratio = float(args.get("max_df_ratio", 0.25))
     drop = bool(args.get("drop", False))
-    with d._store_lock:
+    with _daemon_bind(d):
         result = d._st().prune_noise(
             namespaces=namespaces, min_df=min_df,
             max_df_ratio=max_df_ratio, drop=drop,
@@ -4904,7 +4951,7 @@ def _op_prune_noise(d: Daemon, args: dict) -> dict:
 
 
 def _op_vacuum(d: Daemon, args: dict) -> dict:
-    with d._store_lock:
+    with _daemon_bind(d):
         result = d._st().vacuum()
     d._request_snapshot()
     return result
@@ -4917,7 +4964,7 @@ def _op_upsert_entity(d: Daemon, args: dict) -> dict:
         meta = _json.loads(meta)
     # Honours `partition` (task 3.7 #fam-matrix-edit-partition): it wrote to the daemon's
     # bound partition, so `rmx -p X add entity` landed where `-p X link` could not see it.
-    with d._store_lock, _op_part_ctx(d, args):
+    with _daemon_bind(d, args.get("partition")):
         eid = d._st().upsert_entity(
             kind=args["kind"], name=args["name"],
             path=args.get("path"), tldr=args.get("tldr"),
@@ -4930,7 +4977,7 @@ def _op_upsert_entity(d: Daemon, args: dict) -> dict:
 def _op_add_concept(d: Daemon, args: dict) -> dict:
     """Honours `partition` (task 3.7 #fam-matrix-edit-partition): the concept used to land
     in the daemon's bound partition while `link` / `unlink` / `save_query` honoured `-p`."""
-    with d._store_lock, _op_part_ctx(d, args):
+    with _daemon_bind(d, args.get("partition")):
         cid = d._st().add_concept(
             args["name"],
             description=args.get("description"),
@@ -4941,7 +4988,7 @@ def _op_add_concept(d: Daemon, args: dict) -> dict:
 
 
 def _op_add_linkage_type(d: Daemon, args: dict) -> dict:
-    with d._store_lock:
+    with _daemon_bind(d):
         lid = d._st().add_linkage_type(
             name=args["name"],
             directed=bool(args.get("directed", True)),
@@ -4988,7 +5035,7 @@ def _op_top_concepts(d: Daemon, args: dict) -> dict:
         # LIVE_COPY_MS).
         rows = _read_with_fallback(d, partition, _run, private=True)
     else:
-        with d._store_lock:
+        with _daemon_bind(d):
             rows = _run(d.store)
     return {"concepts": rows}
 
@@ -5018,7 +5065,7 @@ def _op_partition_add(d: Daemon, args: dict) -> dict:
     name = args["name"]
     kind = args.get("kind", "repo")
     root_path = args.get("root_path")
-    with d._store_lock:
+    with _daemon_bind(d):
         con = d._st()._connect()
         con.execute(
             "INSERT OR IGNORE INTO partitions(name, kind, root_path, created_at) "
@@ -5035,7 +5082,7 @@ def _op_partition_rename(d: Daemon, args: dict) -> dict:
     Store does the rename + directory moves under the held catalog lock."""
     old = args["old"]
     new = args["new"]
-    with d._store_lock:
+    with _daemon_bind(d):
         d._st().rename_partition(old, new)
     d._request_snapshot()
     return {"old": old, "new": new}
@@ -5059,7 +5106,7 @@ def _op_partition_merge(d: Daemon, args: dict) -> dict:
             f"`rmx daemon stop`, run `rmx partition merge {src} {dst}` offline, then "
             f"`rmx hub resume`; the live "
             f"merge is redesigned in the helix plan")
-    with d._store_lock:
+    with _daemon_bind(d):
         return d._st().merge_partition(src, dst, dry_run=True)
 
 
@@ -5073,7 +5120,7 @@ def _op_partition_audit(d: Daemon, args: dict) -> dict:
     from refmatrix import discovery
     from refmatrix.partitions import audit as _audit
 
-    with d._store_lock:
+    with _daemon_bind(d):
         s = d._st()
         conn = s._connect()
         parts = [
@@ -5096,7 +5143,7 @@ def _op_partition_audit(d: Daemon, args: dict) -> dict:
                     row["kind"]] = row["n"]
             else:
                 counts[name][row["kind"]] = row["n"]
-        active = s.partition_name
+        active = s.home_partition
 
     vec_dir = Path(d.root) / "vectors"
     try:
@@ -5147,10 +5194,10 @@ def _op_partition_drop(d: Daemon, args: dict) -> dict:
     behind — the audit manufacturing the orphan-vectors finding it reports.
     """
     name = args["name"]
-    with d._store_lock:
+    with _daemon_bind(d):
         s = d._st()
         con = s._connect()
-        if name == s.partition_name:
+        if name == s.home_partition:
             return {"dropped": False, "reason": "refused: that is the ACTIVE partition"}
         row = con.execute("SELECT id FROM partitions WHERE name = ?", [name]).fetchone()
         if row is None:
@@ -5172,7 +5219,7 @@ def _op_partition_list(d: Daemon, args: dict) -> dict:
     """List all partitions in the catalog. Routed through the daemon so
     `rmx partition list` doesn't try to grab the catalog lock the daemon
     already holds."""
-    with d._store_lock:
+    with _daemon_bind(d):
         rows = d._st()._connect().execute(
             "SELECT id, name, kind, root_path, created_at "
             "FROM partitions ORDER BY id"
@@ -5188,7 +5235,7 @@ def _op_partition_list(d: Daemon, args: dict) -> dict:
             }
             for r in rows
         ],
-        "daemon_partition": d._st().partition_name,
+        "daemon_partition": d._st().home_partition,
     }
 
 
@@ -5203,7 +5250,7 @@ def _op_grep_indexed(d: Daemon, args: dict) -> dict:
     drifted; bug-067's fix would otherwise have had to be written three times.
     """
     stats: dict = {}
-    with d._store_lock:
+    with _daemon_bind(d):
         rows = d._st().grep_evidence(
             args["pattern"],
             regex=bool(args.get("regex", False)),
@@ -5281,7 +5328,7 @@ def _op_learn_from_grep(d: Daemon, args: dict) -> dict:
         # did not happen, the same way `store-invalid` is reported below.
         return {"added": 0, "skipped": "learning-disabled"}
     try:
-        with d._store_lock:
+        with _daemon_bind(d):
             result = _learn_grep_hits(d.store, pattern, hits, project_root)
     except Exception as exc:  # noqa: BLE001 — classified below
         if not Daemon._is_fatal_invalidation(exc):
@@ -5303,9 +5350,9 @@ def _op_set_flag(d: Daemon, args: dict) -> dict:
     replayable event per row."""
     flag = args["flag"]
     value = bool(args.get("value"))
-    part = args.get("partition") or d._st()._partition_name
+    part = args.get("partition") or d._st().home_partition
     sel = {k: args.get(k) for k in ("names", "like", "namespace", "kind")}
-    with d._store_lock, d._st().with_partition(part):
+    with _daemon_bind(d, part):
         result = d._st().set_flag_by_selector(flag, value, **sel)
     d._request_snapshot()
     return result
@@ -5315,10 +5362,10 @@ def _op_forget(d: Daemon, args: dict) -> dict:
     """Purge entities matched by selector (names / like / namespace / kind) in
     the caller's partition — drops the row + bitmaps + linkages + Lance vector,
     tombstone-logged. `dry_run` previews the matched names."""
-    part = args.get("partition") or d._st()._partition_name
+    part = args.get("partition") or d._st().home_partition
     dry_run = bool(args.get("dry_run"))
     sel = {k: args.get(k) for k in ("names", "like", "namespace", "kind")}
-    with d._store_lock, d._st().with_partition(part):
+    with _daemon_bind(d, part):
         result = d._st().forget_by_selector(dry_run=dry_run, **sel)
     if not dry_run:
         d._request_snapshot()
@@ -5330,9 +5377,9 @@ def _op_untrack(d: Daemon, args: dict) -> dict:
     the caller's partition, purging the entities anchored there. Unlike
     `vacuum`, this works on paths that still exist on disk. `dry_run`
     previews."""
-    part = args.get("partition") or d._st()._partition_name
+    part = args.get("partition") or d._st().home_partition
     dry_run = bool(args.get("dry_run"))
-    with d._store_lock, d._st().with_partition(part):
+    with _daemon_bind(d, part):
         result = d._st().untrack_by_path(
             like=args.get("like"), paths=args.get("paths"), dry_run=dry_run,
         )
@@ -5354,7 +5401,7 @@ def _op_derive_status(d: Daemon, args: dict) -> dict:
         # the product and which has no `tracked_files` for the unstamped rule
         # to fire on. Asking only the default partition left the memory corpus
         # with no derive-freshness signal at all (ch-bsd plan-12 #m-3).
-        with d._store_lock:
+        with _daemon_bind(d):
             s = d._st()
             names = [r[0] for r in s._connect().execute(
                 "SELECT name FROM partitions ORDER BY name").fetchall()]
@@ -5373,8 +5420,8 @@ def _op_derive_status(d: Daemon, args: dict) -> dict:
             out["stale"] = bool(stale)
             out["stale_partitions"] = sorted(stale)
             return out
-    part = args.get("partition") or d._st()._partition_name
-    with d._store_lock, d._st().with_partition(part):
+    part = args.get("partition") or d._st().home_partition
+    with _daemon_bind(d, part):
         return d._st().derive_status()
 
 
@@ -5406,9 +5453,9 @@ def _op_derive_stamp(d: Daemon, args: dict) -> dict:
     pass_name = str(args.get("pass_name") or "").strip()
     if not pass_name:
         return {"ok": False, "error": "pass_name is required"}
-    part = args.get("partition") or d._st()._partition_name
+    part = args.get("partition") or d._st().home_partition
     dur = args.get("duration_s")
-    with d._store_lock, d._st().with_partition(part):
+    with _daemon_bind(d, part):
         version = d._st().stamp_derive(
             pass_name, duration_s=None if dur is None else float(dur))
     return {"ok": True, "pass_name": pass_name, "partition": part,
@@ -5426,7 +5473,7 @@ def _op_derive_unstamp(d: Daemon, args: dict) -> dict:
     part = str(args.get("partition") or "").strip()
     if not pass_name or not part:
         return {"ok": False, "error": "pass_name and partition are both required"}
-    with d._store_lock:
+    with _daemon_bind(d):
         if not _has_partition(d._st(), part):
             return {"ok": False, "error": f"unknown partition {part!r}"}
         with d._st().with_partition(part):
@@ -5445,8 +5492,8 @@ def _op_derive_history(d: Daemon, args: dict) -> dict:
     """
     pass_name = args.get("pass_name") or None
     limit = int(args.get("limit") or 20)
-    part = args.get("partition") or d._st()._partition_name
-    with d._store_lock, d._st().with_partition(part):
+    part = args.get("partition") or d._st().home_partition
+    with _daemon_bind(d, part):
         return {"rows": d._st().derive_history(pass_name=pass_name, limit=limit)}
 
 
@@ -5454,8 +5501,8 @@ def _op_clear_tracked_stamps(d: Daemon, args: dict) -> dict:
     """Drop the ingest mtime stamps for the caller's partition without
     touching entities, so the next ingest re-derives every file. `like` scopes
     it to one subtree."""
-    part = args.get("partition") or d._st()._partition_name
-    with d._store_lock, d._st().with_partition(part):
+    part = args.get("partition") or d._st().home_partition
+    with _daemon_bind(d, part):
         result = d._st().clear_tracked_stamps(like=args.get("like"))
     d._request_snapshot()
     return result
@@ -5465,8 +5512,8 @@ def _op_compile_pairs(d: Daemon, args: dict) -> dict:
     """Compile the df-filtered pair inventory for the caller's partition
     (see Store.compile_pairs). Heavy corpus scan; runs under the writer lock
     because it replaces the partition's pair_index wholesale."""
-    part = args.get("partition") or d._st()._partition_name
-    with d._store_lock, d._st().with_partition(part):
+    part = args.get("partition") or d._st().home_partition
+    with _daemon_bind(d, part):
         result = d._st().compile_pairs(min_df=int(args.get("min_df", 3)))
     d._request_snapshot()
     return result
@@ -5475,8 +5522,8 @@ def _op_compile_pairs(d: Daemon, args: dict) -> dict:
 def _op_coref_link(d: Daemon, args: dict) -> dict:
     """Cross-doc coref pass for the caller's partition (see
     Store.link_cross_doc_coref). Needs a compiled pair_index."""
-    part = args.get("partition") or d._st()._partition_name
-    with d._store_lock, d._st().with_partition(part):
+    part = args.get("partition") or d._st().home_partition
+    with _daemon_bind(d, part):
         result = d._st().link_cross_doc_coref(
             min_shared=int(args.get("min_shared", 2)))
     d._request_snapshot()
@@ -5494,8 +5541,8 @@ def _op_denotes_link(d: Daemon, args: dict) -> dict:
     rewriting a single existing edge. Run it as `rmx derive denotes` (or the
     MCP verb `rmx_derive_denotes`, bug-216 R14) -- announced and backed up
     first on a live store."""
-    part = args.get("partition") or d._st()._partition_name
-    with d._store_lock, d._st().with_partition(part):
+    part = args.get("partition") or d._st().home_partition
+    with _daemon_bind(d, part):
         result = d._st().link_denotes(None)
         if result["added"]:
             d._st().flush_fragments()
@@ -5513,7 +5560,7 @@ def _op_merge_verb_aliases(d: Daemon, args: dict) -> dict:
     never has to be stopped. Idempotent; snapshot refreshed on any merge."""
     from refmatrix.store import _VERB_ALIASES
     results = []
-    with d._store_lock:
+    with _daemon_bind(d):
         for legacy, canon in _VERB_ALIASES.items():
             results.append(d._st().merge_verb_alias(legacy, canon))
     if any(r["merged"] for r in results):
@@ -5558,7 +5605,7 @@ def _op_query(d: Daemon, args: dict) -> dict:
     limit = int(args.get("limit", 50))
     name_filter = args.get("name_filter")
     explain = bool(args.get("explain", False))
-    _q_part = args.get("partition") or d._st()._partition_name
+    _q_part = args.get("partition") or d._st().home_partition
 
     def _run(s):
         qe = QueryEngine(s, include_noise=include_noise, strict=strict)
@@ -5624,7 +5671,7 @@ def _op_query(d: Daemon, args: dict) -> dict:
         return out
 
     if explain:
-        with d._store_lock, d._st().with_partition(_q_part):
+        with _daemon_bind(d, _q_part):
             return _run(d._st())
     return _read_with_fallback(d, _q_part, _run, private=True, writer_wait_s=0)
 
@@ -5711,7 +5758,7 @@ def _op_context(d: Daemon, args: dict) -> dict:
     # `with_partition`). The result was anchor=None for valid concepts —
     # the "graph not coming up" bug. `partition` defaults to the daemon's
     # bound name so single-partition callers are unaffected.
-    _ctx_part = args.get("partition") or d._st()._partition_name
+    _ctx_part = args.get("partition") or d._st().home_partition
     # Same rerank stage `memory_recall` and `ann_search` carry. `context` was
     # symbolic-only, so a surface that already scored well on recall was
     # ordering purely by BM25. Resolved OUTSIDE the store lock: building the
@@ -5809,7 +5856,7 @@ def _op_context(d: Daemon, args: dict) -> dict:
                 hits.append({"file": path, "line": ln})
         if hits:
             try:
-                with d._store_lock:
+                with _daemon_bind(d):
                     _learn_grep_hits(d._st(), ref, hits, d._st().root.parent)
                 d._request_snapshot()
             except Exception as exc:  # learning is best-effort; never fail a read
@@ -5826,7 +5873,7 @@ def _op_describe(d: Daemon, args: dict) -> dict:
     ref = args.get("ref")
     if ref is None:
         raise ValueError("describe requires 'ref'")
-    partition = args.get("partition") or d._st()._partition_name
+    partition = args.get("partition") or d._st().home_partition
     kwargs = {
         "evidence_limit": int(args.get("evidence_limit", 20)),
         "edge_limit": int(args.get("edge_limit", 200)),
@@ -5848,7 +5895,7 @@ def _memory_partition(d: "Daemon", args: dict) -> str:
     partition. The daemon binds for code-sync writes; memory ops
     normally land in `intuition` via explicit pass-through from the
     CLI, but we honor whatever the caller asked for."""
-    return args.get("partition") or d._st()._partition_name
+    return args.get("partition") or d._st().home_partition
 
 
 def _op_memory_add(d: Daemon, args: dict) -> dict:
@@ -5870,7 +5917,7 @@ def _op_memory_add(d: Daemon, args: dict) -> dict:
         )
         return {"id": eid}
 
-    with d._store_lock, d._st().with_partition(_memory_partition(d, args)):
+    with _daemon_bind(d, _memory_partition(d, args)):
         out = _keyed_write(d, args, _write)
     d._request_snapshot()
     return out
@@ -5961,13 +6008,13 @@ def _read_with_fallback(d: Daemon, partition: str, fn, *, private: bool = False,
                     "SELECT id FROM partitions WHERE name=?", (partition,),
                 ).fetchone()
             if partition is None or row is not None:
-                prev = (ms._partition_name, ms._partition_id)
+                prev = ms.binding()
                 if partition is not None:
-                    ms._partition_name, ms._partition_id = partition, row[0]
+                    ms.rebind(Binding(partition, row[0]))
                 try:
                     return fn(ms)
                 finally:
-                    ms._partition_name, ms._partition_id = prev
+                    ms.rebind(prev)
         d._log(f"read path: partition {partition!r} not in the mirror; "
                f"using the snapshot file")
     rs = d._open_read_store(partition, allow_mirror=False)
@@ -5980,14 +6027,14 @@ def _read_with_fallback(d: Daemon, partition: str, fn, *, private: bool = False,
                                   f"this read does not wait on the writer")
             # Checked under the writer lock below; if the writer lacks it too,
             # this already-open read store answers the empty case.
-            with _writer_lock(d, writer_wait_s):
-                on_writer = _has_partition(d._st(), partition)
+            with _daemon_bind(d, wait_s=writer_wait_s) as st:
+                on_writer = _has_partition(st, partition)
             if not on_writer:
                 if missing == "raise":
                     raise ValueError(f"unknown partition {partition!r}")
                 d._log(f"read path: partition {partition!r} does not exist; "
                        f"answering empty")
-                rs._partition_name, rs._partition_id = partition, _NO_PARTITION_ID
+                rs.rebind(Binding(partition, _NO_PARTITION_ID))
                 return fn(rs)
             d._log(f"read path: partition {partition!r} is newer than the "
                    f"snapshot; reading the writer")
@@ -5999,40 +6046,23 @@ def _read_with_fallback(d: Daemon, partition: str, fn, *, private: bool = False,
     if not writer:
         raise LookupError("no read snapshot is open; this read does not wait on the writer")
     # Fallback: serialize under the write lock so the swap can't close
-    # the connection mid-cursor.
-    with _writer_lock(d, writer_wait_s):
-        if partition is not None and not _has_partition(d._st(), partition):
+    # the connection mid-cursor. Held bound to home (bug-586 R2): a `partition=None` read
+    # used to see whatever the last holder left bound.
+    with _daemon_bind(d, wait_s=writer_wait_s) as st:
+        if partition is not None and not _has_partition(st, partition):
             if missing == "raise":
                 raise ValueError(f"unknown partition {partition!r}")
             # `with_partition` would CREATE the row: a read must not.
-            st = d._st()
-            prev = (st._partition_name, st._partition_id)
-            st._partition_name, st._partition_id = partition, _NO_PARTITION_ID
+            prev = st.binding()
+            st.rebind(Binding(partition, _NO_PARTITION_ID))
             try:
-                return fn(d._st())
+                return fn(st)
             finally:
-                st._partition_name, st._partition_id = prev
+                st.rebind(prev)
         if partition is None:
-            # No binding asked for: `with_partition(None)` would INSERT a
-            # partition row with a NULL name.
-            return fn(d._st())
-        with d._st().with_partition(partition):
-            return fn(d._st())
-
-
-@contextlib.contextmanager
-def _writer_lock(d: Daemon, wait_s: "float | None"):
-    """`_store_lock`, waiting at most `wait_s` (None = as long as it takes).
-    A bounded wait that expires raises `LookupError` — the caller is a
-    non-blocking read and says "unavailable" rather than queueing."""
-    if wait_s is None:
-        d._store_lock.acquire()
-    elif not d._store_lock.acquire(timeout=max(0.0, float(wait_s))):
-        raise LookupError("the writer is busy; a non-blocking read does not wait")
-    try:
-        yield
-    finally:
-        d._store_lock.release()
+            return fn(st)
+        with st.with_partition(partition):
+            return fn(st)
 
 
 # A partition id no row carries: a read bound to it sees nothing. Used for a
@@ -6118,7 +6148,7 @@ def _op_memory_forget(d: Daemon, args: dict) -> dict:
     target = args.get("name") if args.get("name") is not None else args.get("id")
     if target is None:
         raise ValueError("memory_forget requires 'name' or 'id'")
-    with d._store_lock, d._st().with_partition(_memory_partition(d, args)):
+    with _daemon_bind(d, _memory_partition(d, args)):
         failed0 = getattr(d._st(), "vector_delete_failures", 0)
         blocks0 = getattr(d._st(), "memory_blocks_purged", 0)
         ok = d._st().forget_memory(target)
@@ -6135,7 +6165,7 @@ def _op_memory_retag(d: Daemon, args: dict) -> dict:
     target = args.get("name") if args.get("name") is not None else args.get("id")
     if target is None:
         raise ValueError("memory_retag requires 'name' or 'id'")
-    with d._store_lock, d._st().with_partition(_memory_partition(d, args)):
+    with _daemon_bind(d, _memory_partition(d, args)):
         new = d._st().retag_memory(
             target, add=args.get("add"), remove=args.get("remove"),
             replace=args.get("replace"),
@@ -6152,7 +6182,7 @@ def _op_memory_facets(d: Daemon, args: dict) -> dict:
 
 def _op_memory_reclassify(d: Daemon, args: dict) -> dict:
     """Bulk-change memory mtype in a partition (selector: like/names/from_mtype)."""
-    with d._store_lock, d._st().with_partition(_memory_partition(d, args)):
+    with _daemon_bind(d, _memory_partition(d, args)):
         res = d._st().reclassify_memories(
             to_mtype=args["to_mtype"], like=args.get("like"),
             names=args.get("names"), from_mtype=args.get("from_mtype"),
@@ -6167,7 +6197,7 @@ def _op_memory_dedup(d: Daemon, args: dict) -> dict:
     """Fold concept↔memory duplicate nodes in a partition (pre-0.7.6 debt), or,
     with `orphan_blocks`, ONLY purge the GMD block nodes whose memory/doc is
     gone (bug-302; `Store.purge_orphan_gmd_blocks`)."""
-    with d._store_lock, d._st().with_partition(_memory_partition(d, args)):
+    with _daemon_bind(d, _memory_partition(d, args)):
         if args.get("orphan_blocks"):
             result = d._st().purge_orphan_gmd_blocks(dry_run=bool(args.get("dry_run")))
         else:
@@ -6205,7 +6235,7 @@ def _op_memory_bulk_forget(d: Daemon, args: dict) -> dict:
             "'ids', 'names', 'mtypes'"
         )
     dry_run = bool(args.get("dry_run"))
-    with d._store_lock, d._st().with_partition(_memory_partition(d, args)):
+    with _daemon_bind(d, _memory_partition(d, args)):
         result = d._st().bulk_forget_memories(
             ids=args.get("ids"),
             names=args.get("names"),
@@ -6269,7 +6299,7 @@ def _op_memory_link(d: Daemon, args: dict) -> dict:
     linkage = args["linkage"]
     concept_name = args["concept"]
     weight = args.get("weight")
-    with d._store_lock, d._st().with_partition(_memory_partition(d, args)):
+    with _daemon_bind(d, _memory_partition(d, args)):
         m = d._st().get_memory(src)
         if m is None:
             raise ValueError(f"no memory matching {src!r}")
@@ -6282,7 +6312,7 @@ def _op_memory_link(d: Daemon, args: dict) -> dict:
 def _op_subject_upsert(d: Daemon, args: dict) -> dict:
     """Upsert a durable subject node (ADR-0002) in the memory partition."""
     label = args["label"]
-    with d._store_lock, d._st().with_partition(_memory_partition(d, args)):
+    with _daemon_bind(d, _memory_partition(d, args)):
         rec = d._st().upsert_subject(label)
     d._request_snapshot()
     return rec
@@ -6292,7 +6322,7 @@ def _op_subject_link(d: Daemon, args: dict) -> dict:
     """File a leaf memory under a subject via a `part-of` edge."""
     leaf_id = int(args["leaf_id"])
     subject_id = int(args["subject_id"])
-    with d._store_lock, d._st().with_partition(_memory_partition(d, args)):
+    with _daemon_bind(d, _memory_partition(d, args)):
         created = d._st().link_part_of(leaf_id, subject_id)
     d._request_snapshot()
     return {"linked": created}
@@ -6357,7 +6387,7 @@ def _op_memory_compile(d: Daemon, args: dict) -> dict:
     try:
         d._log(f"memory-compile start run={run['run_id']} scope={scope} "
                f"dry_run={dry_run} invoked_by={invoked_by} partition={part}")
-        with d._store_lock, d._st().with_partition(part):
+        with _daemon_bind(d, part):
             result = consolidate.run_compile(
                 d._st(), scope=scope, dry_run=dry_run,
                 prune=bool(args.get("prune", True)), **params)
@@ -6494,7 +6524,7 @@ def _op_memory_brief(d: Daemon, args: dict) -> dict:
         return payload
 
     saved = 0
-    with d._store_lock, d._st().with_partition(part) as st:
+    with _daemon_bind(d, part) as st:
         for b in briefs:
             rec = b.as_dict() if hasattr(b, "as_dict") else b
             st.add_memory(
@@ -6544,7 +6574,7 @@ def _bridge_index_graph(d: Daemon, partition: str) -> dict:
     replica, the mirror, `search.cached_replica`, `Store(read_only=True)` or a `daemon.call`
     to this daemon: each lags the write by the snapshot tick (`RMX_SNAPSHOT_DEBOUNCE_MS`)."""
     from refmatrix import memory_index
-    with d._store_lock, d._st().with_partition(partition):
+    with _daemon_bind(d, partition):
         return memory_index.graph_from_store(d._st())
 
 
@@ -6560,7 +6590,7 @@ def _op_repair_entities(d: Daemon, args: dict) -> dict:
     process restarts — restart the daemon and boot runs the repair."""
     from refmatrix.store import RepairAbort
     try:
-        with d._store_lock:
+        with _daemon_bind(d):
             rep = d.store.rebuild_entities_indexes()
     except RepairAbort as e:
         # RAISE: `_handle` answers ok:false with this message (no fast-exit
@@ -6582,7 +6612,7 @@ def _op_repair_fragments(d: Daemon, args: dict) -> dict:
     under `<store>/backups/` first. `dry_run` (default True) reports and changes nothing.
     Under the writer lock; a real repair requests a snapshot so readers see it."""
     dry_run = bool(args.get("dry_run", True))
-    with d._store_lock:
+    with _daemon_bind(d):
         rep = d.store.repair_fragments(dry_run=dry_run,
                                        manifest_dir=d.root / "backups")
     d._log(f"repair_fragments dry_run={dry_run} moved={rep['moved']} "
@@ -6636,7 +6666,7 @@ def _op_replica_audit(d: Daemon, args: dict) -> dict:
                          f"b_exists={b_path.exists()}"}
     # Hold the store lock so the refresh thread can't swap slots or
     # close the reader file out from under our ATTACH mid-audit.
-    with d._store_lock:
+    with _daemon_bind(d):
         writer_slot = d._writer_slot_from_store() or d._active_slot or "A"
         reader_slot = "B" if writer_slot == "A" else "A"
         reader_path = d._replica_file(reader_slot)
@@ -6715,7 +6745,7 @@ def _op_replica_merge(d: Daemon, args: dict) -> dict:
                     "error": f"readers still in flight ({d._read_inflight}) "
                              f"after 30s; aborting merge"}
 
-    with d._store_lock:
+    with _daemon_bind(d):
         # 1. Quiesce writer.
         try:
             d.store._connect().execute("CHECKPOINT")
@@ -7019,7 +7049,7 @@ def _op_embed(d: Daemon, args: dict) -> dict:
     # ann_search will later read from. Without this, vectors land in the
     # daemon's bound startup partition regardless of `-p` and memory
     # recall returns zero hits even after a "successful" rebuild.
-    partition = args.get("partition") or d._st()._partition_name
+    partition = args.get("partition") or d._st().home_partition
 
     # One embed op at a time, on a lock of its OWN (ch-bsd r10 #m-1). Since the
     # encode moved outside `_store_lock`, two concurrent ops (save-state's drain
@@ -7048,7 +7078,7 @@ def _embed_serial(d) -> "threading.Lock":
 
 def _op_embed_locked(d, args, emb, embmod, kinds, limit, rebuild,
                      partition) -> dict:
-    with d._store_lock, d._st().with_partition(partition):
+    with _daemon_bind(d, partition):
         if rebuild:
             # `pending_embeddings` already skips current rows; for a
             # rebuild we ask the catalog directly so the WHERE clause
@@ -7059,7 +7089,7 @@ def _op_embed_locked(d, args, emb, embmod, kinds, limit, rebuild,
                 f"SELECT id, kind, name FROM entities "
                 f"WHERE partition_id = ? AND kind IN ({in_list}) "
                 f"ORDER BY id LIMIT ?",
-                [d._st()._partition_id, *kinds, limit],
+                [d._st().partition_id, *kinds, limit],
             ).fetchall()
             rows = [(r[0], r[1], r[2]) for r in rows]
         else:
@@ -7105,7 +7135,7 @@ def _op_embed_locked(d, args, emb, embmod, kinds, limit, rebuild,
     # Phase 3 — write back under the lock, skipping any row edited (or
     # deleted) while the model ran: stamping it would mark a vector of the
     # OLD text current. It stays pending and the next pass embeds it.
-    with d._store_lock, d._st().with_partition(partition):
+    with _daemon_bind(d, partition):
         now_at = dict(d._st()._connect().execute(
             f"SELECT id, updated_at FROM entities WHERE id IN ({in_e})", eids0,
         ).fetchall())
@@ -7153,9 +7183,9 @@ def _op_embed_gc(d: Daemon, args: dict) -> dict:
     if kinds is not None and not isinstance(kinds, list):
         kinds = list(kinds)
     dry_run = bool(args.get("dry_run"))
-    partition = args.get("partition") or d._st()._partition_name
+    partition = args.get("partition") or d._st().home_partition
 
-    with d._store_lock, d._st().with_partition(partition):
+    with _daemon_bind(d, partition):
         result = d._st().gc_vectors(
             kinds=kinds, dim=emb.dim, dry_run=dry_run,
         )
@@ -7186,8 +7216,8 @@ def _op_promote_edges(d: "Daemon", args: dict) -> dict:
 
     dry_run = args.get("dry_run")
     dry_run = True if dry_run is None else bool(dry_run)
-    partition = args.get("partition") or d._st()._partition_name
-    with d._store_lock, d._st().with_partition(partition):
+    partition = args.get("partition") or d._st().home_partition
+    with _daemon_bind(d, partition):
         res = promote_focus_edges(
             d.store, d.root,
             session=args.get("session"),
@@ -7294,7 +7324,11 @@ def _op_ann_search(d: Daemon, args: dict) -> dict:
     # ONE algorithm (task 3.7 #fam-graph-read-recall): `recall.ann_search` is also
     # what the `rmx_graph` dense action runs in-process when no daemon exists.
     # The store is resolved INSIDE `_store_lock` (remedy r1 R-RM1): `d._st()` read
-    # before the lock could see a store mid-swap.
+    # before the lock could see a store mid-swap. Exempt from `_daemon_bind` (bug-586 R2):
+    # it hands the lock to `recall.ann_search`, which embeds and reranks OUTSIDE it. With no
+    # `partition` the read is home's: home is not read here (that would touch the store
+    # before the lock), but whoever frees `_store_lock` leaves the writer bound to home
+    # (`_daemon_bind` unbinds before it releases, the yield installs home first, R3).
     return ann_search(d._st, emb, query=query, vector=args.get("vector"),
                       k=int(args.get("k") or 20), kinds=args.get("kinds"),
                       partition=args.get("partition"), rerank=rerank,
@@ -7407,7 +7441,7 @@ def _op_memory_recall(d: Daemon, args: dict) -> dict:
     # nothing says so on BOTH returns below; the verb, CLI and MCP pass
     # `warnings` through.
     fuse_warnings: list[str] = []
-    with d._store_lock, d._st().with_partition(partition):
+    with _daemon_bind(d, partition):
         if fuse:
             hits = hybrid_memory_recall(
                 d._st(), q_emb, query, k=retrieve_k, kinds=kinds,
@@ -7457,18 +7491,6 @@ def _op_memory_recall(d: Daemon, args: dict) -> dict:
     return out
 
 
-def _op_part_ctx(d: "Daemon", args: dict):
-    """Optional per-op partition override, mirroring the memory ops.
-
-    Returns a context manager: the requested partition when `args` carries
-    one, else a no-op so the daemon's bound partition stands. Lets a CLI
-    process that resolved a different `-p` than the daemon's startup
-    partition route a write to the correct partition."""
-    import contextlib
-    p = args.get("partition")
-    return d._st().with_partition(p) if p else contextlib.nullcontext()
-
-
 def _edge_ends(st: "Store", args: dict) -> "tuple[int, int]":
     """`(concept_id, entity_id)` for a link op: ids when the caller sent them
     (`_DaemonWriter.link`), else the NAMES `concept` / `entity` resolved on the writer,
@@ -7476,27 +7498,31 @@ def _edge_ends(st: "Store", args: dict) -> "tuple[int, int]":
     the lagging snapshot, so add-then-link failed). An unknown name raises ValueError."""
     if args.get("concept_id") is not None and args.get("entity_id") is not None:
         return int(args["concept_id"]), int(args["entity_id"])
-    return _concept_id_by_name(st, args.get("concept")), _entity_id_by_name(st, args.get("entity"))
+    part = args.get("partition") or st.home_partition
+    return (_concept_id_by_name(st, args.get("concept"), part),
+            _entity_id_by_name(st, args.get("entity"), part))
 
 
-def _concept_id_by_name(st: "Store", name: "str | None") -> int:
+def _concept_id_by_name(st: "Store", name: "str | None", part: str) -> int:
+    """`name`'s concept id in the partition `_daemon_bind` bound, named `part` in the error
+    (bug-586 R1: daemon.py never reads the binding's name off the Store)."""
     e = st.resolve_entity(str(name)) if name else None
     if e is None or e.kind != "concept":
-        raise ValueError(f"no concept named {name!r} in partition {st._partition_name!r}")
+        raise ValueError(f"no concept named {name!r} in partition {part!r}")
     return int(e.id)
 
 
-def _entity_id_by_name(st: "Store", name: "str | None") -> int:
+def _entity_id_by_name(st: "Store", name: "str | None", part: str) -> int:
     e = st.resolve_entity(str(name)) if name else None
     if e is None:
-        raise ValueError(f"no entity named {name!r} in partition {st._partition_name!r}")
+        raise ValueError(f"no entity named {name!r} in partition {part!r}")
     return int(e.id)
 
 
 def _op_link(d: Daemon, args: dict) -> dict:
     """Create a typed concept->entity edge. Routes `rmx link` through the
     daemon so the catalog write-lock stays single-owner. Takes ids or names."""
-    with d._store_lock, _op_part_ctx(d, args):
+    with _daemon_bind(d, args.get("partition")):
         cid, eid = _edge_ends(d._st(), args)
         created = d._st().link(
             args["linkage"], cid, eid,
@@ -7508,7 +7534,7 @@ def _op_link(d: Daemon, args: dict) -> dict:
 
 def _op_unlink(d: Daemon, args: dict) -> dict:
     """Remove a typed concept->entity edge (`rmx unlink`)."""
-    with d._store_lock, _op_part_ctx(d, args):
+    with _daemon_bind(d, args.get("partition")):
         cid, eid = _edge_ends(d._st(), args)
         removed = d._st().unlink(args["linkage"], cid, eid)
     d._request_snapshot()
@@ -7520,11 +7546,12 @@ def _op_link_canon(d: Daemon, args: dict) -> dict:
     (`rmx canon link`). The canon-partition Store opened inside link_canon
     is same-process as the daemon, so DuckDB permits the second connection
     (the lock conflict is only cross-process)."""
-    with d._store_lock, _op_part_ctx(d, args):
+    with _daemon_bind(d, args.get("partition")):
         # The local concept by id or by NAME, resolved under the writer (task 3.7
         # remedy r1 R-S1).
         local = (int(args["local_concept_id"]) if args.get("local_concept_id") is not None
-                 else _concept_id_by_name(d._st(), args.get("concept")))
+                 else _concept_id_by_name(d._st(), args.get("concept"),
+                                          args.get("partition") or d._st().home_partition))
         canon_id = d._st().link_canon(
             local, args["canon_partition"], args["canon_concept_name"],
         )
@@ -7534,7 +7561,7 @@ def _op_link_canon(d: Daemon, args: dict) -> dict:
 
 def _op_save_query(d: Daemon, args: dict) -> dict:
     """Persist a named saved query (`rmx save-query`)."""
-    with d._store_lock, _op_part_ctx(d, args):
+    with _daemon_bind(d, args.get("partition")):
         d._st().save_query(args["name"], args["body"])
     d._request_snapshot()
     return {"saved": True, "name": args["name"]}
@@ -7544,7 +7571,7 @@ def _op_rebuild_index(d: Daemon, args: dict) -> dict:
     """Replay facts.log into the daemon's own catalog (wipe + rebuild) —
     the same machinery the daemon runs on startup repair, held under the
     write lock so nothing races the rebuild."""
-    with d._store_lock:
+    with _daemon_bind(d):
         result = d._st().rebuild_index_from_log()
     d._request_snapshot()
     return {"result": result}
@@ -7556,13 +7583,13 @@ def _op_pagerank(d: Daemon, args: dict) -> dict:
     compute → bg_pool. Binds the requested partition explicitly so it doesn't
     run on the daemon's ambient (drifting) partition."""
     from refmatrix import pagerank as pr_mod
-    part = args.get("partition") or d._st()._partition_name
+    part = args.get("partition") or d._st().home_partition
     damping = float(args.get("damping", 0.85))
     link_weight = float(args.get("link_weight", 2.0))
     max_iter = int(args.get("max_iter", 100))
     topn = int(args.get("top", 10))
     # Read the graph under the lock...
-    with d._store_lock, d._st().with_partition(part):
+    with _daemon_bind(d, part):
         adj = pr_mod.build_adjacency(d._st(), link_weight=link_weight)
     # ...but run the CPU-bound power iteration OUTSIDE the store lock. The
     # vectorized path releases the GIL during the matvec, so the daemon stays
@@ -7572,7 +7599,7 @@ def _op_pagerank(d: Daemon, args: dict) -> dict:
     n = len(raw)
     scores = {nid: score * n for nid, score in raw.items()}
     # ...then write + resolve top names under the lock again.
-    with d._store_lock, d._st().with_partition(part):
+    with _daemon_bind(d, part):
         written = pr_mod.store_scores(d._st(), scores)
         # Stamp AFTER the scores are written, inside the same lock (task
         # 15.4). Before this, pagerank was one of three passes that derived
