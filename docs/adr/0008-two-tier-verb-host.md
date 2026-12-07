@@ -139,14 +139,19 @@ rel: derives-from -> [[task-24.3-hub-http-discovery#decisions]]
   synchronous lanes, read and write, default 4 threads each. Two job lanes for submitted
   verbs, read and write, default 2 each. One wait lane for `rmx_job` polls, default 16, which
   answers 503 at once when it is full (24.2 d3). Each size is a default with a knob; the spec
-  names the knobs. The hub has one lane, `hub-verb` (default 8), and no job lane (24.3 R7,
-  d14). {#lanes-five}
+  names the knobs. The hub has two lanes and no job lane (24.3 R7, d14): `hub-verb` (default
+  8) for every hub verb but one, and `hub-wait` (`RMX_HUB_WAIT_WORKERS`, default 16) for
+  `rmx_bus_wait`'s long poll of at most 20 s, which answers 503 `VerbBusyError` at once when it
+  is full, as the store's wait lane does, so a parked wait never holds a `hub-verb` thread
+  (amended 2026-12-06, L529, [[#amend-2026-12-06]]). {#lanes-five}
 - **One selector thread owns the connections.** It reads every connection non-blocking
   (stdlib `selectors`) and submits only a complete, parsed request to a lane, so an idle or
   slow client holds no lane thread (bug-041's shape). The body cap and the arrival deadline
   are enforced there. The daemon gains no dependency (24.2 d4). {#selector}
 - **The wait graph is acyclic, which is why the host cannot deadlock.** The selector submits
-  to a lane and never waits on one. The wait lane waits on job futures. The synchronous and
+  to a lane and never waits on one. The wait lane waits on job futures. The hub's `hub-wait`
+  lane waits only on the bus doorbell and on SQLite (`bus.db`), both leaves (amended
+  2026-12-06, [[#amend-2026-12-06]]). The synchronous and
   job lanes wait on op futures, through `dispatch`. The op pools wait on `_store_lock`. Nothing
   waits upward: an op never calls a verb or submits to a verb lane; a verb never waits on
   another verb's lane, since a verb that calls a verb calls it on its own thread; and no verb
@@ -424,3 +429,18 @@ the hub tier on `httpsock` and the host. Constraints the specs inherit from this
 graph stays acyclic ([[#acyclic]]); every in-host route to the host's own root is cut at the
 primitive ([[#short-circuit]]); the engine never imports `verbs` ([[#engine-no-verbs]]); a key
 is settled only by the store that owns the effect ([[#key-carried]]). {#implementation-body}
+
+## Amendments {#amendments}
+
+rel: derives-from -> [[task-6d-bus-wake#d3]]
+rel: derives-from -> [[ledger-rulings#rulings-table]]
+
+- **2026-12-06 (L529, task 6d, the bus wake).** The status stays Accepted. The hub gains a
+  second lane, `hub-wait` (`RMX_HUB_WAIT_WORKERS`, default 16), for `rmx_bus_wait` alone, and
+  it refuses at admission when full (503 `VerbBusyError`), so the long poll the mod keeps
+  parked per session never starves `hub-verb`, which the health tick's `rmx_queues` and
+  discovery need ([[#lanes-five]]). The new edge is a leaf ([[#acyclic]]): a wait waits on the
+  bus doorbell, an in-memory queue that `Bus.publish` fills with `put_nowait` and never waits
+  on, and on `bus.db`; it calls no verb, dials no daemon and submits to no lane. The 25 s
+  synchronous budget holds: a wait is at most 20 s and is clamped to the request's deadline
+  less 1 s ([[#budgets]]). {#amend-2026-12-06}
