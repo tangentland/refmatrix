@@ -403,6 +403,10 @@ _AC7 = {
     "seen-failing/mutant-survived-killed-by-test-e-none": True,
     "seen-failing/mutant-survived-without-a-mutant-id": False,
     "seen-failing/no-mutant-survived": False,
+    # bug-637: prose ABOUT a mutant names none (perf-cc's F8 sentence failed its own merge); a
+    # mutation table's row records one with or without an id
+    "seen-failing/mutant-prose-names-no-mutant": False,
+    "seen-failing/mutation-table-row-without-an-id": True,
     "pop-in-commit/pop-in-merge-commit-itself": False,  # the POP staged in the merge commit
     "pop-in-commit/no-pop-in-project": False,         # the no-POP skip
     "registry-row/no-registry-in-project": False,     # the no-file skip
@@ -608,6 +612,12 @@ def test_builtin(cs):
                  "no-mutant-survived": (
                      "kind: bug fix\n- every planted mutant failed a test; no mutant survived, "
                      "0 survivors\n"),
+                 "mutant-prose-names-no-mutant": (
+                     "kind: bug fix\n- Effect: the summary is scanned twice, and a surviving "
+                     "mutant that it records is reported twice.\n"),
+                 "mutation-table-row-without-an-id": (
+                     "kind: bug fix\n| mutation | result |\n|---|---|\n"
+                     "| the cap compared with < instead of <= | survived the old tests |\n"),
                  }[state]
         files = {"tests/test_alpha.py": _TEST_FILE}
         if state == "mutant-survived-in-summary-file":
@@ -623,8 +633,99 @@ def test_builtin(cs):
         assert rc != 0, f"M10: {cs} was let through (exit 0):\n{out[-2000:]}"
         assert iu.head(proj, env) == before, "stopped, but HEAD moved"
         assert hit, f"{cs}: the stop does not name {check_id}:\n{out[-2000:]}"
+        if state == "mutant-survived-in-summary-file":
+            # bug-637: the added summary is read once, so its survivor is reported once
+            n = out.count("a surviving mutant is recorded")
+            assert n == 1, f"bug-637: the survivor is reported {n} times:\n{out[-2000:]}"
     else:
         assert not hit, f"{cs}: {check_id} failed on its passing state:\n{out[-2000:]}"
+
+
+@pytest.mark.repo_guard
+@pytest.mark.parametrize("case", ["master-into-branch", "branch-into-master",
+                                  "master-into-branch-fixed-by-master",
+                                  "fixed-in-merge-commit-off-history"])
+def test_merge_being_made(case):
+    """Trigger one (the generated commit-msg hook, `rmx rules check --on auto`) on a merge
+    being made.
+
+    bug-636 (perf-cc F5): a merge of master into a task branch is demoted to the commit checks,
+    as the PostToolUse leg demotes it (one context builder, `checks.build_context`): a local
+    merge check does not run there (`master-into-branch`), and does on a merge into master
+    (`branch-into-master`). 9fd47627: trigger one judged the branch's merge as a trunk merge.
+
+    bug-630: master records a row fixed, and the task branch merges master: the merged row
+    equals master's, so it is not newly fixed and fixed-is-reachable passes
+    (`master-into-branch-fixed-by-master`; 9fd47627: "newly read fixed in a commit that is not
+    on master"). A row fixed in the merge commit itself differs from every parent and is still
+    judged: a sha off the history fails it (`fixed-in-merge-commit-off-history`, 3aca3122's
+    shape)."""
+    root, proj = iu.sandbox()
+    _copy_local_check(proj, "fixed-is-reachable")
+    iu.install_check(proj, "i636-merge", "merge", "exit 1", "I636: a merge check.")
+    env = iu.checks_repo(root, proj, _base_files(status="open", fix="none yet"))
+    base = iu.head(proj, env)
+    iu.git_ok(proj, "checkout", "-q", "-b", "task-x", env=env)
+    iu.write_files(proj, {"t.txt": "t\n"})
+    iu.git_ok(proj, "add", "t.txt", env=env)
+    iu.git_ok(proj, "commit", "-q", "-m", "task work", env=env)
+    iu.git_ok(proj, "checkout", "-q", "master", env=env)
+    master_files = {"m.txt": "m\n", "workflow/plan-of-plans.md": _POP.format(n=4)}
+    if case == "master-into-branch-fixed-by-master":
+        master_files["workflow/bug_registry.md"] = _REGISTRY.format(
+            status=f"fixed `{base[:8]}`", fix=f"`{base[:8]}`")
+    iu.write_files(proj, master_files)
+    iu.git_ok(proj, "add", *master_files, env=env)
+    iu.git_ok(proj, "commit", "-q", "-m", "trunk work", env=env)      # hooks off
+    into, other = (("task-x", "master") if case.startswith("master-into-branch")
+                   else ("master", "task-x"))
+    iu.git_ok(proj, "checkout", "-q", into, env=env)
+    iu.git_ok(proj, "merge", "--no-ff", "--no-commit", other, env=env)
+    if case == "fixed-in-merge-commit-off-history":
+        iu.write_files(proj, {"workflow/bug_registry.md": _REGISTRY.format(
+            status="fixed `deadbee0`", fix="`deadbee0`"),
+            "workflow/plan-of-plans.md": _POP.format(n=8)})
+        iu.git_ok(proj, "add", "workflow/bug_registry.md", "workflow/plan-of-plans.md", env=env)
+    rc, out, _ = iu.run_bounded(["git", "commit", "-m", f"merge {other}\n\n" + _SELF_AUDIT],
+                                cwd=proj, env=env, timeout=120)
+    assert rc is not None, f"the hook hung:\n{out[-1500:]}"
+    merge_hit = _failed_lines(out, "i636-merge")
+    fixed_hit = _failed_lines(out, "fixed-is-reachable")
+    if case == "branch-into-master":
+        assert merge_hit, f"bug-636: a merge into master ran no merge check:\n{out[-2000:]}"
+    elif case == "fixed-in-merge-commit-off-history":
+        assert fixed_hit, (f"bug-630: a row fixed in the merge commit itself was not judged:\n"
+                           f"{out[-2000:]}")
+    else:
+        assert not merge_hit, (f"bug-636: master merged into a task branch ran a merge check:\n"
+                               f"{out[-2000:]}")
+        assert not fixed_hit, (f"bug-630: master's fixed row was judged as the merge's own:\n"
+                               f"{out[-2000:]}")
+        assert rc == 0, f"the merge into the task branch was stopped:\n{out[-2000:]}"
+
+
+def test_rules_check_seconds_and_head(no_check_pp):
+    """bug-631 F6: each check's `seconds` is its own run, not the time until the wait in start
+    order reached it: a 0-second check started after a 1-second one reads well under 1 s (one
+    real second; no production bound is waited out). bug-640: `rmx rules check --on auto
+    --head` judges the commit HEAD names, already made (the command the leg names when its
+    budget left a check not judged): its failing check is reported, exit 1, and the passing
+    one is listed with its seconds. 9fd47627: the fast check read the slow one's end; no
+    `--head` option (usage error, exit 2)."""
+    root, proj = iu.sandbox()
+    iu.install_check(proj, "a631-slow", "commit", "sleep 1", "A631 slow.")
+    iu.install_check(proj, "b631-fast", "commit", "exit 1", "B631 fast and failing.")
+    env = iu.checks_repo(root, proj, {"a.txt": "a\n"}, git_hooks=False, PYTHONPATH=no_check_pp)
+    iu.write_files(proj, {"a.txt": "a2\n"})
+    iu.git_ok(proj, "commit", "-q", "-am", "x", env=env)
+    r = iu.rmx(root, "rules", "check", "--on", "auto", "--head", "--json",
+               PYTHONPATH=no_check_pp)
+    assert r.returncode == 1, (r.returncode, iu.out_of(r)[-1500:])
+    res = json.loads(r.stdout)
+    assert res["event"] == "commit" and [f["id"] for f in res["failed"]] == ["b631-fast"], res
+    secs = res["seconds"]
+    assert secs["a631-slow"] >= 0.9, f"F6: the slow check's own seconds: {secs}"
+    assert secs["b631-fast"] < 0.5, f"F6: the fast check read the slow one's end: {secs}"
 
 
 # ---- AC-8 / the table: the eleven checks exist where the spec puts them ---------------------
@@ -644,8 +745,9 @@ _TABLE = {
 
 
 # L241's semver: a packaged check bumped since 1.0.0 (process-v2-texts: seen-failing's text
-# names the short-name table row; 1.3.0, bug-574: a surviving mutant holds the merge).
-_CHECK_VERSION = {"seen-failing": "1.3.0"}
+# names the short-name table row; 1.3.0, bug-574: a surviving mutant holds the merge; 1.4.0,
+# bug-637: only a recorded survivor, a mutation table's row or a mutant named by its id).
+_CHECK_VERSION = {"seen-failing": "1.4.0"}
 
 
 @pytest.mark.repo_guard

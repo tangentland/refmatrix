@@ -2722,13 +2722,19 @@ def pack(items: "list[_Item]", event: str, outcome: str, table: "dict[str, dict]
 
 
 def _decide_each(entries: "list[dict]", env: dict, event: str, keep, deadline: float,
-                 failures: "list[str]", errors: "list[tuple[dict, str]]") -> "list[_Item]":
+                 failures: "list[str]", errors: "list[tuple[dict, str]]", *,
+                 temp_roots: "tuple[str, ...]") -> "list[_Item]":
     """`decide` one entry at a time, so one unit whose `when:` state cannot be read is counted
-    (and allows) while the others still decide. The budget running out stops the rest."""
+    (and allows) while the others still decide. The budget running out stops the rest.
+
+    `temp_roots` (bug-639, perf-cc F11): this process's `hook_temp_roots()`, read ONCE per
+    `fire` by the caller. Left to `decide` it was recomputed per unit: 80 calls and 1,138 lstat
+    calls per PostToolUse commit check, 2 ms quiet but 15.7 s with 4 CPU-bound threads holding
+    the GIL, which spent the budget before the checks started."""
     out: "list[_Item]" = []
     for e in entries:
         try:
-            got = decide([e], env, deadline=deadline)
+            got = decide([e], env, deadline=deadline, temp_roots=temp_roots)
         except BudgetExceeded as ex:
             failures.append(f"budget: {ex} (unit {e['id']}; {FIRE_BUDGET_ENV} / "
                             f"{DISPATCH_TIMEOUT_S - 1}s default)")
@@ -2766,7 +2772,7 @@ def _check_once_path(root: Path, session: str, repo: Path, head: str) -> Path:
 
 def _post_checks(root: Path, entries: "list[dict]", env: dict, deadline: float,
                  failures: "list[str]", errors: "list[tuple[dict, str]]",
-                 rows: "list[dict]") -> "str | None":
+                 rows: "list[dict]", *, window_s: "float | None" = None) -> "str | None":
     """task-I1.e #d4 (ADR-0007 #amend-8): trigger two, for a clone. Git hooks are not cloned,
     so when a Bash call matches a check's bind (`git commit`, `git merge`) in a repository with
     no generated `commit-msg` hook, the checks run on the commit the call made, HEAD: the
@@ -2774,10 +2780,17 @@ def _post_checks(root: Path, entries: "list[dict]", env: dict, deadline: float,
     inside the call), so this is PostToolUse and reads HEAD (M8). Where the generated hook is
     installed it already judged the commit: nothing runs, nothing is written (M7).
 
+    The dispatcher's own table only says the leg exists (a check unit binds the call); each
+    repository is judged by ITS OWN compiled table (bug-641, perf-cc F14: the dispatcher's
+    checks ran in any repo a call committed in, so a commit in another project "broke" four
+    checks that could not start there). A repository with no table is not judged.
+
     Appends the `check_run` / `check_failed` rows to `rows` and returns the text for
     `additionalContext` (None when every check passed or none ran). The commands share the
-    dispatcher's budget (`deadline`): one killed by it is `could not run`, named (risk 4)."""
-    from refmatrix import checks
+    dispatcher's budget (`deadline`, `window_s` long): one it stops or never starts is `not
+    judged`, named with the window (bug-640). Inside the daemon's verb host (the mod path) the
+    judgment runs in a child process (bug-638, perf-cc F12): in a lane thread it shared the
+    daemon's GIL, and on a saturated daemon the work before the checks spent the whole budget."""
     cand = [e for e in entries if e.get("kind") == "check"]
     if not cand:
         return None
@@ -2787,10 +2800,27 @@ def _post_checks(root: Path, entries: "list[dict]", env: dict, deadline: float,
     cmd = ti.get("command") if isinstance(ti, dict) else None
     if not isinstance(cmd, str) or not cmd.strip():
         return None
+    from refmatrix import checks
     # i1e-r1-S2 / M2 (L323 (5)): the leg's own trigger (checks.LEG_CALL_RE) decides, not each
     # unit's bind: `git +merge` matched `git merge-base` (17% of matching calls in 3 days) and
     # missed `git -C <dir> commit`.
     targets = checks.leg_calls(cmd, str(env.get("cwd") or ""))
+    if not targets:
+        return None
+    from refmatrix import httpsock
+    if httpsock.in_host() is not None:
+        texts = _judge_in_child(root, env, targets, deadline, window_s, failures, rows)
+    else:
+        texts = _judge_commits(root, env, targets, deadline, window_s, failures, rows)
+    return "\n\n".join(texts) if texts else None
+
+
+def _judge_commits(root: Path, env: dict, targets: "list[str | None]", deadline: float,
+                   window_s: "float | None", failures: "list[str]",
+                   rows: "list[dict]") -> "list[str]":
+    """The leg's judgment of each repository the call committed in (`targets`, from
+    `checks.leg_calls`): the texts to report; rows and failures appended."""
+    from refmatrix import checks
     texts: "list[str]" = []
     seen: "set[str]" = set()
     for target in targets:
@@ -2808,20 +2838,20 @@ def _post_checks(root: Path, entries: "list[dict]", env: dict, deadline: float,
         try:
             if checks.generated_hook_installed(repo):
                 continue
+            own = checks.load_checks(repo)      # bug-641: the repository's own table
+            if not own:
+                continue                        # no table: the repository keeps no check
             head = checks._rev(repo, "HEAD")
             once = _check_once_path(root, session, repo, head) if (session and head) else None
             if once is not None and once.exists():
                 continue                 # this HEAD was judged in this session already
-            ctx = checks.head_context(repo)
-            if ctx.event == "merge" and not checks.on_trunk(repo):
-                # i1e-r1-S1 (L323 (1)): a merge inside a clone (RED into GREEN, master into a
-                # branch) is not a merge into the trunk; the merge-scoped checks judged it as
-                # one and told GREEN to edit the POP. It runs the commit checks only, over its
-                # range (i1e-c-S2, L327: skipping it left the merge's own content, a
-                # conflict resolution or a `bug-NNN` in its message, unjudged).
-                ctx.event = "commit"
-            rep = checks.run_checks(cand, ctx, deadline=deadline)
-            _mark_check_once(once, failures)
+            # bug-636: the one builder both triggers share; it demotes a merge made off the
+            # trunk (RED into GREEN, master into a branch) to the commit checks over its range
+            # (i1e-r1-S1, i1e-c-S2).
+            ctx = checks.build_context(repo, head=True)
+            rep = checks.run_checks(own, ctx, deadline=deadline, window_s=window_s)
+            if rep.finished:
+                _mark_check_once(once, failures)    # bug-640: a cut commit is judged again
         except checks.CheckError as e:
             failures.append(f"the checks of {repo} could not run: {e}")
             continue
@@ -2834,12 +2864,81 @@ def _post_checks(root: Path, entries: "list[dict]", env: dict, deadline: float,
                                        tool=env.get("tool_name")))
         if rep.failed:
             short = (ctx.commit or "")[:7]
-            # The closing line (checks.NEXT_MADE) says "amend before the lead merges"; the
-            # header does not repeat it (a duplicated line is paid in tokens).
-            texts.append(f"[rmx check] commit {short} in {repo} breaks "
-                         f"{len(rep.failed)} check(s):\n"
+            texts.append(_check_header(rep, short, repo) + "\n"
                          + "\n".join(checks.format_report(rep, where=f" {short}")))
-    return "\n\n".join(texts) if texts else None
+    return texts
+
+
+def _check_header(rep, short: str, repo: Path) -> str:
+    """bug-640: the header says what the commit BREAKS (a check that ran and failed) apart from
+    what did not judge it (`could not run`, `not judged`): arch-265's commit read "breaks 1
+    check" while its lint printed 0 errors. The closing line (checks.NEXT_MADE /
+    NEXT_UNJUDGED) says what to do; the header does not repeat it."""
+    cnr = [r for r in rep.failed if r.outcome == "could not run"]
+    parts = []
+    if rep.broken:
+        parts.append(f"breaks {len(rep.broken)} check(s)")
+    if cnr:
+        parts.append(f"{len(cnr)} check(s) could not run")
+    if rep.not_judged:
+        parts.append(f"{len(rep.not_judged)} check(s) not judged (the dispatcher's time budget)")
+    return f"[rmx check] commit {short} in {repo}: " + "; ".join(parts) + ":"
+
+
+# bug-638: the child the leg runs in on the mod path, and the grace it gets past the budget to
+# start, answer and exit (its checks are killed at the budget's deadline in the child).
+LEG_CHILD_GRACE_S = 1.0
+LEG_CHILD_CODE = ("import sys; from refmatrix.instructions import leg_child_main; "
+                  "sys.exit(leg_child_main())")
+
+
+def _judge_in_child(root: Path, env: dict, targets: "list[str | None]", deadline: float,
+                    window_s: "float | None", failures: "list[str]",
+                    rows: "list[dict]") -> "list[str]":
+    """bug-638 (perf-cc F12): `_judge_commits` in a child process, off the daemon's GIL. The
+    child gets the budget that is left, so the time to start it counts as time used before the
+    checks. A child that fails or answers nothing readable is a failure, said (the commit is not
+    judged, never passed)."""
+    left = deadline - time.monotonic()
+    req = {"root": str(root), "env": env, "targets": targets, "left_s": left,
+           "window_s": window_s}
+    try:
+        r = subprocess.run([sys.executable, "-c", LEG_CHILD_CODE], input=json.dumps(req),
+                           capture_output=True, text=True,
+                           timeout=max(left, 0.0) + LEG_CHILD_GRACE_S)
+    except subprocess.TimeoutExpired:
+        failures.append(f"the commit check's child process did not answer within the budget "
+                        f"({max(left, 0.0):.1f}s left, +{LEG_CHILD_GRACE_S:g}s); the commit is "
+                        "not judged")
+        return []
+    except OSError as e:
+        failures.append(f"the commit check's child process could not start ({e}); the commit "
+                        "is not judged")
+        return []
+    try:
+        out = json.loads(r.stdout)
+        texts, kid_failures, kid_rows = out["texts"], out["failures"], out["rows"]
+    except (ValueError, KeyError, TypeError):
+        tail = " / ".join(ln for ln in (r.stderr or "").splitlines()[-3:] if ln.strip())
+        failures.append(f"the commit check's child process exited {r.returncode} with no "
+                        f"readable answer ({tail or 'no stderr'}); the commit is not judged")
+        return []
+    failures.extend(kid_failures)
+    rows.extend(kid_rows)
+    return texts
+
+
+def leg_child_main() -> int:
+    """The child `_judge_in_child` starts: one JSON request on stdin ({root, env, targets,
+    left_s, window_s}), one JSON answer on stdout ({texts, failures, rows})."""
+    req = json.loads(sys.stdin.read())
+    failures: "list[str]" = []
+    rows: "list[dict]" = []
+    deadline = time.monotonic() + float(req["left_s"])
+    texts = _judge_commits(Path(req["root"]), req["env"], req["targets"], deadline,
+                           req.get("window_s"), failures, rows)
+    sys.stdout.write(json.dumps({"texts": texts, "failures": failures, "rows": rows}))
+    return 0
 
 
 def _mark_check_once(path: "Path | None", failures: "list[str]") -> None:
@@ -2956,7 +3055,8 @@ def fire(root: Path, event: str, raw: str, *, started: float) -> FireResult:
     try:
         entries = _read_table(project)
         now = ledger_now()
-        deadline = started + fire_budget_s()
+        window_s = fire_budget_s()
+        deadline = started + window_s
     except ValueError as e:
         res.failures.append(str(e))
         return finish(None)
@@ -2966,16 +3066,17 @@ def fire(root: Path, event: str, raw: str, *, started: float) -> FireResult:
                             f"no {event} line, so every call starts Python (run `rmx "
                             "install-hooks --apply`)")
     errors: "list[tuple[dict, str]]" = []
+    roots = hook_temp_roots()           # bug-639: once per fire, never once per unit
     if event == "PreToolUse":
         items = _decide_each(entries, env, event, lambda oc: oc != "post", deadline,
-                             res.failures, errors)
+                             res.failures, errors, temp_roots=roots)
     elif event == "PostToolUse":
         items = _decide_each(entries, env, event, lambda oc: oc == "post", deadline,
-                             res.failures, errors)
+                             res.failures, errors, temp_roots=roots)
         seen = {it.entry["id"] for it in items}
         pre_env = dict(env, hook_event_name="PreToolUse")
         items += [it for it in _decide_each(entries, pre_env, event, lambda oc: oc == "post",
-                                            deadline, res.failures, errors)
+                                            deadline, res.failures, errors, temp_roots=roots)
                   if it.entry["id"] not in seen]
     else:
         res.failures.append(f"`rules fire --event {event}` decides tool events only")
@@ -3026,7 +3127,8 @@ def fire(root: Path, event: str, raw: str, *, started: float) -> FireResult:
 
     check_text = None
     if event == "PostToolUse":
-        check_text = _post_checks(root, entries, env, deadline, res.failures, errors, rows)
+        check_text = _post_checks(root, entries, env, deadline, res.failures, errors, rows,
+                                  window_s=window_s)
     if chosen:
         from refmatrix.hook_budget import budget
         cap = budget(CHANNEL_OF[event])

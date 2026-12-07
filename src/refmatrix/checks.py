@@ -180,6 +180,16 @@ def _merge_range(repo: Path, base: str, tips: "list[str]") -> "tuple[str, list[s
     return f"{base}..{tips[0]}", files
 
 
+def merge_heads(repo: Path) -> "list[str]":
+    """The commits MERGE_HEAD names while a merge is being made (an octopus names several),
+    else []."""
+    mh_path = _git(repo, "rev-parse", "--git-path", "MERGE_HEAD").stdout.strip()
+    mh_file = Path(mh_path) if os.path.isabs(mh_path) else repo / mh_path
+    if not mh_file.is_file():
+        return []
+    return [t for t in (_rev(repo, s) for s in mh_file.read_text().split()) if t]
+
+
 def hook_context(repo: Path, on: str, message: "str | None") -> Context:
     """The context of the commit being made (the commit-msg hook, or `rmx rules check` by
     hand). `on` is `auto` (read it from the repository, D3) or an event. A merge's files and
@@ -189,11 +199,7 @@ def hook_context(repo: Path, on: str, message: "str | None") -> Context:
     if event not in EVENTS:
         raise CheckError(f"unknown event {on!r}; one of {', '.join(EVENTS)} or auto")
     head = _rev(repo, "HEAD")
-    mh_path = _git(repo, "rev-parse", "--git-path", "MERGE_HEAD").stdout.strip()
-    mh_file = Path(mh_path) if os.path.isabs(mh_path) else repo / mh_path
-    tips: "list[str]" = []
-    if mh_file.is_file():
-        tips = [t for t in (_rev(repo, s) for s in mh_file.read_text().split()) if t]
+    tips = merge_heads(repo)
     if event == "merge" and head and tips:
         rng, files = _merge_range(repo, head, tips)
     else:
@@ -232,6 +238,41 @@ def head_context(repo: Path, rev: str = "HEAD") -> Context:
         f.write(body)
     return Context(repo=repo, event=event, files=files, range=rng, message=path, commit=head,
                    cleanup=[Path(path)])
+
+
+def demote_off_trunk(ctx: Context) -> Context:
+    """i1e-r1-S1 (L323 (1)), bug-636: a merge read from the repository whose HEAD is not on the
+    trunk (RED into GREEN, master into a branch) is not a merge into the trunk, so it runs the
+    commit checks only, over its range (i1e-c-S2, L327: its own content, a conflict resolution
+    or a `bug-NNN` in its message, is still judged). The ONE rule both triggers apply: the
+    PostToolUse leg had it and the commit-msg path did not, so a staged merge of master into a
+    branch failed seen-failing on master's tests (perf-cc F5). An event given by hand (`--on
+    merge`) is not demoted."""
+    if ctx.event == "merge" and not on_trunk(ctx.repo):
+        ctx.event = "commit"
+    return ctx
+
+
+def build_context(repo: Path, on: str = "auto", message: "str | None" = None, *,
+                  head: bool = False) -> Context:
+    """The context of one run, for every trigger (bug-636): the commit being made (`head`
+    False: the commit-msg hook, `rmx rules check`) or the one HEAD names, already made (`head`
+    True: the PostToolUse leg, `rmx rules check --head`). The off-trunk merge demotion applies
+    to both whenever the event is read from the repository."""
+    if head:
+        if on != "auto":
+            raise CheckError(f"--head reads the event from HEAD; --on {on} cannot be given "
+                             "with it (use --on auto)")
+        ctx = head_context(repo)
+    else:
+        ctx = hook_context(repo, on, message)
+        if on != "auto":
+            return ctx
+    try:
+        return demote_off_trunk(ctx)
+    except CheckError:
+        ctx.close()
+        raise
 
 
 # ---- the compiled checks -----------------------------------------------------------------------
@@ -305,8 +346,11 @@ def _exception(e: dict, ctx: "Context", env: dict, limit: float) -> "str | None"
 
 @dataclass
 class Result:
-    """One check's verdict: `outcome` is `pass`, `fail` or `could not run`; `why` says what
-    happened (an exit code, a timeout, a start failure); `stderr` is the command's last lines."""
+    """One check's verdict: `outcome` is `pass`, `fail`, `could not run` or `not judged`; `why`
+    says what happened (an exit code, a timeout, a start failure, the budget); `stderr` is the
+    command's last lines; `seconds` its OWN run time, start to its own end (bug-631 F6);
+    `cause` the ledger's class of a verdict that is not a pass (bug-640): `fail`,
+    `cannot-start`, `timeout` or `budget`."""
     id: str
     sha: "str | None"
     on: str
@@ -315,6 +359,14 @@ class Result:
     why: str = ""
     stderr: str = ""
     seconds: float = 0.0
+    cause: str = ""
+
+
+# bug-640 (perf-cc F13): a check the dispatcher's budget stopped, or never started because the
+# budget was gone, is NOT JUDGED: neither passed nor broken. It is said apart from `fail` and
+# `could not run`, the once marker is not written, and the next step names a command that judges
+# HEAD (`rmx rules check --head`).
+NOT_JUDGED = "not judged"
 
 
 @dataclass
@@ -323,6 +375,10 @@ class Report:
     results: "list[Result]" = field(default_factory=list)
     # What to do after a failure, said once at the end (`next_step`): it depends on the trigger.
     next: "str | None" = None
+    # bug-640: the dispatcher's window (seconds) and how much of it was used before the checks
+    # started; None when no budget bounds the run (the commit-msg hook, `rmx rules check`).
+    window_s: "float | None" = None
+    before_s: "float | None" = None
 
     @property
     def failed(self) -> "list[Result]":
@@ -332,13 +388,41 @@ class Report:
     def skipped(self) -> "list[Result]":
         return [r for r in self.results if r.outcome == SKIPPED]
 
+    @property
+    def broken(self) -> "list[Result]":
+        """The checks the commit breaks: ran and failed (never one that could not run or was
+        not judged, bug-640: arch-265's clean lint read "breaks 1 check")."""
+        return [r for r in self.results if r.outcome == "fail"]
+
+    @property
+    def not_judged(self) -> "list[Result]":
+        return [r for r in self.results if r.outcome == NOT_JUDGED]
+
+    @property
+    def finished(self) -> bool:
+        """Did every check reach a verdict of its own (bug-640: the once marker is written only
+        then, so a commit the budget cut is judged again on the next matching call)?"""
+        return not self.not_judged
+
+    def window_line(self) -> "str | None":
+        """The budget the checks shared, said when one bounded the run (bug-640)."""
+        if self.window_s is None or self.before_s is None:
+            return None
+        left = max(self.window_s - self.before_s, 0.0)
+        return (f"the dispatcher's {self.window_s:g}s window: {self.before_s:.1f}s were used "
+                f"before the checks started, {left:.1f}s were left for them")
+
     def as_dict(self) -> dict:
         return {"event": self.event, "ran": len(self.results), "next": self.next,
                 "passed": [r.id for r in self.results if r.outcome == "pass"],
                 "skipped": [{"id": r.id, "on": r.on, "why": r.why} for r in self.skipped],
                 "failed": [{"id": r.id, "on": r.on, "outcome": r.outcome, "why": r.why,
-                            "text": r.text, "stderr": r.stderr,
-                            "seconds": round(r.seconds, 3)} for r in self.failed]}
+                            "text": r.text, "stderr": r.stderr, "cause": r.cause,
+                            "seconds": round(r.seconds, 3)} for r in self.failed],
+                # bug-631 F6: every check's own run time, a pass's too
+                "seconds": {r.id: round(r.seconds, 3) for r in self.results
+                            if r.outcome != SKIPPED},
+                "window": self.window_line()}
 
 
 def _tail(path: Path) -> str:
@@ -360,17 +444,29 @@ def _kill(p: subprocess.Popen) -> None:
     p.wait()
 
 
+# How often the runner looks at its running checks: each check's end is read to this grain
+# (bug-631 F6), never waited for in start order.
+POLL_S = 0.005
+PARTIAL_NOTE = "(partial output: the check was stopped before it finished)"
+
+
 def run_checks(entries: "list[dict]", ctx: Context, *,
-               deadline: "float | None" = None) -> Report:
+               deadline: "float | None" = None, window_s: "float | None" = None) -> Report:
     """Run every entry of `ctx.event`'s units (`RUNS`) side by side from `ctx.repo`, each
     bounded by `check_timeout_s()` and by `deadline` (a `time.monotonic()` value: the
-    PostToolUse leg's budget) when that comes first. A command killed at either bound, or one
-    that could not start, is `could not run`."""
+    PostToolUse leg's budget, `window_s` seconds long) when that comes first.
+
+    A command that could not start, or that outlived its own bound, is `could not run`
+    (cause `cannot-start` / `timeout`). bug-640 (perf-cc F13): a check the budget stopped is
+    `not judged` (cause `budget`), and once the budget is gone no further check is started: it
+    is `not judged` too, as not started (the old runner started them anyway and killed whichever
+    the wait reached first, so a fast check passed and gmd-lint was cut by accident). bug-631
+    F6: each check's `seconds` is its own run, read as each process ends (the old wait in start
+    order gave a 7 ms check the end time of gmd-lint before it)."""
     wanted = [e for e in entries if e.get("on") in RUNS[ctx.event]]
     rep = Report(event=ctx.event)
     if not wanted:
         return rep
-    rep.next = next_step(ctx)
     limit = check_timeout_s()
     env = dict(os.environ, **ctx.env())
     t0 = time.monotonic()
@@ -378,64 +474,91 @@ def run_checks(entries: "list[dict]", ctx: Context, *,
     by_budget = deadline is not None and deadline < end
     if by_budget:
         end = deadline
-    running = []
+    if deadline is not None and window_s is not None:
+        rep.window_s, rep.before_s = window_s, max(window_s - (deadline - t0), 0.0)
+
+    def budget_gone(r: Result) -> None:
+        r.outcome, r.cause = NOT_JUDGED, "budget"
+        r.why = ("not started: the dispatcher's budget was gone before it could start"
+                 + (f" ({rep.window_line()})" if rep.window_line() else ""))
+
+    running: "list[tuple[Result, subprocess.Popen, Path, float]]" = []
     with tempfile.TemporaryDirectory(prefix="rmx-checks-") as tmp:
         for i, e in enumerate(wanted):
             err = Path(tmp) / f"{i}.err"
             res = Result(id=e["id"], sha=e.get("sha"), on=e["on"], text=str(e.get("text") or ""),
                          outcome="pass")
+            rep.results.append(res)
+            if by_budget and time.monotonic() >= end:
+                budget_gone(res)
+                continue
             why = _exception(e, ctx, env, max(end - time.monotonic(), 0.1))
             if why is not None:
                 res.outcome, res.why = SKIPPED, why
-                rep.results.append(res)
+                continue
+            if by_budget and time.monotonic() >= end:
+                budget_gone(res)
                 continue
             try:
                 with err.open("wb") as ef:
                     # stdout joins stderr: a check that says why on stdout (bsd-tally.py)
                     # still shows its last lines.
+                    started = time.monotonic()
                     p = subprocess.Popen(["/bin/sh", "-c", e["run"]], cwd=str(ctx.repo), env=env,
                                          stdin=subprocess.DEVNULL, stdout=ef,
                                          stderr=subprocess.STDOUT, start_new_session=True)
             except OSError as ex:
-                res.outcome, res.why = "could not run", f"the shell could not start: {ex}"
-                rep.results.append(res)
+                res.outcome, res.cause = "could not run", "cannot-start"
+                res.why = f"the shell could not start: {ex}"
                 continue
-            running.append((res, p, err))
-            rep.results.append(res)
-        for res, p, err in running:
-            left = end - time.monotonic()
-            try:
-                rc = p.wait(timeout=max(left, 0.0))
-            except subprocess.TimeoutExpired:
-                _kill(p)
-                res.outcome = "could not run"
-                res.why = (f"stopped by the dispatcher's time budget after "
-                           f"{time.monotonic() - t0:.1f}s" if by_budget else
-                           f"timed out after {limit:g}s ({CHECK_TIMEOUT_ENV})")
-                res.seconds = time.monotonic() - t0
+            running.append((res, p, err, started))
+        while running:
+            now = time.monotonic()
+            still = []
+            for res, p, err, started in running:
+                rc = p.poll()
+                if rc is None and now < end:
+                    still.append((res, p, err, started))
+                    continue
+                if rc is None:
+                    _kill(p)
+                    res.seconds = time.monotonic() - started
+                    res.stderr = "\n".join(x for x in (PARTIAL_NOTE, _tail(err)) if x)
+                    if by_budget:
+                        res.outcome, res.cause = NOT_JUDGED, "budget"
+                        res.why = (f"stopped by the dispatcher's budget after {res.seconds:.1f}s "
+                                   "of its own run"
+                                   + (f" ({rep.window_line()})" if rep.window_line() else ""))
+                    else:
+                        res.outcome, res.cause = "could not run", "timeout"
+                        res.why = f"timed out after {limit:g}s ({CHECK_TIMEOUT_ENV})"
+                    continue
+                res.seconds = now - started
                 res.stderr = _tail(err)
-                continue
-            res.seconds = time.monotonic() - t0
-            res.stderr = _tail(err)
-            if rc == 0:
-                continue
-            if rc in _CANNOT_START:
-                res.outcome = "could not run"
-                # i1e-c-M1 (L327): the command's own last stderr line names the cause (gmd-lint:
-                # "no dev interpreter …"); sh's generic class is the fallback.
-                cause = (res.stderr.splitlines()[-1].strip() if res.stderr else "") or (
-                    "not found" if rc == 127 else "not executable")
-                res.why = f"its command could not start (exit {rc}: {cause})"
-            else:
-                res.outcome = "fail"
-                res.why = f"exit {rc}"
+                if rc == 0:
+                    continue
+                if rc in _CANNOT_START:
+                    res.outcome, res.cause = "could not run", "cannot-start"
+                    # i1e-c-M1 (L327): the command's own last stderr line names the cause
+                    # (gmd-lint: "no dev interpreter …"); sh's generic class is the fallback.
+                    cause = (res.stderr.splitlines()[-1].strip() if res.stderr else "") or (
+                        "not found" if rc == 127 else "not executable")
+                    res.why = f"its command could not start (exit {rc}: {cause})"
+                else:
+                    res.outcome, res.cause = "fail", "fail"
+                    res.why = f"exit {rc}"
+            running = still
+            if running:
+                time.sleep(min(POLL_S, max(end - time.monotonic(), 0.0)) or POLL_S)
+    rep.next = next_step(ctx, rep)
     return rep
 
 
 def format_report(rep: Report, *, where: str = "") -> "list[str]":
     """The text a terminal (the hook) or an agent (the PostToolUse leg) reads: one line per
-    failed check naming its id with `fail` or `could not run`, its text, and its stderr's last
-    lines; a one-line pass summary when nothing failed."""
+    check that did not pass naming its id with `fail`, `could not run` or `not judged`, its own
+    seconds, its text, and its stderr's last lines; a one-line pass summary when nothing
+    failed. A budget that bounded the run is named with what was used before the checks."""
     if not rep.results:
         return [f"rmx rules check: no checks for {rep.event}{where}"]
     # task-H1.c3 D12: each skip is printed with its reason, and counted
@@ -446,13 +569,21 @@ def format_report(rep: Report, *, where: str = "") -> "list[str]":
         ran = len(rep.results) - len(rep.skipped)
         return out + [f"rmx rules check: {ran} check(s) for {rep.event}{where} passed{n_skip}"]
     for r in rep.failed:
-        out.append(f"rmx rules check: {r.id} {r.outcome} ({r.on} check, {rep.event}{where}): "
-                   f"{r.why}")
+        secs = "" if r.outcome == NOT_JUDGED and not r.seconds else f", {r.seconds:.2f}s"
+        out.append(f"rmx rules check: {r.id} {r.outcome} ({r.on} check, {rep.event}{where}"
+                   f"{secs}): {r.why}")
         out += [f"  {ln}" for ln in r.text.splitlines()]
         if r.stderr:
             out += [f"  | {ln}" for ln in r.stderr.splitlines()]
+    parts = [f"{len(x)} {name}" for x, name in ((rep.broken, "failed"),
+                                                ([r for r in rep.failed
+                                                  if r.outcome == "could not run"],
+                                                 "could not run"),
+                                                (rep.not_judged, NOT_JUDGED)) if x]
     out.append(f"rmx rules check: {len(rep.failed)} of {len(rep.results)} check(s) for "
-               f"{rep.event}{where} did not pass{n_skip}")
+               f"{rep.event}{where} did not pass ({', '.join(parts)}){n_skip}")
+    if rep.not_judged and rep.window_line():
+        out.append(f"rmx rules check: {rep.window_line()}")
     if rep.next:
         out.append(f"rmx rules check: {rep.next}")
     return out
@@ -467,6 +598,12 @@ NEXT_NOT_MADE = ("the commit was not made: fix, stage the fix, and run `git comm
 NEXT_MERGE_HELD = ("the merge commit was not made and MERGE_HEAD is kept: fix, stage the fix, "
                    "then run `git commit` to conclude the merge")
 NEXT_MADE = "commit {short} is made: fix it and amend before the lead merges"
+# bug-640: a commit already made that a check did not judge (cut by the budget, or the check
+# could not start) has nothing known to fix; the step is the command that judges HEAD.
+NEXT_JUDGE_HEAD = ("run `rmx rules check --on auto --head` in {repo} to judge commit {short} with "
+                   "every check")
+NEXT_UNJUDGED = ("commit {short} is made and no check is known to break it, but {n} check(s) "
+                 "did not judge it: " + NEXT_JUDGE_HEAD)
 
 # i1e-r1-S2 with M2 (L323 (5)): the clone leg's own trigger, one simple command that makes a
 # commit: `git [-C <dir>] commit` or `git [-C <dir>] merge`, never `merge-base`, `commit-tree`,
@@ -497,12 +634,21 @@ def leg_calls(command: str, cwd: str) -> "list[str | None]":
     return out
 
 
-def next_step(ctx: Context) -> str:
+def next_step(ctx: Context, rep: "Report | None" = None) -> str:
     """The closing instruction for `ctx`'s trigger: a commit being made (trigger one, the
     commit-msg hook: not made, MERGE_HEAD kept for a merge) or one already made (trigger two,
-    the PostToolUse leg on HEAD: amend)."""
+    the PostToolUse leg on HEAD: amend). bug-640: for a commit already made, a check that did
+    not judge it (`not judged`, `could not run`) is no break: the step names `rmx rules check
+    --head`, and says amend only when a check failed."""
     if ctx.commit:
-        return NEXT_MADE.format(short=ctx.commit[:7])
+        short = ctx.commit[:7]
+        unjudged = [r for r in (rep.failed if rep else []) if r.outcome != "fail"]
+        if rep is not None and not rep.broken and unjudged:
+            return NEXT_UNJUDGED.format(short=short, n=len(unjudged), repo=ctx.repo)
+        text = NEXT_MADE.format(short=short)
+        if unjudged:
+            text += "; then " + NEXT_JUDGE_HEAD.format(repo=ctx.repo, short=short)
+        return text
     if ctx.event == "merge" and _rev(ctx.repo, "MERGE_HEAD") is not None:
         return NEXT_MERGE_HELD
     return NEXT_NOT_MADE
@@ -518,10 +664,27 @@ def ledger_rows(rep: Report, *, session=None, agent_id=None, agent_type=None,
     base = {"session": session, "agent_id": agent_id, "agent_type": agent_type,
             "event": rep.event, "tool": tool, "type": "check"}
     rows = [dict(base, unit=r.id, unit_sha=r.sha, outcome="check_failed",
-                 cause=r.outcome) for r in rep.failed]
+                 cause=_row_cause(r)) for r in rep.failed]
+    # bug-631 F6: the run's own seconds per check, a pass's too; bug-640: the window it shared
+    took = ", ".join(f"{r.id} {r.seconds:.2f}s" for r in rep.results if r.outcome != SKIPPED)
+    window = (f"; window {rep.window_s:g}s, {rep.before_s:.1f}s used before the checks"
+              if rep.window_s is not None and rep.before_s is not None else "")
     rows.append(dict(base, unit=None, unit_sha=None, outcome="check_run",
-                     cause=f"{len(rep.results)} ran, {len(rep.failed)} did not pass"))
+                     cause=f"{len(rep.results)} ran, {len(rep.failed)} did not pass"
+                           f" ({len(rep.broken)} failed, {len(rep.not_judged)} not judged); "
+                           f"{took}{window}"))
     return rows
+
+
+def _row_cause(r: Result) -> str:
+    """bug-640: a `check_failed` row's cause, `<class> <seconds>s` with the class `fail`,
+    `cannot-start`, `timeout` or `budget` (`budget not-started` for a check the spent budget
+    never started), so a budget cut, a missing script and the 60 s timeout no longer read
+    alike in the ledger."""
+    cls = r.cause or ("fail" if r.outcome == "fail" else "cannot-start")
+    if r.outcome == NOT_JUDGED and not r.why.startswith("stopped"):
+        return f"{cls} not-started"
+    return f"{cls} {r.seconds:.2f}s"
 
 
 def generated_hook_installed(repo: Path) -> bool:
@@ -577,6 +740,20 @@ class _Env:
             return None
         return _show(self.repo, f"{parent}:{path}")
 
+    def parents(self) -> "list[str]":
+        """Every parent of the commit judged: its parents once made, else HEAD and the
+        MERGE_HEAD tips while it is being made ([] for a root commit)."""
+        if self.commit:
+            return _parents(self.repo, self.commit)
+        head = _rev(self.repo, "HEAD")
+        return ([head] if head else []) + merge_heads(self.repo)
+
+    def olds(self, path: str) -> "list[str | None]":
+        """`path` in every parent of the commit judged (`[None]` for a root commit): a merge
+        has a side per parent, and a change is the merge's own only when it differs from
+        every one of them (bug-630)."""
+        return [_show(self.repo, f"{p}:{path}") for p in self.parents()] or [None]
+
     def ends(self) -> "tuple[str, str] | None":
         """(base, tip) of the range, or None when there is none (a commit being made)."""
         if ".." not in self.range:
@@ -589,18 +766,20 @@ class _Env:
         a summary's lines may stand."""
         return "\n".join(self.source_texts())
 
-    def source_texts(self) -> "list[str]":
+    def source_texts(self, *also: str) -> "list[str]":
         """`sources` as its separate texts, so a reader can tell one file's sections from the
-        next's (seen-failing's short-name rows)."""
+        next's (seen-failing's short-name rows). `also`: more paths to read at the tip; a path
+        the range adds AND names in `also` is read once (bug-637: seen-failing read an added
+        summary twice and reported its surviving mutant twice)."""
         texts = [self.message]
         ends = self.ends()
         if ends:
             a, b = ends
             out = _git(self.repo, "diff", "--name-only", "-z", "--no-renames",
                        "--diff-filter=A", f"{a}...{b}").stdout
-            for p in _names(out):
-                if p.endswith(".md"):
-                    texts.append(_show(self.repo, f"{b}:{p}") or "")
+            paths = [p for p in _names(out) if p.endswith(".md")]
+            paths += [p for p in also if p not in paths]
+            texts += [_show(self.repo, f"{b}:{p}") or "" for p in paths]
         return texts
 
 
@@ -738,12 +917,20 @@ def builtin_fixed_is_reachable(env: _Env) -> "list[str]":
     commit being made (or judged), and that commit is on master (the fix is recorded once it is
     reachable from the trunk, never from a branch)."""
     new_rows = registry_rows(env.new(REGISTRY_REL))
-    old_rows = registry_rows(env.old(REGISTRY_REL))
+    # bug-630: a row is newly fixed only when it differs from that row in EVERY parent. Read
+    # against the first parent alone, a merge of master into a branch took the rows master had
+    # fixed as its own (d5215241: bug-605..623) and failed "not on master". Not "the trunk's
+    # side": which parent is the trunk's depends on time (both parents of d5215241 are
+    # ancestors of master once the branch merged) and a clone's master is stale.
+    parent_rows = [registry_rows(t) for t in env.olds(REGISTRY_REL)]
+
+    def differs(bid: str, r: "dict[str, str]", old_rows: "dict[str, dict[str, str]]") -> bool:
+        return (bid not in old_rows
+                or (old_rows[bid].get("status"), _fixed_sha(old_rows[bid]))
+                != (r.get("status"), _fixed_sha(r)))
     newly = [(bid, r) for bid, r in sorted(new_rows.items())
              if _is_fixed(r.get("status", ""))
-             and (bid not in old_rows
-                  or (old_rows[bid].get("status"), _fixed_sha(old_rows[bid]))
-                  != (r.get("status"), _fixed_sha(r)))]
+             and all(differs(bid, r, old_rows) for old_rows in parent_rows)]
     if not newly:
         return []
     problems = []
@@ -968,18 +1155,51 @@ def declared_kinds(texts: "list[str]") -> "set[str]":
 
 
 # bug-574 (0920-B3, L503): the merge notes of 24.6 recorded "M7 ... survived it" and the merge went
-# ahead: a recorded survivor held nothing. A line (or table row) of the merge message, or of a
-# summary or notes file the range adds or changes, that names a mutant (`mutant`, or an id `M7`,
-# `M10table`) beside `survived` / `survives` / `survivor` / `surviving` is a surviving mutant; it
-# stands only when the same line says `killed by <file>::<test>` with that test's `E <error>`, the
-# test existing at the commit judged (bug-418's no-error words give no error). A negated claim
-# (`no mutant survived`, `0 survivors`) is no survivor.
+# ahead: a recorded survivor held nothing. A RECORDED surviving mutant, in the merge message or a
+# summary or notes file the range adds or changes, is (bug-637, L560) a row of a mutation table (a
+# table whose header has a `mutant` or `mutation` column) whose cells say `survived` / `survives`
+# / `survivor` / `surviving`, or a line in the declared form: a mutant named by its id (`M7`,
+# `M10table`, `mutant b4d40212`, `mutant S3`, ``mutant `flip` ``) beside one of those words. It
+# stands only when the same line says `killed by <file>::<test>` with that test's `E <error>`,
+# the test existing at the commit judged (bug-418's no-error words give no error). A negated
+# claim (`no mutant survived`, `0 survivors`) is no survivor, and neither is prose ABOUT mutants
+# that names none: perf-cc's report failed its own merge on its F8 sentence, "a surviving mutant
+# that it records is reported twice" (bug-637).
 _SURVIVE_RE = re.compile(r"(?i)\bsurviv(?:ed|es|ing|ors?)\b")
 _NO_SURVIVE_RE = re.compile(
     r"(?i)\b(?:no|none|zero|0)\s+(?:[\w-]+\s+){0,2}?surviv(?:ed|es|ing|ors?)\b")
-_MUTANT_WORD_RE = re.compile(r"(?i)\bmutants?\b|(?<![\w.-])M\d+[a-z]*(?![\w])")
+_MUTANT_ID_RE = re.compile(
+    r"(?<![\w.-])M\d+[a-z]*(?![\w])"
+    r"|(?i:\bmutants?)\s+(?:`[^`\s][^`]*`|[\w.-]*\d[\w.-]*)")
+_MUTATION_HEADER_RE = re.compile(r"(?i)\bmutants?\b|\bmutations?\b")
 _KILLED_BY_RE = re.compile(
     r"(?i)\bkilled\s+by\b[^|]*?`?(?P<file>[\w./-]+\.py)::(?P<test>test\w*)(?![A-Za-z0-9_])")
+
+
+def recorded_survivors(text: str) -> "list[str]":
+    """bug-637: the lines of `text` that RECORD a surviving mutant: a mutation table's row, or
+    a line naming a mutant by its id, beside a (not negated) survive word."""
+    out: "list[str]" = []
+    header: "str | None" = None
+    prev_row = False
+    for ln in text.splitlines():
+        row = ln.lstrip().startswith("|")
+        if row and not prev_row:
+            header, prev_row = ln, True        # a table's first row is its header
+            continue
+        prev_row = row
+        if not row:
+            header = None
+        elif all(re.fullmatch(r":?-{2,}:?", c) for c in _cells(ln) if c):
+            continue                           # the separator row
+        rest = _NO_SURVIVE_RE.sub(" ", ln)
+        if not _SURVIVE_RE.search(rest):
+            continue
+        in_mutation_table = row and header is not None and any(
+            _MUTATION_HEADER_RE.search(c) for c in _cells(header))
+        if in_mutation_table or _MUTANT_ID_RE.search(rest):
+            out.append(ln)
+    return out
 
 
 def _kill_named(env: _Env, line: str) -> bool:
@@ -1003,10 +1223,8 @@ def surviving_mutant_problems(env: _Env, texts: "list[str]") -> "list[str]":
     """bug-574: every line of `texts` that records a surviving mutant without naming its killer."""
     problems = []
     for text in texts:
-        for ln in text.splitlines():
-            rest = _NO_SURVIVE_RE.sub(" ", ln)
-            if (_SURVIVE_RE.search(rest) and _MUTANT_WORD_RE.search(rest)
-                    and not _kill_named(env, ln)):
+        for ln in recorded_survivors(text):
+            if not _kill_named(env, ln):
                 problems.append(
                     f"a surviving mutant is recorded without the test that kills it "
                     f"({ln.strip()[:100]!r}): add a test that fails on that mutant and name it "
@@ -1032,11 +1250,7 @@ def builtin_seen_failing(env: _Env) -> "list[str]":
 
     bug-574 (0920-B3, L503): in every kind, a recorded surviving mutant fails unless its line
     names the test that kills it (`surviving_mutant_problems`)."""
-    extra = []
-    ends = env.ends()
-    if ends:
-        extra = [_show(env.repo, f"{ends[1]}:{p}") or "" for p in _range_summaries(env)]
-    texts = [*env.source_texts(), *extra]
+    texts = env.source_texts(*_range_summaries(env))
     survivors = surviving_mutant_problems(env, texts)   # bug-574: no kind exempts a survivor
     kinds = declared_kinds(texts)
     if kinds and kinds <= _EXEMPT_KINDS:
