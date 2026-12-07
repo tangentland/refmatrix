@@ -63,8 +63,9 @@ the **curator** is the write path, **select** is the read path. {#design-lead}
    (and roles, events), `sighted-in -> [[finding or row]] {date, level}`, `guarded-by` or
    `encoded-as -> [[unit or test]]`, `supersedes` / `amends`. `strength` (the sightings) and
    `status` (live, superseded, retracted, encoded, history) are derived from the edges, never
-   kept as fields. Files stay with their owners; the bridge keeps the edges with their attributes
-   (36.8), so one graph query selects across kinds (L568). The class maps,
+   kept as fields. Files stay with their owners and are the source: every field and edge attribute is written in
+   the file, and the bridge derives the store's copies (36.8), so a rebuild from file content
+   alone reproduces them (L570) and one graph query selects across kinds (L568). The class maps,
    `IMPRESSIONS.md` and `spec-lessons.md` become views over the header. {#pool}
 2. **The curator** runs on every write path (a memory add or the bridge, a ch-bsd report, a
    registry row, GREEN's `spec issues:` line, an agent's L562 ask, an L-row): classify (kind,
@@ -117,7 +118,7 @@ and measures it on recorded sessions before any channel trusts it. {#modes-build
 | 36.6 | **Always-on to target (absorbs I1.h):** prose `encoded-as` a unit leaves always-on text for its pointer line; `MEMORY.md` a view of the header; always-on bytes measured each release against ADR 0007's 17,849 B | change | after 36.3 |
 | 36.7 | **The measures (with I1.i):** `rmx review context` reads the one ledger: delivery then use, misses by class per release, the asks per brief and per spec by kind (POP row ak's tally folded in) | feature (spec) | with 36.4 |
 
-| 36.8 | **Edge attributes in the store (L569):** the bridge keeps a `rel:` edge's `{...}` attributes (GMD SPEC §5), which it parses and drops today, in the shape 36.0 decides; reads and set algebra can filter and rank on them; the facts log carries them | feature (spec) | after 36.0; before 36.2 |
+| 36.8 | **Edge attributes in the store (L569):** the bridge keeps a `rel:` edge's `{...}` attributes (GMD SPEC §5), which it parses and drops today, in the shape 36.0 decides; reads and set algebra can filter and rank on them; the facts log carries them; a parity check proves a rebuild from the files reproduces them (L570) | feature (spec) | after 36.0; before 36.2 |
 {#tasks-table}
 
 **Overlap with queued work (ctx-inv Q7):** I1.g moves here as 36.5; I1.h is absorbed by 36.6;
