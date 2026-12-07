@@ -358,3 +358,41 @@ suite runs (Q106); the test regroup (Q107, its own step); the citation pass (29.
 (census keyed by module + names) from the authoring report also as recommended.
 
 {#open-questions-list}
+
+## Amendment 2026-12-07: the remainder of 29.5 {#amendment-2026-12-07}
+
+**Proposed** by the ADR's owner with the 29.5b revision of the spec (L509, L531); in force when
+the lead approves that spec ([[task-29.5-split-giant-modules#q8]]). The decision above stands;
+this changes when it is built and makes five points precise. {#amend-status}
+
+rel: amends -> [[#late-core-list]]
+rel: amends -> [[#family]]
+rel: amends -> [[#ceiling-today]]
+rel: derives-from -> [[task-29.5-split-giant-modules#assessment]]
+rel: specifies -> [[task-29.5-split-giant-modules#r2-import-point]]
+
+1. **Implementation.** L509 builds what the status line held for after the mod: `Store` as
+   mixins, the ceiling with its exception rows for every module, and D17's assessment, in
+   29.5b, released in 0.94.0 before row 7's build. The private-name census stays unbuilt.
+   {#amend-implementation}
+2. **The import point** (rule 5 of [[#late-core-list]]). The core imports its members after
+   every core statement they read when imported, and before every core statement that reads a
+   member's name when the core is imported: a `class` whose bases are mixins, a table that
+   names moved functions. Those statements follow the members block in their original order;
+   nothing else in a core moves. In `store.py` the block sits just before `class Store`, the
+   file's last statement. {#amend-import-point}
+3. **`daemon` is a family** ([[#family]]) if it passes its assessment: `daemon.py` and its
+   `daemon_*` siblings, alias `_dm`. `Daemon`'s mixins follow [[#composition-guards]] as
+   `Store`'s do; those rules hold for every class a family files by method. {#amend-daemon}
+4. **Criterion 1** ([[#ceiling-criteria-list]]) lists the seams: a registry, or one class's
+   methods. A module of plain functions has neither and takes an exception row; cutting it by
+   chosen areas would be the decomposition [[#split-not-decomposition]] defers.
+   {#amend-criterion-1}
+5. **Drift.** [[#ceiling-rule]] says a census holds the ceiling. None does at `25c4bc76`: the
+   `cli/` census was cut with the process-only tests on 2026-11-30 (`2c57b794`), and the one
+   for every module was never built. 29.5b re-lands it. [[#ceiling-today]] is out of date:
+   seven modules are over at `25c4bc76` (`store.py`, `daemon.py`, `verbs.py`, `ingest.py`,
+   `instructions.py`, `handoff.py`, `telemetry.py`); the spec's assessment replaces it.
+   {#amend-drift}
+
+{#amend-list}

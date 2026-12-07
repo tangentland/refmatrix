@@ -1,222 +1,465 @@
 ---
 gmd: "0.1"
 id: task-29.5-split-giant-modules
-title: "Task 29.5: cli.py becomes the package refmatrix/cli/ — tool-made moves, the suite equal before and after, two guards"
-tags: [task, plan-29, refactor, cli, mechanical-move, census, adr-0006]
+title: "Task 29.5: split the giant modules. 29.5a (built): cli.py becomes the package refmatrix/cli/. 29.5b: store.py by concern, D17's assessment of daemon.py, verbs.py and ingest.py, the ceiling for every module"
+tags: [task, plan-29, refactor, cli, store, daemon, verbs, mechanical-move, census, adr-0006]
 metadata:
   node_type: task
-  status: approved
+  status: drafting
   plan: plan-29-code-quality
   created: 2026-11-14
-  updated: 2026-11-29
+  updated: 2026-12-07
 ---
 
-# Task 29.5: `cli.py` becomes the package `refmatrix/cli/` {#root}
+# Task 29.5: split the giant modules {#root}
 
-> Plan: [[plan-29-code-quality]] ([[plan-29-code-quality#t5]]). **Scope: the `cli.py` move only**
-> (the user, L355 (b)). Design: [[refmatrix/adr-0006-module-layout-and-layering]], its layering,
-> one-copy and package rules. Process: L355 (c). User gate: the release.
+> Plan: [[plan-29-code-quality]] ([[plan-29-code-quality#t5]]). Design:
+> [[refmatrix/adr-0006-module-layout-and-layering]], with its amendment of 2026-12-07
+> ([[refmatrix/adr-0006-module-layout-and-layering#amendment-2026-12-07]], proposed with this
+> revision). **29.5a**, the `cli.py` package move, is built and merged
+> ([[impl-task-29.5-cli-package]]). **29.5b** is this revision (POP row 29b; L355 (b), L509,
+> L510, L531): `store.py` split by concern; D17's assessment of `daemon.py`, `verbs.py` and
+> `ingest.py`, splitting those that pass; the 3,000-line ceiling for every module. Status
+> `drafting`; the lead approves. User gate: the 0.94.0 release.
 
 rel: part-of -> [[plan-29-code-quality]]
 rel: implements -> [[plan-29-code-quality#t5]]
 rel: implements -> [[refmatrix/adr-0006-module-layout-and-layering#package-rule]]
 rel: implements -> [[refmatrix/adr-0006-module-layout-and-layering#census]]
+rel: implements -> [[refmatrix/adr-0006-module-layout-and-layering#ceiling]]
+rel: implements -> [[refmatrix/adr-0006-module-layout-and-layering#composition-guards]]
+rel: derives-from -> [[impl-task-29.5-cli-package]]
+rel: depends-on -> [[task-6d-bus-wake#files]]
 rel: depends-on -> [[tdd-governance]]
 rel: reinforces -> [[feedback_clean_corpus_hides_a_dead_gate]]
 rel: reinforces -> [[feedback_compare_failures_by_error_not_name]]
 
 **History.** First written 2026-11-14 (L105-L115), rewritten to ADR 0006 on 2026-11-29 (L348,
-L350, 966 lines), then cut to this page by L355 (b). Earlier versions are in git at `126c407c`.
-{#amended-2026-11-26}
+L350; that version, with the store map, R5-R8 and the derive digest, is in git at `126c407c`),
+cut to the `cli.py` move by L355 (b) and built as 29.5a (merged 2026-11-30). Revised 2026-12-07
+for 29.5b by arch-295b at `25c4bc76` (L509, L531). Where a section says "built", it records
+29.5a and binds nothing new. {#amended-2026-11-26}
 
 ## Why {#why}
 
-`cli.py` is 16,502 lines, and 20 of the 37 merges that touched `src/` since 2026-11-15 touched
-it. Every pair of those 20 shares one file, so the tasks wait for each other. Replayed through
-the map below, 87 of the 190 pairs still share a file: **54% of past `cli.py` collisions are
-freed**. The core is touched by 9 of the 20 and stays the shared part. That is the reason for the
-task. It closes one bug row (bug-383) and is not a bug-fix task. {#why-body}
+29.5a's reason was `cli.py`: 16,502 lines, touched by 20 of 37 merges. 29.5b's is the rest.
+Since 29.5a's base (`a91039ba`, 2026-11-30) 50 merges touched `src/`: `verbs.py` 14,
+`instructions.py` 13, `daemon.py` 9, `telemetry.py` 8, `handoff.py` 6, `store.py` 3,
+`ingest.py` 0. In that week `verbs.py` grew 3,981 → 5,401 lines (+36%) and `daemon.py`
+7,619 → 8,375. Seven modules are over D3's ~3,000 lines, and nothing holds the ceiling: the
+census of every module but `cli/` was never built (L355 (b)), and 29.5a's census of `cli/` was
+cut with the process-only tests on 2026-11-30 (`2c57b794`), so ADR 0006's "held by a census
+test" is false today. {#why-body}
+
+## Measured at `25c4bc76` {#baseline-b}
+
+Static reads (`wc -l`, `ast`); nothing imported, no store opened. R0 re-measures at the base.
+
+| Module | Lines | Merges since 11-30 | Seam the tool can cut | Names tests patch (sites) | Derive-pass |
+|---|---|---|---|---|---|
+| `store.py` | 9,426: class `Store` 8,298 (208 methods, 2 class constants), 1,128 before it | 3 | a per-method map of `Store` | 6 (15): `time`, `_DERIVE_SRC_DIR`, `derive_code_hash`, `_DERIVE_CODE_MODULES`, `__file__`, `is_memory_only_root` | no |
+| `daemon.py` | 8,375: class `Daemon` 3,061 (81 methods, 4 class constants); 90 `_op_*` named in `OPS` (~3,680); the client and daemonize (~500) | 9 | the op tables, and a per-method map of `Daemon` | 24 (242): `ping` 74, `call` 68, `spawn_daemon` 11, `stop_daemon` 11, `read_pid` 10, `_op_embed` 9, ... | no |
+| `verbs.py` | 5,401: 45 `@verb`s; `verbs_host.py` (885) is already a member | 14 | the `@verb` registry | 21 (65): `memory` 13, `_LONG_LIVED` 12, `_call` 7, `require_daemon` 7, ... | no |
+| `ingest.py` | 3,327 | 0 | none | 2 (2) | **yes** (`ingest`, `semantic`) |
+| `instructions.py` | 3,231 | 13 | none | R0 | no |
+| `handoff.py` | 3,173 | 6 | none | R0 | no |
+| `telemetry.py` | 3,026 | 8 | none | R0 | no |
+{#baseline-b-table}
+
+Nearest under: `hooks.py` 2,833, `memory_index.py` 2,729, `ingest_gmd.py` 2,648, `stm.py`
+2,523, `cli/__init__.py` 2,388.
 
 ## The facts that decide the shape {#baseline-facts}
 
-1. **Tests patch the module, and code reads the patch through that module's globals** (188
-   sites, 157 on `_root`). A moved command that bound `_root` by `from … import` would call the
-   real one, silently. {#fact-patch}
-2. **`cli.py` is run as a file.** The fork-safety re-exec passes `sys.argv`; as a package it runs
-   `cli/__main__.py` as a script with `src/refmatrix/cli/` first on the import path, where a file
-   named like a later import would shadow it. {#fact-argv}
-3. **Under `-m` the CLI is loaded twice today.** Commands run in `__main__`; `handoff`'s and
-   `telemetry`'s import of `refmatrix.cli` loads a second copy with its own
-   `_partition_override` (bug-383). The four production spawn sites use `-m`. One copy afterwards
-   is the single accepted behaviour change (plan-29 D24). {#fact-identity}
-4. `cli.py` is in neither derive table, so no pass flips; no other `src/` file is edited.
-   {#fact-derive}
+1. **Tests patch the module, and code reads the patch through that module's globals.** A moved
+   unit that bound a core name by `from … import` would call the real one, silently. For the
+   store that includes a module the core imports (`store.time`, patched twice). {#fact-patch}
+2. **`cli.py` was run as a file** (the re-exec passes `sys.argv`); 29.5a settled it with
+   `cli/__main__.py`. {#fact-argv}
+3. **One copy under `-m`** (bug-383): built in 29.5a, probe green. {#fact-identity}
+4. **Derive passes are stamped by file content.** One changed byte in a `_DERIVE_PASS_MODULES`
+   file flips its passes on every fleet store until 29.2's normalised hash ships. No module this
+   task splits is in that table; `ingest.py` is. {#fact-derive}
+5. **A method moves like a def.** A method's free names are module globals (a class body is not
+   an enclosing scope), so R2's substitution applies unchanged; `self.<x>` is never rewritten.
+   `Store` has no zero-argument `super()`, no name-mangled attribute and no lock; `Daemon` reads
+   `self.__dict__` (a dunder, not mangled). {#fact-class}
+6. **A base class must exist when its `class` statement runs, and `OPS` names its handlers when
+   `daemon.py` is imported.** So the members block cannot simply come last: in `store.py` it
+   sits just before `class Store` (already the file's last statement); in `daemon.py`,
+   `class Daemon` and the op tables follow it. {#fact-import-point}
+7. **`verbs` registers by decorator when a member is imported**, so `VERBS`'s insertion order
+   follows import order. `verb_schema` and `modgen` sort by name; `mcp.py:191` lists tools to
+   other MCP clients in `VERBS` order. {#fact-registry-order}
+8. **`verbs` evaluates annotations at registration** (`typing.get_type_hints`, `verbs.py:181`)
+   in the defining module's globals, so a core name in a moved verb's annotation must resolve in
+   its member. {#fact-annotations}
 
-## The map {#map-cli}
+## D17's assessment {#assessment}
 
-A callback goes to the member of its top-level click name. A helper goes with its only user; one
-used by two members, by none, or patched by a test stays in the core. The builder computes the
-map from the base sha; `session_cmds` is cut in four by change frequency (it took 12 of the 20).
+The six criteria ([[refmatrix/adr-0006-module-layout-and-layering#ceiling-criteria-list]]), read
+at the base. Criterion 4 is the tool's `plan` projection; criterion 5 is re-read against the
+specs approved at the base.
 
-| Member | Top-level click names |
+| Module | 1 seam | 2 patched stay | 3 no test edit | 4 under 3,000 | 5 no spec rewrites the seam | 6 not a pass module | Outcome |
+|---|---|---|---|---|---|---|---|
+| `store.py` | yes | by rule | R0 | yes (core ~1,800 projected) | R0 | yes | split (L509) |
+| `verbs.py` | yes | by rule | R0 | `plan`: about 3,000-3,400 with 29.5a's shared-helper rule, under it with Q1 (a) | R0 (row 7's specs are unapproved today) | yes | split if it passes |
+| `daemon.py` | yes, two | by rule | R0 | `plan`: only with both seams cut (`Daemon` alone is 3,061) | R0 (0.93.0's green-0930r edits its ops first) | yes | split if it passes |
+| `ingest.py` | no | | | | | **no** | exception row |
+| `instructions.py`, `handoff.py`, `telemetry.py` | **no** | | | | | yes | exception rows |
+{#assessment-table}
+
+- **Criterion 1 is read as the ADR lists it:** a registry, or one class's methods. A module of
+  plain functions has neither; cutting it by hand-chosen areas is the decomposition
+  [[refmatrix/adr-0006-module-layout-and-layering#split-not-decomposition]] defers. (The ADR
+  owner's reading; Q2.) {#assessment-c1}
+- A module that fails at R0 is not started and gets its exception row; it never holds another
+  module (Q3). {#assessment-fail}
+
+## The maps {#map}
+
+The tool computes each map from the base and the area tables below (R3); a def added after
+`25c4bc76` (6d, 0.93.0's fix round, 6b's fixes) goes by its section's row, and the summary lists
+it. A name in inventory 1 stays in its core whatever the table says.
+
+### `cli` (built) {#map-cli}
+
+As published in `tools/split_maps/cli.json`: 346 symbols to 17 members; the table is in git at
+`25c4bc76`. 29.5b does not edit `cli/`.
+
+### `store.py` and its concern modules {#map-store}
+
+`Store` stays one class, `class Store(<the mixins, in this order>)`, cut by method (D21). Each
+row is `store_<concern>.py` holding one method-only mixin `_<Concern>Mixin`.
+
+| Module | Holds |
 |---|---|
-| `cli/__init__.py` (the core) | `main`, `cli_entry`, `_reexec_for_fork_safety`, `_root`, `_store`, `_DaemonWriter`, `console`, module state; imports the members last |
-| `cli/__main__.py` | new: `from refmatrix.cli import cli_entry`, then `cli_entry()` |
-| `memory_cmds` | `memory`, `taxonomy` |
-| `focus_cmds` / `state_cmds` / `scan_cmds` / `session_cmds` | `focus` / `save-state`, `recall-state`, `handoff` / `scan-prompt` / `session`, `task`, `cctree` |
-| `grep_cmds` | `grep`, alone |
-| `catalog_cmds` | `partition`, `replica`, `derive`, `repair-index`, `compact`, `compact-log`, `rebuild`, `checkpoint`, `dump-log`, `merge-verb-aliases` |
-| `ingest_cmds` | `ingest`, `ingest-gmd`, `ingest-status`, `sync`, `reingest`, `tldr-warm`, `graphify-warm`, `init`, `import`, `export` |
-| `daemon_cmds` | `daemon`, `queue`, `watch`, `log`, `cli-log`, `telemetry`, `fingerprint` |
-| `hub_cmds` | `hub`, `bus`, `schedule`, `ui`, `projects`, `mcp`, `curator`, `refine` |
-| `query_cmds` | `query`, `describe`, `neighbors`, `top`, `co-occur`, `stats`, `info`, `list`, `run`, `save-query`, `primer`, `tools-primer`, `pagerank` |
-| `search_cmds` / `graph_cmds` / `vectors_cmds` | `context`, `recall`, `locate` / `link`, `unlink`, `add`, `canon`, `concept`, `coref`, `pairs` / `embed`, `search-dense` |
-| `removal_cmds` | `forget`, `untrack`, `vacuum`, `prune-noise`, `noise`, `unnoise`, `protect`, `unprotect`, `audit-same-as` |
-| `admin_cmds` / `learn_cmds` | `install-hooks`, `upgrade`, `version`, `rules` / `learn` |
-{#map-cli-table}
+| `store.py` (the core) | everything before the class; `__init__`; the binding and partition properties (`_fragment_binding` .. `resolve_bound_id_readonly`, `partition_id`, `log_path`); `_log_event(s)`, `_names_of`; `init`, `_active_slot_path`, `_connect`, `_migrate_entities_kind_check_if_needed`, `with_partition`, `_ensure_partition`, `_read`, `close`, `transaction`, `_maybe_commit`; the class constants `_MEMORY_BLOCK_JOIN`, `DERIVE_HISTORY_MAX` |
+| `store_entities.py` | upsert and resolve (`upsert_entity`, `bulk_upsert_entity`, `add_concept`, `get_entity*`, `resolve_*`, `_doc_at_path_ref`, `iter_entities`, `_name_of`, `_row_to_entity`, `_backfill_canonical_name_if_needed`, `entity_exists`, `find_entity_ids`); flags (`set_entity_flag`, `set_flag_by_selector`, `is_noise`, `noise_concept_ids`); describe (`describe_entity`, `explain_entity`, `find_describe_targets`); namespaces; `same_as_audit`; saved queries; `stats`; `append_sync_log` |
+| `store_memory.py` | `add_memory`, `add_memory_checked`; the idempotency keys; `refresh_memory_source_path`, `get_memory`, `item_meta`, `find_memory_any_partition`, `_tag_filter_sql`, `iter_memories`, `search_memories`; subjects; `recent_memories`, `forget_memory`, `_memory_entity_id`, `_memory_block_rows`, `_purge_memory_blocks`, `memory_facets`, `reclassify_memories`, `retag_memory`, `bulk_forget_memories`; reinforcement |
+| `store_links.py` | `deferred_links`, `link`, `unlink`, `unlink_many`, `derive_called_by`, `bulk_link`, `link_many`, weights; evidence (`add_evidence`, `clear_rel_evidence`, `take_rel_evidence_at`, `take_file_evidence`, `get_evidence`); the pending `rel:` references; `denotes`; canon; the coref sidecar and pair index |
+| `store_rank.py` | `content_rank` and the BM25 statistics it reads (`_mentions_*`, `_namespaced_leaf_index`, `_memory_block_postings`, `_memory_block_doclen`, `concept_df`, `code_fraction`, `mentions_tf_tail`, `_invalidate_content_rank_caches`, `_document_priors`, `_null_tf`, `_tf_transform`); `grep_evidence` |
+| `store_fragments.py` | linkage types and `merge_verb_alias`; fragment load, flush and repair; `load_bitmap`, `save_bitmap`, `_pack`; `rebuild_entities_indexes`, `repair_entity_links_index`, `iter_concept_ids_for_linkage` |
+| `store_vectors.py` | the Lance wrappers; pending embeddings |
+| `store_removal.py` | `purge_entity`, `fold_concept_dups`, `purge_orphan_gmd_blocks`, `_orphan_gmd_block_rows`, `purge_legacy_relpath_doc`, `purge_path`, `_memory_owned_anchor_ids`, `forget_by_selector`, `_clear_purged_bits`, `_bulk_purge_ids`, `untrack_by_path`, `_entities_for_paths`, `_purge_paths`, `vacuum`, `prune_noise` |
+| `store_derive.py` | tracked files (`mark_tracked`, `bulk_mark_tracked`, `get_tracked_mtime`, `list_tracked`, `stale_files`); `stamp_derive`, `unstamp_derive`, `_has_table`, `derive_counts`, `derive_history`, `_write_derive_history`, `derive_status`, `_memory_compile_status`, `clear_tracked_stamps`, `_clear_gmd_content_hashes` |
+| `store_partition.py` | `rename_partition`, `_merge_pending_refs`, `merge_partition` |
+| `store_replay.py` | `dump_catalog_to_log`, `apply_log_delta`, `_apply_one_event`, `_replay_concept`, `_apply_event_body`, `rebuild_index_from_log` |
+{#map-store-table}
+
+Projected, from the methods' sizes at `25c4bc76`: the core ~1,800 lines, the largest member
+(`store_links`) ~1,200. `apply_log_delta` and `_apply_event_body` have no caller in `src/` (16.6
+deletes them, post-mod); they move verbatim. {#map-store-notes}
+
+### `verbs.py` and its areas {#map-verbs}
+
+A `@verb` goes to its area's member; the members register into `VERBS` when the core imports
+them.
+
+| Module | Holds |
+|---|---|
+| `verbs.py` (the core) | the errors, `Verb`, `verb`, the schema builder; shared plumbing; store access; the queued outcome; payload builders; the schema export and hashes; the parity tables (`CLI_MAP` .. `TRANSPORT_CLI`); every patched name (`memory`, `memory_recall`, `focus`, `focus_note`, `matrix`, `session`, `queues`, `derive_denotes`, `snapshot_read`, ...); the import of `verbs_host`, which stays last |
+| `verbs_recall.py` | `rmx_context`, `rmx_query`, `rmx_memory_add`; the prompt recall's push half |
+| `verbs_session.py` | `rmx_ingest`, `rmx_save_state`, `rmx_recall_state`, `rmx_change_subject`, `rmx_projects`, `rmx_discover`, `rmx_where`, `rmx_search`, `rmx_locate`, `rmx_task`, `rmx_ingest_status` |
+| `verbs_memory.py` | `rmx_memory_compile`, `rmx_rules_check`, the memory payload helpers |
+| `verbs_hooks.py` | the hook paths the mod takes over: `rmx_focus_observe`, `rmx_scan_prompt`, `rmx_sync`, `rmx_rules_fire` |
+| `verbs_bus.py` | `rmx_bus_*`, with 6d's `rmx_bus_wait` |
+| `verbs_curation.py` | batch A: `rmx_curate`, `rmx_taxonomy`, `rmx_curator` |
+| `verbs_graph.py` | batch B: `rmx_graph`, `rmx_canon`, the session-memory reads |
+| `verbs_matrix.py` | batch C less its patched verbs: `rmx_refine` |
+| `verbs_identity.py` | `rmx_store_identity` |
+{#map-verbs-table}
+
+### `daemon.py` and its areas {#map-daemon}
+
+| Module | Holds |
+|---|---|
+| `daemon.py` (the core) | everything before `class Daemon` that members share; `Daemon` with `__init__` .. `_start_embedder_warmup`, `dispatch`, `_inflight_pop`, `_dispatch`, `_handle` and its four class constants; the runtime identity (`global _PROCESS_IDENTITY`); every patched name (the client: `ping`, `call`, `spawn_daemon`, `stop_daemon`, `read_pid`, `socket_path`, ...; `_op_embed`, `_op_ingest_path`, `_read_with_fallback`, `_learn_grep_hits`); daemonize; after the members block, `class Daemon` and the op tables (`OPS`, `INPROC_OPS`, `CLI_WRITE_OPS`, `CLI_OPS`) |
+| `daemon_serve.py` | `_ServeMixin`: the "option D" section (repair, heartbeat, writer lost, fast exit, final flush, `serve_forever`, the flush, hook-write, learn-queue and index-repair ticks) |
+| `daemon_replica.py` | `_ReplicaMixin`: the facts.log rotation and read-replica sections, and the watcher |
+| `daemon_ops_ingest.py` | `enqueue`, `flush_queue(_async)`, `sync_files`, `sync_since`, `ingest_path_start`, `ingest_gmd(_start, _status)`, `embed_start`, `mem_mirror_status`, `prestage_hashes` |
+| `daemon_ops_read.py` | `context`, `describe`, `query`, `grep_indexed`, `learn_from_grep`, `top_concepts`, `stats`, `ann_search`, `graph_recall`, `pagerank_compute` |
+| `daemon_ops_graph.py` | `upsert_entity`, `add_concept`, `add_linkage_type`, `link`, `unlink`, `link_canon`, `coref_link`, `denotes_link`, `compile_pairs`, `merge_verb_aliases`, `promote_edges`, `set_flag`, `forget`, `untrack`, `prune_noise`, `save_query` |
+| `daemon_ops_catalog.py` | `partition_*`, `derive_*`, `clear_tracked_stamps`, `replica_*`, `rebuild_index`, `repair_entities`, `repair_fragments`, `vacuum`, `checkpoint`, `snapshot`, `compact_factslog`, `embed_gc` |
+| `daemon_ops_memory.py` | `memory_*`, `subject_*`, `memory_index_graph` |
+{#map-daemon-table}
 
 ## Requirements {#requirements}
 
-**R0, before any move** {#r0}: from the syntax tree at the base sha, (1) every `refmatrix.cli`
-attribute a test patches, string targets included; (2) every name a test or `src` module reads
-through `refmatrix.cli`; (3) every place `cli.py` is named as a file: test path literals,
-`module:qualname` keys, non-recursive walks of `src/refmatrix`, unit globs, `scripts/`, `docs/`;
-(4) every outcome that differs today between `rmx <cmd>` and `python -m refmatrix.cli <cmd>`,
-with the spawn site that can reach it. If a production spawn site relies on two copies, stop and
-report.
+**R0, before any move** {#r0}: at the base, from the syntax tree, per family (`store`,
+`verbs`, `daemon`); the summary's before column. (29.5a's R0 is
+[[impl-task-29.5-cli-package#r0]].)
 
-**R1** {#r1}: ADR 0006 is the design; this spec restates none of its rules.
+1. **Patched:** every attribute of the core a test sets or patches, string targets included, and
+   every module the core imports that a test patches on it.
+2. **Read:** every name a test or `src` module reads through the core (the re-export inventory).
+3. **Source readers:** every test that names a core's file; keys an allow list on `<core>:` or
+   `<core>:<Class>.<method>` (`test_git_hooks_and_store_guard.py:1942`,
+   `daemon:Daemon.serve_forever`); restricts a census to one module (`mod == "store"`, the same
+   file's `:2091` helper); walks `src/refmatrix` non-recursively; reads `__file__` or source;
+   and every source guard that matches a callee by `ast.Name` only, which an `_st.<name>(...)`
+   call would blind ([[impl-task-29.5-cli-package#open-name-guards]]).
+4. **Import-time reads across the members block:** core statements that read a moved name when
+   the core is imported, and moved units whose decorators, defaults or class-level expressions
+   read a core name.
+5. Readers of `__qualname__`, `__module__`, `vars()` or `__dict__` of `Store` or `Daemon`,
+   `inspect.getsource` of either, and any pickling of a moved callable (0 in `src/` at
+   `25c4bc76`).
+6. **The cost:** the moved units that read a core name inside a loop (each read gains one
+   attribute lookup), handed to 0.95.0's profiling pass, whose baseline is 0.94.0 (L511).
+7. **The assessment** ([[#assessment-table]]) with `plan`'s projected sizes and criterion 5's
+   reading. A module that fails is not started.
+8. The defs added since `25c4bc76` and the member each lands in ([[#r9-inflight]]).
+9. Stamps whose pass name is not a key of `_DERIVE_PASS_MODULES`, per fleet store, read-only by
+   the lead. Expected zero ([[#r5]] 3).
+10. Learned and protected rows keyed on `store.py`, `daemon.py`, `verbs.py`, per live store,
+    read-only by the lead ([[#r9-store-event]]).
 
-**R2, the package** ([[refmatrix/adr-0006-module-layout-and-layering#late-core-list]]) {#r2}:
+**R1** {#r1}: ADR 0006, as amended, is the design; this spec restates none of its rules.
 
-1. A moved function reads a core name as `_cli.<name>` (`from refmatrix import cli as _cli`),
-   and assigns module state through it. That is the one textual change a move makes. It covers
-   every def, constant and piece of state in the core and every imported module in inventory 1.
-2. A patched name does not move, even with one user. A moved name in inventory 2 gets one
-   generated re-export line in the core.
-3. A group and its subcommands share one member. A member never imports a sibling: a callback
-   that invokes another member's callback writes `_cli.<name>`.
-4. The substitution applies to free names only; a parameter or local named like a core def is
-   never rewritten. A top-level name is defined in exactly one file of the package.
-5. `cli/__main__.py` imports by absolute name. `refmatrix.cli:cli_entry` and the re-exec are
-   unchanged. `cli.py` does not exist once the package does. No member's stem equals a
-   standard-library or installed top-level name.
+**R2, a family** ([[refmatrix/adr-0006-module-layout-and-layering#late-core-list]]) {#r2}. The
+families and aliases: `cli` (`_cli`, built), `store` (`_st`), `verbs` (`_verbs`, as
+`verbs_host` already reads it), `daemon` (`_dm`).
 
-**R2b, imports point down** {#r2b}. `handoff`'s three names and `telemetry`'s read of `main`
-are not moved by this task: their bodies read names tests patch on `refmatrix.cli`. {#r2b-stay}
+1. A moved unit reads a core name as `<alias>.<name>` and assigns module state through it,
+   annotations included ([[#fact-annotations]]). That is the one textual change a move makes.
+2. A patched name does not move. A name in inventory 2 gets one generated re-export line.
+3. A member never imports a sibling; it reads a sibling's def as `<alias>.<name>`, through the
+   re-export.
+4. Free names only. A top-level name is defined in one file of the family; a method name in one
+   class of it.
+5. No member's stem equals a standard-library or installed top-level name (29.5a's check).
+6. **A class family** (`store`, `daemon`): a mixin holds methods only (no `__init__`, no class
+   attribute, no method another mixin or the class defines;
+   [[refmatrix/adr-0006-module-layout-and-layering#composition-guards]]); the class lists its
+   mixins in the map's order; its class constants stay on it. {#r2-class}
+7. **The import point** ([[#fact-import-point]]): the members block follows every core
+   statement the members read when imported; a core statement that reads a member's name when
+   the core is imported (a `class` over mixins, the op tables) follows the block, in its
+   original order. Nothing else in a core moves. {#r2-import-point}
+8. **A shared helper** (Q1 (a)): a helper used by two or more members, or by a member and the
+   core at call time, goes to the member its area row names, else to its first user's member
+   in map order; the others read it through the core alias. 29.5a's rule (it stayed in the core)
+   remains `cli`'s. {#r2-shared}
 
-| Guard (`tests/test_import_layering_census.py`, `tests/test_module_size_census.py`) | Passes on | Planted must-fail |
+**R2b, imports point down** {#r2b}. Built in 29.5a, unchanged: `handoff`'s three names and
+`telemetry`'s read of `main` stay ([[task-29.3-converge-shapes#slice-h]]); L2's ratchet holds,
+`verbs_*` counted as the capability layer. {#r2b-stay}
+
+| Guard (`tests/test_import_layering_census.py` unless named) | Passes on | Planted must-fail |
 |---|---|---|
-| **nothing outside `refmatrix.cli` imports it**, at module level or inside a function. Two entries, keyed by module and names: `handoff` (`_sync_memory_dir`, `_subject_link`, `_subject_upsert`) and `telemetry` (`main`), owner [[task-29.3-converge-shapes#slice-h]] | the tree | a third importer; a listed module taking an unlisted name; an entry that matches no import |
-| **the engine does not import `verbs`**: a shrink-only ratchet, `graphread` 1, `handoff` 1, `recall` 1, `search` 3, `telemetry` 2 | the tree, and a lowered count | a count one higher; a sixth module; an import inside a function |
-| **no `src/refmatrix/cli/*.py` is over 3,000 lines** | the tree | a 3,001-line member |
+| L1: nothing outside `refmatrix.cli` imports it (built) | the tree | a third importer; an unlisted name; an entry that matches no import |
+| L2: the engine's imports of `verbs`, a shrink-only ratchet (built) | the tree | a count one higher; a module joining |
+| **the member census**, today `cli/` only, read from every `tools/split_maps/*.json` | the tree | per family: `from refmatrix.<core> import <name>`; a sibling import; a `global`; the core under another alias |
+| **the mixin census** | the tree | a mixin with `__init__`; with a class attribute; a method in two mixins, or in a mixin and the class; a mixin imported outside its family (`src` or tests); bases out of the map's order |
+| **the ceiling**, every `src/refmatrix/**/*.py`, re-landed in this file (29.5a's `tests/test_module_size_census.py` was cut) | the tree | a 3,001-line new module; an excepted file one line over its listed size; a row whose owner resolves to no spec; a row for a file that is gone or under 3,000 |
+| **the derive tables** (`tests/test_derive_pass_identity.py`) | the tree | a store member absent from `_DERIVE_CODE_MODULES`; a named file missing; `_DERIVE_PASS_MODULES` changed |
 {#censuses}
 
-**R3, every move is made by a tool** {#r3}. `tools/split_module.py` reads
-`tools/split_maps/cli.json` (def → member) and writes the result: a def's lines and the comments
-above it verbatim, then R2's substitutions from the syntax tree, and nothing else. Its tests
-cover a parameter, a local, an enclosing local and a comprehension variable that shadow a core
-name (not rewritten) and the same four free (rewritten). `--check <parent>` replays a commit and
-compares `src/` byte for byte, and re-checks each move from the compiler's `symtable`, without
-the tool's own scope logic. It refuses a `global` or a free name it cannot resolve.
+**R3, every move is made by a tool** {#r3}. `tools/split_module.py` as 29.5a built it, extended
+in phase 0, each extension with its tests ([[#red-list]]):
 
-**R4, commits and gates** {#r4}. Commit 0: the tool, the gates and the guards, each seen failing
-on its planted case. Then `git mv cli.py cli/__init__.py` with `cli/__main__.py`; then one commit
-per member, smallest first, in a littlebig clone.
+1. The map names its family: core, member path pattern, alias, kind (`defs`, or `methods` of a
+   named class), the area table, the import point. `cli.json` works unchanged, and `check`
+   still replays a 29.5a move commit.
+2. **`methods` mode:** a method's lines and the comments above it, verbatim, into its member's
+   `class _<Concern>Mixin:`, then R2's substitution. It refuses a zero-argument `super()`, a
+   name-mangled attribute, a class attribute, a `global` and a free name it cannot resolve.
+3. R2.7's import point and R2.8's shared helpers, computed from the syntax tree. It refuses a
+   moved unit whose decorators or defaults read a core name bound after the members block.
+4. `dump` and `gate` per family ([[#r4-gates]]); `check <parent>` replays byte for byte and
+   re-checks each unit from `symtable` and the AST un-substitution, as built.
+
+**R4, phases, commits and gates** {#r4}. One branch in a littlebig clone; the dev tree sees one
+merge, inside 0.94.0.
+
+| Phase | Commits |
+|---|---|
+| 0 | RED's tests ([[#red-list]]), seen failing; then the tool's extensions and the guards (GREEN); R0 |
+| 1 `store` | one commit per mixin, smallest first; then one commit adding the `store_*.py` files to `_DERIVE_CODE_MODULES` |
+| 2 `verbs` | if it passed R0: one commit per member, smallest first |
+| 3 `daemon` | if it passed R0: the two mixins, then the op members, smallest first |
+| 4 | the ceiling census with its exception rows (after the last move, as 29.5a placed it: [[impl-task-29.5-cli-package#census-placement]]); R10's docs |
+{#r4-phases}
 
 | Gate | When | Must be |
 |---|---|---|
-| the click tree: a sorted structural dump of `refmatrix.cli.main` (types by qualified name, never `repr`) | every commit, against its parent | byte-identical |
-| help text: `--help` of every path at a fixed width; `rmx tools-primer`; `scripts/gen-cli-tree.py --check` | every commit | byte-identical; exit 0 |
-| the surface: every name in inventories 1 and 2 resolves on `refmatrix.cli`; every name that left is in the map | every commit | holds |
-| the tool: `--check <parent>` | every move commit | exit 0 |
-| the verify set: this task's tests, every test file that imports `refmatrix.cli`, the nine repo guards | after the rename, the first member and the last | green, same E lines as at the base |
-| **the full suite** on `rmxtest7` | at the base sha and at the final sha | failures equal by (node id, E line); every base node id has the same outcome; the new tests pass |
+| **the family's surface**: `store`: for each name of `dir(Store)`, its kind, parameters (names, kinds, defaults; no annotation text) and docstring hash; `Store.__mro__` by name; every module-level name of `refmatrix.store` and its kind. `verbs`: `verb_schema()` and `verb_schema_hashes()`, the parity tables, `modgen --check`, the MCP tool list sorted (D18). `daemon`: each op table as an ordered (op, handler name) list; the `Daemon` surface as for `Store` | every commit, against its parent | byte-identical |
+| the surface: inventories 1 and 2 resolve on each core; every name that left is in the map | every commit | holds |
+| the tool: `check <parent>` | every move commit | exit 0 |
+| **no pass flips:** `git hash-object` of every file in `_DERIVE_PASS_MODULES` | every commit | unchanged |
+| the phase set: the family's guards, inventory 1's and 3's test files, `tests/test_split_module.py`, `tests/test_import_layering_census.py`, `tests/test_verb_parity.py` | each phase's last commit | green, same E lines as the base run |
+| **the full suite** on `rmxtest7` | the base and the final sha | failures equal by (node id, E line); every base node id the same outcome; the new tests pass |
 {#r4-gates}
 
-- The base run is this task's own baseline: it need not be clean, it must be equal.
-- **The one-copy probe** ([[#fact-identity]]) is seen failing at the base and lands in the
-  rename commit, which makes it pass. {#r4-probe}
-- A move commit edits no test, except a file in inventory 3, and there only the path, key or
-  glob that names the file. Any other edit means the move changed behaviour.
+- **The base run is 6b's verification run** on merged `master` (L510). If `git diff --stat
+  <its sha> <base> -- src tests scripts` is not empty, the base is run again. A difference at
+  the end is bisected by phase ends.
+- A move commit edits no test except a file in inventory 3, and there only the path, key or
+  glob that names the file (a census restricted to `store` reads the family). Any other edit
+  means the move changed behaviour. {#r4-tests}
+- 29.5a's one-copy probe stays green. {#r4-probe}
 
-**R9, the window and the release** {#r9}. No open branch or clone edits `cli.py` while the task
-runs; the lead announces it, and sessions on the dev tree reconnect `/mcp` after the merge.
-`PROJECT_PROFILE.md` `#layout`, `docs/ARCHITECTURE.md` and `docs/SYSTEM.md` are corrected where
-they name the file. The merge is a release with its own user go; the deploy note says that
-`~/refmatrix/src/refmatrix/cli.py` is absent after the fast-forward, with the smoke checks
-`rmx version -v` and `python -m refmatrix.cli version`.
+**R5, `store.py`** {#r5}
 
-**The store event** {#r9-store-event}. `cli.py` holds no store state: no schema, no stamp, no
-derive table names it, and a deploy changes no fleet store. The dev tree's own store does hold
-rows keyed on its **path**, and deleting the file from the watched tree purges them: 3 attached
-learned rows and 1 protected entity when counted on 2026-11-14
-([[measurement-learned-rows-cli-store-2026-11-14]]). So plan-29 D23 = (a) stays in its short
-form, the lead's: back up, count and export those rows from the backup, merge, count again
-after the sync, and write both counts in the merge commit.
+1. `class Store(<the ten mixins>)` in the map's order; 29.2's `TYPE_CHECKING`-only host is
+   accepted as a mixin's base.
+2. Every module-level name of `refmatrix.store` still resolves there; nothing before the class
+   moves.
+3. `_DERIVE_CODE_MODULES` gains the `store_*.py` files in one commit; `_DERIVE_PASS_MODULES` is
+   not changed. The union hash changes once; only a stamp under an unmapped pass name compares
+   against it (R0 9).
+4. **The derive digest stays out** (L355 (b); L509 does not restore it): the byte-for-byte
+   replay, the unchanged pass modules and the equal suite cover what it would show.
+   {#r5-digest}
+
+{#r5-list}
+
+**R6, private names across families: out** (L355 (b)). The census waits for the ADR's
+re-evaluation. {#r6}
+
+Its derive-pass rows wait with it. {#r6-pass-rows}
+
+**R7, the ceiling** {#r7}. The ceiling census ([[#censuses]]): no `src/refmatrix/**/*.py` over
+3,000 lines, except rows in `tools/module_size_exceptions.json` (file, lines at the base, date,
+reason, its [[#assessment-table]] row, owner). At the base the rows are `ingest.py`,
+`instructions.py`, `handoff.py`, `telemetry.py`, and `verbs.py` or `daemon.py` if one failed R0;
+each owner is [[#exceptions]]. The freeze is strict (Q124 (2)): a change that needs lines in an
+excepted file puts them in a sibling module or moves as many out. {#r7-list}
+
+**Exceptions** {#exceptions}: what resolves each row. `ingest.py`: 29.2's normalised hash
+removes criterion 6, and criterion 1 still fails, so its row ends with the composition decision
+([[refmatrix/adr-0006-module-layout-and-layering#composition-later]]). `instructions.py`,
+`handoff.py`, `telemetry.py`: the same decision, or a registry they gain. A split module's row:
+its failing criterion fixed, then a 29.5c spec.
+
+**R8, the maps are published** {#r8}: `tools/split_maps/store.json`, `verbs.json`,
+`daemon.json` (symbol, member). The citation tool and the re-pointing of specs, registry rows
+and pins stay 29.6's ([[task-29.6-citation-and-pin-repoint]]); until then the maps resolve a
+`store.py:NNNN` citation by hand, and row 7's specs cite `module.py::symbol` (Q6).
+
+**R9, the window and the release** {#r9}
+
+1. **Alone, in the quiet window** (L509): after 6b's fixes merge, after row 6d and 0.93.0's fix
+   round are merged and deployed, before row 7's build. No open branch or clone edits
+   `src/refmatrix/` while a phase runs; the lead announces it.
+2. **The files 6d and 0.93.0's fix round change**, taken as they stand at the base: {#r9-inflight}
+
+   | File | Changed by | 29.5b |
+   |---|---|---|
+   | `verbs.py` | 6d (`rmx_bus_wait`, `bus_pub`'s origin); green-0930f (`writes_memory`, `MEMORY_WRITE_ACTIONS`, `refuse_storeless_verb_write`) | split: `rmx_bus_wait` to `verbs_bus`; the store-less refusal goes by R2.8 and stays reachable on `refmatrix.verbs` (the CLI and `mcp.py` read it) |
+   | `verbs_host.py` | 6d (`hub-wait`) | a member already; not moved, not edited |
+   | `daemon.py` | green-0930r (writer-swapping ops refused during a cooperative ingest; the claims at `:4200`, `:7330`); fix-601 (`focus_observe`) | split: each op carries its new text to its area member; the shared refusal goes by R2.8 |
+   | `hub.py`, `bus.py`, `stm.py`, `hooks.py`, `hook_budget.py`, `mcp.py`, `cli/hub_cmds.py`, `cli/state_cmds.py`, `cli/removal_cmds.py`, `cli/__init__.py` | 6d, fix-601, green-0930w, green-0930f | not split and not edited: they read the cores by attribute; under the ceiling census |
+
+3. **Released in 0.94.0 with 6b:** one release pass, one deploy (L510). The deploy note: after
+   the fast-forward the `store_*`, `verbs_*` and `daemon_*` files exist; restart every daemon,
+   the hub and the model workers at once (a process that imported an old core and then imports
+   a new member fails); smoke checks `rmx version -v`, `rmx daemon status`, `rmx hub status`,
+   `rmx verb run rmx_store_identity`, `python -m refmatrix.cli version`.
+
+**The store event** {#r9-store-event}. Rewriting `store.py`, `daemon.py` and `verbs.py` in a
+watched tree purges the dev tree's rows keyed on those paths (bug-107). plan-29 D23 = (a), in
+29.5a's short form, the lead's: back up, count and export those rows from the backup, merge,
+count again after the sync, both counts in the merge commit. A deploy changes no fleet store.
+
+**R10, docs** {#r10}: `PROJECT_PROFILE.md` `#layout`, `docs/ARCHITECTURE.md`,
+`docs/SYSTEM.md`, and the `ch-bsd` overlay and skill (`.claude/agents/ch-bsd.local.md`,
+`.claude/skills/ch-bsd-local/SKILL.md`: "`verbs.py` (`@verb`)" becomes the `verbs` family), where
+each names a moved concern.
+
+## RED's list {#red}
+
+RED writes these at the base, each seen failing for the reason it names; GREEN never changes
+them. Tests extend `tests/test_split_module.py` and `tests/test_import_layering_census.py`
+unless named.
+
+| # | Test | Fails at the base because |
+|---|---|---|
+| T1 | `methods` mode on a synthetic core: a core name read as `<alias>.<name>` from a method; `self.<x>`, a parameter, a local and a comprehension variable named like a core def not rewritten; `@property`, `@staticmethod`, `@classmethod` kept; refusals of `super()`, `self.__x`, a class attribute, a method in two mixins | the tool has no `methods` mode |
+| T2 | the import point: a synthetic core with a class over mixins and a table naming moved defs; the tool places both after the block, and refuses a moved default that reads a later core name | no such rule |
+| T3 | a shared helper lands in one member; its sibling reads `<alias>.<name>`; the core re-exports it; the `symtable` re-check passes that and names a bare read | no such rule |
+| T4 | `check` replays a 29.5a move commit (a regression case, passing) and a `methods` move | no `methods` replay |
+| T5 | `gate` per family names its surface on a planted change: a `Store` method's default, an op's handler, a verb's description | no dumps for the three families |
+| T6 | **the patch still lands** (AC-3), per family: for each name in inventory 1, patch it on the core, invoke a moved unit that reads it, see the patched object, and the unit's `__module__` is its member | the units are not in members |
+| T7 | the member census per family; the mixin census | no such families or mixins |
+| T8 | the ceiling census | seven modules over, no exceptions file |
+| T9 | the derive tables | the store members are absent |
+{#red-list}
 
 ## Acceptance {#acceptance}
 
 - **AC-1:** each gate and guard was run once on its planted break and failed, naming it. {#ac-1}
 - **AC-2:** every commit passed its gates; the two full suites are equal as [[#r4-gates]] says;
   the summary lists the base failures and the same failures at the end. {#ac-2}
-- **AC-3: the patch still lands.** For every name in inventory 1, a probe patches it on
-  `refmatrix.cli`, invokes a moved command that uses it, and sees the patched object called. A
-  census fails on a member that binds a core name by `from refmatrix.cli import` and on one
-  with a `global` for a core name. {#ac-3}
-- **AC-4: the entry points work as processes.** `python -m refmatrix.cli version` exits 0, with
-  and without the re-exec; the one-copy probe passes; the `rmx` script resolves `cli_entry`; a
-  planted `cli/json.py` fails the naming check. bug-383 closes with the probe as its guard.
-  {#ac-4}
-- **AC-7, AC-13:** the three guards of [[#censuses]] pass on the tree and fail on each planted
+- **AC-3: the patch still lands** for every name in each family's inventory 1 (T6); the member
+  census fails on a from-import and on a `global`. {#ac-3}
+- **AC-4** (29.5a, met): the entry points work as processes; bug-383's probe passes. {#ac-4}
+- **AC-5:** `Store` (and `Daemon` if split) are made of method-only mixins in the map's order;
+  the mixin census passes on the tree and fails on each plant. {#ac-5}
+- **AC-7, AC-13:** every guard of [[#censuses]] passes on the tree and fails on each planted
   case. {#ac-7}
-- **AC-11:** `tools/split_maps/cli.json` is the published symbol map (symbol, new member), and
-  `refmatrix.cli:cli_entry` imports under that name in a child process. {#ac-11}
+- **AC-11:** the maps of [[#r8]] are published, and `refmatrix.store:Store`,
+  `refmatrix.daemon:OPS` and `refmatrix.verbs:VERBS` import under those names in a child
+  process. {#ac-11}
 - **AC-12: no check went blind.** Each test in inventory 3 is re-pointed in the commit that
-  moves what it reads and fails on its own planted case in the **new** location; the
-  non-recursive walk in `test_task21_1_agent_usage_report.py` is made recursive. {#ac-12}
+  moves what it reads, and fails on its own planted case in a member. {#ac-12}
+- **AC-14:** the summary holds the assessment with `plan`'s projected sizes, criterion 5's
+  reading, each exception row and its owner, the defs added since `25c4bc76` with their
+  members, and R0 6's loop reads. {#ac-14}
+- **AC-15: no pass flips:** every `_DERIVE_PASS_MODULES` file byte-identical at every commit;
+  R0 9's count in the summary. {#ac-15}
 
 ## Out {#out-of-scope}
 
-Each is decided in ADR 0006 or an earlier version of this spec, is not built here, and is
-re-evaluated after the mod (L355 (a)).
-
-- The `store.py` split into mixins. {#r5}
-- The store's concern map. {#map-store}
-- Its module table. {#map-store-table}
-- The derive digest and its golden. {#r5-digest}
-- The private-name census and making cross-module `_names` public. {#r6}
-- The derive-pass rows of that census. {#r6-pass-rows}
-- The ceiling and exception rows for every module but `cli/`; assessing `daemon.py`, `verbs.py`,
-  `ingest.py`, `telemetry.py`. {#r7}
-- The citation tool; re-pointing specs, registry rows and unit fixtures that name `cli.py`. The
-  map resolves them by hand until then. {#r8}
-- The citation fixtures. {#ac-8}
-- The bug census, the collision replay as a script, and every other R0 script.
-- Phase 4: the test regroup and T1's steps (L353 is undone by L355).
-- Moving `_root_from_projects_slug`, `handoff`'s three names or `telemetry`'s read down; any
-  behaviour change or bug fix; a formatter pass; the old AC-5, AC-6, AC-8 to AC-10, AC-14 to
-  AC-22.
+- Splitting `ingest.py`, `instructions.py`, `handoff.py` or `telemetry.py`; any module that fails
+  R0.
+- `Store` or `Daemon` as composed objects
+  ([[refmatrix/adr-0006-module-layout-and-layering#composition-later]]).
+- The private-name census and its pass rows ([[#r6]]); the derive digest ([[#r5-digest]]).
+- The citation tool and its fixtures; 29.6's pass ([[#r8]]). {#ac-8}
+- Moving L2's shared primitives out of `verbs` (ADR 0006 question 1); the `handoff` and
+  `telemetry` seam (29.3 slice h); the test regroup.
+- Any behaviour change or bug fix; a formatter pass; editing `cli/`.
 
 {#out-of-scope-list}
 
 ## Process and decisions {#decisions}
 
-One agent builds it, tests and moves, each test seen failing first; the lead reads the diff. No
-RED/GREEN split, no mutation loop, no ch-bsd: a mechanical move is neither hook-runtime nor
-store-writing code (L355 (c)). Standing decisions: plan-29 D16 (the core stays in
-`cli/__init__.py`), D18 (the tree is compared as a sorted dump, not by insertion order), D23
-(short form above), D24 (one copy under `-m`); Q124 (the ratchet; entries keyed by module and
-names); L350 (2) (`session_cmds` cut in four). {#decisions-body}
+Phase 0 is a first build (the tool's new modes and the guards), so RED and GREEN are two
+`ch-builder` agents ([[#red-list]]; CLAUDE.md `#practice-stance`); GREEN then makes every move.
+No mutation loop; 0.94.0's one release pass covers it. Standing: plan-29 D16 (a core keeps its
+module's name), D18 (sorted comparison, applied to `VERBS`), D19 (`refmatrix.store` stays a
+module, `Store` one class), D21 (the store cut by method), D23 (short form), D24 (built); Q124;
+L350 (2). {#decisions-body}
 
 ## Open questions {#open-questions}
 
-1. **Does D23's count and export stay for `cli.py`?** Recommended: **(a)** yes, in the short form
-   of [[#r9-store-event]]: about four rows, minutes of the lead's time, and removal without a
-   record is what the user's rule forbids. (b) Skip it: the file holds no store state.
-2. **Where does it run in the six-item queue?** Recommended: **(a)** as soon as no open branch
-   edits `cli.py`: after H1.c3 merges and before I1.g's GREEN starts, so that later work adds
-   its commands to a member. (b) After window 2, as the queue lists it: every task before it
-   that registers a command lands in the 16,502-line file first.
+Each with the recommended answer first.
+
+1. **A shared helper in `verbs` and `daemon`:** (a) it lives in one member and the others read
+   it through the core alias (R2.8; ADR rule 6 allows it), so both cores can come in under
+   3,000; (b) it stays in the core, as in `cli`, and both likely fail criterion 4. **Rec (a).**
+   {#q1}
+2. **`instructions.py`, `handoff.py`, `telemetry.py`, over the ceiling and not named by L509:**
+   (a) assessed in this table, they fail criterion 1 and take exception rows (the freeze puts
+   new code in sibling modules); (b) split by hand-chosen areas in 29.5b. **Rec (a).** {#q2}
+3. **The phase order:** (a) `store`, then `verbs`, then `daemon` (L509's order; the module that
+   needs both seams last), and a module failing R0 is not started without holding the rest;
+   (b) by merge traffic (`verbs`, `daemon`, `store`). **Rec (a).** {#q3}
+4. **Process:** (a) RED and GREEN for phase 0, GREEN alone for the moves; (b) one agent, as
+   29.5a under L355 (c). **Rec (a)** (CLAUDE.md `#practice-stance`, a first build). {#q4}
+5. **Re-land the ceiling census** cut by `2c57b794` (2026-11-30, process-only tests): (a) yes,
+   for every module, as L509's "size guard"; (b) `cli/` only. **Rec (a).** {#q5}
+6. **Row 7's specs, written during 6b:** (a) the lead's brief tells their authors to cite
+   `module.py::symbol`, which the maps resolve after the split; (b) line citations, re-pointed
+   by hand. **Rec (a).** {#q6}
+7. **The `VERBS` order** ([[#fact-registry-order]]): (a) accept it, compared sorted (D18); other
+   MCP clients see `tools/list` in a new order; (b) keep the order, which needs a code change.
+   **Rec (a)**, if R0 finds no reader of the order. {#q7}
+8. **The ADR 0006 amendment** proposed with this revision (the import point, the `daemon`
+   family, the implementation line, the ceiling census's drift): (a) accept it with the spec;
+   (b) send it to the user first. **Rec (a)**, since L509 already decided its substance. {#q8}
 
 {#open-questions-list}
