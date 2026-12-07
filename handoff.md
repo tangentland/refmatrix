@@ -38,10 +38,13 @@ Re-issue `/goal finsih the mod/plugin development` to resume. {#active-goal-body
 - **Agents running at save time:** red-6d · ch-builder (RED) · branch `red-6d` · clone
   `/Volumes/littlebig/refmatrix-red-6d` · base `4388e761` · artifact
   `workflow/implementation_summaries/6d-red-notes.md` + test commits · no DB prefix · brief
-  `workflow/agents/red-6d.md`. Done and idle: green-0930w/r/f, fix-601, arch-6d, red-0930.
-- **Pending user decisions:** start 0.94.0's planning now (row 6b's triage and the 29.5b spec
-  revision, read-only; builds wait for 0.93.0's deploy)? Lead recommends yes; it relaxes
-  L504/L505's start gate for planning only. Next Q is Q256.
+  `workflow/agents/red-6d.md`. Also: tri-6b · ch-builder (Sonnet, medium) · branch `tri-6b` · clone
+  `/Volumes/littlebig/refmatrix-tri-6b` · base `25c4bc76` · artifact `workflow/plans/6b-triage.md`
+  · brief `workflow/agents/tri-6b.md`; arch-295b · ch-architect · branch `arch-295b` · clone
+  `/Volumes/littlebig/refmatrix-arch-295b` · base `25c4bc76` · artifact the revised task-29.5 spec ·
+  brief `workflow/agents/arch-295b.md`. Done and idle: green-0930w/r/f, fix-601, arch-6d, red-0930.
+- **Pending user decisions:** none open (Q256-Q262 answered: L531, 0.94.0's planning started
+  read-only). Next Q is Q263.
 - **Recorded this session:** L526-L530, Q250-Q255 ([[ledger-rulings]], [[ledger-questions]]).
 - **The user's to-dos:** `claude auth login` before 2026-12-08 (the sign-in ends 12-08..12-11).
 
