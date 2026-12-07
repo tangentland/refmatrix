@@ -27,7 +27,7 @@ def _patch_daemon(monkeypatch, calls):
 def test_query_sends_expr_not_dsl(monkeypatch, tmp_path):
     calls = _Calls({"query": {"ok": True, "result": {"rows": []}}})
     _patch_daemon(monkeypatch, calls)
-    monkeypatch.setattr(mcp, "_resolve_root", lambda a: tmp_path)
+    monkeypatch.setattr(mcp, "_resolve_root", lambda a, *_: tmp_path)
     out = mcp._t_query({"dsl": "mentions:x"})
     assert "error" not in out
     op, args = calls.log[0]
@@ -38,7 +38,7 @@ def test_query_sends_expr_not_dsl(monkeypatch, tmp_path):
 def test_ingest_semantic_defaults_on(monkeypatch, tmp_path):
     calls = _Calls({"ingest_path_start": {"ok": True, "result": {"job_id": "j"}}})
     _patch_daemon(monkeypatch, calls)
-    monkeypatch.setattr(mcp, "_resolve_root", lambda a: tmp_path)
+    monkeypatch.setattr(mcp, "_resolve_root", lambda a, *_: tmp_path)
     mcp._t_ingest({})
     op, args = calls.log[0]
     assert op == "ingest_path_start" and args["semantic"] is True
@@ -50,7 +50,7 @@ def test_ingest_semantic_defaults_on(monkeypatch, tmp_path):
 def test_memory_add_routes_legacy_partition(monkeypatch, tmp_path):
     calls = _Calls({"memory_add": {"ok": True, "result": {"id": 1}}})
     _patch_daemon(monkeypatch, calls)
-    monkeypatch.setattr(mcp, "_resolve_root", lambda a: tmp_path)
+    monkeypatch.setattr(mcp, "_resolve_root", lambda a, *_: tmp_path)
     from refmatrix import verbs
     monkeypatch.setattr(verbs, "memory_partition", lambda root: "memory-proj")
     mcp._t_memory_add({"name": "n", "content": "c"})
@@ -76,7 +76,7 @@ def test_recall_defaults_project_scope_and_excludes_session(monkeypatch, tmp_pat
 
     calls = _C()
     _patch_daemon(monkeypatch, calls)
-    monkeypatch.setattr(mcp, "_resolve_root", lambda a: tmp_path)
+    monkeypatch.setattr(mcp, "_resolve_root", lambda a, *_: tmp_path)
     from refmatrix import verbs
     monkeypatch.setattr(verbs, "memory_partition", lambda root, **kw: "p")
     out = mcp._t_memory_recall({"query": "q"})
@@ -92,7 +92,7 @@ def test_context_passes_knobs_and_decodes_body(monkeypatch, tmp_path):
     body = json.dumps({"ref": "x", "helix_note": "[helix] ...", "groups": {}})
     calls = _Calls({"context": {"ok": True, "result": {"body": body}}})
     _patch_daemon(monkeypatch, calls)
-    monkeypatch.setattr(mcp, "_resolve_root", lambda a: tmp_path)
+    monkeypatch.setattr(mcp, "_resolve_root", lambda a, *_: tmp_path)
     out = mcp._t_context({"ref": "x", "expand": 5, "hit_lines": "text",
                           "max_tokens": 900, "linkage": "mentions"})
     op, args = calls.log[0]
