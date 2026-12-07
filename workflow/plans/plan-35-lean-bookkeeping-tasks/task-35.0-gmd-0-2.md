@@ -191,16 +191,17 @@ agreed with arch-360 ([[#d2-edges-agreed]]). {#d2-edges-why}
   rel: ships-in -> [[pop/releases/0.94.0]] {items="bug-585, 34.1" since=2026-12-07}
   ```
 - **Version.** Edge attributes are 0.1 syntax, so both parsers read them in every doc. Lint
-  checks them only in 0.2 docs, so a 0.1 doc lints as it did (G1). Nine lines in 0.1 docs use a
-  colon form (`{ruling: "L130"}`, `{note: "…"}`), which the grammar reads as no attributes; they
-  are 36.8's to rewrite or read ([[#d2-edges-agreed]]).
+  checks them only in 0.2 docs, so a 0.1 doc lints as it did (G1). Forty `rel:` lines in 24 docs,
+  all 0.1, write a colon form instead (`{ruling: "L130"}`, `{bug: "bug-196"}`), which both
+  parsers read as no attributes. 35.0 rewrites them ([[#d2-colon-rewrite]]).
 - **Several targets on one line** (`rel: v -> [[a]] [[b]] {k=v}`) give one edge per target, each
   with the same attributes.
 - **Identity.** An edge is `(owner, verb, target)`, where the owner is D4 step 4's: the nearest
   anchored heading above the line, or the doc root. Attributes are not part of identity, so a
   changed attribute is not a dropped edge (D4).
 - **A table row with no anchor of its own** is targeted through its table's anchor plus a `row`
-  attribute, as seven corpus lines already do:
+  attribute. Two corpus lines already do this, and twelve more say it in the colon form (`row:`,
+  `rows:`):
 
   ```text
   rel: derives-from -> [[ledger-rulings#rulings]] {row=L513}
@@ -228,6 +229,33 @@ agreed with arch-360 ([[#d2-edges-agreed]]). {#d2-edges-why}
   store; L570's store check is D2c's ([[#d2-source]]).
 - **Settled by the lead (A2, A3):** a commit is a target node ([[#d2-edges-commit]]), and a
   per-kind schema keeps node attributes intrinsic ([[#d2-edges-schema]]). {#d2-edges-body}
+
+### The colon-form rewrite {#d2-colon-rewrite}
+
+Forty lines carry qualifiers that no parser reads, so 36.8's first store would hold nothing for
+them. Lint's new codes cannot catch them, because they sit in 0.1 docs. 35.0 rewrites them as a
+build AC (A16), on the lead's ruling that a migration AC does it, in 35.0 or in 35.3 where the
+docs move to 0.2. It is 35.0's because none of the 24 docs is one that 35.3 moves to 0.2: they
+are ch-bsd reports, plans, task specs, implementation summaries and two docs under `docs/`,
+while 35.3 bumps the POP, `OPEN.md`, `CLOSED.md` and `releases.md`. {#d2-colon-why}
+
+- **Census.** These are the `rel:` lines outside fences whose `{...}` tail does not parse whole
+  under `_ATTR_LIST_RE`: 40 lines, all in the colon form, in 24 files, every one `gmd: "0.1"`
+  (at `c738a42a`). The two lines that parse whole are the `{row=…}` lines above.
+- **The rewrite is mechanical.** `{k: "v", k2: "v2"}` becomes `{k=v k2="v2"}`. Keys and values
+  stay verbatim; a value is bare when it is a run of non-space characters without `"`, `{` or `}`,
+  and quoted otherwise, as `edge set` writes values (D4). No key is renamed: `ruling`, `bug` and
+  `rows` stay. Whether 36.8 wants them normalized to `row` is put to arch-360
+  ([[#d2-edges-agreed]]).
+- **A script, not a hand edit:** `scripts/gmd-rewrite-colon-edge-attrs.py PATH...`, committed by
+  GREEN. It rewrites only a line whose tail parses whole as colon pairs, and only when the pairs
+  the new tail parses to equal the old ones; any other unparsed tail is printed, counted and left.
+  The lead re-runs it after the merge on any colon line that reached master meanwhile.
+- **The class, not only the site.** Agents wrote the 40 lines by copying the form, so it would
+  return. `scripts/check-gmd-parity.py` gains one check over every doc in its scope, whatever the
+  version: a `rel:` tail that does not parse whole is `[edge-attrs-unread] <file>:<line>: {…}`,
+  an error. This is refmatrix's gate, not lint, so G1 holds: lint's output on a 0.1 doc does not
+  change. The other three edge codes stay 0.2-only. {#d2-colon-body}
 
 ### Commit targets (A2) {#d2-edges-commit}
 
@@ -316,9 +344,11 @@ A1 ask 2). {#d2-schema-why}
 
 Where each point stands with arch-360 (36.0, 36.8):
 
-- **Pending:** the grammar, several targets per line, the identity, the `row` convention,
-  `rel_attrs` keyed by line, and who rewrites the nine colon-form lines (my recommendation:
-  36.8's builder).
+- **Pending:** the grammar, several targets per line, the identity, the `row` convention (and
+  whether 36.8 wants the colon lines' `ruling`, `bug` and `rows` keys normalized to `row`), and
+  `rel_attrs` keyed by line.
+- **Settled by the lead:** the forty colon-form lines are 35.0's to rewrite
+  ([[#d2-colon-rewrite]]), not 36.8's.
 - **Pending:** the commit node's store shape ([[#d2-edges-commit]]).
 - **Pending:** `weight` against the bridge's authority weight. `_authority` already writes
   `entity_links.weight` today; whether an edge's `weight` multiplies it, overrides it or takes
@@ -807,9 +837,10 @@ edge attributes, and C's `view render` writes through B's write contract and loc
     - No lane runs it.
   - Refmatrix: `src/refmatrix/ingest_gmd.py` (`parse_gmd` node attributes and
     `GmdNode.rel_attrs`, meta key order, commit refs), `src/refmatrix/instructions.py` (one
-    regex, `PRACTICE_EDGE_RE`, risk 17), `scripts/check-gmd-parity.py`, new
-    `scripts/check-attr-rebuild.py` (D2c), new `tools/gmd/UPSTREAM`, new
-    `scripts/check-gmd-vendor.py`, `tools/gmd/audit.py`.
+    regex, `PRACTICE_EDGE_RE`, risk 17), `scripts/check-gmd-parity.py` (with
+    `[edge-attrs-unread]`), new `scripts/check-attr-rebuild.py` (D2c), new
+    `scripts/gmd-rewrite-colon-edge-attrs.py` and the 24 docs it rewrites, new
+    `tools/gmd/UPSTREAM`, new `scripts/check-gmd-vendor.py`, `tools/gmd/audit.py`.
 - **B, sections** (35.4 needs it): D3, D4. In `section.py`: `section get|set`, `attr set`,
   `edge set|rm` and the write lock, plus SPEC's new §6a extent and §6b write contract.
 - **C, views** (35.3 needs it): D5, in `lint.py` and `section.py` (`view render`, `view show`),
@@ -925,6 +956,7 @@ unless a row says otherwise.
 | A13 | A | `test_record_schema_is_enforced_per_kind` [`.gmd/config.yml` declaring `pop-row` with `attrs: [order, state]` and `edges: [ships-in]`; a 0.2 `pop-row` record carrying `release: 0.94.0`, `rel: refs -> …` and `{#x note=y}` on a heading; the same record at 0.1; a 0.2 doc of an undeclared node type with the same lines; config faults: a kind without `edges:`, a block list `- order` under `attrs:`, a kind twice, an unknown verb in `edges`] | `schema-attr` naming `release` and `note`, `schema-edge` naming `refs`, exit 1; the 0.1 and the undeclared docs: neither code; each config fault: `bad-config` naming `.gmd/config.yml:<line>`, exit 1 | no `schema-attr` or `schema-edge` in lint's output |
 | A14 | A | `test_a_rebuild_from_the_files_reproduces_the_store` [a 0.2 corpus ingested with `rmx ingest-gmd` into a short-root store; then, each followed by `rmx ingest-gmd`, an attribute changed, one removed, a record deleted and an anchor renamed; then `scripts/check-attr-rebuild.py --store`; then a key written into one node's meta in that store only; a file edited after its last ingest; a scope with no GMD file] | after the edits: exit 0, and the summary counts the nodes compared; the store-only key: exit 1, a `[rebuild-parity]` line naming the node and the key as `store-only`; the edited file: skipped, counted and printed, not compared; the empty scope: `compared none`, exit 1 | `can't open file …check-attr-rebuild.py` |
 | A15 | A | `test_practice_amendments` (extended, `tests/test_instruction_units.py`) [a new case: the project's unit carries `rel: amends -> [[practice-fixture-amend#<unit>]] {row=L1}`] | served exactly as the plain `amends` case is: the amended text, and no `rel:` line left in the served text | the packaged text is served and the `rel:` line stays in it (the edge is not read) |
+| A16 | A | `test_no_rel_line_carries_an_unread_attribute_tail` (in `test_gmd_anchor_parity.py`) [fixture 0.1 docs with `{ruling: "L130"}`, `{bug: "bug-112", gate: "fixed and reachable from master"}` and `{row=L130}`; the rewrite script on copies of the first two; the real repo scope through the parity script] | the colon lines: exit 1, one `[edge-attrs-unread]` line each, naming file and line; `{row=L130}` is clean; the rewritten copies parse to the same pairs (`ruling=L130`; `bug=bug-112 gate="fixed and reachable from master"`) and pass; the real scope has no `[edge-attrs-unread]` line | no `[edge-attrs-unread]` check: the colon lines pass, and the real scope's 40 lines go unnamed |
 | B1 | B | `test_section_get_returns_the_extent` [heading with a subsection and trailing blanks; a fenced `## Fake`; paragraph; list item with continuation and nested item; table row] | stdout is the file's bytes over D3's extent; `sha == sha256(text)`; the stderr line | `unknown subcommand 'section'` |
 | B2 | B | `test_section_set_splices_only_the_section` [a plain file at mode 0640; a symlinked doc] | `--apply --base`: bytes outside the span identical; the section equals the content; mode 0640 kept; inode changed; no candidate left; a `get` returns the new `sha`; the symlink is still a link and its target holds the change | as B1 |
 | B3 | B | `test_section_set_refuses_an_unnamed_graph_drop` [drop `#sub`, drop a `rel:`, move a `rel:` under another anchored heading, an unclosed fence, rename the target, a sibling heading inside; a `rel:` moved past a paragraph anchor under one heading; `--drop-anchor sub` on a replace that keeps `#sub`; the unclosed fence with every anchor it swallows named by `--drop-anchor` (the `6b6a610` shape)] | refused, file unchanged; the first three apply once named; the paragraph-anchor move applies unnamed (same owner, D4 step 4); naming the kept `#sub` is refused, naming it; the fence is refused even with its anchors named (the fence gate, not the graph diff, refuses it) | as B1 |
@@ -1026,7 +1058,9 @@ unless a row says otherwise.
   51. the rebuild check compares only the keys the rebuild has, so a store-only key passes (A14);
   52. a stale file compared, or skipped uncounted (A14);
   53. `compared none` exits 0 (A14);
-  54. `PRACTICE_EDGE_RE` still ends at `]]` (A15).
+  54. `PRACTICE_EDGE_RE` still ends at `]]` (A15);
+  55. the rewrite changes a value or drops a key (A16);
+  56. the `[edge-attrs-unread]` check skips 0.1 docs (A16).
 - **Untested, by design.** No test covers step 5's refusal of a lint that times out, exits 2 or
   prints no summary. It would need a fake `lint.py`, and `section.py` imports the real one. The
   lead reads that path in the merge review.
