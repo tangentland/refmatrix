@@ -441,24 +441,21 @@ _BUS = "the bus lives in the global store by design (tier hub); no project memor
 _STM = "the session's short-term state (ring, focus, task stack); it reaches memory rows only " \
        "through save-state or summarize --promote, which are refused"
 _FILES = "file ingest: the global store refuses it on its own (store.is_memory_only_root)"
-# PROPOSED by red-0930 for the lead's ruling (0930-red-notes #exempt): (verb, action) -> reason.
+# Proposed by red-0930 (0930-red-notes #exempt), ruled by the lead (green-0930f A1, L528):
+# (verb, action) -> reason. L528 moved `rmx_matrix`'s write actions, `rmx_canon` link and
+# `rmx_derive_denotes` off this table: a graph write from a store-less dir other than `$HOME`
+# is refused like a memory write (the global store is memory-only).
 _STORELESS_EXEMPT = {
     **{(v, None): _BUS for v in ("rmx_bus_archive", "rmx_bus_delete", "rmx_bus_mark_read",
                                  "rmx_bus_pub", "rmx_bus_purge", "rmx_bus_read",
                                  "rmx_bus_unarchive")},
-    ("rmx_canon", "link"): "wires a concept to a canon hub concept; no memory row (issue 6)",
     ("rmx_curator", "drain"): "deletes the curator spool files its token names; no store row",
-    ("rmx_derive_denotes", None): "adds `denotes` edges between rows already in the store; no "
-                                  "memory row added or removed (issue 6)",
     **{("rmx_focus", a): _STM for a in ("clear", "clear_subject", "detour", "return")},
     ("rmx_focus_note", None): _STM,
     ("rmx_focus_observe", None): _STM,
     ("rmx_task", "push"): _STM, ("rmx_task", "pop"): _STM, ("rmx_task", "swap"): _STM,
     ("rmx_ingest", None): _FILES,
     ("rmx_sync", "flush"): _FILES, ("rmx_sync", "enqueue"): _FILES,
-    **{("rmx_matrix", a): "low-level graph edits on the named store, not memory rows (issue 6)"
-       for a in ("add_concept", "add_entity", "add_linkage_type", "link", "save_query",
-                 "unlink")},
     ("rmx_memory", "promote"): "writes the global store by name: its explicit global route",
     ("rmx_memory", "score"): "updates recall scores of rows already in the store; adds or "
                              "removes no row",
