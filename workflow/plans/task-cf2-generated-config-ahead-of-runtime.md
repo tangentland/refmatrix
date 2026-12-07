@@ -16,7 +16,7 @@ metadata:
 
 > POP row 6b (the addendum's 0930-CF1 row) · kind: class fix, RED and GREEN apart (L382) ·
 > holds 0.94.0 (L525 Q248) · folds bug-492 (G14 keeps 448, 592, 593, 599) · approved L545
-> (Q294-Q297 = a, Q298 = b: route bodies in scope, [[#bodies]]) · read at `0b56bc61`, bodies at `72228fa5`.
+> (Q294-Q297 = a, Q298 = b: route bodies in scope, [[#bodies]]) · read at `0b56bc61`, bodies at `72228fa5`, rev-specs' `#tcf2` folded at `e775278e`.
 
 rel: implements -> [[2026-12-07-pattern-generated-config-ahead-of-runtime#class-fix]]
 rel: implements -> [[bsd-open-findings#open-table]]
@@ -46,18 +46,20 @@ Generators that name a runtime capability, at `0b56bc61`. "Today" lists the chec
 |---|---|---|---|---|
 | `hooks._claude_hook_block` → `.claude/settings.json` | `rmx <cmd> <flags>` per entry | the hook PATH's `rmx` | equals-render only; `_counted` rows, or masked (`2>/dev/null \|\| true`: silent); `_report_cmd` says only "rmx not on PATH" | D3, D4 |
 | `hooks.GENERATED_GIT_HOOKS` → `.git/hooks/post-*`, `commit-msg` | `rmx sync --since`, `rmx rules check --on auto --message` | git's PATH `rmx` (commit-msg exports the hook PATH) | equals-render; post-* fail in the background | D3, D4 |
-| `search_hooks` → `~/.claude/hooks/*.sh` + entries | `rmx grep` (detached, output discarded) | the hook PATH's `rmx` | equals-render; silent | D3, D4 |
+| `search_hooks` → `~/.claude/hooks/*.sh` + entries | `"$RMX" grep` with `RMX="${RMXGREP_RMX:-rmx}"` (detached, output discarded) | the hook PATH's `rmx` | equals-render; silent | D3, D4 |
 | `compose` / `init_agents` → `.claude/agents/*.md` | `tools:` `mcp__rmx__<tool>` | the dispatching session: the mod's registered tools | none at render; at dispatch `agent_ledger.check` warns when no mod is live (green-0930w) | D3; run time unchanged (Q-b) |
 | `modgen` → `mod/src/generated/*` | verb routes + per-verb hashes | the store's daemon | conforms: handshake + tick register only served verbs, `noteSkew` once per change | reused (`tool_names`); no change |
 | `launchctl` → plists | the `rmx` binary | that binary | conforms: `binary_identity`, fail closed | reused (the asking rule) |
+| `instructions` compile → `.claude/rmx-instructions.json` (check units) | a unit's `run:` (`rmx rules builtin pop-in-commit`; the builtin is a positional) | `rules check`, from the commit-msg hook: the hook PATH's `rmx` | none: an unknown builtin is `ClickException` exit 1, so every commit stops | D2, D3 |
 | `init_agents` / `compose` / `hooks._install_briefing` → command, skill, agent and rule bodies, the user-level pair, `.refmatrix/CLAUDE.md` | `rmx` routes, fenced and inline | the session's Bash: the same `rmx` as the hook PATH's | none: a dead route fails when a model runs it (HEAD: `save-state.md:60` names `rmx memory organise`, which no release has) | D3b (L545 Q298) |
 
 {#census-table}
 
 Out of scope: `agent-bashrc.sh` (shell functions; a call fails loudly in the agent's shell),
 `mcp__rmx__` names in prose (a body that names a tool also says its fallback; `tools:` is the
-list that is checked), and the compiled table and the sidecar (data, not capability names; no
-sighting). {#census-out}
+list that is checked), and the sidecar and the rest of the compiled table (data, not capability
+names; no sighting). A check unit's `run:` that is not an `rmx` call (`./scripts/checks/*.sh`)
+is the project's script, not checked. {#census-out}
 
 ## D2. The mechanism: one module, one judge {#mechanism}
 
@@ -65,20 +67,38 @@ New engine module `src/refmatrix/capabilities.py`. It imports stdlib, `shell_cal
 `agent_ledger` (`definition_tools`, the one reader of `tools:`), `modgen` and `modctl`, and
 never imports `cli` or `verbs` (ADR 0006 L1, L2).
 
-- `Need(kind, name, where, events)`: `cli` = command path plus each `--flag` and choice value it
-  passes (`handoff agent --event check`; a value holding `$` is not checked); `tool` =
-  `mcp__rmx__<x>`. `where` = file and entry.
+- `Need(kind, name, where, events)`: `cli` = command path plus the options and choice values it
+  passes (`handoff agent --event check`); `tool` = `mcp__rmx__<x>`. `where` = file and entry.
+  **The words after the path are read as click reads them**: `--name` and `--name=value` (split
+  at the first `=`); a short option `-k`; a cluster `-rn` letter by letter, where a letter that
+  takes a value takes the rest of the word as that value; the word after an option that takes a
+  value is that value; `--` ends the options, and every later word is positional. A value is
+  checked only against an option's choices, and a value holding `$` is not checked. A
+  positional word is checked only against a `click.Choice` argument at its position (D3's
+  builtin case).
 - `config_needs(project_root, home)` walks the installed artifacts. These are the rmx-managed
   settings entries (`_is_rmx_hook`), the marked git hooks, the search scripts
   (`search_hooks.render_scripts` names) and `.claude/agents/*.md`. `render_needs(block,
   artifacts)` does the same over a render before it is written. Both use ONE call parser,
   `rmx_calls(text)` on `shell_calls.calls` (a word whose basename is `rmx`, then its words).
-  R8 holds this parser to the real render, including `_counted`'s `$( { … } )` body.
-- **Manifest** = `{version, import_path, commands: {"<path>": {"options": {"--x": [choices] |
-  null}}}}`. `cli.cli_manifest()`, in the CLI layer beside `version`, builds it by walking
-  `cli.main`: one entry per command path (groups and hidden commands included). Each entry
-  holds every `opts` and `secondary_opts` of its `click.Option`s, the choices of a
-  `click.Choice`, and `--help`. Positional arguments are not recorded. **`rmx version --json
+  A call word that is a variable (`$RMX`, `"$RMX"`, `${RMX}`) is a call to the hook runtime when
+  the same text binds it to `rmx` or to `${<ENV>:-rmx}`. Its default is what runs; an override
+  through `<ENV>` names another runtime and, like an explicit path, is not modelled. Any other
+  binding is not a call. R8 holds this parser to the real render, including `_counted`'s
+  `$( { … } )` body and the search script's `"$RMX" grep`.
+- `config_needs` also reads each check unit's `run:` from the compiled table,
+  `.claude/rmx-instructions.json`, which is the file `rules check` reads. R10 reads the
+  packaged `templates/checks/*.md` frontmatter `run:` lines.
+- **Manifest** = `{version, import_path, commands: {"<path>": {"options": {"<form>": {"value":
+  bool, "choices": [..] | null}}, "args": [[..] | null, ...], "passthrough": bool}}}`.
+  `cli.cli_manifest()`, in the CLI layer beside `version`, builds it by walking `cli.main`: one
+  entry per command path (groups and hidden commands included). `options` holds every `opts`
+  and `secondary_opts` form of each `click.Option` (long and short, each its own key, plus
+  `--help`), whether it takes a value, and the choices of a `click.Choice`. `args` holds, in
+  order, the choices of each `click.Choice` argument and `null` for any other; a `nargs=-1`
+  argument ends the list. `passthrough` is true when the command's `context_settings` set
+  `ignore_unknown_options` or `allow_extra_args` (`rmx grep`, `cctree`). On such a command an
+  unknown option is skipped, not a miss; its known options and choices are still checked. **`rmx version --json
   --cli`** prints it as one JSON line, and it is passed into the module as data. A binary from
   before CF2 rejects `--cli` (exit 2): that is `Unknown`.
 - `runtime_manifest(path)` returns the manifest of the `rmx` at `path`. When `path` resolves to
@@ -128,6 +148,12 @@ never imports `cli` or `verbs` (ADR 0006 L1, L2).
   modelled.
 - **Agents:** the leg walks the project's `.claude/agents/`, which is what this generator
   writes. `~/.claude/agents/` is not rmx's render. The run-time check still reads both.
+- **Builtins:** `rules builtin`'s `name` argument becomes `click.Choice(sorted(checks.BUILTINS))`.
+  The manifest then records the names, so a unit whose `run:` names a builtin the runtime
+  lacks is a `cli-option` miss at `--check`. An unknown builtin also becomes a click usage
+  error (`Invalid value for 'NAME'`), which D4 reads as `skew`. GREEN lists the tests that pin
+  today's `rules builtin <name>: …` text for an unknown name; each moves to the new line, and
+  no test is dropped.
 - **`rmx install-hooks --apply`** (both the composed and the uncomposed paths, and every other
   writer of these artifacts; GREEN lists them with `rg`): `render_needs` against the same
   runtime. The command prints each miss line (and `runtime-unknown`) and writes anyway, with
@@ -194,13 +220,20 @@ reinstall is needed for this leg.
   the set changes, or when new rejected calls arrive. Masked entries and git hooks are covered
   as well, because the check reads the config, not the calls.
 - **One counted line, not a failure on every call.** `_failure_kind` reads a row as `skew` when
-  its `stderr` is one of click's usage-error lines. `capabilities.USAGE_ERROR_RE` matches the
+  its `stderr` is one of click's usage-error lines. `instructions.USAGE_ERROR_RE` ([[#failure-schema]]) matches the
   `Error: ` lines of click's `UsageError` family: `No such command`, `No such option`, `Invalid
   value for`, `Missing option` / `Missing argument` / `Missing parameter`, and `Got unexpected
   extra argument`. Our own exit 2 (`focus_cmds`' `SystemExit(2)`) prints none of them. This happens at read time, so bug-492's
   live rows reclassify too (Q-d). `skew` joins `FAILURE_KINDS`, and therefore the `_said_rows`
   sum (bug-528's lesson). It is said only inside the capability line (`N calls rejected since
   <ts>, newest <ts>`), never as a failure of the hook's own kind.
+- **Rows already said stay said.** Rows said before CF2 move to `skew` on the first read after
+  the deploy (bug-492's 112). The report finds new rows by position (`_said_rows`), not by kind.
+  The stored counts of a 0.93 state sum to `rows`, and `skew` adds 0, so the first report's
+  position is `rows` and nothing is said again. The stored per-kind counts are then rewritten
+  under the new kinds, and their sum is still `rows`. A count that shrinks therefore changes
+  nothing that is said, and no `N since` is ever negative. 33.2 replaces the position with
+  `said_total` ([[#failure-schema]]), which keeps the same property under rotation.
 - An input the check cannot read is a `problems` line. `rules fire` prints its lines and then
   exits 1, so the wrapper counts it as `dispatcher`. It is never a silent skip (no silent
   failures).
@@ -208,6 +241,45 @@ reinstall is needed for this leg.
   config. The goal is under 50 ms, and GREEN reports the number.
 
 {#run-time-body}
+
+## D4b. The failure-row schema, shared with 33.2 {#failure-schema}
+
+CF2 and 33.2 (telemetry retention, 0.94.0) both change `failure_report` and
+`.hook_failures.reported.json`. Agreed with arch-331 on 2026-12-07 (rev-specs `#t332-cf2`,
+`#tcf2-rotation`). 33.2 states the same schema in its `#d6-cf2`:
+
+- **One rule for a row's kind.** `instructions.failure_kind(kind, usage_error)` returns `skew`
+  when `usage_error` is true, and otherwise the written `kind` (absent or unknown reads
+  `dispatcher`, as today). `_failure_kind(row)` is `failure_kind(row["kind"],
+  bool(USAGE_ERROR_RE.search(row["stderr"])))`. `USAGE_ERROR_RE` and `failure_kind` live in
+  `instructions.py`, the module that reads the rows; `capabilities` imports them.
+- **The rollup key is stable** (33.2 D4): the written `kind`, `hook`, and `usage_error`,
+  computed when the row is rolled. Lifetime counts apply `failure_kind` to rollup keys and to
+  raw rows alike. A rollup row without `usage_error` reads false. `usage_error` is **frozen
+  when the row is rolled**. A later change to `USAGE_ERROR_RE` reclassifies raw rows only,
+  never rolled ones, so a rollup's `skew` count is history and is never recomputed.
+- **One authority for "new"** (33.2 D6): `said_total`, the rows said in the class's lifetime,
+  all kinds together. The new rows are the newest (lifetime total now − `said_total`) rows,
+  classified at report time. `lifetime` ({kind: count} under the current rule) is display only
+  and is never subtracted, so reclassifying a row never says it again. A state without
+  `said_total` starts from `_said_rows(state)`. The legacy `rows` and per-kind keys stay
+  written for a rollback.
+- **Clamp.** If the lifetime total now is below `said_total`, nothing new is said. This
+  happens with a state file copied from another store, a hand edit, or a rollback that wrote
+  the legacy keys over a newer state. `said_total` is then reset to the lifetime total now, and
+  the report prints one line saying so. So the subtraction is never negative.
+- **CF2's key** is `capability_said`: `{"runtime": "<version>", "misses": [sorted names]}`. It
+  holds no count and no position, so 33.2's rotation of `hook_failures.jsonl` never resets
+  it. Whether a `skew` row is new comes from the authority above.
+- **Build order:** CF2 merges first. It adds `skew`, `USAGE_ERROR_RE`, `failure_kind` and
+  `capability_said`, and keeps today's position. 33.2's GREEN follows: it adds `said_total`,
+  `lifetime`, the rollup, the frozen key and the clamp, and tests them (its R7: a state from
+  before CF2 with usage-error rows already said, followed by a rotation). CF2's GREEN already
+  waits for 26.5 (L548). 33.2's RED can be written against this schema now.
+
+{#failure-schema-body}
+
+rel: related-to -> [[task-33.2-telemetry-retention#d6-report]]
 
 ## D5. The agent check and the faked restart {#faked-restart}
 
@@ -228,16 +300,16 @@ a new row in `test_mock_registry.md`. The deploy tree is `_deploy_tree(home)` pl
 
 | # | test (file) | entry point | asserts | E at HEAD |
 |---|---|---|---|---|
-| R1 | `test_check_names_a_hook_call_the_runtime_lacks` [command: `handoff nudge`; choice: `--event check`; git hook: `sync`] (`tests/test_capabilities.py`) | `rmx install-hooks --check` (checker: `rmx_bin()`) | exit 1; one line per miss, naming the call, its events, the runtime path and version; settings and artifact legs in sync | exit 0 |
+| R1 | `test_check_names_a_hook_call_the_runtime_lacks` [command: `handoff nudge`; choice: `--event check`; git hook: `sync`; check unit `run: rmx rules builtin pop-in-commit` on a runtime without that builtin; a short option and an `=` value the runtime lacks] (`tests/test_capabilities.py`) | `rmx install-hooks --check` (checker: `rmx_bin()`) | exit 1; one line per miss, naming the call, its events, the runtime path and version; settings and artifact legs in sync | exit 0 |
 | R2 | `test_check_names_an_agent_tool_its_session_cannot_serve` [tool-unserved; mod-off] (same file) | `rmx install-hooks --check` | exit 1 naming the agent and tool / `rmx mod enable` | exit 0 |
 | R3 | `test_every_capability_hint_works` [each `CAPABILITY_LINES` class] (`tests/test_hook_wiring.py`) | plant, then each backticked route as printed | `--check` exit 1 naming the same miss; `rmx mod enable` exit 0, then the agent leg clean | `ModuleNotFoundError: No module named 'refmatrix.capabilities'` |
-| R4 | `test_session_start_says_a_missing_command_once_with_its_calls` [counted nudge; masked capture `tool-pre`; rows of each `USAGE_ERROR_RE` form and one `SystemExit(2)` row, written as `_counted` writes them] (`tests/test_hook_wiring.py`, beside `_SAID_ONCE_CASES`) | the generated UserPromptSubmit entry ×3, then the generated SessionStart entry, both on the older runtime | ONE line naming `handoff nudge` + `3 calls rejected`; no `rmx handoff: 3 compaction hook failures`; 2nd SessionStart silent; one more call, said with 1; masked: said with 0 calls; each form read as `skew`, the `SystemExit(2)` row as its own kind | `rmx handoff: 3 compaction hook failures` present, no capability line |
+| R4 | `test_session_start_says_a_missing_command_once_with_its_calls` [counted nudge; masked capture `tool-pre`; rows of each `USAGE_ERROR_RE` form and one `SystemExit(2)` row, written as `_counted` writes them; a 0.93 state (112 usage-error rows already said under `handoff` and `agents`)] (`tests/test_hook_wiring.py`, beside `_SAID_ONCE_CASES`) | the generated UserPromptSubmit entry ×3, then the generated SessionStart entry, both on the older runtime | ONE line naming `handoff nudge` + `3 calls rejected`; no `rmx handoff: 3 compaction hook failures`; 2nd SessionStart silent; one more call, said with 1; masked: said with 0 calls; each form read as `skew`, the `SystemExit(2)` row as its own kind; 0.93 state: no `calls rejected` for the 112, stored counts rewritten (sum = `rows`) | `rmx handoff: 3 compaction hook failures` present, no capability line |
 | R5 | `test_apply_writes_and_says_what_its_runtime_lacks` (`tests/test_capabilities.py`) | `rmx install-hooks --apply` | exit 0; settings == render; one miss line per capability | no miss line |
 | R6 | `test_an_unknown_runtime_fails_check_closed` [binary without `--cli` (exit 2); no `rmx` on the hook PATH] (same) | `rmx install-hooks --check` | exit 1, `runtime-unknown` naming the reason | exit 0 |
-| R7 | `test_a_served_install_says_nothing` [a composed install plus `rmx init`: hooks, agents and bodies] (same) | `--check`, then the SessionStart entry | exit 0; no capability line | guard (no-noise): green at HEAD |
-| R8 | `test_every_rendered_rmx_call_is_in_its_own_manifest` [each `_CENSUS_OPTIONS` setting; planted `rmx planted`] (same) | `render_managed` + `rmx version --json --cli` | the walk sees at least the known calls (scan-prompt, memory recall, handoff nudge/agent/remind, rules fire, focus hook, sync, grep); every call resolves; planted named | `No such option: --cli` |
+| R7 | `test_a_served_install_says_nothing` [a composed install plus `rmx init`: hooks, agents, bodies, check units and the search script's `"$RMX" grep -E --limit 3`] (same) | `--check`, then the SessionStart entry | exit 0; no capability line | guard (no-noise): green at HEAD |
+| R8 | `test_every_rendered_rmx_call_is_in_its_own_manifest` [each `_CENSUS_OPTIONS` setting; planted `rmx planted`] (same) | `render_managed` + `rmx version --json --cli` | the walk sees at least the known calls (scan-prompt, memory recall, handoff nudge/agent/remind, rules fire, focus hook, sync, the script's `"$RMX" grep`, `rules builtin`); every call resolves; planted named | `No such option: --cli` |
 | R9 | `test_check_names_a_body_route_the_runtime_lacks` [a fenced line; an inline span; a choice value; a local edit naming `rmx planted-edit`; beside them a `<verb>` placeholder and a `bash example` fence] (`tests/test_capabilities.py`) | `rmx init`, then `rmx install-hooks --check` on the older runtime, without a command that a real installed body names in a fence and one that it names inline (RED picks both from R10's walk) | exit 1, one line per dead route naming file:line, the call and the runtime; the placeholder and the example are named nowhere | exit 0 |
-| R10 | `test_no_packaged_body_names_a_route_its_release_lacks` (same) | every packaged template body plus the briefing render through `capabilities.body_needs`, resolved in `rmx version --json --cli`; a copy with a planted `rmx planted` line | 0 misses over at least 150 calls (194 measured); the planted line named | `No such option: --cli`; with the leg built, `commands/save-state.md:60: rmx memory organise` |
+| R10 | `test_no_packaged_body_names_a_route_its_release_lacks` (same) | every packaged template body plus the briefing render through `capabilities.body_needs`, resolved in `rmx version --json --cli`; a copy with a planted `rmx planted` line | 0 misses over at least 150 calls (194 measured); the planted line named | `No such option: --cli` |
 | R11 | `test_an_unreadable_input_is_named_never_skipped` [agent definition not YAML; `verb-schema.json` with no `verbs`; settings not JSON at SessionStart] (`tests/test_capabilities.py`) | `rmx install-hooks --check`; the generated SessionStart entry | `--check` exit 1 naming the file; SessionStart: a `dispatcher` row naming it | `--check` exit 0, no line naming the file; SessionStart no row |
 
 {#red-table}
@@ -247,7 +319,10 @@ options or choices (R1 choice). `skew` missing from `_said_rows` (R4, second Ses
 Saying the miss at every SessionStart (R4). Reading unknown as fine (R6). Reading the mod as
 configured from the process env rather than the settings (R2 mod-off). An agent leg that skips
 the project's `.claude/agents` (R2). A schema the reader cannot parse read as no tools (R11).
-An unreadable input skipped (R11). A usage-error form left out of `USAGE_ERROR_RE`, or every
+An unreadable input skipped (R11). Pass-through ignored, so `rmx grep -E` is a miss (R7,
+R10). A `$RMX` call not read (R8). Short or clustered options, or an `=` value, not split
+(R1). A builtin positional not checked (R1). Reclassified rows said again, or a negative
+count (R4's 0.93 state). A usage-error form left out of `USAGE_ERROR_RE`, or every
 exit 2 read as `skew` (R4). Inline spans not walked (R9). A path placeholder read as a miss, or an `example` fence walked (R9, R10). The packaged templates walked in place of the installed copies (R9's local edit). {#mutants}
 
 ## Files {#files}
@@ -255,14 +330,17 @@ exit 2 read as `skew` (R4). Inline spans not walked (R9). A path placeholder rea
 `src/refmatrix/capabilities.py` (new); `cli/admin_cmds.py` (`version --cli`, `install-hooks`
 legs, `rules fire` SessionStart); a CLI-layer manifest walker; `hooks.py` (`CheckReport`,
 `check_all`; no render change); `instructions.py` (`FAILURE_KINDS`, `_failure_kind`,
-`failure_report`); `modgen.py` (`tool_names`); `modctl.py` (`mod_configured`); `templates/commands/save-state.md` (its dead route). Tests: new
+`failure_report`); `modgen.py` (`tool_names`); `modctl.py` (`mod_configured`); `cli/admin_cmds.py`'s `rules builtin` argument (a `Choice`).
+`templates/commands/save-state.md` is NOT edited: its `rmx memory organise` route stays, and
+26.5 builds the verb before CF2's GREEN (L548; bug-624 closes with 26.5). If 26.5 has not
+merged when GREEN runs, R10 names that route; GREEN waits, and never removes it. Tests: new
 `tests/test_capabilities.py`; `tests/test_hook_wiring.py`; `tests/test_hooks_reproducible.py`
 (`_HINT_TABLES` row). Registry: bug-492 `fixed` with Guard
 R1, R4; `test_mock_registry.md` (the older runtime; the restart row's graduation text). On
-approval, ch-architect amends ADR 0007 with `#served-by-its-runtime` beside
-`#installed-equals-generated`. The amendment says that a generated artifact names only what
-the runtime executing it serves: it is checked at `--check` and at render, and the runtime
-says a miss once at SessionStart. `release-deploy` step 6 names the runtime leg. {#files-body}
+ADR 0007's amendment, `#amend-15` with its bullet `#served-by-its-runtime`, is written by
+arch-cf1b on this branch with this fold. It lands before GREEN starts, so no citation to it
+dangles. `release-deploy` step 6 names the runtime leg; the lead edits it at the merge.
+{#files-body}
 
 ## Risks {#risks}
 
@@ -280,8 +358,21 @@ says a miss once at SessionStart. `release-deploy` step 6 names the runtime leg.
   against the deploy. That is expected: the line names the runtime and its version.
 - **The parser.** `shell_calls.calls` was written for tool commands. `_counted`'s
   `$( { … } )` body and multi-line bodies are held by R8 and R10's floors, not assumed.
-- **Transition.** A runtime from before CF2 neither answers `--cli` (`--check` fails closed,
-  Q-c) nor checks itself at SessionStart. That lasts one release, until 0.94.0 is deployed.
+- **Transition, and the gates in the window** between CF2's merge and 0.94.0's deploy. A
+  runtime from before CF2 neither answers `--cli` nor checks itself at SessionStart. A
+  dev-venv `--check` run under the real HOME asks `$HOME/bin/rmx` (0.93.x), gets exit 2, and
+  fails closed with `runtime-unknown` (Q-c). The line names that runtime and says the leg
+  passes once 0.94.0 is deployed. None of the three gates is blocked:
+  - CLAUDE.md's before-commit item ("`rmx install-hooks --check` clean") runs the bare `rmx`,
+    which is the deployed 0.93.x. That code has no runtime leg, so it is unchanged until the
+    deploy, after which it answers itself in-process.
+  - The release gate's `devtree` leg and the lanes' `devtree` tier: the only test there that
+    reads the real HOME is `test_repo_hooks_in_sync`, and it calls `hooks.check`, the settings
+    leg. GREEN keeps it so: no test under the real HOME calls `check_all`.
+  - `release-deploy` step 6 runs after the deploy, with the new runtime.
+
+  A dev-venv `--check` by hand in the dev tree is red during the window, and that red is
+  accepted.
   {#risks-body}
 
 ## Questions {#questions}
