@@ -23,8 +23,10 @@ from __future__ import annotations
 import json
 import os
 import re
+import threading
 import time
 import typing
+import weakref
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -120,14 +122,84 @@ def is_ambient_text(text: str) -> bool:
 
 
 def _tmp_for(p: Path) -> Path:
-    """The per-process temp name every STM write goes through (bug-474, 2026-12-01).
+    """The per-writer temp name every STM write goes through (bug-474, bug-601).
 
     One fixed `<file>.json.tmp` per file let two parallel captures of one session take each
     other's temp file (`FileNotFoundError ... <session>.focus.json.tmp`, 15 live rows); S2
-    (bsd-i1b3 r1) fixed only the in-flight write. A hidden `.<name>.<pid>.tmp` never meets a
-    sibling process's, and no `*.json`/`*.jsonl` glob reads it. Every STM temp write takes its
-    name from here. The lost update under the read-modify-write is bug-332, not this."""
-    return p.with_name(f".{p.name}.{os.getpid()}.tmp")
+    (bsd-i1b3 r1) fixed only the in-flight write, and bug-474 (2026-12-01) named the temp per
+    process. That was right while capture ran as one shell hook per call. Task 24.6 moved
+    capture into the daemon, ONE process whose verb lanes run observes of one session at once,
+    so two threads met on `.<session>.inflight.json.<pid>.tmp` and the loser's `os.replace`
+    found no source (bug-601, 2026-12-06, the daemon's pid in the live line). The name now
+    carries the pid, the thread and a random suffix: no two writers, in any process or thread,
+    share it. It stays hidden and ends in `.tmp`, so no `*.json`/`*.jsonl` glob reads it. The
+    lost update under a read-modify-write is `_rmw_locked`'s, not this."""
+    return p.with_name(f".{p.name}.{os.getpid()}.{threading.get_ident()}."
+                       f"{os.urandom(4).hex()}.tmp")
+
+
+class _PathLock:
+    """One in-process lock per STM file, held in a weak map so a long-lived daemon keeps one
+    only while a thread uses it (`threading.Lock` itself takes no weak reference)."""
+    __slots__ = ("lock", "__weakref__")
+
+    def __init__(self) -> None:
+        self.lock = threading.Lock()
+
+
+_RMW_LOCKS: "weakref.WeakValueDictionary[str, _PathLock]" = weakref.WeakValueDictionary()
+_RMW_LOCKS_GUARD = threading.Lock()
+_RMW_HELD = threading.local()
+
+
+def _rmw_held(p: Path) -> bool:
+    """True when THIS thread holds `_rmw_locked(p)`."""
+    return str(p) in getattr(_RMW_HELD, "paths", ())
+
+
+@contextmanager
+def _rmw_locked(p: Path):
+    """Serialize one STM file's read-modify-write (bug-601, closing bug-332's lost update).
+
+    The in-flight sidecar, the focus graph, the task stack and the detour marks are each read,
+    changed and replaced whole. Two writers that read the same version each replace it with
+    their own change, and one change is lost: bug-332 saw 11 of 12 parallel `tool-pre` parks
+    survive. Two writers exist in two shapes: the daemon's verb lanes (threads of one process,
+    the mod's path since 24.6) and the shell capture hook (one process per call, still the path
+    in a session without the mod). So the hold is both: a per-file in-process lock, then the
+    same exclusive `flock` the JSONL ledgers take (`jsonl_ledger.locked`, on the hidden
+    `.<name>.lock` beside the file; never matched by a `*.json`/`*.jsonl` glob). A thread that
+    already holds `p` re-enters without taking either again: a second `flock` from the same
+    thread on a new descriptor would wait on itself. Lock order: the in-flight, task and mark
+    files may take the graph's lock inside theirs (a sweep's `record`, a pop's re-warm); the
+    graph's holder takes no other, so no two holds wait on each other. Raises OSError when the
+    lock file cannot be created (an unwritable `stm/`), as the write itself would."""
+    key = str(p)
+    held = getattr(_RMW_HELD, "paths", None)
+    if held is None:
+        held = _RMW_HELD.paths = set()
+    if key in held:
+        yield
+        return
+    with _RMW_LOCKS_GUARD:
+        pl = _RMW_LOCKS.get(key)
+        if pl is None:
+            pl = _RMW_LOCKS[key] = _PathLock()
+    with pl.lock:
+        with jsonl_ledger.locked(p):
+            held.add(key)
+            try:
+                yield
+            finally:
+                held.discard(key)
+
+
+def _require_rmw_held(p: Path) -> None:
+    """The guard on every read-modify-write save (bug-601): a save of `p` outside
+    `_rmw_locked(p)` is a site that bypassed the lock, and raises instead of racing."""
+    if not _rmw_held(p):
+        raise RuntimeError(f"STM read-modify-write of {p.name} outside its lock (bug-601): "
+                           f"hold stm._rmw_locked around the read and the save")
 
 
 def stm_dir(root: Path) -> Path:
@@ -1447,17 +1519,19 @@ class Stm:
             return {}
 
     def _write_inflight(self, d: dict) -> None:
-        """Replace the sidecar by temp + rename (a per-process temp). RAISES OSError when it
+        """Replace the sidecar by temp + rename (a per-writer temp). RAISES OSError when it
         cannot be written: until task-I1.b3 (C13, lead ruling on RED's trap 17, 2026-11-26)
         an `except OSError: pass` here made a `tool-pre` capture into an unwritable `stm/`
         exit 0 with nothing parked and nothing said. The capture command now says it in one
         line and exits 1; with the `instructions` option on, its generated entry counts it
-        (`hooks._counted`)."""
+        (`hooks._counted`). The caller holds `_rmw_locked` over its read and this write
+        (bug-601); a write without it raises."""
         import sys
+        _require_rmw_held(self._inflight_path)
         self._dir.mkdir(parents=True, exist_ok=True)
-        # A per-process temp name (bsd-i1b3 r1 S2): with one fixed `.json.tmp`, 12 parallel
-        # captures shared the file and a failure was blamed on the wrong caller. The
-        # read-modify-write race on the sidecar itself is bug-332.
+        # A per-writer temp name (bsd-i1b3 r1 S2, bug-474, bug-601): with one fixed
+        # `.json.tmp`, 12 parallel captures shared the file and a failure was blamed on the
+        # wrong caller.
         tmp = _tmp_for(self._inflight_path)
         try:
             tmp.write_text(json.dumps(d))
@@ -1477,52 +1551,62 @@ class Stm:
         """Park a tool call as started. Bounded so a runaway session can't grow
         the sidecar without limit. `call` is the builder's call fields (`tool`, `cwd`,
         `tool_use_id`, `origin`; task 24.6 R4), kept so the sweep's `abandoned` line carries
-        them as the completed `tool` line would."""
-        d = self._read_inflight()
-        if len(d) > INFLIGHT_BUDGET:
-            for k in sorted(d, key=lambda k: d[k].get("t", 0))[:len(d) // 2]:
-                d.pop(k, None)
+        them as the completed `tool` line would. The read and the write are one hold of
+        `_rmw_locked` (bug-601/bug-332: parallel parks of one session each kept their own)."""
         rec = {"t": time.time(), "terse": terse[:500], "refs": refs,
                "detail": (detail or "")[:DETAIL_MAX] or None}
         if sig is not None:
             rec["sig"] = sig       # bug-318: {repo: ref state} before the ref-moving verbs
         if call:
             rec["call"] = dict(call)
-        d[key] = rec
-        self._write_inflight(d)
+        with _rmw_locked(self._inflight_path):
+            d = self._read_inflight()
+            if len(d) > INFLIGHT_BUDGET:
+                for k in sorted(d, key=lambda k: d[k].get("t", 0))[:len(d) // 2]:
+                    d.pop(k, None)
+            d[key] = rec
+            self._write_inflight(d)
         return rec
 
     def inflight_end(self, key: str) -> dict | None:
-        """Clear a completed call. Returns the parked record if there was one."""
-        d = self._read_inflight()
-        rec = d.pop(key, None)
-        if rec is not None:
-            self._write_inflight(d)
+        """Clear a completed call. Returns the parked record if there was one. One hold of
+        `_rmw_locked` over the read and the write (bug-601)."""
+        with _rmw_locked(self._inflight_path):
+            d = self._read_inflight()
+            rec = d.pop(key, None)
+            if rec is not None:
+                self._write_inflight(d)
         return rec
 
     def inflight_sweep(self, *, max_age_s: float = 90.0) -> list[dict]:
         """Fold calls that never completed into the ring as `abandoned` tool
         events. Called at the top of each turn (the `input` hook), so a hang or
-        a denial shows up on the timeline by the next prompt."""
-        d = self._read_inflight()
-        if not d:
-            return []
-        now = time.time()
-        stale = {k: v for k, v in d.items()
-                 if now - float(v.get("t") or 0) > max_age_s}
-        if not stale:
+        a denial shows up on the timeline by the next prompt.
+
+        The unlocked first read only decides that there is nothing to do (no file, nothing
+        stale), so a sweep with nothing parked creates no lock file; the fold itself re-reads
+        and writes under `_rmw_locked` (bug-601), so a park that lands meanwhile is kept."""
+        def _stale(d: dict, now: float) -> dict:
+            return {k: v for k, v in d.items() if now - float(v.get("t") or 0) > max_age_s}
+
+        if not _stale(self._read_inflight(), time.time()):
             return []
         out = []
-        for k, v in stale.items():
-            call = v.get("call") if isinstance(v.get("call"), dict) else {}
-            out.append(self.record(
-                "tool", v.get("terse") or "tool",
-                refs=list(v.get("refs") or []),
-                detail=v.get("detail"),
-                extra={**call, "abandoned": True},
-            ))
-            d.pop(k, None)
-        self._write_inflight(d)
+        with _rmw_locked(self._inflight_path):
+            d = self._read_inflight()
+            stale = _stale(d, time.time())
+            if not stale:
+                return []
+            for k, v in stale.items():
+                call = v.get("call") if isinstance(v.get("call"), dict) else {}
+                out.append(self.record(
+                    "tool", v.get("terse") or "tool",
+                    refs=list(v.get("refs") or []),
+                    detail=v.get("detail"),
+                    extra={**call, "abandoned": True},
+                ))
+                d.pop(k, None)
+            self._write_inflight(d)
         return out
 
     # ---- the pre-prompt state (task 21.1 R9) --------------------------------
@@ -1658,6 +1742,9 @@ class Stm:
         return g
 
     def _save_graph(self, g: dict) -> None:
+        """Replace the focus graph. The caller holds `_rmw_locked(self._graph_path)` over the
+        load it changed and this save (bug-601); a save without it raises."""
+        _require_rmw_held(self._graph_path)
         self._dir.mkdir(parents=True, exist_ok=True)
         tmp = _tmp_for(self._graph_path)
         tmp.write_text(json.dumps(g))
@@ -1685,9 +1772,10 @@ class Stm:
     def _ingest_into_graph(self, refs: list[str], *, new_turn: bool) -> None:
         if not refs and not new_turn:
             return
-        g = self._load_graph()
-        self._apply_turn(g, refs, new_turn=new_turn)
-        self._save_graph(g)
+        with _rmw_locked(self._graph_path):
+            g = self._load_graph()
+            self._apply_turn(g, refs, new_turn=new_turn)
+            self._save_graph(g)
 
     def rebuild_focus(self, *, drop_ambient: bool = True,
                       drop_junk: bool = True, dry_run: bool = False) -> dict:
@@ -1700,7 +1788,17 @@ class Stm:
         The ring is left intact (full provenance); only the maintained graph is
         rewritten. When `dry_run`, the fresh graph is computed and measured but
         NOT swapped in — the on-disk graph is untouched. Returns a stats dict for
-        reporting / dry-run callers; `dry_run` is echoed back in it."""
+        reporting / dry-run callers; `dry_run` is echoed back in it. A real rebuild holds the
+        graph's `_rmw_locked` from the ring read to the swap (bug-601), so an event recorded
+        meanwhile is in the replay or ingested after the swap, never lost to it."""
+        if dry_run:
+            return self._rebuild_focus(drop_ambient=drop_ambient, drop_junk=drop_junk,
+                                       dry_run=True)
+        with _rmw_locked(self._graph_path):
+            return self._rebuild_focus(drop_ambient=drop_ambient, drop_junk=drop_junk,
+                                       dry_run=False)
+
+    def _rebuild_focus(self, *, drop_ambient: bool, drop_junk: bool, dry_run: bool) -> dict:
         events = self.all_events()
         g = {"turn": 0, "nodes": {}, "edges": {}}
         dropped_events = 0
@@ -1800,14 +1898,15 @@ class Stm:
                 "edges": view["edges"], "focus": view["focus"]}
 
     def pin(self, name: str, value: bool = True) -> bool:
-        g = self._load_graph()
-        nd = g["nodes"].get(name)
-        if nd is None:
-            return False
-        nd["pin"] = 1 if value else 0
-        if value:
-            nd["frontier"] = False
-        self._save_graph(g)
+        with _rmw_locked(self._graph_path):
+            g = self._load_graph()
+            nd = g["nodes"].get(name)
+            if nd is None:
+                return False
+            nd["pin"] = 1 if value else 0
+            if value:
+                nd["frontier"] = False
+            self._save_graph(g)
         return True
 
     # ---- task pushdown stack ----
@@ -1820,6 +1919,9 @@ class Stm:
             return []
 
     def _save_tasks(self, stack: list[dict]) -> None:
+        """The caller holds `_rmw_locked(self._tasks_path)` over its load and this save
+        (bug-601); a save without it raises."""
+        _require_rmw_held(self._tasks_path)
         self._dir.mkdir(parents=True, exist_ok=True)
         tmp = _tmp_for(self._tasks_path)
         tmp.write_text(json.dumps(stack, indent=2))
@@ -1830,11 +1932,12 @@ class Stm:
         return stack[-1]["desc"] if stack else None
 
     def task_push(self, desc: str) -> dict:
-        stack = self._load_tasks()
         snap = self.focus_graph(top=12)["focus"]
-        stack.append({"desc": desc, "ts": time.strftime("%Y-%m-%dT%H:%M:%S"),
-                      "focus_snapshot": snap})
-        self._save_tasks(stack)
+        with _rmw_locked(self._tasks_path):
+            stack = self._load_tasks()
+            stack.append({"desc": desc, "ts": time.strftime("%Y-%m-%dT%H:%M:%S"),
+                          "focus_snapshot": snap})
+            self._save_tasks(stack)
         return {"depth": len(stack), "current": desc}
 
     def _find_task(self, stack: list[dict], selector: str) -> "int | None":
@@ -1856,18 +1959,19 @@ class Stm:
         """Pop a stash and restore ITS focus snapshot (git-stash semantics: you
         resume exactly where you stashed). Default = top; `selector` (index or
         desc substring) pops out of order."""
-        stack = self._load_tasks()
-        if not stack:
-            return {"popped": None, "depth": 0, "restored": None,
-                    "restored_focus": []}
-        idx = (len(stack) - 1) if selector is None \
-            else self._find_task(stack, selector)
-        if idx is None:
-            return {"popped": None, "depth": len(stack), "restored": None,
-                    "restored_focus": [],
-                    "error": f"no stash matching {selector!r}"}
-        popped = stack.pop(idx)
-        self._save_tasks(stack)
+        with _rmw_locked(self._tasks_path):
+            stack = self._load_tasks()
+            if not stack:
+                return {"popped": None, "depth": 0, "restored": None,
+                        "restored_focus": []}
+            idx = (len(stack) - 1) if selector is None \
+                else self._find_task(stack, selector)
+            if idx is None:
+                return {"popped": None, "depth": len(stack), "restored": None,
+                        "restored_focus": [],
+                        "error": f"no stash matching {selector!r}"}
+            popped = stack.pop(idx)
+            self._save_tasks(stack)
         snap = popped.get("focus_snapshot") or []
         # Re-warm the resumed work's focus.
         self._ingest_into_graph(list(snap), new_turn=False)
@@ -1882,11 +1986,12 @@ class Stm:
         return stack[-1] if stack else None
 
     def task_swap(self) -> dict:
-        stack = self._load_tasks()
-        if len(stack) < 2:
-            return {"swapped": False, "current": self.current_task_desc()}
-        stack[-1], stack[-2] = stack[-2], stack[-1]
-        self._save_tasks(stack)
+        with _rmw_locked(self._tasks_path):
+            stack = self._load_tasks()
+            if len(stack) < 2:
+                return {"swapped": False, "current": stack[-1]["desc"] if stack else None}
+            stack[-1], stack[-2] = stack[-2], stack[-1]
+            self._save_tasks(stack)
         return {"swapped": True, "current": stack[-1]["desc"]}
 
     # ---- soft branch detours (lightweight focus rewind points) ----
@@ -1904,6 +2009,9 @@ class Stm:
             return []
 
     def _save_marks(self, marks: list[dict]) -> None:
+        """The caller holds `_rmw_locked(self._marks_path)` over its load and this save
+        (bug-601); a save without it raises."""
+        _require_rmw_held(self._marks_path)
         self._dir.mkdir(parents=True, exist_ok=True)
         p = self._marks_path
         tmp = _tmp_for(p)
@@ -1925,13 +2033,14 @@ class Stm:
     def focus_mark(self, label: str = "") -> dict:
         """Drop a soft-detour return-point: the current focus snapshot + log
         line. Also logs a `mark` event so the detour shows on the timeline."""
-        marks = self._load_marks()
         snap = self.focus_graph(top=12)["focus"]
-        mark = {"label": label or f"detour-{len(marks) + 1}",
-                "ts": time.strftime("%Y-%m-%dT%H:%M:%S"),
-                "line": self.event_count() + 1, "focus_snapshot": snap}
-        marks.append(mark)
-        self._save_marks(marks)
+        with _rmw_locked(self._marks_path):
+            marks = self._load_marks()
+            mark = {"label": label or f"detour-{len(marks) + 1}",
+                    "ts": time.strftime("%Y-%m-%dT%H:%M:%S"),
+                    "line": self.event_count() + 1, "focus_snapshot": snap}
+            marks.append(mark)
+            self._save_marks(marks)
         self.record("mark", f"⤴ detour: {mark['label']}", refs=[])
         return mark
 
@@ -1942,16 +2051,17 @@ class Stm:
         """Rewind focus to a detour return-point (re-warm its snapshot). The
         tangent's events stay in the log. Default = most recent; `selector`
         (index or label substring) returns from a specific detour."""
-        marks = self._load_marks()
-        if not marks:
-            return {"returned": None, "focus": [], "remaining": 0}
-        idx = (len(marks) - 1) if selector is None \
-            else self._find_mark(marks, selector)
-        if idx is None:
-            return {"returned": None, "focus": [], "remaining": len(marks),
-                    "error": f"no detour matching {selector!r}"}
-        mark = marks.pop(idx)
-        self._save_marks(marks)
+        with _rmw_locked(self._marks_path):
+            marks = self._load_marks()
+            if not marks:
+                return {"returned": None, "focus": [], "remaining": 0}
+            idx = (len(marks) - 1) if selector is None \
+                else self._find_mark(marks, selector)
+            if idx is None:
+                return {"returned": None, "focus": [], "remaining": len(marks),
+                        "error": f"no detour matching {selector!r}"}
+            mark = marks.pop(idx)
+            self._save_marks(marks)
         snap = mark.get("focus_snapshot") or []
         self._ingest_into_graph(list(snap), new_turn=False)
         self.record("mark", f"⤶ return: {mark['label']}", refs=list(snap)[:6])

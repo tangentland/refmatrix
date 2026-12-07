@@ -1093,3 +1093,175 @@ def test_capture_records_spawns_textless_through_the_verb(tool):
             "the checker cannot see a ring line that holds the word"
     finally:
         rmx_sandbox.remove_tree(root.parent)
+
+
+# ---- bug-601 (bug-474 recurring under the mod, with bug-332): parallel STM writes of one session --
+#
+# Live 2026-12-06 (session 14886357, the mod, four teammates): `observe tool-pre of Edit not
+# recorded: VerbError: STM not written: FileNotFoundError: ... .<session>.inflight.json.35117.tmp
+# -> ... <session>.inflight.json`, 35117 the daemon. 24.6 moved capture into the daemon, so the
+# verb host's write lanes run observes of one session as threads of one process: they shared
+# bug-474's per-process temp name, and the in-flight file's unlocked read-modify-write lost parks
+# (bug-332: 11 of 12). The fix names each temp per writer (pid, thread, random) and holds a
+# per-file lock (in-process and `flock`) over every STM read-modify-write.
+
+_PAR_N = 12
+
+
+def _no_temps(root) -> "list[str]":
+    d = Path(root) / "stm"
+    return sorted(p.name for p in d.rglob("*") if p.name.endswith(".tmp"))
+
+
+def _barrier_run(n: int, fn) -> "list[BaseException]":
+    """`fn(i)` on `n` threads released together by a barrier; the exceptions they raised."""
+    import threading
+
+    from tests.timing import HANG_GUARD_S
+    gate = threading.Barrier(n)
+    errors: "list[BaseException]" = []
+
+    def one(i):
+        try:
+            gate.wait(HANG_GUARD_S)
+            fn(i)
+        except BaseException as e:      # noqa: BLE001 -- reported by the caller's assert
+            errors.append(e)
+
+    threads = [threading.Thread(target=one, args=(i,)) for i in range(n)]
+    for th in threads:
+        th.start()
+    for th in threads:
+        th.join(HANG_GUARD_S)
+    assert not any(th.is_alive() for th in threads), "a writer thread hung"
+    return errors
+
+
+def test_parallel_observes_of_one_session_through_the_daemon_park_and_clear_every_call():
+    """bug-601 through the daemon op the mod calls: `rmx_focus_observe` over a real test daemon's
+    `rmxd-http.sock`, its write lane sized to hold all `_PAR_N` calls at once. Three rounds of
+    `_PAR_N` `tool-pre` calls for ONE session (distinct `tool_use_id`s), released together: every
+    call answers 200 ok, all `_PAR_N` are parked in `<session>.inflight.json`, and no temp file is
+    left; then `_PAR_N` `tool` (post) calls, released together, clear them all."""
+    import json
+
+    from tests.http_unix_support import HostStore
+    st = HostStore("f601-")
+    try:
+        d = st.start(RMX_VERB_WRITE_WORKERS=str(_PAR_N))
+        c = d.client()
+        sid = "sess-f601-daemon"
+        inflight = st.root / "stm" / f"{sid}.inflight.json"
+        for rnd in range(3):
+            ids = [f"toolu_f601_{rnd}_{i}" for i in range(_PAR_N)]
+            answers: dict = {}
+
+            def call(i, event, ids=ids, rnd=rnd, answers=answers):
+                args = {"event": event, "session": sid, "tool": "Read",
+                        "input": {"file_path": f"/tmp/f601/r{rnd}_{i}.py"},
+                        "tool_use_id": ids[i], "cwd": str(st.root.parent)}
+                if event == "tool":
+                    args["result"] = "ok"
+                answers[(event, i)] = c.verb("rmx_focus_observe", args, session=sid)
+
+            for event in ("tool-pre", "tool"):
+                errors = _barrier_run(_PAR_N, lambda i, event=event: call(i, event))
+                assert not errors, errors
+                bad = {k: (r.status, r.raw[:300]) for k, r in answers.items()
+                       if k[0] == event and (r.status != 200 or r.json.get("ok") is not True)}
+                assert not bad, f"round {rnd}: {len(bad)} {event} call(s) failed: {bad}"
+                parked = json.loads(inflight.read_text()) if inflight.exists() else {}
+                want = set(ids) if event == "tool-pre" else set()
+                assert set(parked) & set(ids) == want, (
+                    f"round {rnd} after {event}: parked {sorted(set(parked) & set(ids))}, "
+                    f"want {sorted(want)}")
+                assert _no_temps(st.root) == [], f"temp files left: {_no_temps(st.root)}"
+    finally:
+        st.close()
+
+
+def _par_inflight(root, sid, i):
+    Stm(root, sid).inflight_begin(f"k{i}", terse=f"Read f{i}.py", refs=[f"f601_{i}.py"])
+
+
+def _par_graph(root, sid, i):
+    Stm(root, sid).record("tool", f"Read f601_{i}.py", refs=[f"f601_{i}.py"])
+
+
+def _par_tasks(root, sid, i):
+    Stm(root, sid).task_push(f"task {i}")
+
+
+def _par_marks(root, sid, i):
+    Stm(root, sid).focus_mark(f"mark {i}")
+
+
+def _got_inflight(s):
+    return set(s._read_inflight())
+
+
+def _got_graph(s):
+    return {n for n in s._load_graph()["nodes"] if n.startswith("f601_")}
+
+
+def _got_tasks(s):
+    return {t["desc"] for t in s.task_list()}
+
+
+def _got_marks(s):
+    return {m["label"] for m in s.focus_marks()}
+
+
+_PAR_FILES = {
+    "inflight": (_par_inflight, _got_inflight, lambda i: f"k{i}"),
+    "graph": (_par_graph, _got_graph, lambda i: f"f601_{i}.py"),
+    "tasks": (_par_tasks, _got_tasks, lambda i: f"task {i}"),
+    "marks": (_par_marks, _got_marks, lambda i: f"mark {i}"),
+}
+
+
+@pytest.mark.parametrize("kind", list(_PAR_FILES))
+def test_parallel_threads_of_one_process_keep_every_write_to_one_session_file(kind):
+    """bug-601 in the daemon's shape: `_PAR_N` threads of ONE process, each its own `Stm` for one
+    session (as each observe builds one), released together by a barrier, each writing its own
+    entry into one STM file through the public method: the in-flight park, the focus graph (a
+    tool record), the task stack, the detour marks. Ten trials, a fresh session each: no write
+    raises, every entry is in the file, no temp file is left. For the in-flight file the
+    trial also ends all parks from `_PAR_N` threads and the file is left empty."""
+    import rmx_sandbox
+    write, got, want = _PAR_FILES[kind]
+    root = _obs_store()
+    try:
+        for t in range(10):
+            sid = f"sess-f601-{kind}-{t}"
+            errors = _barrier_run(_PAR_N, lambda i: write(root, sid, i))
+            assert not errors, f"trial {t}: {errors[:3]}"
+            have = got(Stm(root, sid))
+            missing = {want(i) for i in range(_PAR_N)} - have
+            assert not missing, f"trial {t}: {kind} lost {len(missing)} of {_PAR_N}: {missing}"
+            if kind == "inflight":
+                errors = _barrier_run(_PAR_N, lambda i: Stm(root, sid).inflight_end(f"k{i}"))
+                assert not errors, f"trial {t}: {errors[:3]}"
+                assert got(Stm(root, sid)) == set(), got(Stm(root, sid))
+            assert _no_temps(root) == [], f"temp files left: {_no_temps(root)}"
+    finally:
+        rmx_sandbox.remove_tree(root.parent)
+
+
+@pytest.mark.parametrize("save", ["_write_inflight", "_save_graph", "_save_tasks", "_save_marks"])
+def test_a_read_modify_write_save_outside_its_lock_raises(save, tmp_path):
+    """bug-601's guard, its must-fail case planted: each read-modify-write save checks that its
+    caller holds `stm._rmw_locked` on the file, so a site that bypasses the lock raises instead of
+    racing; under the lock the same save writes."""
+    from refmatrix import stm as stm_mod
+    s = Stm(tmp_path, "sess-f601-guard")
+    path = {"_write_inflight": s._inflight_path, "_save_graph": s._graph_path,
+            "_save_tasks": s._tasks_path, "_save_marks": s._marks_path}[save]
+    value = {"turn": 0, "nodes": {}, "edges": {}} if save == "_save_graph" else (
+        {} if save == "_write_inflight" else [])
+    with pytest.raises(RuntimeError, match="outside its lock"):
+        getattr(s, save)(value)
+    assert not path.exists()
+    with stm_mod._rmw_locked(path):
+        getattr(s, save)(value)
+    assert path.exists()
