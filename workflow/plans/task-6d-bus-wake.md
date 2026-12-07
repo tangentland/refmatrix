@@ -1,7 +1,7 @@
 ---
 gmd: "0.1"
 id: task-6d-bus-wake
-title: "Task 6d: the bus wake: the mod long-polls the hub with rmx_bus_wait and delivers a bus message into the session or agent it is addressed to (0.93.1, L527)"
+title: "Task 6d: the bus wake: the mod long-polls the hub with rmx_bus_wait and delivers a bus message into the session or agent it is addressed to (0.93.0, L527, L530)"
 tags: [task, spec, mod, bus, hub, wake, process-v2]
 metadata:
   node_type: task
@@ -88,7 +88,7 @@ text into the lead's session, naming the agent) becomes the only path. {#gates}
   `reply_to=<id>`); each message line carries id, seq, channel, from, type, ts, `reply_to`.
   `held` counts matched messages left for the next wake; acks cover only what a text holds.
   Never `asUser`: the plugin frame stays ("Prompt from the rmx plugin"). {#d5}
-- **D6 When.** Wait for idle: `$.prompt.submit({ text })`, never `wait: false` in 0.93.1. The
+- **D6 When.** Wait for idle: `$.prompt.submit({ text })`, never `wait: false` in 0.93.0. The
   mod tracks the main loop's `turn.start` / `turn.complete` and submits only while no main-loop
   turn runs; at `turn.complete` it re-waits (`timeout_s: 0`) and submits what is unread then,
   so a turn that consumed its mail itself (`bus_wait`) is not sent it again. {#d6}
@@ -237,7 +237,7 @@ approval). Overlap: green-0930f (`verbs.py`), fix-601; merged before 29b's split
 
 ## Open questions {#questions}
 
-1. `wait: false` for any message? **No in 0.93.1**: idle-only; a running turn sees mail at its
+1. `wait: false` for any message? **No in 0.93.0**: idle-only; a running turn sees mail at its
    end. {#q1}
 2. Move `bus_read`'s default cursor to the session? **No**: every session would re-read history. {#q2}
 3. Default `wake_channels`? **`proj:{store}:*`**; `global:*` stays off. {#q3}
