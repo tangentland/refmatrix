@@ -32,6 +32,6 @@ for 0.93.0). You write the one-page spec with its RED list; no `src/`, no tests.
 - **Artifact:** the spec committed on your branch (GMD, linted); report as text.
 - **Time box:** 120 active minutes; report when done or blocked.
 
-limits: tool_calls=300 commits=6 lane_runs=0 active_min=120
+limits: tool_calls=300 commits=6 lane_runs=1 active_min=120
 
 ## Amendments {#amendments}
