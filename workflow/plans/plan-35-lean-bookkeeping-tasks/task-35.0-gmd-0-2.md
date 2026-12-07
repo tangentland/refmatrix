@@ -15,7 +15,8 @@ metadata:
 # Task 35.0: GMD 0.2 {#root}
 
 > Plan-35 task 35.0 · kind: feature (RED and GREEN apart) · rulings L523, L524, L534 · 0.94.0,
-> built first · read at `267acc78` · status drafting (the lead approves).
+> built first · **approved (L536)**, amended by L546 and after the L552 review
+> ([[spec-gaps-2026-12-07#t350]]) · D7 pending Q319-Q321 ([[#d7-pending]]).
 
 rel: implements -> [[plan-35-lean-bookkeeping#tasks]]
 rel: derives-from -> [[ledger-rulings#rulings]]
@@ -61,6 +62,10 @@ a view that lint proves equal to its records. Every edit then reads and writes o
 
 ## D1. Versioning {#d1-version}
 
+**Why.** 0.2 adds syntax that re-reads text a 0.1 doc already holds (an attribute line looks like
+prose). A version gate is what keeps the graph of the 1,911 docs the store ingests today unchanged
+by construction. {#d1-why}
+
 - `gmd: "0.2"` declares 0.2. A `"0.1"` doc keeps its exact 0.1 meaning: under the 0.2 toolkit,
   lint reports the same issues for it, and `parse_gmd` returns the same nodes, edges, refs and
   attributes (guard G1). Attribute blocks (D2) and view markers (D5) are read only in 0.2 docs.
@@ -75,6 +80,10 @@ a view that lint proves equal to its records. Every edit then reads and writes o
 
 ## D2. Node attributes {#d2-attributes}
 
+**Why.** A record needs its fields without a table. A field must be a node attribute that both
+parsers read the same way, or a view, the store and a reader would each see a different record.
+{#d2-why}
+
 ```markdown
 ## Row 6c: the fix round {#6c}
 
@@ -87,13 +96,24 @@ rel: depends-on -> [[#6b]]
 Prose, if any, after a blank line.
 ```
 
-- **Attribute line:** `^([a-z][a-z0-9_-]*): (.*\S)$` at column 0, with any key except `rel`.
-- **Attribute block.** In a 0.2 doc, the block starts at the first non-blank line after an
-  anchored heading. It runs while each line is an attribute line or a `rel:` line, and it must
-  hold at least one attribute line. A blank line, a heading, a fence or EOF ends it. If a
-  non-blank line of any other shape comes before that end, lint reports `attr-block-run-on`, so
-  a mistyped key (`Next:`) never turns silently into prose. A `rel:` line inside the block stays
-  an edge of the heading, as it is today.
+- **Attribute line:** `^([a-z][a-z0-9_-]*): [ \t]*(\S.*?)[ \t]*$` at column 0, with any key
+  except `rel`. The value is the text after `: `, with leading and trailing spaces and tabs
+  stripped, and it is never empty. A trailing space therefore keeps a line an attribute line.
+  Both parsers use this one pattern, or parity breaks.
+- **Attribute block.** In a 0.2 doc, a candidate run starts at the first non-blank line after an
+  anchored heading. It runs while each line is an attribute line or a `rel:` line. A blank line,
+  a heading, a fence or EOF ends it.
+  - **A run with at least one attribute line is the block.** If a non-blank line of any other
+    shape comes before the run's end, lint reports `attr-block-run-on`, so a mistyped key
+    (`Next:`) never turns silently into prose.
+  - **A run of `rel:` lines only is not a block,** and the line after it is not judged. A
+    `{#root}` heading followed by `rel:` lines and then prose with no blank line between them,
+    as many docs have today, reads exactly as it does in 0.1.
+  - **A one-line first paragraph in the attribute shape is an attribute.** `note: see below`
+    right after an anchored heading becomes the attribute `note`. A two-line paragraph that
+    starts that way is `attr-block-run-on`. The task that bumps a doc lists what the bump
+    created (risk 1).
+  - A `rel:` line inside the block stays an edge of the heading, as it is today.
 - **Owner.** The block belongs to the anchored heading it follows. That is also where the store
   attaches `rel:` lines (bug-036). Paragraph and list-item nodes keep the inline form,
   `{#id k=v}` (SPEC §3). A block under a heading with no anchor is an error, `attr-no-anchor`:
@@ -104,12 +124,23 @@ Prose, if any, after a blank line.
 - **Errors (0.2 docs only):**
   - `duplicate-attr`: a key twice in one block.
   - `attr-conflict`: a key that is both in the block and in the heading's inline list.
-  - `reserved-attr`: one of `id`, `rel`, `alias`, `aliases`, `doc`, `anchor`, `level`, `line`,
-    `gmd_node`, whether inline or in a block.
+  - `reserved-attr`: in a block, one of `id`, `rel`, `alias`, `aliases`, `doc`, `anchor`,
+    `level`, `line`, `gmd_node`; in the inline list, the same keys except `alias`. These are the
+    store's own meta keys (the store bullet below) and the syntax words.
+  - **Inline `alias=[…]` stays SPEC §3's alias form.** It goes to the node's aliases, never to
+    its attributes, so a 0.2 doc still declares an alias that way (as
+    `docs/gmd-migration-guide.md:187` does). A block cannot declare one.
   - `anchor-on-attr`: a `{#…}` on an attribute line. Like a `rel:` line, an attribute line is
-    not a block, and neither parser registers an anchor there.
+    not a block. Neither lint nor `parse_gmd` registers an anchor there. `slice.py` registers
+    heading anchors only, so it registers none there either and needs no change. Upstream's
+    gate test compares slice's heading anchors with lint's, and attribute lines do not touch
+    them.
 - **The parsers.** A node's attributes are its inline ones plus its block ones.
-  - Lint keeps them per anchor (`Doc.attrs`).
+  - Lint keeps them per anchor (`Doc.attrs`). Today lint only substring-tests `external=true`.
+    It now parses the inline list with `parse_gmd`'s exact grammar, `_ATTR_LIST_RE`
+    (`([a-zA-Z_][\w-]*)=("[^"]*"|\[[^\]]*\]|\S+)`): quotes are stripped, and `alias=[…]` is
+    taken out into aliases. A6's parity and G1's "equals its inline list" hold only with that one
+    grammar. Inline keys may be upper-case or `_`-led; block keys may not.
   - `parse_gmd` fills `GmdNode.attrs` from both forms. Attribute lines stay in `body_lines`, so
     the node's tldr shows them, and their links are harvested as today.
   - Entity meta takes the attributes, then writes the structural keys after them. An attribute
@@ -123,6 +154,9 @@ Prose, if any, after a blank line.
     so, not read as clean. {#d2-body}
 
 ## D3. Section extent {#d3-extent}
+
+**Why.** A tool that reads or replaces one section has to agree with every other reader on where
+the section ends. 1s, 35.4 and the toolkit were three places that could each say. {#d3-why}
 
 The extent rules are 1s D2's, adopted into SPEC as the single definition:
 
@@ -149,7 +183,11 @@ reason. Resolving a doc id to a file is the 35.4 verb's job, not the toolkit's. 
 
 - **Exit 2, an invocation error:** a missing or unreadable file, a ref with no `#`, a bad flag.
 - **Exit 1, refused:**
-  - a file that is not UTF-8, or that holds a CR;
+  - a file that is not UTF-8;
+  - a file that holds a CR, or any other character `str.splitlines()` breaks on (`\x0b`,
+    `\x0c`, `\x1c`-`\x1e`, `\x85`, U+2028, U+2029). Lint splits lines with `splitlines()`, but
+    extents and hashes are byte spans on `\n`, and the graph diff maps lint's line numbers onto
+    them. Such a file would make the two disagree;
   - a doc that lint does not treat as GMD (lint's own rule, memory files included);
   - an empty anchor, which names the doc's top-level anchors;
   - an unknown anchor, which names up to 5 close ids (difflib);
@@ -161,9 +199,14 @@ reason. Resolving a doc id to a file is the 35.4 verb's job, not the toolkit's. 
 
 ## D4. Reading and replacing: the write contract {#d4-write}
 
+**Why.** An edit to a GMD doc is a graph mutation: `6b6a610` dropped `#next` with one stray
+fence. So a tool that writes a section must prove it changed only what it was asked to change.
+One implementation, in the toolkit, serves the shell, other projects and 35.4's verb. {#d4-why}
+
 SPEC 0.2 states the contract normatively (§6b). It is implemented once, in the new
 `tools/gmd/section.py`. 1s D4 is the source; it is written out here because this is now the one
-place it lives. [[task-35.4-section-verb#d7-concurrency]] adds the write lock. {#d4-lead}
+place it lives. The write lock ([[#d4-lock]]) is part of the contract and is built by 35.0's
+GREEN. It moved here from 35.4 D7 after the L552 review. {#d4-lead}
 
 **The interpreter.** `section.py` is stdlib only. It runs on Python 3.9, as `lint.py` does: it
 uses `from __future__ import annotations`, no `match`, and no API newer than 3.9. The `gmd`
@@ -200,8 +243,20 @@ dispatcher runs `python3` from `PATH`, and on this machine that is `/usr/bin/pyt
      a level change or a split block.
    - **The graph diff** parses B0 and B1 whole, with lint's `parse_doc` plus an owner walk.
      - It compares authored anchors, and `rel:` edges as a multiset of `(owner, verb, target)`.
-       The owner is the nearest authored anchor above the edge. It is not `parse_gmd`: the
-       toolkit has no refmatrix import, and the parity gate keeps the two anchor sets equal.
+       The owner is the nearest **anchored heading** above the edge, or the doc root before
+       any.
+       - That is the store's owner. `parse_gmd` attaches a `rel:` to the enclosing heading and
+         never to a paragraph or list-item anchor (bug-036), and D2 keeps a `rel:` in an
+         attribute block on its heading. So moving a `rel:` past a paragraph anchor under one
+         heading is no change, and B3's "move" means a move under another anchored heading.
+       - An unanchored heading is skipped: its auto `_hN` id shifts when a heading is added
+         above it, which would show every later edge as moved. An edge moved between two
+         unanchored headings under one anchored heading is therefore not reported; the house
+         rule anchors every heading.
+       - This narrows 1s D4's "nearest authored anchor", which counted paragraph anchors the
+         store never uses.
+       - The diff uses lint's `parse_doc`, not `parse_gmd`: the toolkit has no refmatrix import,
+         and the parity gate keeps the two anchor sets equal.
      - Every dropped anchor must be named by `--drop-anchor`. Every dropped edge must be named by
        `--drop-edge`, in the form the refusal prints: `#<owner> rel: <verb> -> <target>`.
      - Naming an item the replace keeps is refused.
@@ -210,8 +265,11 @@ dispatcher runs `python3` from `PATH`, and on this machine that is `/usr/bin/pyt
    twice: on B0, and on a candidate beside the file.
    - The candidate is `.<name>.<pid>.tmp`. It sits in the repo so lint reads the repo's config
      and corpus, and `.tmp` is outside the corpus extensions, so no watcher ingests it.
-   - A finding is compared by `(severity, code, message)`, with line numbers in the message
-     masked. One that the candidate has and B0 does not is new. Any new error or warning
+   - A finding is compared by `(severity, code, message)`. In the message, line numbers are
+     masked, and so are the doc's path, the candidate's path and both basenames. Every message
+     that names the file differs between B0 and the candidate (`stale-view`'s `run: gmd view
+     render <file>` among them), so without the path mask a finding already in the doc reads
+     as new. One that the candidate has and B0 does not is new. Any new error or warning
      refuses; findings that were already there never block.
    - The one exception is a new `dangling-doc`. It goes in `lint.unjudged` and does not refuse:
      the toolkit's lint may miss a corpus the repo gate scans, such as a clone's memory dir.
@@ -230,19 +288,57 @@ dispatcher runs `python3` from `PATH`, and on this machine that is `/usr/bin/pyt
    - The result adds `applied: true` and `sha: <new>`.
    - An `OSError` at any step is a refusal that names it. A candidate left behind is named.
 
+**The write lock.** {#d4-lock}
+
+- **What holds it.** Every toolkit write (`section set --apply`, `attr set`, `view render`)
+  holds an exclusive `flock` on the *resolved* file's directory, from reading B0 until the
+  rename.
+  - Dry runs, `get` and `view show` take no lock.
+  - A killed toolkit's lock is released by the kernel.
+  - The rename is atomic, so a reader, the watcher's ingest included, sees either the old bytes
+    or the new.
+- **The wait.** It waits at most `--lock-wait S` (default 10 s). After that it is refused,
+  exit 1, with `another GMD write holds <dir> (waited S s)`.
+- **What each pair of writers gets:**
+  - Two writes to different sections of one file: the second waits, reads the new B0, and both
+    land, since its section's `base` still matches.
+  - Two writes to one section: the second's `base` is stale, so it is refused, naming the
+    current sha.
+  - Two `attr set` calls on one key: the last writer wins, and each diff shows the value it
+    replaced.
+  - A writer that takes no lock (an editor, the Edit tool, a git checkout) is caught by step 7's
+    re-read, except in the milliseconds between that re-read and the rename, where one of the
+    two changes can be lost. POSIX has no compare-and-rename; this is named, not closed.
+- **Why here.** 35.0 builds first in 0.94.0, C6's `view render` writes under the lock, and
+  35.4's verb passes `--lock-wait` to it. The GREEN order is:
+  1. 35.0 (slices A, then B with the lock, then C);
+  2. 35.3 and 35.4, in either order.
+
+  [[task-35.4-section-verb#d7-concurrency]] points here. 35.4's probe showed that a directory
+  `flock` excludes a second process on APFS and HFS+, and that `os.replace` inside the locked
+  directory still works ([[task-35.4-section-verb#found-race]]). {#d4-lock-body}
+
 **Computed replaces (`attr set`, `view render`).** Each one builds the new section text from the
-current file, then runs steps 2-5 and step 7's re-read, mode, fsync and rename. They apply by
-default (`--dry-run` previews) and need no `base`, because they are never built from an earlier
-read. {#d4-computed}
+current file. It then runs steps 2-5 and step 7's re-read, mode, fsync and rename, under the
+lock. They apply by default (`--dry-run` previews) and need no `base`, because they are never
+built from an earlier read. {#d4-computed}
+
+- **What `view render` refuses.** It refuses a view it cannot render, exit 1, naming the view
+  and the code, and goes on with the doc's other views and the other docs. That covers a view
+  with `view-bad-param`, `view-source-missing`, `view-source-outside`, `view-empty-source`,
+  `view-no-anchor`, `view-duplicate` or `view-unclosed`, and every marker in a 0.1 doc
+  (`needs-0.2`). Nothing is skipped silently. {#d4-render-refusals}
 
 ```text
 gmd section get FILE#ANCHOR [--max-bytes N] [--json]
 gmd section set FILE#ANCHOR --content-file PATH|- [--apply --base HEX]
                 [--drop-anchor ID]... [--drop-edge EDGE]... [--max-bytes N]
-                [--lint-timeout S] [--json]
+                [--lint-timeout S] [--lock-wait S] [--json]
 gmd attr get  FILE#ANCHOR [KEY]
 gmd attr set  FILE#ANCHOR KEY=VALUE... [--unset KEY]... [--dry-run] [--lint-timeout S]
-gmd view render FILE [--dry-run]
+              [--lock-wait S]
+gmd view render PATH... [--dry-run] [--lock-wait S]
+gmd view show FILE
 ```
 
 - **Exit codes:** 0 written or no-op, 1 refused (the reason is printed), 2 an invocation error.
@@ -255,7 +351,14 @@ gmd view render FILE [--dry-run]
 - **`attr set`** rewrites only the block's lines.
   - It keeps the key order and appends new keys at the end of the block.
   - When there is no block, it creates one right after the heading, after one blank line and
-    followed by one blank line.
+    followed by one blank line. When the heading is followed by a `rel:`-only run, the new
+    block goes before that run, as its own paragraph; the run stays where it was and is not
+    joined.
+  - `--unset` of the block's last key removes the block and one of its bounding blank lines, so
+    the section reads as it did before the block. `rel:` lines that were inside the block stay
+    where they were.
+  - On a paragraph or list-item anchor it is refused (exit 1). Attributes there use the inline
+    list `{#id k=v}`, which `attr set` does not edit.
   - A KEY that does not match D2's key shape, or a `KEY=` with no value, is exit 2. To remove a
     key, use `--unset`.
   - It refuses (exit 1):
@@ -267,6 +370,9 @@ gmd view render FILE [--dry-run]
   - The dry-run result is `{changed, applied: false, diff, attrs}`. {#d4-body}
 
 ## D5. Generated views {#d5-views}
+
+**Why.** An index table written by hand drifts from the records it indexes. A view rendered from
+the records, and checked byte for byte by lint, cannot drift. {#d5-why}
 
 ```markdown
 ## Queue {#queue}
@@ -299,15 +405,20 @@ gmd view render FILE [--dry-run]
 - **`where`** (optional) is a list of conditions joined by `;`, all of which must hold. A
   condition is `k=v`, `k!=v`, `k` (the key is present) or `!k` (the key is absent). Values
   compare as exact strings.
-- **`sort`** (optional) is a comma list of keys; a `-` prefix sorts descending. The order is
-  natural (digit runs compare as integers). A missing value sorts last. Ties keep source order.
+- **`sort`** (optional) is a comma list of keys; a `-` prefix sorts descending.
+  - The order is natural. A value splits into digit runs and other runs. A digit run keys as
+    `(0, int)` and any other run as `(1, run.casefold())`. So digits sort before letters (`7a`
+    before `a7`), case is ignored, and an int is never compared with a str.
+  - A missing value sorts last, under a `-` key too.
+  - Ties keep source order.
+  - The pseudo-keys `@anchor` and `@title` are sort keys too ([[#amend-sort]]).
 - **Records.** A record is an anchored heading in a source doc that has attributes, in source
   order and then document order.
 - **Region bytes.** Between the two markers: one blank line, the header row `| a | b |`, the
   separator `|---|---|`, one row per record, and one blank line. In a cell, `|` is written as
   `\|`, and a missing value is an empty cell.
 - **What lint checks.** Lint renders every view and compares it with the region byte for byte.
-  It reports:
+  Every code below is an **error**, so it exits 1 without `--strict`:
   - `stale-view`: names the first line that differs, with `run: gmd view render <file>`.
   - `view-unclosed`: an open marker with no end marker.
   - `view-bad-param`: an unknown parameter, a missing `from` or `cols`, or `head` and `cols` of
@@ -320,11 +431,29 @@ gmd view render FILE [--dry-run]
   - `view-no-anchor`: a view whose nearest heading has no anchor, or that comes before the first
     heading. It would have no address.
   - `needs-0.2`: a view marker in a 0.1 doc (D1).
-- **Where the code lives.** The renderer is in `lint.py`, and `section.py` imports it. `lint.py`
-  imports no sibling module, so the gate's file set (`tests/test_gmd_gate_tree.py`) is unchanged.
-  No command named in a doc ever runs. {#d5-body}
+- **Printing a doc with its views (`gmd-view`, L536).** `gmd view show FILE` prints the whole
+  doc on stdout with each view region replaced by its render: the bytes `view render` would
+  write. It writes nothing and takes no lock.
+  - A doc with no view prints unchanged, exit 0.
+  - A view it cannot render keeps its region as in the file. One stderr line names the view and
+    its code, and the exit is 1.
+  - A 0.1 doc with a marker prints unchanged, with `needs-0.2` on stderr, exit 1.
+  - A file the toolkit cannot address gets D3's refusal.
+  - Refmatrix's alias is `scripts/lint-gmd.sh --view <doc>`. When `--view` is the first
+    argument, the script runs only `python3 tools/gmd/section.py view show <doc>` and exits with
+    its code. That happens before any argument reaches lint, and without the lint, parity or
+    ledger steps. This is slice C, RED row C7. {#d5-view-show}
+- **Where the code lives.** The renderer is in `lint.py`, and `section.py` imports it; `lint.py`
+  imports no sibling module. No test checks the gate's file set any more: 2c57b794 deleted
+  `tests/test_gmd_gate_tree.py`, and only the helper `tests/gmd_gate_tree.py` remains, with its
+  `undeclared_sibling_imports` called by nothing. The lead's merge read checks that `lint.py`
+  imports no sibling. No command named in a doc ever runs. {#d5-body}
 
 ## D6. GMD's canonical home {#d6-home}
+
+**Why.** Two copies of the toolkit run today: the upstream one on every memory write, and the
+mirror in the repo gate. Nothing kept them equal, and `audit.py` already lags. One home and a
+checked pin end that. {#d6-why}
 
 - **The home.** `~/claude_tools/gmd` is canonical for SPEC, PRIMER, the toolkit and its gate
   test (`scripts/test-lint-gates.py`). The user's global GMD rules, the memory lint hook and
@@ -350,35 +479,63 @@ gmd view render FILE [--dry-run]
   It runs in the suite (A7) and in the lead's re-vendor step, not in `lint-gmd.sh` (Q6). `audit.py`
   is re-vendored in this task.
 - **Order of edits.** A change lands upstream first:
-  1. GREEN commits the toolkit half in a littlebig clone of the upstream repo.
-  2. The lead fast-forwards `~/claude_tools/gmd` and runs `scripts/lane-gmd-sync.sh`.
-  3. The refmatrix branch re-pins.
+  1. GREEN commits the toolkit half in a littlebig clone of the upstream repo. That clone is
+     made from RED's, which holds RED's upstream test cases.
+  2. The lead reads the upstream diff and runs upstream's `scripts/test-lint-gates.py`
+     **before** the fast-forward. The fast-forward puts the toolkit live at once: the memory
+     PostToolUse hook and save-state (`handoff.py:886`) run `~/claude_tools/gmd/lint.py` on
+     every memory write.
+  3. The lead fast-forwards `~/claude_tools/gmd` and runs `scripts/lane-gmd-sync.sh`. In the
+     same step the lead merges the branch that carries the re-vendored files and the new pin, so
+     master's pin moves with upstream.
+  4. Every branch in flight merges master. Until it does, its A7 fails with `upstream moved
+     <file> after the pin <sha>: re-pin on master, then merge master`. The message tells the
+     builder the failure is not their defect.
 
   No agent writes to `~/claude_tools/gmd` (L342; green-311's brief).
+- **Upstream commits expected in 0.94.0**, in this order:
+  1. 35.0's slices (A, then B with the lock, then C);
+  2. D7, once Q319-Q321 are ruled;
+  3. 35.4's `--json` on `attr get|set`.
+
+  35.3 and 6b's groups are in flight meanwhile, and each takes a re-pin by merging master.
+  {#d6-order}
 - **Recorded.** SPEC §1 states the home and the mirror. No ADR is needed: SPEC is GMD's normative
   document, and the check enforces the home. {#d6-body}
 
 ## Slices and files {#files}
 
 There is one RED and one GREEN. GREEN builds in the order A, B, C; each slice's RED rows are
-named below.
+named below. **Why this order:** B's `attr set` and C's views read A's attributes, and C's
+`view render` writes through B's write contract and lock. {#files-order}
 
 - **A, the format core** (35.3 needs it): D1, D2, D6, and `gmd attr get` (the first part of
   the new `section.py`).
   - Upstream, then mirrored: `lint.py`, `gmd`, `SPEC.md` (§1 home, §2 versions, §3
-    `anchor-on-attr`, new §3a attributes, §11 an indexer extracts attributes, §14), `PRIMER.md`,
-    `scripts/test-lint-gates.py`.
+    `anchor-on-attr`, new §3a attributes, §11 an indexer extracts attributes, §14), `PRIMER.md`.
+  - **Upstream only, not mirrored:** `scripts/test-lint-gates.py`, upstream's own gate test.
+    - RED writes its new cases, one for each new lint code, in a littlebig clone of the
+      upstream repo.
+    - GREEN never changes them, and runs the script in its upstream clone before it reports.
+    - The lead runs it before the fast-forward (D6 step 2).
+    - No lane runs it.
   - Refmatrix: `src/refmatrix/ingest_gmd.py` (`parse_gmd` attributes, meta key order),
     `scripts/check-gmd-parity.py`, new `tools/gmd/UPSTREAM`, new `scripts/check-gmd-vendor.py`,
     `tools/gmd/audit.py`.
-- **B, sections** (35.4 needs it): D3, D4. In `section.py`: `section get|set` and `attr set`,
-  plus SPEC's new §6a extent and §6b write contract.
-- **C, views** (35.3 needs it): D5, in `lint.py` and `section.py` (`view render`), plus SPEC's new
-  §10a.
-- **Tests:** a new `tests/test_gmd_attributes_sections_views.py`, and attribute-parity rows added
-  to `tests/test_gmd_anchor_parity.py`.
-- **Not changed:** `store.py`, `daemon.py`, `verbs.py`, `cli/`, the hooks, and the gate-file list
-  in `scripts/lint-gmd.sh`. {#files-body}
+- **B, sections** (35.4 needs it): D3, D4. In `section.py`: `section get|set`, `attr set` and
+  the write lock, plus SPEC's new §6a extent and §6b write contract.
+- **C, views** (35.3 needs it): D5, in `lint.py` and `section.py` (`view render`, `view show`),
+  plus SPEC's new §10a, and `scripts/lint-gmd.sh --view`.
+- **Tests:**
+  - a new `tests/test_gmd_attributes_sections_views.py`;
+  - attribute-parity rows added to `tests/test_gmd_anchor_parity.py`;
+  - D7's rows in `tests/test_gmd_lint_requires_version.py`;
+  - `tests/test_gmd_zero_warnings.py`: RED adds `unknown-gmd-version`'s must-fail fixture to
+    `WARN_FIXTURES`. That file's `test_every_warn_class_has_a_must_fail_fixture` reads every
+    literal `"warn"` issue in `lint.py`, and GREEN may not change tests.
+- **Not changed:** `store.py`, `daemon.py`, `verbs.py`, `cli/` and the hooks. `scripts/lint-gmd.sh`
+  gains `--view` (C7) and D7's step. 35.0 leaves its gate-file list unchanged; 35.3 adds
+  `section.py` to it. {#files-body}
 
 ## What 35.3 and 35.4 take from this {#downstream}
 
@@ -392,7 +549,7 @@ named below.
   - Nothing reads a row in `handoff.py`, `context.py` or `pop-in-commit` ([[#found-readers]]).
 - **35.4 (the verb).** 35.4 is POP row 1s, and Q1 is (a) (L536). Its spec,
   [[task-35.4-section-verb]], keeps 1s D2's doc-id resolution and D5's scope, and wraps
-  `section.py --json` instead of building D3 and D4 again.
+  `section.py --json` instead of building D3 and D4 again. It passes `--lock-wait` to D4's lock.
   {#downstream-body}
 
 ## RED tests {#red}
@@ -404,27 +561,31 @@ unless a row says otherwise.
 
 | # | slice | test | asserts | E at HEAD |
 |---|---|---|---|---|
-| A1 | A | `test_attribute_block_is_read_on_an_anchored_heading` [block only, inline only, both, a `rel:` inside the block, a value with a link and inline code] | `gmd attr get f#x` prints the merged pairs in D2's order (inline, then block); `gmd attr get f#x state` prints the bare value; an absent KEY exits 1 naming it; lint passes, and the value's link resolves | `gmd: unknown subcommand 'attr'` |
+| A1 | A | `test_attribute_block_is_read_on_an_anchored_heading` [block only, inline only, both, a `rel:` inside the block, a value with a link and inline code] | `gmd attr get f#x` prints the merged pairs in D2's order (inline, then block); `gmd attr get f#x state` prints the bare value; an absent KEY exits 1 naming it; lint passes, and the value's link resolves; a line with a trailing space is an attribute; an inline `alias=[a, b]` gives aliases and no `reserved-attr` | `gmd: unknown subcommand 'attr'` |
 | A2 | A | `test_attribute_errors_are_named` [run-on line, duplicate key, reserved `line`, inline conflict, unanchored heading, `{#y}` on an attribute line] | lint exit 1, each code named; no anchor `y` registered | lint exit 0 |
 | A3 | A | `test_a_0_1_doc_reads_no_attribute_block` [A1's block-only and inline-only bodies at `"0.1"`, plus a view marker] | the block is not read (`attr get` prints nothing for it, lint 0 errors); the inline pair is read as today; the marker gives `needs-0.2` | `unknown subcommand 'attr'` |
-| A4 | A | `test_unknown_gmd_version_warns` [`"0.3"`, `"2"`; `"0.1"` and `"0.2"` stay clean] | warning `unknown-gmd-version`; `--strict` exits 1 | `--strict` exit 0 |
+| A4 | A | `test_unknown_gmd_version_warns` [`"0.3"`, `"2"`; `"0.1"` and `"0.2"` stay clean] | warning `unknown-gmd-version`; `--strict` exits 1. RED also adds the class's fixture to `tests/test_gmd_zero_warnings.py` `WARN_FIXTURES` | `--strict` exit 0 |
 | A5 | A | `test_store_meta_carries_attributes_under_its_own_keys` [A1's block-with-`rel:` body; an inline `line=99`] | after `rmx ingest-gmd`, the `doc#x` meta holds `state` and `next`; the `rel:` inside the block is an edge from `doc#x`; meta `line` stays the heading's line under `line=99` | `KeyError: 'state'` |
 | A6 | A | `test_parity_gate_compares_attributes` (in `test_gmd_anchor_parity.py`) | the gate exits 0 and its output counts the attribute sets compared | the output has no attribute count |
 | A7 | A | `test_mirror_matches_its_pin` [the real `tools/gmd`; a planted byte change in an exact file; an edit to a localized file; an unlisted tracked file; a planted upstream move of a mirrored file; a pinned sha the upstream lacks; no upstream repo] | real: exit 0; each planted mismatch: exit 1, naming the file; the last two: exit 2, naming the cause | `can't open file …check-gmd-vendor.py` |
 | A8 | A | `test_toolkit_runs_on_the_system_python` [`/usr/bin/python3` (3.9.6 here): lint on a 0.2 doc, `section get`, `attr get`, `attr set --dry-run`, `view render --dry-run`] | each output and exit equals the run under the dev interpreter | `unknown subcommand 'attr'` |
+| A9 | A | `test_where_an_attribute_block_starts` [a `{#root}` heading, then `rel:` lines, then prose with no blank line; a one-line first paragraph `note: see below`; a two-line paragraph starting `note: see`; a block, then a `rel:` line, then a key; the A1 body under an unanchored heading] | the first: no attributes and lint clean; the second: attribute `note`; the third: `attr-block-run-on`; the fourth: both keys, and the edge on the heading; the fifth: `attr-no-anchor` | `unknown subcommand 'attr'` |
 | B1 | B | `test_section_get_returns_the_extent` [heading with a subsection and trailing blanks; a fenced `## Fake`; paragraph; list item with continuation and nested item; table row] | stdout is the file's bytes over D3's extent; `sha == sha256(text)`; the stderr line | `unknown subcommand 'section'` |
 | B2 | B | `test_section_set_splices_only_the_section` [a plain file at mode 0640; a symlinked doc] | `--apply --base`: bytes outside the span identical; the section equals the content; mode 0640 kept; inode changed; no candidate left; a `get` returns the new `sha`; the symlink is still a link and its target holds the change | as B1 |
-| B3 | B | `test_section_set_refuses_an_unnamed_graph_drop` [drop `#sub`, drop a `rel:`, move a `rel:` to another owner, an unclosed fence, rename the target, a sibling heading inside] | refused, file unchanged; the first three apply once named | as B1 |
-| B4 | B | `test_section_set_refuses_a_new_lint_finding` [new `[[#nolocal]]`, malformed `rel:`, a stale view inside] | refused naming the code; a new `[[nosuch]]` applies, listed as unjudged | as B1 |
+| B3 | B | `test_section_set_refuses_an_unnamed_graph_drop` [drop `#sub`, drop a `rel:`, move a `rel:` under another anchored heading, an unclosed fence, rename the target, a sibling heading inside; and a `rel:` moved past a paragraph anchor under one heading] | refused, file unchanged; the first three apply once named; the last applies unnamed (same owner, D4 step 4) | as B1 |
+| B4 | B | `test_section_set_refuses_a_new_lint_finding` [new `[[#nolocal]]`, malformed `rel:`, a stale view inside; and an edit elsewhere in a doc that already holds a stale view] | refused naming the code; a new `[[nosuch]]` applies, listed as unjudged; the doc with the old stale view applies (path masked, D4 step 5) | as B1 |
 | B5 | B | `test_section_set_needs_the_current_base` [none, stale (edited after the dry run), a 12-hex prefix; content equal to the section with a stale base and with none] | none and stale refused (stale names the current sha), file unchanged; the prefix applies; equal content gives `changed: false` either way, with bytes, inode and mtime unchanged | as B1 |
-| B6 | B | `test_attr_set_rewrites_only_the_block` [change, add, `--unset`, create a block on a bare heading, a value with `\|`, `--dry-run`; refused: a newline value, `--unset` of an absent key, a reserved key, a key in the inline list, a 0.1 doc; exit 2: a bad key shape, `KEY=`] | only those lines change, and a new block sits between blank lines; `--dry-run` writes nothing; each refusal is exit 1 naming its reason, file unchanged; the exit-2 cases name the key | `unknown subcommand 'attr'` |
+| B6 | B | `test_attr_set_rewrites_only_the_block` [change, add, `--unset`, create a block on a bare heading, create one on a heading followed by a `rel:`-only run, `--unset` of the last key, a value with `\|`, `--dry-run`; refused: a newline value, `--unset` of an absent key, a reserved key, a key in the inline list, a 0.1 doc, a paragraph anchor; exit 2: a bad key shape, `KEY=`] | only those lines change, and a new block sits between blank lines; the `rel:` run stays separate below the new block; the last `--unset` leaves the section as it was before the block; `--dry-run` writes nothing; each refusal is exit 1 naming its reason, file unchanged; the exit-2 cases name the key | `unknown subcommand 'attr'` |
 | B7 | B | `test_every_real_pop_section_round_trips` (real input: copies of `workflow/plan-of-plans.md` and `workflow/bug_registry.md`) | for every anchored heading, `get` then `set` of the same text gives `changed: false`; the extents nest by level | as B1 |
-| B8 | B | `test_section_get_refuses_what_it_cannot_address` [not GMD, `f#` (empty anchor), an unknown anchor near `one`, an anchor in a fence, `_h1`, an anchor carried twice, a CR in the file, non-UTF-8; exit 2: a missing file, a ref with no `#`] | each is refused with D3's named reason (the empty anchor lists the top-level anchors, the unknown one suggests `one`, the twice-carried one names both lines) | `unknown subcommand 'section'` |
+| B8 | B | `test_section_get_refuses_what_it_cannot_address` [not GMD, `f#` (empty anchor), an unknown anchor near `one`, an anchor in a fence, `_h1`, an anchor carried twice, a CR in the file, a `\x0c` and a U+2028 in the file, non-UTF-8; exit 2: a missing file, a ref with no `#`] | each is refused with D3's named reason (the empty anchor lists the top-level anchors, the unknown one suggests `one`, the twice-carried one names both lines) | `unknown subcommand 'section'` |
 | B9 | B | `test_section_get_is_bounded_by_max_bytes` [default on a 20 KB section, 100, 0, -1] | whole lines within the budget, `truncated`, the whole section's `bytes` and `sha`; stderr names the cut and the children; 0 reads it whole; -1 is exit 2 | as B8 |
 | B10 | B | `test_section_set_dry_run_writes_nothing` | the JSON holds `diff`, `base`, `graph` and `lint`; the file's bytes, inode and mtime are unchanged; no candidate is left beside it | as B8 |
-| C1 | C | `test_view_render_writes_the_record_table` [`@ref`/`@anchor`/`@title`, `head`, `where`, natural and `-` sort, a missing value, `\|`] | exact region bytes; a second render is a no-op | `unknown subcommand 'view'` |
+| B11 | B | `test_writes_take_the_directory_lock` [a helper process holds the `flock` on the doc's directory (a gate, not a sleep); `section set --apply`, `attr set` and `view render` with `--lock-wait 0.2`; `section get` and a dry run while it is held; two `attr set` processes on different sections of one file, released together] | the three writes are refused with `another GMD write holds <dir> (waited 0.2 s)`, file unchanged; the read and the dry run succeed; both concurrent writes land | as B8 |
+| C1 | C | `test_view_render_writes_the_record_table` [`@ref`/`@anchor`/`@title`, `head`, `where`, natural and `-` sort, `7a` against `a7` and `B2` against `b10`, a missing value under `sort=k` and `sort=-k`, `\|`] | exact region bytes; `7a` before `a7`, `B2` before `b10`; the missing value last both ways; a second render is a no-op | `unknown subcommand 'view'` |
 | C2 | C | `test_lint_reports_view_faults` [record edited after the render, a hand edit inside the region, unclosed, unknown param, `head` and `cols` lengths differ, missing source, source outside the repo, a source through a symlink that leaves the repo, a source with no record, two views in one section, a view under an unanchored heading, a view before the first heading] | each code from D5; exit 1 | lint exit 0 |
 | C3 | C | `test_a_view_of_the_open_findings_reads_as_the_table` (real input: today's OPEN.md rows as 0.2 records) | the rendered region with `head=` equal to the current header gives the same `(id, level)` pairs through `checks._table_rows` as the current file | `unknown subcommand 'view'` |
+| C7 | C | `test_view_show_prints_the_rendered_doc` [a stale view and a fresh one; a `view-bad-param` view; a 0.1 doc with a marker; a doc with no view; through `gmd view show` and `scripts/lint-gmd.sh --view`] | stdout is the doc with the stale region rendered; the file's bytes and mtime are unchanged; the bad view keeps its region, with a stderr line and exit 1; the 0.1 doc prints unchanged with `needs-0.2`, exit 1; no view: unchanged, exit 0; `--view` runs no lint step | `unknown subcommand 'view'` |
+| C8 | C | `test_view_render_refuses_what_it_cannot_render` [one doc with a fresh view, a stale view and a `view-bad-param` view; a 0.1 doc with a marker; a doc whose source is missing] | the stale view is written; each refusal is a named line; exit 1; the other views and docs are still rendered | `unknown subcommand 'view'` |
 
 {#red-table}
 
@@ -434,10 +595,23 @@ unless a row says otherwise.
   planted 0.1 doc that has an attribute-shaped block after an anchored heading:
   - no 0.1 node has a block attribute: its attributes equal its inline list, as before;
   - no 0.1 doc gets a code from D2 or D5;
-  - the planted doc's lint output equals the base-sha lint's output (`git show <base>:tools/gmd/
-    lint.py`).
+  - the planted doc's lint output equals the 0.1 linter's output. The 0.1 linter is `git show
+    a541248:lint.py` in the upstream repo, which is the linter refmatrix mirrors at `267acc78`.
+    It is a constant in the test because a lane slot is a clone at a sha, with no `master` to
+    name a base.
 
   G1 passes at HEAD. It exists to kill mutant 1.
+- **Why A7 and G1 stay.** Process-v2 (L386, item 2) cut process-only tests to those that guard
+  the live store and the generated config. 2c57b794 then removed the repo-scope GMD gate tests
+  and the vendoring checks. A7 and G1 are of that kind, but both guard the live store, the class
+  process-v2 kept.
+  - **A7** guards the linter that runs on every memory write. The memory hook and save-state
+    run the upstream copy, while the gate runs the mirror, and `audit.py` drifted with nothing to
+    see it. A7 is also the only enforcement of Q275's home.
+  - **G1** guards the graph the store ingests from every 0.1 doc. A parser change that moved one
+    0.1 attribute or edge would change the live store's nodes: the bug-036 and bug-179 class.
+  - **D7's L1-L6** run on fixture repos and test a new gate behaviour. That is the "linter
+    behaviour on fixtures" class 2c57b794 kept.
 - **Mutants GREEN kills:**
   1. attributes read whatever the version (A3, G1);
   2. a run-on line ends the block silently (A2);
@@ -458,6 +632,14 @@ unless a row says otherwise.
   17. the rename replaces a symlink instead of writing through it (B2);
   18. the no-op check runs after the base check (B5);
   19. syntax or API newer than Python 3.9 in `section.py` (A8).
+
+  Added after the L552 review:
+
+  27. a write that takes no lock (B11);
+  28. the lint comparison leaves the path unmasked (B4, the old stale view);
+  29. a `rel:`-only run is read as a block (A9);
+  30. natural sort compares an int with a str (C1);
+  31. `view render` skips a view it cannot render, silently (C8).
 - **Untested, by design.** No test covers step 5's refusal of a lint that times out, exits 2 or
   prints no summary. It would need a fake `lint.py`, and `section.py` imports the real one. The
   lead reads that path in the merge review.
@@ -470,8 +652,12 @@ unless a row says otherwise.
 
 ## Risks {#risks}
 
-1. **Prose in a doc bumped to 0.2 can read as attributes.** The bump is deliberate (D1), only the
-   block right after an anchored heading is read, and `attr-block-run-on` names a half-match.
+1. **Prose in a doc bumped to 0.2 can read as attributes.** The bump is deliberate (D1). Only
+   the run right after an anchored heading is read, a `rel:`-only run is not a block, and
+   `attr-block-run-on` names a half-match. A one-line first paragraph in the attribute shape does
+   become an attribute (A9), so the task that bumps a doc (35.3 bumps the POP, `OPEN.md`,
+   `CLOSED.md` and `releases.md`) lists every attribute the bump creates, using `gmd attr get` on
+   each anchored heading, and checks the list before committing.
 2. **The two parsers can drift on attributes.** D2's parity gate covers it, and mutant 4 proves
    the gate can fail.
 3. **A view can go silently empty when its sources move.** `view-empty-source` catches it.
@@ -483,6 +669,11 @@ unless a row says otherwise.
 7. **`lint --reconcile` time on a large doc is unmeasured.** The live check measures it.
 8. **Plain CommonMark renders an attribute block as one paragraph.** This is accepted: agents
    read the source, and Obsidian shows the line breaks.
+9. **A lock on a directory serializes every toolkit write in it.** The bookkeeping dirs hold many
+   records, so writes to different records wait for each other. Each write holds the lock for
+   two lint runs (0.76 s each on the POP, measured by 35.4), and the wait is bounded at 10 s.
+10. **The upstream fast-forward puts a new linter live before refmatrix merges it.** The lead
+    reads the diff and runs upstream's gate test first (D6 step 2).
 
 Each decision was checked against these risks (spec-lessons `#i-decision-against-risks`); none
 contradicts them. {#risks-body}
@@ -546,7 +737,7 @@ GREEN. The status stays `approved`. {#amend-l546-lead}
    its bytes and mtime. Each view written is one stdout line, `rendered <file>#<anchor>`. A
    refusal is named and the other docs are still rendered. With `--dry-run` the lines are
    printed and nothing is written. Exit 0 means written, no-op or a dry run; exit 1 means at
-   least one refusal. Each write holds 35.4 D7's lock. This is what
+   least one refusal. Each write holds D4's lock ([[#d4-lock]]). This is what
    `scripts/lint-gmd.sh` runs by hand before it checks ([[task-35.3-records-and-views#d6-lint]]);
    `lint.py` itself stays read-only, and the commit-time gate runs no render. 35.3 adds
    `tools/gmd/section.py` to the gate's `gate-file` list, so `#files`' "gate-file list
@@ -569,6 +760,10 @@ or `sort` (C5); 15, the directory render rewrites a fresh view (C6). {#amend-l54
 
 rel: specifies -> [[#amend-folds]]
 rel: derives-from -> [[finished-bugs#bug-249]]
+
+**Pending Q319-Q321.** This section's Q9-Q11 are open as Q319-Q321 in the questions ledger. RED
+does not write L1-L6, and GREEN does not build D7, until the user rules; a (b) answer is folded
+in here first. Slices A-C do not wait. {#d7-pending}
 
 **Why.** A doc on a task branch that links a doc master gained after the branch's base fails the
 branch's gate. In bug-249, a summary cited a ch-bsd report that was on master only, and the
@@ -627,7 +822,11 @@ choices are to drop the edge or to merge master into the branch. {#d7-why}
    - The commit check (`scripts/checks/gmd-lint.sh`) runs `lint-gmd.sh`, so it gets the step.
    - The parity and ledger steps are unchanged.
    - `section.py`'s lint step (D4 step 5) does not pass `--against`, because a new `dangling-doc`
-     there is already unjudged. {#d7-decision-list}
+     there is already unjudged.
+   - **Writes in check-only mode.** 35.3 D6's check-only gate writes no tracked or working-tree
+     file, and D7 keeps to that. Its step writes inside `.git` only: the objects that
+     `merge-tree` and the fetch create, and the one private ref `refs/gmd-lint/target`. That is
+     the whole of what check-only allows. {#d7-decision-list}
 
 ### Acceptance criteria {#d7-acs}
 
