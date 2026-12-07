@@ -50,19 +50,19 @@ def _unknown_project(project: str) -> Exception:
         f"{', '.join(known)}); pass a registered project name or root=<path>")
 
 
-def _resolve_root(args: dict) -> Path:
+def _resolve_root(args: dict, verb: "str | None" = None) -> Path:
     """The store an MCP call targets (`_target_root`), refused when it is a legacy-catalog
     dir: `store.refuse_legacy_catalog` raises `LegacyCatalogError`, which the dispatcher
     replies as `isError` carrying the refusal line, and the server keeps serving other calls
     (task S1 R5, 2026-11-19, ruling L190). Checked here, before any verb runs, so nothing is
     dialled, spawned or written for a refused store."""
     from refmatrix.store import refuse_legacy_catalog
-    root = _target_root(args)
+    root = _target_root(args, verb)
     refuse_legacy_catalog(root)
     return root
 
 
-def _target_root(args: dict) -> Path:
+def _target_root(args: dict, verb: "str | None" = None) -> Path:
     """The store an MCP call targets (task 25.1 R10, bug-181, user decision 2026-11-09):
 
     - `root` given → that store (it wins; `project` is not consulted);
@@ -97,6 +97,12 @@ def _target_root(args: dict) -> Path:
     # ONE walk with the CLI and `rmx_discover` (task 24.3 R3, d10): `$REFMATRIX_ROOT`, the
     # `~/.claude/projects/<slug>` rule, the nearest NON-global `.refmatrix`. No store is
     # `<cwd>/.refmatrix` (not a store: nothing there is initialised), never the home store.
+    if verb is not None:
+        # bug-594, L516/L519: a memory write from a store-less cwd is refused here, before the
+        # verb runs; it used to reach `local_write(create=True)` with no daemon and make a
+        # store at `<cwd>/.refmatrix`. The dispatcher replies isError with the refusal line.
+        from refmatrix.verbs import refuse_storeless_verb_write
+        refuse_storeless_verb_write(verb, args, cur)
     found = discovery.store_for_cwd(cur)
     return found if found is not None else cur / ".refmatrix"
 
@@ -119,7 +125,7 @@ def _verb_tool(name: str):
         # Resolved BEFORE the verb runs, outside the VerbError net: an unknown `project`
         # (VerbUnknownProjectError, a VerbArgsError) is the dispatcher's isError, never a
         # verb answer against some other store (task 25.1 R10).
-        root = _resolve_root(args)
+        root = _resolve_root(args, name)
         try:
             return VERBS[name].run(root, args)
         except VerbArgsError:
@@ -147,7 +153,7 @@ def _t_memory_add(args: dict) -> dict:
     is down (the documented bootstrap exception — a fresh store has no daemon
     yet and the first memory must still land)."""
     from refmatrix.verbs import VERBS, VerbAbsentError, VerbError, memory_partition
-    root = _resolve_root(args)
+    root = _resolve_root(args, "rmx_memory_add")
     try:
         return VERBS["rmx_memory_add"].run(root, args)
     except VerbAbsentError:

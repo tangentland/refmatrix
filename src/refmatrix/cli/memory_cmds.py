@@ -72,8 +72,15 @@ def _memory_write(action: str, local: "Callable[[], dict]", **kw) -> dict:
       ClickException with the verb's words; never a fallback.
 
     `local` returns the daemon op's result shape, so one render path serves
-    both branches."""
+    both branches.
+
+    A write action resolves its store through `_cli._memory_write_root` first (bug-584 A1,
+    ruling L519): from a dir with no project store, `forget`, `bulk-forget`, `link`, `retag`,
+    `reclassify` and `dedup` are refused (previews too) unless the dir is the home dir's;
+    `score` is a read and keeps the plain root."""
     from refmatrix import verbs as _verbs
+    if action in _verbs.MEMORY_WRITE_ACTIONS:
+        _cli._memory_write_root()
     try:
         return _verbs.memory(_cli._root(), action=action, partition=_cli._resolve_partition(), **kw)
     except _verbs.VerbAbsentError:
@@ -159,6 +166,10 @@ def memory_grp():
                    "(~/.refmatrix/global) instead of this project.")
 def memory_add(name, content, mtype, tags, meta, protect, is_global):
     """Add or update a memory entity."""
+    # bug-584: a store-less dir is refused before anything is logged or written. `--global`
+    # keeps its own route (`verbs.global_write`), so the project root stays `_root()`'s.
+    if not is_global:
+        _cli._memory_write_root()
     _cli._memory_intent("memory_add")
     if content == "-":
         content = sys.stdin.read()
@@ -1727,13 +1738,18 @@ def memory_score(concept, explain, halflife_days, cap):
 @memory_grp.command("sync-disk")
 @click.argument("paths", type=click.Path(exists=True, path_type=Path),
                 nargs=-1, required=False)
-def memory_sync_disk(paths: tuple[Path, ...]):
+@click.option("--global", "is_global", is_flag=True,
+              help="Write to the shared global store (~/.refmatrix). Without it, a directory "
+                   "with no project store is refused (bug-584).")
+def memory_sync_disk(paths: tuple[Path, ...], is_global: bool = False):
     """Alias of `rmx ingest-gmd --as-memory <dir>` — the memory bridge.
 
     Kept because the p20-0 guardrail compiler shipped to every cat-herder
     project calls it on SessionStart (bsd-plan5-r2 #b-2-r2); removal trigger
     in workflow/deferral_registry.md. No PATHS = this project's memory dir.
     """
+    # bug-584: a store-less dir is refused before anything is logged or written
+    _cli._memory_write_root(to_global=is_global, sources=[Path(p).resolve() for p in paths])
     _cli._memory_intent("memory_sync_disk")
     click.echo("# rmx: `memory sync-disk` = `rmx ingest-gmd --as-memory <dir>`", err=True)
     if not paths:
@@ -1944,8 +1960,9 @@ def memory_compile(scope, k, threshold, threshold_pct, mutual, beta, gamma,
     from refmatrix import consolidate
     from refmatrix import verbs as _verbs
 
+    # bug-584 A1 (L519): `--apply` writes subject rows; a store-less dir is refused first.
+    root = _cli._memory_write_root() if do_apply else _cli._root()
     _cli._memory_intent("memory_compile")
-    root = _cli._root()
     kw = dict(k=k, threshold=threshold, threshold_pct=threshold_pct,
               mutual=mutual, beta=beta, gamma=gamma, bridge_min=bridge_min,
               hub_df_frac=hub_df_frac, min_size=min_size, signal=signal,
@@ -2133,6 +2150,8 @@ def memory_brief(classes, min_members, min_dates, min_mentions, do_compile,
         # the only surface that could reach corroborated / singleton.
         kw["compile"] = True
     if save:
+        # bug-584 A1 (L519): `--save` writes memory rows; a store-less dir is refused first.
+        _cli._memory_write_root()
         kw["save"] = True
 
     res = _verbs.memory(_cli._root(), "brief", **kw)

@@ -50,8 +50,11 @@ from refmatrix.hook_reports import reported as _reported
                    "starts the memory bridge as a detached daemon job (it finishes after "
                    "compaction); a refused start is one stderr line and exit 1, AFTER the "
                    "instruction, for the generated wrapper to count.")
+@click.option("--global", "is_global", is_flag=True,
+              help="Save to the shared global store (~/.refmatrix) and the home dir's memory "
+                   "dir. Without it, a directory with no project store is refused (bug-584).")
 def save_state(message, commit, session, memory_dir, dry_run, no_lint, promote,
-               no_sync, transcript, timeout, precompact):
+               no_sync, transcript, timeout, precompact, is_global=False):
     """Compile + persist a session handoff — the resume point for the next instance.
 
     SAVES, into ONE durable GMD memory (`savestate_<session>`) in the curated-
@@ -85,7 +88,10 @@ def save_state(message, commit, session, memory_dir, dry_run, no_lint, promote,
     """
     import time as _time
 
-    root = _cli._root()
+    # bug-584 (L516): a store-less dir is refused before the handoff file, the promote or the
+    # bridge writes anything (the PreCompact form too: its wrapper counts the exit 1).
+    root = _cli._memory_write_root(
+        to_global=is_global, sources=[Path(memory_dir).resolve()] if memory_dir else [])
     repo = root.parent
     today = _time.strftime("%Y-%m-%d")
     from refmatrix import verbs as _verbs

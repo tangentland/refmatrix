@@ -67,6 +67,15 @@ def verb_run(name: str, session: "str | None", as_json: bool) -> None:
     elif isinstance(req.get("session"), str):
         body["session"] = req["session"]
     root = _cli._root()
+    from refmatrix import discovery
+    try:
+        # bug-584 A1 (L519): a memory-write verb from a dir with no store is refused before it
+        # runs, as the twin's typed envelope (exit 5): `_root()` would hand it the global store.
+        verbs.refuse_storeless_verb_write(name, body.get("args") or {}, _cli._cwd().resolve())
+    except discovery.StorelessMemoryWrite as e:
+        _emit({"ok": False, "error": {"type": "StorelessMemoryWrite", "message": str(e)}},
+              as_json)
+        sys.exit(exit_code(422, {"error": {"type": "StorelessMemoryWrite"}}))
     try:
         verbs.require_daemon(root, retries=0)
     except verbs.VerbBusyError as e:
