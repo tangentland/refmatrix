@@ -107,7 +107,7 @@ on the other except at the points named here. The `group` column gives each row'
 | 1s | **Read and replace a GMD section by its anchor** (L466): one verb, `<doc-id>#<anchor>`, CLI + MCP twins | **spec approved** (L468, arch-1s `b2eaad52`); RED and GREEN after plan-24 (L476) | a release after the next one | L466 |
 | 1t | **rmx on mem0's eval** (L469, Q214; **parked by L470**, Q215: different problems) | **parked:** mem0's judged score measures chat memory, not rmx's job; the eval is `github.com/mem0ai/memory-benchmarks` (LOCOMO, LongMemEval, BEAM), kept for a later look; rmx is measured by MemAware and the agent-pull baseline | none | L469, L470 |
 | 1z | **Memory trust** (L483, L498, [[plan-34-negation]]): negation with teeth (forget, retract, supersede, contradictions, fold) and L471's four rules, rows 1u-1x folded in (honest truncation, constraints kept, commit stamps, fail-closed redaction) | **plan approved; split (L508):** 34.1 and 34.2 (approved) ride row 6b's release; slices 1b, 1c, 2b, 2c, 3-7 specced beside row 7, built after 6b beside row 7's build | 6b (34.1, 34.2); the rest after 6b | L471, L483-L499, L508 |
-| 1o | **Log, event and storage consolidation and garbage collection** (Q196 = a, L444) | **plan approved (L535)**: [[plan-33-consolidation-and-gc]]; **33.1's and 33.2's specs drafted** (arch-331 `0b0599fa`; Q283-Q292 answered, L537; arch-331 revises: bug-248 in 33.1, Q289's rotation in 33.2), built first in 0.94.0 beside plan-35 | 0.94.0, first (L535) | L444, L449-L455 |
+| 1o | **Log, event and storage consolidation and garbage collection** (Q196 = a, L444) | **plan approved (L535)**: [[plan-33-consolidation-and-gc]]; **33.1's and 33.2's specs approved** (arch-331 `0b0599fa`, `8af677f0`, `09913437`: bug-248 in 33.1; Q289's rotation, L537; the daemon's segment close raises the rotate event that drives retention, L538); Q293 (the event's other subscribers) open; built first in 0.94.0 beside plan-35 | 0.94.0, first (L535) | L444, L449-L455 |
 | 3 | **I1.g's GREEN, then window 2** (ask; owner = the I1.g builder, L370) | **to row 6b's triage (L507):** folded into row 7's specs or a rebased GREEN brief, window 2 after it; RED `d1d33de8`; i1g-early-B1 and G1 open ([[bsd-i1g-early-d1d33de8]]) | per row 6b's triage | L343, L357, L369, L507 |
 | 6 | **Mod start: the transport** (plan-24, 24.0 ∥ 24.1 → … → 24.8; plugin `rmx`, hooks module only) | **24.0-24.8 merged** (24.8 `9c7662c4`, green-248 `bc4ac780`); **0.92.0 deployed** (`84cecc21`, tag `rmx--v0.92.0` unpushed; rollback backups `refmatrix-backup-mod-20261206-1123`, `~/.refmatrix/backups/settings/settings.json.20261206T162357838334`, `~/.refmatrix/backups/deploy-0920-20261206-1624`). **0.93.0's pass NO-GO** (bsd-0930: 0930-B1..B3, [[bsd-0930-c4e2b034]]); **fix round approved** (L525): one RED, GREENs by area (B1 dispatch warning + caveats; B2 replica_merge refused during an ingest job, MB ruled equivalent; B3 + S1 the forget route), then a confirm pass. **24.8's item 5 recorded** (R2's session `14886357`, AC-4 passed: [[task-24.8-merge-notes#item-5]]). **Fix round:** red-0930 done (`e28ede97`, every test seen failing; `0930-red-notes.md` on its branch); green-0930w (B1), green-0930r (B2) and green-0930f (B3 + S1, bug-600; L528) merged; fix-601 (bug-601, bug-332) merged; S3 and M2 done (`59c46e06`), M3 at plan-24's completion; row 6d merged (`0586298c`); **the release pass is GO** ([[bsd-0930b-0586298c]]); **the user's GO** (L533); bug-605 and bug-606 merged (fix-605); **0.93.0 cut**; next: the full suite on rmxtest7; the lead pushes after the release (L526). Open: bug-548, bug-558, bug-559, bug-592, bug-593 | 0.92.0 ✓ (24.5-24.7); 0.93.0 (24.8; its pass is plan-24's completion pass, L510) | L361, L476-L480, L497, L500-L503 |
 | 6b | **Bug-fix release: triage and drain the registry** (L504): every open row (189 on 2026-12-06) either folded into the scheduled item that can own it or grouped by code area into this release's fix groups; with row 1o (plan-33) resolved to cut overhead; the triage also takes [[#queue-stale]] and [[#queue-quiet]] (L506) and row 3 (L507); plan-34's 34.1 and 34.2 ride it (L508); it ends with one placement table for every waiting plan task in [[#plans]] (fold into row 7, its own release after row 7, or retire); **its searches are bounded and one-pass (L521):** a frozen row list, each row placed once, one hop per row, 8 tool calls per row, siblings by Family only, disjoint Family slices per agent, no prior-knowledge research; with plan-33's orphans step, bug-582, bug-583 and the two stray-looking partitions (L513) | **triage done** ([[6b-triage]], tri-6b `b7b36206`: 221 rows placed, 77 in 22 fix groups, 0 unplaced); **next:** the user's one approval of its table (after 0.93.0's go / no-go), then the lead applies it; builds wait for 0.93.0's deploy | 0.94.0, with row 29b (L510) | L504-L508, L510 |
@@ -263,7 +263,7 @@ is post-mod. {#plans-lead}
 | 30 | [[plan-30-materialisation]] | approved | 30.0-30.5 and 30.6 (spec pending; G30 folds into it). It fixes bug-243 (30.4) and bug-246 (30.5). D1-D3 are decided | step 10 | L116, L117, L128; `df75516` |
 | 31 | [[plan-31-pre-mod-loose-ends]] | approved | built: 31.1 (R1-R6), 31.3, 31.4, 31.5 step 0; left: 31.2 (bug-107, bug-247, 22.6 R4), 31.5's cut, 31.6 (one wikilink resolver), post-mod (L355), placed by row 6b's triage. D1-D10 and D14 decided ([[#decisions]]); D14's reading is (a) (Q38) | steps 5, 9, 14 | L125, L140, L149; [[#decisions]] |
 | 32 | [[plan-32-instruction-architecture]] | in-progress | built: window 1 (ask mode), I1.a-I1.e, I1.v, H1.a, H1.b, H1.c1-H1.c3; left: I1.g with window 2 (row 3, to row 6b's triage, L507), I1.f, I1.h, I1.i, H1.d-H1.g (post-mod, L355) | rows 1, 3 | L226, L355, L507 |
-| 33 | [[plan-33-consolidation-and-gc]] | drafting | Eight steps: 33.1 stop no-op writes (bug-515, bug-517) first; telemetry and working-state retention (60 days, L450); the facts.log gate; the catalog backlog (hand compact after 33.1, L449); orphans and backups on plans 31, 17, 18 (keep two prior releases' backups, L451); the launchd loops. Next: 33.1's spec | POP row 1o | L444; `consolidation-inventory-2026-12-02` |
+| 33 | [[plan-33-consolidation-and-gc]] | approved (L535) | Eight steps: 33.1 stop no-op writes (bug-515, bug-517) first; telemetry and working-state retention (60 days, L450); the facts.log gate; the catalog backlog (hand compact after 33.1, L449); orphans and backups on plans 31, 17, 18 (keep two prior releases' backups, L451); the launchd loops. Next: 33.1's and 33.2's RED in 0.94.0 (both specs approved, L537, L538) | POP row 1o | L444; `consolidation-inventory-2026-12-02` |
 | 34 | [[plan-34-negation]] | approved | memory trust (L498: rows 1u-1x folded in): 34.1 and 34.2 approved; 1b, 1c, 2b, 2c, 3-7 to spec; two tracks (L499); after plan-24 | queue row 1z | L471, L483-L499 |
 | 35 | [[plan-35-lean-bookkeeping]] | approved | 35.1, 35.2 shipped; **35.0's spec approved** (L536, with `gmd-view` and branch-aware lint); 35.3's spec next; 35.4 = row 1s amended, then 35.3's and 35.4's; 35.5 later | 0.94.0, built first (L534) | L523, L524, L534 |
 
@@ -281,21 +281,7 @@ is post-mod. {#plans-lead}
 | [[task-agent-start-context]] | drafting | A generated agent-start hook (Q15) | pulled in: I1.g (L226) | L85, L226 |
 | [[task-linked-readonly-store]] | drafting | A `.refmatrix` symlink in a clone makes a linked, read-only store (Q16 a); usage is measured first (queue review D2) | post-mod ([[#post-mod]]) | L88, L106, L128 |
 
-### Tracks {#tracks}
-
-A bug's track is its owning task's track (L8). 29.1 writes the track into every `scheduled`
-registry row. {#tracks-lead}
-
-| track | before the mod | post-mod |
-|---|---|---|
-| **T0 instrument trust** (inside 29.4) | bug-170, 168, 127, 229, 253 (T0.2); 130, 190, 091, 228, 231 (T0.3); 196 (T0.8); the gates of plans 6, 7, 8, 15 | bug-088 and bug-101 stay deferred by the user; the runner shards only once a live touch fails the session |
-| **T2 memory organisation** | 26.5 (bug-208, 213, 220), 26.7, 26.6 R3, 26.8, 26.9, plan-27; the `rel:` probe | backlog 206, 210 |
-| **T3 context delivery** | 10.3 (in I1.b, L226); 25.2 (bug-165); 25.3 (bug-166); 21.2, 21.4; G32; 21.5 phase M; 31.5 | plan-10's dedupe (10.5, 10.6, 10.4, 10.2); 25.1b (bug-182, bug-224, plan-2's riders; the `legs_ms` pair); 19.0's remainder (bugs 100, 103, 104); 19.2; 19.5's remainder; 19.6's frozen parts; 21.3; 21.5 phase B; 21.6; 21.7; plan-28 |
-| **T4 write path** | bug-185 (bug-186, 221); 23.2; 23.1 (bug-099, 106, 177); 23.3; 23.5 (bug-136's rider); adopted 194, 203, 207 | 23.4; the 16.6 slice (bug-120); plan-17; plan-18; backlog 097 |
-| **T5 grep surface** | — | 16.1-16.5 (bug-081, 102, 167, 174, 222); backlog 180; 22.1 after 16.1 |
-| **T6 graph integrity** | bug-218 (bug-223); 31.2 with 22.6 R4 (bug-107, 247); G22; G30 (in 30.6) | plan-22's rest (bug-086 is 22.3; bug-219's census is 22.1a's); plan-20; backlog 119, 121, 124 |
-
-## Retired sections (2026-12-07, L536) {#retired}
+## Retired sections (2026-12-07, L536, L539) {#retired}
 
 The pre-mod freeze, the post-mod lists, the open flags and the 2026-11-15 pending bookkeeping
 are retired: every item is placed by [[6b-triage]] (its plan-task table, stale points and
@@ -317,6 +303,10 @@ anchors stay here so links resolve. {#retired-lead}
 - The plan-24 start note: done. {#p-notes}
 - **Pending bookkeeping (2026-11-15):** done or superseded (29.1 retired by the triage). {#pending-bookkeeping}
 - Its file-status table: superseded. {#pending-status}
+- **Tracks** (T0, T2-T6; L539): retired; every item is placed by the triage, and 29.1, which
+  was to write a track into each registry row, was retired by it. The table is in
+  [[finished-pop-rewrites#tracks-2026-12-07]]. {#tracks}
+- Its rule (a bug's track is its owning task's, L8): ended with the table. {#tracks-lead}
 
 ## Dormant and held {#dormant}
 
