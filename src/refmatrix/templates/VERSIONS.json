@@ -695,6 +695,10 @@
       {
         "sha": "225160df86f416bd9636320d0ab435318ccc8ce5757127fc7715b96ce6152630",
         "version": "2.2.1"
+      },
+      {
+        "sha": "ec6f9962b3ee991862c163370c4b2d58cebef8772bb747ab314df641a8ee967b",
+        "version": "2.2.2"
       }
     ],
     "skills/bsd-pass/SKILL.md": [

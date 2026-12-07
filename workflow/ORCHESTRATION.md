@@ -153,6 +153,13 @@ did not.
   says. Readings taken on this machine before 14:14 on 2026-11-26, while lanes ran, carry
   Spotlight's indexing of the lane worktrees (bug-336): they err high, never low. {#timing-conditions}
 - **Registry:** every defect found gets a `workflow/bug_registry.md` row. {#registry}
+- **Agents ask; the lead answers at once** (L562). An agent asks by `SendMessage` where its
+  sources are silent or disagree ([[agent-operating-rules#asking]]). The lead answers in its next
+  turn (keep turns short while agents run: a long turn holds their messages), from the rulings,
+  the plan and the work in flight; a question only the user can settle becomes a `Q<n>`. Each
+  question and answer goes under the brief's `## Amendments` as `A<n> (ask: <kind>; <anchor>)`,
+  and a spec answer is folded into the spec. The asks per brief and per spec, by kind, are the
+  measure of where briefs and specs fall short. {#asks}
 - **Watch long runs, automatically** (the user, 2026-11-26: "we need a way to produce these
   utilization signals automatically. we should have seen all of this overhead sooner"). While any
   agent runs, the lead keeps `scripts/utilization.py watch --interval 300 --until <s>` running in
