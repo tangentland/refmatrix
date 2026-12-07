@@ -79,7 +79,7 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-201 | 2026-11-10 | - | [rmx sync (daemon route) never shows its (daemon) suffix: console.print(f"...…](#bug-201) | open | - | 1 | graph-consistency | - |
 | bug-203 | 2026-11-10 | - | [With a daemon up, rmx sync -i <path> sends purge_path to the read-only replica, because…](#bug-203) | open | - | 1 | daemon-concurrency | - |
 | bug-207 | 2026-11-10 | - | [The in-process rmx sync command never closes its _store(): a process that ran it keeps…](#bug-207) | open | - | 1 | daemon-concurrency | - |
-| bug-208 | 2026-11-10 | - | [26.3's fail-closed save-state write is not atomic: handoff.compose_save_state writes…](#bug-208) | open | - | 1 | memory-session | - |
+| bug-208 | 2026-11-10 | - | [26.3's fail-closed save-state write is not atomic: handoff.compose_save_state writes…](#bug-208) | fixed (`168be0db`) | - | 1 | memory-session |  `tests/test_savestate_subfolder.py::test_bug208_guard_every_save_state_write_goes_through_the_atomic_helper` + the `test_bug208_*` part-way tests |
 | bug-210 | 2026-11-10 | - | [Follow-ups from ch-bsd 26.2 r3 ((bsd-task-26.2-r3-remedy-b8f920a)) (MEH, merged GO):…](#bug-210) | open | - | 1 | silent-failure | - |
 | bug-213 | 2026-11-11 | - | [rmx ingest-gmd --as-memory given a FILE or a SUBDIR of the memdir misjudges the 26.4…](#bug-213) | open | - | 1 | graph-consistency | - |
 | bug-218 | 2026-11-13 | - | [reinforcement.py reads reinforces/contradicts edges reversed: it treats…](#bug-218) | open (suspected — channel is off…) | - | 1 | graph-consistency | - |
@@ -726,11 +726,11 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Symptom:** 26.3's fail-closed save-state write is not atomic: `handoff.compose_save_state` writes `savestates/<id>.md` with `Path.write_text` (truncate first); a write that fails PART-WAY (ENOSPC, EIO) leaves a truncated folder copy with a fresh mtime, the walk then ranks it newest and skips the intact top-level copy the error says was kept (ch-bsd 26.3 r2 [[bsd-task-26.3-r2-remedy-39bfc4a#s-1]]). Same review's MEH: a flat dir with `savestates/` takes `created:` from the unkept copy (#m-1); the AC-2 move error omits that the legacy file moved (#m-2); the CLI message branches, the `SaveStateWriteError`→`VerbError` conversion and the `remove_failed` catch have no killing test (#m-3)
 - **Files:** `src/refmatrix/handoff.py` (~:461-483)
 - **Root cause:** in-place write; only an open-time failure leaves both copies intact
-- **Fix:** write to a temp file in `savestates/` and `os.replace` it (the bug-199 `_atomic_write_text` shape); tests: an injected part-way failure leaves the top-level copy newest and readable; plus killing tests for #m-3's three behaviours
-- **Status:** open — fix before 26.5 ships the marker writer (no live dir is organised until then; flat dirs had this loss at HEAD already)
+- **Fix:** (fix-208, branch `fix-208`, 2026-12-07, L551 Q312) every save-state write goes through the one atomic helper `memory_index._atomic_write_text` (temp `.<name>.<rand>.tmp` in the target's dir, fsync, `os.replace`, mode kept; its temp is now hidden): the save-state file (`compose_save_state`), the flat dir's MEMORY.md line replace (`_ss_update_index`, whose failure is now said on stderr and returned as `index.outcome: failed`, not a raw OSError) and the flat compaction (`memory_index.write`); the organised render and the sidecar already used it. R-208b: the error after a moved-legacy failure names the move (CLI and verb). R-208c: `savestate_pair` is no longer guarded by the marker, so a flat dir's `created:` comes from the kept copy. Tests: 26.5 `#ac-208` (a)-(e) through `rmx save-state`, `rmx save-state --precompact` and the `rmx_save_state` verb, the part-way failure a real `RLIMIT_FSIZE` EFBIG in the child (mock registry row, non-mock), plus R-208d's three killing tests, a mode-kept test, a flat MEMORY.md part-way census test and a source guard on the save-state writers
+- **Status:** fixed (`168be0db`, fix-208, merged 2026-12-07). Spec issue ruled by the lead: AC-208 (e)'s "stdout is empty" cannot hold, since PreCompact prints its summary instruction on stdout even when the save fails (R1/AC-4); the test asserts stdout carries no failure text and names the last good save-state.
 - **Tags:** memory, save-state, atomic-write, plan-26
 - **Prior:** `bug_registry#bug-142` / not-reached / retrieval-miss
-- **Seen:** 1 · family memory-session · guard -
+- **Seen:** 1 · family memory-session · guard `tests/test_savestate_subfolder.py::test_bug208_guard_every_save_state_write_goes_through_the_atomic_helper` + the `test_bug208_*` part-way tests
 
 ### bug-210 {#bug-210}
 

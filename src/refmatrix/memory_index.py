@@ -482,10 +482,18 @@ def _atomic_write_text(memdir: Path, name: str, text: str) -> None:
     the target's mode kept (`_sidecar_mode` reads any file's bits). Shared by
     the sidecar and the bug-199 repair's MEMORY.md rewrite (2026-11-10), so
     the index rewrite is no less crash-safe than the sidecar one. RAISES on
-    failure, after removing the temp file."""
+    failure, after removing the temp file.
+
+    `memdir` is the target's directory (any directory: save-state passes
+    `savestates/`). Every save-state write goes through here since bug-208
+    (2026-12-07): `Path.write_text` truncates first, so a write that failed
+    part-way (ENOSPC, EIO, EFBIG) left a truncated save-state, or a truncated
+    MEMORY.md, with a fresh mtime that the walk then ranked newest. The temp is
+    `.<name>.<random>.tmp`: hidden, and never `.md`, so neither the memory walk
+    nor a `savestate_*.md` glob reads a temp a hard crash left behind."""
     target = memdir / name
     mode = _sidecar_mode(target)
-    fd, tmp = tempfile.mkstemp(prefix=f"{name}.", suffix=".tmp", dir=memdir)
+    fd, tmp = tempfile.mkstemp(prefix=f".{name}.", suffix=".tmp", dir=memdir)
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="") as fh:
             fh.write(text)
@@ -2161,7 +2169,9 @@ def write(memdir: Path, *, max_lines: int = MAX_LINES,
     # whole thing exists to fix.
     gone = sorted(r for r in before_refs - after_refs
                   if not (memdir / r).exists())
-    idx.write_text(text)
+    # Atomic (bug-208): save-state runs this compaction, and a part-way failure of an
+    # in-place write left MEMORY.md truncated.
+    _atomic_write_text(memdir, INDEX_NAME, text)
     # Persist EVERY entry's hook, listed or folded, so the next render
     # does not lose the folded ones and fold further (bug-050).
     save_hooks(memdir, entries)
