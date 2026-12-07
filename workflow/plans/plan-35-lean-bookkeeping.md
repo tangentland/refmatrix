@@ -35,14 +35,15 @@ not editing). {#why}
 
 | id | task | kind | when |
 |---|---|---|---|
+| 35.0 | **GMD 0.2 (L524):** node attributes (`key: value` lines on the nearest anchored block, so a record needs no table), a section's extent defined with get and set tooling in `tools/gmd` (lint on write), and a generated-view marker that lint checks against its render; every addition optional, so `gmd: "0.1"` docs stay valid; the spec names GMD's canonical home (`~/claude_tools/gmd` is its own repo and its `SPEC.md` has drifted from `docs/gmd/SPEC.md`; `lint.py` is identical) | feature (spec) | spec before 35.3; built with 35.3-35.4 |
 | 35.1 | **Trim:** every POP row, `handoff.md`'s position block and `releases.md`'s rows to rule 1 and rule 2; the table and its columns stay (5 code readers parse it: `handoff.py`, `context.py`, `brief.py`, `checks.py`, `scripts/pop-drift.py`); byte counts before and after | change (docs) | now |
 | 35.2 | **The rules in the instructions:** rules 1-2 in the POP's own rules section, the `save-state` command template and the handoff template, so every writer meets them | change | now |
-| 35.3 | **Records + generated views:** POP rows, `OPEN.md` rows and release rows as small record files; the tables rendered from them with a `--check` in `scripts/lint-gmd.sh` (the `MEMORY.md` pattern); the 5 readers move to the records | feature (spec) | 0.95.0 |
-| 35.4 | **A section verb:** read and replace one GMD section by `doc#anchor` (verb first, CLI and mod tool as adapters), lint-checked on write | feature (spec) | 0.95.0 |
-| 35.5 | **Obsidian resolves GMD anchors:** `[[doc#anchor]]` opens the section instead of creating an empty `<doc-id>.md` | change | 0.95.0 |
+| 35.3 | **Records + generated views (on 35.0):** POP rows, `OPEN.md` rows and release rows as small record files; the tables rendered from them with a `--check` in `scripts/lint-gmd.sh` (the `MEMORY.md` pattern); the 5 readers move to the records | feature (spec) | 0.95.0 |
+| 35.4 | **A section verb (on 35.0's tooling):** read and replace one GMD section by `doc#anchor` (verb first, CLI and mod tool as adapters), lint-checked on write | feature (spec) | 0.95.0 |
+| 35.5 | **Obsidian resolves GMD anchors:** `[[doc#anchor]]` opens the section instead of creating an empty `<doc-id>.md` | change | later (L524) |
 | 35.6 | **A reading view** of the POP and open findings in the hub UI | feature | after 1.0.0 |
 
 {#tasks-table}
 
-**Done when:** 35.1-35.2 merged with the byte counts recorded; 35.3-35.5 through 0.95.0; the
+**Done when:** 35.1-35.2 merged with the byte counts recorded; 35.0, 35.3 and 35.4 through 0.95.0; the
 POP under 15 KB with every row's state cell under ~400 characters. {#done}
