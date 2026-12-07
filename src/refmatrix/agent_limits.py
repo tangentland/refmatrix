@@ -23,8 +23,22 @@ units decided):
 
 State is the file's rows, never a latch: a raise (a `limits:` line below `## Amendments`) frees
 the agent on its next call. Rows are `{t, commit, lane}` (a counted call), `{t, stop, n, max}`
-(the first deny after the last counted call; `stop` is the limit's name) and `{t, denied}` (each
-later denied call).
+(the first deny after the last counted call; `stop` is the limit's name), `{t, denied}` (each
+later denied call) and `{t, notice, n, max}` (the near-limit notice for limit `notice` at `max`
+was delivered).
+
+Asking for a raise (L558, the user, 2026-12-07: "make agents ask you to up there allocations,
+this will allow you to make a call on if they are being effective"). An agent used to learn of a
+limit only when it was denied, and twice in one session (after-240, fix-626) it then could not
+commit finished work. So the step warns before the deny and asks for the request the lead
+judges: when a count first reaches 80% of its limit (`near_at`) the allowed call carries one
+context line (`near_notice`: the four counts against their limits and "send the lead a raise
+request now: the shas done, what is left, the amount you need and why; the lead decides"), and
+the deny at the limit (`_reason`) asks for the same request. The notice is given once per limit
+and level: its row names the limit's value, so a raise re-arms it and the agent hears again at
+80% of the new value. It rides only on a call whose output is a context or nothing (a deny, an
+ask or a gate from a unit would hide it), and its row is written only then, so a call that hid
+it leaves it armed for the next one.
 
 Time is ACTIVE minutes (D2, Q170 = a): the sum of the gaps between an agent's consecutive counted
 calls, each capped at `GAP_CAP_S`, plus the capped gap to the call being judged. A hook acts only
@@ -55,6 +69,7 @@ LIMITS_DIR_REL = "agents/limits"
 OFF_REL = "agents/limits.off"
 KEYS = ("tool_calls", "commits", "lane_runs", "active_min")
 GAP_CAP_S = 600                 # the longest a foreground call can run (D2)
+NEAR = 0.8                      # the near-limit notice's fraction of a limit (L558)
 SEND_MESSAGE = "SendMessage"    # the one tool an agent keeps at a limit (D5)
 EDIT_TOOLS = ("Edit", "Write", "MultiEdit", "NotebookEdit")
 # D4: the review class; every other type, and an agent with no launch row, is build.
@@ -197,8 +212,8 @@ def count_row(env: dict, t: float) -> dict:
 
 
 def _is_count(r: dict) -> bool:
-    return "stop" not in r and "denied" not in r and isinstance(r.get("t"), (int, float)) \
-        and not isinstance(r.get("t"), bool)
+    return "stop" not in r and "denied" not in r and "notice" not in r \
+        and isinstance(r.get("t"), (int, float)) and not isinstance(r.get("t"), bool)
 
 
 def tally(rows: "list[dict]", now: "float | None" = None) -> dict:
@@ -307,22 +322,54 @@ def resolve(root: Path, agent_id: str) -> Resolved:
 # ---- the step ---------------------------------------------------------------------------------
 
 
+RAISE_REQUEST = ("the shas done, what is left, the amount you need and why; the lead decides "
+                 "(L558)")
+
+
 def _reason(name: str, limit: str, n: float, mx: int, brief: "str | None") -> str:
-    """D5's fixed reason text."""
+    """D5's fixed reason text, with L558's raise request: the lead raises a limit only on a
+    request that lets it judge whether the agent is being effective."""
     where = brief or "no brief"
     head = f"{limit} {fmt(n)}/{mx}"
     return (f"[rmx limit] {name}: {head} ({where}). You are at a run limit (L403): every tool "
             f"except {SEND_MESSAGE} is denied. Report to the lead now. Make the first line "
-            f"\"LIMIT {head}\", then list the shas done, what is not done, and any background "
-            "run still going. Do not retry. Only an amendment to your brief raises a limit.")
+            f"\"LIMIT {head}\", then name any background run still going and, if the work "
+            f"needs more, ask for a raise: {RAISE_REQUEST}. Do not retry. Only an amendment to "
+            "your brief raises a limit.")
+
+
+def near_at(mx: int) -> float:
+    """The count at which limit `mx` is near (L558): 80% of it, or one short of it when 80%
+    would fall on the limit itself (a limit under 5: `lane_runs=3` warns at 2, not never), and
+    never below 1 (a limit of 1 has no warning before its deny)."""
+    return max(1.0, min(NEAR * mx, mx - 1.0))
+
+
+def near_keys(rows: "list[dict]", t: dict, limits: "dict[str, int]") -> "list[str]":
+    """The limits whose count has reached `near_at` and whose notice at the limit's current
+    value has not been delivered (no `{notice: key, max: value}` row)."""
+    given = {(r.get("notice"), r.get("max")) for r in rows if "notice" in r}
+    return [k for k in KEYS
+            if t[k] >= near_at(limits[k]) and (k, limits[k]) not in given]
+
+
+def near_notice(name: str, keys: "list[str]", t: dict, limits: "dict[str, int]",
+                brief: "str | None") -> str:
+    """The one context line of L558's near-limit notice."""
+    counts = ", ".join(f"{k} {fmt(t[k])}/{limits[k]}" for k in KEYS)
+    return (f"[rmx limit] {name}: near a run limit ({', '.join(keys)}): {counts} "
+            f"({brief or 'no brief'}). If you expect to need more, send the lead a raise "
+            f"request now: {RAISE_REQUEST}.")
 
 
 def _own_brief_reason(res: Resolved, t: dict) -> str:
-    """D7's reason: the rule, the brief, and the agent's counts against its limits."""
+    """D7's reason: the rule, the brief, the agent's counts against its limits, and L558's raise
+    request (an agent editing its brief wants more; the lead judges the request)."""
     counts = ", ".join(f"{k} {fmt(t[k])}/{res.limits[k]}" for k in KEYS)
     return (f"[rmx limit] {res.name}: you may not edit your own brief ({res.brief}): it holds "
             f"your run limits (L403: {counts}). Only the lead raises a limit, by an amendment to "
-            f"the brief. You may still report your result and use {SEND_MESSAGE}.")
+            f"the brief: if you need more, send the lead a raise request with {SEND_MESSAGE}: "
+            f"{RAISE_REQUEST}. You may still report your result.")
 
 
 def _edit_target(env: dict) -> "str | None":
@@ -385,6 +432,8 @@ class Step:
         self.now = 0.0
         self.resolved: "Resolved | None" = None
         self.allowed = False         # the call is not at a limit and the step may count it
+        self.notice: "str | None" = None   # L558's near-limit line, when one is due
+        self._notice_rows: "list[dict]" = []
 
     @classmethod
     def begin(cls, root: Path, env: dict) -> "Step":
@@ -436,6 +485,12 @@ class Step:
                 and _same_file(target, env.get("cwd"), res.brief_path)):
             st.deny = _own_brief_reason(res, t)
             st.allowed = False
+            return st
+        keys = near_keys(rows, t, res.limits)
+        if keys:
+            st.notice = near_notice(res.name, keys, t, res.limits, res.brief)
+            st._notice_rows = [{"t": st.now, "notice": k, "n": round(t[k], 2),
+                                "max": res.limits[k]} for k in keys]
         return st
 
     def _append(self, row: dict) -> None:
@@ -452,6 +507,16 @@ class Step:
         except OSError as e:
             self.failures.append(f"agent limits: the row was not written to {p} "
                                  f"({type(e).__name__}: {e})")
+
+    def notice_given(self) -> "list[str]":
+        """Record that the near-limit notice was delivered (one row per limit it names), so it
+        is not repeated at this limit value. Returns the failures to say: a row not written
+        leaves the notice armed, and it is given again on the next call."""
+        before = len(self.failures)
+        for row in self._notice_rows:
+            self._append(row)
+        self._notice_rows = []
+        return self.failures[before:]
 
     def count(self) -> "list[str]":
         """Count the call (D6): called after the units decided, for a call whose final outcome

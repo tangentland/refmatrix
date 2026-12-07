@@ -76,7 +76,7 @@ rel: depends-on -> [[refmatrix/adr-0007-instruction-architecture#dispatcher-fail
   <limit> <n>/<max> (<brief>). You are at a run limit (L403): every tool except SendMessage is
   denied. Report to the lead now. Make the first line "LIMIT <limit> <n>/<max>", then list the
   shas done, what is not done, and any background run still going. Do not retry. Only an
-  amendment to your brief raises a limit.` The `ask` path is never used, because an ask stalls a
+  amendment to your brief raises a limit.` (L558, 2026-12-07, chg-limits: the text now also asks for a raise request, the shas done, what is left, the amount and why; and a call that brings a count to 80% of its limit, or one below a small limit, carries a one-time near-limit notice asking the same: `agent_limits.near_notice`.) The `ask` path is never used, because an ask stalls a
   background subagent until the user answers it. The lead session (no `agent_id`) is never
   limited. {#d5}
 - **D6 One step in `rules fire`, run first on PreToolUse.** For an envelope with `agent_id`,
