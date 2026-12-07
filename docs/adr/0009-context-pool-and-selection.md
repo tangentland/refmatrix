@@ -235,11 +235,13 @@ Built by 36.8, before 36.2 (L569). The file is the source; this is the derived c
   writes one cell per listed row.
 - **A commit is a node** (35.0: `[[commit:<sha>]]` in 0.2 docs): the namespaced concept
   `commit/<full sha>`, as `import/<m>` is. The bridge resolves the written prefix to the full sha
-  with one `git cat-file --batch-check` per repo and records the written prefix as its alias, so
-  two prefixes of one commit are one node. **35.0's bridge creates it** (L574 (1) as amended by
-  L575), so commit edges are in the graph from 35.0's deploy; a ref it cannot resolve (no repo,
-  a sha not found) is counted and printed, never a node and never a pending doc ref. A fix sha
-  is an edge to this node, never an attribute. `link_attrs` stays 36.8's.
+  with one `git cat-file --batch-check` per repo and records the written prefix as its alias (a
+  variant concept linked `same_as`, the store's existing form), so two prefixes of one commit are
+  one node. **35.0's bridge creates it** (L574 (1) as amended by L575), so commit edges are in the
+  graph from 35.0's deploy. A ref it cannot resolve (outside git, or git answers `missing` or
+  `ambiguous`) links to `commit/<written form>` and is counted and printed (`commit refs
+  unresolved: <n>`), never a pending doc ref. A fix sha is an edge to this node, never an
+  attribute. `link_attrs` stays 36.8's.
 - **The facts log's link event carries `attrs`,** so log replay restores them, and a rebuild from
   the files reproduces them (L570). The read replica carries the table, as it carries every other.
 - **Set algebra over attributes.** A verb's categorical keys are **facets**, declared in
