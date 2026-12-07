@@ -50,8 +50,8 @@ rel: implements -> [[plan-35-lean-bookkeeping#rules]]
 
 **The queue after the 6b triage** (L504-L510): one row per live item. Every open registry row
 and every waiting plan task is placed by [[6b-triage]], applied at the user's approval (row
-6b); what each release holds is [[release-plan]]'s. At most 3 rows in flight, release work
-excluded (L352). One process path ([[process-v2]], ORCHESTRATION `#task`). {#queue-l355}
+6b); what each release holds is [[release-plan]]'s. No limit on rows in flight (L543 lifts
+L352's). One process path ([[process-v2]], ORCHESTRATION `#task`). {#queue-l355}
 
 Each row holds its state, the release it clears in (`release`, L399; ✓ = deployed), its agent
 and clone while in flight and its merge sha when merged; the rest is in commit messages and
