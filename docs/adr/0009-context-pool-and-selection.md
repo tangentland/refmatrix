@@ -20,17 +20,18 @@ store with a few intrinsic fields, related to the rest of the graph by **attribu
 copies are derived and rebuildable from file content alone. One **curator** keeps the pool at
 write time, writing files: it classifies, matches by mechanism through the graph, folds,
 promotes by one ladder, retires, and holds a budget per scope. One **select** step serves every
-push channel: `select(event, who, mode, cue)` is bitmap algebra over the pool's concept cells
-(the cue's **code areas**, the context's **mode**, the kinds the mode admits) plus a graph walk
-from the cue's files and symbols, read from the store's lock-free read snapshot with no daemon
-call. It drops what the context already holds and packs the rest under the channel's budget,
-most important first. One once-ledger and one delivery row record it. This ADR sits beside ADR
+push channel: `select(event, who, mode, cue)` takes the union of bitmap algebra over the pool's
+concept cells (the cue's **code areas**) and a graph walk from the cue's modules and symbols,
+read from the store's lock-free read snapshot with no daemon call, and ranks it by **relevance
+to the cue**, the context's **mode** reordering kinds and strength breaking ties. It drops what
+the context already holds and packs the rest under the channel's budget, most relevant first. One once-ledger and one delivery row record it. This ADR sits beside ADR
 0007, keeps its principle, and amends eight of its sections ([[#amends]]).
 
 rel: part-of -> [[refmatrix/adr-0000-adr-overview]]
 rel: implements -> [[plan-36-context-exposure#tasks]]
 rel: derives-from -> [[plan-36-context-exposure#design]]
 rel: derives-from -> [[plan-36-context-exposure#modes]]
+rel: derives-from -> [[plan36-replay-2026-12-07#for-the-spec-list]]
 rel: derives-from -> [[context-exposure-inventory-2026-12-07#candidates]]
 rel: derives-from -> [[ledger-rulings#rulings]]
 rel: derives-from -> [[agent-brief-arch-360#amendments]]
@@ -153,8 +154,8 @@ with 35.0 ([[#open]] 1)): {#pool-edges}
 
 | verb | target | attributes | derives |
 |---|---|---|---|
-| `scoped-to` | an area node (`[[code-areas#<area>]]`), a role (an agent definition's node), a mode node (`[[#mode-building]]` and its siblings) | none | the item's scope; no `scoped-to` area: general |
-| `sighted-in` | the finding, registry row, report, `spec issues:` line or L-row that saw it | `date`, `level` (`BULLSHIT`, `GATE`, `SKETCHY`, `MEH`, `bug`, `spec-issue`, `ask`) | strength = the number of distinct sightings |
+| `scoped-to` | an area node (`[[code-areas#<area>]]`), a role (an agent definition's node), a mode node (`[[#mode-building]]` and its siblings) | none | the item's scope; no `scoped-to` area: general. Scope is set by hand: a cross-cutting lesson gets no area, never the areas of the paths its example happens to name (rep-365 lost four priors that way, [[#select-replay]]) |
+| `sighted-in` | the finding, registry row, report, `spec issues:` line or L-row that saw it | `date`, `severity` (`BULLSHIT`, `GATE`, `SKETCHY`, `MEH`, `bug`, `spec-issue`, `ask`); A2 wrote `level`, renamed to match 35.3's findings so one value has one facet name | strength = the number of distinct sightings |
 | `guarded-by` | the test that guards one site (target form in [[#open]] 1) | none | `guard`: a test; no `guarded-by` and no `encoded-as`: `prose-only` |
 | `encoded-as` | the unit (deny, check, inject, skill) that now carries the rule | none | status `encoded`: the item leaves the lesson step for the unit's binding |
 | `supersedes`, `amends` | another item | plan-34 G7's (`date`, a short `why`) | status `superseded` (the target); an amendment folds (G6) |
@@ -182,8 +183,8 @@ items, and a `pending` pair only as plan-34 G3 and G7 say. {#pool-status}
   fields as concept cells (`kind:<k>`, `form:<f>`, `question:<q>`, `family:<f>`), its edges as
   links with their attributes ([[#edge-attrs]]). A registry row's and an L-row's columns are read
   as the same fields and edges, so one query selects across kinds (L568).
-- **A rebuild from the files reproduces the store's pool** (L570): a parity check compares them,
-  as `lint-gmd.sh`'s gmd parity does for docs (36.8).
+- **A rebuild from the files reproduces the store's pool** (L570): the one rebuild-parity script
+  compares them ([[#edge-attrs]], 35.0's node half widened by 36.8).
 - **An invalid item is a named, counted finding.** It is not pushed and is still pulled by name
   and by recall. An item with no fields is knowledge only (recall, pull) until 36.2's backfill.
 - **Nothing delivered today loses its delivery:** today's views (`MEMORY.md`, the class maps,
@@ -195,29 +196,65 @@ items, and a `pending` pair only as plan-34 G3 and G7 say. {#pool-status}
 
 Built by 36.8, before 36.2 (L569). The file is the source; this is the derived copy. {#edge-attrs-lead}
 
-- **The bridge keeps a `rel:` line's attributes.** They are parsed with GMD 0.2's attribute
-  grammar (35.0), values are strings, and a key twice on one edge is an error.
+- **The bridge keeps a `rel:` line's attributes.** The syntax is agreed with 35.0 (its D2b,
+  arch-350, 2026-12-07): SPEC §5's trailing `{...}` read with SPEC §3's attribute-list grammar
+  (`parse_gmd`'s `_ATTR_LIST_RE`), values strings with no YAML typing, a key twice on one edge an
+  error. `parse_gmd` hands them over as `GmdNode.rel_attrs`, keyed by the rel line's number. A
+  line with several targets gives each target the same attributes.
+- **Edge identity is (owner, verb, target),** the owner being the nearest anchored node above
+  the line; attributes are outside it, so changing one is not a drop. In 0.2 docs a second line
+  with one identity is lint's `duplicate-edge`; in 0.1 docs the first line in document order
+  wins and the collision is counted and printed.
 - **A sparse sidecar table** `link_attrs(entity_id, linkage_id, concept_id, attrs)` (`attrs` a
   JSON object of strings; the primary key is the three ids), one row per edge that has
   attributes. It is written in the same transaction as the edge's `entity_links` row and deleted
   wherever that row is deleted: every deleter of `entity_links` is listed and changed together
   (the bridge's clear, purge, forget, the replica merge). `entity_links` is not altered (its
-  upsert is the path of the DuckDB `ON CONFLICT` crashes in this project's memory), and
-  `weight` keeps its meaning: a `weight=` attribute still sets it.
+  upsert is the path of the DuckDB `ON CONFLICT` crashes in this project's memory). One table
+  serves 35.0's relational record fields and plan 36's edges, built once by 36.8.
+- **The edge rides every bridge path:** a pending ref (target not yet ingested) carries its
+  attributes and they land with the edge, so ingest order cannot decide what a rebuild holds;
+  the `{#root}` mirror onto the doc entity carries the same attributes.
+- **`weight` is the one reserved edge key.** An edge without it keeps the doc's authority weight
+  (`_doc_authority`, as today); an explicit `weight=` (a decimal, lint's `bad-edge-weight`)
+  overrides the authority for that edge only. The verbatim string is also kept in `link_attrs`,
+  so `entity_links.weight` stays a derived column and rebuild parity compares it like any key.
+- **A table row is a target's address.** A row with no anchor of its own is targeted by its
+  table's anchor plus `row`: `[[ledger-rulings#rulings]] {row=L513}`. 35.0's one-time rewrite of
+  the colon-form lines normalises `ruling`, `bug`, `row` and `rows` to `row`; several rows stay
+  one edge with one comma-separated value (`row="L312, L313"`), because the store's link key has
+  room for one edge per (owner, verb, target). `row` is a facet split on commas, one cell per
+  row.
+- **A commit is a node** (35.0: `[[commit:<sha>]]` in 0.2 docs): the namespaced concept
+  `commit/<full sha>`, as `import/<m>` is. The bridge resolves the written prefix to the full sha
+  with one `git cat-file --batch-check` per repo and records the written prefix as its alias, so
+  two prefixes of one commit are one node; outside git it falls back to `commit/<written>` and
+  counts and prints them. A fix sha is an edge to this node, never an attribute. The shape is
+  fixed here so 35.0's bridge creates the node directly and defers nothing.
 - **The facts log's link event carries `attrs`,** so log replay restores them, and a rebuild from
   the files reproduces them (L570). The read replica carries the table, as it carries every other.
-- **Set algebra over attributes.** A pool verb declares which of its keys are **facets**
-  (categorical): the bridge also writes the cell `<verb>.<key>` with concept `<value>` holding the
-  edge's source, so `sighted-in.level:BULLSHIT` is a bitmap like any other. Other keys (dates,
-  shas, a `why`) are read by SQL over `link_attrs` for filters and ranking.
+- **Set algebra over attributes.** A verb's categorical keys are **facets**, declared in
+  `.gmd/config.yml` `edge_facets:` (verb to keys, flow lists, read strictly; lint's `bad-config`
+  for a facet of an undeclared verb), beside 35.0's `record_kinds:`. The bridge also writes the
+  cell `<verb>.<key>` with concept `<value>` holding the edge's source, so
+  `sighted-in.severity:BULLSHIT` is a bitmap like any other. Plan 36 declares `sighted-in:
+  [severity]` and `row` on the verbs that cite table rows. Other keys (dates, a `why`) are read by
+  SQL over `link_attrs` for filters and ranking.
 - **Selecting by target.** A verb whose cells must select sources by target (`scoped-to`:
   "every item scoped to area X") is registered with its inverse linkage (`linkage_types.inverse_of`;
   `scoped-to`'s is `scope-of`, so the cell `scope-of:<area>` holds the items scoped to it), and
   the bridge writes both cells, as `calls` and `called_by` are written today.
 - **The verbs are declared** in `.gmd/config.yml` `extra_verbs` (the repo gate fails an
   undeclared verb).
-- If 35.0's GMD 0.2 keeps relational record attributes on the same edges, this table and these
-  rules serve both, built once ([[#open]] 1).
+- **Rebuild parity (L570) is one script.** 35.0 builds `scripts/check-attr-rebuild.py --store
+  <root>` for node attributes: it rebuilds a throwaway store from the files through the
+  production bridge under a short `mkdtemp()` root, opens a copy of the store's read snapshot
+  read-only, skips files edited since the last sync (counted), and exits 1 on `compared none`.
+  36.8 widens it to `link_attrs`, keyed (owner name, verb, target name), printing `[rebuild-parity]
+  <owner> <verb> <target>: rebuild {...} store {...}` and naming `store-only` and
+  `rebuild-only`. It runs in the suite on temp stores and at a release on the live store's copy,
+  never in `lint-gmd.sh` (a clone has no store). The facts-log replay is a second path to the same
+  property; the rebuild from the files is the one L570 names.
 
 ### 3. The scope vocabulary: three facets {#scope}
 
@@ -253,12 +290,15 @@ a concept namespace in the graph (L568). {#scope-lead}
 
 ### 4. Modes of operation {#modes}
 
-A mode says what kind of work a context is doing, so that select admits the kinds of item that
-work needs (L561). It is **read from STM and the event, never declared by the agent**, and
-**it narrows what is sent; it never hides a rule.** Enforcement and unit bindings ignore it. Each
-row is a node an item can be `scoped-to`. {#modes-lead}
+A mode says what kind of work a context is doing, so that select puts first the kinds of item
+that work needs (L561). It is **read from STM and the event, never declared by the agent**, and
+**it orders what is sent; it never excludes a kind and never hides a rule.** rep-365 refines L561
+here: read as a kind filter, the mode lost 3 priors and gained 1 at 2 KB (architects lost their
+deferral impression, a builder a project fact), so it reorders instead
+([[plan36-replay-2026-12-07#mode]]). Enforcement and unit bindings ignore it. Each row is a node
+an item can be `scoped-to`. {#modes-lead}
 
-| mode | role signal | gate or skill signal | activity signal (the context's last tool events) | admits (kinds, in rank order) |
+| mode | role signal | gate or skill signal | activity signal (the context's last tool events) | kinds it puts first, in order (every other kind follows) |
 |---|---|---|---|---|
 | `building` | `ch-builder` | `dispatch-red-green`, `mutation-loop` | edits under `src/` or `tests/` | `registry`, `impression`, `class-fix`, `feedback` {#mode-building} |
 | `reviewing` | `ch-bsd`, `ch-code-reviewer`, `ch-security-auditor`, `ch-alignment` | `bsd-pass` | `git diff` or `git log` over a range; writes under `workflow/bullshit/` | `impression`, `class-fix`, `registry`, `ruling`, `feedback` {#mode-reviewing} |
@@ -278,14 +318,15 @@ row is a node an item can be `scoped-to`. {#modes-lead}
    (`mode:`); a unit that signals a mode declares it in its `unit:` block (`signals:`). The
    lead is `orchestrating`. Only the activity rules are a table in code, with fixtures.
 3. **Combination.** Each signal that fires names its candidate modes. All agree: that mode.
-   They disagree: the union. None fires: all six, which is no cut ("when in doubt, deliver
+   They disagree: the union. None fires: no mode, the default order ("when in doubt, deliver
    again", ADR 0007 `#once`).
-4. **Precedence orders; the union admits.** Within the pack, items admitted by the gate's mode
-   rank first, then the activity's, then the role's.
-5. **Per item,** a `scoped-to` mode edge overrides its kind's default admission.
-6. **Shadow first.** Until 36.4's measure on recorded sessions, select runs with no mode cut and
-   records the mode it detected on its row, so the measure has data before any channel trusts
-   it (plan-36 `#modes-build`).
+4. **Precedence orders.** The kinds the gate's mode puts first get the mode weight first, then
+   the activity's, then the role's ([[#select-rank]]). No mode removes a candidate.
+5. **Per item,** a `scoped-to` mode edge gives the item that mode's first weight whatever its
+   kind.
+6. **Shadow first.** Until 36.4's measure on recorded sessions, every mode weight is 1 (no
+   reorder) and select records the mode it detected on its row, so the measure has data before
+   any channel trusts it (plan-36 `#modes-build`).
 
 ### 5. `select(event, who, mode, cue)` {#select}
 
@@ -302,17 +343,33 @@ Prompt recall and scan-prompt are channels under it (L571). {#select-lead}
   down daemon costs it nothing ([[#context-arch360]]). A replica older than its bound is used and
   its age said on the row; no replica gives no lesson or graph step, a line in the payload and a
   cause on the row.
-- **Candidates, by set algebra over the pool's cells:** `scope-of:<area>` for each cue area,
-  union the general items; intersect the kinds the mode set admits (or a `scope-of:<mode>`
-  edge); intersect `live`; a `lesson` needs at least the push threshold of sightings (2, Q328; a
-  table value, so 36.5's replay can test 1); a `rule` is pushed at any strength.
-- **And by a graph walk** from the cue's files and symbols (their entities) to the items that
-  mention them, through PPR or a neighbour walk (`ppr.py`, the replica's PageRank), bounded by
-  depth and count. This reaches a lesson about a file the cue names whose area alone would not
-  pick it. rep-365 measures this graph-scoped block beside the glob-scoped one (L568); 36.5 keeps
-  what earns its bytes.
-- **Drop what the context holds** ([[#once-held]]). **Rank:** mode precedence, then `prose-only`
-  before a test-guarded item, then strength, then the newest sighting (`sighted-in.date`).
+- **Scope is the union of two legs, at module grain** (rep-365, [[#select-replay]]):
+  - **the glob leg, by set algebra:** `scope-of:<area>` for each cue area, union the general
+    items (no area: the cross-cutting lessons, which so reach every brief);
+  - **the graph leg:** a walk from the cue's **modules** and symbols (their entities; a module is
+    a code file the cue names, or a module reference such as `daemon.OPS`, 36.1 D6) to the items
+    that mention them, through PPR or a neighbour walk (`ppr.py`, the replica's PageRank),
+    bounded by depth and count.
+
+  Each leg reaches about a third of what the other misses. Then intersect `live`; a `lesson`
+  needs at least the push threshold of sightings (2, Q328; a table value, so 36.5's replay can
+  test 1); a `rule` is pushed at any strength. No mode removes a candidate.
+- **Drop what the context holds** ([[#once-held]]).
+- **Rank by relevance to the cue** {#select-rank}: the item's gist and Family (its mechanism)
+  scored against the cue's text, the brief and the specs and plans it hops to, with the store's
+  content ranker (`content_rank`); on an event with no text (a tool event) the graph leg's walk
+  score is the relevance. The mode multiplies it by its kind weight (a table, 1 in shadow,
+  [[#modes-contract]] 4). Ties break by strength, then `prose-only` before a test-guarded item,
+  then the newest sighting (`sighted-in.date`). Strength is never the primary order: ranked by
+  strength, either leg reaches no more than an SA-class index of the top lessons.
+- **What it is measured against** {#select-replay}: rep-365's replay ([[plan36-replay-2026-12-07#for-the-spec-list]])
+  is 36.5's acceptance harness (`replay.py`, `rows.tsv`), with a bar above its 11 of 46 missed
+  priors at 2 KB. There, a scope-matched block ranked by strength reached 11; glob areas and the
+  walk together reached 13; the median prior ranked about 120 to 134 of 600 to 1,150 candidates,
+  so a better order, not a bigger block, is the lever.
+- **Salience misses are not this block's to fix.** It reached 2 of 38: 16 had the prior in hand
+  (their spec, an always-on rule or unit, a finding in the brief). Their lever is 36.3's ladder:
+  a spec requirement promoted to an AC and a check, a rule to a unit ([[#ladder]]).
 - **The pack, in order:** {#select-pack}
   1. **Enforcement,** as today: deny, ask or gate from the dispatcher. When it denies, asks or
      gates, its reason is the call's whole output and nothing below is marked delivered.
@@ -331,7 +388,7 @@ Prompt recall and scan-prompt are channels under it (L571). {#select-lead}
 
   | event | selection cue | knowledge query |
   |---|---|---|
-  | `SubagentStart` | the brief, its named files and those of the specs it names, captured at the parent's PreToolUse on `Agent` (I1.g D4's pairing); the role's mode | the brief text |
+  | `SubagentStart` | the brief, its named files and modules and those of the specs and plans it names (one hop, at the repo's current commit; the hub files give no area, 36.1 D6), captured at the parent's PreToolUse on `Agent` (I1.g D4's pairing); the role's mode | the brief text and its hop's |
   | PreToolUse / PostToolUse on `Edit`, `Write`, `NotebookEdit` | the touched path | none |
   | PreToolUse on `Bash` | the paths its calls name (`shell_calls`) | none |
   | `SessionStart` | the session's last STM paths; `main` | today's session-start recall |
@@ -519,19 +576,24 @@ re-specs the task. {#amends-pointers}
 
 ## Open questions {#open}
 
-1. **The edge-attribute syntax and a test target, with 35.0** (arch-350, asked 2026-12-07 by
-   SendMessage, A2). Proposed: SPEC §5's `{k=v}` parsed by 35.0's attribute grammar, string
-   values; one `link_attrs` table for both plans if 35.0's relational record attributes take the
-   same edges. A test is not a GMD node and `repo:tests/x.py::name` is a `rel-target-shape`
-   warning today, so a `guarded-by` test target needs 0.2's code-reference form, or the
-   registry's text form until then. {#open-syntax}
+1. **A `guarded-by` test target.** The edge-attribute syntax, identity, `weight`, the row
+   convention, the commit node, the shared `link_attrs` and the one rebuild-parity script are
+   agreed with arch-350 (35.0 D2b and `#d2-edges-agreed`, 2026-12-07) and decided in
+   [[#edge-attrs]]. Still open: a test is not a GMD node and `repo:tests/x.py::name` is a
+   `rel-target-shape` warning today, so a `guarded-by` test target needs a code-reference form
+   in a later GMD version, or the registry's text form (its `Guard` cell) until then. 36.2 reads
+   the text form; nothing waits on this. {#open-syntax}
 2. **Answered** (recorded in the brief's amendments and the rulings): the brief mapping lives in a
-   new `code_areas` module and follows one hop to the specs a brief names (plan-36 36.1); prompt
-   recall and scan-prompt are channels under select (L571); Family stays as the mechanism facet
-   (L572). {#open-answered}
+   new `code_areas` module and follows one hop to the specs and plans a brief names (plan-36
+   36.1); prompt recall and scan-prompt are channels under select (L571), keeping the prompt as
+   their knowledge query pending 36.7's comparison: for each, the delivered-then-used rate and
+   the held share before and after the held filter, and a decision point on whether the prompt
+   query stays; Family stays as the mechanism facet (L572); mode reorders and never excludes
+   (rep-365). {#open-answered}
 
-Left to measures, not to asks: the push threshold of 1 or 2 (36.5's replay); the graph-scoped
-block against the glob-scoped one (rep-365, L568); the tool-event leg's cost (36.4); whether
+Left to measures, not to asks: the push threshold of 1 or 2 and the mode kind weights (36.5's
+replay); the relevance order against the replay's bar ([[#select-replay]]); the tool-event leg's
+cost (36.4); whether
 SubagentStart fires for a named teammate (I1.g S7; a teammate reads its preloads by the line
 fix-642 renders, bug-642), for 36.5.
 {#open-measures}
@@ -541,11 +603,11 @@ fix-642 renders, bug-642), for 36.5.
 | task | builds | first |
 |---|---|---|
 | 36.1 | the area table, the matcher, the lint, the brief mapping, the `in-area` membership, the `rmx_areas` verb ([[task-36.1-code-areas]]) | spec now; build first |
-| 36.8 | edge attributes in the store ([[#edge-attrs]]): the bridge keeps them, `link_attrs`, facets, inverse cells, the facts log, the rebuild parity check | after 36.0; before 36.2 |
+| 36.8 | edge attributes in the store ([[#edge-attrs]]): the bridge keeps them on every path, `link_attrs`, `weight`, `row`, `edge_facets` and their cells, inverse cells, the facts log, the rebuild-parity script widened to edges | after 36.0 and 35.0's parser; before 36.2 |
 | 36.2 | the parser, the intrinsic fields and edges with the backfill (lessons, then memories), registry rows and L-rows as nodes, the `Lesson` column, the views | after 36.1, 36.8 and 35.0 |
 | 36.3 | the curator verb, its write paths, the ladder, the budget, the drift report | after 36.2 |
 | 36.4 | select on the replica, the graph walk, the mode detector (shadow first), the once-ledger move, the held set, the schema-2 row, the four packers' retirement | after 36.3 |
-| 36.5 | I1.g as select's first slice, replayed on M7's and M8's subagent rows first, glob- and graph-scoped blocks side by side | spec and replay now |
+| 36.5 | I1.g as select's first slice: the union of the two scope legs ranked by relevance, accepted on rep-365's replay harness above its bar ([[#select-replay]]) | spec now (the replay is done) |
 | 36.6 | always-on to target: `encoded-as` prose leaves push, `MEMORY.md` as a view | after 36.3 |
 | 36.7 | `rmx review context` on the one ledger joined with the graph, with I1.i | with 36.4 |
 
