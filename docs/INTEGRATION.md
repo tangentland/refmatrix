@@ -330,9 +330,10 @@ from the caller; the CLI's and the hub's own publishes carry none). {#bus-wake-a
 The mod long-polls the hub with `rmx_bus_wait` (`loops="session"`, `consume=false`, at most
 20 s, on the hub's `hub-wait` lane, `RMX_HUB_WAIT_WORKERS`, default 16; a full lane answers 503
 at once). The hub renders one text per recipient: at most 10 messages and 8,000 B (the
-`bus_wake` budget), each body cut at 2,000 B with a line naming `rmx_bus_history`, and a header
-saying the text is bus data, not the user's words. The mod starts a turn with
-`$.prompt.submit` only while no main-loop turn runs (a mail that arrives during a turn is sent at
+`bus_wake` budget), each body cut at 2,000 B with a line naming `rmx_bus_history`, every
+header field a publisher chose printed with its control characters replaced and cut at 120 B
+(bug-605), and a header saying the text is bus data, not the user's words. The mod starts a
+turn with `$.prompt.submit` only while no main-loop turn runs (a mail that arrives during a turn is sent at
 its end, after a fresh wait), and sends an agent's mail with `$.session.send({ to: { agentId } })`;
 a send that is refused or not delivered goes into the main loop's prompt, naming the agent. It
 acks a delivery on its next wait only once the delivery resolved, so a failed one comes again. At
