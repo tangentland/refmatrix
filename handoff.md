@@ -34,25 +34,21 @@ Re-issue `/goal finsih the mod/plugin development` to resume. {#active-goal-body
   pushes `main` and `rmx--v0.93.0`.
 - **Agents running at save time:**
   - full-0930 · ch-runner · detached at `9cb557ab` · clone `/Volumes/littlebig/refmatrix-full-0930`
-    · base `9cb557ab` · artifact its report and `workflow/review-output/full-0930.log` (slot 7)
-    · brief `workflow/agents/full-0930.md`.
-  - arch-350 · ch-architect · branch `arch-350` · clone `/Volumes/littlebig/refmatrix-arch-350` ·
-    base `267acc78` · artifact `workflow/plans/plan-35-lean-bookkeeping-tasks/task-35.0-gmd-0-2.md`
-    · brief `workflow/agents/arch-350.md` (L534).
+    · base `9cb557ab` · artifact its report and `workflow/review-output/full-0930.log` (slot 7;
+    started 01:05, 36% at 01:44, about 02:50 to finish; one F so far) · brief
+    `workflow/agents/full-0930.md`.
   - arch-331 · ch-architect · branch `arch-331` · clone `/Volumes/littlebig/refmatrix-arch-331` ·
-    base `f34e32e7` · artifact `workflow/plans/plan-33-consolidation-and-gc-tasks/task-33.1-*.md`,
-    `task-33.2-*.md` · brief `workflow/agents/arch-331.md` (L535).
-  Done and idle: green-6d (fix-605 merged), bsd-0930b, tri-6b, arch-295b, red-6d, the fix round.
-- **The user's open request:** the POP after line 297 is updated or removed. Plan: remove
-  `#freeze`, `#post-mod-l355`, `#post-mod-rule` and `#pending-bookkeeping` (superseded by
-  [[6b-triage]] and its `#addendum`, with a pointer); update `#flags` (F5; drop the plan-24-start
-  note); trim `#dormant` and `#notes`; keep `#status-lifecycle` and `#ledgers`.
-- **Pending user decisions:** (1) where `#post-mod-earlier`'s held ideas go (branch-aware lint,
-  generated anchors (now 35.0), node check on GMD edits, bug-248, bug-250, pre-split rows, inline
-  term introspection); (2) the 6b table's one approval, with window 1's exit and the 1m limits
-  review, after 0.93.0's deploy; (3) the littlebig cull's keep list, after 0.93.x (L532). Next Q
-  is Q274.
-- **Recorded this session:** L532-L535, Q263-Q273 ([[ledger-rulings]], [[ledger-questions]]).
+    base `f34e32e7` (master merged `fc3f368f`; bug-248 folded `48af6335`) · artifact the 33.2
+    revision: Q289's rotation (L537) and the rotate event as a trigger other actions register on
+    (the user: "we can use the rotation for triggering actions"; record it in the ledger at the
+    merge), both specs `approved` · brief `workflow/agents/arch-331.md` plus the lead's three
+    messages (bug-248; L537; the rotate trigger).
+  Done: arch-350 (35.0 approved, L536), green-6d, bsd-0930b, tri-6b, arch-295b.
+- **Pending user decisions:** (1) the 6b table's one approval, with window 1's exit and the 1m
+  limits review, after 0.93.0's deploy; (2) the littlebig cull's keep list, after 0.93.x (L532);
+  (3) 33.2's rotate-event subscribers, when arch-331's revision returns. The lead's own: one bug
+  row for Lance deletes in a rolled-back transaction (33.1 Q-d (a)) at the merge. Next Q is Q293.
+- **Recorded this session:** L532-L537, Q263-Q292 ([[ledger-rulings]], [[ledger-questions]]).
 - **The user's to-dos:** none.
 
 ## This session {#did}
