@@ -2848,7 +2848,7 @@ def _judge_commits(root: Path, env: dict, targets: "list[str | None]", deadline:
             # bug-636: the one builder both triggers share; it demotes a merge made off the
             # trunk (RED into GREEN, master into a branch) to the commit checks over its range
             # (i1e-r1-S1, i1e-c-S2).
-            ctx = checks.build_context(repo, head=True)
+            ctx = checks.check_context(repo, head=True)
             rep = checks.run_checks(own, ctx, deadline=deadline, window_s=window_s)
             if rep.finished:
                 _mark_check_once(once, failures)    # bug-640: a cut commit is judged again

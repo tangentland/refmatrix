@@ -650,7 +650,7 @@ def test_merge_being_made(case):
     being made.
 
     bug-636 (perf-cc F5): a merge of master into a task branch is demoted to the commit checks,
-    as the PostToolUse leg demotes it (one context builder, `checks.build_context`): a local
+    as the PostToolUse leg demotes it (one context builder, `checks.check_context`): a local
     merge check does not run there (`master-into-branch`), and does on a merge into master
     (`branch-into-master`). 9fd47627: trigger one judged the branch's merge as a trunk merge.
 

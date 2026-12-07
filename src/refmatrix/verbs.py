@@ -3407,12 +3407,12 @@ def rules_check(root: Path, on: typing.Literal["commit", "merge", "release", "au
 
     `head` (bug-640): judge the commit HEAD names, already made: the command the PostToolUse
     leg names when its budget left a check not judged. The context comes from
-    `checks.build_context`, the one builder both triggers share (bug-636)."""
+    `checks.check_context`, the one builder both triggers share (bug-636)."""
     from refmatrix import checks, instructions
     try:
         top = checks.toplevel(Path(repo) if repo else Path(root).parent)
         entries = checks.load_checks(top)
-        ctx = checks.build_context(top, on, message, head=bool(head))
+        ctx = checks.check_context(top, on, message, head=bool(head))
     except checks.CheckError as e:
         raise VerbError(f"rules check: {e}") from None
     try:

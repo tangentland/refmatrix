@@ -253,7 +253,7 @@ def demote_off_trunk(ctx: Context) -> Context:
     return ctx
 
 
-def build_context(repo: Path, on: str = "auto", message: "str | None" = None, *,
+def check_context(repo: Path, on: str = "auto", message: "str | None" = None, *,
                   head: bool = False) -> Context:
     """The context of one run, for every trigger (bug-636): the commit being made (`head`
     False: the commit-msg hook, `rmx rules check`) or the one HEAD names, already made (`head`
