@@ -238,6 +238,15 @@ them.
     `docs/`. Each is re-pointed in the commit that moves what it names, or is R10's.
 12. **Readers of `VERBS`'s order:** `mcp.py:191` (the tool list for other MCP clients) and any
     test that asserts an order. Q7's answer holds only if none needs it.
+13. **Every module over 3,000 lines at the base** (`wc -l` over `src/refmatrix/**/*.py`) and
+    what it gets: split, if it is one of the three this task splits and passes R0; otherwise
+    assessed by the six criteria in [[#assessment-table]] and given an exception row at its
+    base size. The seven of [[#baseline-b-table]] are known. Modules just under the ceiling that
+    0.94.0 edits can cross before the base: `hooks.py` (2,833 at `b5124e2f`; CF2's
+    `CheckReport` / `check_all` leg, 33.2's `_counted` form), `memory_index.py` (2,739),
+    `ingest_gmd.py` (2,648; 35.0's attributes, 33.1's scope). One that crosses is assessed the
+    same way; `ingest_gmd.py` fails criterion 6 as a pass module, and `hooks.py` and
+    `memory_index.py`, plain functions, fail criterion 1. {#r0-over}
 
 **R1** {#r1}: ADR 0006, as amended, is the design; this spec restates none of its rules.
 
@@ -283,13 +292,38 @@ families and aliases: `cli` (`_cli`, built), `store` (`_st`), `verbs` (`_verbs`,
 **R3, every move is made by a tool** {#r3}. `tools/split_module.py` as 29.5a built it, extended
 in phase 0, each extension with its tests ([[#red-list]]):
 
-1. **The map names its family.** `store.json`, `verbs.json` and `daemon.json` carry
-   `cli.json`'s keys (`core`, `alias`, `core_import`, `member_doc`, `table`, `patched`,
-   `read`, `reexport_extra`, `symbols`, `order`, `core_reasons`, `sizes`) and add `kind`
-   (`defs` or `methods`), `class` (for `methods`), `member_path`
-   (`src/refmatrix/store_{member}.py`), `mixins` (member → mixin class name, in base order),
-   and the computed `tail` (core units placed after the members block) and `shared` (helper →
-   member). `cli.json` works unchanged, and `check` still replays a 29.5a move commit.
+1. **One map per family; the kind is per member.** `store.json`, `verbs.json` and
+   `daemon.json` each name one family. Each member's entry in `table` carries its `kind`:
+   `defs` (top-level defs) or `methods` (methods of the named `class`, filed in the named
+   `mixin`). So `store.json`'s ten members are all `methods` of `Store`, `verbs.json`'s are all
+   `defs`, and `daemon.json` has both: `daemon_serve` and `daemon_replica` are `methods` of
+   `Daemon`, the five `daemon_ops_*` are `defs`. A `defs` member in a class family is moved by
+   29.5a's mode, unchanged. Member keys are full stems (`store_links`), so a member's path is
+   the core's directory plus `<member>.py`, as 29.5a computes it. {#r3-kind}
+
+   **The keys.** Every key of `cli.json` is set, with these values for the new maps.
+   {#r3-keys}
+
+   | Key | `cli.json` | `store.json`, `verbs.json`, `daemon.json` |
+   |---|---|---|
+   | `about` | the task and the meaning of each key | the same, for 29.5b and the family |
+   | `package` | `refmatrix.cli` | the core's import name (`refmatrix.store`, `refmatrix.verbs`, `refmatrix.daemon`); the members are sibling modules, not a package |
+   | `core` | `src/refmatrix/cli/__init__.py` | `src/refmatrix/store.py` (and so on) |
+   | `core_before_rename` | `src/refmatrix/cli.py` | equal to `core`: there is no rename, and the tool reads the one file |
+   | `alias`, `core_import` | `_cli`, `from refmatrix import cli as _cli` | `_st`, `_verbs`, `_dm` and their imports |
+   | `member_doc` | the member's docstring template | the same template, naming the family, the core and ADR 0006's late-read rule |
+   | `table` | member → top-level click names | member → its `kind`, its `class` and `mixin` for `methods`, and its rows of [[#map]] |
+   | `order` | members, smallest first | the same; for `methods` members it is also the base order of the class |
+   | `core_pinned` | names that stay whatever the rule (`main`, `_root`, ...) | the names in the map's core row ([[#map-store-table]], [[#map-verbs-table]], [[#map-daemon-table]]) |
+   | `stay` | R2b's two importers of `refmatrix.cli` | `{}`: L1's allow list is `cli`'s alone; an outside module that imports a core name is inventory 2, kept reachable by the re-export |
+   | `patched`, `read` | inventories 1 and 2 | the family's inventories 1 and 2 (R0) |
+   | `absent_at_base` | inventory 2 names that do not resolve on the core at the base (`subprocess`) | the same rule; R0 fills it (expected empty) |
+   | `reexport_extra` | names the core reads from a member | the same, including R2.8's shared helpers the core calls |
+   | `symbols` | symbol → member | the same; a method is keyed `Class.method` (`Store.link`) |
+   | `core_reasons`, `sizes` | why a name stays; each member's lines | the same |
+   | `tail`, `shared` | (none) | computed: the core units placed after the members block (R2.7); helper → member (R2.8) |
+
+   `cli.json` is not edited, and `check` still replays a 29.5a move commit.
 2. **`methods` mode:** a method's lines and the comments above it, verbatim, into its member's
    `class _<Concern>Mixin:`, then R2's substitution. A member file starts with the map's
    `member_doc` (its family, its core, ADR 0006's late-read rule), `from __future__ import
@@ -320,7 +354,7 @@ in phase 0, each extension with its tests ([[#red-list]]):
 | the tool: `check <parent>` | every move commit | exit 0 |
 | **no pass flips:** `git hash-object` of every file in `_DERIVE_PASS_MODULES` | every commit | unchanged |
 | the phase set: the family's guards, inventory 1's and 3's test files, `tests/test_split_module.py`, `tests/test_import_layering_census.py`, `tests/test_verb_parity.py`, `tests/test_fork_safety_reexec.py` | each phase's last commit | green, same E lines as the base run |
-| generated config: `rmx install-hooks --check` and `scripts/gen-cli-tree.py --check`, run from the branch's tree in a throwaway HOME | each phase's last commit | exit 0, no drift |
+| generated config: `rmx install-hooks --check` at the phase's last commit and at the phase's base, in a throwaway HOME whose hook PATH resolves `rmx` to the branch's own console script (the interpreter that runs the gate, installed editable from the branch's checkout), so CF2's `runtime_manifest` answers in-process from the branch's click tree; never the deployed `~/bin/rmx` and never `rmx_bin_for`'s store binary. `scripts/gen-cli-tree.py --check` | each phase's last commit | `install-hooks --check`: the same exit code and the same lines at both shas (the throwaway HOME has no mod, so the agents' tool leg reports `mod-off` on both; equality, not a clean exit, is the claim: the split changes no generated config and no served command); `gen-cli-tree --check`: exit 0 |
 | **the full suite** on `rmxtest7` | the base and the final sha | failures equal by (node id, E line); every base node id the same outcome; the new tests pass |
 {#r4-gates}
 
@@ -363,21 +397,35 @@ Its derive-pass rows wait with it. {#r6-pass-rows}
 
 **R7, the ceiling** {#r7}. The ceiling census ([[#censuses]]): no `src/refmatrix/**/*.py` over
 3,000 lines, except rows in `tools/module_size_exceptions.json` (file, lines at the base, date,
-reason, its [[#assessment-table]] row, owner). At the base the rows are `ingest.py`,
-`instructions.py`, `handoff.py`, `telemetry.py`, and `verbs.py` or `daemon.py` if one failed R0;
-each owner is [[#exceptions]]. The freeze is strict (Q124 (2)): a change that needs lines in an
+reason, its [[#assessment-table]] row, owner). At the base the rows are every module R0 13
+lists that is not split: today `ingest.py`, `instructions.py`, `handoff.py`, `telemetry.py`,
+`verbs.py` or `daemon.py` if one failed R0, and any module that crossed during 0.94.0; each
+owner is [[#exceptions]]. T8 runs on the base's real tree, so a module R0 13 missed fails it by
+name. The freeze is strict (Q124 (2)): a change that needs lines in an
 excepted file puts them in a sibling module or moves as many out. {#r7-list}
 
 **Exceptions** {#exceptions}: what resolves each row. `ingest.py`: 29.2's normalised hash
 removes criterion 6, and criterion 1 still fails, so its row ends with the composition decision
-([[refmatrix/adr-0006-module-layout-and-layering#composition-later]]). `instructions.py`,
-`handoff.py`, `telemetry.py`: the same decision, or a registry they gain. A split module's row:
-its failing criterion fixed, then a 29.5c spec.
+([[refmatrix/adr-0006-module-layout-and-layering#composition-later]]); `ingest_gmd.py`, if
+it crossed, the same. `instructions.py`, `handoff.py`, `telemetry.py`, and `hooks.py` or
+`memory_index.py` if one crossed: the same decision, or a registry they gain. A split module's
+row: its failing criterion fixed, then a 29.5c spec.
 
 **R8, the maps are published** {#r8}: `tools/split_maps/store.json`, `verbs.json`,
 `daemon.json` (symbol, member). The citation tool and the re-pointing of specs, registry rows
 and pins stay 29.6's ([[task-29.6-citation-and-pin-repoint]]); until then the maps resolve a
 `store.py:NNNN` citation by hand, and row 7's specs cite `module.py::symbol` (Q6).
+{#r8-maps}
+
+**The citation form** (Q6): a symbol is cited as its callers reach it, through the core:
+`store.py::Store.link`, `daemon.py::Daemon.serve_forever`, `daemon.py::_op_link`,
+`verbs.py::memory_recall`. That form is true on both sides of the split: a method still
+resolves on its class through the mixin, and the map's `symbols` key is exactly that name
+(`Store.link`), giving its member and mixin (`store_links.py`, `_LinksMixin.link`, the name
+`__qualname__` and rmx's code index show after the split). A citation that names the defining
+place after the split (`store_links.py::_LinksMixin.link`, `verbs_recall.py::context`) also
+resolves, through the map's member and mixin columns. A line citation (`store.py:NNNN`)
+written before the split resolves only by hand. {#r8-citation-form}
 
 **R9, the window and the release** {#r9}
 
@@ -487,11 +535,11 @@ unless named.
 | # | Test | Fails at the base because |
 |---|---|---|
 | T1 | `methods` mode on a synthetic core: a core name read as `<alias>.<name>` from a method; `self.<x>`, a parameter, a local and a comprehension variable named like a core def not rewritten; `@property`, `@staticmethod`, `@classmethod` kept; refusals of `super()`, `self.__x`, a class attribute, a method in two mixins | the tool has no `methods` mode |
-| T2 | the import point: a synthetic core with a class over mixins and a table naming moved defs; the tool places both after the block, and refuses a moved default that reads a later core name | no such rule |
+| T2 | the import point, on a **mixed family**: a synthetic core with a class over one `methods` member and a table naming the defs of one `defs` member, both in one map; the tool moves each member by its own kind, places the class and the table after the block, and refuses a moved default that reads a later core name | no per-member kind, no such rule |
 | T3 | a shared helper lands in one member; its sibling reads `<alias>.<name>`; the core re-exports it; the `symtable` re-check passes that and names a bare read | no such rule |
-| T4 | `check` replays a 29.5a move commit (a regression case, passing) and a `methods` move, and names a hand edit planted in a moved method (`_st.` removed from one read) | no `methods` replay |
-| T5 | `gate` per family names its surface on a planted change: a `Store` method's default, an op's handler, a verb's description; and the surface gate names an extra public name planted on a core | no dumps for the three families |
-| T6 | **the patch still lands** (AC-3), per family, through the entry point users call: a Store method on a throwaway store, an op through a real test daemon (`daemon.call`), a verb through `VERBS[name].run`. For each name in inventory 1: patch it on the core, invoke a moved unit that reads it, see the patched object, and the unit's `__module__` is its member | the units are not in members |
+| T4 | `check` replays a 29.5a move commit (a regression case, passing), a `methods` move and T2's mixed-family moves, and names a hand edit planted in a moved method (`_st.` removed from one read) | no `methods` replay |
+| T5 | `gate` per family names its surface on a planted change: a `Store` method's default, an op's handler, a verb's description, and on T2's mixed family both a mixin method's default and a table's handler; and the surface gate names an extra public name planted on a core | no dumps for the three families |
+| T6 | **the patch still lands** (AC-3), per family, through the entry point users call: a Store method on a throwaway store; a verb through `VERBS[name].run`; an op through `daemon.call(root, op, ...)` to an **in-process** `Daemon(root)` served on a daemon thread (`threading.Thread(target=d.serve_forever, daemon=True)`, as `tests/fixtures/suite_health/case_inprocess_daemon.py` does), on a short `mkdtemp()` root, stopped through `OPS["stop"]` within `stop_grace_s()` (conftest's in-process registry checks it). The request crosses the real socket, `_handle` and the op table, and runs on the serve thread in the test's process, so a patch set in the test reaches it; a spawned daemon (`spawn_daemon_subprocess`) never sees the patch and is not used. For each name in inventory 1 that a moved unit reads: patch it on the core, invoke that unit, see the patched object, and the unit's `__module__` is its member. A name no moved unit reads has no probe; the summary lists it | the units are not in members |
 | T7 | the member census per family; the mixin census; the naming check over `src/refmatrix/` with a planted `select.py` | no such families or mixins |
 | T8 | the ceiling census | seven modules over, no exceptions file |
 | T9 | the derive tables | the store members are absent |
@@ -525,8 +573,10 @@ unless named.
   members, R0 6's loop reads and R0 12's order readers (the lead's read; no test). {#ac-14}
 - **AC-15: no pass flips:** every `_DERIVE_PASS_MODULES` file byte-identical at every commit
   (the pass-module gate; T9's unchanged-table case); R0 9's count in the summary. {#ac-15}
-- **AC-16: generated config holds:** `rmx install-hooks --check` and `scripts/gen-cli-tree.py
-  --check` exit 0 at each phase's end (the generated-config gate). {#ac-16}
+- **AC-16: generated config holds:** at each phase's end, `rmx install-hooks --check` gives
+  the same exit code and lines as at the phase's base, with the hook PATH's `rmx` being the
+  branch's own console script, and `scripts/gen-cli-tree.py --check` exits 0 (the
+  generated-config gate; its PATH rule is in [[#r4-gates]]). {#ac-16}
 
 ## Out {#out-of-scope}
 
@@ -571,8 +621,8 @@ L350 (2); L532 (the eight questions below, each (a)); L549 (first in 0.95.0, alo
 5. **Re-land the ceiling census** cut by `2c57b794` (2026-11-30, process-only tests): (a) yes,
    for every module, as L509's "size guard"; (b) `cli/` only. **Rec (a).** {#q5}
 6. **Row 7's specs, written during 6b:** (a) the lead's brief tells their authors to cite
-   `module.py::symbol`, which the maps resolve after the split; (b) line citations, re-pointed
-   by hand. **Rec (a).** {#q6}
+   `module.py::symbol` (the form is [[#r8-citation-form]]), which the maps resolve after the split;
+   (b) line citations, re-pointed by hand. **Rec (a).** {#q6}
 7. **The `VERBS` order** ([[#fact-registry-order]]): (a) accept it, compared sorted (D18); other
    MCP clients see `tools/list` in a new order; (b) keep the order, which needs a code change.
    **Rec (a)**, if R0 finds no reader of the order. {#q7}
