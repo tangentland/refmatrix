@@ -265,7 +265,7 @@ is post-mod. {#plans-lead}
 | 32 | [[plan-32-instruction-architecture]] | in-progress | built: window 1 (ask mode), I1.a-I1.e, I1.v, H1.a, H1.b, H1.c1-H1.c3; left: I1.g with window 2 (row 3, to row 6b's triage, L507), I1.f, I1.h, I1.i, H1.d-H1.g (post-mod, L355) | rows 1, 3 | L226, L355, L507 |
 | 33 | [[plan-33-consolidation-and-gc]] | drafting | Eight steps: 33.1 stop no-op writes (bug-515, bug-517) first; telemetry and working-state retention (60 days, L450); the facts.log gate; the catalog backlog (hand compact after 33.1, L449); orphans and backups on plans 31, 17, 18 (keep two prior releases' backups, L451); the launchd loops. Next: 33.1's spec | POP row 1o | L444; `consolidation-inventory-2026-12-02` |
 | 34 | [[plan-34-negation]] | approved | memory trust (L498: rows 1u-1x folded in): 34.1 and 34.2 approved; 1b, 1c, 2b, 2c, 3-7 to spec; two tracks (L499); after plan-24 | queue row 1z | L471, L483-L499 |
-| 35 | [[plan-35-lean-bookkeeping]] | approved | 35.2 (the template rules) shipped in 0.93.0's range; left: 35.0, 35.3, 35.4 (0.95.0 by row 6b's triage), 35.5 later | 0.95.0 | [[6b-triage#plan-tasks]] |
+| 35 | [[plan-35-lean-bookkeeping]] | approved | 35.1, 35.2 shipped; **35.0's spec running** (arch-350, L534), then 35.3's and 35.4's; 35.5 later | 0.94.0, built first (L534) | L523, L524, L534 |
 
 ### Standalone tasks {#standalone}
 
