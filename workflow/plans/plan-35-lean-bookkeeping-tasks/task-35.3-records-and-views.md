@@ -384,18 +384,20 @@ commit-time gate stays check-only, so a commit never rewrites a file.
 - **Render mode** (the default): a first step runs
   `python3 tools/gmd/section.py view render CLAUDE.md docs/ workflow/ eval/
   .claude/PROJECT_PROFILE.md` (35.0 `#amend-render`: only stale views are written, one stdout
-  line each). Each write takes 35.0 D4's write lock ([[task-35.0-gmd-0-2#d4-write]]), which is
-  where the lock now lives. The memory dir is not rendered: its files stay 0.1 and hold no
+  line each). Each write takes 35.0 D4's write lock ([[task-35.0-gmd-0-2#d4-lock]]). The memory dir is not rendered: its files stay 0.1 and hold no
   view. The three checks then run as today, so a view the render refused is still reported as
   `stale-view`. The render step's exit counts toward the worst exit.
 - **Check-only** when `--check` is given **or** `RMX_CHECK_ON` is set. The check runner sets
   `RMX_CHECK_ON` for every unit it runs, so the gate cannot write even when a caller drops the
   flag. Check-only runs no render and writes nothing. The script tells the two apart by the
   flag, with the runner's environment as the fail-safe.
-- **`--view DOC`** (L536, Q278 amended) prints DOC with its views rendered by 35.0's print-only
-  command ([[task-35.0-gmd-0-2#amend-gmd-view]]; its name and output contract are 35.0's),
-  writes nothing, runs no lint, and exits with that command's exit. 35.3 builds this alias in
-  `lint-gmd.sh`; 35.0 builds the command.
+- **`--view DOC`** (L536, Q278 amended) runs 35.0's `gmd view show DOC`
+  ([[task-35.0-gmd-0-2#d5-view-show]]) and nothing else: no render step, no lint, parity or
+  ledger step. The command prints the whole doc on stdout with each view region replaced by its
+  render, writes nothing and takes no lock; the alias exits with its code (0 every view
+  rendered or none; 1 a view that cannot render, its region printed as in the file and one
+  stderr line naming it, or a 0.1 doc with a marker; 2 a missing file). 35.3 builds the alias
+  and its test (R9); 35.0 builds the command.
 - **Arguments:** the script takes `--check` and `--view DOC` off the argument list before the
   rest goes to lint (today every argument is "lint flags", passed as `"$@"`).
 - **Callers that judge a tree pass `--check`:**
@@ -424,8 +426,9 @@ landing upstream first (35.0 D6) in slice C:
 3. `gmd view render PATH...`: a directory renders only the stale views under it (Q307, for D6).
 4. A reading stated in SPEC §10a: a view belongs to its nearest heading, so `#plans` and its
    subsection `#standalone` each own one.
-5. The write lock in 35.0 D4 (moved there from 35.4 D7), which D6's render takes.
-6. The print-only `gmd-view` command (`#amend-gmd-view`), which D6's `--view` calls.
+5. The write lock in 35.0 D4 (`#d4-lock`, moved there from 35.4 D7), which D6's render takes.
+6. `gmd view show FILE` (`#d5-view-show`, the `gmd-view` of `#amend-gmd-view`), which D6's
+   `--view` alias calls.
 
 35.0 D2's reserved `level` stays: 35.3 stores the findings' `level` as `severity` (D1). 35.3
 needs nothing from 35.4. {#needs-body}
@@ -465,7 +468,7 @@ amendment) merged. A test that reads the real tree carries `repo_guard`.
 | R4 | `…::test_check_states` [`question-cell/finding-record-without-question`] | a commit carrying only a findings record (its view rendered) whose BULLSHIT `question` is absent is stopped, and the stop names `findings/<id>.md`, which a reader of the rendered region cannot name | `<case>: the stop does not name question-cell` |
 | R7 | `…::test_open_view_keeps_the_open_findings_columns` (repo_guard) [the real `OPEN.md`; planted: its view's `head=` without `level`] | the real view's `head` has `id` and `level`, the two columns `open-findings` reads; the planted case fails | `OPEN.md holds no gmd:view` |
 | R8 | `test_memory_brief_cli.py::test_contradicted_excludes_workflow_authored_citation_edges` [`pop/queue/6c#6c`, `pop/releases/0.94.0#0.94.0`, `bullshit/findings/i1g-early-b1#i1g-early-b1`, each against `adr-0087#zone-class`] | `brief.contradicted(store) == []` and the skip counts as `workflow_authored` | `assert [Brief(cls='contradicted', label='pop/queue/6c#6c vs adr-0087#zone-class', …)] == []` |
-| R9 | `test_bookkeeping_records.py::test_lint_gmd_renders_by_hand_and_only_checks_at_the_gate` [a gate tree with a record edited after its view was rendered: by hand; `--check`; `RMX_CHECK_ON=commit` and no flag; `scripts/checks/gmd-lint.sh` with `RMX_CHECK_FILES` naming the record; `--view <the view doc>`] | by hand: exit 0, the view equals its render, one `rendered <file>#<anchor>` line; `--check`, `RMX_CHECK_ON` and the gate's script: exit 1 naming `stale-view`, the tree's bytes unchanged; `--view`: stdout is the doc with the region rendered, no lint line, the tree's bytes unchanged | by hand: exit 1, `[stale-view]`, the doc unchanged |
+| R9 | `test_bookkeeping_records.py::test_lint_gmd_renders_by_hand_and_only_checks_at_the_gate` [a gate tree with a record edited after its view was rendered: by hand; `--check`; `RMX_CHECK_ON=commit` and no flag; `scripts/checks/gmd-lint.sh` with `RMX_CHECK_FILES` naming the record; `--view <the view doc>`; `--view` on a doc with a `view-bad-param` view] | by hand: exit 0, the view equals its render, one `rendered <file>#<anchor>` line; `--check`, `RMX_CHECK_ON` and the gate's script: exit 1 naming `stale-view`, the tree's bytes unchanged; `--view`: stdout equals `gmd view show`'s (the doc with the region rendered), no lint, parity or ledger line, exit 0, the tree's bytes unchanged; `--view` on a doc with a `view-bad-param` view: exit 1 passed through | by hand: exit 1, `[stale-view]`, the doc unchanged |
 | R10 | `…::test_pop_in_commit_reads_the_sources_lint_renders` [the real POP (repo_guard); a fixture POP with a quoted `from` naming two paths, a marker inside a fence, a marker with no `from`] | every file `lint.view_sources` lists matches `checks.pop_sources`, and a file no view reads matches none | `AttributeError: module 'refmatrix.checks' has no attribute 'pop_sources'` |
 
 {#red-table}
