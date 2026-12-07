@@ -49,3 +49,28 @@ limits: tool_calls=200 commits=10 lane_runs=1 active_min=90
 L550 redo (the user, 2026-12-07: "have them redo them. I'm afraid they are dropping important details"): redo the spec in full, complete and concise; the lead's message has the terms.
 
 limits: tool_calls=450 commits=16 active_min=240
+
+- **A1 (2026-12-07, the lead; L569, Q333 = a): amend 35.0's approved spec so attributes go on
+  the edges.** First merge master (`14dc0433` or later) into your branch. The user: "we should
+  have atached the attributes to the edges". GMD SPEC §5 already gives a `rel:` line a trailing
+  `{...}` for edge attributes; the bridge parses and drops it today (`ingest_gmd.py`, the `_REL_RE`
+  match keeps verb and target only). Amend `#d2-attributes` and what builds on it: a record's
+  relational fields (`refs`, `release`, an owner or agent, a fix sha, a depends-on) become
+  attributed `rel:` edges (`rel: ships-in -> [[...]] {...}`); node attributes keep only intrinsic
+  fields (`state`, `next`); lint checks edge attributes as it checks node ones; both parsers read
+  them the same way. State what 35.3's records and views and 35.4's section verb change with it.
+  The store keeping edge attributes is plan 36's 36.8 (arch-360's ADR decides its shape): agree
+  the syntax with arch-360 by SendMessage. Ask the lead where sources are silent or disagree
+  (L562); the length is what the work needs (L564). Commit on your branch and report as text; the
+  lead reviews it whole before approval.
+
+limits: tool_calls=650 commits=24 lane_runs=1 active_min=360
+
+- **A2 (2026-12-07, the lead; L574):** your five points to arch-360 are settled by L574, which
+  takes your recommendations (commit node `commit/<full sha>` with the prefix as alias; an
+  explicit `weight=` overrides `_authority`, verbatim string kept; attributes ride pending refs,
+  the root mirror, 0.1 duplicates first-line-wins counted, multi-target lines; one rebuild-parity
+  script widened by 36.8; colon keys kept as written, `row` for a table row). `sighted-in` takes
+  `severity`. arch-360 folds them into ADR 0009 now. Fold them into `#d2-edges-agreed` (the
+  pending marks become settled, citing L574), commit, run the GMD gate, and send the final
+  report.
