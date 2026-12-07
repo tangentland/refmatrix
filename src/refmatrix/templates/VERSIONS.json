@@ -351,6 +351,10 @@
       {
         "sha": "7ea80c46fafc68acbc0b10044dede30f38cfedba5ceee3c3be2e6ee9fe386d11",
         "version": "2.0.0"
+      },
+      {
+        "sha": "7d2d8d475be4251747b1a3bd9f18b1a8a820864aef54170b1cb8bc25b858203a",
+        "version": "2.0.1"
       }
     ],
     "commands/ch-plan.md": [
@@ -367,6 +371,10 @@
       {
         "sha": "8cd2557d31b344b37be5f1946f0f91169012dfffecebcf6759b5f52cf6cd7f03",
         "version": "2.0.0"
+      },
+      {
+        "sha": "5155e6a4e83fd091c9ede134b9363643bcc95a4400342f6636132f2b05c0d3c4",
+        "version": "2.0.1"
       }
     ],
     "commands/ch-specify.md": [
