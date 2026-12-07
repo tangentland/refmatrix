@@ -1152,6 +1152,10 @@ def replica_merge(dry_run, as_json, yes):
         _cli.console.print(
             f"[yellow]replica disabled[/] ({report.get('reason') or 'no reason given'})")
         return
+    if report.get("refused"):
+        # 0930-B2 (L525): refused while a cooperative ingest runs; the line names the job and
+        # says to retry when it ends. Nothing was touched, so it is not "merge failed".
+        raise click.ClickException(str(report.get("error")))
     if not report.get("ok"):
         raise click.ClickException(f"merge failed: {report.get('error')}")
 

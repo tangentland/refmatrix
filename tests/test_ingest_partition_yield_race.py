@@ -37,6 +37,7 @@ def _daemon(root):
     d._request_snapshot = lambda: None
     d._ingest_jobs = {}
     d._ingest_jobs_lock = threading.Lock()
+    d._coop_ingests = {}       # Daemon.__init__'s in-flight marker (0930-B2)
     d._shutdown_event = threading.Event()
     d.memory_only = False
     return d, s
@@ -723,7 +724,10 @@ _HOLD_EXEMPT = {
     "Daemon._final_flush": "store close",
     "Daemon._drain_hook_writes": "hands the lock to hook_writes.drain, which binds each entry",
     "Daemon._start_periodic_flush": "flush_fragments writes each binding's bits under its id",
-    "_op_ann_search": "passes args.partition or home to recall.ann_search",
+    # bsd-0930 #s3: it passes `args.partition` as given (None included), not "or home"; with
+    # None the read is the binding the lock was freed with, home under R3 (586-green issue 1).
+    "_op_ann_search": "hands the lock to recall.ann_search, which embeds and reranks outside "
+                      "it; with no partition it reads the binding the lock was freed with",
 }
 _BINDING_ATTRS = frozenset({"_partition_name", "partition_name", "_partition_id"})
 _BINDING_CALLERS = frozenset({"_partition_keeping_yield", "_read_with_fallback"})
@@ -832,3 +836,142 @@ def test_every_writer_lock_hold_binds_its_partition(case):
         assert f["stale"] == ["_op_gone"] and f["holds"] == [], f
         f = _binding_findings(_PLANTED_STALE, {"_op_gone": "planted"})
         assert f["stale"] == ["_op_gone"], f
+
+
+# ---- 0930-B2's class guard (green-0930r): no op swaps the writer during a cooperative ingest -----
+#
+# Two halves of one rule, over daemon.py's AST. (1) Every `OPS` handler that reaches a writer
+# swap (a call to `_force_close_store`, `_reopen_writer`, `_install_writer_store`, an assignment
+# to `.store`, or a function that does one of these without refusing) calls
+# `_writer_swap_refusal`. (2) Every function that builds a `_partition_keeping_yield` holds the
+# writer inside `with _cooperative_ingest(...)`, so the refusal can see it. The planted sources
+# show each half fires.
+
+_SWAP_PRIMITIVES = frozenset({"_force_close_store", "_reopen_writer", "_install_writer_store"})
+
+
+def _called_names(node) -> set:
+    out = set()
+    for n in ast.walk(node):
+        if isinstance(n, ast.Call):
+            f = n.func
+            if isinstance(f, ast.Name):
+                out.add(f.id)
+            elif isinstance(f, ast.Attribute):
+                out.add(f.attr)
+    return out
+
+
+def _assigns_store(node) -> bool:
+    return any(isinstance(n, (ast.Assign, ast.AnnAssign))
+               and any(isinstance(t, ast.Attribute) and t.attr == "store"
+                       for t in (n.targets if isinstance(n, ast.Assign) else [n.target]))
+               for n in ast.walk(node))
+
+
+def _ops_handlers(tree) -> set:
+    for node in tree.body:
+        target = (node.targets[0] if isinstance(node, ast.Assign) and node.targets
+                  else getattr(node, "target", None))
+        if isinstance(target, ast.Name) and target.id == "OPS" \
+                and isinstance(node.value, ast.Dict):
+            return {v.id for v in node.value.values if isinstance(v, ast.Name)}
+    return set()
+
+
+def _swap_findings(source: str) -> dict:
+    """`unrefused`: OPS handlers reaching a swap without `_writer_swap_refusal`; `swappers`:
+    OPS handlers reaching a swap at all (refusal ignored); `unmarked`: functions building
+    `_partition_keeping_yield` outside `with _cooperative_ingest(...)`; `yielders`: all of
+    those builders."""
+    tree = ast.parse(source)
+    defs = list(_qualified_defs(tree))
+    calls = {qn: _called_names(n) for qn, n in defs}
+
+    def _closure(cut: bool) -> set:
+        swaps = set(_SWAP_PRIMITIVES) | {qn.rsplit(".", 1)[-1] for qn, n in defs
+                                         if _assigns_store(n)}
+        while True:
+            grown = {qn.rsplit(".", 1)[-1] for qn, _ in defs
+                     if calls[qn] & swaps
+                     and not (cut and "_writer_swap_refusal" in calls[qn])}
+            if grown <= swaps:
+                return swaps
+            swaps |= grown
+
+    ops = _ops_handlers(tree)
+    unrefused = sorted(ops & _closure(cut=True))
+    swappers = sorted(ops & _closure(cut=False))
+    yielders, unmarked = [], []
+    for qn, node in defs:
+        if "_partition_keeping_yield" not in calls[qn] or qn.endswith("_partition_keeping_yield"):
+            continue
+        yielders.append(qn)
+        marked = any(isinstance(w, ast.With) and any(
+            isinstance(i.context_expr, ast.Call)
+            and isinstance(i.context_expr.func, ast.Name)
+            and i.context_expr.func.id == "_cooperative_ingest" for i in w.items)
+            for w in ast.walk(node))
+        if not marked:
+            unmarked.append(qn)
+    return {"unrefused": unrefused, "swappers": swappers,
+            "unmarked": unmarked, "yielders": yielders}
+
+
+_PLANTED_SWAP = '''
+def _reopen_after(d):
+    d._reopen_writer("A")
+
+def _op_planted_swap(d, args):
+    with _daemon_bind(d):
+        _reopen_after(d)
+    return {}
+
+def _op_planted_refusing(d, args):
+    if _writer_swap_refusal(d, "planted"):
+        return {"ok": False}
+    _reopen_after(d)
+    return {}
+
+OPS = {"planted_swap": _op_planted_swap, "planted_refusing": _op_planted_refusing}
+'''
+
+_PLANTED_YIELD = '''
+def _op_planted_ingest(d, args):
+    _yield = _partition_keeping_yield(d, 0.0)
+    with _daemon_bind(d, args.get("partition")):
+        work(d._st(), yield_lock=_yield)
+
+def _op_planted_ingest_marked(d, args):
+    _yield = _partition_keeping_yield(d, 0.0)
+    with _cooperative_ingest(d, "t", "planted"), _daemon_bind(d):
+        work(d._st(), yield_lock=_yield)
+'''
+
+
+@pytest.mark.parametrize("case", ["census", "planted-swap", "planted-yield"])
+def test_every_writer_swap_is_refused_during_a_cooperative_ingest(case):
+    """0930-B2's class guard (green-0930r, L525): `census` over daemon.py: no `OPS` handler
+    reaches a writer swap without `_writer_swap_refusal`, `replica_merge` is among the
+    swappers (the census is not empty), and both cooperative ingest bodies (`_op_ingest_path`,
+    `_run_ingest_gmd_body`) yield only inside `_cooperative_ingest`. `planted-swap`: an op
+    that swaps through a helper without refusing is named, one that refuses is not.
+    `planted-yield`: a yield builder outside `_cooperative_ingest` is named, one inside is
+    not."""
+    if case == "census":
+        f = _swap_findings(_daemon_source())
+        assert "_op_replica_merge" in f["swappers"], (
+            f"the census found no swapping op (want _op_replica_merge): {f['swappers']}")
+        assert not f["unrefused"], (
+            f"op(s) that replace the writer Store without `_writer_swap_refusal`: "
+            f"{f['unrefused']}")
+        assert {"_op_ingest_path", "_run_ingest_gmd_body"} <= set(f["yielders"]), f
+        assert not f["unmarked"], (
+            f"cooperative ingest(s) yielding outside `_cooperative_ingest`: {f['unmarked']}")
+    elif case == "planted-swap":
+        f = _swap_findings(_PLANTED_SWAP)
+        assert f["unrefused"] == ["_op_planted_swap"], f
+        assert f["swappers"] == ["_op_planted_refusing", "_op_planted_swap"], f
+    else:
+        f = _swap_findings(_PLANTED_YIELD)
+        assert f["unmarked"] == ["_op_planted_ingest"], f

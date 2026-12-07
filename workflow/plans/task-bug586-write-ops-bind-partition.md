@@ -142,8 +142,12 @@ off so no model loads); wait for `parked`; send the case's op from a client thre
 What pins what: `derive_stamp` and `forget` read their default before the hold, so they fail
 under R3 alone (R1's pin); T2 fails under R1 and R2 alone (R3's pin); T3 is R2's. Mutants GREEN
 kills: a yield that installs home but never reinstalls the holder's (T1's card rows land in
-`p586`); `_daemon_bind` binding the inherited binding when `partition` is None (T1, U cases); one
-default left on `_partition_name` (T3, and T1 if it is `derive_stamp` or `forget`). A yield that
+`p586`); one default left on `_partition_name` (T3, and T1 if it is `derive_stamp` or `forget`).
+MB, `_daemon_bind` binding the inherited binding when `partition` is None, is not killed: it is
+equivalent under R3 (L525, 2026-12-06; this paragraph said T1's U cases kill it, bsd-0930
+`#b2`). R3 leaves the writer bound to home whenever the lock is free, so the inherited binding
+is home; the one state that told them apart, a writer swapped inside a yield (bsd-0930 `#s2`),
+is refused while a cooperative ingest runs (bug-598). A yield that
 swaps name and id but not the vector store has no test: `Store.vector_store` raises `ValueError`
 on the mismatch, so it fails loudly. {#mutants}
 

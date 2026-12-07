@@ -21,7 +21,6 @@ writer semantics and keeps the protocol trivial.
 from __future__ import annotations
 
 import contextlib
-import dataclasses
 import errno
 import json
 import os
@@ -960,6 +959,11 @@ class Daemon:
         # cross-process persistence by design.
         self._ingest_jobs: dict[str, dict] = {}
         self._ingest_jobs_lock = threading.Lock()
+        # The cooperative ingests in flight (0930-B2, L525): label -> what it ingests, entered
+        # by `_cooperative_ingest` around every hold that yields through
+        # `_partition_keeping_yield`, the synchronous `ingest_path` op included (it registers
+        # no job). Guarded by `_ingest_jobs_lock`; `_writer_swap_refusal` reads it.
+        self._coop_ingests: dict[str, str] = {}
         # `memory_compile` single-flight (task 26.6 / 19.4 R1, 2026-11-09): the
         # running compile's record, or None. Guarded by its OWN small lock and
         # never by `_store_lock`, so `status=True` and a second caller answer
@@ -4200,8 +4204,16 @@ def _partition_keeping_yield(d: Daemon, sleep_s: float, between=None):
     bound; reacquire, reinstall the holder's. While `_store_lock` is free the
     writer is bound to home. The binding moves only through `Store.binding()` /
     `rebind()` / `home_binding()`, so its name, id and vector store move together.
-    A writer swapped while the lock was free gets the holder's name and id but no
-    cached vector store (the handle belonged to the old Store)."""
+
+    0930-B2 (L525, 2026-12-06): that claim holds because no writer swap happens in the
+    window. Every user of this yield runs inside `_cooperative_ingest`, and every op that
+    replaces the writer Store (`replica_merge`, its real and dry-run paths) is refused while
+    one is in flight (`_writer_swap_refusal`). Before that, a merge in the window reopened a
+    NEW writer: the yield bound it to the job's partition and the job's `_daemon_bind`
+    unbound only the old Store, so the new writer stayed bound to `sessions-<p>` (bsd-0930
+    #s2) and the job kept writing through the closed one (#m1). A writer that is not the
+    Store this yield released is that broken invariant, and it fails loudly here instead of
+    being rebound."""
     def _yield() -> None:
         st = d._st()
         held = st.binding()
@@ -4213,9 +4225,55 @@ def _partition_keeping_yield(d: Daemon, sleep_s: float, between=None):
                 between()
         finally:
             d._store_lock.acquire()
-            now = d._st()
-            now.rebind(held if now is st else dataclasses.replace(held, vectors=None))
+            if d._st() is not st:
+                raise RuntimeError(
+                    "the writer Store was replaced during a cooperative ingest's yield: a "
+                    "writer swap bypassed `_writer_swap_refusal` (0930-B2); the ingest stops "
+                    "rather than write through a closed Store")
+            st.rebind(held)
     return _yield
+
+
+@contextlib.contextmanager
+def _cooperative_ingest(d: Daemon, label: str, what: str):
+    """Mark a cooperative ingest in flight for the length of its hold (0930-B2, L525).
+
+    Every hold that yields through `_partition_keeping_yield` runs inside this, so
+    `_writer_swap_refusal` sees the ingest whether or not it registered a job: the GMD body
+    and the detached `ingest_path` do (`label` is their job id), the synchronous
+    `ingest_path` op (`rmx ingest`, `tldr-warm`) does not (`label` is its log tag). The
+    guard in `tests/test_ingest_partition_yield_race.py` fails a yield user outside it."""
+    with d._ingest_jobs_lock:
+        d._coop_ingests[label] = what
+    try:
+        yield
+    finally:
+        with d._ingest_jobs_lock:
+            d._coop_ingests.pop(label, None)
+
+
+def _writer_swap_refusal(d: Daemon, op: str) -> "str | None":
+    """The refusal of an op that replaces the writer Store, or None when it may run (0930-B2,
+    L525, 2026-12-06).
+
+    A cooperative ingest holds the writer Store it resolved and releases `_store_lock` at
+    every yield. An op that closed the writer and reopened a new one in that window
+    (`replica_merge`, the only one among `OPS`: red-0930's census) left the job writing
+    through the closed Store and the new writer bound to the job's partition. So such an op
+    is refused while an ingest job is running or a cooperative ingest is in flight, naming
+    each, and the refusal is decided before the op takes the lock: it is never queued behind
+    a parked job (A1 (5)). Lock order is `_store_lock` before `_ingest_jobs_lock`, never the
+    reverse, so an op may call this again inside its hold."""
+    with d._ingest_jobs_lock:
+        busy = {jid: f"ingest job {jid} is running; retry when it ends "
+                     f"(`rmx ingest-status {jid}`)"
+                for jid, js in d._ingest_jobs.items() if js["status"] == "running"}
+        for label, what in d._coop_ingests.items():
+            busy.setdefault(label, f"{what} ({label}) is running; retry when it ends")
+    if not busy:
+        return None
+    return (f"{op} refused: it replaces the writer Store, which a cooperative ingest holds "
+            f"across its yields; " + "; ".join(busy[k] for k in sorted(busy)))
 
 
 @contextlib.contextmanager
@@ -4284,14 +4342,17 @@ def _op_sync_files(d: Daemon, args: dict) -> dict:
     return report
 
 
-def _op_ingest_path(d: Daemon, args: dict) -> dict:
+def _op_ingest_path(d: Daemon, args: dict, *, ingest_job: "str | None" = None) -> dict:
     """Run a full ingest against the daemon-owned store. CLI routes here
     when the daemon is up so the catalog write lock stays single-owner.
 
     Cooperative: instead of holding `_store_lock` for the whole ingest, the
     dominant inner loops flush fragments and yield the lock every N units, so
     a big `tldr-warm` doesn't stall latency-sensitive writes (memory hooks)
-    for minutes. Same machinery as `_run_ingest_gmd_body`."""
+    for minutes. Same machinery as `_run_ingest_gmd_body`.
+
+    `ingest_job`: the registered job id when `ingest_path_start` runs this detached; the
+    synchronous op registers none, and `_cooperative_ingest` names it by its log tag."""
     from refmatrix.ingest import ingest_path
     _refuse_filesystem_ingest(d, "ingest")
     path = Path(args["path"]).resolve()
@@ -4319,7 +4380,9 @@ def _op_ingest_path(d: Daemon, args: dict) -> dict:
 
     # The named partition, else home (bug-586 R2): with no `partition` this ran in whatever
     # binding the last holder left, and its own yields then kept that binding for the run.
-    with _daemon_bind(d, args.get("partition")):
+    # In flight for `_writer_swap_refusal` (0930-B2): its yields release the lock.
+    with _cooperative_ingest(d, ingest_job or job_id, f"the ingest of {path}"), \
+            _daemon_bind(d, args.get("partition")):
         # The GMD pass's failure count rides back in the result (ch-bsd r1 #s2, ruling
         # L112): its stderr line lands in daemon.stderr.log, which the caller never reads.
         gmd_failed0 = getattr(d._st(), "gmd_pass_failures", 0)
@@ -4455,7 +4518,9 @@ def _run_ingest_gmd_body(d: Daemon, job_id: str, files: list, args: dict, *,
     _yield = _partition_keeping_yield(d, yield_sleep_s, _between)
 
     try:
-        with _daemon_bind(d, partition):
+        # In flight for `_writer_swap_refusal` (0930-B2): its yields release the lock.
+        with _cooperative_ingest(d, job_id, f"ingest job {job_id}"), \
+                _daemon_bind(d, partition):
             stats = ingest_gmd_paths(
                 d._st(), files, verbose=bool(args.get("verbose")),
                 yield_lock=_yield, yield_every=yield_every,
@@ -4662,7 +4727,7 @@ def _op_ingest_path_start(d: Daemon, args: dict) -> dict:
     # with the count buried in `result`: the CLI exits 1 on the same condition, and an agent
     # polling `rmx_ingest_status` must read the same verdict, in the same words.
     d._bg_pool.submit(lambda: _run_detached_job(
-        d, job_id, lambda: _op_ingest_path(d, args),
+        d, job_id, lambda: _op_ingest_path(d, args, ingest_job=job_id),
         failure=lambda r: gmd_pass_failure_message(r, r.get("path", args["path"]))))
     return {"job_id": job_id, "status": "running",
             "path": str(Path(args["path"]).resolve())}
@@ -6718,6 +6783,12 @@ def _op_replica_merge(d: Daemon, args: dict) -> dict:
     if d.store is None:
         return {"enabled": False, "reason": "the daemon has no store open"}
     dry_run = bool(args.get("dry_run"))
+    # Both paths close the writer and reopen a new Store (the dry run included), so both are
+    # refused while a cooperative ingest is in flight (0930-B2, L525), before the lock: a
+    # merge queued behind a parked job ran inside its yield and swapped the writer under it.
+    refused = _writer_swap_refusal(d, "replica merge" + (" --dry-run" if dry_run else ""))
+    if refused:
+        return {"enabled": True, "ok": False, "refused": True, "error": refused}
 
     a_path = d._replica_file("A")
     b_path = d._replica_file("B")
@@ -6746,6 +6817,11 @@ def _op_replica_merge(d: Daemon, args: dict) -> dict:
                              f"after 30s; aborting merge"}
 
     with _daemon_bind(d):
+        # An ingest registered between the check above and this hold has not resolved the
+        # writer yet, or is in a yield: asked again under the lock, so none slips through.
+        refused = _writer_swap_refusal(d, "replica merge" + (" --dry-run" if dry_run else ""))
+        if refused:
+            return {"enabled": True, "ok": False, "refused": True, "error": refused}
         # 1. Quiesce writer.
         try:
             d.store._connect().execute("CHECKPOINT")
@@ -7328,7 +7404,10 @@ def _op_ann_search(d: Daemon, args: dict) -> dict:
     # it hands the lock to `recall.ann_search`, which embeds and reranks OUTSIDE it. With no
     # `partition` the read is home's: home is not read here (that would touch the store
     # before the lock), but whoever frees `_store_lock` leaves the writer bound to home
-    # (`_daemon_bind` unbinds before it releases, the yield installs home first, R3).
+    # (`_daemon_bind` unbinds before it releases, the yield installs home first, R3). That
+    # holds for the writer in place when the lock is freed; a writer swapped inside a yield
+    # would come back bound to the job's partition, so no swap runs during a cooperative
+    # ingest (`_writer_swap_refusal`, 0930-B2) and a new writer opens bound to home.
     return ann_search(d._st, emb, query=query, vector=args.get("vector"),
                       k=int(args.get("k") or 20), kinds=args.get("kinds"),
                       partition=args.get("partition"), rerank=rerank,
