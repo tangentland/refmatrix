@@ -17,8 +17,9 @@ rel: derives-from -> [[commit-check-review-2026-12-07]]
 rel: depends-on -> [[bug_registry]]
 
 - **kind:** bug fix (a bug-fix group with no major finding: one agent, no red run, L415).
-- **Branch:** `fix-cc`, base master `9fd47627`; the fix and its tests are in `215cd81f`; the
-  registry cells, this summary and the generated files follow on the branch. {#lead}
+- **Branch:** `fix-cc`, base master `9fd47627`, master `60b9260b` merged in (`74650a8c`: the
+  units compile again); the fix and its tests are `215cd81f`, the rename and the registry cells
+  `7cc3ebfe`, the trimmed unit text and the regenerated files `2063efef`. {#lead}
 
 ## Orient {#orient}
 
@@ -99,7 +100,9 @@ exit 0, ledger anchors exit 0". {#timings-gate}
 
 ## Tests {#tests}
 
-Tally and log: filled in after the lane run (see the report to the lead). {#tests-tally}
+One mini-lane run at `2063efef` (slot rmxtest1), the brief's two files plus the verb-schema contract files the change touches (`tests/test_verb_parity.py`, `tests/test_modgen.py`): **436 passed, 1 xfailed** (the existing strict xfail bug-399), log `workflow/review-output/fix-cc-r1.log`. The 16 new or extended cases are collected (`workflow/review-output/fix-cc-collect.log`, 195 in the two files). {#tests-tally}
+
+bug-630 seen live on this branch: merging master `60b9260b` into `fix-cc` (`74650a8c`), the deployed leg reported "fixed-is-reachable: bug-646 newly read fixed in a commit that is not on master", master's own row; the fix reads every parent. {#tests-live}
 
 ## Self-audit {#self-audit}
 
