@@ -455,8 +455,9 @@ needs nothing from 35.4. {#needs-body}
 ## RED tests {#red}
 
 Through the entry points: the migration's CLI, `scripts/lint-gmd.sh` and the gate's
-`scripts/checks/gmd-lint.sh` on a gate tree built by `tests/gmd_gate_tree.py`, and the generated
-`commit-msg` hook in a sandbox repo (`test_instruction_checks.py`'s harness). Views are written
+`scripts/checks/gmd-lint.sh` on a gate tree built by `tests/gmd_gate_tree.py`, the generated
+`commit-msg` hook in a sandbox repo (`test_instruction_checks.py`'s harness), and `bsd-tally.py`
+and `pop-drift.py` run as scripts on a scratch tree that carries `tools/gmd/`. Views are written
 by `tools/gmd/gmd view render`, never by hand. The E lines are at HEAD with 35.0 (and its L546
 amendment) merged. A test that reads the real tree carries `repo_guard`.
 
@@ -466,31 +467,37 @@ amendment) merged. A test that reads the real tree carries `repo_guard`.
 | R2 | `…::test_migration_refuses_a_lossy_table` [a duplicate id; ids equal once lowercased; a row with an extra cell; a row whose derived anchor is not anchor-safe; a section with neither its table nor its view] | exit 1 naming the table and row (or the section); the scratch tree's bytes unchanged | as R1 |
 | R3 | `test_instruction_checks.py::test_check_states` [`pop-in-commit/plan-status-with-pop-record`, `merge-with-pop-record`, `pop-record-in-merge-commit-itself`, `view-reads-another-dir`, `pop-record-archived-by-git-mv`] | the hook lets the commit through: the POP's view reads `pop/queue/` (`rows/` in `view-reads-another-dir`) and the commit carries only a record there, or (the last case) moves one by `git mv` to `workflow/finished/pop/queue/` | `<case>: pop-in-commit failed on its passing state` |
 | R4 | `…::test_check_states` [`question-cell/finding-record-without-question`] | a commit carrying only a findings record (its view rendered) whose BULLSHIT `question` is absent is stopped, and the stop names `findings/<id>.md`, which a reader of the rendered region cannot name | `<case>: the stop does not name question-cell` |
-| R7 | `…::test_open_view_keeps_the_open_findings_columns` (repo_guard) [the real `OPEN.md`; planted: its view's `head=` without `level`] | the real view's `head` has `id` and `level`, the two columns `open-findings` reads; the planted case fails | `OPEN.md holds no gmd:view` |
+| R5 | `test_bookkeeping_records.py::test_bsd_tally_reads_the_records` [a stale region whose record has its question and whose region shows `-`; the reverse; a closed record] | exit 0 on the first; exit 1 naming `findings/<id>.md` on the second; the closed record counts as upheld, not open | exit 1, `… OPEN.md:<n>: BULLSHIT-level row has question '-'` |
+| R6 | `…::test_pop_drift_counts_a_sha_in_a_record` [a clone head named only in a record's `refs`; one named nowhere; a record that cannot be read] | no line for the first; `POP behind <agent>` for the second; one `POP drift: cannot read <file>` line for the third | `POP behind agent-x: …` for the first |
+| R7 | `…::test_real_views_serve_their_readers` (repo_guard) [the real tree; planted: `OPEN.md`'s view without `level`] | the POP's `#queue`, `#plans` and `#standalone`, `OPEN.md`, `CLOSED.md` and the two release sections each hold one view; `OPEN.md`'s `head` has `id` and `level`, the two columns `open-findings` reads; `bsd-tally.py` exits 0 on the real tree; the planted case fails | `plan-of-plans#queue holds no gmd:view` |
 | R8 | `test_memory_brief_cli.py::test_contradicted_excludes_workflow_authored_citation_edges` [`pop/queue/6c#6c`, `pop/releases/0.94.0#0.94.0`, `bullshit/findings/i1g-early-b1#i1g-early-b1`, each against `adr-0087#zone-class`] | `brief.contradicted(store) == []` and the skip counts as `workflow_authored` | `assert [Brief(cls='contradicted', label='pop/queue/6c#6c vs adr-0087#zone-class', …)] == []` |
 | R9 | `test_bookkeeping_records.py::test_lint_gmd_renders_by_hand_and_only_checks_at_the_gate` [a gate tree with a record edited after its view was rendered: by hand; `--check`; `RMX_CHECK_ON=commit` and no flag; `scripts/checks/gmd-lint.sh` with `RMX_CHECK_FILES` naming the record; `--view <the view doc>`; `--view` on a doc with a `view-bad-param` view] | by hand: exit 0, the view equals its render, one `rendered <file>#<anchor>` line; `--check`, `RMX_CHECK_ON` and the gate's script: exit 1 naming `stale-view`, the tree's bytes unchanged; `--view`: stdout equals `gmd view show`'s (the doc with the region rendered), no lint, parity or ledger line, exit 0, the tree's bytes unchanged; `--view` on a doc with a `view-bad-param` view: exit 1 passed through | by hand: exit 1, `[stale-view]`, the doc unchanged |
 | R10 | `…::test_pop_in_commit_reads_the_sources_lint_renders` [the real POP (repo_guard); a fixture POP with a quoted `from` naming two paths, a marker inside a fence, a marker with no `from`] | every file `lint.view_sources` lists matches `checks.pop_sources`, and a file no view reads matches none | `AttributeError: module 'refmatrix.checks' has no attribute 'pop_sources'` |
 
 {#red-table}
 
-**Which workflow-script tests stay** (process-v2 item 2, L386: process-only tests are cut to
+**Why the workflow-script tests stay** (process-v2 item 2, L386, cut process-only tests to
 those that guard the live store or the generated config; 2c57b794 cut the findings-ledger
-tally, the repo-scope GMD gate and other workflow-script tests on that ground). {#process-tests}
+tally, the repo-scope GMD gate and other workflow-script tests on that ground). Each test below
+guards a gate, or a reader that 35.3 changes. A live check proves a reader once; a test keeps
+proving it after every later change. Under L555 a function is not stripped to save cost, and
+these are fixture runs (the lead, 2026-12-07). {#process-tests}
 
-- **Kept, as guards of generated config:** R3, R4 and R10 run the packaged and local commit
-  checks, which are compiled into `.claude/rmx-instructions.json` and the `commit-msg` hook. R7
-  guards the packaged release check `open-findings`: a view that lost its `id` or `level` column
-  would make it find no rows and pass silently. R9 guards the commit gate: it must never write
-  and must still fail on a stale view; its by-hand case is the behaviour the user asked for
-  (Q307), through its entry point.
-- **Kept, as the build's own tests:** R1 and R2 drive the migration, a one-time rewrite of four
-  live docs whose refusal is the only guard against a lossy rewrite. R8 is product code
-  (`brief.py`).
-- **Dropped from the first draft:** R5 (bsd-tally) and R6 (pop-drift). bsd-tally's reading of
-  records is asserted through the gate by R4. Its counts and pop-drift's lines are reports, and
-  the live check compares them once: byte-identical output before and after the migration.
-  R7 is narrowed to the `open-findings` columns. Its other asserts (every doc holds a view;
-  bsd-tally exits 0 on the real tree) were repo-scope checks of the kind 2c57b794 cut.
+- **R3, R4, R10** run the packaged and local commit checks, which are compiled into
+  `.claude/rmx-instructions.json` and the `commit-msg` hook.
+- **R5**: `bsd-tally.py` is a release gate (release-deploy `#checklist-release` step 3; it
+  exits 1 on an unfilled or contradictory cell) and the `question-cell` check's command. 35.3
+  changes what it reads, from table text to records.
+- **R6**: `pop-drift.py` writes the anomaly lines of every compact handoff (a recall check) and
+  the utilization watch's alerts. 35.3 changes what it reads, from the POP file to the POP plus
+  its records.
+- **R7** guards the readers of the real tree. `open-findings`, a packaged release check, would
+  find no rows and pass silently on a view that lost its `id` or `level` column. The tally must
+  hold on the real records after any later edit of the four docs or their records.
+- **R9** guards the commit gate: it must never write and must still fail on a stale view. Its
+  by-hand case is the behaviour the user asked for (Q307), through its entry point.
+- **R1 and R2** drive the migration, a one-time rewrite of four live docs whose refusal is the
+  only guard against a lossy rewrite. **R8** is product code (`brief.py`).
 
 ## Guards and mutants {#mutants}
 
@@ -506,12 +513,11 @@ tally, the repo-scope GMD gate and other workflow-script tests on that ground). 
   1. any `workflow/` markdown counts as the POP (G1);
   2. `workflow/pop/` hardcoded instead of the view's `from` (R3, `view-reads-another-dir`);
   3. the merge commit's own record change ignored (R3);
-  4. bsd-tally reads the rendered region (R4: the stop names `OPEN.md:<n>`, not the record);
-  5. bsd-tally ignores the views' `where`, so a closed record counts as open (the live check:
-     its output differs before and after the migration);
+  4. bsd-tally reads the rendered region (R5; R4: the stop names `OPEN.md:<n>`, not the
+     record);
+  5. bsd-tally ignores the views' `where`, so a closed record counts as open (R5);
   6. question-cell's path match misses the records (R4);
-  7. pop-drift reads only the POP file (the live check: a sha that only a record's `refs`
-     names gives a new line);
+  7. pop-drift reads only the POP file (R6);
   8. `\|` stored escaped (R1);
   9. the finding title lowercased (R1; G2 then misses `i1g-early-B1`);
   10. the migration writes on a lossy table (R2);
