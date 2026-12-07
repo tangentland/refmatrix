@@ -227,4 +227,12 @@ Next id: **Q229**. Open: none. L489's proposals confirmed (L490). Q228 answered 
 | Q271 | 2026-12-07 | 0.93.0 go / no-go on bsd-0930b's GO ([[bsd-0930b-0586298c]]: 0 BULLSHIT, 0 GATE; 0930-B1..B3 hold): pull in bug-605 (6d-S1: the wake render prints the publisher's header fields unescaped and uncapped, inside the "not the user's words" frame) and bug-606 (6d-S2: two 6d rules no test can fail on) before the cut | **(a, rec)** GO with both pulled in: one bug-fix agent, no red run, then the cut; (b) GO as is: INTEGRATION.md:332 amended, both to 0.94.0; (c) NO-GO | answered (a), L533 |
 | Q272 | 2026-12-07 | plan-24's completion and bug-607 (24.0's R4 AFTER run, never recorded) | **(a, rec)** the lead runs it after 0.93.0's deploy, with the live checks; plan-24 flips `completed` then; (b) ruled dropped; plan-24 flips at the cut | answered (a), L533 |
 | Q273 | 2026-12-07 | bsd-0930b's MEH rows (bug-608..612, bug-604 widened) | **(a, rec)** into 0.94.0 beside 6b's triage table; (b) pull some into 0.93.0 | answered (a), L533 |
+| Q274 | 2026-12-07 | 35.0 Q1: the section write contract lives once, in `tools/gmd/section.py`; row 1s (task-1s-gmd-section-verb) becomes its adapter, and 35.4 is row 1s amended | **(a, rec)** yes; (b) no | open |
+| Q275 | 2026-12-07 | 35.0 Q2: GMD's home is upstream `~/claude_tools/gmd`, refmatrix a pinned mirror (`tools/gmd/UPSTREAM`, `scripts/check-gmd-vendor.py`; audit.py re-vendored) | **(a, rec)** yes; (b) no | open |
+| Q276 | 2026-12-07 | 35.0 Q3: the new syntax is read only in `gmd: "0.2"` docs; 0.1 docs read as before | **(a, rec)** yes; (b) no | open |
+| Q277 | 2026-12-07 | 35.0 Q4: an attribute block is owned by the anchored heading it follows, only | **(a, rec)** yes; (b) no | open |
+| Q278 | 2026-12-07 | 35.0 Q5: views are declarative tables of records, rendered by lint and compared byte for byte; no command named in a doc runs | **(a, rec)** yes; (b) no | open |
+| Q279 | 2026-12-07 | 35.0 Q6: the mirror check runs in the suite and the re-vendor step, not in `lint-gmd.sh` | **(a, rec)** yes; (b) no | open |
+| Q280 | 2026-12-07 | 35.0 Q7: an unknown `gmd:` version is a warning | **(a, rec)** yes; (b) no | open |
+| Q281 | 2026-12-07 | 35.0 Q8: a record edit does not re-render its views; `stale-view` names them and 35.3 decides | **(a, rec)** yes; (b) no | open |
 {#questions-table}
