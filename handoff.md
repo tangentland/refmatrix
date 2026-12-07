@@ -21,35 +21,31 @@ rel: depends-on -> [[plan-34-negation]]
 **Goal (verbatim, set 2026-12-05, re-issued 2026-12-07):** `finsih the mod/plugin development`.
 Re-issue `/goal finsih the mod/plugin development` to resume. {#active-goal-body}
 
-- **Scope:** plan-24's 24.5-24.8 and their releases 0.92.0 (deployed) and 0.93.0 (with the bus
-  wake, row 6d, L530). 0.93.0's release pass is plan-24's completion pass.
-- **Done when:** 0.93.0 deployed (the user's GO is L533), plan-24 `completed` after the deploy's
-  24.0 AFTER run (bug-607, L533) and M3 (its frontmatter, `#process`, `#tasks`), POP row 6 done,
-  and the user's push of `main` and the tag (L526).
-- **Position:** [[plan-of-plans#queue]] row 6. **0.93.0 cut** `9cb557ab` (bsd-0930b GO,
-  [[bsd-0930b-0586298c]]; bug-605/606 merged `458e0924`). **Next:** full-0930's report → compare
-  by E line with full-0920 → a short second go / no-go only on new failures (L401) → `claude
-  plugin tag mod` → deploy (`release-deploy` skill) → live checks (6d `#risk-real` plus
-  bsd-0930b `#live-check`, L3's cleanup, 24.0's AFTER run) → plan-24 `completed` → the user
-  pushes `main` and `rmx--v0.93.0`.
+- **Scope:** plan-24's 24.5-24.8 and their releases 0.92.0 and 0.93.0 (both deployed); 0.93.0's
+  release pass is plan-24's completion pass.
+- **Done when:** plan-24 `completed` after 24.0's AFTER run (bug-607, after-240 running) and M3
+  (its frontmatter, `#process`, `#tasks`); POP row 6 done; the user's push of `main` and the tags
+  `rmx--v0.92.0`, `rmx--v0.93.0` (L526).
+- **Position:** [[plan-of-plans#queue]] row 6. **0.93.0 deployed** 2026-12-07 at `3bec9ab7` (tag
+  `rmx--v0.93.0`): full suite 12 failed (2 known, 10 new drift fixed first by fix-0930s, L544;
+  bug-623 found and fixed); daemon, hub and 8 stores on 0.93.0; the fleet's hooks forced to its
+  config (settings backed up). Live checks: 6d `#risk-real` (1), (2), (3) and the
+  tool-call-during-a-wait check passed; bug-625 withdrawn (6d D7, as designed); L3's cleanup done
+  (row 6c). **Next:** after-240's report → merge `#after` → M3 → plan-24 `completed` → POP row 6
+  done; bsd-0930b `#live-check`'s `cli.log` row rate after an hour idle.
+- **0.94.0 is specced** (pared by L549: 29b and 34.1 to 0.95.0): approved 35.0 (+ L546 amendment),
+  35.3, 35.4, 33.1, 33.2, CF2 (L545, L547), 34.2; 26.5 drafting (L548, Q312-Q317 open). Builds
+  start after the user's 6b-table approval.
 - **Agents running at save time:**
-  - full-0930 · ch-runner · detached at `9cb557ab` · clone `/Volumes/littlebig/refmatrix-full-0930`
-    · base `9cb557ab` · artifact its report and `workflow/review-output/full-0930.log` (slot 7;
-    started 01:05, 36% at 01:44, about 02:50 to finish; one F so far) · brief
-    `workflow/agents/full-0930.md`.
-  - arch-331 · ch-architect · branch `arch-331` · clone `/Volumes/littlebig/refmatrix-arch-331` ·
-    base `f34e32e7` (master merged `fc3f368f`; bug-248 folded `48af6335`) · artifact the 33.2
-    revision: Q289's rotation (L537) and the rotate event as a trigger other actions register on
-    (the user: "we can use the rotation for triggering actions"; record it in the ledger at the
-    merge), both specs `approved` · brief `workflow/agents/arch-331.md` plus the lead's three
-    messages (bug-248; L537; the rotate trigger).
-  Done: arch-350 (35.0 approved, L536), green-6d, bsd-0930b, tri-6b, arch-295b.
-- **Pending user decisions:** (1) the 6b table's one approval, with window 1's exit and the 1m
-  limits review, after 0.93.0's deploy; (2) the littlebig cull's keep list, after 0.93.x (L532);
-  (3) 33.2's rotate-event subscribers, when arch-331's revision returns. The lead's own: one bug
-  row for Lance deletes in a rolled-back transaction (33.1 Q-d (a)) at the merge. Next Q is Q293.
-- **Recorded this session:** L532-L537, Q263-Q292 ([[ledger-rulings]], [[ledger-questions]]).
-- **The user's to-dos:** none.
+  - after-240 · ch-performance-tuner · branch `after-240` · clone
+    `/Volumes/littlebig/refmatrix-after-240` · base `9ffbb515` · artifact `#after` in
+    `workflow/measurements/hook-cost-baseline.md` + its report · brief `workflow/agents/after-240.md`.
+  Done today: fix-0930s, arch-353, arch-354, arch-cf1b, arch-265, full-0930.
+- **Pending user decisions:** (1) Q312-Q317, 26.5's six questions (recommend (a) each; Q312 fixes
+  bug-208, the live non-atomic save-state write, now); (2) the 6b table's one approval with window
+  1's exit (19 asks) and the 1m limits review; (3) the littlebig cull's keep list (L532); (4) the
+  push of `main` and both tags. Next Q is Q318; next L is L550; next bug is bug-626.
+- **Recorded this session:** L538-L549, Q293-Q317 ([[ledger-rulings]], [[ledger-questions]]).
 
 ## This session {#did}
 
