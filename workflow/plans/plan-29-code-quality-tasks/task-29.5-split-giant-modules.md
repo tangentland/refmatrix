@@ -15,12 +15,12 @@ metadata:
 
 > Plan: [[plan-29-code-quality]] ([[plan-29-code-quality#t5]]). Design:
 > [[refmatrix/adr-0006-module-layout-and-layering]], with its amendment of 2026-12-07
-> ([[refmatrix/adr-0006-module-layout-and-layering#amendment-2026-12-07]], proposed with this
-> revision). **29.5a**, the `cli.py` package move, is built and merged
-> ([[impl-task-29.5-cli-package]]). **29.5b** is this revision (POP row 29b; L355 (b), L509,
-> L510, L531): `store.py` split by concern; D17's assessment of `daemon.py`, `verbs.py` and
-> `ingest.py`, splitting those that pass; the 3,000-line ceiling for every module. Status
-> `drafting`; the lead approves. User gate: the 0.94.0 release.
+> ([[refmatrix/adr-0006-module-layout-and-layering#amendment-2026-12-07]], in force, L532).
+> **29.5a**, the `cli.py` package move, is built and merged ([[impl-task-29.5-cli-package]]).
+> **29.5b** (POP row 29b; L355 (b), L509, L531, L532, L549): `store.py` split by concern; D17's
+> assessment of `daemon.py`, `verbs.py` and `ingest.py`, splitting those that pass; the
+> 3,000-line ceiling for every module. Approved (L532). It runs first in 0.95.0, alone, on
+> 0.94.0's full suite (L549). User gate: the 0.95.0 release.
 
 rel: part-of -> [[plan-29-code-quality]]
 rel: implements -> [[plan-29-code-quality#t5]]
@@ -30,6 +30,7 @@ rel: implements -> [[refmatrix/adr-0006-module-layout-and-layering#ceiling]]
 rel: implements -> [[refmatrix/adr-0006-module-layout-and-layering#composition-guards]]
 rel: derives-from -> [[impl-task-29.5-cli-package]]
 rel: depends-on -> [[task-6d-bus-wake#files]]
+rel: depends-on -> [[task-26.5-memory-organise-verb#files]]
 rel: depends-on -> [[tdd-governance]]
 rel: reinforces -> [[feedback_clean_corpus_hides_a_dead_gate]]
 rel: reinforces -> [[feedback_compare_failures_by_error_not_name]]
@@ -119,9 +120,10 @@ specs approved at the base.
 
 ## The maps {#map}
 
-The tool computes each map from the base and the area tables below (R3); a def added after
-`25c4bc76` (6d, 0.93.0's fix round, 6b's fixes) goes by its section's row, and the summary lists
-it. A name in inventory 1 stays in its core whatever the table says.
+The tool computes each map from the base and the area tables below (R3). A def added after
+`25c4bc76` goes by its section's row, and the summary lists it. The rows below already name
+the symbols the specs merged before the base add ([[#r9-inflight]]). A name in inventory 1
+stays in its core whatever the table says.
 
 ### `cli` (built) {#map-cli}
 
@@ -143,7 +145,7 @@ row is `store_<concern>.py` holding one method-only mixin `_<Concern>Mixin`.
 | `store_fragments.py` | linkage types and `merge_verb_alias`; fragment load, flush and repair; `load_bitmap`, `save_bitmap`, `_pack`; `rebuild_entities_indexes`, `repair_entity_links_index`, `iter_concept_ids_for_linkage` |
 | `store_vectors.py` | the Lance wrappers; pending embeddings |
 | `store_removal.py` | `purge_entity`, `fold_concept_dups`, `purge_orphan_gmd_blocks`, `_orphan_gmd_block_rows`, `purge_legacy_relpath_doc`, `purge_path`, `_memory_owned_anchor_ids`, `forget_by_selector`, `_clear_purged_bits`, `_bulk_purge_ids`, `untrack_by_path`, `_entities_for_paths`, `_purge_paths`, `vacuum`, `prune_noise` |
-| `store_derive.py` | tracked files (`mark_tracked`, `bulk_mark_tracked`, `get_tracked_mtime`, `list_tracked`, `stale_files`); `stamp_derive`, `unstamp_derive`, `_has_table`, `derive_counts`, `derive_history`, `_write_derive_history`, `derive_status`, `_memory_compile_status`, `clear_tracked_stamps`, `_clear_gmd_content_hashes` |
+| `store_derive.py` | tracked files (`mark_tracked`, `bulk_mark_tracked`, `get_tracked_mtime`, `list_tracked`, `stale_files`); `stamp_derive`, `unstamp_derive`, `_has_table`, `derive_counts`, `derive_history`, `_write_derive_history`, `derive_status`, `_memory_compile_status`, `clear_tracked_stamps`, `_clear_gmd_content_hashes` (with 26.5's named-rows form) |
 | `store_partition.py` | `rename_partition`, `_merge_pending_refs`, `merge_partition` |
 | `store_replay.py` | `dump_catalog_to_log`, `apply_log_delta`, `_apply_one_event`, `_replay_concept`, `_apply_event_body`, `rebuild_index_from_log` |
 {#map-store-table}
@@ -162,11 +164,11 @@ them.
 | `verbs.py` (the core) | the errors, `Verb`, `verb`, the schema builder; shared plumbing; store access; the queued outcome; payload builders; the schema export and hashes; the parity tables (`CLI_MAP` .. `TRANSPORT_CLI`); every patched name (`memory`, `memory_recall`, `focus`, `focus_note`, `matrix`, `session`, `queues`, `derive_denotes`, `snapshot_read`, ...); the import of `verbs_host`, which stays last |
 | `verbs_recall.py` | `rmx_context`, `rmx_query`, `rmx_memory_add`; the prompt recall's push half |
 | `verbs_session.py` | `rmx_ingest`, `rmx_save_state`, `rmx_recall_state`, `rmx_change_subject`, `rmx_projects`, `rmx_discover`, `rmx_where`, `rmx_search`, `rmx_locate`, `rmx_task`, `rmx_ingest_status` |
-| `verbs_memory.py` | `rmx_memory_compile`, `rmx_rules_check`, the memory payload helpers |
+| `verbs_memory.py` | `rmx_memory_compile`, `rmx_memory_organise` (26.5), `rmx_rules_check`, the memory payload helpers |
 | `verbs_hooks.py` | the hook paths the mod takes over: `rmx_focus_observe`, `rmx_scan_prompt`, `rmx_sync`, `rmx_rules_fire` |
 | `verbs_bus.py` | `rmx_bus_*`, with 6d's `rmx_bus_wait` |
 | `verbs_curation.py` | batch A: `rmx_curate`, `rmx_taxonomy`, `rmx_curator` |
-| `verbs_graph.py` | batch B: `rmx_graph`, `rmx_canon`, the session-memory reads |
+| `verbs_graph.py` | batch B: `rmx_graph`, `rmx_canon`, the session-memory reads; `rmx_section` (35.4) |
 | `verbs_matrix.py` | batch C less its patched verbs: `rmx_refine` |
 | `verbs_identity.py` | `rmx_store_identity` |
 {#map-verbs-table}
@@ -178,10 +180,10 @@ them.
 | `daemon.py` (the core) | everything before `class Daemon` that members share; `Daemon` with `__init__` .. `_start_embedder_warmup`, `dispatch`, `_inflight_pop`, `_dispatch`, `_handle` and its four class constants; the runtime identity (`global _PROCESS_IDENTITY`); every patched name (the client: `ping`, `call`, `spawn_daemon`, `stop_daemon`, `read_pid`, `socket_path`, ...; `_op_embed`, `_op_ingest_path`, `_read_with_fallback`, `_learn_grep_hits`); daemonize; after the members block, `class Daemon` and the op tables (`OPS`, `INPROC_OPS`, `CLI_WRITE_OPS`, `CLI_OPS`) |
 | `daemon_serve.py` | `_ServeMixin`: the "option D" section (repair, heartbeat, writer lost, fast exit, final flush, `serve_forever`, the flush, hook-write, learn-queue and index-repair ticks) |
 | `daemon_replica.py` | `_ReplicaMixin`: the facts.log rotation and read-replica sections, and the watcher |
-| `daemon_ops_ingest.py` | `enqueue`, `flush_queue(_async)`, `sync_files`, `sync_since`, `ingest_path_start`, `ingest_gmd(_start, _status)`, `embed_start`, `mem_mirror_status`, `prestage_hashes` |
+| `daemon_ops_ingest.py` | `enqueue`, `flush_queue(_async)`, `sync_files`, `sync_since`, `ingest_path_start`, `ingest_gmd(_start, _status)`, `embed_start`, `mem_mirror_status`, `prestage_hashes`; `_run_ingest_gmd_body` (with 26.5's `marker_roots`) by R2.8 |
 | `daemon_ops_read.py` | `context`, `describe`, `query`, `grep_indexed`, `learn_from_grep`, `top_concepts`, `stats`, `ann_search`, `graph_recall`, `pagerank_compute` |
 | `daemon_ops_graph.py` | `upsert_entity`, `add_concept`, `add_linkage_type`, `link`, `unlink`, `link_canon`, `coref_link`, `denotes_link`, `compile_pairs`, `merge_verb_aliases`, `promote_edges`, `set_flag`, `forget`, `untrack`, `prune_noise`, `save_query` |
-| `daemon_ops_catalog.py` | `partition_*`, `derive_*`, `clear_tracked_stamps`, `replica_*`, `rebuild_index`, `repair_entities`, `repair_fragments`, `vacuum`, `checkpoint`, `snapshot`, `compact_factslog`, `embed_gc` |
+| `daemon_ops_catalog.py` | `partition_*`, `derive_*`, `clear_tracked_stamps`, 26.5's scoped GMD-hash clear (D5 step 7), `replica_*`, `rebuild_index`, `repair_entities`, `repair_fragments`, `vacuum`, `checkpoint`, `snapshot`, `compact_factslog`, `embed_gc` |
 | `daemon_ops_memory.py` | `memory_*`, `subject_*`, `memory_index_graph` |
 {#map-daemon-table}
 
@@ -207,7 +209,9 @@ them.
    `inspect.getsource` of either, and any pickling of a moved callable (0 in `src/` at
    `25c4bc76`).
 6. **The cost:** the moved units that read a core name inside a loop (each read gains one
-   attribute lookup), handed to 0.95.0's profiling pass, whose baseline is 0.94.0 (L511).
+   attribute lookup), handed to 0.95.0's profiling pass. Its baseline is 0.94.0 deployed
+   (L511) and the split runs first in 0.95.0 (L549), so the split's cost falls inside the
+   pass's before-and-after window; this list lets the pass attribute it.
 7. **The assessment** ([[#assessment-table]]) with `plan`'s projected sizes and criterion 5's
    reading. A module that fails is not started.
 8. The defs added since `25c4bc76` and the member each lands in ([[#r9-inflight]]).
@@ -215,6 +219,12 @@ them.
    the lead. Expected zero ([[#r5]] 3).
 10. Learned and protected rows keyed on `store.py`, `daemon.py`, `verbs.py`, per live store,
     read-only by the lead ([[#r9-store-event]]).
+11. **Named outside tests:** every place a core's file name, or a `module:qualname` of a moved
+    unit, appears in `src/` (`_DERIVE_CODE_MODULES`, the generators), `pyproject.toml`'s
+    package data, `scripts/`, `eval/`, `.claude/` (units, triggers, overlays), `mod/` and
+    `docs/`. Each is re-pointed in the commit that moves what it names, or is R10's.
+12. **Readers of `VERBS`'s order:** `mcp.py:191` (the tool list for other MCP clients) and any
+    test that asserts an order. Q7's answer holds only if none needs it.
 
 **R1** {#r1}: ADR 0006, as amended, is the design; this spec restates none of its rules.
 
@@ -272,7 +282,7 @@ in phase 0, each extension with its tests ([[#red-list]]):
    re-checks each unit from `symtable` and the AST un-substitution, as built.
 
 **R4, phases, commits and gates** {#r4}. One branch in a littlebig clone; the dev tree sees one
-merge, inside 0.94.0.
+merge, at the start of 0.95.0 (L549).
 
 | Phase | Commits |
 |---|---|
@@ -285,20 +295,27 @@ merge, inside 0.94.0.
 
 | Gate | When | Must be |
 |---|---|---|
-| **the family's surface**: `store`: for each name of `dir(Store)`, its kind, parameters (names, kinds, defaults; no annotation text) and docstring hash; `Store.__mro__` by name; every module-level name of `refmatrix.store` and its kind. `verbs`: `verb_schema()` and `verb_schema_hashes()`, the parity tables, `modgen --check`, the MCP tool list sorted (D18). `daemon`: each op table as an ordered (op, handler name) list; the `Daemon` surface as for `Store` | every commit, against its parent | byte-identical |
-| the surface: inventories 1 and 2 resolve on each core; every name that left is in the map | every commit | holds |
+| **the family's surface**: `store`: for each name of `dir(Store)`, its kind, parameters (names, kinds, defaults; no annotation text) and docstring hash; `Store.__mro__` by name; every module-level name of `refmatrix.store` and its kind. `verbs`: `verb_schema()` and `verb_schema_hashes()`, the parity tables, `modgen --check`, CF2's manifest (`rmx version --json --cli`), the MCP tool list sorted (D18). `daemon`: each op table as an ordered (op, handler name) list; the `Daemon` surface as for `Store` | every commit, against its parent | byte-identical |
+| the surface: inventories 1 and 2 resolve on each core; every name that left is in the map; the names that appeared on a core are exactly its generated re-exports and mixin imports | every commit | all three hold |
 | the tool: `check <parent>` | every move commit | exit 0 |
 | **no pass flips:** `git hash-object` of every file in `_DERIVE_PASS_MODULES` | every commit | unchanged |
-| the phase set: the family's guards, inventory 1's and 3's test files, `tests/test_split_module.py`, `tests/test_import_layering_census.py`, `tests/test_verb_parity.py` | each phase's last commit | green, same E lines as the base run |
+| the phase set: the family's guards, inventory 1's and 3's test files, `tests/test_split_module.py`, `tests/test_import_layering_census.py`, `tests/test_verb_parity.py`, `tests/test_fork_safety_reexec.py` | each phase's last commit | green, same E lines as the base run |
+| generated config: `rmx install-hooks --check` and `scripts/gen-cli-tree.py --check`, run from the branch's tree in a throwaway HOME | each phase's last commit | exit 0, no drift |
 | **the full suite** on `rmxtest7` | the base and the final sha | failures equal by (node id, E line); every base node id the same outcome; the new tests pass |
 {#r4-gates}
 
-- **The base run is 6b's verification run** on merged `master` (L510). If `git diff --stat
-  <its sha> <base> -- src tests scripts` is not empty, the base is run again. A difference at
-  the end is bisected by phase ends.
+- **The base run is 0.94.0's full suite** on merged `master` (L549, amending L510). If `git
+  diff --stat <its sha> <base> -- src tests scripts` is not empty, the base is run again. A
+  difference at the end is bisected by phase ends.
 - A move commit edits no test except a file in inventory 3, and there only the path, key or
   glob that names the file (a census restricted to `store` reads the family). Any other edit
   means the move changed behaviour. {#r4-tests}
+- **A census keyed on a file or a qualname passes when what it names is gone.** So each census
+  in inventory 3 is re-pointed in the commit that moves what it reads, fails on its bypass
+  planted in the new location, and its allow list names no dead site (a key such as
+  `daemon:Daemon.serve_forever` whose unit moved). {#r4-reproof}
+- **A red gate stops the phase.** The tool is fixed with a test and the commit regenerated; no
+  commit is amended by hand. {#r4-red-stops}
 - 29.5a's one-copy probe stays green. {#r4-probe}
 
 **R5, `store.py`** {#r5}
@@ -341,19 +358,27 @@ and pins stay 29.6's ([[task-29.6-citation-and-pin-repoint]]); until then the ma
 
 **R9, the window and the release** {#r9}
 
-1. **Alone, in the quiet window** (L509): after 6b's fixes merge, after row 6d and 0.93.0's fix
-   round are merged and deployed, before row 7's build. No open branch or clone edits
-   `src/refmatrix/` while a phase runs; the lead announces it.
-2. **The files 6d and 0.93.0's fix round change**, taken as they stand at the base: {#r9-inflight}
+1. **Alone, first in 0.95.0** (L549, amending L510): after 0.94.0's release, on its full suite
+   as the baseline; before 34.1 and the rest of 0.95.0; before row 7's build (L509). No open
+   branch or clone edits `src/refmatrix/` while a phase runs; the lead announces it.
+2. **What the work merged before the base changes**, taken as it stands there: {#r9-inflight}
 
    | File | Changed by | 29.5b |
    |---|---|---|
-   | `verbs.py` | 6d (`rmx_bus_wait`, `bus_pub`'s origin); green-0930f (`writes_memory`, `MEMORY_WRITE_ACTIONS`, `refuse_storeless_verb_write`) | split: `rmx_bus_wait` to `verbs_bus`; the store-less refusal goes by R2.8 and stays reachable on `refmatrix.verbs` (the CLI and `mcp.py` read it) |
+   | `verbs.py` | 6d (`rmx_bus_wait`, `bus_pub`'s origin); green-0930f (`writes_memory`, `MEMORY_WRITE_ACTIONS`, `refuse_storeless_verb_write`); 26.5 (`rmx_memory_organise`, `writes_memory`, the CLI-twin tables); 35.4 (`rmx_section`, its `CLI_MAP`, `CLI_ACTIONS`, `ACTION_DEFAULTS` rows) | split: `rmx_bus_wait` to `verbs_bus`, `rmx_memory_organise` to `verbs_memory`, `rmx_section` to `verbs_graph`; the parity tables stay in the core; the store-less refusal goes by R2.8 and stays reachable on `refmatrix.verbs` (the CLI and `mcp.py` read it) |
    | `verbs_host.py` | 6d (`hub-wait`) | a member already; not moved, not edited |
-   | `daemon.py` | green-0930r (writer-swapping ops refused during a cooperative ingest; the claims at `:4200`, `:7330`); fix-601 (`focus_observe`) | split: each op carries its new text to its area member; the shared refusal goes by R2.8 |
-   | `hub.py`, `bus.py`, `stm.py`, `hooks.py`, `hook_budget.py`, `mcp.py`, `cli/hub_cmds.py`, `cli/state_cmds.py`, `cli/removal_cmds.py`, `cli/__init__.py` | 6d, fix-601, green-0930w, green-0930f | not split and not edited: they read the cores by attribute; under the ceiling census |
+   | `daemon.py` | green-0930r (writer-swapping ops refused during a cooperative ingest; the claims at `:4200`, `:7330`); fix-601 (`focus_observe`); 26.5 (`_run_ingest_gmd_body`'s `marker_roots`; one new op, the scoped GMD-hash clear) | split: each op carries its new text to its area member (26.5's op to `daemon_ops_catalog`); the shared refusal and `_run_ingest_gmd_body` go by R2.8 |
+   | `store.py` | 26.5 (a named-rows form of `_clear_gmd_content_hashes`) | to `store_derive` |
+   | `memory_organise.py` (new, 26.5) | 26.5 | not split; under the ceiling census from the base (a new file gets no exception) and under L2's ratchet if it imports `verbs` |
+   | `handoff.py`, `discovery.py`, `memory_layout.py` | 26.5 | not split; `handoff.py`'s exception row takes its size at the base, after 26.5 |
+   | `hub.py`, `bus.py`, `stm.py`, `hooks.py`, `hook_budget.py`, `mcp.py`, `cli/hub_cmds.py`, `cli/state_cmds.py`, `cli/removal_cmds.py`, `cli/memory_cmds.py`, `cli/ingest_cmds.py`, `cli/__init__.py` | 6d, fix-601, green-0930w, green-0930f, 26.5 | not split and not edited: they read the cores by attribute; under the ceiling census |
+   | any of the four modules | 0.94.0's other items (6b's fix groups, CF2, 34.2, plan-35's 35.0 and 35.3, plan-33's 33.1 and 33.2) | taken as they stand; a def they add goes by its section's row and the summary lists it (R0 8) |
 
-3. **Released in 0.94.0 with 6b:** one release pass, one deploy (L510). The deploy note: after
+   **After the split:** 34.1 (moved to 0.95.0, L549) and row 7 are built on the split tree. Their
+   specs cite the unsplit files by line; the maps resolve those citations (R8), and new
+   citations are `module.py::symbol` (Q6). {#r9-after}
+3. **Released in 0.95.0** (L549): the full suite after the split is its gate ([[#r4-gates]]);
+   0.95.0's release pass covers it; it deploys with 0.95.0. The deploy note: after
    the fast-forward the `store_*`, `verbs_*` and `daemon_*` files exist; restart every daemon,
    the hub and the model workers at once (a process that imported an old core and then imports
    a new member fails); smoke checks `rmx version -v`, `rmx daemon status`, `rmx hub status`,
@@ -369,6 +394,62 @@ count again after the sync, both counts in the merge commit. A deploy changes no
 `.claude/skills/ch-bsd-local/SKILL.md`: "`verbs.py` (`@verb`)" becomes the `verbs` family), where
 each names a moved concern.
 
+## Files {#files}
+
+| File | Change |
+|---|---|
+| `tools/split_module.py` | R3: the family map, `methods` mode, the import point, shared helpers, `dump` and `gate` per family |
+| `tools/split_maps/store.json`, `verbs.json`, `daemon.json` | new: the published maps (R8) |
+| `tools/module_size_exceptions.json` | new: R7's rows |
+| `src/refmatrix/store.py` | the core; new `store_entities.py`, `store_memory.py`, `store_links.py`, `store_rank.py`, `store_fragments.py`, `store_vectors.py`, `store_removal.py`, `store_derive.py`, `store_partition.py`, `store_replay.py`; `_DERIVE_CODE_MODULES` gains them |
+| `src/refmatrix/verbs.py` | if it passes R0: the core; new `verbs_recall.py`, `verbs_session.py`, `verbs_memory.py`, `verbs_hooks.py`, `verbs_bus.py`, `verbs_curation.py`, `verbs_graph.py`, `verbs_matrix.py`, `verbs_identity.py` |
+| `src/refmatrix/daemon.py` | if it passes R0: the core; new `daemon_serve.py`, `daemon_replica.py`, `daemon_ops_ingest.py`, `daemon_ops_read.py`, `daemon_ops_graph.py`, `daemon_ops_catalog.py`, `daemon_ops_memory.py` |
+| `tests/test_split_module.py`, `tests/test_import_layering_census.py`, `tests/test_derive_pass_identity.py`, `tests/test_fork_safety_reexec.py` | RED's T1-T10 |
+| inventory 3's test files | the path, key or glob that names a moved unit, nothing else ([[#r4-tests]]) |
+| R0 11's places outside tests; R10's docs | re-pointed where they name a moved concern |
+{#files-table}
+
+**Not touched:** every `_DERIVE_PASS_MODULES` file (`ingest.py`, `ingest_gmd.py`,
+`session_ingest.py`, `embedder.py`, `vectors.py`, `pagerank.py`, `consolidate.py`); `cli/`;
+`mcp.py`; `hub.py`; `verbs_host.py`; `instructions.py`, `handoff.py`, `telemetry.py` (excepted,
+not edited); the instruction units. {#files-not}
+
+## Risks: the self-audit {#risks}
+
+1. **SA-1 Ran it for real:** the full suite on `rmxtest7` at the base and the end; at deploy, the
+   R9 smoke checks and a daemon restart on the new code (the lead's live check, backups
+   first). {#risk-real}
+2. **SA-2 Wiring:** T6 enters each family through what users call (a throwaway store, a real
+   test daemon, `VERBS[name].run`); T10 imports the cores in a child process. {#risk-wiring}
+3. **SA-3 Census:** R0's inventories 1-5, 11 and 12; inventory 3 includes the guards that read
+   only `ast.Name` callees and the censuses restricted to one module, which a move would blind
+   ([[#r4-reproof]]). {#risk-census}
+4. **SA-4 Bounded:** no timeout, retry or budget changes. Each moved read of a core name costs
+   one attribute lookup; R0 6 lists the ones inside loops for 0.95.0's profiling pass.
+   {#risk-bound}
+5. **SA-5 Busy is not absent:** no daemon path changes behaviour; the daemon's phase set runs
+   inventory 1's files, which hold the real-daemon busy and held tests. {#risk-busy}
+6. **SA-6 The guard can fire:** every guard has planted cases on a synthetic tree and in the
+   real one (T7-T9); the ceiling census fires on an excepted file one line over its row.
+   {#risk-guard}
+7. **SA-7 Failures are loud:** a refused move exits 2 with one stderr line naming the unit and
+   the reason; a gate names itself; a moved default that reads a later core name is refused,
+   not left to fail at import (T2). The one silent failure mode is a process that imported an
+   old core before the fast-forward and loads a new member after it: the deploy restarts every
+   such process at once (R9 3). {#risk-loud}
+8. **SA-8 Nothing handed off on paper:** each deferral has a home: the exception rows
+   ([[#exceptions]]), citations (29.6, Q6), L2's shared primitives (ADR 0006 question 1),
+   private names ([[#r6]]), the cost (0.95.0's profiling pass), the `VERBS` order (R0 12, Q7).
+   {#risk-handoff}
+9. **SA-9 The number measures the claim:** sizes are `wc -l` at the base and after each move;
+   criterion 4 is the tool's `plan` projection, checked against the real file after the last
+   move of its phase. {#risk-measure}
+10. **SA-10 The test can fail for its reason:** RED's T1-T10 are seen failing at the base for
+    the reasons in [[#red-list]]; T6 asserts the unit's `__module__`, so it cannot pass on an
+    unmoved unit. {#risk-power}
+
+{#risks-list}
+
 ## RED's list {#red}
 
 RED writes these at the base, each seen failing for the reason it names; GREEN never changes
@@ -380,36 +461,44 @@ unless named.
 | T1 | `methods` mode on a synthetic core: a core name read as `<alias>.<name>` from a method; `self.<x>`, a parameter, a local and a comprehension variable named like a core def not rewritten; `@property`, `@staticmethod`, `@classmethod` kept; refusals of `super()`, `self.__x`, a class attribute, a method in two mixins | the tool has no `methods` mode |
 | T2 | the import point: a synthetic core with a class over mixins and a table naming moved defs; the tool places both after the block, and refuses a moved default that reads a later core name | no such rule |
 | T3 | a shared helper lands in one member; its sibling reads `<alias>.<name>`; the core re-exports it; the `symtable` re-check passes that and names a bare read | no such rule |
-| T4 | `check` replays a 29.5a move commit (a regression case, passing) and a `methods` move | no `methods` replay |
-| T5 | `gate` per family names its surface on a planted change: a `Store` method's default, an op's handler, a verb's description | no dumps for the three families |
-| T6 | **the patch still lands** (AC-3), per family: for each name in inventory 1, patch it on the core, invoke a moved unit that reads it, see the patched object, and the unit's `__module__` is its member | the units are not in members |
-| T7 | the member census per family; the mixin census | no such families or mixins |
+| T4 | `check` replays a 29.5a move commit (a regression case, passing) and a `methods` move, and names a hand edit planted in a moved method (`_st.` removed from one read) | no `methods` replay |
+| T5 | `gate` per family names its surface on a planted change: a `Store` method's default, an op's handler, a verb's description; and the surface gate names an extra public name planted on a core | no dumps for the three families |
+| T6 | **the patch still lands** (AC-3), per family, through the entry point users call: a Store method on a throwaway store, an op through a real test daemon (`daemon.call`), a verb through `VERBS[name].run`. For each name in inventory 1: patch it on the core, invoke a moved unit that reads it, see the patched object, and the unit's `__module__` is its member | the units are not in members |
+| T7 | the member census per family; the mixin census; the naming check over `src/refmatrix/` with a planted `select.py` | no such families or mixins |
 | T8 | the ceiling census | seven modules over, no exceptions file |
 | T9 | the derive tables | the store members are absent |
+| T10 | `tests/test_fork_safety_reexec.py`, in a child process: `refmatrix.store:Store`, `refmatrix.daemon:OPS` and `refmatrix.verbs:VERBS` import under those names; `Store.__mro__` names the map's mixins; `python -m refmatrix.cli version` exits 0 | `Store` has no mixins |
 {#red-list}
 
 ## Acceptance {#acceptance}
 
-- **AC-1:** each gate and guard was run once on its planted break and failed, naming it. {#ac-1}
+- **AC-1:** each gate and guard was run once on its planted break and failed, naming it (T1-T9's
+  planted cases; T5 for the gates). {#ac-1}
 - **AC-2:** every commit passed its gates; the two full suites are equal as [[#r4-gates]] says;
-  the summary lists the base failures and the same failures at the end. {#ac-2}
+  the summary lists the base failures and the same failures at the end (the runner's
+  comparison by node id and E line). {#ac-2}
 - **AC-3: the patch still lands** for every name in each family's inventory 1 (T6); the member
-  census fails on a from-import and on a `global`. {#ac-3}
-- **AC-4** (29.5a, met): the entry points work as processes; bug-383's probe passes. {#ac-4}
+  census fails on a from-import and on a `global` (T7). {#ac-3}
+- **AC-4** (29.5a, met): the entry points work as processes; bug-383's probe passes
+  (`tests/test_fork_safety_reexec.py`). {#ac-4}
 - **AC-5:** `Store` (and `Daemon` if split) are made of method-only mixins in the map's order;
-  the mixin census passes on the tree and fails on each plant. {#ac-5}
+  the mixin census passes on the tree and fails on each plant (T7, T10). {#ac-5}
 - **AC-7, AC-13:** every guard of [[#censuses]] passes on the tree and fails on each planted
-  case. {#ac-7}
+  case (T7, T8, T9). {#ac-7}
 - **AC-11:** the maps of [[#r8]] are published, and `refmatrix.store:Store`,
   `refmatrix.daemon:OPS` and `refmatrix.verbs:VERBS` import under those names in a child
-  process. {#ac-11}
+  process (T10). {#ac-11}
 - **AC-12: no check went blind.** Each test in inventory 3 is re-pointed in the commit that
-  moves what it reads, and fails on its own planted case in a member. {#ac-12}
+  moves what it reads, fails on its own planted case in a member, and names no dead site
+  ([[#r4-reproof]]; plant runs on scratch branches, as 29.5a's [[impl-task-29.5-cli-package#ac-1]]).
+  {#ac-12}
 - **AC-14:** the summary holds the assessment with `plan`'s projected sizes, criterion 5's
   reading, each exception row and its owner, the defs added since `25c4bc76` with their
-  members, and R0 6's loop reads. {#ac-14}
-- **AC-15: no pass flips:** every `_DERIVE_PASS_MODULES` file byte-identical at every commit;
-  R0 9's count in the summary. {#ac-15}
+  members, R0 6's loop reads and R0 12's order readers (the lead's read; no test). {#ac-14}
+- **AC-15: no pass flips:** every `_DERIVE_PASS_MODULES` file byte-identical at every commit
+  (the pass-module gate; T9's unchanged-table case); R0 9's count in the summary. {#ac-15}
+- **AC-16: generated config holds:** `rmx install-hooks --check` and `scripts/gen-cli-tree.py
+  --check` exit 0 at each phase's end (the generated-config gate). {#ac-16}
 
 ## Out {#out-of-scope}
 
@@ -429,14 +518,15 @@ unless named.
 
 Phase 0 is a first build (the tool's new modes and the guards), so RED and GREEN are two
 `ch-builder` agents ([[#red-list]]; CLAUDE.md `#practice-stance`); GREEN then makes every move.
-No mutation loop; 0.94.0's one release pass covers it. Standing: plan-29 D16 (a core keeps its
+No mutation loop; 0.95.0's release pass covers it. Standing: plan-29 D16 (a core keeps its
 module's name), D18 (sorted comparison, applied to `VERBS`), D19 (`refmatrix.store` stays a
 module, `Store` one class), D21 (the store cut by method), D23 (short form), D24 (built); Q124;
-L350 (2). {#decisions-body}
+L350 (2); L532 (the eight questions below, each (a)); L549 (first in 0.95.0, alone).
+{#decisions-body}
 
 ## Open questions {#open-questions}
 
-Each with the recommended answer first.
+**Answered 2026-12-07 (L532, Q263-Q270): every one (a).** Kept for their reasons.
 
 1. **A shared helper in `verbs` and `daemon`:** (a) it lives in one member and the others read
    it through the core alias (R2.8; ADR rule 6 allows it), so both cores can come in under
