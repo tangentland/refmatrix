@@ -248,10 +248,14 @@ def unlink(concept, entity, linkage):
 
 
 def _canon_verb(**kw) -> dict:
-    """One `rmx_canon` call (task 3.7 #fam-canon, C2)."""
+    """One `rmx_canon` call (task 3.7 #fam-canon, C2). `link` writes, so it takes its store
+    through `_memory_write_root` (L528: refused from a store-less dir other than the home dir;
+    before, `_root()` handed it the global store); `find` and `siblings` read."""
     from refmatrix import verbs as _verbs
+    root = (_cli._memory_write_root() if kw.get("action") in _verbs.VERBS["rmx_canon"].writes
+            else _cli._root())
     try:
-        return _verbs.canon(_cli._root(), **kw)
+        return _verbs.canon(root, **kw)
     except _verbs.VerbError as e:
         raise click.ClickException(str(e)) from e
 

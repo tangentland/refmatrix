@@ -669,13 +669,33 @@ def snapshot_read(root: Path, fn: "Callable[[Any], dict]", *, partition: str) ->
 MEMORY_WRITE_ACTIONS = frozenset({"add", "forget", "bulk_forget", "link", "retag",
                                    "reclassify", "dedup"})
 
+# The `rmx_curate` actions refused store-less (bsd-0930 B3, bug-597, L525): every action
+# writes rows (a flag or a purge), except a `forget` that previews (`dry_run`, its default;
+# A1 (7): a dry run writes nothing and is not refused). Before this `writes_memory` had no
+# `rmx_curate`, so `rmx forget` and `rmx verb run rmx_curate` from a store-less dir deleted the
+# global store's memory rows.
+CURATE_WRITE_ACTIONS = frozenset({"protect", "unprotect", "noise", "unnoise", "forget"})
+
+# The graph-write verbs refused store-less (L528, green-0930f A1): each write action of their
+# `Verb.writes` (`rmx_matrix`'s six, `rmx_canon` link, `rmx_derive_denotes`). They add no
+# memory row, but the global store is memory-only, and from a store-less dir `_root()` hands
+# them the global store: the misroute L516 refuses.
+STORELESS_GRAPH_WRITE_VERBS = frozenset({"rmx_matrix", "rmx_canon", "rmx_derive_denotes"})
+
 
 def writes_memory(name: str, args: dict) -> bool:
-    """True when verb `name` called with `args` writes memory rows into the store it is
-    called on (bug-584 A1, L519): the store-less refusal applies to it. An explicit global
-    route (`rmx_memory_add` `to_global`, `rmx_focus` summarize `global_`) is not such a write,
-    and neither is a bus, ring, taxonomy, rules or code write: the global store holds the bus,
-    and refuses code ingest on its own (`store.is_memory_only_root`)."""
+    """True when verb `name` called with `args` is a write the store-less refusal applies to
+    (bug-584 A1, L519; bsd-0930 B3 and L528): it writes rows into the store it is called on,
+    and from a dir with no project store that store is the global one. The name is fix-584's;
+    since L528 the predicate covers more than memory rows: curate's flag and purge writes
+    (`rmx_curate`, any entity kind) and the graph writes (`STORELESS_GRAPH_WRITE_VERBS`) too.
+
+    Not such a write: an explicit global route (`rmx_memory_add` `to_global`, `rmx_focus`
+    summarize `global_`, `rmx_memory` promote), a preview (`rmx_curate` forget with `dry_run`),
+    and a bus, ring, taxonomy, rules or file-ingest write (the global store holds the bus, and
+    refuses file ingest on its own, `store.is_memory_only_root`). Every write key of `VERBS`
+    is either refused here or exempt with its reason
+    (`tests/test_global_memory.py::test_every_write_verb_is_refused_storeless_or_exempt`)."""
     a = args or {}
     if name == "rmx_memory_add":
         return not a.get("to_global")
@@ -689,6 +709,14 @@ def writes_memory(name: str, args: dict) -> bool:
     if name == "rmx_focus":
         return (a.get("action") == "summarize" and bool(a.get("promote"))
                 and not (a.get("global_") or a.get("global")))
+    if name == "rmx_curate":
+        action = a.get("action")
+        if action == "forget":
+            return not a.get("dry_run", True)
+        return action in CURATE_WRITE_ACTIONS
+    if name in STORELESS_GRAPH_WRITE_VERBS:
+        w = VERBS[name].writes
+        return w is True or a.get("action") in w
     return False
 
 
