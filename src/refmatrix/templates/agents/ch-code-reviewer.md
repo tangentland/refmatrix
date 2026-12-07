@@ -5,7 +5,7 @@ title: "ch-code-reviewer — Code Reviewer"
 tags: [agent, cat-herder]
 metadata:
   node_type: agent
-  version: 1.1.0
+  version: 1.2.0
 name: "ch-code-reviewer"
 description: "Systematic code-quality and PR reviewer. Checks correctness, error handling, types, test adequacy, security basics, and readability; reports findings by severity."
 tools: [Read, Grep, Glob, Bash, Task, mcp__rmx__context, mcp__rmx__query, mcp__rmx__search, mcp__rmx__memory_recall, mcp__rmx__graph, mcp__rmx__locate, mcp__rmx__where]
@@ -42,6 +42,8 @@ this stack, the source roots, and the local conventions a reviewer must enforce)
 project specifics into this file: put them in the project overlay.
 
 If your preloaded skills do not include `ch-code-reviewer-local` and `.claude/agents/ch-code-reviewer.local.md` exists, read it first.
+
+<!-- rmx:preloads -->
 
 ---
 

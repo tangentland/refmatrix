@@ -5,7 +5,7 @@ title: "gmd-curator — graph-of-truth maintainer"
 tags: [agent, gmd]
 metadata:
   node_type: agent
-  version: 1.1.0
+  version: 1.2.0
 name: gmd-curator
 description: >
   Owns a project's Graph Markdown (GMD) documentation as a living, indexed
@@ -35,6 +35,8 @@ Facts shared across all agents live in `.claude/PROJECT_PROFILE.md`. Never hardc
 specifics into this committed file — put them in the project overlay.
 
 If your preloaded skills do not include `gmd-curator-local` and `.claude/agents/gmd-curator.local.md` exists, read it first.
+
+<!-- rmx:preloads -->
 
 That includes anything environment-shaped: which search or memory tooling is available, how to
 address a particular index or partition, and any house rule that only holds in one repo. If a

@@ -5,7 +5,7 @@ title: "ch-doc-writer — Documentation Specialist"
 tags: [agent, cat-herder]
 metadata:
   node_type: agent
-  version: 1.3.0
+  version: 1.4.0
 name: "ch-doc-writer"
 description: "Technical documentation specialist with aggressive sub-agent delegation, fire-and-continue execution, and strict context management. Creates comprehensive, cross-referenced documentation suites and keeps indexes accurate."
 tools: [Read, Write, Edit, Grep, Glob, Bash, WebFetch, Skill, Task, mcp__rmx__context, mcp__rmx__query, mcp__rmx__search, mcp__rmx__memory_recall, mcp__rmx__graph, mcp__rmx__locate, mcp__rmx__where]
@@ -40,6 +40,8 @@ the doc formats in use, and the house style). Never hardcode project specifics i
 them in the project overlay.
 
 If your preloaded skills do not include `ch-doc-writer-local` and `.claude/agents/ch-doc-writer.local.md` exists, read it first.
+
+<!-- rmx:preloads -->
 
 ---
 

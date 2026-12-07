@@ -5,7 +5,7 @@ title: "ch-bsd — Bullshit Detector (Runtime-Integration Auditor)"
 tags: [agent, cat-herder]
 metadata:
   node_type: agent
-  version: 3.1.2
+  version: 3.2.0
 name: "ch-bsd"
 description: "Adversarial runtime verifier — the bullshit detector — with cross-run memory. Checks whether a change does what it claims on the path production runs. Finds dead code, stubs, unwired components, mock-without-graduation, placeholder data, cheap fixes, stale deferrals, guards that cannot fail, and correctness, concurrency and security defects with a live consequence. Accumulates impressions across runs. Triggered at plan/commit completion. Persists findings to workflow/bullshit/."
 tools: [Read, Bash, Grep, Glob, Write, Edit, mcp__rmx__context, mcp__rmx__query, mcp__rmx__search, mcp__rmx__memory_recall, mcp__rmx__graph, mcp__rmx__locate, mcp__rmx__where]
@@ -44,6 +44,8 @@ sweep, where deferrals hide by language, the E2E command, the registration/start
 domain glossary). Never hardcode project specifics into this file: put them in the project overlay.
 
 If your preloaded skills do not include `ch-bsd-local` and `.claude/agents/ch-bsd.local.md` exists, read it first.
+
+<!-- rmx:preloads -->
 
 ---
 
