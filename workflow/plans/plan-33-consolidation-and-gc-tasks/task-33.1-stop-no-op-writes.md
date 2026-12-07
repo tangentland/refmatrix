@@ -5,7 +5,7 @@ title: "Task 33.1: stop no-op writes: an unchanged entity upsert writes nothing,
 tags: [task, plan-33, facts-log, catalog, upsert, re-derive, transaction, row-1o]
 metadata:
   node_type: task
-  status: drafting
+  status: approved
   plan: plan-33-consolidation-and-gc
   kind: feature
   pop_row: 1o
@@ -15,8 +15,9 @@ metadata:
 # Task 33.1: stop no-op writes {#root}
 
 > Plan: [[plan-33-consolidation-and-gc]] step 33.1 · POP row 1o · kind: feature (RED and GREEN
-> apart) · rulings L444, L449, L535, L536 · bug-515, bug-517, bug-248 · read at `f34e32e7`; every line cited
-> was checked there. 33.4 and 33.5 are measured after this task ([[plan-33-consolidation-and-gc#order]]).
+> apart) · rulings L444, L449, L535, L536, L537 · bug-515, bug-517, bug-248 · read at
+> `f34e32e7`; every line cited was checked there. 33.4 and 33.5 are measured after this task
+> ([[plan-33-consolidation-and-gc#order]]). Approved by L537 with bug-248 folded (L536).
 
 rel: part-of -> [[plan-33-consolidation-and-gc]]
 rel: implements -> [[plan-33-consolidation-and-gc#steps-table]]
@@ -254,15 +255,18 @@ its status changes at the merge. In flight on the same files in 0.94.0: 6b's G22
 
 ## Questions {#questions}
 
-- Q-a: AC-6's bar for an edit: **(a, rec)** at most 5% of the base's bytes; (b) an exact count
-  of the edit's true delta (needs a reference diff tool). {#q-a}
-- Q-b: the measurement is run by **(a, rec)** GREEN at its sha, committed with the build; (b) a
-  `ch-performance-tuner` after the merge. {#q-b}
-- Q-c: concept descriptions are last-writer-wins across docs (`COALESCE(excluded.meta, ...)`),
-  though `_bulk_add_concepts` says first-wins; 4.4% of repeated concept events in the sample
-  flip a description, which D1 still writes: **(a, rec)** a bug row now, decided after AC-6;
-  (b) first-wins here. {#q-c}
+Q-a to Q-c answered by the user on 2026-12-07 (L537); Q-d by the lead's revision brief
+("every other question is (a)"), not in L537's list. {#q-lead}
+
+- Q-a (Q283): AC-6's bar for an edit: **(a)** at most 5% of the base's bytes; (b) an exact
+  count of the edit's true delta. Answered (a): AC-6. {#q-a}
+- Q-b (Q284): the measurement is run by **(a)** GREEN at its sha, committed with the build; (b)
+  a `ch-performance-tuner` after the merge. Answered (a): AC-6. {#q-b}
+- Q-c (Q285): concept descriptions are last-writer-wins across docs (`COALESCE(excluded.meta,
+  ...)`), though `_bulk_add_concepts` says first-wins; 4.4% of repeated concept events in the
+  sample flip a description, which D1 still writes: **(a)** a bug row now, decided after AC-6;
+  (b) first-wins here. Answered (a): bug-615, outside this task. {#q-c}
 - Q-d: a Lance vector delete inside a rolled-back transaction (the batched drops at
-  `store.py:3254`, `:7140`, `:7392`) is not undone, and bug-248's row names only the log and the bits: **(a, rec)**
-  GREEN's census lists each such site and the lead opens one bug row for them; (b) defer Lance
-  deletes to COMMIT here. {#q-d}
+  `store.py:3254`, `:7140`, `:7392`) is not undone, and bug-248's row names only the log and
+  the bits: **(a)** GREEN's census lists each such site and the lead opens one bug row for
+  them; (b) defer Lance deletes to COMMIT here. Answered (a): outside this task. {#q-d}
