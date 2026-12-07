@@ -939,7 +939,7 @@ def held_store():
     from refmatrix import daemon as dm
     from tests.held_writer import HeldWriterDaemon
     root = _build_store(memories={k: MEMORIES[k] for k in HELD_MEMORIES}, corpus=_corpus)
-    d = HeldWriterDaemon(root)
+    d = HeldWriterDaemon(root, http=True)
     try:
         res = dm.call(root, "snapshot", {"force": True}, timeout=300)
         assert res.get("ok"), res
