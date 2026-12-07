@@ -305,6 +305,15 @@ hooks capture calls with the matcher `mcp__rmx__.*`, and the packaged agents lis
 [[refmatrix/adr-0008-two-tier-verb-host]]; `CLAUDE.md` `#mcp-servers` has the workstation's
 wiring.
 
+**Without the mod, agents get no rmx tool** (0930-B1, L525). Only a session that loaded the mod
+serves `mcp__rmx__*`: one started before `rmx mod enable`, a project without the plugin, or a
+session whose mod failed to load serves none, and an agent it dispatches starts with no rmx tool.
+There is no fallback server (`.mcp.json` is gone). The generated PreToolUse `Agent` entry
+(`rmx handoff agent --event check`) warns at dispatch when the agent's definition lists an
+`mcp__rmx__` tool and the mod's `RMX_MOD_LIVE` marker is unset or stale; it never blocks the
+call. `rmx mod status` shows which sessions run the mod: restart one without it. Until then the
+agent looks things up with `scripts/rmx-master <verb>` (read verbs, this repo's wrapper).
+
 rel: related-to -> [[refmatrix/adr-0008-two-tier-verb-host]]
 
 ## Other MCP clients {#other-mcp-clients}

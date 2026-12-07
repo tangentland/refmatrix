@@ -712,19 +712,38 @@ def handoff_nudge():
 
 
 @handoff_grp.command("agent")
-@click.option("--event", "event", type=click.Choice(["launch", "stop"]), required=True,
-              help="launch: the PostToolUse(Agent) row; stop: the SubagentStop row.")
+@click.option("--event", "event", type=click.Choice(["launch", "stop", "check"]),
+              required=True,
+              help="launch: the PostToolUse(Agent) row; stop: the SubagentStop row; check: "
+                   "the PreToolUse(Agent) warning when no mod serves the agent's rmx tools.")
 def handoff_agent(event):
     """PostToolUse(Agent) / SubagentStop: one row of the subagent launch ledger,
     `.refmatrix/agents/launches.jsonl`, which `rmx recall-state` reads after a /clear or a
     restart (Q141, L367, 2026-11-30; `agent_ledger`). Prints nothing on stdout (hook text is
     paid in tokens). A row that cannot be written, or a ledger reap that failed, is one stderr
-    line and exit 1, which the generated wrapper counts in `hook_failures.jsonl`."""
+    line and exit 1, which the generated wrapper counts in `hook_failures.jsonl`.
+
+    `--event check` (PreToolUse `Agent`; 0930-B1, L525): when the definition of the type about
+    to start lists an `mcp__rmx__` tool and `RMX_MOD_LIVE` is unset or stale, ONE JSON object
+    whose `additionalContext` and `systemMessage` say the agent gets no rmx tool
+    (`agent_ledger.check`); exit 0, never a deny. An unreadable definition is one stderr line
+    and exit 1, counted."""
     from refmatrix import agent_ledger
     root = _cli._root()
     d = _hook_envelope(root, f"handoff agent --event {event}")
     if d is None:
         raise SystemExit(1)             # the parser said why on stderr and recorded it
+    if event == agent_ledger.CHECK_EVENT:
+        try:
+            warning = agent_ledger.check(root, d)
+        except (OSError, ValueError) as e:
+            click.echo(f"rmx handoff agent: no check: {type(e).__name__}: {e}", err=True)
+            raise SystemExit(1) from e
+        if warning:
+            click.echo(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse",
+                                                          "additionalContext": warning},
+                                   "systemMessage": warning}))
+        return
     try:
         _row, res = agent_ledger.record(root, d, event)
     except (OSError, ValueError) as e:

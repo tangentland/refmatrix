@@ -176,6 +176,101 @@ def record(root: Path, env: dict, event: str, *, t: "float | None" = None
     return row, res
 
 
+# ---- the agent check (0930-B1, L525) ----------------------------------------------------------
+#
+# 24.8 left every rendered agent definition listing only `mcp__rmx__*` tools, which only a session
+# that loaded the mod serves. An agent dispatched from any other session (one started before
+# `rmx mod enable`, a consumer without the plugin, a mod that failed to load) ran with no rmx tool
+# and nothing said so (bsd-0930 B1, bug-492's third sighting: generated config ahead of the
+# runtime). `rmx handoff agent --event check`, PreToolUse matcher `Agent`, says it at dispatch.
+# The class fix (`install-hooks --check` over agents' `tools:`) is 0.94.0's (L525 Q248).
+
+CHECK_EVENT = "check"
+MOD_TOOL_PREFIX = "mcp__rmx__"
+MOD_LIVE_ENV = "RMX_MOD_LIVE"
+# A type names a file: no separator, no leading dot (a `../x` type resolves nothing).
+_AGENT_TYPE_RE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.:-]*")
+
+
+def mod_live(value: "str | None", t: "float | None" = None) -> bool:
+    """True when the mod's `RMX_MOD_LIVE` marker (epoch seconds) is set and under
+    `hooks.MOD_GUARD_WINDOW_S` old: the Python twin of `hooks._mod_live_sh`. Anything else
+    (unset, empty, not an integer, stale) is not live: the warning is the safe side."""
+    from refmatrix.hooks import MOD_GUARD_WINDOW_S
+    try:
+        marked = int(str(value).strip())
+    except (TypeError, ValueError):
+        return False
+    return (time.time() if t is None else t) - marked < MOD_GUARD_WINDOW_S
+
+
+def agent_definition(project_root: Path, home: Path, agent_type: "str | None"
+                     ) -> "Path | None":
+    """The definition file of `agent_type`: the project's `.claude/agents/<type>.md`, then
+    `$HOME/.claude/agents/<type>.md` (Claude Code's precedence: a project definition shadows
+    a user one), or None when neither exists (a built-in such as `general-purpose`)."""
+    if not isinstance(agent_type, str) or not _AGENT_TYPE_RE.fullmatch(agent_type):
+        return None
+    for base in (Path(project_root), Path(home)):
+        p = base / ".claude" / "agents" / f"{agent_type}.md"
+        if p.exists():
+            return p
+    return None
+
+
+def definition_tools(path: Path) -> "list[str]":
+    """The `tools:` of an agent definition's YAML frontmatter, as a list (a YAML list or a
+    comma string); [] when it has no frontmatter or no `tools:` (it inherits every tool).
+    Raises OSError (unreadable) or ValueError (not UTF-8, frontmatter not closed or not YAML)."""
+    import yaml
+    text = Path(path).read_bytes().decode("utf-8")
+    if not text.startswith("---\n"):
+        return []
+    head, sep, _body = text[4:].partition("\n---")
+    if not sep:
+        raise ValueError("its frontmatter is not closed (no `---` line)")
+    try:
+        fm = yaml.safe_load(head)
+    except yaml.YAMLError as e:
+        raise ValueError(f"its frontmatter is not YAML: {str(e).splitlines()[0]}") from e
+    tools = fm.get("tools") if isinstance(fm, dict) else None
+    if isinstance(tools, str):
+        return [t.strip() for t in tools.split(",") if t.strip()]
+    if isinstance(tools, list):
+        return [str(t).strip() for t in tools]
+    return []
+
+
+def check(root: Path, env: dict, *, home: "Path | None" = None,
+          marker: "str | None" = None) -> "str | None":
+    """The no-mod warning for a PreToolUse(Agent) envelope, or None. The project is the store
+    root's parent (the rendered entry's `REFMATRIX_ROOT`, L525 A1 (4)); `home` and `marker`
+    default to `$HOME` and `$RMX_MOD_LIVE`. A warning when the type's definition lists an
+    `mcp__rmx__` tool and no mod is live; nothing for a live mod, a definition without one, or a
+    type with no definition anywhere (A1 (1)). Raises OSError / ValueError for a definition
+    that cannot be read (the caller says it and exits 1, counted)."""
+    marker = os.environ.get(MOD_LIVE_ENV) if marker is None else marker
+    if mod_live(marker):
+        return None
+    agent_type = _dict(env.get("tool_input")).get("subagent_type")
+    home = Path.home() if home is None else Path(home)
+    defn = agent_definition(Path(root).parent, home, agent_type)
+    if defn is None:
+        return None
+    try:
+        tools = definition_tools(defn)
+    except (OSError, ValueError) as e:
+        raise type(e)(f"cannot read the agent definition {defn}: {e}") from e
+    if not any(t.startswith(MOD_TOOL_PREFIX) for t in tools):
+        return None
+    state = "unset" if not (marker or "").strip() else "stale"
+    return (f"rmx: agent `{agent_type}` lists rmx's mod tools ({MOD_TOOL_PREFIX}*), but no "
+            f"rmx mod is live in this session ({MOD_LIVE_ENV} {state}), so the agent starts "
+            f"with no rmx tool and nothing else says so. `rmx mod status` shows which sessions "
+            f"run the mod (restart this one after `rmx mod enable`); until then tell the agent "
+            f"to look things up with scripts/rmx-master <verb> (read verbs only).")
+
+
 # ---- the reader -------------------------------------------------------------------------------
 
 

@@ -85,7 +85,7 @@ Then retry the edit.
    SECOND restart to be observed.
 4. `rmx version -v`: no `[DEV TREE]`; the import path is `~/refmatrix` (the dist-info version
    may lag an editable install). Then `rmx mod status`: the mod at the new version
-   ([[#mod-release]]).
+   ([[#mod-release]]); restart sessions without it ([[#mod-sessions]]).
 5. `rmx hub relaunch-fleet`. A stale hub: `launchctl list` first, then `rmx hub stop` and ONE
    `launchctl kickstart`; never `rmx hub start`.
 6. Per fleet repo: `rmx install-hooks --check`, then `rmx install-hooks --apply` (it writes
@@ -103,6 +103,14 @@ Then retry the edit.
    and `active`.
 
 Then retry the pull.
+
+## Sessions without the mod {#mod-sessions}
+
+Step 4 of [[#checklist-deploy]] (0930-B1, L525). After the deploy, `rmx mod status` lists each
+open session working on rmx; restart every one that started before `rmx mod enable` or shows no
+mod row. Such a session serves no `mcp__rmx__*` tool, so every agent it dispatches starts with no
+rmx tool: the PreToolUse `Agent` check (`rmx handoff agent --event check`) warns at dispatch,
+and `scripts/rmx-master` is the agents' fallback until the restart. {#mod-sessions-body}
 
 ## The mod release's full backup {#mod-full-backup}
 
