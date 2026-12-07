@@ -5,9 +5,9 @@ title: "brief: what a dispatch brief names before an agent starts"
 tags: [instruction-unit, skill, brief, dispatch]
 metadata:
   node_type: skill
-  version: 2.2.2
+  version: 2.3.0
 name: brief
-description: "Write an agent brief: a fixed template plus the task's delta, 40 lines or fewer; the kind of work, the clone, branch, base sha, what to read, the artifact, the hard rules, the orient-first step, and every ruling the agent needs."
+description: "Write an agent brief: a fixed template plus the task's delta, as long as the task needs and concise; the kind of work, the clone, branch, base sha, what to read, the artifact, the hard rules, the orient-first step, and every ruling the agent needs."
 unit:
   kind: skill
   bind:
@@ -37,7 +37,8 @@ unit:
 # brief {#root}
 
 The one home of the brief rule (census R136). The lead writes a brief for every agent it
-dispatches: the project's fixed template plus the task's delta, 40 lines or fewer. `brief-gate`
+dispatches: the project's fixed template plus the task's delta, as long as the task needs and
+concise, with no line limit (L563). `brief-gate`
 delivers the checklist below at the first Agent call of a context.
 {#lead}
 
@@ -76,5 +77,6 @@ If this call was held, retry it.
 ## Why {#why}
 
 An agent knows only its brief. A missing clone, base sha or rule is the gap it fills with a
-guess: a write to a live store, a test run on an uncommitted tree, a ruling it never saw. A long
-brief buries the delta the agent needs.
+guess: a write to a live store, a test run on an uncommitted tree, a ruling it never saw. A brief
+cut to a line count drops what the agent needs the same way (L563); padding and restated context
+bury the delta, so it stays concise.
