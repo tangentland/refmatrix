@@ -5,7 +5,7 @@ title: "Task 6d: the bus wake: the mod long-polls the hub with rmx_bus_wait and 
 tags: [task, spec, mod, bus, hub, wake, process-v2]
 metadata:
   node_type: task
-  status: drafting
+  status: approved
   created: 2026-12-06
   updated: 2026-12-06
   author: ch-architect (Opus 5.5, arch-6d)
