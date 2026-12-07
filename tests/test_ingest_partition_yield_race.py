@@ -213,3 +213,503 @@ def test_the_recall_prefilter_never_rebinds_the_writer(tmp_path):
                                          "prefilter": True, "k": 3}))
     s.close()
     assert moved == [], f"the writer was re-bound {len(moved)}x: {sorted(set(moved))}"
+
+
+# ---- bug-586: a write during a session ingest lands in the session's partition ----
+#
+# bug-098's fix (0.77.1) made a cooperative job keep ITS binding across a yield, but the yield
+# still releases `_store_lock` with that binding installed. The session-card ingest binds
+# `sessions-<project>` and yields after every card; any hold that takes the lock in that window
+# and binds nothing (or reads its default from the binding) writes there. The 2026-12-06 leak
+# audit found 2,651 code, 12 doc and 211 `tracked_files` project rows in refmatrix's sessions
+# partition, the last written 2026-12-01. Spec: workflow/plans/task-bug586-write-ops-bind-
+# partition.md (`#red`). A REAL daemon child (tests/held_writer.py) runs the real job, ops,
+# pools and Store; the only seam is the yield gate, which parks the job's first yield before it
+# releases (lock held, `sessions-t` bound) until the op under test is waiting on the lock.
+
+import ast  # noqa: E402
+import os  # noqa: E402
+import subprocess  # noqa: E402
+from pathlib import Path  # noqa: E402
+
+import rmx_sandbox  # noqa: E402  (tests/sandbox_site, on sys.path via tests/conftest.py)
+
+from tests.held_writer import HeldWriterDaemon  # noqa: E402
+from tests.timing import HANG_GUARD_S, wait_for  # noqa: E402
+
+_SESS = "sessions-t"
+_HOME = "p586"
+# Quiet ticks (spec `#harness`): no flush tick, no facts.log tick, no snapshot tick, so the op
+# under test is the lock's only waiter. Learning on by env, which wins over any marker.
+_GATE_ENV = {"RMX_FACTSLOG_COMPACT_INTERVAL_S": "0", "RMX_SNAPSHOT_DEBOUNCE_MS": "0",
+             "RMX_LEARN": "1"}
+
+
+def _git(proj: Path, *args: str) -> None:
+    subprocess.run(["git", "-C", str(proj), "-c", "user.name=t", "-c", "user.email=t@t",
+                    "-c", "commit.gpgsign=false", *args],
+                   check=True, capture_output=True, timeout=HANG_GUARD_S)
+
+
+def _gate_tree() -> "tuple[Path, Path, Path, Path]":
+    """(base, proj, root, cards): `<short>/p586/.refmatrix` (home `p586`), the project's
+    `a.md` committed, and three GMD session cards outside the project."""
+    base = Path(rmx_sandbox.short_root("b586-")).resolve()
+    proj = base / _HOME
+    root = proj / ".refmatrix"
+    root.mkdir(parents=True)
+    (proj / "a.md").write_text("# A\n\nThe r586 note about the partition yield.\n")
+    cards = base / "cards"
+    cards.mkdir()
+    for i in range(3):
+        (cards / f"card{i}.md").write_text(
+            f'---\ngmd: "0.1"\nid: card-{i}\ntitle: "Card {i}"\ntags: [session]\n---\n'
+            f"# Card {i} {{#root}}\n\nSession card {i} body.\n")
+    _git(proj, "init", "-q")
+    _git(proj, "add", "a.md")
+    _git(proj, "commit", "-q", "-m", "a")
+    return base, proj, root, cards
+
+
+def _ok(resp: dict, what: str):
+    assert resp.get("ok"), f"{what} failed: {resp}"
+    return resp.get("result")
+
+
+def _call(root: Path, op: str, args: dict):
+    from refmatrix import daemon as dm
+    return _ok(dm.call(root, op, args, timeout=HANG_GUARD_S, retries=0), op)
+
+
+def _job_status(root: Path, job_id: str) -> str:
+    return _call(root, "ingest_gmd_status", {"job_id": job_id})["job"]["status"]
+
+
+def _start_session_ingest(root: Path, cards: Path) -> str:
+    """The op `rmx session ingest` sends (`as_memory` off, so no model loads)."""
+    r = _call(root, "ingest_gmd_start", {"targets": [str(cards)], "partition": _SESS})
+    assert r.get("job_id"), f"ingest_gmd_start started no job: {r}"
+    return r["job_id"]
+
+
+def _wait_job_done(root: Path, job_id: str) -> None:
+    st = wait_for(lambda: (lambda s: s if s != "running" else None)(_job_status(root, job_id)),
+                  what=f"session ingest job {job_id} to end")
+    assert st == "done", f"session ingest job {job_id} ended {st!r}"
+
+
+def _catalog(root: Path):
+    """The stopped daemon's writer catalog, opened read-only."""
+    import duckdb
+    try:
+        slot = (root / "active").read_text().strip()
+    except OSError:
+        slot = ""
+    f = root / f"catalog.{slot}.duckdb" if slot in ("A", "B") else root / "catalog.duckdb"
+    return duckdb.connect(str(f), read_only=True)
+
+
+def _pids(con) -> dict:
+    return {n: i for i, n in con.execute("SELECT id, name FROM partitions").fetchall()}
+
+
+_REL = ("a.md", "b.md", "c.md", "q.md", "w.md")
+
+
+def _project_rows(con, pid: int, proj: Path) -> list:
+    """Rows of the project or of the op under test in partition `pid`: entities by path or name,
+    `tracked_files` by path, and the stamps a project write leaves."""
+    like = f"{proj}/%"
+    ents = con.execute(
+        "SELECT kind, name FROM entities WHERE partition_id=? AND (path LIKE ? "
+        "OR name LIKE '%r586%' OR name IN (?, ?, ?, ?, ?)) ORDER BY kind, name",
+        (pid, like, *_REL)).fetchall()
+    tracked = con.execute(
+        "SELECT 'tracked_files', path FROM tracked_files WHERE partition_id=? AND path LIKE ? "
+        "ORDER BY path", (pid, like)).fetchall()
+    stamps = con.execute(
+        "SELECT 'derive_stamp', pass_name FROM derive_stamps WHERE partition_id=? "
+        "AND pass_name IN ('ingest', 'semantic', 'r586') ORDER BY pass_name", (pid,)).fetchall()
+    return [tuple(r) for r in ents + tracked + stamps]
+
+
+def _tracked(con, pid: int, path: Path) -> "tuple | None":
+    return con.execute("SELECT mtime, last_synced FROM tracked_files "
+                       "WHERE partition_id=? AND path=?", (pid, str(path))).fetchone()
+
+
+def _entity(con, pid: int, name: str, kind: "str | None" = None) -> bool:
+    q = "SELECT 1 FROM entities WHERE partition_id=? AND name=?"
+    args: tuple = (pid, name)
+    if kind:
+        q += " AND kind=?"
+        args += (kind,)
+    return con.execute(q, args).fetchone() is not None
+
+
+# Each case: (prep before the gate, the op under test, its rows in home). `prep(ctx)` runs with
+# the daemon up and the writer bound to home; `send(ctx)` runs on a client thread once the job
+# is parked (the watcher case writes a file instead); `home(ctx, con, pids)` returns what is
+# missing from home, or None.
+
+def _prep_none(ctx):
+    pass
+
+
+def _prep_sync_files(ctx):
+    a = ctx["proj"] / "a.md"
+    a.write_text("# A\n\nThe r586 note, edited during the session ingest.\n")
+    st = a.stat()
+    os.utime(a, (st.st_atime, st.st_mtime + 5))
+
+
+def _home_sync_files(ctx, con, pids):
+    t = _tracked(con, pids[_HOME], ctx["proj"] / "a.md")
+    return None if t and t[1] >= ctx["t_send"] else f"a.md's edit not synced in {_HOME}: {t}"
+
+
+def _send_sync_files(ctx):
+    return _call(ctx["root"], "sync_files", {"files": [str(ctx["proj"] / "a.md")],
+                                             "project_root": str(ctx["proj"])})
+
+
+def _prep_sync_since(ctx):
+    (ctx["proj"] / "b.md").write_text("# B\n\nCommitted during the session ingest.\n")
+    _git(ctx["proj"], "add", "b.md")
+    _git(ctx["proj"], "commit", "-q", "-m", "b")
+
+
+def _send_sync_since(ctx):
+    # the post-commit hook's call (`rmx sync --since HEAD~1`)
+    return _call(ctx["root"], "sync_since", {"git_ref": "HEAD~1",
+                                             "project_root": str(ctx["proj"])})
+
+
+def _home_tracked(rel):
+    def _f(ctx, con, pids):
+        t = _tracked(con, pids[_HOME], ctx["proj"] / rel)
+        return None if t else f"{rel} not tracked in {_HOME}"
+    return _f
+
+
+def _prep_flush_queue(ctx):
+    q = ctx["proj"] / "q.md"
+    q.write_text("# Q\n\nQueued by an Edit hook.\n")
+    _call(ctx["root"], "enqueue", {"paths": [str(q)]})
+
+
+def _send_flush_queue(ctx):
+    return _call(ctx["root"], "flush_queue", {"project_root": str(ctx["proj"])})
+
+
+def _send_watcher(ctx):
+    (ctx["proj"] / "w.md").write_text("# W\n\nWritten while the session ingest runs.\n")
+    return None
+
+
+def _prep_ingest_path(ctx):
+    (ctx["proj"] / "c.md").write_text("# C\n\nOnly the ingest brings this one in.\n")
+
+
+def _send_ingest_path(ctx):
+    return _call(ctx["root"], "ingest_path", {"path": str(ctx["proj"])})
+
+
+def _prep_learn(ctx):
+    # learning is on in THIS daemon: a teach before the gate lands
+    r = _call(ctx["root"], "learn_from_grep", {
+        "pattern": "learnprobe", "hits": [{"file": str(ctx["proj"] / "a.md"), "line": 1}],
+        "project_root": str(ctx["proj"])})
+    assert r.get("added", 0) >= 1 and not r.get("skipped"), f"learning is not on: {r}"
+
+
+def _send_learn(ctx):
+    return _call(ctx["root"], "learn_from_grep", {
+        "pattern": "r586", "hits": [{"file": str(ctx["proj"] / "a.md"), "line": 1}],
+        "project_root": str(ctx["proj"])})
+
+
+def _home_entity(name, kind=None):
+    def _f(ctx, con, pids):
+        return None if _entity(con, pids[_HOME], name, kind) else f"{name} not in {_HOME}"
+    return _f
+
+
+def _send_upsert(ctx):
+    return _call(ctx["root"], "upsert_entity", {"kind": "doc", "name": "r586-ent"})
+
+
+def _send_derive_stamp(ctx):
+    return _call(ctx["root"], "derive_stamp", {"pass_name": "r586"})
+
+
+def _send_memory_add(ctx):
+    return _call(ctx["root"], "memory_add", {"name": "r586-mem",
+                                             "content": "a memory written mid-ingest"})
+
+
+def _prep_forget(ctx):
+    _call(ctx["root"], "upsert_entity", {"kind": "doc", "name": "r586-target"})
+
+
+def _send_forget(ctx):
+    return _call(ctx["root"], "forget", {"names": ["r586-target"]})
+
+
+def _home_forget(ctx, con, pids):
+    return None  # asserted first, with its own line
+
+
+_T1 = {
+    "sync_files": (_prep_sync_files, _send_sync_files, _home_sync_files),
+    "sync_since": (_prep_sync_since, _send_sync_since, _home_tracked("b.md")),
+    "flush_queue": (_prep_flush_queue, _send_flush_queue, _home_tracked("q.md")),
+    "watcher": (_prep_none, _send_watcher, _home_tracked("w.md")),
+    "ingest_path": (_prep_ingest_path, _send_ingest_path, _home_tracked("c.md")),
+    "learn_from_grep": (_prep_learn, _send_learn, _home_entity("query/r586", "concept")),
+    "upsert_entity": (_prep_none, _send_upsert, _home_entity("r586-ent", "doc")),
+    "derive_stamp": (_prep_none, _send_derive_stamp, None),
+    "memory_add": (_prep_none, _send_memory_add, _home_entity("r586-mem", "memory")),
+    "forget": (_prep_forget, _send_forget, _home_forget),
+}
+
+
+def _assert_cards_in_sessions(con, pids, cards: Path) -> None:
+    like = f"{cards}/%"
+    n_sess = con.execute("SELECT count(*) FROM entities WHERE partition_id=? AND path LIKE ?",
+                         (pids[_SESS], like)).fetchone()[0]
+    in_home = con.execute("SELECT kind, name FROM entities WHERE partition_id=? "
+                          "AND path LIKE ?", (pids[_HOME], like)).fetchall()
+    assert in_home == [], f"{len(in_home)} card row(s) in {_HOME}, want 0: {in_home}"
+    assert n_sess >= 3, f"{n_sess} card row(s) in {_SESS}, want >= 3"
+
+
+@pytest.mark.parametrize("case", list(_T1))
+def test_a_write_during_a_session_ingest_lands_in_its_own_partition(case):
+    """bug-586 T1 (spec `#red-table`): a write op sent with no `partition` while the session
+    ingest is parked at a yield (lock held, `sessions-t` bound) lands in home `p586` and none of
+    its rows in `sessions-t`; the job's card rows all land in `sessions-t`. Ten cases: the three
+    sync ops, the watcher, `ingest_path`, `learn_from_grep`, `upsert_entity` (shape U and C),
+    `derive_stamp` and `forget` (shape D: their default is read before the lock, R1's pin) and
+    `memory_add` (D, read inside the hold). Mutants: `_daemon_bind` binding the inherited
+    binding when `partition` is None (U cases); one default left on the binding."""
+    import threading as _th
+
+    prep, send, home = _T1[case]
+    base, proj, root, cards = _gate_tree()
+    ctx = {"base": base, "proj": proj, "root": root, "cards": cards}
+    out: dict = {}
+    with HeldWriterDaemon(root, flush_s=3600, yield_gate=True,
+                          watch_root=proj if case == "watcher" else None, **_GATE_ENV) as hd:
+        try:
+            _call(root, "sync_files", {"files": [str(proj / "a.md")],
+                                       "project_root": str(proj)})
+            _call(root, "partition_add", {"name": _SESS})
+            prep(ctx)
+            hd.park()
+            job = _start_session_ingest(root, cards)
+            parked = wait_for(lambda: hd.parked() is not None
+                              or _job_status(root, job) != "running",
+                              what="the session ingest to park at its first yield")
+            assert hd.parked() is not None, (
+                f"the job ended ({_job_status(root, job)}) without a yield to park")
+            assert hd.parked() == 0, (
+                f"{hd.parked()} waiter(s) on the lock when the job parked, want 0 (the op "
+                f"under test must be the only one) [{parked}]")
+            ctx["t_send"] = time.time()
+
+            def _client():
+                try:
+                    out["result"] = send(ctx)
+                except BaseException as exc:  # noqa: BLE001 — surfaced below
+                    out["error"] = exc
+
+            t = _th.Thread(target=_client, daemon=True)
+            t.start()
+            wait_for(lambda: (hd.waiters() or 0) >= 1 or "error" in out,
+                     what=f"{case} to wait on the writer lock")
+            assert "error" not in out, f"{case} failed before it waited: {out['error']!r}"
+            hd.unpark()
+            t.join(HANG_GUARD_S)
+            assert not t.is_alive(), f"{case} did not return within {HANG_GUARD_S} s"
+            assert "error" not in out, f"{case} failed: {out['error']!r}"
+            _wait_job_done(root, job)
+        except BaseException:
+            print(hd.stderr_tail())
+            raise
+    con = _catalog(root)
+    try:
+        pids = _pids(con)
+        if case == "derive_stamp":
+            where = [n for n, i in pids.items() if con.execute(
+                "SELECT 1 FROM derive_stamps WHERE partition_id=? AND pass_name='r586'",
+                (i,)).fetchone()]
+            assert where == [_HOME], (
+                f"stamp 'r586' in {', '.join(where) or 'no partition'}, want {_HOME}")
+        if case == "forget":
+            assert not _entity(con, pids[_HOME], "r586-target"), (
+                f"r586-target still in {_HOME} (forget looked in "
+                f"{(out.get('result') or {}).get('partition', _SESS)})")
+        stray = _project_rows(con, pids[_SESS], proj)
+        assert stray == [], f"{case}: {len(stray)} row(s) in {_SESS}, want 0: {stray}"
+        if home is not None:
+            missing = home(ctx, con, pids)
+            assert missing is None, f"{case}: {missing}"
+        _assert_cards_in_sessions(con, pids, cards)
+    finally:
+        con.close()
+
+
+def test_the_yield_hands_the_lock_over_bound_to_home():
+    """bug-586 T2 (spec `#red-table`, R3's pin): the session ingest alone, the gate never
+    parked. Every time its yield releases `_store_lock`, the writer is bound to home `p586`,
+    not to the job's `sessions-t`, so a hold that binds nothing cannot write into the session
+    partition. Mutant: a yield that installs home but never reinstalls the holder's binding
+    (T1's card rows then land in `p586`)."""
+    base, proj, root, cards = _gate_tree()
+    with HeldWriterDaemon(root, flush_s=3600, yield_gate=True, **_GATE_ENV) as hd:
+        try:
+            _call(root, "partition_add", {"name": _SESS})
+            job = _start_session_ingest(root, cards)
+            _wait_job_done(root, job)
+            released = hd.released()
+        except BaseException:
+            print(hd.stderr_tail())
+            raise
+    assert released, "the session ingest never yielded the lock"
+    assert set(released) == {_HOME}, (
+        f"bound while the yield released the lock: {set(released) - {_HOME} or set(released)}"
+        f", want {{{_HOME!r}}}")
+    con = _catalog(root)
+    try:
+        _assert_cards_in_sessions(con, _pids(con), cards)
+    finally:
+        con.close()
+
+
+# ---- T3: the guard (spec D3) -------------------------------------------------------------------
+#
+# Every function in daemon.py that references `_store_lock` binds its partition: it is
+# `_daemon_bind`, the yield, or exempt for a stated reason. No code in daemon.py reads or sets
+# the binding attributes; the binding moves only through the Store's API, and only the yield
+# and `_read_with_fallback` call `binding()` / `rebind()`. The checker runs on planted sources
+# too, so it is seen to fire.
+
+_HOLDERS = frozenset({"_daemon_bind", "_partition_keeping_yield"})
+_HOLD_EXEMPT = {
+    "Daemon.__init__": "store open: creates the lock",
+    "Daemon._reopen_writer": "store swap",
+    "Daemon._run_pending_repair": "store open: boot repair before anything is served",
+    "Daemon._bootstrap_rotation_if_needed": "store open: slot bootstrap",
+    "Daemon._final_flush": "store close",
+    "Daemon._drain_hook_writes": "hands the lock to hook_writes.drain, which binds each entry",
+    "Daemon._start_periodic_flush": "flush_fragments writes each binding's bits under its id",
+    "_op_ann_search": "passes args.partition or home to recall.ann_search",
+}
+_BINDING_ATTRS = frozenset({"_partition_name", "partition_name", "_partition_id"})
+_BINDING_CALLERS = frozenset({"_partition_keeping_yield", "_read_with_fallback"})
+
+
+def _qualified_defs(tree):
+    """(qualname, node) for each top-level function and each class's method."""
+    fn = (ast.FunctionDef, ast.AsyncFunctionDef)
+    for node in tree.body:
+        if isinstance(node, fn):
+            yield node.name, node
+        elif isinstance(node, ast.ClassDef):
+            for m in node.body:
+                if isinstance(m, fn):
+                    yield f"{node.name}.{m.name}", m
+
+
+def _binding_findings(source: str, exempt: dict) -> dict:
+    """`holds`: functions referencing `_store_lock` that are neither a holder nor exempt (in
+    source order); `stale`: exempt names that do not reference it; `access`: binding attribute
+    loads/stores as `qualname:line`; `calls`: `.binding()` / `.rebind()` outside the yield and
+    `_read_with_fallback`."""
+    tree = ast.parse(source)
+    lockers: list = []
+    access: list = []
+    calls: list = []
+    for qn, node in _qualified_defs(tree):
+        short = qn.rsplit(".", 1)[-1]
+        if any(isinstance(n, ast.Attribute) and n.attr == "_store_lock"
+               for n in ast.walk(node)):
+            lockers.append(qn)
+        for n in ast.walk(node):
+            if isinstance(n, ast.Attribute) and n.attr in _BINDING_ATTRS:
+                access.append(f"{qn}:{n.lineno}")
+            if (isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+                    and n.func.attr in ("binding", "rebind") and short not in _BINDING_CALLERS):
+                calls.append(f"{qn}:{n.lineno}")
+    defined = {qn for qn, _ in _qualified_defs(tree)}
+    # module-level binding access (outside any def) counts too
+    in_defs = {id(n) for _, d in _qualified_defs(tree) for n in ast.walk(d)}
+    for n in ast.walk(tree):
+        if (isinstance(n, ast.Attribute) and n.attr in _BINDING_ATTRS
+                and id(n) not in in_defs):
+            access.append(f"<module>:{n.lineno}")
+    holds = [qn for qn in lockers
+             if qn.rsplit(".", 1)[-1] not in _HOLDERS and qn not in exempt]
+    stale = [qn for qn in exempt if qn not in lockers or qn not in defined]
+    return {"holds": holds, "stale": stale, "access": access, "calls": calls}
+
+
+_PLANTED_HOLD = '''
+def _op_planted(d, args):
+    with d._store_lock:
+        eid = d._st().upsert_entity(kind="doc", name=args["name"])
+    return {"id": eid}
+'''
+
+_PLANTED_DEFAULT = '''
+def _op_planted_default(d, args):
+    part = args.get("partition") or d._st()._partition_name
+    return {"partition": part}
+'''
+
+_PLANTED_STALE = '''
+def _op_gone(d, args):
+    return {}
+'''
+
+
+def _daemon_source() -> str:
+    import refmatrix.daemon as dm
+    return Path(dm.__file__).read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("case", ["holds", "binding-access", "planted-hold",
+                                  "planted-default", "stale-exempt"])
+def test_every_writer_lock_hold_binds_its_partition(case):
+    """bug-586 T3 (spec D3, R2's pin): the guard over daemon.py's AST. `holds`: every function
+    that references `_store_lock` is `_daemon_bind`, `_partition_keeping_yield` or exempt with
+    its reason, and no exempt name is stale. `binding-access`: no `_partition_name`,
+    `partition_name` or `_partition_id` attribute anywhere in daemon.py, and `binding()` /
+    `rebind()` only in the yield and `_read_with_fallback`. The three planted cases prove the
+    checker fails: an op holding the lock unbound is named, a default read off the binding is
+    named, an exempt entry with no lock reference is named stale."""
+    if case == "holds":
+        f = _binding_findings(_daemon_source(), _HOLD_EXEMPT)
+        assert not f["holds"] and not f["stale"], (
+            f"{len(f['holds'])} writer-lock hold(s) outside _daemon_bind: "
+            f"{', '.join(f['holds'])}"
+            + (f"; stale exempt: {', '.join(f['stale'])}" if f["stale"] else ""))
+    elif case == "binding-access":
+        f = _binding_findings(_daemon_source(), _HOLD_EXEMPT)
+        assert not f["access"] and not f["calls"], (
+            f"{len(f['access'])} binding attribute access(es) in daemon.py, want 0"
+            + (f"; binding()/rebind() outside the yield: {', '.join(f['calls'])}"
+               if f["calls"] else "")
+            + f"\n{', '.join(f['access'])}")
+    elif case == "planted-hold":
+        f = _binding_findings(_PLANTED_HOLD, {})
+        assert f["holds"] == ["_op_planted"], f
+    elif case == "planted-default":
+        f = _binding_findings(_PLANTED_DEFAULT, {})
+        assert [a.split(":")[0] for a in f["access"]] == ["_op_planted_default"], f
+    else:
+        f = _binding_findings(_PLANTED_HOLD, {"_op_planted": "planted", "_op_gone": "planted"})
+        assert f["stale"] == ["_op_gone"] and f["holds"] == [], f
+        f = _binding_findings(_PLANTED_STALE, {"_op_gone": "planted"})
+        assert f["stale"] == ["_op_gone"], f
