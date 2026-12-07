@@ -65,3 +65,12 @@ limits: tool_calls=450 commits=16 active_min=240
   lead reviews it whole before approval.
 
 limits: tool_calls=650 commits=24 lane_runs=1 active_min=360
+
+- **A2 (2026-12-07, the lead; L574):** your five points to arch-360 are settled by L574, which
+  takes your recommendations (commit node `commit/<full sha>` with the prefix as alias; an
+  explicit `weight=` overrides `_authority`, verbatim string kept; attributes ride pending refs,
+  the root mirror, 0.1 duplicates first-line-wins counted, multi-target lines; one rebuild-parity
+  script widened by 36.8; colon keys kept as written, `row` for a table row). `sighted-in` takes
+  `severity`. arch-360 folds them into ADR 0009 now. Fold them into `#d2-edges-agreed` (the
+  pending marks become settled, citing L574), commit, run the GMD gate, and send the final
+  report.

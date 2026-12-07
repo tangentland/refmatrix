@@ -5,7 +5,7 @@ title: "ch-security-auditor — Security Auditor"
 tags: [agent, cat-herder]
 metadata:
   node_type: agent
-  version: 1.2.0
+  version: 1.3.0
 name: "ch-security-auditor"
 description: "Security reviewer covering authn/authz, input validation, secrets, dependencies, transport security, access control, deployment hardening, and API protection. Reports vulnerabilities by severity."
 tools: [Read, Grep, Glob, Bash, Task, mcp__rmx__context, mcp__rmx__query, mcp__rmx__search, mcp__rmx__memory_recall, mcp__rmx__graph, mcp__rmx__locate, mcp__rmx__where]
@@ -42,6 +42,8 @@ boundaries, the credential and data-handling rules, and the source roots to audi
 project specifics into this file: put them in the project overlay.
 
 If your preloaded skills do not include `ch-security-auditor-local` and `.claude/agents/ch-security-auditor.local.md` exists, read it first.
+
+<!-- rmx:preloads -->
 
 ---
 

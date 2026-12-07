@@ -3,7 +3,7 @@
 with a required session, a 25 s synchronous budget, submit-then-poll, and idempotency keys settled
 in the write's own transaction.
 
-RED tests from `workflow/plans/plan-24-mod-transport-tasks/task-24.2-daemon-verb-host-http.md`
+RED tests from `workflow/finished/plans/plan-24-mod-transport-tasks/task-24.2-daemon-verb-host-http.md`
 (`#acceptance` AC-1..AC-16). Written 2026-12-01 by red-242 BEFORE the build; the GREEN builder
 makes them pass and never edits them. Each test names its AC; the per-test E line at the base is in
 `workflow/implementation_summaries/task-24.2-red-notes.md`.

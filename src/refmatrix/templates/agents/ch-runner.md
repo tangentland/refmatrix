@@ -5,7 +5,7 @@ title: "ch-runner — the test runner (a named test set or the full suite, read 
 tags: [agent, cat-herder]
 metadata:
   node_type: agent
-  version: 1.1.0
+  version: 1.2.0
 name: "ch-runner"
 description: "Runs a named test set or the full suite on an isolated test slot at a committed sha, polls its log to a deadline, and compares every failure with a baseline log by E line, naming the registry row of each known failure. Changes no file but the copied log."
 tools: [Read, Grep, Glob, Bash, mcp__rmx__context, mcp__rmx__query, mcp__rmx__search, mcp__rmx__memory_recall, mcp__rmx__graph, mcp__rmx__locate, mcp__rmx__where]
@@ -37,6 +37,8 @@ slots and their scripts, how many runs may be in flight, the baseline logs, the 
 Never hardcode project specifics into this file: put them in the project overlay.
 
 If your preloaded skills do not include `ch-runner-local` and `.claude/agents/ch-runner.local.md` exists, read it first.
+
+<!-- rmx:preloads -->
 
 ---
 

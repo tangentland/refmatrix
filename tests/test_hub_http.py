@@ -2,7 +2,7 @@
 discovery (`rmx_discover`), global memory (`tier="both"` on the hub), the federated and bus verbs
 (`tier="hub"`, dispatched in-process), and the 25 s synchronous rule for a global write.
 
-RED tests from `workflow/plans/plan-24-mod-transport-tasks/task-24.3-hub-http-discovery.md`
+RED tests from `workflow/finished/plans/plan-24-mod-transport-tasks/task-24.3-hub-http-discovery.md`
 (`#acceptance` AC-1..AC-4, AC-6, AC-7, and R1/R3/R4/R5/R8 where the ACs leave them open). Written
 2026-12-02 by red-243 BEFORE the build; the GREEN builder makes them pass and never edits them.
 Each test names its AC; the E line each fails on at base is in
