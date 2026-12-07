@@ -275,6 +275,10 @@ def focus_summarize(session, promote, is_global, timeout):
     # options to it and renders the answer (the words below are this command's, the verb raises
     # typed errors and returns data).
     from refmatrix import verbs as _verbs
+    if promote and not is_global:
+        # bug-584 (L516): a project promote from a store-less dir is refused before the write;
+        # `--global` keeps its own route and the session ring stays under `_root()`.
+        _cli._memory_write_root()
     try:
         res = _verbs.focus(_cli._root(), action="summarize", session=session, promote=promote,
                            global_=is_global, timeout=float(timeout),

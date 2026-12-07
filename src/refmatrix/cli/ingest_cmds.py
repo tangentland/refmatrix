@@ -956,10 +956,15 @@ def _ts_short(ts: float | None) -> str:
 @click.option("--path-map", "path_map", multiple=True, metavar="FROM=TO",
               help="With --dry-run: rewrite stored paths under FROM to TO before "
                    "comparing (a relocated copy of the memdir). Repeatable.")
+@click.option("--global", "is_global", is_flag=True,
+              help="With --as-memory: write to the shared global store (~/.refmatrix). "
+                   "Without it, an --as-memory ingest from a directory with no project "
+                   "store is refused, unless it is the home dir's own memory dir (bug-584).")
 def ingest_gmd(targets: tuple[Path, ...], verbose: bool,
                as_memory: bool, memory_mtype: str, prestage: bool,
                detach: bool, progress: bool, dry_run: bool = False,
-               store_snapshot: "Path | None" = None, path_map: tuple = ()):
+               store_snapshot: "Path | None" = None, path_map: tuple = (),
+               is_global: bool = False):
     """Ingest Graph Markdown (GMD) docs. Walks dirs for *.gmd/*.md files
     that carry `gmd:` frontmatter; non-GMD files are skipped.
 
@@ -986,8 +991,14 @@ def ingest_gmd(targets: tuple[Path, ...], verbose: bool,
         render_ignored_line, render_memory_skip_line,
     )
 
-    root = _cli._root()
     resolved = [Path(t).resolve() for t in targets]
+    if is_global and not as_memory:
+        raise click.UsageError("--global goes with --as-memory: the global store takes memory "
+                               "only")
+    # bug-584 (L516): a memory ingest resolves its store through the one memory-write check; a
+    # store-less dir is refused here, before a daemon is dialled or a row written.
+    root = (_cli._memory_write_root(to_global=is_global, sources=resolved) if as_memory
+            else _cli._root())
     # Pin partition so --as-memory rows land where `rmx memory list/recall`
     # will see them. The daemon's bound partition is the code-sync target
     # and typically is NOT the caller's memory-<project> partition; without

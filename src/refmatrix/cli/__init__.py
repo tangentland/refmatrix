@@ -140,12 +140,50 @@ def _root() -> Path:
     explicit (`rmx init`) only. The walk lives in `discovery` so the instruction
     dispatcher's `where: user-store` judges a call's store with the same resolver
     (bug-389, 2026-11-29: a subagent's `rmx sync` from a clone writes the global
-    store); `where: store` does not use it yet (bug-395)."""
+    store); `where: store` does not use it yet (bug-395).
+
+    A memory write's explicit `--global` (`_memory_write_root(to_global=True)`) wins over
+    both: every helper the command reaches then resolves the global store."""
+    if _global_write:
+        from refmatrix.taxonomy import user_home
+        return user_home()
     env = os.environ.get("REFMATRIX_ROOT")
     if env:
         return Path(env)
     from refmatrix import discovery
     return discovery.resolve_root(_cwd().resolve())
+
+
+# Set by `_memory_write_root(to_global=True)` (a memory write's `--global`), reset by main()'s
+# callback on every invocation; read by `_root()`.
+_global_write: bool = False
+
+
+def _memory_write_root(*, to_global: bool = False, sources: "tuple | list" = ()) -> Path:
+    """THE store of a CLI memory write (bug-584, ruling L516, 2026-12-06): every command that
+    writes memory rows resolves its store here, never with a bare `_root()`, so the refusal
+    is one check (`discovery.refuse_storeless_memory_write`) on every path: `memory add`,
+    `ingest-gmd --as-memory` (sync, `--detach`, `--progress`, `--prestage`), `memory
+    sync-disk`, `save-state` (with `--precompact`; its promote and bridge), `focus summarize
+    --promote` and `session ingest`.
+
+    `to_global` (the command's `--global`) is the explicit route: the global store, and
+    `_root()` answers it for the rest of the command. Otherwise a directory with no project
+    store gets one `Error: no store here: run rmx init, or pass --global` line and exit 1,
+    before the command writes anything; the home dir and its own memory dir (`sources`, the
+    memory dirs the write reads from) still reach the global store. Before this, `_root()`'s
+    global fallback took the write: 211 of the global store's 232 memory rows came from other
+    projects' memory dirs (leak audit L1), and `--scope both` recall served them everywhere."""
+    global _global_write
+    if to_global:
+        _global_write = True
+        return _root()
+    from refmatrix import discovery
+    try:
+        discovery.refuse_storeless_memory_write(_cwd().resolve(), sources)
+    except discovery.StorelessMemoryWrite as exc:
+        raise click.ClickException(str(exc)) from exc
+    return _root()
 
 
 def _root_without_cwd() -> Path:
@@ -871,8 +909,9 @@ def _replica_read(fn):
 )
 def main(partition: str | None):
     """Roaring-bitmap reference matrix for docs, code, concepts."""
-    global _partition_override
+    global _partition_override, _global_write
     _partition_override = partition
+    _global_write = False
     # Runs before any subcommand body (click invokes the group callback first), so a refused
     # store gets its one line before a command prints, writes or spawns anything (S1 R5).
     if click.get_current_context().invoked_subcommand != "mcp":

@@ -13,7 +13,7 @@ import os
 import plistlib
 import subprocess
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterable
 
 from refmatrix import launchctl
 from refmatrix.taxonomy import user_home
@@ -110,11 +110,15 @@ def root_from_projects_slug(cwd: Path) -> "Path | None":
         return None
     slug = rel.parts[0]
     for root in discover_roots():
-        proj = root.parent
-        encoded = str(proj.resolve()).replace("/", "-").replace("_", "-")
-        if encoded == slug:
+        if projects_slug(root.parent) == slug:
             return root
     return None
+
+
+def projects_slug(path: Path) -> str:
+    """Claude Code's lossy encoding of a project dir into its `~/.claude/projects/<slug>` name:
+    `/` and `_` become `-` (the encoding `handoff.default_memory_dir` writes with)."""
+    return str(Path(path).resolve()).replace("/", "-").replace("_", "-")
 
 
 def _store_walk(cwd: Path) -> "Path | None":
@@ -147,6 +151,65 @@ def resolve_root(cwd: Path) -> Path:
     so it can disagree with this resolver: a write from a `~/.claude/projects/<slug>/` cwd
     reaches the slug's project store here but is no store there (bug-395, open)."""
     return _store_walk(cwd) or user_home()
+
+
+# bug-584, ruling L516 (the user on Q240, 2026-12-06): the line a store-less memory write is
+# refused with. The leak audit (L1) found 211 of the global store's 232 memory rows came from
+# other projects' memory dirs, each written by a memory write run where `resolve_root` found no
+# project store and fell back to the global store; recall's `--scope both` then served them to
+# every project.
+STORELESS_MEMORY_WRITE = "no store here: run rmx init, or pass --global"
+
+
+class StorelessMemoryWrite(Exception):
+    """A memory write that would reach the global store only because its directory has no
+    project store (bug-584). Its message starts with `STORELESS_MEMORY_WRITE`."""
+
+
+def home_projects_dir() -> Path:
+    """`~/.claude/projects/<slug of the home dir>`: the Claude project dir of the directory
+    that holds the global store (`user_home().parent`, `~` outside tests). Its `memory/` is the
+    one memory dir whose files the global store takes without `--global` (L516)."""
+    return Path.home() / ".claude" / "projects" / projects_slug(user_home().parent)
+
+
+def _home_owned(p: Path) -> bool:
+    """`p` is the home dir itself or inside the home dir's Claude project dir."""
+    p = Path(p).resolve()
+    if p == user_home().parent.resolve():
+        return True
+    home_proj = home_projects_dir().resolve()
+    return p == home_proj or home_proj in p.parents
+
+
+def refuse_storeless_memory_write(cwd: Path, sources: "Iterable[Path]" = ()) -> None:
+    """THE check of a memory write that names no store (bug-584, L516). Raises
+    `StorelessMemoryWrite` when the write would fall back to the global store from a directory
+    with no project store; returns when the write has a store of its own.
+
+    It has one when `$REFMATRIX_ROOT` names one, or `_store_walk(cwd)` finds a project store
+    (not the global one; the walk maps a `~/.claude/projects/<slug>/` cwd to its project). With
+    neither, only the home dir's own writes may land in the global store: `cwd` is the home
+    dir or inside its Claude project dir, and every file source (`sources`: the memory dirs an
+    ingest or a save-state writes from) is inside that project dir too. An explicit `--global`
+    never reaches here (the CLI's `_memory_write_root` returns the global store first). Reads
+    never call it: a store-less read still answers from the global store."""
+    if env_root() is not None:
+        return
+    cwd = Path(cwd)
+    walked = _store_walk(cwd)
+    if walked is not None and not is_global_root(walked):
+        return
+    srcs = [Path(s) for s in sources]
+    if _home_owned(cwd) and all(_home_owned(s) for s in srcs):
+        return
+    foreign = [str(s) for s in srcs if not _home_owned(s)]
+    why = (f"{cwd} has no project store at or above it"
+           + (f", and {', '.join(foreign)} is not the home dir's memory dir" if foreign
+              else ""))
+    raise StorelessMemoryWrite(
+        f"{STORELESS_MEMORY_WRITE}\n  ({why}; the global store takes memory only from "
+        f"--global or {home_projects_dir() / 'memory'})")
 
 
 def env_root() -> "Path | None":

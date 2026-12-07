@@ -159,6 +159,10 @@ def memory_grp():
                    "(~/.refmatrix/global) instead of this project.")
 def memory_add(name, content, mtype, tags, meta, protect, is_global):
     """Add or update a memory entity."""
+    # bug-584: a store-less dir is refused before anything is logged or written. `--global`
+    # keeps its own route (`verbs.global_write`), so the project root stays `_root()`'s.
+    if not is_global:
+        _cli._memory_write_root()
     _cli._memory_intent("memory_add")
     if content == "-":
         content = sys.stdin.read()
@@ -1727,13 +1731,18 @@ def memory_score(concept, explain, halflife_days, cap):
 @memory_grp.command("sync-disk")
 @click.argument("paths", type=click.Path(exists=True, path_type=Path),
                 nargs=-1, required=False)
-def memory_sync_disk(paths: tuple[Path, ...]):
+@click.option("--global", "is_global", is_flag=True,
+              help="Write to the shared global store (~/.refmatrix). Without it, a directory "
+                   "with no project store is refused (bug-584).")
+def memory_sync_disk(paths: tuple[Path, ...], is_global: bool = False):
     """Alias of `rmx ingest-gmd --as-memory <dir>` — the memory bridge.
 
     Kept because the p20-0 guardrail compiler shipped to every cat-herder
     project calls it on SessionStart (bsd-plan5-r2 #b-2-r2); removal trigger
     in workflow/deferral_registry.md. No PATHS = this project's memory dir.
     """
+    # bug-584: a store-less dir is refused before anything is logged or written
+    _cli._memory_write_root(to_global=is_global, sources=[Path(p).resolve() for p in paths])
     _cli._memory_intent("memory_sync_disk")
     click.echo("# rmx: `memory sync-disk` = `rmx ingest-gmd --as-memory <dir>`", err=True)
     if not paths:

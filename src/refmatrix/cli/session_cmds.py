@@ -139,7 +139,9 @@ def session_ingest_cmd(targets, all_projects, force, verbose, no_index):
     counted line naming it; the next tick catches up."""
     from refmatrix.session_ingest import indexer_lock, indexer_lock_path
 
-    root = _cli._root()
+    # bug-584 (L516): session cards are memory rows; indexing them from a store-less dir is
+    # refused (`--no-index` writes no row, so it keeps the plain root).
+    root = _cli._root() if no_index else _cli._memory_write_root()
     with indexer_lock(root) as holder:
         if holder is not None:
             click.echo(f"session ingest: skipped=1 — another indexer holds "
