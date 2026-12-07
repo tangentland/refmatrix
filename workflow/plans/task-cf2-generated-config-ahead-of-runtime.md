@@ -263,11 +263,14 @@ CF2 and 33.2 (telemetry retention, 0.94.0) both change `failure_report` and
   classified at report time. `lifetime` ({kind: count} under the current rule) is display only
   and is never subtracted, so reclassifying a row never says it again. A state without
   `said_total` starts from `_said_rows(state)`. The legacy `rows` and per-kind keys stay
-  written for a rollback.
+  written for a rollback. They are counted over the live `hook_failures.jsonl` only, not the
+  lifetime, because that file is all a release before 33.2 reads (CF2's position included). A
+  rollback therefore reads a position in the file it reads.
 - **Clamp.** If the lifetime total now is below `said_total`, nothing new is said. This
-  happens with a state file copied from another store, a hand edit, or a rollback that wrote
-  the legacy keys over a newer state. `said_total` is then reset to the lifetime total now, and
-  the report prints one line saying so. So the subtraction is never negative.
+  happens with a state copied from another store, a hand edit, or a rollback that kept
+  `said_total` from a newer class. `said_total` is then reset to the lifetime total now, and the
+  report prints one line: `rmx rules: failure report state said <said_total> rows, the class
+  holds <total>; reset, nothing said`. So the subtraction is never negative.
 - **CF2's key** is `capability_said`: `{"runtime": "<version>", "misses": [sorted names]}`. It
   holds no count and no position, so 33.2's rotation of `hook_failures.jsonl` never resets
   it. Whether a `skew` row is new comes from the authority above.
@@ -275,7 +278,8 @@ CF2 and 33.2 (telemetry retention, 0.94.0) both change `failure_report` and
   `capability_said`, and keeps today's position. 33.2's GREEN follows: it adds `said_total`,
   `lifetime`, the rollup, the frozen key and the clamp, and tests them (its R7: a state from
   before CF2 with usage-error rows already said, followed by a rotation). CF2's GREEN already
-  waits for 26.5 (L548). 33.2's RED can be written against this schema now.
+  waits for 26.5 (L548). 33.2's RED writes usage-error rows as literal `stderr` and imports
+  nothing CF2 adds, so it runs before and after CF2 merges (arch-331 `b7940b55`).
 
 {#failure-schema-body}
 
