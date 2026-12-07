@@ -28,3 +28,23 @@ You are arch-360, `ch-architect`. **Kind of work:** an ADR (36.0) and a feature 
 limits: tool_calls=450 commits=8 lane_runs=1 active_min=180
 
 ## Amendments {#amendments}
+
+- **A1 (2026-12-07, the lead; L568):** the user: "the refmatrix code, docs, memory focus has
+  really shifted toward execution maturity ... I am somewhat concerned that graph has suffered
+  because we're not leveraging it as part of the solutions we're creating". The ADR grounds the
+  design in the store's primitives (PROJECT_PROFILE `#primitives`): items as entities, code
+  areas, kinds, modes and mechanisms as concepts, scope and sightings as linkages (bitmaps),
+  `guard` and `encoded-as` as edges; `select` as set algebra over those bitmaps plus a graph walk
+  (PPR or neighbors) from the cue's files and symbols; the curator's "match by mechanism" as a
+  graph query, not a text match; the once-ledger and delivery rows as data the graph can read
+  back. Where a part cannot ride the graph, the ADR says why. 36.1's areas are concepts whose
+  membership the globs define, so they are queryable like any concept.
+
+- **A2 (2026-12-07, the lead; L569, Q333 = a):** attributes go on the edges. An item keeps only
+  intrinsic fields (kind, form, gist); its relationships are attributed `rel:` edges
+  (`scoped-to`, `sighted-in {date, level}`, `guarded-by` / `encoded-as`, `supersedes` /
+  `amends`); strength and status are derived from them. Today the bridge parses a `rel:` line's
+  `{...}` and drops it, and `entity_links` keeps one `weight`: the ADR decides how the store
+  keeps edge attributes (new task 36.8, before 36.2). arch-350 is amending 35.0 (GMD 0.2) the same
+  way; agree the edge-attribute syntax and shape with it by SendMessage. Plan 36 at master `14dc0433`
+  carries the amended `#pool` and 36.8.
