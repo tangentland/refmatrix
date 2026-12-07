@@ -1,0 +1,1 @@
+{ "name": "rp11", "version": "0.1.0", "description": "Probe batch 9: does a mod's $.prompt.submit wake an idle session, and does wait:false enter a running turn (row 6d, L527)" }

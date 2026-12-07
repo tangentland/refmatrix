@@ -1,0 +1,11 @@
+2026-12-07T07:18:07.039Z session.start interactive=false
+2026-12-07T07:18:07.083Z prompt.submit origin={"kind":"sdk"} turnId=undefined wait=false head=RUN-LONG: run 
+2026-12-07T07:18:07.094Z turn.start turnId=3169db46-a55e-43d5-af0c-4e984863c252 agentId=MAIN head=RUN-LONG: run 
+2026-12-07T07:18:15.085Z W2 submit begin wait=false
+2026-12-07T07:18:27.056Z W1 submit begin wait=undefined
+2026-12-07T07:18:27.949Z W2 submit resolved keys=text,origin
+2026-12-07T07:18:29.603Z turn.complete turnId=3169db46-a55e-43d5-af0c-4e984863c252
+2026-12-07T07:18:29.613Z turn.start turnId=32c11856-b91a-430c-8df2-d3bd20ff5902 agentId=MAIN head=The rp11 plugi
+2026-12-07T07:18:29.614Z W1 submit resolved keys=text,origin
+2026-12-07T07:18:30.415Z turn.complete turnId=32c11856-b91a-430c-8df2-d3bd20ff5902
+2026-12-07T07:18:30.433Z session.end
