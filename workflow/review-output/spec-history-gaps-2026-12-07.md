@@ -19,9 +19,11 @@ rel: related-to -> [[task-10.4-non-human-prompt-gate]]
 rel: related-to -> [[task-1s-gmd-section-verb]]
 rel: related-to -> [[task-35.4-section-verb]]
 rel: related-to -> [[task-35.0-gmd-0-2]]
+rel: related-to -> [[spec-gaps-2026-12-07]]
 
 hist-specs (ch-architect), a read-only history diff (L554). Each pair is the longer text in
-history against the current one, read at `master` `b5124e2f` (26.5 unchanged since `84ddb663`).
+history against the current one, read at `master` `b5124e2f` and re-checked at `3761b6b4` (no
+spec in scope changed between; 26.5 is the full redo merged at `84ddb663`).
 Every detail the older text holds and the current one lacks is classed: **lost** (still needed,
 missing: one line each, the old anchor, then the current anchor it belongs under), **dropped**
 (a ruling, an answered question or a scope cut removed it) or **superseded** (code or a built task
@@ -39,8 +41,10 @@ patch census). Lines of the shape "X is Y's" were checked at Y. {#pattern}
 
 rel: related-to -> [[task-27.5-cliquedb-at-session-boundary#r-202b-live]]
 
-The redo's own ledger ([[task-26.5-memory-organise-verb#ledger]]) accounts for almost every item,
-and its calls check out. Two do not. {#t265-lead}
+Compared against the 663-line full redo (arch-265 `a76118a7`, merged at `84ddb663`), not the
+493-line text. Its ledger ([[task-26.5-memory-organise-verb#ledger]]) was checked line by line
+against the rulings and questions, not taken as given ([[#t265-ledger-check]]). Two items are
+lost; one ledger call is wrong (L-265-1). {#t265-lead}
 
 **Lost**
 
@@ -62,13 +66,35 @@ and its calls check out. Two do not. {#t265-lead}
   every explicit `project` passes. Belongs under [[task-26.5-memory-organise-verb#d2-explicit]],
   R1's parameter list ([[task-26.5-memory-organise-verb#red-table]]). {#l-265-2}
 
-**Dropped** (check the calls): the two parts and their rules (Q113, then Q313: one build, no
-reroute); the whole bug-220 reroute, R-220b-f, AC-220, the routes table and the `fresh-*`
-sections that serve it (Q313: its own spec, written from the archive, which is kept whole); the
-Q8 b lines (Q8 = a); revision rounds 1-14 and the approvals (L550); the forced re-bridge of every
-save-state, now the `mtype_repair` rows (Q315); the caller's root as a slug candidate, now
-excluded (the archive's P3, decided at L138); bug-202's build (Q114 = a, but see L-265-1).
-{#t265-dropped}
+**The ledger's "moved out or dropped" calls, checked** {#t265-ledger-check}
+
+- **Holds:** bug-208 to fix-208 (Q312 = a, L551; fix-208 merged, below); the two parts (Q113 = a,
+  then Q313 = a turns part 2 into its own spec); the reroute and every item filed under it
+  (R-220b-f, `#r-220-every-dir`, AC-220, the routes table, `#fresh-routing`, `#fresh-refusal`,
+  `#fresh-classifier`, `#fresh-job-error`, `#fresh-sync-plain`, `#fresh-callers`,
+  `#fresh-bounds`) to bug-220's spec (Q313 = a, L551); R-220f's probe answered
+  (`measurement-m2-cross-partition-rel-2026-11-29#answer` exists); the derive flip (P1): none
+  here, since the redo edits no `_DERIVE_PASS_MODULES` file (`store.py:723`: `ingest.py`,
+  `ingest_gmd.py`, `session_ingest.py`, `embedder.py`, `vectors.py` and the rest; `daemon.py`,
+  `cli/` and `memory_layout.py` are in no pass's set); T2-O1 to bug-220's spec, T2-O3 to fix-208,
+  T2-O4 to AC-7, T2-O5 to 26.8 AC-8 (present, Q115 = a); Q8 b (Q8 = a, POP row G22); P7 to 26.9
+  (plan-26 `#rev-note-fresh`: "ruled at 26.9's entry rewrite", L301); P8 (ADR-0005 Accepted);
+  P9 (Q113, then Q313); the revision rounds and approvals as history (L550), their rules being in
+  the carried list, which the item-by-item read above confirms; the freshness proposals decided
+  (L138, L162).
+- **Wrong:** R-202a and R-202b to 27.5 under Q114 (L-265-1). Q114 = a moved only the decision to
+  build `--force-rebridge`; T2-O2's "→ 27.5" is right for the live restore only.
+- **Holds, with a note:** Q313's question text names bug-220 as "the bridge's twin purge loses an
+  edge", the R-220f slice; the ledger sends the whole `#bug220-route` there, which matches L551
+  ("bug-220 gets its own spec") and the redo's `#q2` ("written from the archive's
+  `#bug220-route`"). That spec has no owner yet (the redo's SA-8; POP commit `58c313c2`), so
+  everything filed under it waits on paper until one is named.
+
+Also dropped, outside the ledger's list: the forced re-bridge of every save-state, now the
+`mtype_repair` rows (Q315 = a); the caller's root as a slug candidate, now excluded (the
+archive's P3, decided at L138). One inbound cite went stale with the renumbering:
+`task-26.8-refmatrix-live-rollout.md:175` says "26.5 AC-8" for `--check`, which is the redo's
+AC-6; the redo's `#needs-268` already sends 26.8 to its next pass. {#t265-dropped}
 
 **Superseded:** R-208a-d and AC-208 by fix-208 (`b2010159`, merged at `3aca3122`; its summary names
 a test for each of AC-208 (a)-(e)); `cctree.slug_for` (bug-342's amendment) by
@@ -99,7 +125,7 @@ rel: related-to -> [[task-29.6-citation-and-pin-repoint]]
   [[task-29.6-citation-and-pin-repoint]] still depends on "29.5's `tools/repoint_citations.py`
   and its dry run" (its header and step 4, citing 29.5 `#ac-8`), so the tool has no builder.
   Belongs under [[task-29.5-split-giant-modules#r0]] item 11 and `#r9-after`; 29.6's spec needs the
-  matching amendment. Next to rev-specs' `spec-gaps-2026-12-07#t29b-citation-form` (the form, not
+  matching amendment. Next to rev-specs' [[spec-gaps-2026-12-07#t29b-citation-form]] (the form, not
   the pins); one owner can take both. {#l-29b-1}
 - **L-29b-2 (medium): a test that patches a re-export must fail.** Old `#ac-3`, third must-fail
   case: "a synthetic test that patches a `refmatrix.<core>` attribute that is a re-export (so the
@@ -217,7 +243,7 @@ test legs that went to 35.0's B rows without arriving. {#t1s-lead}
   nothing pins "findings that were already there never block" or the line-number masking of
   [[task-35.0-gmd-0-2#d4-replace]] step 5 (plant the finding below the span and change the span's
   line count). Belongs under 35.0 B4. The second leg also catches rev-specs'
-  `spec-gaps-2026-12-07#t350-path-mask` (a path in a message reads as new); one test serves both.
+  [[spec-gaps-2026-12-07#t350-path-mask]] (a path in a message reads as new); one test serves both.
   {#l-1s-3}
 
 **Dropped:** 1s R10's "lint: not run" and Q-b (35.4 Q2 = Q300: a missing toolkit is refused); the
