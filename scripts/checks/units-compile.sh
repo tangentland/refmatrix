@@ -8,12 +8,16 @@
 #
 # It fires when RMX_CHECK_FILES holds a path under src/refmatrix/templates/ (the packaged layer)
 # or .claude/{skills,triggers,checks,rules,agents,practices}/ (the local layer and the installed
-# copies). The compile is `instructions.compile_layers(instructions.load_layers("."))` under
-# the dev interpreter with PYTHONPATH=src, so it is THIS checkout's compiler over THIS
-# checkout's templates, never the deployed package (~0.3 s). It compiles the working tree, as
-# gmd-lint lints it: a partial stage is judged by the files on disk. The interpreter comes from
-# the one shared lookup, scripts/checks/dev-python.sh (bug-253's walk); none found is exit 127,
-# which the runner reports as `could not run`, named.
+# copies, and the local practice packs, A1). The compile is the one `rmx install-hooks` runs:
+# in a composed project (`compose.load(".")`), `compose.render(".", comp, strict=False)` and its
+# `compile_error`, since only the composition passes the active packs, so a local practice
+# pack's units compile there and nowhere else (green-0931 question 2); in an uncomposed one,
+# `instructions.compile_layers(instructions.load_layers("."))`. A failed stack detection is
+# exit 127. It runs under the dev interpreter with PYTHONPATH=src, so it is THIS checkout's
+# compiler over THIS checkout's templates, never the deployed package (~0.4 s). It compiles the
+# working tree, as gmd-lint lints it: a partial stage is judged by the files on disk. The
+# interpreter comes from the one shared lookup, scripts/checks/dev-python.sh (bug-253's walk);
+# none found is exit 127, which the runner reports as `could not run`, named.
 printf '%s\n' "$RMX_CHECK_FILES" \
   | grep -Eq '^(src/refmatrix/templates/|\.claude/(skills|triggers|checks|rules|agents|practices)/)' \
   || exit 0
@@ -41,12 +45,24 @@ if not os.path.realpath(instructions.__file__).startswith(src + os.sep):
     print(f"units-compile: refmatrix.instructions came from {instructions.__file__}, not this "
           "checkout'"'"'s ./src; the compile cannot run", file=sys.stderr)
     sys.exit(127)
+from refmatrix import compose, stacks
+refused = None
 try:
-    instructions.compile_layers(instructions.load_layers("."))
+    comp = compose.load(".")
+    if comp is None:
+        instructions.compile_layers(instructions.load_layers("."))
+    else:
+        refused = compose.render(".", comp, strict=False).compile_error
 except instructions.CompileRefused as e:
+    refused = e
+except stacks.DetectionError as e:
+    print(f"units-compile: the composed project'"'"'s stack detection failed ({e}); the "
+          "compile cannot run", file=sys.stderr)
+    sys.exit(127)
+if refused is not None:
     print(f"units-compile: the instruction units of this working tree do not compile; "
-          f"{len(e.errors)} refused:", file=sys.stderr)
-    for err in e.errors:
+          f"{len(refused.errors)} refused:", file=sys.stderr)
+    for err in refused.errors:
         print(f"refused {err}", file=sys.stderr)
     sys.exit(1)
 '

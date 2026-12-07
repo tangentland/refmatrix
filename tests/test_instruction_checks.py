@@ -1212,6 +1212,37 @@ def test_units_compile_in_a_clone(case, tmp_path, no_check_pp):
         assert "sample-gate" in _report(out), f"the refused unit is not named:\n{out[-2000:]}"
 
 
+@pytest.mark.repo_guard
+def test_units_compile_fires_on_a_practice_pack(no_check_pp):
+    """green-0931 A1 (GREEN's own case; RED's path table has no practice pack). A composed
+    project selects a local practice pack (`.claude/practices/fixp/`); a commit that grows the
+    pack's inject unit one byte past the 2,000 B cap is stopped by units-compile, which names
+    the pack's unit and the size. Only the composition passes the active packs to the loader,
+    so a compile of the uncomposed layers (`load_layers(".")`, the brief's first form) never
+    reads the pack and lets the commit through (green-0931 question 2), and a trigger set
+    without `.claude/practices/` never runs the compile."""
+    root, proj = iu.sandbox()
+    env = _uc_repo(root, proj, no_check_pp, must=True, RMX_DEV_PYTHON=iu.sys.executable)
+    iu.write_local_pack(proj)
+    iu.compose_flags(proj, practices=[iu.FIXP])
+    iu.git_ok(proj, "add", "-A", env=env)
+    iu.git_ok(proj, "commit", "-q", "-m", "fixture: a local practice pack, composed, hooks off",
+              env=env)
+    gate = f".claude/practices/{iu.FIXP}/triggers/fixp-gate.md"
+    over = iu.unit_md("fixp-gate", iu.ship_gate(), "G" * (_INJECT_CAP + 1))
+    argv = _commit(proj, env, {gate: over}, "green-0931: a practice pack's inject over its cap")
+    before = iu.head(proj, env)
+    rc, out, secs = iu.run_bounded(argv, cwd=proj, env=env, timeout=120)
+    assert rc is not None, f"the hook hung ({secs:.0f}s):\n{out[-1500:]}"
+    assert rc != 0, f"A1: a practice pack's over-cap inject was committed:\n{out[-2000:]}"
+    assert iu.head(proj, env) == before, "stopped, but HEAD moved"
+    assert [ln for ln in _failed_lines(out, _UC) if re.search(r"\bfail\b", ln)], (
+        f"A1: the stop does not name units-compile as failed:\n{out[-2000:]}")
+    report = _report(out)
+    assert "fixp-gate" in report, f"A1: the pack's refused unit is not named:\n{out[-2000:]}"
+    assert f"{_INJECT_CAP + 1:,} B" in report, f"A1: the size is not named:\n{out[-2000:]}"
+
+
 def _interpreter_walk_problems(scripts: "dict[str, str]", read) -> "list[str]":
     """The one-path rule for the dev-interpreter walk (bug-253; 0931-CF1 "one path, not a
     copy"): each script in `scripts` (name -> text) sources at least one repo file, they all

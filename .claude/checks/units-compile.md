@@ -53,6 +53,6 @@ unit:
 
 # The instruction units compile when a unit's source changes {#root}
 
-A commit that changes a file under `src/refmatrix/templates/` or `.claude/{skills,triggers,checks,rules,agents,practices}/` compiles both instruction layers of this checkout, as `rmx install-hooks` does, with this checkout's own `src/`. A refused unit (an inject unit's text over its 2,000 B cap, a bad `from:`, a duplicate id) stops it: a refusal that lands is a gate that silently stops delivering (bsd-0931 B1, bug-646). It compiles the working tree, as gmd-lint lints it.
+A commit that changes a file under `src/refmatrix/templates/` or `.claude/{skills,triggers,checks,rules,agents,practices}/` compiles the instruction units of this checkout as `rmx install-hooks` does (a composed project's render, with its practice packs), with this checkout's own `src/`. A refused unit (an inject unit's text over its 2,000 B cap, a bad `from:`, a duplicate id) stops it: a refusal that lands is a gate that silently stops delivering (bsd-0931 B1, bug-646). It compiles the working tree, as gmd-lint lints it.
 
 Fix: shorten or move the text each refusal names (keep detail in its own skill section and point to it from the one the gate takes), then stage the files.
