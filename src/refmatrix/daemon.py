@@ -7467,8 +7467,12 @@ def _op_memory_recall(d: Daemon, args: dict) -> dict:
     the lexical side the pure-dense `ann_search` op lacks. `fuse=False` falls
     back to pure dense. Reads on the daemon's read path bound to the requested
     memory partition, so content_rank (DuckDB, partition-scoped) and the Lance
-    ANN both target it; it never waits on the writer (bug-626). Fused hits carry
-    an RRF `score` (higher = better); dense hits carry the raw L2 `distance`."""
+    ANN both target it, off the writer lock (bug-626). Not always: `_read_with_fallback`
+    still falls back to the writer under `_store_lock`, with no wait bound, when the
+    snapshot lacks the partition (the debounce window after it is created) and when no
+    read store opens; a read there can wait behind a long write (bug-633, open; bsd-0931
+    S1). Fused hits carry an RRF `score` (higher = better); dense hits carry the raw L2
+    `distance`."""
     try:
         emb = d._embedder()
     except ImportError as exc:
@@ -7533,7 +7537,9 @@ def _op_memory_recall(d: Daemon, args: dict) -> dict:
 
     # bug-626 (2026-12-07): the search, the rerank docs and the item meta are READS, on the
     # daemon's own read path (`_read_with_fallback`, private: its own snapshot-file Store, as
-    # `snapshot_read` and `context` run), never the writer under `_store_lock`. Under the lock
+    # `snapshot_read` and `context` run), not the writer under `_store_lock`, except where
+    # `_read_with_fallback` itself falls back to the writer with no wait bound: a partition
+    # the snapshot lacks, or no read store at all (bug-633, open; bsd-0931 S1). Under the lock
     # this op waited on whatever write held the store, on a cli-pool worker it kept after its
     # caller left: on 0.93.0 the mod's prompt recall (the verb in the host, where no replica
     # leg runs) answered 503 at its 5 s deadline on 30 of 81 prompts in the live query.log of
