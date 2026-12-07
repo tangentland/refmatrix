@@ -1,0 +1,223 @@
+# frozen rows: 221 (status open|recurring|reopened) at 25c4bc76
+# row-7 path list: src/refmatrix/hooks.py, src/refmatrix/search_hooks.py, src/refmatrix/bus.py, src/refmatrix/init_agents.py, src/refmatrix/modctl.py, src/refmatrix/modgen.py, src/refmatrix/verbs_host.py, src/refmatrix/templates/agents/*, mod/*, .claude/agents/*, .claude/hooks/*, tests/*test_hooks*, tests/*test_search_hooks*, tests/*test_bus*, tests/*test_mod_*
+bug-055 | daemon-concurrency | unplaced
+bug-075 | retrieval-ranking | route 0.98.0
+bug-086 | retrieval-ranking | route 0.98.0
+bug-096 | silent-failure | unplaced
+bug-097 | budget-latency | route 0.95.0
+bug-099 | other | unplaced
+bug-100 | daemon-concurrency | unplaced
+bug-102 | retrieval-ranking | route 0.98.0
+bug-103 | memory-session | unplaced
+bug-104 | memory-session | unplaced
+bug-106 | graph-consistency | route 0.97.0
+bug-107 | graph-consistency | route 0.97.0 check-consequence
+bug-119 | silent-failure | unplaced
+bug-120 | graph-consistency | route 0.97.0
+bug-121 | graph-consistency | route 0.97.0 check-consequence
+bug-123 | silent-failure | unplaced
+bug-124 | other | unplaced
+bug-125 | generated-config | unplaced
+bug-136 | daemon-concurrency | unplaced | sha-cited 19cd05f in an open fix cell
+bug-151 | other | unplaced
+bug-152 | other | route row-7
+bug-153 | daemon-concurrency | route row-7
+bug-154 | other | unplaced
+bug-165 | retrieval-ranking | route 0.98.0
+bug-167 | retrieval-ranking | route 0.98.0
+bug-169 | generated-config | route row-7
+bug-180 | graph-consistency | route 0.97.0
+bug-182 | budget-latency | route 0.95.0
+bug-185 | budget-latency | route 0.95.0 | sha-cited 7aed8df in an open fix cell
+bug-186 | graph-consistency | route 0.97.0
+bug-188 | other | unplaced
+bug-189 | test-isolation | unplaced
+bug-194 | budget-latency | route 0.95.0
+bug-201 | graph-consistency | route 0.97.0
+bug-203 | daemon-concurrency | unplaced
+bug-207 | daemon-concurrency | unplaced
+bug-208 | memory-session | unplaced
+bug-210 | silent-failure | unplaced
+bug-213 | graph-consistency | route 0.97.0
+bug-218 | graph-consistency | route 0.97.0
+bug-219 | graph-consistency | route 0.97.0
+bug-220 | graph-consistency | route 0.97.0 check-consequence
+bug-221 | graph-consistency | route 0.97.0
+bug-222 | retrieval-ranking | route 0.98.0
+bug-223 | silent-failure | unplaced
+bug-226 | daemon-concurrency | unplaced
+bug-232 | generated-config | unplaced
+bug-233 | memory-session | unplaced
+bug-234 | silent-failure | unplaced
+bug-235 | generated-config | unplaced
+bug-236 | retrieval-ranking | route 0.98.0
+bug-237 | budget-latency | route 0.95.0
+bug-238 | retrieval-ranking | route 0.98.0 check-consequence
+bug-243 | budget-latency | route 0.95.0
+bug-246 | budget-latency | route 0.95.0 | sha-cited 6676f39 in an open fix cell
+bug-247 | graph-consistency | route 0.97.0 check-consequence
+bug-248 | graph-consistency | route 0.97.0
+bug-250 | graph-consistency | route 0.97.0
+bug-251 | graph-consistency | route 0.97.0
+bug-259 | graph-consistency | route 0.97.0
+bug-260 | graph-consistency | route 0.97.0
+bug-261 | generated-config | unplaced
+bug-262 | graph-consistency | route 0.97.0
+bug-263 | other | unplaced
+bug-265 | graph-consistency | route 0.97.0
+bug-266 | other | unplaced | sha-cited 7ceedb4 in an open fix cell
+bug-281 | test-isolation | unplaced
+bug-282 | test-isolation | unplaced
+bug-286 | daemon-concurrency | unplaced
+bug-289 | test-isolation | unplaced
+bug-291 | test-isolation | unplaced
+bug-305 | other | unplaced
+bug-306 | budget-latency | route 0.95.0
+bug-312 | graph-consistency | route 0.97.0 | sha-cited 83a1adbf in an open fix cell
+bug-313 | graph-consistency | route 0.97.0
+bug-314 | retrieval-ranking | route 0.98.0
+bug-315 | retrieval-ranking | route 0.98.0
+bug-317 | graph-consistency | route 0.97.0
+bug-320 | memory-session | unplaced
+bug-321 | silent-failure | unplaced
+bug-322 | daemon-concurrency | unplaced
+bug-323 | retrieval-ranking | route 0.98.0
+bug-324 | generated-config | route row-7
+bug-327 | silent-failure | unplaced
+bug-328 | test-isolation | unplaced
+bug-333 | silent-failure | unplaced
+bug-337 | budget-latency | route 0.95.0
+bug-339 | test-isolation | unplaced
+bug-342 | memory-session | unplaced
+bug-343 | silent-failure | unplaced
+bug-346 | docs-process | route 0.99.0-docs check-misleads | sha-cited 9ea57bc9 in an open fix cell
+bug-350 | graph-consistency | route 0.97.0 check-consequence
+bug-354 | memory-session | unplaced
+bug-355 | other | unplaced
+bug-356 | other | unplaced
+bug-371 | docs-process | route 0.99.0-docs check-misleads
+bug-372 | graph-consistency | route 0.97.0
+bug-373 | other | unplaced
+bug-385 | other | unplaced
+bug-386 | graph-consistency | route 0.97.0
+bug-390 | other | unplaced
+bug-395 | other | unplaced
+bug-396 | budget-latency | route 0.95.0
+bug-397 | other | unplaced
+bug-399 | docs-process | route 0.99.0-docs check-misleads
+bug-402 | docs-process | route 0.99.0-docs check-misleads
+bug-423 | graph-consistency | route 0.97.0
+bug-426 | daemon-concurrency | unplaced
+bug-429 | budget-latency | route 0.95.0
+bug-432 | test-isolation | unplaced
+bug-438 | generated-config | unplaced
+bug-439 | docs-process | route 0.99.0-docs check-misleads
+bug-440 | test-isolation | unplaced
+bug-442 | silent-failure | unplaced
+bug-443 | other | unplaced
+bug-444 | generated-config | unplaced
+bug-445 | budget-latency | route 0.95.0
+bug-446 | docs-process | route 0.99.0-docs check-misleads
+bug-447 | generated-config | unplaced | sha-cited dc1e462d in an open fix cell
+bug-448 | generated-config | unplaced
+bug-449 | memory-session | unplaced
+bug-450 | other | unplaced
+bug-451 | budget-latency | route 0.95.0
+bug-453 | generated-config | unplaced
+bug-454 | test-isolation | unplaced
+bug-455 | docs-process | route 0.99.0-docs check-misleads
+bug-458 | docs-process | route 0.99.0-docs check-misleads
+bug-459 | budget-latency | route 0.95.0
+bug-460 | graph-consistency | route 0.97.0
+bug-463 | silent-failure | unplaced
+bug-465 | other | unplaced
+bug-468 | docs-process | route 0.99.0-docs check-misleads
+bug-469 | generated-config | unplaced
+bug-471 | test-isolation | unplaced | sha-cited 5ae44cea in an open fix cell
+bug-480 | docs-process | route 0.99.0-docs check-misleads
+bug-483 | other | unplaced
+bug-484 | docs-process | route 0.99.0-docs check-misleads
+bug-485 | daemon-concurrency | unplaced
+bug-486 | docs-process | route 0.99.0-docs check-misleads
+bug-488 | other | unplaced
+bug-489 | test-isolation | unplaced | sha-cited f4b40714 in an open fix cell
+bug-490 | generated-config | unplaced
+bug-491 | other | unplaced
+bug-492 | generated-config | unplaced | sha-cited c4e2b034 in an open fix cell
+bug-493 | test-isolation | unplaced
+bug-494 | docs-process | route 0.99.0-docs check-misleads | sha-cited 9dac86e1 in an open fix cell
+bug-495 | docs-process | close fixed db820132
+bug-496 | docs-process | route 0.99.0-docs check-misleads
+bug-501 | silent-failure | unplaced
+bug-502 | budget-latency | route 0.95.0
+bug-503 | budget-latency | route 0.95.0
+bug-504 | graph-consistency | route 0.97.0
+bug-505 | silent-failure | unplaced
+bug-506 | budget-latency | route 0.95.0
+bug-507 | test-isolation | unplaced
+bug-508 | graph-consistency | route 0.97.0 check-consequence
+bug-509 | daemon-concurrency | unplaced
+bug-510 | daemon-concurrency | unplaced
+bug-511 | daemon-concurrency | unplaced
+bug-512 | generated-config | unplaced
+bug-513 | generated-config | unplaced
+bug-514 | other | route row-7
+bug-515 | budget-latency | route 0.95.0
+bug-516 | budget-latency | route 0.95.0
+bug-517 | budget-latency | route 0.95.0
+bug-518 | budget-latency | route 0.95.0
+bug-519 | budget-latency | route 0.95.0
+bug-520 | budget-latency | route 0.95.0
+bug-521 | memory-session | unplaced
+bug-522 | docs-process | route 0.99.0-docs check-misleads
+bug-523 | other | unplaced
+bug-524 | daemon-concurrency | unplaced
+bug-525 | budget-latency | route 0.95.0
+bug-526 | graph-consistency | route 0.97.0
+bug-527 | silent-failure | unplaced
+bug-529 | graph-consistency | route 0.97.0
+bug-530 | silent-failure | unplaced
+bug-531 | other | unplaced
+bug-532 | memory-session | unplaced
+bug-533 | docs-process | route 0.99.0-docs check-misleads
+bug-534 | silent-failure | unplaced
+bug-536 | daemon-concurrency | route row-7
+bug-537 | budget-latency | route 0.95.0
+bug-538 | silent-failure | unplaced
+bug-540 | test-isolation | unplaced
+bug-541 | graph-consistency | route 0.97.0
+bug-542 | silent-failure | unplaced
+bug-543 | memory-session | unplaced
+bug-545 | silent-failure | unplaced
+bug-546 | test-isolation | unplaced
+bug-547 | other | unplaced
+bug-548 | other | unplaced | sha-cited 99fd314d in an open fix cell
+bug-552 | budget-latency | route 0.95.0
+bug-553 | other | route row-7
+bug-554 | other | unplaced
+bug-555 | memory-session | unplaced
+bug-556 | memory-session | unplaced
+bug-558 | daemon-concurrency | route row-7
+bug-559 | test-isolation | route row-7
+bug-560 | generated-config | unplaced
+bug-568 | budget-latency | route 0.95.0
+bug-573 | other | unplaced
+bug-575 | other | route row-7
+bug-577 | test-isolation | route row-7
+bug-578 | other | route row-7
+bug-579 | docs-process | route row-7
+bug-580 | daemon-concurrency | route row-7
+bug-581 | silent-failure | route row-7
+bug-582 | graph-consistency | route 0.97.0
+bug-583 | docs-process | route 0.99.0-docs check-misleads
+bug-585 | memory-session | unplaced
+bug-586 | daemon-concurrency | unplaced
+bug-589 | budget-latency | route 0.95.0
+bug-590 | other | unplaced
+bug-592 | other | unplaced
+bug-593 | silent-failure | unplaced
+bug-595 | daemon-concurrency | unplaced
+bug-596 | docs-process | route 0.99.0-docs check-misleads
+bug-599 | other | unplaced
+bug-602 | docs-process | route 0.99.0-docs check-misleads
+bug-603 | silent-failure | unplaced
