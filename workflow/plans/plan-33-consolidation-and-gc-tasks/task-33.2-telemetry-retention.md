@@ -20,7 +20,9 @@ metadata:
 > Approved by L537 with Q289's rotation ([[#d2-rotation]]) and every other question (a); a
 > segment's close drives the work through the rotate event ([[#d2b-event]]; the user,
 > 2026-12-07, through the lead); Q-h answered (Q293 = a, L540): `summary` is the third
-> built-in subscriber, every other candidate later or elsewhere.
+> built-in subscriber, every other candidate later or elsewhere. Build order (arch-cf1b,
+> 2026-12-07, [[#d6-cf2]]): CF2 merges first and 33.2's GREEN follows it, behind 26.5 (L548);
+> 33.2's RED can be written now.
 
 rel: part-of -> [[plan-33-consolidation-and-gc]]
 rel: implements -> [[plan-33-consolidation-and-gc#steps-table]]
@@ -58,15 +60,38 @@ for archiving and deleted only when asked; a daily rollup is written first and k
 `:692`), `recall-events.jsonl` (`emit_recall_events`; `use_observations.py:271` checks it) and
 `hook_failures.jsonl` (`hook_reports.record`, `hook_reports.py:93`, and the bash wrapper
 `hooks._counted`, `hooks.py:944`) append under the ledger's lock, `jsonl_ledger.locked`
-(`.<name>.lock`, flock). A new `append(..., reap=False, rotate_at=None)` never reaps. A CLI,
-hook or hub process passes no `rotate_at` and only appends; the store's daemon passes the
-segment size for its own root (`retention.rotate_at(root)`, set only in the process that
-installed the daemon's registry, [[#d2b-event]]), so its appends close a full segment
-([[#d2-rotation]] point 1). No whole-file pass ever runs on an append.
-The bash wrapper runs its one `printf >>` under `/usr/bin/lockf -k -t 2` on the same lock file
-(BSD `lockf` takes an `flock(2)` lock, the one Python's `fcntl.flock` takes); a lock it cannot
-get in 2 s, or a missing `lockf`, appends unlocked and says so on stderr. Each writer's failure
-policy is unchanged (6b's G6 owns it, below). {#d1-body}
+(`.<name>.lock`, flock). {#d1-lead}
+
+- **The Python writers** call a new `jsonl_ledger.append_line(path, line, *, rotate_at=None)
+  -> AppendResult`: it takes the writer's own serialized line, so every row's bytes stay as
+  today (`json.dumps(record)` for `cli.log` and `query.log`, `json.dumps(rec, default=str)` for
+  `recall-events.jsonl`, `hook_reports.record`'s own line), and `delivered_in_session`'s 4 MB
+  backward cap and `hook_reports._recent_keys`' tail read the same bytes. It never reaps and
+  takes no `now`, `keep_s` or `row_epoch`. The existing `append(path, row, *, now, keep_s,
+  row_epoch)` (sorted keys, ASCII escaping, reap when due) is unchanged for its three ledgers.
+- **Who closes.** A CLI, hook or hub process passes no `rotate_at` and only appends; the
+  store's daemon passes the segment size for its own root (`retention.rotate_at(root)`, set
+  only in the process that installed the daemon's registry, [[#d2b-event]]), so its appends
+  close a full segment ([[#d2-rotation]] point 1). `AppendResult` gains `closed` (the segment
+  path, or None). No whole-file pass ever runs on an append.
+- **The bash wrapper.** In `_counted`'s failure path (`hooks.py:989`) the one `printf … >>
+  '<root>/hook_failures.jsonl'` is wrapped, and nothing else changes; the `$( { <body> ; } …)`
+  capture before it keeps its form, so CF2's R8 parser still reads it. The rendered text:
+
+  ```
+  { /usr/bin/lockf -s -t 2 9 || printf 'rmx <hook>: hook_failures lock not taken in 2 s; row appended unlocked\n' >&2;
+    printf '<row>' "$(/bin/date +%s)" "$s" "$L" >> '<root>/hook_failures.jsonl'; } 9>> '<root>/.hook_failures.jsonl.lock';
+  ```
+
+  (one line in the rendered command). `lockf`'s file-descriptor form (`lockf [-s] [-t
+  seconds] fd`, man page: "used to lock inside a shell script") locks fd 9, which the group
+  holds open until its `}`; the lock is the `flock(2)` lock Python's `fcntl.flock` takes on
+  the same file. Nothing is re-quoted: the `printf` and its arguments are today's, so a cause
+  holding `'` or `%` is written as today. `9>>` creates the lock file when it is missing (a
+  first failure in a fresh store). A timeout, or a missing `/usr/bin/lockf` (exit 127), takes
+  the `||` branch: one stderr line, and the row is still appended, unlocked
+  ([[#d2-rotation]] point 7 counts such a row).
+- Each writer's failure policy is unchanged (6b's G6 owns it, below). {#d1-body}
 
 ## D2. Rotation, the per-class limits and the archive offer (Q289, L537) {#d2-rotation}
 
@@ -83,7 +108,9 @@ does it for its own root's four classes (the hub home's are the hub home daemon'
    rest), it renames the live file, under the lock it already holds, to `<class>.<seq>` (6
    digits, increasing; the next append starts a fresh live file) and raises the rotate event
    ([[#d2b-event]]) with reason `size`. A rename only: the lock is held no longer than the
-   append's. A segment is never written again.
+   append's. A locked writer never writes a closed segment; the one exception, the bash
+   wrapper's unlocked fallback, is point 7's. The segment's size at its close is recorded in
+   `telemetry-retention.json`.
 2. **The tick, as the backstop.** The daily `telemetry_retention` step on the existing tick
    thread (`_start_factslog_compact_tick`, `daemon.py:2819`; no new thread, plan `#scheduler`;
    Q286) does only what no append can: (a) the age cut for a ledger that never fills a segment:
@@ -92,9 +119,12 @@ does it for its own root's four classes (the hub home's are the hub home daemon'
    at or over 10 MiB that no daemon append closed (`hook_failures.jsonl`, whose writers are
    bash and CLI processes), reason `size`; (c) a live file over twice the segment size (today's
    files at the first run: dev `cli.log` 66 MiB becomes 7 segments) is renamed to
-   `<class>.rotating` and split at line boundaries, the first sequence number written to
-   `<class>.rotating.seq` first so a rerun after a crash writes the same names (readers ignore
-   that range while `<class>.rotating` exists), one event per segment; (d) the limits check of
+   `<class>.rotating` and split at line boundaries, in this order: the first sequence number
+   is written to `<class>.rotating.seq`; each segment is written to a temp name and renamed to
+   `<class>.<seq>`; `<class>.rotating` is removed; `<class>.rotating.seq` is removed. A rerun
+   after a crash reads the same first number and writes the same names. Readers follow
+   [[#d5-readers]]'s split rule, so they see each row once throughout. One event per segment,
+   raised after `<class>.rotating` is removed; (d) the limits check of
    point 3 for segments that aged past 60 days with no new close; (e) any rotate event not yet
    dispatched (a crash or a stop between a close and its subscribers).
 3. **The limits, per class.** A segment is past a limit when its newest row's day is more than
@@ -105,9 +135,11 @@ does it for its own root's four classes (the hub home's are the hub home daemon'
 4. **Rollup first.** Before a segment is offered, its rows roll up into
    `<class>.rollup.jsonl` (never rotated): one row per (segment, day, key) of [[#d4-keys]],
    `{"segment", "day", "class", "key", "rows", "sum"}`; a line that is not a JSON object is
-   counted on a `{"segment", "unreadable"}` row, never dropped unsaid. A segment the rollup names is never
-   rolled again, and lifetime counts are the rollup plus the raw rows of the files it does not
-   name, so a crash between the rollup and any later step counts each row once.
+   counted on a `{"segment", "unreadable"}` row, never dropped unsaid. A segment the rollup
+   names is never rolled again over the bytes it covers, and lifetime counts are the rollup
+   plus the raw rows of the files it does not name and of a named segment's bytes past its
+   rolled size (point 7), so a crash between the rollup and any later step counts each row
+   once.
 5. **Offer, never delete.** A rolled segment past a limit is recorded as offered in
    `<store>/telemetry-retention.json` (class, segment, bytes, first and last day, reason `age`
    or `size`, offered at). Nothing is deleted or moved by the daemon. With no answer the
@@ -117,6 +149,13 @@ does it for its own root's four classes (the hub home's are the hub home daemon'
    bytes, each subscriber's outcome); `rmx daemon status` and `rmx telemetry retention` list
    the last close and tick per class and the offers (`never` when none). A failed class or
    subscriber is loud there; the next still runs (plan `#counted`).
+7. **A late row in a closed segment is counted.** The bash fallback ([[#d1-body]]) can open
+   the live path just before a close and write just after it, so its row lands in the segment.
+   The tick (and every answer of D3, before it acts) compares each segment's size with its
+   recorded size; a segment that grew has its new tail rolled up as a supplement, keyed
+   `(segment, from_byte)` so it is rolled once, and its recorded size moves to the new end.
+   Lifetime counts read a segment's raw bytes past its rolled size as raw rows. Each
+   supplement is one `rmxd.log` line.
 
 ## D2b. The rotate event {#d2b-event}
 
@@ -167,6 +206,14 @@ no hook config, nothing a CLI or hook process loads. {#d2b-lead}
 - **Status.** `rmx daemon status --json` carries `retention`: per class the last close (time,
   segment, reason), the last tick run, the offered segments (count, bytes), subscriber failures
   and the last error; the text form prints one line per class.
+- **SessionStart cost.** 33.2 adds to `rules fire --event SessionStart` at most the offer
+  line (one line, at most 300 B, only when a segment was newly offered) and D6's lifetime
+  count. The offer line reads only `telemetry-retention.json`; the lifetime count reads the
+  `hook_failures` class (small: 44 KB in dev today) and its rollup. No segment of the three
+  large classes is read at SessionStart. The entry has no `hook_budget` channel today; CF2 adds
+  its capability check to the same entry in the same release. AC-15 measures the entry with
+  both: the second of 33.2 and CF2 to merge runs the joint measurement, and the figure goes in
+  its implementation summary and in both specs.
 
 ## D4. Rollup keys {#d4-keys}
 
@@ -175,16 +222,35 @@ no hook config, nothing a CLI or hook process loads. {#d2b-lead}
 | `cli.log` | `cmd` (mod rows) or `_subcommand_of(argv)`, `source`, `phase`, `_outcome_of(row)` | `latency_ms`; `out_bytes` and the rows that had it |
 | `query.log` | `kind`, `source`, `invocation`, `outcome` | `latency_ms`; rows with `cardinality` 0 |
 | `recall-events.jsonl` | `channel`, `invocation`, `stage`, `scope`, `kind` | none |
-| `hook_failures.jsonl` | `instructions._failure_kind(row)`, `hook` | none |
+| `hook_failures.jsonl` | `kind` as written in the row (absent: `dispatcher`), `hook`, `usage_error` (`bool(instructions.USAGE_ERROR_RE.search(row["stderr"]))`, computed when the row is rolled) | none |
 
-No session, name, query id, argv or body in a key. `rmx telemetry` (`summarize_cli_log`) and
+No session, name, query id, argv or body in a key. Every key is a field the writer wrote or a
+pure function of written fields fixed when the row is rolled, never a classification a later
+release recomputes: `hook_failures` is keyed on the written `kind`, `hook` and `usage_error`,
+not on `_failure_kind(row)`, which CF2 changes ([[#d6-cf2]]). `usage_error` is frozen at the
+roll: a later change to `USAGE_ERROR_RE` reclassifies raw rows only, never a rolled one, so a
+rolled `skew` count is history. A rollup row without `usage_error` (none is written, but a
+hand-made or older one) reads false. A row's kind, raw or rolled, is one rule,
+`instructions.failure_kind(kind, usage_error)` (CF2's: `skew` when `usage_error`, else the
+written `kind`, an absent or unknown one read as `dispatcher`); the hook_failures key function
+in `telemetry.py` imports `USAGE_ERROR_RE` from `instructions` inside the function, so neither
+module imports the other at load. `rmx telemetry` (`summarize_cli_log`) and
 `rmx telemetry --agent-usage` print one line of lifetime totals from the rollup, and say when
 their window starts before the oldest raw row on disk. {#d4-said}
 
 ## D5. Readers read the class {#d5-readers}
 
-`jsonl_ledger.class_files(path)` returns a class's files in order (segments, then the live
-file, minus the split-in-progress rule of D2 point 1). Every reader goes through it: `read_log`
+`jsonl_ledger.class_files(path)` returns a class's files in order: segments by sequence, then
+the live file. **The split rule** (D2 point 2 (c)): while `<class>.rotating` exists it is
+returned in place of the segments its split writes, namely every segment numbered from the
+first number in `<class>.rotating.seq` up; all their rows are still in `<class>.rotating`, so
+each row is read once. `.rotating` with no `.seq` file yet: no segment of the split exists, so
+nothing is left out. A `.seq` file with no `.rotating` (a crash between the last two steps):
+the split is complete, every segment is returned, and the next run removes the `.seq` file. A
+reader whose listed `.rotating` vanishes before it opens it lists the class again, once; a
+second vanish is an error it says. `delivered_in_session` at SessionStart during the first
+run's 156 MiB split therefore reads `.rotating` and loses or doubles nothing (AC-7).
+Every reader goes through `class_files`: `read_log`
 (`telemetry.py:703`), `read_cli_log` (`:783`), `read_query_log` (`:913`),
 `delivered_in_session` (`:1985`, its 4 MB backward cap continues into the newest segment),
 `agent_usage_report` (`:2193`, `:2280`, `:2312`), `hook_failures_view` (`:2983`),
@@ -192,15 +258,84 @@ file, minus the split-in-progress rule of D2 point 1). Every reader goes through
 `rmx log` (`cli/daemon_cmds.py:1264`, `:1364`), `failure_report` (`instructions.py:3154`) and
 `hook_reports._recent_keys` (`hook_reports.py:69`, its tail spanning a rotation). {#d5-body}
 
-## D6. The hook-failure report counts per kind for life (bug-333) {#d6-report}
+## D6. The hook-failure report counts the class for life (bug-333) {#d6-report}
 
-`failure_report` (`instructions.py:3126`) keeps, per kind, the lifetime count it has said
-(`lifetime` in `.hook_failures.reported.json`); the new rows of a kind are its lifetime count
-now minus that, and they are the newest rows of that kind in the class. Rows of a segment
-archived or deleted before they were said are said as a count (`N, K of them in a segment
-removed before this report`). A state without `lifetime` is read once by today's
-`_said_rows` and rewritten; the old keys are still written, so a rollback re-says rows at most
-once. {#d6-body}
+`failure_report` (`instructions.py:3126`) finds new rows today by one position in the live
+file (`_said_rows`, `rows[said:]`), and resets it to 0 when the file has fewer rows than the
+position (`:3166`: "the file was cut"). Rotation cuts the live file at every close, so that
+position would say the whole new live file again after each one. 33.2 replaces the position
+with one count over the class's lifetime, all kinds together:
+
+1. **`said_total`** in `.hook_failures.reported.json` is the rows of the class said in its
+   lifetime. It is the one authority for "new". The lifetime total now is D2 point 4's
+   lifetime count (the rollup's rows, plus the raw rows of the files it does not name and of a
+   named segment's bytes past its rolled size). The new rows are the newest (lifetime total
+   now − `said_total`) rows of the class, in class order (segments by sequence, the live file
+   last, rows by offset), classified at report time: a raw row by `_failure_kind(row)`, a
+   rollup row by `failure_kind(key.kind, key.usage_error)`. Each kind's line counts its new
+   rows; `said_total` becomes the lifetime total now. {#d6-said-total}
+2. **New rows no longer on disk.** A new row is read raw while its file is on disk (rolled or
+   not, so the line keeps its `since`, cause and `newest`). New rows in a segment already
+   archived or deleted exist only as rollup counts. They are said as a count inside their
+   kind's line: `N ... since <ts>, K of them in a segment removed before this report`, `since`
+   then being the oldest such segment's first day. {#d6-removed}
+3. **`lifetime`** ({kind: count} over the whole class under today's rule) is written for display
+   (`rmx telemetry`'s lifetime line, D3's SessionStart cost) and is never subtracted. A row that
+   a later release reads under another kind (CF2's `skew`) moves between `lifetime` counts and
+   is never said again, because "new" is counted over all kinds together. {#d6-lifetime}
+4. **Clamp.** When the lifetime total now is below `said_total` (a state file copied from
+   another store, a hand edit, or a rollback that kept `said_total` from a newer class), nothing
+   new is said, `said_total` is reset to the lifetime total now, and the report adds one line:
+   `rmx rules: failure report state said <said_total> rows, the class holds <total>; reset,
+   nothing said`. No count is ever negative. {#d6-clamp}
+5. **First read, rollback.** A state without `said_total` (0.93's, or CF2's alone) starts from
+   `_said_rows(state)`. That is correct across rotations: the position counts the live file
+   from its start, the class's first rows are the file's first rows, and no segment is removed
+   unasked, so before 33.2's first report the position equals the rows said in the class's
+   lifetime. The legacy `rows` and per-kind keys stay written, counted over the live file
+   `hook_failures.jsonl` alone, which is all a release before 33.2 reads, so a rollback reads a
+   position in the file it reads and re-says rows at most once. `capability_said` (CF2) holds
+   no count and no position; 33.2 carries it as found. {#d6-rollback}
+
+A row appended without the lock after the 2 s wait can land in a segment closed just before it
+(the bash wrapper opens the live path after the wait, D1). Its count is exact (the segment's
+tail past its rolled size is a supplement, D2 point 7), but in class order it sits before rows
+already said, so the line that counts it may name a newer row's cause. Accepted: the wrapper
+says the unlocked append on stderr, and the count is never lost or doubled. {#d6-body}
+
+**Shared with CF2** ([[task-cf2-generated-config-ahead-of-runtime]], 0.94.0, rev-specs
+`#t332-cf2`, `#tcf2-rotation`). CF2 changes the same function and state file: `_failure_kind`
+(a row read as `skew` from its `stderr`), `FAILURE_KINDS`, and `capability_said` in
+`.hook_failures.reported.json`. Were "new" a per-kind subtraction, rows said under `handoff`
+before CF2 and read as `skew` after it would go negative under one kind and be said again
+under the other. The schema below was agreed with arch-cf1b, who owns it, on 2026-12-07, and
+CF2 states the same text in its D4b (`#failure-schema`):
+
+- **One rule for a row's kind.** `instructions.failure_kind(kind, usage_error)`: `skew` when
+  `usage_error`, else the written `kind`, an absent or unknown one read as `dispatcher`.
+  `_failure_kind(row)` is `failure_kind(row.get("kind"),
+  bool(USAGE_ERROR_RE.search(row.get("stderr") or "")))`. `USAGE_ERROR_RE` and
+  `failure_kind` live in `instructions.py`; CF2's `capabilities` imports them.
+- **A stable rollup key** (D4): the written `kind`, `hook`, `usage_error`, frozen at the roll;
+  a rollup row without `usage_error` reads false.
+- **One authority for "new"**: `said_total` (D6 point 1). `lifetime` is display only (point 3).
+  A state without `said_total` starts from `_said_rows(state)`; the legacy keys stay written
+  (point 5).
+- **The clamp** (point 4), stated in both specs.
+- **`capability_said`** is CF2's: `{"runtime": "<version>", "misses": [sorted names]}`. It holds
+  no count and no position, so no rotation resets it; whether a `skew` row is new comes from
+  `said_total`.
+- **Build order.** CF2 merges first: it adds `skew`, `USAGE_ERROR_RE`, `failure_kind` and
+  `capability_said`, and keeps today's position. 33.2's GREEN follows it: it adds
+  `said_total`, `lifetime`, the rollup's frozen key and the clamp. CF2's GREEN waits for 26.5
+  (L548), so 33.2's GREEN waits behind both. 33.2's RED is written against this schema now:
+  its tests write usage-error rows as `_counted` writes them (click's `Error: No such
+  command ...` as literal `stderr`) and import nothing CF2 adds, so they collect and fail for
+  their named reason before and after CF2 merges. If the lead orders 33.2 first, the schema holds unchanged
+  and 33.2's GREEN adds `USAGE_ERROR_RE` (CF2 D4's forms) and `failure_kind` itself, with
+  `skew` absent from `FAILURE_KINDS` until CF2. {#d6-cf2}
+
+rel: depends-on -> [[task-cf2-generated-config-ahead-of-runtime]]
 
 ## D7. `rmxd.log`: a repeat once, a cap (bug-518) {#d7-rmxd}
 
@@ -264,11 +399,21 @@ every other kind keeps its body, which two `rmx telemetry` reports read (`teleme
   segment not yet offered; a segment archived and not yet removed) lifetime counts are exact
   and the next run finishes. {#ac-5}
 - **AC-6** No append is lost: rows appended by `rmx` during a rotation or while the test holds
-  the lock are in the class after it; the bash wrapper's append waits on a held lock. {#ac-6}
-- **AC-7** Every D5 reader returns the same rows across a rotation as before it.
-  {#ac-7}
+  the lock are in the class after it; the bash wrapper's append waits on a held lock; its row
+  is byte-identical to today's for a cause holding `'`, `%` and `"`; in a fresh store with no
+  lock file the wrapper creates it and writes its row; each Python writer's row bytes equal
+  today's. {#ac-6}
+- **AC-7** Every D5 reader returns the same rows across a rotation as before it, and the same
+  rows at each step of a split (`.rotating` alone; `.seq` written; some segments written;
+  `.rotating` removed; `.seq` removed): each row once, none lost. {#ac-7}
 - **AC-8** The SessionStart failure report says each hook-failure row once across a rotation
-  and an archive, and says removed unsaid rows as a count. {#ac-8}
+  and an archive, and says removed unsaid rows as a count; `said_total` after a report equals
+  the lifetime total (D2 point 4) and the per-key rollup plus the raw rows equal the rows
+  written. From a pre-CF2 (0.93) state whose usage-error rows were already said under
+  `handoff` and `agents`, a rotation and the next two reports say nothing again and print no
+  negative count, whatever `_failure_kind` reads those rows as. With `said_total` above the
+  lifetime total, the report says nothing new, prints the one clamp line and resets
+  `said_total`. The legacy `rows` key equals the live file's rows. {#ac-8}
 - **AC-9** `rmxd.log` rotates at its cap with one `.1`; an `rmx ingest` that streams progress
   across a rotation keeps streaming; a repeated skip is one line per change. {#ac-9}
 - **AC-10** A launchd log over 4 MiB is rotated at the next start; the start's own line is in
@@ -286,6 +431,17 @@ every other kind keeps its body, which two `rmx telemetry` reports read (`teleme
 - **AC-14** A ledger that never fills a segment: at day 0 + 61 the tick seals its rows older
   than 60 days into a segment, rolls it up and offers it, and keeps the newer rows live.
   {#ac-14}
+- **AC-15** The SessionStart entry's cost: on a store with three offered segments, a 10 MiB
+  `hook_failures` segment and a rollup of 1,000 rows, the median of 10 runs of the generated
+  `rules fire --event SessionStart` command gains at most 300 B of stdout and 20 ms of wall
+  time over the same store before 33.2; measured with CF2's check in place by whichever of the
+  two merges second. {#ac-15}
+- **AC-16** A row the bash wrapper writes unlocked into a segment after its close is counted:
+  the next tick rolls the segment's new tail once, lifetime counts include the row, and an
+  answer of D3 on that segment rolls the tail first. {#ac-16}
+- **AC-17** The generated hook config holds the new `_counted` form; the dev tree's
+  `.claude/settings.json` is regenerated in the same commit, and `test_repo_hooks_in_sync`
+  and `rmx install-hooks --check` pass on it. {#ac-17}
 
 ## RED tests {#red}
 
@@ -302,9 +458,9 @@ Locks are held by a real `jsonl_ledger.locked` in the test, never patched. {#red
 | R2 | `test_a_segment_past_60_days_or_the_class_size_is_rolled_up_and_offered` [age; size; both; live file over size (not offered); an unreadable line] | `tests/test_telemetry_retention.py` | AC-2, AC-3 | `AssertionError: no retention run in daemon status after the tick` |
 | R3 | `test_the_user_is_asked_before_a_segment_leaves` [SessionStart line once; second session silent; `--archive DIR`; `--delete` with yes; `--delete` answered no (kept); `--delete` with no terminal (kept, exit 1); destination with the same sha; with another sha (refused); live file and unoffered segment untouched; `rmx telemetry --since`, `--agent-usage`, `--zero-results` unchanged (pass)] | `tests/test_telemetry_retention.py` | AC-4 | `Error: No such command 'retention'.` |
 | R4 | `test_an_interrupted_rotation_or_answer_counts_each_row_once` [half-split `.rotating`; rollup without offer; archived and not removed] | `tests/test_telemetry_retention.py` | AC-5 | `AssertionError: no retention run in daemon status after the tick` |
-| R5 | `test_an_append_during_a_rotation_is_kept` [CLI row while the test holds the lock; wrapper row while the lock is held; `lockf` missing (unlocked, said)] | `tests/test_telemetry_retention.py` | AC-6 | `AssertionError: wrapper appended while the ledger lock was held` |
-| R6 | `test_readers_see_the_same_rows_across_a_rotation` [`rmx telemetry`; `--agent-usage`; `rmx cli-log`; `delivered_in_session` across the segment edge] | `tests/test_telemetry_retention.py` | AC-7 | (pass) at HEAD: no rotation exists; a guard for D5 |
-| R7 | `test_the_failure_report_says_each_row_once_across_a_rotation` [said then archived; archived unsaid; a pre-33.2 state file] | `tests/test_hook_reports.py` | AC-8, through the generated SessionStart command | `AssertionError: no retention run in daemon status after the tick` |
+| R5 | `test_an_append_during_a_rotation_is_kept` [CLI row while the test holds the lock; wrapper row while the lock is held; `lockf` missing (unlocked, said); a cause holding `'`, `%` and `"` (bytes as today); a fresh store with no lock file; each Python writer's row bytes as at HEAD] | `tests/test_telemetry_retention.py` | AC-6 | `AssertionError: wrapper appended while the ledger lock was held` |
+| R6 | `test_readers_see_the_same_rows_across_a_rotation` [`rmx telemetry`; `--agent-usage`; `rmx cli-log`; `delivered_in_session` across the segment edge; each of the five split states, built on disk by the test] | `tests/test_telemetry_retention.py` | AC-7 | the rotation cases pass at HEAD (no rotation exists), a guard for D5; the split-state cases fail: `AssertionError: 120 rows read twice during a split` |
+| R7 | `test_the_failure_report_says_each_row_once_across_a_rotation` [said then archived; archived unsaid (said as a count); a pre-33.2 state file (`_said_rows` once, then `said_total`); a 0.93 state holding 112 usage-error rows (click's `Error: No such command` as `stderr`) already said under `handoff` and `agents`, then a close and a rollup of their segment, then two SessionStarts: nothing said again, no negative count, the rollup key carries `usage_error: true`; `said_total` above the class total: the one clamp line, nothing said, reset; the legacy `rows` equals the live file's rows] | `tests/test_hook_reports.py` | AC-8, through the generated SessionStart command | `AssertionError: no retention run in daemon status after the tick` |
 | R8 | `test_rmxd_log_rotates_at_its_cap_and_tailers_follow` [cap 64 KiB; a streaming `rmx ingest`; two rotations keep one `.1`] | `tests/test_telemetry_retention.py` | AC-9 | `AssertionError: rmxd.log is 70 KiB over a 64 KiB cap, no rmxd.log.1` |
 | R9 | `test_a_repeated_skip_is_logged_once_per_change` [learn-disabled, 5 ticks, same depth; depth changes; 20 unchanged GMD docs] | `tests/test_daemon_learn_guard.py`, `tests/test_ingest_progress.py` | AC-9 | `AssertionError: 5 learn-disabled lines for one state` |
 | R10 | `test_a_launchd_log_is_capped_at_start` [daemon "already running" start; hub; session indexer] | `tests/test_telemetry_retention.py` | AC-10; the test opens the file `O_APPEND` as launchd does (the faked boundary: RED adds its `workflow/test_mock_registry.md` row with the test) | `AssertionError: daemon.stderr.log 5 MiB over a 4 MiB cap at start` |
@@ -312,6 +468,9 @@ Locks are held by a real `jsonl_ledger.locked` in the test, never patched. {#red
 | R12 | `test_query_log_keeps_no_prompt_text` [scan row; context row keeps its body] | `tests/test_telemetry_outcomes.py` | AC-12 | `AssertionError: prompt text in query.log` |
 | R13 | `test_the_rotate_event_runs_each_subscriber_once_off_the_request_thread` [gated subscriber, append returns; order; a raising subscriber; restart between two subscribers; tick interval set long; one `summary` line per close] | `tests/test_telemetry_retention.py`, an in-process `Daemon` (the `_make_daemon` shape of `tests/test_daemon_dense_ops.py`) with a test subscriber registered through `retention.on_rotate` | AC-13 | `AttributeError: module 'refmatrix' has no attribute 'retention'` |
 | R14 | `test_a_ledger_that_never_fills_is_cut_by_age` [hook_failures rows 61 and 10 days old; a class with no row past 60 days (nothing sealed)] | `tests/test_telemetry_retention.py` | AC-14 | `AssertionError: no retention run in daemon status after the tick` |
+| R15 | `test_the_session_start_entry_stays_within_its_cost` [the AC-15 store; with CF2's check once merged] | `tests/test_hook_wiring.py`, beside the SessionStart report tests | AC-15, through the generated command | `AssertionError: no offer line on a store with three offered segments` |
+| R16 | `test_a_late_unlocked_row_in_a_closed_segment_is_counted` [a segment grown past its recorded size; an answer on such a segment] | `tests/test_telemetry_retention.py` | AC-16 | `AssertionError: no retention run in daemon status after the tick` |
+| R17 | the existing `test_repo_hooks_in_sync` and `test_every_counted_producer_is_reported_at_session_start` | `tests/test_repo_hooks_in_sync.py`, `tests/test_hook_wiring.py` | AC-17 | (pass) at HEAD: guards; they fail if the render changes without the regenerated config or the sink text |
 
 {#red-table}
 
@@ -327,12 +486,20 @@ R13 restart case; a CLI append closing a segment → R1 CLI case; the age cut ke
 live → R14; closes left to the tick only → R13's long-interval case; a count row read as one
 call → R11's `rmx telemetry` case; an archive that removes before its sha check → R3
 other-sha case; `rmx telemetry` turned into a group without `invoke_without_command` → R3's
-unchanged-options case. {#mutants}
+unchanged-options case; a reader that skips both `.rotating` and its segments, or reads both →
+R6's split-state cases; the wrapper re-quoting its `printf` through `sh -c` → R5's quote case;
+the writers serialized by `append` (sorted, re-escaped) → R5's bytes case; the rollup keyed
+on `_failure_kind` or without `usage_error` → R7's 0.93 case (its key assertion); "new" as a
+per-kind lifetime minus said → R7's 0.93 case; the position kept and reset to 0 on a shorter
+live file → R7's said-then-archived case; no clamp (`said_total` left above the total) → R7's
+clamp case; the legacy `rows` written as the lifetime total → R7's legacy case; a grown segment never re-rolled → R16; the render
+changed without the regenerated `.claude/settings.json` → R17. {#mutants}
 
 ## Files {#files}
 
-`jsonl_ledger.py` (`append(reap=False, rotate_at=)`, the close, the split, `class_files`, the
-limits, the rollup, lifetime counts), a new `retention.py` (the rotate event's registry, queue
+`jsonl_ledger.py` (`append_line(path, line, *, rotate_at=None)`, `AppendResult.closed`, the
+close, the split and its order, `class_files` and the split rule, the limits, the rollup and its
+supplements, lifetime counts), a new `retention.py` (the rotate event's registry, queue
 and dispatch record, `rotate_at`, the built-in subscribers `rollup`, `limits`, `summary`),
 `telemetry.py` (the three writers, the readers through `class_files`, rollup keys, count rows
 in `_aggregate_cli_rows`, `summarize_context` and `agent_usage_report`, the lifetime line,
@@ -342,21 +509,36 @@ group, its `retention` subcommand, `rmx cli-log` and `rmx log` through `class_fi
 docs, `daemon.py` (`telemetry_retention` on the tick, the tick's wait on the event queue,
 `retention` in status, `_log`'s cap, the skip lines, the launchd cap), `hub.py` and
 `session_ingest.py` (the launchd cap at start), `verbs_host.py` (the empty-wait count),
-`hooks.py` (`_counted`'s `lockf`), `hook_reports.py`, `instructions.py` (`failure_report`),
-`use_observations.py`, `modctl.py`, `cli/ingest_cmds.py`, `ui/server.py` (reopen on rotation),
-`docs/SYSTEM.md` (retention, the offer, the answer). Tests above. {#files-body}
+`hooks.py` (`_counted`'s failure-path `lockf` group, D1's exact form), the dev tree's
+`.claude/settings.json` (regenerated by `rmx install-hooks --apply` in the same commit as the
+render change), `hook_reports.py` (`record` through `append_line`), `instructions.py`
+(`failure_report`: `said_total`, `lifetime`, the clamp and its line, the removed-segment count,
+the legacy keys over the live file; `failure_kind` and `USAGE_ERROR_RE` are CF2's, and 33.2
+adds them only if the lead orders it first, [[#d6-cf2]]), `use_observations.py`,
+`modctl.py`, `cli/ingest_cmds.py`, `ui/server.py` (reopen on rotation), `docs/SYSTEM.md`
+(retention, the offer, the answer), the `release-deploy` skill's `#checklist-deploy` (a fleet
+`rmx install-hooks --apply` after the deploy, since every consumer's `--check` fails on the new
+`_counted` form until then). Tests above. {#files-body}
 
 ## Specs this changes {#specs-changed}
 
 24.2 R9 (one row per verb call): amended for `rmx_bus_wait`'s empty waits. I1.b2 `#d6`: the
-helper gains `reap=False`, rotation and a rollup; its three ledgers keep reap-on-append.
-I1.b3's counted-failure wrapper and bsd-0900 M2's `_said_rows` (D6 keeps reading the old state
-once); `test_hook_wiring.py::test_every_counted_producer_is_reported_at_session_start` finds
+helper gains `append_line`, rotation and a rollup; its `append` and its three ledgers are
+unchanged. The generated hook config changes with `_counted`'s form: the dev tree's
+`.claude/settings.json` is regenerated in the same commit (`test_repo_hooks_in_sync`), and each
+consumer project's `rmx install-hooks --check` fails until the deploy's fleet `--apply`.
+I1.b3's counted-failure wrapper and bsd-0900 M2's `_said_rows` (D6 replaces its position with
+`said_total` and reads the old state through it once; the "file was cut" reset to 0 goes);
+`test_hook_wiring.py::test_every_counted_producer_is_reported_at_session_start` finds
 producers by their `>> '<root>/hook_failures.jsonl'` sink text (`hooks.py:865`), which the
 `lockf` form must keep matching. CF1 `#specs-changed` named this task for
 `hook_reports.record`. Plan-33's 60-day row cut (L450) is replaced by L537's rotation and
-offer. In flight in 0.94.0 on the same files: 6b's G6 (telemetry writers, bug-545: telemetry
-only under a resolved store) and G5/G22 (`daemon.py`); bug-609 left 6b's G24a by L535. Re-read
+offer. In flight in 0.94.0 on the same files: CF2 (`instructions.failure_report`,
+`_failure_kind`, `FAILURE_KINDS`, `capability_said`, the SessionStart entry, `hooks.py`'s
+`CheckReport` and its R8 parse of `_counted`'s body). The failure-row schema is shared and
+stated in both specs ([[#d6-cf2]], CF2 D4b `#failure-schema`, agreed 2026-12-07); CF2 merges
+first and 33.2's GREEN follows it, so 33.2's GREEN also waits for 26.5 (L548). 6b's G6 (telemetry writers, bug-545: telemetry only under a resolved store)
+and G5/G22 (`daemon.py`); bug-609 left 6b's G24a by L535. Re-read
 against master at the merge ([[spec-lessons#i-stale-by-another-task]]). {#specs-changed-body}
 
 ## Risks {#risks}
