@@ -10,6 +10,8 @@ as of each author's dispatch, a provisional area map from file globs, the block 
 Inputs (read-only): this clone's git history (registry, specs, reports, briefs at the cutoff
 commit); R365_ROOT/mem (a copy of the memory dir, savestates excluded); R365_ROOT/prompts.json
 (the lead's Agent-call prompts, extracted from a copy of the transcripts; never committed).
+A1 (L568): R365_ROOT/graph_map.tsv, the lesson entities graph_pull.sh got from
+`rmx-master query "mentions:<module>"` on today's store, gives the graph-scoped variant.
 Hand inputs here: rows.tsv (each row's authors and priors), prior_gists.tsv (one imperative gist
 per prior, <= 160 B). Prints ids, counts, ranks and bytes only; no brief text.
 """
@@ -438,8 +440,46 @@ def defect_paths(rid: str, head_reg: dict) -> set[str]:
     return out
 
 
+AREA_NAMES = {"lanes", "process", "mod", "memory", "retrieval"}  # coarse areas that are not modules
+
+
+def load_graph():
+    """A1 (L568): {module concept: set of pool keys} from R365_ROOT/graph_map.tsv, the lesson
+    entities `rmx-master query "mentions:<module>"` returned on today's store (graph_pull.sh)."""
+    path = ROOT / "graph_map.tsv"
+    if not path.exists():
+        return None
+    g = defaultdict(set)
+    for line in open(path):
+        c, name = line.rstrip("\n").split("\t", 1)
+        doc, _, anc = name.partition("#")
+        if doc in ("bug_registry", "finished-bugs") and anc.startswith("bug-"):
+            g[c].add(anc)
+        elif doc == "bsd-impressions" and anc.startswith("imp-"):
+            g[c].add(name)
+        elif doc.startswith("impression_bsd_ledger_"):
+            if anc.startswith("imp-"):  # a ledger's whole-file mention (#bullets) is not a lesson
+                g[c].add(name)
+        elif doc.startswith(("impression_bsd_", "feedback_", "project_", "reference_")):
+            g[c].add(doc)
+        elif "pattern" in doc.lower():
+            g[c].add(doc.lower())
+    return g
+
+
+def graph_concepts(mods: set[str]) -> set[str]:
+    out = set()
+    for m in mods:
+        if m in AREA_NAMES:
+            continue
+        m = m.replace("cli/", "")
+        out.add("cli" if m == "__init__" else m)
+    return out
+
+
 def main():
     reports = load_reports()
+    graph = load_graph()
     head_reg = {d["id"]: d for f in ("workflow/bug_registry.md", "workflow/finished/bugs.md")
                 for d in registry_rows((REPO / f).read_text())}
     mem_items = load_memory_items()
@@ -489,6 +529,24 @@ def main():
                     "prior_avail": {p: (p in keys) for p in pool_priors}, "v": {}}
             for hop in (False, True):
                 areas_c, areas_f = cue(name, info, hop)
+                if graph is not None:  # A1: the graph-scoped block, ranked by strength
+                    reach = set().union(*[graph.get(c, set()) for c in graph_concepts(areas_f)])
+                    gc = sorted(((-it["strength"], it["key"], it) for it in pool if it["key"] in reach),
+                                key=lambda x: x[:2])
+                    grank = {c[1]: i + 1 for i, c in enumerate(gc)}
+                    for b in BUDGETS:
+                        used = len("Lessons for this brief's areas (gist, id):\n".encode())
+                        ks = set()
+                        for c in gc:
+                            n = len(f"- {c[2]['gist']} ({c[1].replace('impression_bsd_', '')})\n".encode())
+                            if used + n > b:
+                                break
+                            used += n
+                            ks.add(c[1])
+                        arow["v"][f"graph-hop{int(hop)}-{b}"] = {
+                            "hit": [p for p in pool_priors if p in ks], "bytes": used, "items": len(ks),
+                            "rank": {p: grank.get(p) for p in pool_priors}, "cand": len(gc),
+                            "reach": {p: (p in reach) for p in pool_priors}}
                 arow["areas_hop" if hop else "areas"] = sorted(areas_c)
                 arow["mods_hop" if hop else "mods"] = sorted(areas_f)
                 for modef, gen, fine in VARIANTS:
@@ -626,6 +684,28 @@ def report(results):
               f"{btp[len(btp) // 4]} / {btp[3 * len(btp) // 4]}; <= 8 KB {sum(x <= 8192 for x in btp)}, "
               f"<= 16 KB {sum(x <= 16384 for x in btp)}, never {sum(x == 10**9 for x in btp)}")
         print("  bytes median " + ", ".join(f"{b // 1024}K {byts[b][len(byts[b]) // 2]} ({items[b][len(items[b]) // 2]} items)" for b in BUDGETS))
+    if all("graph-hop1-1024" in a["v"] for r in inpool for a in authors(r)):
+        for hop in (1, 0):
+            print(f"== A1 graph-scoped block (one hop {hop}), strength order")
+            for sl, sub in subsets:
+                cells = []
+                for b in BUDGETS:
+                    k = sum(reached(r, f"graph-hop{hop}-{b}") for r in sub)
+                    lo, hi = wilson(k, len(sub))
+                    cells.append(f"{b // 1024}K {k}/{len(sub)} [{lo:.2f},{hi:.2f}]")
+                print(f"  {sl}: " + "; ".join(cells))
+            g4 = f"graph-hop{hop}-4096"
+            walk = sum(any(x for a in authors(r) for x in a["v"][g4]["reach"].values()) for r in inpool)
+            ranks = sorted(best_rank(r, g4) or 99999 for r in inpool)
+            cand = sorted(a["v"][g4]["cand"] for r in inpool for a in authors(r))
+            byts = {b: sorted(a["v"][f"graph-hop{hop}-{b}"]["bytes"] for r in inpool for a in authors(r)) for b in BUDGETS}
+            print(f"  walk reaches the prior at any rank: {walk}/{len(inpool)}; best rank median "
+                  f"{ranks[len(ranks) // 2]}; <= 30: {sum(x <= 30 for x in ranks)}; candidates median "
+                  f"{cand[len(cand) // 2]}; bytes median " + ", ".join(str(byts[b][len(byts[b]) // 2]) for b in BUDGETS))
+            hk = f"graph-hop{hop}-2048"
+            print("  reached at 2K:", sorted(r["id"] for r in inpool if reached(r, hk)))
+            print("  walk reaches, any rank:", sorted(r["id"] for r in inpool if any(
+                x for a in authors(r) for x in a["v"][g4]["reach"].values())))
     print()
     print("ROW TABLE (headline variant; fine in brackets): id | source | class | authors | areas | prior | "
           "best rank (fine) | in block 1/2/4K (fine) | block items 4K | on defect area 1/2/4K")

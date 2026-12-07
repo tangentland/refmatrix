@@ -88,6 +88,22 @@ prior is a pool item available at the author's cut: 46
   best prior rank median 255; ranks <= 10: 4, <= 30: 5, <= 100: 15, unranked 17; candidates median 837
   bytes the block needs to hold the prior: median 35139; quartiles 9277 / 1000000000; <= 8 KB 11, <= 16 KB 18, never 17
   bytes median 1K 985 (7 items), 2K 1981 (15 items), 4K 4029 (30 items)
+== A1 graph-scoped block (one hop 1), strength order
+  all in-pool rows: 1K 5/46 [0.05,0.23]; 2K 8/46 [0.09,0.31]; 4K 12/46 [0.16,0.40]
+  retrieval: 1K 2/29 [0.02,0.22]; 2K 5/29 [0.08,0.35]; 4K 9/29 [0.17,0.49]
+  salience: 1K 3/17 [0.06,0.41]; 2K 3/17 [0.06,0.41]; 4K 3/17 [0.06,0.41]
+  M9's 13: 1K 1/13 [0.01,0.33]; 2K 3/13 [0.08,0.50]; 4K 6/13 [0.23,0.71]
+  walk reaches the prior at any rank: 31/46; best rank median 121; <= 30: 12; candidates median 596; bytes median 971, 1972, 4026
+  reached at 2K: ['315-r1-S4', '31b-spec-r1-B2', 'bug-278', 'bug-564', 'cah-r1-s-2', 't03-r1-B1', 't03-r1-S3', 't06-r1-b-2']
+  walk reaches, any rank: ['0902-r1-B1', '0904-B2', '0910-B1', '267-B5', '267e-B6', '311-r1-B1', '315-r1-S4', '31a-spec-r1-B1', '31a-spec-r1-B2', '31b-spec-r1-B2', 'b318-r1-B1', 'bug-171', 'bug-198', 'bug-199', 'bug-200', 'bug-253', 'bug-278', 'bug-285', 'bug-563', 'bug-564', 'bug-565', 'cah-r1-b-1', 'cah-r1-b-2', 'cah-r1-s-2', 'h1c2-r1-B1', 't02-r1-B1', 't02-r1-B2', 't02-r1-S3', 't03-r1-B1', 't03-r1-S3', 't06-r1-b-2']
+== A1 graph-scoped block (one hop 0), strength order
+  all in-pool rows: 1K 3/46 [0.02,0.18]; 2K 4/46 [0.03,0.20]; 4K 6/46 [0.06,0.26]
+  retrieval: 1K 2/29 [0.02,0.22]; 2K 3/29 [0.04,0.26]; 4K 5/29 [0.08,0.35]
+  salience: 1K 1/17 [0.01,0.27]; 2K 1/17 [0.01,0.27]; 4K 1/17 [0.01,0.27]
+  M9's 13: 1K 1/13 [0.01,0.33]; 2K 1/13 [0.01,0.33]; 4K 1/13 [0.01,0.33]
+  walk reaches the prior at any rank: 22/46; best rank median 99999; <= 30: 5; candidates median 167; bytes median 949, 1970, 3989
+  reached at 2K: ['0910-B1', '315-r1-S4', 'bug-564', 'cah-r1-s-2']
+  walk reaches, any rank: ['0902-r1-B1', '0904-B2', '0910-B1', '267-B5', '267e-B6', '311-r1-B1', '315-r1-S4', '31a-spec-r1-B1', 'b318-r1-B1', 'bug-171', 'bug-198', 'bug-199', 'bug-200', 'bug-253', 'bug-285', 'bug-563', 'bug-564', 'bug-565', 'cah-r1-b-1', 'cah-r1-b-2', 'cah-r1-s-2', 'h1c2-r1-B1']
 
 ROW TABLE (headline variant; fine in brackets): id | source | class | authors | areas | prior | best rank (fine) | in block 1/2/4K (fine) | block items 4K | on defect area 1/2/4K
 31a-spec-r1-B1 | M7 | sal | arch-31a:spec | daemon,hooks,lanes,memory,mod,process,retrieval,stm,store,verbs | bug-214 | 936 (861) | 000 (000) | 32 | 0/0/0 | defect -
