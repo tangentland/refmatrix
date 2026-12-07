@@ -60,7 +60,7 @@ Re-issue `/goal finsih the mod/plugin development` to resume. {#active-goal-body
   local master), bug-603 (helix's swallowed OSErrors): 0.94.0's triage.
 - The OPEN.md rows 0930-B1..B3 leave only after the release pass confirms them.
 - **The littlebig cull resumes after 0.93.x ships** (L532): 60 clones archived and removed
-  (`/Volumes/littlebig/refmatrix-archive-2026-12-07/`, with `inventory.sh` and `archive.sh`);
+  (`/Volumes/littlebig/refmatrix-archive-2026-12-07/`; the tool is `scripts/littlebig-clones.sh`);
   `arch-242` and `295` restored (the user: active). Ask the user for the keep list first.
 - Window 1's ask count ran 2026-12-07 (`workflow/review-output/stats/window1/asks-2026-12-07.txt`:
   19 approved asks to judge, 0 declined, 1 unjoined) for L351's promotion; the 1m limits review is
