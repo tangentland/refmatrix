@@ -91,3 +91,11 @@ limits: tool_calls=450 commits=3 lane_runs=1 active_min=150
   line for the withdraw pass. Lint to exit 0, commit, report the sha. Edit no other file.
 
 limits: tool_calls=450 commits=6 lane_runs=1 active_min=150
+
+- **A2 (ask: gap; A1 against `scripts/bug-registry-tidy.py`) → (a):** the tidy script learns
+  `withdrawn`: in `CANON` and in the archive set beside `fixed` and `closed`. A1's files widen to
+  that script and its existing test file, if there is one: add one case, a `withdrawn` row in the
+  details and in the new rows, archived. Run that test file once through `scripts/lane-local.sh`
+  at your committed sha. Read whether `checks.registry_rows` and R162 accept the word. If either
+  needs a `src/` change, report it and do not edit `src/`: the lead logs the row. bug-534's Fix
+  cell takes `ff6ead98`; escaping its index row's `||` is in scope. Summary `kind: change`.
