@@ -1,0 +1,555 @@
+---
+gmd: "0.1"
+id: refmatrix/adr-0009-context-pool-and-selection
+title: "ADR-0009: One pool of context items in the graph, related by attributed edges, curated at write time and selected by event, who, mode and scope through one select step"
+tags: [adr, context, memory, lessons, injection, selection, curation, modes, code-areas, graph, edge-attributes, plan-36]
+metadata:
+  status: Proposed
+  created: 2026-12-07
+---
+
+# ADR-0009: The context pool, its curator and its selection {#root}
+
+**Status:** Proposed (ch-architect arch-360, 2026-12-07; the lead reviews it whole, L557; the
+user accepts) · **Date:** 2026-12-07 · **Implementation:** plan 36, tasks 36.1 to 36.8
+
+Every piece of context an agent may need (a feedback rule, an impression lesson, a spec lesson,
+a registry lesson, a class fix, a ruling, a unit, a fact) is one **item**: an entity of the
+store with a few intrinsic fields, related to the rest of the graph by **attributed edges**
+(its scope, its sightings, its guard, what it supersedes). The file is the source; the store's
+copies are derived and rebuildable from file content alone. One **curator** keeps the pool at
+write time, writing files: it classifies, matches by mechanism through the graph, folds,
+promotes by one ladder, retires, and holds a budget per scope. One **select** step serves every
+push channel: `select(event, who, mode, cue)` is bitmap algebra over the pool's concept cells
+(the cue's **code areas**, the context's **mode**, the kinds the mode admits) plus a graph walk
+from the cue's files and symbols, read from the store's lock-free read snapshot with no daemon
+call. It drops what the context already holds and packs the rest under the channel's budget,
+most important first. One once-ledger and one delivery row record it. This ADR sits beside ADR
+0007, keeps its principle, and amends eight of its sections ([[#amends]]).
+
+rel: part-of -> [[refmatrix/adr-0000-adr-overview]]
+rel: implements -> [[plan-36-context-exposure#tasks]]
+rel: derives-from -> [[plan-36-context-exposure#design]]
+rel: derives-from -> [[plan-36-context-exposure#modes]]
+rel: derives-from -> [[context-exposure-inventory-2026-12-07#candidates]]
+rel: derives-from -> [[ledger-rulings#rulings]]
+rel: derives-from -> [[agent-brief-arch-360#amendments]]
+rel: depends-on -> [[refmatrix/adr-0007-instruction-architecture#principle]]
+rel: depends-on -> [[refmatrix/adr-0007-instruction-architecture#not-memory]]
+rel: depends-on -> [[refmatrix/adr-0007-instruction-architecture#removal-order]]
+rel: amends -> [[refmatrix/adr-0007-instruction-architecture#contract]]
+rel: amends -> [[refmatrix/adr-0007-instruction-architecture#dispatcher]]
+rel: amends -> [[refmatrix/adr-0007-instruction-architecture#once]]
+rel: amends -> [[refmatrix/adr-0007-instruction-architecture#cap]]
+rel: amends -> [[refmatrix/adr-0007-instruction-architecture#ledger-row]]
+rel: amends -> [[refmatrix/adr-0007-instruction-architecture#pointers]]
+rel: amends -> [[refmatrix/adr-0007-instruction-architecture#memory-index]]
+rel: amends -> [[refmatrix/adr-0007-instruction-architecture#context-review-report]]
+rel: amends -> [[refmatrix/adr-0005-memory-dir-layout#hooks]]
+rel: depends-on -> [[refmatrix/adr-0006-module-layout-and-layering#family]]
+rel: depends-on -> [[refmatrix/adr-0008-two-tier-verb-host#lanes]]
+rel: depends-on -> [[plan-34-negation#g3-split]]
+rel: depends-on -> [[plan-34-negation#g6]]
+rel: depends-on -> [[plan-34-negation#g7]]
+rel: depends-on -> [[task-10.3-plan-10-injection-dedup#decisions]]
+rel: related-to -> [[task-35.0-gmd-0-2#d2-attributes]]
+rel: amends -> [[task-agent-start-context#d2]]
+rel: related-to -> [[exploration-impression-routes#lessons]]
+rel: related-to -> [[exploration-registry-prior#forward]]
+rel: related-to -> [[agent-brief-m8-registry-prior#rubric]]
+rel: specifies -> [[task-36.1-code-areas]]
+
+## Context {#context}
+
+The user, 2026-12-07 (L557): "we need a unified mechanism/pattern for exposing memories,
+feedback, impressions, etc at the right time, intelligently scoped content selected from the
+pool of applicable context, and with the ongoing content managed at write time". Then: L561
+(recall is intersected with the mode of operation, read from STM); L565 (Q325 to Q330: one
+scope vocabulary of named code areas defined by globs; the curator run by the lead through one
+verb; one promotion ladder; prompt text no selection cue; I1.g re-specced as the first slice);
+L566 (plan approved); L568 ("graph has suffered because we're not leveraging it": the solution
+rides the store's primitives); L569 ("we should have attached the attributes to the edges");
+L570 (every attribute in the file and in the store, the file the source, so a rebuild from file
+content alone reproduces the store); L571 (prompt recall and scan-prompt are channels under
+select, the prompt text only their knowledge query); L572 (three facets: area, the registry's
+Family as the mechanism facet, the SA question). {#context-ask}
+
+What ctx-inv's inventory measured at `7d8a59c7`
+([[context-exposure-inventory-2026-12-07#headline]]): {#context-measured}
+
+- About 20 delivery mechanisms over 7 pools, with 4 packers, 6 ledgers, 5 scope taxonomies and
+  caps in 6 units. Nothing selects across kinds.
+- Every measured delivery miss is on a subagent row (M8: 26 of 26 salience plus retrieval
+  misses), and nothing is pushed to a subagent by relevance.
+- Salience misses outnumber retrieval misses (12 to 2 on ch-bsd rows); check-gap is the largest
+  class after novel.
+- Push keyed on prompt text is little used (scan-prompt 8 of 113 credited; pushed memories
+  touched 5 of 3,686; 48% of delivered items already held). Tool-keyed units work, with
+  once-per-context and a ledger.
+- The content that would have stopped a subagent's defect is scoped by what the subagent is
+  about to change; only the brief uses that key, by the lead's hand
+  ([[context-exposure-inventory-2026-12-07#divergence-scope]]).
+
+Measured for this ADR (arch-360, 2026-12-07, at `d29131ff`): {#context-arch360}
+
+- **The daemon cannot be on the push path.** Both of this agent's orient-first
+  `mcp__rmx__memory_recall` calls answered `VerbBusyError ... the daemon is busy` (after 25 s and
+  12.5 s); ctx-inv's two did the same that morning
+  ([[context-exposure-inventory-2026-12-07#m-self]]): 4 of 4 in two agent contexts. The same
+  agent's `rmx-master memory get` answered from the read replica ("the daemon is busy; reading
+  the replica"). The replica is the store, without the daemon.
+- **A brief's named files discriminate.** Over the 263 briefs in `workflow/agents/`, with the 6
+  files named by at least 20% of briefs set aside, a brief names a median of 2 code areas besides
+  `process` (mean 1.9, max 7; 34 name none) ([[task-36.1-code-areas#evidence]]).
+- **Every tracked file can be placed.** A 13-area table of globs places all 5,005 tracked files,
+  with no file tied between two areas.
+- **The bridge drops edge attributes today.** `ingest_gmd._REL_RE` captures a `rel:` line's
+  `{...}` and `current.rels` keeps only `(line, verb, target)`; `entity_links` has one `weight`.
+
+What exists and is reused, not rebuilt: {#context-reuse}
+
+- The store's primitives (`PROJECT_PROFILE` `#primitives`): entities, concepts, linkage cells
+  `(linkage, concept) → bitmap of entity ids`, `linkage_types.inverse_of`, `linkage_evidence`,
+  the facts log, the lock-free read replica (`catalog.read.duckdb`) every CLI read uses, the
+  PageRank table and local-push PPR (`ppr.py`) already run on it by scan-prompt.
+- The bridge (`ingest_gmd`): GMD anchors become concept nodes `<doc-id>#<anchor>`, `rel:` lines
+  become links; `supersede.memory_edges` is the one reading of `supersedes`, `amends` and
+  `encoded-as`.
+- `memory_index.CLASS_MAPS` (one kind-keyed table, one reader) and its class lines.
+- `hook_budget` (the one budget table, `fit_blocks`, `clip_utf8`) and the pointer-line form.
+- 10.3's `stm/<session>.emitted/` with its per-context marker, and I1.b3's once entries in it.
+- The instruction ledger (`instructions.LEDGER_KEYS`) on `jsonl_ledger`.
+- Plan-34's history (G5), fold (G6), supersede with its trajectory line (G7) and contradiction
+  resolution (G3), built in plan-34's slices.
+- STM's tool events, each with `tool`, `refs` and `origin` (`stm_capture.tool_event_fields`).
+- The brief readers (`agent_ledger._BRIEF_RE`, `agent_limits.brief_path_of`).
+- The registry's `Family`, `Prior` and `Guard` columns (L272) and M9's lesson map.
+- GMD 0.2's node attributes (task 35.0, arch-350), for intrinsic fields of an anchored item.
+
+## Decision {#decision}
+
+### 1. The pool: items, intrinsic fields and attributed edges {#pool}
+
+An **item** is an entity of the store: a memory row, or the concept node of a GMD doc or anchor
+(`<doc-id>` or `<doc-id>#<anchor>`: an impression ledger bullet, a spec lesson, a PATTERN file),
+or a registry row or L-row, which 36.2 makes nodes (ids `bug-NNN`, `LNNN`). An item keeps **only
+intrinsic fields**; everything it relates to is an **attributed edge** (L569). Strength and
+status are **derived from the edges**, never stored as fields. {#pool-lead}
+
+**Intrinsic fields:** {#pool-fields}
+
+| field | values | rule |
+|---|---|---|
+| `kind` | `feedback`, `impression`, `spec-lesson`, `registry`, `class-fix`, `ruling`, `unit`, `fact` | derived from the home (the memory type and folder, the file, the table); written only where the home does not say it |
+| `form` | `rule`, `lesson`, `procedure`, `fact` | defaults by kind (feedback and ruling: `rule`; impression, spec-lesson, registry, class-fix: `lesson`; unit: by its kind; fact: `fact`); written to override |
+| `gist` | one line of at most 160 B UTF-8, "a change that does X → do Y" | required for forms `rule` and `lesson` |
+| `question` | `SA-1` ... `SA-10`, or `other:<label>` | the self-audit facet: the check that would catch it |
+| `family` | the registry's ten Family values | the mechanism facet (L572; M8: siblings share a mechanism, not a file); a registry row's own column, optional elsewhere |
+
+{#pool-fields-table}
+
+**Edges** (`rel: <verb> -> [[target]] {k=v ...}`, attributes per GMD SPEC §5, the syntax agreed
+with 35.0 ([[#open]] 1)): {#pool-edges}
+
+| verb | target | attributes | derives |
+|---|---|---|---|
+| `scoped-to` | an area node (`[[code-areas#<area>]]`), a role (an agent definition's node), a mode node (`[[#mode-building]]` and its siblings) | none | the item's scope; no `scoped-to` area: general |
+| `sighted-in` | the finding, registry row, report, `spec issues:` line or L-row that saw it | `date`, `level` (`BULLSHIT`, `GATE`, `SKETCHY`, `MEH`, `bug`, `spec-issue`, `ask`) | strength = the number of distinct sightings |
+| `guarded-by` | the test that guards one site (target form in [[#open]] 1) | none | `guard`: a test; no `guarded-by` and no `encoded-as`: `prose-only` |
+| `encoded-as` | the unit (deny, check, inject, skill) that now carries the rule | none | status `encoded`: the item leaves the lesson step for the unit's binding |
+| `supersedes`, `amends` | another item | plan-34 G7's (`date`, a short `why`) | status `superseded` (the target); an amendment folds (G6) |
+
+{#pool-edges-table}
+
+**Status, derived:** `history` (the file moved to plan-34's history), `retracted` (plan-34 G2's
+mark), `superseded` (an inbound `supersedes` whose action ran), `pending` (one whose action has
+not run, plan-34 G7), `encoded` (an outbound `encoded-as`), else `live`. Select delivers `live`
+items, and a `pending` pair only as plan-34 G3 and G7 say. {#pool-status}
+
+**Where it is written** (L570: the file is the source; Q326 as amended by L569): {#pool-homes}
+
+| kind | home | intrinsic fields | edges |
+|---|---|---|---|
+| `feedback`, `fact` (memories) | memory dir file | frontmatter `pool:` (`gist`, and `form` or `question` when set) | `rel:` lines under `#root` |
+| `impression` | memory dir: a standalone file, or a bullet `{#imp-*}` in a ledger memory | the file's frontmatter `pool:`; a bullet's GMD 0.2 node attributes (35.0) | `rel:` lines under the file's root or the bullet's anchor |
+| `spec-lesson` | `workflow/spec-lessons.md`, one anchored bullet each | the bullet's node attributes | `rel:` lines under the bullet |
+| `class-fix` | the PATTERN file in `workflow/bullshit/` | frontmatter `pool:` | `rel:` lines under `#root` |
+| `registry` | a row of `workflow/bug_registry.md` | the row's columns: `Family` → `family`; one new column, `Lesson` → `gist` (`-` when the row teaches nothing past its fix) | the row's columns read as edges: `File(s)` → `scoped-to` its files' areas; `Seen` → sightings; `Guard` → `guarded-by` or `encoded-as`; `Status` → status |
+| `ruling` | an L-row of `workflow/ledgers/rulings.md` | its bold lead sentence → `gist` | the repo paths its cells name → `scoped-to` their areas; "supersedes Lnnn" in a later row → `supersedes` |
+| `unit` | `src/refmatrix/templates/**`, `.claude/{triggers,checks,skills,rules}` | its `unit:` block; optional `pool:` for `gist`, `question` | `rel:` lines; `bind` gives events and who |
+
+- **One parser** reads every home (36.2) and the **bridge derives the store's copies**: an item's
+  fields as concept cells (`kind:<k>`, `form:<f>`, `question:<q>`, `family:<f>`), its edges as
+  links with their attributes ([[#edge-attrs]]). A registry row's and an L-row's columns are read
+  as the same fields and edges, so one query selects across kinds (L568).
+- **A rebuild from the files reproduces the store's pool** (L570): a parity check compares them,
+  as `lint-gmd.sh`'s gmd parity does for docs (36.8).
+- **An invalid item is a named, counted finding.** It is not pushed and is still pulled by name
+  and by recall. An item with no fields is knowledge only (recall, pull) until 36.2's backfill.
+- **Nothing delivered today loses its delivery:** today's views (`MEMORY.md`, the class maps,
+  `IMPRESSIONS.md`, `spec-lessons.md`, the `spec-lessons` skill) keep rendering what they render
+  until 36.6 moves always-on text ([[refmatrix/adr-0007-instruction-architecture#removal-order]]).
+- **A view groups by a field or an edge and holds no taxonomy of its own.**
+
+### 2. Edge attributes in the store {#edge-attrs}
+
+Built by 36.8, before 36.2 (L569). The file is the source; this is the derived copy. {#edge-attrs-lead}
+
+- **The bridge keeps a `rel:` line's attributes.** They are parsed with GMD 0.2's attribute
+  grammar (35.0), values are strings, and a key twice on one edge is an error.
+- **A sparse sidecar table** `link_attrs(entity_id, linkage_id, concept_id, attrs)` (`attrs` a
+  JSON object of strings; the primary key is the three ids), one row per edge that has
+  attributes. It is written in the same transaction as the edge's `entity_links` row and deleted
+  wherever that row is deleted: every deleter of `entity_links` is listed and changed together
+  (the bridge's clear, purge, forget, the replica merge). `entity_links` is not altered (its
+  upsert is the path of the DuckDB `ON CONFLICT` crashes in this project's memory), and
+  `weight` keeps its meaning: a `weight=` attribute still sets it.
+- **The facts log's link event carries `attrs`,** so log replay restores them, and a rebuild from
+  the files reproduces them (L570). The read replica carries the table, as it carries every other.
+- **Set algebra over attributes.** A pool verb declares which of its keys are **facets**
+  (categorical): the bridge also writes the cell `<verb>.<key>` with concept `<value>` holding the
+  edge's source, so `sighted-in.level:BULLSHIT` is a bitmap like any other. Other keys (dates,
+  shas, a `why`) are read by SQL over `link_attrs` for filters and ranking.
+- **Selecting by target.** A verb whose cells must select sources by target (`scoped-to`:
+  "every item scoped to area X") is registered with its inverse linkage (`linkage_types.inverse_of`),
+  and the bridge writes both cells, as `calls` and `called_by` are written today.
+- **The verbs are declared** in `.gmd/config.yml` `extra_verbs` (the repo gate fails an
+  undeclared verb).
+- If 35.0's GMD 0.2 keeps relational record attributes on the same edges, this table and these
+  rules serve both, built once ([[#open]] 1).
+
+### 3. The scope vocabulary: three facets {#scope}
+
+**Named code areas, defined by globs** (Q325), are the one **place** vocabulary; the registry's
+**Family** is the **mechanism** facet and the **SA question** the **check** facet (L572). Each is
+a concept namespace in the graph (L568). {#scope-lead}
+
+- **The area table** is project-local: `.claude/code-areas.md`, GMD, one `## <title>
+  {#<area-id>}` section per area holding its globs. The mechanism (reader, matcher, lint, brief
+  mapping, membership derive) is packaged; the table is the project's own. A project with no table
+  has no areas: select makes no area cut there and says so once per session. {#scope-table}
+- **An area is a concept whose membership its globs define** (A1): the anchor node
+  `code-areas#<area>` is the concept; every doc and code entity whose path is a tracked file is
+  linked to its area (`in-area`), derived at ingest and re-derived when the table changes (36.1
+  D9). So an area is queryable like any concept (`in-area:code-areas#memory`), and the graph walks
+  from an area to its files and back. {#scope-concept}
+- **Every tracked file belongs to exactly one area.** The most specific glob wins (the longest
+  literal text before its first wildcard); two areas tied on one file is a finding. A lint holds it
+  at commit and over the whole tree (36.1). {#scope-one-area}
+- **Shared files give a cue no area.** The table lists the files that most briefs name
+  (measured: named by at least 20% of `workflow/agents/*.md`); they keep their area for the lint
+  and the graph, but a cue that names them gains no area from them. This removes M9's R1 placebo
+  at the source ([[exploration-impression-routes#part-b-list]]). {#scope-shared}
+- **Area ids are stable addresses,** like anchors; a rename keeps the old id as an alias until
+  nothing names it. {#scope-ids}
+- **Family stays** (L572): its ten values, the column and the registry rule unchanged. The
+  building mode's sibling rows and the curator's mechanism match read it. {#scope-family}
+- **The SA question** is `SA-1` to `SA-10` or `other:<label>`, M9's Part A shape. {#scope-question}
+- **What it replaces.** The 6 spec-lesson subjects become areas; the 12 feedback classes become
+  areas and modes; the impression classes are the question facet. Two label sets stay because
+  they are not scopes: ADR 0007's census ids (its claim ledger) and ADR 0002's compiled subjects
+  (what a memory is about). The merge table is [[task-36.1-code-areas#merge]]. {#scope-replaces}
+
+### 4. Modes of operation {#modes}
+
+A mode says what kind of work a context is doing, so that select admits the kinds of item that
+work needs (L561). It is **read from STM and the event, never declared by the agent**, and
+**it narrows what is sent; it never hides a rule.** Enforcement and unit bindings ignore it. Each
+row is a node an item can be `scoped-to`. {#modes-lead}
+
+| mode | role signal | gate or skill signal | activity signal (the context's last tool events) | admits (kinds, in rank order) |
+|---|---|---|---|---|
+| `building` | `ch-builder` | `dispatch-red-green`, `mutation-loop` | edits under `src/` or `tests/` | `registry`, `impression`, `class-fix`, `feedback` {#mode-building} |
+| `reviewing` | `ch-bsd`, `ch-code-reviewer`, `ch-security-auditor`, `ch-alignment` | `bsd-pass` | `git diff` or `git log` over a range; writes under `workflow/bullshit/` | `impression`, `class-fix`, `registry`, `ruling`, `feedback` {#mode-reviewing} |
+| `specifying` | `ch-architect`, `ch-doc-writer`, `ch-work-summary` | `spec-lessons` | writes under `workflow/plans/` or `docs/adr/` | `spec-lesson`, `ruling`, `class-fix`, `registry`, `feedback` {#mode-specifying} |
+| `orchestrating` | `main` (the lead) | `brief-gate` | `Agent`, `SendMessage`, merges, writes to the POP and the ledgers | `ruling`, `feedback`, `class-fix`, `spec-lesson` {#mode-orchestrating} |
+| `releasing` | none | `release-version-gate`, `release-deploy-gate` | version edits, the deploy tree's pull, daemon or hub restarts | `feedback`, `class-fix`, `registry`, `ruling` {#mode-releasing} |
+| `debugging` | `ch-runner`, `ch-performance-tuner` | none | a failing result in the last 3 (a non-zero exit, a traceback, `FAILED`, `Error:`); `rmx daemon` or log reads | `registry`, `feedback`, `impression` {#mode-debugging} |
+
+{#modes-table}
+
+**The detection contract** (36.4 builds it): {#modes-contract}
+
+1. **Sources.** The envelope (`agent_type`, `agent_id`, the event); the context's once entries
+   and ledger rows since its marker (the gates and skills it was given, `preloaded` rows); the
+   context's STM tool events (`origin` = this context), the last K of them. Never prompt text.
+2. **One source per signal.** A role's mode is declared in its agent core's frontmatter
+   (`mode:`); a unit that signals a mode declares it in its `unit:` block (`signals:`). The
+   lead is `orchestrating`. Only the activity rules are a table in code, with fixtures.
+3. **Combination.** Each signal that fires names its candidate modes. All agree: that mode.
+   They disagree: the union. None fires: all six, which is no cut ("when in doubt, deliver
+   again", ADR 0007 `#once`).
+4. **Precedence orders; the union admits.** Within the pack, items admitted by the gate's mode
+   rank first, then the activity's, then the role's.
+5. **Per item,** a `scoped-to` mode edge overrides its kind's default admission.
+6. **Shadow first.** Until 36.4's measure on recorded sessions, select runs with no mode cut and
+   records the mode it detected on its row, so the measure has data before any channel trusts
+   it (plan-36 `#modes-build`).
+
+### 5. `select(event, who, mode, cue)` {#select}
+
+One engine function, called by every push channel; the four packers it replaces retire
+(`recall_pack.pack`, scan's bundle packer, `instructions.pack`, I1.g's three-block builder).
+Prompt recall and scan-prompt are channels under it (L571). {#select-lead}
+
+- **Inputs.** `event`: the hook event (and the tool, for a tool event). `who`: session,
+  `agent_id` or `main`, `agent_type`. `mode`: a mode set, or none, and the detector computes it.
+  `cue`: the paths and symbols it names, the tool and an argument digest, the brief path, the item
+  ids it names, and a knowledge query where the event has one.
+- **Where it reads** {#select-source}: the store's **read replica**, opened read-only in the
+  calling process, the path every CLI read already takes. It never dials the daemon, so a busy or
+  down daemon costs it nothing ([[#context-arch360]]). A replica older than its bound is used and
+  its age said on the row; no replica gives no lesson or graph step, a line in the payload and a
+  cause on the row.
+- **Candidates, by set algebra over the pool's cells:** `scoped-to~:<area>` for each cue area,
+  union the general items; intersect the kinds the mode set admits (or a `scoped-to~:<mode>`
+  edge); intersect `live`; a `lesson` needs at least the push threshold of sightings (2, Q328; a
+  table value, so 36.5's replay can test 1); a `rule` is pushed at any strength.
+- **And by a graph walk** from the cue's files and symbols (their entities) to the items that
+  mention them, through PPR or a neighbour walk (`ppr.py`, the replica's PageRank), bounded by
+  depth and count. This reaches a lesson about a file the cue names whose area alone would not
+  pick it. rep-365 measures this graph-scoped block beside the glob-scoped one (L568); 36.5 keeps
+  what earns its bytes.
+- **Drop what the context holds** ([[#once-held]]). **Rank:** mode precedence, then `prose-only`
+  before a test-guarded item, then strength, then the newest sighting (`sighted-in.date`).
+- **The pack, in order:** {#select-pack}
+  1. **Enforcement,** as today: deny, ask or gate from the dispatcher. When it denies, asks or
+     gates, its reason is the call's whole output and nothing below is marked delivered.
+  2. **Unit injects** bound to the event (I1.b3's `context` units).
+  3. **Lessons:** the gists of the selected `rule` and `lesson` items, each line labelled by
+     kind and ending in its id.
+  4. **Knowledge:** relevance recall where the event has a query, and in `building` and
+     `debugging` the open and recurring registry rows of the cue's areas and Family as pointer
+     lines.
+  5. **One trailer** naming the ids it left out, then the one command that lists them (plan-34
+     G11).
+- **One ladder** under the channel's budget (`hook_budget`): knowledge becomes pointer lines
+  first; lessons are then cut from the lowest rank into the trailer; units follow I1.b3's
+  overflow rule; enforcement is never cut. A cut item writes a `dropped_bytes` row.
+- **The cue per event** (Q329, L571): {#select-cue}
+
+  | event | selection cue | knowledge query |
+  |---|---|---|
+  | `SubagentStart` | the brief, its named files and those of the specs it names, captured at the parent's PreToolUse on `Agent` (I1.g D4's pairing); the role's mode | the brief text |
+  | PreToolUse / PostToolUse on `Edit`, `Write`, `NotebookEdit` | the touched path | none |
+  | PreToolUse on `Bash` | the paths its calls name (`shell_calls`) | none |
+  | `SessionStart` | the session's last STM paths; `main` | today's session-start recall |
+  | `UserPromptSubmit` | STM's recent paths and the mode | the prompt text, for prompt recall and scan-prompt only (L571) |
+
+- **The tool-event leg is built only inside ADR 0007's cost band**
+  ([[refmatrix/adr-0007-instruction-architecture#dispatcher-cost]]): it rides the dispatcher's
+  process and opens the replica only on a context's first touch of an area (a once entry keyed by
+  the area, a file check before any open). 36.4 measures its added time on an `Edit` that delivers
+  nothing new.
+- **It never fails a call.** Any error ends at exit 0 with what could be built, counted by the
+  dispatcher's failure counter ([[refmatrix/adr-0007-instruction-architecture#dispatcher-failure]]).
+- **It is a verb** (read): on the verb host's synchronous read lane, in process in the hook's CLI
+  twin ([[refmatrix/adr-0008-two-tier-verb-host#lanes]]); the mod calls the same verb, a second
+  transport for one selection (ADR 0007 `#split`).
+
+### 6. One once-ledger, the held set, one delivery row {#once}
+
+- **Key** (session, context = `agent_id` or `main`, item id, item sha): ADR 0007's key with
+  `unit` widened to `item`. The sha is of what was delivered (the gist line or the unit's text),
+  so a changed gist is a new delivery. {#once-key}
+- **Home:** `stm/<session>.emitted/once/`, one file per key, through one helper that leaves
+  `instructions.py` for the pool family. I1.b3's entries under `instructions/` are not read
+  after the switch, so each live context gets each unit once more: the safe direction. The
+  marker, its per-context file and the reset rules are 10.3's and I1.b2's, unchanged. {#once-home}
+- **The held set** (plan-10's 48%): an item is not sent when the context holds it: a once entry
+  newer than the context's marker; an id named on the always-on views the context loaded
+  (`MEMORY.md` as rendered, read by `memory_index.named_ids`); at `SubagentStart`, the units the
+  agent's `skills:` list preloads; an id the cue names. Held items are counted, not rowed. This is
+  plan-10's 10.2 held set, built here. {#once-held}
+- **The delivery row, schema 2.** ADR 0007's row with `unit` → `item`, `unit_sha` → `item_sha`,
+  and three fields: `kind`, `mode` (the mode set, `+`-joined), `areas` (area ids). Per item:
+  `injected`, `pointer`, `dropped_bytes`. Per select call: one `selected` row with the counts
+  (candidates by area, by graph walk, cut by mode, held, sent, dropped), the bytes and the
+  replica's age. No prompt, command or path text. A schema-1 row reads as kind `unit`; that is
+  the row's `v` doing its job, not a shim. {#once-row}
+- **The ledgers stay files, and the graph reads them back** (A1, L570). A subagent's hook writes
+  them with no store write (ADR 0007 `#ledger`), and L570 exempts runtime logs from the
+  file-and-store rule. A row names its item by the item's graph id, so 36.7's review joins
+  deliveries to items, areas, Family and sightings in one query; 36.7 may fold delivery and use
+  counts into the store as a derived linkage for ranking. {#once-graph}
+
+### 7. The curator {#curator}
+
+- **One verb, run by the lead at write time** (Q327). Its actions: classify (kind, form, facets,
+  scope), match by mechanism, fold an amendment into its target (plan-34 G6), supersede with the
+  trajectory line and the history move (plan-34 G7), resolve a contradiction (plan-34 G3),
+  promote ([[#ladder]]), retire, and hold the budget. It uses plan-34's machinery and does not
+  rebuild it. 36.3 names the verb against the existing `rmx_curate` and `curator`. {#curator-verb}
+- **Match by mechanism is a graph query** (A1), not a text match: candidates are the items that
+  share the new one's area (`scoped-to~`), Family and question cells, ranked by graph proximity
+  (shared code entities their sightings name, `ppr.py`) and gist similarity (the model workers,
+  when reachable). A match adds a `sighted-in` edge to the existing item instead of a new item.
+- **It writes files, never the store only** (L570): a sighting is a `rel: sighted-in` line in the
+  item's file (a new cell in a registry row), a fold or a supersede is plan-34's file move. The
+  bridge then derives the store. Writes are the lead's, announced and backed up: repo files by
+  git, the memory dir with its backup outside the dir
+  ([[refmatrix/adr-0005-memory-dir-layout#asides]]).
+- **Its write paths:** {#curator-paths}
+
+  | write | who runs the curator | when |
+  |---|---|---|
+  | a memory written by hand or by `rmx memory add` | the lead | at the write |
+  | a ch-bsd report's impressions | the lead | when persisting the report |
+  | registry rows (agents write under ids the lead allocated) | the lead | at the merge that adds them |
+  | GREEN's `spec issues:` lines; ch-bsd findings caused by a spec | the lead | at the release fold, which becomes the curator's promote |
+  | an agent's L562 ask | the lead | when recording it in the brief's `## Amendments` |
+  | an L-row | the lead | when writing it |
+
+- **Agents propose, never write** (subagents are read-only on live stores and memory dirs): a
+  summary's `pool:` line names a proposed item (gist, areas, Family or question, sightings); the
+  lead's curator run reads it.
+- **The daemon's pass after the bridge reports drift only** (Q327): items with no fields or
+  invalid ones, scopes over budget, likely duplicates by mechanism, pending supersedes, edges
+  whose target does not exist, and a store that differs from a rebuild of its files. Counted, said
+  in one SessionStart line through `hook_reports`, and it changes nothing.
+- **Lanes.** The verb runs on the host's write lane; a sweep over the whole pool is a submitted
+  job ([[refmatrix/adr-0008-two-tier-verb-host#lanes]]).
+
+**The one ladder** (Q328), the same for every kind: {#ladder}
+
+1. **Sighting** (seen 1): recorded in its home (a registry row, a finding, a bullet, a `spec
+   issues:` line). Indexed and pulled; not pushed as a lesson.
+2. **Scoped lesson** (seen 2): the curator writes or confirms its gist, its `scoped-to` edges
+   and its facets; select pushes it.
+3. **Class fix** (seen 3, or a new row's `Prior` names it with class `check-gap`): a PATTERN file
+   and a CLASS-FIX row, its own task, holding the next release (L382).
+4. **Unit:** the class fix lands a check, a deny or an inject (`encoded-as`), and the lesson
+   leaves the lesson step for the unit's binding (ADR 0007 `#principle` 5). **A new deny enters
+   as `ask`** and becomes a deny only on the user's go.
+
+The ladder never demotes. An item its owner already wrote as a lesson (an impression, a spec
+lesson) or as a rule (a feedback memory) enters at that step with its recorded sightings. The
+three hand ladders it replaces: PATTERN at the third sighting, a spec lesson moving to
+`#general`, and a second `prose-only` row in a family opening a guard task. {#ladder-rules}
+
+**The budget is an invariant of the pool, kept at write time.** {#budget} A scope cell (an area;
+for an item with no area, its mode; else `general`) holds at most N pushable items (live rules
+and lessons over the push threshold, not encoded). The curator refuses to add one past N until a
+fold, a retirement or a promotion makes room; an existing cell over N is drift, reported. N is a
+table value in `.claude/code-areas.md` (default 12 per cell, 10 for `general`; spec-lessons' 10 +
+8 is today's precedent). Read-time caps stay as the backstop, and a cut there is a
+`dropped_bytes` row (L564: a cap moves detail behind a pointer, never cuts what is needed).
+
+### 8. What this amends {#amends}
+
+ADR 0007's principle, its rules-in-files rule and its removal order are unchanged; this ADR
+depends on them. A lesson is not a rule in ADR 0007's sense: a rule that gains a detector climbs
+to a unit through [[#ladder]]. {#amends-lead}
+
+| section | amended to | built in |
+|---|---|---|
+| ADR 0007 [[refmatrix/adr-0007-instruction-architecture#contract]] | **T11, scoped lessons**, joins the table: mechanism select's lesson step; trigger an agent start, a first touch of an area, a session start; once-marker the once-ledger; rows `injected`, `pointer`, `dropped_bytes`; size: a gist of at most 160 B, the step within its channel. T6's packer becomes select's knowledge step. T7's SubagentStart block becomes select's agent-start pack | 36.4, 36.5 |
+| ADR 0007 [[refmatrix/adr-0007-instruction-architecture#dispatcher]] | `rules fire` decides enforcement as before, then calls select for everything it injects | 36.4 |
+| ADR 0007 [[refmatrix/adr-0007-instruction-architecture#once]] | the key is per item; the home is `once/`; the held set ([[#once-held]]) | 36.4 |
+| ADR 0007 [[refmatrix/adr-0007-instruction-architecture#cap]] | one ladder for every channel select serves ([[#select-pack]]) | 36.4 |
+| ADR 0007 [[refmatrix/adr-0007-instruction-architecture#ledger-row]] | schema 2 ([[#once-row]]), read back by the graph ([[#once-graph]]) | 36.4, 36.7 |
+| ADR 0007 [[refmatrix/adr-0007-instruction-architecture#pointers]] | `encoded-as` is an item's edge and its status; the memory keeps its file, leaves push and loses its index line | 36.2, 36.6 |
+| ADR 0007 [[refmatrix/adr-0007-instruction-architecture#memory-index]] (with `#amend-13`) | the class maps, `IMPRESSIONS.md` and the `spec-lessons.md` sections are views over the pool; a class line renders gists, grouped by a field or an edge | 36.2, 36.6 |
+| ADR 0007 [[refmatrix/adr-0007-instruction-architecture#context-review-report]] | its sections read the one ledger joined with the graph: delivery then use per kind, misses by class, the mode measure, the asks per brief and per spec | 36.7 |
+| ADR 0005 [[refmatrix/adr-0005-memory-dir-layout#hooks]] | a memory with a pool `gist` has one line: the index hook is the gist, so the two cannot drift | 36.2 |
+
+ADR 0007's `#amend-16` and ADR 0005's 2026-12-07 (b) entry point here; both bind when this ADR
+is accepted. I1.g's D2 (three blocks) is amended to select's pack ([[#select-pack]]); 36.5
+re-specs the task. {#amends-pointers}
+
+## Consequences {#consequences}
+
+- **One of each** (plan-36 `#measures`): one pool in the graph, one place vocabulary beside the
+  mechanism and check facets, one ladder, one select verb, one once-ledger, one delivery row. The
+  4 packers, the per-channel `k`, concept and section caps and the 5 taxonomies retire, each in
+  the task that replaces it.
+- **The graph carries the process** (L568): an item, its scope, its sightings and its guard are
+  cells and edges, so `rmx query`, `rmx context` and `rmx neighbors` answer "what do we know about
+  this area" across kinds, and select is set algebra plus a walk.
+- **Edges gain attributes for every GMD doc,** not only the pool's (36.8): every `{...}` already
+  written is kept from the next bridge run on.
+- **Subagents get pushed context for the first time,** keyed by what they will change, with no
+  daemon on the path.
+- **A backfill is the price** (525 memory files, about 376 impression lessons, the spec lessons,
+  16 PATTERN files, 619 registry rows). Lessons first, memories later, each pass counted (36.2).
+- **The registry gains one column** (`Lesson`); Family, Prior and Guard are unchanged (L572).
+- **The lead's write-time work grows** (Q327); the three hand ladders and the `IMPRESSIONS.md`
+  and spec-lessons release folds go.
+- **A new local file per project,** `.claude/code-areas.md`, a lint at commit, and an `in-area`
+  linkage on every file entity.
+- **Isolated agents** (another macOS user, their own store root) get no lesson step: the replica
+  is the dev tree's. Their payload says so, as ADR 0007's consequences already say for their
+  ledger rows.
+- **A repeat at the switch:** moving the once entries to `once/` re-delivers each unit once per
+  live context.
+- **New engine modules** in one family, `pool` (ADR 0006 `#family`; no stem equal to a stdlib
+  module, so not `select.py`), plus `code_areas`. The engine imports neither `cli` nor `verbs`.
+
+## Alternatives considered {#alternatives}
+
+- **Amend ADR 0007 instead of a new ADR.** Rejected. ADR 0007 decides how a *rule* reaches the
+  model (1,260 lines, 15 amendments). This decides the data model and the selection for every
+  kind of context, rules being one kind. As an amendment it would bury a new decision inside
+  another; beside it, it depends on 0007's principle and amends eight named sections.
+- **A header of fields** (this ADR's first draft: scope, strength, status and guard as frontmatter
+  fields). Rejected by L569: relationships are edges, so the graph can walk them and a field
+  cannot drift from the edge it restates.
+- **A compiled pool file for select** (the first draft's snapshot). Rejected by L568: a second
+  index beside the store, outside the graph. The read replica gives the same daemon-free read and
+  is the graph.
+- **Select through a daemon op.** Rejected: 4 of 4 recalls in two agent contexts today answered
+  "daemon busy"; the replica answered.
+- **Edge attributes as a column on `entity_links`.** Rejected: it alters the hottest table and its
+  upsert, the path of this project's DuckDB `ON CONFLICT` crashes, for a sparse need.
+- **Scope from raw file globs, no named areas** (Q325's other option). Rejected: a lesson needs a
+  node to be scoped to, a rename of a file must not orphan it, and the old taxonomies need
+  something to merge into.
+- **Family merged into areas** (the plan's first text). Rejected by L572: it is the mechanism
+  axis; by file, 3 of 10 siblings are found, by mechanism 6 of 10.
+- **The mode declared by the agent or the brief.** Rejected by L561; the role's declared mode is
+  one signal of three, and the union governs when they disagree.
+- **A mode that hides.** Rejected: the union and the shadow start are the guard (plan-36
+  `#risks`).
+- **Read-time caps per channel, as today.** Rejected: the budget belongs to the pool.
+- **Prompt text as the selection cue.** Rejected by Q329; it stays only the knowledge query of
+  prompt recall and scan-prompt (L571).
+- **Every registry row pushed.** Rejected: 619 rows, most a single sighting; the ladder decides.
+
+## Open questions {#open}
+
+1. **The edge-attribute syntax and a test target, with 35.0** (arch-350, asked 2026-12-07 by
+   SendMessage, A2). Proposed: SPEC §5's `{k=v}` parsed by 35.0's attribute grammar, string
+   values; one `link_attrs` table for both plans if 35.0's relational record attributes take the
+   same edges. A test is not a GMD node and `repo:tests/x.py::name` is a `rel-target-shape`
+   warning today, so a `guarded-by` test target needs 0.2's code-reference form, or the
+   registry's text form until then. {#open-syntax}
+2. **Answered** (recorded in the brief's amendments and the rulings): the brief mapping lives in a
+   new `code_areas` module and follows one hop to the specs a brief names (plan-36 36.1); prompt
+   recall and scan-prompt are channels under select (L571); Family stays as the mechanism facet
+   (L572). {#open-answered}
+
+Left to measures, not to asks: the push threshold of 1 or 2 (36.5's replay); the graph-scoped
+block against the glob-scoped one (rep-365, L568); the tool-event leg's cost (36.4); whether
+SubagentStart fires for a named teammate, which gets no preloads (bug-642; I1.g S7), for 36.5.
+{#open-measures}
+
+## Implementation {#implementation}
+
+| task | builds | first |
+|---|---|---|
+| 36.1 | the area table, the matcher, the lint, the brief mapping, the `in-area` membership, the `rmx_areas` verb ([[task-36.1-code-areas]]) | spec now; build first |
+| 36.8 | edge attributes in the store ([[#edge-attrs]]): the bridge keeps them, `link_attrs`, facets, inverse cells, the facts log, the rebuild parity check | after 36.0; before 36.2 |
+| 36.2 | the parser, the intrinsic fields and edges with the backfill (lessons, then memories), registry rows and L-rows as nodes, the `Lesson` column, the views | after 36.1, 36.8 and 35.0 |
+| 36.3 | the curator verb, its write paths, the ladder, the budget, the drift report | after 36.2 |
+| 36.4 | select on the replica, the graph walk, the mode detector (shadow first), the once-ledger move, the held set, the schema-2 row, the four packers' retirement | after 36.3 |
+| 36.5 | I1.g as select's first slice, replayed on M7's and M8's subagent rows first, glob- and graph-scoped blocks side by side | spec and replay now |
+| 36.6 | always-on to target: `encoded-as` prose leaves push, `MEMORY.md` as a view | after 36.3 |
+| 36.7 | `rmx review context` on the one ledger joined with the graph, with I1.i | with 36.4 |
+
+{#implementation-table}
+
+Constraints every task inherits: no production code before its spec is approved; tests through
+the entry point (the generated hook command, the verb's CLI, the bridge on a throwaway store); a
+feature's first build is RED and GREEN apart; a feature that changes shared code (store, bridge,
+hooks) gets a ch-bsd pass at its merge (L559); every new failure path counted and said;
+subagents never write the pool, a memory dir or the store. {#implementation-constraints}
