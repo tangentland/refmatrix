@@ -192,6 +192,44 @@ def without_stance(text: str) -> str:
                    iu.STANCE_MARKER, text, flags=_re.S)
 
 
+# bug-642: the render writes, between this pair at the core's marker, one line naming each skill
+# of the agent's `skills:` line (a named teammate gets none of the preloaded bodies)
+PRELOADS_BEGIN = "<!-- rmx:preloads:begin -->"
+PRELOADS_END = "<!-- rmx:preloads:end -->"
+PRELOADS_MARKER = "<!-- rmx:preloads -->"
+PRELOADS_ASK = ("If the body of any of these skills is not in your context, read "
+                "`.claude/skills/<name>/SKILL.md` for each before your first other action: ")
+
+
+def without_preloads(text: str) -> str:
+    """`text` with its generated preload fallback reduced to the core's marker (bug-642)."""
+    import re as _re
+    return _re.sub(_re.escape(PRELOADS_BEGIN) + r".*?" + _re.escape(PRELOADS_END),
+                   PRELOADS_MARKER, text, flags=_re.S)
+
+
+def preload_fallback_problems(text: str) -> "list[str]":
+    """What is wrong with an installed agent's preload fallback (bug-642): an agent with a
+    `skills:` line carries ONE fallback region whose line asks for each of those skills, in the
+    line's order, and names no other; an agent with none carries no region."""
+    import re as _re
+    names = skills_of(text)
+    regions = _re.findall(_re.escape(PRELOADS_BEGIN) + r"\n(.*?)\n" + _re.escape(PRELOADS_END),
+                          text, flags=_re.S)
+    if not names:
+        return [f"{len(regions)} preload fallback region(s) with no `skills:` line"] if (
+            regions) else []
+    if len(regions) != 1:
+        return [f"{len(regions)} preload fallback region(s); want exactly one"]
+    line = regions[0]
+    if not line.startswith(PRELOADS_ASK):
+        return [f"the fallback does not ask for each skill's file: {line!r}"]
+    named = _re.findall(r"`([^`]+)`", line[len(PRELOADS_ASK):])
+    if named != names:
+        return [f"the fallback names {named}; the `skills:` line is {names}"]
+    return []
+
+
 def without_skills_line(text: str) -> str:
     return "".join(ln for ln in text.splitlines(keepends=True) if not ln.startswith("skills:"))
 
@@ -1014,6 +1052,9 @@ def _uncomposed_init_force(root: Path, proj: Path, tmp_path: Path, monkeypatch) 
                                   # L332 (1), bsd-h1c1 r1 B1: the overlay reaches its agent in
                                   # both modes
                                   "uncomposed-init-force", "composed-core-line",
+                                  # bug-642: a teammate gets no preloaded body; each skill is
+                                  # named in the rendered fallback, and a planted one fails
+                                  "preload-fallback", "preload-planted-skill",
                                   # L336 item 2: a wrong order fails
                                   "planted-wrong-order"])
 def test_overlay_skill(case, site, tmp_path, monkeypatch):
@@ -1066,10 +1107,38 @@ def test_overlay_skill(case, site, tmp_path, monkeypatch):
             encoding="utf-8")
         line = overlay_line("ch-builder")
         assert line in core, f"the ch-builder core lacks the canonical line {line!r}"
-        assert without_skills_line(without_stamp(without_stance(text))) == core, (
-            "the composed agent is not its core (canonical line unchanged) plus one `skills:` "
-            "line and its stamp (H1.c D7)")
+        assert without_skills_line(without_stamp(without_stance(without_preloads(text)))) == (
+            core), ("the composed agent is not its core (canonical line unchanged) plus one "
+                    "`skills:` line, its preload fallback and its stamp (H1.c D7, bug-642)")
         assert skills_of(text)[-1] == "ch-builder-local", skills_of(text)
+    elif case == "preload-fallback":
+        # bug-642: every rendered definition with a `skills:` line names each of its skills in
+        # the fallback a named teammate reads
+        agents = sorted(p for p in (proj / ".claude" / "agents").glob("*.md")
+                        if not p.name.endswith(".local.md"))
+        listed = [p.name for p in agents if skills_of(p.read_text(encoding="utf-8"))]
+        assert "ch-builder.md" in listed, f"no rendered agent carries a `skills:` line: {listed}"
+        bad = {p.name: preload_fallback_problems(p.read_text(encoding="utf-8")) for p in agents}
+        bad = {k: v for k, v in bad.items() if v}
+        assert not bad, f"rendered agents whose fallback misses a preloaded skill: {bad}"
+    elif case == "preload-planted-skill":
+        # the guard can fire: a skill added to the `skills:` line without a render is named by
+        # neither the fallback nor --check's current class, until --apply renders it again
+        p = proj / ".claude" / "agents" / "ch-builder.md"
+        text = p.read_text(encoding="utf-8")
+        want = skills_of(text)
+        planted = "".join(f"skills: [{', '.join(want + ['planted-642'])}]\n"
+                          if ln.startswith("skills:") else ln
+                          for ln in text.splitlines(keepends=True))
+        p.write_text(planted, encoding="utf-8")
+        problems = preload_fallback_problems(planted)
+        assert problems and "planted-642" in problems[0], problems
+        c = check(root, site)
+        assert c.returncode == 1, f"a planted preload passed --check:\n{iu.out_of(c)}"
+        ok(apply(root, site))
+        text = p.read_text(encoding="utf-8")
+        assert skills_of(text) == want and preload_fallback_problems(text) == [], (
+            skills_of(text), preload_fallback_problems(text))
     elif case == "deleted":
         (proj / OVERLAY).unlink()
         out = ok(apply(root, site))

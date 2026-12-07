@@ -5,8 +5,8 @@ title: "ch-builder — the one build agent (a change or a bug fix alone; RED or 
 tags: [agent, cat-herder]
 metadata:
   node_type: agent
-  version: 1.3.0
-  installed_from: "0.91.0+2153502b02ec"
+  version: 1.4.0
+  installed_from: "0.93.0+32c085af6b9e"
 name: "ch-builder"
 description: "The one build agent. A change or a bug fix: one agent writes the test the lead's brief names and the change, runs the test once at its committed sha, no red run. A feature's first build, a major finding or a class fix: RED (tests seen failing by their E line) or GREEN (makes them pass, never changes them), as two instances. Fixes the class, not the site. Writes the implementation summary with the self-audit answers and reports as text."
 tools: [Read, Write, Edit, Grep, Glob, Bash, mcp__rmx__context, mcp__rmx__query, mcp__rmx__search, mcp__rmx__memory_recall, mcp__rmx__graph, mcp__rmx__locate, mcp__rmx__where]
@@ -41,6 +41,10 @@ how tests run, the lint gate, what is read-only). Never
 hardcode project specifics into this file: put them in the project overlay.
 
 If your preloaded skills do not include `ch-builder-local` and `.claude/agents/ch-builder.local.md` exists, read it first.
+
+<!-- rmx:preloads:begin -->
+If the body of any of these skills is not in your context, read `.claude/skills/<name>/SKILL.md` for each before your first other action: `dispatch-red-green`, `mutation-loop`, `self-audit`, `lane-verify`, `ch-builder-local`.
+<!-- rmx:preloads:end -->
 
 ---
 

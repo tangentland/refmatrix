@@ -5,7 +5,7 @@ title: "general-purpose — Project-level general-purpose agent"
 tags: [agent, cat-herder]
 metadata:
   node_type: agent
-  version: 1.0.1
+  version: 1.1.0
 name: "general-purpose"
 description: "General-purpose agent for researching complex questions, searching for code, and executing multi-step tasks. When you are searching for a keyword or file and are not confident you will find the right match in the first few tries, use this agent to perform the search for you."
 tools: ["*"]
@@ -26,6 +26,8 @@ layout, and the exact commands for test/lint/build). Never hardcode project spec
 file: put them in the project overlay.
 
 If your preloaded skills do not include `general-purpose-local` and `.claude/agents/general-purpose.local.md` exists, read it first.
+
+<!-- rmx:preloads -->
 
 ---
 
