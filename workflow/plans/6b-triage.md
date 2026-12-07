@@ -27,6 +27,8 @@ rel: depends-on -> [[ledger-rulings#rulings]]
 | unplaced | 0 |
 | **total** | **221** |
 
+**Withdraw pass (L577, 2026-12-07, [[6b-withdraw-pass#counts]]):** of 0.94.0's 86 fix-group items and the 14 mop-up rows, 46 withdrawn (35 and 11), 4 found fixed on master (208, 489, 512, 534), 50 kept; G2, G6, G10, G13, G15, G16, G19, G21 and G24b dissolve. {#withdraw-counts}
+
 Routes by target (pre-pass, Q259-Q261, plus the residue's routes): ROUTE 0.95.0 4, ROUTE 0.97.0 3, ROUTE row 7 4, route 0.95.0 28, route 0.97.0 27, route 0.98.0 10, route row-7 13. {#route-counts}
 
 ## Method notes {#method}
@@ -44,32 +46,32 @@ Each group is at most 5 rows, one code area. Groups that share files are seriali
 
 | group | area | rows | what the fix is |
 |---|---|---|---|
-| G1 | reingest and sync CLI paths (cli/ + daemon sync ops) | 096, 203, 207, 210, 226 | every sync and reingest path goes through the daemon writer, closes its Store, bounds and quarantines a failing batch, and exits non-zero on a failed step |
-| G2 | CLI loud failures and env knobs | 125, 188, 321 | resolve both sides of the HOME compare; one env-float parser at every site; a read error on the pid file is loud |
-| G3 | save-state, bridge and .refmatrix safety | 208, 261, 320, 343, 463 | atomic save-state write; stage only this session's paths; one-line lint count; the bridge names the path and counts a vanished file; `.refmatrix/` carries its own `.gitignore` |
+| G1 | reingest and sync CLI paths (cli/ + daemon sync ops) | 096, 203, 210, 226 (207 and the addendum's 250 withdrawn, [[6b-withdraw-pass#groups]]) | every sync and reingest path goes through the daemon writer, bounds and quarantines a failing batch, and exits non-zero on a failed step |
+| ~~G2~~ | ~~CLI loud failures and env knobs~~ | ~~125, 188, 321~~ | dissolved: all three withdrawn ([[6b-withdraw-pass#groups]]) |
+| G3 | save-state, bridge, memory link and .refmatrix safety | 261, 320, 343, 463, 354 (208 fixed `168be0db`; 354 from G19) | stage only this session's paths; one-line lint count; the bridge names the path and counts a vanished file; `.refmatrix/` carries its own `.gitignore`; `memory link` pins as `rmx link` does (354) |
 | G4 | STM capture quality (stm.py, stm_capture.py) | 103, 104, 233 | agent-id tags on tool events; junk-ref gate; git milestone resolves `-C` and the real label |
 | G5 | swallowed errors on read paths (daemon.py, helix.py) | 538, 603 | log and count a failed close; helix counts each swallowed OSError |
-| G6 | memory index and telemetry loud failures | 532, 533, 542, 545 | one stale-lesson line; `in sync` only when nothing is found; resolve the partition first and refuse; telemetry only under a resolved store |
-| G8 | agent_limits.py | 480, 488, 548 | the hold names a bad limits line; deny only a further lane start; accept `lane_runs=0` as none allowed |
+| ~~G6~~ | ~~memory index and telemetry loud failures~~ | ~~532, 533, 542, 545~~ | dissolved: all four withdrawn ([[6b-withdraw-pass#groups]]) |
+| G8 | agent_limits.py; practices.py (493) | 488, 548, 493 (480 withdrawn, covered by 548; 493 from G10) | deny only a further lane start; accept `lane_runs=0` as none allowed and deny a bad limits line with its message; fold or allow-list the second supersedes mapper (493) |
 | G9 | utilization watch (scripts/utilization.py, agent_ledger.py) | 397, 590 | a TaskStop or merged branch closes the launch; a slot is busy only for lane-local descendants |
-| G10 | tests failing in the gates (tests/, docs generator) | 189, 489, 490, 493, 512 | add the cold-streak test; mark the 4 repo-guard tests; measure then fix the prefilter case; fold or allow-list the second supersedes mapper; regenerate the cli-tree docs |
-| G11a | checks.py: seen-failing and merge checks | 439, 453, 454, 455, 469 | added tests from the AST, a moved test is not an addition, error cell must be an error, accept mutant sha plus log, judge only the branch's own rows |
-| G11b | checks.py: report text and persisted-report checks | 346, 446, 486, 596 | report an unavailable builtin as 'could not run'; list every unnamed test; exempt a finding's survivor line; the INDEX-row-and-log-line check |
+| ~~G10~~ | ~~tests failing in the gates~~ | ~~189, 489, 490, 493, 512~~ | dissolved: 189 and 490 withdrawn; 489 and 512 fixed `90e07f84`; 493 to G8 ([[6b-withdraw-pass#groups]]) |
+| G11a | checks.py: seen-failing and merge checks | 453, 454, 455, 469 (439 withdrawn, [[6b-withdraw-pass#groups]]) | a moved test is not an addition, error cell must be an error, accept mutant sha plus log, judge only the branch's own rows |
+| G11b | checks.py: report text | 486, 596 (346 withdrawn; 446 withdrawn, covered by 0930-CF1; [[6b-withdraw-pass#groups]]) | list every unnamed test; exempt a finding's survivor line |
 | G12 | merge tooling (scripts/merge-master.sh, scripts/ptest.py) | 402, 440 | merge-master fetches origin first (402 absorbs 602); the merge gate composes against the merge's index |
-| G13 | compose, practices, instructions render | 356, 438, 443, 444, 447 | copy local pack skills and rules; read a rel as a practice edge only to a unit; skip frontmatter and fences; remove orphaned agent copies; anchor the sed -i triggers |
-| G14 | SessionStart and hook failures seen live | 448, 492, 592, 593, 599 | generate hooks only for commands the deployed binary has; the deploy tree skips the rules check; the seed joins a running ingest; atomic read for the enqueue file; missing transcript before first read is not a failure |
-| G15 | hub lifecycle (hub.py, tests/test_hub.py) | 322, 339 | measure the handshake at 0.93.0's deploy then fix; wait on the ready ping |
-| G16 | refine queue (bus.py refine_*, gmd_curator.py) | 151, 152, 153, 154 | refuse a non-pending reject and a non-memory accept; route accepted memories with `memory_partition`; stable candidate ids |
-| G18 | PQL strictness (query.py, verbs.py matrix run) | 234, 235, 238 | unresolved terms and unknown linkages surface; typed `run_pql` result and the verb's count shape; a bitmap-typed argument check |
-| G19 | memory link and unlink (daemon op, CLI) | 354, 355 | `memory link` pins as `rmx link` does; unlink resolves the concept side like link |
+| ~~G13~~ | ~~compose, practices, instructions render~~ | ~~356, 438, 443, 444, 447~~ | dissolved: all five withdrawn ([[6b-withdraw-pass#groups]]) |
+| G14 | SessionStart and hook failures seen live | 448, 592, 599 (492 to 0930-CF1; 593 withdrawn, [[6b-withdraw-pass#groups]]) | the deploy tree skips the rules check; the seed joins a running ingest; missing transcript before first read is not a failure |
+| ~~G15~~ | ~~hub lifecycle~~ | ~~322, 339~~ | dissolved: 339 withdrawn; 322 to G24a ([[6b-withdraw-pass#groups]]) |
+| ~~G16~~ | ~~refine queue~~ | ~~151, 152, 153, 154~~ | dissolved: all four withdrawn ([[6b-withdraw-pass#groups]]) |
+| G18 | PQL strictness (query.py) | 234 (235, 238 withdrawn, [[6b-withdraw-pass#groups]]) | unresolved terms and unknown linkages surface |
+| ~~G19~~ | ~~memory link and unlink~~ | ~~354, 355~~ | dissolved: 355 withdrawn; 354 to G3 ([[6b-withdraw-pass#groups]]) |
 | G20 | global store and leak cleanup (live-store ops, each backed up, own go) | 449, 543, 582, 583, 585 | each a live-store step, announced, backed up, own go (L513, POP 6c): the leak rows, the 4 legacy rows, the orphan pagerank rows, the eval default and test texts, a remedy that fits a memory-only store |
-| G21 | verb dial sites (verbs.py, hub.py, R13 check) | 485, 513 | every dial of a `writes` verb passes `write=True`, with a structural check; widen R13 to `hub.rpc` and module constants |
-| G22 | daemon watch flush and partition rename (daemon.py) | 505, 507, 508, 595 | per-chunk catch with `N of M committed`; carry cross-chunk refs; assert all 6 paths; decide wait-or-refuse for a rename of a bound partition |
+| ~~G21~~ | ~~verb dial sites~~ | ~~485, 513~~ | dissolved: 513 withdrawn; 485 to G22 ([[6b-withdraw-pass#groups]]) |
+| G22 | daemon watch flush, partition rename and verb dials (daemon.py, verbs.py) | 505, 508, 595, 485 (507 withdrawn; 485 from G21; [[6b-withdraw-pass#groups]]) | per-chunk catch with `N of M committed`; carry cross-chunk refs; decide wait-or-refuse for a rename of a bound partition; every dial of a `writes` verb passes `write=True`, with a structural check (485) |
 | G23 | documents that mislead today | 371, 468 | mark or strike the named lines; reword the stance and re-render with `install-hooks` |
 
 {#fg-table}
 
-**Owner map (one owner per area, serialised inside it).** O1 `cli/` and daemon sync ops: G1, G2, G3, G19. O2 `daemon.py`, `verbs.py`, `helix.py`: G22, G5, G21. O3 `checks.py` and `scripts/`: G11a, G11b, G12, G9. O4 render, practices, instructions, `agent_limits.py`, generated config: G13, G8, G14. O5 `stm*.py`, `memory_index.py`, `telemetry.py`: G4, G6. O6 `query.py`, `bus.py`, `gmd_curator.py`: G18, G16. O7 tests and hub: G10, G15. O8 live-store steps (lead's, backed up): G20. O9 docs: G23. 29b's splits follow all of O1, O2 (L509). {#owners}
+**Owner map (one owner per area, serialised inside it; after the withdraw pass, [[6b-withdraw-pass#groups]]).** O1 `cli/` and daemon sync ops: G1, G3. O2 `daemon.py`, `verbs.py`, `helix.py`: G22, G5. O3 `checks.py` and `scripts/`: G11a, G11b, G12, G9. O4 `agent_limits.py`, practices, generated config: G8, G14. O5 `stm*.py`: G4. O6 `query.py`: G18. O7 hub and bus: G24a. O8 live-store steps (lead's, backed up): G20, G25. O9 docs: G23. 29b's splits follow all of O1, O2 (L509). {#owners}
 
 ## Placement of each residue row {#residue}
 
@@ -335,8 +337,8 @@ The triage froze the registry; these are the POP's other 0.94.0 items (the user,
 
 | group | area | rows | what the fix is |
 |---|---|---|---|
-| G24a | the bus and hub after 6d (`bus.py`, `hub.py`) | 604, 608, 612 | reap `bus_keys` and session-keyed `bus_reads` with the session's mail; the CLI's `bus pub` stamps its origin; the CLI's wait goes through the hub-wait lane |
-| G24b | the mod's wake (`mod/src/wake.ts`) | 610, 611 | bound each delivery await, with a line and `waking` cleared on timeout; back off, then hand an unreachable agent's mail to the main loop |
+| G24a | the bus and hub after 6d (`bus.py`, `hub.py`) | 608, 322 (604, 612 withdrawn; 322 from G15; [[6b-withdraw-pass#groups]]) | the CLI's `bus pub` stamps its origin; measure the hub handshake at a deploy, then fix (322) |
+| ~~G24b~~ | ~~the mod's wake (`mod/src/wake.ts`)~~ | ~~610, 611~~ | dissolved: both withdrawn ([[6b-withdraw-pass#groups]]) |
 | G25 | fleet leak cleanup (row 6c's L4-L6; live-store steps, each backed up, own go) | the audit's L4 (project stores), L5 (viascope, cliquedb), L6 | L4: forget the listed rows by name per store; L5: plan-33's orphans step per store; L6: `rmx partition drop` of the strays and the three empty session registrations, prep_prolific's merge or keep |
 {#add-groups}
 

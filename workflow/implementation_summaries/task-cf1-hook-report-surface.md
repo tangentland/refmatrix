@@ -16,8 +16,8 @@ rel: implements -> [[agent-brief-green-cf1]]
 rel: implements -> [[task-cf1-hook-report-surface#files]]
 rel: evidence-for -> [[task-cf1-hook-report-surface#red]]
 rel: related-to -> [[task-cf1-red-notes]]
-rel: related-to -> [[bug_registry#bug-497]]
-rel: related-to -> [[bug_registry#bug-528]]
+rel: related-to -> [[finished-bugs#bug-497]]
+rel: related-to -> [[finished-bugs#bug-528]]
 
 `kind: class fix GREEN`. Branch `green-cf1`, base `ce086ed3` (RED's tests `a090d0e7`, master
 `dc9d690d`), src head `db239847`. No test RED wrote was changed. {#summary}

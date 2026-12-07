@@ -13,7 +13,7 @@ metadata:
 # fix-census {#root}
 
 rel: implements -> [[agent-brief-fix-census]]
-rel: derives-from -> [[bug_registry#bug-479]]
+rel: derives-from -> [[finished-bugs#bug-479]]
 rel: derives-from -> [[bug_registry#new]]
 
 kind: bug fix

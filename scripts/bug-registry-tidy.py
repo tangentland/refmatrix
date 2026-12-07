@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tidy `workflow/bug_registry.md` into a readable shape and archive fixed and closed bugs.
+"""Tidy `workflow/bug_registry.md` and archive its fixed, closed and withdrawn bugs.
 
 Why (the user, 2026-12-01: "write a script to archive closed bugs and clean up the malformed rows
 and formatting, then run it"; then "the bug_registry still displays like crap"): 449 rows of an
@@ -20,6 +20,9 @@ row's Status shortens to its canonical word and its Fix holds the sha the check 
 re-verifies each archived fix once: a sha that is missing or not on master is reported (listed
 here first). Repairs on the way: a pipe inside a code span is escaped; `ROW_FIXES` mends the rows
 whose cells were cut or fused; a status outside the vocabulary becomes `open: …` / `closed: …`.
+`withdrawn` (L577, 2026-12-07: a row judged not worth fixing, `withdrawn: <reason>; reopen if
+<…>`) is archived like `closed`, its status kept verbatim (wd-6b A2: the first withdraw pass
+stopped on `status outside the vocabulary`).
 
 Re-runnable and idempotent. `--dry-run` writes nothing. Run under the dev interpreter:
 `PYTHONPATH=src .venv-eval/bin/python scripts/bug-registry-tidy.py`.
@@ -50,7 +53,8 @@ FAMILIES = {"test-isolation", "graph-consistency", "daemon-concurrency", "silent
 ROW_RE = re.compile(r"^\| (bug-\d+) \|")
 SEC_RE = re.compile(r"^### (bug-\d+) \{#bug-\d+\}\s*$")
 ITEM_RE = re.compile(r"^- \*\*([A-Za-z ]+):\*\* ?(.*)$")
-CANON = re.compile(r"[`*_ ]*(fixed|open|in fix|recurring|closed)\b", re.I)
+CANON = re.compile(r"[`*_ ]*(fixed|open|in fix|recurring|closed|withdrawn)\b", re.I)
+ARCHIVED_WORDS = ("fixed", "closed", "withdrawn")   # the statuses that leave the index (L577)
 STATUS_MAP = [
     (re.compile(r"(duplicate|accepted|remedied|ruled|moot|superseded)\b", re.I), "closed"),
     (re.compile(r"(scheduled|deferred|post-mod|suspected|fix on branch|fix pending)", re.I),
@@ -330,8 +334,8 @@ def main() -> int:
     pre, entries, arch_ids = load(REG)
     apre, archived, _ = load(ARCH)
 
-    # repair / normalise every open entry; archive the fixed and closed ones
-    moved = [e for e in entries.values() if canon_word(e["status"]) in ("fixed", "closed")]
+    # repair / normalise every open entry; archive the fixed, closed and withdrawn ones
+    moved = [e for e in entries.values() if canon_word(e["status"]) in ARCHIVED_WORDS]
     for e in moved:
         archived[e["id"]] = e
         entries.pop(e["id"])
