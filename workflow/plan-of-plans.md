@@ -265,7 +265,7 @@ is post-mod. {#plans-lead}
 | 32 | [[plan-32-instruction-architecture]] | in-progress | built: window 1 (ask mode), I1.a-I1.e, I1.v, H1.a, H1.b, H1.c1-H1.c3; left: I1.g with window 2 (row 3, to row 6b's triage, L507), I1.f, I1.h, I1.i, H1.d-H1.g (post-mod, L355) | rows 1, 3 | L226, L355, L507 |
 | 33 | [[plan-33-consolidation-and-gc]] | drafting | Eight steps: 33.1 stop no-op writes (bug-515, bug-517) first; telemetry and working-state retention (60 days, L450); the facts.log gate; the catalog backlog (hand compact after 33.1, L449); orphans and backups on plans 31, 17, 18 (keep two prior releases' backups, L451); the launchd loops. Next: 33.1's spec | POP row 1o | L444; `consolidation-inventory-2026-12-02` |
 | 34 | [[plan-34-negation]] | approved | memory trust (L498: rows 1u-1x folded in): 34.1 and 34.2 approved; 1b, 1c, 2b, 2c, 3-7 to spec; two tracks (L499); after plan-24 | queue row 1z | L471, L483-L499 |
-| 35 | [[plan-35-lean-bookkeeping]] | approved | 35.1, 35.2 shipped; **35.0's spec drafted** (arch-350 `30c8239d`; Q274-Q281 open; 35.4 = row 1s amended), then 35.3's and 35.4's; 35.5 later | 0.94.0, built first (L534) | L523, L524, L534 |
+| 35 | [[plan-35-lean-bookkeeping]] | approved | 35.1, 35.2 shipped; **35.0's spec approved** (L536, with `gmd-view` and branch-aware lint); 35.3's spec next; 35.4 = row 1s amended, then 35.3's and 35.4's; 35.5 later | 0.94.0, built first (L534) | L523, L524, L534 |
 
 ### Standalone tasks {#standalone}
 
@@ -295,111 +295,28 @@ registry row. {#tracks-lead}
 | **T5 grep surface** | — | 16.1-16.5 (bug-081, 102, 167, 174, 222); backlog 180; 22.1 after 16.1 |
 | **T6 graph integrity** | bug-218 (bug-223); 31.2 with 22.6 R4 (bug-107, 247); G22; G30 (in 30.6) | plan-22's rest (bug-086 is 22.3; bug-219's census is 22.1a's); plan-20; backlog 119, 121, 124 |
 
-## Pre-mod freeze (user, 2026-11-15) {#freeze}
+## Retired sections (2026-12-07, L536) {#retired}
 
-**The freeze line.** Before the mod transition (plan-24) begins, only this work is admitted:
+The pre-mod freeze, the post-mod lists, the open flags and the 2026-11-15 pending bookkeeping
+are retired: every item is placed by [[6b-triage]] (its plan-task table, stale points and
+`#addendum`), and the full text is in [[finished-pop-rewrites#pop-tail-2026-12-07]]. Their
+anchors stay here so links resolve. {#retired-lead}
 
-1. **Plan-29** code quality: 29.4's stages → 29.1 → 29.5 → 29.3 ∥ 29.2 → 29.4f → 29.6
-   (L118, Q29 = a).
-2. **Plan-30** adjacency + bitmap materialisation (30.0-30.5), plus **30.6** edge-type value
-   measurement ([[plan-30-materialisation#t6]]), with G30 folded into it; and G22 after release C
-   (L128).
-3. **Plan-31** pre-mod loose ends ([[plan-31-pre-mod-loose-ends]]): 31.1 bug-244 and bug-255,
-   31.2 bug-107 + bug-247, 31.3 the bug-242 ledger-anchor guard, 31.4 retire the standing lint
-   warnings, 31.5 the scan-prompt injection measured per block, then cut and tightened
-   (Q27 = b), 31.6 bug-251, one wikilink resolver for lint and ingest (Q30 = a).
-4. **From the L106 queue** (the user, Q28 = a, 2026-11-15; [[freeze-triage-2026-11-15]]; as
-   amended by L128):
-   T2 memory organisation (26.5 → 26.7 → 26.6 R3 → 26.8 → 26.9 ∥ plan-27), with the
-   cross-partition `rel:` probe first; bug-218; 25.2, 25.3, 10.3, with G32 first; T4 bounded
-   writes (bug-185 → 23.2 → 23.1 → 23.3 ∥ 23.5; bug-185 since moved to row 5b, Q117, L311); 21.2 → 21.4, after 31.5; 21.5 phase M; 22.6 R4
-   folded into 31.2.
-5. **The last pre-mod step** (L128, L129): the plan-24 freshness revision, to approval. The mod
-   starts when it is approved.
-
-The order is [[#queue]]. {#freeze-list}
-
-**Specs on master (2026-11-15).** The approved frozen spec branches are merged as they stand (the user: "although they are stale, they should be actionable still"): `spec-wave-t2` (26.5-26.9, plan-27) `3be7676`, `spec-wave-t4` (bug-185, plan-17/18 records) `327703d`, `spec-wave-t3b` (plan-10 10.2-10.6) `e2010bd`, `spec-wave-t3c` (21.5, plan-28 record) `b1be2e4`, `spec-wave-t56` (bug-218, 22.6 with R4; plan-16 / rest of plan-22 as post-mod records) `0a40f4b`, `spec-wave-t3a` (plan-19, 25.1b record, 25.2/25.3 inputs) at this commit. Stale citations are reconciled by RED and GREEN at build time (TDD_GOVERNANCE: stale ground truth is reconciled before the test). Plan-31's six specs are approved (L140, L149) and merged (`606c0c83`, `662abfa8`); what is built is its [[#plans]] row. 30.6 has no spec yet; under Q55 = a (L221) a spec is needed only when a task is next. {#freeze-specs}
-
-**Amended by L128 (2026-11-15, Q32-Q36 = a).** Admitted: G22 (after plan-30 release C), G30 (folded into 30.6), G32 (the m1 r2-lite confirm; 25.2 and 21.5 phase M wait on it), the cross-partition `rel:` probe (26.5 needs it). Moved post-mod: plan-10's dedupe 10.5 / 10.6 / 10.4 / 10.2 (10.3 and 31.5 stay). **The last pre-mod step:** the plan-24 freshness revision to approval (evidence: 31.5, 21.5 phase M, 30.6; 24.6 takes the tool-event builder); the mod starts when it is approved. The L127 re-evaluation of every post-mod item runs after the initial mod work is finished (L129). {#freeze-amended}
-
-**The rule.** Nothing else is admitted before the mod except a bug that breaks something live
-(a crash, data loss, a wrong answer on the production path, a wedge). Everything else — new ideas,
-the lead's included — goes to the post-mod list below, with one line saying why it waits. A bug
-found during the frozen work is logged in the registry as always; it joins the queue only if it
-breaks something live, else it is marked `post-mod`. The goal the freeze serves (the user,
-2026-11-15): the core concept/graph representation more useful, context succinct and relevant,
-performance improved, busywork removed, loose ends tied up — "at some point I need to stop adding
-things and let the work finish." {#freeze-rule}
-
-rel: depends-on -> [[plan-29-code-quality]]
-rel: depends-on -> [[plan-30-materialisation]]
-rel: depends-on -> [[plan-31-pre-mod-loose-ends]]
-rel: depends-on -> [[orchestration]]
-
-## Post-mod list {#post-mod}
-
-### Moved post-mod by the L355 cut (2026-11-29) {#post-mod-l355}
-
-One line each; the full cells as they stood are in [[finished-pop-rewrites#queue-2026-11-29]]. Each is re-evaluated against the mod at row 18 before it is built.
-
-- **Instruction chain:** I1.f (rules and nested `CLAUDE.md`), I1.h (shrink always-on), I1.i (context review verb); H1.d (first packs), H1.e (security auditor), H1.f (roll out to the nine consumers), H1.g (archive cat-herder).
-- **Plan-29 cleanup:** row 4 (T0.7's clean run; 29.5 now runs its own baseline), 29.1 (registry triage), 29.3 ∥ 29.2 (converge shapes; mypy gate), 29.5's `store.py` half, 29.6 (citation re-point), T1 steps 2-4 (test hygiene).
-- **Plan-31:** 31.2 (purge / vacuum / replay agree), 31.5 steps 1-3, 31.6 (one wikilink resolver; brief `red-316` drafted), bug-185 (bulk GMD ingest).
-- **Plan-30 with G22 and G30** (materialisation; 30.0-30.6).
-- **Memory and recall:** T2 (26.5, 26.7, 26.8, 26.9, 27.x), 23.x bounded writes, 21.5 phase M; 25.2 / 25.3 and 21.2 / 21.4 are D1 held items, specified with the mod work (row 7, L361).
-- **Infrastructure:** T0.9 (test isolation), W1 (model workers as a service), E1 (environments from the lock), A1 (agent messaging; A1 (c) is in row 7 with the pane and wake, L361), P1 (lean-reset follow-through).
-- **Measurements:** the M-rows still open (M4-M6 follow-ups); U1 / SC follow-ups.
-- **Route-only rows:** bug-317 (`memory dedup` on the live catalog), MB1d (the open GATE).
-
-{#post-mod-l355-body}
-
-### Admitted before the cut {#post-mod-earlier}
-
-Admitted after the mod transition, not before (each with why it waits). **Every item here is re-evaluated against the mod before it is built (L127): keep, re-spec onto the mod surface, merge, or drop. The re-evaluation runs after the initial mod work is finished (L129).** **Placed by L512:** branch-aware lint and inline term introspection after 1.0.0; generated frontmatter and anchors before 1.0.0, extended to standard section anchors (scope, why, depends) pulled by name ([[release-plan#proposed-1-0-table]], 0.96.0 with row 7, L515); the before/after node check with plan-34 slice 3; pre-split rows' trigger read in 0.95.0.
-
-- **Branch-aware GMD lint** (resolve links against the target branch ∪ `master`; bug-249's shape) —
-  the code-span-then-wikilink workaround is cheap and rare.
-- **Generated frontmatter / heading anchors** — new tooling; reduces ceremony but adds a feature.
-- **A before/after node check on GMD edits** (an edit is a graph mutation) — new machinery.
-- **bug-248** (transaction rollback leaves log events and bitmap bits) — a design change; nothing
-  live is known to roll back mid-write today.
-- **bug-250** (a missing path is not refused on the verb/op ingest routes) — validation; the
-  daemon's ingest errors on a missing path anyway.
-- **Pre-split rows / filter bitmaps** — already deferred with a trigger ([[plan-30-materialisation#deferred]]).
-- **Inline term introspection (`term...`)** (the user, 2026-11-15: "the ability to inline access
-  the metadata of a word/term/concept using something like adding an ellipsis… making every
-  word/term introspectable (descend into its associative network)"): an ellipsis-marked prompt
-  term gets the top scan-prompt tier and a fuller associative bundle (neighbours, defining docs,
-  memories, depth 2 for that term only); interactive descent in the hub graph view / the mod. An
-  explicit pull that replaces scan-prompt's guess at which words matter. A UX feature: the mod.
-  **Extension (the user, 2026-11-15):** `w1...w2` / `w1...w2...w3` name seeds whose connecting
-  subgraph to explore (a steered multi-seed walk: paths / connector set between the named terms,
-  the opposite of the unconstrained degree-2 walk that retrieved ~5x worse); three terms read as
-  waypoints. `..` (two dots) walks the type/instance axis instead (`is_a` / kind / instance-of:
-  `function..` = instances, `Store..parse` = the instance's type or siblings). Open: telling it
-  apart from prose ellipsis, Rust/Swift ranges and dotted paths (operators only when glued to
-  tokens, ignored inside code spans); the gestures compile to the `rmx query` DSL, not a second
-  engine.
-- **From freeze-triage-3 (L128, Q32 / Q36 = a):** plan-10's dedupe 10.5 / 10.6 / 10.4 / 10.2 (needs 25.1b); 19.0's remainder with bug-100 / 103 / 104; 19.2; the frozen parts of 19.5 and 19.6; 21.3; 21.5 phase B; 21.6; 21.7; plan-20; plan-7's four W4-a deferral rows; the linked read-only store and its measurement; the `legs_ms` pair (follows 25.1b); bug-182, bug-224, bug-167 / bug-174 with their hosts (bug-182's overruns re-counted after plan-30 release C).
-- **From the L106 queue (Q28 = a):** 25.1b (new hook features; the mod replaces the hook
-  surface); plan-28 (paired series); 23.4, the 16.6 slice and
-  plan-17 (nightly maintenance); plan-22 except 22.6 R4; plan-16 (grep shim; learning stays off
-  until 31.2); plan-18 (duckdb maintenance).
-- **From the re-triage (L226):** A1 (c), the lead→agent subscribe (with 24.5's
-  `session.receive` and the bus wake); R186 and R185's enforcement (with plan-16). Moved in by
-  L226: agent-start context (I1.g) and the injection presentation work beyond 31.5, tool-keyed
-  rules (I1, L214). Compaction-as-handoff was pulled in by L195 and shipped (C1, 0.85.0).
-
-### Also post-mod by the freeze rule {#post-mod-rule}
-
-Two groups the list above does not name. The freeze line does not admit them, so the rule makes
-them post-mod; each keeps its last decided state. {#post-mod-rule-lead}
-
-| item | last decided state | evidence |
-|---|---|---|
-| plan-8's deferral rows 43 and 44 | held with the frozen 19.2 | L48 |
-| the registry backlog: 206, 210, 097, 180, 119, 121, 124; the `--like` selector | outside the goal; 29.1 gives each row a status | L33; [[plan-review-2026-11-13#queue]] |
+- **Pre-mod freeze** (2026-11-15): over; the mod is plan-24, completing in 0.93.0. {#freeze}
+- Its admitted list: placed by the triage. {#freeze-list}
+- Its rule (nothing else before the mod): ended with the freeze. {#freeze-rule}
+- Its spec branches merged 2026-11-15: as archived. {#freeze-specs}
+- Its L128 amendment: as archived. {#freeze-amended}
+- **Post-mod lists:** placed by the triage. {#post-mod}
+- The L355 cut's list: placed by the triage. {#post-mod-l355}
+- The earlier admissions: the held ideas fold into what edits their code first (L536). {#post-mod-earlier}
+- The freeze rule's groups (plan-8 rows 43-44, the old backlog): placed by the triage. {#post-mod-rule}
+- **Open flags:** retired. {#flags}
+- F5 (31.2 folds 22.6 R4, which names the 16.6 slice): checked at 31.2's RED in 0.97.0, where
+  plan-16 also lands. {#f5}
+- The plan-24 start note: done. {#p-notes}
+- **Pending bookkeeping (2026-11-15):** done or superseded (29.1 retired by the triage). {#pending-bookkeeping}
+- Its file-status table: superseded. {#pending-status}
 
 ## Dormant and held {#dormant}
 
@@ -408,23 +325,6 @@ them post-mod; each keeps its last decided state. {#post-mod-rule-lead}
 | 22.4 and the two merge entry points | deferral rows, no host plan | plan-20 produces a merge signal | L22 |
 | `consolidate.py`'s six declared rows and one silent handler | held | the next release that changes that file's behaviour | L110; [[task-29.3-converge-shapes#c-pass-rows-held]] |
 | bug-088, bug-101 (suite reach to live sockets) | deferred by the user | the user un-defers them | [[plan-review-2026-11-13#f8]] |
-
-## Open flags {#flags}
-
-The compilation of plans 2-31 flags two kinds of thing: a contradiction between the consolidation
-and the freeze, and a dependency of plan-24's start that is neither met nor admitted. Everything
-else is admitted by [[#freeze]], named in [[#post-mod]], or post-mod by the rule. Six of the
-flags it first raised were answered by the user on 2026-11-15 (Q32-Q36 = a, L128, L129) and are
-in [[pop-finished]]. What is left: {#flags-lead}
-
-- **F5. 31.2 folds 22.6 R4; 22.6 R4 names the post-mod 16.6 slice.** The freeze line: "22.6 R4
-  folded into 31.2". The 22.6 spec: "R4 (the sync edit fix) needs only 16.6's Wave-1 slice and
-  may land first", and the rows R4 keeps include "its sidecar rows". The post-mod list: "23.4,
-  the 16.6 slice and plan-17 (nightly maintenance)". 31.2's spec is written on `spec-plan31b`
-  (`a4d245a`) and was not read for this flag; its ch-bsd round checks that R4 stands without the
-  sidecar. If it names the slice as a dependency, that is a new admission and goes to the user.
-  {#f5}
-- **Plan-24's start:** no open dependency; the freshness revision (`a43fa1ee`) wrote its amends, and plan-24 is in queue row 6. {#p-notes}
 
 ## Status lifecycle (files follow this file) {#status-lifecycle}
 
@@ -462,23 +362,7 @@ Each ledger has its own file since 2026-11-26 (the user, 2026-11-26: "we need to
 
 `Q<n>`, with the next id and the open ones: [[ledger-questions]] (`workflow/ledgers/questions.md`).
 
-## Pending bookkeeping (2026-11-15) {#pending-bookkeeping}
-
-The POP rewrite and the archive of the alternate sources landed together on 2026-11-15 (record in [[pop-finished]]). {#pending-bookkeeping-body}
-
-**File statuses that do not yet follow this file.** The 2026-11-15 bookkeeping pass applied the
-rest (branch `bookkeeping-1115`; the applied rows are in [[pop-finished]]). Each row left has its
-reason. {#pending-status}
-
-| file | edit | why it is still here | evidence |
-|---|---|---|---|
-| `task-26.5-memory-organise-verb.md` | cite the `plan-26 · 26.5 split` row | **stays:** the split is a proposal with no ruling, and no text in the spec holds it yet | [[#decisions]] |
-| `bug_registry.md` rows 164, 181, 167, 174 and the suite figures in `CLAUDE.md` | not edited by hand | **stays:** 29.1 owns them ([[#queue]] step 6) | [[task-29.1-registry-triage#root]] |
-
 ## Notes {#notes}
 
-- A plan is **approved** when the plan is approved and its next task has a written spec under
-  `workflow/plans/<plan>-tasks/` (Q55 = a, L221). The queue keeps five items specced and approved
-  ahead of the head (L232).
 - The Complete Plan Gate (see `CLAUDE.md`) still applies before implementing a multi-task plan.
 - See `workflow/PLAN_GOVERNANCE.md` for staleness rules and the question-forcing gate.

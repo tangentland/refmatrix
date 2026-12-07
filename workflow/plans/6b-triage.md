@@ -330,6 +330,7 @@ The triage froze the registry; these are the POP's other 0.94.0 items (the user,
 | plan-33 (row 1o, "resolved in this release") | the plan is still `drafting`: the lead finishes it and puts it to the user, then 33.1's spec (ch-architect) before 0.94.0's build; its retention rows and the orphans step ride its steps |
 | plan-35 | as [[#plan-tasks]] (35.0, 35.3, 35.4 in 0.95.0); the POP gains its missing `#plans` row |
 | row 6c's L3 cleanup | 0.93.0's deploy, a live step (unchanged) |
+| the POP's held ideas (L536, Q282) | branch-aware lint into 35.0; bug-248 into 33.1; **bug-250 into G1** (its sixth row); inline term introspection into row 7's context-delivery specs; the GMD-edit node check dropped (35.0's D4); pre-split bitmaps stay plan-30's deferred item |
 {#add-table}
 
 | group | area | rows | what the fix is |

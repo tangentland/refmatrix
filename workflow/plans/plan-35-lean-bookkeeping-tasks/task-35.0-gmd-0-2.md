@@ -5,7 +5,7 @@ title: "Task 35.0: GMD 0.2: node attributes, section extent and the write contra
 tags: [task, feature, gmd, plan-35, bookkeeping]
 metadata:
   node_type: task
-  status: drafting
+  status: approved
   kind: feature
   plan: plan-35-lean-bookkeeping
   created: 2026-12-07
@@ -387,3 +387,10 @@ contradicts them. {#risks-body}
 - **Q8.** Does a record edit re-render its views? **(a, rec)** no; the gate's `stale-view` names
   the stale views, and 35.3 decides on auto-render; (b) `attr set --render VIEWDOC`.
   {#questions-list}
+
+## Amendments at approval (L536, 2026-12-07) {#amend-l536}
+
+- **Q278 amended:** a `gmd-view` command (also `lint-gmd.sh --view <doc>`) prints a doc with its
+  views rendered, by the same renderer lint compares against; it writes nothing. {#amend-gmd-view}
+- **Folded in (Q282):** branch-aware lint (resolve links against the target branch and
+  `master`; bug-249's shape). The GMD-edit node check is D4's graph diff. {#amend-folds}
