@@ -95,6 +95,16 @@ Nearest under: `hooks.py` 2,833, `memory_index.py` 2,729, `ingest_gmd.py` 2,648,
 8. **`verbs` evaluates annotations at registration** (`typing.get_type_hints`, `verbs.py:181`)
    in the defining module's globals, so a core name in a moved verb's annotation must resolve in
    its member. {#fact-annotations}
+9. **A patch on the class does not pin a method.** Tests patch `Store.__init__` (4),
+   `upsert_entity`, `close` and `_connect` on the class; that shadows the mixin's method, and
+   pytest's and `mock`'s undo delete the class attribute, so the mixin's method returns. Only
+   module attributes (inventory 1) pin a name to a core. {#fact-class-patch}
+10. **What a reader can see change:** a moved unit's `__qualname__` and `__module__`
+    (`Store.link` becomes `_LinksMixin.link` in `refmatrix.store_links`), so tracebacks and the
+    `repr` of a bound method name the mixin; `VERBS`'s order ([[#fact-registry-order]]). No
+    `src/` code reads a code location (`%(module)s`, `record.filename`, `co_filename`,
+    `__qualname__`: 0 at `25c4bc76`); R0 5 re-checks. Nothing else a caller can observe may
+    change. {#fact-visible}
 
 ## D17's assessment {#assessment}
 
@@ -115,6 +125,9 @@ specs approved at the base.
   plain functions has neither; cutting it by hand-chosen areas is the decomposition
   [[refmatrix/adr-0006-module-layout-and-layering#split-not-decomposition]] defers. (The ADR
   owner's reading; Q2.) {#assessment-c1}
+- **Criterion 5, read today:** 34.1 (approved, built after the split, L549) adds to the forget
+  path in all three cores and rewrites no seam; row 7's specs are unapproved. R0 re-reads it at
+  the base. {#assessment-c5}
 - A module that fails at R0 is not started and gets its exception row; it never holds another
   module (Q3). {#assessment-fail}
 
@@ -270,19 +283,26 @@ families and aliases: `cli` (`_cli`, built), `store` (`_st`), `verbs` (`_verbs`,
 **R3, every move is made by a tool** {#r3}. `tools/split_module.py` as 29.5a built it, extended
 in phase 0, each extension with its tests ([[#red-list]]):
 
-1. The map names its family: core, member path pattern, alias, kind (`defs`, or `methods` of a
-   named class), the area table, the import point. `cli.json` works unchanged, and `check`
-   still replays a 29.5a move commit.
+1. **The map names its family.** `store.json`, `verbs.json` and `daemon.json` carry
+   `cli.json`'s keys (`core`, `alias`, `core_import`, `member_doc`, `table`, `patched`,
+   `read`, `reexport_extra`, `symbols`, `order`, `core_reasons`, `sizes`) and add `kind`
+   (`defs` or `methods`), `class` (for `methods`), `member_path`
+   (`src/refmatrix/store_{member}.py`), `mixins` (member → mixin class name, in base order),
+   and the computed `tail` (core units placed after the members block) and `shared` (helper →
+   member). `cli.json` works unchanged, and `check` still replays a 29.5a move commit.
 2. **`methods` mode:** a method's lines and the comments above it, verbatim, into its member's
-   `class _<Concern>Mixin:`, then R2's substitution. It refuses a zero-argument `super()`, a
-   name-mangled attribute, a class attribute, a `global` and a free name it cannot resolve.
+   `class _<Concern>Mixin:`, then R2's substitution. A member file starts with the map's
+   `member_doc` (its family, its core, ADR 0006's late-read rule), `from __future__ import
+   annotations` when the core has it, the imports its units need, and `from refmatrix import
+   <core> as <alias>`. It refuses a zero-argument `super()`, a name-mangled attribute, a class
+   attribute, a `global` and a free name it cannot resolve.
 3. R2.7's import point and R2.8's shared helpers, computed from the syntax tree. It refuses a
    moved unit whose decorators or defaults read a core name bound after the members block.
 4. `dump` and `gate` per family ([[#r4-gates]]); `check <parent>` replays byte for byte and
    re-checks each unit from `symtable` and the AST un-substitution, as built.
 
-**R4, phases, commits and gates** {#r4}. One branch in a littlebig clone; the dev tree sees one
-merge, at the start of 0.95.0 (L549).
+**R4, phases, commits and gates** {#r4}. One branch in a littlebig clone, from the base tagged
+`pre-split-29.5b`; the dev tree sees one merge, at the start of 0.95.0 (L549).
 
 | Phase | Commits |
 |---|---|
@@ -316,6 +336,9 @@ merge, at the start of 0.95.0 (L549).
   `daemon:Daemon.serve_forever` whose unit moved). {#r4-reproof}
 - **A red gate stops the phase.** The tool is fixed with a test and the commit regenerated; no
   commit is amended by hand. {#r4-red-stops}
+- **A phase that cannot be made equal is dropped whole:** its commits leave the branch, its
+  module takes an exception row at its base size, and the summary says why. The other phases
+  stand. {#r4-drop}
 - 29.5a's one-copy probe stays green. {#r4-probe}
 
 **R5, `store.py`** {#r5}
@@ -360,7 +383,9 @@ and pins stay 29.6's ([[task-29.6-citation-and-pin-repoint]]); until then the ma
 
 1. **Alone, first in 0.95.0** (L549, amending L510): after 0.94.0's release, on its full suite
    as the baseline; before 34.1 and the rest of 0.95.0; before row 7's build (L509). No open
-   branch or clone edits `src/refmatrix/` while a phase runs; the lead announces it.
+   branch or clone edits `src/refmatrix/` while a phase runs; the lead announces it. A branch
+   whose diff from `master` touches one of the three cores is merged first or named dead in the
+   announcement, to be rebuilt on the split tree.
 2. **What the work merged before the base changes**, taken as it stands there: {#r9-inflight}
 
    | File | Changed by | 29.5b |
@@ -380,9 +405,10 @@ and pins stay 29.6's ([[task-29.6-citation-and-pin-repoint]]); until then the ma
 3. **Released in 0.95.0** (L549): the full suite after the split is its gate ([[#r4-gates]]);
    0.95.0's release pass covers it; it deploys with 0.95.0. The deploy note: after
    the fast-forward the `store_*`, `verbs_*` and `daemon_*` files exist; restart every daemon,
-   the hub and the model workers at once (a process that imported an old core and then imports
-   a new member fails); smoke checks `rmx version -v`, `rmx daemon status`, `rmx hub status`,
-   `rmx verb run rmx_store_identity`, `python -m refmatrix.cli version`.
+   the hub and the model workers at once, by the `release-deploy` skill's steps (a process that
+   imported an old core and then imports a new member fails); smoke checks `rmx version -v`,
+   `rmx daemon status`, `rmx hub status`, `rmx verb run rmx_store_identity`,
+   `python -m refmatrix.cli version`.
 
 **The store event** {#r9-store-event}. Rewriting `store.py`, `daemon.py` and `verbs.py` in a
 watched tree purges the dev tree's rows keyed on those paths (bug-107). plan-29 D23 = (a), in
@@ -390,7 +416,8 @@ watched tree purges the dev tree's rows keyed on those paths (bug-107). plan-29 
 count again after the sync, both counts in the merge commit. A deploy changes no fleet store.
 
 **R10, docs** {#r10}: `PROJECT_PROFILE.md` `#layout`, `docs/ARCHITECTURE.md`,
-`docs/SYSTEM.md`, and the `ch-bsd` overlay and skill (`.claude/agents/ch-bsd.local.md`,
+`docs/SYSTEM.md`, `docs/INDEX.md`, `docs/architecture/ARCHITECTURE_INDEX.md`, and the `ch-bsd`
+overlay and skill (`.claude/agents/ch-bsd.local.md`,
 `.claude/skills/ch-bsd-local/SKILL.md`: "`verbs.py` (`@verb`)" becomes the `verbs` family), where
 each names a moved concern.
 
