@@ -5,7 +5,7 @@ title: "Task 35.4: the section verb (POP row 1s): read, replace and set the fiel
 tags: [task, feature, gmd, verbs, cli, mod, plan-35, bookkeeping]
 metadata:
   node_type: task
-  status: drafting
+  status: approved
   kind: feature
   plan: plan-35-lean-bookkeeping
   pop_row: 1s
@@ -16,8 +16,8 @@ metadata:
 # Task 35.4: the section verb {#root}
 
 > Plan-35 task 35.4 = POP row 1s · kind: feature (RED and GREEN apart) · rulings L466, L468,
-> L524, L534, L536 · 0.94.0, first, after 35.0 · read at `0b56bc61` · status drafting (the lead
-> approves).
+> L524, L534, L536, L546 · 0.94.0, first, after 35.0 · read at `0b56bc61` · status approved
+> (L546: Q299-Q302 each (a)).
 
 rel: implements -> [[plan-35-lean-bookkeeping#tasks]]
 rel: amends -> [[task-1s-gmd-section-verb]]
@@ -149,7 +149,8 @@ rmx_section(root, ref, *, action: "read" | "replace" | "attr_get" | "attr_set" =
   - `attr-get`: stdout is the `key: value` lines, or the bare value when a KEY is given.
   - `--json` prints the result. Exit 0 means done or no change, 1 refused, 2 usage.
 - **The lean edit** is `read` (which returns `sha`) and then `replace apply=true base=<sha[:12]>`:
-  two calls, with the dry run optional. Changing one field of a record is one `attr_set`.
+  two calls, with the dry run optional. Changing one field of a record is one `attr_set`; a queue
+  reshuffle is an `attr_set` on each moved record's `order` (35.3, Q309).
   {#d4-body}
 
 ## D5. Scope {#d5-scope}
@@ -329,16 +330,12 @@ Each decision was checked against these risks; none contradicts them. {#risks-bo
 
 ## Questions {#questions}
 
-- **Q1.** Should the verb have the `attr_get` and `attr_set` actions? **(a, rec)** Yes: 35.3's
-  records make one field the cheapest edit (cost: R8, two parity rows, `--json` on `gmd attr`).
-  (b) No: only read and replace, with fields edited by `gmd attr set` in a shell.
-- **Q2.** Which toolkit runs? **(a, rec)** The tree's `tools/gmd/section.py`, then the canonical
-  home, else refused. (b) Always the canonical home. (c) Only the tree's.
-- **Q3.** Where does the lock go? **(a, rec)** In `section.py`, built by 35.4's GREEN upstream
-  first, with R10 here. (b) Folded into 35.0's slice B before that is built, with 35.0's RED
-  gaining the test. (c) The verb locks around its own call only, which leaves `gmd` shell callers
-  unserialized. (d) No lock: a parallel write is refused and retried, and the window before the
-  rename stays open.
-- **Q4.** Which surfaces get tested? **(a, rec)** The CLI on every row, and the verb host (the mod
-  tool's path) on R1, R5 and R9. `rmx mcp` is covered by the generated-schema parity only. (b) 1s's
-  [cli, mcp] on every row. {#questions-list}
+Answered by L546 (2026-12-07), each as recommended; the text above is the approved design.
+
+- **Q1 = Q299: (a).** The verb carries `attr_get` and `attr_set`: 35.3's records make one field
+  the cheapest edit (R8, two parity rows, `--json` on `gmd attr`).
+- **Q2 = Q300: (a).** The tree's `tools/gmd/section.py`, then the canonical home, else refused.
+- **Q3 = Q301: (a).** The write lock goes in `section.py`, built by 35.4's GREEN upstream first,
+  with R10 here.
+- **Q4 = Q302: (a).** The CLI on every RED row and the verb host (the mod tool's path) on R1, R5
+  and R9; `rmx mcp` by the generated-schema parity only. {#questions-list}
