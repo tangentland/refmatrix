@@ -394,3 +394,50 @@ contradicts them. {#risks-body}
   views rendered, by the same renderer lint compares against; it writes nothing. {#amend-gmd-view}
 - **Folded in (Q282):** branch-aware lint (resolve links against the target branch and
   `master`; bug-249's shape). The GMD-edit node check is D4's graph diff. {#amend-folds}
+
+## Amendments from 35.3 (L546, 2026-12-07) {#amend-l546}
+
+rel: derives-from -> [[ledger-rulings#rulings]]
+rel: related-to -> [[task-35.3-records-and-views#needs]]
+
+The user's answers to 35.3's questions (L546: Q307, Q309, Q310) add four items to slice C,
+written here by arch-353 at the lead's request. Each lands upstream first (D6), before 35.3's
+GREEN. The status stays `approved`. {#amend-l546-lead}
+
+1. **`sort` takes the pseudo-keys `@anchor` and `@title` (Q309).** They compare naturally like
+   any value; `where` still takes attribute keys only, and a pseudo-key there is
+   `view-bad-param`. 35.3's records carry a gapped integer `order`, and its views sort
+   `order,@anchor`: a reshuffle is one `order` edit, and the anchor breaks a tie. {#amend-sort}
+2. **The record API (Q310).** `lint.py` exposes two public functions, built on the code
+   `stale-view` renders with:
+   - `view_sources(path) -> list[Path]`: the files every view in the doc reads, after `from`
+     resolution, in source order;
+   - `view_records(path)`: per view, in document order, its params and its records after
+     `where` and `sort`; each record is a dict of its attributes plus `@anchor`, `@title`,
+     `@ref`, `@path` and `@line`.
+
+   `scripts/bsd-tally.py` and `scripts/pop-drift.py` load them by path, as
+   `check-ledger-anchors.py` loads the linter. `lint.py` still imports no sibling. {#amend-api}
+3. **`gmd view render PATH...` renders what is stale (Q307).** D4's `gmd view render FILE
+   [--dry-run]` takes several paths, and a directory means every GMD doc under it, walked as lint
+   walks. Only a view whose region differs from its render is written; a fresh view's file keeps
+   its bytes and mtime. Each view written is one stdout line, `rendered <file>#<anchor>`. A
+   refusal is named and the other docs are still rendered. Exit 0 means written or no-op; exit 1
+   means at least one refusal. Each write holds 35.4 D7's lock. This is what
+   `scripts/lint-gmd.sh` runs by hand before it checks ([[task-35.3-records-and-views#d6-lint]]);
+   `lint.py` itself stays read-only, and the commit-time gate runs no render. 35.3 adds
+   `tools/gmd/section.py` to the gate's `gate-file` list, so `#files`' "gate-file list
+   unchanged" holds for 35.0 alone. {#amend-render}
+4. **A reading SPEC §10a states:** a view belongs to its nearest heading, so a section and its
+   subsection each own one (the POP's `#plans` and `#standalone`). {#amend-nearest}
+
+| # | slice | test | asserts | E at HEAD |
+|---|---|---|---|---|
+| C4 | C | `test_view_sort_takes_order_then_anchor` [`sort=order,@anchor`: two records with one `order`, a record with no `order`, anchors `7a` and `29b`; `sort=@title`; `where=@anchor`] | rows by `order`, a tie by natural anchor (`7a` before `29b`), the record with no `order` last; `@title` sorts; the `where` gives `view-bad-param` | `gmd: unknown subcommand 'view'` |
+| C5 | C | `test_view_records_are_what_the_render_shows` [`lint.py` loaded by path; one doc with two views over one directory, split by `where`] | `view_records` gives each view's records in its rendered row order, with `@path` and `@line`; `view_sources` lists the directory's files; a record outside both `where`s is in neither | `AttributeError: module 'lint' has no attribute 'view_records'` |
+| C6 | C | `test_view_render_renders_only_the_stale_views_under_a_dir` [a tree with one stale and one fresh view doc, and one doc whose file changes between the read and the write] | the stale view is written and named; the fresh doc's bytes and mtime are unchanged; the changed doc is refused and named, exit 1, the rest rendered; a second run prints nothing, exit 0 | `gmd: unknown subcommand 'view'` |
+
+{#amend-l546-red}
+
+Mutants GREEN kills: 13, a pseudo-key in `sort` ignored (C4); 14, `view_records` ignores `where`
+or `sort` (C5); 15, the directory render rewrites a fresh view (C6). {#amend-l546-mutants}
