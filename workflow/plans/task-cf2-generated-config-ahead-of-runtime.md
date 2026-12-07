@@ -144,8 +144,8 @@ never imports `cli` or `verbs` (ADR 0006 L1, L2).
 - **Measured at `72228fa5`** with a throwaway resolver over the dev click tree. The packaged
   templates hold 130 calls and the briefing 64. All of them resolve but one:
   `commands/save-state.md:60` names `rmx memory organise`, which is 26.5's command and is not
-  built. GREEN removes that route (the rule it supports still stands), under a registry row
-  the lead allocates.
+  built. The route stays: 26.5 builds the verb in 0.94.0 before this task's GREEN, and bug-624
+  closes with 26.5 (L548).
 
 ## D4. Run time: the runtime judges itself at SessionStart {#run-time}
 

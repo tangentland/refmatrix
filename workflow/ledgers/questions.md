@@ -271,4 +271,5 @@ Next id: **Q229**. Open: none. L489's proposals confirmed (L490). Q228 answered 
 | Q315 | 2026-12-07 | 26.5 Q4: how the wrong-typed rows are re-bridged | **(a, rec)** a scoped clear of their `gmd_content_hash` through a daemon op; (b) a new `ingest_gmd_paths` input | open |
 | Q316 | 2026-12-07 | 26.5 Q5: ADR-0005 `#marker` drifted from L373 (a bare `{"layout": 1}` marker placed by hand) | **(a, rec)** amend it on approval: a bare marker is valid and the verb merges its keys; (b) the verb rewrites the marker whole | open |
 | Q317 | 2026-12-07 | 26.5 Q6: where the bridge lives | **(a, rec)** stays where it is, gains `root=`; 29.3 slice h moves it later; (b) moved by 26.5 | open |
+| Q318 | 2026-12-07 | 26.5 Q7: save-state's check line ("organise this dir") prints in every memory dir, or only in a marked one | **(a, rec)** only in a marked dir: until plan-27 every other fleet dir is flat, and the line would push agents there to organise early; (b) every dir | open |
 {#questions-table}
