@@ -478,6 +478,9 @@ def _ss_update_index(memdir: Path, mem_id: str, title: str, hook: str, *,
     # byte-identical (AC-S4), and the result names the save-state it does not name. The line
     # replace that ran where the render could not was reached by no production save-state
     # (`compose_save_state` writes the save-state file first) and is gone.
+    from refmatrix import memory_index as _mi
+
+    report: dict = {"outcome": "current" if organised else "unorganised", "said": ""}
     if not organised:
         # HEAD's link, needle and per-line replacement, byte for byte (ADR-0005 #marker).
         needle = f"]({mem_id}.md)"
@@ -489,7 +492,15 @@ def _ss_update_index(memdir: Path, mem_id: str, title: str, hook: str, *,
         out = [line if needle in ln else ln for ln in lines]
         if not any(needle in ln for ln in lines):
             out.append(line)
-        idx.write_text("\n".join(out) + "\n")
+        # Atomic (bug-208): `write_text` truncated first, so a write that failed part-way left
+        # MEMORY.md cut short. A failure leaves the old index whole and is said; the save-state
+        # file already landed, so it is the index's failure, as the compaction's is below.
+        try:
+            _mi._atomic_write_text(memdir, _mi.INDEX_NAME, "\n".join(out) + "\n")
+        except OSError as exc:
+            print(f"warning: MEMORY.md could not be written ({type(exc).__name__}: {exc}); "
+                  f"the previous index is kept unchanged", file=sys.stderr)
+            report.update(outcome="failed", said=f"{type(exc).__name__}: {exc}")
     # Appending is what made the index unusable: it grew one line per memory,
     # past the 200-line cap `MEMORY-RULES.md` sets, and everything beyond that
     # is CUT when the file loads into a session — 234 lines / 34 KB on
@@ -499,9 +510,6 @@ def _ss_update_index(memdir: Path, mem_id: str, title: str, hook: str, *,
     # silently stopped compacting would rebuild the same blind spot.
     import io
 
-    from refmatrix import memory_index as _mi
-
-    report: dict = {"outcome": "current" if organised else "unorganised", "said": ""}
     try:
         if organised:
             # Task 26.7: the 19.3 render reads the store's graph as of this save (the daemon
@@ -741,8 +749,10 @@ def compose_save_state(s, root: Path, *, repo: Path, memdir: Path, today: str,
     # The frozen `created:` comes from the copy the walk keeps: of a top-level
     # / `savestates/` pair, the NEWER one (`memory_layout.savestate_pair`,
     # #rm-newer-copy); else the `savestates/` file when it exists, else the
-    # legacy file it replaces.
-    pair = memory_layout.savestate_pair(memdir, legacy.name) if organised else None
+    # legacy file it replaces. In a flat dir too (bug-208 m-1, 26.5 R-208c): the
+    # walk keeps the newer copy of a pair whatever the marker says, and a guard
+    # on `organised` here took `created:` from the copy it skips.
+    pair = memory_layout.savestate_pair(memdir, legacy.name)
     if pair:
         created_from = pair[0]
     else:
@@ -795,10 +805,24 @@ def compose_save_state(s, root: Path, *, repo: Path, memdir: Path, today: str,
                 # for 26.2's duplicate-id refusal to fire on.
                 os.replace(legacy, target)
                 result["moved_legacy"] = str(legacy)
-        target.write_text(doc)
+        # Atomic (bug-208): a temp file beside the target, then `os.replace`. `write_text`
+        # truncated first, so a write that failed part-way (ENOSPC, EIO) left a truncated
+        # copy with a fresh mtime, which the walk ranked newest over the intact copy the
+        # error said was kept. Now a failure leaves the target as it was.
+        from refmatrix import memory_index as _mi
+        _mi._atomic_write_text(target.parent, target.name, doc)
     except OSError as exc:
-        kept = (f"; the top-level {legacy.name} is kept" if organised and legacy.exists()
-                else "")
+        if result["moved_legacy"]:
+            # bug-208 m-2 (26.5 R-208b): the move landed before the write failed; saying only
+            # "nothing was saved" hid where the previous save-state now lives.
+            kept = (f"; the legacy top-level {legacy.name} was moved to {target} with its "
+                    f"content intact")
+        elif organised and legacy.exists():
+            kept = f"; the top-level {legacy.name} is kept"
+        elif target.exists():
+            kept = f"; the previous {target.name} is kept unchanged"
+        else:
+            kept = ""
         raise SaveStateWriteError(
             f"save-state could not write {target} ({type(exc).__name__}: {exc})"
             f"{kept}; nothing was saved") from exc
