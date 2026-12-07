@@ -427,8 +427,9 @@ store, and no attribute lives only in the store. {#d2-source-why}
   attributes reach the store with 36.8 (D2b). Until then the store has no copy, which is a gap,
   not a store-only attribute.
 - **Out of scope.** Runtime ledgers (deliveries, the once-ledger) are logs, not attributes
-  (L570). The store's own bookkeeping, such as a doc entity's `gmd_content_hash` or the
-  `protected` column, is not a record attribute.
+  (L570). The store's own bookkeeping is not a record attribute, and none of it is in a GMD node
+  entity's meta: `gmd_content_hash` and `gmd_pass2_done` are on the doc-level entity (kind
+  `doc` or `memory`), and `protected` and `updated_at` are columns.
 - **Two checks answer two questions.**
   - **Parser parity** (`scripts/check-gmd-parity.py`, run by `lint-gmd.sh`) asks whether lint
     and `parse_gmd` read a file the same way. It never opens a store, so it cannot answer L570
@@ -454,8 +455,27 @@ store, and no attribute lives only in the store. {#d2-source-why}
      goes to the memory partition, as the bridge sends it. A file whose mtime is newer than its
      `last_synced` is stale in the store: it is skipped, counted and printed, never compared.
   4. It compares each GMD node entity (meta `gmd_node`) by name (`<doc id>#<anchor>`) within its
-     partition, on the whole meta. The bridge derives all of it from the file: the attributes
-     and the structural keys.
+     partition, on its whole meta, as parsed JSON objects, so key order is not a difference.
+     - **Compared:** every key. These are the node's attributes (D2: inline, then block) and the
+       six structural keys the bridge writes, `doc`, `anchor`, `level`, `line`, `gmd_node` and
+       `aliases` (the last only when the node has aliases). Each comes from the file, and none
+       depends on the time or the run.
+     - **Excluded:** no key. A key the store has and the rebuild lacks is `store-only`, which is
+       exactly what L570 forbids, so an exclusion would hide the breach the check exists for.
+     - **Not compared:** the doc-level entity (kind `doc` or `memory`, the bare doc id). Its meta
+       holds the bridge's bookkeeping: `gmd_content_hash` and `gmd_pass2_done`, which
+       `_write_content_hash` merges in after pass 2, and `gmd_version` and `tags`. Doc-level
+       attributes are frontmatter, which D2 does not make record attributes.
+     - **Census** (at `301cec47`): the bridge builds a node's meta in one place
+       (`ingest_gmd.py`, the pass-1 node loop), and each sync replaces it whole. The only other
+       `UPDATE … SET meta` writers in `src/` are `_write_content_hash` and the store's
+       stamp-clearing `UPDATE`, and both touch doc-level entities only. A node entity therefore
+       carries no time- or run-dependent key.
+     - **A bridge change to node meta** reaches an unchanged file only after its content-hash
+       stamp is cleared, because pass 1 skips a file whose hash matches. Until then the check
+       reports that file's nodes, which is correct: the store does not equal a rebuild. The
+       task that changes node meta clears the stamps at its deploy, with the store's existing
+       `clear_tracked_stamps` (the daemon op `rmx reingest` uses).
   5. Each difference is one line, `[rebuild-parity] <name>: rebuild {…} store {…}`. A key or a
      node only the store has is named `store-only`; one only the rebuild has, `rebuild-only`.
      The summary is `rebuild-parity: <n> nodes compared, <s> stale files skipped`. Any
@@ -1010,7 +1030,7 @@ unless a row says otherwise.
 | A11 | A | `test_parity_gate_compares_edge_attributes` (in `test_gmd_anchor_parity.py`) | the gate exits 0 on A10's 0.2 fixture and its summary counts `edges: <n> attribute sets compared` | the output has no edge count |
 | A12 | A | `test_commit_targets_resolve_in_git` [a real repo under a short `mkdtemp()` root with one commit: its 8-hex prefix as a `rel:` target, its full sha in a body line; a 7-hex prefix; upper-case hex; `[[commit:<sha>#x]]`; a blob's sha; a sha the repo lacks; the doc copied outside any checkout; the 8-hex line in a 0.1 doc; `rmx ingest-gmd` of the first doc and of the copy outside any checkout] | lint clean on the first; `bad-commit-ref` for the 7-hex, upper-case and anchored forms; `dangling-commit` for the blob and the missing sha, naming each; outside a checkout the `commit-unchecked` warning, and `--strict` exits 1; the 0.1 doc gives `dangling-doc` as at base; after the ingest no pending ref names `commit:`, and both refs link to the one concept `commit/<full sha>` (the 8-hex prefix as its alias); the doc ingested outside any checkout links to `commit/<written form>` and prints `commit refs unresolved: 1` | lint exit 1, `dangling-doc` on `[[commit:…]]` |
 | A13 | A | `test_record_schema_is_enforced_per_kind` [`.gmd/config.yml` declaring `pop-row` with `attrs: [order, state]` and `edges: [ships-in]`; a 0.2 `pop-row` record carrying `release: 0.94.0`, `rel: refs -> …` and `{#x note=y}` on a heading; the same record at 0.1; a 0.2 doc of an undeclared node type with the same lines; config faults: a kind without `edges:`, a block list `- order` under `attrs:`, a kind twice, an unknown verb in `edges`, an `edge_facets` entry for an unknown verb; a valid `edge_facets` entry, `ships-in: [items]`, beside the kind] | `schema-attr` naming `release` and `note`, `schema-edge` naming `refs`, exit 1; the 0.1 and the undeclared docs: neither code; the valid facet changes nothing; each config fault: `bad-config` naming `.gmd/config.yml:<line>`, exit 1 | no `schema-attr` or `schema-edge` in lint's output |
-| A14 | A | `test_a_rebuild_from_the_files_reproduces_the_store` [a 0.2 corpus ingested with `rmx ingest-gmd` into a short-root store; then, each followed by `rmx ingest-gmd`, an attribute changed, one removed, a record deleted and an anchor renamed; then `scripts/check-attr-rebuild.py --store`; then a key written into one node's meta in that store only; a file edited after its last ingest; a scope with no GMD file] | after the edits: exit 0, and the summary counts the nodes compared; the store-only key: exit 1, a `[rebuild-parity]` line naming the node and the key as `store-only`; the edited file: skipped, counted and printed, not compared; the empty scope: `compared none`, exit 1 | `can't open file …check-attr-rebuild.py` |
+| A14 | A | `test_a_rebuild_from_the_files_reproduces_the_store` [a 0.2 corpus ingested with `rmx ingest-gmd` into a short-root store; then, each followed by `rmx ingest-gmd`, an attribute changed, one removed, a record deleted and an anchor renamed (each edit's nodes are rewritten in a later run than the untouched files' nodes, and the rebuild is later still); then `scripts/check-attr-rebuild.py --store`; then that store's doc-level stamps cleared (`clear_tracked_stamps`); then a key written into one node's meta in that store only; a file edited after its last ingest; a scope with no GMD file] | after the edits: exit 0, and the summary counts the nodes compared (nodes written in different runs compare equal: no time- or run-dependent key); after the stamps are cleared: still exit 0 (doc-level bookkeeping is not compared); the store-only key: exit 1, a `[rebuild-parity]` line naming the node and the key as `store-only`; the edited file: skipped, counted and printed, not compared; the empty scope: `compared none`, exit 1 | `can't open file …check-attr-rebuild.py` |
 | A15 | A | `test_practice_amendments` (extended, `tests/test_instruction_units.py`; bug-652) [a new case: the project's unit carries `rel: amends -> [[practice-fixture-amend#<unit>]] {row=L1}`] | served exactly as the plain `amends` case is: the amended text, and no `rel:` line left in the served text | the packaged text is served and the `rel:` line stays in it (the edge is not read) |
 | A16 | A | `test_no_rel_line_carries_an_unread_attribute_tail` (in `test_gmd_anchor_parity.py`) [fixture 0.1 docs with `{ruling: "L130"}`, `{bug: "bug-112", gate: "fixed and reachable from master"}`, `{rows: "L312, L313"}` and `{row=L130}`; two lines `{bug: "bug-186"}` and `{bug: "bug-221"}` on one owner, verb and target; two such lines whose `note` differs; the rewrite script on copies of all of these; the real repo scope through the parity script] | the colon lines: exit 1, one `[edge-attrs-unread]` line each, naming file and line; `{row=L130}` is clean; the rewritten copies read `row=L130` and `row=bug-112 gate="fixed and reachable from master"` and `{rows: "L312, L313"}` reads `row="L312, L313"`, one attribute; all pass; the first pair becomes one line `{row="bug-186, bug-221"}`; the pair whose `note` differs is left and named; the real scope has no `[edge-attrs-unread]` line | no `[edge-attrs-unread]` check: the colon lines pass, and the real scope's 40 lines go unnamed |
 | B1 | B | `test_section_get_returns_the_extent` [heading with a subsection and trailing blanks; a fenced `## Fake`; paragraph; list item with continuation and nested item; table row] | stdout is the file's bytes over D3's extent; `sha == sha256(text)`; the stderr line | `unknown subcommand 'section'` |
@@ -1122,7 +1142,8 @@ unless a row says otherwise.
   58. an unresolvable commit ref linked uncounted (A12);
   59. two row lines on one identity left as two edges, or a pair with differing attributes merged
       (A16);
-  60. `edge_facets` read leniently, so a facet for an unknown verb passes (A13).
+  60. `edge_facets` read leniently, so a facet for an unknown verb passes (A13);
+  61. the check compares doc-level entities, so cleared stamps report differences (A14).
 - **Untested, by design.** No test covers step 5's refusal of a lint that times out, exits 2 or
   prints no summary. It would need a fake `lint.py`, and `section.py` imports the real one. The
   lead reads that path in the merge review.
