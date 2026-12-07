@@ -201,7 +201,8 @@ items, and a `pending` pair only as plan-34 G3 and G7 say. {#pool-status}
 Built by 36.8, before 36.2 (L569). The file is the source; this is the derived copy. {#edge-attrs-lead}
 
 - **The bridge keeps a `rel:` line's attributes.** The syntax is agreed with 35.0 (its D2b and
-  `#d2-edges-agreed`, arch-350, 2026-12-07) and the open points are ruled by L574: SPEC §5's trailing `{...}` read with SPEC §3's attribute-list grammar
+  `#d2-edges-agreed`, arch-350, 2026-12-07) and the open points are ruled by L574 as amended by
+  L575: SPEC §5's trailing `{...}` read with SPEC §3's attribute-list grammar
   (`parse_gmd`'s `_ATTR_LIST_RE`), values strings with no YAML typing, a key twice on one edge an
   error. `parse_gmd` hands them over as `GmdNode.rel_attrs`, keyed by the rel line's number. A
   line with several targets gives each target the same attributes.
@@ -226,19 +227,19 @@ Built by 36.8, before 36.2 (L569). The file is the source; this is the derived c
   so `entity_links.weight` stays a derived column and rebuild parity compares it like any key.
 - **A table row is a target's address.** A row with no anchor of its own is targeted by its
   table's anchor plus `row`: `[[ledger-rulings#rulings]] {row=L513}`. 35.0's one-time rewrite of
-  the colon-form lines keeps each key as written (`ruling`, `bug`, `rows` stay, L574 (5));
-  whether it normalises them to `row`, so those lines join the facet, is the lead's question Q12
-  in 35.0. Several rows on one identity stay one edge with one comma-separated value
-  (`row="L312, L313"`), because the store's link key has room for one edge per (owner, verb,
-  target); the rewrite merges same-identity pairs so the first-line rule drops no row. `row` is
-  a facet split on commas, one cell per row.
+  the colon-form lines renames `ruling`, `bug`, `bugs` and `rows` to `row` (L574 (5) as amended
+  by L575), so one key names a table row's target and 36.8 indexes every such edge. Several rows
+  on one identity stay one edge whose `row` is one list attribute (`row="L312, L313"`), because
+  the store's link key has room for one edge per (owner, verb, target); the rewrite merges
+  same-identity pairs so the first-line rule drops no row. `row` is a facet: 36.8's facet writer
+  writes one cell per listed row.
 - **A commit is a node** (35.0: `[[commit:<sha>]]` in 0.2 docs): the namespaced concept
   `commit/<full sha>`, as `import/<m>` is. The bridge resolves the written prefix to the full sha
   with one `git cat-file --batch-check` per repo and records the written prefix as its alias, so
-  two prefixes of one commit are one node; outside git it falls back to `commit/<written>` and
-  counts and prints them. A fix sha is an edge to this node, never an attribute. 36.8 builds the
-  node (L574 (1)); until then 35.0's bridge counts and prints the commit refs it skips, never a
-  pending doc ref. Whether 35.0's bridge builds it instead is the lead's question Q11 in 35.0.
+  two prefixes of one commit are one node. **35.0's bridge creates it** (L574 (1) as amended by
+  L575), so commit edges are in the graph from 35.0's deploy; a ref it cannot resolve (no repo,
+  a sha not found) is counted and printed, never a node and never a pending doc ref. A fix sha
+  is an edge to this node, never an attribute. `link_attrs` stays 36.8's.
 - **The facts log's link event carries `attrs`,** so log replay restores them, and a rebuild from
   the files reproduces them (L570). The read replica carries the table, as it carries every other.
 - **Set algebra over attributes.** A verb's categorical keys are **facets**, declared in
@@ -300,10 +301,10 @@ a concept namespace in the graph (L568). {#scope-lead}
 
 A mode says what kind of work a context is doing, so that select puts first the kinds of item
 that work needs (L561). It is **read from STM and the event, never declared by the agent**, and
-**it orders what is sent; it never excludes a kind and never hides a rule.** rep-365 refines L561
-here: read as a kind filter, the mode lost 3 priors and gained 1 at 2 KB (architects lost their
-deferral impression, a builder a project fact), so it reorders instead
-([[plan36-replay-2026-12-07#mode]]). Enforcement and unit bindings ignore it. Each row is a node
+**it orders what is sent; it never excludes a kind and never hides a rule.** This departs from
+L561's intersection, pending the user's answer ([[#open-mode]]): read as a kind filter, the
+mode lost 3 priors and gained 1 at 2 KB (architects lost their deferral impression, a builder a
+project fact), so it reorders instead ([[plan36-replay-2026-12-07#mode]]). Enforcement and unit bindings ignore it. Each row is a node
 an item can be `scoped-to`. {#modes-lead}
 
 | mode | role signal | gate or skill signal | activity signal (the context's last tool events) | kinds it puts first, in order (every other kind follows) |
@@ -588,8 +589,8 @@ re-specs the task. {#amends-pointers}
 
 1. **A `guarded-by` test target.** The edge-attribute syntax, identity, `weight`, the row
    convention, the commit node, the shared `link_attrs` and the one rebuild-parity script are
-   agreed with arch-350 (35.0 D2b and `#d2-edges-agreed`, 2026-12-07), ruled by L574 and
-   decided in [[#edge-attrs]]. Still open: a test is not a GMD node and `repo:tests/x.py::name` is a
+   agreed with arch-350 (35.0 D2b and `#d2-edges-agreed`, 2026-12-07), ruled by L574 as
+   amended by L575, and decided in [[#edge-attrs]]. Still open: a test is not a GMD node and `repo:tests/x.py::name` is a
    `rel-target-shape` warning today, so a `guarded-by` test target needs a code-reference form
    in a later GMD version, or the registry's text form (its `Guard` cell) until then. 36.2 reads
    the text form; nothing waits on this. {#open-syntax}
@@ -598,8 +599,18 @@ re-specs the task. {#amends-pointers}
    36.1); prompt recall and scan-prompt are channels under select (L571), keeping the prompt as
    their knowledge query pending 36.7's comparison: for each, the delivered-then-used rate and
    the held share before and after the held filter, and a decision point on whether the prompt
-   query stays; Family stays as the mechanism facet (L572); mode reorders and never excludes
-   (rep-365). {#open-answered}
+   query stays; Family stays as the mechanism facet (L572). {#open-answered}
+3. **Mode reorders, or cuts? Pending the user's answer.** L561 (the user) says the selection
+   step intersects recall with the mode: candidates cut by mode before relevance ranks them.
+   This ADR's [[#modes]] and [[#select-rank]] reorder kinds by mode and never exclude one. The
+   evidence is rep-365's replay ([[plan36-replay-2026-12-07#mode]]): read as a kind filter, the
+   mode lost 3 reached priors and gained 1 at 2 KB (11 to 9; architects lost their SA-8
+   deferral impression, a builder a project fact), and it gained only by removing competitors; it never
+   touched a salience row. **Recommendation:** reorder, as written. A mode's need is kept (its
+   kinds rank first), the rows a cut loses are kept, and shadow mode (every weight 1) measures
+   the order before any channel trusts it. A user answer of "cut" restores the intersection in
+   [[#select]]'s candidate step and the kind column becomes "admits". The lead puts this to the
+   user when the ADR goes up for acceptance. {#open-mode}
 
 Left to measures, not to asks: the push threshold of 1 or 2 and the mode kind weights (36.5's
 replay); the relevance order against the replay's bar ([[#select-replay]]); the tool-event leg's
@@ -613,7 +624,7 @@ fix-642 renders, bug-642), for 36.5.
 | task | builds | first |
 |---|---|---|
 | 36.1 | the area table, the matcher, the lint, the brief mapping, the `in-area` membership, the `rmx_areas` verb ([[task-36.1-code-areas]]) | spec now; build first |
-| 36.8 | edge attributes in the store ([[#edge-attrs]]): the bridge keeps them on every path, `link_attrs`, `weight`, `row`, the commit node, `edge_facets` and their cells, inverse cells, the facts log, the rebuild-parity script widened to edges | after 36.0 and 35.0's parser; before 36.2 |
+| 36.8 | edge attributes in the store ([[#edge-attrs]]): the bridge keeps them on every path, `link_attrs`, `weight`, `row` (one cell per listed row), `edge_facets` and their cells, inverse cells, the facts log, the rebuild-parity script widened to edges | after 36.0 and 35.0's parser; before 36.2 |
 | 36.2 | the parser, the intrinsic fields and edges with the backfill (lessons, then memories), registry rows and L-rows as nodes, the `Lesson` column, the views | after 36.1, 36.8 and 35.0 |
 | 36.3 | the curator verb, its write paths, the ladder, the budget, the drift report | after 36.2 |
 | 36.4 | select on the replica, the graph walk, the mode detector (shadow first), the once-ledger move, the held set, the schema-2 row, the four packers' retirement | after 36.3 |
