@@ -530,10 +530,10 @@ def test_the_nightly_comparison_classes_each_failure_by_its_e_line(tmp_path, pre
     of tonight's log carries a fixture suite's own FAILURES section in its captured output."""
     common = {_B: ["E       FileNotFoundError: <WT>/tests/fixtures/x.md"]}
     prev_log, cur_log, md = tmp_path / "prev.log", tmp_path / "cur.log", tmp_path / "n.md"
-    prev_log.write_text(_suite_log("/Users/rmxtest3/lane/runs/nightly-2026-12-06.Ab1Z",
-                                   {**prev, **common}))
-    cur_log.write_text(_suite_log("/Users/rmxtest3/lane/runs/nightly-2026-12-07.q9Xe",
-                                  {**cur, **common}, nested=True))
+    prev_wt = "/Users/rmxtest3/lane/runs/nightly-2026-12-06.Ab1Z"
+    cur_wt = "/Users/rmxtest3/lane/runs/nightly-2026-12-07.q9Xe"
+    prev_log.write_text(_suite_log(prev_wt, {**prev, **common}))
+    cur_log.write_text(_suite_log(cur_wt, {**cur, **common}, nested=True))
     r = subprocess.run([sys.executable, str(_NIGHTLY_COMPARE), "--log", str(cur_log), "--prev",
                         str(prev_log), "--sha", "a" * 40, "--stamp", "2026-12-07", "--out",
                         str(md), "--slot", "rmxtest3@mini"],
@@ -548,7 +548,9 @@ def test_the_nightly_comparison_classes_each_failure_by_its_e_line(tmp_path, pre
     want[cls].add(node)
     want["unchanged"].add(_B)
     assert listed == want, text
-    e = (cur or prev)[node][0].strip()
+    # the .md quotes the log's own E line (the worktree as that night's log wrote it)
+    e = (cur[node][0].replace("<WT>", cur_wt) if node in cur
+         else prev[node][0].replace("<WT>", prev_wt)).strip()
     assert f"- `{node}` [call]: `{e}`" in text, text
     if cls == "changed":
         assert f"(was: `{prev[node][0].strip()}`)" in text, text
