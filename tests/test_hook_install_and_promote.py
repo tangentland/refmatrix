@@ -690,16 +690,30 @@ def test_recall_hook_modes_are_bounded_and_degrade_to_empty(pingonly, monkeypatc
         assert "warning" in (r.stderr or "") and "busy" in (r.stderr or ""), (argv, r.stderr)
 
 
-def test_recall_hook_modes_default_to_a_five_second_budget_and_the_generator_says_so(tmp_path):
+@pytest.mark.repo_guard
+def test_recall_hook_modes_carry_their_budget_and_the_generator_says_so(tmp_path):
+    """L554 (bug-626, 2026-12-07): the per-prompt recall's budget is 10 s (it was 5 s), the
+    session-start pack's 10 s, and the shell entry and the mod's `HOOK_ARGS` row carry the
+    same number (`hooks.hook_args`, rendered as `mod/src/generated/hookargs.ts`)."""
+    from refmatrix import hooks as hooks_mod
     from refmatrix.cli import main as cli_main
     cmd = cli_main.commands["memory"].commands["recall"]
     opt = next(p for p in cmd.params if p.name == "timeout")
     assert opt.default == 30.0      # == verbs.memory_recall's default; hooks pass their own
+    assert hooks_mod.PROMPT_RECALL_TIMEOUT_S == 10
     block = _claude_hook_block(tmp_path / ".refmatrix")
     ups = [c for _, _, c in _cmds(block, "UserPromptSubmit") if "memory recall --stdin-json" in c]
     ss = [c for _, _, c in _cmds(block, "SessionStart") if "memory recall --session-start" in c]
-    assert ups and all("--timeout 5" in c for c in ups), ups
+    assert ups and all(c.endswith("--timeout 10") for c in ups), ups
     assert ss and all("--timeout 10" in c for c in ss), ss
+    rows = [r for r in hooks_mod.hook_args()["events"]["UserPromptSubmit"]
+            if r["verb"] == "rmx_memory_recall"]
+    assert [r["timeout"] for r in rows] == [10], rows
+    ts = (Path(__file__).resolve().parents[1] / "mod" / "src" / "generated"
+          / "hookargs.ts").read_text()
+    js = json.loads(ts[ts.index("{"):ts.rindex("}") + 1])
+    assert [r["timeout"] for r in js["events"]["UserPromptSubmit"]
+            if r["verb"] == "rmx_memory_recall"] == [10], js["events"]["UserPromptSubmit"]
 
 
 def test_verb_recall_timeout_is_a_deadline_across_calls(tmp_path, monkeypatch):

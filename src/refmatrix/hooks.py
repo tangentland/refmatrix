@@ -89,7 +89,11 @@ STOP_SUMMARIZE_TIMEOUT_S = 8          # Stop: `rmx focus summarize --promote --t
 SCAN_PROMPT_TIMEOUT_S = 5             # UserPromptSubmit: `rmx scan-prompt --timeout 5`
 PROMPT_RECALL_K = 12                  # UserPromptSubmit: `rmx memory recall --stdin-json --k 12`
 PROMPT_RECALL_SCOPE = "both"
-PROMPT_RECALL_TIMEOUT_S = 5
+# L554 (the user, bug-626, 2026-12-07): 10 s, from 5. On 0.93.0 the live prompt recall missed
+# 5 s on 30 of 81 prompts; its slow leg (the daemon op waiting on the writer lock) is fixed
+# beside this, and the rest of a live recall (embed, search, rerank 1.2-1.9 s, pack) measured
+# 2.0-2.4 s quiet and 4.7 s at p95, too close to 5 s under load.
+PROMPT_RECALL_TIMEOUT_S = 10
 # The recorded-flag defaults `render_managed` reads (`rmx-hooks.json`) for the four options the
 # mod's hook arguments depend on.
 HOOK_FLAG_DEFAULTS = {"scan_prompt": True, "memory_hooks": True, "composite_every": 3,

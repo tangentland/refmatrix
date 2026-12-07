@@ -43,7 +43,7 @@ from tests import task21_1_support as h
 import hashlib
 import shutil
 import time
-from refmatrix.hooks import HOOK_ENV
+from refmatrix.hooks import HOOK_ENV, PROMPT_RECALL_TIMEOUT_S
 import uuid
 import threading
 from click.testing import CliRunner
@@ -2167,7 +2167,7 @@ def test_ac2b_busy_daemon_skip_writes_one_skipped_budget_recall_row(root_task21_
     """AC-2b busy leg: `require_daemon`'s VerbBusyError under `budgeted=True` is
     `skipped_budget`. The generated per-prompt recall command exits 0 with an empty stdout
     (`--pack`, 25.1 d8), and the store's query.log gains exactly ONE kind=recall row with
-    outcome=skipped_budget, budget_s=5 and the envelope's session; recall-events.jsonl gains
+    outcome=skipped_budget, budget_s = the generated `--timeout` and the envelope's session; recall-events.jsonl gains
     no event."""
     from refmatrix import discovery
     assert discovery.daemon_status(root_task21_1_recall_skip, retries=0)["busy"] is True, (
@@ -2183,7 +2183,7 @@ def test_ac2b_busy_daemon_skip_writes_one_skipped_budget_recall_row(root_task21_
         f"got {len(rows)}: {rows}\nstderr={r.stderr[-800:]}")
     row = rows[0]
     assert row["outcome"] == "skipped_budget", row
-    assert row["budget_s"] == 5, row
+    assert row["budget_s"] == PROMPT_RECALL_TIMEOUT_S, row   # 10 since L554 (bug-626)
     assert row["session"] == SESSION_task21_1_recall_skip, row
     assert row.get("query_id"), row
     assert h.line_count(root_task21_1_recall_skip / "recall-events.jsonl") == before_events, (
@@ -2209,8 +2209,9 @@ def _seed_memories(root: Path) -> None:
 def test_ac2b_live_daemon_recall_writes_one_ok_recall_row(root_task21_1_recall_skip):
     """AC-2b, "the same run against a live sandbox daemon logs outcome=ok": the same generated
     command, served by a real `rmx daemon` on the sandbox root, writes exactly one kind=recall
-    row with outcome=ok (`ok`: an answer was rendered, however many items), budget_s=5 and the
-    envelope's session.
+    row with outcome=ok (`ok`: an answer was rendered, however many items), budget_s = the
+    generated `--timeout` (`hooks.PROMPT_RECALL_TIMEOUT_S`, 10 s since L554) and the envelope's
+    session.
 
     bug-228 (T0.3 + 29.4c, 2026-11-15; ruling L157 (1)): at load 3 this failed `skipped_budget`
     with latency 5,018 ms because the embedder's cold load (5.6-9.1 s from daemon start) spent
@@ -2229,7 +2230,7 @@ def test_ac2b_live_daemon_recall_writes_one_ok_recall_row(root_task21_1_recall_s
         f"R3: one kind=recall row per recall call; got {len(rows)}: {rows}\n"
         f"stderr={r.stderr[-800:]}")
     assert rows[0]["outcome"] == "ok", rows[0]
-    assert rows[0]["budget_s"] == 5, rows[0]
+    assert rows[0]["budget_s"] == PROMPT_RECALL_TIMEOUT_S, rows[0]   # 10 since L554 (bug-626)
     assert rows[0]["session"] == SESSION_task21_1_recall_skip, rows[0]
     assert r.returncode == 0, r.stderr
 

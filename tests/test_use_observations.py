@@ -927,20 +927,28 @@ def test_mode_buckets_a_refmatrix_mcp_tool_under_either_prefix(tool, want):
 
 # ---- AC-12 ------------------------------------------------------------------------------------
 
-@pytest.fixture(scope="module")
-def held():
+HELD_MEMORIES = ("project_wombat_plan", "feedback_wombat_rule")
+
+
+@contextlib.contextmanager
+def held_store():
     """A store served by a REAL daemon whose writer lock the test holds (C2's harness,
-    `tests/held_writer.py`)."""
+    `tests/held_writer.py`); yields the store root with the writer held. Shared with
+    tests/test_recall_hook_budget.py (bug-626's mod recall under a held writer)."""
     import rmx_sandbox
     from refmatrix import daemon as dm
     from tests.held_writer import HeldWriterDaemon
-    root = _build_store(memories={k: MEMORIES[k] for k in
-                                  ("project_wombat_plan", "feedback_wombat_rule")},
-                        corpus=_corpus)
-    d = HeldWriterDaemon(root)
+    root = _build_store(memories={k: MEMORIES[k] for k in HELD_MEMORIES}, corpus=_corpus)
+    d = HeldWriterDaemon(root, http=True)
     try:
         res = dm.call(root, "snapshot", {"force": True}, timeout=300)
         assert res.get("ok"), res
+        # bug-626: the recall op reads the snapshot and no longer waits on the held writer, so
+        # under the hold it answers once its embedder is loaded. Loaded here, before the hold,
+        # so the base call and the rate-1 call meet the same warm daemon (a cold load inside the
+        # base call's budget would let it miss what the next call delivers).
+        warm = dm.call(root, "memory_recall", {"query": RECALL_PROMPT, "k": 1}, timeout=300)
+        assert warm.get("ok"), warm
         d.hold()
         yield root
     finally:
@@ -949,7 +957,18 @@ def held():
         rmx_sandbox.remove_tree(root.parent)
 
 
-GENERATED_TIMEOUT_S = 5.0          # both generated commands pass `--timeout 5`
+@pytest.fixture(scope="module")
+def held():
+    with held_store() as root:
+        yield root
+
+
+from refmatrix import hooks as _hooks
+
+# Each generated command's `--timeout`, from the generator's own constants (L554, bug-626: the
+# prompt recall's went from 5 s to 10 s; the scan's stays 5 s).
+GENERATED_TIMEOUT = {"scan_prompt": float(_hooks.SCAN_PROMPT_TIMEOUT_S),
+                     "prompt_recall": float(_hooks.PROMPT_RECALL_TIMEOUT_S)}
 START_SLACK_S = 5.0                # interpreter start + import of the `rmx` child
 
 
@@ -960,11 +979,11 @@ def test_holdout_beside_a_held_writer(held, channel):
     written; when it prints one, the eligible items are withheld as usual."""
     root = held
     prompt = SCAN_PROMPT if channel == "scan_prompt" else RECALL_PROMPT
-    assert f"--timeout {GENERATED_TIMEOUT_S:g}" in _cmd(root, channel)
+    assert f"--timeout {GENERATED_TIMEOUT[channel]:g}" in _cmd(root, channel)
     base = Call(root, channel, prompt, _sid("hw-base"))
     with rate(root, "1"):
         one = Call(root, channel, prompt, _sid("hw-one"))
-    assert one.elapsed < GENERATED_TIMEOUT_S + START_SLACK_S, (
+    assert one.elapsed < GENERATED_TIMEOUT[channel] + START_SLACK_S, (
         f"AC-12: the rate-1 call took {one.elapsed:.1f}s beside the held writer")
     if not base.stdout.strip():
         assert not one.stdout.strip(), "AC-12: an empty base call printed at rate 1"
@@ -1886,7 +1905,7 @@ def test_cue_failure_is_counted_on_the_row():
     finally:
         d.stop()
     assert c.stdout and c.stage("delivered"), f"fixture: the call delivered nothing {c.stderr[-400:]}"
-    assert c.elapsed < GENERATED_TIMEOUT_S + START_SLACK_S, c.elapsed
+    assert c.elapsed < GENERATED_TIMEOUT["prompt_recall"] + START_SLACK_S, c.elapsed
     assert len(q) == 1, f"fixture: {len(q)} query.log rows for the call"
     assert q[0].get("cue_error"), (
         f"G4/S3: the query.log row does not count the cue failure: "

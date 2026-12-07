@@ -225,7 +225,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "[ -n \"${RMX_MOD_LIVE:-}\" ] && [ $(( $(/bin/date +%s) - RMX_MOD_LIVE )) -lt 45 ] && case \",${RMX_MOD_EVENTS:-},\" in *,prompt,*) exit 0;; esac; export RMX_INVOCATION_SOURCE=hook PATH=\"$HOME/bin:$HOME/.local/bin:$PATH\"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; rmx memory recall --stdin-json --k 12 --scope both --pack --timeout 5"
+            "command": "[ -n \"${RMX_MOD_LIVE:-}\" ] && [ $(( $(/bin/date +%s) - RMX_MOD_LIVE )) -lt 45 ] && case \",${RMX_MOD_EVENTS:-},\" in *,prompt,*) exit 0;; esac; export RMX_INVOCATION_SOURCE=hook PATH=\"$HOME/bin:$HOME/.local/bin:$PATH\"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; rmx memory recall --stdin-json --k 12 --scope both --pack --timeout 10"
           }
         ]
       }

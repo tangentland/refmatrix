@@ -41,6 +41,10 @@ from pathlib import Path
 from refmatrix import daemon as dm
 
 root, ctl = Path(sys.argv[2]), Path(sys.argv[3])
+if sys.argv[6] == "1":
+    # The verb host registers on import (ADR 0008 #host-registration), as `rmx daemon start`
+    # imports it: without it this daemon binds no `rmxd-http.sock` (bug-626, `http=True`).
+    import refmatrix.verbs_host  # noqa: F401
 gate = sys.argv[4] == "1"
 watch = sys.argv[5]
 d = (dm.Daemon(root, watch_root=Path(watch), watch_debounce_ms=50) if watch
@@ -124,10 +128,12 @@ class HeldWriterDaemon:
     the yield parked, and each yield appends the writer's `id()` to `writers` once it has
     reacquired the lock (`writer()`, `writers()`). The real yield, dispatcher, ops, pools, ticks
     and Store are unchanged. `watch_root` starts the daemon's own watcher on that directory with a 50 ms
-    debounce."""
+    debounce. `http=True` (bug-626, 2026-12-07): the child imports `refmatrix.verbs_host` as
+    `rmx daemon start` does, so the daemon binds `rmxd-http.sock` and serves the mod's verb
+    requests beside line-JSON."""
 
     def __init__(self, root: Path, *, flush_s: float = 1.0, yield_gate: bool = False,
-                 watch_root: "Path | None" = None, **extra):
+                 watch_root: "Path | None" = None, http: bool = False, **extra):
         from refmatrix import daemon as dm
         self.root = Path(root)
         self.ctl = self.root.parent / "held-writer.ctl"
@@ -139,7 +145,8 @@ class HeldWriterDaemon:
         self.log = open(self.root.parent / "held-writer.stderr.log", "wb")
         self.proc = subprocess.Popen(
             [sys.executable, "-c", _CHILD, "rmx-held-writer", str(self.root), str(self.ctl),
-             "1" if yield_gate else "0", str(watch_root) if watch_root is not None else ""],
+             "1" if yield_gate else "0", str(watch_root) if watch_root is not None else "",
+             "1" if http else "0"],
             env=self.env, cwd=str(self.root.parent), stdout=self.log, stderr=subprocess.STDOUT)
         try:
             wait_for(lambda: self.proc.poll() is not None or dm.ping(self.root, timeout=0.5,
