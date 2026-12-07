@@ -416,21 +416,44 @@ _NO_FILE = {"pop-in-commit/no-pop-in-project": "workflow/plan-of-plans.md",
             "open-findings/no-open-md-in-project": "workflow/bullshit/OPEN.md"}
 
 
+# A shell line that sources a repo-relative file (`. ./scripts/x.sh`, `source scripts/x.sh`):
+# checks run from the repository root (AC-6), so a script's shared helper is named that way.
+_SOURCE_RE = re.compile(r"""^\s*(?:\.|source)\s+["']?(?:\./)?([^\s"';|&]+)["']?\s*(?:#.*)?$""")
+
+
+def _sourced_files(text: str) -> "list[str]":
+    """The repo-relative files a shell script sources, in order."""
+    return [m.group(1) for ln in text.splitlines() if (m := _SOURCE_RE.match(ln))]
+
+
+def _copy_repo_file(proj: Path, rel: str, seen: "set[str]") -> None:
+    """This checkout's `rel` into the sandbox project, with every file it sources (bsd-0931
+    0931-CF1: gmd-lint and units-compile share one sourced interpreter helper)."""
+    f = REPO / rel
+    if rel in seen or not f.is_file():
+        return
+    seen.add(rel)
+    (proj / rel).parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(f, proj / rel)
+    os.chmod(proj / rel, f.stat().st_mode)
+    if f.suffix == ".sh":
+        for s in _sourced_files(f.read_text(encoding="utf-8", errors="replace")):
+            _copy_repo_file(proj, s, seen)
+
+
 def _copy_local_check(proj: Path, uid: str) -> None:
     """This checkout's local check `uid` into the sandbox project, with every file of this
-    checkout its `run:` names (a project script it calls)."""
+    checkout its `run:` names (a project script it calls) and every file those source."""
     src = REPO / ".claude" / "checks" / f"{uid}.md"
     assert src.is_file(), f"AC-7: this checkout has no local check {src.relative_to(REPO)}"
     dst = proj / ".claude" / "checks" / src.name
     dst.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(src, dst)
     fm, _ = iu.frontmatter(src)
+    seen: "set[str]" = set()
     for tok in re.split(r"[\s'\"]+", str(fm["unit"].get("run") or "")):
-        f = REPO / tok
-        if tok and "/" in tok and f.is_file():
-            (proj / tok).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(f, proj / tok)
-            os.chmod(proj / tok, f.stat().st_mode)
+        if tok and "/" in tok:
+            _copy_repo_file(proj, tok[2:] if tok.startswith("./") else tok, seen)
 
 
 def _base_files(status: str = "fixed", fix: str = "`aaaaaaa`", *,
@@ -968,3 +991,381 @@ def test_save_state_commit_stopped_by_the_hook(no_check_pp):
     assert rc != 0, f"B3: save-state --commit exited 0 after the hook stopped it:\n{out[-2000:]}"
     assert "i1e-b3" in out, f"B3: the stopped check is not named:\n{out[-2000:]}"
     assert iu.head(proj, env) == before, "HEAD moved"
+
+
+# ---- bsd-0931: units-compile (0931-CF1) and release-row-shipped (0931-r1-B3) ----------------
+#
+# Spec: `workflow/agents/red-0931.md` (the brief is the spec) with
+# [[2026-12-07-pattern-template-edit-uncompiled#class-fix]]. Two project check units on commit
+# (so on a merge too, AC-2), each in `.claude/checks/` with its script under `scripts/checks/`,
+# driven here the way the I1.e cases drive gmd-lint: a planted repository, the generated
+# commit-msg hook, a real `git commit` / `git merge --no-ff`, the runner's RMX_CHECK_FILES.
+# RED's contracts where the brief leaves a choice: the unit ids are `units-compile` and
+# `release-row-shipped`; the shared interpreter helper is a file both scripts source by its
+# repo-relative path (checks run from the repository root).
+
+_UC = "units-compile"
+_UC_GATE = ".claude/triggers/sample-gate.md"            # an inject unit, from: sample-skill#checklist
+_UC_SKILL = ".claude/skills/sample-skill/SKILL.md"
+_BSD_SKILL = "src/refmatrix/templates/skills/bsd-pass/SKILL.md"  # feeds bsd-pass-gate (B1)
+_INJECT_CAP = 2000                                       # ADR-0007 #contract
+
+
+def _with_section_size(text: str, anchor: str, size: int) -> str:
+    """`text` (a skill file) with a padding paragraph opening its `{#anchor}` section, so that
+    the section an inject unit takes with `from:` is exactly `size` UTF-8 bytes (measured with
+    the compiler's own `instructions.section`)."""
+    from refmatrix import instructions
+    lines = text.split("\n")
+    at = [i for i, ln in enumerate(lines)
+          if re.match(r"^#{1,6}[ \t]", ln) and ln.rstrip().endswith("{#" + anchor + "}")]
+    assert len(at) == 1, f"fixture: {len(at)} headings carry {{#{anchor}}}"
+    i = at[0]
+
+    def build(n: int) -> str:
+        return "\n".join(lines[:i + 1] + ["", "P" * n, ""] + lines[i + 1:])
+
+    n = 1
+    for _ in range(4):
+        out = build(n)
+        cur = len(instructions.section(out, anchor).encode("utf-8"))
+        if cur == size:
+            return out
+        n += size - cur
+        assert n >= 1, f"fixture: {{#{anchor}}} is already over {size} B"
+    raise AssertionError(f"fixture: could not size {{#{anchor}}} to {size} B")
+
+
+def _copy_new_check(proj: Path, uid: str, *, must: bool) -> None:
+    """The local check `uid` (bsd-0931's, built by GREEN) into the sandbox project when this
+    checkout has it. A passing state needs it (`must`): without the unit a pass proves nothing.
+    A failing state runs without it, so at RED it fails on what it names: the commit is made."""
+    present = (REPO / ".claude" / "checks" / f"{uid}.md").is_file()
+    assert present or not must, (
+        f"bsd-0931: this checkout has no local check .claude/checks/{uid}.md, so this passing "
+        "state is not judged")
+    if present:
+        _copy_local_check(proj, uid)
+
+
+def _uc_repo(root: Path, proj: Path, pp: str, *, must: bool, **extra) -> dict:
+    """A planted checkout: this checkout's package under `src/` (the packaged layer the check
+    compiles with PYTHONPATH=src), a local inject unit (`sample-gate`) taking its text from a
+    local skill section (`sample-skill#checklist`), and the local `units-compile` check with its
+    script and the helper it sources. Committed on `master`, the hook installed."""
+    _copy_new_check(proj, _UC, must=must)
+    iu.install_local(proj, ids=("sample-gate", "sample-skill"))
+    shutil.copytree(iu.SRC / "refmatrix", proj / "src" / "refmatrix",
+                    ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    return iu.checks_repo(root, proj, {"a.txt": "a\n"}, PYTHONPATH=pp, **extra)
+
+
+def _sized(proj: Path, rel: str, anchor: str, size: int) -> dict:
+    return {rel: _with_section_size((proj / rel).read_text(encoding="utf-8"), anchor, size)}
+
+
+def _report(out: str) -> str:
+    """rmx's report lines (the runner's own lines and the check's output it quotes)."""
+    return "\n".join(ln for ln in out.splitlines() if ln.startswith(("rmx", "  ")))
+
+
+# case -> (the file whose inject section is sized, its anchor, the inject unit, size, event)
+_UC_REFUSE = {
+    # B1's own sighting: a packaged template's section one byte over its gate's cap
+    "packaged-over-cap": (_BSD_SKILL, "checklist-lead", "bsd-pass-gate", _INJECT_CAP + 1,
+                          "commit"),
+    "local-over-cap": (_UC_SKILL, "checklist", "sample-gate", _INJECT_CAP + 1, "commit"),
+    "local-over-cap-merge": (_UC_SKILL, "checklist", "sample-gate", _INJECT_CAP + 1, "merge"),
+    # at the cap is accepted (ADR-0007 #contract): the clean case
+    "local-at-cap": (_UC_SKILL, "checklist", "sample-gate", _INJECT_CAP, "commit"),
+    "packaged-at-cap": (_BSD_SKILL, "checklist-lead", "bsd-pass-gate", _INJECT_CAP, "commit"),
+}
+
+
+@pytest.mark.repo_guard
+@pytest.mark.parametrize("case", list(_UC_REFUSE))
+def test_units_compile_refuses_an_over_cap_inject(case, no_check_pp):
+    """0931-CF1 (bsd-0931 B1, bug-646, e5940bfd). A commit (or a `--no-ff` merge) that grows a
+    skill section an inject unit takes with `from:` one byte past the 2,000 B cap is stopped by
+    `units-compile`, and rmx's report names the refused unit and the size (`2,001 B`): the
+    compiler's refusal, read from this checkout's `src/` (the packaged case edits only the
+    planted `src/refmatrix/templates/`, so a check that compiled any other package passes it).
+    At the cap the commit is made. Base 259fc7a3: no such unit, so nothing stops the commit."""
+    rel, anchor, unit, size, event = _UC_REFUSE[case]
+    fails = size > _INJECT_CAP
+    root, proj = iu.sandbox()
+    env = _uc_repo(root, proj, no_check_pp, must=not fails, RMX_DEV_PYTHON=iu.sys.executable)
+    files = _sized(proj, rel, anchor, size)
+    if event == "merge":
+        argv = _merge(proj, env, files, "merge topic", pop=False)
+    else:
+        argv = _commit(proj, env, files, f"red-0931: {case}")
+    before = iu.head(proj, env)
+    rc, out, secs = iu.run_bounded(argv, cwd=proj, env=env, timeout=120)
+    assert rc is not None, f"the hook hung ({secs:.0f}s):\n{out[-1500:]}"
+    if not fails:
+        assert not _failed_lines(out, _UC), f"{case}: units-compile failed at the cap:\n{out[-2000:]}"
+        assert rc == 0, f"{case}: the commit was not made ({rc}):\n{out[-2000:]}"
+        return
+    assert rc != 0, f"0931-CF1: {case} was committed with its inject over the cap:\n{out[-2000:]}"
+    assert iu.head(proj, env) == before, "stopped, but HEAD moved"
+    assert [ln for ln in _failed_lines(out, _UC) if re.search(r"\bfail\b", ln)], (
+        f"0931-CF1: the stop does not name units-compile as failed:\n{out[-2000:]}")
+    report = _report(out)
+    assert unit in report, f"0931-CF1: the refused unit {unit} is not named:\n{out[-2000:]}"
+    assert f"{size:,} B" in report, f"0931-CF1: the size {size:,} B is not named:\n{out[-2000:]}"
+
+
+# A path the commit touches -> does units-compile fire on it? The tree holds an over-cap local
+# inject (committed with hooks off) in every case, so only RMX_CHECK_FILES decides.
+_UC_PATHS = {
+    "src/refmatrix/templates/skills/bsd-pass/SKILL.md": True,
+    "src/refmatrix/templates/agents/ch-bsd.md": True,
+    ".claude/skills/rc-note/SKILL.md": True,
+    ".claude/triggers/sample-gate.md": True,
+    ".claude/checks/units-compile.md": True,
+    ".claude/rules/rc-note.md": True,
+    ".claude/agents/rc-note.md": True,
+    "a.txt": False,
+    "docs/rc-note.md": False,
+    "src/refmatrix/cli/__init__.py": False,
+}
+
+
+def _touched(proj: Path, rel: str) -> str:
+    p = proj / rel
+    if p.is_file():
+        return p.read_text(encoding="utf-8") + ("\n# rc\n" if rel.endswith(".py") else "\n")
+    if rel.startswith(".claude/skills/"):
+        return "---\nname: rc-note\ndescription: \"a native skill\"\n---\n\n# rc note\n\ntext\n"
+    return "# rc note\n\ntext\n"
+
+
+@pytest.mark.repo_guard
+@pytest.mark.parametrize("rel", list(_UC_PATHS))
+def test_units_compile_fires_on_unit_paths(rel, no_check_pp):
+    """0931-CF1 (#class-fix's trigger set). With an over-cap inject already in the tree, a
+    commit touching `src/refmatrix/templates/**` or `.claude/{skills,triggers,checks,rules,
+    agents}/**` is stopped by units-compile (it compiles the working tree, as gmd-lint lints
+    it); a commit touching any other path (a plain file, docs/, src/ outside templates/) does
+    not run the compile and is made. Base 259fc7a3: no such unit; every commit is made."""
+    fires = _UC_PATHS[rel]
+    root, proj = iu.sandbox()
+    env = _uc_repo(root, proj, no_check_pp, must=not fires, RMX_DEV_PYTHON=iu.sys.executable)
+    iu.write_files(proj, _sized(proj, _UC_SKILL, "checklist", _INJECT_CAP + 1))
+    iu.git_ok(proj, "add", _UC_SKILL, env=env)
+    iu.git_ok(proj, "commit", "-q", "-m", "fixture: an over-cap inject, hooks off", env=env)
+    argv = _commit(proj, env, {rel: _touched(proj, rel)}, "red-0931: touch one path")
+    before = iu.head(proj, env)
+    rc, out, secs = iu.run_bounded(argv, cwd=proj, env=env, timeout=120)
+    assert rc is not None, f"the hook hung ({secs:.0f}s):\n{out[-1500:]}"
+    hit = _failed_lines(out, _UC)
+    if fires:
+        assert rc != 0 and hit, f"0931-CF1: a commit of {rel} did not run the compile:\n{out[-2000:]}"
+        assert iu.head(proj, env) == before, "stopped, but HEAD moved"
+        assert "sample-gate" in _report(out), f"the refused unit is not named:\n{out[-2000:]}"
+    else:
+        assert not hit, f"0931-CF1: units-compile fired on {rel}:\n{out[-2000:]}"
+        assert rc == 0, f"the commit of {rel} was not made ({rc}):\n{out[-2000:]}"
+
+
+@pytest.mark.repo_guard
+@pytest.mark.parametrize("case", ["no-interpreter", "two-hop-origin"])
+def test_units_compile_in_a_clone(case, tmp_path, no_check_pp):
+    """0931-CF1 with bug-253's walk. A clone has no `.venv-eval`. `no-interpreter`: a unit-path
+    commit gives units-compile `could not run` (exit 127), never `fail`, on a line that names
+    the missing interpreter. `two-hop-origin`: the clone's origin is a clone with no venv whose
+    own origin holds it (a GREEN clone made from a RED clone); the check finds it and the
+    compile runs: an over-cap inject is a `fail` naming the unit. Base 259fc7a3: no such unit."""
+    root, proj = iu.sandbox()
+    env = _uc_repo(root, proj, no_check_pp, must=False, RMX_DEV_PYTHON=None)
+    assert not (proj / ".venv-eval").exists(), "fixture: the clone has a .venv-eval"
+    if case == "two-hop-origin":
+        origin = tmp_path / "origin"
+        origin.mkdir()
+        os.symlink(Path(iu.sys.executable).parent.parent, origin / ".venv-eval")
+        assert (origin / ".venv-eval" / "pyvenv.cfg").is_file(), (
+            f"fixture: {iu.sys.executable} is not a venv interpreter")
+        iu.git_ok(origin, "init", "-q", env=env)
+        middle = tmp_path / "middle"
+        middle.mkdir()
+        iu.git_ok(middle, "init", "-q", env=env)
+        iu.git_ok(middle, "remote", "add", "origin", str(origin), env=env)
+        iu.git_ok(proj, "remote", "add", "origin", str(middle), env=env)
+    argv = _commit(proj, env, _sized(proj, _UC_SKILL, "checklist", _INJECT_CAP + 1),
+                   f"red-0931: {case}")
+    rc, out, _ = iu.run_bounded(argv, cwd=proj, env=env, timeout=120)
+    assert rc is not None, out[-1500:]
+    lines = [ln for ln in out.splitlines() if _UC in ln]
+    assert rc != 0, f"0931-CF1: the over-cap commit was made ({case}):\n{out[-2000:]}"
+    if case == "no-interpreter":
+        cnr = [ln for ln in lines if "could not run" in ln]
+        assert cnr, f"0931-CF1: a missing interpreter is not `could not run`:\n{out[-2000:]}"
+        assert not [ln for ln in lines if re.search(r"\bfail\b", ln)], (
+            f"0931-CF1: a missing interpreter reads as a compile failure:\n{out[-2000:]}")
+        assert [ln for ln in cnr if "interpreter" in ln], (
+            f"0931-CF1: the could-not-run line does not name the interpreter: {cnr}")
+    else:
+        assert [ln for ln in lines if re.search(r"\bfail\b", ln)], (
+            f"0931-CF1: the origin's interpreter was not found, the compile did not run:\n"
+            f"{out[-2000:]}")
+        assert "sample-gate" in _report(out), f"the refused unit is not named:\n{out[-2000:]}"
+
+
+def _interpreter_walk_problems(scripts: "dict[str, str]", read) -> "list[str]":
+    """The one-path rule for the dev-interpreter walk (bug-253; 0931-CF1 "one path, not a
+    copy"): each script in `scripts` (name -> text) sources at least one repo file, they all
+    source the same helper, the helper (`read(rel)` -> text or None) walks `origin`, and no
+    script walks it itself."""
+    problems = []
+    sourced = {name: set(_sourced_files(text)) for name, text in scripts.items()}
+    for name, text in scripts.items():
+        if "remote.origin.url" in text:
+            problems.append(f"{name} walks the origins itself (a copy, not the shared helper)")
+        if not sourced[name]:
+            problems.append(f"{name} sources no helper")
+    common = set.intersection(*sourced.values()) if sourced else set()
+    walkers = [rel for rel in sorted(common) if "remote.origin.url" in (read(rel) or "")]
+    if not walkers:
+        problems.append(f"no helper sourced by all of {sorted(scripts)} walks the origins "
+                        f"(sourced: { {k: sorted(v) for k, v in sourced.items()} })")
+    return problems
+
+
+@pytest.mark.repo_guard
+def test_one_dev_interpreter_helper():
+    """0931-CF1: units-compile and gmd-lint resolve the dev interpreter through ONE sourced
+    helper (bug-253's walk: RMX_DEV_PYTHON, ./.venv-eval, the origin chain), not two copies.
+    A guard on that stated rule, reading the two scripts; its planted cases show it fires on a
+    copied walk and passes the shared form. Base 259fc7a3: gmd-lint.sh holds the walk itself
+    and units-compile.sh does not exist."""
+    walk = 'ORIGIN=$(git -C "$HERE" config --get remote.origin.url) || break\n'
+    helper = {"scripts/checks/dev-python.sh": "#!/bin/sh\n" + walk}
+    shared = ". ./scripts/checks/dev-python.sh\nexec true\n"
+    assert _interpreter_walk_problems({"a.sh": shared, "b.sh": shared}, helper.get) == [], (
+        "the guard refuses the shared form")
+    assert _interpreter_walk_problems({"a.sh": shared, "b.sh": "#!/bin/sh\n" + walk},
+                                      helper.get), "the guard passes a copied walk"
+    names = ("scripts/checks/gmd-lint.sh", "scripts/checks/units-compile.sh")
+    texts = {n: (REPO / n).read_text(encoding="utf-8") if (REPO / n).is_file() else ""
+             for n in names}
+
+    def read(rel):
+        p = REPO / rel
+        return p.read_text(encoding="utf-8") if p.is_file() else None
+
+    problems = _interpreter_walk_problems(texts, read)
+    missing = [n for n in names if not (REPO / n).is_file()]
+    assert not problems and not missing, (
+        f"0931-CF1: the dev-interpreter walk is not one shared helper: {problems}; "
+        f"missing: {missing}")
+
+
+# ---- release-row-shipped (0931-r1-B3) --------------------------------------------------------
+
+_RRS = "release-row-shipped"
+_RELEASES = """---
+gmd: "0.1"
+id: release-plan
+title: "Release plan"
+tags: [planning, releases]
+---
+
+# Release plan {{#root}}
+
+A release that ships moves to [[pop-finished]] and is deleted here, in one commit. {{#moved}}
+
+## Releases {{#queue-releases}}
+
+The order of the releases ahead. {{#queue-releases-lead}}
+
+| release | holds | state | fixed by |
+|---|---|---|---|
+{rows}| **Row 7's releases** | the mod work | grouped later | L361 |
+
+**Shipped:** 0.1.0 and 0.2.0 in [[finished-work]]. {{#queue-releases-shipped}}
+
+## Later releases {{#proposed-1-0}}
+
+| release | theme | holds |
+|---|---|---|
+{later}| **1.0.0** | the cut | the last 0.99.x |
+"""
+
+
+def _row(v: str) -> str:
+    return f"| **{v}** | the {v} release | **cut**; next: the deploy | L1 |\n"
+
+
+def _releases(rows=(), later=()) -> str:
+    return _RELEASES.format(rows="".join(_row(v) for v in rows),
+                            later="".join(f"| **{v}** | a theme | a scope |\n" for v in later))
+
+
+# case -> (base releases.md, what the commit or merge writes, event, the shipped rows named)
+_NEUTRAL = _releases(rows=("0.3.0",))
+_RRS_CASES = {
+    "shipped-row": (_NEUTRAL, {"workflow/releases.md": _releases(rows=("0.2.0", "0.3.0"))},
+                    "commit", ("0.2.0",)),
+    "two-shipped-rows": (_NEUTRAL, {"workflow/releases.md": _releases(
+        rows=("0.1.0", "0.2.0", "0.3.0"))}, "commit", ("0.1.0", "0.2.0")),
+    "annotated-tag": (_NEUTRAL, {"workflow/releases.md": _releases(rows=("0.2.0", "0.3.0"))},
+                      "commit", ("0.2.0",)),
+    # the row stands in the tree; the commit touches only the POP
+    "shipped-row-pop-commit": (_releases(rows=("0.2.0", "0.3.0")),
+                               {"workflow/plan-of-plans.md": _POP.format(n=5)}, "commit",
+                               ("0.2.0",)),
+    "shipped-row-merge": (_NEUTRAL, {"workflow/releases.md": _releases(rows=("0.2.0", "0.3.0"))},
+                          "merge", ("0.2.0",)),
+    # passing states
+    "unshipped-rows": (_NEUTRAL, {"workflow/releases.md": _releases(rows=("0.3.0", "0.4.0"))},
+                       "commit", ()),
+    "shipped-in-another-section": (_NEUTRAL, {"workflow/releases.md": _releases(
+        rows=("0.3.0",), later=("0.2.0",))}, "commit", ()),
+    # does not fire: the row stands in the tree, the commit touches neither file
+    "quiet-on-other-paths": (_releases(rows=("0.2.0", "0.3.0")), {"a.txt": "a2\n"}, "commit",
+                             ()),
+}
+
+
+@pytest.mark.repo_guard
+@pytest.mark.parametrize("case", list(_RRS_CASES))
+def test_release_row_shipped(case, no_check_pp):
+    """0931-r1-B3 (the interim check until 35.3's generated views). The tags `rmx--v0.1.0` and
+    `rmx--v0.2.0` exist. A commit or `--no-ff` merge touching `workflow/releases.md` or
+    `workflow/plan-of-plans.md`, while a `| **X.Y.Z** |` row of releases.md's `#queue-releases`
+    table names a tagged version, is stopped by `release-row-shipped`: rmx's report names each
+    such row's version and the rule (a release that ships moves to pop-finished and is deleted
+    here, in one commit). Untagged rows, a tagged version in another section's table, and a
+    commit touching neither file pass. Base 259fc7a3: no such unit; every commit is made."""
+    base, files, event, named = _RRS_CASES[case]
+    root, proj = iu.sandbox()
+    _copy_new_check(proj, _RRS, must=not named)
+    env = iu.checks_repo(root, proj, {"a.txt": "a\n", "workflow/releases.md": base,
+                                      "workflow/plan-of-plans.md": _POP.format(n=0)},
+                         PYTHONPATH=no_check_pp)
+    for v in ("0.1.0", "0.2.0"):
+        if case == "annotated-tag":
+            iu.git_ok(proj, "tag", "-a", f"rmx--v{v}", "-m", f"release {v}", env=env)
+        else:
+            iu.git_ok(proj, "tag", f"rmx--v{v}", env=env)
+    if event == "merge":
+        argv = _merge(proj, env, files, "merge topic", pop=False)
+    else:
+        argv = _commit(proj, env, files, "red-0931: release rows")
+    before = iu.head(proj, env)
+    rc, out, secs = iu.run_bounded(argv, cwd=proj, env=env, timeout=120)
+    assert rc is not None, f"the hook hung ({secs:.0f}s):\n{out[-1500:]}"
+    hit = _failed_lines(out, _RRS)
+    if not named:
+        assert not hit, f"0931-r1-B3: {case}: release-row-shipped failed:\n{out[-2000:]}"
+        assert rc == 0, f"{case}: the commit was not made ({rc}):\n{out[-2000:]}"
+        return
+    assert rc != 0, f"0931-r1-B3: {case}: a shipped release's row was let through:\n{out[-2000:]}"
+    assert iu.head(proj, env) == before, "stopped, but HEAD moved"
+    assert [ln for ln in hit if re.search(r"\bfail\b", ln)], (
+        f"0931-r1-B3: the stop does not name release-row-shipped as failed:\n{out[-2000:]}")
+    report = _report(out)
+    for v in named:
+        assert v in report, f"0931-r1-B3: the shipped row {v} is not named:\n{out[-2000:]}"
+    assert "pop-finished" in report, f"0931-r1-B3: the rule is not named:\n{out[-2000:]}"
