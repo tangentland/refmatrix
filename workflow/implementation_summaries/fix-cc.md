@@ -104,6 +104,25 @@ One mini-lane run at `2063efef` (slot rmxtest1), the brief's two files plus the 
 
 bug-630 seen live on this branch: merging master `60b9260b` into `fix-cc` (`74650a8c`), the deployed leg reported "fixed-is-reachable: bug-646 newly read fixed in a commit that is not on master", master's own row; the fix reads every parent. {#tests-live}
 
+## Questions to the lead, and departures {#questions}
+
+L562 (operating-rules `#asking`) reached this run after the build; these decisions were picked
+without asking and are now sent as questions (the answers land in the brief's `#amendments`):
+
+- **Q1 (gap):** bug-638's "declare its lane by what it writes". Picked: a new optional
+  `Verb.lane` (`rmx_rules_fire` `lane="read"`), `writes` kept True. {#q1}
+- **Q2 (gap):** bug-637's "recorded mutant line". Picked: a mutation table's row, or a line
+  naming a mutant by its id. {#q2}
+- **Q3 (scope):** the lane run added `tests/test_verb_parity.py` and `tests/test_modgen.py` to the
+  brief's two files, because the verb schema changed. {#q3}
+
+Departures from the preloaded skills (read on the lead's bug-642 note, after the report): no
+45-minute status line was sent (one blocked message and the report); everything else matches
+(efficient path, one lane run at a committed sha, no mutation run on the efficient path, so no
+mutation table). After the lane run, master `bf8a5f75` was merged (`39922879`: no `src/` code,
+the brief skill's text) and the compiled table regenerated; the tests were not re-run, as no
+code they reach changed. {#departures}
+
 ## Self-audit {#self-audit}
 
 ```
