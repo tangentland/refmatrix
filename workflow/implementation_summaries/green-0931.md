@@ -20,8 +20,9 @@ rel: evidence-for -> [[2026-12-07-pattern-template-edit-uncompiled#class-fix]]
 
 kind: class fix GREEN
 
-Branch `green-0931`, base `16349e92` (red-0931's tip `864bf526` plus the limits), build sha
-`8114430c`. RED's tests are unchanged. {#summary}
+Branch `green-0931`, base `16349e92` (red-0931's tip `864bf526` plus the limits). The build is
+`8114430c`, and A1's change is `669fe1ab`. Master `8d6bbe13` is merged at `68cce8a2`, which is the
+verified sha. RED's tests are unchanged. {#summary}
 
 ## Orient {#orient}
 
@@ -49,8 +50,11 @@ Branch `green-0931`, base `16349e92` (red-0931's tip `864bf526` plus the limits)
 - `.claude/checks/units-compile.md` and `scripts/checks/units-compile.sh`: `on: commit`, which
   covers merges too, with the binds of gmd-lint. The check fires on
   `src/refmatrix/templates/` and on `.claude/{skills,triggers,checks,rules,agents,practices}/`
-  (adding `practices` is question 1). It runs
-  `compile_layers(load_layers("."))` under the dev interpreter with `PYTHONPATH=$PWD/src`.
+  (`practices` is A1). It compiles what `rmx install-hooks` compiles. A composed project goes
+  through `compose.render(".", comp, strict=False)`, which stops on its `compile_error`; a
+  failed stack detection exits 127. An uncomposed project goes through
+  `compile_layers(load_layers("."))` (question 2). Both run under the dev interpreter with
+  `PYTHONPATH=$PWD/src`.
   It refuses with exit 127 if the module did not come from `./src`. A `CompileRefused` exits 1,
   with one `refused <where>: <rule>: <detail>` line per error. It compiles the working tree,
   and the unit and the script both say so.
@@ -73,6 +77,16 @@ Branch `green-0931`, base `16349e92` (red-0931's tip `864bf526` plus the limits)
 {#built-body}
 
 ## Tests and tallies {#tests}
+
+- **`green0931-verify2`** (mini, `68cce8a2`, after the merge of master `8d6bbe13`; A2):
+  `tests/test_instruction_checks.py` and `tests/test_hooks.py` give **266 passed, 1 xfailed**
+  (bug-399), with no failures. bug-650 (`2d92cc9e`) fixed
+  `test_packaged_templates_hold_no_project_specifics`. GREEN's own A1 case
+  `test_units_compile_fires_on_a_practice_pack` is in this run. `scripts/merge-master.sh`
+  proved that the compiled file and prefilter equal a fresh compile at `68cce8a2`. The merge's one
+  conflict was the registry: master's new rows bug-647..651 sit beside this branch's bug-646
+  Guard cell, and both are kept.
+- Earlier, at `8114430c`:
 
 - `green0931-verify` (mini, `8114430c`): `tests/test_instruction_checks.py`,
   `tests/test_hook_install_and_promote.py` and `tests/test_hooks.py`. Result: **1 failed, 292
@@ -119,31 +133,39 @@ All 6 mutants were killed, with no survivors. Batch 1: 6 failed and 115 passed. 
 
 ## Questions asked (L562) {#questions}
 
-1. Gap: the brief's trigger set leaves out `.claude/practices/`, which `load_layers` reads. My
-   pick is (a), include it. No RED test covers it either way. There is no answer from the lead
-   yet, so (a) is what is built.
+1. Gap: the brief's trigger set leaves out `.claude/practices/`, which the loader reads.
+   Answer: (a), include it, with one case of GREEN's own ([[agent-brief-green-0931#amendments]]
+   A1).
+2. Contradiction, following from 1: `load_layers(".")` with no `practices=` loads no local
+   pack. Only a composed project's `compose.render` passes the active packs, so the brief's
+   `compile_layers(load_layers("."))` could never refuse a practice unit. I checked this on a
+   scratch composed project with an over-cap `fixp-gate`. `load_layers(".")` compiled clean,
+   and the render refused `2,001 B`. My pick, (a): compile a composed project through
+   `compose.render(strict=False)` and stop on its `compile_error`. That is what is built
+   (`669fe1ab`). I asked the lead and had no explicit answer; A2 asked for the case, and the
+   case can pass only with (a).
 
-spec issues: the brief's trigger list leaves out `.claude/practices/` (question 1). No other
-issue: every acceptance criterion in RED's notes can be tested and is met. {#questions-body}
+spec issues: the brief's compile form misses a composed project's practice packs (questions 1
+and 2). No other issue: every acceptance criterion in RED's notes can be tested and is met.
+{#questions-body}
 
 ## Self-audit {#self-audit}
 
 ```
 SA-1 real:     release-row-shipped over this repo's history, as the runner runs it (RMX_CHECK_FILES=workflow/releases.md RMX_CHECK_COMMIT=<sha>): b5da93cd -> "shipped release row(s) 0.93.0: a release that ships moves to pop-finished and is deleted here, in one commit"; 7621e418 -> "0.92.0, 0.93.0"; HEAD -> exit 0. units-compile on this clone's tree (RMX_CHECK_FILES=.claude/checks/units-compile.md): exit 0 in 0.3 s; the over-cap stop through the real commit-msg hook and git commit / merge: lane green0931-verify
 SA-10 power:   RED's: every test and its E line at ec281e51 in [[red-0931#tests]]; the mutants above each fail a named test (green0931-mut1, green0931-mut2)
-SA-8 handoff:  merge-master's one-hop lookup -> bug-649; test_packaged_templates_hold_no_project_specifics (base) -> the lead (open item 1); POP row 6's "never the writer" -> the lead (open item 2); check-generated in a clone -> the lead (open item 3)
+SA-8 handoff:  merge-master one-hop lookup -> bug-649; the project-specifics failure -> bug-650 (fixed, merged); check-generated in a clone -> bug-651
 ```
 
 {#self-audit-body}
 
 ## Open items {#open}
 
-1. `tests/test_hooks.py::test_packaged_templates_hold_no_project_specifics` fails at the base.
-   L-row ids were added to packaged templates by `933bfa91`, `469d8ae1` and `d19f0623`. This
-   is not in this diff, and it needs a registry row: the lead allocates the id.
-2. bsd-0931 S1 also names POP row 6's "never the writer". That is the lead's file, so it is not
-   changed here.
-3. In a clone with no `.refmatrix/`, the `install-hooks --check` leg of `scripts/check-generated.sh`
-   checks the global root, not the checkout. In a clone it cannot judge the artifacts.
+1. `test_packaged_templates_hold_no_project_specifics`: bug-650, fixed on master (`2d92cc9e`)
+   and green after the merge.
+2. POP row 6's "never the writer": the lead had already fixed it.
+3. check-generated's `install-hooks --check` leg from a clone: bug-651.
+4. A1's case was seen passing only. Its failing state was shown on a scratch project, not
+   through a lane run: with `load_layers(".")` the practice unit compiles clean.
 
 {#open-body}
