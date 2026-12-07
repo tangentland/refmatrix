@@ -443,6 +443,25 @@ def defect_paths(rid: str, head_reg: dict) -> set[str]:
 AREA_NAMES = {"lanes", "process", "mod", "memory", "retrieval"}  # coarse areas that are not modules
 
 
+STRENGTH = os.environ.get("STRENGTH", "final")
+
+
+def registry_citations(sha: str) -> dict:
+    """{key: set of registry row ids whose row text names it}, at the cut commit."""
+    out = defaultdict(set)
+    for path in ("workflow/bug_registry.md", "workflow/finished/bugs.md"):
+        rt = show(sha, path) or ""
+        for line in rt.splitlines():
+            if line.startswith("| bug-"):
+                rid = line.split("|")[1].strip()
+                for k in set(KEY.findall(line)):
+                    out[k.lower()].add(rid)
+        for m in re.finditer(r"^### (bug-\d+) \{#bug-\d+\}\n(.*?)(?=^### |\Z)", rt, re.M | re.S):
+            for k in set(KEY.findall(m.group(2))):
+                out[k.lower()].add(m.group(1))
+    return out
+
+
 def load_graph():
     """A1 (L568): {module concept: set of pool keys} from R365_ROOT/graph_map.tsv, the lesson
     entities `rmx-master query "mentions:<module>"` returned on today's store (graph_pull.sh)."""
@@ -488,7 +507,7 @@ def main():
     for k, g in gists.items():
         if len(g.encode()) > GIST_MAX:
             raise SystemExit(f"gist over {GIST_MAX} B: {k}")
-    repo_cache = {}
+    repo_cache, reg_cites = {}, {}
     results = []
     for r in rows:
         rid, source, cls, authors, priors, dfiles = (r + [""] * 6)[:6]
@@ -509,13 +528,23 @@ def main():
                 repo_cache[sha] = load_repo_items(sha)
             pool = [dict(it) for it in mem_items if it["created"] < cut_date] + \
                    [dict(it) for it in repo_cache[sha] if it["created"] < cut_date or it["created"] == "0000-00-00"]
-            for it in pool:  # strength: a registry row's Seen; else 1 + distinct reports citing it
-                if it["kind"] == "registry":
+            if sha not in reg_cites:
+                reg_cites[sha] = registry_citations(sha)
+            for it in pool:
+                # final rule: a registry row's Seen; else 1 + distinct reports citing it.
+                # STRENGTH=ratified (A2's record): 1 + distinct reports and registry rows citing
+                # it before the cut, + Seen - 1 for a registry row, on one scale.
+                sight = set()
+                for a in it["alias"]:
+                    sight |= {n for d, n in reports.get(a.lower(), ()) if d < cut_date}
+                if STRENGTH == "ratified":
+                    rows_citing = set()
+                    for a in it["alias"]:
+                        rows_citing |= reg_cites[sha].get(a.lower(), set()) - {it["key"]}
+                    it["strength"] = 1 + len(sight) + len(rows_citing) + (it.get("seen", 1) - 1 if it["kind"] == "registry" else 0)
+                elif it["kind"] == "registry":
                     it["strength"] = it.get("seen", 1)
                 else:
-                    sight = set()
-                    for a in it["alias"]:
-                        sight |= {n for d, n in reports.get(a.lower(), ()) if d < cut_date}
                     it["strength"] = 1 + len(sight)
                 it["areas"] = areas_in(it["text"])
                 it["mods"] = mods_in(it["text"])
@@ -599,7 +628,8 @@ def main():
                                 "cand": len(cand)}
             row["authors"].append(arow)
         results.append(row)
-    json.dump(results, open(ROOT / "replay-results.json", "w"), indent=1, default=list)
+    json.dump(results, open(ROOT / f"replay-results{'' if STRENGTH == 'final' else '-' + STRENGTH}.json", "w"),
+              indent=1, default=list)
     report(results)
 
 
