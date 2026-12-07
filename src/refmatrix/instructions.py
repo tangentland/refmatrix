@@ -2978,6 +2978,23 @@ def _with_check_text(stdout: "str | None", event: str, text: str) -> str:
     return json.dumps(_payload(event, "post", body))
 
 
+def _notice_bytes(notice: str) -> int:
+    """The stdout bytes the near-limit notice adds to a context: its escaped JSON text and the
+    escaped blank line after it."""
+    return len(json.dumps(notice)) - 2 + len(json.dumps("\n\n")) - 2
+
+
+def _with_limits_notice(stdout: "str | None", event: str, notice: str) -> "str | None":
+    """L558: the agent run limits' near-limit line first in the call's context (`stdout` is
+    a context or nothing), or None when the result is over the channel's cap."""
+    from refmatrix.hook_budget import budget
+    prior = ""
+    if stdout:
+        prior = str(json.loads(stdout)["hookSpecificOutput"].get("additionalContext") or "")
+    out = json.dumps(_payload(event, "context", f"{notice}\n\n{prior}" if prior else notice))
+    return out if len(out) <= budget(CHANNEL_OF[event]) else None
+
+
 def parse_envelope(raw: str) -> "tuple[dict | None, str | None]":
     """`(envelope, None)`, or `(None, why)` when `raw` is not a JSON object: the ONE reading of
     the dispatcher's stdin, shared by `fire` and `rmx rules fire` (task 24.2a R8)."""
@@ -3027,7 +3044,12 @@ def fire(root: Path, event: str, raw: str, *, started: float) -> FireResult:
     task 1m (D5, D6, D8): on PreToolUse for a subagent's call the agent run limits step goes
     FIRST. At a limit its deny is the call's whole output: no unit runs and no ledger row is
     written for one. Otherwise the units decide, and the call is counted after them, unless its
-    final outcome was a deny or a gate (a gated call and its retry count once)."""
+    final outcome was a deny or a gate (a gated call and its retry count once).
+
+    L558: a call that brings a count to 80% of its limit carries the step's near-limit line
+    (`agent_limits.near_notice`) first in its context, when the units' outcome is a context or
+    nothing; the units are packed under the cap less the line's bytes, so both fit. Under a
+    deny, an ask or a gate the line is not shown and stays armed for the next call."""
     res = FireResult()
     root = Path(root)
     env, why = parse_envelope(raw)
@@ -3045,6 +3067,14 @@ def fire(root: Path, event: str, raw: str, *, started: float) -> FireResult:
             return res
 
     def finish(outcome: "str | None") -> FireResult:
+        if step is not None and step.notice and outcome in (None, "context"):
+            merged = _with_limits_notice(res.stdout, event, step.notice)
+            if merged is None:
+                res.failures.append("agent limits: the near-limit notice does not fit the "
+                                    f"{CHANNEL_OF[event]} cap; not shown")
+            else:
+                res.stdout = merged
+                res.failures.extend(step.notice_given())
         # D6: counted after the units decided, unless the final outcome was a deny or a gate
         if step is not None and outcome not in ("deny", "gate"):
             res.failures.extend(step.count())
@@ -3132,6 +3162,8 @@ def fire(root: Path, event: str, raw: str, *, started: float) -> FireResult:
     if chosen:
         from refmatrix.hook_budget import budget
         cap = budget(CHANNEL_OF[event])
+        if step is not None and step.notice and outcome == "context":
+            cap = max(cap - _notice_bytes(step.notice), 0)   # L558: room for the notice
         out, whole, pointed, hidden = pack(chosen, event, outcome, table, cap)
         res.stdout = out
         res.units = [it.entry["id"] for it in whole + pointed]

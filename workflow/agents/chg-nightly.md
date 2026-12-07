@@ -27,3 +27,7 @@ You are chg-nightly, `ch-builder`. **Kind of work: a change** (one agent, no red
 limits: tool_calls=250 commits=8 lane_runs=2 active_min=90
 
 ## Amendments {#amendments}
+
+**A1 (lead, 2026-12-07, on its raise request):** the build is done in two runs, one of them a wrong expectation it fixed; granted one more lane run for the mini smoke (`NIGHTLY_REPO=<clone> scripts/nightly-suite.sh`, expected: did-not-run, the venv missing) and the tools to write and lint the summary. Nothing else.
+
+limits: lane_runs=3
