@@ -43,12 +43,11 @@ rel: depends-on -> [[plan-of-plans#ledgers]]
 ## 2. Planning path {#planning}
 
 1. **Spec just in time:** a task is specced when it is next in the queue, not earlier.
-2. **One page, scaled.** ch-architect writes the goal, the acceptance criteria (each with the test that
-   proves it), the files, and the risks. The risks answer [[self-audit]] for this change. No fold tables, no revision history in the spec.
-   The page is the prose (goal, files, risks): one page for up to 10 criteria, plus about a third of a page
-   per further 10, plus what other essential content needs (an interface, a format or a contract the tests
-   pin). The criteria table and the `src/` mutation table are not counted; on a rewrite they carry over
-   word for word, checked by a script (L244, Q77). {#one-page-scaled}
+2. **As long as the work needs, and concise** (L550, the user: "specs should be whatever length is
+   required to define the work", "they should be concise"; supersedes L165's one page). ch-architect writes the goal, the acceptance criteria
+   (each with the test that proves it), the files, and the risks. The risks answer [[self-audit]] for this
+   change. No fold tables, no revision history in the spec. On a rewrite the criteria table and the `src/`
+   mutation table carry over word for word, checked by a script (L244, Q77). {#one-page-scaled}
 3. **One architect read**, no ch-bsd round on a spec. Open decisions go to the user with a
    recommendation.
 4. **Merge** and set `status: approved` in the POP row.
@@ -62,7 +61,7 @@ its path. {#task-one-path}
 **Feature** (functionality a plan defines; a major ch-bsd finding and a pattern's class fix run the
 same way, L415):
 
-1. **Spec** (ch-architect on Opus 5.5, `#planning`): one page with the ACs and the RED test list.
+1. **Spec** (ch-architect on Opus 5.5, `#planning`): the ACs and the RED test list, as long as the work needs and concise (L550).
 2. **RED** (a `ch-builder` with the RED brief, L392): the listed tests, committed without the fix and seen failing at
    that sha by their E lines; the spec is approved with them (L377).
 3. **GREEN** (a second `ch-builder`, the GREEN brief; RED's test files are read-only): makes them pass and
@@ -85,7 +84,7 @@ No spec, no RED/GREEN split, no ch-bsd. The lead reads the diff and the test out
 
 **Bugs** ([[process-v2#bugs]]): every bug is a registry row; at release planning the lead groups
 open rows by mechanism and code area; a row fixable alone takes the bug-fix path; rows whose fix
-needs review become a **bug-fix group** (one code area, ~5 rows, fixed at its one-page spec with
+needs review become a **bug-fix group** (one code area, ~5 rows, fixed at its spec with
 every test defined before any fix); a group runs RED and GREEN only when it holds a major ch-bsd
 finding or a pattern's class fix (L415), else as the efficient path above. A bug found mid-task is a new row, never
 added scope. One owner per code area per release (L370): composition = the H1.c builder, the
