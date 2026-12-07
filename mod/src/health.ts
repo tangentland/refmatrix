@@ -200,8 +200,9 @@ export async function tick($: any, epoch: number): Promise<void> {
 
 // `$.clock.every` outlives the dispatch (R15). A cancel handle is kept when the engine returns
 // one, but a callback of an older epoch also returns at once, so a timer that cannot be cancelled
-// fires nothing after `session.end`.
-async function every($: any, ms: number, fn: () => Promise<void>): Promise<void> {
+// fires nothing after `session.end`. Exported for the bus wake's 1 s tick (task-6d D10), which
+// `stopTimers` stops with the rest.
+export async function every($: any, ms: number, fn: () => Promise<void>): Promise<void> {
   const epoch = S.epoch
   const handle = await $.clock.every(ms, async () => {
     if (epoch !== S.epoch || !S.active) return

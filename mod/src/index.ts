@@ -12,7 +12,9 @@
 //                  session did not register (R11)
 //   agent.spawn    records `agentId -> subagentType` for 24.6 (R2)
 //   prompt.submit  (24.6 R1) the input observe, then scan, recall and the curator line
-//   turn.complete  (24.6 R5) `say`, summarize --promote, the sync hand-off
+//   turn.complete  (24.6 R5) `say`, summarize --promote, the sync hand-off; (task-6d D6) a
+//                  second hook: the main loop is idle again, the bus wake re-waits
+//   turn.start     (task-6d D6) a main-loop turn runs: the bus wake holds the session's mail
 //   tool.check     (24.6 R6) the compiled table's pre half through `rmx_rules_fire`
 //   tool.describe  (24.7 d8, q5) learns this copy's plugin id for X-Rmx-Mod-Provenance; the
 //                  engine's answer is returned unchanged
@@ -36,6 +38,7 @@ import { resetSidecar } from './sidecar.ts'
 import { S, TOOL_PREFIX, errText, normaliseOptions, resetModule, say } from './session.ts'
 import { works } from './standdown.ts'
 import { onTurnComplete } from './stop.ts'
+import { onTurnEnd, onTurnStart, resetWake } from './wake.ts'
 
 // `userConfig` reaches the module as `register`'s second argument, defaults filled (re-probe, 2.1.333)
 export const register: Register = ((on: any, options?: any) => {
@@ -43,6 +46,7 @@ export const register: Register = ((on: any, options?: any) => {
   resetAgents()
   resetSidecar()
   resetRules()
+  resetWake()
 
   on('session.start', async ($: any, e: any, next: any) => {
     try {
@@ -131,6 +135,27 @@ export const register: Register = ((on: any, options?: any) => {
 
   on('turn.complete', async ($: any, e: any, next: any) => onTurnComplete($, e, next))
     .catch(($: any, e: any, next: any) => next(e))
+
+  // task-6d D6: the bus wake tracks the main loop's turns (a subagent's hold nothing) and submits
+  // only while none runs; at a main-loop turn's end it re-waits (`timeout_s: 0`) on the next
+  // clock step. 24.6's `turn.complete` leg above is unchanged and runs on a woken turn as on any.
+  on('turn.start', async ($: any, e: any, next: any) => {
+    try {
+      onTurnStart(e)
+    } catch (err) {
+      await say($, `rmx: turn.start: ${errText(err)}`)
+    }
+    return next(e)
+  }).catch(($: any, e: any, next: any) => next(e))
+
+  on('turn.complete', async ($: any, e: any, next: any) => {
+    try {
+      await onTurnEnd($, e)
+    } catch (err) {
+      await say($, `rmx: turn.complete: wake: ${errText(err)}`)
+    }
+    return next(e)
+  }).catch(($: any, e: any, next: any) => next(e))
 
   on('tool.check', async ($: any, e: any, next: any) => onToolCheck($, e, next))
     .catch(($: any, e: any, next: any) => next(e))

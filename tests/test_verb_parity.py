@@ -102,6 +102,9 @@ PAIRING = {
     "rmx_bus_unarchive": (("bus", "unarchive"), {"id": "msg_id"}, set()),
     "rmx_bus_purge": (("bus", "purge"), {"before_ts": "before"}, set()),
     "rmx_bus_stats": (("bus", "stats"), {}, set()),
+    # task-6d: `ack` and `sessions` are the mod's (an answer's acks, the /clear sids); the CLI
+    # waits as an explicit `--agent` with neither
+    "rmx_bus_wait": (("bus", "wait"), {}, {"channels", "ack", "sessions"}),
     # task 3.7 batch A. `partition`: the CLI carries it on the `rmx` group (`-p`).
     "rmx_curate": (("protect",), {}, {"action", "dry_run", "broad", "partition", "timeout"}),
     "rmx_taxonomy": (("taxonomy", "list"), {}, {"action", "category", "tag", "desc", "color"}),
@@ -164,6 +167,7 @@ SHAPE_DIFFERENCES = {
     ("rmx_memory_recall", "kinds"): "click multiple=True () vs verb None",
     ("rmx_memory_recall", "exclude_mtype"): "click multiple=True () vs verb None",
     ("rmx_bus_read", "channels"): "click nargs=-1 () vs verb None",
+    ("rmx_bus_wait", "channels"): "click nargs=-1 () vs verb None",
     ("rmx_ingest", "path"): "click required argument vs verb default (store parent)",
     ("rmx_graph", "linkage"): "click multiple=True () on `neighbors` vs verb None, resolved "
                               "per action (co_occur / top: \"mentions\")",
@@ -366,6 +370,11 @@ CLI_INVOKE = {
     "rmx_bus_unarchive": (["bus", "unarchive", "m1"], {"restored": True}, {"id": "m1"}, "m1"),
     "rmx_bus_purge": (["bus", "purge", "-y", "--status", "archived"], {"purged": 4242},
                       {"status": "archived"}, "4242"),
+    "rmx_bus_wait": (["bus", "wait", "proj:*", "--agent", "me", "--timeout-s", "1"],
+                     {"key": "agent:me", "head_seq": 9, "acks": [], "timeout_s": 1, "deliveries": [],
+                      "messages": [{"ts": "t", "channel": "c", "from": "a", "type": "note", "id": "1",
+                                    "rule": "channel", "to": "agent:me", "body": "CANARY-wait"}]},
+                     {"channels": ["proj:*"], "agent": "me", "timeout_s": 1.0}, "CANARY-wait"),
     "rmx_bus_stats": (["bus", "stats"],
                       {"totals": {"active": 1}, "unread": {}, "channels": [{"channel": "CANARY-stat", "messages": 1}]},
                       {}, "CANARY-stat"),
