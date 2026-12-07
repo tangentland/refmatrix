@@ -26,3 +26,5 @@ You are green-6d, `ch-builder` in the **GREEN** role for a **feature's first bui
 limits: tool_calls=500 commits=24 lane_runs=8 active_min=180
 
 ## Amendments {#amendments}
+
+**A1 (the lead, 2026-12-06), red-6d's issues (`6d-red-notes.md` `#issues`):** every pin is accepted as RED made it: (1) the Python ACs enter through `hub-http.sock`, so `Bus.wait`'s signature is yours; (2) `to` is the recipient loop's address and `rule` one of `address`, `reply`, `channel`; (3) `acks` is opaque to the mod and handed back as received; (4) you record `bus_wait_wake` in `mod/tests/fixtures/hub_bodies.ts` through the recorder test; (5) `bus_wake` gets its place in `hook_budget`'s tables so the module imports; (6) the CLI is `rmx bus wait <channels…> --agent A --timeout-s N --json`; (7)-(11), (13) as pinned; (12) `bus_wake: off` becomes a real check once the wake exists; (14) the fixture as made. (15) You write the `workflow/test_mock_registry.md` row for `support.ts`'s harness-only `prompt.submit` and `session.send` answers (a fake of the engine, a process boundary). RED's head is `0f41a945`.
