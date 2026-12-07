@@ -28,17 +28,14 @@ Re-issue `/goal finsih the mod/plugin development` to resume. {#active-goal-body
   done, and the lead's push of `main` and the tags (L526).
 - **Position:** [[plan-of-plans#queue]] rows 6 and 6d. 0.93.0's fix round is merged
   (green-0930w/r/f, fix-601; bug-597/598/600/601/332 fixed on master; S3, M2 done; 24.8's item 5
-  recorded). Row 6d: spec approved (L529), R1 and R2 passed (batches 9, 10), red-6d running,
-  green-6d's brief written (`workflow/agents/green-6d.md`). **Next:** red-6d's report → rule its
-  issues → clone green-6d from red-6d's head with master merged (`scripts/merge-master.sh <clone>
-  origin/master`: bug-602) → dispatch → review and merge → ONE release pass over `c4e2b034..HEAD`
+  recorded). Row 6d: spec approved (L529), R1 and R2 passed (batches 9, 10), red-6d done, green-6d running. **Next:** green-6d's report → review and merge → ONE release pass over `c4e2b034..HEAD`
   (the confirm on 0930-B1..B3, 6d's first build, plan-24's completion question; L530 fallback:
   revert 6d if NO-GO on 6d alone) → go / no-go → cut, full suite on rmxtest7, deploy, live checks
   (6d `#risk-real`, the L3 cleanup) → push (L526).
-- **Agents running at save time:** red-6d · ch-builder (RED) · branch `red-6d` · clone
-  `/Volumes/littlebig/refmatrix-red-6d` · base `4388e761` · artifact
-  `workflow/implementation_summaries/6d-red-notes.md` + test commits · no DB prefix · brief
-  `workflow/agents/red-6d.md`. Also: tri-6b · ch-builder (Sonnet, medium) · branch `tri-6b` · clone
+- **Agents running at save time:** green-6d · ch-builder (GREEN) · branch `green-6d` · clone
+  `/Volumes/littlebig/refmatrix-green-6d` · base `47b8e651` (red-6d `0f41a945` + master) · artifact
+  `workflow/implementation_summaries/green-6d.md` + commits · brief `workflow/agents/green-6d.md`
+  (A1). red-6d is done (39 of 40 seen failing). Also: tri-6b · ch-builder (Sonnet, medium) · branch `tri-6b` · clone
   `/Volumes/littlebig/refmatrix-tri-6b` · base `25c4bc76` · artifact `workflow/plans/6b-triage.md`
   · brief `workflow/agents/tri-6b.md`; arch-295b · ch-architect · branch `arch-295b` · clone
   `/Volumes/littlebig/refmatrix-arch-295b` · base `25c4bc76` · artifact the revised task-29.5 spec ·
