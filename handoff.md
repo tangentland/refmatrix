@@ -26,20 +26,14 @@ Re-issue `/goal finsih the mod/plugin development` to resume. {#active-goal-body
 - **Done when:** 0.93.0 through the release procedure and deployed (the go / no-go is the
   user's), plan-24 `completed` after that pass (M3: its frontmatter and `#process`), POP row 6
   done, and the lead's push of `main` and the tags (L526).
-- **Position:** [[plan-of-plans#queue]] rows 6 and 6d. 0.93.0's fix round is merged
-  (green-0930w/r/f, fix-601; bug-597/598/600/601/332 fixed on master; S3, M2 done; 24.8's item 5
-  recorded). Row 6d: spec approved (L529), R1 and R2 passed (batches 9, 10), red-6d and green-6d merged (`0586298c`). **Next:** bsd-0930b, the ONE release pass over `c4e2b034..0586298c` (running)
-  (the confirm on 0930-B1..B3, 6d's first build, plan-24's completion question; L530 fallback:
-  revert 6d if NO-GO on 6d alone) → go / no-go → cut, full suite on rmxtest7, deploy, live checks
-  (6d `#risk-real`, the L3 cleanup) → push (L526).
-- **Agents running:** bsd-0930b · ch-bsd · branch `bsd-0930b` · clone
-  `/Volumes/littlebig/refmatrix-bsd-0930b` · base `0586298c` · artifact its report as text (the
-  lead persists it to `workflow/bullshit/`) · brief `workflow/agents/bsd-0930b.md`. Done and
-  merged 2026-12-07: green-6d (`0586298c`), tri-6b (the 6b triage, `55bb3a01`; awaits the user's
-  one approval after 0.93.0's go / no-go), arch-295b (the 29.5b spec, approved L532). Done and
-  idle: red-6d, green-0930w/r/f, fix-601, arch-6d, red-0930. The mini is down (no route to host).
+- **Position:** [[plan-of-plans#queue]] row 6. **0.93.0 cut** `9cb557ab` (release pass GO,
+  the user's GO L533, bug-605/606 merged). **Running:** full-0930 (ch-runner, the full suite on
+  rmxtest7, baseline full-0920) and arch-350 (35.0's spec, L534). **Next:** compare by E line →
+  a short second go / no-go only on new failures (L401) → `claude plugin tag mod` → deploy (the
+  `release-deploy` skill) → live checks (6d `#risk-real` plus bsd-0930b `#live-check`, L3's
+  cleanup, 24.0's AFTER run) → plan-24 `completed` (M3) → the user pushes `main` and the tag.
 - **Pending user decisions:** none open (Q256-Q262 answered: L531, 0.94.0's planning started
-  read-only; Q263-Q270 answered: L532). Next Q is Q271.
+  read-only; Q263-Q273 answered: L532, L533). Next Q is Q274.
 - **Recorded this session:** L526-L532, Q250-Q255, Q263-Q270 ([[ledger-rulings]], [[ledger-questions]]).
 - **The user's to-dos:** none (`claude auth login` done 2026-12-07).
 
