@@ -346,8 +346,9 @@ def with_skills(core: str, names: "list[str]", name: str = "?") -> str:
     """The core plus ONE `skills:` flow-list line before its frontmatter closes (D3), and, at
     the core's preloads marker, the fallback naming each of those skills (bug-642). No skill,
     no line and no fallback: the core byte for byte. A core that already has a `skills:` line
-    is refused. Every packaged core carries the marker (`tests/test_hooks.py`
-    `test_core_preamble`); a core without one (a test fixture's) gets the `skills:` line only."""
+    is refused, and so is a core with skills to preload and no marker: its agent would get a
+    list a teammate cannot read (`tests/test_hooks.py` `test_core_preamble` holds every packaged
+    core to one marker)."""
     from refmatrix.instructions import PRELOADS_BEGIN, PRELOADS_END, PRELOADS_MARKER
     if not names:
         return core
@@ -362,6 +363,10 @@ def with_skills(core: str, names: "list[str]", name: str = "?") -> str:
     if any(ln.startswith("skills:") for ln in lines[1:close]):
         raise ComposeRefused([f"an agent core already has a `skills:` line (`{name}`); a core "
                               "carries none, the render writes it (task-H1.b D7)"])
+    if PRELOADS_MARKER not in core:
+        raise ComposeRefused([f"an agent core has no `{PRELOADS_MARKER}` marker (`{name}`): the "
+                              f"render cannot name its preloaded skills ({', '.join(names)}) for "
+                              "an agent that gets none of their bodies (bug-642)"])
     text = "".join(lines[:close] + [f"skills: [{', '.join(names)}]\n"] + lines[close:])
     return text.replace(PRELOADS_MARKER,
                         f"{PRELOADS_BEGIN}\n{preload_fallback(names)}\n{PRELOADS_END}", 1)

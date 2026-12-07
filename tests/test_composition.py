@@ -718,6 +718,8 @@ def _composed_project(root: Path, proj: Path, site: str) -> None:
 @pytest.mark.parametrize("case", ["each-source", "no-skills", "hand-edited-list",
                                   # L332 (4) M2, M5 (bsd-h1c1 r1)
                                   "unreadable-target", "core-with-skills",
+                                  # bug-642: a core with skills to preload and no marker
+                                  "core-without-preloads-marker",
                                   # L334 c-S1, c-M1 (bsd-h1c1 confirm)
                                   "unreadable-target-uncomposed-init",
                                   "read-only-edited-composed", "read-only-edited-uncomposed",
@@ -740,18 +742,25 @@ def test_agent_render(case, site, tmp_path, monkeypatch):
     if case == "read-only-edited-uncomposed":
         _read_only_edited_uncomposed(root, proj, site)
         return
-    if case == "core-with-skills":
+    if case in ("core-with-skills", "core-without-preloads-marker"):
         own = iu.overlay_pythonpath(iu.build_overlay_site(tmp_path / "site", ships=SHIPS))
         core = site_templates(own) / "agents" / "fixrole.md"
-        lines = core.read_text(encoding="utf-8").splitlines(keepends=True)
-        lines.insert(lines.index("---\n", 1), "skills: [guide-for-fixrole]\n")
-        core.write_text("".join(lines), encoding="utf-8")
+        if case == "core-with-skills":
+            lines = core.read_text(encoding="utf-8").splitlines(keepends=True)
+            lines.insert(lines.index("---\n", 1), "skills: [guide-for-fixrole]\n")
+            core.write_text("".join(lines), encoding="utf-8")
+        else:
+            # bug-642: without the marker the render could not name the preloads for a
+            # teammate, so the core is refused, not rendered with a list nobody can read
+            core.write_text(core.read_text(encoding="utf-8").replace(PRELOADS_MARKER, ""),
+                            encoding="utf-8")
         repo(proj, fxl(5))
         before = tree(proj)
         r = apply(root, own, "--roster", "all")
         out = iu.out_of(r)
-        assert r.returncode != 0, f"a core that already has `skills:` was rendered:\n{out}"
-        assert has_line(out, "fixrole", "skills"), f"the refusal does not name the core:\n{out}"
+        assert r.returncode != 0, f"a {case} core was rendered:\n{out}"
+        word = "skills" if case == "core-with-skills" else "rmx:preloads"
+        assert has_line(out, "fixrole", word), f"the refusal does not name the core:\n{out}"
         assert "Traceback" not in out, out
         assert not tree_diff(before, tree(proj)), tree_diff(before, tree(proj))
         return
@@ -764,9 +773,9 @@ def test_agent_render(case, site, tmp_path, monkeypatch):
         text = agent(proj, "fixrole")
         assert skills_of(text) == FIXROLE_LIST, (
             f"fixrole's list is {skills_of(text)}; D3's order is {FIXROLE_LIST}")
-        assert without_skills_line(without_stamp(without_stance(text))) == core, (
-            "the installed agent is not its core plus the one `skills:` line, the stance and "
-            "the stamp")
+        assert without_skills_line(without_stamp(without_stance(without_preloads(text)))) == (
+            core), ("the installed agent is not its core plus the one `skills:` line, its preload "
+                    "fallback (bug-642), the stance and the stamp")
         assert "installed_from:" in text, "task-H1.c D7: the installed agent carries no stamp"
         missing = [s for s in FIXROLE_LIST if not skill_file(proj, s).is_file()]
         assert not missing, f"listed skills not installed: {missing}"
