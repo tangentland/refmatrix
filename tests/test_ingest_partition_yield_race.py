@@ -37,6 +37,7 @@ def _daemon(root):
     d._request_snapshot = lambda: None
     d._ingest_jobs = {}
     d._ingest_jobs_lock = threading.Lock()
+    d._coop_ingests = {}       # Daemon.__init__'s in-flight marker (0930-B2)
     d._shutdown_event = threading.Event()
     d.memory_only = False
     return d, s
