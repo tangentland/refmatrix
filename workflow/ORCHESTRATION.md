@@ -50,7 +50,13 @@ rel: depends-on -> [[plan-of-plans#ledgers]]
    mutation table carry over word for word, checked by a script (L244, Q77). {#one-page-scaled}
 3. **One architect read**, no ch-bsd round on a spec. Open decisions go to the user with a
    recommendation.
-4. **Merge** and set `status: approved` in the POP row.
+4. **The lead's completeness review** (L557, the user: "why don't you review specs when they are
+   completed. You have the most context!"): when the author reports a spec done, the lead reads
+   it whole against its plan, the rulings it cites, the specs it touches and the code at master,
+   and lists every missing or implicit detail, cross-spec conflict and unowned hand-off; the author
+   folds the list. A single architect read approved specs that a later review found 82 gaps in
+   (rev-specs, 2026-12-07). {#lead-review}
+5. **Merge** and set `status: approved` in the POP row.
 
 ## 3. Task and bug path {#task}
 
