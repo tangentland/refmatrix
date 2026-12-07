@@ -214,7 +214,9 @@ dir unreadable.
 dir was organised, and the path of the backup archive taken before the moves. Only
 `rmx memory organise --apply` writes it; a rollback moves it aside ([[#asides]]). It is a dotfile,
 so it is never a memory ([[#one-walk]]). `memory_layout.is_organised(memdir)` is the one test of
-it.
+it. **Amended 2026-12-07 ([[#amend-2026-12-07]]):** a bare marker that holds only the layout
+version is valid; the verb merges its keys, and a rollback restores the marker the backup held.
+{#marker-body}
 
 **Encoding (pinned 2026-11-09, orchestrator, closing the 26.0 open question so 26.1's reader and
 26.5's writer agree):** one JSON object, UTF-8, written atomically (tmp + rename):
@@ -446,6 +448,25 @@ rel: derives-from -> [[spec-alignment-2026-11-26#rows-11-13]]
     ([[task-26.7-memory-index-by-subject#cap]]). The guard itself is unchanged: without the
     allowance it refuses as before. I1.h uses it when it lowers the index cap (Q112 = a).
   - No folder, identity, marker or gating rule changes.
+- **2026-12-07 (L551, Q316 = a; ch-architect, arch-265).** [[#marker]] changes in what a valid
+  marker holds and who may place it. The status stays Accepted; no folder, identity or gating
+  rule changes. {#amend-2026-12-07}
+  - **Why.** L373 and L437 had the lead place `.memory-layout` by hand on refmatrix's live dir
+    on 2026-12-04, after a check on a copy and a backup, as `{"layout": 1}` with no `organised`
+    and no `backup` key. The marker-gated behaviour has run there since, while 408 files were
+    still flat. "Only `organise --apply` writes it" no longer described the live dir.
+  - **A bare marker is valid.** A marker holding only `layout` (with `layout == 1`) marks the dir
+    as organised, as [[#marker-encoding]] already reads it; `organised` and `backup` are what
+    the verb records, not what makes a marker. The marker is placed by the organise verb, or by
+    the lead on a user ruling, behind a backup.
+  - **The verb merges its keys.** `organise --apply` on a marked dir writes `organised` and
+    `backup` over the existing object and keeps any other key, atomically.
+  - **Rollback restores the marker the backup held.** No marker in the archive: the marker is
+    moved aside ([[#asides]]), as before. A marker in the archive: its archived bytes return.
+  - Built by [[task-26.5-memory-organise-verb#d5-apply]] (step 5) and
+    [[task-26.5-memory-organise-verb#d6-rollback]].
+
+rel: derives-from -> [[task-26.5-memory-organise-verb#questions]]
 
 ## Lines that change under plan-review Q8 b {#q8-b}
 
