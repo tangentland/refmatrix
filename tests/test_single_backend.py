@@ -460,6 +460,12 @@ ALLOW = [
     ("tests/sandbox_site/rmx_sandbox.py", r"\"sqlite3\.connect\": \(0,\)",
      r"sqlite3\.connect", "R6: the bus opens bus.db via sqlite3.connect; the sandbox audits it",
      "S1 R6"),
+    # R6: task 6d's bus migration check writes a `bus.db` from before the origin ALTER, which is
+    # a SQLite file by design, then has `Bus` read and write it (bug-621)
+    ("tests/test_hub_http.py",
+     r'^\s*con = __import__\("sqlite3"\)\.connect\(old_home / "bus" / "bus\.db"\)$',
+     r'__import__\("sqlite3"\)', "R6: the 6d bus migration test writes a pre-ALTER bus.db",
+     "S1 R6"),
 ]
 
 

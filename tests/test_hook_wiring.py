@@ -1005,6 +1005,89 @@ def test_agent_check_prefix_stands_down_before_rmx_starts(marker):
             f"{rows}; stderr {r.stderr[-400:]!r}")
 
 
+# ---- bug-619: the agent check's line is a class table whose routes a test follows -------------
+#
+# PATTERN hint-route-not-followed `#class-fix-per-function`: `agent_ledger.check` prints only
+# through `agent_ledger.CHECK_LINES`; the cases are that table's classes (a class with no plant
+# fails). Each is planted (a definition listing a mod tool, no live marker), the bare check prints
+# exactly the table's line, and every `rmx` route in it is run as printed in a sandbox HOME that
+# holds a deploy tree. The line's last step, "restart this one", is a Claude Code session start,
+# a process boundary no test runs: it is faked as what that start does once the settings name
+# the deploy mod, `RMX_MOD_LIVE` set fresh (test_mock_registry.md), and the check then says
+# nothing.
+
+# class: (the definition's tools, the marker) of its plant
+_AGENT_CHECK_PLANTS = {"no-mod": (_DEF_MCP_LIST, "unset")}
+
+
+def _deploy_tree(home: Path) -> Path:
+    """A deploy tree at `<home>/refmatrix` (`upgrade.deploy_root`'s default) whose mod
+    `rmx mod enable` adds, as `test_mod_operator.py`'s fixture builds it; returns its mod dir."""
+    deploy = home / "refmatrix"
+    (deploy / "mod" / ".claude-plugin").mkdir(parents=True)
+    (deploy / "pyproject.toml").write_text(
+        '[project]\nname = "refmatrix"\nversion = "9.8.7"\n', encoding="utf-8")
+    (deploy / "mod" / ".claude-plugin" / "plugin.json").write_text(
+        json.dumps({"name": "rmx", "version": "9.8.7"}) + "\n", encoding="utf-8")
+    return deploy / "mod"
+
+
+@pytest.mark.parametrize("cls", ["no-mod"])
+def test_every_agent_check_hint_works(cls):
+    """bug-619: the agent check's class `cls` planted; the bare `rmx handoff agent --event check`
+    prints exactly the table's line; `rmx mod status` and `rmx mod enable`, run as printed, exit 0
+    and enable writes the deploy mod into the user settings; the restarted session (the faked
+    boundary: the marker fresh, the settings' plugin dirs in its env) gets no warning."""
+    import re
+    import string
+    from refmatrix import agent_ledger
+
+    assert set(_AGENT_CHECK_PLANTS) == set(agent_ledger.CHECK_LINES), (
+        f"an agent check class with no plant, or a plant with no class: "
+        f"{sorted(set(_AGENT_CHECK_PLANTS) ^ set(agent_ledger.CHECK_LINES))}")
+    tools, marker = _AGENT_CHECK_PLANTS[cls]
+    root, proj = iu.sandbox()
+    home = _b1_home()
+    mod_dir = _deploy_tree(home)
+    d = proj / ".claude" / "agents"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / f"{AGENT_CHECK_TYPE}.md").write_text(_agent_def(tools), encoding="utf-8")
+    base_env = dict(HOME=str(home), REFMATRIX_ROOT=str(root),
+                    CLAUDE_CONFIG_DIR=str(home / ".claude"), RMX_DEPLOY_ROOT=None,
+                    CLAUDE_CODE_PLUGIN_DIRS=None)
+    env_in = json.dumps(_agent_pre_envelope(proj, "b1hint01", AGENT_CHECK_TYPE)).encode()
+
+    def _check(**extra) -> str:
+        r = subprocess.run([h.rmx_bin(), "handoff", "agent", "--event", "check"], input=env_in,
+                           env=h.clean_env(**{**base_env, **extra}), cwd=str(proj),
+                           capture_output=True, timeout=120)
+        assert r.returncode == 0, (r.returncode, r.stderr.decode()[-600:])
+        return r.stdout.decode()
+
+    out = _check(RMX_MOD_LIVE=_marker(marker))
+    assert out.strip(), f"[{cls}] the planted check printed nothing"
+    text = (json.loads(out).get("hookSpecificOutput") or {}).get("additionalContext") or ""
+    rx = ""
+    for lit, field, _spec, _conv in string.Formatter().parse(agent_ledger.CHECK_LINES[cls]):
+        rx += re.escape(lit) + ("" if field is None else "(?P<%s>.+?)" % field)
+    m = re.search(rx, text)
+    assert m and m.group("agent_type") == AGENT_CHECK_TYPE, (
+        f"[{cls}] the check does not print the table's line: {text!r}")
+    routes = re.findall(r"`(rmx [^`]+)`", m.group(0))
+    assert routes, f"[{cls}] the line names no rmx route: {m.group(0)!r}"
+    for route in routes:
+        r = subprocess.run([h.rmx_bin(), *route.split()[1:]], env=h.clean_env(**base_env),
+                           cwd=str(proj), capture_output=True, text=True, timeout=120)
+        assert r.returncode == 0, f"[{cls}] `{route}` exited {r.returncode}: {r.stderr[-800:]}"
+    settings = json.loads((home / ".claude" / "settings.json").read_text(encoding="utf-8"))
+    dirs = (settings.get("env") or {}).get("CLAUDE_CODE_PLUGIN_DIRS") or ""
+    named = [str(Path(x).resolve()) for x in dirs.split(os.pathsep) if x]
+    assert str(mod_dir.resolve()) in named, (
+        f"[{cls}] after the routes the user settings do not name the deploy mod: {settings}")
+    after = _check(RMX_MOD_LIVE=_marker("fresh"), CLAUDE_CODE_PLUGIN_DIRS=dirs)
+    assert after == "", f"[{cls}] the restarted session still got the warning: {after[:600]!r}"
+
+
 # ---- bsd-0900 B1 (bug-403): every counted producer is said at SessionStart ----------------------
 #
 # i1b3-r1-B3 coupled the SessionStart report to the `instructions` option ("whenever counting is

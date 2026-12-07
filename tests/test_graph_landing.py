@@ -15,12 +15,14 @@ from refmatrix.store import Store  # noqa: E402
 from refmatrix.ui import server as srv  # noqa: E402
 
 
-class _D:
-    """Minimal daemon stand-in exposing a store + lock for the op."""
-    def __init__(self, store):
-        import threading
-        self.store = store
-        self._store_lock = threading.RLock()
+def _daemon(store):
+    """A real `Daemon` over the test's Store, as `serve_forever` leaves it (bug-618): the op
+    holds the writer through `_daemon_bind`, which reads `d._st()`, so a hand-rolled stand-in
+    with only `store` + `_store_lock` drifted the moment the bind grew (fc835add)."""
+    from refmatrix.daemon import Daemon
+    d = Daemon(store.root)
+    d.store = store
+    return d
 
 
 def test_top_concepts_ranks_by_density(tmp_path):
@@ -33,15 +35,15 @@ def test_top_concepts_ranks_by_density(tmp_path):
             s.link("mentions", hot, e)
         e = s.upsert_entity(kind="code", name="z.py")
         s.link("mentions", cold, e)
-        d = _D(s)
-        # the op uses d.store bound to the active partition
-        out = _op_top_concepts(d, {"n": 10})["concepts"]
-        names = [c["name"] for c in out]
-        assert "BuildContext" in names
-        # denser concept ranks above sparser
-        if "RareThing" in names:
-            assert names.index("BuildContext") < names.index("RareThing")
-        assert out[0]["total"] >= out[-1]["total"]  # sorted desc
+    # the partition is named as the Graph tab names it (`ui/server.py` `/api/top`), never
+    # taken from the caller's ambient binding: an unnamed call binds the Store's home (bug-586)
+    out = _op_top_concepts(_daemon(s), {"n": 10, "partition": "p"})["concepts"]
+    names = [c["name"] for c in out]
+    assert "BuildContext" in names
+    # denser concept ranks above sparser
+    if "RareThing" in names:
+        assert names.index("BuildContext") < names.index("RareThing")
+    assert out[0]["total"] >= out[-1]["total"]  # sorted desc
     s.close()
 
 
@@ -57,11 +59,10 @@ def test_top_concepts_partition_scoped_no_cross_partition_dupes(tmp_path):
         cB = s.add_concept("shared_sym")
         for i in range(9):
             s.link("mentions", cB, s.upsert_entity(kind="code", name=f"b{i}.py"))
-    with s.with_partition("A"):
-        out = _op_top_concepts(_D(s), {"n": 10})["concepts"]
-        names = [c["name"] for c in out]
-        assert names.count("shared_sym") == 1          # not duplicated
-        assert dict(zip(names, [c["total"] for c in out]))["shared_sym"] == 4  # A's count, not B's
+    out = _op_top_concepts(_daemon(s), {"n": 10, "partition": "A"})["concepts"]
+    names = [c["name"] for c in out]
+    assert names.count("shared_sym") == 1          # not duplicated
+    assert dict(zip(names, [c["total"] for c in out]))["shared_sym"] == 4  # A's count, not B's
     s.close()
 
 

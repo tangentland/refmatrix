@@ -188,6 +188,18 @@ def record(root: Path, env: dict, event: str, *, t: "float | None" = None
 CHECK_EVENT = "check"
 MOD_TOOL_PREFIX = "mcp__rmx__"
 MOD_LIVE_ENV = "RMX_MOD_LIVE"
+# The check's line, one class (bug-619; PATTERN hint-route-not-followed `#class-fix-per-function`):
+# `check` prints only through this table, and
+# `tests/test_hook_wiring.py::test_every_agent_check_hint_works` plants each class and follows
+# its routes.
+CHECK_LINES = {
+    "no-mod": (
+        "rmx: agent `{agent_type}` lists rmx's mod tools ({prefix}*), but no rmx mod is live in "
+        "this session ({env} {state}), so the agent starts with no rmx tool and nothing else "
+        "says so. `rmx mod status` shows which sessions run the mod (restart this one after "
+        "`rmx mod enable`); until then tell the agent to look things up with "
+        "scripts/rmx-master <verb> (read verbs only)."),
+}
 # A type names a file: no separator, no leading dot (a `../x` type resolves nothing).
 _AGENT_TYPE_RE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.:-]*")
 
@@ -264,11 +276,8 @@ def check(root: Path, env: dict, *, home: "Path | None" = None,
     if not any(t.startswith(MOD_TOOL_PREFIX) for t in tools):
         return None
     state = "unset" if not (marker or "").strip() else "stale"
-    return (f"rmx: agent `{agent_type}` lists rmx's mod tools ({MOD_TOOL_PREFIX}*), but no "
-            f"rmx mod is live in this session ({MOD_LIVE_ENV} {state}), so the agent starts "
-            f"with no rmx tool and nothing else says so. `rmx mod status` shows which sessions "
-            f"run the mod (restart this one after `rmx mod enable`); until then tell the agent "
-            f"to look things up with scripts/rmx-master <verb> (read verbs only).")
+    return CHECK_LINES["no-mod"].format(agent_type=agent_type, prefix=MOD_TOOL_PREFIX,
+                                        env=MOD_LIVE_ENV, state=state)
 
 
 # ---- the reader -------------------------------------------------------------------------------

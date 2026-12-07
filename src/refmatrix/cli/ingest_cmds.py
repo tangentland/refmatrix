@@ -902,8 +902,11 @@ def ingest_status(job_id: str | None, follow: bool):
         _cli.console.print(f"  current: {job['current_file']}")
     if job.get("error"):
         _cli.console.print(f"  error:   {job['error']}")
-    if job.get("result", {}).get("report"):
-        _cli.console.print(job["result"]["report"])
+    # a running job carries `result: None` (the key is set at registration), so `.get(k, {})`
+    # returned None and the line crashed on every running job (bug-619's route, 2026-12-07)
+    report = (job.get("result") or {}).get("report")
+    if report:
+        _cli.console.print(report)
 
 
 def _ts_short(ts: float | None) -> str:

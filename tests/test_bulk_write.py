@@ -61,6 +61,12 @@ HELPER = ("backend", "bulk_write")            # (module under refmatrix, functio
 #   the helper and the DuckDBConnection wrapper itself (R3: it raises
 #   above a small row count or logs a counted warning — the runtime spy guards that).
 ALLOWED = {"backend.bulk_write", "backend.DuckDBConnection.executemany"}
+# Modules outside the rule because they hold no DuckDB connection (bug-617, 2026-12-07): bug-178's
+# rule is DuckDB's (its `executemany` runs one statement per row under the writer lock), and the
+# helper registers an Arrow view, which only a DuckDB connection has. The hub bus writes its own
+# `bus.db` by design (S1 R6; `test_single_backend.py` EXCLUDED_FILES). A module is skipped only
+# while `_reaches_no_duckdb` holds for its source, so a DuckDB write added to it is scanned again.
+NO_DUCKDB = {"bus": "S1 R6: the hub bus writes bus.db, never the catalog; bug-178 is DuckDB's"}
 
 HEAD_SHA = "56e8d14890790d7696e772eaafab71998515456f"
 N = 5_000
@@ -662,12 +668,33 @@ def test_r2_existing_arrow_branches_use_the_helper(op, monkeypatch):
 
 # ---- AC-5 guard: static scan -------------------------------------------------------------
 
-def _executemany_sites() -> list[str]:
+_DUCKDB_REACH = ("duckdb", "refmatrix.backend", "refmatrix.store", "refmatrix.replica_merge")
+
+
+def _reaches_no_duckdb(tree: ast.Module) -> bool:
+    """True when a module imports nothing that reaches DuckDB (NO_DUCKDB's premise)."""
+    mods = set()
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Import):
+            mods |= {a.name for a in n.names}
+        elif isinstance(n, ast.ImportFrom) and n.module:
+            mods |= {n.module} | {f"{n.module}.{a.name}" for a in n.names}
+    return not any(m == r or m.startswith(r + ".") or "duckdb" in m
+                   for m in mods for r in _DUCKDB_REACH)
+
+
+def _executemany_sites(planted: "dict[str, str] | None" = None) -> "list[tuple[str, str]]":
+    """(function, `file:line`) of every `executemany` call in src/refmatrix, outside a
+    NO_DUCKDB module whose premise holds. `planted` replaces a module's text by its stem (the
+    guard's must-fail cases)."""
     out = []
     src = _REPO / "src" / "refmatrix"
     for py in sorted(src.rglob("*.py")):
-        tree = ast.parse(py.read_text(), filename=str(py))
         stem = ".".join(py.relative_to(src).with_suffix("").parts)
+        text = (planted or {}).get(stem, py.read_text())
+        tree = ast.parse(text, filename=str(py))
+        if stem in NO_DUCKDB and _reaches_no_duckdb(tree):
+            continue
 
         def walk(node, scope):
             for child in ast.iter_child_nodes(node):
@@ -688,6 +715,28 @@ def test_ac5_executemany_only_in_the_helper():
     assert not stray, (
         f"{len(stray)} executemany call(s) outside {sorted(ALLOWED)} — every bulk write goes "
         f"through the one helper (bug-178 R1/R3):\n  " + "\n  ".join(stray))
+
+
+@pytest.mark.repo_guard
+@pytest.mark.parametrize("case", ["exempt", "plant-duckdb-import", "plant-store-import"])
+def test_ac5_a_no_duckdb_module_is_skipped_only_while_it_reaches_no_duckdb(case):
+    """bug-617: the bus's `executemany` (`Bus._apply_acks`, on `bus.db`) is outside bug-178's rule;
+    the skip holds only while the module reaches no DuckDB. Planted: the same bus source with a
+    DuckDB import, or the Store's, is scanned again and its `executemany` is stray."""
+    src = _REPO / "src" / "refmatrix" / "bus.py"
+    assert set(NO_DUCKDB) <= {".".join(p.relative_to(src.parent).with_suffix("").parts)
+                              for p in src.parent.rglob("*.py")}, "a stale NO_DUCKDB entry"
+    text = src.read_text()
+    assert "executemany" in text, "the bus has no executemany: drop its NO_DUCKDB entry"
+    planted = {"exempt": None,
+               "plant-duckdb-import": {"bus": text + "\nimport duckdb\n"},
+               "plant-store-import": {"bus": text + "\nfrom refmatrix.store import Store\n"}}[case]
+    in_bus = [w for fn, w in _executemany_sites(planted) if fn.startswith("bus.")]
+    if case == "exempt":
+        assert in_bus == [], in_bus
+    else:
+        assert in_bus and all(w.startswith("bus.py:") for w in in_bus), (
+            f"{case}: a bus that reaches DuckDB was still skipped")
 
 
 # ---- golden writer (run at HEAD_SHA only) ------------------------------------------------
