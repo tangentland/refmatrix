@@ -133,26 +133,24 @@ export const register: Register = ((on: any, options?: any) => {
   on('prompt.submit', async ($: any, e: any, next: any) => onPromptSubmit($, e, next))
     .catch(($: any, e: any, next: any) => next(e))
 
-  on('turn.complete', async ($: any, e: any, next: any) => onTurnComplete($, e, next))
-    .catch(($: any, e: any, next: any) => next(e))
-
   // task-6d D6: the bus wake tracks the main loop's turns (a subagent's hold nothing) and submits
-  // only while none runs; at a main-loop turn's end it re-waits (`timeout_s: 0`) on the next
-  // clock step. 24.6's `turn.complete` leg above is unchanged and runs on a woken turn as on any.
-  on('turn.start', async ($: any, e: any, next: any) => {
-    try {
-      onTurnStart(e)
-    } catch (err) {
-      await say($, `rmx: turn.start: ${errText(err)}`)
-    }
-    return next(e)
-  }).catch(($: any, e: any, next: any) => next(e))
-
+  // only while none runs; at a main-loop turn's end it re-waits (`timeout_s: 0`) on the next clock
+  // step. The loader takes ONE unmatched hook per event, so the wake's half rides 24.6's
+  // `turn.complete` hook, ahead of its leg, which is unchanged and runs on a woken turn as on any.
   on('turn.complete', async ($: any, e: any, next: any) => {
     try {
       await onTurnEnd($, e)
     } catch (err) {
       await say($, `rmx: turn.complete: wake: ${errText(err)}`)
+    }
+    return onTurnComplete($, e, next)
+  }).catch(($: any, e: any, next: any) => next(e))
+
+  on('turn.start', async ($: any, e: any, next: any) => {
+    try {
+      onTurnStart(e)
+    } catch (err) {
+      await say($, `rmx: turn.start: ${errText(err)}`)
     }
     return next(e)
   }).catch(($: any, e: any, next: any) => next(e))
