@@ -220,8 +220,10 @@ agreed with arch-360 ([[#d2-edges-agreed]]). {#d2-edges-why}
   - `parse_gmd`'s `GmdNode` gains the same `rel_attrs` dict. It is a dict keyed by line, not a
     fourth tuple field, because two readers unpack the `(line, verb, target)` triple
     (`ingest_gmd.py:2195`, `scripts/check-rel-landing.py:97`).
-  - The bridge parses the attributes and drops them until 36.8 stores them. 36.8 reads
-    `GmdNode.rel_attrs` and needs nothing else from 35.0.
+  - The bridge parses the attributes and drops them until 36.8 stores them in plan 36's ADR
+    0009 table `link_attrs`, one row per attributed edge, which 35.0's records and plan 36's
+    items share. 36.8 reads `GmdNode.rel_attrs` and the commit refs, and needs nothing else from
+    35.0.
   - `slice.py` keeps its own `rels` and is not changed: it never read the attributes.
 - **Parity.** `scripts/check-gmd-parity.py` compares lint's and `parse_gmd`'s attributes per
   `rel:` line. A disagreement is `[edge-parity] <file>:<line>: lint {…} ingester {…}`, and the
@@ -343,21 +345,34 @@ A1 ask 2). {#d2-schema-why}
 
 ### Agreed with arch-360 {#d2-edges-agreed}
 
-Where each point stands with arch-360 (36.0, 36.8):
+Where each point stands with arch-360 (plan 36's ADR 0009, built by 36.8):
 
-- **Pending:** the grammar, several targets per line, the identity, the `row` convention (and
-  whether 36.8 wants the colon lines' `ruling`, `bug` and `rows` keys normalized to `row`), and
-  `rel_attrs` keyed by line.
+- **Agreed:** the grammar (`_ATTR_LIST_RE`, string values, one line), a key twice on one edge
+  is an error, and relational fields are edges while node attributes keep intrinsic ones.
+- **Agreed:** one store table, `link_attrs`, shared by 35.0's records and plan 36's items and
+  built once by 36.8. 35.0 stores nothing; the bridge fills `GmdNode.rel_attrs`.
 - **Settled by the lead:** the forty colon-form lines are 35.0's to rewrite
   ([[#d2-colon-rewrite]]), not 36.8's.
-- **Pending:** the commit node's store shape ([[#d2-edges-commit]]).
-- **Pending:** `weight` against the bridge's authority weight. `_authority` already writes
-  `entity_links.weight` today; whether an edge's `weight` multiplies it, overrides it or takes
-  the larger is 36.8's rule. 35.0 only checks that it is a decimal.
-- **Pending:** one rebuild check, built here for nodes and widened by 36.8 to edges
-  ([[#d2-source]]).
 - **Told:** plan 36's item kinds declare their schemas in `record_kinds`
-  ([[#d2-edges-schema]]). {#d2-edges-agreed-list}
+  ([[#d2-edges-schema]]); per-verb facet keys, if declared in a file, are proposed for the same
+  config.
+- **Corrected and pending:** `weight`. Today no `weight=` attribute reaches the store, because
+  the bridge drops the `{...}` and every `rel:` edge's `entity_links.weight` is the doc's
+  `_authority`. Under 36.8 a `weight=` sets it (arch-360). My recommendation is that the explicit
+  attribute overrides the authority for that edge, and that `link_attrs` keeps the verbatim
+  string. 35.0 checks only that it is a decimal and reserves no other edge key.
+- **Pending:** the commit node's store shape ([[#d2-edges-commit]]).
+- **Pending:** the paths `link_attrs` must ride. A pending ref carries its edge's attributes, so
+  ingest order never decides what a rebuild has. The root mirror carries them too. A duplicate
+  `(owner, verb, target)` in a 0.1 doc, where `duplicate-edge` is not linted, needs a rule (my
+  recommendation: the first line in document order wins, counted and printed). A multi-target
+  line gives each target the same attributes.
+- **Pending:** one rebuild check, built here for nodes and widened by 36.8 to `link_attrs` keyed
+  `(owner name, verb, target name)` ([[#d2-source]]).
+- **Pending:** the `row` convention, and whether the colon lines' `ruling`, `bug` and `rows`
+  keys are normalized to `row`, one row per edge, or kept as written (the default).
+- **Suggested to arch-360:** `sighted-in`'s `level` key named `severity`, as 35.3 names the same
+  value. {#d2-edges-agreed-list}
 
 ## D2c. The file is the source (L570) {#d2-source}
 
