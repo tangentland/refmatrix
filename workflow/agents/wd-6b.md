@@ -79,3 +79,15 @@ them. {#scope-body}
 limits: tool_calls=450 commits=3 lane_runs=1 active_min=150
 
 ## Amendments {#amendments}
+
+- **A1 (2026-12-07, the lead, on c2d90004):** the pass is approved as written: the 46
+  WITHDRAW, the 4 FIXED, the 50 KEEP (203, 226, 595 and 342 stay KEEP), and the group changes.
+  Apply it on `wd-6b`: (1) in `workflow/bug_registry.md`, each WITHDRAW row's Status becomes
+  `withdrawn: <ground>; reopen if <your reopen-if> (L577, 6b-withdraw-pass)`, and each FIXED row
+  `fixed` with its sha in the Fix cell, in whichever row form the row has; then
+  `scripts/bug-registry-tidy.py` to fold them into `#archived`, its counts in the commit body;
+  (2) in `workflow/plans/6b-triage.md`, `#fg-table` and `#add-groups` take the group changes
+  (dissolved groups struck with a pointer to the pass, moves, shrinks), and `#counts` gains a
+  line for the withdraw pass. Lint to exit 0, commit, report the sha. Edit no other file.
+
+limits: tool_calls=450 commits=6 lane_runs=1 active_min=150
