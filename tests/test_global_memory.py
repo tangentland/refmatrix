@@ -188,7 +188,7 @@ _REFUSED = {
     "session-ingest": ["session", "ingest"],
     # L519 (fix-584 A1): the removal and curation writes, the subject write, and a compile or a
     # brief that writes
-    "memory-forget": ["memory", "forget", "global_seed"],
+    "memory-forget": ["memory", "forget", "global_seed", "--yes"],
     "memory-bulk-forget": ["memory", "bulk-forget", "--name", "global_seed", "-y"],
     "memory-link": ["memory", "link", "global_seed", "mentions", "b584_concept"],
     "memory-retag": ["memory", "retag", "global_seed", "--add", "b584"],
@@ -246,7 +246,8 @@ _ALLOWED = {
     "memory-add project": ("proj", ["memory", "add", "b584_probe", "-c", "a probe body"],
                            "project"),
     # L519: from the home dir a removal still acts on the global store (L1's cleanup runs there)
-    "memory-forget home": ("home", ["memory", "forget", "global_seed"], "global", -1),
+    "memory-forget home": ("home", ["memory", "forget", "global_seed", "--yes"], "global",
+                           -1),
 }
 
 
