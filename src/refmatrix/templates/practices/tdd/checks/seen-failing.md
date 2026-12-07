@@ -58,6 +58,6 @@ Each test the merged branch adds is named, with its E line, in the merge message
 
 A bug fix or a change has no red run (the registry symptom is its evidence): a summary or merge message that declares `kind: bug fix` or `kind: change` on a line of its own needs no E line; a feature (and a group, or no declaration) does.
 
-A surviving mutant holds the merge (bug-574): a recorded survivor in the message or a summary or notes file the branch adds or changes fails unless its line says `killed by <file>::<test> E <error>`. Recorded means a mutation table's row (a table with a `mutant` or `mutation` column) or a line naming a mutant by its id (`M7`, `mutant b4d40212`), beside `survived`, `survives` or `survivor`; prose about mutants that names none records none (bug-637). No kind exempts it.
+A recorded surviving mutant holds the merge (bug-574, bug-637): a mutation table's row, or a line naming a mutant's id (`M7`, `mutant <sha>`) beside `survived`/`survives`/`survivor`, in the message or a summary or notes file the branch adds or changes, fails unless it says `killed by <file>::<test> E <error>`. No kind exempts it.
 
 Fix: run the new test at the base and copy its E line into the summary (one line, or a table row with the node id or its short name where the row or section names the file).
