@@ -1258,3 +1258,36 @@ rel: specified-by -> [[task-cf2-generated-config-ahead-of-runtime#mechanism]]
   row whose stderr is a click usage error is of kind `skew`. It is said inside that line,
   never as a failure of its own kind. Which rows were already said is one count across kinds,
   never a per-kind subtraction, so a row that is read under a new kind is never said again.
+
+**2026-12-07, the context pool and its selection** (L557, L561, L565, L566; ADR 0009,
+Proposed; binds when ADR 0009 is accepted): {#amend-16}
+
+rel: derives-from -> [[ledger-rulings#rulings]]
+rel: amends -> [[#contract]]
+rel: amends -> [[#dispatcher]]
+rel: amends -> [[#once]]
+rel: amends -> [[#cap]]
+rel: amends -> [[#ledger-row]]
+rel: amends -> [[#pointers]]
+rel: amends -> [[#memory-index]]
+rel: amends -> [[#context-review-report]]
+rel: specified-by -> [[refmatrix/adr-0009-context-pool-and-selection#amends]]
+
+- **Rules are one kind of item in one pool.** ADR 0009 decides the pool's items (entities with
+  intrinsic fields and attributed edges, the file the source), how the store keeps edge
+  attributes, the place vocabulary (named code areas) beside the Family and question facets, the
+  modes of operation, `select(event, who, mode, cue)` over the read replica, the curator and the
+  ladder. [[#principle]], [[#not-memory]] and [[#removal-order]] are unchanged:
+  ADR 0009 depends on them, and a lesson that gains a detector climbs to a unit.
+- **T11, scoped lessons, joins [[#contract]];** T6's packer becomes select's knowledge step and
+  T7's SubagentStart block select's agent-start pack. [[#dispatcher]] calls select for every
+  inject after enforcement decides.
+- **[[#once]] is per item,** under `stm/<session>.emitted/once/`, with a held set (once entries,
+  the ids `MEMORY.md` names, preloaded units, ids the cue names). **[[#cap]] is one ladder** for
+  every channel select serves.
+- **[[#ledger-row]] is schema 2:** `item`, `item_sha`, `kind`, `mode`, `areas`; per-call
+  `selected` rows. A schema-1 row reads as kind `unit`.
+- **[[#pointers]] and [[#memory-index]]:** `encoded-as` is read as an item's status; the class
+  maps, `IMPRESSIONS.md` and the spec-lesson sections become views over the pool (36.6).
+  **[[#context-review-report]]** reads the one ledger (36.7).
+- The section-by-section table is [[refmatrix/adr-0009-context-pool-and-selection#amends]].
