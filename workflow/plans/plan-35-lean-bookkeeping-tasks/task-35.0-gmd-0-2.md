@@ -16,7 +16,8 @@ metadata:
 
 > Plan-35 task 35.0 · kind: feature (RED and GREEN apart) · rulings L523, L524, L534 · 0.94.0,
 > built first · **approved (L536)**, amended by L546 and after the L552 review
-> ([[spec-gaps-2026-12-07#t350]]) · D7 settled by L556 ([[#d7-settled]]).
+> ([[spec-gaps-2026-12-07#t350]]) · D7 settled by L556 ([[#d7-settled]]) · amended by L569
+> (A1: relational fields are attributed edges, [[#d2-edges]]).
 
 rel: implements -> [[plan-35-lean-bookkeeping#tasks]]
 rel: derives-from -> [[ledger-rulings#rulings]]
@@ -82,19 +83,32 @@ by construction. {#d1-why}
 
 **Why.** A record needs its fields without a table. A field must be a node attribute that both
 parsers read the same way, or a view, the store and a reader would each see a different record.
-{#d2-why}
+A field that names another node is a relation, and a relation is an edge with its own attributes
+(L569: "we should have atached the attributes to the edges"), so it is queried as graph, not
+parsed out of prose. {#d2-why}
 
 ```markdown
 ## Row 6c: the fix round {#6c}
 
-state: GREEN running (green-6d `95e9c42b`)
+state: GREEN running
 next: the lead's merge read
-release: 0.94.0
-refs: [[task-6d#red]], L531
+rel: ships-in -> [[pop/releases/0.94.0]]
+rel: refs -> [[task-6d#red]]
+rel: derives-from -> [[ledger-rulings#rulings]] {row=L531}
+rel: worked-by -> [[agent-brief-green-6d]] {head=95e9c42b}
 rel: depends-on -> [[#6b]]
 
 Prose, if any, after a blank line.
 ```
+
+- **Intrinsic or relational (L569).** A field is **relational** when its value names another
+  node: a doc, a section, a record, a release, an agent, a row of a ledger or registry, a
+  commit. A relational field is an edge, `rel: <verb> -> <target> {attrs}` ([[#d2-edges]]), and
+  what qualifies the relation (which items, a sha, a reach) goes in the edge's attributes. A
+  field is **intrinsic** when it describes the node itself: its state, next step, order, title
+  text, a date, a severity. **Only intrinsic fields are node attributes.** A `[[…]]` inside an
+  intrinsic value's prose stays a mention (as in a `state` that cites what it waits on).
+  {#d2-intrinsic}
 
 - **Attribute line:** `^([a-z][a-z0-9_-]*): [ \t]*(\S.*?)[ \t]*$` at column 0, with any key
   except `rel`. The value is the text after `: `, with leading and trailing spaces and tabs
@@ -152,6 +166,80 @@ Prose, if any, after a blank line.
   - A disagreement is one error line, `[attr-parity] <file>#<anchor>: lint {…} ingester {…}`.
   - The summary line adds `attributes: <n> sets compared`. A gate that compared none must say
     so, not read as clean. {#d2-body}
+
+## D2b. Edge attributes (L569) {#d2-edges}
+
+rel: related-to -> [[plan-36-context-exposure#tasks]]
+
+**Why.** L569 puts a record's relations on edges, and an edge carries its qualifiers as
+attributes. SPEC §5 has always allowed a trailing `{...}` on a `rel:` line, but neither parser
+keeps it: lint reads only the verb and the target, and the bridge drops the rest (`_REL_RE`
+keeps both and nothing else). 35.0 decides how edge attributes are written, linted and parsed.
+Plan 36's 36.8 decides how the store keeps them, in arch-360's ADR (36.0); the syntax below was
+agreed with arch-360 ([[#d2-edges-agreed]]). {#d2-edges-why}
+
+- **Syntax.** The `{...}` is read with the one attribute-list grammar that inline node
+  attributes use: `_ATTR_LIST_RE`, `([a-zA-Z_][\w-]*)=("[^"]*"|\[[^\]]*\]|\S+)`, with quotes
+  stripped. Values are strings, with no YAML typing. For example:
+
+  ```text
+  rel: ships-in -> [[pop/releases/0.94.0]] {items="bug-585, 34.1" since=2026-12-07}
+  ```
+- **Version.** Edge attributes are 0.1 syntax, so both parsers read them in every doc. Lint
+  checks them only in 0.2 docs, so a 0.1 doc lints as it did (G1). Nine lines in 0.1 docs use a
+  colon form (`{ruling: "L130"}`, `{note: "…"}`), which the grammar reads as no attributes; they
+  are 36.8's to rewrite or read ([[#d2-edges-agreed]]).
+- **Several targets on one line** (`rel: v -> [[a]] [[b]] {k=v}`) give one edge per target, each
+  with the same attributes.
+- **Identity.** An edge is `(owner, verb, target)`, where the owner is D4 step 4's: the nearest
+  anchored heading above the line, or the doc root. Attributes are not part of identity, so a
+  changed attribute is not a dropped edge (D4).
+- **A table row with no anchor of its own** is targeted through its table's anchor plus a `row`
+  attribute, as seven corpus lines already do:
+
+  ```text
+  rel: derives-from -> [[ledger-rulings#rulings]] {row=L513}
+  ```
+- **Errors (0.2 docs only):**
+  - `bad-edge-attrs`: the braces do not parse whole, meaning some text inside is neither an
+    attribute nor whitespace (the colon form included);
+  - `duplicate-edge-attr`: a key twice in one `{...}`;
+  - `duplicate-edge`: one `(owner, verb, target)` on two lines of a doc;
+  - `bad-edge-weight`: a `weight` that is not a decimal number. `weight` is the one key with a
+    meaning: it becomes the store's `entity_links.weight` under 36.8.
+- **The parsers.**
+  - Lint's `Doc` gains `rel_attrs`, a dict from the `rel:` line's number to its attributes. Each
+    rel also gains its owner: the owner walk moves into `parse_doc`, so section.py's graph diff
+    and `duplicate-edge` use one walk.
+  - `parse_gmd`'s `GmdNode` gains the same `rel_attrs` dict. It is a dict keyed by line, not a
+    fourth tuple field, because two readers unpack the `(line, verb, target)` triple
+    (`ingest_gmd.py:2195`, `scripts/check-rel-landing.py:97`).
+  - The bridge parses the attributes and drops them until 36.8 stores them. 36.8 reads
+    `GmdNode.rel_attrs` and needs nothing else from 35.0.
+  - `slice.py` keeps its own `rels` and is not changed: it never read the attributes.
+- **Parity.** `scripts/check-gmd-parity.py` compares lint's and `parse_gmd`'s attributes per
+  `rel:` line. A disagreement is `[edge-parity] <file>:<line>: lint {…} ingester {…}`, and the
+  summary adds `edges: <n> attribute sets compared`.
+- **Pending the lead's answers (A1 asks 1 and 2):**
+  - how a commit is targeted ([[#d2-edges-commit]]);
+  - what keeps node attributes intrinsic ([[#d2-edges-schema]]). {#d2-edges-body}
+
+**Commit targets.** Pending A1 ask 1. My pick is a reference form `[[commit:<sha>]]`: `:` cannot
+occur in a doc id, so it collides with nothing. Lint resolves it with `git cat-file -e` (an
+error when missing, a warning outside a git checkout), and 36.8 stores it as a commit target.
+Until the answer, a sha is an edge attribute (`{head=95e9c42b}`, `{sha=…}`) on the edge it
+qualifies. {#d2-edges-commit}
+
+**Keeping node attributes intrinsic.** Pending A1 ask 2. If a hand-written record puts a relation
+in a node attribute (`release: 0.94.0`), its view's edge column renders empty and nothing says
+so. My pick is a per-kind record schema in `.gmd/config.yml`, mapping each `metadata.node_type`
+to its allowed node attribute keys and edge verbs. Lint would report `schema-attr` and
+`schema-edge` errors in 0.2 docs of a declared kind, and 35.3 would declare its four kinds.
+{#d2-edges-schema}
+
+**Agreed with arch-360.** Pending arch-360's reply: the grammar, several targets per line, the
+identity, `weight` and the `row` convention as above, and who rewrites the nine colon-form
+lines (my recommendation: 36.8's builder). {#d2-edges-agreed}
 
 ## D3. Section extent {#d3-extent}
 
@@ -261,6 +349,8 @@ dispatcher runs `python3` from `PATH`, and on this machine that is `/usr/bin/pyt
        `--drop-edge`, in the form the refusal prints: `#<owner> rel: <verb> -> <target>`.
      - Naming an item the replace keeps is refused.
      - `[[…]]` mentions that are dropped or added are reported, not refused.
+     - An edge's attributes are not part of its identity (D2b): a changed attribute set is
+       reported in `graph.rels.changed` (the old and new attributes), never refused.
 5. **Lint.** The sibling `lint.py --reconcile` runs as a subprocess under the same interpreter,
    twice: on B0, and on a candidate beside the file.
    - The candidate is `.<name>.<pid>.tmp`. It sits in the repo so lint reads the repo's config
@@ -276,7 +366,8 @@ dispatcher runs `python3` from `PATH`, and on this machine that is `/usr/bin/pyt
    - Each run is bounded by `--lint-timeout S` (default 60 s). A timeout, an exit of 2, or
      output with no summary line is a refusal, never a clean result.
 6. **Dry run** (the default). The result is `{changed, applied: false, base: <current sha>, diff,
-   graph: {anchors, rels, refs: {added, dropped}}, lint: {new, unjudged}}`. `diff` is unified,
+   graph: {anchors, rels: {added, dropped, changed}, refs: {added, dropped}}, lint: {new,
+   unjudged}}`. `diff` is unified,
    numbered as in the file, and cut at `--max-bytes`. The candidate is removed.
 7. **Apply** (`--apply`).
    - It needs `--base`: at least 12 hex characters of the current section's sha, from a get or a
@@ -290,8 +381,8 @@ dispatcher runs `python3` from `PATH`, and on this machine that is `/usr/bin/pyt
 
 **The write lock.** {#d4-lock}
 
-- **What holds it.** Every toolkit write (`section set --apply`, `attr set`, `view render`)
-  holds an exclusive `flock` on the *resolved* file's directory, from reading B0 until the
+- **What holds it.** Every toolkit write (`section set --apply`, `attr set`, `edge set`,
+  `edge rm`, `view render`) holds an exclusive `flock` on the *resolved* file's directory, from reading B0 until the
   rename.
   - Dry runs, `get` and `view show` take no lock.
   - A killed toolkit's lock is released by the kernel.
@@ -318,7 +409,8 @@ dispatcher runs `python3` from `PATH`, and on this machine that is `/usr/bin/pyt
   `flock` excludes a second process on APFS and HFS+, and that `os.replace` inside the locked
   directory still works ([[task-35.4-section-verb#found-race]]). {#d4-lock-body}
 
-**Computed replaces (`attr set`, `view render`).** Each one builds the new section text from the
+**Computed replaces (`attr set`, `edge set`, `edge rm`, `view render`).** Each one builds the new
+section text from the
 current file. It then runs steps 2-5 and step 7's re-read, mode, fsync and rename, under the
 lock. They apply by default (`--dry-run` previews) and need no `base`, because they are never
 built from an earlier read. {#d4-computed}
@@ -337,6 +429,10 @@ gmd section set FILE#ANCHOR --content-file PATH|- [--apply --base HEX]
 gmd attr get  FILE#ANCHOR [KEY]
 gmd attr set  FILE#ANCHOR KEY=VALUE... [--unset KEY]... [--dry-run] [--lint-timeout S]
               [--lock-wait S]
+gmd edge get  FILE#ANCHOR [VERB] [--json]
+gmd edge set  FILE#ANCHOR VERB TARGET [KEY=VALUE...] [--unset KEY]... [--dry-run]
+              [--lint-timeout S] [--lock-wait S] [--json]
+gmd edge rm   FILE#ANCHOR VERB TARGET [--dry-run] [--lint-timeout S] [--lock-wait S] [--json]
 gmd view render PATH... [--dry-run] [--lock-wait S]
 gmd view show FILE
 ```
@@ -367,7 +463,32 @@ gmd view show FILE
     - a 0.1 doc, with `attributes need gmd: "0.2"`.
   - A reserved key, or a key the heading's inline list already carries, is refused through
     step 5 as lint's `reserved-attr` or `attr-conflict`.
-  - The dry-run result is `{changed, applied: false, diff, attrs}`. {#d4-body}
+  - The dry-run result is `{changed, applied: false, diff, attrs}`.
+- **`edge get`** prints the `rel:` lines the anchor owns (D2b's identity), as written, in
+  document order; with a VERB, only that verb's. It reads every version (edge attributes are 0.1
+  syntax).
+- **`edge set`** writes one edge, `(owner, VERB, TARGET)`, with the given attributes.
+  - TARGET is a `[[…]]` reference or a URL, as SPEC §5 allows; anything else is exit 2.
+  - An existing edge with that identity has its line rewritten: the given keys are set,
+    `--unset` keys removed, the others kept in their order.
+  - A new edge is a new line `rel: VERB -> TARGET {k=v …}` (no braces when it has no
+    attributes). It goes at the end of the attribute block when there is one; else after the
+    last line of the `rel:` run right after the heading; else in a new paragraph after the
+    heading, between blank lines.
+  - Each value is written bare when it is a run of non-space characters without `"`, `{` or
+    `}`, else in double quotes. A value holding `"`, `}` or a newline cannot be written in the
+    grammar and is refused (exit 1).
+  - It refuses (exit 1): an edge on a line with other targets (it would split that line;
+    `section set` does that by hand, with the drop named); a 0.1 doc, with `edges with
+    attributes are written in gmd: "0.2" docs`; a paragraph or list-item anchor.
+  - An unknown VERB is not refused here: step 5's lint reports `unknown-verb` as a new warning,
+    which refuses unless the verb is in the project's `extra_verbs`.
+- **`edge rm`** removes that one edge's line. The graph diff then finds exactly that edge
+  dropped; the tool names it itself, and any other drop is refused as usual. A line with other
+  targets is refused, as in `edge set`.
+- **The edge tools' JSON** (`--json`, for 35.4): `edge get` prints `{anchor, edges: [{verb,
+  target, attrs, line}]}`; `edge set` and `edge rm` print `{changed, applied, diff, edge}`.
+  {#d4-body}
 
 ## D5. Generated views {#d5-views}
 
@@ -400,20 +521,36 @@ the records, and checked byte for byte by lint, cannot drift. {#d5-why}
     else the filename stem);
   - `@anchor`;
   - `@title`: the heading text without its `{#…}`.
+
+  **Edge columns (L569).** A column may name the record's edges of one verb (D2b), so a
+  relation renders from the graph, not from a node attribute:
+  - `rel:<verb>`: each edge of that verb the record owns, in document order, as its target as
+    written on the `rel:` line, followed by ` (k=v, …)` when the edge has attributes; edges are
+    joined by `, `. A record with no such edge has an empty cell.
+  - `rel:<verb>.<key>`: that attribute's value on each edge of the verb, joined by `, `; an
+    edge without the key adds nothing.
+  - The cell is escaped like any other (`|` as `\|`). {#d5-edge-cols}
 - **`head`** (optional) gives header labels, one for each column. The default is `cols`,
   pseudo-keys written as given.
 - **`where`** (optional) is a list of conditions joined by `;`, all of which must hold. A
   condition is `k=v`, `k!=v`, `k` (the key is present) or `!k` (the key is absent). Values
-  compare as exact strings.
+  compare as exact strings. Edge conditions: `rel:<verb>` (the record owns at least one edge of
+  the verb), `!rel:<verb>` (none), and `rel:<verb>=<target>` (an edge of the verb to that
+  target, written as inside `[[…]]`, compared exactly).
 - **`sort`** (optional) is a comma list of keys; a `-` prefix sorts descending.
   - The order is natural. A value splits into digit runs and other runs. A digit run keys as
     `(0, int)` and any other run as `(1, run.casefold())`. So digits sort before letters (`7a`
     before `a7`), case is ignored, and an int is never compared with a str.
   - A missing value sorts last, under a `-` key too.
   - Ties keep source order.
-  - The pseudo-keys `@anchor` and `@title` are sort keys too ([[#amend-sort]]).
-- **Records.** A record is an anchored heading in a source doc that has attributes, in source
-  order and then document order.
+  - The pseudo-keys `@anchor` and `@title` are sort keys too ([[#amend-sort]]). An edge column
+    is not a sort key: `sort=rel:…` is `view-bad-param`, because a record may own several edges
+    of a verb and no one of them is its value.
+- **Records.** A record is an anchored heading in a source doc that has node attributes, in
+  source order and then document order. Its edges are the `rel:` lines it owns (D2b's
+  identity), wherever they sit in its section above the next heading. `view_records`
+  ([[#amend-api]]) gives each record an `@edges` list, `[{verb, target, attrs, line}]` in
+  document order, so a script reads relations without parsing a rendered cell.
 - **Region bytes.** Between the two markers: one blank line, the header row `| a | b |`, the
   separator `|---|---|`, one row per record, and one blank line. In a cell, `|` is written as
   `\|`, and a missing value is an empty cell.
@@ -507,29 +644,33 @@ checked pin end that. {#d6-why}
 ## Slices and files {#files}
 
 There is one RED and one GREEN. GREEN builds in the order A, B, C; each slice's RED rows are
-named below. **Why this order:** B's `attr set` and C's views read A's attributes, and C's
-`view render` writes through B's write contract and lock. {#files-order}
+named below. **Why this order:** B's `attr set` and `edge set` and C's views read A's node and
+edge attributes, and C's `view render` writes through B's write contract and lock.
+{#files-order}
 
-- **A, the format core** (35.3 needs it): D1, D2, D6, and `gmd attr get` (the first part of
-  the new `section.py`).
+- **A, the format core** (35.3 needs it): D1, D2, D2b, D6, and `gmd attr get` and `gmd edge get`
+  (the first part of the new `section.py`).
   - Upstream, then mirrored: `lint.py`, `gmd`, `SPEC.md` (§1 home, §2 versions, §3
-    `anchor-on-attr`, new §3a attributes, §11 an indexer extracts attributes, §14), `PRIMER.md`.
+    `anchor-on-attr`, new §3a attributes and the intrinsic rule, §5 edge attributes: their
+    grammar, identity and the `row` convention, §11 an indexer extracts node and edge
+    attributes, §14), `PRIMER.md`.
   - **Upstream only, not mirrored:** `scripts/test-lint-gates.py`, upstream's own gate test.
     - RED writes its new cases, one for each new lint code, in a littlebig clone of the
       upstream repo.
     - GREEN never changes them, and runs the script in its upstream clone before it reports.
     - The lead runs it before the fast-forward (D6 step 2).
     - No lane runs it.
-  - Refmatrix: `src/refmatrix/ingest_gmd.py` (`parse_gmd` attributes, meta key order),
+  - Refmatrix: `src/refmatrix/ingest_gmd.py` (`parse_gmd` node attributes and
+    `GmdNode.rel_attrs`, meta key order),
     `scripts/check-gmd-parity.py`, new `tools/gmd/UPSTREAM`, new `scripts/check-gmd-vendor.py`,
     `tools/gmd/audit.py`.
-- **B, sections** (35.4 needs it): D3, D4. In `section.py`: `section get|set`, `attr set` and
-  the write lock, plus SPEC's new §6a extent and §6b write contract.
+- **B, sections** (35.4 needs it): D3, D4. In `section.py`: `section get|set`, `attr set`,
+  `edge set|rm` and the write lock, plus SPEC's new §6a extent and §6b write contract.
 - **C, views** (35.3 needs it): D5, in `lint.py` and `section.py` (`view render`, `view show`),
-  plus SPEC's new §10a.
+  edge columns and edge conditions, `@edges` in `view_records`, plus SPEC's new §10a.
 - **Tests:**
   - a new `tests/test_gmd_attributes_sections_views.py`;
-  - attribute-parity rows added to `tests/test_gmd_anchor_parity.py`;
+  - attribute-parity and edge-parity rows added to `tests/test_gmd_anchor_parity.py`;
   - D7's rows in `tests/test_gmd_lint_requires_version.py`;
   - `tests/test_gmd_zero_warnings.py`: RED adds `unknown-gmd-version`'s must-fail fixture to
     `WARN_FIXTURES`. That file's `test_every_warn_class_has_a_must_fail_fixture` reads every
@@ -553,6 +694,56 @@ named below. **Why this order:** B's `attr set` and C's views read A's attribute
   `section.py --json` instead of building D3 and D4 again. It passes `--lock-wait` to D4's lock.
   {#downstream-body}
 
+**What L569 changes for 35.3** ([[task-35.3-records-and-views]]; arch-353 decides each mapping,
+the verbs and the migration). {#downstream-l569-353}
+
+- **The record (35.3 D1).** "Every cell is an attribute, verbatim" holds only for intrinsic
+  cells. A relational cell becomes `rel:` lines in the record's attribute block, its
+  qualifiers as edge attributes. My reading of today's columns, for arch-353 to settle:
+
+  | family | intrinsic (node attributes) | relational (edges) |
+  |---|---|---|
+  | queue | `order`, `item`, `state` | `release` (`ships-in -> [[pop/releases/<v>]] {items=…}`), `refs` (bugs, specs; rulings as `[[ledger-rulings#rulings]] {row=L…}`) |
+  | plans | `order`, `status`, `what-remains` | `plan` (the plan doc), `where`, `evidence` |
+  | standalone | `order`, `status`, `what-it-is` | `task` (the spec it links), `where`, `evidence` |
+  | releases | `order`, `state`, `theme` | `holds` (the rows and bugs it holds), `fixed-by` |
+  | findings | `order`, `severity`, `question`, `finding`, `consequence`, `outcome`, `opened`, `closed` | `report` (`reported-in -> [[bsd-…]]`), `prior` with `reach` and `class` as its attributes, `owner`, `evidence` (a fix sha or a ruling row) |
+
+  {#downstream-l569-table}
+- **A gain from the graph:** a finding with no `prior` edge is `novel` with reach `n/a` by
+  construction. The contradiction `bsd-tally.py` checks today (`novel` exactly when `prior` is
+  `none`) cannot be written.
+- **Mixed cells.** A cell such as `bug-584, bug-586 in 0.93.0; bug-585, 34.1 and G25 in 0.94.0`
+  is split into one edge per target, with what qualifies it as an attribute. A cell the
+  migration cannot split is refused and named, never guessed. 35.3 states the splitter.
+- **Verbs.** 35.3 names its verbs and adds them to `.gmd/config.yml` `extra_verbs`, since an
+  undeclared verb fails refmatrix's strict gate. If A1 ask 2 is (a), it also declares the four
+  kinds' schemas.
+- **Views (35.3 D2).** Relational columns become edge columns (`rel:<verb>`, D5) under today's
+  labels, so `head=` is unchanged. Their cell text changes, from today's prose to rendered
+  targets and attributes. So 35.3's migration check (the view equals the table it replaces)
+  holds byte for byte only for intrinsic columns, and compares relational columns as sets of
+  targets.
+- **Readers (35.3 D4).**
+  - `checks.builtin_open_findings` reads `id` and `level`, both intrinsic, and is unchanged.
+  - `bsd-tally.py` reads `prior`, `reach` and `class` from `view_records`' `@edges`, not from
+    a rendered cell.
+  - `pop-drift.py` finds a sha in an edge attribute (or a commit target) through `@edges`.
+- **The one-row edit (35.3 D3).** An intrinsic field is `gmd attr set`, and a relation is
+  `gmd edge set|rm`. For example, closing a finding is `attr set … outcome=upheld
+  closed=<date>` plus an edge for its evidence. {#downstream-l569-353-body}
+
+**What L569 changes for 35.4** ([[task-35.4-section-verb]]). {#downstream-l569-354}
+
+- The verb gains three actions over the toolkit's edge commands (D4): `edge_get`, `edge_set`
+  and `edge_rm`, each through `--json`. That means three parity seeds and their CLI twins.
+- The replace result's `graph` gains `rels.changed`: an edge whose attributes changed is
+  reported, not refused.
+- The `drop_edges` form `#<owner> rel: <verb> -> <target>` is unchanged, because attributes are
+  not part of an edge's identity.
+- 36.8 (the store) reads `GmdNode.rel_attrs` and needs nothing else from 35.0.
+  {#downstream-l569-354-body}
+
 ## RED tests {#red}
 
 These run through the toolkit's CLI (`python3 tools/gmd/lint.py`, `tools/gmd/gmd …`), through
@@ -571,6 +762,8 @@ unless a row says otherwise.
 | A7 | A | `test_mirror_matches_its_pin` [the real `tools/gmd`; a planted byte change in an exact file; an edit to a localized file; an unlisted tracked file; a planted upstream move of a mirrored file; a pinned sha the upstream lacks; no upstream repo] | real: exit 0; each planted mismatch: exit 1, naming the file; the last two: exit 2, naming the cause | `can't open file …check-gmd-vendor.py` |
 | A8 | A | `test_toolkit_runs_on_the_system_python` [`/usr/bin/python3` (3.9.6 here): lint on a 0.2 doc, `section get`, `attr get`, `attr set --dry-run`, `view render --dry-run`] | each output and exit equals the run under the dev interpreter | `unknown subcommand 'attr'` |
 | A9 | A | `test_where_an_attribute_block_starts` [a `{#root}` heading, then `rel:` lines, then prose with no blank line; a one-line first paragraph `note: see below`; a two-line paragraph starting `note: see`; a block, then a `rel:` line, then a key; the A1 body under an unanchored heading] | the first: no attributes and lint clean; the second: attribute `note`; the third: `attr-block-run-on`; the fourth: both keys, and the edge on the heading; the fifth: `attr-no-anchor` | `unknown subcommand 'attr'` |
+| A10 | A | `test_edge_attributes_are_read_and_checked` [one target with `{items="bug-585, 34.1" since=2026-12-07}`; two targets sharing `{k=v}`; a `[a, b]` value; the colon form `{ruling: "L130"}`; a key twice; one `(owner, verb, target)` on two lines; `weight=high`; the same lines in a 0.1 doc] | `gmd edge get f#x` prints the owned lines; `parse_gmd`'s `rel_attrs` holds each line's attributes, the two-target line's for both targets; in 0.2: `bad-edge-attrs`, `duplicate-edge-attr`, `duplicate-edge`, `bad-edge-weight`, each named; in 0.1: none of these codes, lint as at base | `gmd: unknown subcommand 'edge'` |
+| A11 | A | `test_parity_gate_compares_edge_attributes` (in `test_gmd_anchor_parity.py`) | the gate exits 0 on A10's 0.2 fixture and its summary counts `edges: <n> attribute sets compared` | the output has no edge count |
 | B1 | B | `test_section_get_returns_the_extent` [heading with a subsection and trailing blanks; a fenced `## Fake`; paragraph; list item with continuation and nested item; table row] | stdout is the file's bytes over D3's extent; `sha == sha256(text)`; the stderr line | `unknown subcommand 'section'` |
 | B2 | B | `test_section_set_splices_only_the_section` [a plain file at mode 0640; a symlinked doc] | `--apply --base`: bytes outside the span identical; the section equals the content; mode 0640 kept; inode changed; no candidate left; a `get` returns the new `sha`; the symlink is still a link and its target holds the change | as B1 |
 | B3 | B | `test_section_set_refuses_an_unnamed_graph_drop` [drop `#sub`, drop a `rel:`, move a `rel:` under another anchored heading, an unclosed fence, rename the target, a sibling heading inside; a `rel:` moved past a paragraph anchor under one heading; `--drop-anchor sub` on a replace that keeps `#sub`; the unclosed fence with every anchor it swallows named by `--drop-anchor` (the `6b6a610` shape)] | refused, file unchanged; the first three apply once named; the paragraph-anchor move applies unnamed (same owner, D4 step 4); naming the kept `#sub` is refused, naming it; the fence is refused even with its anchors named (the fence gate, not the graph diff, refuses it) | as B1 |
@@ -582,11 +775,14 @@ unless a row says otherwise.
 | B9 | B | `test_section_get_is_bounded_by_max_bytes` [default on a 20 KB section, 100, 0, -1] | whole lines within the budget, `truncated`, the whole section's `bytes` and `sha`; stderr names the cut and the children; 0 reads it whole; -1 is exit 2 | as B8 |
 | B10 | B | `test_section_set_dry_run_writes_nothing` | the JSON holds `diff`, `base`, `graph` and `lint`; the file's bytes, inode and mtime are unchanged; no candidate is left beside it | as B8 |
 | B11 | B | `test_writes_take_the_directory_lock` [a helper process holds the `flock` on the doc's directory (a gate, not a sleep); `section set --apply`, `attr set` and `view render` with `--lock-wait 0.2`; `section get` and a dry run while it is held; two `attr set` processes on different sections of one file, released together] | the three writes are refused with `another GMD write holds <dir> (waited 0.2 s)`, file unchanged; the read and the dry run succeed; both concurrent writes land | as B8 |
+| B12 | B | `test_edge_set_and_rm_write_one_line` [add to a record with a block; add to a heading with a `rel:` run and no block; add to a bare heading; change one attribute; `--unset` one; a value with spaces (quoted); `rm`; refused: a value with `"`, an edge on a two-target line, a 0.1 doc, a paragraph anchor; exit 2: a target that is not `[[…]]` or a URL] | only that line is added, rewritten or removed, in the place D4 names; `rm` drops exactly that edge and nothing else is refused; each refusal is exit 1 naming its reason, file unchanged | `unknown subcommand 'edge'` |
+| B13 | B | `test_a_changed_edge_attribute_is_reported_not_refused` [`section set` that changes one edge's attributes; one that also drops an edge] | the first applies, with `graph.rels.changed` listing old and new attributes; the second is refused until the drop is named | as B1 |
 | C1 | C | `test_view_render_writes_the_record_table` [`@ref`/`@anchor`/`@title`, `head`, `where`, natural and `-` sort, `7a` against `a7` and `B2` against `b10`, a missing value under `sort=k` and `sort=-k`, `\|`] | exact region bytes; `7a` before `a7`, `B2` before `b10`; the missing value last both ways; a second render is a no-op | `unknown subcommand 'view'` |
 | C2 | C | `test_lint_reports_view_faults` [record edited after the render, a hand edit inside the region, unclosed, unknown param, `head` and `cols` lengths differ, missing source, source outside the repo, a source through a symlink that leaves the repo, a source with no record, two views in one section, a view under an unanchored heading, a view before the first heading] | each code from D5; exit 1 | lint exit 0 |
 | C3 | C | `test_a_view_of_the_open_findings_reads_as_the_table` (real input: today's OPEN.md rows as 0.2 records) | the rendered region with `head=` equal to the current header gives the same `(id, level)` pairs through `checks._table_rows` as the current file | `unknown subcommand 'view'` |
 | C7 | C | `test_view_show_prints_the_rendered_doc` [a stale view and a fresh one; a `view-bad-param` view; a 0.1 doc with a marker; a doc with no view; through `gmd view show`] | stdout is the doc with the stale region rendered; the file's bytes and mtime are unchanged; the bad view keeps its region, with a stderr line and exit 1; the 0.1 doc prints unchanged with `needs-0.2`, exit 1; no view: unchanged, exit 0 (the `lint-gmd.sh --view` alias is 35.3's test) | `unknown subcommand 'view'` |
 | C8 | C | `test_view_render_refuses_what_it_cannot_render` [one doc with a fresh view, a stale view and a `view-bad-param` view; a 0.1 doc with a marker; a doc whose source is missing] | the stale view is written; each refusal is a named line; exit 1; the other views and docs are still rendered | `unknown subcommand 'view'` |
+| C9 | C | `test_view_renders_edge_columns` [`rel:ships-in` with zero, one and two edges, with and without attributes; `rel:ships-in.items`; `where=rel:ships-in`, `where=!rel:ships-in`, `where=rel:ships-in=pop/releases/0.94.0`; `sort=rel:ships-in`; `view_records` on the same doc] | exact cells (`[[pop/releases/0.94.0]] (items=bug-585, 34.1)`, joined by `, ` in document order; empty for none); the conditions select as named; the sort is `view-bad-param`; each record's `@edges` lists verb, target, attributes and line | `unknown subcommand 'view'` |
 
 {#red-table}
 
@@ -645,6 +841,16 @@ unless a row says otherwise.
   33. the unclosed fence passes once its swallowed anchors are named (B3);
   34. the `dangling-doc` exception widened to `dangling-anchor` (B4);
   35. findings compared with line numbers unmasked (B4, the planted warning).
+
+  Added with L569 (edge attributes):
+
+  36. a two-target line's attributes given to its first target only (A10);
+  37. `duplicate-edge` keyed without the owner (A10);
+  38. edge-attribute checks run in 0.1 docs (A10, G1);
+  39. parity compares edges without their attributes (A11);
+  40. `edge set` rewrites a line other than the edge's (B12);
+  41. a changed edge attribute counted as a dropped edge (B13);
+  42. an edge column rendered in sort order, not document order (C9).
 - **Untested, by design.** No test covers step 5's refusal of a lint that times out, exits 2 or
   prints no summary. It would need a fake `lint.py`, and `section.py` imports the real one. The
   lead reads that path in the merge review.
@@ -679,6 +885,18 @@ unless a row says otherwise.
    two lint runs (0.76 s each on the POP, measured by 35.4), and the wait is bounded at 10 s.
 10. **The upstream fast-forward puts a new linter live before refmatrix merges it.** The lead
     reads the diff and runs upstream's gate test first (D6 step 2).
+11. **A relation written as a node attribute renders empty** in its view's edge column, and
+    nothing reports it unless A1 ask 2's schema check is taken ([[#d2-edges-schema]]).
+12. **Splitting mixed cells into edges can lose wording.** 35.3's splitter refuses a cell it
+    cannot split, naming it, and the qualifiers it can split become edge attributes, not
+    dropped text.
+13. **Edge cells are longer than today's prose** (targets render as `[[…]]` with their
+    attributes), so a whole view costs more to read. Plan-35's saving comes from reading and
+    editing one record, which edges do not change; 35.3 may show `rel:<verb>.<key>` where the
+    targets are not needed.
+14. **Until 36.8, the store drops edge attributes.** Queries on them wait for 36.8. The files,
+    the views and `view_records` read them from the source meanwhile, so nothing in 35.0 or 35.3
+    depends on the store having them.
 
 Each decision was checked against these risks (spec-lessons `#i-decision-against-risks`); none
 contradicts them. {#risks-body}
