@@ -9,7 +9,7 @@ Every case fires the GENERATED PreToolUse dispatcher command (`iu.dispatch_hooks
 the R0 fixtures in `tests/fixtures/agent_ledger/`. A brief file holds the `limits:` lines. State
 is seeded, never patched: count rows are written into `<store>/agents/limits/<agent_id>.jsonl`
 (`{t, commit, lane}` per counted call, `{t, stop, n, max}` at the first deny, `{t, denied}` at
-each later one: D6). The clock knob (`RMX_AGENTS_NOW`) stands in for every wait. Only the
+each later one: D6; `{t, notice, n, max}` when L558's near-limit notice was delivered). The clock knob (`RMX_AGENTS_NOW`) stands in for every wait. Only the
 utilization cases run a script (`scripts/utilization.py`) as a child process.
 
 Every command string below is the shape of one a subagent ran on 2026-11-29/30 (the spec's
@@ -75,10 +75,14 @@ class Rig:
     """The sandbox store and project, `install-hooks --apply` run, the dispatcher rendered with
     every b3 event (`iu.dispatch_hooks`)."""
 
-    def __init__(self, units: "tuple[str, ...]" = ()):
+    def __init__(self, units: "tuple[str, ...]" = (), samples: "tuple[str, ...]" = ()):
         self.root, self.proj = iu.sandbox()
         if units:
             iu.install_dispatch(self.proj, *units)
+        for uid in samples:                    # a `sample/` unit (the context inject)
+            dst = self.proj / ".claude" / "triggers" / f"{uid}.md"
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            dst.write_bytes((iu.SAMPLE / "triggers" / f"{uid}.md").read_bytes())
         r = iu.apply(self.root)
         assert r.returncode == 0, f"fixture: --apply failed: {iu.out_of(r)[-1500:]}"
         self.hooks = iu.dispatch_hooks(self.proj)
@@ -144,7 +148,11 @@ class Rig:
         return iu.ledger_rows(self.lim_file(aid))[0]
 
     def counts(self, aid: str) -> "list[dict]":
-        return [r for r in self.rows(aid) if "stop" not in r and "denied" not in r]
+        return [r for r in self.rows(aid)
+                if "stop" not in r and "denied" not in r and "notice" not in r]
+
+    def notices(self, aid: str) -> "list[dict]":
+        return [r for r in self.rows(aid) if "notice" in r]
 
     def stops(self, aid: str) -> "list[dict]":
         return [r for r in self.rows(aid) if "stop" in r]
@@ -184,7 +192,36 @@ def assert_limit_deny(r: subprocess.CompletedProcess, *, limit: str, n: "int | N
         assert f"LIMIT {limit} {n}/{mx}" in reason, reason[:300]
     raw = r.stdout.decode("utf-8", "replace") + r.stderr.decode("utf-8", "replace")
     assert '"ask"' not in raw, f"an ask path was used: {raw[:400]!r}"
+    assert reason.index("LIMIT ") < reason.index("raise"), reason[:600]
+    for item in RAISE_ITEMS:                       # L558: the request the lead judges
+        assert item in reason, f"the deny does not ask for {item!r}: {reason[:600]!r}"
     return reason
+
+
+# L558: the four items of a raise request, in the near-limit notice and the deny at a limit.
+RAISE_ITEMS = ("the shas done", "what is left", "the amount you need", "and why")
+
+
+def assert_near_notice(r: subprocess.CompletedProcess, name: str, keys: str,
+                       counts: "dict[str, str]") -> str:
+    """L558: an allowed call (no permissionDecision) whose context begins with the near-limit
+    line: `[rmx limit] <name>: near a run limit (<keys>)`, every count against its limit, the
+    four request items. Returns the context."""
+    iu.assert_not_blocked(r, f"the near-limit call of {name}")
+    out = iu.hso(r)
+    assert out is not None and "permissionDecision" not in out, f"no notice: {out}"
+    ctx = str(out.get("additionalContext") or "")
+    assert ctx.startswith(f"[rmx limit] {name}: near a run limit ({keys}): "), ctx[:400]
+    line = ctx.split("\n", 1)[0]
+    for k in ("tool_calls", "commits", "lane_runs", "active_min"):
+        want = counts.get(k)
+        if want is not None:
+            assert f"{k} {want}" in line, f"the notice lacks {k} {want}: {line!r}"
+        else:
+            assert re.search(rf"\b{k} \d+(?:\.\d+)?/\d+", line), f"no {k} count: {line!r}"
+    for item in RAISE_ITEMS + ("raise request", "the lead decides"):
+        assert item in line, f"the notice does not carry {item!r}: {line!r}"
+    return ctx
 
 
 def _alternatives(pattern: str) -> "set[str]":
@@ -357,17 +394,18 @@ def test_the_main_session_is_never_counted_or_limited(mentions_agent_id):
 def _reach(rig: Rig, limit: str, aid: str) -> "tuple[int, int | None, float]":
     """Bring `aid` to its limit by real, allowed calls (brief: `limits: <limit>=…`). Returns
     (max, n at the limit or None for active_min, the clock of the next call)."""
+    # under the limit every call is allowed; the one at `near_at` (L558) carries the notice
     if limit == "tool_calls":
         for _ in range(3):
-            iu.assert_nothing(rig.read(aid), "a call under the limit")
+            iu.assert_not_blocked(rig.read(aid), "a call under the limit")
         return 3, 3, T0
     if limit == "commits":
         for _ in range(2):
-            iu.assert_nothing(rig.bash(aid, COMMIT_C), "a commit under the limit")
+            iu.assert_not_blocked(rig.bash(aid, COMMIT_C), "a commit under the limit")
         return 2, 2, T0
     if limit == "lane_runs":
         for _ in range(2):
-            iu.assert_nothing(rig.bash(aid, LANE_LOCAL), "a lane run under the limit")
+            iu.assert_not_blocked(rig.bash(aid, LANE_LOCAL), "a lane run under the limit")
         return 2, 2, T0
     for k in range(3):
         iu.assert_nothing(rig.read(aid, at=T0 + k * 10 * MIN), "a call under the limit")
@@ -470,7 +508,7 @@ def test_a_gap_over_ten_minutes_counts_ten():
     t.append(t[-1] + 180 * MIN)
     t.append(t[-1] + 5 * MIN)
     for k, at in enumerate(t):
-        iu.assert_nothing(rig.read(aid, at=at), f"call {k + 1} under the cap")
+        iu.assert_not_blocked(rig.read(aid, at=at), f"call {k + 1} under the cap")
     r = rig.read(aid, at=t[-1] + 5 * MIN)
     assert_limit_deny(r, limit="active_min", n=None, mx=30, brief=brief)
 
@@ -488,7 +526,7 @@ def test_with_no_launch_row_the_build_defaults_apply():
     rig = Rig()
     aid = "lim-nolaunch"
     rig.seed(aid, plain=399)
-    iu.assert_nothing(rig.read(aid), "the 400th call")
+    iu.assert_not_blocked(rig.read(aid), "the 400th call")
     assert len(rig.counts(aid)) == 400
     r = rig.read(aid)
     iu.assert_denied(r, "SendMessage", "LIMIT", "tool_calls 400/400")
@@ -586,12 +624,12 @@ def test_the_briefs_first_limits_line_overrides_the_class_default(variant):
     rig.launch(aid, f"{variant}-agent", brief=ref)
     if variant == "other-keys-keep":
         rig.seed(aid, lanes=11)
-        iu.assert_nothing(rig.read(aid), "11 lane runs under the kept default of 12")
+        iu.assert_not_blocked(rig.read(aid), "11 lane runs under the kept default of 12")
         rig.seed(aid, lanes=1)
         iu.assert_denied(rig.read(aid), "lane_runs 12/12", "LIMIT")
         return
     rig.seed(aid, commits=2)
-    iu.assert_nothing(rig.read(aid), "2 commits under `commits=3`")
+    iu.assert_not_blocked(rig.read(aid), "2 commits under `commits=3`")
     rig.seed(aid, commits=1)
     r = rig.read(aid)
     assert_limit_deny(r, limit="commits", n=3, mx=3, brief=ref)
@@ -614,6 +652,67 @@ def test_a_line_below_amendments_raises_a_limit_and_the_last_line_wins():
     brief.write_text(brief.read_text() + "\nlimits: commits=3\n", encoding="utf-8")
     assert_limit_deny(rig.read(aid), limit="commits", n=3, mx=3, brief=brief)
     assert rig.dispatcher_failures() == [], "an amendment line is not a failure"
+
+
+# ---- L558: an agent asks the lead for a raise ------------------------------------------------
+
+def test_the_near_limit_notice_is_given_once_per_limit_and_a_raise_rearms_it():
+    """L558: the call at which a count first reaches 80% of its limit carries one context line
+    (the four counts against their limits and the raise request); the next call carries nothing;
+    another limit reaching 80% gets its own line; a raise (an amendment) that drops the count
+    below 80% is silent, and the notice comes again at 80% of the raised value. Each delivered
+    notice is one `{notice, n, max}` row, and no notice row is a counted call."""
+    rig = Rig()
+    aid = "lim-near"
+    brief = rig.brief("lim-near", brief_text(first="limits: commits=5 lane_runs=10"))
+    rig.launch(aid, "near-agent", brief=brief)
+    rig.seed(aid, commits=3)
+    iu.assert_nothing(rig.read(aid), "3 of 5 commits: under 80%")
+    rig.seed(aid, commits=1)
+    assert_near_notice(rig.read(aid), "near-agent", "commits",
+                       {"commits": "4/5", "lane_runs": "0/10", "tool_calls": "5/400"})
+    iu.assert_nothing(rig.read(aid), "the call after the commits notice")
+    rig.seed(aid, lanes=8)
+    assert_near_notice(rig.read(aid), "near-agent", "lane_runs",
+                       {"commits": "4/5", "lane_runs": "8/10"})
+    iu.assert_nothing(rig.read(aid), "the call after the lane_runs notice")
+    brief.write_text(brief.read_text() + "\nlimits: commits=10\n", encoding="utf-8")
+    iu.assert_nothing(rig.read(aid), "4 of 10 commits after the raise: under 80%")
+    rig.seed(aid, commits=4)
+    assert_near_notice(rig.read(aid), "near-agent", "commits", {"commits": "8/10"})
+    iu.assert_nothing(rig.read(aid), "the call after the re-armed notice")
+    got = [(r["notice"], r["n"], r["max"]) for r in rig.notices(aid)]
+    assert got == [("commits", 4, 5), ("lane_runs", 8, 10), ("commits", 8, 10)], got
+    assert len(rig.counts(aid)) == 16 + 8, "a notice row was read as a counted call"
+    assert rig.dispatcher_failures() == [], "the notice path counted a failure"
+
+
+@pytest.mark.parametrize("case", ["context-unit", "gate-unit"])
+def test_the_near_limit_notice_rides_with_a_context_and_waits_out_a_gate(case):
+    """L558: with a context unit on the call the notice comes first and the unit's text after
+    it, in one context; a gate unit's output hides the notice, no notice row is written, and
+    the gate's retry carries it."""
+    rig = (Rig(samples=("sample-context",)) if case == "context-unit"
+           else Rig(units=("dispatch-gate-any",)))
+    aid = f"lim-near-{case}"
+    brief = rig.brief(aid, brief_text(first="limits: commits=5"))
+    rig.launch(aid, f"{case}-agent", brief=brief)
+    rig.seed(aid, commits=4)
+    if case == "context-unit":
+        edit = {"file_path": str(rig.proj / "migrations" / "0007_add.sql"),
+                "old_string": "a", "new_string": "b"}
+        ctx = assert_near_notice(rig.call(aid, "Edit", edit), f"{case}-agent", "commits",
+                                 {"commits": "4/5"})
+        assert "SAMPLE-CONTEXT-TEXT" in ctx.split("\n", 1)[1], (
+            f"the unit's context is not after the notice: {ctx[:800]!r}")
+    else:
+        first = rig.bash(aid, "launchit --now")
+        iu.assert_denied(first, "DISPATCH-GATE-TEXT")
+        assert "near a run limit" not in first.stdout.decode(), "the notice rode with a gate"
+        assert rig.notices(aid) == [], "a notice row for a notice the gate hid"
+        assert_near_notice(rig.bash(aid, "launchit --now"), f"{case}-agent", "commits",
+                           {"commits": "4/5"})
+    assert [r["notice"] for r in rig.notices(aid)] == ["commits"], rig.rows(aid)[-3:]
 
 
 @pytest.mark.parametrize("where", ["no-amendments-section", "above-the-section"])
