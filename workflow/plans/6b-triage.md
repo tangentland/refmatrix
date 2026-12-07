@@ -93,7 +93,7 @@ Each group is at most 5 rows, one code area. Groups that share files are seriali
 | bug-153 | daemon-concurrency | FIX G16 | accepted memory lands in a partition recall never reads | refine queue (bus.py refine_*, gmd_curator.py) |
 | bug-154 | other | FIX G16 | every curator scan files duplicates | refine queue (bus.py refine_*, gmd_curator.py) |
 | bug-188 | other | FIX G2 | a typo in a float knob kills the command at import | CLI loud failures and env knobs |
-| bug-189 | test-isolation | FIX G10 | mutant S3 survives: the cold-streak reset rule is untested | tests failing in the gates (tests/, docs generator) |
+| bug-189 | test-isolation | FIX G10 | no test pins the cold-streak reset rule (its mutant S3) | tests failing in the gates (tests/, docs generator) |
 | bug-203 | daemon-concurrency | FIX G1 | sync -i purges on the read-only replica | reingest and sync CLI paths (cli/ + daemon sync ops) |
 | bug-207 | daemon-concurrency | FIX G1 | daemon spawned after in-process sync times out | reingest and sync CLI paths (cli/ + daemon sync ops) |
 | bug-208 | memory-session | FIX G3 | a part-way write leaves a truncated save-state ranked newest | save-state, bridge and .refmatrix safety |
