@@ -12,14 +12,15 @@
 #
 #   scripts/littlebig-clones.sh inventory [OUT.tsv]
 #       one row per clone: name, HEAD branch, dirty=N, missing=N (local commits no dev-tree
-#       branch, tag or refs/archive ref holds), and those refs. Read-only. Backups and archives
+#       branch, tag or refs/archive ref holds, plus stash entries), and those refs. Read-only. Backups and archives
 #       (refmatrix-backup-*, refmatrix-archive-*) are not clones and are never listed.
 #   scripts/littlebig-clones.sh archive INV.tsv [KEEP ...]
 #       for each row of INV.tsv not in KEEP: skip it if written in the last hour; else write
 #       $ARCHIVE/<name>/{refs.txt, branches.bundle (verified IN the dev tree), dirty.patch,
 #       untracked.tgz (.venv-eval excluded), ignored.tgz} and remove the clone only when every
 #       step succeeded. Restore: git clone the dev tree, git fetch <bundle> 'refs/heads/*:refs/heads/*',
-#       check out the HEAD in refs.txt, untar the rest.
+#       check out the HEAD in refs.txt, untar the rest; a stash entry is the bundle's
+#       refs/stash-archive/<n> (stash.txt lists them): git stash store <its sha>.
 #
 # ARCHIVE defaults to /Volumes/littlebig/refmatrix-archive-<today>. Every skip and failure is
 # printed and counted on the last line.
@@ -29,7 +30,7 @@ LB=${LITTLEBIG:-/Volumes/littlebig}
 ARCHIVE=${ARCHIVE:-$LB/refmatrix-archive-$(date +%F)}
 
 inventory() {
-  local out=${1:-/dev/stdout} d n dirty missing refs head sha ref
+  local out=${1:-/dev/stdout} d n dirty missing refs head sha ref stash
   : > "$out"
   for d in "$LB"/refmatrix-*; do
     n=${d##*/refmatrix-}
@@ -48,6 +49,9 @@ inventory() {
       fi
     done < <( { git -C "$d" for-each-ref --format='%(objectname) %(refname)' refs/heads
                echo "$(git -C "$d" rev-parse HEAD) HEAD"; } | sort -u -k1,1)
+    # a stash entry is work no branch holds (bug-613): count it as missing so archive bundles it
+    stash=$(git -C "$d" stash list | wc -l | tr -d ' ')
+    [ "$stash" != 0 ] && { missing=$((missing+stash)); refs="$refs stash($stash)"; }
     head=$(git -C "$d" rev-parse --abbrev-ref HEAD)
     printf '%s\t%s\tdirty=%s\tmissing=%s\t%s\n' "$n" "$head" "$dirty" "$missing" "$refs" >> "$out"
   done
@@ -56,7 +60,7 @@ inventory() {
 archive() {
   local inv=$1; shift
   local keep=" $* " removed=0 skipped=0 failed=0
-  local n head dirty missing refs d a recent ok revs nots ut ign
+  local n head dirty missing refs d a recent ok revs nots ut ign i s
   mkdir -p "$ARCHIVE" || { echo "FAIL: cannot make $ARCHIVE"; return 1; }
   while IFS=$'\t' read -r n head dirty missing refs; do
     [ "$head" = NOT_GIT ] && { echo "SKIP $n: not a git clone"; skipped=$((skipped+1)); continue; }
@@ -71,7 +75,14 @@ archive() {
     { echo "HEAD $(git -C "$d" rev-parse HEAD) ($head)"
       git -C "$d" for-each-ref --format='%(objectname) %(refname:short)' refs/heads; } > "$a/refs.txt" || ok=0
     if [ "${missing#missing=}" != 0 ]; then
-      revs=$(git -C "$d" for-each-ref --format='%(refname)' refs/heads)
+      # each stash entry gets a ref so the bundle carries it (bug-613); stash.txt names them
+      i=0
+      while read -r s; do
+        [ -z "$s" ] && continue
+        git -C "$d" update-ref "refs/stash-archive/$i" "$s" || ok=0; i=$((i+1))
+      done < <(git -C "$d" stash list --format=%H)
+      [ $i != 0 ] && { git -C "$d" stash list > "$a/stash.txt" || ok=0; }
+      revs=$(git -C "$d" for-each-ref --format='%(refname)' refs/heads refs/stash-archive)
       [ "$head" = HEAD ] && revs="$revs HEAD"
       nots=$(git -C "$d" for-each-ref --format='%(objectname)' refs/remotes refs/tags | sort -u \
              | while read -r s; do git -C "$REPO" cat-file -e "$s^{commit}" 2>/dev/null && echo "^$s"; done)
