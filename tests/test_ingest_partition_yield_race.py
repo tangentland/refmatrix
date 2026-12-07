@@ -1030,7 +1030,9 @@ _SWAP_PLANTS = {"ingest-job": _plant_job, "cooperative-ingest": _plant_sync_inge
 
 
 def _line_pattern(template: str) -> "re.Pattern":
-    """A table line as a regex: each `{field}` a named group (a label is one token)."""
+    """A table line as a regex: each `{field}` a named group. A label is one token; any other
+    field starts on a non-space and holds no `;` (the refusal joins its busy lines with `; `), so
+    the leftmost match is the line itself, not the refusal's preamble."""
     import re
     import string
     rx = ""
@@ -1038,7 +1040,8 @@ def _line_pattern(template: str) -> "re.Pattern":
         rx += re.escape(lit)
         if field is not None:
             rx += (f"(?P={field})" if f"(?P<{field}>" in rx
-                   else f"(?P<{field}>[^\\s()`;]+)" if field == "label" else f"(?P<{field}>.+?)")
+                   else f"(?P<{field}>[^\\s()`;]+)" if field == "label"
+                   else f"(?P<{field}>[^;\\s][^;]*?)")
     return re.compile(rx)
 
 
