@@ -564,3 +564,135 @@ GREEN. The status stays `approved`. {#amend-l546-lead}
 
 Mutants GREEN kills: 13, a pseudo-key in `sort` ignored (C4); 14, `view_records` ignores `where`
 or `sort` (C5); 15, the directory render rewrites a fresh view (C6). {#amend-l546-mutants}
+
+## D7. Branch-aware lint (L536's fold) {#d7-branch-lint}
+
+rel: specifies -> [[#amend-folds]]
+rel: derives-from -> [[finished-bugs#bug-249]]
+
+**Why.** A doc on a task branch that links a doc master gained after the branch's base fails the
+branch's gate. In bug-249, a summary cited a ch-bsd report that was on master only, and the
+fix was to turn the edge into prose. The link is valid once the branch merges. Today the only
+choices are to drop the edge or to merge master into the branch. {#d7-why}
+
+### The decision {#d7-decision}
+
+1. **`lint.py --against REF` resolves against the merge result.** For resolution only, it adds
+   the GMD docs of the tree that merging REF into HEAD would give (`git merge-tree --write-tree
+   REF HEAD`).
+   - **Which docs.** It takes `git diff --name-status -z --no-renames HEAD <tree>`, limited to
+     `*.md` and `*.gmd` under the scanned targets and the `--scope` paths.
+     - An added or modified path's blob replaces the working-tree file of that path in the
+       resolution table.
+     - A deleted path leaves the resolution table.
+     - Every other path resolves against the working tree, so uncommitted edits count as they do
+       today.
+   - **Issues.** Each scanned file's own issues are still read from the working tree. Only
+     cross-doc resolution changes.
+   - **Effect.** A link to a doc master added resolves. A link still fails if it names a doc
+     either side deleted, or an anchor master removed. This is the merge result, not the union
+     of the two sides (Q9).
+   - **Summary line.** It gains `against <REF> <12 hex>: +a ~m -d docs, <k> refs resolved only
+     there`.
+   - **Exit 2, naming the cause:**
+     - REF does not resolve;
+     - the cwd is not in a git checkout;
+     - git is older than 2.38, which has no `merge-tree --write-tree` (on this machine, git on
+       `PATH` is 2.54 and `/usr/bin/git` is 2.50.1);
+     - `merge-tree` fails for a reason other than a conflict.
+   - **A conflict** (`merge-tree` exit 1). No merge-tree doc is used. One stderr line names the
+     count of conflicted paths and up to 3 of them, and the summary says `against <REF>: off
+     (conflict)`. The verdict is the working tree's (Q11).
+   - **Where the flag lives.** `--against` is a generic flag of the canonical toolkit, so D6's
+     order applies (upstream first, then mirrored). Like the rest of the toolkit, it is stdlib
+     only and runs on Python 3.9.
+2. **`scripts/lint-gmd.sh` picks REF.**
+   - **`GMD_LINT_AGAINST` set:** its value is REF, and an empty value turns the step off.
+   - **Otherwise, the target.** The target repo is the last checkout along the local origin
+     chain, printed by `scripts/gmd_memdir.py --target <root>`. This is the memory-dir walk:
+     local origins only, at most 5 hops, a cycle stops it; run in the dev tree, it prints the
+     dev tree. The target branch is `.gmd/config.yml` `target_branch:`, default `master`.
+   - **The target repo is the checkout itself:** REF is the local target branch.
+   - **Otherwise the gate fetches** (Q10): `git fetch --quiet --no-tags <target repo>
+     +<branch>:refs/gmd-lint/target`, bounded at 10 s, and REF is `refs/gmd-lint/target`. The
+     fetch moves no branch and no remote-tracking ref.
+   - **HEAD already in REF** (`merge-base --is-ancestor HEAD REF`): no `--against` is passed.
+     On master the gate is unchanged.
+   - **Fallbacks.** In each case below, one stderr line names why, and lint runs without
+     `--against`, which is today's gate:
+     - the walk fails;
+     - the target repo has no target branch;
+     - the fetch fails or times out.
+3. **Who gets it.**
+   - The commit check (`scripts/checks/gmd-lint.sh`) runs `lint-gmd.sh`, so it gets the step.
+   - The parity and ledger steps are unchanged.
+   - `section.py`'s lint step (D4 step 5) does not pass `--against`, because a new `dangling-doc`
+     there is already unjudged. {#d7-decision-list}
+
+### Acceptance criteria {#d7-acs}
+
+Every fixture is a real git repo under a short `mkdtemp()` root. There is no fake git and no live
+store. The tests extend `tests/test_gmd_lint_requires_version.py`, the gate's file.
+
+| AC | test | asserts | E at HEAD |
+|---|---|---|---|
+| L1 | `test_against_resolves_a_link_to_a_doc_only_on_the_target` (bug-249's shape: master gains `bsd-r.md` with `{#f1}` after the branch's base; the branch's summary links `[[bsd-r]]` and `[[bsd-r#f1]]`) | `lint.py --against master <summary>` exits 0, and its summary says `+1 ~0 -0 docs, 2 refs resolved only there`; without `--against`, exit 1 with `dangling-doc` | exit 1, `dangling-doc` (the flag is read as a missing path) |
+| L2 | `test_against_resolves_against_the_merge_result` [the branch deletes `x` and keeps a link to it; master deletes `y`, which the branch links; master removes `z#a`, which the branch links; master adds `z#b`, which the branch links; an uncommitted edit adds `w#c`, which the branch links] | `x` and `y`: `dangling-doc`; `z#a`: `dangling-anchor`; `z#b` and `w#c` resolve | as L1 |
+| L3 | `test_against_refuses_what_it_cannot_use` [a REF that does not resolve; a target outside any checkout; a conflict in a GMD path] | the first two: exit 2 naming the cause; the conflict: the working tree's verdict, a stderr line naming the path, and a summary saying `off (conflict)` | as L1 |
+| L4 | `test_the_gate_lints_a_clone_branch_against_the_dev_tree` (through `scripts/lint-gmd.sh`: a `gmd_gate_tree` checkout as the dev tree, a clone made from it, and a clone of that clone; the dev tree's master gains the cited report after both clones exist) | exit 0 in both clones; stderr names the target repo and REF; `refs/gmd-lint/target` equals the dev tree's master; every branch and `origin/*` ref is unchanged; in the dev tree on master, no `--against` is passed and the output is as today | exit 1, `dangling-doc` |
+| L5 | `test_the_gate_falls_back_loudly` [`GMD_LINT_AGAINST=` (empty); a target repo with no `master`; a target repo the fetch cannot read] | one stderr line for each, naming why; lint's verdict without `--against` | no such line |
+| L6 | `test_the_target_walk_is_the_memdir_walk` [`gmd_memdir.py --target`: the dev tree, a clone, a clone of a clone, a cycle, a 6-hop chain] | prints the dev tree for the first three; the cycle and the bound stop the walk and are named | exit 2, usage error |
+
+{#d7-ac-table}
+
+**Mutants GREEN kills:**
+
+21. the union of both sides is used instead of the merge result (L2);
+22. the fetch moves a branch or an `origin/*` ref (L4);
+23. a conflict is read as a clean resolution with no line (L3);
+24. `--against` is passed on master (L4);
+25. a fallback is silent (L5);
+26. the walk ignores the hop bound (L6). {#d7-mutants}
+
+### Files {#d7-files}
+
+- **Upstream, then mirrored:** `tools/gmd/lint.py` (`--against`, and its docstring).
+- **Refmatrix:**
+  - `scripts/lint-gmd.sh`: the choice of REF, the fetch, the flag;
+  - `scripts/gmd_memdir.py`: `--target`, on the existing walk functions (`_origin_url`,
+    `canonical_origin`, `_not_a_checkout`, `BOUND`), so there is no second copy of the walk;
+  - `tests/test_gmd_lint_requires_version.py`.
+- **No change:** the gate's `gate-file` list (both scripts are already declared) and
+  `.gmd/config.yml` (`target_branch` defaults to `master`). {#d7-files-body}
+
+### Risks {#d7-risks}
+
+1. **Time.** The commit check already ran past its 3.2 s budget in this clone (on the merge of
+   `8985f393`). The local fetch and the `merge-tree` add to that. GREEN times the gate in a clone
+   with and without the step and reports both. If it does not fit, the lead decides.
+2. **A link that resolves only on the target can pass on the branch.** If the target loses the
+   doc before the merge, the branch's next gate run (a fresh fetch) or the merge commit's check
+   on master names it.
+3. **Uncommitted edits.** An uncommitted edit to a path that master also changed resolves
+   against the merge tree's version of that path.
+4. **The fetch writes into the clone:** objects and one private ref, nothing else. A clone's
+   `origin/*` refs stay where its owner left them.
+5. **Lane slots.** A slot whose origin chain it cannot read falls back, with L5's line, and its
+   repo-scope test behaves as it does today. The release suite runs on master, where the step
+   is off.
+
+Each decision was checked against these risks; none contradicts them. {#d7-risks-body}
+
+### Questions for the lead {#d7-questions}
+
+- **Q9.** Should lint resolve against the merge result of REF into HEAD, or the union of both
+  sides? **(a, rec)** the merge result: a link to a doc either side deleted, or to an anchor
+  master removed, still fails; (b) the union (L536's wording), where a doc on either side
+  resolves, including one the merge deletes.
+- **Q10.** May the gate fetch the dev tree's master into a clone? **(a, rec)** yes: into the
+  private ref `refs/gmd-lint/target`, from local origins only, within 10 s; (b) no: use
+  `origin/master` as the clone has it. Under (b) the ref is stale until someone fetches, so
+  bug-249's shape still fails.
+- **Q11.** What happens on a merge conflict in a GMD path? **(a, rec)** fall back to today's
+  resolution, with one named line; (b) fail the gate until master is merged into the branch.
+  {#d7-questions-list}
