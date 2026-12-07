@@ -76,10 +76,12 @@ declared kind (`kind: bug fix` or `kind: change` needs no E line; a feature does
 ## Review {#review}
 
 - ch-bsd reviews **at a release** (over the release range, before the cut, L401: the user's go
-  / no-go reads its findings, then the cut and the full suite) and **at a plan's completion** (over the plan's range, once its features have merged), never per feature
-  and never on a spec (L387). Features and groups merge on clean tests and the lead's read.
-- **Each iteration narrows:** pass 1 is the range; pass 2 checks only pass 1's BULLSHIT fixes; a
-  BULLSHIT left after pass 2 goes to the user. SKETCHY and MEH become bug rows, which the bug path
+  / no-go reads its findings, then the cut and the full suite) and **at a plan's completion** (over the plan's range, once its features have merged), and when a feature that changes shared code merges (its own commits,
+  L559); never on a spec (L387). Features and groups merge on clean tests and the lead's read.
+- **Each iteration narrows:** pass 1 is the range; pass 2 checks pass 1's BULLSHIT fixes and the
+  code each fix touched (L559: a fix that breaks its neighbour was invisible); a
+  BULLSHIT left after pass 2 goes to the user. A feature that changes shared code (the daemon,
+  the store, hooks, the mod) also gets a ch-bsd pass over its own commits when it merges (L559). SKETCHY and MEH become bug rows, which the bug path
   triages into fixes and groups.
 - Severity is the `bsd-pass` skill's (code by consequence; a repeated instruction breach is
   BULLSHIT; a re-find never escalates).

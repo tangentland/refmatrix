@@ -5,10 +5,10 @@ title: "bsd-pass: when ch-bsd runs, its severity levels, repeated breaches, patt
 tags: [instruction-unit, skill, bsd-pass, ch-bsd, review]
 metadata:
   node_type: skill
-  version: 4.0.1
+  version: 4.1.0
   installed_from: "0.90.2+0981e85672b5"
 name: bsd-pass
-description: "Run or act on a ch-bsd pass: at a release or a plan's completion, never per feature; each iteration narrows; code rated by consequence; a repeated instruction breach is BULLSHIT; an independent recurrence raises one level; misleading docs fixed before the release; what each level earns."
+description: "Run or act on a ch-bsd pass: at a release, a plan's completion and a shared-code feature's merge; each iteration narrows; code rated by consequence; a repeated instruction breach is BULLSHIT; an independent recurrence raises one level; misleading docs fixed before the release; what each level earns."
 unit:
   kind: skill
   bind:
@@ -45,16 +45,17 @@ Before dispatching ch-bsd:
 1. **When:** after testing is clean, on finished work: one pass at a **release** (over the
    release range, before the cut: the user's go / no-go reads its findings, then the cut and
    the full suite) and one at a **plan's completion** (over the plan's range, once its
-   features have merged). Never per feature, never on a spec, no early look.
-   Features and changes merge on clean tests and the lead's read. Any other pass only when the
+   features have merged), and one when a feature that changes shared code (the daemon, the
+   store, hooks, the mod) merges, over its own commits (L559). Never on a spec, no early look.
+   Other features and changes merge on clean tests and the lead's read. Any other pass only when the
    user asks for one.
 2. **The brief names** the range (base and head sha), the specs of the range's features, the
    builders' summaries with their self-audit answers, and what to check against: the project's
    instructions ([[#repeats]]), the impressions and PATTERN files, and the registry's recurring
    rows ([[#patterns]]).
 3. **On the report, each iteration narrows:** only BULLSHIT holds the merge or release.
-   BULLSHIT → fixed before it (a repeat's fix adds an enforcing mechanism); pass 2 checks only
-   pass 1's BULLSHIT fixes, by probe ([[#confirm]]); a BULLSHIT left after pass 2 goes to the
+   BULLSHIT → fixed before it (a repeat's fix adds an enforcing mechanism); pass 2 checks
+   pass 1's BULLSHIT fixes and the code each fix touched, by probe ([[#confirm]], L559); a BULLSHIT left after pass 2 goes to the
    user; no further round. A pattern's class fix is its own task, due before the next release
    ([[#patterns]]). Misleading documentation → its text fixed before the merge or release
    ([[#docs]]). SKETCHY and MEH → a bug row with an owner, which the bug path triages into

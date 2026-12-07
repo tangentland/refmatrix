@@ -287,8 +287,9 @@ Bookkeeping as much as the work needs and no more. In short:
 3. **Testing:** GREEN, or the single agent, runs its task's tests (RED's and its own) at its
    committed sha before reporting done. Nothing is re-run unless a test is wrong, insufficient or
    broken, or a regression appears. Verification is the release's full suite.
-4. **ch-bsd at a release and at a plan's completion** (L387), never per feature: each iteration
-   narrows (pass 2 checks only pass 1's BULLSHIT fixes); SKETCHY and MEH become bug rows; one
+4. **ch-bsd at a release and at a plan's completion** (L387), and on a feature that changes shared
+   code (daemon, store, hooks, mod) when it merges (L559): each iteration narrows (pass 2 checks
+   pass 1's BULLSHIT fixes and the code each fix touched); SKETCHY and MEH become bug rows; one
    owner per code area (L370). Severity is the `bsd-pass` skill's.
 5. **Merge `--no-ff`** once the lead has read the diff. **Release:** once its scope is merged, the
    release pass over the merged range, then **the user's go / no-go** on one list (L388, L401:
