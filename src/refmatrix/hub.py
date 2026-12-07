@@ -556,7 +556,7 @@ class Hub:
 
     def _op_bus_wait(self, args: dict) -> dict:
         """task-6d D3/D4: the long poll of `rmx_bus_wait`. It blocks only on the bus doorbell and
-        SQLite (leaves of the wait graph, ADR 0008 #acyclic) and returns `stopping` at once when
+        `bus.db` (leaves of the wait graph, ADR 0008 #acyclic) and returns `stopping` at once when
         the hub stops. The verb clamps `timeout_s` to the request deadline; the bus to 20 s."""
         from refmatrix import hook_budget
         return self.bus.wait(

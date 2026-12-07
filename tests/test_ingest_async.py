@@ -61,10 +61,12 @@ def test_ingest_path_start_returns_job_then_completes(tmp_path, monkeypatch):
     release, entered = threading.Event(), threading.Event()
     real_body = dm_mod._op_ingest_path
 
-    def held_body(dd, args):
+    def held_body(dd, args, **kw):
+        # `**kw` carries the start op's `ingest_job=` (green-0930r, 65d1bdcd) to the real body
+        # unchanged, so the job registers as cooperative exactly as in production (bug-620).
         entered.set()
         assert release.wait(HANG_GUARD_S), "the test never released the ingest body"
-        return real_body(dd, args)
+        return real_body(dd, args, **kw)
 
     monkeypatch.setattr(dm_mod, "_op_ingest_path", held_body)
     try:

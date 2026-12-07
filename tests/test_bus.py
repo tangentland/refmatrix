@@ -551,7 +551,7 @@ def test_render_header_fields_are_data(wake, case):
 
 def test_full_subscriber_queue_is_counted(wake):
     """AC-7 (D9): `publish` into a subscriber whose queue is full writes ONE hub log line per
-    subscriber episode and `rmx_bus_stats` counts it under `dropped`; a wait re-reads SQLite, so
+    subscriber episode and `rmx_bus_stats` counts it under `dropped`; a wait re-reads `bus.db`, so
     the message still reaches its address. The subscriber is a real `Bus.subscribe` whose reader
     never drains (its queue filled to `maxsize`); nothing in the bus is patched."""
     stalled = wake.hub.bus.subscribe([f"session:{S}"])

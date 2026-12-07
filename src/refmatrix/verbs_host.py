@@ -146,7 +146,7 @@ class VerbHost:
             "hub": httpsock.Lane("hub", _knob(HUB_WORKERS_KNOB, HUB_WORKERS_DEFAULT),
                                  thread_prefix="hub-verb"),
             # task-6d D3: the long poll's own lane (its waits are leaves: the bus doorbell and
-            # SQLite), refusing when full rather than queueing behind 20 s waits
+            # `bus.db`), refusing when full rather than queueing behind 20 s waits
             "hub_wait": httpsock.Lane("hub_wait", _knob(HUB_WAIT_KNOB, HUB_WAIT_DEFAULT),
                                       reject_when_full=True, thread_prefix="hub-wait"),
         }

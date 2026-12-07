@@ -990,10 +990,8 @@ def test_6d_wait_lane_bounds(make_hub):
 
 def test_6d_cli_bus_wait(hub_main):
     """AC-9 (D3): `rmx bus wait` with an explicit agent, the channel `proj:p:*` and
-    `timeout_s` 1 answers the verb's JSON shape; the verb is `rmx_bus_wait` on the hub tier,
-    surface model, a natural-idempotent write, its CLI twin `bus wait`; the generated mod
-    surface (`modgen`) carries it as a deferred tool and a hub-tier route."""
-    from refmatrix import modgen
+    `timeout_s` 1 answers the verb's JSON shape. The verb's registration and its generated mod
+    surface are `test_6d_bus_wait_verb_and_mod_surface`."""
     p = run_rmx(["bus", "wait", "proj:p6d:*", "--agent", "ag-6d-cli", "--timeout-s", "1", "--json"],
                 root=hub_main.home)
     assert p.returncode == 0, (p.returncode, p.stdout[-800:], p.stderr[-800:])
@@ -1001,6 +999,14 @@ def test_6d_cli_bus_wait(hub_main):
     assert {"key", "head_seq", "messages", "acks", "timeout_s", "deliveries"} <= set(ans), ans
     assert "ag-6d-cli" in str(ans["key"]) and ans["timeout_s"] == 1, ans
 
+
+@pytest.mark.repo_guard  # bug-489: it reads mod/src/generated/verbs.ts, so every lane carries it
+def test_6d_bus_wait_verb_and_mod_surface():
+    """AC-9 (D3): the verb is `rmx_bus_wait` on the hub tier, surface model, a natural-idempotent
+    write, its CLI twin `bus wait`; the generated mod surface (`modgen`) carries it as a deferred
+    tool and a hub-tier route. Split from `test_6d_cli_bus_wait` (bug-489) so the repo guard that
+    every lane run carries starts no hub."""
+    from refmatrix import modgen
     v = verbs.VERBS["rmx_bus_wait"]
     assert (v.tier, v.surface, v.writes) == ("hub", "model", True), (v.tier, v.surface, v.writes)
     assert v.idempotent_by == {"*": "natural"}, v.idempotent_by
