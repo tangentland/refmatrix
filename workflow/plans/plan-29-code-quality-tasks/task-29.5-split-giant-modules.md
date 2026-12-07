@@ -196,7 +196,7 @@ them.
 | `daemon_ops_ingest.py` | `enqueue`, `flush_queue(_async)`, `sync_files`, `sync_since`, `ingest_path_start`, `ingest_gmd(_start, _status)`, `embed_start`, `mem_mirror_status`, `prestage_hashes`; `_run_ingest_gmd_body` (with 26.5's `marker_roots`) by R2.8 |
 | `daemon_ops_read.py` | `context`, `describe`, `query`, `grep_indexed`, `learn_from_grep`, `top_concepts`, `stats`, `ann_search`, `graph_recall`, `pagerank_compute` |
 | `daemon_ops_graph.py` | `upsert_entity`, `add_concept`, `add_linkage_type`, `link`, `unlink`, `link_canon`, `coref_link`, `denotes_link`, `compile_pairs`, `merge_verb_aliases`, `promote_edges`, `set_flag`, `forget`, `untrack`, `prune_noise`, `save_query` |
-| `daemon_ops_catalog.py` | `partition_*`, `derive_*`, `clear_tracked_stamps`, 26.5's scoped GMD-hash clear (D5 step 7), `replica_*`, `rebuild_index`, `repair_entities`, `repair_fragments`, `vacuum`, `checkpoint`, `snapshot`, `compact_factslog`, `embed_gc` |
+| `daemon_ops_catalog.py` | `partition_*`, `derive_*`, `clear_tracked_stamps`, 26.5's named-rows GMD-hash clear (a write op on the bg pool), `replica_*`, `rebuild_index`, `repair_entities`, `repair_fragments`, `vacuum`, `checkpoint`, `snapshot`, `compact_factslog`, `embed_gc` |
 | `daemon_ops_memory.py` | `memory_*`, `subject_*`, `memory_index_graph` |
 {#map-daemon-table}
 
@@ -390,12 +390,13 @@ and pins stay 29.6's ([[task-29.6-citation-and-pin-repoint]]); until then the ma
 
    | File | Changed by | 29.5b |
    |---|---|---|
-   | `verbs.py` | 6d (`rmx_bus_wait`, `bus_pub`'s origin); green-0930f (`writes_memory`, `MEMORY_WRITE_ACTIONS`, `refuse_storeless_verb_write`); 26.5 (`rmx_memory_organise`, `writes_memory`, the CLI-twin tables); 35.4 (`rmx_section`, its `CLI_MAP`, `CLI_ACTIONS`, `ACTION_DEFAULTS` rows) | split: `rmx_bus_wait` to `verbs_bus`, `rmx_memory_organise` to `verbs_memory`, `rmx_section` to `verbs_graph`; the parity tables stay in the core; the store-less refusal goes by R2.8 and stays reachable on `refmatrix.verbs` (the CLI and `mcp.py` read it) |
+   | `verbs.py` | 6d (`rmx_bus_wait`, `bus_pub`'s origin); green-0930f (`writes_memory`, `MEMORY_WRITE_ACTIONS`, `refuse_storeless_verb_write`); 26.5 (`rmx_memory_organise`; `save_state`, whose result carries `organise`; the CLI-twin tables); 35.4 (`rmx_section`, its `CLI_MAP`, `CLI_ACTIONS`, `ACTION_DEFAULTS` rows) | split: `rmx_bus_wait` to `verbs_bus`, `rmx_memory_organise` to `verbs_memory`, `save_state` (the `rmx_save_state` verb) to `verbs_session` with 26.5's text, `rmx_section` to `verbs_graph`; the parity tables stay in the core; the store-less refusal goes by R2.8 and stays reachable on `refmatrix.verbs` (the CLI and `mcp.py` read it) |
    | `verbs_host.py` | 6d (`hub-wait`) | a member already; not moved, not edited |
-   | `daemon.py` | green-0930r (writer-swapping ops refused during a cooperative ingest; the claims at `:4200`, `:7330`); fix-601 (`focus_observe`); 26.5 (`_run_ingest_gmd_body`'s `marker_roots`; one new op, the scoped GMD-hash clear) | split: each op carries its new text to its area member (26.5's op to `daemon_ops_catalog`); the shared refusal and `_run_ingest_gmd_body` go by R2.8 |
-   | `store.py` | 26.5 (a named-rows form of `_clear_gmd_content_hashes`) | to `store_derive` |
-   | `memory_organise.py` (new, 26.5) | 26.5 | not split; under the ceiling census from the base (a new file gets no exception) and under L2's ratchet if it imports `verbs` |
-   | `handoff.py`, `discovery.py`, `memory_layout.py` | 26.5 | not split; `handoff.py`'s exception row takes its size at the base, after 26.5 |
+   | `daemon.py` | green-0930r (writer-swapping ops refused during a cooperative ingest; the claims at `:4200`, `:7330`); fix-601 (`focus_observe`); 26.5 (`_run_ingest_gmd_body`'s `marker_roots`; one new write op on the bg pool, clearing named rows' GMD hashes) | split: each op carries its new text to its area member (26.5's op to `daemon_ops_catalog`); the shared refusal and `_run_ingest_gmd_body` go by R2.8 |
+   | `store.py` | 26.5 (a named-rows form of `_clear_gmd_content_hashes`: `ids=`, memory rows only, the same `(cleared, skipped)` return) | to `store_derive` |
+   | `memory_organise.py` (new, 26.5) | 26.5: the file work (plan, stage, moves, rollback, lock) | not split; under the ceiling census from the base (a new file gets no exception); it imports neither `cli` nor `verbs`, so L1 and L2 hold as they stand |
+   | `handoff.py` (`finalize_save_state`), `discovery.py` (`discover_roots(include_caller=True)`, `root_from_projects_slug`), `memory_layout.py` (`memdir_of`, `MemdirRef`) | 26.5 | not split; `handoff.py`'s exception row takes its size at the base, after 26.5 |
+   | `tests/test_global_memory.py` (`_STORELESS_EXEMPT`) | 26.5 (the verb's entry) | keyed by verb name, so a move needs no edit there; R0 3 checks whether the store-less guard reads `verbs.py`'s source |
    | `hub.py`, `bus.py`, `stm.py`, `hooks.py`, `hook_budget.py`, `mcp.py`, `cli/hub_cmds.py`, `cli/state_cmds.py`, `cli/removal_cmds.py`, `cli/memory_cmds.py`, `cli/ingest_cmds.py`, `cli/__init__.py` | 6d, fix-601, green-0930w, green-0930f, 26.5 | not split and not edited: they read the cores by attribute; under the ceiling census |
    | any of the four modules | 0.94.0's other items (6b's fix groups, CF2, 34.2, plan-35's 35.0 and 35.3, plan-33's 33.1 and 33.2) | taken as they stand; a def they add goes by its section's row and the summary lists it (R0 8) |
 
