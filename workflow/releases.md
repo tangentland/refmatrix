@@ -21,23 +21,23 @@ Moved out of [[plan-of-plans#queue]] on 2026-11-26 (the user, 2026-11-26: "move 
 
 **The order (L510, the user, 2026-12-06):** plan-24 completes first (0.92.0, then 0.93.0; L504),
 then the bug-fix release with 29.5b (0.94.0), then row 7's releases. Nothing of 0.94.0 starts
-before plan-24 completes (L504, L505). Every release here changes a shared path, so each is major
-(`0.N.0`) and runs the `release-deploy` skill's `#checklist-release`: the go / no-go before the cut (L401),
+before plan-24 completes (L504, L505). A release that changes a shared path is major (`0.N.0`), a
+patch of a few modules minor (`0.N.x`, as 0.93.1 is, L559); each runs the `release-deploy` skill's `#checklist-release`: the go / no-go before the cut (L401),
 step 1b's walk of [[bsd-open-findings]], the full suite once on merged `master` on `rmxtest7`,
 compared by E line with the last release's log (L404), the tag `rmx--v<version>` by
 `claude plugin tag mod` (L500 q4), then its `#checklist-deploy`. {#queue-releases-lead}
 
 | release | holds | state | fixed by |
 |---|---|---|---|
-| **0.93.0** | 24.8 (retire MCP and retarget: Claude Code takes rmx through the mod and `.mcp.json` goes; `rmx mcp` stays for other MCP clients); **pull-ins (L516):** bug-584 with bug-594, and bug-586, the leak routes the audit found live; **with the bus wake** (row 6d, L530) and the fix round of its release pass (0930-B1..B3, bug-601) | **cut** (release pass [[bsd-0930b-0586298c]] GO, the user's GO L533); next: the full suite on rmxtest7, then the deploy. **At its deploy:** `~/.claude/hooks` (left by 24.8's project-only render), `/mcp` reconnect for other MCP clients, the wake's live check (6d `#risk-real` plus bsd-0930b's four), L3's cleanup, 24.0's AFTER run (bug-607), then plan-24 `completed` (L533) | L501, L502, L510; POP row 6 |
-| **0.93.1** | only if L530's fallback fires: row 6d, the bus wake, reverted from 0.93.0 | **folded into 0.93.0** (L530) | L527, L530; POP row 6d |
+| **0.93.1** | the patch release (L559): bug-626 (the prompt recall off the writer lock, 10 s), bug-208 (atomic save-state writes), bug-635, and the fix round of its release pass ([[bsd-0931-933bfa91]]) | [[plan-of-plans#queue]] row 6 | L559; POP row 6 |
 | **0.94.0** | **row 6b**, the bug-fix release (L504), with plan-35's 35.0, 35.3 and 35.4 and plan-33's 33.1 and 33.2 first (L534, L535), plan-34's 34.2, CF2 (0930-CF1's class fix, L545) and 26.5 `rmx memory organise` (L548); 29b and 34.1 moved to 0.95.0 (L549): [[plan-of-plans#queue]] | **queued** (POP rows 6b, 35, 1o). Inside the release (L549): the token savers first (plan-35, plan-33), then 26.5, CF2 (after 26.5, L548), 34.2 and 6b's fix groups; the full suite once on merged `master` as the gate (and 29b's baseline for 0.95.0); one release pass, one deploy | L504-L510; POP rows 6b, 29b |
 | **Row 7's releases** | the mod work (row 7, L361); plan-34's slices 1b, 1c, 2b, 2c and 3-7 beside it (L499, L508); the plan tasks 6b's triage places after row 7 | [[plan-of-plans#queue]] row 7; grouped into releases when row 7's specs are approved | L361, L505, L508, L509 |
 
 **Shipped:** 0.85.0 (R0) to 0.88.0 as they stood in
 [[finished-pop-rewrites#release-plan-pre-mod]]; 0.90.1 to 0.90.4 in
 [[finished-work#queue-finished-2026-11-30]] (R2, 29.5's lean move, shipped in 0.90.4); 0.91.0,
-the mod's first release (tag `v0.91.0` = `e6626eeb`), deployed 2026-12-03. The pre-mod grouping
+the mod's first release (tag `v0.91.0` = `e6626eeb`), deployed 2026-12-03; 0.92.0 and 0.93.0 in
+[[finished-work#release-0920-deployed]] and [[finished-work#release-0930-deployed]]. The pre-mod grouping
 of post-mod tasks (R1, R3-R8) is replaced: row 6b's triage places each of those tasks again
 (L127, L129), and the grouping as it stood is in the same finished section. {#queue-releases-shipped}
 

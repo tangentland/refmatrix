@@ -73,9 +73,10 @@ same way, L415):
 3. **GREEN** (a second `ch-builder`, the GREEN brief; RED's test files are read-only): makes them pass and
    never modifies RED's tests; before reporting done it runs RED's tests and any it added, at its
    committed sha on a lane. Nothing else is run.
-4. **No per-feature review:** ch-bsd runs at the release and at the plan's completion
-   ([[process-v2#review]], L387); its findings on this feature come back as bug rows. The pass
-   and its severity are the `bsd-pass` skill.
+4. **Review:** ch-bsd runs at the release and at the plan's completion
+   ([[process-v2#review]], L387), and over this feature's own commits when it merges if it
+   changes shared code (the daemon, the store, hooks, the mod; L559). Its SKETCHY and MEH
+   findings come back as bug rows. The pass and its severity are the `bsd-pass` skill.
 5. **Merge:** the lead reads the diff (`git diff --stat <red>..<green> -- <RED's test files>` is
    empty or names a ruling), runs `scripts/ptest.sh --merge-gate` in the dev tree (the `devtree`
    tier no lane can run; bug-440 for its one known false failure), merges `--no-ff`. {#task-feature}

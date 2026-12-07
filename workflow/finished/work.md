@@ -255,3 +255,14 @@ The row as it stood: {#release-0920-lead}
 
 {#release-0920-body}
 
+## Release 0.93.0 deployed (2026-12-07) {#release-0930-deployed}
+
+Moved from [[release-plan#queue-releases]] when it shipped (late: bsd-0931 B3). Deployed
+2026-12-07 at `3bec9ab7` (tag `rmx--v0.93.0`); its live checks and the AFTER run are in
+[[plan-of-plans#queue]] row 6. The row as it stood: {#release-0930-lead}
+
+| release | holds | state | fixed by |
+|---|---|---|---|
+| **0.93.0** | 24.8 (retire MCP and retarget: Claude Code takes rmx through the mod and `.mcp.json` goes; `rmx mcp` stays for other MCP clients); **pull-ins (L516):** bug-584 with bug-594, and bug-586, the leak routes the audit found live; **with the bus wake** (row 6d, L530) and the fix round of its release pass (0930-B1..B3, bug-601) | **cut** (release pass [[bsd-0930b-0586298c]] GO, the user's GO L533); next: the full suite on rmxtest7, then the deploy. **At its deploy:** `~/.claude/hooks` (left by 24.8's project-only render), `/mcp` reconnect for other MCP clients, the wake's live check (6d `#risk-real` plus bsd-0930b's four), L3's cleanup, 24.0's AFTER run (bug-607), then plan-24 `completed` (L533) | L501, L502, L510; POP row 6 |
+
+{#release-0930-body}

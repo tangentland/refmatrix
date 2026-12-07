@@ -74,6 +74,7 @@ The user, 2026-11-15: "append finished items to a pop-finished.md doc before del
 - [[finished-pop-rewrites#release-plan-pre-mod]] — Release plan replaced by L510 (2026-12-06): the shipped rows R0, 0.86.0-0.88.0 and R2, and the pre-mod grouping R1, R3-R8, as they stood
 - [[finished-work#plan-13-retired-2026-12-06]] — Plan retired: plan-13, the cross-partition sweep (L512)
 - [[finished-work#release-0920-deployed]] — Release 0.92.0 deployed (2026-12-06): its release-plan row, as it stood
+- [[finished-work#release-0930-deployed]] — Release 0.93.0 deployed (2026-12-07): its release-plan row, as it stood
 
 {#entries-list}
 

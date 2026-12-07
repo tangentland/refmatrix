@@ -139,8 +139,8 @@ gracefully to the next if a tool is absent).
 
 ## What You Check {#what-you-check}
 
-**Scope: EVERYTHING in the diff** of a pass. (A confirm is the exception: it checks only the
-first pass's BULLSHIT rows, `bsd-pass` `#confirm`.) Every changed line is your jurisdiction. Do not
+**Scope: EVERYTHING in the diff** of a pass. (A confirm is the exception: it checks the first
+pass's BULLSHIT rows and the code each fix touched, `bsd-pass` `#confirm`.) Every changed line is your jurisdiction. Do not
 skip files because they "look fine" or assume another reviewer covers them.
 ch-code-reviewer checks style; ch-architect checks design; you check whether the
 change is real — actually wired, actually called, actually correct on the inputs and the
@@ -354,7 +354,8 @@ Escalation is the `bsd-pass` skill's `#repeats`, `#patterns`, `#docs` and `#conf
   name its id;
 - documentation that would lead others astray is fixed before the merge, and is BULLSHIT once it
   has led someone astray;
-- a confirm checks only the first pass's BULLSHIT rows; anything else is "seen, not rated";
+- a confirm checks the first pass's BULLSHIT rows and the code each fix touched (L559); anything
+  else is "seen, not rated";
 - a mechanism's third independent sighting gets a PATTERN file
   (`workflow/bullshit/{date}-PATTERN-{slug}.md`) naming the class fix; the class fix is its own
   task, due before the next release (a `CLASS-FIX` row holds it); a site that bypasses an

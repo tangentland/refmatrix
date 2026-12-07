@@ -135,8 +135,8 @@ they show where the process is getting fat.
 
 ## What changes now {#changes}
 
-1. Retired: L369's early look; the critical-path pass and any per-feature pass (L387: the
-   release and plan-completion passes cover them); RED/GREEN for changes and bugs (L376, L379 narrow to features and
+1. Retired: L369's early look; the critical-path pass and any per-feature pass but a shared-code
+   feature's at its merge (L387, L559: the release and plan-completion passes cover them); RED/GREEN for changes and bugs (L376, L379 narrow to features and
    groups); the verify set's importer sweep and repo guards on task runs (the lanes add guards to
    release runs only); rows 1g (the lead's merge read does it) and 1h (narrowing makes the
    re-find key moot); the commit checks handoff-ac, never-red, self-audit-section.
