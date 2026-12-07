@@ -243,7 +243,7 @@ after F1.** {#f7}
   `_range_summaries` takes the summaries the range adds or modifies (`checks.py:810`), and both
   feed `texts` (`checks.py:1036-1039`).
 - **How often.** 25 of the last 60 merges into master added a summary, `3aca3122` among them.
-- **Effect.** The summary's blob is shown twice and scanned twice. A surviving mutant it records
+- **Effect.** The summary's blob is shown twice and scanned twice. A mutant left alive that it records
   is reported twice.
 - **The fix.** Use `--diff-filter=M` for the extra texts, or dedupe by path.
 - **Behaviour:** the duplicate lines go.
