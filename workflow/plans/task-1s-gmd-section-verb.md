@@ -16,8 +16,10 @@ metadata:
 
 > POP row 1s · kind: feature, RED and GREEN apart · ruling L466 · ships in a release after the
 > next one · read at `b07b8d2a`.
+> **Amended by [[task-35.4-section-verb]]** (L536, L546): each item's fate is its [[task-35.4-section-verb#carry]].
 
 rel: implements -> [[plan-of-plans#queue]]
+rel: related-to -> [[task-35.4-section-verb]]
 rel: derives-from -> [[ledger-rulings#rulings]]
 rel: derives-from -> [[agent-brief-arch-1s]]
 rel: derives-from -> [[impression_bsd_doc_edit_is_graph_mutation]]
