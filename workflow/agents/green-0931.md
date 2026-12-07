@@ -27,3 +27,12 @@ You are green-0931, `ch-builder`. **Kind of work: GREEN of a class fix (0931-CF1
 limits: tool_calls=260 commits=10 lane_runs=4 active_min=90
 
 ## Amendments {#amendments}
+- **A1 (ask: gap; red-0931 brief (1)):** `.claude/practices/` in units-compile's trigger set →
+  yes: a class fix covers every path whose units compile; one case of GREEN's own covers it.
+- **A2 (2026-12-07, the lead):** one more lane run. Merge master (`2d92cc9e` or later: bug-650
+  removed the L-row ids from the shipped templates, so `test_packaged_templates_hold_no_project_specifics`
+  passes there), add A1's case in a test of your own, then run `tests/test_instruction_checks.py`
+  and `tests/test_hooks.py` once at that sha. Regenerate `.claude/rmx-instructions.json` after the
+  merge if it differs from the render.
+
+limits: tool_calls=300 commits=12 lane_runs=5 active_min=120
