@@ -28,20 +28,19 @@ Re-issue `/goal finsih the mod/plugin development` to resume. {#active-goal-body
   done, and the lead's push of `main` and the tags (L526).
 - **Position:** [[plan-of-plans#queue]] rows 6 and 6d. 0.93.0's fix round is merged
   (green-0930w/r/f, fix-601; bug-597/598/600/601/332 fixed on master; S3, M2 done; 24.8's item 5
-  recorded). Row 6d: spec approved (L529), R1 and R2 passed (batches 9, 10), red-6d done, green-6d running. **Next:** green-6d's report → review and merge → ONE release pass over `c4e2b034..HEAD`
+  recorded). Row 6d: spec approved (L529), R1 and R2 passed (batches 9, 10), red-6d and green-6d merged (`0586298c`). **Next:** bsd-0930b, the ONE release pass over `c4e2b034..0586298c` (running)
   (the confirm on 0930-B1..B3, 6d's first build, plan-24's completion question; L530 fallback:
   revert 6d if NO-GO on 6d alone) → go / no-go → cut, full suite on rmxtest7, deploy, live checks
   (6d `#risk-real`, the L3 cleanup) → push (L526).
-- **Agents running at save time:** green-6d · ch-builder (GREEN) · branch `green-6d` · clone
-  `/Volumes/littlebig/refmatrix-green-6d` · base `47b8e651` (red-6d `0f41a945` + master) · artifact
-  `workflow/implementation_summaries/green-6d.md` + commits · brief `workflow/agents/green-6d.md`
-  (A1). red-6d is done (39 of 40 seen failing). Done and merged 2026-12-07: tri-6b (the 6b
-  triage, `55bb3a01`; awaits the user's one approval after 0.93.0's go / no-go) and arch-295b (the
-  29.5b spec, approved L532). Done and idle: green-0930w/r/f, fix-601, arch-6d, red-0930. The
-  0.93.0 pass's brief is drafted: `workflow/agents/bsd-0930b.md` (HEAD_SHA, MERGE_6D at dispatch).
+- **Agents running:** bsd-0930b · ch-bsd · branch `bsd-0930b` · clone
+  `/Volumes/littlebig/refmatrix-bsd-0930b` · base `0586298c` · artifact its report as text (the
+  lead persists it to `workflow/bullshit/`) · brief `workflow/agents/bsd-0930b.md`. Done and
+  merged 2026-12-07: green-6d (`0586298c`), tri-6b (the 6b triage, `55bb3a01`; awaits the user's
+  one approval after 0.93.0's go / no-go), arch-295b (the 29.5b spec, approved L532). Done and
+  idle: red-6d, green-0930w/r/f, fix-601, arch-6d, red-0930. The mini is down (no route to host).
 - **Pending user decisions:** none open (Q256-Q262 answered: L531, 0.94.0's planning started
   read-only; Q263-Q270 answered: L532). Next Q is Q271.
-- **Recorded this session:** L526-L530, Q250-Q255 ([[ledger-rulings]], [[ledger-questions]]).
+- **Recorded this session:** L526-L532, Q250-Q255, Q263-Q270 ([[ledger-rulings]], [[ledger-questions]]).
 - **The user's to-dos:** none (`claude auth login` done 2026-12-07).
 
 ## This session {#did}
