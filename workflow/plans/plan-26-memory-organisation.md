@@ -438,7 +438,7 @@ Further ordering rules:
 | [[task-26.2-bridge-move-safety]] | moved file refreshed via the existing `source_path`; duplicate id refused and counted | 26.1 |
 | [[task-26.3-savestate-subfolder]] | writer → `savestates/`; reader, recents and index with legacy fallback | 26.1 |
 | [[task-26.4-savestate-mtype-normalisation]] | a save-state's type comes from its folder/prefix; the rewrite preserves mtime and `updated:` | 26.1, 26.2 |
-| [[task-26.5-memory-organise-verb]] | `rmx memory organise`: memdir-resolved store, backup, `git mv` in tracked dirs, id-aware rollback, check. Two parts since 2026-11-27 (Q113 = a): the verb with bug-208 and bug-213, then the bug-220 reroute | 26.1-26.4 |
+| [[task-26.5-memory-organise-verb]] | `rmx memory organise`: memdir-resolved store, backup, `git mv` in tracked dirs, id-aware rollback, check. One build again (L551): the verb with bug-213, in 0.94.0 (L548); bug-208 is its own bug fix (Q312) and the bug-220 reroute its own spec (Q313) | 26.1-26.4 |
 | [[task-26.6-compile-subject-hygiene]] | BUILDS 19.4, plus compile scope, casefold, label grade, code-hash staleness | 23.0 (done); 19.6's `cluster_cid` if it merges first |
 | [[task-26.7-memory-index-by-subject]] | BUILDS 19.3 on virtual scores until 19.2 | 26.1, 26.6 |
 | [[task-26.8-refmatrix-live-rollout]] | deploy; measure the one-time re-ingest; back up; organise; re-compile; verify | 26.0-26.7 |

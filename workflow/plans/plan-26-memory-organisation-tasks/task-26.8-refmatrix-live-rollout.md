@@ -22,8 +22,9 @@ metadata:
 > "the deploy" here is the release that carries 26.5, 26.7 and 26.6's R3 residual, and the
 > baseline is the deployed 0.84.x ([[#fresh-baseline]]). That deploy flips four derive verdicts
 > fleet-wide ([[#fresh-derive]]).
-> Amended 2026-11-27 ([[#amended-2026-11-27]]): also depends on 31.1, 31.6 and both parts of 26.5
-> released; refmatrix's one forced reingest is AC-5b (Q40 = a).
+> Amended 2026-11-27 ([[#amended-2026-11-27]]): also depends on 31.1, 31.6, 26.5 and bug-220's
+> own spec released (amended 2026-12-07, L551: 26.5's former part 2 is bug-220's own spec, Q313);
+> refmatrix's one forced reingest is AC-5b (Q40 = a).
 
 rel: part-of -> [[plan-26-memory-organisation]]
 rel: reinforces -> [[feedback_deploy_tree_is_the_runtime]]
@@ -42,7 +43,8 @@ rel: depends-on -> [[refmatrix/adr-0007-instruction-architecture#memory-index]]
 **Amended 2026-11-27 (spec alignment).** align-r11-13 read this spec against `master` `34607998`.
 The lead ruled in L301 and the user answered Q115. What changed, each at its own site:
 - a new criterion, AC-5b: refmatrix's one forced reingest (Q40 = a, L162; L301), so this task
-  now waits on 31.1, 31.6 and both parts of 26.5 being released: [[#ac-5b]], [[#fresh-derive]];
+  now waits on 31.1, 31.6, 26.5 and bug-220's own spec being released (L551, Q313): [[#ac-5b]],
+  [[#fresh-derive]];
 - the release gate is one full suite in one sub-agent on `rmxtest7`
   ([[orchestration#full-suite]], L286; L301): [[#fresh-plan29]];
 - AC-1's release is major, and the baseline is the deployed release at run time: AC-1,
@@ -176,9 +178,9 @@ first.
      is unchanged from before the apply (r5 s1).
    - **AC-5b: refmatrix's one forced reingest (amended 2026-11-27; Q40 = a, L162; L301).**
      {#ac-5b}
-     - **When.** After AC-5 passes, and only when 31.1, 31.6 and both parts of 26.5 are
-       released ([[task-26.5-memory-organise-verb#parts]]). bug-185, if built by then (Q117 = a),
-       rides the same run.
+     - **When.** After AC-5 passes, and only when 31.1, 31.6, 26.5 (0.94.0, L548) and bug-220's
+       own spec are released ([[task-26.5-memory-organise-verb#parts]]; L551, Q313). bug-185, if
+       built by then (Q117 = a), rides the same run.
      - **Announced and backed up.** It changes the store on disk, so it has its own user go
        ([[orchestration#release]] step 4). `catalog.read.duckdb`, `facts.log` and `active` are
        backed up first, and the backup path is named in the summary.
@@ -186,7 +188,7 @@ first.
        time is recorded as context (63 minutes on 0.84.0, bug-252).
      - **What rides it.** 31.6's re-bind and its rel-residue cleanup, the 114 evidence-less
        edges with their manifest ([[task-31.6-one-wikilink-resolver#r9-reingest]], L136 (3)),
-       and 26.5 part 2's twin purge.
+       and bug-220's twin purge (26.5's part 2 until L551).
      - **Proof.** `rmx daemon status` shows every derive line current, compared with AC-0's
        `26.8-derive-before.log`. `rmx memory organise --check` is still clean. AC-5's recall
        checks are re-run and pass. A deferred or failed step is not a pass: it is re-run or

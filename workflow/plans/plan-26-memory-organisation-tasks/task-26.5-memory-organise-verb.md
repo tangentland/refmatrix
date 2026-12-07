@@ -5,7 +5,7 @@ title: "Task 26.5: rmx memory organise, the one mover of a memory dir's files in
 tags: [task, plan-26, verb, memory-dir, migration, backup, rollback, git]
 metadata:
   node_type: task
-  status: drafting
+  status: approved
   plan: plan-26-memory-organisation
   kind: feature
   created: 2026-11-09
@@ -15,7 +15,7 @@ metadata:
 # Task 26.5: `rmx memory organise` {#root}
 
 > Plan: [[plan-26-memory-organisation]] · kind: feature (RED and GREEN apart, L377, L379) ·
-> status: drafting · release: **0.94.0** (L548), merged before 29b's split and before CF2's
+> status: approved (L551) · release: **0.94.0** (L548), merged before 29b's split and before CF2's
 > GREEN; 26.8 stays in 0.98.0 · read at `3b3e4cca`, no `src/` or test change to `27a7bfbd` ·
 > depends on 26.1-26.4 (merged) · rewrites the 1,781-line text of 2026-11-27, archived whole as
 > [[task-26.5-memory-organise-verb-2026-11-27]].
@@ -99,10 +99,10 @@ release, is the guard on the spelling; this task adds none. {#d1-name}
   naming both; the transport's default root is ignored, as the cwd is (s11). {#d2-explicit}
 - The bridge takes the root: `_sync_memory_dir(memdir, root=)` and `_ingest_gmd_sync(root=)`,
   partition `verbs.memory_partition(root)`. `finalize_save_state` passes its `root` (r2 m8).
-  The verb reaches the bridge through `handoff`, never a new `refmatrix.cli` import (Q6).
+  The verb reaches the bridge through `handoff`, never a new `refmatrix.cli` import (Q317).
   {#d2-bridge}
 - `apply` and `rollback` refuse before the backup (exit 2, `rmx daemon start` named) when the
-  resolved store's daemon is down. Busy is not down: D5 step 7 (Q3). {#d2-daemon}
+  resolved store's daemon is down. Busy is not down: D5 step 7 (Q314). {#d2-daemon}
 
 ### D3. Preview {#d3-preview}
 
@@ -143,7 +143,7 @@ Each step runs only after the one before succeeded:
 6. Index: `memory_index.write`. A refusal here is a bug: said, exit 1, the rollback command
    printed.
 7. Bridge through the resolved daemon. The `mtype_repair` rows go through the hash gate: a
-   daemon op clears their `gmd_content_hash` first (Q4), and `forced` counts them; a moved file
+   daemon op clears their `gmd_content_hash` first (Q315), and `forced` counts them; a moved file
    is re-ingested by 26.2's move refresh anyway. The result carries `moved`, `stale_before`,
    `forced`, `moved_legacy` (equal to the preview's), `duplicate_ids`, `mtype_normalised` and
    the embed counts. A deferred bridge prints `bridge: DEFERRED behind ingest job <id>`, carries
@@ -178,7 +178,7 @@ mis-typed save-state, a duplicate id, an `mtype_repair` row, `refresh_pending > 
 `rmx save-state` prints its one-line summary on stderr, also on `SaveStateIncompleteError`;
 never on `--precompact`; not under `--no-sync`. In a flat dir it prints nothing: from 0.94.0
 until plan-27 (0.98.0) every fleet dir is flat, and a line there would ask agents to organise a
-dir no plan window has reached (Q7). Save-state never moves a file (plan Q2, L301). {#d7-body}
+dir no plan window has reached (Q318). Save-state never moves a file (plan Q2, L301). {#d7-body}
 
 ### D8. bug-213 rides here {#d8-bug213}
 
@@ -193,9 +193,9 @@ judged against the real memdir; None is one `Error:` line naming the target (R-2
 ### D9. Scope {#parts}
 
 26.5 is one build again: the verb and bug-213. The 2026-11-27 split's part 2, the bug-220
-reroute, leaves for its own spec (Q2). bug-208 leaves for a bug fix merged before this task's
-GREEN (Q1): its premise, "no live dir takes the `savestates/` branch until 26.5 writes the
-marker", broke on 2026-12-04 (L373). bug-202's two rows are 27.5's (Q114 = a). This task edits
+reroute, leaves for its own spec (Q313). bug-208 is not part of 26.5: it is a one-agent bug fix
+merged before this task's GREEN (Q312). Its old premise, "no live dir takes the `savestates/`
+branch until 26.5 writes the marker", broke on 2026-12-04 (L373). bug-202's two rows are 27.5's (Q114 = a). This task edits
 no `_DERIVE_PASS_MODULES` module, so its release flips no derive verdict and need not wait for
 Q40's window. {#parts-body}
 
@@ -272,9 +272,9 @@ module. {#files-why}
 | `src/refmatrix/memory_layout.py` | `memdir_of` (new) | D8's resolver |
 | `src/refmatrix/verbs.py` (5,473 lines, unsplit) | the verb (new); `writes_memory`; the two CLI-twin tables | D1 |
 | `src/refmatrix/daemon.py` (8,385, unsplit) | `_run_ingest_gmd_body`'s `marker_roots`; one new op in `OPS` | D8; D5 step 7's scoped hash clear |
-| `src/refmatrix/store.py` (9,426, unsplit) | a named-rows form of `Store._clear_gmd_content_hashes` | D5 step 7 (Q4) |
+| `src/refmatrix/store.py` (9,426, unsplit) | a named-rows form of `Store._clear_gmd_content_hashes` | D5 step 7 (Q315) |
 | `src/refmatrix/discovery.py` | `root_from_projects_slug` | D2: the caller's root left out, for this verb |
-| `src/refmatrix/handoff.py` | `finalize_save_state`; the bridge entry the verb calls | D2 (r2 m8, Q6) |
+| `src/refmatrix/handoff.py` | `finalize_save_state`; the bridge entry the verb calls | D2 (r2 m8, Q317) |
 | `src/refmatrix/cli/__init__.py` | `_sync_memory_dir`, `_ingest_gmd_sync` | `root=`, `marker_roots` |
 | `src/refmatrix/cli/memory_cmds.py`, `cli/ingest_cmds.py` (`ingest_gmd`), `cli/state_cmds.py` (`save_state`) | the command; the memdir; the save-state line | D1, D8, D7 |
 | `mod/src/generated/*`, `docs/ARCHITECTURE.md` | regenerated | `modgen --write`, `scripts/gen-cli-tree.py` |
@@ -306,20 +306,20 @@ Carried, restated above:
 Changed:
 - "Only `--apply` writes the marker", and rollback always moving it aside: L373 placed a bare
   marker on refmatrix's dir. D5 step 5 merges its keys; D6 restores the archive's state; 26.3
-  GREEN's "no `savestates/` remains" holds for a flat archive only (Q5). {#ledger-marker}
+  GREEN's "no `savestates/` remains" holds for a flat archive only (Q316). {#ledger-marker}
 - "Built after plan-29": 29.2, 29.3 and 29.6 are not built. This spec is written against
   today's tree, cites by symbol, and whichever lands second adapts (the bridge's `root=` becomes
   29.3 slice h's write context). {#fresh-plan29}
 - AC-5's forced re-bridge of every save-state → the `mtype_repair` rows only, by a scoped hash
-  clear, so no derive-pass module is edited (Q4). {#ledger-force}
-- New: an apply refuses when the resolved daemon is down (Q3). The runner is the lane slots.
+  clear, so no derive-pass module is edited (Q315). {#ledger-force}
+- New: an apply refuses when the resolved daemon is down (Q314). The runner is the lane slots.
   {#ledger-new}
 
 Moved out or cut:
-- bug-208's precondition → its own bug fix (Q1); the archived
+- bug-208's precondition → its own bug fix (Q312); the archived
   [[task-26.5-memory-organise-verb-2026-11-27#ac-208]] legs are its tests. {#ledger-208}
 - Part 2, the bug-220 reroute
-  ([[task-26.5-memory-organise-verb-2026-11-27#bug220-route]]) → its own spec (Q2). {#bug220-route}
+  ([[task-26.5-memory-organise-verb-2026-11-27#bug220-route]]) → its own spec (Q313). {#bug220-route}
 - The cross-store reroute, R-220c → bug-220's spec. {#r-220c}
 - `rel:` edges across the twin purge, R-220f → bug-220's spec; M2 answered its probe: the purge
   loses the edge ([[measurement-m2-cross-partition-rel-2026-11-29#answer]]). {#fresh-rel}
@@ -339,7 +339,7 @@ Moved out or cut:
 - bug-202's amendment (Q114 = a) → as above. {#bug202-amended}
 - Revision rounds 1-14, the approvals and the freshness note → history in the archive.
   {#rev-round-6}
-- Round 7's bsd-spec-t2 answers → history; their bug-220 rules go with Q2. {#rev-round-7}
+- Round 7's bsd-spec-t2 answers → history; their bug-220 rules go with Q313. {#rev-round-7}
 - The freshness revision of 2026-11-15 → history; its proposals are decided (L138, L162).
   {#rev-note-fresh}
 
@@ -356,12 +356,12 @@ Moved out or cut:
 - **The live dir, four releases early.** The verb is deployed in 0.94.0 and 26.8 runs in
   0.98.0, so any session may preview or apply its own dir first. D10 makes that safe; nothing
   gates it. {#l548-live}
-- **The save-state line** prints only in a marked dir (D7, Q7): until plan-27, every other fleet
+- **The save-state line** prints only in a marked dir (D7, Q318): until plan-27, every other fleet
   dir is flat. {#l548-line}
 - **No derive window.** The task flips no derive verdict (D9), so it needs no Q40 reingest; its
   release's full suite is 29b's baseline (L549). {#l548-derive}
-- **bug-208 and bug-213.** 6b's group E lists both under "T2 26.5". bug-213 rides here (D8);
-  bug-208 is Q1. {#l548-bugs}
+- **bug-208 and bug-213.** 6b's group E listed both under "T2 26.5". bug-213 rides here (D8);
+  bug-208 is fixed now by its own agent, outside 26.5 (Q312, L551). {#l548-bugs}
 
 ## What others need from it {#needs}
 
@@ -375,29 +375,26 @@ Moved out or cut:
   {#needs-267}
 - **plan-27 (0.98.0):** each window reads its dir's marker first; a `backup` key means a
   session organised it already. {#needs-27}
-- **bug-220 does not fold in** (Q2). {#needs-220}
+- **bug-220 does not fold in** (Q313). {#needs-220}
 
-## Open questions {#questions}
+## Settled questions {#questions}
 
-- **Q1, bug-208:** (a) a bug fix of its own in 0.94.0 (6b's group E), merged before this
-  task's GREEN, since L373's marker made the `savestates/` branch live on 2026-12-04; (b) keep
-  it inside 26.5. Recommend (a). {#q1}
-- **Q2, bug-220:** (a) its own one-page spec, written from the archive's `#bug220-route` with
-  M2's answer, released with 31.6 in Q40's window (0.98.0) before 26.8's AC-5b; (b) keep it as 26.5
-  part 2. Recommend (a). {#q2}
-- **Q3, an apply whose resolved daemon is down:** (a) refuse before the backup, exit 2; (b)
-  move, skip the bridge, leave `--check` red. Recommend (a): no store write outside the daemon,
-  and nothing half done. {#q3}
-- **Q4, the force:** (a) a daemon op clears the named rows' `gmd_content_hash`
-  (`Store._clear_gmd_content_hashes`, scoped), so no derive verdict flips; (b) a new
-  `ingest_gmd_paths` input, which flips `gmd` and `sessions`. Recommend (a). {#q4}
-- **Q5, ADR-0005 `#marker`** says only `organise --apply` writes the marker, and L373 placed one
-  by hand: (a) ch-architect amends `#marker` (a bare `{"layout": 1}` is valid; the verb merges
-  its keys) when this spec is approved; (b) leave the ADR. Recommend (a). {#q5}
-- **Q6, the bridge's home:** (a) `root=` on today's `_sync_memory_dir`, reached through
-  `handoff`; 29.3 slice h moves it later; (b) move it into the engine now. Recommend (a). {#q6}
-- **Q7, the save-state line in a flat dir:** (a) print nothing there until the dir is
-  organised; (b) print it everywhere, as plan Q2's report-only verdict had it when 26.5 shipped
-  beside 26.8.
-  Recommend (a): from 0.94.0 to 0.98.0 the line would ask agents in every flat fleet dir to
-  organise ahead of plan-27, and it costs tokens on every save. {#q7}
+The user answered all seven with the recommended option, (a): L551, 2026-12-07. This spec's
+Q1-Q7 are Q312-Q318.
+
+- **Q312 (Q1) = a, bug-208:** a one-agent bug fix of its own, merged before this task's GREEN,
+  since L373's marker made the `savestates/` branch live on 2026-12-04. It is not part of 26.5.
+  {#q1}
+- **Q313 (Q2) = a, bug-220:** its own one-page spec, written from the archive's
+  `#bug220-route` with M2's answer, released with 31.6 in Q40's window (0.98.0) before 26.8's
+  AC-5b. {#q2}
+- **Q314 (Q3) = a, an apply whose resolved daemon is down:** refused before the backup, exit 2
+  (D2). {#q3}
+- **Q315 (Q4) = a, the force:** a daemon op clears the named rows' `gmd_content_hash`
+  (`Store._clear_gmd_content_hashes`, scoped), so no derive verdict flips (D5 step 7). {#q4}
+- **Q316 (Q5) = a, ADR-0005 `#marker`:** amended with this approval
+  ([[refmatrix/adr-0005-memory-dir-layout#amend-2026-12-07]]): a bare `{"layout": 1}` is valid,
+  and the verb merges its keys (D5 step 5, D6). {#q5}
+- **Q317 (Q6) = a, the bridge's home:** `root=` on today's `_sync_memory_dir`, reached through
+  `handoff`; 29.3 slice h moves it later (D2). {#q6}
+- **Q318 (Q7) = a, the save-state line:** it prints only in a marked dir (D7). {#q7}
