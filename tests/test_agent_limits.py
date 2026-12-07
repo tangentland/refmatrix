@@ -741,8 +741,8 @@ def test_a_later_line_outside_the_amendments_is_ignored_and_counted(where):
 def test_a_subagent_cannot_edit_its_own_brief():
     """AC-6 `[own-brief]` (D7): a subagent's Edit, Write, MultiEdit or NotebookEdit whose path
     resolves to its launch row's brief (absolute, with `..`, or relative to the envelope's cwd)
-    is denied with a reason naming the rule; another file is not touched by the step; the same
-    Edit from the main session gets nothing from this step."""
+    is denied with a reason naming the rule and asking for L558's raise request; another file is
+    not touched by the step; the same Edit from the main session gets nothing from this step."""
     rig = Rig()
     aid = "lim-ownbrief"
     brief = rig.brief("lim-ownbrief", brief_text(first="limits: commits=3"))
@@ -768,6 +768,8 @@ def test_a_subagent_cannot_edit_its_own_brief():
         if not (out and out.get("permissionDecision") == "deny"
                 and "limit" in reason.lower() and "brief" in reason.lower()):
             problems.append(f"{tool} {path}: not denied with the rule named: {out}")
+        elif not all(item in reason for item in RAISE_ITEMS):       # L558
+            problems.append(f"{tool} {path}: the deny does not ask for a raise request: {out}")
     assert not problems, "\n".join(problems)
     assert brief.read_text() == brief_text(first="limits: commits=3"), "the brief was changed"
     iu.assert_nothing(rig.call(aid, "Edit", {"file_path": str(other), "old_string": "a",

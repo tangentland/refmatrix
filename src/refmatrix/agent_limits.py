@@ -363,11 +363,13 @@ def near_notice(name: str, keys: "list[str]", t: dict, limits: "dict[str, int]",
 
 
 def _own_brief_reason(res: Resolved, t: dict) -> str:
-    """D7's reason: the rule, the brief, and the agent's counts against its limits."""
+    """D7's reason: the rule, the brief, the agent's counts against its limits, and L558's raise
+    request (an agent editing its brief wants more; the lead judges the request)."""
     counts = ", ".join(f"{k} {fmt(t[k])}/{res.limits[k]}" for k in KEYS)
     return (f"[rmx limit] {res.name}: you may not edit your own brief ({res.brief}): it holds "
             f"your run limits (L403: {counts}). Only the lead raises a limit, by an amendment to "
-            f"the brief. You may still report your result and use {SEND_MESSAGE}.")
+            f"the brief: if you need more, send the lead a raise request with {SEND_MESSAGE}: "
+            f"{RAISE_REQUEST}. You may still report your result.")
 
 
 def _edit_target(env: dict) -> "str | None":
