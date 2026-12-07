@@ -35,13 +35,12 @@ Re-issue `/goal finsih the mod/plugin development` to resume. {#active-goal-body
 - **Agents running at save time:** green-6d · ch-builder (GREEN) · branch `green-6d` · clone
   `/Volumes/littlebig/refmatrix-green-6d` · base `47b8e651` (red-6d `0f41a945` + master) · artifact
   `workflow/implementation_summaries/green-6d.md` + commits · brief `workflow/agents/green-6d.md`
-  (A1). red-6d is done (39 of 40 seen failing). Also: tri-6b · ch-builder (Sonnet, medium) · branch `tri-6b` · clone
-  `/Volumes/littlebig/refmatrix-tri-6b` · base `25c4bc76` · artifact `workflow/plans/6b-triage.md`
-  · brief `workflow/agents/tri-6b.md`; arch-295b · ch-architect · branch `arch-295b` · clone
-  `/Volumes/littlebig/refmatrix-arch-295b` · base `25c4bc76` · artifact the revised task-29.5 spec ·
-  brief `workflow/agents/arch-295b.md`. Done and idle: green-0930w/r/f, fix-601, arch-6d, red-0930.
+  (A1). red-6d is done (39 of 40 seen failing). Done and merged 2026-12-07: tri-6b (the 6b
+  triage, `55bb3a01`; awaits the user's one approval after 0.93.0's go / no-go) and arch-295b (the
+  29.5b spec, approved L532). Done and idle: green-0930w/r/f, fix-601, arch-6d, red-0930. The
+  0.93.0 pass's brief is drafted: `workflow/agents/bsd-0930b.md` (HEAD_SHA, MERGE_6D at dispatch).
 - **Pending user decisions:** none open (Q256-Q262 answered: L531, 0.94.0's planning started
-  read-only). Next Q is Q263.
+  read-only; Q263-Q270 answered: L532). Next Q is Q271.
 - **Recorded this session:** L526-L530, Q250-Q255 ([[ledger-rulings]], [[ledger-questions]]).
 - **The user's to-dos:** none (`claude auth login` done 2026-12-07).
 
@@ -60,8 +59,13 @@ Re-issue `/goal finsih the mod/plugin development` to resume. {#active-goal-body
 - bug-599 (nudge on a fresh session's first prompt), bug-602 (`merge-master.sh` merges a stale
   local master), bug-603 (helix's swallowed OSErrors): 0.94.0's triage.
 - The OPEN.md rows 0930-B1..B3 leave only after the release pass confirms them.
+- **The littlebig cull resumes after 0.93.x ships** (L532): 60 clones archived and removed
+  (`/Volumes/littlebig/refmatrix-archive-2026-12-07/`, with `inventory.sh` and `archive.sh`);
+  `arch-242` and `295` restored (the user: active). Ask the user for the keep list first.
+- Window 1's ask count ran 2026-12-07 (`workflow/review-output/stats/window1/asks-2026-12-07.txt`:
+  19 approved asks to judge, 0 declined, 1 unjoined) for L351's promotion; the 1m limits review is
+  due after 2026-12-07 23:55 (`scripts/stats-limits-review.py review`; today's snapshot taken).
 - The curator queue holds ~250 undrained changes; `MEMORY.md` at 23,880 of 24,000 chars.
-- Due 2026-12-07: `scripts/stats-window1-asks.py` (L351) and `scripts/stats-limits-review.py`.
 
 ## Resume {#resume}
 
