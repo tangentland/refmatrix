@@ -19,7 +19,8 @@ metadata:
 > the loop's cause is 33.8), bug-609 · read at `f34e32e7`; every line cited was checked there.
 > Approved by L537 with Q289's rotation ([[#d2-rotation]]) and every other question (a); a
 > segment's close drives the work through the rotate event ([[#d2b-event]]; the user,
-> 2026-12-07, through the lead); Q-h (its subscriber list) is the user's to pick.
+> 2026-12-07, through the lead); Q-h answered (Q293 = a, L540): `summary` is the third
+> built-in subscriber, every other candidate later or elsewhere.
 
 rel: part-of -> [[plan-33-consolidation-and-gc]]
 rel: implements -> [[plan-33-consolidation-and-gc#steps-table]]
@@ -133,8 +134,9 @@ no hook config, nothing a CLI or hook process loads. {#d2b-lead}
   count in status; the next subscriber and the next event still run.
 - **Registered at daemon start, in this order**, the three this task builds: `rollup` (D2 point
   4), `limits` (point 3, over the whole class, offering what is past either limit, point 5),
-  and `summary` if Q-h takes it. Other subscribers are Q-h's list; each later task registers
-  its own. {#d2b-body}
+  and `summary` (one `rmxd.log` line per closed segment from its rollup: rows, days, error
+  rate, hook bytes per prompt; Q293 = a, L540). Every later subscriber is Q-h's table's, and
+  each later task registers its own. {#d2b-body}
 
 ## D3. How the offer reaches the user, and the answer {#d3-offer}
 
@@ -259,7 +261,8 @@ every other kind keeps its body, which two `rmx telemetry` reports read (`teleme
   subscribers run on the tick thread in registration order, each once per segment; a raising
   subscriber is said and counted and the next one runs; after a daemon restart between two
   subscribers only the missing one runs; a close's rollup and offer are in place before the
-  next tick interval would have run (the tick interval set long in the test). {#ac-13}
+  next tick interval would have run (the tick interval set long in the test); each close
+  writes one `summary` line, and a re-run after a restart writes none. {#ac-13}
 - **AC-14** A ledger that never fills a segment: at day 0 + 61 the tick seals its rows older
   than 60 days into a segment, rolls it up and offers it, and keeps the newer rows live.
   {#ac-14}
@@ -287,7 +290,7 @@ Locks are held by a real `jsonl_ledger.locked` in the test, never patched. {#red
 | R10 | `test_a_launchd_log_is_capped_at_start` [daemon "already running" start; hub; session indexer] | `tests/test_telemetry_retention.py` | AC-10; the test opens the file `O_APPEND` as launchd does (the faked boundary, registered) | `AssertionError: daemon.stderr.log 5 MiB over a 4 MiB cap at start` |
 | R11 | `test_an_empty_bus_wait_is_a_count_not_a_row` [20 empty + 1 delivering; window end; host stop] | `tests/test_hub_http.py` | AC-11 | `AssertionError: 21 cli.log rows for 20 empty waits and one delivery` |
 | R12 | `test_query_log_keeps_no_prompt_text` [scan row; context row keeps its body] | `tests/test_telemetry_outcomes.py` | AC-12 | `AssertionError: prompt text in query.log` |
-| R13 | `test_the_rotate_event_runs_each_subscriber_once_off_the_request_thread` [gated subscriber, append returns; order; a raising subscriber; restart between two subscribers; tick interval set long] | `tests/test_telemetry_retention.py`, an in-process `Daemon` (the `_make_daemon` shape of `tests/test_daemon_dense_ops.py`) with a test subscriber registered through `retention.on_rotate` | AC-13 | `AttributeError: module 'refmatrix' has no attribute 'retention'` |
+| R13 | `test_the_rotate_event_runs_each_subscriber_once_off_the_request_thread` [gated subscriber, append returns; order; a raising subscriber; restart between two subscribers; tick interval set long; one `summary` line per close] | `tests/test_telemetry_retention.py`, an in-process `Daemon` (the `_make_daemon` shape of `tests/test_daemon_dense_ops.py`) with a test subscriber registered through `retention.on_rotate` | AC-13 | `AttributeError: module 'refmatrix' has no attribute 'retention'` |
 | R14 | `test_a_ledger_that_never_fills_is_cut_by_age` [hook_failures rows 61 and 10 days old; a class with no row past 60 days (nothing sealed)] | `tests/test_telemetry_retention.py` | AC-14 | `AssertionError: no retention run in daemon status after the tick` |
 
 {#red-table}
@@ -353,8 +356,8 @@ against master at the merge ([[spec-lessons#i-stale-by-another-task]]). {#specs-
 
 ## Questions {#questions}
 
-Q-a to Q-g answered by the user on 2026-12-07 (L537). Q-h is open: the user picks the list;
-the built-in `rollup` and `limits` subscribers do not wait on it. {#q-lead}
+Q-a to Q-g answered by the user on 2026-12-07 (L537); Q-h on the same day (Q293 = a, L540).
+{#q-lead}
 
 - Q-a (Q286): the reap's trigger: **(a)** the daemon's tick; (b) on append. Answered (a);
   refined by the user's later input (rotation triggers the work): the daemon's own close of a
@@ -373,7 +376,8 @@ the built-in `rollup` and `limits` subscribers do not wait on it. {#q-lead}
   here. Answered (a); the lead writes the deferral row. {#q-f}
 - Q-g (Q292): the empty-wait window: **(a)** an hour; (b) a day. Answered (a): D9. {#q-g}
 - Q-h: which subscribers the rotate event ([[#d2b-event]]) carries beyond `rollup` and
-  `limits`. One recommendation per candidate; the user picks the list. {#q-h}
+  `limits`. One recommendation per candidate. Answered (a), each candidate as recommended:
+  `summary` in 33.2 (D2b, AC-13). {#q-h}
 
 | candidate | what it does on a close | rec |
 |---|---|---|

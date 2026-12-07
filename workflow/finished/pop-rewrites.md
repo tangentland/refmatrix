@@ -488,3 +488,93 @@ registry row.
 | **T4 write path** | bug-185 (bug-186, 221); 23.2; 23.1 (bug-099, 106, 177); 23.3; 23.5 (bug-136's rider); adopted 194, 203, 207 | 23.4; the 16.6 slice (bug-120); plan-17; plan-18; backlog 097 |
 | **T5 grep surface** | — | 16.1-16.5 (bug-081, 102, 167, 174, 222); backlog 180; 22.1 after 16.1 |
 | **T6 graph integrity** | bug-218 (bug-223); 31.2 with 22.6 R4 (bug-107, 247); G22; G30 (in 30.6) | plan-22's rest (bug-086 is 22.3; bug-219's census is 22.1a's); plan-20; backlog 119, 121, 124 |
+
+## Queue notes retired 2026-12-07 (L541) {#queue-notes-2026-12-07}
+
+The POP's lines 122-204 (after-mod note, the 29.5 quiet window, the releases pointer, the
+standing notes, the known stale points) as they stood when the user chose to retire them
+and keep the live rules. The pointer, plan-29's rules and L78's delegated starts stay in
+[[plan-of-plans#queue-notes]]; the other anchors are in [[plan-of-plans#retired]].
+{#queue-notes-2026-12-07-lead}
+
+**After the mod's initial work** (not part of this queue): every post-mod item is re-evaluated
+against the mod as built (keep, re-spec, merge or drop) before any is built (L127, L129); the items
+row 7 names are specified with the mod work, not re-evaluated one by one (L361).
+
+
+#### What sequences around 29.5
+
+29.5 shipped in 0.90.4 (the `cli.py` package move, L355 (b)), so no window holds; this section is triaged with [[plan-of-plans#queue-stale]] in row 6b (L506). 29.5 needs `cli.py`, `store.py`, `daemon.py` and `verbs.py` quiet. Read from each spec's Files
+section.
+
+| group | tasks | rule |
+|---|---|---|
+| **Free of the four modules:** may run beside plan-29 at any time, 29.5's window included | M lane: T0.6, G32, the `rel:` probe, 25.2's R0 replay (after G32), bug-218's R0. Build: 31.3 (scripts, `lint-gmd.sh`), 31.4 (`tools/gmd/lint.py`, docs), T0.2 (`conftest.py`, scripts), T0.3 (tests, `eval/`), T0.8 (`telemetry.py`), 29.1 (docs and a checker). P lane: plan-31's spec reviews, 30.6's spec, plan-24's amends notes | no ordering against 29.5 |
+| **Edit the four modules and are scheduled before 29.5:** merged before its window opens, or held until after it | T0.4 (`cli.py`, `daemon.py`, `store.py`), T0.5 (`cli.py`, `verbs.py`), T0.7 (`daemon.py`), 31.5 step 0 (`cli.py`, `verbs.py`, with `scan.py`, `telemetry.py`, `composite.py`; no hook command changes, so no install window; `hooks.py` only in the R8 cut), 31.1 (`cli.py`, `daemon.py`, with `ingest_gmd.py`), 31.6 (one method in `store.py`, with `ingest_gmd.py`; after 31.1); I1.b (a thin `cli.py` registration, with 10.3; or held until after 29.5, L226) | all on `master` at step 4's sha, which is 29.5's baseline |
+| **Edit the four modules and come after 29.5:** built on the split tree | 29.3, 29.2; 31.2 (`daemon.py`, and `store_removal.py`, which exists only after the split); 30.4 (`store.py`, `daemon.py`); G22 (`cli.py`, `store.py`, `verbs.py`); 26.5, 26.7, the 26.6 R3 residual, 26.9, 27.0; 25.2, 25.3; bug-185 (row 5b since Q117 = a; its place against 29.5 is stated in that row), 23.1, 23.3, 23.5; bug-218 R1-R7; 21.2, 21.4; 31.5's cut | none starts its RED before 29.5 merges; 29.6 re-points their citations |
+| **No `src/` at all** | 30.0, 30.6 with G30, 21.5 phase M, 26.8, 27.1 to 27.6 except 27.0 | live steps and measurements; they wait only on what they measure or roll out |
+
+##### Releases
+
+In its own file: [[release-plan]] (`workflow/releases.md`): the order, the gates and the state of each release, and the contingent setting ([[release-plan#queue-releases-contingent]]).
+
+#### Standing notes on the queue
+
+- **Specs are on master as they stand** ([[plan-of-plans#freeze-specs]]). A stale citation is reconciled by
+  the RED author before the test is written; [[plan-of-plans#queue-stale]] lists what is already known.
+- **No task that touches `cli.py` or `store.py` is in flight during step 7.** Everything in
+  steps 9-15 builds on the post-29.5 tree; 29.6 re-points the specs' line citations once.
+- **Rules plan-29 sets for every later task.** Every later write method joins 29.2's writer
+  `Protocol`. A broad `except` already owned by an approved spec is allow-listed with that
+  task's id, not pulled into 29.3 (bug-223 by bug-218; bug-123 by 18.3; bug-119 by 17.4).
+  29.3's query half lands before 29.2's strict `query`. G22's BEFORE and AFTER are both taken
+  after 29.3 ([[plan-review-fable-2026-11-14-queue#p29-4]]).
+- **G22 changes `consolidate.py`,** so its release is the trigger for plan-29's held rows on
+  that file ([[plan-of-plans#dormant]]; L110).
+- **Standing deploy go** (the user, L106): a plan-29 release whose suite equals the baseline by
+  E line deploys with the user told first. A release that changes a store on disk (29.5's merge,
+  29.2 R7's two deploys, plan-30 release B, G22's re-derives) is outside it and has its own go
+  ([[orchestration#release]]).
+- **Freeze and WIP limit (L352, the user, 2026-11-29):** no new spec, measurement or exploratory row until window 1 is installed and H1.c2 and H1.c3 merge; then at most 3 rows in flight, release work excluded. Non-hook instruction work takes the small path (L354).
+- **Install windows are user-gated and batched** where they fall together. I1 has two (L226):
+  the first after I1.b and I1.c's first denies (it carries 10.3's PreCompact entry); the second
+  after I1.d, I1.e and I1.g. I1.f and I1.h (with 21.4 R4) install files and ride the second or a
+  release.
+- **Delegated starts** (L78): plan-27's migration runs when its own preconditions hold, with the
+  user told at the start. Every other user gate in the table stops the queue.
+- **bug-182's overruns are re-counted after plan-30 release C** (L128); its fix stays post-mod
+  with 25.1b.
+
+#### Known stale points, reconciled at RED
+
+**Frozen tracks (Q41 = a, L162; superseded by L231 (2) under L165):** a frozen track that reaches the spec window gets an architect re-read and the lead's read, no ch-bsd round; the held revisions (T2 `3a4d430`, bug-218 `b2e2451`) merge on the lead's read.
+
+**Reingest window (Q40 = a, L162):** one forced reingest per store after 31.1, 31.6 and 26.5 have all landed (refmatrix at 26.8; others in their plan-27 windows), carrying 31.6's re-bind and rel-residue cleanup.
+
+**31.2:** D14's reading is (a) (Q38, L162); its conditional `#r7-line` text takes (a) at RED.
+
+**T2 (26.5-26.9, plan-27):** RED starts from `spec-t2-fresh` `3a4d430` merged on the lead's read (L231 (2); no bsd round), never master's text alone (merged 2026-11-27 on branch `spec-amend-r11-13`, with the row-11 amendments of L301 and Q112 to Q115 on top; 26.9 and plan-27 were merged as the revision left them and are not yet aligned); read [[agent-brief-t2-red-notes]] (L138).
+
+**bug-218:** read [[agent-brief-bug218-red-notes]] (arch-t56, ten traps and two design gaps, L137) with the spec.
+
+Every point here is triaged in row 6b's release (L506): done, obsolete, folded into its owner, routed to row 7, or fixed. From the 2026-11-14 reviews, for the tasks in the queue. The specs were approved on 2026-11-13
+at `1cf3b9f`; 0.83.0 and 0.84.0 shipped after.
+
+| task | what the RED author reconciles first | evidence |
+|---|---|---|
+| 26.5 | the reroute's cause comes from `classify_transport_error`, not a second classifier; a `deferred` bridge is "not proven"; a refused tracked catalog counts as `rerouted_failed`; AC-1's "never from the cwd" is false at its own resolver; an MCP `project` naming another store is a `VerbArgsError`; the twin purge re-pends each inbound `rel:` first (M2's answer) | [[plan-review-fable-2026-11-14-memory#s5]], [[plan-review-fable-2026-11-14-memory#s7]], [[plan-review-fable-2026-11-14-memory#s8]], [[plan-review-fable-2026-11-14-memory#s21]], [[plan-review-fable-2026-11-14-memory#s11]], [[plan-review-fable-2026-11-14-memory#s10]] |
+| 26.8, 27.6 | "zero errors" passes with nothing bridged when the bridge is deferred; the absence of stale subjects from recall is assertable now; 26.8's baseline is the deployed build | [[plan-review-fable-2026-11-14-memory#s7]], [[plan-review-fable-2026-11-14-memory#s9]], [[plan-review-fable-2026-11-14-memory#s12]] |
+| 26.9 | AC-1 is not RED at HEAD: restate it as a guard plus the planted-family measurement | [[plan-review-fable-2026-11-14-memory#s22]] |
+| 27.1 | **AC-0 orders a tree walk the user forbade:** start from the known roster and `discover_roots()`; `install-hooks --check` cannot see git hooks (bug-209) | [[plan-review-fable-2026-11-14-memory#b3]], [[plan-review-fable-2026-11-14-memory#s30]] |
+| 27.3, 27.4 | 27.3 is half done (the `~/enduris/thiquet` LaunchAgent is already uninstalled); 27.4 starts the daemon before it writes | [[plan-review-fable-2026-11-14-memory#s13]], [[plan-review-fable-2026-11-14-memory#s8]] |
+| 25.3 | R8's hub degree must say whether `denotes` rows count | [[plan-review-fable-2026-11-14-memory#s14]] |
+| 10.3 | R4 exits non-zero on SessionStart, which drops the command's stdout; its text assumes 25.1b ships in the same window | [[plan-review-fable-2026-11-14-memory#s19]] |
+| 21.2, 21.4 | three of 21.2's nine gold files are `cli.py` or `store.py`: re-freeze after 29.5; both take their baseline from one catalog copy made after bug-241 went live (it is live, `4c6a0c6`) and before G22 deploys | [[plan-review-fable-2026-11-14-memory#s31]] |
+| bug-185 | the golden is recorded on the post-bug-241 tree; a silent fallback in `ingest_path`'s GMD dispatch is counted and exits non-zero | [[plan-review-fable-2026-11-14-store#bug185-silent-fallback-in-ingest-path]] |
+| 23.1 | **R11 rebuilds the promote path bug-212 removed:** `_write_or_local` gains `create=`, no `Store(` in `handoff.py`; R8's merge text is stale after bug-216 and bug-227 | [[plan-review-fable-2026-11-14-store#t231-promote-digest-predates-bug212]] |
+| 23.3, 23.5 | 23.3 is stale against 26.2; 23.5 AC-5 omits `pending_refs` | [[plan-review-fable-2026-11-14-store#task233-stale-vs-26-2]], [[plan-review-fable-2026-11-14-store#t235-ac5-omits-pending-refs]] |
+| bug-218, G22 | fleet stores are found from the known roster, never by a tree walk | [[plan-review-fable-2026-11-14-store#fleet-list-stale]] |
+| G22 | **AC-5 orders a row that is never in the pack;** the `denotes` fold against the exclusion needs a row and an AC; its adjacency edits land on plan-30's rewritten build | [[plan-review-fable-2026-11-14-store#dq1-recall-leg-and-fifth-gate]], [[plan-review-fable-2026-11-14-store#dq1-denotes-fold-vs-exclusion]] |
+| G30 (in 30.6) | its precondition names the forced reingest after bug-241 and the recorded recount (done, `4c6a0c6`) | [[plan-review-fable-2026-11-14-store#denotes-eval-precondition-names-the-reingest]] |
+| 22.6 R4 (in 31.2) | its `rel:` fixtures and mutations predate `clear_rel_evidence` | [[plan-review-fable-2026-11-14-store#s226-rel-fixtures-predate-rel-evidence-clear]] |
+| every spec with an AST pin or a qualified name on `cli.py` / `store.py` | re-proven to fail on its synthetic bypass after 29.5 | [[plan-review-fable-2026-11-14-store#ast-pins-break-under-29-5]] |
