@@ -24,7 +24,8 @@ deployed, and `main` plus the tags `rmx--v0.92.0`, `rmx--v0.93.0`, `rmx--v0.93.1
 user's word, L590). {#active-goal-body}
 
 - **Agents running** (0.94.0's first wave, base `119ea8c9`, ch-builder RED, briefs `workflow/agents/red-<id>.md`,
-  clones `/Volumes/littlebig/refmatrix-red-<id>`): red-350 (35.0), red-331 (33.1), red-332 (33.2). On resume:
+  clones `/Volumes/littlebig/refmatrix-red-<id>`): red-350 (35.0), red-332 (33.2); red-331 done (`2f4375c0`), green-331 (33.1's GREEN, clone
+  `/Volumes/littlebig/refmatrix-green-331`, base `3fdab570`, brief `workflow/agents/green-331.md`). On resume:
   `git -C <clone> log --oneline 119ea8c9..red-<id>`.
   Beside them (L592, base `7f21020c`, briefs `workflow/agents/<id>.md`, clones `/Volumes/littlebig/refmatrix-<id>`):
   arch-wh (ch-architect: row wh's, 36.9's and 36.10's specs), chg-lc (row lc: bug-488 + L580),
