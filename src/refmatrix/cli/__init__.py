@@ -2079,7 +2079,10 @@ def _memory_partition_default(*, timeout: float = 10.0, root: "Path | None" = No
     replica, then the daemon, then (no daemon) the shared closed-after
     detector `verbs.legacy_memory_partition_exists`. A probe that fails
     keeps the CLI's long-standing behaviour: warn, and use the project
-    partition for THIS command only (nothing is cached)."""
+    partition for THIS command only (nothing is cached).
+
+    `root` (task 26.5 AC-1): the store a caller named (the memory bridge of a save-state or an
+    organise for another store); None is the active CLI invocation's `_root()`."""
     from refmatrix import verbs as _verbs
     from refmatrix.store import default_partition_name
     if root is None:
