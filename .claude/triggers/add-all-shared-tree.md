@@ -17,6 +17,9 @@ unit:
     # L341: a `cd $S` / `git -C $S` whose `S` the same command assigned earlier resolves (P10),
     # and a store tree whose resolved path is under a temp root is a scratch store, no store
     # (P11: a `git init` + `git add -A` sandbox under `/private/tmp` passes).
+    # bug-662 (A1 on L591): `where: store` reads a function body where it is called and a target
+    # bound only to temp-root paths as dev-rmx-live-store says (its comment names the accepted
+    # under-matches). An agent's own clone has no store, so it is no store tree already.
     - event: PreToolUse
       tool: Bash
       match:
@@ -64,6 +67,14 @@ unit:
           tool_name: Bash
           tool_input: {command: "git commit --amend --no-edit"}
         store: present
+      # bug-662 (A1 on L591, green-1m): an agent's own clone, a repo with no store
+      - envelope:
+          hook_event_name: PreToolUse
+          session_id: fixture-session
+          tool_name: Bash
+          tool_input: {command: "git add -A && git commit -qm wip"}
+        repo: {files: {README.md: x}, commits: 1}
+        store: absent
 ---
 
 # Stage your own paths {#root}

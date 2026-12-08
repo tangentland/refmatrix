@@ -5,7 +5,7 @@ title: "practice/tdd, slot test-run: a test run writes its output to a file (R04
 tags: [instruction-unit, ask, practice-tdd, test-run]
 metadata:
   node_type: unit
-  version: 1.0.2
+  version: 1.1.0
   practice: tdd
   slot: test-run
 unit:
@@ -35,12 +35,17 @@ unit:
     # body fed to `cat` / `python3 -` is not a test run (accepted carve-out, L289 (5): such
     # a script that shells out to pytest passes); `bash -c` / `eval` / a heredoc fed to a
     # shell are read.
+    # bug-663 (A1 on L591): `where: project`, the run's own directory (`cd X &&` moves it) in a
+    # git work tree that carries rmx instructions (`.claude/rmx-instructions.json` at its top):
+    # the project or an agent's clone of it. A run in another repo (`cd <llm-tldr clone> &&
+    # pytest …`) or in a `mktemp` sandbox is not this project's; an unresolved `cd` holds.
     - event: PreToolUse
       tool: Bash
       match:
         command: '^([A-Za-z_][A-Za-z0-9_]*=[^\s;&|]*\s+)*(([^\s=;&|]*/)?(env|time|nice|timeout|caffeinate|lockf)\s+([^\s;&|]+\s+)*?)?([^\s=;&|]*/)?(pytest|python[0-9.]*(\s+-\S+)*?\s+-m\s+pytest)(?!(\s+[^\s;&|]+)*?\s+(--help|--version)(?=\s|$)|(\s+[^\s;&|]+)*?\s+(-h|-V)(?=(\s+[0-9]*(&>>?|>>?|<)(&[0-9]+|&-|\s*[^\s;&|<>]+))*(\s*$|\s+\|)))(?=\s|$|[;&|)])'
       unless: '^[^|]*(\|\s*tee\s|(^|\s)(&|1)?>>?\s*(?!&|/dev/)[^\s;&|])|--collect-only|--co(\s|$)'
       prefilter: 'pytest'
+      where: project
   priority: 50
   census: [R047, "C#development-commands", "P#commands", "a:ch-builder.local", "a:ch-builder",
            ".claude/hooks/enforce-test-to-file.sh"]
@@ -52,24 +57,28 @@ unit:
           tool_name: Bash
           tool_input:
             command: ".venv/bin/python -m pytest tests/test_a.py -q"
+        repo: {files: {.claude/rmx-instructions.json: '{}'}}
       - envelope:
           hook_event_name: PreToolUse
           session_id: fixture-session
           tool_name: Bash
           tool_input:
             command: "pytest -q 2>&1 | tail -5"
+        repo: {files: {.claude/rmx-instructions.json: '{}'}}
       - envelope:
           hook_event_name: PreToolUse
           session_id: fixture-session
           tool_name: Bash
           tool_input:
             command: "cd tests && timeout 600 python3 -m pytest -x"
+        repo: {files: {.claude/rmx-instructions.json: '{}'}}
       - envelope:
           hook_event_name: PreToolUse
           session_id: fixture-session
           tool_name: Bash
           tool_input:
             command: "pytest -q > /dev/null 2>&1"
+        repo: {files: {.claude/rmx-instructions.json: '{}'}}
     pass:
       - envelope:
           hook_event_name: PreToolUse
@@ -77,42 +86,56 @@ unit:
           tool_name: Bash
           tool_input:
             command: "pytest --help -p no:cacheprovider 2>&1 | grep -c -- --timeout"
+        repo: {files: {.claude/rmx-instructions.json: '{}'}}
       - envelope:
           hook_event_name: PreToolUse
           session_id: fixture-session
           tool_name: Bash
           tool_input:
             command: "pytest -q 2>&1 | tee logs/pytest.log"
+        repo: {files: {.claude/rmx-instructions.json: '{}'}}
       - envelope:
           hook_event_name: PreToolUse
           session_id: fixture-session
           tool_name: Bash
           tool_input:
             command: "python -m pytest -q > logs/pytest.log 2>&1"
+        repo: {files: {.claude/rmx-instructions.json: '{}'}}
       - envelope:
           hook_event_name: PreToolUse
           session_id: fixture-session
           tool_name: Bash
           tool_input:
             command: "pytest --collect-only -q 2>&1 | tail -1"
+        repo: {files: {.claude/rmx-instructions.json: '{}'}}
       - envelope:
           hook_event_name: PreToolUse
           session_id: fixture-session
           tool_name: Bash
           tool_input:
             command: "git log --oneline | grep pytest"
+        repo: {files: {.claude/rmx-instructions.json: '{}'}}
       - envelope:
           hook_event_name: PreToolUse
           session_id: fixture-session
           tool_name: Bash
           tool_input:
             command: "ls /private/tmp/pytest-of-u/pytest-3/"
+        repo: {files: {.claude/rmx-instructions.json: '{}'}}
       - envelope:
           hook_event_name: PreToolUse
           session_id: fixture-session
           tool_name: Bash
           tool_input:
             command: "pytest -q $(ls tests/test_a*.py | grep -v b) 2>&1 | tee logs/pytest.log"
+        repo: {files: {.claude/rmx-instructions.json: '{}'}}
+      - envelope:
+          hook_event_name: PreToolUse
+          session_id: fixture-session
+          tool_name: Bash
+          tool_input:
+            command: ".venv/bin/python -m pytest tests/test_a.py -q -p no:cacheprovider 2>&1 | tail -30"
+        repo: {files: {README.md: x}}
 ---
 
 # Test output goes to a file {#root}

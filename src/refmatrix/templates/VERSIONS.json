@@ -727,6 +727,10 @@
       {
         "sha": "2c1f612c4d9fbc982a5e3073155d52c8c4e8db40e71217eb98e9a638296f682d",
         "version": "1.0.2"
+      },
+      {
+        "sha": "472cfc92cbd7d1ef685a49340948d1144e13e80d36e8d244e0699c33f5522a91",
+        "version": "1.1.0"
       }
     ],
     "rules/stack-docker.md": [
