@@ -97,8 +97,10 @@ BIND_KEYS = frozenset({"event", "tool", "match", "unless", "prefilter", "who", "
 FIXTURE_SIDES = ("fire", "pass")
 FIXTURE_KEYS = frozenset({"envelope", "repo", "store"})
 REPO_KEYS = frozenset({"files", "commits", "dirty", "branch"})
-WHEN_KEYS = frozenset({"git-dirty", "git-head", "copy-into-worktree"})
-WHEN_STATE_KEYS = frozenset({"repo", "paths", "others"})
+# `ref-off-branch` (bug-661, A1 on L591): the call is not a fast-forward to a commit on `branch`
+# of the repo's local origin (`_ff_to_branch`)
+WHEN_KEYS = frozenset({"git-dirty", "git-head", "copy-into-worktree", "ref-off-branch"})
+WHEN_STATE_KEYS = frozenset({"repo", "paths", "others", "branch"})
 MODES = ("gate", "context", "post")
 FALLBACKS = ("gate", "post")
 CHECK_ON = ("commit", "merge", "release", "stop", "subagent-stop")
@@ -503,8 +505,10 @@ def _validate_amendment(spec: dict, where: str) -> None:
 # `where:` values besides `path:<glob>`. `user-store` (bug-389, 2026-11-29): the call opens a
 # user-level store (`~/.refmatrix` or one under it), by its named root or, with none, by the
 # store `rmx` resolves from its target (`discovery.resolve_root`: no project store at or
-# above it means the global one).
-WHERE_SPECS = ("any", "store", "no-store", "user-store")
+# above it means the global one). `project` (bug-663, A1 on L591): the target's git work tree
+# carries rmx instructions (`PROJECT_MARKER` at its top): the project or a clone of it, not
+# another repo the session `cd`s into (`_in_project`).
+WHERE_SPECS = ("any", "store", "no-store", "user-store", "project")
 
 
 def _validate_bind(b, kind: str, where: str, i: int) -> None:
@@ -546,8 +550,8 @@ def _validate_bind(b, kind: str, where: str, i: int) -> None:
     if not isinstance(wh, str) or not (wh in WHERE_SPECS
                                         or (wh.startswith("path:") and len(wh) > 5)):
         raise UnitError(where, "bad binding",
-                        f"{what}.where is {wh!r}; any, store, no-store, user-store or "
-                        "path:<glob>")
+                        f"{what}.where is {wh!r}; any, store, no-store, user-store, project "
+                        "or path:<glob>")
     when = b.get("when")
     if when is not None:
         if not isinstance(when, dict) or not when:
@@ -562,6 +566,10 @@ def _validate_bind(b, kind: str, where: str, i: int) -> None:
                 raise UnitError(where, "bad binding", f"{what}.when.{state}.paths must be a list")
             if "repo" in arg and not isinstance(arg["repo"], str):
                 raise UnitError(where, "bad binding", f"{what}.when.{state}.repo must be a path")
+            if "branch" in arg and (state != "ref-off-branch" or not isinstance(arg["branch"], str)
+                                    or not arg["branch"]):
+                raise UnitError(where, "bad binding",
+                                f"{what}.when.{state}.branch is a branch name of ref-off-branch")
     if kind == "inject":
         if b.get("mode") not in MODES:
             raise UnitError(where, "bad binding",
@@ -1275,6 +1283,8 @@ def _where(spec: str, cwd: "str | None", roots: "tuple[str, ...]" = ()) -> bool:
     if spec == "store":
         tree = store_tree(cwd)
         return tree is not None and not _scratch(tree, roots)
+    if spec == "project":
+        return _in_project(cwd)
     if spec == "no-store":
         if not (bool(cwd) and Path(cwd).is_dir()):
             return False
@@ -1284,6 +1294,30 @@ def _where(spec: str, cwd: "str | None", roots: "tuple[str, ...]" = ()) -> bool:
     glob = os.path.expanduser(spec[len("path:"):])
     return bool(cwd) and (fnmatch.fnmatch(cwd, glob)
                           or fnmatch.fnmatch(str(Path(cwd).resolve()), glob))
+
+
+# bug-663 (A1 on L591): the file at a work tree's top that says the tree carries rmx instructions
+# (the compiled table `--apply` writes, tracked in this repo, so a clone carries it too).
+PROJECT_MARKER = (".claude", "rmx-instructions.json")
+
+
+def _in_project(target: "str | None") -> bool:
+    """`where: project` (bug-663, A1 on L591): the target's git work tree (the nearest directory
+    at or above it holding `.git`, the target itself need not exist yet: `cd tests && pytest`)
+    has `PROJECT_MARKER` at its top. The project and an agent's clone of it carry the marker;
+    another repo (`llm-tldr-alias-fix`, window 1's four over-blocks) does not. A project in no
+    work tree (`rmx init` in a plain directory; the lane's sandbox project) counts by the marker
+    at the nearest directory above the target that has one; a `mktemp` sandbox has none.
+    Stat-only: no git call."""
+    if not target or target.startswith("?"):
+        return False
+    p = Path(os.path.expanduser(target))
+    if not p.is_absolute():
+        return False
+    for d in (p, *p.parents):
+        if os.path.lexists(d / ".git"):
+            return os.path.isfile(d.joinpath(*PROJECT_MARKER))
+    return any(os.path.isfile(d.joinpath(*PROJECT_MARKER)) for d in (p, *p.parents))
 
 
 def _git_env() -> dict:
@@ -1364,6 +1398,11 @@ def _when(when: dict, cwd: "str | None", deadline: "float | None" = None, *,
             if not _copy_into_worktree(call, deadline):
                 return False
             continue
+        if state == "ref-off-branch":
+            if cwd == FRESH_DIR or _ff_to_branch(call, cwd, arg.get("branch") or "master",
+                                                 deadline):
+                return False
+            continue
         if cwd == FRESH_DIR:
             return False    # a directory the call just made (P5): no repository, no state
         repo = Path(cwd) / arg.get("repo", ".")
@@ -1382,6 +1421,85 @@ def _when(when: dict, cwd: "str | None", deadline: "float | None" = None, *,
             return False    # flag 1 (L288 (2)): no repository, so the state does not hold
         if not out.strip():
             return False
+    return True
+
+
+_REDIRECT_RE = re.compile(r"^[0-9]*(&>>?|>>?|<)(.*)$")
+
+
+def _git_args(call) -> "list[str]":
+    """A git call's words after its verb, redirects (`2>&1`, `> f`, `>/dev/null`) dropped."""
+    from refmatrix import shell_calls
+    w, k = list(call.words), 1
+    while k < len(w) and w[k].startswith("-"):
+        k += 2 if w[k] in shell_calls.GIT_OPT_WITH_ARG else 1
+    out, rest = [], w[k + 1:]
+    i = 0
+    while i < len(rest):
+        m = _REDIRECT_RE.match(rest[i])
+        if m:
+            i += 1 if m.group(2) else 2      # `>` alone takes the next word as its file
+            continue
+        out.append(rest[i]); i += 1
+    return out
+
+
+def _local_origin(repo: str, deadline: "float | None") -> "str | None":
+    """The directory of `repo`'s `origin` when it is a local path (`file://…` or absolute)."""
+    try:
+        url = _git(Path(repo), "remote", "get-url", "origin", deadline=deadline).strip()
+    except BudgetExceeded:
+        raise
+    except StateUnreadable:
+        return None
+    if url.startswith("file://"):
+        url = url[len("file://"):]
+    return url if os.path.isabs(url) and os.path.isdir(url) else None
+
+
+def _ff_to_branch(call, repo: str, branch: str, deadline: "float | None") -> bool:
+    """bug-661 (A1 on L591, window 1's four approved deploys): is this git call a fast-forward
+    of `repo` to a commit on `branch`: `merge --ff-only <ref>` or `pull --ff-only origin <ref>`
+    (`-q` / `--quiet` beside it, one ref), where `<ref>` is an ancestor of `branch` IN THE
+    LOCAL ORIGIN (`git merge-base --is-ancestor`). The origin is asked, not `repo`: at
+    PreToolUse a `fetch && merge --ff-only <sha>` has not fetched the sha yet. A merge's ref
+    that `repo` already resolves (`origin/master`) is read there first, as the sha it names.
+    Anything not read (another verb, another flag, a `$` ref, no local origin, a ref git does
+    not know, a git failure) is False, so the `ref-off-branch` state holds and the unit asks:
+    `merge --ff-only cd330a51` after `fetch origin rel-0904` is off `master` and asks. Each git
+    call is bounded (`_git`); the dispatcher's budget running out still raises."""
+    if call is None or call.git_verb not in ("merge", "pull"):
+        return False
+    args = _git_args(call)
+    flags = [a for a in args if a.startswith("-")]
+    refs = [a for a in args if not a.startswith("-")]
+    if "--ff-only" not in flags or any(f not in ("--ff-only", "-q", "--quiet") for f in flags):
+        return False
+    if call.git_verb == "merge" and len(refs) == 1:
+        ref = refs[0]
+    elif call.git_verb == "pull" and len(refs) == 2 and refs[0] == "origin":
+        ref = refs[1]
+    else:
+        return False
+    if "$" in ref or "`" in ref or ref.startswith("-"):
+        return False
+    origin = _local_origin(repo, deadline)
+    if origin is None:
+        return False
+    try:
+        if call.git_verb == "merge":
+            try:
+                ref = _git(Path(repo), "rev-parse", "--verify", "--quiet", ref + "^{commit}",
+                           deadline=deadline).strip() or ref
+            except BudgetExceeded:
+                raise
+            except StateUnreadable:
+                pass                    # not in the deploy tree yet: the origin is asked
+        _git(Path(origin), "merge-base", "--is-ancestor", ref, branch, deadline=deadline)
+    except BudgetExceeded:
+        raise
+    except StateUnreadable:
+        return False                    # not an ancestor (exit 1), or a ref git cannot read
     return True
 
 
@@ -1506,7 +1624,15 @@ def _export_root(words: "tuple[str, ...]") -> "str | None":
 
 
 def _call_target(c, cwd: "str | None") -> "str | None":
-    """The directory one simple command acts in: its `cd`-moved directory, its git `-C` repo,
+    """`_call_target_text`'s target."""
+    return _call_target_text(c, cwd)[0]
+
+
+def _call_target_text(c, cwd: "str | None") -> "tuple[str | None, str | None]":
+    """(target, text): the text is the path as the line wrote it (`$M/$name`) when the target is
+    `UNRESOLVED` or `UNKNOWN_ROOT`, else None (bug-660: `_scratch_text` reads it).
+
+    The directory one simple command acts in: its `cd`-moved directory, its git `-C` repo,
     or the store tree `REFMATRIX_ROOT=X` / `--root X` / `export REFMATRIX_ROOT=X` names.
 
     The variables are resolved by ONE ordered walk, `shell_calls.calls` (bug-384 (a), L345 (3)):
@@ -1543,19 +1669,82 @@ def _call_target(c, cwd: "str | None") -> "str | None":
     if moved and "$" in moved and c.resolved:
         moved = shell_calls.expand(moved, c.resolved)
     if moved and _FRESH_SUBST_RE.match(moved):
-        return FRESH_DIR        # a root that is itself `$(mktemp …)` / `$(cat …)` (P5)
+        return FRESH_DIR, None  # a root that is itself `$(mktemp …)` / `$(cat …)` (P5)
     if moved and "$" in moved:
         # fold 4 (L320 (4), bsd-i1c c2-M2): a root through a variable the line did not resolve
-        return UNKNOWN_ROOT if exported else UNRESOLVED
+        return (UNKNOWN_ROOT if exported else UNRESOLVED), moved
     if moved:
         t = shell_calls.move(c.here, moved)
         if not t.startswith("?"):
             t = _store_home(t)
     if t == shell_calls.FRESH:
-        return FRESH_DIR
+        return FRESH_DIR, None
     if t and t.startswith("?cd "):
-        return UNKNOWN_ROOT if exported else UNRESOLVED
-    return None if (not t or t.startswith("?")) else t
+        return (UNKNOWN_ROOT if exported else UNRESOLVED), t[len("?cd "):]
+    return (None if (not t or t.startswith("?")) else t), None
+
+
+def _site_views(c) -> list:
+    """bug-660 (A1 on L591): a call in a function body, as it runs at each later call of the
+    function in the line (`shell_calls.Call.sites`): there, not where the body was written. A
+    call with no sites is itself. `R() { … .venv-eval/bin/rmx "$@"; }; cd $P && R init` (P a
+    `mktemp` dir) runs the dev rmx in `$P`; read at the definition it was judged in the dev
+    tree and asked (build-h1c2)."""
+    from dataclasses import replace
+    if not c.sites:
+        return [c]
+    return [replace(c, here=h, repo=(h if c.repo == c.here else c.repo), resolved=r, sites=())
+            for h, r in c.sites]
+
+
+_LEAD_VAR_RE = re.compile(r"^\$(?:\{([A-Za-z_]\w*)\}|([A-Za-z_]\w*))")
+_MKTEMP_RE = re.compile(r"^\$\(\s*mktemp\b(.*)\)$", re.S)
+_DOTDOT_RE = re.compile(r"(^|/)\.\.(/|$)")
+
+
+def _scratch_text(text: str, binds: dict, roots: "tuple[str, ...]",
+                  seen: "frozenset[str]" = frozenset()) -> bool:
+    """bug-660 / bug-662 (A1 on L591, window 1's over-blocks): is an unresolved target text
+    (`$M/$name`, `$S/f1probe-$1`) under a temp root (`roots`, P11) by what the line binds?
+    True when it holds no `..`, and it is a literal absolute path under a root (the part
+    before its first `$`), a `$(mktemp …)` whose template (else `$TMPDIR`) is under one, or
+    starts with a `$NAME` whose EVERY binding in the line (`shell_calls.line_bindings`:
+    wherever it sits, a function body, after a newline, before a `source`) is such a value.
+    A name with no binding, or a binding the line does not show (`for`, `read`, `NAME+=`, a
+    `local NAME`), is not scratch; nor is `$(cat …)` or a positional `$1`.
+
+    Accepted under-matches (A1): a file the line sources (`. $SP/envrc`) or the inherited
+    environment (an earlier `&&` that failed, leaving the name unset) rebinding the name, and a
+    variable in the rest of the path (`$M/$name`) that holds `..`, are not seen."""
+    v = text.strip()
+    if len(v) >= 2 and v[0] == v[-1] and v[0] in "\"'":
+        v = v[1:-1]
+    if not roots or not v or _DOTDOT_RE.search(v):
+        return False
+    m = _MKTEMP_RE.match(v)
+    if m:
+        tmpl = [a.strip("\"'") for a in m.group(1).split()]
+        tmpl = [a for a in tmpl if a.startswith("/")]
+        base = os.path.dirname(tmpl[-1]) if tmpl else (os.environ.get("TMPDIR") or "/tmp")
+        real = os.path.realpath(base)
+        return any(_under(real, r) for r in roots)
+    if v.startswith("$("):
+        return False
+    m = _LEAD_VAR_RE.match(v)
+    if m:
+        name = m.group(1) or m.group(2)
+        vals = binds.get(name)
+        if name in seen or not vals or any(x is None for x in vals):
+            return False
+        return all(_scratch_text(x, binds, roots, seen | {name}) for x in vals)
+    if v == "~" or v.startswith("~/"):
+        v = os.path.expanduser(v)
+    if not v.startswith("/") or "`" in v:
+        return False
+    lit = v.split("$", 1)[0]
+    base = lit if "$" not in v or lit.endswith("/") else os.path.dirname(lit)
+    real = os.path.realpath(base)
+    return any(_under(real, r) for r in roots)
 
 
 def command_calls(cmd: str, cwd: "str | None") -> list:
@@ -1641,7 +1830,7 @@ def effective_targets(env: dict) -> "list[str | None]":
         return [cwd]
     calls = [c for c, _text, _context, _bare in command_calls(cmd, cwd)]
     out: "list[str | None]" = []
-    for c in calls:
+    for c in (v for c0 in calls for v in _site_views(c0)):
         tgt = _call_target(c, cwd)
         if tgt == UNKNOWN_ROOT:
             tgt = cwd           # bug-384 (b) is for the command-matched path (no-store-export)
@@ -1659,8 +1848,8 @@ def _where_at(spec: str, target: "str | None", cwd: "str | None",
     unresolved-target-judged-at-cwd that bug-381, bug-384 (b) and bug-388 each met.
     `user-store` reads the call's named root (`call`, None for a call that names none)."""
     if target == UNRESOLVED:
-        if spec == "store":
-            return True
+        if spec in ("store", "project"):
+            return True         # bug-663: `project` holds on an unresolved `cd` as `store` does
         target = cwd
     if spec == "user-store" and target != UNKNOWN_ROOT:
         return _opens_user_store(call, target)
@@ -1712,8 +1901,17 @@ def _bind_fires(b: dict, env: dict, deadline: "float | None" = None,
         if not _who(b.get("who", "any"), env):
             return False
         cwd = env.get("cwd") or None
-        for c in _command_hits(b, cmd, cwd):
-            target = _call_target(c, cwd)
+        binds = None
+        for c in (v for c0 in _command_hits(b, cmd, cwd) for v in _site_views(c0)):
+            target, text = _call_target_text(c, cwd)
+            if target == UNRESOLVED and text is not None and roots:
+                # bug-660 / bug-662 (A1 on L591): a target under a temp root by what the line
+                # binds is a sandbox, judged as a fresh dir (no store, no project)
+                if binds is None:
+                    from refmatrix import shell_calls
+                    binds = shell_calls.line_bindings(cmd)
+                if _scratch_text(text, binds, roots):
+                    target = FRESH_DIR
             if not _where_at(spec, target, cwd, roots, call=c):
                 continue
             # an unknown root (exported or not) has no state to read: `when` is read at cwd

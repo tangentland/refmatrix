@@ -318,6 +318,8 @@ _REGISTRY_SPLIT = _REGISTRY.replace(
     "| bug-001 |")
 _PLAN = "---\ngmd: \"0.1\"\nid: plan-x\ntitle: \"X\"\ntags: [plan]\nmetadata:\n  status: {s}\n---\n\n# X {{#root}}\n"
 _POP = "# POP {{#root}}\n\nrow {n}\n"
+_POP_TABLE = ("# POP {{#root}}\n\n| # | item | state |\n|---|---|---|\n| a | the a work | {a} |\n"
+              "| lc | the lc work | ruled |\n")
 _PYPROJECT = '[project]\nname = "x"\nversion = "{v}"\n'
 _SELF_AUDIT = """## Self-audit
 1 real:     rmx x -> ok
@@ -408,6 +410,12 @@ _AC7 = {
     "seen-failing/mutant-prose-names-no-mutant": False,
     "seen-failing/mutation-table-row-without-an-id": True,
     "pop-in-commit/pop-in-merge-commit-itself": False,  # the POP staged in the merge commit
+    # L580 (3): a merge naming `POP row <id>` changes that row, not only the file; a word of
+    # the list that is no row (`and the plans table`) is prose.
+    "pop-in-commit/merge-names-row-unchanged": True,
+    "pop-in-commit/merge-names-row-changed": False,
+    "pop-in-commit/merge-names-rows-one-unchanged": True,
+    "pop-in-commit/merge-names-row-and-prose": False,
     "pop-in-commit/no-pop-in-project": False,         # the no-POP skip
     "registry-row/no-registry-in-project": False,     # the no-file skip
     "open-findings/no-open-md-in-project": False,     # the no-file skip
@@ -532,6 +540,17 @@ def test_builtin(cs):
             iu.write_files(proj, {"workflow/plan-of-plans.md": _POP.format(n=7)})
             iu.git_ok(proj, "add", "workflow/plan-of-plans.md", env=env)
             argv = ["git", "commit", "-m", "merge topic\n\n" + _SELF_AUDIT]
+        elif state.startswith("merge-names-"):
+            # L580 (3): the POP is a queue table; the branch changes row `a` only.
+            iu.write_files(proj, {"workflow/plan-of-plans.md": _POP_TABLE.format(a="open")})
+            iu.git_ok(proj, "add", "workflow/plan-of-plans.md", env=env)
+            iu.git_ok(proj, "commit", "-q", "-m", "pop: the queue table", env=env)
+            names = {"merge-names-row-unchanged": "POP row lc",
+                     "merge-names-row-changed": "POP row a",
+                     "merge-names-rows-one-unchanged": "POP rows a, lc",
+                     "merge-names-row-and-prose": "POP rows a and the plans table"}[state]
+            argv = _merge(proj, env, {"workflow/plan-of-plans.md": _POP_TABLE.format(a="merged")},
+                          f"merge topic; {names}\n\n" + _SELF_AUDIT, pop=False)
         else:   # merge-without-pop, no-pop-in-project
             argv = _merge(proj, env, {"t.txt": "t\n"}, "merge topic\n\n" + _SELF_AUDIT,
                           pop=False)
@@ -660,6 +679,9 @@ def test_builtin(cs):
             # bug-637: the added summary is read once, so its survivor is reported once
             n = out.count("a surviving mutant is recorded")
             assert n == 1, f"bug-637: the survivor is reported {n} times:\n{out[-2000:]}"
+        if state.startswith("merge-names-"):
+            # L580 (3): stopped for the named row (lc), not for the file or for row a
+            assert "names POP row lc" in out and "names POP row a," not in out, out[-2000:]
     else:
         assert not hit, f"{cs}: {check_id} failed on its passing state:\n{out[-2000:]}"
 

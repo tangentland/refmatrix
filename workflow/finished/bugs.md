@@ -2732,19 +2732,6 @@ rel: part-of -> [[bug_registry]]
 - **Prior:** `none` / n/a / novel
 - **Seen:** 1 · family graph-consistency · guard -
 
-### bug-258 {#bug-258}
-
-- **Opened:** 2026-11-15
-- **Release:** -
-- **Symptom:** `skipped_unparseable` is dropped on the `rmx ingest` and `rmx sync` routes: `_ingest_markdown_gmd` returns `.docs` only, and `rmx sync`'s batch call is not in a try, so today a list `id:` rolls back the whole sync and a non-UTF-8 markdown file is skipped with nothing printed (arch-31b, 31.1 spec, 2026-11-15)
-- **Files:** `src/refmatrix/ingest.py` (`_ingest_markdown_gmd`), `src/refmatrix/sync.py`
-- **Root cause:** the skip count is produced by `ingest_gmd_paths` and not carried to the caller on two of three routes (CLAUDE.md `#no-silent-failures`)
-- **Fix:** folds into plan-31 31.1 (the skip reaches the caller; D11: `Error:` and exit 1) (L132)
-- **Status:** fixed (`e692cb81`; L420 triage 2026-12-01: e692cb81)
-- **Tags:** silent-failure, ingest, sync, gmd
-- **Prior:** `claude#no-silent-failures` / injected / check-gap
-- **Seen:** 1 · family silent-failure · guard -
-
 ### bug-264 {#bug-264}
 
 - **Opened:** 2026-11-15

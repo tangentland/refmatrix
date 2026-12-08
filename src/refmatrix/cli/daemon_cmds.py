@@ -586,6 +586,14 @@ def daemon_status():
             f"[yellow]repair pending: {pending.get('table')}[/] "
             f"(queued by {pending.get('op', '?')}; a daemon restart runs it, "
             f"or `rmx repair-index --entities`)")
+    # A transaction's event spool a writer's open refused (task 33.1 D4): its events are not
+    # in facts.log; the catalog holds its rows. Named until the lead removes it.
+    from refmatrix.store import refused_log_spools
+    for name in refused_log_spools(root):
+        _cli.console.print(
+            f"[yellow]facts.log spool refused:[/] {name} (its events are not in facts.log; "
+            f"the catalog holds the rows; the next compact-log writes their events)",
+            soft_wrap=True)
     pid = daemon_mod.read_pid(root)
     healthy = daemon_mod.ping(root) if pid else False
     if pid and healthy:

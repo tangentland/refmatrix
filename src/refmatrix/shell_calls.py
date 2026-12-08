@@ -39,6 +39,10 @@ AND, OR, BG = ["\0&&"], ["\0||"], ["\0&"]
 # the parent resolved is used inside it, and a `source` there rebinds nothing in the parent.
 SUB = ["\0(sh"]
 _MARKERS = (OPEN, SUB, CLOSE, PIPE, AND, OR, BG)
+# dispatch mode (bug-660, window 1): a one-pair segment `[(FN, NAME)]` left where a function
+# head was dropped: the `{ … }` group after it is NAME's body. `calls` reads it and emits no
+# call for it; every other reader of the segments sees a word that is no name.
+FN = "\0fn"
 _VAR_RE = re.compile(r"\$\{([A-Za-z_]\w*)\}|\$([A-Za-z_]\w*)")
 _BIND_RE = re.compile(r"^([A-Za-z_]\w*)\+?=")
 _NAME_RE = re.compile(r"[A-Za-z_]\w*")
@@ -231,7 +235,10 @@ def _segments(cmd: str, *, dispatch: bool) -> list:
                 # defines a function, it opens no subshell: the head is dropped and its
                 # `{ … }` body is read as calls, a group like any other. Read as `(` + `)`,
                 # fold 3's closer put the body behind `)`, where no head anchors on it.
-                words.clear(); cur, curv, have = [], [], False; i = m.end(); continue
+                name = [w for w, _v in words] + (["".join(cur)] if have else [])
+                words.clear(); cur, curv, have = [], [], False; i = m.end()
+                segs.append([(FN, name[-1])])     # bug-660: the body that follows is NAME's
+                continue
         if c in "()":
             end_seg(); segs.append(OPEN if c == "(" else CLOSE); i += 1
             if dispatch and c == ")":
@@ -254,6 +261,7 @@ def _segments(cmd: str, *, dispatch: bool) -> list:
         if c.isspace():
             end_word(); i += 1
             if dispatch and len(words) == 2 and words[0][0] == "function" and defines_function():
+                segs.append([(FN, words[1][0])])  # bug-660: the body that follows is NAME's
                 words.clear()          # `function NAME { … }`: the body is the calls (c2-B1)
             continue
         cur.append(c); curv.append(c); have = True; i += 1
@@ -425,6 +433,12 @@ class Call:
     # dispatch mode (bug-380 P10, L341 (3)): the variables resolved where this call runs, for
     # the dispatcher's own roots (`REFMATRIX_ROOT=$P/…`, `--root $S/…`): `shell_calls.expand`
     resolved: "dict[str, str]" = field(default_factory=dict)
+    # dispatch mode (bug-660, window 1): for a call in a function body that the body did not
+    # move (no `cd` of its own before it), the (here, resolved) of each later call of the
+    # function in the line, in order. A body runs where the function is CALLED: `R() { … rmx
+    # "$@"; }; cd $P && R init` runs rmx in `$P`, not where `R` was defined. Empty when the
+    # line never calls it (the call is then judged where it was defined, as before).
+    sites: "tuple[tuple[str, dict], ...]" = ()
 
 
 def calls(cmd: str, cwd: str = "", *, dispatch: bool = False) -> "list[Call]":
@@ -466,6 +480,10 @@ def calls(cmd: str, cwd: str = "", *, dispatch: bool = False) -> "list[Call]":
     saved: "list[tuple[bool, bool, bool, bool]]" = []   # the state at each open `( … )`
     child: "list[bool]" = []         # per open `( … )`: is it a child shell (SUB)
     cond = 0                         # open `if` / `case` statements
+    fn_next: "str | None" = None     # bug-660: the function whose `{ … }` body opens next
+    fn_groups: "dict[int, tuple[str, str]]" = {}   # body group id -> (name, here at its `{`)
+    fn_sites: "dict[str, list[tuple[str, dict]]]" = {}  # name -> its later call sites
+    fn_body: "list[tuple[int, str, str]]" = []     # (index in out, name, here at its `{`)
 
     def close(kind: str) -> "int | None":
         for k in range(len(open_groups) - 1, -1, -1):
@@ -474,9 +492,12 @@ def calls(cmd: str, cwd: str = "", *, dispatch: bool = False) -> "list[Call]":
         return None
 
     def new_list() -> None:
-        # a `;` or newline between two segments at the top level: the list before has ended
+        # a `;` or newline between two segments at the top level: the list before has ended.
+        # bug-660 (window 1, fix-0920b): not inside an open loop, `{ … }` group, `if` or `case`,
+        # whose own `;` (`for a in x; do …`) is part of the compound command the list runs: a
+        # `D=$(mktemp …) && for a in x; do (cd $D && …); done` lost D at the header's `;`
         nonlocal lead, all_and
-        if after_seg and not saved:
+        if after_seg and not saved and not open_groups and not cond:
             scoped.clear(); in_list.clear(); lead, all_and = True, True
 
     def visible() -> "dict[str, str]":
@@ -521,6 +542,9 @@ def calls(cmd: str, cwd: str = "", *, dispatch: bool = False) -> "list[Call]":
                         known.pop(name, None)
                     scoped.clear(); in_list.clear(); all_and = True
             continue
+        if dispatch and len(seg) == 1 and seg[0][0] == FN:
+            fn_next = seg[0][1]
+            continue
         new_list()
         raw = [w for w, _v in seg]
         closes = None
@@ -533,8 +557,13 @@ def calls(cmd: str, cwd: str = "", *, dispatch: bool = False) -> "list[Call]":
                 closes = close("loop")
             elif raw[0] == "{":
                 kinds.append("{"); open_groups.append(len(kinds) - 1)
+                if fn_next is not None:
+                    # bug-660: NAME's body; its later calls are its sites
+                    fn_groups[len(kinds) - 1] = (fn_next, here)
+                    fn_sites.setdefault(fn_next, [])
             elif raw[0] in ("for", "while", "until", "select"):
                 kinds.append("loop"); open_groups.append(len(kinds) - 1)
+            fn_next = None
             if raw[0] in ("if", "case"):
                 cond += 1
             elif raw[0] in ("fi", "esac"):
@@ -597,7 +626,57 @@ def calls(cmd: str, cwd: str = "", *, dispatch: bool = False) -> "list[Call]":
                         repo = resolve_dir(repo, arg)
                 k += 2 if w[k] in GIT_OPT_WITH_ARG else 1
             verb = w[k] if k < len(w) else None
+        if dispatch:
+            body = [g for g in open_groups if g in fn_groups]
+            if body:
+                name, at = fn_groups[body[-1]]
+                fn_body.append((len(out), name, at))
+            elif w[0] in fn_sites:
+                fn_sites[w[0]].append((here, visible()))
         out.append(Call(tuple(w), here, assigns, verb, repo, view,
                         enclosing=tuple(open_groups), closer_of=closes, assign_view=assign_view,
                         resolved=visible() if dispatch else {}))
+    for i, name, at in fn_body:
+        # bug-660: a body call the body did not move runs at each later call of its function
+        if out[i].here == at and fn_sites.get(name):
+            out[i] = replace(out[i], sites=tuple(fn_sites[name]))
+    return out
+
+
+# bug-660 / bug-662: the builtins whose bare-word arguments bind a name (a loop variable, a
+# `read` target, a `local NAME` with no value): the line does not show what it holds.
+_BINDERS = ("for", "select", "read", "unset", "printf", "getopts", "mapfile", "readarray",
+            *_DECLARES)
+
+
+def line_bindings(cmd: str) -> "dict[str, list[str | None]]":
+    """Every binding of each name ANYWHERE in the line, in the dispatcher's reading (bug-660 /
+    bug-662, A1 on L591): a value for a `NAME=value` (a leading or `env` assignment, a
+    declaration's argument), None for a binding whose value the line does not show (`NAME+=`,
+    a bare word of a binder: `for NAME`, `read NAME`, `local NAME`). Unlike `calls`' ordered
+    resolver it ignores order and scope (a function body, a loop, after a newline or a
+    `source`): `instructions._scratch_text` asks only whether every value the line could
+    give a name is under a temp root."""
+    out: "dict[str, list[str | None]]" = {}
+    for s in _segments(cmd, dispatch=True):
+        if s in _MARKERS or (len(s) == 1 and s[0][0] == FN):
+            continue
+        raw = [w for w, _v in s]
+        w = strip_prefix(list(raw))
+        for x in raw[:len(raw) - len(w)]:
+            m = _ASSIGN_RE.match(x)
+            if m:
+                out.setdefault(m.group(1), []).append(m.group(2))
+        if not w:
+            continue
+        m = _BIND_RE.match(w[0])
+        if m:
+            out.setdefault(m.group(1), []).append(None)
+        elif w[0] in _BINDERS:
+            for x in w[1:]:
+                m = _ASSIGN_RE.match(x)
+                if m and w[0] in _DECLARES:
+                    out.setdefault(m.group(1), []).append(m.group(2))
+                elif _NAME_RE.fullmatch(x):
+                    out.setdefault(x, []).append(None)
     return out

@@ -36,6 +36,16 @@ unit:
     # bug-384 (a): one ordered resolver, the last unconditional assignment before the use wins;
     # P5's `$(mktemp …)` / `$(cat …)` are cases of it.
     # L341 (2), P11: a store tree whose resolved path is under a temp root is a scratch store.
+    # bug-660 (A1 on L591; window 1's over-blocks): a call in a function body is judged where
+    # the line calls the function (`R() { … rmx "$@"; }; cd $P && R init` runs in `$P`); a `;`
+    # in a `for` / `while` header ends no `&&` list (`D=$(mktemp …) && for a in x; do (cd $D
+    # && …); done`); and an unresolved target whose leading `$NAME` is bound in the line ONLY to
+    # paths under a temp root (a literal, `$(mktemp …)` there, or another such name plus a
+    # suffix; every binding wherever it sits) is a scratch store. `HOME` / `RMX_HOME` are never
+    # read as a store root: rmx opens the cwd's project store first, so a scratch `HOME` in the
+    # dev tree still meets the live store and asks. Accepted under-matches (A1): a sourced file
+    # or the inherited environment rebinding the name, and a `..` held in a variable of the
+    # path's rest (`$M/$name`), are not seen.
     - event: PreToolUse
       tool: Bash
       match:
@@ -73,6 +83,13 @@ unit:
           tool_name: Bash
           tool_input: {command: "cd . && .venv-eval/bin/rmx memory recall daemon"}
         store: present
+      # bug-660 (A1 on L591): a function body runs where the function is called
+      - envelope:
+          hook_event_name: PreToolUse
+          session_id: fixture-session
+          tool_name: Bash
+          tool_input: {command: 'R() { env -u REFMATRIX_ROOT .venv-eval/bin/rmx "$@"; }; R sync'}
+        store: present
     pass:
       - envelope:
           hook_event_name: PreToolUse
@@ -97,6 +114,13 @@ unit:
           session_id: fixture-session
           tool_name: Bash
           tool_input: {command: "rmx sync"}
+        store: present
+      # bug-660 (A1 on L591, build-h1c2): the body runs in the `mktemp` dir it is called in
+      - envelope:
+          hook_event_name: PreToolUse
+          session_id: fixture-session
+          tool_name: Bash
+          tool_input: {command: 'P=$(mktemp -d); R() { env -u REFMATRIX_ROOT HOME=/x .venv-eval/bin/rmx "$@"; }; cd $P && R init'}
         store: present
 ---
 

@@ -176,6 +176,153 @@ def record(root: Path, env: dict, event: str, *, t: "float | None" = None
     return row, res
 
 
+# ---- the stop check (L580 (1), bug-487 prevented) ----------------------------------------------
+#
+# bug-487: Claude Code starts no turn for an idle agent's finished background run; its completion
+# is only queued, and the agent sits idle until someone messages it (red-0904fix sat 2 h with its
+# logs on disk; rep-365 again on 2026-12-07). Until L580 the watch only detected it, and only when
+# the lead had armed it. Now the SubagentStop entry refuses the stop while a background run the
+# agent started is still running: the agent polls the run inside its turn.
+
+STOP_CHECK_SCAN_MAX_BYTES = 64 * 1024 * 1024   # an agent transcript's tail read for its runs
+KILL_TOOLS = ("KillShell", "KillBash", "TaskStop")
+STOP_BLOCK_LINE = (
+    "[rmx] {name}: a background run you started is still running ({runs}). Poll the run inside "
+    "your turn: wait in the foreground (a bounded loop on its log or output file until it "
+    "ends), read its result, then report. Claude Code starts no turn for an idle agent's "
+    "finished background run, so stopping now leaves it unread until someone messages you "
+    "(bug-487, L580).")
+_NOTIFICATION = "<task-notification>"
+
+
+def _truthy(v) -> bool:
+    return v is True or (isinstance(v, str) and v.strip().lower() == "true")
+
+
+def _text_of(rec: dict) -> str:
+    """The text a record delivers to the agent: a `queued_command` attachment's prompt, or a
+    `user` record's string or text content (where a `<task-notification>` arrives)."""
+    att = _dict(rec.get("attachment"))
+    if rec.get("type") == "attachment" and isinstance(att.get("prompt"), str):
+        return att["prompt"]
+    if rec.get("type") != "user":
+        return ""
+    content = _dict(rec.get("message")).get("content")
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "\n".join(c.get("text") for c in content
+                         if isinstance(c, dict) and isinstance(c.get("text"), str))
+    return ""
+
+
+def background_runs(path: str) -> "list[dict]":
+    """The background runs an agent transcript started and has not seen end, oldest first:
+    `{tool_use_id, task_id, tool, what}`. A run is started by a `tool_use` whose input has
+    `run_in_background` (true or "true") and whose result names its task
+    (`toolUseResult.backgroundTaskId`, or `agentId` for a background agent); it has ended when a
+    `<task-notification>` naming its tool-use id reached the transcript or the agent killed its
+    task. Raises OSError for a transcript that cannot be read; FileNotFoundError when there is
+    none."""
+    p = Path(path)
+    size = p.stat().st_size
+    with open(p, "rb") as f:
+        start = max(0, size - STOP_CHECK_SCAN_MAX_BYTES)
+        f.seek(start)
+        data = f.read(size - start)
+    lines = data.split(b"\n")
+    if start > 0:
+        lines = lines[1:]               # the window began inside a line
+    started: "dict[str, dict]" = {}
+    ended: set = set()
+    killed: set = set()
+    for ln in lines:
+        if not (b"run_in_background" in ln or b"tool_result" in ln
+                or b"task-notification" in ln or any(k.encode() in ln for k in KILL_TOOLS)):
+            continue
+        try:
+            rec = json.loads(ln)
+        except (ValueError, RecursionError):
+            continue                    # a line still being written
+        if not isinstance(rec, dict):
+            continue
+        text = _text_of(rec)
+        if _NOTIFICATION in text:
+            ended.update(_TOOL_USE_ID.findall(text))
+        content = _dict(rec.get("message")).get("content")
+        if not isinstance(content, list):
+            continue
+        for c in content:
+            if not isinstance(c, dict):
+                continue
+            if rec.get("type") == "assistant" and c.get("type") == "tool_use":
+                inp = _dict(c.get("input"))
+                if c.get("name") in KILL_TOOLS:
+                    killed.update(str(v) for v in inp.values() if isinstance(v, str))
+                elif _truthy(inp.get("run_in_background")) and c.get("id"):
+                    what = inp.get("description") or inp.get("command") or ""
+                    started[str(c["id"])] = {"tool_use_id": str(c["id"]), "task_id": None,
+                                             "tool": c.get("name") or "?",
+                                             "what": " ".join(str(what).split())[:80]}
+            elif (rec.get("type") == "user" and c.get("type") == "tool_result"
+                  and str(c.get("tool_use_id")) in started):
+                run = started[str(c.get("tool_use_id"))]
+                tur = _dict(rec.get("toolUseResult"))
+                tid = tur.get("backgroundTaskId") or tur.get("agentId")
+                if c.get("is_error") or not tid:
+                    started.pop(run["tool_use_id"])     # it never started in the background
+                else:
+                    run["task_id"] = str(tid)
+    return [r for r in started.values()
+            if r["task_id"] and r["tool_use_id"] not in ended and r["task_id"] not in killed]
+
+
+def stop_check(env: dict) -> "tuple[str | None, list[str]]":
+    """L580 (1): the reason a SubagentStop is refused, or None, and the problems to count. The
+    stop is refused while a background run the agent started (`background_runs`) is running:
+    the envelope's `background_tasks` entry for its task says so when there is one; else no
+    completion of it is in the agent's transcript or queued in its parent's
+    (`queued_completions`: finished, the completion held). A transcript that cannot be read
+    allows the stop and is one problem (fail open, counted); a parent that cannot be read is
+    one problem and its queue is not evidence."""
+    agent_id = env.get("agent_id")
+    path = env.get("agent_transcript_path") or agent_transcript_for(
+        env.get("transcript_path"), str(agent_id) if agent_id else None)
+    if not path:
+        return None, []
+    try:
+        runs = background_runs(str(path))
+    except FileNotFoundError:
+        return None, []
+    except OSError as e:
+        return None, [f"the stop check cannot read the agent transcript, so its background "
+                      f"runs are not checked ({type(e).__name__}: {e})"]
+    if not runs:
+        return None, []
+    problems: "list[str]" = []
+    tasks = {str(t.get("id")): t for t in env.get("background_tasks") or []
+             if isinstance(t, dict) and t.get("id")}
+    q = queued_completions(parent_of(str(path)))
+    if q.get("state") == "unreadable":
+        problems.append(f"the stop check cannot read the parent transcript, so its queued "
+                        f"completions are not checked ({q.get('error')})")
+    pending = q.get("pending") or {}
+    running = []
+    for r in runs:
+        t = tasks.get(r["task_id"])
+        if t is not None:
+            if str(t.get("status")) == "running":
+                running.append(r)
+        elif r["tool_use_id"] not in pending:
+            running.append(r)
+    if not running:
+        return None, problems
+    desc = "; ".join(f"{r['tool']} task {r['task_id']}" + (f": {r['what']}" if r["what"] else "")
+                     for r in running)
+    name = env.get("agent_type") or agent_id or "agent"
+    return STOP_BLOCK_LINE.format(name=name, runs=desc), problems
+
+
 # ---- the agent check (0930-B1, L525) ----------------------------------------------------------
 #
 # 24.8 left every rendered agent definition listing only `mcp__rmx__*` tools, which only a session

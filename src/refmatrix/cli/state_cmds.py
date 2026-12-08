@@ -490,7 +490,8 @@ def _recall_state_handoff(root: Path, memory_dir: "Path | None",
         rep = _verbs.recall_state_report(root, session=session,
                                          memory_dir=str(memory_dir) if memory_dir else None,
                                          max_bytes=max_bytes, whole=True,
-                                         source=source or None, focus_top=focus_top)
+                                         source=source or None, focus_top=focus_top,
+                                         arm=True)
         # bug-318: the file stays under the Read cap; the cut is stated in it.
         full = _handoff.fit_recall_state(rep, _handoff.HANDOFF_MAX_BYTES)[0]
         fitted = rep.get("text")
@@ -669,15 +670,26 @@ def handoff_pulled():
 @handoff_grp.command("remind")
 @_reported("handoff remind", root=lambda: _cli._root())
 def handoff_remind():
-    """UserPromptSubmit: the one-line pointer while the session's handoff is unread."""
+    """UserPromptSubmit: the one-line pointer while the session's handoff is unread; and a STOP
+    alert of the watch the post-compaction hook started, said once (A1, L580 (2):
+    `handoff.watch_alert_line`). A marker that cannot be removed is one stderr line and exit 1."""
     from refmatrix import handoff as _handoff
     root = _cli._root()
     d = _hook_envelope(root, "handoff remind")
     if d is None:
         return
-    line = _handoff.remind_line(root, d.get("session_id"), agent=_handoff.is_subagent(d))
+    agent = _handoff.is_subagent(d)
+    line = _handoff.remind_line(root, d.get("session_id"), agent=agent)
     if line:
         click.echo(line)
+    if agent:
+        return
+    alert, problem = _handoff.watch_alert_line(root)
+    if alert:
+        click.echo(alert)
+    if problem:
+        click.echo(f"rmx handoff remind: {problem}", err=True)
+        raise SystemExit(1)
 
 
 @handoff_grp.command("precompact")
@@ -714,7 +726,8 @@ def handoff_nudge():
 @handoff_grp.command("agent")
 @click.option("--event", "event", type=click.Choice(["launch", "stop", "check"]),
               required=True,
-              help="launch: the PostToolUse(Agent) row; stop: the SubagentStop row; check: "
+              help="launch: the PostToolUse(Agent) row; stop: the SubagentStop row (refused while "
+                   "a background run of the agent still runs, L580); check: "
                    "the PreToolUse(Agent) warning when no mod serves the agent's rmx tools.")
 def handoff_agent(event):
     """PostToolUse(Agent) / SubagentStop: one row of the subagent launch ledger,
@@ -722,6 +735,12 @@ def handoff_agent(event):
     restart (Q141, L367, 2026-11-30; `agent_ledger`). Prints nothing on stdout (hook text is
     paid in tokens). A row that cannot be written, or a ledger reap that failed, is one stderr
     line and exit 1, which the generated wrapper counts in `hook_failures.jsonl`.
+
+    `--event stop` first runs the stop check (L580 (1), bug-487 prevented;
+    `agent_ledger.stop_check`): while a background run the agent started is still running it
+    prints ONE `{"decision": "block", "reason": ...}` object (the stop is refused: "poll the
+    run inside your turn") and writes no stop row. A transcript it cannot read allows the stop,
+    one stderr line and exit 1, counted.
 
     `--event check` (PreToolUse `Agent`; 0930-B1, L525): when the definition of the type about
     to start lists an `mcp__rmx__` tool and `RMX_MOD_LIVE` is unset or stale, ONE JSON object
@@ -744,6 +763,20 @@ def handoff_agent(event):
                                                           "additionalContext": warning},
                                    "systemMessage": warning}))
         return
+    problems: "list[str]" = []
+    if event == "stop":
+        # L580 (1): a stop with a background run of the agent still running is refused, and
+        # writes no stop row (the agent did not stop).
+        reason, problems = agent_ledger.stop_check(d)
+        if reason:
+            click.echo(json.dumps({"decision": "block", "reason": reason}))
+            for p in problems:
+                click.echo(f"rmx handoff agent: {p}", err=True)
+            if problems:
+                raise SystemExit(1)
+            return
+    for p in problems:
+        click.echo(f"rmx handoff agent: {p}", err=True)
     try:
         _row, res = agent_ledger.record(root, d, event)
     except (OSError, ValueError) as e:
@@ -753,4 +786,6 @@ def handoff_agent(event):
     if res.reap_error:
         click.echo(f"rmx handoff agent: the {event} row was written; the ledger reap failed: "
                    f"{res.reap_error}", err=True)
+        raise SystemExit(1)
+    if problems:
         raise SystemExit(1)

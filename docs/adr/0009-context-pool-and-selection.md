@@ -882,10 +882,10 @@ For the lead's edit of `~/.claude/MEMORY-RULES.md` after approval: {#amend-scope
   the list, judges closed-list membership.
 
 ```markdown
-rel: scoped-to -> [[scope-topics#bash-background]] {at=<sha>, fp=<12 hex of the matcher>}
-rel: scoped-to -> [[scope-topics#idles-on-background-run]] {at=<sha>, fp=<detector>@<12 hex>}
-rel: scoped-to -> [[process-v2#testing]] {at=<sha>, fp=<12 hex of the section>}
-rel: scoped-to -> [[code:<path>::<qualname>]] {at=<sha>, literal="<locator text>", addr="<structural address>"}
+rel: scoped-to -> [[scope-topics#bash-background]] {at=<sha> fp=<12 hex of the matcher>}
+rel: scoped-to -> [[scope-topics#idles-on-background-run]] {at=<sha> fp=<detector>@<12 hex>}
+rel: scoped-to -> [[process-v2#testing]] {at=<sha> fp=<12 hex of the section>}
+rel: scoped-to -> [[code:<path>::<qualname>]] {at=<sha> literal="<locator text>" addr="<structural address>"}
 ```
 
 {#amend-scope-memory-example}

@@ -78,9 +78,9 @@
       "id": "brief",
       "kind": "skill",
       "priority": 10,
-      "sha": "5666765b95f5c8b1bed3d570bbd2b23dfd7e7e717da1b59b7a3971e65fed9b6b",
+      "sha": "2eccfaaa55f852848da49e958389598ad009c71e1ea5d28df99e616429060041",
       "source": "refmatrix/templates/skills/brief/SKILL.md",
-      "text": "The one home of the brief rule (census R136). The lead writes a brief for every agent it\ndispatches: the project's fixed template plus the task's delta, as long as the task needs and\nconcise, with no line limit. `brief-gate`\ndelivers the checklist below at the first Agent call of a context.\n{#lead}\n\n## Checklist {#checklist}\n\nBefore dispatching, the brief names:\n\n1. **The kind of work:** a feature (a plan's functionality, with its spec: RED and GREEN in\n   separate hands), a change or a bug fix (one agent, no spec), or a bug-fix group (run as a\n   feature).\n2. **Where:** the agent's own clone and branch, and the base sha it starts from.\n3. **What to read:** the spec or the registry row, the files, and the notes of the agent before\n   it.\n4. **The artifact:** what it returns, its report as text, and a one-page summary.\n5. **The hard rules:** read-only against every live store; no filesystem search from `/`; it\n   runs its own tests (and, for GREEN, RED's) on the project's test lane at its committed sha,\n   no importer sweep and no re-run of a test already run.\n6. **Orient first:** a memory recall on the task, a context lookup on each named file, and a\n   bug-registry search on the area, with the findings named in the report.\n7. **Every ruling it needs,** sent with the brief; it asks the lead where its sources are\n   silent or disagree.\n8. **A time box and the run limits,** and that it reports when done or blocked. The limits\n   are one column-0 line, `limits: tool_calls=N commits=N lane_runs=N active_min=N`, every key\n   stated (never the class default). Near a limit the agent is told once and asks for a raise it expects to need:\n   the shas done, what is left, the amount and why. At a limit the hook denies all but\n   SendMessage and the agent reports with that request; it cannot edit its brief. The lead\n   judges whether it is effective and grants a raise only on a request: a `limits:` line below\n   `## Amendments` saying why.\n9. **The agent type and effort by role,** from the project's agent table (its profile or the\n   brief overlay); never a general-purpose agent where a role fits.\n\nThe fixed part is the template; write only the delta: the task, its files, its rulings.\n\nIf this call was held, retry it.\n\n## Why {#why}\n\nAn agent knows only its brief. A missing clone, base sha or rule is the gap it fills with a\nguess: a write to a live store, a test run on an uncommitted tree, a ruling it never saw. A brief\ncut to a line count drops what the agent needs the same way; padding and restated context\nbury the delta, so it stays concise."
+      "text": "The one home of the brief rule (census R136). The lead writes a brief for every agent it\ndispatches: the project's fixed template plus the task's delta, as long as the task needs and\nconcise, with no line limit. `brief-gate`\ndelivers the checklist below at the first Agent call of a context.\n{#lead}\n\n## Checklist {#checklist}\n\nBefore dispatching, the brief names:\n\n1. **The kind of work:** a feature (a plan's functionality, with its spec: RED and GREEN in\n   separate hands), a change or a bug fix (one agent, no spec), or a bug-fix group (run as a\n   feature).\n2. **Where:** the agent's own clone and branch, and the base sha it starts from.\n3. **What to read:** the spec or the registry row, the files, and the notes of the agent before\n   it.\n4. **The artifact:** what it returns, its report as text, and a one-page summary.\n5. **The hard rules:** read-only against every live store; no filesystem search from `/`; it\n   runs its own tests (and, for GREEN, RED's) on the project's test lane at its committed sha,\n   no importer sweep and no re-run of a test already run.\n6. **Orient first:** a memory recall on the task, a context lookup on each named file, and a\n   bug-registry search on the area, with the findings named in the report.\n7. **Every ruling it needs,** sent with the brief; it asks the lead where its sources are\n   silent or disagree.\n8. **A time box and the run limits,** and that it reports when done or blocked. The limits\n   are one column-0 line, `limits: tool_calls=N commits=N lane_runs=N active_min=N`, every key\n   stated (never the class default). Near a limit the agent is told once and asks for a raise it expects to need:\n   the shas done, what is left, the amount and why. At a limit the hook denies all but\n   SendMessage (at `lane_runs` only a lane start: brief the runs needed) and the agent reports with that request; it cannot edit its brief. The lead\n   judges whether it is effective and grants a raise only on a request: a `limits:` line below\n   `## Amendments` saying why.\n9. **The agent type and effort by role,** from the project's agent table (its profile or the\n   brief overlay); never a general-purpose agent where a role fits.\n\nThe fixed part is the template; write only the delta: the task, its files, its rulings.\n\nIf this call was held, retry it.\n\n## Why {#why}\n\nAn agent knows only its brief. A missing clone, base sha or rule is the gap it fills with a\nguess: a write to a live store, a test run on an uncommitted tree, a ruling it never saw. A brief\ncut to a line count drops what the agent needs the same way; padding and restated context\nbury the delta, so it stays concise."
     },
     {
       "bind": [
@@ -100,9 +100,9 @@
       "id": "brief-gate",
       "kind": "inject",
       "priority": 70,
-      "sha": "2025cf215667b82dfb6a30cde5c70ddc0f07e307a9052042cf115a6e791b886a",
+      "sha": "3e147e181f74a002dba432fe436ef4bcc716d4eee0cbc33a11bd10811e825554",
       "source": "refmatrix/templates/triggers/brief-gate.md",
-      "text": "Before dispatching, the brief names:\n\n1. **The kind of work:** a feature (a plan's functionality, with its spec: RED and GREEN in\n   separate hands), a change or a bug fix (one agent, no spec), or a bug-fix group (run as a\n   feature).\n2. **Where:** the agent's own clone and branch, and the base sha it starts from.\n3. **What to read:** the spec or the registry row, the files, and the notes of the agent before\n   it.\n4. **The artifact:** what it returns, its report as text, and a one-page summary.\n5. **The hard rules:** read-only against every live store; no filesystem search from `/`; it\n   runs its own tests (and, for GREEN, RED's) on the project's test lane at its committed sha,\n   no importer sweep and no re-run of a test already run.\n6. **Orient first:** a memory recall on the task, a context lookup on each named file, and a\n   bug-registry search on the area, with the findings named in the report.\n7. **Every ruling it needs,** sent with the brief; it asks the lead where its sources are\n   silent or disagree.\n8. **A time box and the run limits,** and that it reports when done or blocked. The limits\n   are one column-0 line, `limits: tool_calls=N commits=N lane_runs=N active_min=N`, every key\n   stated (never the class default). Near a limit the agent is told once and asks for a raise it expects to need:\n   the shas done, what is left, the amount and why. At a limit the hook denies all but\n   SendMessage and the agent reports with that request; it cannot edit its brief. The lead\n   judges whether it is effective and grants a raise only on a request: a `limits:` line below\n   `## Amendments` saying why.\n9. **The agent type and effort by role,** from the project's agent table (its profile or the\n   brief overlay); never a general-purpose agent where a role fits.\n\nThe fixed part is the template; write only the delta: the task, its files, its rulings.\n\nIf this call was held, retry it."
+      "text": "Before dispatching, the brief names:\n\n1. **The kind of work:** a feature (a plan's functionality, with its spec: RED and GREEN in\n   separate hands), a change or a bug fix (one agent, no spec), or a bug-fix group (run as a\n   feature).\n2. **Where:** the agent's own clone and branch, and the base sha it starts from.\n3. **What to read:** the spec or the registry row, the files, and the notes of the agent before\n   it.\n4. **The artifact:** what it returns, its report as text, and a one-page summary.\n5. **The hard rules:** read-only against every live store; no filesystem search from `/`; it\n   runs its own tests (and, for GREEN, RED's) on the project's test lane at its committed sha,\n   no importer sweep and no re-run of a test already run.\n6. **Orient first:** a memory recall on the task, a context lookup on each named file, and a\n   bug-registry search on the area, with the findings named in the report.\n7. **Every ruling it needs,** sent with the brief; it asks the lead where its sources are\n   silent or disagree.\n8. **A time box and the run limits,** and that it reports when done or blocked. The limits\n   are one column-0 line, `limits: tool_calls=N commits=N lane_runs=N active_min=N`, every key\n   stated (never the class default). Near a limit the agent is told once and asks for a raise it expects to need:\n   the shas done, what is left, the amount and why. At a limit the hook denies all but\n   SendMessage (at `lane_runs` only a lane start: brief the runs needed) and the agent reports with that request; it cannot edit its brief. The lead\n   judges whether it is effective and grants a raise only on a request: a `limits:` line below\n   `## Amendments` saying why.\n9. **The agent type and effort by role,** from the project's agent table (its profile or the\n   brief overlay); never a general-purpose agent where a role fits.\n\nThe fixed part is the template; write only the delta: the task, its files, its rulings.\n\nIf this call was held, retry it."
     },
     {
       "bind": [
@@ -204,6 +204,11 @@
           },
           "prefilter": "git",
           "tool": "Bash",
+          "when": {
+            "ref-off-branch": {
+              "branch": "master"
+            }
+          },
           "where": "path:~/refmatrix"
         },
         {
@@ -213,6 +218,11 @@
           },
           "prefilter": "git",
           "tool": "Bash",
+          "when": {
+            "ref-off-branch": {
+              "branch": "master"
+            }
+          },
           "where": "path:/Users/tholley/refmatrix"
         }
       ],
@@ -225,9 +235,9 @@
       "id": "deploy-from-master",
       "kind": "ask",
       "priority": 60,
-      "sha": "24f0ac5e1bb13e1c23c5c0292c067e9ea56e4792ceb20995f00ceb624f8cfdaf",
+      "sha": "3aca12a78af7743b25bb4239474a1b415bd7188a758b4c40f9b741d93d3b17ee",
       "source": ".claude/triggers/deploy-from-master.md",
-      "text": "The deploy tree moves only to a committed `master` sha: by `git pull --ff-only origin master`\nand no other git verb that changes its refs or files.\n\nInstead: commit and merge on `master` in `~/claude_tools/refmatrix`, then\n`git -C ~/refmatrix pull --ff-only origin master` and `rmx daemon restart --relaunch`."
+      "text": "The deploy tree moves only to a committed `master` sha: by a fast-forward (`git pull --ff-only\norigin master`, or `merge --ff-only` / `pull --ff-only origin` of a ref on `master`) and no other\ngit verb that changes its refs or files.\n\nInstead: commit and merge on `master` in `~/claude_tools/refmatrix`, then\n`git -C ~/refmatrix pull --ff-only origin master` and `rmx daemon restart --relaunch`."
     },
     {
       "bind": [
@@ -407,9 +417,9 @@
         "brief:census-rules"
       ],
       "id": "find-from-root",
-      "kind": "ask",
+      "kind": "deny",
       "priority": 50,
-      "sha": "c0507028a47398b924f1b3fe62df16f44f948cf1115c113fc6dfd36cea0d85c8",
+      "sha": "0ca5c717f315373931423844aa44fc6c0fba3c769a5cc8acad694326550fcbe5",
       "source": "refmatrix/templates/triggers/find-from-root.md",
       "text": "Never search the filesystem from `/`: a `find /` walks every mount and can hang for an hour\non a stuck one.\n\nInstead: scope the search to the repo or a named directory, for example\n`find . -name <pattern>` or `find ~/github/<repo> -name <pattern>`."
     },
@@ -754,9 +764,9 @@
         "a:ch-builder"
       ],
       "id": "no-skipped-groups",
-      "kind": "ask",
+      "kind": "deny",
       "priority": 50,
-      "sha": "6b49f521dc6268224961b34b53860c3b6e147eb11ebdd71ec6fda1e4ab000b5c",
+      "sha": "c089fcbaf56cf474dc8e8c7981024aaccb6b76db402b3c837a2da6b3e60baa05",
       "source": "refmatrix/templates/practices/tdd/triggers/no-skipped-groups.md",
       "text": "Every test runs: a failing group is never left out with `--ignore`, `--deselect` or a `-k`\nexpression that holds `not`. A broken environment is fixed, not filtered.\n\nInstead: run the whole set, and fix what fails, or mark it `xfail(strict=True)` with its bug\nid and say so."
     },
@@ -864,9 +874,9 @@
       "on": "commit",
       "priority": 20,
       "run": "rmx rules builtin pop-in-commit",
-      "sha": "a16ef2ea30429205f9b16f75f767c66048a852d08bd7c05c4e926c4386d1d893",
+      "sha": "88e427d4b88f56aff352e5cafb701e1fb0cfde5f84594a4e060b8f54c6a3bfd3",
       "source": "refmatrix/templates/checks/pop-in-commit.md",
-      "text": "A merge, a release, or a commit that changes the version line or a plan's `metadata.status` carries `workflow/plan-of-plans.md` in the same commit (for a merge: the merged branch changes it). The plan-of-plans is the source of truth; a state change it does not record is lost.\n\nFix: update the plan-of-plans row and stage `workflow/plan-of-plans.md` with this change; the check's last line says how to land it."
+      "text": "A merge, a release, or a commit that changes the version line or a plan's `metadata.status` carries `workflow/plan-of-plans.md` in the same commit (for a merge: the merged branch changes it). A merge or a release whose message names `POP row <id>` (or `POP rows <id>, <id>`) changes that row, not only the file (L580): a row named and left as it was is a state change the plan-of-plans does not record. The plan-of-plans is the source of truth; a state change it does not record is lost.\n\nFix: update the plan-of-plans row (each row the message names) and stage `workflow/plan-of-plans.md` with this change; the check's last line says how to land it."
     },
     {
       "bind": [
@@ -1292,7 +1302,8 @@
           },
           "prefilter": "pytest",
           "tool": "Bash",
-          "unless": "^[^|]*(\\|\\s*tee\\s|(^|\\s)(&|1)?>>?\\s*(?!&|/dev/)[^\\s;&|])|--collect-only|--co(\\s|$)"
+          "unless": "^[^|]*(\\|\\s*tee\\s|(^|\\s)(&|1)?>>?\\s*(?!&|/dev/)[^\\s;&|])|--collect-only|--co(\\s|$)",
+          "where": "project"
         }
       ],
       "census": [
@@ -1306,7 +1317,7 @@
       "id": "test-output-to-file",
       "kind": "ask",
       "priority": 50,
-      "sha": "877ee42807389cc7e9addf0f516cec6fd77e388d8e44e658b84cf48f3c6d8139",
+      "sha": "44322c09a81d87c61a2997079ee2c7135202a45ef156f755931c65688b5f0a5f",
       "source": "refmatrix/templates/practices/tdd/triggers/test-output-to-file.md",
       "text": "A test run writes its whole output to a file: a streamed tally can be cut off, and the file is\nthe evidence the next reader checks.\n\nInstead: run the same command with `2>&1 | tee <log file>` on the end (the project's log\ndirectory is in its profile), then read the tally from the file."
     },

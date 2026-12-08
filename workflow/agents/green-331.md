@@ -41,3 +41,57 @@ you make red-331's tests pass and never change them. Read
 limits: tool_calls=400 commits=15 lane_runs=4 active_min=180
 
 ## Amendments {#amendments}
+- **A1 (2026-12-08, the lead, on green-331's mutant-budget ask):** every mutant on the spec's list
+  runs, none thinned (not (c)). (b) is out: both lane scripts count. Run them as a queue: each
+  mutant a scratch commit on your final sha (git plumbing, the working tree untouched, refs
+  `g331-mut-<id>`), its killing test's file run on its own ref, one after another in one
+  background command you poll inside your turn, one slot at a time, a log per mutant
+  (`g331-mut-<id>.log`). A survivor is re-run once on the verify set before it is reported.
+
+limits: tool_calls=450 commits=15 lane_runs=8 active_min=240
+- **A2 (AC-6 (a)'s residue, 274 events at `e470a55c`; the lead):** (c). (2) the ADR pass's
+  relpath `doc` row that `purge_legacy_relpath_doc` tombstones each ingest, and (3) the two
+  `stance.md` relpath rows, are no-op re-writes, 33.1's own class: fix them here (the ADR pass
+  reuses the GMD doc row, and `adr_num_to_eid` names a live id), each with one case through
+  `rmx ingest` added to the feature's own test file (no RED test changed), and AC-6 (a)
+  re-measured. (1) the GMD id `stack-docker` held by two files (the packaged rule and its test
+  fixture) is a duplicate-id data defect: write it as **bug-665** (Family `graph-consistency`,
+  the M8 columns; the class fix is a duplicate id in the corpus refused or keyed by path), and
+  report AC-6 (a) as 0 outside bug-665 with the event census as evidence.
+- **A3 (2026-12-08, the lead): GREEN of fix round 331b** (bsd-331 HOLD, `workflow/bullshit/bsd-331-8c40228d.md`).
+  Starts only on the lead's message naming red-331b's sha: merge it, never change its tests.
+  (B1) one ADR lookup that ingest and sync share, by the GMD doc row (no `LIKE '%/adr/%'` or
+  relpath-twin dependency); (B2) the lead's (a), on the one keep path both routes take: clear
+  stale `<rel>::*` sub-rows and `<doc>#*` anchors' edges, writing nothing for unchanged ones;
+  (S1) the code: append any pending `.committed` spool before a new append, so the three texts
+  bsd-331 names hold (check each); (S2) AC-6 gains a sync leg (an unchanged `rmx sync` of the
+  corpus and one edit through sync), re-measured; (M2) one naming rule for an `id:`-only doc on
+  both routes. Mutants: one per fix site, as A1's queue. Run red-331b's tests and the touched
+  files' tests once on a lane at your committed sha; update the summary. bsd-331's pass 2
+  follows.
+
+limits: tool_calls=650 commits=25 lane_runs=12 active_min=360
+- **A4 (2026-12-08, the lead, red-331b done at `2984c6bc`):** start A3: merge `red-331b` from
+  `/Volumes/littlebig/refmatrix-red-331`, never change its tests (notes
+  `workflow/implementation_summaries/red-331b.md`). Rulings on red-331's points: (1) evidence's
+  clear-and-add for an edited doc stays (33.1 D3); B2's no-write checks exclude evidence ops, as
+  written. (2) S3 is a guard (passes at `8c40228d`; its power is the mutant that deletes the
+  status lines). (3) B2's fix is (a) through one path: sync runs the same lenient GMD pass ingest
+  runs, under `replacing_links`, so a changed anchor's edges are replaced and an unchanged one
+  writes nothing; the sub-entity cleanup (B2-1) holds on both routes.
+- **A5 (2026-12-08, the lead, on your M2 vs L329 (2) ask):** (b) as you picked: a markdown file
+  without `gmd:` is named by its path on both routes (the lenient parse ignores `id:` without a
+  `gmd:` key), which reverses A2's id-naming on the ingest route; L329 (2)'s guard stands.
+  red-331 changes M2's assertion (A5 in its brief) and sends its sha; merge it then.
+- **A6 (2026-12-08, the lead, on bsd-331 pass 2 `dbd31f24`: GO once P2-S1's text is fixed):**
+  fold two findings, both in files this task already changes (L599 (2)). (1) **bug-669, P2-S1:**
+  since `ec53cd18` a shutdown cancel no longer bounds a sync's markdown work (the batch at
+  `sync.py:446` runs after a cancel; `ingest_gmd_paths` takes no cancel check; 26 plain 34 KB
+  docs ran 5.28 s past the cancel). Pass the cancel into `ingest_gmd_paths`, checked per doc,
+  so a cancel stops between docs and the gathered-but-unstarted docs stay queued, counted and
+  said; restate `test_sync_files_cooperative_cancel`'s contract to that, and make the comment at
+  `sync.py:445` true. (2) **bug-670, P2-S2:** your `purge_path` test pins only the no-log side
+  of `if had:`; add the other case (a tracked file deleted and synced logs its `untrack`), so a
+  never-log mutant fails. Run those two tests and the cancel test once at your committed sha
+  (one lane start); then report. No further ch-bsd round (the narrowing rule): the lead reads
+  the diff and merges. The limits line above stands.

@@ -413,7 +413,6 @@ def _reach(rig: Rig, limit: str, aid: str) -> "tuple[int, int | None, float]":
 
 
 @pytest.mark.parametrize("limit,line", [("tool_calls", "tool_calls=3"), ("commits", "commits=2"),
-                                        ("lane_runs", "lane_runs=2"),
                                         ("active_min", "active_min=30")])
 def test_at_a_limit_every_call_but_sendmessage_is_denied(limit, line):
     """AC-3 `[deny-<limit>]` (D5, D6). The brief sets the limit low and the agent reaches it by
@@ -442,6 +441,50 @@ def test_at_a_limit_every_call_but_sendmessage_is_denied(limit, line):
     assert len(rig.counts(aid)) == before, "a denied call was counted"
     iu.assert_nothing(rig.call(aid, "SendMessage", {"to": "main", "message": "LIMIT"}, at=at),
                       "SendMessage at a limit")
+
+
+# The calls an agent at its lane limit still makes on the run it has (bug-488: full-0904 could
+# neither poll nor kill its one run; wd-6b could neither edit its test nor commit its summary).
+_AT_LANE_LIMIT = (
+    ("poll", "Bash", {"command": f"tail -5 {CLONE}/workflow/review-output/green-1m-run1.log"}),
+    ("kill", "Bash", {"command": "pkill -TERM -P 97441; kill -TERM 97441"}),
+    ("read", "Read", {"file_path": "/x/README.md"}),
+    ("edit", "Edit", {"file_path": "/x/tests/test_x.py", "old_string": "a", "new_string": "b"}),
+    ("commit", "Bash", {"command": COMMIT_C}),
+)
+
+
+def test_at_the_lane_limit_only_a_further_lane_start_is_denied():
+    """bug-488 (L590): at `lane_runs` the agent keeps every tool but a further lane start. A
+    poll of the run's log, a kill of it, a read, an edit and a commit pass and are counted; the
+    next lane start (local or mini, behind `timeout`) is denied with the limit, `n/max`, the
+    brief and the raise request, writes one `stop` row and is not counted, and a later lane
+    start writes a `denied` row; the calls after it still pass. Before the fix the first call
+    after the Nth run was denied, whatever it was."""
+    rig = Rig()
+    aid = "lim-lane-only"
+    brief = rig.brief("lim-lane-only", brief_text(first="limits: lane_runs=2"))
+    rig.launch(aid, "lane-agent", brief=brief)
+    for _ in range(2):
+        iu.assert_not_blocked(rig.bash(aid, LANE_LOCAL), "a lane run under the limit")
+    for case, tool, ti in _AT_LANE_LIMIT:
+        before = len(rig.counts(aid))
+        iu.assert_not_blocked(rig.call(aid, tool, ti), f"{case} at the lane limit")
+        assert len(rig.counts(aid)) == before + 1, f"{case} at the lane limit was not counted"
+    assert rig.stops(aid) == [], f"a call that is no lane start stopped the agent: {rig.rows(aid)}"
+    before = len(rig.counts(aid))
+    out = iu.assert_denied(rig.bash(aid, LANE_MINI), "lane_runs 2/2", str(brief), "SendMessage")
+    reason = str(out.get("permissionDecisionReason"))
+    assert "[rmx limit] lane-agent:" in reason and "lane start is denied" in reason, reason[:400]
+    for item in RAISE_ITEMS:                       # L558: the request the lead judges
+        assert item in reason, f"the lane deny does not ask for {item!r}: {reason[:600]!r}"
+    assert len(rig.counts(aid)) == before, "a denied lane start was counted"
+    stops = rig.stops(aid)
+    assert [(r["stop"], r["n"], r["max"]) for r in stops] == [("lane_runs", 2, 2)], stops
+    iu.assert_denied(rig.bash(aid, LANE_LOCAL), "lane_runs 2/2")
+    assert len(rig.denied(aid)) == 1, f"a later lane start appends `denied`: {rig.rows(aid)[-3:]}"
+    iu.assert_not_blocked(rig.call(aid, *_AT_LANE_LIMIT[0][1:]), "a poll after a lane deny")
+    assert rig.dispatcher_failures() == [], "the lane path counted a failure"
 
 
 def test_the_first_call_after_a_stalled_ask_is_not_denied_for_the_wait():
@@ -571,7 +614,9 @@ def test_the_class_defaults_are_the_table_in_d4():
               step: float = 0.0, **seed) -> None:
         rig.launch(aid, f"name-{aid}", brief=rig.brief(aid, brief_text()), subagent_type=st)
         rig.seed(aid, step=step, **seed)
-        out = iu.hso(rig.read(aid, at=at))
+        # bug-488: at the lane limit only a lane start is denied, so the lane probes start one
+        out = iu.hso(rig.bash(aid, LANE_LOCAL, at=at) if limit == "lane_runs"
+                     else rig.read(aid, at=at))
         got = bool(out and out.get("permissionDecision") == "deny")
         if got != deny:
             problems.append(f"{aid} ({st}, {limit} {mx}): want "
@@ -626,7 +671,7 @@ def test_the_briefs_first_limits_line_overrides_the_class_default(variant):
         rig.seed(aid, lanes=11)
         iu.assert_not_blocked(rig.read(aid), "11 lane runs under the kept default of 12")
         rig.seed(aid, lanes=1)
-        iu.assert_denied(rig.read(aid), "lane_runs 12/12", "LIMIT")
+        iu.assert_denied(rig.bash(aid, LANE_LOCAL), "lane_runs 12/12")
         return
     rig.seed(aid, commits=2)
     iu.assert_not_blocked(rig.read(aid), "2 commits under `commits=3`")
@@ -1246,3 +1291,102 @@ def test_a_subagent_call_is_never_held_for_a_brief():
                                              "prompt": "Brief workflow/agents/hold-sub.md."})
     iu.assert_not_blocked(r, "a subagent's Agent call")
     assert len(rig.counts("lim-sub-spawn")) == 1
+
+
+# ---- L580 (1): bug-487 prevented, the stop refused while a background run runs ----------------
+# rep-365's transcript (2026-12-07) is the shape: a Bash `tool_use` with `run_in_background`, its
+# result's `toolUseResult.backgroundTaskId`, and, when the run ends, a `queued_command`
+# attachment holding the `<task-notification>` that names its tool-use id.
+
+_STOP_CASES = [
+    # (id, what follows the background launch, blocked?)
+    ("running", (), True),
+    ("running-envelope-says-running", ("envelope-running",), True),
+    ("notified", ("notification",), False),
+    ("queued-in-parent", ("enqueue",), False),
+    ("killed", ("kill",), False),
+    ("envelope-says-completed", ("envelope-completed",), False),
+    ("no-background-run", ("foreground",), False),
+    # fail open, counted: a transcript that cannot be read allows the stop
+    ("transcript-unreadable", ("unreadable",), False),
+]
+
+
+@pytest.mark.parametrize("follows,blocked", [c[1:] for c in _STOP_CASES],
+                         ids=[c[0] for c in _STOP_CASES])
+def test_a_teammate_cannot_stop_while_its_background_run_is_running(follows, blocked):
+    """L580 (1), bug-487 prevented: the generated SubagentStop command, fed the probed envelope
+    with the agent's transcript, refuses the stop while a background run the agent started is
+    still running: ONE `{"decision": "block"}` object whose reason names the task and says to
+    poll the run inside the turn, and no stop row in the launch ledger (the agent did not
+    stop). A run whose completion reached the transcript, is queued in the parent's, was
+    killed, or that the envelope's `background_tasks` lists as completed, and a foreground
+    call, let the stop through with its stop row and nothing on stdout. Before L580 the stop
+    always passed and only the watch, if armed, saw the stall."""
+    rig = Rig()
+    session, aid, tu, task = "lim-stop", "alim-stop-agent", "toolu_stop0580", "bstop0580"
+    parent = rig.proj / "projects" / "-p" / f"{session}.jsonl"
+    at = parent.with_suffix("") / "subagents" / f"agent-{aid}.jsonl"
+    at.parent.mkdir(parents=True, exist_ok=True)
+    bg = "foreground" not in follows
+    recs = [
+        {"type": "assistant", "timestamp": "2026-11-30T08:01:00.000Z", "message": {
+            "role": "assistant", "content": [{
+                "type": "tool_use", "id": tu, "name": "Bash",
+                "input": {"command": "scripts/lane-mini.sh a b c d", "description": "the lane",
+                          **({"run_in_background": True} if bg else {})}}]}},
+        {"type": "user", "timestamp": "2026-11-30T08:01:01.000Z", "message": {
+            "role": "user", "content": [{
+                "type": "tool_result", "tool_use_id": tu,
+                "content": f"Command running in background with ID: {task}." if bg else "ok"}]},
+         "toolUseResult": ({"stdout": "", "backgroundTaskId": task} if bg else {"stdout": "ok"})},
+    ]
+    if "notification" in follows:
+        recs.append({"type": "attachment", "timestamp": "2026-11-30T08:09:00.000Z",
+                     "attachment": {"type": "queued_command",
+                                    "commandMode": "task-notification",
+                                    "prompt": _notification(tu)}})
+    if "kill" in follows:
+        recs.append({"type": "assistant", "timestamp": "2026-11-30T08:05:00.000Z", "message": {
+            "role": "assistant", "content": [{
+                "type": "tool_use", "id": "toolu_kill0580", "name": "KillShell",
+                "input": {"shell_id": task}}]}})
+    recs.append({"type": "assistant", "timestamp": "2026-11-30T08:10:00.000Z", "message": {
+        "role": "assistant", "content": [{"type": "text", "text": "Done; reporting."}]}})
+    if "unreadable" in follows:
+        at.mkdir()                      # a path that cannot be read as a transcript
+    else:
+        at.write_text("".join(json.dumps(r) + "\n" for r in recs), encoding="utf-8")
+    ops = ([_queue_op("enqueue", "2026-11-30T08:09:00.000Z", session, tu)]
+           if "enqueue" in follows else [])
+    parent.write_text("".join(json.dumps(r) + "\n" for r in ops), encoding="utf-8")
+    env = json.loads((FIXTURES / "subagent_stop.json").read_text(encoding="utf-8"))
+    env.update(session_id=session, cwd=str(rig.proj), transcript_path=str(parent),
+               agent_id=aid, agent_type="stop-agent", agent_transcript_path=str(at))
+    for f in follows:
+        if f.startswith("envelope-"):
+            env["background_tasks"] = [{"id": task, "type": "local_bash",
+                                        "status": f.split("-", 1)[1]}]
+    stops = [hk["command"] for e in rig.hooks.get("SubagentStop", [])
+             for hk in e.get("hooks", []) if "handoff agent --event stop" in hk["command"]]
+    assert len(stops) == 1, f"want one SubagentStop ledger entry: {stops}"
+    r = iu.run_entry(stops[0], rig.root, env, timeout=60, **{NOW: str(T0 + 600)})
+    assert r.returncode == 0, r.stderr.decode()[-800:]
+    ledger = rig.agents / "launches.jsonl"
+    stop_rows = [json.loads(ln) for ln in (ledger.read_text().splitlines()
+                                           if ledger.exists() else []) if '"stop"' in ln]
+    if blocked:
+        out = json.loads(r.stdout.decode())
+        assert out.get("decision") == "block", out
+        reason = str(out.get("reason"))
+        assert "poll the run inside your turn" in reason.lower() and task in reason, reason
+        assert "stop-agent" in reason, reason
+        assert stop_rows == [], f"a refused stop wrote a stop row: {stop_rows}"
+    else:
+        assert r.stdout == b"", f"a stop with no running run printed: {r.stdout[:300]!r}"
+        assert [x.get("agent_id") for x in stop_rows] == [aid], stop_rows
+    fails = [x for x in iu.failure_rows(rig.root) if x.get("kind") == "agents"]
+    if "unreadable" in follows:
+        assert len(fails) == 1 and "cannot read the agent transcript" in str(fails[0].get("stderr")), fails
+    else:
+        assert fails == [], f"the stop check counted a failure: {fails}"

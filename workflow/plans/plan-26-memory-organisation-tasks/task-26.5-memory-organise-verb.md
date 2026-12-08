@@ -20,6 +20,8 @@ metadata:
 > 0.98.0 · depends on 26.1-26.4 (merged) and fix-208 (merged before this task's GREEN, Q312) ·
 > code read at master `54dc52da` · the 2026-11-27 text is archived whole as
 > [[task-26.5-memory-organise-verb-2026-11-27]]; [[#ledger]] accounts for every item of it.
+> **L593 (2026-12-08):** a memory file this task writes declares `gmd: "0.2"`; a file it only
+> moves keeps its version (36.9 D9 migrates the dir).
 
 rel: part-of -> [[plan-26-memory-organisation]]
 rel: supersedes -> [[task-26.5-memory-organise-verb-2026-11-27]]

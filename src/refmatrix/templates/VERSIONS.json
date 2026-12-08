@@ -705,6 +705,10 @@
       {
         "sha": "19cd040f6f666f0115c6bb15869e312ba48a253894ab5bcc48acdc7629b01021",
         "version": "1.0.2"
+      },
+      {
+        "sha": "e3bd3ff5cd13c97fe792fda6ac150bf2f1329db2811c566d769ef40f38267a18",
+        "version": "2.0.0"
       }
     ],
     "practices/tdd/triggers/test-output-to-file.md": [
@@ -723,6 +727,10 @@
       {
         "sha": "2c1f612c4d9fbc982a5e3073155d52c8c4e8db40e71217eb98e9a638296f682d",
         "version": "1.0.2"
+      },
+      {
+        "sha": "472cfc92cbd7d1ef685a49340948d1144e13e80d36e8d244e0699c33f5522a91",
+        "version": "1.1.0"
       }
     ],
     "rules/stack-docker.md": [
@@ -971,6 +979,10 @@
       {
         "sha": "5e6d182dd3a451e53a187f8a99af681f9359445e023fc837f5728b3b7b4c5b95",
         "version": "1.0.1"
+      },
+      {
+        "sha": "0c81a72f8191a649a6c8820924f83267314c2ae4f4f20309b3e4d185bc50d070",
+        "version": "2.0.0"
       }
     ],
     "triggers/hub-start.md": [
