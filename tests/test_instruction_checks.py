@@ -444,6 +444,15 @@ _AC7 = {
     "template-versions/body-edited-without-bump": True,
     # a template already behind its table, and the commit does not touch it: not judged
     "template-versions/template-unchanged": False,
+    # bsd-680 B2: each gate of the builtin pinned (read at the commit, not the work tree; a
+    # removed template; the `.md` and top-dir filters; the merge route), and M1 (rows judged)
+    "template-versions/row-unstaged": True,
+    "template-versions/template-removed": False,
+    "template-versions/init-py-changed": False,
+    "template-versions/notes-md-changed": False,
+    "template-versions/merge-bumped-without-row": True,
+    "template-versions/merge-bumped-with-row": False,
+    "template-versions/versions-row-dropped": True,
     "pop-in-commit/no-pop-in-project": False,         # the no-POP skip
     "registry-row/no-registry-in-project": False,     # the no-file skip
     "open-findings/no-open-md-in-project": False,     # the no-file skip
@@ -544,7 +553,10 @@ def test_builtin(cs):
     it. The row reader: a row after a comment between registry rows is judged too. bug-680
     (L599): a commit changing a packaged template with no VERSIONS row for its version, or its
     body with no bump, stops naming the template, version and `--append`; with its row it
-    passes; a template already behind that the commit does not touch is not judged. Process v2
+    passes; a template already behind that the commit does not touch is not judged. bsd-680
+    B2/M1: a row left unstaged fails (the commit is judged, not the work tree); a removed
+    template, an `__init__.py` and a non-template `.md` pass; a merge is judged over its range;
+    a commit dropping a template's row fails. Process v2
     retired handoff-ac, never-red and self-audit-section ([[#test_retired_checks_are_gone]]).
     HEAD: no hook, nothing is checked."""
     check_id, state = cs.split("/")
@@ -593,11 +605,42 @@ def test_builtin(cs):
         bug = "bug-001" if state == "known-bug" else "bug-777"
         argv = _commit(proj, env, {"a.txt": "a\n"}, f"i1e: fix {bug}")
     elif check_id == "template-versions":
-        files = {"bumped-without-row": _templates("1.1.0", "body two", rows=("1.0.0",)),
-                 "bumped-with-row": _templates("1.1.0", "body two", rows=("1.0.0", "1.1.0")),
-                 "body-edited-without-bump": _templates("1.0.0", "body two", rows=("1.0.0",)),
-                 "template-unchanged": {"a.txt": "a\n"}}[state]
-        argv = _commit(proj, env, files, "i1e: a template change")
+        bump = _templates("1.1.0", "body two", rows=("1.0.0",))
+        bump_row = _templates("1.1.0", "body two", rows=("1.0.0", "1.1.0"))
+        vrel = "src/refmatrix/templates/VERSIONS.json"
+        if state == "row-unstaged":
+            # the bump staged, its row only in the work tree: the commit holds no row
+            iu.write_files(proj, bump_row)
+            iu.git_ok(proj, "add", _TPL, env=env)
+            argv = ["git", "commit", "-m", "i1e: a template bump"]
+        elif state == "template-removed":
+            iu.git_ok(proj, "rm", "-q", _TPL, env=env)
+            argv = ["git", "commit", "-m", "i1e: a template removed"]
+        elif state.startswith("merge-"):
+            # a branch (made before the guard: its own commit skips the hook) merged into
+            # the trunk; the merge is judged over its range
+            iu.git_ok(proj, "checkout", "-q", "-b", "topic", env=env)
+            files = bump if state == "merge-bumped-without-row" else bump_row
+            iu.write_files(proj, files)
+            iu.git_ok(proj, "add", *files, env=env)
+            iu.git_ok(proj, "commit", "-q", "--no-verify", "-m", "topic work", env=env)
+            iu.git_ok(proj, "checkout", "-q", "master", env=env)
+            iu.write_files(proj, {"trunk.txt": "t\n"})
+            iu.git_ok(proj, "add", "trunk.txt", env=env)
+            iu.git_ok(proj, "commit", "-q", "--no-verify", "-m", "trunk work", env=env)
+            argv = ["git", "merge", "--no-ff", "-m", "merge topic", "topic"]
+        else:
+            files = {"bumped-without-row": bump,
+                     "bumped-with-row": bump_row,
+                     "body-edited-without-bump": _templates("1.0.0", "body two",
+                                                            rows=("1.0.0",)),
+                     "template-unchanged": {"a.txt": "a\n"},
+                     "init-py-changed": {"src/refmatrix/templates/skills/__init__.py": "x = 1\n"},
+                     "notes-md-changed": {"src/refmatrix/templates/notes.md": "# notes\n"},
+                     "versions-row-dropped": {vrel: json.dumps(
+                         {"schema": 1, "about": "probe", "files": {}}, indent=2) + "\n"},
+                     }[state]
+            argv = _commit(proj, env, files, "i1e: a template change")
     elif check_id == "fixed-is-reachable":
         iu.git_ok(proj, "checkout", "-q", "-b", "elsewhere", env=env)
         iu.write_files(proj, {"e.txt": "e\n"})
@@ -722,8 +765,10 @@ def test_builtin(cs):
             assert n == 1, f"bug-637: the survivor is reported {n} times:\n{out[-2000:]}"
         if check_id == "template-versions":
             # the template, its version and the command that appends the row are named
-            want = (f"{_TPL}: version 1.1.0 has no row" if state == "bumped-without-row"
-                    else f"{_TPL}: its body changed with no version bump (still 1.0.0")
+            want = {"body-edited-without-bump":
+                    f"{_TPL}: its body changed with no version bump (still 1.0.0",
+                    "versions-row-dropped": f"{_TPL}: version 1.0.0 has no row"}.get(
+                        state, f"{_TPL}: version 1.1.0 has no row")
             assert want in out and "scripts/template-versions.py --append" in out, out[-2000:]
         if state.startswith("merge-names-"):
             # L580 (3): stopped for the named row (lc), not for the file or for row a

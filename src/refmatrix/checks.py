@@ -1357,42 +1357,50 @@ def builtin_seen_failing(env: _Env) -> "list[str]":
     return problems
 
 
-# Process v2 (`process-v2#changes` item 1, 2026-11-30) retired handoff-ac (bug-410),
 def builtin_template_versions(env: _Env) -> "list[str]":
     """bug-680 (L599: bug-635's class guard, at its second sighting): a commit or merge that
-    changes a packaged template (`src/refmatrix/templates/<agents|commands|...>/*.md`) leaves
-    its version and body equal to its last `VERSIONS.json` row, judged by
-    `template_versions.problems`, the function `scripts/template-versions.py` refuses with (one
-    judge, never a copy): a bump with no row, a body edit with no bump, a lowered version. Each
-    problem names the template, its version and the command that appends the row. Only the
-    templates the commit (a merge: its range) changes are judged, at the commit judged, so an
-    untouched template never stops an unrelated commit. bug-635 (`4e9c7247`) and bug-680's
-    half (`2eb6b3b2`) each bumped a template with no row, and only the test saw it."""
+    changes a packaged template (`src/refmatrix/templates/<agents|commands|...>/*.md`), or the
+    template's rows in `VERSIONS.json` (bsd-680 M1: a commit dropping a row), leaves its version
+    and body equal to its last row, judged by `template_versions.problems`, the function
+    `scripts/template-versions.py` refuses with (one judge, never a copy): a bump with no row, a
+    body edit with no bump, a lowered version. Each problem names the template, its version and
+    the command that appends the row. Only those templates are judged, read at the commit judged
+    (the index while it is being made, never the work tree; a merge: its range), so an untouched
+    template never stops an unrelated commit and a removed one has nothing to judge. bug-635
+    (`4e9c7247`) and bug-680's half (`2eb6b3b2`) each bumped a template with no row, and only
+    the test saw it."""
     from refmatrix import instructions, template_versions as tv
     pre = TEMPLATES_REL + "/"
-    changed = [f for f in env.files if f.startswith(pre) and f.endswith(".md")
-               and f[len(pre):].split("/", 1)[0] in tv._TOP]
-    files = {}
-    for f in sorted(changed):
-        text = env.new(f)
-        if text is not None:            # a template the commit removes has nothing to judge
-            files[f[len(pre):]] = text
-    if not files:
-        return []
     rel = pre + instructions.VERSIONS_REL
     raw = env.new(rel)
     try:
-        table = json.loads(raw) if raw is not None else {"files": {}}
+        table = tv.parse(raw, f"{rel} at this commit") if raw is not None else {"files": {}}
     except ValueError as e:
-        raise CheckError(f"{rel} at this commit is not JSON: {e}") from e
-    if not (isinstance(table, dict) and isinstance(table.get("files"), dict)):
-        raise CheckError(f"{rel} at this commit is not a VERSIONS table (no `files` map)")
+        raise CheckError(str(e)) from e
+    judged = {f[len(pre):] for f in env.files if f.startswith(pre) and f.endswith(".md")
+              and f[len(pre):].split("/", 1)[0] in tv._TOP}
+    for old_raw in env.olds(rel):
+        try:
+            old = tv.parse(old_raw, rel)["files"] if old_raw is not None else {}
+        except ValueError:
+            old = {}                    # a parent's unreadable table: every row reads changed
+        judged |= {t for t in set(old) | set(table["files"])
+                   if old.get(t) != table["files"].get(t)}
+    files = {}
+    for t in sorted(judged):
+        text = env.new(pre + t)
+        if text is not None:            # a template the commit removes has nothing to judge
+            files[t] = text
+    if not files:
+        return []
     bad, _rows = tv.problems(files, table, appending=False)
     return [f"{pre}{b} (bug-635, L599)" for b in bad]
 
 
-# never-red (R058) and self-audit-section (R144): their units and builtins are gone. The kept
-# checks are the plan's #bookkeeping list.
+# Process v2 (`process-v2#changes` item 1, 2026-11-30) retired handoff-ac (bug-410),
+# never-red (R058) and self-audit-section (R144): their units and builtins are gone. The first
+# five are the plan's #bookkeeping list; the sixth, template-versions, is bug-635's class guard
+# (bug-680, L599).
 BUILTINS = {
     "pop-in-commit": builtin_pop_in_commit,
     "registry-row": builtin_registry_row,

@@ -32,13 +32,22 @@ def packaged(templates: Path) -> "dict[str, str]":
     return dict(sorted(out.items()))
 
 
+def parse(text: str, where: str) -> dict:
+    """A VERSIONS table from its JSON `text` (bsd-680 M3: the one reader `load` and the commit
+    check share). Raises ValueError naming `where` for text that is not JSON or not a table."""
+    try:
+        doc = json.loads(text)
+    except ValueError as e:
+        raise ValueError(f"{where}: not JSON ({e})") from e
+    if not (isinstance(doc, dict) and isinstance(doc.get("files"), dict)):
+        raise ValueError(f"{where}: not a VERSIONS table (no `files` map)")
+    return doc
+
+
 def load(versions: Path) -> dict:
     if not versions.exists():
         return {"schema": SCHEMA, "about": ABOUT, "files": {}}
-    doc = json.loads(versions.read_text(encoding="utf-8"))
-    if not (isinstance(doc, dict) and isinstance(doc.get("files"), dict)):
-        raise ValueError(f"{versions}: not a VERSIONS table (no `files` map)")
-    return doc
+    return parse(versions.read_text(encoding="utf-8"), str(versions))
 
 
 def problems(files: "dict[str, str]", table: dict, *, appending: bool,
