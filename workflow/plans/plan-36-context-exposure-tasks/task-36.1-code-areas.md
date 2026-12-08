@@ -16,13 +16,16 @@ metadata:
 # Task 36.1: named code areas {#root}
 
 > POP row 36 · kind: feature, its first build: RED and GREEN apart (L415) · decided by
-> [[refmatrix/adr-0009-context-pool-and-selection#scope]] · read at `d29131ff`, rulings to L572 ·
+> [[refmatrix/adr-0009-context-pool-and-selection#scope]] · read at `d29131ff`, rulings to L572;
+> amended 2026-12-07 by arch-0009a for ADR 0009 `#amend-scope` (Proposed; rulings to L587): D4's
+> SA-class row and D9's one node writer, nothing else ·
 > subjects: `instructions` (the check unit and its builtin), `cli` (the verb), `store-daemon` (the
 > membership derive in ingest), `lanes-tests` (the real-input tests) · shared code (ingest and the
 > store): a ch-bsd pass at its merge (L559).
 
 rel: implements -> [[plan-36-context-exposure#tasks]]
 rel: specified-by -> [[refmatrix/adr-0009-context-pool-and-selection#scope]]
+rel: specified-by -> [[refmatrix/adr-0009-context-pool-and-selection#amend-scope-tasks]]
 rel: derives-from -> [[ledger-rulings#rulings]]
 rel: derives-from -> [[agent-brief-arch-360#amendments]]
 rel: depends-on -> [[refmatrix/adr-0007-instruction-architecture#t4-two-triggers]]
@@ -39,8 +42,9 @@ One place vocabulary for the context pool (Q325): every tracked file belongs to 
 named code area; every area is a concept in the store whose membership its globs define, so it
 is queryable and walkable like any concept (L568, A1); a lint holds the placement at every commit
 and over the whole tree; and the files a brief names, with those of the specs it names, map to
-areas mechanically. 36.2 scopes items to these nodes and 36.4 and 36.5 key cues on them. This
-task builds no item, no selection and no curator. {#goal-body}
+areas mechanically. 36.2 scopes items to these nodes and 36.4 and 36.5 key cues on them. An area
+is the coarse grain of the `code:` typed scope (ADR 0009 `#amend-scope-typed`). This task builds
+no item, no selection, no curator and no topic list (36.9's). {#goal-body}
 
 ## Evidence {#evidence}
 
@@ -146,14 +150,15 @@ directory's glob replaces its name globs.
 ## D4. The merge table {#merge}
 
 What each older label becomes. 36.2's backfill reads it; nothing in 36.1 rewrites a label. The
-registry's Family is not merged: it stays, unchanged, as the mechanism facet, and a row's area
-comes from its own `File(s)` (L572). {#merge-lead}
+registry's Family is not merged: it stays, unchanged, as the mechanism facet, read as a
+`mechanism:` typed scope (ADR 0009 `#amend-scope-typed`), and a row's area comes from its own
+`File(s)` (L572). {#merge-lead}
 
 | older label | becomes |
 |---|---|
 | spec-lesson subject `memory`, `instructions`, `store-daemon`, `lanes-tests`, `retrieval` | the area of the same id |
 | spec-lesson subject `cli` | `verbs` (`aliases: {cli: verbs}` while `spec-lessons.md` keeps `#subject-cli`) |
-| impression class `SA-n`, `other:<label>` | the question facet, the same value |
+| impression class `SA-n`, `other:<label>` | `SA-n`: a `mechanism:` typed scope, `[[self-audit#q-*]]` (`SA-1` is `#q-real`, ... `SA-10` `#q-power`); `other:<label>`: the `other:` type with that label (ADR 0009 `#amend-scope-typed`) |
 | feedback class `process` (Kinds of work) | areas `process`; modes `orchestrating` |
 | feedback class `review` | modes `reviewing`, `orchestrating` |
 | feedback class `ledgers` | areas `process`; modes `orchestrating` |
@@ -289,6 +294,10 @@ from the files (the table and the tracked files), so a rebuild reproduces it (L5
   resolves the pending refs whose target names an area node (`resolve_pending_refs` with those
   names). So 36.2's `rel: scoped-to -> [[code-areas#<id>]]` lands on the node whether its file
   is ingested before the derive (a pending ref, resolved here) or after (resolved at once).
+- **One writer of vocabulary nodes.** The node upsert and its pending-ref resolution is one
+  function taking a vocabulary file's id and its node ids; 36.9's topic list
+  (`.claude/scope-topics.md`, ADR 0009 `#amend-scope-list`) calls it, so no second node writer
+  appears. 36.1 tests it through the area table (R13); 36.9's spec names its own test.
 - **Aliases and removed areas are 36.2's.** No store node is made for an alias: 36.2's parser
   maps an alias id to its area id before it writes the edge (the table's `aliases`), so no edge
   pends on an alias. An area removed from the table loses its node and links at the re-derive,
@@ -435,7 +444,9 @@ code entities, or linking memories (R13); the re-derive keyed on mtime instead o
 - **SA-7 loud:** D8; R4, R8, R13, R14.
 - **SA-8 handoff:** items' `scoped-to` edges and the merge table's application are 36.2's; the
   edge attributes and inverse cells are 36.8's; the brief cue's use is 36.5's; the budget keys are
-  36.3's ([[plan-36-context-exposure#tasks]]). Nothing else is deferred.
+  36.3's ([[plan-36-context-exposure#tasks]]); the topic list, the `code:` symbol target, the
+  fingerprints and the other typed scopes are 36.9's, 36.2's and 36.3's
+  ([[refmatrix/adr-0009-context-pool-and-selection#amend-scope-tasks]]). Nothing else is deferred.
 - **SA-9 the number:** `judged` is compared with an independent `git ls-files` count (R1), and
   the derive's per-area entity count with the files `rmx areas check` places (SA-1).
 - **SA-10 test power:** every RED test's E line is a missing command, unit or linkage, so GREEN
