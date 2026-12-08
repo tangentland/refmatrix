@@ -71,3 +71,11 @@ limits: tool_calls=450 commits=15 lane_runs=8 active_min=240
   follows.
 
 limits: tool_calls=650 commits=25 lane_runs=12 active_min=360
+- **A4 (2026-12-08, the lead, red-331b done at `2984c6bc`):** start A3: merge `red-331b` from
+  `/Volumes/littlebig/refmatrix-red-331`, never change its tests (notes
+  `workflow/implementation_summaries/red-331b.md`). Rulings on red-331's points: (1) evidence's
+  clear-and-add for an edited doc stays (33.1 D3); B2's no-write checks exclude evidence ops, as
+  written. (2) S3 is a guard (passes at `8c40228d`; its power is the mutant that deletes the
+  status lines). (3) B2's fix is (a) through one path: sync runs the same lenient GMD pass ingest
+  runs, under `replacing_links`, so a changed anchor's edges are replaced and an unchanged one
+  writes nothing; the sub-entity cleanup (B2-1) holds on both routes.
