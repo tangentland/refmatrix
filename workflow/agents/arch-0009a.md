@@ -66,3 +66,20 @@ limits: tool_calls=500 commits=12 lane_runs=1 active_min=180
 - **Input settled since the brief:** meas-loc merged 2026-12-07: the `code:` layers are the
   literal, then the structural address; fingerprints at most a scored candidate; no
   `git log -L`; no MinHash sibling finder (`locator-forms-2026-12-07#for-bug-site`).
+- **A2 (ask: gap; the `code:` target form):** (a), `[[code:<path>::<qualname>]]` resolved by
+  the bridge to the code entity `<path>::<qualname>` (the form ingest already names functions
+  by), as 35.0 resolves `[[commit:<sha>]]`; unresolved targets counted and printed. When the
+  target no longer resolves at HEAD, the re-find is meas-loc's: the literal, then the
+  structural address; a literal miss is the drift flag. This is also how `rel: implements`
+  reaches code: today a memory's `rel:` to a function lands on a bare-name concept (bug-659's
+  mechanism).
+- **A3 (ask: gap; where the machinery lands):** (a), a new task 36.9 after 36.1 and 36.8,
+  before 36.2; 36.1 changes only its merge table, D9's one reuse line and its header.
+- **A4 (ask: gap; one typed scope per item):** (a), one scheme, one or more typed anchors per
+  item (L582's plural).
+- **A5 (ask: gap; ADR 0009's `family` and `question` fields):** (a), retired into
+  `mechanism:` scoped-to edges; the registry's Family column and OPEN.md's question column
+  stay as written and are read as those edges.
+- **A6 (ask: gap; fingerprint storage):** (a), every typed edge carries `at=<sha>` plus the
+  per-type `fp=` L585 defines. For `code:` the fp is the literal and the structural address
+  meas-loc kept, not a winnowed or MinHash fingerprint (L3 at most a scored candidate).
