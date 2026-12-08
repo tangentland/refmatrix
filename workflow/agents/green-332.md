@@ -62,3 +62,8 @@ correctness). bug-488 is live until 0.94.0's deploy: at `lane_runs` every tool b
 stops, so ask for a raise one run before the last.
 
 ## Amendments {#amendments}
+- **A1 (2026-12-08, the lead): parked before any work.** 33.2's spec (header and D6) orders CF2
+  first: CF2 adds `skew`, `USAGE_ERROR_RE`, `failure_kind` and `capability_said`, and 33.2's
+  GREEN builds on them; CF2's GREEN waits for 26.5. The lead dispatched green-332 against that
+  order and stopped it at once (no commit, clean tree at `9aca6315`). On CF2's merge the clone
+  merges master and green-332 is re-dispatched from this brief unchanged.
