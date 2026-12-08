@@ -51,6 +51,13 @@ the model never acts on them in a push, and a pull by name still shows them (L49
 scan_prompt's share applies only when the switch reads on: 168 B (42 tokens) a prompt, 58% of
 the window's 277,963 B. {#why-paused}
 
+**L600 (2026-12-08, the lead's amendment before RED):** prompt recall is paused too (`rmx switch
+prompt-recall off --global`, live since 0.93.2), so while both pauses hold 34.2 saves
+session_start's lines only (about 375 B, 94 tokens a session start). The tests are unchanged:
+they call the channels directly. The after-measure ([[#measure-after]]) reads each channel
+whose switch is on during its window and names the paused ones; their share applies when
+their switches read on. {#why-paused-l600}
+
 **Placement.** 34.2 builds in 0.94.0 (L508, L549) and does not wait for row 7's spec, though
 L508 holds the delivery-path slices (2, 2b, 2c; this is slice 2) for it "if it changes how pushed
 context is presented" (L559, Q323 = a). The strip runs on the rows before any pack or render, so
