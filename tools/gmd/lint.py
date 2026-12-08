@@ -1185,14 +1185,14 @@ def schema_issues(doc: Doc, cfg: dict) -> list[Issue]:
             if k not in allowed_attrs:
                 ln = block_line.get((anchor, k), doc.node_ids.get(anchor, 1))
                 out.append(Issue(doc.path, ln, "error", "schema-attr",
-                                 f"node attribute `{k}` on `{{#{anchor}}}` is not in record kind "
-                                 f"`{doc.node_type}`'s attrs {sorted(allowed_attrs)}; a field "
-                                 "that names another node is an edge (`rel:`)"))
+                                 f"node attribute `{k}` on `{{#{anchor}}}` is not allowed by "
+                                 f"record kind `{doc.node_type}` (.gmd/config.yml record_kinds); "
+                                 "a field that names another node is an edge (`rel:`)"))
     for ln, verb, _t in doc.rels:
         if verb not in allowed_edges:
             out.append(Issue(doc.path, ln, "error", "schema-edge",
-                             f"edge verb `{verb}` is not in record kind `{doc.node_type}`'s "
-                             f"edges {sorted(allowed_edges)}"))
+                             f"edge verb `{verb}` is not allowed by record kind "
+                             f"`{doc.node_type}` (.gmd/config.yml record_kinds)"))
     return out
 
 

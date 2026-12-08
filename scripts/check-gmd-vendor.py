@@ -12,7 +12,9 @@ mirrored file, `<local path> <upstream path> exact` or `<local path> <upstream p
 <upstream blob id> <local sha256>`. Paths are relative to the two repo roots; `#` lines are
 comments.
 
-The upstream repo is `$GMD_UPSTREAM`, else `~/claude_tools/gmd`. Exit 0 on a match; 1 with one
+The upstream repo is `$GMD_UPSTREAM`, else `claude_tools/gmd` under the running user's home
+directory from the password database, not `$HOME`: a test or lane sandbox redirects `$HOME`, and
+the user's upstream clone does not move with it. Exit 0 on a match; 1 with one
 line per finding (an exact file's bytes differ from the pin; a localized file's recorded hashes
 no longer match, on either side; a file `git ls-files tools/gmd` tracks is not in the manifest;
 upstream `main` holds a different blob for a mirrored file than the pin does); 2 when it cannot
@@ -27,6 +29,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import pwd
 import re
 import subprocess
 import sys
@@ -139,8 +142,8 @@ def check(root: Path, upstream: Path) -> list[str]:
 
 
 def main() -> int:
-    upstream = Path(os.environ.get("GMD_UPSTREAM")
-                    or os.path.join(os.path.expanduser("~"), "claude_tools", "gmd"))
+    home = pwd.getpwuid(os.getuid()).pw_dir
+    upstream = Path(os.environ.get("GMD_UPSTREAM") or os.path.join(home, "claude_tools", "gmd"))
     try:
         findings = check(ROOT, upstream)
     except CannotRun as e:

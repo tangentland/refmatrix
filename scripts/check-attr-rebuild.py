@@ -14,10 +14,14 @@ Parser parity (`check-gmd-parity.py`) cannot answer this: it never opens a store
    daemon; a store with no snapshot is an error, never a fallback to the writer slot.
 2. Builds a throwaway store under a short `mkdtemp()` root from the files, through the production
    bridge `ingest_gmd_paths` (memory dirs `as_memory=True, lenient=True`). No embedding runs.
-3. Scope: the PATHs given (files or directories), else every GMD file the snapshot's
-   `tracked_files` table lists that exists on disk; each `--memory-dir` is added. A file whose
-   mtime is newer than its `last_synced` is stale in the store: skipped, counted and printed,
-   never compared.
+3. Scope: the PATHs given (files or directories), else every GMD file that exists on disk and
+   that the snapshot's `tracked_files` table lists or a GMD doc entity (kind `doc`, meta
+   `gmd_version`) of the store names by its path; each `--memory-dir` is added. A file whose
+   mtime is newer than the store's last write of it is stale in the store: skipped, counted and
+   printed, never compared. The last write is its `tracked_files.last_synced`, else the newest
+   `updated_at` of the store's entities at that path. Both sources matter: `clear_tracked_stamps`
+   (the reingest op) deletes the tracked rows, and the store's entities still name the files
+   (green-350, A14: a scope read from `tracked_files` alone went empty after the clear).
 4. Compares every GMD node entity (meta `gmd_node`) of the scope, by file and name
    (`<doc id>#<anchor>`), on its whole meta as parsed JSON (key order is not a difference). The
    doc-level entity (the bare doc id: the bridge's bookkeeping `gmd_content_hash`,
@@ -108,12 +112,16 @@ def _snapshot_rows(copy: Path):
     con = duckdb.connect(str(copy), read_only=True)
     try:
         tracked = con.execute("SELECT path, last_synced FROM tracked_files").fetchall()
+        written = con.execute(
+            "SELECT path, max(updated_at), max(CASE WHEN kind = 'doc' AND meta LIKE "
+            "'%gmd_version%' THEN 1 ELSE 0 END) FROM entities WHERE path IS NOT NULL "
+            "GROUP BY path").fetchall()
         nodes = con.execute(
             "SELECT name, path, meta FROM entities WHERE kind = 'concept' AND meta IS NOT NULL "
             "AND meta LIKE '%gmd_node%'").fetchall()
     finally:
         con.close()
-    return tracked, nodes
+    return tracked, written, nodes
 
 
 def _rebuild(files: list[Path], mem_files: list[Path]) -> dict:
@@ -155,22 +163,24 @@ def main(argv: list[str]) -> int:
     try:
         copy = tmp / SNAPSHOT
         shutil.copy2(snap, copy)
-        tracked, store_nodes = _snapshot_rows(copy)
+        tracked, written, store_nodes = _snapshot_rows(copy)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     synced = {str(Path(p).resolve()): ls for p, ls in tracked if p}
+    last_write = {str(Path(p).resolve()): ts for p, ts, _g in written if p}
+    gmd_docs = {str(Path(p).resolve()) for p, _ts, g in written if p and g}
     if paths:
         candidates = [f for p in paths for f in _expand(p)]
     else:
-        candidates = [Path(p) for p in sorted(synced) if Path(p).suffix in _GMD_EXT
-                      and Path(p).is_file()]
+        candidates = [Path(p) for p in sorted(set(synced) | gmd_docs)
+                      if Path(p).suffix in _GMD_EXT and Path(p).is_file()]
     mem_files = [f for d in mem_dirs for f in _expand(d)]
     stale: list[Path] = []
     files: list[Path] = []
     for f in candidates:
         if not _is_gmd(f):
             continue
-        ls = synced.get(str(f))
+        ls = synced.get(str(f), last_write.get(str(f)))
         if ls is not None and f.stat().st_mtime > float(ls):
             stale.append(f)
             continue
