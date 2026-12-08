@@ -688,8 +688,18 @@ def _ingest_path_inner(
             p.relative_to(path).as_posix() if p.is_relative_to(path) else str(p)
         )
         changed = _md_file_changed(_pre_tracked, p)
-        eid = s.upsert_entity(
-            kind="doc", name=rel, path=str(p),
+        # The ADR's doc is the row the GMD pass made, named as it names it (green-331 A2):
+        # upserted here by its relpath, that row was a twin the next ingest's
+        # `purge_legacy_relpath_doc` tombstoned, so every ingest re-made and re-purged it and
+        # `adr_num_to_eid` named a purged id. A row is made only when the GMD pass made none.
+        try:
+            doc_name = markdown_doc_name(
+                p.read_text(encoding="utf-8", errors="ignore").splitlines(), rel, lenient=True)
+        except OSError:
+            doc_name = rel
+        found = s.get_entity("doc", doc_name)
+        eid = found.id if found is not None else s.upsert_entity(
+            kind="doc", name=doc_name, path=str(p),
             meta={"adr_number": adr_num},
         )
         adr_num_to_eid[adr_num] = eid
@@ -705,7 +715,7 @@ def _ingest_path_inner(
         with ThreadPoolExecutor(max_workers=adr_workers,
                                 thread_name_prefix="rmx-adr-parse") as ex:
             for _i, _rec in enumerate(ex.map(
-                lambda fp: _build_adr_record(fp, path, adr_num_to_eid),
+                lambda fp: _build_adr_record(fp, path, adr_num_to_eid, lenient=True),
                 [p for p, _ in adr_files],
             ), 1):
                 adr_records.append(_rec)
@@ -740,7 +750,7 @@ def _ingest_path_inner(
         with ThreadPoolExecutor(max_workers=workers,
                                 thread_name_prefix="rmx-md-parse") as ex:
             for _i, _rec in enumerate(ex.map(
-                lambda fp: _build_markdown_record(fp, path, adr_num_to_eid),
+                lambda fp: _build_markdown_record(fp, path, adr_num_to_eid, lenient=True),
                 md_files,
             ), 1):
                 records.append(_rec)
@@ -2517,6 +2527,8 @@ def _build_adr_record(
     file_path: Path,
     project_root: Path,
     adr_num_to_eid: dict[str, int],
+    *,
+    lenient: bool = False,
 ) -> "IngestRecord | None":
     """Pure-parse builder for an ADR markdown file. Returns a record that
     apply_record materializes against the real Store. Mirrors the legacy
@@ -2548,14 +2560,16 @@ def _build_adr_record(
     if weight == 0.0:
         return None
 
+    # The record writes onto the GMD pass's doc, by its name (green-331 A2, as bug-334 did for
+    # the markdown pass), and sets no meta: `{"adr_number"}` over the GMD row's meta was a
+    # change on every apply. Its evidence stays keyed by the relpath.
+    doc_name = markdown_doc_name(lines, rel, lenient=lenient)
     rb = RecordingStore(
-        rel=rel, file_path=str(file_path), mtime=mtime,
-        doc_kind="doc", doc_meta={"adr_number": adr_num},
+        rel=doc_name, file_path=str(file_path), mtime=mtime, doc_kind="doc",
     )
-    adr_eid = rb.upsert_entity(
-        kind="doc", name=rel, path=str(file_path),
-        meta={"adr_number": adr_num},
-    )
+    if doc_name != rel:
+        rb.record.evidence_file = rel
+    adr_eid = rb.upsert_entity(kind="doc", name=doc_name, path=str(file_path))
 
     concept_cache: dict[str, str] = {}
 
@@ -2893,7 +2907,7 @@ def _resolve_ref_target(
     return None
 
 
-def markdown_doc_name(lines: "list[str]", rel: str) -> str:
+def markdown_doc_name(lines: "list[str]", rel: str, *, lenient: bool = False) -> str:
     """The name of a markdown file's ONE doc entity: its GMD `id:` when the file carries
     `gmd:` frontmatter with a string id, else its project-relative path (the rule
     `ingest_gmd._lenient_doc_id` states: an authored doc is named by its id, everything else by
@@ -2907,7 +2921,10 @@ def markdown_doc_name(lines: "list[str]", rel: str) -> str:
     names it by its stem in a sync and by its path in a full ingest), so it can still pair."""
     from refmatrix.ingest_gmd import _parse_frontmatter
     fm, _body = _parse_frontmatter(lines)
-    if "gmd" in fm:
+    # `lenient`: the `rmx ingest` route, where the GMD pass parsed every markdown file
+    # leniently and named one with an `id:` and no `gmd:` key by that id (green-331 A2: the
+    # packaged practice stance, named by its path here, was a twin every edit re-made).
+    if "gmd" in fm or lenient:
         doc_id = fm.get("id")
         if isinstance(doc_id, str) and doc_id:
             return doc_id                       # as `parse_gmd` reads it
@@ -2918,6 +2935,8 @@ def _build_markdown_record(
     file_path: Path,
     project_root: Path,
     adr_num_to_eid: dict[str, int],
+    *,
+    lenient: bool = False,
 ) -> "IngestRecord | None":
     """Pure-parse build of an IngestRecord for a non-ADR markdown file.
 
@@ -2944,7 +2963,8 @@ def _build_markdown_record(
     except OSError:
         mtime = None
 
-    doc_name = markdown_doc_name(lines, rel)   # bug-334: the GMD pass's doc, not a twin
+    # bug-334: the GMD pass's doc, not a twin (`lenient`: the `rmx ingest` route, green-331 A2)
+    doc_name = markdown_doc_name(lines, rel, lenient=lenient)
     rb = RecordingStore(
         rel=doc_name, file_path=str(file_path), mtime=mtime, doc_kind="doc",
     )
