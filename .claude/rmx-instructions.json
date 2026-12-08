@@ -407,9 +407,9 @@
         "brief:census-rules"
       ],
       "id": "find-from-root",
-      "kind": "ask",
+      "kind": "deny",
       "priority": 50,
-      "sha": "c0507028a47398b924f1b3fe62df16f44f948cf1115c113fc6dfd36cea0d85c8",
+      "sha": "0ca5c717f315373931423844aa44fc6c0fba3c769a5cc8acad694326550fcbe5",
       "source": "refmatrix/templates/triggers/find-from-root.md",
       "text": "Never search the filesystem from `/`: a `find /` walks every mount and can hang for an hour\non a stuck one.\n\nInstead: scope the search to the repo or a named directory, for example\n`find . -name <pattern>` or `find ~/github/<repo> -name <pattern>`."
     },
@@ -754,9 +754,9 @@
         "a:ch-builder"
       ],
       "id": "no-skipped-groups",
-      "kind": "ask",
+      "kind": "deny",
       "priority": 50,
-      "sha": "6b49f521dc6268224961b34b53860c3b6e147eb11ebdd71ec6fda1e4ab000b5c",
+      "sha": "c089fcbaf56cf474dc8e8c7981024aaccb6b76db402b3c837a2da6b3e60baa05",
       "source": "refmatrix/templates/practices/tdd/triggers/no-skipped-groups.md",
       "text": "Every test runs: a failing group is never left out with `--ignore`, `--deselect` or a `-k`\nexpression that holds `not`. A broken environment is fixed, not filtered.\n\nInstead: run the whole set, and fix what fails, or mark it `xfail(strict=True)` with its bug\nid and say so."
     },

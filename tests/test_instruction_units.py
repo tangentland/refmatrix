@@ -2215,7 +2215,8 @@ LAYER_PATH = {"L": u.CHECKOUT_LOCAL / "triggers",
               "P": u.TEMPLATES / "practices" / "tdd" / "triggers"}
 
 # uid -> (layer, census row, outcome). L351: install window 1 opens in ask mode, so the
-# fifteen denies are `ask` units (the gate stays a gate) until an L-row promotes them.
+# fifteen denies are `ask` units (the gate stays a gate) until an L-row promotes them. L591
+# (2026-12-07) promoted `find-from-root` and `no-skipped-groups` to `deny`.
 FIRST_DENIES = {
     "dev-rmx-live-store": ("L", "R001", "ask"),
     "subagent-store-write": ("L", "R003", "ask"),
@@ -2225,13 +2226,13 @@ FIRST_DENIES = {
     "push-from-deploy": ("L", "R010", "ask"),
     "deploy-from-master": ("L", "R011", "ask"),
     "release-branch-commit": ("L", "R012", "ask"),
-    "find-from-root": ("T", "R021", "ask"),
+    "find-from-root": ("T", "R021", "deny"),       # L591
     "add-all-shared-tree": ("L", "R030", "ask"),
     "hub-start": ("T", "R037", "ask"),
     "lead-writes-src": ("L", "R134", "gate"),
     "version-edit": ("L", "C7", "ask"),
     "test-output-to-file": ("P", "R047", "ask"),
-    "no-skipped-groups": ("P", "R048", "ask"),
+    "no-skipped-groups": ("P", "R048", "deny"),    # L591
     "commit-before-mutation": ("P", "R065", "ask"),
 }
 LOCAL_FIRST_DENIES = tuple(k for k, v in FIRST_DENIES.items() if v[0] == "L")
