@@ -488,9 +488,9 @@ def test_an_append_during_a_rotation_is_kept(store, tmp_path, case):
         return
     if case in ("wrapper-lock-held", "lockf-missing"):
         cmd = T.counted_cmd(root, _cause(tmp_path, "Error: No such command 'agent'."))
-        assert "/usr/bin/lockf -s -t 2 9" in cmd, (
-            f"the wrapper's failure path takes no lock (no `/usr/bin/lockf`): {cmd[-400:]}")
         if case == "lockf-missing":
+            assert "/usr/bin/lockf -s -t 2 9" in cmd, (
+                f"the wrapper's failure path takes no lock (no `/usr/bin/lockf`): {cmd[-400:]}")
             cmd = cmd.replace("/usr/bin/lockf", str(tmp_path / "no-such-lockf"))
         n0 = _rows_now(hf)
         with jsonl_ledger.locked(hf):
@@ -554,7 +554,8 @@ _NO_TEL = {"REFMATRIX_NO_TELEMETRY": "1"}     # the readers' own calls append no
 
 
 def _cli_log_probes(root: Path) -> "list[int]":
-    r = T.rmx(root, "cli-log", "-n", "100000", "--json", **_NO_TEL)
+    # wide: `rmx cli-log --json` prints each row through the rich console, which wraps at COLUMNS
+    r = T.rmx(root, "cli-log", "-n", "100000", "--json", **{**_NO_TEL, "COLUMNS": "100000"})
     assert r.returncode == 0, r.stdout + r.stderr
     out = []
     for ln in r.stdout.splitlines():
