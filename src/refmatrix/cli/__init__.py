@@ -587,8 +587,14 @@ def _say_gmd_report(result) -> None:
     reaches both routes (`test_every_report_counter_reaches_every_route`)."""
     if not isinstance(result, dict):
         return
+    # `_say_anchors_removed` prints the anchors_removed lines on every route (the foreground
+    # watcher too); the report holds the same lines, so they are left to it, never twice.
+    from refmatrix.ingest_gmd import anchors_removed_lines
+    names = list(result.get("anchors_removed_names") or [])
+    said = set(anchors_removed_lines(int(result.get("anchors_removed") or len(names)), names))
     for line in str(result.get("gmd_report") or "").splitlines():
-        console.print(line, markup=False, highlight=False, soft_wrap=True)
+        if line not in said:
+            console.print(line, markup=False, highlight=False, soft_wrap=True)
 
 
 def _say_anchors_removed(result) -> None:
@@ -599,8 +605,8 @@ def _say_anchors_removed(result) -> None:
     reader who cites one learns it here, not from a lookup that finds nothing.
     `anchors_removed_names` rides back in the sync result and in the
     `ingest_path` result, from the daemon or the in-process leg."""
-    if not isinstance(result, dict) or result.get("gmd_report"):
-        return  # `_say_gmd_report` printed them: report() holds anchors_removed_lines
+    if not isinstance(result, dict):
+        return
     from refmatrix.ingest_gmd import anchors_removed_lines
     names = list(result.get("anchors_removed_names") or [])
     n = int(result.get("anchors_removed") or len(names))

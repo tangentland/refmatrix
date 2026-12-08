@@ -1252,6 +1252,7 @@ def watch(path, semantic, debounce):
             f"+{report['added']} ~{report['updated']} -{report['purged']}"
         )
         _cli._say_memory_anchors_kept(report)
+        _cli._say_gmd_report(report)             # bsd-350 B1: every counter, every route
         _cli._say_anchors_removed(report)        # L305 / L325 (3): every route
         # Paths refused per path (a memory's unreadable row, 26.2; a refused GMD file, task
         # 31.1 R2): named on the terminal through the one accessor. The foreground watcher
