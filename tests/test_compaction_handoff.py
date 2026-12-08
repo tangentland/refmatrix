@@ -59,6 +59,7 @@ import re
 import stat
 import subprocess
 import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -1844,6 +1845,82 @@ def test_recall_state_says_an_agent_is_idle_on_a_queued_completion_and_to_rearm_
         f"bug-487: the parent's unremoved enqueue is not said in the agent's lines: {b!r}")
     assert "scripts/utilization.py watch" in sec, (
         f"bug-487: an open agent is listed and the lead is not told to re-arm the watch: {sec!r}")
+
+
+# A stand-in for `scripts/utilization.py` (a process boundary: the watch samples `ps`, `vm_stat`
+# and git for up to 2 h). It records its argv, holds until the test releases it, and exits 3 (a
+# STOP alert). Registered in workflow/test_mock_registry.md (chg-lc).
+_FAKE_WATCH = """#!/usr/bin/env python3
+import pathlib, sys, time
+d = pathlib.Path(__file__).resolve().parent
+with open(d / "argv.txt", "a") as f:
+    f.write(" ".join(sys.argv[1:]) + "\\n")
+end = time.time() + 60
+while not (d / "release").exists() and time.time() < end:
+    time.sleep(0.05)
+sys.exit(3)
+"""
+
+
+@pytest.mark.parametrize("agent_open", [True, False], ids=["agent-open", "no-agent"])
+def test_the_post_compaction_hook_arms_the_watch_itself(fx, agent_open):
+    """L580 (2): the SessionStart(compact|clear) recall-state entry STARTS the project's
+    `scripts/utilization.py watch --interval 300 --until 7200` (detached, `--store` this store)
+    when the agents section lists an open agent, and says so (pid, output file) instead of
+    telling the lead to re-arm it. A second clear while it runs keeps the one watch ("already
+    running", the same pid, no second start). Its output file ends in `utilization watch exit 3`
+    when it ends on a STOP alert. With no open agent nothing starts."""
+    import os as _os
+    scripts = fx.proj / "scripts"
+    scripts.mkdir(parents=True, exist_ok=True)
+    (scripts / "utilization.py").write_text(_FAKE_WATCH, encoding="utf-8")
+    s = "ledgerwatch01"
+    if agent_open:
+        fire_ledger(fx, "launch", ledger_env(fx, "post_agent_async", session=s,
+                                             agent_id="aledgerwatch1", name="watched",
+                                             tool_use_id="toolu_watch"), T_L0)
+    rec = fx.root / "agents" / "watch.json"
+    pid = None
+    try:
+        p, _out = start_with(fx, "clear", CLEAR_SESSION,
+                             goal_transcript(fx, [], name="fresh.jsonl"))
+        if not agent_open:
+            assert not rec.exists() and not (scripts / "argv.txt").exists(), (
+                "the watch started with no open agent")
+            assert "re-arm" not in p.read_text(encoding="utf-8"), "no agent, no watch line"
+            return
+        sec = agents_section(p.read_text(encoding="utf-8"))
+        assert rec.exists(), f"L580 (2): no watch record at {rec}; section: {sec!r}"
+        pid = json.loads(rec.read_text(encoding="utf-8"))["pid"]
+        assert f"the watch is armed by this hook (L580): pid {pid}" in sec, sec
+        assert "re-arm the watch now" not in sec, f"the lead is still told to arm it: {sec!r}"
+        deadline = time.time() + 20
+        while not (scripts / "argv.txt").exists() and time.time() < deadline:
+            time.sleep(0.05)
+        argv = (scripts / "argv.txt").read_text(encoding="utf-8").split()
+        assert argv[:5] == ["watch", "--interval", "300", "--until", "7200"], argv
+        assert argv[argv.index("--store") + 1] == str(fx.root), argv
+        p2, _ = start_with(fx, "clear", CLEAR_SESSION,
+                           goal_transcript(fx, [], name="fresh2.jsonl"))
+        sec2 = agents_section(p2.read_text(encoding="utf-8"))
+        assert f"the watch is already running (L580): pid {pid}" in sec2, sec2
+        assert len((scripts / "argv.txt").read_text().splitlines()) == 1, "a second watch started"
+        (scripts / "release").write_text("go\n")
+        out = fx.root / "agents" / "watch.out"
+        deadline = time.time() + 20
+        while "utilization watch exit" not in (out.read_text() if out.exists() else "") \
+                and time.time() < deadline:
+            time.sleep(0.05)
+        assert out.read_text().splitlines()[-1] == "utilization watch exit 3", out.read_text()
+    finally:
+        (scripts / "release").write_text("go\n")
+        if pid:
+            try:
+                _os.kill(pid, 0)
+            except ProcessLookupError:
+                pass
+            else:
+                _os.kill(pid, 15)
 
 
 def test_a_stopped_teammate_stays_listed_idle_and_a_stopped_background_agent_does_not(fx):

@@ -490,7 +490,8 @@ def _recall_state_handoff(root: Path, memory_dir: "Path | None",
         rep = _verbs.recall_state_report(root, session=session,
                                          memory_dir=str(memory_dir) if memory_dir else None,
                                          max_bytes=max_bytes, whole=True,
-                                         source=source or None, focus_top=focus_top)
+                                         source=source or None, focus_top=focus_top,
+                                         arm=True)
         # bug-318: the file stays under the Read cap; the cut is stated in it.
         full = _handoff.fit_recall_state(rep, _handoff.HANDOFF_MAX_BYTES)[0]
         fitted = rep.get("text")

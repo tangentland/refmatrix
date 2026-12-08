@@ -2883,8 +2883,9 @@ def recall_state(root: Path, *, session: str | None = None,
 def recall_state_report(root: Path, *, session: str | None = None,
                         memory_dir: str | None = None, max_bytes: int | None = None,
                         whole: bool = False, source: str | None = None,
-                        focus_top: int | None = None) -> dict:
-    """`recall_state`'s body. `whole` / `source` (task 1k D8/D9, L395): compose the WHOLE
+                        focus_top: int | None = None, arm: bool = False) -> dict:
+    """`recall_state`'s body. `arm` (L580 (2), the `--handoff` hook only): start the watch
+    when an agent is open (`handoff.arm_watch`). `whole` / `source` (task 1k D8/D9, L395): compose the WHOLE
     recall-state the handoff file and a plain `rmx recall-state` print
     (`handoff.compose_recall_state`): CLI-only, so the MCP tool keeps its structured payload
     without the slower legs (the pack child, the clones' git reads)."""
@@ -2903,7 +2904,7 @@ def recall_state_report(root: Path, *, session: str | None = None,
     try:
         rep = handoff.compose_recall_state(s, root, repo=repo, memdir=memdir,
                                            pointer_anomalies=pointer_clauses, whole=whole,
-                                           source=source, focus_top=focus_top)
+                                           source=source, focus_top=focus_top, arm=arm)
     except OSError as e:
         raise VerbError(f"recall-state: {type(e).__name__}: {e}") from e
     rep.setdefault("session", sess)
