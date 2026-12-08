@@ -81,3 +81,9 @@ limits: tool_calls=450 commits=10 lane_runs=1 active_min=150
   at the base, and the share blame calls gone that the literal finds; if blame does not follow
   the split, say so in `#deviations` and fall back to the literal plus `git log -L` for the
   moved lines, with both numbers.
+- **A2 (2026-12-07, the lead, the user's "make sure that is token conservative"; sent by
+  SendMessage after the re-dispatch):** scripts do the work and each command prints a tally or
+  at most ~20 lines, full outputs to files under the measurement dir; read only the rulings,
+  registry rows and rep-365 anchors needed, never those files whole; no `git log -p` or
+  whole-file blame or diff on screen, no re-reading a file it wrote; orient recall at `--k 5`;
+  no subagents; the report written once from the tallies.
