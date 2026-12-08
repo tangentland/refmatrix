@@ -1,0 +1,106 @@
+---
+gmd: "0.1"
+id: agent-brief-green-354
+title: "Brief: green-354 (ch-builder, GREEN of 35.4): the section verb"
+tags: [agent-brief, green, 0.94.0]
+metadata:
+  node_type: brief
+  created: 2026-12-08
+---
+
+# green-354: GREEN of 35.4 {#root}
+
+rel: implements -> [[plan-of-plans#queue]]
+
+You are green-354, `ch-builder`. **Kind of work: GREEN of a feature's first build** (35.4, the
+section verb): you make red-354's tests pass and never change them. Named teammates get no
+preloaded skills (bug-642): read `.claude/skills/dispatch-red-green/SKILL.md`, `self-audit`,
+`lane-verify`, `mutation-loop` and `ch-builder-local` first. {#lead}
+
+## Where {#where}
+
+- **Refmatrix:** clone `/Volumes/littlebig/refmatrix-green-354`, branch `green-354`: master
+  `0547a01b` with red-354 `7126fade` merged (`b2a536b3`), then master again for this brief.
+  `scripts/lane-mini.sh`, else `lane-local.sh`; never slot 7.
+- **Upstream GMD:** clone `/Volumes/littlebig/gmd-green-354`, branch `green-354` at upstream
+  `main` `8a9514f` (35.0's toolkit as live). You commit the toolkit half there. You never write
+  in `~/claude_tools/gmd` (L342): the lead fast-forwards it.
+
+## Read {#read}
+
+- The spec `workflow/plans/plan-35-lean-bookkeeping-tasks/task-35.4-section-verb.md` whole: D1-D7,
+  `#carry`, `#files`, `#risks`.
+- red-354's notes `workflow/implementation_summaries/red-354.md`: each test, its E line, the
+  spec issues and the toolkit probe.
+- 35.0 as built: `tools/gmd/section.py`, `tools/gmd/lint.py` (the write lock, `--lock-wait`),
+  and `workflow/implementation_summaries/green-350.md`.
+
+## Rulings {#rulings}
+
+- L523, L524, L534, L536 (plan-35); L546 (Q299-Q302 as recommended); L552; L601 (35.0's write
+  contract keys on the store's owner; a `section set` that moves a stored owner is refused
+  naming the edge, and the verb passes that refusal through).
+- **red-354's spec issues, ruled as it resolved them:** (1) R2's "three lookups tried" names
+  `nodoc`, `fx/nodoc` and the stem; (2) R1's stem case gives `doc_id` `stemonly`; (3) an
+  `attr set` has no base, so its D4 stderr line names none; (4) R11's click dest names
+  (`as_json`, `drop_anchor`, `drop_edge`, `content_file`, `values`, `unset`, `key`, `apply`).
+- **Risk 1 (0930-CF1's class):** no instruction, skill, agent definition or hook text names
+  `rmx section` or `mcp__rmx__section` in this change; the deployed rmx lacks it until 0.94.0.
+
+## The upstream-first order (spec `#d3-toolkit`, 35.0 D6) {#upstream-order}
+
+1. Build the toolkit half in the gmd clone: `section.py`'s `attr get --json` and `attr set
+   --json` (the full attribute map after the write and the file's sha, the shapes red-354's R8
+   holds), and any stream or argv rule `#d3-toolkit` names that 35.0 left out (red-354 found
+   argv unshifted, refusals on stderr with exit 1, `--lock-wait`: keep them). Add a gate case
+   per new form to `scripts/test-lint-gates.py` there; every case passes.
+2. Mirror it into the refmatrix clone (`tools/gmd/section.py`, and `lint.py` if touched), pin
+   `tools/gmd/UPSTREAM` to that upstream sha, and commit; `scripts/check-gmd-vendor.py` passes.
+3. SendMessage the lead (`team-lead`) the upstream sha and the gate tally. The lead reads the
+   upstream diff, runs the gate test, fast-forwards `~/claude_tools/gmd` and runs
+   `scripts/lane-gmd-sync.sh all`, then replies. **Your lane runs wait for that reply.** Before
+   it you may iterate with `GMD_UPSTREAM=/Volumes/littlebig/gmd-green-354`; that is not the run
+   that counts. A later upstream fix repeats steps 1-3.
+
+## Build and tests {#tests}
+
+- The source half as `#files` says: `src/refmatrix/gmd_section.py` (the engine), the verb in
+  `verbs.py` with its `CLI_MAP`, `CLI_ACTIONS` and `ACTION_DEFAULTS` rows, `cli/section_cmds.py`
+  with its import in `cli/__init__.py`, `python -m refmatrix.modgen --write`, and
+  `scripts/gen-cli-tree.py` for `docs/ARCHITECTURE.md`'s `cli-tree` section.
+- Every RED test passes on a lane at your committed sha: `tests/test_gmd_section_verb.py`,
+  `tests/test_verb_parity.py`, `tests/test_global_memory.py`. Also once: `tests/test_docs_generated.py`,
+  `tests/test_mod_gates.py` (the generated mod) and `RMX_DEV_PYTHON=<dev tree>/.venv-eval/bin/python
+  ./scripts/lint-gmd.sh` (zero errors, zero warnings). Re-run only a test that is wrong,
+  insufficient, broken or regressed.
+- **Mutants** (per `mutation-loop`; the spec has no `#mutants`): each refusal and guard in
+  `gmd_section.py`, one at a time: the base check, the toolkit key check, `max_bytes`, the
+  missing-doc lookup, and the pass-through of the toolkit's refusal and exit code; each killed by
+  the RED test you name.
+
+## Artifact {#artifact}
+
+Branch commits in both clones; `workflow/implementation_summaries/green-354.md` (`kind: feature`):
+per RED row the change and its test, the tallies and log names, the upstream sha and its gate
+tally, the mutation table, self-audit. Report by SendMessage.
+
+## Hard rules {#hard-rules}
+
+- Read-only against every live store; no filesystem search from `/`; never export
+  `REFMATRIX_ROOT`; never edit a RED test; `ingest_gmd.py`, `store.py`, `daemon.py`,
+  `verbs_host.py`, the hooks and the agent definitions are not changed (`#files`).
+- Token-conservative: scripts do the work, tallies on screen, full logs to files, targeted reads,
+  memory recall at `--k 5`, no subagents, the report written once. Poll anything you run in the
+  background inside your turn (bug-487).
+- **Orient first:** a recall on the section verb and the vendored toolkit (`--k 5`);
+  `scripts/rmx-master context` on `verbs.py`'s `CLI_ACTIONS` and `tools/gmd/section.py`; a
+  registry search on Families `generated-config` and `graph-consistency`; name what you found.
+- **Bugs you see (L599):** fix nothing outside your files; name each in your report with its
+  symptom verbatim.
+- **Ask (L562)** where the spec is silent or wrong, with the options and your pick; go on with
+  what the answer does not change. **Time box:** as the limits say. Near a limit, ask the lead
+  with the shas done, what is left, the amount and why (L558).
+
+limits: tool_calls=500 commits=20 lane_runs=5 active_min=300
+
+## Amendments {#amendments}
