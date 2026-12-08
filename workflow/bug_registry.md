@@ -1646,7 +1646,7 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Status:** recurring
 - **Tags:** checks, merge, bug-registry
 - **Prior:** `none` / n/a / novel
-- **Seen:** 5 (green-353, 2026-12-08: its merge of master `66ca03b3`; green-354, 2026-12-08: its merge of master `f960b5d3`, the same bug-614 line; red-353, 2026-12-08: its merge of master `1b97c3f2` read bug-614 "newly read fixed in a commit that is not on master"; G11a dispatches after 35.3 merges, `checks.py` serialised) · family generated-config · guard prose-only
+- **Seen:** 7 (green-353, 2026-12-08: its merge of master `66ca03b3`; green-354, 2026-12-08: its merge of master `f960b5d3`, the same bug-614 line; red-353, 2026-12-08: its merge of master `1b97c3f2` read bug-614 "newly read fixed in a commit that is not on master"; red-353 `b9f3130a` and green-353 `5be4fe80`, 2026-12-08: their merges of master `72ba2ec4` named bug-689; G11a dispatches after 35.3 merges, `checks.py` serialised) · family generated-config · guard prose-only
 
 ### bug-471 {#bug-471}
 
