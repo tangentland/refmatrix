@@ -56,7 +56,8 @@ All in `src/refmatrix/checks.py`.
 - **bug-685**: `_range_summaries` returns, per summary, `None` (added: read whole) or the line
   numbers the range adds (`_added` now takes paths). `recorded_survivors(text, only)` reads the
   whole text, so an added row keeps its table's header, and reports only the added lines; a
-  `{#...}` anchor id is stripped before the survive word is looked for.
+  survive word inside a `{#...}` anchor id is part of the name (A1: by bug-702's rule,
+  [[#a1]]).
 - **bug-700** (folded): `declared_kinds` reads the message, every file the range adds, and only
   the added lines of a summary it changes.
 - **Unit text**: `seen-failing` 1.4.1 (patch, wording; 996 B of the 1,000 B check cap): the
@@ -102,6 +103,7 @@ Each mutant its own commit off `b8ed1112`, run on its killing nodes only (mini l
 | m5 | `b33d3c03` | added lines scanned without their table's header | RED's added-row control ([[red-g11a-notes#guards]], row 5) | `green-g11a-mut-m5` | killed (M10 let through) |
 | m6 | `89a4ffa6` | rows judged against the merge base on both sides | `test_builtin[fixed-is-reachable/master-into-branch-stale-local-master]` | `green-g11a-mut-m6` | killed (2 failed; and bug-630's `test_merge_being_made[master-into-branch-fixed-by-master]`) |
 | m7 | `b5104414` | reach read from the first parent only | `test_builtin[fixed-is-reachable/branch-into-master-sha-on-branch]` | `green-g11a-mut-m7` | killed |
+| m8 (A1) | `d945dcec` | bug-702's old `\b` survive pattern back (off `394f3e61`) | `test_builtin[seen-failing/mutation-row-test-id-with-survive-word]` | `green-g11a-mut-m8` | killed (2 failed; and RED's `added-line-survive-word-in-anchor-id`) |
 
 {#mutants-body}
 
@@ -119,7 +121,7 @@ SA-10 power:   tests/test_instruction_checks.py::test_builtin[seen-failing/chang
                was let through (exit 0). RED's 7 cases: red-g11a-notes#cases-red at 6910a1e2.
 SA-8 handoff:  bug-701 (the one verify failure) is the lead's row; E-line entries left whole
                (#picks) -> the lead's call; a survive word inside a hyphenated test id in a
-               mutation-table row reads as a record (#sighting) -> the lead, for a row.
+               mutation-table row reads as a record (#sighting) -> bug-702, fixed in #a1.
 ```
 
 spec issues: none; RED's cases were read as written. {#self-audit-body}
@@ -129,5 +131,28 @@ spec issues: none; RED's cases were read as written. {#self-audit-body}
 This summary's first draft stopped its own merge: a mutation-table row naming RED's control
 test by its id (`…-added-` + `survivor-row`) is read as a recorded survivor, since
 `_SURVIVE_RE` matches inside a hyphenated identifier (the anchor id of bug-685 is one case of
-it). Reworded here, not fixed (no run left in the budget for a case and a verify); a row for
-the lead. {#sighting-body}
+it). Reworded here; logged as bug-702 and fixed in A1 ([[#a1]]). {#sighting-body}
+
+## A1: bug-702 folded {#a1}
+
+rel: implements -> [[agent-brief-green-g11a#amendments]]
+
+The lead's A1 (brief `#amendments`, `50109387`): fold bug-702, the false stop of `#sighting`;
+the E-line pick (a) stands. Master `6e4de1d6` merged first (`5f8b676f`, the bug-702 row).
+
+- **Case** `18d10e91`: `test_builtin[seen-failing/mutation-row-test-id-with-survive-word]`, a
+  `kind: bug fix` merge message whose mutation-table row names RED's hyphenated control id,
+  its mutant killed. tests/test_instruction_checks.py::test_builtin[seen-failing/mutation-row-test-id-with-survive-word]
+  fails at 18d10e91: E AssertionError: seen-failing/mutation-row-test-id-with-survive-word: seen-failing failed on its passing state (log `green-g11a-bug702-red`, 1 failed).
+- **Fix** `394f3e61`: `_SURVIVE_RE` is `(?i)(?<![\w-])surviv(?:ed|es|ing|ors?)(?![\w-])`, so a
+  survive word joined to a name by `-` or `_` is part of the name. The class: bug-685's
+  anchor-id strip (`_ANCHOR_ID_RE`) was one site of it and is removed; the one pattern covers
+  both. Census: `_SURVIVE_RE` is the only survive-word matcher in `src/` and `scripts/`
+  (`_NO_SURVIVE_RE` only removes negated claims before it).
+- **Mutant m8** `d945dcec` (the old `\b` pattern back): killed by the bug-702 case and RED's
+  `added-line-survive-word-in-anchor-id` (log `green-g11a-mut-m8`, 2 failed, each "failed on
+  its passing state").
+- **Verify** at `394f3e61`, `LANE_GUARDS=1`: log `green-g11a-a1-verify`, tally 1 failed, 970 passed, 1 xfailed (127 guards); the one failure is bug-701
+  (`test_no_stale_phase_language_in_src`, `handoff.py:1982`), as before; the new case and every RED case pass.
+- **Registry**: bug-702's Fix, Status and Guard cells; bug-685's Fix cell names the new rule.
+  {#a1-body}
