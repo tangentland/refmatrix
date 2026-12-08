@@ -2799,7 +2799,7 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Symptom:** bsd-0931, seen not rated (2026-12-07): `tests/conftest.py:449-451`, the `repo_guard` marker's text, says the lanes "add every marked test to every run"; since process v2 a task run adds none unless `LANE_GUARDS=1` (lane-verify item 2)
 - **Files:** `tests/conftest.py`
 - **Root cause:** the marker text predates process v2's guard rule
-- **Fix:** open: the text states `LANE_GUARDS=1` and that release runs add the guards
+- **Fix:** overtaken by L608 (0940-CF1): a task run now carries the guards; green-0940cf's marker text says the lanes add every marked test to every run that names a whole test file, a task run included, `LANE_GUARDS=0` the one opt-out (`0252af4f`, branch `green-0940cf`; the lead records it fixed on master after the merge)
 - **Status:** open
 - **Tags:** tests, lanes, stale-text
 - **Prior:** `none` / n/a / novel
