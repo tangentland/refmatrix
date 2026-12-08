@@ -154,8 +154,9 @@ The outermost `transaction()` scope owns two things the catalog's ROLLBACK canno
 1. **Events.** Inside a scope, `_log_event` and `_log_events` append to a spool beside the log
    (`facts.log.txn`), not to `facts.log`: a whole-tree ingest is one scope (`ingest.py:421`)
    and its millions of events must not sit in the daemon's memory (the jetsam history). After
-   COMMIT the spool is renamed `facts.log.txn.committed`, holding the log's size before the
-   append, then appended to `facts.log` and removed (then the fragment flush, as today); on
+   COMMIT the spool is renamed `facts.log.txn.committed.<size>`, `<size>` the log's size before
+   the append (in the name, so the one rename commits it, and the spool's bytes stay exactly the
+   event lines that are appended; red-331 A1), then appended to `facts.log` and removed (then the fragment flush, as today); on
    ROLLBACK it is removed. At a writer's open (never a read-only or snapshot open), a leftover
    spool is removed (its transaction never committed) and a leftover `.committed` one is
    recovered, so a crash at any point leaves each committed event in the log once:
