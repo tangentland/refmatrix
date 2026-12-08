@@ -300,7 +300,7 @@ copied into the fixture repo; R6 and R9 read this checkout. {#red-lead}
 - **SA-7 loud:** refusals name the row and reason; the sweep counts path-only and unprovable
   sites; a timeout names its command.
 - **SA-8 handoff:** site edges (`[[code:]]`), `at` and `fp`, and the move into `pool` are 36.9's
-  (36.9's spec, `task-36.9-typed-scopes` `#d4-recorder`); reading a wh site as a `code:` scope is 36.2's
+  ([[task-36.9-typed-scopes#d4-recorder]]); reading a wh site as a `code:` scope is 36.2's
   backfill (ADR 0009 `#amend-scope-backfill`). The two cut hand-written sites are fixed by the
   lead from the sweep's list, not by this task.
 - **SA-9 the number:** a pattern's recorded count is compared with git's count at the same sha,
