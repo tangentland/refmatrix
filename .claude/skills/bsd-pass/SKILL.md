@@ -5,8 +5,8 @@ title: "bsd-pass: when ch-bsd runs, its severity levels, repeated breaches, patt
 tags: [instruction-unit, skill, bsd-pass, ch-bsd, review]
 metadata:
   node_type: skill
-  version: 4.1.1
-  installed_from: "0.90.2+0981e85672b5"
+  version: 4.1.2
+  installed_from: "0.93.1+7c705f4b810c"
 name: bsd-pass
 description: "Run or act on a ch-bsd pass: at a release, a plan's completion and a shared-code feature's merge; each iteration narrows; code rated by consequence; a repeated instruction breach is BULLSHIT; an independent recurrence raises one level; misleading docs fixed before the release; what each level earns."
 unit:
@@ -45,7 +45,7 @@ Before dispatching ch-bsd:
 1. **When:** on finished work whose tests are clean: at a **release** (its range, before the
    cut: the user's go / no-go reads the findings, then the cut and the full suite), at a
    **plan's completion** (its range, once its features merged), and when a feature that
-   changes shared code (daemon, store, hooks, mod) merges, over its commits (L559). Never on
+   changes shared code (daemon, store, hooks, mod) merges, over its commits. Never on
    a spec. Other work merges on clean tests and the lead's read; any other pass only when the
    user asks.
 2. **The brief names** the range (base and head sha), the specs of the range's features, the
@@ -54,7 +54,7 @@ Before dispatching ch-bsd:
    rows ([[#patterns]]).
 3. **On the report, each iteration narrows:** only BULLSHIT holds the merge or release.
    BULLSHIT → fixed before it (a repeat's fix adds an enforcing mechanism); pass 2 checks
-   pass 1's BULLSHIT fixes and the code each fix touched, by probe ([[#confirm]], L559); a
+   pass 1's BULLSHIT fixes and the code each fix touched, by probe ([[#confirm]]); a
    BULLSHIT left after pass 2 goes to the user; no further round. A pattern's class fix is its own task, due before the next release
    ([[#patterns]]). Misleading documentation → its text fixed before the merge or release
    ([[#docs]]). SKETCHY and MEH → a bug row with an owner, which the bug path triages into
@@ -135,7 +135,7 @@ and its text is fixed before the merge or release. It is BULLSHIT once it has le
 ## One pass, for ch-bsd {#one-pass}
 
 You review a range once: a release's, a completed plan's, or the commits of a merged feature
-that changes shared code (the daemon, the store, hooks, the mod; L559). It is finished work
+that changes shared code (the daemon, the store, hooks, the mod). It is finished work
 whose tests are clean. There is no other per-feature pass and no early look at a spec.
 
 In a pass, the author has answered the self-audit questions in its summary: check those answers
@@ -147,10 +147,10 @@ code the fix touched ([[#confirm]]).
 
 ## The confirm, for ch-bsd {#confirm}
 
-Pass 2, the confirm, checks **the first pass's BULLSHIT rows and the code each fix touched**
-(L559): each row holds on the path production runs, its fix does what the row asked, and the
+Pass 2, the confirm, checks **the first pass's BULLSHIT rows and the code each fix touched**:
+each row holds on the path production runs, its fix does what the row asked, and the
 fix broke nothing in the code it touched (the changed functions, their callers and the texts
 that state them). A defect there is rated by [[#severity]], as in pass 1: a fix that breaks its
-neighbour was invisible before L559. It is not a new review of the range. Anything you notice
+neighbour was otherwise invisible. It is not a new review of the range. Anything you notice
 outside that code goes under "Seen, not rated" with its `file:line`; the lead makes each a bug
 row, and none holds the merge or release. A row that does not hold stays open with the probe that shows it, and goes to the user.

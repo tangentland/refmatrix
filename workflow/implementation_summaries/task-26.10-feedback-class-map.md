@@ -15,7 +15,7 @@ metadata:
 rel: implements -> [[task-26.10-feedback-class-map]]
 rel: implements -> [[agent-brief-green-2610]]
 rel: evidence-for -> [[task-26.10-red-notes]]
-rel: derives-from -> [[bug_registry#bug-398]]
+rel: derives-from -> [[finished-bugs#bug-398]]
 rel: derives-from -> [[bsd-267-257fe8f6#s1]]
 
 kind: feature GREEN. green-2610 (ch-builder), clone `/Volumes/littlebig/refmatrix-green-2610`,

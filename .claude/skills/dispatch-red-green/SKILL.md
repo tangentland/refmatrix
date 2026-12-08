@@ -5,8 +5,8 @@ title: "dispatch-red-green: classify the work, then RED and GREEN in separate ha
 tags: [instruction-unit, skill, practice-tdd, dispatch, red, green]
 metadata:
   node_type: skill
-  version: 2.1.0
-  installed_from: "0.90.2+ba52e023e7c4"
+  version: 2.1.1
+  installed_from: "0.93.1+55682dde5fa6"
   practice: tdd
   slot: dispatch
 name: dispatch-red-green

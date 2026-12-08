@@ -35,3 +35,17 @@ You are fix-cc, `ch-builder`. **Kind of work: a bug-fix group** with no major fi
 limits: tool_calls=400 commits=20 lane_runs=4 active_min=180
 
 ## Amendments {#amendments}
+
+- **A1 (2026-12-07, the lead: re-merge before the lead's merge, L589; for a fresh builder,
+  fix-cc-m, since fix-cc's session ended):** kind: change. In the clone, on `fix-cc` at
+  `863fc73a`, merge master `190786bc`. Three conflicts: `.claude/rmx-instructions.json`
+  (generated: regenerate it the way `863fc73a` did, never hand-merge), `tests/test_instruction_
+  checks.py` (keep both sides' tests), `workflow/bug_registry.md` (keep both sides' rows and
+  cells). Then run `scripts/check-generated.sh` and regenerate what it names (the mod's
+  `generated/` files included), and check `templates/VERSIONS.json` keeps one newest row (bug-654's
+  `released_version` reads it). Run the task's two test files once on a lane at the committed
+  merge sha (`lane-mini.sh`, else `lane-local.sh`); add the tally and log name to the summary.
+  Change no fix. Token-conservative: tallies on screen, full logs to files.
+  `limits:` below replaces the line above for this run.
+
+limits: tool_calls=120 commits=4 lane_runs=2 active_min=60

@@ -15,7 +15,7 @@ metadata:
 rel: evidence-for -> [[task-26.10-feedback-class-map#d6-classification]]
 rel: derives-from -> [[agent-brief-draft-2610]]
 rel: depends-on -> [[feedback-classes-draft-2026-12]]
-rel: related-to -> [[bug_registry#bug-535]]
+rel: related-to -> [[finished-bugs#bug-535]]
 
 Step 1 drafts D1's map; step 2 renders it on copies. Read-only: the live memory dir was copied
 with `cp -Rp` into a `mkdtemp()` root under `/private/tmp/claude-501/`, the dev tree's

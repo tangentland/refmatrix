@@ -5,8 +5,8 @@ title: "ch-performance-tuner — Performance Tuner"
 tags: [agent, cat-herder]
 metadata:
   node_type: agent
-  version: 1.1.0
-  installed_from: "0.91.0+8a32da986465"
+  version: 1.2.0
+  installed_from: "0.93.0+a03433acc528"
 name: "ch-performance-tuner"
 description: "Profiles hot paths, benchmarks throughput/latency/resource usage, detects regressions, and recommends targeted optimizations. Measures before optimizing."
 tools: [Read, Grep, Glob, Bash, Task, mcp__rmx__context, mcp__rmx__query, mcp__rmx__search, mcp__rmx__memory_recall, mcp__rmx__graph, mcp__rmx__locate, mcp__rmx__where]
@@ -46,6 +46,10 @@ tools available here, the measurement command, and the performance budgets that 
 hardcode project specifics into this file: put them in the project overlay.
 
 If your preloaded skills do not include `ch-performance-tuner-local` and `.claude/agents/ch-performance-tuner.local.md` exists, read it first.
+
+<!-- rmx:preloads:begin -->
+If the body of any of these skills is not in your context, read `.claude/skills/<name>/SKILL.md` for each before your first other action: `ch-performance-tuner-local`.
+<!-- rmx:preloads:end -->
 
 ---
 

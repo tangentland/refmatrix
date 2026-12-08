@@ -395,13 +395,6 @@ def frontmatter_of(text: str) -> "tuple[dict, str]":
 
 PACK_CELL_MAX_BYTES = 6000      # task-H1.b #d4, ADR-0007 #composition-rules
 DETECT_KEYS = frozenset({"manifests", "extensions", "requires", "dependencies"})  # H1.c #d2
-# L241's semver per pack file: 1.0.0 as H1.b shipped them; the ch-bsd cells are 1.1.0 since
-# bsd-pass r4 (2026-11-29: their per-rule levels went, one pointer line to the bsd-pass table).
-# row 1l: the ch-performance-tuner cells' pass fixtures name ch-architect, not the retired
-# ch-test-engineer (1.0.1); the ch-test-engineer cells became ch-builder's, new at 1.0.0.
-PACK_VERSIONS = {"skills/ch-bsd-node/SKILL.md": "1.1.0", "skills/ch-bsd-python/SKILL.md": "1.1.0",
-                 "skills/ch-performance-tuner-node/SKILL.md": "1.0.1",
-                 "skills/ch-performance-tuner-python/SKILL.md": "1.0.1"}
 
 
 def pack_problems(tree: "dict[str, bytes]", roles) -> "list[str]":
@@ -409,11 +402,12 @@ def pack_problems(tree: "dict[str, bytes]", roles) -> "list[str]":
 
     - a cell (`skills/<role>-<x>/SKILL.md`) is at most 6,000 B, a `skill` unit with a
       `SubagentStart` bind for `agent:<role>` and no `agent:` bind for another role, and
-      carries `metadata.version: 1.0.0` (#d10; `PACK_VERSIONS` names a file bumped since);
+      carries the `metadata.version` of its newest `VERSIONS.json` row (#d10, L241;
+      `released_version`, bug-654);
     - a skill directory shaped like a cell (`<x>-<stack>`, the stack a first-pack or a
       packaged pack's) that starts with no packaged role is a cell named for no role;
     - a rule half (`rules/stack-<x>.md`) is a `rule` unit with a non-empty `paths:` list and a
-      `detect:` map of H1.c's keys, and carries `metadata.version: 1.0.0`; `stack-docker`'s
+      `detect:` map of H1.c's keys, and carries its newest row's version too; `stack-docker`'s
       manifests match a `Dockerfile`."""
     import fnmatch
 
@@ -440,7 +434,7 @@ def pack_problems(tree: "dict[str, bytes]", roles) -> "list[str]":
         unit = fm.get("unit") if isinstance(fm.get("unit"), dict) else {}
         version = (fm.get("metadata") or {}).get("version") if isinstance(
             fm.get("metadata"), dict) else None
-        want_v = PACK_VERSIONS.get(rel, "1.0.0")
+        want_v = released_version(rel)
         if str(version) != want_v:
             out.append(f"{rel}: metadata.version is {version!r}, want {want_v}")
         if parts[0] == "skills":
@@ -1482,6 +1476,21 @@ def commit_msg_hook(proj: Path) -> Path:
 # The child that runs the copy classes this checkout's copies against those rows.
 
 VERSIONS_SCRIPT = REPO / "scripts" / "template-versions.py"
+
+
+def released_version(rel: str) -> str:
+    """The version of `rel` (a path under templates/) in its newest `VERSIONS.json` row: the
+    value a test expects a packaged file's `metadata.version` to be. A test that pinned the
+    version as a literal broke at every bump (bug-654: 0.93.1 bumped brief, bsd-pass and
+    dispatch-red-green past `_SKILL_VERSION`'s pins); read from the table, the check keeps its
+    claim (the file carries the version its newest release row records) and still fails when a
+    bump lands with no row or a row with no bump. A file with no row is a failure, not 1.0.0."""
+    import json as _json
+    rows = _json.loads((TEMPLATES / "VERSIONS.json").read_text(encoding="utf-8"))["files"]
+    assert rows.get(rel), f"{rel}: no row in templates/VERSIONS.json (L241, task-H1.c D7)"
+    return str(rows[rel][-1]["version"])
+
+
 # (role kind, project path, path under templates/): one versioned file of each D8 kind
 CLASS_FILES = {
     "agent": (".claude/agents/ch-alignment.md", "agents/ch-alignment.md"),

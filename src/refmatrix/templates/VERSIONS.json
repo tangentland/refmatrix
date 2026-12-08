@@ -13,6 +13,10 @@
       {
         "sha": "12e5d3da09f5dd2508c25ad94d34656f2382ab51c57309484827cf9b647bf97a",
         "version": "1.1.0"
+      },
+      {
+        "sha": "88d574cf762d6a10e79330ce7d14280673523dd8c11814ec1514a91394f4f7c9",
+        "version": "1.2.0"
       }
     ],
     "agents/ch-architect.md": [
@@ -31,6 +35,10 @@
       {
         "sha": "89f0cd719757708b2626874228fd2e58eb6603485e9ce0fbaa547af3ab715da9",
         "version": "1.1.0"
+      },
+      {
+        "sha": "daabb118935c7232aeaae1cced8a3948ff291788213dfded8dd0df0ec42f0f95",
+        "version": "1.2.0"
       }
     ],
     "agents/ch-bsd.md": [
@@ -61,6 +69,14 @@
       {
         "sha": "9a1fa525deeee762a4fb437563984f9cd5e7610c1e513e025b5dfe9a58590314",
         "version": "3.1.1"
+      },
+      {
+        "sha": "5a145af72121d115adb39c4c28f6804fc27c59168bc6fddcd66ce80d57298d8f",
+        "version": "3.1.2"
+      },
+      {
+        "sha": "cd79f252811d2e1fb221a4cc06c261f1f2405dacae71b96bf6310ad48f5a60f0",
+        "version": "3.2.0"
       }
     ],
     "agents/ch-builder.md": [
@@ -87,6 +103,10 @@
       {
         "sha": "2153502b02ec20282fa790f9925dce0cb150c43cb2fec4902289347a5980de7d",
         "version": "1.3.0"
+      },
+      {
+        "sha": "32c085af6b9e93148901219525dcf06039ec0f0ab54689676919d7f9d5834691",
+        "version": "1.4.0"
       }
     ],
     "agents/ch-code-reviewer.md": [
@@ -105,6 +125,10 @@
       {
         "sha": "3b8a21baa611b04de09f4d8d7a1b2b69a10e31af1fbc069b30953816583c54b7",
         "version": "1.1.0"
+      },
+      {
+        "sha": "091c0e0c081c3cfe14a284142932d38eb67db7f4b058341bf39ddb9b41174331",
+        "version": "1.2.0"
       }
     ],
     "agents/ch-doc-writer.md": [
@@ -135,6 +159,10 @@
       {
         "sha": "ee667f75df0d4f3f74d6437126568e45823afad04f08d36c11602f57f14fc5a4",
         "version": "1.3.0"
+      },
+      {
+        "sha": "de05abcd09dd0ab15172eb49c9a52bb6116f8e38ca22543c6a758d12815ab9cd",
+        "version": "1.4.0"
       }
     ],
     "agents/ch-gap-master.md": [
@@ -173,6 +201,10 @@
       {
         "sha": "8a32da986465b5d991522313ae262152bd366568a8c4dbd2124953855b450667",
         "version": "1.1.0"
+      },
+      {
+        "sha": "a03433acc5281ae1add93e9accc2211466ef6759c595c07c814ab1f07fdcc212",
+        "version": "1.2.0"
       }
     ],
     "agents/ch-runner.md": [
@@ -183,6 +215,10 @@
       {
         "sha": "f587f17a1a4a9a2eb8e6b38ba42686b877f03a993900988b34fdc13f5ebea068",
         "version": "1.1.0"
+      },
+      {
+        "sha": "103ca4ce9e59764a4ca4938def10d3628658cbc0d1a0696e398d95f2d7549e93",
+        "version": "1.2.0"
       }
     ],
     "agents/ch-security-auditor.md": [
@@ -205,6 +241,10 @@
       {
         "sha": "e049eb73607219610f3a7467a885116c9c55abad1f03e95da1e6c924a9cd483a",
         "version": "1.2.0"
+      },
+      {
+        "sha": "f3b9f6dfd7fce06790022923a56511c4e163c1828d4ba98c3e8a09f4d75036e9",
+        "version": "1.3.0"
       }
     ],
     "agents/ch-test-engineer.md": [
@@ -229,6 +269,10 @@
       {
         "sha": "aa15709a86e6b0641b584f1519abe67713c420b8924b14e21ea3f94e04830ed1",
         "version": "1.1.0"
+      },
+      {
+        "sha": "2becbc1d3c62ce66a8dcbb4a537eb42f2b9dc0526f7edcb475afa99125dd9d05",
+        "version": "1.2.0"
       }
     ],
     "agents/general-purpose.md": [
@@ -239,6 +283,10 @@
       {
         "sha": "26f70c36d3044f78c6052f6f958064f11f557263334f9611296c853d9e295c5c",
         "version": "1.0.1"
+      },
+      {
+        "sha": "44c24bad4b28b4be1f5b5dcd56bfbb869923aa6358dd8b1d7e95e7c899ec61cc",
+        "version": "1.1.0"
       }
     ],
     "agents/gmd-curator.md": [
@@ -257,6 +305,10 @@
       {
         "sha": "180e859ac2509e5248758681426b33d4e0eaa430809855e8b328e6a00e95c4a3",
         "version": "1.1.0"
+      },
+      {
+        "sha": "7aeb0d51f998b8ac2ec9610a7d023e842b4294ec25a488de89b756fd0f8f4ba6",
+        "version": "1.2.0"
       }
     ],
     "checks/handoff-ac.md": [
@@ -347,6 +399,10 @@
       {
         "sha": "7ea80c46fafc68acbc0b10044dede30f38cfedba5ceee3c3be2e6ee9fe386d11",
         "version": "2.0.0"
+      },
+      {
+        "sha": "7d2d8d475be4251747b1a3bd9f18b1a8a820864aef54170b1cb8bc25b858203a",
+        "version": "2.0.1"
       }
     ],
     "commands/ch-plan.md": [
@@ -363,6 +419,10 @@
       {
         "sha": "8cd2557d31b344b37be5f1946f0f91169012dfffecebcf6759b5f52cf6cd7f03",
         "version": "2.0.0"
+      },
+      {
+        "sha": "5155e6a4e83fd091c9ede134b9363643bcc95a4400342f6636132f2b05c0d3c4",
+        "version": "2.0.1"
       }
     ],
     "commands/ch-specify.md": [
@@ -703,6 +763,14 @@
       {
         "sha": "ec6f9962b3ee991862c163370c4b2d58cebef8772bb747ab314df641a8ee967b",
         "version": "2.2.2"
+      },
+      {
+        "sha": "8d1a482a3eaa299cea6b64768c573c8a6c025ec8e2eb9622d0c8ec4d505ecb1d",
+        "version": "2.3.0"
+      },
+      {
+        "sha": "ab723578880a78d80dae43490d526547972986f4c9d09fb3ff33c849402bd15a",
+        "version": "2.3.1"
       }
     ],
     "skills/bsd-pass/SKILL.md": [
@@ -737,6 +805,10 @@
       {
         "sha": "151013cd10d63bf618f0b49df96f89b4c11412b88987b6d6f8261b5b99d507b4",
         "version": "4.1.1"
+      },
+      {
+        "sha": "7c705f4b810c119398768290c15ca1014134c72098860ac58d6ba3ab18517fe2",
+        "version": "4.1.2"
       }
     ],
     "skills/ch-bsd-node/SKILL.md": [

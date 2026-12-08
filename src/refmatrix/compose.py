@@ -331,9 +331,25 @@ def is_generated_overlay(data: bytes) -> bool:
     return any(ln.startswith(f"{OVERLAY_KEY}: .claude/agents/") for ln in head.splitlines())
 
 
+def preload_fallback(names: "list[str]") -> str:
+    """The one line that tells an agent to read each preloaded skill whose body it lacks
+    (bug-642, 2026-12-07): Claude Code 2.1.337 gives a named teammate none of its definition's
+    `skills:` bodies, while a plain subagent gets them all. Rendered from the same list as the
+    `skills:` line, so the two cannot drift."""
+    listed = ", ".join(f"`{n}`" for n in names)
+    return ("If the body of any of these skills is not in your context, read "
+            "`.claude/skills/<name>/SKILL.md` for each before your first other action: "
+            f"{listed}.")
+
+
 def with_skills(core: str, names: "list[str]", name: str = "?") -> str:
-    """The core plus ONE `skills:` flow-list line before its frontmatter closes (D3). No skill,
-    no line: the core byte for byte. A core that already has a `skills:` line is refused."""
+    """The core plus ONE `skills:` flow-list line before its frontmatter closes (D3), and, at
+    the core's preloads marker, the fallback naming each of those skills (bug-642). No skill,
+    no line and no fallback: the core byte for byte. A core that already has a `skills:` line
+    is refused, and so is a core with skills to preload and no marker: its agent would get a
+    list a teammate cannot read (`tests/test_hooks.py` `test_core_preamble` holds every packaged
+    core to one marker)."""
+    from refmatrix.instructions import PRELOADS_BEGIN, PRELOADS_END, PRELOADS_MARKER
     if not names:
         return core
     lines = core.splitlines(keepends=True)
@@ -347,7 +363,13 @@ def with_skills(core: str, names: "list[str]", name: str = "?") -> str:
     if any(ln.startswith("skills:") for ln in lines[1:close]):
         raise ComposeRefused([f"an agent core already has a `skills:` line (`{name}`); a core "
                               "carries none, the render writes it (task-H1.b D7)"])
-    return "".join(lines[:close] + [f"skills: [{', '.join(names)}]\n"] + lines[close:])
+    if PRELOADS_MARKER not in core:
+        raise ComposeRefused([f"an agent core has no `{PRELOADS_MARKER}` marker (`{name}`): the "
+                              f"render cannot name its preloaded skills ({', '.join(names)}) for "
+                              "an agent that gets none of their bodies (bug-642)"])
+    text = "".join(lines[:close] + [f"skills: [{', '.join(names)}]\n"] + lines[close:])
+    return text.replace(PRELOADS_MARKER,
+                        f"{PRELOADS_BEGIN}\n{preload_fallback(names)}\n{PRELOADS_END}", 1)
 
 
 def skills_line(text: str) -> "list[str] | None":

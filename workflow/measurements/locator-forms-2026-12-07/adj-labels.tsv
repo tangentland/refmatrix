@@ -1,0 +1,41 @@
+# site	label	note (meas-loc, blind to sources; written before `adjudicate.py score`)
+1	A	rows = [ -> found = [ , same SELECT
+2	A
+3	none	uncertain: the new first statement imports gmd_curator, not json
+4	A
+5	A	uncertain: DuckCatalogView.read_connection's return -> Store._read's return
+6	A
+7	B
+8	A
+9	A
+10	A
+11	B
+12	A
+13	B	uncertain: curator queue file -> spool dir
+14	A
+15	none	A is an unrelated function
+16	A
+17	B
+18	A
+19	A
+20	A
+21	A
+22	A
+23	B
+24	A
+25	A
+26	none	A is an unrelated function
+27	B
+28	none	A is the next statement, B another command
+29	A
+30	A
+31	A	uncertain: SupersedeView._load_edges -> memory_edges
+32	A
+33	A
+34	none	no candidate is the acquire's successor
+35	A
+36	A
+37	A
+38	A
+39	A
+40	A

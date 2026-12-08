@@ -1,0 +1,616 @@
+{
+"1": {
+"sid": "502c2e5b:src/refmatrix/store.py:6205",
+"cands": {
+"A": [
+"src/refmatrix/store.py",
+7122,
+[
+"L2",
+"L3"
+]
+]
+}
+},
+"2": {
+"sid": "74051929:src/refmatrix/daemon.py:5561",
+"cands": {
+"A": [
+"src/refmatrix/daemon.py",
+5683,
+[
+"truth",
+"L2",
+"L3"
+]
+]
+}
+},
+"3": {
+"sid": "502c2e5b:src/refmatrix/daemon.py:3121",
+"cands": {
+"A": [
+"src/refmatrix/daemon.py",
+3543,
+[
+"L3"
+]
+]
+}
+},
+"4": {
+"sid": "502c2e5b:src/refmatrix/cli.py:12878",
+"cands": {
+"A": [
+"src/refmatrix/cli/memory_cmds.py",
+1515,
+[
+"truth",
+"L2",
+"L3"
+]
+]
+}
+},
+"5": {
+"sid": "502c2e5b:src/refmatrix/duckdb_view.py:132",
+"cands": {
+"A": [
+"src/refmatrix/store.py",
+2165,
+[
+"d1"
+]
+]
+}
+},
+"6": {
+"sid": "502c2e5b:src/refmatrix/daemon.py:5244",
+"cands": {
+"A": [
+"src/refmatrix/daemon.py",
+6260,
+[
+"truth",
+"L2",
+"L3"
+]
+]
+}
+},
+"7": {
+"sid": "74051929:src/refmatrix/daemon.py:5516",
+"cands": {
+"A": [
+"src/refmatrix/daemon.py",
+4309,
+[
+"d1"
+]
+],
+"B": [
+"src/refmatrix/daemon.py",
+5638,
+[
+"L2",
+"L3"
+]
+]
+}
+},
+"8": {
+"sid": "502c2e5b:src/refmatrix/cli.py:12358",
+"cands": {
+"A": [
+"src/refmatrix/cli/memory_cmds.py",
+1000,
+[
+"L2",
+"L3"
+]
+]
+}
+},
+"9": {
+"sid": "341295f9:src/refmatrix/daemon.py:4484",
+"cands": {
+"A": [
+"src/refmatrix/daemon.py",
+5143,
+[
+"L2",
+"L3"
+]
+],
+"B": [
+"src/refmatrix/daemon.py",
+4309,
+[
+"d1"
+]
+]
+}
+},
+"10": {
+"sid": "502c2e5b:src/refmatrix/stm.py:1562",
+"cands": {
+"A": [
+"src/refmatrix/stm.py",
+1926,
+[
+"L3"
+]
+]
+}
+},
+"11": {
+"sid": "74051929:src/refmatrix/daemon.py:4104",
+"cands": {
+"A": [
+"src/refmatrix/daemon.py",
+4309,
+[
+"d1"
+]
+],
+"B": [
+"src/refmatrix/daemon.py",
+4108,
+[
+"L2",
+"L3"
+]
+]
+}
+},
+"12": {
+"sid": "341295f9:src/refmatrix/cli.py:3010",
+"cands": {
+"A": [
+"src/refmatrix/cli/hub_cmds.py",
+445,
+[
+"d1",
+"L2",
+"L3"
+]
+]
+}
+},
+"13": {
+"sid": "502c2e5b:src/refmatrix/gmd_curator.py:26",
+"cands": {
+"A": [
+"src/refmatrix/helix.py",
+62,
+[
+"L3"
+]
+],
+"B": [
+"src/refmatrix/gmd_curator.py",
+41,
+[
+"d1"
+]
+]
+}
+},
+"14": {
+"sid": "74051929:src/refmatrix/stm.py:1882",
+"cands": {
+"A": [
+"src/refmatrix/stm.py",
+1992,
+[
+"truth",
+"L3"
+]
+]
+}
+},
+"15": {
+"sid": "502c2e5b:src/refmatrix/stm.py:1229",
+"cands": {
+"A": [
+"src/refmatrix/verbs.py",
+4220,
+[
+"d1"
+]
+]
+}
+},
+"16": {
+"sid": "74051929:src/refmatrix/daemon.py:5175",
+"cands": {
+"A": [
+"src/refmatrix/daemon.py",
+5297,
+[
+"L2",
+"L3"
+]
+],
+"B": [
+"src/refmatrix/daemon.py",
+4309,
+[
+"d1"
+]
+]
+}
+},
+"17": {
+"sid": "74051929:src/refmatrix/daemon.py:3111",
+"cands": {
+"A": [
+"src/refmatrix/daemon.py",
+4309,
+[
+"d1"
+]
+],
+"B": [
+"src/refmatrix/daemon.py",
+3112,
+[
+"L2",
+"L3"
+]
+]
+}
+},
+"18": {
+"sid": "74051929:src/refmatrix/agent_limits.py:200",
+"cands": {
+"A": [
+"src/refmatrix/agent_limits.py",
+215,
+[
+"truth",
+"L2",
+"L3"
+]
+]
+}
+},
+"19": {
+"sid": "502c2e5b:src/refmatrix/cli.py:6230",
+"cands": {
+"A": [
+"src/refmatrix/cli/grep_cmds.py",
+557,
+[
+"d1",
+"L1",
+"L2",
+"L3"
+]
+]
+}
+},
+"20": {
+"sid": "502c2e5b:src/refmatrix/daemon.py:5369",
+"cands": {
+"A": [
+"src/refmatrix/daemon.py",
+6390,
+[
+"truth",
+"L2",
+"L3"
+]
+]
+}
+},
+"21": {
+"sid": "74051929:src/refmatrix/jsonl_ledger.py:168",
+"cands": {
+"A": [
+"src/refmatrix/jsonl_ledger.py",
+169,
+[
+"truth",
+"L2",
+"L3"
+]
+]
+}
+},
+"22": {
+"sid": "341295f9:src/refmatrix/cli.py:13952",
+"cands": {
+"A": [
+"src/refmatrix/cli/memory_cmds.py",
+1659,
+[
+"L2",
+"L3"
+]
+]
+}
+},
+"23": {
+"sid": "502c2e5b:src/refmatrix/store.py:1627",
+"cands": {
+"A": [
+"src/refmatrix/store.py",
+1728,
+[
+"L3"
+]
+],
+"B": [
+"src/refmatrix/store.py",
+1687,
+[
+"truth"
+]
+]
+}
+},
+"24": {
+"sid": "502c2e5b:src/refmatrix/context.py:1653",
+"cands": {
+"A": [
+"src/refmatrix/context.py",
+1798,
+[
+"truth",
+"L2",
+"L3"
+]
+]
+}
+},
+"25": {
+"sid": "74051929:src/refmatrix/stm.py:129",
+"cands": {
+"A": [
+"src/refmatrix/stm.py",
+137,
+[
+"truth",
+"L2"
+]
+]
+}
+},
+"26": {
+"sid": "502c2e5b:src/refmatrix/handoff.py:236",
+"cands": {
+"A": [
+"src/refmatrix/memory_index.py",
+1569,
+[
+"d1"
+]
+]
+}
+},
+"27": {
+"sid": "74051929:src/refmatrix/daemon.py:7158",
+"cands": {
+"A": [
+"src/refmatrix/daemon.py",
+6139,
+[
+"d1"
+]
+],
+"B": [
+"src/refmatrix/daemon.py",
+7274,
+[
+"L2",
+"L3"
+]
+]
+}
+},
+"28": {
+"sid": "74051929:src/refmatrix/cli/ingest_cmds.py:989",
+"cands": {
+"A": [
+"src/refmatrix/cli/ingest_cmds.py",
+997,
+[
+"L2"
+]
+],
+"B": [
+"src/refmatrix/cli/state_cmds.py",
+93,
+[
+"d1"
+]
+]
+}
+},
+"29": {
+"sid": "341295f9:src/refmatrix/cli.py:1911",
+"cands": {
+"A": [
+"src/refmatrix/cli/focus_cmds.py",
+619,
+[
+"L1",
+"L2",
+"L3"
+]
+]
+}
+},
+"30": {
+"sid": "502c2e5b:src/refmatrix/daemon.py:1344",
+"cands": {
+"A": [
+"src/refmatrix/daemon.py",
+1449,
+[
+"truth",
+"L2",
+"L3"
+]
+]
+}
+},
+"31": {
+"sid": "341295f9:src/refmatrix/supersede.py:89",
+"cands": {
+"A": [
+"src/refmatrix/supersede.py",
+103,
+[
+"truth"
+]
+]
+}
+},
+"32": {
+"sid": "e3a7f8ac:src/refmatrix/daemon.py:7548",
+"cands": {
+"A": [
+"src/refmatrix/daemon.py",
+7566,
+[
+"truth",
+"L3"
+]
+]
+}
+},
+"33": {
+"sid": "341295f9:src/refmatrix/cli.py:16064",
+"cands": {
+"A": [
+"src/refmatrix/cli/graph_cmds.py",
+295,
+[
+"d1",
+"L2",
+"L3"
+]
+]
+}
+},
+"34": {
+"sid": "341295f9:src/refmatrix/daemon.py:3747",
+"cands": {
+"A": [
+"src/refmatrix/daemon.py",
+4309,
+[
+"d1"
+]
+],
+"B": [
+"src/refmatrix/daemon.py",
+4227,
+[
+"L1"
+]
+],
+"C": [
+"src/refmatrix/daemon.py",
+4412,
+[
+"L2"
+]
+]
+}
+},
+"35": {
+"sid": "341295f9:src/refmatrix/cli.py:592",
+"cands": {
+"A": [
+"src/refmatrix/cli/ingest_cmds.py",
+46,
+[
+"d1",
+"L2",
+"L3"
+]
+]
+}
+},
+"36": {
+"sid": "341295f9:src/refmatrix/cli.py:14591",
+"cands": {
+"A": [
+"src/refmatrix/cli/memory_cmds.py",
+2269,
+[
+"L2",
+"L3"
+]
+]
+}
+},
+"37": {
+"sid": "74051929:src/refmatrix/daemon.py:2675",
+"cands": {
+"A": [
+"src/refmatrix/daemon.py",
+2676,
+[
+"L2",
+"L3"
+]
+],
+"B": [
+"src/refmatrix/daemon.py",
+4309,
+[
+"d1"
+]
+]
+}
+},
+"38": {
+"sid": "74051929:src/refmatrix/daemon.py:4203",
+"cands": {
+"A": [
+"src/refmatrix/daemon.py",
+4234,
+[
+"L1",
+"L2"
+]
+]
+}
+},
+"39": {
+"sid": "341295f9:src/refmatrix/cli.py:4803",
+"cands": {
+"A": [
+"src/refmatrix/cli/catalog_cmds.py",
+379,
+[
+"L2",
+"L3"
+]
+]
+}
+},
+"40": {
+"sid": "74051929:src/refmatrix/bus.py:111",
+"cands": {
+"A": [
+"src/refmatrix/bus.py",
+222,
+[
+"truth"
+]
+],
+"B": [
+"src/refmatrix/bus.py",
+221,
+[
+"L2"
+]
+]
+}
+}
+}

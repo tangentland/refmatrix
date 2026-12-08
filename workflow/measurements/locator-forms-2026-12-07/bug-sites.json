@@ -1,0 +1,10753 @@
+{
+"bug-055": {
+"tier": "text",
+"tree": "2d8f282728ebd279c40b31bcc25ce599f1c04f63",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"daemon"
+]
+]
+},
+"bug-075": {
+"tier": "text",
+"tree": "1452875c4ab1e87b3666cbb9cd256723150a30bd",
+"funcs": [
+[
+"src/refmatrix/embedder.py",
+"_extract_concept"
+],
+[
+"src/refmatrix/reranker.py",
+"collect_rerank_docs"
+],
+[
+"src/refmatrix/reranker.py",
+"window_doc"
+]
+]
+},
+"bug-086": {
+"tier": "text",
+"tree": "495702589c519449354efd74a740859d100c692f",
+"funcs": [
+[
+"src/refmatrix/store.py",
+"Store.grep_evidence"
+]
+]
+},
+"bug-096": {
+"tier": "text",
+"tree": "a434f51faf9ed610d050b7bd7d3bc0879b52e730",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"ingest"
+],
+[
+"src/refmatrix/cli.py",
+"reingest"
+]
+]
+},
+"bug-097": {
+"tier": "path-only",
+"tree": "a434f51faf9ed610d050b7bd7d3bc0879b52e730",
+"funcs": []
+},
+"bug-099": {
+"tier": "text",
+"tree": "c7129e677bd4d298e831c717b8b6d34e4295033c",
+"funcs": [
+[
+"src/refmatrix/learn_queue.py",
+"read_rotated"
+]
+]
+},
+"bug-100": {
+"tier": "text",
+"tree": "c7129e677bd4d298e831c717b8b6d34e4295033c",
+"funcs": [
+[
+"src/refmatrix/stm.py",
+"latest_session"
+],
+[
+"src/refmatrix/stm.py",
+"session_id"
+]
+]
+},
+"bug-102": {
+"tier": "text",
+"tree": "c7129e677bd4d298e831c717b8b6d34e4295033c",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"context"
+],
+[
+"src/refmatrix/cli.py",
+"grep"
+]
+]
+},
+"bug-103": {
+"tier": "text",
+"tree": "c7129e677bd4d298e831c717b8b6d34e4295033c",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"export"
+],
+[
+"src/refmatrix/cli.py",
+"focus"
+],
+[
+"src/refmatrix/cli.py",
+"focus_hook"
+]
+]
+},
+"bug-104": {
+"tier": "text",
+"tree": "c7129e677bd4d298e831c717b8b6d34e4295033c",
+"funcs": [
+[
+"src/refmatrix/stm.py",
+"_extract_refs"
+],
+[
+"src/refmatrix/stm.py",
+"is_junk_ref"
+]
+]
+},
+"bug-106": {
+"tier": "text",
+"tree": "c7129e677bd4d298e831c717b8b6d34e4295033c",
+"funcs": [
+[
+"src/refmatrix/daemon.py",
+"_learn_grep_hits"
+]
+]
+},
+"bug-107": {
+"tier": "text",
+"tree": "c7129e677bd4d298e831c717b8b6d34e4295033c",
+"funcs": [
+[
+"src/refmatrix/store.py",
+"Store.purge_path"
+],
+[
+"src/refmatrix/store.py",
+"Store.vacuum"
+]
+]
+},
+"bug-119": {
+"tier": "text",
+"tree": "8281a7f53ace98d23654b9f822b4c276b9dfb959",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"rebuild"
+],
+[
+"src/refmatrix/store.py",
+"Store.apply_log_delta"
+],
+[
+"src/refmatrix/store.py",
+"Store.rebuild_index_from_log"
+]
+]
+},
+"bug-120": {
+"tier": "text",
+"tree": "8281a7f53ace98d23654b9f822b4c276b9dfb959",
+"funcs": [
+[
+"src/refmatrix/edge_records.py",
+"resolve_legacy_kind"
+],
+[
+"src/refmatrix/store.py",
+"Store._apply_event_body"
+],
+[
+"src/refmatrix/store.py",
+"Store._apply_one_event"
+],
+[
+"src/refmatrix/store.py",
+"Store._replay_concept"
+],
+[
+"src/refmatrix/store.py",
+"Store.apply_log_delta"
+],
+[
+"src/refmatrix/store.py",
+"Store.rebuild_index_from_log"
+]
+]
+},
+"bug-121": {
+"tier": "text",
+"tree": "8281a7f53ace98d23654b9f822b4c276b9dfb959",
+"funcs": [
+[
+"src/refmatrix/edge_records.py",
+"resolve_legacy_kind"
+]
+]
+},
+"bug-123": {
+"tier": "text",
+"tree": "8281a7f53ace98d23654b9f822b4c276b9dfb959",
+"funcs": [
+[
+"src/refmatrix/store.py",
+"Store.rebuild_entities_indexes"
+]
+]
+},
+"bug-124": {
+"tier": "text",
+"tree": "8281a7f53ace98d23654b9f822b4c276b9dfb959",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"replica"
+],
+[
+"src/refmatrix/pagerank.py",
+"pagerank"
+],
+[
+"src/refmatrix/replica_merge.py",
+"merge_slots"
+]
+]
+},
+"bug-136": {
+"tier": "text",
+"tree": "8824ae2f435d071464324dca36feef5cfcbf7344",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"_read_store"
+],
+[
+"src/refmatrix/cli.py",
+"_reader_store"
+],
+[
+"src/refmatrix/search.py",
+"cached_replica"
+]
+]
+},
+"bug-165": {
+"tier": "path-only",
+"tree": "d0097cde916b265a2700e14f0114e4e3daea6368",
+"funcs": []
+},
+"bug-167": {
+"tier": "text",
+"tree": "d0097cde916b265a2700e14f0114e4e3daea6368",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"grep"
+],
+[
+"src/refmatrix/ingest.py",
+"IgnoreSpec.match"
+]
+]
+},
+"bug-169": {
+"tier": "text",
+"tree": "d0097cde916b265a2700e14f0114e4e3daea6368",
+"funcs": [
+[
+"src/refmatrix/coref.py",
+"apply"
+],
+[
+"src/refmatrix/hooks.py",
+"_install_claude_hooks"
+],
+[
+"src/refmatrix/hooks.py",
+"check"
+],
+[
+"src/refmatrix/hooks.py",
+"install"
+],
+[
+"src/refmatrix/search_hooks.py",
+"install_search_hooks"
+]
+]
+},
+"bug-180": {
+"tier": "text",
+"tree": "c1bb82f7c83ad6cd9185b0df8ede6912a76e703b",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"_grep_rg_fallback"
+],
+[
+"src/refmatrix/cli.py",
+"grep"
+]
+]
+},
+"bug-182": {
+"tier": "text",
+"tree": "c1bb82f7c83ad6cd9185b0df8ede6912a76e703b",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"_replica_read"
+],
+[
+"src/refmatrix/cli.py",
+"scan_prompt_cmd"
+],
+[
+"src/refmatrix/daemon.py",
+"_op_ann_search.rerank"
+],
+[
+"src/refmatrix/stm.py",
+"HookEnvelope.prompt"
+]
+]
+},
+"bug-185": {
+"tier": "text",
+"tree": "c1bb82f7c83ad6cd9185b0df8ede6912a76e703b",
+"funcs": [
+[
+"src/refmatrix/backend.py",
+"bulk_write"
+],
+[
+"src/refmatrix/daemon.py",
+"Daemon._start_watcher._flush"
+],
+[
+"src/refmatrix/daemon.py",
+"_op_flush_queue"
+],
+[
+"src/refmatrix/daemon.py",
+"_op_ingest_gmd"
+],
+[
+"src/refmatrix/ingest.py",
+"_bulk_add_concepts"
+],
+[
+"src/refmatrix/ingest_gmd.py",
+"ingest_gmd_paths"
+],
+[
+"src/refmatrix/store.py",
+"Store.bulk_upsert_entity"
+],
+[
+"src/refmatrix/sync.py",
+"_sync_paths"
+],
+[
+"src/refmatrix/sync.py",
+"sync_files"
+]
+]
+},
+"bug-186": {
+"tier": "text",
+"tree": "c1bb82f7c83ad6cd9185b0df8ede6912a76e703b",
+"funcs": [
+[
+"src/refmatrix/daemon.py",
+"_op_ingest_gmd"
+],
+[
+"src/refmatrix/store.py",
+"Store._apply_event_body"
+],
+[
+"src/refmatrix/store.py",
+"Store.bulk_link"
+],
+[
+"src/refmatrix/store.py",
+"Store.link"
+],
+[
+"src/refmatrix/store.py",
+"Store.rebuild_index_from_log"
+],
+[
+"src/refmatrix/store.py",
+"Store.unlink"
+],
+[
+"src/refmatrix/sync.py",
+"_sync_paths"
+]
+]
+},
+"bug-194": {
+"tier": "text",
+"tree": "9432b835baaa22c7a880a1ff78e2ccc537a4230b",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"_bridge_wait_for_active_job"
+],
+[
+"src/refmatrix/daemon.py",
+"call"
+],
+[
+"src/refmatrix/verbs.py",
+"classify_transport_error"
+]
+]
+},
+"bug-201": {
+"tier": "text",
+"tree": "9432b835baaa22c7a880a1ff78e2ccc537a4230b",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"daemon"
+],
+[
+"src/refmatrix/cli.py",
+"sync"
+]
+]
+},
+"bug-203": {
+"tier": "text",
+"tree": "9432b835baaa22c7a880a1ff78e2ccc537a4230b",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"_store"
+],
+[
+"src/refmatrix/cli.py",
+"sync"
+],
+[
+"src/refmatrix/store.py",
+"Store.purge_path"
+]
+]
+},
+"bug-210": {
+"tier": "text",
+"tree": "9432b835baaa22c7a880a1ff78e2ccc537a4230b",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"_sync_stale._bail"
+],
+[
+"src/refmatrix/cli.py",
+"sync"
+],
+[
+"src/refmatrix/cli.py",
+"watch"
+]
+]
+},
+"bug-213": {
+"tier": "text",
+"tree": "d559068bd04eb914016aa9e9201a201d1eae03af",
+"funcs": [
+[
+"src/refmatrix/brief.py",
+"Brief.mtype"
+],
+[
+"src/refmatrix/cli.py",
+"ingest"
+],
+[
+"src/refmatrix/cli.py",
+"task"
+],
+[
+"src/refmatrix/memory_layout.py",
+"is_savestate_path"
+],
+[
+"src/refmatrix/verbs.py",
+"session"
+]
+]
+},
+"bug-218": {
+"tier": "text",
+"tree": "fc6d4db7effa249e7bfb0f51635e28b0bacee26b",
+"funcs": [
+[
+"src/refmatrix/reinforcement.py",
+"reinforcement_components"
+],
+[
+"src/refmatrix/reinforcement.py",
+"reinforcement_scores"
+],
+[
+"src/refmatrix/store.py",
+"Store.link"
+],
+[
+"src/refmatrix/store.py",
+"Store.reinforcement_components"
+],
+[
+"src/refmatrix/store.py",
+"Store.reinforcement_scores"
+]
+]
+},
+"bug-219": {
+"tier": "text",
+"tree": "fc6d4db7effa249e7bfb0f51635e28b0bacee26b",
+"funcs": [
+[
+"src/refmatrix/store.py",
+"Store.add_evidence"
+],
+[
+"src/refmatrix/store.py",
+"Store.vacuum"
+]
+]
+},
+"bug-220": {
+"tier": "text",
+"tree": "fc6d4db7effa249e7bfb0f51635e28b0bacee26b",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"ingest"
+],
+[
+"src/refmatrix/ingest_gmd.py",
+"collect_gmd_files"
+],
+[
+"src/refmatrix/ingest_gmd.py",
+"ingest_gmd_paths"
+],
+[
+"src/refmatrix/memory_layout.py",
+"iter_memory_files"
+]
+]
+},
+"bug-221": {
+"tier": "path-only",
+"tree": "fc6d4db7effa249e7bfb0f51635e28b0bacee26b",
+"funcs": []
+},
+"bug-222": {
+"tier": "text",
+"tree": "fc6d4db7effa249e7bfb0f51635e28b0bacee26b",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"_grep_stdin"
+],
+[
+"src/refmatrix/cli.py",
+"grep"
+]
+]
+},
+"bug-223": {
+"tier": "text",
+"tree": "fc6d4db7effa249e7bfb0f51635e28b0bacee26b",
+"funcs": [
+[
+"src/refmatrix/store.py",
+"Store.content_rank"
+]
+]
+},
+"bug-226": {
+"tier": "text",
+"tree": "fc6d4db7effa249e7bfb0f51635e28b0bacee26b",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"partition"
+],
+[
+"src/refmatrix/cli.py",
+"reingest"
+],
+[
+"src/refmatrix/search.py",
+"cached_replica"
+],
+[
+"src/refmatrix/verbs.py",
+"memory_partition"
+]
+]
+},
+"bug-233": {
+"tier": "text",
+"tree": "4c6a0c6e61628bd0d63e581d9de87b6e58694aaf",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"_git_diff_summary"
+],
+[
+"src/refmatrix/cli.py",
+"_git_milestone_subcmd"
+],
+[
+"src/refmatrix/cli.py",
+"focus_hook"
+],
+[
+"src/refmatrix/upgrade.py",
+"UpgradeResult.changed"
+]
+]
+},
+"bug-234": {
+"tier": "text",
+"tree": "4c6a0c6e61628bd0d63e581d9de87b6e58694aaf",
+"funcs": [
+[
+"src/refmatrix/query.py",
+"QueryEngine._row"
+],
+[
+"src/refmatrix/query.py",
+"QueryEngine._term_bitmap"
+],
+[
+"src/refmatrix/store.py",
+"Store.load_bitmap"
+]
+]
+},
+"bug-236": {
+"tier": "text",
+"tree": "4c6a0c6e61628bd0d63e581d9de87b6e58694aaf",
+"funcs": [
+[
+"src/refmatrix/query.py",
+"QueryEngine._eval"
+],
+[
+"src/refmatrix/query.py",
+"_PQLEvaluator._call"
+]
+]
+},
+"bug-237": {
+"tier": "text",
+"tree": "4c6a0c6e61628bd0d63e581d9de87b6e58694aaf",
+"funcs": [
+[
+"src/refmatrix/query.py",
+"QueryEngine._eval"
+],
+[
+"src/refmatrix/query.py",
+"QueryEngine._universe"
+],
+[
+"src/refmatrix/query.py",
+"QueryEngine.topn"
+],
+[
+"src/refmatrix/store.py",
+"Store.partition_id"
+]
+]
+},
+"bug-243": {
+"tier": "text",
+"tree": "4c6a0c6e61628bd0d63e581d9de87b6e58694aaf",
+"funcs": [
+[
+"src/refmatrix/pagerank.py",
+"build_adjacency"
+],
+[
+"src/refmatrix/pagerank.py",
+"cached_adjacency"
+],
+[
+"src/refmatrix/ppr.py",
+"overlay_prompt_clique"
+],
+[
+"src/refmatrix/ppr.py",
+"rank_related_for_prompt"
+],
+[
+"src/refmatrix/ppr.py",
+"seed_coverage"
+],
+[
+"src/refmatrix/store.py",
+"Store.load_bitmap"
+]
+]
+},
+"bug-246": {
+"tier": "text",
+"tree": "4c6a0c6e61628bd0d63e581d9de87b6e58694aaf",
+"funcs": [
+[
+"src/refmatrix/store.py",
+"Store.link_many"
+],
+[
+"src/refmatrix/store.py",
+"Store.load_bitmap"
+]
+]
+},
+"bug-247": {
+"tier": "text",
+"tree": "4c6a0c6e61628bd0d63e581d9de87b6e58694aaf",
+"funcs": [
+[
+"src/refmatrix/store.py",
+"Store.purge_entity"
+],
+[
+"src/refmatrix/store.py",
+"Store.rebuild_index_from_log"
+],
+[
+"src/refmatrix/store.py",
+"Store.unlink"
+]
+]
+},
+"bug-248": {
+"tier": "text",
+"tree": "4c6a0c6e61628bd0d63e581d9de87b6e58694aaf",
+"funcs": [
+[
+"src/refmatrix/daemon.py",
+"_learn_grep_hits"
+],
+[
+"src/refmatrix/store.py",
+"Store._log_event"
+],
+[
+"src/refmatrix/store.py",
+"Store.link"
+],
+[
+"src/refmatrix/store.py",
+"Store.transaction"
+],
+[
+"src/refmatrix/sync.py",
+"_sync_paths"
+]
+]
+},
+"bug-251": {
+"tier": "path-only",
+"tree": "4c6a0c6e61628bd0d63e581d9de87b6e58694aaf",
+"funcs": []
+},
+"bug-259": {
+"tier": "text",
+"tree": "934cbfc6ed7d3fe1abf87ac3b8dc8b7855de1ffa",
+"funcs": [
+[
+"src/refmatrix/store.py",
+"Store.dump_catalog_to_log"
+],
+[
+"src/refmatrix/store.py",
+"Store.vacuum"
+]
+]
+},
+"bug-260": {
+"tier": "text",
+"tree": "934cbfc6ed7d3fe1abf87ac3b8dc8b7855de1ffa",
+"funcs": [
+[
+"src/refmatrix/store.py",
+"Store._apply_event_body"
+]
+]
+},
+"bug-261": {
+"tier": "path-only",
+"tree": "934cbfc6ed7d3fe1abf87ac3b8dc8b7855de1ffa",
+"funcs": []
+},
+"bug-262": {
+"tier": "text",
+"tree": "934cbfc6ed7d3fe1abf87ac3b8dc8b7855de1ffa",
+"funcs": [
+[
+"src/refmatrix/store.py",
+"Store._apply_event_body"
+],
+[
+"src/refmatrix/store.py",
+"Store.apply_log_delta"
+]
+]
+},
+"bug-263": {
+"tier": "none",
+"tree": "934cbfc6ed7d3fe1abf87ac3b8dc8b7855de1ffa",
+"funcs": []
+},
+"bug-265": {
+"tier": "text",
+"tree": "934cbfc6ed7d3fe1abf87ac3b8dc8b7855de1ffa",
+"funcs": [
+[
+"src/refmatrix/store.py",
+"Store.link_part_of"
+]
+]
+},
+"bug-266": {
+"tier": "none",
+"tree": "934cbfc6ed7d3fe1abf87ac3b8dc8b7855de1ffa",
+"funcs": []
+},
+"bug-281": {
+"tier": "fix",
+"tree": "a487b9f4e609762e6b883f43ad5de59c36a47ca6",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"_render_grep_rows"
+],
+[
+"src/refmatrix/daemon.py",
+"_MemMirror._load_from_snapshot"
+],
+[
+"src/refmatrix/daemon.py",
+"_op_embed_locked"
+],
+[
+"src/refmatrix/duckdb_view.py",
+"DuckCatalogView.__enter__"
+],
+[
+"src/refmatrix/duckdb_view.py",
+"DuckCatalogView.__exit__"
+],
+[
+"src/refmatrix/duckdb_view.py",
+"DuckCatalogView.__init__"
+],
+[
+"src/refmatrix/duckdb_view.py",
+"DuckCatalogView.close"
+],
+[
+"src/refmatrix/duckdb_view.py",
+"DuckCatalogView.fetchall"
+],
+[
+"src/refmatrix/duckdb_view.py",
+"DuckCatalogView.fetchone"
+],
+[
+"src/refmatrix/duckdb_view.py",
+"DuckCatalogView.read_connection"
+],
+[
+"src/refmatrix/duckdb_view.py",
+"DuckCatalogView.tables"
+],
+[
+"src/refmatrix/duckdb_view.py",
+"ReadConnection.__init__"
+],
+[
+"src/refmatrix/duckdb_view.py",
+"ReadConnection.execute"
+],
+[
+"src/refmatrix/duckdb_view.py",
+"_DuckRow.__getitem__"
+],
+[
+"src/refmatrix/duckdb_view.py",
+"_DuckRow.__init__"
+],
+[
+"src/refmatrix/duckdb_view.py",
+"_DuckRow.__iter__"
+],
+[
+"src/refmatrix/duckdb_view.py",
+"_DuckRow.__len__"
+],
+[
+"src/refmatrix/duckdb_view.py",
+"_DuckRow.__repr__"
+],
+[
+"src/refmatrix/duckdb_view.py",
+"_DuckRow.keys"
+],
+[
+"src/refmatrix/duckdb_view.py",
+"_ReadCursor.__init__"
+],
+[
+"src/refmatrix/duckdb_view.py",
+"_ReadCursor.__iter__"
+],
+[
+"src/refmatrix/duckdb_view.py",
+"_ReadCursor.fetchall"
+],
+[
+"src/refmatrix/duckdb_view.py",
+"_ReadCursor.fetchone"
+],
+[
+"src/refmatrix/hooks.py",
+"check"
+],
+[
+"src/refmatrix/hooks.py",
+"install"
+],
+[
+"src/refmatrix/search_hooks.py",
+"render_scripts"
+],
+[
+"src/refmatrix/search_hooks.py",
+"wrapper_paths"
+],
+[
+"src/refmatrix/store.py",
+"Store.__init__"
+],
+[
+"src/refmatrix/store.py",
+"Store._connect"
+],
+[
+"src/refmatrix/store.py",
+"Store._log_event"
+],
+[
+"src/refmatrix/store.py",
+"Store._read"
+],
+[
+"src/refmatrix/store.py",
+"Store.close"
+]
+]
+},
+"bug-282": {
+"tier": "none",
+"tree": "934cbfc6ed7d3fe1abf87ac3b8dc8b7855de1ffa",
+"funcs": []
+},
+"bug-289": {
+"tier": "text",
+"tree": "04743c0d4a0ddeb569a0256600bf50e7a4f45bd8",
+"funcs": [
+[
+"src/refmatrix/hub.py",
+"Hub.run"
+]
+]
+},
+"bug-291": {
+"tier": "text",
+"tree": "04743c0d4a0ddeb569a0256600bf50e7a4f45bd8",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"daemon"
+]
+]
+},
+"bug-298": {
+"tier": "text",
+"tree": "338c6dfb71275a31210e9dba6e3e54daae5bc4e2",
+"funcs": [
+[
+"src/refmatrix/models_local.py",
+"enforce_offline"
+]
+]
+},
+"bug-305": {
+"tier": "none",
+"tree": "749608cee4d4ac157e51fedda06e855d6b6ae36f",
+"funcs": []
+},
+"bug-306": {
+"tier": "text",
+"tree": "749608cee4d4ac157e51fedda06e855d6b6ae36f",
+"funcs": [
+[
+"src/refmatrix/daemon.py",
+"_op_ann_search.rerank"
+]
+]
+},
+"bug-312": {
+"tier": "text",
+"tree": "14f97e81af3a1ab4f9b8d0308b4cb84e08653a50",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"replica"
+],
+[
+"src/refmatrix/ui/server.py",
+"create_app.index"
+]
+]
+},
+"bug-313": {
+"tier": "text",
+"tree": "14f97e81af3a1ab4f9b8d0308b4cb84e08653a50",
+"funcs": [
+[
+"src/refmatrix/store.py",
+"Store.content_rank"
+]
+]
+},
+"bug-314": {
+"tier": "text",
+"tree": "14f97e81af3a1ab4f9b8d0308b4cb84e08653a50",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"_DaemonWriter.add_memory"
+],
+[
+"src/refmatrix/cli.py",
+"add"
+],
+[
+"src/refmatrix/store.py",
+"Store.add_memory"
+]
+]
+},
+"bug-315": {
+"tier": "text",
+"tree": "14f97e81af3a1ab4f9b8d0308b4cb84e08653a50",
+"funcs": [
+[
+"src/refmatrix/terms.py",
+"content_terms"
+]
+]
+},
+"bug-317": {
+"tier": "none",
+"tree": "14f97e81af3a1ab4f9b8d0308b4cb84e08653a50",
+"funcs": []
+},
+"bug-320": {
+"tier": "text",
+"tree": "ff16ad49fef46040077216264fad15b89ec13676",
+"funcs": [
+[
+"src/refmatrix/backend.py",
+"DuckDBConnection.commit"
+],
+[
+"src/refmatrix/cli.py",
+"add"
+],
+[
+"src/refmatrix/handoff.py",
+"_ss_sh"
+]
+]
+},
+"bug-322": {
+"tier": "text",
+"tree": "ff16ad49fef46040077216264fad15b89ec13676",
+"funcs": [
+[
+"src/refmatrix/daemon.py",
+"_FairLock.release"
+],
+[
+"src/refmatrix/hub.py",
+"Watchdog.stop"
+],
+[
+"src/refmatrix/hub.py",
+"status"
+],
+[
+"src/refmatrix/launchctl.py",
+"kickstart"
+]
+]
+},
+"bug-323": {
+"tier": "none",
+"tree": "ff16ad49fef46040077216264fad15b89ec13676",
+"funcs": []
+},
+"bug-324": {
+"tier": "none",
+"tree": "ff16ad49fef46040077216264fad15b89ec13676",
+"funcs": []
+},
+"bug-327": {
+"tier": "text",
+"tree": "ff16ad49fef46040077216264fad15b89ec13676",
+"funcs": [
+[
+"src/refmatrix/reranker.py",
+"Reranker._load"
+]
+]
+},
+"bug-333": {
+"tier": "text",
+"tree": "d80ef465417e943c402f778222419c822eb747c1",
+"funcs": [
+[
+"src/refmatrix/instructions.py",
+"failure_report"
+]
+]
+},
+"bug-337": {
+"tier": "text",
+"tree": "d80ef465417e943c402f778222419c822eb747c1",
+"funcs": [
+[
+"src/refmatrix/context.py",
+"_grep_backstop"
+],
+[
+"src/refmatrix/ingest.py",
+"should_ignore"
+]
+]
+},
+"bug-342": {
+"tier": "text",
+"tree": "d80ef465417e943c402f778222419c822eb747c1",
+"funcs": [
+[
+"src/refmatrix/cctree.py",
+"slug_for"
+],
+[
+"src/refmatrix/handoff.py",
+"default_memory_dir"
+]
+]
+},
+"bug-343": {
+"tier": "text",
+"tree": "d80ef465417e943c402f778222419c822eb747c1",
+"funcs": [
+[
+"src/refmatrix/verbs.py",
+"memory"
+]
+]
+},
+"bug-350": {
+"tier": "text",
+"tree": "c5a725424084d9ff5ff70089ea62ee1d941affb2",
+"funcs": [
+[
+"src/refmatrix/store.py",
+"Store.purge_entity"
+]
+]
+},
+"bug-354": {
+"tier": "text",
+"tree": "cc4fb05c8898498b4d3960d24246672d5e6586e2",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"_DaemonWriter.add_concept"
+],
+[
+"src/refmatrix/cli.py",
+"_DaemonWriter.link"
+],
+[
+"src/refmatrix/cli.py",
+"add_concept"
+],
+[
+"src/refmatrix/cli.py",
+"link"
+],
+[
+"src/refmatrix/daemon.py",
+"_op_memory_link"
+],
+[
+"src/refmatrix/store.py",
+"Store.purge_path"
+]
+]
+},
+"bug-371": {
+"tier": "text",
+"tree": "cc4fb05c8898498b4d3960d24246672d5e6586e2",
+"funcs": [
+[
+"src/refmatrix/ui/server.py",
+"create_app.usage"
+]
+]
+},
+"bug-372": {
+"tier": "text",
+"tree": "cc4fb05c8898498b4d3960d24246672d5e6586e2",
+"funcs": [
+[
+"src/refmatrix/ingest_gmd.py",
+"_resolve_target_eid"
+]
+]
+},
+"bug-373": {
+"tier": "path-only",
+"tree": "cc4fb05c8898498b4d3960d24246672d5e6586e2",
+"funcs": []
+},
+"bug-385": {
+"tier": "text",
+"tree": "cc4fb05c8898498b4d3960d24246672d5e6586e2",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"_ingest"
+]
+]
+},
+"bug-386": {
+"tier": "text",
+"tree": "cc4fb05c8898498b4d3960d24246672d5e6586e2",
+"funcs": [
+[
+"src/refmatrix/ingest.py",
+"markdown_doc_name"
+]
+]
+},
+"bug-390": {
+"tier": "text",
+"tree": "cc4fb05c8898498b4d3960d24246672d5e6586e2",
+"funcs": [
+[
+"src/refmatrix/instructions.py",
+"_row"
+]
+]
+},
+"bug-395": {
+"tier": "text",
+"tree": "cc4fb05c8898498b4d3960d24246672d5e6586e2",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"_root"
+],
+[
+"src/refmatrix/discovery.py",
+"resolve_root"
+],
+[
+"src/refmatrix/instructions.py",
+"_where"
+],
+[
+"src/refmatrix/instructions.py",
+"store_tree"
+],
+[
+"src/refmatrix/supersede.py",
+"SupersedeView.target"
+]
+]
+},
+"bug-396": {
+"tier": "text",
+"tree": "cc4fb05c8898498b4d3960d24246672d5e6586e2",
+"funcs": [
+[
+"src/refmatrix/instructions.py",
+"_call_target"
+]
+]
+},
+"bug-397": {
+"tier": "text",
+"tree": "cc4fb05c8898498b4d3960d24246672d5e6586e2",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"watch"
+]
+]
+},
+"bug-399": {
+"tier": "none",
+"tree": "68aeeb932e3a9c4d5517d2e6b56b43672ab2835c",
+"funcs": []
+},
+"bug-402": {
+"tier": "none",
+"tree": "9040beb046ebe303b8713184d5dc740192b8a8bb",
+"funcs": []
+},
+"bug-423": {
+"tier": "text",
+"tree": "9040beb046ebe303b8713184d5dc740192b8a8bb",
+"funcs": [
+[
+"src/refmatrix/cli/__init__.py",
+"reingest"
+],
+[
+"src/refmatrix/stacks.py",
+"tracked_files"
+],
+[
+"src/refmatrix/store.py",
+"Store.purge_path"
+]
+]
+},
+"bug-426": {
+"tier": "text",
+"tree": "68aeeb932e3a9c4d5517d2e6b56b43672ab2835c",
+"funcs": [
+[
+"src/refmatrix/daemon.py",
+"_op_memory_index_graph"
+]
+]
+},
+"bug-429": {
+"tier": "path-only",
+"tree": "68aeeb932e3a9c4d5517d2e6b56b43672ab2835c",
+"funcs": []
+},
+"bug-440": {
+"tier": "text",
+"tree": "9040beb046ebe303b8713184d5dc740192b8a8bb",
+"funcs": [
+[
+"src/refmatrix/backend.py",
+"DuckDBConnection.commit"
+]
+]
+},
+"bug-442": {
+"tier": "text",
+"tree": "9040beb046ebe303b8713184d5dc740192b8a8bb",
+"funcs": [
+[
+"src/refmatrix/ingest.py",
+"IgnoreSpec.match"
+]
+]
+},
+"bug-445": {
+"tier": "path-only",
+"tree": "9040beb046ebe303b8713184d5dc740192b8a8bb",
+"funcs": []
+},
+"bug-448": {
+"tier": "none",
+"tree": "68aeeb932e3a9c4d5517d2e6b56b43672ab2835c",
+"funcs": []
+},
+"bug-449": {
+"tier": "text",
+"tree": "68aeeb932e3a9c4d5517d2e6b56b43672ab2835c",
+"funcs": [
+[
+"src/refmatrix/cli/__init__.py",
+"reingest"
+]
+]
+},
+"bug-450": {
+"tier": "none",
+"tree": "68aeeb932e3a9c4d5517d2e6b56b43672ab2835c",
+"funcs": []
+},
+"bug-451": {
+"tier": "none",
+"tree": "68aeeb932e3a9c4d5517d2e6b56b43672ab2835c",
+"funcs": []
+},
+"bug-453": {
+"tier": "text",
+"tree": "68aeeb932e3a9c4d5517d2e6b56b43672ab2835c",
+"funcs": [
+[
+"src/refmatrix/checks.py",
+"builtin_seen_failing"
+]
+]
+},
+"bug-454": {
+"tier": "text",
+"tree": "68aeeb932e3a9c4d5517d2e6b56b43672ab2835c",
+"funcs": [
+[
+"src/refmatrix/checks.py",
+"_error_text"
+],
+[
+"src/refmatrix/checks.py",
+"_short_row_error"
+]
+]
+},
+"bug-455": {
+"tier": "text",
+"tree": "68aeeb932e3a9c4d5517d2e6b56b43672ab2835c",
+"funcs": [
+[
+"src/refmatrix/checks.py",
+"_names_mutant_and_log"
+]
+]
+},
+"bug-458": {
+"tier": "none",
+"tree": "68aeeb932e3a9c4d5517d2e6b56b43672ab2835c",
+"funcs": []
+},
+"bug-459": {
+"tier": "text",
+"tree": "68aeeb932e3a9c4d5517d2e6b56b43672ab2835c",
+"funcs": [
+[
+"src/refmatrix/checks.py",
+"check_timeout_s"
+]
+]
+},
+"bug-460": {
+"tier": "text",
+"tree": "68aeeb932e3a9c4d5517d2e6b56b43672ab2835c",
+"funcs": [
+[
+"src/refmatrix/cli/__init__.py",
+"reingest"
+]
+]
+},
+"bug-463": {
+"tier": "text",
+"tree": "68aeeb932e3a9c4d5517d2e6b56b43672ab2835c",
+"funcs": [
+[
+"src/refmatrix/cli/ingest_cmds.py",
+"ingest_gmd"
+]
+]
+},
+"bug-465": {
+"tier": "path-only",
+"tree": "9040beb046ebe303b8713184d5dc740192b8a8bb",
+"funcs": []
+},
+"bug-468": {
+"tier": "none",
+"tree": "9040beb046ebe303b8713184d5dc740192b8a8bb",
+"funcs": []
+},
+"bug-469": {
+"tier": "path-only",
+"tree": "9040beb046ebe303b8713184d5dc740192b8a8bb",
+"funcs": []
+},
+"bug-471": {
+"tier": "text",
+"tree": "9040beb046ebe303b8713184d5dc740192b8a8bb",
+"funcs": [
+[
+"src/refmatrix/switches.py",
+"state"
+]
+]
+},
+"bug-483": {
+"tier": "text",
+"tree": "9040beb046ebe303b8713184d5dc740192b8a8bb",
+"funcs": [
+[
+"src/refmatrix/cli/hub_cmds.py",
+"_curator_line_already_said"
+],
+[
+"src/refmatrix/verbs.py",
+"session"
+]
+]
+},
+"bug-484": {
+"tier": "path-only",
+"tree": "9040beb046ebe303b8713184d5dc740192b8a8bb",
+"funcs": []
+},
+"bug-485": {
+"tier": "text",
+"tree": "9040beb046ebe303b8713184d5dc740192b8a8bb",
+"funcs": [
+[
+"src/refmatrix/verbs.py",
+"_call"
+],
+[
+"src/refmatrix/verbs.py",
+"memory_compile"
+]
+]
+},
+"bug-486": {
+"tier": "text",
+"tree": "9040beb046ebe303b8713184d5dc740192b8a8bb",
+"funcs": [
+[
+"src/refmatrix/checks.py",
+"builtin_seen_failing"
+]
+]
+},
+"bug-488": {
+"tier": "path-only",
+"tree": "9040beb046ebe303b8713184d5dc740192b8a8bb",
+"funcs": []
+},
+"bug-492": {
+"tier": "text",
+"tree": "9040beb046ebe303b8713184d5dc740192b8a8bb",
+"funcs": [
+[
+"src/refmatrix/daemon.py",
+"_FairLock.release"
+],
+[
+"src/refmatrix/handoff.py",
+"nudge"
+],
+[
+"src/refmatrix/hooks.py",
+"check"
+],
+[
+"src/refmatrix/hooks.py",
+"install"
+]
+]
+},
+"bug-493": {
+"tier": "path-only",
+"tree": "71fa3557b5f75762b79d851225bc17aee2395766",
+"funcs": []
+},
+"bug-495": {
+"tier": "text",
+"tree": "71fa3557b5f75762b79d851225bc17aee2395766",
+"funcs": [
+[
+"src/refmatrix/backend.py",
+"DuckDBConnection.commit"
+]
+]
+},
+"bug-501": {
+"tier": "path-only",
+"tree": "71fa3557b5f75762b79d851225bc17aee2395766",
+"funcs": []
+},
+"bug-502": {
+"tier": "text",
+"tree": "71fa3557b5f75762b79d851225bc17aee2395766",
+"funcs": [
+[
+"src/refmatrix/pagerank.py",
+"cached_adjacency"
+]
+]
+},
+"bug-503": {
+"tier": "text",
+"tree": "71fa3557b5f75762b79d851225bc17aee2395766",
+"funcs": [
+[
+"src/refmatrix/daemon.py",
+"Daemon._warm_adjacency"
+]
+]
+},
+"bug-504": {
+"tier": "path-only",
+"tree": "71fa3557b5f75762b79d851225bc17aee2395766",
+"funcs": []
+},
+"bug-505": {
+"tier": "fix",
+"tree": "69d408da947f7f6751f3dcb577915d0a036369b9",
+"funcs": [
+[
+"src/refmatrix/daemon.py",
+"Daemon._start_watcher"
+],
+[
+"src/refmatrix/daemon.py",
+"Daemon._start_watcher._flush"
+],
+[
+"src/refmatrix/daemon.py",
+"_op_query"
+]
+]
+},
+"bug-506": {
+"tier": "text",
+"tree": "71fa3557b5f75762b79d851225bc17aee2395766",
+"funcs": [
+[
+"src/refmatrix/ingest.py",
+"_ingest_tldr"
+]
+]
+},
+"bug-508": {
+"tier": "path-only",
+"tree": "71fa3557b5f75762b79d851225bc17aee2395766",
+"funcs": []
+},
+"bug-509": {
+"tier": "text",
+"tree": "71fa3557b5f75762b79d851225bc17aee2395766",
+"funcs": [
+[
+"src/refmatrix/cli/catalog_cmds.py",
+"partition"
+]
+]
+},
+"bug-510": {
+"tier": "path-only",
+"tree": "71fa3557b5f75762b79d851225bc17aee2395766",
+"funcs": []
+},
+"bug-511": {
+"tier": "text",
+"tree": "71fa3557b5f75762b79d851225bc17aee2395766",
+"funcs": [
+[
+"src/refmatrix/daemon.py",
+"Daemon._sync_watch_batch"
+],
+[
+"src/refmatrix/daemon.py",
+"_op_flush_queue"
+],
+[
+"src/refmatrix/daemon.py",
+"_op_flush_queue_async"
+],
+[
+"src/refmatrix/daemon.py",
+"_op_sync_files"
+],
+[
+"src/refmatrix/daemon.py",
+"_op_sync_since"
+]
+]
+},
+"bug-514": {
+"tier": "text",
+"tree": "71fa3557b5f75762b79d851225bc17aee2395766",
+"funcs": [
+[
+"src/refmatrix/verbs_host.py",
+"_action_of"
+]
+]
+},
+"bug-515": {
+"tier": "path-only",
+"tree": "71fa3557b5f75762b79d851225bc17aee2395766",
+"funcs": []
+},
+"bug-516": {
+"tier": "path-only",
+"tree": "71fa3557b5f75762b79d851225bc17aee2395766",
+"funcs": []
+},
+"bug-517": {
+"tier": "path-only",
+"tree": "71fa3557b5f75762b79d851225bc17aee2395766",
+"funcs": []
+},
+"bug-518": {
+"tier": "text",
+"tree": "71fa3557b5f75762b79d851225bc17aee2395766",
+"funcs": [
+[
+"src/refmatrix/daemon.py",
+"Daemon._log"
+]
+]
+},
+"bug-519": {
+"tier": "none",
+"tree": "71fa3557b5f75762b79d851225bc17aee2395766",
+"funcs": []
+},
+"bug-520": {
+"tier": "none",
+"tree": "71fa3557b5f75762b79d851225bc17aee2395766",
+"funcs": []
+},
+"bug-521": {
+"tier": "path-only",
+"tree": "71fa3557b5f75762b79d851225bc17aee2395766",
+"funcs": []
+},
+"bug-522": {
+"tier": "none",
+"tree": "71fa3557b5f75762b79d851225bc17aee2395766",
+"funcs": []
+},
+"bug-523": {
+"tier": "none",
+"tree": "71fa3557b5f75762b79d851225bc17aee2395766",
+"funcs": []
+},
+"bug-524": {
+"tier": "path-only",
+"tree": "71fa3557b5f75762b79d851225bc17aee2395766",
+"funcs": []
+},
+"bug-525": {
+"tier": "text",
+"tree": "71fa3557b5f75762b79d851225bc17aee2395766",
+"funcs": [
+[
+"src/refmatrix/daemon.py",
+"Daemon._snapshot_catalog"
+]
+]
+},
+"bug-526": {
+"tier": "text",
+"tree": "71fa3557b5f75762b79d851225bc17aee2395766",
+"funcs": [
+[
+"src/refmatrix/ingest.py",
+"_ingest_tldr"
+],
+[
+"src/refmatrix/ingest_gmd.py",
+"parse_gmd"
+],
+[
+"src/refmatrix/shell_calls.py",
+"calls"
+],
+[
+"src/refmatrix/stm.py",
+"HookEnvelope.prompt"
+],
+[
+"src/refmatrix/switches.py",
+"say_hook_report"
+],
+[
+"src/refmatrix/verbs.py",
+"context"
+],
+[
+"src/refmatrix/verbs.py",
+"query"
+]
+]
+},
+"bug-527": {
+"tier": "text",
+"tree": "71fa3557b5f75762b79d851225bc17aee2395766",
+"funcs": [
+[
+"src/refmatrix/scheduler.py",
+"Scheduler._loop"
+],
+[
+"src/refmatrix/scheduler.py",
+"Scheduler._run"
+],
+[
+"src/refmatrix/scheduler.py",
+"Scheduler.tick_once"
+]
+]
+},
+"bug-529": {
+"tier": "text",
+"tree": "71fa3557b5f75762b79d851225bc17aee2395766",
+"funcs": [
+[
+"src/refmatrix/cli/ingest_cmds.py",
+"_ingest"
+],
+[
+"src/refmatrix/cli/ingest_cmds.py",
+"tldr_warm"
+],
+[
+"src/refmatrix/compose.py",
+"Versions.source"
+],
+[
+"src/refmatrix/ingest.py",
+"_ingest_path_inner"
+],
+[
+"src/refmatrix/ui/server.py",
+"create_app.index"
+]
+]
+},
+"bug-530": {
+"tier": "text",
+"tree": "71fa3557b5f75762b79d851225bc17aee2395766",
+"funcs": [
+[
+"src/refmatrix/scheduler.py",
+"add_job"
+],
+[
+"src/refmatrix/scheduler.py",
+"load_schedule"
+],
+[
+"src/refmatrix/scheduler.py",
+"remove_job"
+]
+]
+},
+"bug-531": {
+"tier": "text",
+"tree": "71fa3557b5f75762b79d851225bc17aee2395766",
+"funcs": [
+[
+"src/refmatrix/cli/ingest_cmds.py",
+"tldr_warm"
+],
+[
+"src/refmatrix/ui/server.py",
+"create_app.index"
+]
+]
+},
+"bug-536": {
+"tier": "path-only",
+"tree": "3add55084b475244e0b7a5190c3e2d886f23724c",
+"funcs": []
+},
+"bug-537": {
+"tier": "text",
+"tree": "3add55084b475244e0b7a5190c3e2d886f23724c",
+"funcs": [
+[
+"src/refmatrix/agent_ledger.py",
+"open_agents"
+]
+]
+},
+"bug-538": {
+"tier": "text",
+"tree": "3add55084b475244e0b7a5190c3e2d886f23724c",
+"funcs": [
+[
+"src/refmatrix/daemon.py",
+"Daemon._log"
+],
+[
+"src/refmatrix/daemon.py",
+"_MemMirror.close"
+],
+[
+"src/refmatrix/daemon.py",
+"_read_with_fallback"
+]
+]
+},
+"bug-541": {
+"tier": "text",
+"tree": "5d2de46beab2a86f824acb90542a363ad22521c2",
+"funcs": [
+[
+"src/refmatrix/backend.py",
+"_ROHandle.__getattr__.tracked"
+],
+[
+"src/refmatrix/store.py",
+"Store.stats"
+]
+]
+},
+"bug-543": {
+"tier": "text",
+"tree": "5d2de46beab2a86f824acb90542a363ad22521c2",
+"funcs": [
+[
+"src/refmatrix/hub.py",
+"Watchdog.resume"
+],
+[
+"src/refmatrix/memory_index.py",
+"_tiered_body.limit"
+],
+[
+"src/refmatrix/switches.py",
+"state"
+]
+]
+},
+"bug-548": {
+"tier": "path-only",
+"tree": "5d2de46beab2a86f824acb90542a363ad22521c2",
+"funcs": []
+},
+"bug-552": {
+"tier": "text",
+"tree": "66ddc916963ef5393012878625336859964abb63",
+"funcs": [
+[
+"src/refmatrix/context.py",
+"estimate_tokens"
+]
+]
+},
+"bug-553": {
+"tier": "text",
+"tree": "5d2de46beab2a86f824acb90542a363ad22521c2",
+"funcs": [
+[
+"src/refmatrix/instructions.py",
+"Unit.fixtures"
+],
+[
+"src/refmatrix/verbs.py",
+"session"
+]
+]
+},
+"bug-554": {
+"tier": "text",
+"tree": "e7fc370beb5113db5c997f320281290439354aa9",
+"funcs": [
+[
+"src/refmatrix/checks.py",
+"Report.failed"
+],
+[
+"src/refmatrix/cli/catalog_cmds.py",
+"rebuild"
+],
+[
+"src/refmatrix/cli/ingest_cmds.py",
+"ingest"
+],
+[
+"src/refmatrix/compose.py",
+"Versions.source"
+],
+[
+"src/refmatrix/daemon.py",
+"_MemMirror.refresh"
+],
+[
+"src/refmatrix/ui/server.py",
+"create_app.index"
+]
+]
+},
+"bug-555": {
+"tier": "text",
+"tree": "e7fc370beb5113db5c997f320281290439354aa9",
+"funcs": [
+[
+"src/refmatrix/cli/__init__.py",
+"_sync_memory_dir"
+],
+[
+"src/refmatrix/ingest_gmd.py",
+"ingest_gmd_paths"
+],
+[
+"src/refmatrix/store.py",
+"Store.forget_memory"
+]
+]
+},
+"bug-556": {
+"tier": "text",
+"tree": "e7fc370beb5113db5c997f320281290439354aa9",
+"funcs": [
+[
+"src/refmatrix/cli/memory_cmds.py",
+"memory_sync_disk"
+],
+[
+"src/refmatrix/compose.py",
+"Versions.source"
+]
+]
+},
+"bug-558": {
+"tier": "none",
+"tree": "e7fc370beb5113db5c997f320281290439354aa9",
+"funcs": []
+},
+"bug-559": {
+"tier": "text",
+"tree": "e7fc370beb5113db5c997f320281290439354aa9",
+"funcs": [
+[
+"src/refmatrix/bus.py",
+"Bus.archive"
+]
+]
+},
+"bug-560": {
+"tier": "text",
+"tree": "66ddc916963ef5393012878625336859964abb63",
+"funcs": [
+[
+"src/refmatrix/pagerank.py",
+"_NeighborView.items"
+]
+]
+},
+"bug-568": {
+"tier": "none",
+"tree": "7cfb0d74bcf2df2dcf8b4031a2827cbf6ae08e88",
+"funcs": []
+},
+"bug-575": {
+"tier": "text",
+"tree": "66ddc916963ef5393012878625336859964abb63",
+"funcs": [
+[
+"src/refmatrix/verbs.py",
+"session"
+]
+]
+},
+"bug-576": {
+"tier": "text",
+"tree": "7cfb0d74bcf2df2dcf8b4031a2827cbf6ae08e88",
+"funcs": [
+[
+"src/refmatrix/backend.py",
+"DuckDBConnection.commit"
+],
+[
+"src/refmatrix/checks.py",
+"_Env.source_texts"
+],
+[
+"src/refmatrix/checks.py",
+"_range_summaries"
+],
+[
+"src/refmatrix/checks.py",
+"hook_context"
+]
+]
+},
+"bug-577": {
+"tier": "none",
+"tree": "7cfb0d74bcf2df2dcf8b4031a2827cbf6ae08e88",
+"funcs": []
+},
+"bug-578": {
+"tier": "none",
+"tree": "7cfb0d74bcf2df2dcf8b4031a2827cbf6ae08e88",
+"funcs": []
+},
+"bug-579": {
+"tier": "none",
+"tree": "7cfb0d74bcf2df2dcf8b4031a2827cbf6ae08e88",
+"funcs": []
+},
+"bug-580": {
+"tier": "none",
+"tree": "7cfb0d74bcf2df2dcf8b4031a2827cbf6ae08e88",
+"funcs": []
+},
+"bug-581": {
+"tier": "none",
+"tree": "7cfb0d74bcf2df2dcf8b4031a2827cbf6ae08e88",
+"funcs": []
+},
+"bug-582": {
+"tier": "text",
+"tree": "7cfb0d74bcf2df2dcf8b4031a2827cbf6ae08e88",
+"funcs": [
+[
+"src/refmatrix/cli/__init__.py",
+"reingest"
+],
+[
+"src/refmatrix/pagerank.py",
+"pagerank"
+],
+[
+"src/refmatrix/store.py",
+"Store.partition_id"
+]
+]
+},
+"bug-583": {
+"tier": "text",
+"tree": "7cfb0d74bcf2df2dcf8b4031a2827cbf6ae08e88",
+"funcs": [
+[
+"src/refmatrix/cli/catalog_cmds.py",
+"partition"
+]
+]
+},
+"bug-585": {
+"tier": "text",
+"tree": "7cfb0d74bcf2df2dcf8b4031a2827cbf6ae08e88",
+"funcs": [
+[
+"src/refmatrix/daemon.py",
+"_learn_grep_hits"
+]
+]
+},
+"bug-586": {
+"tier": "text",
+"tree": "7cfb0d74bcf2df2dcf8b4031a2827cbf6ae08e88",
+"funcs": [
+[
+"src/refmatrix/daemon.py",
+"_daemon_bind"
+],
+[
+"src/refmatrix/daemon.py",
+"_op_flush_queue"
+],
+[
+"src/refmatrix/daemon.py",
+"_op_sync_files"
+],
+[
+"src/refmatrix/daemon.py",
+"_op_sync_since"
+],
+[
+"src/refmatrix/daemon.py",
+"_partition_keeping_yield"
+],
+[
+"src/refmatrix/stacks.py",
+"tracked_files"
+],
+[
+"src/refmatrix/store.py",
+"Store.binding"
+],
+[
+"src/refmatrix/store.py",
+"Store.home_binding"
+],
+[
+"src/refmatrix/store.py",
+"Store.home_partition"
+],
+[
+"src/refmatrix/store.py",
+"Store.rebind"
+]
+]
+},
+"bug-589": {
+"tier": "none",
+"tree": "7cfb0d74bcf2df2dcf8b4031a2827cbf6ae08e88",
+"funcs": []
+},
+"bug-590": {
+"tier": "text",
+"tree": "7cfb0d74bcf2df2dcf8b4031a2827cbf6ae08e88",
+"funcs": [
+[
+"src/refmatrix/agent_ledger.py",
+"open_agents"
+],
+[
+"src/refmatrix/agent_ledger.py",
+"queued_completions"
+],
+[
+"src/refmatrix/cli/daemon_cmds.py",
+"watch"
+]
+]
+},
+"bug-592": {
+"tier": "none",
+"tree": "7cfb0d74bcf2df2dcf8b4031a2827cbf6ae08e88",
+"funcs": []
+},
+"bug-595": {
+"tier": "text",
+"tree": "7cfb0d74bcf2df2dcf8b4031a2827cbf6ae08e88",
+"funcs": [
+[
+"src/refmatrix/daemon.py",
+"_daemon_bind"
+]
+]
+},
+"bug-596": {
+"tier": "path-only",
+"tree": "7cfb0d74bcf2df2dcf8b4031a2827cbf6ae08e88",
+"funcs": []
+},
+"bug-599": {
+"tier": "text",
+"tree": "7cfb0d74bcf2df2dcf8b4031a2827cbf6ae08e88",
+"funcs": [
+[
+"src/refmatrix/handoff.py",
+"nudge"
+],
+[
+"src/refmatrix/handoff.py",
+"transcript_usage"
+],
+[
+"src/refmatrix/ui/server.py",
+"create_app.usage"
+],
+[
+"src/refmatrix/verbs.py",
+"session"
+]
+]
+},
+"bug-602": {
+"tier": "none",
+"tree": "7cfb0d74bcf2df2dcf8b4031a2827cbf6ae08e88",
+"funcs": []
+},
+"bug-603": {
+"tier": "text",
+"tree": "7cfb0d74bcf2df2dcf8b4031a2827cbf6ae08e88",
+"funcs": [
+[
+"src/refmatrix/helix.py",
+"build_index"
+]
+]
+},
+"bug-607": {
+"tier": "none",
+"tree": "66ddc916963ef5393012878625336859964abb63",
+"funcs": []
+},
+"bug-608": {
+"tier": "text",
+"tree": "66ddc916963ef5393012878625336859964abb63",
+"funcs": [
+[
+"src/refmatrix/cli/hub_cmds.py",
+"bus"
+]
+]
+},
+"bug-609": {
+"tier": "path-only",
+"tree": "66ddc916963ef5393012878625336859964abb63",
+"funcs": []
+},
+"bug-614": {
+"tier": "none",
+"tree": "66ddc916963ef5393012878625336859964abb63",
+"funcs": []
+},
+"bug-615": {
+"tier": "text",
+"tree": "66ddc916963ef5393012878625336859964abb63",
+"funcs": [
+[
+"src/refmatrix/ingest.py",
+"_bulk_add_concepts"
+]
+]
+},
+"bug-616": {
+"tier": "text",
+"tree": "66ddc916963ef5393012878625336859964abb63",
+"funcs": [
+[
+"src/refmatrix/store.py",
+"Store.transaction"
+]
+]
+},
+"bug-624": {
+"tier": "none",
+"tree": "66ddc916963ef5393012878625336859964abb63",
+"funcs": []
+},
+"bug-627": {
+"tier": "none",
+"tree": "66ddc916963ef5393012878625336859964abb63",
+"funcs": []
+},
+"bug-628": {
+"tier": "none",
+"tree": "66ddc916963ef5393012878625336859964abb63",
+"funcs": []
+},
+"bug-629": {
+"tier": "text",
+"tree": "66ddc916963ef5393012878625336859964abb63",
+"funcs": [
+[
+"src/refmatrix/handoff.py",
+"nudge"
+]
+]
+},
+"bug-630": {
+"tier": "text",
+"tree": "66ddc916963ef5393012878625336859964abb63",
+"funcs": [
+[
+"src/refmatrix/checks.py",
+"_Env.old"
+]
+]
+},
+"bug-631": {
+"tier": "text",
+"tree": "66ddc916963ef5393012878625336859964abb63",
+"funcs": [
+[
+"src/refmatrix/backend.py",
+"DuckDBConnection.commit"
+],
+[
+"src/refmatrix/checks.py",
+"run_checks"
+],
+[
+"src/refmatrix/ingest_gmd.py",
+"parse_gmd"
+],
+[
+"src/refmatrix/instructions.py",
+"hook_temp_roots"
+]
+]
+},
+"bug-632": {
+"tier": "text",
+"tree": "66ddc916963ef5393012878625336859964abb63",
+"funcs": [
+[
+"src/refmatrix/store.py",
+"Store.transaction"
+]
+]
+},
+"bug-633": {
+"tier": "text",
+"tree": "66ddc916963ef5393012878625336859964abb63",
+"funcs": [
+[
+"src/refmatrix/daemon.py",
+"Daemon._open_read_store"
+],
+[
+"src/refmatrix/daemon.py",
+"_read_with_fallback"
+]
+]
+},
+"bug-634": {
+"tier": "text",
+"tree": "66ddc916963ef5393012878625336859964abb63",
+"funcs": [
+[
+"src/refmatrix/daemon.py",
+"_daemon_bind"
+],
+[
+"src/refmatrix/daemon.py",
+"_op_partition_list"
+],
+[
+"src/refmatrix/daemon.py",
+"_op_stats"
+]
+]
+},
+"bug-636": {
+"tier": "text",
+"tree": "66ddc916963ef5393012878625336859964abb63",
+"funcs": [
+[
+"src/refmatrix/checks.py",
+"hook_context"
+]
+]
+},
+"bug-637": {
+"tier": "path-only",
+"tree": "66ddc916963ef5393012878625336859964abb63",
+"funcs": []
+},
+"bug-638": {
+"tier": "path-only",
+"tree": "66ddc916963ef5393012878625336859964abb63",
+"funcs": []
+},
+"bug-639": {
+"tier": "text",
+"tree": "66ddc916963ef5393012878625336859964abb63",
+"funcs": [
+[
+"src/refmatrix/instructions.py",
+"decide"
+],
+[
+"src/refmatrix/instructions.py",
+"hook_temp_roots"
+]
+]
+},
+"bug-640": {
+"tier": "path-only",
+"tree": "66ddc916963ef5393012878625336859964abb63",
+"funcs": []
+},
+"bug-641": {
+"tier": "path-only",
+"tree": "66ddc916963ef5393012878625336859964abb63",
+"funcs": []
+},
+"bug-643": {
+"tier": "text",
+"tree": "66ddc916963ef5393012878625336859964abb63",
+"funcs": [
+[
+"src/refmatrix/checks.py",
+"Report.failed"
+]
+]
+},
+"bug-644": {
+"tier": "text",
+"tree": "66ddc916963ef5393012878625336859964abb63",
+"funcs": [
+[
+"src/refmatrix/memory_index.py",
+"_atomic_write_text"
+]
+]
+},
+"bug-645": {
+"tier": "none",
+"tree": "66ddc916963ef5393012878625336859964abb63",
+"funcs": []
+},
+"bug-647": {
+"tier": "text",
+"tree": "66ddc916963ef5393012878625336859964abb63",
+"funcs": [
+[
+"src/refmatrix/compose.py",
+"check"
+],
+[
+"src/refmatrix/compose.py",
+"install_cores"
+],
+[
+"src/refmatrix/compose.py",
+"with_skills"
+],
+[
+"src/refmatrix/hooks.py",
+"check"
+]
+]
+},
+"bug-648": {
+"tier": "none",
+"tree": "66ddc916963ef5393012878625336859964abb63",
+"funcs": []
+},
+"bug-649": {
+"tier": "none",
+"tree": "66ddc916963ef5393012878625336859964abb63",
+"funcs": []
+},
+"bug-650": {
+"tier": "none",
+"tree": "66ddc916963ef5393012878625336859964abb63",
+"funcs": []
+},
+"bug-651": {
+"tier": "none",
+"tree": "66ddc916963ef5393012878625336859964abb63",
+"funcs": []
+},
+"bug-652": {
+"tier": "path-only",
+"tree": "66ddc916963ef5393012878625336859964abb63",
+"funcs": []
+},
+"bug-653": {
+"tier": "text",
+"tree": "66ddc916963ef5393012878625336859964abb63",
+"funcs": [
+[
+"src/refmatrix/checks.py",
+"declared_kinds"
+]
+]
+},
+"bug-657": {
+"tier": "none",
+"tree": "66ddc916963ef5393012878625336859964abb63",
+"funcs": []
+},
+"bug-658": {
+"tier": "none",
+"tree": "66ddc916963ef5393012878625336859964abb63",
+"funcs": []
+},
+"bug-659": {
+"tier": "l578",
+"tree": "6eed8fd614eb765aee2ccbffdddc4a810f3e9f54",
+"funcs": [
+[
+"src/refmatrix/ingest.py",
+"_ingest_tldr"
+],
+[
+"src/refmatrix/ingest.py",
+"_ingest_tldr_metadata"
+],
+[
+"src/refmatrix/store.py",
+"Store.derive_called_by"
+]
+]
+},
+"bug-001": {
+"tier": "text",
+"tree": "1aedb412424b829fb97274897948b0fb924f501c",
+"funcs": [
+[
+"src/refmatrix/upgrade.py",
+"runtime_identity"
+],
+[
+"src/refmatrix/upgrade.py",
+"verify_editable"
+]
+]
+},
+"bug-002": {
+"tier": "text",
+"tree": "1aedb412424b829fb97274897948b0fb924f501c",
+"funcs": [
+[
+"src/refmatrix/hooks.py",
+"_add_enforce_entries.want"
+],
+[
+"src/refmatrix/hooks.py",
+"install"
+]
+]
+},
+"bug-003": {
+"tier": "path-only",
+"tree": "1aedb412424b829fb97274897948b0fb924f501c",
+"funcs": []
+},
+"bug-004": {
+"tier": "text",
+"tree": "1aedb412424b829fb97274897948b0fb924f501c",
+"funcs": [
+[
+"src/refmatrix/daemon.py",
+"Daemon._model_client"
+],
+[
+"src/refmatrix/modelsrv.py",
+"SharedWorkerClient.info"
+]
+]
+},
+"bug-005": {
+"tier": "text",
+"tree": "1aedb412424b829fb97274897948b0fb924f501c",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"_grep_stdin_addendum"
+],
+[
+"src/refmatrix/cli.py",
+"grep"
+]
+]
+},
+"bug-006": {
+"tier": "text",
+"tree": "1aedb412424b829fb97274897948b0fb924f501c",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"ingest"
+]
+]
+},
+"bug-007": {
+"tier": "text",
+"tree": "1aedb412424b829fb97274897948b0fb924f501c",
+"funcs": [
+[
+"src/refmatrix/search.py",
+"_snapshot_sig"
+],
+[
+"src/refmatrix/search.py",
+"cached_replica"
+]
+]
+},
+"bug-008": {
+"tier": "text",
+"tree": "1aedb412424b829fb97274897948b0fb924f501c",
+"funcs": [
+[
+"src/refmatrix/cctree.py",
+"render"
+],
+[
+"src/refmatrix/coref.py",
+"apply"
+],
+[
+"src/refmatrix/hooks.py",
+"check"
+],
+[
+"src/refmatrix/hooks.py",
+"install"
+],
+[
+"src/refmatrix/search_hooks.py",
+"install_search_hooks"
+],
+[
+"src/refmatrix/search_hooks.py",
+"render_scripts"
+],
+[
+"src/refmatrix/upgrade.py",
+"runtime_identity"
+]
+]
+},
+"bug-009": {
+"tier": "text",
+"tree": "1aedb412424b829fb97274897948b0fb924f501c",
+"funcs": [
+[
+"src/refmatrix/daemon.py",
+"Daemon._arm_deferred_exit"
+],
+[
+"src/refmatrix/hub.py",
+"graceful_stop"
+]
+]
+},
+"bug-010": {
+"tier": "text",
+"tree": "1aedb412424b829fb97274897948b0fb924f501c",
+"funcs": [
+[
+"src/refmatrix/search.py",
+"_live_roots"
+]
+]
+},
+"bug-011": {
+"tier": "text",
+"tree": "b252a09367f85cf15ad3c030a825a426322b53e0",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"_ingest_gmd_sync"
+],
+[
+"src/refmatrix/cli.py",
+"_store"
+],
+[
+"src/refmatrix/cli.py",
+"daemon"
+],
+[
+"src/refmatrix/cli.py",
+"daemon_status"
+],
+[
+"src/refmatrix/cli.py",
+"ingest"
+],
+[
+"src/refmatrix/cli.py",
+"memory_sync_disk"
+],
+[
+"src/refmatrix/cli.py",
+"sync"
+],
+[
+"src/refmatrix/daemon.py",
+"Daemon.serve_forever"
+],
+[
+"src/refmatrix/discovery.py",
+"daemon_status"
+],
+[
+"src/refmatrix/discovery.py",
+"pid_is_rmx"
+],
+[
+"src/refmatrix/hooks.py",
+"_add_enforce_entries"
+]
+]
+},
+"bug-012": {
+"tier": "text",
+"tree": "b252a09367f85cf15ad3c030a825a426322b53e0",
+"funcs": [
+[
+"src/refmatrix/daemon.py",
+"is_alive"
+],
+[
+"src/refmatrix/daemon.py",
+"stop_daemon"
+]
+]
+},
+"bug-013": {
+"tier": "text",
+"tree": "b252a09367f85cf15ad3c030a825a426322b53e0",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"daemon"
+],
+[
+"src/refmatrix/cli.py",
+"daemon_restart"
+],
+[
+"src/refmatrix/cli.py",
+"hub"
+],
+[
+"src/refmatrix/launchctl.py",
+"_wait_loaded"
+],
+[
+"src/refmatrix/launchctl.py",
+"check"
+],
+[
+"src/refmatrix/launchctl.py",
+"install"
+],
+[
+"src/refmatrix/ui/server.py",
+"create_app.restart"
+]
+]
+},
+"bug-014": {
+"tier": "text",
+"tree": "b252a09367f85cf15ad3c030a825a426322b53e0",
+"funcs": [
+[
+"src/refmatrix/hub.py",
+"Hub._handle"
+],
+[
+"src/refmatrix/modelsrv.py",
+"ModelServer._handle"
+],
+[
+"src/refmatrix/modelsrv.py",
+"ModelServer.warm"
+],
+[
+"src/refmatrix/modelsrv.py",
+"SharedWorkerClient.info"
+]
+]
+},
+"bug-015": {
+"tier": "text",
+"tree": "b252a09367f85cf15ad3c030a825a426322b53e0",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"daemon"
+],
+[
+"src/refmatrix/cli.py",
+"partition"
+],
+[
+"src/refmatrix/daemon.py",
+"Daemon._model_client"
+],
+[
+"src/refmatrix/daemon.py",
+"Daemon._reranker"
+],
+[
+"src/refmatrix/daemon.py",
+"ping"
+],
+[
+"src/refmatrix/modelsrv.py",
+"ModelServer._drop_worker"
+],
+[
+"src/refmatrix/modelsrv.py",
+"ModelServer.stop"
+],
+[
+"src/refmatrix/reranker.py",
+"shared_reranker"
+],
+[
+"src/refmatrix/scan.py",
+"scan_prompt"
+]
+]
+},
+"bug-016": {
+"tier": "text",
+"tree": "b252a09367f85cf15ad3c030a825a426322b53e0",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"daemon"
+],
+[
+"src/refmatrix/cli.py",
+"watch"
+],
+[
+"src/refmatrix/hub.py",
+"ensure_global_daemon"
+]
+]
+},
+"bug-017": {
+"tier": "text",
+"tree": "b252a09367f85cf15ad3c030a825a426322b53e0",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"partition"
+]
+]
+},
+"bug-018": {
+"tier": "fix",
+"tree": "f170a4c8b6d9e20ec7293c883d5dd708d7841b8a",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"_legacy_memory_partition_exists"
+],
+[
+"src/refmatrix/cli.py",
+"memory_recall"
+],
+[
+"src/refmatrix/search.py",
+"cached_replica"
+],
+[
+"src/refmatrix/verbs.py",
+"memory_partition"
+]
+]
+},
+"bug-019": {
+"tier": "text",
+"tree": "b252a09367f85cf15ad3c030a825a426322b53e0",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"_replica_memory_recall"
+],
+[
+"src/refmatrix/reranker.py",
+"collect_rerank_docs"
+]
+]
+},
+"bug-020": {
+"tier": "text",
+"tree": "b252a09367f85cf15ad3c030a825a426322b53e0",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"daemon"
+],
+[
+"src/refmatrix/launchctl.py",
+"kickstart"
+],
+[
+"src/refmatrix/launchctl.py",
+"render_plist"
+],
+[
+"src/refmatrix/ui/server.py",
+"create_app.restart"
+]
+]
+},
+"bug-021": {
+"tier": "text",
+"tree": "b252a09367f85cf15ad3c030a825a426322b53e0",
+"funcs": [
+[
+"src/refmatrix/hub.py",
+"Watchdog._await_shutdown"
+],
+[
+"src/refmatrix/hub.py",
+"Watchdog._check"
+]
+]
+},
+"bug-022": {
+"tier": "text",
+"tree": "b252a09367f85cf15ad3c030a825a426322b53e0",
+"funcs": [
+[
+"src/refmatrix/launchctl.py",
+"install"
+],
+[
+"src/refmatrix/launchctl.py",
+"install_hub"
+],
+[
+"src/refmatrix/launchctl.py",
+"status"
+]
+]
+},
+"bug-023": {
+"tier": "text",
+"tree": "b252a09367f85cf15ad3c030a825a426322b53e0",
+"funcs": [
+[
+"src/refmatrix/launchctl.py",
+"_migrate_legacy"
+]
+]
+},
+"bug-024": {
+"tier": "text",
+"tree": "b252a09367f85cf15ad3c030a825a426322b53e0",
+"funcs": [
+[
+"src/refmatrix/daemon.py",
+"Daemon._model_client"
+],
+[
+"src/refmatrix/daemon.py",
+"_store_health"
+]
+]
+},
+"bug-025": {
+"tier": "text",
+"tree": "b252a09367f85cf15ad3c030a825a426322b53e0",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"_replica_memory_recall"
+],
+[
+"src/refmatrix/cli.py",
+"info"
+],
+[
+"src/refmatrix/context.py",
+"_rerank_bodied"
+],
+[
+"src/refmatrix/reranker.py",
+"apply_rerank"
+],
+[
+"src/refmatrix/reranker.py",
+"collect_rerank_docs"
+]
+]
+},
+"bug-026": {
+"tier": "text",
+"tree": "b252a09367f85cf15ad3c030a825a426322b53e0",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"daemon"
+],
+[
+"src/refmatrix/cli.py",
+"daemon_job"
+],
+[
+"src/refmatrix/cli.py",
+"memory_get"
+],
+[
+"src/refmatrix/verbs.py",
+"attach_context"
+]
+]
+},
+"bug-027": {
+"tier": "text",
+"tree": "b252a09367f85cf15ad3c030a825a426322b53e0",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"_DaemonWriter._call"
+],
+[
+"src/refmatrix/cli.py",
+"_memory_daemon_call"
+],
+[
+"src/refmatrix/cli.py",
+"grep"
+],
+[
+"src/refmatrix/cli.py",
+"memory_get"
+],
+[
+"src/refmatrix/cli.py",
+"memory_promote"
+],
+[
+"src/refmatrix/verbs.py",
+"_call"
+],
+[
+"src/refmatrix/verbs.py",
+"memory"
+],
+[
+"src/refmatrix/verbs.py",
+"search"
+]
+]
+},
+"bug-028": {
+"tier": "text",
+"tree": "b252a09367f85cf15ad3c030a825a426322b53e0",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"hub"
+],
+[
+"src/refmatrix/cli.py",
+"sync"
+],
+[
+"src/refmatrix/launchctl.py",
+"_refuse_dev_tree"
+],
+[
+"src/refmatrix/launchctl.py",
+"_rmx_path"
+],
+[
+"src/refmatrix/launchctl.py",
+"binary_identity"
+],
+[
+"src/refmatrix/launchctl.py",
+"check"
+],
+[
+"src/refmatrix/launchctl.py",
+"install"
+],
+[
+"src/refmatrix/launchctl.py",
+"install_hub"
+],
+[
+"src/refmatrix/launchctl.py",
+"render_hub_plist"
+],
+[
+"src/refmatrix/launchctl.py",
+"status"
+]
+]
+},
+"bug-029": {
+"tier": "text",
+"tree": "b252a09367f85cf15ad3c030a825a426322b53e0",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"cli_entry"
+]
+]
+},
+"bug-030": {
+"tier": "text",
+"tree": "b252a09367f85cf15ad3c030a825a426322b53e0",
+"funcs": [
+[
+"src/refmatrix/modelsrv.py",
+"SharedWorkerClient.call"
+],
+[
+"src/refmatrix/subproc.py",
+"recv_frame"
+]
+]
+},
+"bug-031": {
+"tier": "text",
+"tree": "00d0ded0c2fef6dc2fd55d884ff39840837627c6",
+"funcs": [
+[
+"src/refmatrix/context.py",
+"build_context"
+]
+]
+},
+"bug-032": {
+"tier": "text",
+"tree": "00d0ded0c2fef6dc2fd55d884ff39840837627c6",
+"funcs": [
+[
+"src/refmatrix/context.py",
+"content_only_bundle"
+],
+[
+"src/refmatrix/reranker.py",
+"RemoteReranker.score"
+],
+[
+"src/refmatrix/reranker.py",
+"Reranker.score"
+],
+[
+"src/refmatrix/reranker.py",
+"_anchor_window"
+],
+[
+"src/refmatrix/reranker.py",
+"collect_rerank_docs"
+],
+[
+"src/refmatrix/reranker.py",
+"shared_reranker"
+],
+[
+"src/refmatrix/reranker.py",
+"window_doc"
+]
+]
+},
+"bug-033": {
+"tier": "text",
+"tree": "00d0ded0c2fef6dc2fd55d884ff39840837627c6",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"context"
+],
+[
+"src/refmatrix/context.py",
+"build_context"
+]
+]
+},
+"bug-034": {
+"tier": "text",
+"tree": "00d0ded0c2fef6dc2fd55d884ff39840837627c6",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"_global_recall_rows"
+],
+[
+"src/refmatrix/discovery.py",
+"_read_pid"
+],
+[
+"src/refmatrix/discovery.py",
+"pid_is_rmx"
+],
+[
+"src/refmatrix/verbs.py",
+"mt_excluded"
+]
+]
+},
+"bug-035": {
+"tier": "fix",
+"tree": "05bef348c53aee98f24cb061956afd0f31001124",
+"funcs": [
+[
+"src/refmatrix/brief.py",
+"compile_briefs"
+],
+[
+"src/refmatrix/brief.py",
+"singleton"
+],
+[
+"src/refmatrix/cli.py",
+"memory_brief"
+]
+]
+},
+"bug-036": {
+"tier": "text",
+"tree": "00d0ded0c2fef6dc2fd55d884ff39840837627c6",
+"funcs": [
+[
+"src/refmatrix/ingest_gmd.py",
+"parse_gmd"
+]
+]
+},
+"bug-037": {
+"tier": "fix",
+"tree": "7e2e0a0c5e185fd9e94b9db3713c7068e2f5bc99",
+"funcs": [
+[
+"src/refmatrix/daemon.py",
+"_store_health"
+],
+[
+"src/refmatrix/store.py",
+"derive_code_hash"
+]
+]
+},
+"bug-038": {
+"tier": "text",
+"tree": "00d0ded0c2fef6dc2fd55d884ff39840837627c6",
+"funcs": [
+[
+"src/refmatrix/upgrade.py",
+"runtime_identity"
+]
+]
+},
+"bug-039": {
+"tier": "text",
+"tree": "00d0ded0c2fef6dc2fd55d884ff39840837627c6",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"daemon"
+],
+[
+"src/refmatrix/cli.py",
+"reingest"
+],
+[
+"src/refmatrix/daemon.py",
+"_store_health"
+],
+[
+"src/refmatrix/ingest.py",
+"ingest_path"
+],
+[
+"src/refmatrix/ingest_gmd.py",
+"ingest_gmd_paths"
+],
+[
+"src/refmatrix/store.py",
+"Store.derive_status"
+],
+[
+"src/refmatrix/store.py",
+"Store.partition_id"
+],
+[
+"src/refmatrix/store.py",
+"Store.stale_files"
+],
+[
+"src/refmatrix/store.py",
+"Store.stamp_derive"
+]
+]
+},
+"bug-040": {
+"tier": "text",
+"tree": "00d0ded0c2fef6dc2fd55d884ff39840837627c6",
+"funcs": [
+[
+"src/refmatrix/context.py",
+"_grep_backstop"
+],
+[
+"src/refmatrix/context.py",
+"build_context"
+],
+[
+"src/refmatrix/store.py",
+"is_memory_only_root"
+]
+]
+},
+"bug-041": {
+"tier": "text",
+"tree": "00d0ded0c2fef6dc2fd55d884ff39840837627c6",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"daemon"
+],
+[
+"src/refmatrix/daemon.py",
+"Daemon._drain_pool"
+],
+[
+"src/refmatrix/daemon.py",
+"Daemon._final_flush"
+],
+[
+"src/refmatrix/daemon.py",
+"Daemon._start_periodic_flush"
+],
+[
+"src/refmatrix/hub.py",
+"Hub.shutdown"
+],
+[
+"src/refmatrix/ui/server.py",
+"create_app.restart"
+]
+]
+},
+"bug-042": {
+"tier": "text",
+"tree": "00d0ded0c2fef6dc2fd55d884ff39840837627c6",
+"funcs": [
+[
+"src/refmatrix/handoff.py",
+"_ss_update_index"
+],
+[
+"src/refmatrix/memory_index.py",
+"check"
+],
+[
+"src/refmatrix/memory_index.py",
+"write"
+]
+]
+},
+"bug-043": {
+"tier": "text",
+"tree": "00d0ded0c2fef6dc2fd55d884ff39840837627c6",
+"funcs": [
+[
+"src/refmatrix/hub.py",
+"Hub._queue_alert_once"
+],
+[
+"src/refmatrix/store.py",
+"Store.stale_files"
+]
+]
+},
+"bug-044": {
+"tier": "text",
+"tree": "1109b4aeaf7db5d2fad3a4290eefa330306c61b5",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"_degraded_embed_line"
+],
+[
+"src/refmatrix/coref.py",
+"apply"
+],
+[
+"src/refmatrix/daemon.py",
+"_op_embed"
+],
+[
+"src/refmatrix/embedder.py",
+"_extract_memory"
+],
+[
+"src/refmatrix/embedder.py",
+"_note_degraded"
+],
+[
+"src/refmatrix/embedder.py",
+"degraded_report"
+],
+[
+"src/refmatrix/embedder.py",
+"extract_batch"
+],
+[
+"src/refmatrix/embedder.py",
+"reset_degraded"
+]
+]
+},
+"bug-045": {
+"tier": "text",
+"tree": "1109b4aeaf7db5d2fad3a4290eefa330306c61b5",
+"funcs": [
+[
+"src/refmatrix/memory_index.py",
+"Entry.line"
+],
+[
+"src/refmatrix/memory_index.py",
+"check"
+],
+[
+"src/refmatrix/memory_index.py",
+"render"
+],
+[
+"src/refmatrix/memory_index.py",
+"write"
+]
+]
+},
+"bug-046": {
+"tier": "text",
+"tree": "1109b4aeaf7db5d2fad3a4290eefa330306c61b5",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"daemon"
+],
+[
+"src/refmatrix/query.py",
+"_Parser.parse"
+]
+]
+},
+"bug-047": {
+"tier": "text",
+"tree": "1109b4aeaf7db5d2fad3a4290eefa330306c61b5",
+"funcs": [
+[
+"src/refmatrix/daemon.py",
+"Daemon._handle"
+],
+[
+"src/refmatrix/daemon.py",
+"_recv_line"
+],
+[
+"src/refmatrix/daemon.py",
+"call"
+],
+[
+"src/refmatrix/hub.py",
+"Hub.shutdown"
+]
+]
+},
+"bug-048": {
+"tier": "text",
+"tree": "1109b4aeaf7db5d2fad3a4290eefa330306c61b5",
+"funcs": [
+[
+"src/refmatrix/hub.py",
+"Hub._queue_alert_once"
+],
+[
+"src/refmatrix/hub.py",
+"_hot_signature"
+],
+[
+"src/refmatrix/store.py",
+"Store.stale_files"
+]
+]
+},
+"bug-049": {
+"tier": "text",
+"tree": "1109b4aeaf7db5d2fad3a4290eefa330306c61b5",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"_broker_learn_from_grep"
+],
+[
+"src/refmatrix/cli.py",
+"_grep_delegate"
+],
+[
+"src/refmatrix/cli.py",
+"_grep_run"
+],
+[
+"src/refmatrix/cli.py",
+"grep"
+],
+[
+"src/refmatrix/cli.py",
+"replica"
+],
+[
+"src/refmatrix/daemon.py",
+"_store_health"
+]
+]
+},
+"bug-050": {
+"tier": "text",
+"tree": "2d8f282728ebd279c40b31bcc25ce599f1c04f63",
+"funcs": [
+[
+"src/refmatrix/memory_index.py",
+"_first_prose"
+],
+[
+"src/refmatrix/memory_index.py",
+"check"
+],
+[
+"src/refmatrix/memory_index.py",
+"collect"
+],
+[
+"src/refmatrix/memory_index.py",
+"load_hooks"
+],
+[
+"src/refmatrix/memory_index.py",
+"parse_hooks"
+],
+[
+"src/refmatrix/memory_index.py",
+"render"
+],
+[
+"src/refmatrix/memory_index.py",
+"write"
+]
+]
+},
+"bug-051": {
+"tier": "text",
+"tree": "2d8f282728ebd279c40b31bcc25ce599f1c04f63",
+"funcs": [
+[
+"src/refmatrix/daemon.py",
+"Daemon._final_flush"
+],
+[
+"src/refmatrix/daemon.py",
+"Daemon.serve_forever"
+],
+[
+"src/refmatrix/daemon.py",
+"_StopDeadline.budget"
+],
+[
+"src/refmatrix/daemon.py",
+"stop_grace_s"
+]
+]
+},
+"bug-052": {
+"tier": "text",
+"tree": "2d8f282728ebd279c40b31bcc25ce599f1c04f63",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"cli_entry"
+],
+[
+"src/refmatrix/cli.py",
+"grep"
+],
+[
+"src/refmatrix/cli.py",
+"replica"
+],
+[
+"src/refmatrix/telemetry.py",
+"_aggregate_cli_rows"
+],
+[
+"src/refmatrix/telemetry.py",
+"_outcome_of"
+],
+[
+"src/refmatrix/telemetry.py",
+"classify_outcome"
+],
+[
+"src/refmatrix/telemetry.py",
+"log_cli_invocation"
+],
+[
+"src/refmatrix/telemetry.py",
+"log_query.__exit__"
+],
+[
+"src/refmatrix/telemetry.py",
+"summarize"
+]
+]
+},
+"bug-053": {
+"tier": "text",
+"tree": "2d8f282728ebd279c40b31bcc25ce599f1c04f63",
+"funcs": [
+[
+"src/refmatrix/daemon.py",
+"Daemon._drain_pool"
+],
+[
+"src/refmatrix/daemon.py",
+"Daemon._final_flush"
+],
+[
+"src/refmatrix/daemon.py",
+"Daemon._handle"
+],
+[
+"src/refmatrix/daemon.py",
+"ping"
+]
+]
+},
+"bug-054": {
+"tier": "text",
+"tree": "2d8f282728ebd279c40b31bcc25ce599f1c04f63",
+"funcs": [
+[
+"src/refmatrix/hooks.py",
+"check"
+],
+[
+"src/refmatrix/hooks.py",
+"installed_root"
+]
+]
+},
+"bug-056": {
+"tier": "text",
+"tree": "2d8f282728ebd279c40b31bcc25ce599f1c04f63",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"partition"
+],
+[
+"src/refmatrix/partitions.py",
+"audit"
+]
+]
+},
+"bug-057": {
+"tier": "text",
+"tree": "2d8f282728ebd279c40b31bcc25ce599f1c04f63",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"ingest"
+],
+[
+"src/refmatrix/learn_queue.py",
+"rotate"
+],
+[
+"src/refmatrix/session_ingest.py",
+"ingest_session"
+],
+[
+"src/refmatrix/session_ingest.py",
+"link_raw"
+],
+[
+"src/refmatrix/session_ingest.py",
+"write_card"
+],
+[
+"src/refmatrix/stm.py",
+"Stm.clear"
+]
+]
+},
+"bug-058": {
+"tier": "text",
+"tree": "38fcadf3dd3fe2414fdbdb9f763f6ab7721a7dae",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"_grep_rg_fallback"
+],
+[
+"src/refmatrix/cli.py",
+"_grep_run"
+],
+[
+"src/refmatrix/cli.py",
+"_grep_run_direct"
+],
+[
+"src/refmatrix/cli.py",
+"grep"
+],
+[
+"src/refmatrix/cli.py",
+"query"
+],
+[
+"src/refmatrix/cli.py",
+"task"
+]
+]
+},
+"bug-059": {
+"tier": "text",
+"tree": "cd417f9cdc8435c379ddf3daabf75d146d0e987f",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"_grep_rg_fallback"
+],
+[
+"src/refmatrix/cli.py",
+"_grep_run"
+],
+[
+"src/refmatrix/cli.py",
+"grep"
+]
+]
+},
+"bug-060": {
+"tier": "text",
+"tree": "823a8760c92a81bc3bd13b7214fa9e332fbd3da5",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"_grep_rg_fallback"
+],
+[
+"src/refmatrix/cli.py",
+"_grep_stdin"
+],
+[
+"src/refmatrix/cli.py",
+"grep"
+],
+[
+"src/refmatrix/ingest.py",
+"IgnoreSpec.match"
+]
+]
+},
+"bug-061": {
+"tier": "text",
+"tree": "823a8760c92a81bc3bd13b7214fa9e332fbd3da5",
+"funcs": [
+[
+"src/refmatrix/bus.py",
+"Bus.publish"
+],
+[
+"src/refmatrix/bus.py",
+"Bus.purge"
+],
+[
+"src/refmatrix/bus.py",
+"Bus.reap_channel"
+],
+[
+"src/refmatrix/hub.py",
+"Hub._bus_retention_once"
+],
+[
+"src/refmatrix/hub.py",
+"Hub._queue_alert_loop"
+],
+[
+"src/refmatrix/hub.py",
+"status"
+]
+]
+},
+"bug-062": {
+"tier": "text",
+"tree": "823a8760c92a81bc3bd13b7214fa9e332fbd3da5",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"_is_stdin_piped"
+],
+[
+"src/refmatrix/cli.py",
+"grep"
+],
+[
+"src/refmatrix/telemetry.py",
+"CountingStream.isatty"
+]
+]
+},
+"bug-063": {
+"tier": "text",
+"tree": "823a8760c92a81bc3bd13b7214fa9e332fbd3da5",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"_grep_rg_fallback"
+],
+[
+"src/refmatrix/cli.py",
+"_resolve_output_shape"
+],
+[
+"src/refmatrix/cli.py",
+"grep"
+]
+]
+},
+"bug-064": {
+"tier": "text",
+"tree": "823a8760c92a81bc3bd13b7214fa9e332fbd3da5",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"_grep_rg_fallback"
+],
+[
+"src/refmatrix/cli.py",
+"_grep_rg_fallback._emit"
+],
+[
+"src/refmatrix/cli.py",
+"grep"
+]
+]
+},
+"bug-065": {
+"tier": "text",
+"tree": "823a8760c92a81bc3bd13b7214fa9e332fbd3da5",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"_ingest_gmd_sync"
+],
+[
+"src/refmatrix/cli.py",
+"_sync_memory_dir"
+],
+[
+"src/refmatrix/cli.py",
+"ingest_gmd"
+],
+[
+"src/refmatrix/daemon.py",
+"_run_ingest_gmd_body"
+],
+[
+"src/refmatrix/handoff.py",
+"finalize_save_state"
+]
+]
+},
+"bug-066": {
+"tier": "text",
+"tree": "c5558396c7908d92d353a1834fdf11e71afd097f",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"_is_stdin_piped"
+]
+]
+},
+"bug-067": {
+"tier": "text",
+"tree": "1452875c4ab1e87b3666cbb9cd256723150a30bd",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"_DaemonWriter.add_concept"
+],
+[
+"src/refmatrix/cli.py",
+"_grep_run"
+],
+[
+"src/refmatrix/cli.py",
+"_grep_run_direct"
+],
+[
+"src/refmatrix/cli.py",
+"add_concept"
+],
+[
+"src/refmatrix/cli.py",
+"grep"
+],
+[
+"src/refmatrix/cli.py",
+"query"
+],
+[
+"src/refmatrix/daemon.py",
+"_learn_grep_hits"
+],
+[
+"src/refmatrix/daemon.py",
+"_op_grep_indexed"
+],
+[
+"src/refmatrix/daemon.py",
+"call"
+],
+[
+"src/refmatrix/daemon.py",
+"ping"
+],
+[
+"src/refmatrix/identifier.py",
+"canonicalize_name"
+],
+[
+"src/refmatrix/learn_switch.py",
+"learning_enabled"
+],
+[
+"src/refmatrix/store.py",
+"Store.grep_evidence"
+],
+[
+"src/refmatrix/store.py",
+"Store.resolve_concept_ids"
+],
+[
+"src/refmatrix/ui/server.py",
+"create_app.index"
+]
+]
+},
+"bug-068": {
+"tier": "none",
+"tree": "1452875c4ab1e87b3666cbb9cd256723150a30bd",
+"funcs": []
+},
+"bug-069": {
+"tier": "text",
+"tree": "1452875c4ab1e87b3666cbb9cd256723150a30bd",
+"funcs": [
+[
+"src/refmatrix/search.py",
+"_locate_one_project"
+],
+[
+"src/refmatrix/search.py",
+"_replica_bundle"
+],
+[
+"src/refmatrix/search.py",
+"_where_one_project"
+],
+[
+"src/refmatrix/search.py",
+"federated_concept"
+],
+[
+"src/refmatrix/search.py",
+"federated_locate"
+]
+]
+},
+"bug-070": {
+"tier": "text",
+"tree": "1452875c4ab1e87b3666cbb9cd256723150a30bd",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"replica"
+],
+[
+"src/refmatrix/identifier.py",
+"canonicalize_name"
+],
+[
+"src/refmatrix/search.py",
+"_replica_bundle"
+],
+[
+"src/refmatrix/store.py",
+"Store.grep_evidence"
+]
+]
+},
+"bug-071": {
+"tier": "text",
+"tree": "1452875c4ab1e87b3666cbb9cd256723150a30bd",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"_is_stdin_piped"
+],
+[
+"src/refmatrix/cli.py",
+"grep"
+]
+]
+},
+"bug-072": {
+"tier": "text",
+"tree": "1452875c4ab1e87b3666cbb9cd256723150a30bd",
+"funcs": [
+[
+"src/refmatrix/daemon.py",
+"_store_health"
+],
+[
+"src/refmatrix/hub.py",
+"Hub._gather_queues"
+],
+[
+"src/refmatrix/store.py",
+"Store.derive_status"
+],
+[
+"src/refmatrix/store.py",
+"Store.stamp_derive"
+],
+[
+"src/refmatrix/store.py",
+"derive_code_hash"
+]
+]
+},
+"bug-073": {
+"tier": "text",
+"tree": "1452875c4ab1e87b3666cbb9cd256723150a30bd",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"grep"
+],
+[
+"src/refmatrix/daemon.py",
+"_op_grep_indexed"
+],
+[
+"src/refmatrix/identifier.py",
+"canonicalize_name"
+],
+[
+"src/refmatrix/store.py",
+"Store.grep_evidence"
+]
+]
+},
+"bug-074": {
+"tier": "text",
+"tree": "1452875c4ab1e87b3666cbb9cd256723150a30bd",
+"funcs": [
+[
+"src/refmatrix/brief.py",
+"_pairs"
+],
+[
+"src/refmatrix/cli.py",
+"partition"
+],
+[
+"src/refmatrix/pagerank.py",
+"pagerank"
+],
+[
+"src/refmatrix/store.py",
+"Store.grep_evidence"
+]
+]
+},
+"bug-076": {
+"tier": "text",
+"tree": "1452875c4ab1e87b3666cbb9cd256723150a30bd",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"grep"
+],
+[
+"src/refmatrix/cli.py",
+"partition"
+],
+[
+"src/refmatrix/cli.py",
+"stats"
+],
+[
+"src/refmatrix/daemon.py",
+"_MemMirror.stats"
+],
+[
+"src/refmatrix/daemon.py",
+"_op_grep_indexed"
+],
+[
+"src/refmatrix/store.py",
+"Store.grep_evidence"
+],
+[
+"src/refmatrix/store.py",
+"Store.stats"
+],
+[
+"src/refmatrix/ui/server.py",
+"create_app.index"
+]
+]
+},
+"bug-077": {
+"tier": "text",
+"tree": "1452875c4ab1e87b3666cbb9cd256723150a30bd",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"_grep_rg_fallback"
+],
+[
+"src/refmatrix/cli.py",
+"_grep_run"
+],
+[
+"src/refmatrix/cli.py",
+"grep"
+]
+]
+},
+"bug-078": {
+"tier": "text",
+"tree": "1452875c4ab1e87b3666cbb9cd256723150a30bd",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"replica"
+],
+[
+"src/refmatrix/daemon.py",
+"_op_grep_indexed"
+]
+]
+},
+"bug-079": {
+"tier": "text",
+"tree": "1452875c4ab1e87b3666cbb9cd256723150a30bd",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"grep"
+]
+]
+},
+"bug-080": {
+"tier": "text",
+"tree": "495702589c519449354efd74a740859d100c692f",
+"funcs": [
+[
+"src/refmatrix/learn_switch.py",
+"_marker_present"
+],
+[
+"src/refmatrix/learn_switch.py",
+"decision"
+]
+]
+},
+"bug-081": {
+"tier": "text",
+"tree": "495702589c519449354efd74a740859d100c692f",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"grep"
+]
+]
+},
+"bug-082": {
+"tier": "text",
+"tree": "495702589c519449354efd74a740859d100c692f",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"_grep_delegate"
+],
+[
+"src/refmatrix/cli.py",
+"_grep_rg_fallback"
+],
+[
+"src/refmatrix/cli.py",
+"grep"
+]
+]
+},
+"bug-083": {
+"tier": "text",
+"tree": "495702589c519449354efd74a740859d100c692f",
+"funcs": [
+[
+"src/refmatrix/store.py",
+"Store.grep_evidence"
+],
+[
+"src/refmatrix/store.py",
+"verify_evidence_rows"
+]
+]
+},
+"bug-084": {
+"tier": "text",
+"tree": "495702589c519449354efd74a740859d100c692f",
+"funcs": [
+[
+"src/refmatrix/store.py",
+"verify_evidence_rows"
+]
+]
+},
+"bug-085": {
+"tier": "text",
+"tree": "495702589c519449354efd74a740859d100c692f",
+"funcs": [
+[
+"src/refmatrix/bus.py",
+"Bus.delete"
+],
+[
+"src/refmatrix/cli.py",
+"_DaemonWriter.fold_concept_dups"
+],
+[
+"src/refmatrix/cli.py",
+"_DaemonWriter.prune_noise"
+],
+[
+"src/refmatrix/cli.py",
+"daemon"
+],
+[
+"src/refmatrix/cli.py",
+"hub"
+],
+[
+"src/refmatrix/cli.py",
+"prune_noise"
+],
+[
+"src/refmatrix/cli.py",
+"watch"
+],
+[
+"src/refmatrix/store.py",
+"Store._bulk_purge_ids"
+],
+[
+"src/refmatrix/store.py",
+"Store._drop_lance_for_purge"
+],
+[
+"src/refmatrix/store.py",
+"Store._drop_lance_for_purge_batch"
+],
+[
+"src/refmatrix/store.py",
+"Store.fold_concept_dups"
+],
+[
+"src/refmatrix/store.py",
+"Store.prune_noise"
+],
+[
+"src/refmatrix/store.py",
+"Store.purge_entity"
+],
+[
+"src/refmatrix/store.py",
+"Store.purge_path"
+],
+[
+"src/refmatrix/sync.py",
+"_sync_paths"
+],
+[
+"src/refmatrix/sync.py",
+"sync_files"
+],
+[
+"src/refmatrix/ui/server.py",
+"create_app.restart"
+]
+]
+},
+"bug-087": {
+"tier": "text",
+"tree": "495702589c519449354efd74a740859d100c692f",
+"funcs": [
+[
+"src/refmatrix/daemon.py",
+"_op_context"
+],
+[
+"src/refmatrix/models_local.py",
+"enforce_offline"
+],
+[
+"src/refmatrix/models_local.py",
+"load_local"
+],
+[
+"src/refmatrix/models_local.py",
+"missing_files"
+]
+]
+},
+"bug-088": {
+"tier": "text",
+"tree": "495702589c519449354efd74a740859d100c692f",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"_root"
+],
+[
+"src/refmatrix/cli.py",
+"memory_bulk_forget"
+]
+]
+},
+"bug-089": {
+"tier": "text",
+"tree": "495702589c519449354efd74a740859d100c692f",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"search_dense_cmd"
+]
+]
+},
+"bug-090": {
+"tier": "text",
+"tree": "495702589c519449354efd74a740859d100c692f",
+"funcs": [
+[
+"src/refmatrix/launchctl.py",
+"check"
+],
+[
+"src/refmatrix/launchctl.py",
+"install"
+],
+[
+"src/refmatrix/launchctl.py",
+"launchd_path"
+],
+[
+"src/refmatrix/launchctl.py",
+"render_hub_plist"
+],
+[
+"src/refmatrix/launchctl.py",
+"render_plist"
+],
+[
+"src/refmatrix/session_launchctl.py",
+"install"
+],
+[
+"src/refmatrix/session_launchctl.py",
+"render_plist"
+]
+]
+},
+"bug-091": {
+"tier": "text",
+"tree": "495702589c519449354efd74a740859d100c692f",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"watch"
+]
+]
+},
+"bug-092": {
+"tier": "fix",
+"tree": "797def85b836fd0bff982491e055d9c6f52b79f4",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"forget_cmd"
+],
+[
+"src/refmatrix/cli.py",
+"memory_bulk_forget"
+],
+[
+"src/refmatrix/cli.py",
+"memory_dedup"
+],
+[
+"src/refmatrix/cli.py",
+"prune_noise"
+],
+[
+"src/refmatrix/cli.py",
+"sync"
+],
+[
+"src/refmatrix/cli.py",
+"vacuum"
+],
+[
+"src/refmatrix/daemon.py",
+"Daemon._start_watcher._flush"
+],
+[
+"src/refmatrix/store.py",
+"Store.bulk_forget_memories"
+],
+[
+"src/refmatrix/store.py",
+"Store.forget_by_selector"
+],
+[
+"src/refmatrix/store.py",
+"Store.vacuum"
+]
+]
+},
+"bug-093": {
+"tier": "text",
+"tree": "495702589c519449354efd74a740859d100c692f",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"_DaemonWriter.add_concept"
+],
+[
+"src/refmatrix/cli.py",
+"_DaemonWriter.upsert_entity"
+],
+[
+"src/refmatrix/cli.py",
+"add_concept"
+],
+[
+"src/refmatrix/daemon.py",
+"Daemon._start_watcher._flush"
+],
+[
+"src/refmatrix/ingest.py",
+"_build_python_semantic_record"
+],
+[
+"src/refmatrix/ingest.py",
+"_ingest_python_semantics"
+],
+[
+"src/refmatrix/ingest.py",
+"_ingest_tree._flush"
+],
+[
+"src/refmatrix/ingest.py",
+"_python_semantic_emit_body"
+],
+[
+"src/refmatrix/ingest_records.py",
+"bulk_apply_records"
+],
+[
+"src/refmatrix/store.py",
+"Store.add_concept"
+],
+[
+"src/refmatrix/store.py",
+"Store.add_namespaced_concept"
+],
+[
+"src/refmatrix/store.py",
+"Store.upsert_entity"
+],
+[
+"src/refmatrix/sync.py",
+"_sync_paths"
+]
+]
+},
+"bug-094": {
+"tier": "text",
+"tree": "495702589c519449354efd74a740859d100c692f",
+"funcs": [
+[
+"src/refmatrix/reranker.py",
+"RemoteReranker.score"
+],
+[
+"src/refmatrix/reranker.py",
+"Reranker.score"
+],
+[
+"src/refmatrix/reranker.py",
+"shared_reranker"
+]
+]
+},
+"bug-095": {
+"tier": "text",
+"tree": "495702589c519449354efd74a740859d100c692f",
+"funcs": [
+[
+"src/refmatrix/daemon.py",
+"Daemon._close_workers"
+],
+[
+"src/refmatrix/daemon.py",
+"Daemon._maybe_adopt_shared"
+],
+[
+"src/refmatrix/daemon.py",
+"Daemon.worker_kinds"
+],
+[
+"src/refmatrix/daemon.py",
+"_MemMirror.close"
+],
+[
+"src/refmatrix/daemon.py",
+"call"
+],
+[
+"src/refmatrix/subproc.py",
+"WorkerClient._ensure"
+],
+[
+"src/refmatrix/subproc.py",
+"WorkerClient.call"
+],
+[
+"src/refmatrix/subproc.py",
+"WorkerClient.close"
+],
+[
+"src/refmatrix/subproc.py",
+"WorkerClient.retire"
+],
+[
+"src/refmatrix/subproc.py",
+"WorkerClient.warm_async"
+],
+[
+"src/refmatrix/ui/server.py",
+"create_app.adoption"
+]
+]
+},
+"bug-098": {
+"tier": "text",
+"tree": "a434f51faf9ed610d050b7bd7d3bc0879b52e730",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"reingest"
+],
+[
+"src/refmatrix/daemon.py",
+"Daemon._st"
+],
+[
+"src/refmatrix/daemon.py",
+"_op_ingest_path"
+],
+[
+"src/refmatrix/daemon.py",
+"_op_memory_recall"
+],
+[
+"src/refmatrix/daemon.py",
+"_op_memory_score"
+],
+[
+"src/refmatrix/daemon.py",
+"_partition_keeping_yield"
+],
+[
+"src/refmatrix/daemon.py",
+"_partition_keeping_yield._yield"
+],
+[
+"src/refmatrix/daemon.py",
+"_read_with_fallback"
+],
+[
+"src/refmatrix/daemon.py",
+"_store_health"
+],
+[
+"src/refmatrix/daemon.py",
+"ping"
+],
+[
+"src/refmatrix/ingest.py",
+"_CommitWindow.boundary"
+],
+[
+"src/refmatrix/store.py",
+"Store.apply_log_delta"
+],
+[
+"src/refmatrix/store.py",
+"Store.merge_verb_alias"
+]
+]
+},
+"bug-101": {
+"tier": "none",
+"tree": "c7129e677bd4d298e831c717b8b6d34e4295033c",
+"funcs": []
+},
+"bug-105": {
+"tier": "text",
+"tree": "c7129e677bd4d298e831c717b8b6d34e4295033c",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"partition"
+],
+[
+"src/refmatrix/store.py",
+"Store._dirty_fragments"
+],
+[
+"src/refmatrix/store.py",
+"Store._fragments"
+],
+[
+"src/refmatrix/store.py",
+"Store.partition_id"
+],
+[
+"src/refmatrix/store.py",
+"Store.with_partition"
+],
+[
+"src/refmatrix/ui/server.py",
+"create_app.index"
+]
+]
+},
+"bug-108": {
+"tier": "fix",
+"tree": "60893d3414629dfa0a5713922e2ea12e8afd9108",
+"funcs": [
+[
+"src/refmatrix/daemon.py",
+"Daemon._bootstrap_rotation_if_needed"
+],
+[
+"src/refmatrix/daemon.py",
+"Daemon._rebuild_slot_from"
+],
+[
+"src/refmatrix/daemon.py",
+"_copy_out_of_process"
+]
+]
+},
+"bug-109": {
+"tier": "text",
+"tree": "c7129e677bd4d298e831c717b8b6d34e4295033c",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"focus"
+],
+[
+"src/refmatrix/stm.py",
+"Stm.clear"
+],
+[
+"src/refmatrix/verbs.py",
+"focus"
+],
+[
+"src/refmatrix/verbs.py",
+"resolve_session"
+]
+]
+},
+"bug-110": {
+"tier": "text",
+"tree": "c7129e677bd4d298e831c717b8b6d34e4295033c",
+"funcs": [
+[
+"src/refmatrix/daemon.py",
+"Daemon._snapshot_catalog"
+],
+[
+"src/refmatrix/daemon.py",
+"_MemMirror.close"
+],
+[
+"src/refmatrix/daemon.py",
+"_copy_out_of_process"
+]
+]
+},
+"bug-111": {
+"tier": "text",
+"tree": "c7129e677bd4d298e831c717b8b6d34e4295033c",
+"funcs": [
+[
+"src/refmatrix/ingest_gmd.py",
+"ingest_gmd_paths"
+],
+[
+"src/refmatrix/store.py",
+"Store._bulk_purge_ids"
+],
+[
+"src/refmatrix/store.py",
+"Store._clear_purged_bits"
+],
+[
+"src/refmatrix/store.py",
+"Store.link"
+],
+[
+"src/refmatrix/store.py",
+"Store.purge_entity"
+],
+[
+"src/refmatrix/store.py",
+"Store.repair_fragments"
+],
+[
+"src/refmatrix/ui/server.py",
+"create_app.index"
+]
+]
+},
+"bug-112": {
+"tier": "text",
+"tree": "c7129e677bd4d298e831c717b8b6d34e4295033c",
+"funcs": [
+[
+"src/refmatrix/search.py",
+"cached_replica"
+],
+[
+"src/refmatrix/verbs.py",
+"memory"
+],
+[
+"src/refmatrix/verbs.py",
+"memory_partition"
+]
+]
+},
+"bug-113": {
+"tier": "text",
+"tree": "c7129e677bd4d298e831c717b8b6d34e4295033c",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"replica"
+],
+[
+"src/refmatrix/daemon.py",
+"Daemon.serve_forever"
+],
+[
+"src/refmatrix/daemon.py",
+"_op_replica_merge"
+],
+[
+"src/refmatrix/pagerank.py",
+"_NeighborView.values"
+],
+[
+"src/refmatrix/replica_merge.py",
+"audit_slots"
+],
+[
+"src/refmatrix/replica_merge.py",
+"merge_slots"
+]
+]
+},
+"bug-114": {
+"tier": "none",
+"tree": "c7129e677bd4d298e831c717b8b6d34e4295033c",
+"funcs": []
+},
+"bug-115": {
+"tier": "text",
+"tree": "8281a7f53ace98d23654b9f822b4c276b9dfb959",
+"funcs": [
+[
+"src/refmatrix/daemon.py",
+"Daemon._handle"
+],
+[
+"src/refmatrix/daemon.py",
+"Daemon._start_heartbeat"
+],
+[
+"src/refmatrix/daemon.py",
+"_MemMirror.stats"
+],
+[
+"src/refmatrix/daemon.py",
+"ping"
+]
+]
+},
+"bug-116": {
+"tier": "text",
+"tree": "8281a7f53ace98d23654b9f822b4c276b9dfb959",
+"funcs": [
+[
+"src/refmatrix/daemon.py",
+"Daemon._handle"
+],
+[
+"src/refmatrix/daemon.py",
+"call"
+],
+[
+"src/refmatrix/telemetry.py",
+"summarize"
+]
+]
+},
+"bug-117": {
+"tier": "text",
+"tree": "8281a7f53ace98d23654b9f822b4c276b9dfb959",
+"funcs": [
+[
+"src/refmatrix/store.py",
+"Store.link"
+],
+[
+"src/refmatrix/store.py",
+"Store.rebuild_index_from_log"
+]
+]
+},
+"bug-118": {
+"tier": "text",
+"tree": "8281a7f53ace98d23654b9f822b4c276b9dfb959",
+"funcs": [
+[
+"src/refmatrix/hooks.py",
+"_add_enforce_entries"
+]
+]
+},
+"bug-122": {
+"tier": "text",
+"tree": "8281a7f53ace98d23654b9f822b4c276b9dfb959",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"_root"
+]
+]
+},
+"bug-125": {
+"tier": "text",
+"tree": "8281a7f53ace98d23654b9f822b4c276b9dfb959",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"_root_from_projects_slug"
+]
+]
+},
+"bug-126": {
+"tier": "none",
+"tree": "8281a7f53ace98d23654b9f822b4c276b9dfb959",
+"funcs": []
+},
+"bug-127": {
+"tier": "none",
+"tree": "8281a7f53ace98d23654b9f822b4c276b9dfb959",
+"funcs": []
+},
+"bug-128": {
+"tier": "text",
+"tree": "8281a7f53ace98d23654b9f822b4c276b9dfb959",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"replica"
+],
+[
+"src/refmatrix/replica_merge.py",
+"audit_slots"
+],
+[
+"src/refmatrix/replica_merge.py",
+"audit_via_writer"
+],
+[
+"src/refmatrix/replica_merge.py",
+"merge_slots"
+]
+]
+},
+"bug-129": {
+"tier": "text",
+"tree": "d4bf001d31c95364df08f959fc11936454ffefbb",
+"funcs": [
+[
+"src/refmatrix/daemon.py",
+"Daemon._handle.run"
+],
+[
+"src/refmatrix/daemon.py",
+"spawn_daemon_subprocess"
+],
+[
+"src/refmatrix/hub.py",
+"Hub.run"
+],
+[
+"src/refmatrix/hub.py",
+"Hub.shutdown"
+],
+[
+"src/refmatrix/hub.py",
+"Watchdog.stop"
+],
+[
+"src/refmatrix/hub.py",
+"_claim_pid_file"
+],
+[
+"src/refmatrix/hub.py",
+"_drop_hub_lock"
+],
+[
+"src/refmatrix/hub.py",
+"_release_pid_file"
+],
+[
+"src/refmatrix/hub.py",
+"hub_pid"
+],
+[
+"src/refmatrix/hub.py",
+"stop_hub"
+],
+[
+"src/refmatrix/replica_merge.py",
+"merge_slots"
+],
+[
+"src/refmatrix/ui/server.py",
+"create_app.project_init.run"
+]
+]
+},
+"bug-130": {
+"tier": "none",
+"tree": "d4bf001d31c95364df08f959fc11936454ffefbb",
+"funcs": []
+},
+"bug-131": {
+"tier": "text",
+"tree": "8824ae2f435d071464324dca36feef5cfcbf7344",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"task"
+],
+[
+"src/refmatrix/scan.py",
+"scan_prompt"
+],
+[
+"src/refmatrix/telemetry.py",
+"emit_call"
+]
+]
+},
+"bug-132": {
+"tier": "none",
+"tree": "8824ae2f435d071464324dca36feef5cfcbf7344",
+"funcs": []
+},
+"bug-133": {
+"tier": "none",
+"tree": "8824ae2f435d071464324dca36feef5cfcbf7344",
+"funcs": []
+},
+"bug-134": {
+"tier": "text",
+"tree": "8824ae2f435d071464324dca36feef5cfcbf7344",
+"funcs": [
+[
+"src/refmatrix/stm.py",
+"HookEnvelope.prompt"
+]
+]
+},
+"bug-135": {
+"tier": "text",
+"tree": "8824ae2f435d071464324dca36feef5cfcbf7344",
+"funcs": [
+[
+"src/refmatrix/bus.py",
+"db_path"
+],
+[
+"src/refmatrix/cli.py",
+"_reader_store"
+],
+[
+"src/refmatrix/cli.py",
+"add"
+],
+[
+"src/refmatrix/cli.py",
+"memory_add"
+],
+[
+"src/refmatrix/cli.py",
+"partition"
+],
+[
+"src/refmatrix/search.py",
+"cached_replica"
+],
+[
+"src/refmatrix/verbs.py",
+"legacy_memory_partition_exists"
+],
+[
+"src/refmatrix/verbs.py",
+"memory_partition"
+]
+]
+},
+"bug-137": {
+"tier": "text",
+"tree": "8824ae2f435d071464324dca36feef5cfcbf7344",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"_DaemonWriter._call"
+],
+[
+"src/refmatrix/cli.py",
+"_expired_reads"
+],
+[
+"src/refmatrix/cli.py",
+"daemon"
+],
+[
+"src/refmatrix/cli.py",
+"stats"
+],
+[
+"src/refmatrix/telemetry.py",
+"classify_outcome"
+],
+[
+"src/refmatrix/verbs.py",
+"classify_transport_error"
+]
+]
+},
+"bug-139": {
+"tier": "text",
+"tree": "8824ae2f435d071464324dca36feef5cfcbf7344",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"_stm"
+],
+[
+"src/refmatrix/cli.py",
+"focus"
+],
+[
+"src/refmatrix/cli.py",
+"focus_clear"
+],
+[
+"src/refmatrix/stm.py",
+"Stm.clear"
+],
+[
+"src/refmatrix/stm.py",
+"session_id"
+],
+[
+"src/refmatrix/verbs.py",
+"focus"
+],
+[
+"src/refmatrix/verbs.py",
+"resolve_session_source"
+]
+]
+},
+"bug-140": {
+"tier": "text",
+"tree": "8824ae2f435d071464324dca36feef5cfcbf7344",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"_memory_daemon_call"
+],
+[
+"src/refmatrix/cli.py",
+"_resolve_partition"
+],
+[
+"src/refmatrix/cli.py",
+"_store"
+],
+[
+"src/refmatrix/cli.py",
+"focus"
+],
+[
+"src/refmatrix/cli.py",
+"focus_subjects"
+],
+[
+"src/refmatrix/verbs.py",
+"focus"
+],
+[
+"src/refmatrix/verbs.py",
+"memory"
+],
+[
+"src/refmatrix/verbs.py",
+"memory_partition"
+]
+]
+},
+"bug-141": {
+"tier": "text",
+"tree": "8824ae2f435d071464324dca36feef5cfcbf7344",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"focus"
+],
+[
+"src/refmatrix/cli.py",
+"focus_composite"
+],
+[
+"src/refmatrix/composite.py",
+"build_topic_composite"
+],
+[
+"src/refmatrix/stm.py",
+"HookEnvelope.prompt"
+],
+[
+"src/refmatrix/stm.py",
+"latest_session"
+],
+[
+"src/refmatrix/verbs.py",
+"focus"
+],
+[
+"src/refmatrix/verbs.py",
+"resolve_session_source"
+]
+]
+},
+"bug-142": {
+"tier": "text",
+"tree": "8824ae2f435d071464324dca36feef5cfcbf7344",
+"funcs": [
+[
+"src/refmatrix/taxonomy.py",
+"add_tag"
+],
+[
+"src/refmatrix/taxonomy.py",
+"load"
+],
+[
+"src/refmatrix/taxonomy.py",
+"remove_tag"
+],
+[
+"src/refmatrix/taxonomy.py",
+"save"
+]
+]
+},
+"bug-143": {
+"tier": "text",
+"tree": "8824ae2f435d071464324dca36feef5cfcbf7344",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"curator"
+],
+[
+"src/refmatrix/gmd_curator.py",
+"read_queue"
+],
+[
+"src/refmatrix/gmd_curator.py",
+"scan"
+],
+[
+"src/refmatrix/gmd_curator.py",
+"scan_and_enqueue"
+]
+]
+},
+"bug-144": {
+"tier": "text",
+"tree": "8824ae2f435d071464324dca36feef5cfcbf7344",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"curator"
+],
+[
+"src/refmatrix/cli.py",
+"curator_drain"
+],
+[
+"src/refmatrix/cli.py",
+"curator_status"
+],
+[
+"src/refmatrix/daemon.py",
+"Daemon._start_watcher._enqueue_curator"
+],
+[
+"src/refmatrix/gmd_curator.py",
+"drain_queue"
+],
+[
+"src/refmatrix/gmd_curator.py",
+"scan_and_enqueue"
+],
+[
+"src/refmatrix/learn_queue.py",
+"drain"
+]
+]
+},
+"bug-145": {
+"tier": "text",
+"tree": "8824ae2f435d071464324dca36feef5cfcbf7344",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"partition"
+],
+[
+"src/refmatrix/cli.py",
+"query"
+],
+[
+"src/refmatrix/cli.py",
+"search_dense_cmd"
+],
+[
+"src/refmatrix/daemon.py",
+"_op_ann_search"
+],
+[
+"src/refmatrix/verbs.py",
+"query"
+],
+[
+"src/refmatrix/verbs.py",
+"search"
+]
+]
+},
+"bug-146": {
+"tier": "text",
+"tree": "8824ae2f435d071464324dca36feef5cfcbf7344",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"_iter_session_memories"
+],
+[
+"src/refmatrix/cli.py",
+"_resolve_session"
+],
+[
+"src/refmatrix/cli.py",
+"concept_timeline_cmd"
+],
+[
+"src/refmatrix/cli.py",
+"ingest"
+],
+[
+"src/refmatrix/cli.py",
+"init"
+],
+[
+"src/refmatrix/cli.py",
+"memory_search"
+],
+[
+"src/refmatrix/cli.py",
+"partition"
+],
+[
+"src/refmatrix/verbs.py",
+"ingest"
+]
+]
+},
+"bug-147": {
+"tier": "text",
+"tree": "8824ae2f435d071464324dca36feef5cfcbf7344",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"_store"
+],
+[
+"src/refmatrix/cli.py",
+"neighbors"
+],
+[
+"src/refmatrix/cli.py",
+"replica"
+],
+[
+"src/refmatrix/ui/server.py",
+"create_app.graph"
+]
+]
+},
+"bug-148": {
+"tier": "text",
+"tree": "8824ae2f435d071464324dca36feef5cfcbf7344",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"partition"
+],
+[
+"src/refmatrix/daemon.py",
+"_op_add_concept"
+],
+[
+"src/refmatrix/daemon.py",
+"_op_part_ctx"
+],
+[
+"src/refmatrix/daemon.py",
+"_op_upsert_entity"
+]
+]
+},
+"bug-149": {
+"tier": "text",
+"tree": "8824ae2f435d071464324dca36feef5cfcbf7344",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"_iter_session_memories"
+],
+[
+"src/refmatrix/cli.py",
+"_resolve_session"
+],
+[
+"src/refmatrix/cli.py",
+"_session_call"
+],
+[
+"src/refmatrix/cli.py",
+"memory_get"
+],
+[
+"src/refmatrix/cli.py",
+"memory_search"
+],
+[
+"src/refmatrix/cli.py",
+"partition"
+],
+[
+"src/refmatrix/cli.py",
+"session_list_cmd"
+],
+[
+"src/refmatrix/cli.py",
+"session_recall_cmd"
+],
+[
+"src/refmatrix/cli.py",
+"session_show_cmd"
+],
+[
+"src/refmatrix/cli.py",
+"session_stats_cmd"
+],
+[
+"src/refmatrix/cli.py",
+"stats"
+]
+]
+},
+"bug-150": {
+"tier": "text",
+"tree": "8824ae2f435d071464324dca36feef5cfcbf7344",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"_refine_rows"
+],
+[
+"src/refmatrix/cli.py",
+"refine_list"
+],
+[
+"src/refmatrix/verbs.py",
+"_hub_rpc"
+]
+]
+},
+"bug-151": {
+"tier": "text",
+"tree": "8824ae2f435d071464324dca36feef5cfcbf7344",
+"funcs": [
+[
+"src/refmatrix/brief.py",
+"Brief.mtype"
+],
+[
+"src/refmatrix/bus.py",
+"Bus._write_memory"
+],
+[
+"src/refmatrix/bus.py",
+"Bus.accept_refinement"
+],
+[
+"src/refmatrix/cli.py",
+"curator"
+],
+[
+"src/refmatrix/gmd_curator.py",
+"scan"
+]
+]
+},
+"bug-152": {
+"tier": "text",
+"tree": "8824ae2f435d071464324dca36feef5cfcbf7344",
+"funcs": [
+[
+"src/refmatrix/bus.py",
+"Bus.accept_refinement"
+],
+[
+"src/refmatrix/bus.py",
+"Bus.reject_refinement"
+]
+]
+},
+"bug-153": {
+"tier": "text",
+"tree": "8824ae2f435d071464324dca36feef5cfcbf7344",
+"funcs": [
+[
+"src/refmatrix/bus.py",
+"Bus._write_memory"
+],
+[
+"src/refmatrix/cli.py",
+"partition"
+],
+[
+"src/refmatrix/discovery.py",
+"store_name"
+],
+[
+"src/refmatrix/verbs.py",
+"memory_partition"
+]
+]
+},
+"bug-154": {
+"tier": "text",
+"tree": "8824ae2f435d071464324dca36feef5cfcbf7344",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"curator"
+],
+[
+"src/refmatrix/gmd_curator.py",
+"scan"
+]
+]
+},
+"bug-155": {
+"tier": "text",
+"tree": "8824ae2f435d071464324dca36feef5cfcbf7344",
+"funcs": [
+[
+"src/refmatrix/bus.py",
+"Bus.archive"
+],
+[
+"src/refmatrix/telemetry.py",
+"CountingStream.errors"
+]
+]
+},
+"bug-156": {
+"tier": "text",
+"tree": "8824ae2f435d071464324dca36feef5cfcbf7344",
+"funcs": [
+[
+"src/refmatrix/ui/server.py",
+"create_app.usage"
+]
+]
+},
+"bug-157": {
+"tier": "text",
+"tree": "8824ae2f435d071464324dca36feef5cfcbf7344",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"curator"
+],
+[
+"src/refmatrix/cli.py",
+"curator_status"
+],
+[
+"src/refmatrix/learn_queue.py",
+"drain"
+]
+]
+},
+"bug-158": {
+"tier": "text",
+"tree": "8824ae2f435d071464324dca36feef5cfcbf7344",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"_resolve_partition"
+],
+[
+"src/refmatrix/cli.py",
+"focus"
+],
+[
+"src/refmatrix/cli.py",
+"partition"
+],
+[
+"src/refmatrix/cli.py",
+"task"
+],
+[
+"src/refmatrix/verbs.py",
+"focus"
+],
+[
+"src/refmatrix/verbs.py",
+"task"
+],
+[
+"src/refmatrix/verbs.py",
+"verb"
+]
+]
+},
+"bug-159": {
+"tier": "text",
+"tree": "8824ae2f435d071464324dca36feef5cfcbf7344",
+"funcs": [
+[
+"src/refmatrix/daemon.py",
+"_op_link"
+],
+[
+"src/refmatrix/daemon.py",
+"_op_link_canon"
+],
+[
+"src/refmatrix/daemon.py",
+"_op_unlink"
+]
+]
+},
+"bug-160": {
+"tier": "path-only",
+"tree": "8824ae2f435d071464324dca36feef5cfcbf7344",
+"funcs": []
+},
+"bug-161": {
+"tier": "text",
+"tree": "8824ae2f435d071464324dca36feef5cfcbf7344",
+"funcs": [
+[
+"src/refmatrix/hub.py",
+"Hub._handle"
+],
+[
+"src/refmatrix/hub.py",
+"Watchdog.stop"
+],
+[
+"src/refmatrix/hub.py",
+"status"
+],
+[
+"src/refmatrix/launchctl.py",
+"kickstart"
+]
+]
+},
+"bug-162": {
+"tier": "text",
+"tree": "d0097cde916b265a2700e14f0114e4e3daea6368",
+"funcs": [
+[
+"src/refmatrix/daemon.py",
+"_StopDeadline.budget"
+],
+[
+"src/refmatrix/launchctl.py",
+"install"
+],
+[
+"src/refmatrix/launchctl.py",
+"render_hub_plist"
+]
+]
+},
+"bug-163": {
+"tier": "text",
+"tree": "d0097cde916b265a2700e14f0114e4e3daea6368",
+"funcs": [
+[
+"src/refmatrix/hooks.py",
+"install"
+]
+]
+},
+"bug-164": {
+"tier": "fix",
+"tree": "45d8abf5292ebde6538839c7fdc3551e7df2e239",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"_RecallCall.echo"
+],
+[
+"src/refmatrix/cli.py",
+"_RecallCall.emit"
+],
+[
+"src/refmatrix/cli.py",
+"_hits_with_meta"
+],
+[
+"src/refmatrix/cli.py",
+"_memory_recall_impl"
+],
+[
+"src/refmatrix/cli.py",
+"_memory_recall_impl._degrade_or_raise"
+],
+[
+"src/refmatrix/cli.py",
+"_memory_recall_impl._fetch_memory"
+],
+[
+"src/refmatrix/cli.py",
+"_memory_recall_impl._global_rows"
+],
+[
+"src/refmatrix/cli.py",
+"_memory_recall_impl._mt_excluded"
+],
+[
+"src/refmatrix/cli.py",
+"_replica_memory_recall"
+],
+[
+"src/refmatrix/cli.py",
+"_replica_memory_recall._l"
+],
+[
+"src/refmatrix/cli.py",
+"curator_status"
+],
+[
+"src/refmatrix/cli.py",
+"focus_context"
+],
+[
+"src/refmatrix/cli.py",
+"memory_get"
+],
+[
+"src/refmatrix/cli.py",
+"memory_recall"
+],
+[
+"src/refmatrix/cli.py",
+"recall_state"
+],
+[
+"src/refmatrix/cli.py",
+"scan_prompt_cmd"
+],
+[
+"src/refmatrix/cli.py",
+"scan_prompt_cmd._run"
+],
+[
+"src/refmatrix/handoff.py",
+"compose_recall_state"
+],
+[
+"src/refmatrix/hooks.py",
+"_claude_hook_block"
+],
+[
+"src/refmatrix/mcp.py",
+"_resolve_project_root"
+],
+[
+"src/refmatrix/mcp.py",
+"_resolve_root"
+],
+[
+"src/refmatrix/mcp.py",
+"_verb_tool.fn"
+],
+[
+"src/refmatrix/recall.py",
+"ann_search"
+],
+[
+"src/refmatrix/scan.py",
+"scan_prompt"
+],
+[
+"src/refmatrix/scan.py",
+"scan_prompt._compose"
+],
+[
+"src/refmatrix/scan.py",
+"scan_prompt._finish"
+],
+[
+"src/refmatrix/verbs.py",
+"_memory_recall_rows"
+],
+[
+"src/refmatrix/verbs.py",
+"_memory_recall_rows._fetch"
+],
+[
+"src/refmatrix/verbs.py",
+"memory._left"
+],
+[
+"src/refmatrix/verbs.py",
+"memory_recall"
+],
+[
+"src/refmatrix/verbs.py",
+"recall_state"
+]
+]
+},
+"bug-166": {
+"tier": "path-only",
+"tree": "d0097cde916b265a2700e14f0114e4e3daea6368",
+"funcs": []
+},
+"bug-168": {
+"tier": "text",
+"tree": "d0097cde916b265a2700e14f0114e4e3daea6368",
+"funcs": [
+[
+"src/refmatrix/daemon.py",
+"_FairLock.release"
+]
+]
+},
+"bug-170": {
+"tier": "text",
+"tree": "d0097cde916b265a2700e14f0114e4e3daea6368",
+"funcs": [
+[
+"src/refmatrix/coref.py",
+"apply"
+],
+[
+"src/refmatrix/search_hooks.py",
+"render_scripts"
+]
+]
+},
+"bug-171": {
+"tier": "fix",
+"tree": "0359858f0667b46a37b04aee5bc655da127c3e01",
+"funcs": [
+[
+"src/refmatrix/recall.py",
+"_process_embed_client"
+]
+]
+},
+"bug-172": {
+"tier": "text",
+"tree": "d0097cde916b265a2700e14f0114e4e3daea6368",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"curator"
+],
+[
+"src/refmatrix/learn_queue.py",
+"drain"
+],
+[
+"src/refmatrix/stm.py",
+"HookEnvelope.prompt"
+],
+[
+"src/refmatrix/telemetry.py",
+"summarize"
+]
+]
+},
+"bug-173": {
+"tier": "text",
+"tree": "c1bb82f7c83ad6cd9185b0df8ede6912a76e703b",
+"funcs": [
+[
+"src/refmatrix/daemon.py",
+"Daemon._embedder"
+],
+[
+"src/refmatrix/daemon.py",
+"Daemon._maybe_adopt_shared"
+],
+[
+"src/refmatrix/recall.py",
+"_embed_client_is_dead"
+],
+[
+"src/refmatrix/recall.py",
+"_load_process_inproc_standin"
+],
+[
+"src/refmatrix/recall.py",
+"_process_embed_client"
+],
+[
+"src/refmatrix/recall.py",
+"shared_embedder"
+]
+]
+},
+"bug-174": {
+"tier": "text",
+"tree": "c1bb82f7c83ad6cd9185b0df8ede6912a76e703b",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"grep"
+]
+]
+},
+"bug-176": {
+"tier": "text",
+"tree": "c1bb82f7c83ad6cd9185b0df8ede6912a76e703b",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"daemon"
+],
+[
+"src/refmatrix/cli.py",
+"rebuild"
+],
+[
+"src/refmatrix/cli.py",
+"reingest"
+],
+[
+"src/refmatrix/launchctl.py",
+"install"
+],
+[
+"src/refmatrix/launchctl.py",
+"render_plist"
+],
+[
+"src/refmatrix/stm.py",
+"HookEnvelope.prompt"
+],
+[
+"src/refmatrix/telemetry.py",
+"summarize"
+]
+]
+},
+"bug-177": {
+"tier": "text",
+"tree": "c1bb82f7c83ad6cd9185b0df8ede6912a76e703b",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"_file_under_active_subject"
+],
+[
+"src/refmatrix/cli.py",
+"focus"
+],
+[
+"src/refmatrix/cli.py",
+"focus_summarize"
+],
+[
+"src/refmatrix/cli.py",
+"sync"
+],
+[
+"src/refmatrix/daemon.py",
+"Daemon.serve_forever"
+],
+[
+"src/refmatrix/daemon.py",
+"_op_memory_add"
+],
+[
+"src/refmatrix/handoff.py",
+"_promote_digest"
+],
+[
+"src/refmatrix/telemetry.py",
+"summarize"
+]
+]
+},
+"bug-178": {
+"tier": "text",
+"tree": "c1bb82f7c83ad6cd9185b0df8ede6912a76e703b",
+"funcs": [
+[
+"src/refmatrix/backend.py",
+"DuckDBConnection.executemany"
+],
+[
+"src/refmatrix/backend.py",
+"bulk_write"
+],
+[
+"src/refmatrix/pagerank.py",
+"store_scores"
+],
+[
+"src/refmatrix/store.py",
+"Store.derive_status"
+]
+]
+},
+"bug-179": {
+"tier": "text",
+"tree": "c1bb82f7c83ad6cd9185b0df8ede6912a76e703b",
+"funcs": [
+[
+"src/refmatrix/coref.py",
+"apply"
+]
+]
+},
+"bug-181": {
+"tier": "text",
+"tree": "c1bb82f7c83ad6cd9185b0df8ede6912a76e703b",
+"funcs": [
+[
+"src/refmatrix/discovery.py",
+"discover_roots"
+],
+[
+"src/refmatrix/discovery.py",
+"store_name"
+],
+[
+"src/refmatrix/mcp.py",
+"_resolve_project_root"
+],
+[
+"src/refmatrix/mcp.py",
+"_resolve_root"
+]
+]
+},
+"bug-183": {
+"tier": "none",
+"tree": "c1bb82f7c83ad6cd9185b0df8ede6912a76e703b",
+"funcs": []
+},
+"bug-184": {
+"tier": "text",
+"tree": "c1bb82f7c83ad6cd9185b0df8ede6912a76e703b",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"telemetry"
+],
+[
+"src/refmatrix/ui/server.py",
+"create_app.usage"
+]
+]
+},
+"bug-187": {
+"tier": "text",
+"tree": "c1bb82f7c83ad6cd9185b0df8ede6912a76e703b",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"daemon"
+]
+]
+},
+"bug-188": {
+"tier": "text",
+"tree": "c1bb82f7c83ad6cd9185b0df8ede6912a76e703b",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"task"
+],
+[
+"src/refmatrix/envknob.py",
+"env_float"
+],
+[
+"src/refmatrix/reinforcement.py",
+"_env_float"
+]
+]
+},
+"bug-189": {
+"tier": "text",
+"tree": "d80ef465417e943c402f778222419c822eb747c1",
+"funcs": [
+[
+"src/refmatrix/recall.py",
+"reprobe_shared_client"
+]
+]
+},
+"bug-190": {
+"tier": "fix",
+"tree": "61b3bde120cf9091f56485dcb2ac7eef35d04a91",
+"funcs": [
+[
+"src/refmatrix/ingest_gmd.py",
+"parse_gmd"
+]
+]
+},
+"bug-191": {
+"tier": "text",
+"tree": "d80ef465417e943c402f778222419c822eb747c1",
+"funcs": [
+[
+"src/refmatrix/verbs.py",
+"session"
+]
+]
+},
+"bug-192": {
+"tier": "text",
+"tree": "c1bb82f7c83ad6cd9185b0df8ede6912a76e703b",
+"funcs": [
+[
+"src/refmatrix/memory_index.py",
+"Entry.line"
+]
+]
+},
+"bug-193": {
+"tier": "text",
+"tree": "c1bb82f7c83ad6cd9185b0df8ede6912a76e703b",
+"funcs": [
+[
+"src/refmatrix/memory_index.py",
+"Entry.line"
+],
+[
+"src/refmatrix/memory_index.py",
+"load_hooks"
+]
+]
+},
+"bug-195": {
+"tier": "text",
+"tree": "9432b835baaa22c7a880a1ff78e2ccc537a4230b",
+"funcs": [
+[
+"src/refmatrix/coref.py",
+"apply"
+],
+[
+"src/refmatrix/memory_index.py",
+"_first_prose"
+],
+[
+"src/refmatrix/memory_index.py",
+"check"
+]
+]
+},
+"bug-196": {
+"tier": "text",
+"tree": "d80ef465417e943c402f778222419c822eb747c1",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"telemetry"
+],
+[
+"src/refmatrix/telemetry.py",
+"agent_usage_report"
+],
+[
+"src/refmatrix/telemetry.py",
+"recall_channel"
+],
+[
+"src/refmatrix/ui/server.py",
+"create_app.usage"
+]
+]
+},
+"bug-197": {
+"tier": "text",
+"tree": "9432b835baaa22c7a880a1ff78e2ccc537a4230b",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"daemon"
+],
+[
+"src/refmatrix/cli.py",
+"render_memory_compile_warning"
+],
+[
+"src/refmatrix/store.py",
+"Store._memory_compile_status"
+],
+[
+"src/refmatrix/store.py",
+"Store.derive_status"
+]
+]
+},
+"bug-198": {
+"tier": "text",
+"tree": "9432b835baaa22c7a880a1ff78e2ccc537a4230b",
+"funcs": [
+[
+"src/refmatrix/verbs.py",
+"memory"
+]
+]
+},
+"bug-199": {
+"tier": "text",
+"tree": "9432b835baaa22c7a880a1ff78e2ccc537a4230b",
+"funcs": [
+[
+"src/refmatrix/coref.py",
+"apply"
+],
+[
+"src/refmatrix/memory_index.py",
+"_index_hook_wins"
+],
+[
+"src/refmatrix/memory_index.py",
+"check"
+],
+[
+"src/refmatrix/memory_index.py",
+"repair_cut_hooks"
+],
+[
+"src/refmatrix/memory_index.py",
+"write"
+]
+]
+},
+"bug-200": {
+"tier": "text",
+"tree": "9432b835baaa22c7a880a1ff78e2ccc537a4230b",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"_read_store"
+],
+[
+"src/refmatrix/consolidate.py",
+"compile_memories"
+],
+[
+"src/refmatrix/verbs.py",
+"memory"
+],
+[
+"src/refmatrix/verbs.py",
+"task"
+]
+]
+},
+"bug-202": {
+"tier": "text",
+"tree": "9432b835baaa22c7a880a1ff78e2ccc537a4230b",
+"funcs": [
+[
+"src/refmatrix/ingest.py",
+"should_ignore"
+],
+[
+"src/refmatrix/store.py",
+"Store.derive_counts.one"
+],
+[
+"src/refmatrix/store.py",
+"Store.purge_path"
+],
+[
+"src/refmatrix/sync.py",
+"_sync_paths"
+]
+]
+},
+"bug-204": {
+"tier": "text",
+"tree": "9432b835baaa22c7a880a1ff78e2ccc537a4230b",
+"funcs": [
+[
+"src/refmatrix/ingest_gmd.py",
+"_write_content_hash"
+]
+]
+},
+"bug-205": {
+"tier": "text",
+"tree": "9432b835baaa22c7a880a1ff78e2ccc537a4230b",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"_ingest_gmd_sync"
+]
+]
+},
+"bug-206": {
+"tier": "text",
+"tree": "9432b835baaa22c7a880a1ff78e2ccc537a4230b",
+"funcs": [
+[
+"src/refmatrix/store.py",
+"Store.purge_path"
+]
+]
+},
+"bug-207": {
+"tier": "text",
+"tree": "9432b835baaa22c7a880a1ff78e2ccc537a4230b",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"_ingest_gmd_sync"
+],
+[
+"src/refmatrix/cli.py",
+"_store"
+],
+[
+"src/refmatrix/cli.py",
+"sync"
+]
+]
+},
+"bug-208": {
+"tier": "text",
+"tree": "9432b835baaa22c7a880a1ff78e2ccc537a4230b",
+"funcs": [
+[
+"src/refmatrix/handoff.py",
+"_ss_update_index"
+],
+[
+"src/refmatrix/handoff.py",
+"compose_save_state"
+],
+[
+"src/refmatrix/memory_index.py",
+"_atomic_write_text"
+],
+[
+"src/refmatrix/memory_layout.py",
+"savestate_pair"
+]
+]
+},
+"bug-209": {
+"tier": "text",
+"tree": "9432b835baaa22c7a880a1ff78e2ccc537a4230b",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"hub"
+],
+[
+"src/refmatrix/cli.py",
+"sync"
+],
+[
+"src/refmatrix/hooks.py",
+"check"
+],
+[
+"src/refmatrix/hooks.py",
+"install"
+]
+]
+},
+"bug-211": {
+"tier": "text",
+"tree": "9432b835baaa22c7a880a1ff78e2ccc537a4230b",
+"funcs": [
+[
+"src/refmatrix/daemon.py",
+"_FairLock.release"
+]
+]
+},
+"bug-212": {
+"tier": "text",
+"tree": "d559068bd04eb914016aa9e9201a201d1eae03af",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"_store_rw"
+],
+[
+"src/refmatrix/cli.py",
+"add"
+],
+[
+"src/refmatrix/cli.py",
+"cli_entry"
+],
+[
+"src/refmatrix/cli.py",
+"sync"
+],
+[
+"src/refmatrix/sync.py",
+"changed_since"
+],
+[
+"src/refmatrix/verbs.py",
+"local_write"
+]
+]
+},
+"bug-214": {
+"tier": "none",
+"tree": "d559068bd04eb914016aa9e9201a201d1eae03af",
+"funcs": []
+},
+"bug-215": {
+"tier": "none",
+"tree": "d559068bd04eb914016aa9e9201a201d1eae03af",
+"funcs": []
+},
+"bug-216": {
+"tier": "text",
+"tree": "fc6d4db7effa249e7bfb0f51635e28b0bacee26b",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"reingest"
+],
+[
+"src/refmatrix/ingest.py",
+"_is_ignored"
+],
+[
+"src/refmatrix/ingest_gmd.py",
+"_resolve_target_eid"
+]
+]
+},
+"bug-217": {
+"tier": "none",
+"tree": "fc6d4db7effa249e7bfb0f51635e28b0bacee26b",
+"funcs": []
+},
+"bug-224": {
+"tier": "text",
+"tree": "fc6d4db7effa249e7bfb0f51635e28b0bacee26b",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"_RecallCall.emit"
+],
+[
+"src/refmatrix/cli.py",
+"_memory_recall_impl._degrade_or_raise"
+]
+]
+},
+"bug-225": {
+"tier": "fix",
+"tree": "be9acae3cbb9f91dca9b4e331771adf48c6f66d7",
+"funcs": [
+[
+"src/refmatrix/handoff.py",
+"_ss_git_facts"
+],
+[
+"src/refmatrix/handoff.py",
+"_ss_render"
+],
+[
+"src/refmatrix/handoff.py",
+"compose_recall_state"
+]
+]
+},
+"bug-227": {
+"tier": "text",
+"tree": "fc6d4db7effa249e7bfb0f51635e28b0bacee26b",
+"funcs": [
+[
+"src/refmatrix/replica_merge.py",
+"merge_slots"
+]
+]
+},
+"bug-228": {
+"tier": "text",
+"tree": "4c6a0c6e61628bd0d63e581d9de87b6e58694aaf",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"telemetry"
+],
+[
+"src/refmatrix/ui/server.py",
+"create_app.usage"
+]
+]
+},
+"bug-229": {
+"tier": "text",
+"tree": "4c6a0c6e61628bd0d63e581d9de87b6e58694aaf",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"daemon"
+],
+[
+"src/refmatrix/cli.py",
+"watch"
+],
+[
+"src/refmatrix/daemon.py",
+"stop_daemon"
+]
+]
+},
+"bug-230": {
+"tier": "text",
+"tree": "4c6a0c6e61628bd0d63e581d9de87b6e58694aaf",
+"funcs": [
+[
+"src/refmatrix/ingest.py",
+"ignore_reason"
+]
+]
+},
+"bug-231": {
+"tier": "text",
+"tree": "4c6a0c6e61628bd0d63e581d9de87b6e58694aaf",
+"funcs": [
+[
+"src/refmatrix/daemon.py",
+"_FairLock.release"
+]
+]
+},
+"bug-232": {
+"tier": "text",
+"tree": "4c6a0c6e61628bd0d63e581d9de87b6e58694aaf",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"_store_rw"
+],
+[
+"src/refmatrix/cli.py",
+"compact"
+],
+[
+"src/refmatrix/cli.py",
+"daemon"
+],
+[
+"src/refmatrix/store.py",
+"refuse_tracked_catalog_open"
+],
+[
+"src/refmatrix/verbs.py",
+"local_write"
+]
+]
+},
+"bug-235": {
+"tier": "text",
+"tree": "4c6a0c6e61628bd0d63e581d9de87b6e58694aaf",
+"funcs": [
+[
+"src/refmatrix/query.py",
+"QueryEngine.run"
+],
+[
+"src/refmatrix/query.py",
+"QueryEngine.run_pql"
+],
+[
+"src/refmatrix/query.py",
+"_PQLEvaluator._call"
+],
+[
+"src/refmatrix/verbs.py",
+"Verb.run"
+],
+[
+"src/refmatrix/verbs.py",
+"_call"
+]
+]
+},
+"bug-238": {
+"tier": "text",
+"tree": "4c6a0c6e61628bd0d63e581d9de87b6e58694aaf",
+"funcs": [
+[
+"src/refmatrix/query.py",
+"_PQLEvaluator._call"
+],
+[
+"src/refmatrix/query.py",
+"_PQLEvaluator._parse"
+],
+[
+"src/refmatrix/query.py",
+"_PQLEvaluator.eval"
+]
+]
+},
+"bug-239": {
+"tier": "text",
+"tree": "4c6a0c6e61628bd0d63e581d9de87b6e58694aaf",
+"funcs": [
+[
+"src/refmatrix/daemon.py",
+"_FairLock.release"
+]
+]
+},
+"bug-240": {
+"tier": "text",
+"tree": "4c6a0c6e61628bd0d63e581d9de87b6e58694aaf",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"_ingest"
+],
+[
+"src/refmatrix/cli.py",
+"ingest"
+],
+[
+"src/refmatrix/cli.py",
+"sync"
+]
+]
+},
+"bug-241": {
+"tier": "text",
+"tree": "4c6a0c6e61628bd0d63e581d9de87b6e58694aaf",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"reingest"
+],
+[
+"src/refmatrix/ingest.py",
+"_ingest_path_inner"
+],
+[
+"src/refmatrix/ingest.py",
+"_ingest_tree"
+],
+[
+"src/refmatrix/ingest.py",
+"ignore_reason"
+],
+[
+"src/refmatrix/ingest.py",
+"ingest_path"
+],
+[
+"src/refmatrix/ingest_gmd.py",
+"ingest_gmd_paths"
+]
+]
+},
+"bug-242": {
+"tier": "none",
+"tree": "4c6a0c6e61628bd0d63e581d9de87b6e58694aaf",
+"funcs": []
+},
+"bug-244": {
+"tier": "text",
+"tree": "4c6a0c6e61628bd0d63e581d9de87b6e58694aaf",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"reingest"
+],
+[
+"src/refmatrix/ingest.py",
+"_ingest_markdown_gmd"
+],
+[
+"src/refmatrix/ingest_gmd.py",
+"_parse_frontmatter"
+],
+[
+"src/refmatrix/ingest_gmd.py",
+"ingest_gmd_paths"
+],
+[
+"src/refmatrix/ingest_gmd.py",
+"parse_gmd"
+]
+]
+},
+"bug-245": {
+"tier": "text",
+"tree": "4c6a0c6e61628bd0d63e581d9de87b6e58694aaf",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"_DaemonWriter.ingest_path"
+],
+[
+"src/refmatrix/cli.py",
+"_ingest"
+],
+[
+"src/refmatrix/cli.py",
+"reingest"
+],
+[
+"src/refmatrix/cli.py",
+"task"
+]
+]
+},
+"bug-249": {
+"tier": "text",
+"tree": "4c6a0c6e61628bd0d63e581d9de87b6e58694aaf",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"reingest"
+]
+]
+},
+"bug-250": {
+"tier": "text",
+"tree": "4c6a0c6e61628bd0d63e581d9de87b6e58694aaf",
+"funcs": [
+[
+"src/refmatrix/daemon.py",
+"_op_ingest_path"
+],
+[
+"src/refmatrix/daemon.py",
+"_op_ingest_path_start"
+],
+[
+"src/refmatrix/ingest.py",
+"ingest_path"
+],
+[
+"src/refmatrix/ingest.py",
+"refuse_file_target"
+]
+]
+},
+"bug-252": {
+"tier": "text",
+"tree": "4c6a0c6e61628bd0d63e581d9de87b6e58694aaf",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"reingest"
+]
+]
+},
+"bug-253": {
+"tier": "none",
+"tree": "934cbfc6ed7d3fe1abf87ac3b8dc8b7855de1ffa",
+"funcs": []
+},
+"bug-254": {
+"tier": "none",
+"tree": "934cbfc6ed7d3fe1abf87ac3b8dc8b7855de1ffa",
+"funcs": []
+},
+"bug-255": {
+"tier": "text",
+"tree": "934cbfc6ed7d3fe1abf87ac3b8dc8b7855de1ffa",
+"funcs": [
+[
+"src/refmatrix/ingest_gmd.py",
+"_title_concept_tokens"
+]
+]
+},
+"bug-256": {
+"tier": "text",
+"tree": "934cbfc6ed7d3fe1abf87ac3b8dc8b7855de1ffa",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"telemetry"
+],
+[
+"src/refmatrix/scan.py",
+"scan_prompt._composite_text"
+]
+]
+},
+"bug-257": {
+"tier": "path-only",
+"tree": "934cbfc6ed7d3fe1abf87ac3b8dc8b7855de1ffa",
+"funcs": []
+},
+"bug-258": {
+"tier": "text",
+"tree": "934cbfc6ed7d3fe1abf87ac3b8dc8b7855de1ffa",
+"funcs": [
+[
+"src/refmatrix/ingest.py",
+"_ingest_markdown_gmd"
+],
+[
+"src/refmatrix/ingest_gmd.py",
+"ingest_gmd_paths"
+]
+]
+},
+"bug-264": {
+"tier": "text",
+"tree": "934cbfc6ed7d3fe1abf87ac3b8dc8b7855de1ffa",
+"funcs": [
+[
+"src/refmatrix/store.py",
+"Store.purge_path"
+],
+[
+"src/refmatrix/sync.py",
+"_sync_one"
+]
+]
+},
+"bug-267": {
+"tier": "text",
+"tree": "934cbfc6ed7d3fe1abf87ac3b8dc8b7855de1ffa",
+"funcs": [
+[
+"src/refmatrix/daemon.py",
+"Daemon._drain_pool"
+],
+[
+"src/refmatrix/daemon.py",
+"Daemon.serve_forever"
+]
+]
+},
+"bug-268": {
+"tier": "text",
+"tree": "934cbfc6ed7d3fe1abf87ac3b8dc8b7855de1ffa",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"context"
+],
+[
+"src/refmatrix/cli.py",
+"telemetry"
+],
+[
+"src/refmatrix/stm.py",
+"HookEnvelope.prompt"
+],
+[
+"src/refmatrix/stm.py",
+"Stm._ingest_into_graph"
+],
+[
+"src/refmatrix/stm.py",
+"Stm._load_graph"
+],
+[
+"src/refmatrix/stm.py",
+"Stm.focus_graph"
+],
+[
+"src/refmatrix/stm.py",
+"Stm.pin"
+],
+[
+"src/refmatrix/stm.py",
+"Stm.snapshot_pre_prompt"
+],
+[
+"src/refmatrix/stm.py",
+"focus_graph_problem"
+],
+[
+"src/refmatrix/stm.py",
+"phase_fields"
+],
+[
+"src/refmatrix/stm.py",
+"phase_fields_checked"
+]
+]
+},
+"bug-269": {
+"tier": "text",
+"tree": "934cbfc6ed7d3fe1abf87ac3b8dc8b7855de1ffa",
+"funcs": [
+[
+"src/refmatrix/daemon.py",
+"Daemon._close_workers"
+],
+[
+"src/refmatrix/daemon.py",
+"graceful_stop"
+]
+]
+},
+"bug-270": {
+"tier": "text",
+"tree": "934cbfc6ed7d3fe1abf87ac3b8dc8b7855de1ffa",
+"funcs": [
+[
+"src/refmatrix/ui/server.py",
+"create_app.index"
+]
+]
+},
+"bug-271": {
+"tier": "none",
+"tree": "934cbfc6ed7d3fe1abf87ac3b8dc8b7855de1ffa",
+"funcs": []
+},
+"bug-272": {
+"tier": "text",
+"tree": "934cbfc6ed7d3fe1abf87ac3b8dc8b7855de1ffa",
+"funcs": [
+[
+"src/refmatrix/daemon.py",
+"Daemon._close_workers"
+],
+[
+"src/refmatrix/daemon.py",
+"Daemon._model_client"
+],
+[
+"src/refmatrix/daemon.py",
+"Daemon._stop_began"
+],
+[
+"src/refmatrix/recall.py",
+"new_model_client"
+]
+]
+},
+"bug-273": {
+"tier": "none",
+"tree": "934cbfc6ed7d3fe1abf87ac3b8dc8b7855de1ffa",
+"funcs": []
+},
+"bug-274": {
+"tier": "fix",
+"tree": "67d2082ccaffb5abc8b10382adf21e81d838711b",
+"funcs": [
+[
+"src/refmatrix/daemon.py",
+"Daemon.serve_forever"
+]
+]
+},
+"bug-275": {
+"tier": "text",
+"tree": "934cbfc6ed7d3fe1abf87ac3b8dc8b7855de1ffa",
+"funcs": [
+[
+"src/refmatrix/bus.py",
+"Bus.channels"
+],
+[
+"src/refmatrix/mcp.py",
+"_channel_loop"
+]
+]
+},
+"bug-276": {
+"tier": "text",
+"tree": "934cbfc6ed7d3fe1abf87ac3b8dc8b7855de1ffa",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"context"
+],
+[
+"src/refmatrix/cli.py",
+"task"
+],
+[
+"src/refmatrix/cli.py",
+"telemetry"
+],
+[
+"src/refmatrix/stm.py",
+"HookEnvelope.prompt"
+],
+[
+"src/refmatrix/telemetry.py",
+"CountingStream.errors"
+],
+[
+"src/refmatrix/telemetry.py",
+"_capture_day_files"
+],
+[
+"src/refmatrix/telemetry.py",
+"write_capture"
+]
+]
+},
+"bug-277": {
+"tier": "text",
+"tree": "934cbfc6ed7d3fe1abf87ac3b8dc8b7855de1ffa",
+"funcs": [
+[
+"src/refmatrix/composite.py",
+"_printable_members"
+]
+]
+},
+"bug-278": {
+"tier": "text",
+"tree": "934cbfc6ed7d3fe1abf87ac3b8dc8b7855de1ffa",
+"funcs": [
+[
+"src/refmatrix/daemon.py",
+"Daemon._close_workers"
+],
+[
+"src/refmatrix/daemon.py",
+"_MemMirror.close"
+],
+[
+"src/refmatrix/daemon.py",
+"call"
+],
+[
+"src/refmatrix/modelsrv.py",
+"SharedWorkerClient.call"
+],
+[
+"src/refmatrix/modelsrv.py",
+"SharedWorkerClient.close"
+],
+[
+"src/refmatrix/modelsrv.py",
+"SharedWorkerClient.retire"
+]
+]
+},
+"bug-279": {
+"tier": "none",
+"tree": "934cbfc6ed7d3fe1abf87ac3b8dc8b7855de1ffa",
+"funcs": []
+},
+"bug-280": {
+"tier": "none",
+"tree": "934cbfc6ed7d3fe1abf87ac3b8dc8b7855de1ffa",
+"funcs": []
+},
+"bug-283": {
+"tier": "none",
+"tree": "934cbfc6ed7d3fe1abf87ac3b8dc8b7855de1ffa",
+"funcs": []
+},
+"bug-284": {
+"tier": "text",
+"tree": "934cbfc6ed7d3fe1abf87ac3b8dc8b7855de1ffa",
+"funcs": [
+[
+"src/refmatrix/hooks.py",
+"check"
+],
+[
+"src/refmatrix/telemetry.py",
+"summarize"
+]
+]
+},
+"bug-285": {
+"tier": "text",
+"tree": "934cbfc6ed7d3fe1abf87ac3b8dc8b7855de1ffa",
+"funcs": [
+[
+"src/refmatrix/stm.py",
+"_say_corrupt"
+],
+[
+"src/refmatrix/stm.py",
+"focus_graph_problem"
+],
+[
+"src/refmatrix/stm.py",
+"pre_prompt_state"
+],
+[
+"src/refmatrix/verbs.py",
+"session"
+]
+]
+},
+"bug-286": {
+"tier": "text",
+"tree": "934cbfc6ed7d3fe1abf87ac3b8dc8b7855de1ffa",
+"funcs": [
+[
+"src/refmatrix/modelsrv.py",
+"SharedWorkerClient.close"
+],
+[
+"src/refmatrix/modelsrv.py",
+"SharedWorkerClient.retire"
+],
+[
+"src/refmatrix/recall.py",
+"_process_embed_client"
+]
+]
+},
+"bug-287": {
+"tier": "none",
+"tree": "04743c0d4a0ddeb569a0256600bf50e7a4f45bd8",
+"funcs": []
+},
+"bug-288": {
+"tier": "text",
+"tree": "04743c0d4a0ddeb569a0256600bf50e7a4f45bd8",
+"funcs": [
+[
+"src/refmatrix/cctree.py",
+"AgentRun.label"
+],
+[
+"src/refmatrix/mcp.py",
+"_channel_loop"
+],
+[
+"src/refmatrix/mcp.py",
+"_channel_patterns"
+]
+]
+},
+"bug-290": {
+"tier": "text",
+"tree": "04743c0d4a0ddeb569a0256600bf50e7a4f45bd8",
+"funcs": [
+[
+"src/refmatrix/daemon.py",
+"Daemon._close_workers"
+],
+[
+"src/refmatrix/daemon.py",
+"Daemon._embedder"
+],
+[
+"src/refmatrix/daemon.py",
+"_op_embed"
+]
+]
+},
+"bug-292": {
+"tier": "none",
+"tree": "04743c0d4a0ddeb569a0256600bf50e7a4f45bd8",
+"funcs": []
+},
+"bug-293": {
+"tier": "text",
+"tree": "338c6dfb71275a31210e9dba6e3e54daae5bc4e2",
+"funcs": [
+[
+"src/refmatrix/subproc.py",
+"recv_frame"
+],
+[
+"src/refmatrix/subproc.py",
+"send_frame"
+]
+]
+},
+"bug-294": {
+"tier": "text",
+"tree": "338c6dfb71275a31210e9dba6e3e54daae5bc4e2",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"_RecallCall.echo"
+],
+[
+"src/refmatrix/cli.py",
+"daemon"
+],
+[
+"src/refmatrix/cli.py",
+"hub"
+]
+]
+},
+"bug-295": {
+"tier": "text",
+"tree": "338c6dfb71275a31210e9dba6e3e54daae5bc4e2",
+"funcs": [
+[
+"src/refmatrix/brief.py",
+"_plan_unplaced"
+],
+[
+"src/refmatrix/brief.py",
+"corroborated"
+],
+[
+"src/refmatrix/brief.py",
+"singleton"
+],
+[
+"src/refmatrix/daemon.py",
+"_op_memory_brief"
+],
+[
+"src/refmatrix/store.py",
+"Store.upsert_vector"
+]
+]
+},
+"bug-296": {
+"tier": "text",
+"tree": "338c6dfb71275a31210e9dba6e3e54daae5bc4e2",
+"funcs": [
+[
+"src/refmatrix/daemon.py",
+"serve_foreground"
+]
+]
+},
+"bug-297": {
+"tier": "none",
+"tree": "338c6dfb71275a31210e9dba6e3e54daae5bc4e2",
+"funcs": []
+},
+"bug-299": {
+"tier": "text",
+"tree": "749608cee4d4ac157e51fedda06e855d6b6ae36f",
+"funcs": [
+[
+"src/refmatrix/memory_index.py",
+"collect"
+]
+]
+},
+"bug-300": {
+"tier": "text",
+"tree": "749608cee4d4ac157e51fedda06e855d6b6ae36f",
+"funcs": [
+[
+"src/refmatrix/recall.py",
+"hybrid_memory_recall"
+],
+[
+"src/refmatrix/store.py",
+"Store.content_rank"
+],
+[
+"src/refmatrix/verbs.py",
+"session"
+]
+]
+},
+"bug-301": {
+"tier": "text",
+"tree": "749608cee4d4ac157e51fedda06e855d6b6ae36f",
+"funcs": [
+[
+"src/refmatrix/store.py",
+"Store.content_rank"
+],
+[
+"src/refmatrix/terms.py",
+"content_terms"
+]
+]
+},
+"bug-302": {
+"tier": "text",
+"tree": "749608cee4d4ac157e51fedda06e855d6b6ae36f",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"_DaemonWriter.bulk_forget_memories"
+],
+[
+"src/refmatrix/cli.py",
+"_DaemonWriter.forget_memory"
+],
+[
+"src/refmatrix/cli.py",
+"context"
+],
+[
+"src/refmatrix/cli.py",
+"memory_bulk_forget"
+],
+[
+"src/refmatrix/cli.py",
+"memory_forget"
+],
+[
+"src/refmatrix/cli.py",
+"partition"
+],
+[
+"src/refmatrix/cli.py",
+"run"
+],
+[
+"src/refmatrix/coref.py",
+"apply"
+],
+[
+"src/refmatrix/daemon.py",
+"Daemon._handle.run"
+],
+[
+"src/refmatrix/daemon.py",
+"_op_memory_dedup"
+],
+[
+"src/refmatrix/daemon.py",
+"_op_memory_forget"
+],
+[
+"src/refmatrix/store.py",
+"Store.bulk_forget_memories"
+],
+[
+"src/refmatrix/store.py",
+"Store.forget_by_selector"
+],
+[
+"src/refmatrix/store.py",
+"Store.forget_memory"
+],
+[
+"src/refmatrix/verbs.py",
+"Verb.run"
+],
+[
+"src/refmatrix/verbs.py",
+"context"
+],
+[
+"src/refmatrix/verbs.py",
+"memory"
+]
+]
+},
+"bug-303": {
+"tier": "text",
+"tree": "749608cee4d4ac157e51fedda06e855d6b6ae36f",
+"funcs": [
+[
+"src/refmatrix/daemon.py",
+"_op_ann_search.rerank"
+]
+]
+},
+"bug-304": {
+"tier": "none",
+"tree": "749608cee4d4ac157e51fedda06e855d6b6ae36f",
+"funcs": []
+},
+"bug-307": {
+"tier": "text",
+"tree": "749608cee4d4ac157e51fedda06e855d6b6ae36f",
+"funcs": [
+[
+"src/refmatrix/stm.py",
+"session_id"
+]
+]
+},
+"bug-308": {
+"tier": "fix",
+"tree": "54b34efe9ff8ac54fd2b6fce738dbdae6e76ef92",
+"funcs": [
+[
+"src/refmatrix/handoff.py",
+"_now_ts"
+],
+[
+"src/refmatrix/handoff.py",
+"_promote_digest"
+],
+[
+"src/refmatrix/handoff.py",
+"_record_event"
+],
+[
+"src/refmatrix/handoff.py",
+"_ss_sh"
+],
+[
+"src/refmatrix/handoff.py",
+"compose_save_state"
+],
+[
+"src/refmatrix/handoff.py",
+"finalize_save_state"
+],
+[
+"src/refmatrix/handoff.py",
+"gate_decision"
+],
+[
+"src/refmatrix/handoff.py",
+"gate_status"
+],
+[
+"src/refmatrix/handoff.py",
+"handoff_events"
+],
+[
+"src/refmatrix/handoff.py",
+"record_pull"
+],
+[
+"src/refmatrix/handoff.py",
+"remind_line"
+],
+[
+"src/refmatrix/handoff.py",
+"write_pulled_handoff"
+],
+[
+"src/refmatrix/hooks.py",
+"_claude_hook_block"
+],
+[
+"src/refmatrix/hooks.py",
+"_handoff_cmd"
+]
+]
+},
+"bug-309": {
+"tier": "text",
+"tree": "749608cee4d4ac157e51fedda06e855d6b6ae36f",
+"funcs": [
+[
+"src/refmatrix/backend.py",
+"DuckDBConnection.execute"
+],
+[
+"src/refmatrix/cli.py",
+"_DaemonWriter.add_concept"
+],
+[
+"src/refmatrix/cli.py",
+"_DaemonWriter.upsert_entity"
+],
+[
+"src/refmatrix/cli.py",
+"add_concept"
+],
+[
+"src/refmatrix/cli.py",
+"focus"
+],
+[
+"src/refmatrix/cli.py",
+"sync"
+],
+[
+"src/refmatrix/cli.py",
+"watch"
+],
+[
+"src/refmatrix/daemon.py",
+"Daemon._snapshot_catalog"
+],
+[
+"src/refmatrix/daemon.py",
+"Daemon._start_watcher._flush"
+],
+[
+"src/refmatrix/daemon.py",
+"_op_memory_add"
+],
+[
+"src/refmatrix/daemon.py",
+"_op_sync_files"
+],
+[
+"src/refmatrix/daemon.py",
+"_op_sync_since"
+],
+[
+"src/refmatrix/daemon.py",
+"_partition_keeping_yield"
+],
+[
+"src/refmatrix/daemon.py",
+"_periodic_flush"
+],
+[
+"src/refmatrix/ingest_gmd.py",
+"ingest_gmd_paths"
+],
+[
+"src/refmatrix/store.py",
+"Store.bulk_upsert_entity"
+],
+[
+"src/refmatrix/sync.py",
+"_sync_paths"
+],
+[
+"src/refmatrix/sync.py",
+"flush_queue"
+],
+[
+"src/refmatrix/sync.py",
+"sync_since"
+],
+[
+"src/refmatrix/telemetry.py",
+"summarize"
+],
+[
+"src/refmatrix/verbs.py",
+"session"
+]
+]
+},
+"bug-310": {
+"tier": "text",
+"tree": "749608cee4d4ac157e51fedda06e855d6b6ae36f",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"ingest"
+],
+[
+"src/refmatrix/stm.py",
+"HookEnvelope.prompt"
+],
+[
+"src/refmatrix/verbs.py",
+"session"
+]
+]
+},
+"bug-311": {
+"tier": "text",
+"tree": "749608cee4d4ac157e51fedda06e855d6b6ae36f",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"hub"
+],
+[
+"src/refmatrix/cli.py",
+"ingest"
+],
+[
+"src/refmatrix/session_launchctl.py",
+"check"
+],
+[
+"src/refmatrix/session_launchctl.py",
+"install"
+],
+[
+"src/refmatrix/session_launchctl.py",
+"installed_flags"
+],
+[
+"src/refmatrix/session_launchctl.py",
+"render_plist"
+],
+[
+"src/refmatrix/verbs.py",
+"session"
+]
+]
+},
+"bug-316": {
+"tier": "text",
+"tree": "14f97e81af3a1ab4f9b8d0308b4cb84e08653a50",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"ingest"
+],
+[
+"src/refmatrix/cli.py",
+"sync"
+],
+[
+"src/refmatrix/daemon.py",
+"Daemon._close_workers"
+],
+[
+"src/refmatrix/daemon.py",
+"Daemon._model_client"
+],
+[
+"src/refmatrix/daemon.py",
+"_op_embed"
+]
+]
+},
+"bug-318": {
+"tier": "text",
+"tree": "14f97e81af3a1ab4f9b8d0308b4cb84e08653a50",
+"funcs": [
+[
+"src/refmatrix/backend.py",
+"DuckDBConnection.commit"
+],
+[
+"src/refmatrix/cli.py",
+"_RecallCall.echo"
+],
+[
+"src/refmatrix/cli.py",
+"init"
+],
+[
+"src/refmatrix/telemetry.py",
+"CountingStream.errors"
+]
+]
+},
+"bug-319": {
+"tier": "none",
+"tree": "ff16ad49fef46040077216264fad15b89ec13676",
+"funcs": []
+},
+"bug-321": {
+"tier": "text",
+"tree": "ff16ad49fef46040077216264fad15b89ec13676",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"daemon"
+],
+[
+"src/refmatrix/daemon.py",
+"read_pid"
+]
+]
+},
+"bug-325": {
+"tier": "text",
+"tree": "ff16ad49fef46040077216264fad15b89ec13676",
+"funcs": [
+[
+"src/refmatrix/stm.py",
+"HookEnvelope.prompt"
+]
+]
+},
+"bug-326": {
+"tier": "fix",
+"tree": "0b2bbebaf4873aa92e517b9dbcdc656abe116eaa",
+"funcs": [
+[
+"src/refmatrix/hooks.py",
+"_claude_hook_block"
+]
+]
+},
+"bug-328": {
+"tier": "text",
+"tree": "ff16ad49fef46040077216264fad15b89ec13676",
+"funcs": [
+[
+"src/refmatrix/daemon.py",
+"Daemon._adopt_unsupervised"
+],
+[
+"src/refmatrix/daemon.py",
+"Daemon._reap_predecessor"
+],
+[
+"src/refmatrix/daemon.py",
+"is_alive"
+]
+]
+},
+"bug-329": {
+"tier": "text",
+"tree": "d80ef465417e943c402f778222419c822eb747c1",
+"funcs": [
+[
+"src/refmatrix/memory_index.py",
+"collect"
+]
+]
+},
+"bug-330": {
+"tier": "none",
+"tree": "d80ef465417e943c402f778222419c822eb747c1",
+"funcs": []
+},
+"bug-331": {
+"tier": "none",
+"tree": "d80ef465417e943c402f778222419c822eb747c1",
+"funcs": []
+},
+"bug-332": {
+"tier": "text",
+"tree": "d80ef465417e943c402f778222419c822eb747c1",
+"funcs": [
+[
+"src/refmatrix/daemon.py",
+"_FairLock.locked"
+],
+[
+"src/refmatrix/stm.py",
+"Stm._write_inflight"
+],
+[
+"src/refmatrix/stm.py",
+"Stm.inflight_begin"
+],
+[
+"src/refmatrix/stm.py",
+"Stm.inflight_end"
+],
+[
+"src/refmatrix/stm.py",
+"Stm.inflight_sweep"
+],
+[
+"src/refmatrix/verbs.py",
+"session"
+]
+]
+},
+"bug-334": {
+"tier": "text",
+"tree": "d80ef465417e943c402f778222419c822eb747c1",
+"funcs": [
+[
+"src/refmatrix/store.py",
+"Store.resolve_entity"
+]
+]
+},
+"bug-335": {
+"tier": "none",
+"tree": "d80ef465417e943c402f778222419c822eb747c1",
+"funcs": []
+},
+"bug-336": {
+"tier": "none",
+"tree": "d80ef465417e943c402f778222419c822eb747c1",
+"funcs": []
+},
+"bug-338": {
+"tier": "text",
+"tree": "d80ef465417e943c402f778222419c822eb747c1",
+"funcs": [
+[
+"src/refmatrix/cctree.py",
+"slug_for"
+]
+]
+},
+"bug-339": {
+"tier": "path-only",
+"tree": "d80ef465417e943c402f778222419c822eb747c1",
+"funcs": []
+},
+"bug-340": {
+"tier": "path-only",
+"tree": "d80ef465417e943c402f778222419c822eb747c1",
+"funcs": []
+},
+"bug-341": {
+"tier": "none",
+"tree": "d80ef465417e943c402f778222419c822eb747c1",
+"funcs": []
+},
+"bug-344": {
+"tier": "none",
+"tree": "d80ef465417e943c402f778222419c822eb747c1",
+"funcs": []
+},
+"bug-345": {
+"tier": "none",
+"tree": "d80ef465417e943c402f778222419c822eb747c1",
+"funcs": []
+},
+"bug-346": {
+"tier": "none",
+"tree": "c5a725424084d9ff5ff70089ea62ee1d941affb2",
+"funcs": []
+},
+"bug-347": {
+"tier": "text",
+"tree": "c5a725424084d9ff5ff70089ea62ee1d941affb2",
+"funcs": [
+[
+"src/refmatrix/backend.py",
+"DuckDBConnection.commit"
+]
+]
+},
+"bug-348": {
+"tier": "fix",
+"tree": "566065832aee1730991fd5443a8c865f37e84d84",
+"funcs": [
+[
+"src/refmatrix/use_observations.py",
+"_classify"
+],
+[
+"src/refmatrix/use_observations.py",
+"annotate"
+],
+[
+"src/refmatrix/use_observations.py",
+"footer_edits"
+],
+[
+"src/refmatrix/use_observations.py",
+"report"
+]
+]
+},
+"bug-349": {
+"tier": "text",
+"tree": "c5a725424084d9ff5ff70089ea62ee1d941affb2",
+"funcs": [
+[
+"src/refmatrix/daemon.py",
+"_op_ann_search.rerank"
+]
+]
+},
+"bug-351": {
+"tier": "path-only",
+"tree": "c5a725424084d9ff5ff70089ea62ee1d941affb2",
+"funcs": []
+},
+"bug-352": {
+"tier": "text",
+"tree": "c5a725424084d9ff5ff70089ea62ee1d941affb2",
+"funcs": [
+[
+"src/refmatrix/bus.py",
+"Bus.purge"
+],
+[
+"src/refmatrix/ingest.py",
+"_ingest_markdown_gmd"
+],
+[
+"src/refmatrix/store.py",
+"Store.purge_path"
+],
+[
+"src/refmatrix/sync.py",
+"_sync_one"
+]
+]
+},
+"bug-353": {
+"tier": "text",
+"tree": "c5a725424084d9ff5ff70089ea62ee1d941affb2",
+"funcs": [
+[
+"src/refmatrix/bus.py",
+"Bus.purge"
+]
+]
+},
+"bug-355": {
+"tier": "text",
+"tree": "cc4fb05c8898498b4d3960d24246672d5e6586e2",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"_DaemonWriter.link"
+],
+[
+"src/refmatrix/cli.py",
+"link"
+],
+[
+"src/refmatrix/cli.py",
+"unlink"
+],
+[
+"src/refmatrix/daemon.py",
+"_op_unlink"
+]
+]
+},
+"bug-356": {
+"tier": "text",
+"tree": "cc4fb05c8898498b4d3960d24246672d5e6586e2",
+"funcs": [
+[
+"src/refmatrix/daemon.py",
+"_FairLock.release"
+],
+[
+"src/refmatrix/supersede.py",
+"SupersedeView.target"
+]
+]
+},
+"bug-357": {
+"tier": "text",
+"tree": "cc4fb05c8898498b4d3960d24246672d5e6586e2",
+"funcs": [
+[
+"src/refmatrix/verbs.py",
+"_memory_payload.keyed"
+],
+[
+"src/refmatrix/verbs.py",
+"session"
+]
+]
+},
+"bug-362": {
+"tier": "text",
+"tree": "9040beb046ebe303b8713184d5dc740192b8a8bb",
+"funcs": [
+[
+"src/refmatrix/cli/ingest_cmds.py",
+"ingest_gmd"
+]
+]
+},
+"bug-367": {
+"tier": "none",
+"tree": "cc4fb05c8898498b4d3960d24246672d5e6586e2",
+"funcs": []
+},
+"bug-374": {
+"tier": "none",
+"tree": "cc4fb05c8898498b4d3960d24246672d5e6586e2",
+"funcs": []
+},
+"bug-377": {
+"tier": "none",
+"tree": "9040beb046ebe303b8713184d5dc740192b8a8bb",
+"funcs": []
+},
+"bug-380": {
+"tier": "text",
+"tree": "cc4fb05c8898498b4d3960d24246672d5e6586e2",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"export"
+],
+[
+"src/refmatrix/instructions.py",
+"_where"
+],
+[
+"src/refmatrix/instructions.py",
+"decide"
+],
+[
+"src/refmatrix/instructions.py",
+"known_files.add"
+],
+[
+"src/refmatrix/shell_calls.py",
+"calls"
+]
+]
+},
+"bug-381": {
+"tier": "text",
+"tree": "cc4fb05c8898498b4d3960d24246672d5e6586e2",
+"funcs": [
+[
+"src/refmatrix/instructions.py",
+"_call_target"
+],
+[
+"src/refmatrix/shell_calls.py",
+"calls"
+],
+[
+"src/refmatrix/shell_calls.py",
+"resolve_dir"
+]
+]
+},
+"bug-382": {
+"tier": "text",
+"tree": "cc4fb05c8898498b4d3960d24246672d5e6586e2",
+"funcs": [
+[
+"src/refmatrix/checks.py",
+"Report.failed"
+],
+[
+"src/refmatrix/cli.py",
+"task"
+],
+[
+"src/refmatrix/cli.py",
+"watch"
+],
+[
+"src/refmatrix/cli.py",
+"watch.on_batch"
+],
+[
+"src/refmatrix/sync.py",
+"refusal_summary"
+],
+[
+"src/refmatrix/sync.py",
+"sync_refusals"
+]
+]
+},
+"bug-383": {
+"tier": "text",
+"tree": "cc4fb05c8898498b4d3960d24246672d5e6586e2",
+"funcs": [
+[
+"src/refmatrix/handoff.py",
+"finalize_save_state"
+]
+]
+},
+"bug-384": {
+"tier": "text",
+"tree": "cc4fb05c8898498b4d3960d24246672d5e6586e2",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"export"
+],
+[
+"src/refmatrix/instructions.py",
+"hook_temp_roots"
+],
+[
+"src/refmatrix/instructions.py",
+"known_files.add"
+]
+]
+},
+"bug-387": {
+"tier": "text",
+"tree": "cc4fb05c8898498b4d3960d24246672d5e6586e2",
+"funcs": [
+[
+"src/refmatrix/compose.py",
+"_decide"
+],
+[
+"src/refmatrix/compose.py",
+"keep_id"
+],
+[
+"src/refmatrix/compose.py",
+"render"
+],
+[
+"src/refmatrix/coref.py",
+"apply"
+],
+[
+"src/refmatrix/hooks.py",
+"install_composition"
+]
+]
+},
+"bug-388": {
+"tier": "text",
+"tree": "cc4fb05c8898498b4d3960d24246672d5e6586e2",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"export"
+],
+[
+"src/refmatrix/instructions.py",
+"_call_target"
+],
+[
+"src/refmatrix/instructions.py",
+"_copy_into_worktree"
+],
+[
+"src/refmatrix/instructions.py",
+"_when"
+],
+[
+"src/refmatrix/instructions.py",
+"_where_at"
+],
+[
+"src/refmatrix/instructions.py",
+"fire"
+],
+[
+"src/refmatrix/instructions.py",
+"known_files.add"
+],
+[
+"src/refmatrix/shell_calls.py",
+"move"
+],
+[
+"src/refmatrix/shell_calls.py",
+"resolve_dir"
+]
+]
+},
+"bug-389": {
+"tier": "text",
+"tree": "cc4fb05c8898498b4d3960d24246672d5e6586e2",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"_root"
+],
+[
+"src/refmatrix/coref.py",
+"apply"
+],
+[
+"src/refmatrix/discovery.py",
+"resolve_root"
+],
+[
+"src/refmatrix/instructions.py",
+"_opens_user_store"
+],
+[
+"src/refmatrix/instructions.py",
+"store_tree"
+]
+]
+},
+"bug-391": {
+"tier": "text",
+"tree": "cc4fb05c8898498b4d3960d24246672d5e6586e2",
+"funcs": [
+[
+"src/refmatrix/compose.py",
+"check"
+],
+[
+"src/refmatrix/compose.py",
+"keep_id"
+],
+[
+"src/refmatrix/init_agents.py",
+"template_copy_class"
+],
+[
+"src/refmatrix/instructions.py",
+"decide"
+],
+[
+"src/refmatrix/partitions.py",
+"audit"
+]
+]
+},
+"bug-392": {
+"tier": "text",
+"tree": "cc4fb05c8898498b4d3960d24246672d5e6586e2",
+"funcs": [
+[
+"src/refmatrix/backend.py",
+"DuckDBConnection.commit"
+],
+[
+"src/refmatrix/checks.py",
+"Report.failed"
+],
+[
+"src/refmatrix/cli.py",
+"init"
+],
+[
+"src/refmatrix/coref.py",
+"apply"
+],
+[
+"src/refmatrix/hooks.py",
+"_install_briefing"
+],
+[
+"src/refmatrix/hooks.py",
+"_install_composed"
+],
+[
+"src/refmatrix/hooks.py",
+"_install_git_hooks"
+],
+[
+"src/refmatrix/hooks.py",
+"install"
+],
+[
+"src/refmatrix/init_agents.py",
+"_install_user_level"
+],
+[
+"src/refmatrix/init_agents.py",
+"install_commands"
+]
+]
+},
+"bug-393": {
+"tier": "text",
+"tree": "cc4fb05c8898498b4d3960d24246672d5e6586e2",
+"funcs": [
+[
+"src/refmatrix/bus.py",
+"Bus.history"
+],
+[
+"src/refmatrix/jsonl_ledger.py",
+"append"
+]
+]
+},
+"bug-394": {
+"tier": "text",
+"tree": "cc4fb05c8898498b4d3960d24246672d5e6586e2",
+"funcs": [
+[
+"src/refmatrix/backend.py",
+"DuckDBConnection.commit"
+],
+[
+"src/refmatrix/coref.py",
+"apply"
+],
+[
+"src/refmatrix/hooks.py",
+"_check_git_hooks"
+],
+[
+"src/refmatrix/hooks.py",
+"check"
+]
+]
+},
+"bug-398": {
+"tier": "path-only",
+"tree": "cc4fb05c8898498b4d3960d24246672d5e6586e2",
+"funcs": []
+},
+"bug-400": {
+"tier": "text",
+"tree": "68aeeb932e3a9c4d5517d2e6b56b43672ab2835c",
+"funcs": [
+[
+"src/refmatrix/backend.py",
+"DuckDBConnection.commit"
+],
+[
+"src/refmatrix/coref.py",
+"apply"
+],
+[
+"src/refmatrix/hooks.py",
+"_check_git_hooks"
+],
+[
+"src/refmatrix/hooks.py",
+"check"
+],
+[
+"src/refmatrix/hooks.py",
+"install"
+]
+]
+},
+"bug-401": {
+"tier": "text",
+"tree": "9040beb046ebe303b8713184d5dc740192b8a8bb",
+"funcs": [
+[
+"src/refmatrix/jsonl_ledger.py",
+"append"
+],
+[
+"src/refmatrix/partitions.py",
+"audit"
+],
+[
+"src/refmatrix/upgrade.py",
+"UpgradeResult.changed"
+]
+]
+},
+"bug-403": {
+"tier": "text",
+"tree": "68aeeb932e3a9c4d5517d2e6b56b43672ab2835c",
+"funcs": [
+[
+"src/refmatrix/hooks.py",
+"_add_agent_ledger_entries"
+],
+[
+"src/refmatrix/hooks.py",
+"_add_failure_report_entry"
+],
+[
+"src/refmatrix/hooks.py",
+"_add_instruction_entries"
+],
+[
+"src/refmatrix/hooks.py",
+"_claude_hook_block"
+],
+[
+"src/refmatrix/hooks.py",
+"_counted"
+],
+[
+"src/refmatrix/instructions.py",
+"_failure_kind"
+],
+[
+"src/refmatrix/instructions.py",
+"_said_rows"
+],
+[
+"src/refmatrix/instructions.py",
+"failure_report"
+]
+]
+},
+"bug-404": {
+"tier": "none",
+"tree": "68aeeb932e3a9c4d5517d2e6b56b43672ab2835c",
+"funcs": []
+},
+"bug-405": {
+"tier": "text",
+"tree": "68aeeb932e3a9c4d5517d2e6b56b43672ab2835c",
+"funcs": [
+[
+"src/refmatrix/agent_ledger.py",
+"_idle_by_stop"
+],
+[
+"src/refmatrix/agent_ledger.py",
+"open_agents"
+]
+]
+},
+"bug-406": {
+"tier": "text",
+"tree": "68aeeb932e3a9c4d5517d2e6b56b43672ab2835c",
+"funcs": [
+[
+"src/refmatrix/backend.py",
+"DuckDBConnection.commit"
+],
+[
+"src/refmatrix/compose.py",
+"remove_orphans"
+],
+[
+"src/refmatrix/coref.py",
+"apply"
+],
+[
+"src/refmatrix/hooks.py",
+"_check_git_hooks"
+],
+[
+"src/refmatrix/hooks.py",
+"check"
+],
+[
+"src/refmatrix/hooks.py",
+"git_hook_orphans"
+],
+[
+"src/refmatrix/hooks.py",
+"install"
+]
+]
+},
+"bug-407": {
+"tier": "fix",
+"tree": "f56537489785fe706c181e94efd7c1b29b3896d8",
+"funcs": [
+[
+"src/refmatrix/checks.py",
+"_registry_ids"
+],
+[
+"src/refmatrix/checks.py",
+"_table_rows"
+],
+[
+"src/refmatrix/checks.py",
+"builtin_fixed_is_reachable"
+],
+[
+"src/refmatrix/cli.py",
+"rules_builtin"
+]
+]
+},
+"bug-408": {
+"tier": "text",
+"tree": "68aeeb932e3a9c4d5517d2e6b56b43672ab2835c",
+"funcs": [
+[
+"src/refmatrix/backend.py",
+"DuckDBConnection.commit"
+],
+[
+"src/refmatrix/coref.py",
+"apply"
+],
+[
+"src/refmatrix/hooks.py",
+"_check_artifacts"
+],
+[
+"src/refmatrix/hooks.py",
+"_check_git_hooks"
+],
+[
+"src/refmatrix/hooks.py",
+"check"
+],
+[
+"src/refmatrix/hooks.py",
+"compiled_of"
+],
+[
+"src/refmatrix/hooks.py",
+"install"
+],
+[
+"src/refmatrix/hooks.py",
+"wants_commit_msg"
+]
+]
+},
+"bug-409": {
+"tier": "none",
+"tree": "68aeeb932e3a9c4d5517d2e6b56b43672ab2835c",
+"funcs": []
+},
+"bug-410": {
+"tier": "fix",
+"tree": "f56537489785fe706c181e94efd7c1b29b3896d8",
+"funcs": [
+[
+"src/refmatrix/checks.py",
+"_registry_ids"
+],
+[
+"src/refmatrix/checks.py",
+"_table_rows"
+],
+[
+"src/refmatrix/checks.py",
+"builtin_fixed_is_reachable"
+],
+[
+"src/refmatrix/cli.py",
+"rules_builtin"
+]
+]
+},
+"bug-411": {
+"tier": "none",
+"tree": "9040beb046ebe303b8713184d5dc740192b8a8bb",
+"funcs": []
+},
+"bug-412": {
+"tier": "text",
+"tree": "68aeeb932e3a9c4d5517d2e6b56b43672ab2835c",
+"funcs": [
+[
+"src/refmatrix/checks.py",
+"_registry_ids"
+],
+[
+"src/refmatrix/checks.py",
+"_table_rows"
+],
+[
+"src/refmatrix/checks.py",
+"registry_rows"
+]
+]
+},
+"bug-413": {
+"tier": "text",
+"tree": "68aeeb932e3a9c4d5517d2e6b56b43672ab2835c",
+"funcs": [
+[
+"src/refmatrix/compose.py",
+"place"
+],
+[
+"src/refmatrix/compose.py",
+"preflight"
+],
+[
+"src/refmatrix/compose.py",
+"remove_orphans"
+],
+[
+"src/refmatrix/compose.py",
+"write_files"
+]
+]
+},
+"bug-414": {
+"tier": "text",
+"tree": "68aeeb932e3a9c4d5517d2e6b56b43672ab2835c",
+"funcs": [
+[
+"src/refmatrix/cli/ingest_cmds.py",
+"init"
+]
+]
+},
+"bug-415": {
+"tier": "text",
+"tree": "68aeeb932e3a9c4d5517d2e6b56b43672ab2835c",
+"funcs": [
+[
+"src/refmatrix/compose.py",
+"_preflighted"
+],
+[
+"src/refmatrix/compose.py",
+"place"
+],
+[
+"src/refmatrix/compose.py",
+"preflight_targets"
+],
+[
+"src/refmatrix/compose.py",
+"remove_orphans"
+],
+[
+"src/refmatrix/supersede.py",
+"SupersedeView.target"
+]
+]
+},
+"bug-416": {
+"tier": "path-only",
+"tree": "68aeeb932e3a9c4d5517d2e6b56b43672ab2835c",
+"funcs": []
+},
+"bug-417": {
+"tier": "text",
+"tree": "68aeeb932e3a9c4d5517d2e6b56b43672ab2835c",
+"funcs": [
+[
+"src/refmatrix/instructions.py",
+"Unit.fixtures"
+]
+]
+},
+"bug-418": {
+"tier": "text",
+"tree": "68aeeb932e3a9c4d5517d2e6b56b43672ab2835c",
+"funcs": [
+[
+"src/refmatrix/checks.py",
+"_error_text"
+],
+[
+"src/refmatrix/checks.py",
+"_names_mutant_and_log"
+],
+[
+"src/refmatrix/checks.py",
+"builtin_seen_failing"
+]
+]
+},
+"bug-419": {
+"tier": "none",
+"tree": "68aeeb932e3a9c4d5517d2e6b56b43672ab2835c",
+"funcs": []
+},
+"bug-420": {
+"tier": "none",
+"tree": "68aeeb932e3a9c4d5517d2e6b56b43672ab2835c",
+"funcs": []
+},
+"bug-421": {
+"tier": "fix",
+"tree": "3a8af35bcccc106963e267196cb4a2123ccac47e",
+"funcs": [
+[
+"src/refmatrix/cli/__init__.py",
+"_ingest_gmd_in_process"
+]
+]
+},
+"bug-422": {
+"tier": "text",
+"tree": "9040beb046ebe303b8713184d5dc740192b8a8bb",
+"funcs": [
+[
+"src/refmatrix/cli/daemon_cmds.py",
+"daemon"
+]
+]
+},
+"bug-424": {
+"tier": "text",
+"tree": "68aeeb932e3a9c4d5517d2e6b56b43672ab2835c",
+"funcs": [
+[
+"src/refmatrix/memory_index.py",
+"graph_from_store"
+],
+[
+"src/refmatrix/supersede.py",
+"memory_edges"
+]
+]
+},
+"bug-425": {
+"tier": "text",
+"tree": "68aeeb932e3a9c4d5517d2e6b56b43672ab2835c",
+"funcs": [
+[
+"src/refmatrix/handoff.py",
+"_ss_update_index"
+],
+[
+"src/refmatrix/ui/server.py",
+"create_app.index"
+]
+]
+},
+"bug-427": {
+"tier": "text",
+"tree": "68aeeb932e3a9c4d5517d2e6b56b43672ab2835c",
+"funcs": [
+[
+"src/refmatrix/checks.py",
+"Report.skipped"
+],
+[
+"src/refmatrix/memory_index.py",
+"graph_from_store"
+],
+[
+"src/refmatrix/supersede.py",
+"encoded_as"
+],
+[
+"src/refmatrix/supersede.py",
+"memory_edges"
+]
+]
+},
+"bug-428": {
+"tier": "text",
+"tree": "68aeeb932e3a9c4d5517d2e6b56b43672ab2835c",
+"funcs": [
+[
+"src/refmatrix/memory_index.py",
+"check_reach"
+],
+[
+"src/refmatrix/memory_index.py",
+"collect"
+]
+]
+},
+"bug-430": {
+"tier": "text",
+"tree": "68aeeb932e3a9c4d5517d2e6b56b43672ab2835c",
+"funcs": [
+[
+"src/refmatrix/ingest_gmd.py",
+"render_memory_index_line"
+],
+[
+"src/refmatrix/memory_index.py",
+"Entry.line"
+],
+[
+"src/refmatrix/memory_index.py",
+"_class_line.line"
+],
+[
+"src/refmatrix/memory_index.py",
+"main"
+]
+]
+},
+"bug-431": {
+"tier": "none",
+"tree": "68aeeb932e3a9c4d5517d2e6b56b43672ab2835c",
+"funcs": []
+},
+"bug-432": {
+"tier": "none",
+"tree": "68aeeb932e3a9c4d5517d2e6b56b43672ab2835c",
+"funcs": []
+},
+"bug-433": {
+"tier": "text",
+"tree": "68aeeb932e3a9c4d5517d2e6b56b43672ab2835c",
+"funcs": [
+[
+"src/refmatrix/handoff.py",
+"compose_save_state"
+],
+[
+"src/refmatrix/handoff.py",
+"finalize_save_state"
+]
+]
+},
+"bug-434": {
+"tier": "none",
+"tree": "68aeeb932e3a9c4d5517d2e6b56b43672ab2835c",
+"funcs": []
+},
+"bug-435": {
+"tier": "text",
+"tree": "68aeeb932e3a9c4d5517d2e6b56b43672ab2835c",
+"funcs": [
+[
+"src/refmatrix/memory_index.py",
+"_refuse"
+],
+[
+"src/refmatrix/memory_index.py",
+"_write_organised"
+]
+]
+},
+"bug-436": {
+"tier": "text",
+"tree": "68aeeb932e3a9c4d5517d2e6b56b43672ab2835c",
+"funcs": [
+[
+"src/refmatrix/use_observations.py",
+"Plan.select"
+]
+]
+},
+"bug-437": {
+"tier": "path-only",
+"tree": "9040beb046ebe303b8713184d5dc740192b8a8bb",
+"funcs": []
+},
+"bug-438": {
+"tier": "fix",
+"tree": "5b502c5b5178f7673bf9579569d1dd28812234b6",
+"funcs": [
+[
+"src/refmatrix/compose.py",
+"_user_route"
+],
+[
+"src/refmatrix/compose.py",
+"check"
+],
+[
+"src/refmatrix/compose.py",
+"class_lines"
+],
+[
+"src/refmatrix/compose.py",
+"decide"
+],
+[
+"src/refmatrix/compose.py",
+"known_practices"
+],
+[
+"src/refmatrix/compose.py",
+"load"
+],
+[
+"src/refmatrix/compose.py",
+"place"
+],
+[
+"src/refmatrix/compose.py",
+"preflight_targets"
+],
+[
+"src/refmatrix/compose.py",
+"remove_orphans"
+],
+[
+"src/refmatrix/compose.py",
+"render"
+],
+[
+"src/refmatrix/compose.py",
+"user_level_lines"
+],
+[
+"src/refmatrix/instructions.py",
+"_entry"
+],
+[
+"src/refmatrix/instructions.py",
+"_parse"
+],
+[
+"src/refmatrix/instructions.py",
+"_validate_spec"
+],
+[
+"src/refmatrix/instructions.py",
+"compile_layers"
+],
+[
+"src/refmatrix/instructions.py",
+"failure_report"
+],
+[
+"src/refmatrix/instructions.py",
+"load_layers"
+]
+]
+},
+"bug-439": {
+"tier": "text",
+"tree": "9040beb046ebe303b8713184d5dc740192b8a8bb",
+"funcs": [
+[
+"src/refmatrix/checks.py",
+"builtin_seen_failing"
+]
+]
+},
+"bug-441": {
+"tier": "text",
+"tree": "68aeeb932e3a9c4d5517d2e6b56b43672ab2835c",
+"funcs": [
+[
+"src/refmatrix/backend.py",
+"DuckDBConnection.commit"
+],
+[
+"src/refmatrix/compose.py",
+"check"
+],
+[
+"src/refmatrix/coref.py",
+"apply"
+],
+[
+"src/refmatrix/hooks.py",
+"check"
+],
+[
+"src/refmatrix/hooks.py",
+"install"
+],
+[
+"src/refmatrix/hooks.py",
+"recorded_commit_msg"
+],
+[
+"src/refmatrix/hooks.py",
+"wants_commit_msg"
+]
+]
+},
+"bug-443": {
+"tier": "text",
+"tree": "9040beb046ebe303b8713184d5dc740192b8a8bb",
+"funcs": [
+[
+"src/refmatrix/stacks.py",
+"packs"
+]
+]
+},
+"bug-444": {
+"tier": "text",
+"tree": "9040beb046ebe303b8713184d5dc740192b8a8bb",
+"funcs": [
+[
+"src/refmatrix/coref.py",
+"apply"
+]
+]
+},
+"bug-446": {
+"tier": "text",
+"tree": "9040beb046ebe303b8713184d5dc740192b8a8bb",
+"funcs": [
+[
+"src/refmatrix/checks.py",
+"run_checks"
+]
+]
+},
+"bug-447": {
+"tier": "path-only",
+"tree": "68aeeb932e3a9c4d5517d2e6b56b43672ab2835c",
+"funcs": []
+},
+"bug-452": {
+"tier": "text",
+"tree": "68aeeb932e3a9c4d5517d2e6b56b43672ab2835c",
+"funcs": [
+[
+"src/refmatrix/cli/daemon_cmds.py",
+"watch"
+]
+]
+},
+"bug-456": {
+"tier": "fix",
+"tree": "d315cb6c3339908f83fe9637f212db4448e823e0",
+"funcs": [
+[
+"src/refmatrix/checks.py",
+"builtin_seen_failing"
+],
+[
+"src/refmatrix/instructions.py",
+"_packaged_roles"
+]
+]
+},
+"bug-457": {
+"tier": "fix",
+"tree": "d315cb6c3339908f83fe9637f212db4448e823e0",
+"funcs": [
+[
+"src/refmatrix/checks.py",
+"builtin_seen_failing"
+],
+[
+"src/refmatrix/instructions.py",
+"_packaged_roles"
+]
+]
+},
+"bug-461": {
+"tier": "text",
+"tree": "68aeeb932e3a9c4d5517d2e6b56b43672ab2835c",
+"funcs": [
+[
+"src/refmatrix/cli/__init__.py",
+"reingest"
+],
+[
+"src/refmatrix/cli/daemon_cmds.py",
+"daemon"
+],
+[
+"src/refmatrix/ingest.py",
+"_CommitWindow.open"
+],
+[
+"src/refmatrix/telemetry.py",
+"CountingStream.closed"
+]
+]
+},
+"bug-462": {
+"tier": "none",
+"tree": "68aeeb932e3a9c4d5517d2e6b56b43672ab2835c",
+"funcs": []
+},
+"bug-464": {
+"tier": "text",
+"tree": "68aeeb932e3a9c4d5517d2e6b56b43672ab2835c",
+"funcs": [
+[
+"src/refmatrix/backend.py",
+"DuckDBConnection.commit"
+],
+[
+"src/refmatrix/coref.py",
+"apply"
+]
+]
+},
+"bug-466": {
+"tier": "text",
+"tree": "9040beb046ebe303b8713184d5dc740192b8a8bb",
+"funcs": [
+[
+"src/refmatrix/instructions.py",
+"fire"
+]
+]
+},
+"bug-467": {
+"tier": "text",
+"tree": "9040beb046ebe303b8713184d5dc740192b8a8bb",
+"funcs": [
+[
+"src/refmatrix/agent_limits.py",
+"Step.begin"
+],
+[
+"src/refmatrix/agent_limits.py",
+"hold_reason"
+]
+]
+},
+"bug-470": {
+"tier": "fix",
+"tree": "0aad03cc1d931c11ef541c9c5b2a99f601f5fb6e",
+"funcs": [
+[
+"src/refmatrix/agent_limits.py",
+"Step.begin"
+],
+[
+"src/refmatrix/instructions.py",
+"render_sidecar"
+]
+]
+},
+"bug-472": {
+"tier": "none",
+"tree": "9040beb046ebe303b8713184d5dc740192b8a8bb",
+"funcs": []
+},
+"bug-473": {
+"tier": "text",
+"tree": "9040beb046ebe303b8713184d5dc740192b8a8bb",
+"funcs": [
+[
+"src/refmatrix/handoff.py",
+"nudge"
+],
+[
+"src/refmatrix/instructions.py",
+"failure_report"
+]
+]
+},
+"bug-474": {
+"tier": "text",
+"tree": "9040beb046ebe303b8713184d5dc740192b8a8bb",
+"funcs": [
+[
+"src/refmatrix/memory_index.py",
+"RepairedIndex.written"
+],
+[
+"src/refmatrix/stm.py",
+"Stm._save_graph"
+],
+[
+"src/refmatrix/stm.py",
+"_tmp_for"
+],
+[
+"src/refmatrix/verbs.py",
+"session"
+]
+]
+},
+"bug-475": {
+"tier": "text",
+"tree": "9040beb046ebe303b8713184d5dc740192b8a8bb",
+"funcs": [
+[
+"src/refmatrix/cli/__init__.py",
+"_resolve_query_env"
+],
+[
+"src/refmatrix/stm.py",
+"HookEnvelope.prompt"
+]
+]
+},
+"bug-476": {
+"tier": "text",
+"tree": "9040beb046ebe303b8713184d5dc740192b8a8bb",
+"funcs": [
+[
+"src/refmatrix/cli/hub_cmds.py",
+"_curator_line_already_said"
+],
+[
+"src/refmatrix/cli/hub_cmds.py",
+"curator"
+],
+[
+"src/refmatrix/cli/hub_cmds.py",
+"curator_status"
+],
+[
+"src/refmatrix/verbs.py",
+"session"
+]
+]
+},
+"bug-477": {
+"tier": "none",
+"tree": "9040beb046ebe303b8713184d5dc740192b8a8bb",
+"funcs": []
+},
+"bug-478": {
+"tier": "text",
+"tree": "9040beb046ebe303b8713184d5dc740192b8a8bb",
+"funcs": [
+[
+"src/refmatrix/cli/daemon_cmds.py",
+"daemon"
+],
+[
+"src/refmatrix/daemon.py",
+"_verb_schema_hashes"
+]
+]
+},
+"bug-479": {
+"tier": "text",
+"tree": "9040beb046ebe303b8713184d5dc740192b8a8bb",
+"funcs": [
+[
+"src/refmatrix/cli/ingest_cmds.py",
+"ingest_gmd"
+],
+[
+"src/refmatrix/cli/ingest_cmds.py",
+"start_bridge_job"
+],
+[
+"src/refmatrix/cli/state_cmds.py",
+"_precompact_bridge"
+],
+[
+"src/refmatrix/handoff.py",
+"focus_block"
+]
+]
+},
+"bug-480": {
+"tier": "text",
+"tree": "9040beb046ebe303b8713184d5dc740192b8a8bb",
+"funcs": [
+[
+"src/refmatrix/agent_limits.py",
+"has_limits_line"
+],
+[
+"src/refmatrix/agent_limits.py",
+"hold_reason"
+],
+[
+"src/refmatrix/agent_limits.py",
+"parse_brief_limits"
+],
+[
+"src/refmatrix/checks.py",
+"Report.failed"
+]
+]
+},
+"bug-481": {
+"tier": "none",
+"tree": "9040beb046ebe303b8713184d5dc740192b8a8bb",
+"funcs": []
+},
+"bug-482": {
+"tier": "none",
+"tree": "9040beb046ebe303b8713184d5dc740192b8a8bb",
+"funcs": []
+},
+"bug-487": {
+"tier": "text",
+"tree": "9040beb046ebe303b8713184d5dc740192b8a8bb",
+"funcs": [
+[
+"src/refmatrix/agent_ledger.py",
+"last_activity"
+],
+[
+"src/refmatrix/agent_ledger.py",
+"open_agents"
+],
+[
+"src/refmatrix/agent_ledger.py",
+"queued_completions"
+],
+[
+"src/refmatrix/cli/daemon_cmds.py",
+"watch"
+]
+]
+},
+"bug-489": {
+"tier": "fix",
+"tree": "a8325fe47c1d8fa77499c6f32ccde5823e899204",
+"funcs": [
+[
+"src/refmatrix/cli/search_cmds.py",
+"context"
+],
+[
+"src/refmatrix/jsonl_ledger.py",
+"_locked"
+],
+[
+"src/refmatrix/jsonl_ledger.py",
+"append"
+],
+[
+"src/refmatrix/jsonl_ledger.py",
+"reap"
+],
+[
+"src/refmatrix/scan.py",
+"_overflow_line"
+],
+[
+"src/refmatrix/stm.py",
+"call_log_append"
+]
+]
+},
+"bug-490": {
+"tier": "path-only",
+"tree": "9040beb046ebe303b8713184d5dc740192b8a8bb",
+"funcs": []
+},
+"bug-491": {
+"tier": "none",
+"tree": "9040beb046ebe303b8713184d5dc740192b8a8bb",
+"funcs": []
+},
+"bug-494": {
+"tier": "text",
+"tree": "71fa3557b5f75762b79d851225bc17aee2395766",
+"funcs": [
+[
+"src/refmatrix/agent_limits.py",
+"parse_brief_limits"
+],
+[
+"src/refmatrix/memory_index.py",
+"_tiered_body.limit"
+]
+]
+},
+"bug-496": {
+"tier": "none",
+"tree": "71fa3557b5f75762b79d851225bc17aee2395766",
+"funcs": []
+},
+"bug-497": {
+"tier": "text",
+"tree": "71fa3557b5f75762b79d851225bc17aee2395766",
+"funcs": [
+[
+"src/refmatrix/memory_index.py",
+"_say_stale_lessons"
+],
+[
+"src/refmatrix/memory_index.py",
+"check"
+],
+[
+"src/refmatrix/memory_index.py",
+"check_classes"
+]
+]
+},
+"bug-498": {
+"tier": "text",
+"tree": "71fa3557b5f75762b79d851225bc17aee2395766",
+"funcs": [
+[
+"src/refmatrix/cli/daemon_cmds.py",
+"watch"
+],
+[
+"src/refmatrix/daemon.py",
+"_op_query"
+]
+]
+},
+"bug-499": {
+"tier": "text",
+"tree": "71fa3557b5f75762b79d851225bc17aee2395766",
+"funcs": [
+[
+"src/refmatrix/daemon.py",
+"Daemon._snapshot_catalog"
+],
+[
+"src/refmatrix/daemon.py",
+"Daemon._start_adjacency_warm"
+],
+[
+"src/refmatrix/daemon.py",
+"Daemon._warm_adjacency"
+]
+]
+},
+"bug-500": {
+"tier": "text",
+"tree": "71fa3557b5f75762b79d851225bc17aee2395766",
+"funcs": [
+[
+"src/refmatrix/daemon.py",
+"Daemon._sync_watch_batch"
+],
+[
+"src/refmatrix/store.py",
+"Store.upsert_entity"
+]
+]
+},
+"bug-507": {
+"tier": "path-only",
+"tree": "71fa3557b5f75762b79d851225bc17aee2395766",
+"funcs": []
+},
+"bug-512": {
+"tier": "text",
+"tree": "71fa3557b5f75762b79d851225bc17aee2395766",
+"funcs": [
+[
+"src/refmatrix/shell_calls.py",
+"calls.visible"
+]
+]
+},
+"bug-513": {
+"tier": "text",
+"tree": "71fa3557b5f75762b79d851225bc17aee2395766",
+"funcs": [
+[
+"src/refmatrix/hub.py",
+"rpc"
+],
+[
+"src/refmatrix/verbs.py",
+"verb"
+]
+]
+},
+"bug-528": {
+"tier": "text",
+"tree": "71fa3557b5f75762b79d851225bc17aee2395766",
+"funcs": [
+[
+"src/refmatrix/instructions.py",
+"_said_rows"
+]
+]
+},
+"bug-532": {
+"tier": "text",
+"tree": "71fa3557b5f75762b79d851225bc17aee2395766",
+"funcs": [
+[
+"src/refmatrix/memory_index.py",
+"_say_stale_lessons"
+],
+[
+"src/refmatrix/switches.py",
+"state"
+]
+]
+},
+"bug-533": {
+"tier": "text",
+"tree": "71fa3557b5f75762b79d851225bc17aee2395766",
+"funcs": [
+[
+"src/refmatrix/memory_index.py",
+"check"
+],
+[
+"src/refmatrix/memory_index.py",
+"check_classes"
+],
+[
+"src/refmatrix/memory_index.py",
+"run"
+],
+[
+"src/refmatrix/ui/server.py",
+"create_app.index"
+]
+]
+},
+"bug-534": {
+"tier": "text",
+"tree": "3add55084b475244e0b7a5190c3e2d886f23724c",
+"funcs": [
+[
+"src/refmatrix/cli/hub_cmds.py",
+"curator"
+],
+[
+"src/refmatrix/hooks.py",
+"_counted"
+]
+]
+},
+"bug-535": {
+"tier": "text",
+"tree": "3add55084b475244e0b7a5190c3e2d886f23724c",
+"funcs": [
+[
+"src/refmatrix/memory_index.py",
+"check"
+]
+]
+},
+"bug-539": {
+"tier": "text",
+"tree": "3add55084b475244e0b7a5190c3e2d886f23724c",
+"funcs": [
+[
+"src/refmatrix/cli/verb_cmds.py",
+"verb_run"
+]
+]
+},
+"bug-540": {
+"tier": "text",
+"tree": "3add55084b475244e0b7a5190c3e2d886f23724c",
+"funcs": [
+[
+"src/refmatrix/hooks.py",
+"hook_args.after"
+]
+]
+},
+"bug-542": {
+"tier": "text",
+"tree": "5d2de46beab2a86f824acb90542a363ad22521c2",
+"funcs": [
+[
+"src/refmatrix/memory_index.py",
+"check"
+],
+[
+"src/refmatrix/memory_index.py",
+"graph_from_store"
+],
+[
+"src/refmatrix/store.py",
+"Store.partition_id"
+]
+]
+},
+"bug-544": {
+"tier": "none",
+"tree": "5d2de46beab2a86f824acb90542a363ad22521c2",
+"funcs": []
+},
+"bug-545": {
+"tier": "text",
+"tree": "5d2de46beab2a86f824acb90542a363ad22521c2",
+"funcs": [
+[
+"src/refmatrix/memory_index.py",
+"check"
+],
+[
+"src/refmatrix/ui/server.py",
+"create_app.index"
+]
+]
+},
+"bug-546": {
+"tier": "text",
+"tree": "5d2de46beab2a86f824acb90542a363ad22521c2",
+"funcs": [
+[
+"src/refmatrix/cli/verb_cmds.py",
+"verb_run"
+]
+]
+},
+"bug-547": {
+"tier": "none",
+"tree": "5d2de46beab2a86f824acb90542a363ad22521c2",
+"funcs": []
+},
+"bug-549": {
+"tier": "text",
+"tree": "e7fc370beb5113db5c997f320281290439354aa9",
+"funcs": [
+[
+"src/refmatrix/context.py",
+"_concept_rows"
+],
+[
+"src/refmatrix/context.py",
+"_entity_anchored_rows"
+],
+[
+"src/refmatrix/context.py",
+"build_context"
+],
+[
+"src/refmatrix/context.py",
+"direction_from_anchor"
+],
+[
+"src/refmatrix/context.py",
+"linkage_label"
+],
+[
+"src/refmatrix/primer.py",
+"build_primer"
+],
+[
+"src/refmatrix/shell_calls.py",
+"calls"
+],
+[
+"src/refmatrix/verbs.py",
+"require_daemon"
+]
+]
+},
+"bug-550": {
+"tier": "text",
+"tree": "e7fc370beb5113db5c997f320281290439354aa9",
+"funcs": [
+[
+"src/refmatrix/context.py",
+"_single_location"
+]
+]
+},
+"bug-551": {
+"tier": "text",
+"tree": "e7fc370beb5113db5c997f320281290439354aa9",
+"funcs": [
+[
+"src/refmatrix/context.py",
+"_concept_rows"
+],
+[
+"src/refmatrix/context.py",
+"_section_inbound_rows"
+]
+]
+},
+"bug-557": {
+"tier": "text",
+"tree": "e7fc370beb5113db5c997f320281290439354aa9",
+"funcs": [
+[
+"src/refmatrix/stm.py",
+"Stm.clear"
+]
+]
+},
+"bug-561": {
+"tier": "none",
+"tree": "7cfb0d74bcf2df2dcf8b4031a2827cbf6ae08e88",
+"funcs": []
+},
+"bug-562": {
+"tier": "text",
+"tree": "7cfb0d74bcf2df2dcf8b4031a2827cbf6ae08e88",
+"funcs": [
+[
+"src/refmatrix/coref.py",
+"apply"
+],
+[
+"src/refmatrix/hooks.py",
+"MOD_GUARD"
+],
+[
+"src/refmatrix/hooks.py",
+"install"
+],
+[
+"src/refmatrix/stm.py",
+"HookEnvelope.prompt"
+]
+]
+},
+"bug-563": {
+"tier": "text",
+"tree": "7cfb0d74bcf2df2dcf8b4031a2827cbf6ae08e88",
+"funcs": [
+[
+"src/refmatrix/cli/hub_cmds.py",
+"curator"
+],
+[
+"src/refmatrix/ingest_gmd.py",
+"_SourcePathIndex.moved"
+],
+[
+"src/refmatrix/verbs.py",
+"_curator_line._trailer"
+],
+[
+"src/refmatrix/verbs.py",
+"curator"
+],
+[
+"src/refmatrix/verbs.py",
+"task"
+],
+[
+"src/refmatrix/verbs_host.py",
+"Handler.route"
+]
+]
+},
+"bug-564": {
+"tier": "fix",
+"tree": "4867f71e2eddafb6a73b3da9da92685b2ff71f4c",
+"funcs": [
+[
+"src/refmatrix/cli/admin_cmds.py",
+"install_hooks"
+]
+]
+},
+"bug-565": {
+"tier": "text",
+"tree": "7cfb0d74bcf2df2dcf8b4031a2827cbf6ae08e88",
+"funcs": [
+[
+"src/refmatrix/stm.py",
+"Stm.record"
+],
+[
+"src/refmatrix/stm.py",
+"call_log_append"
+],
+[
+"src/refmatrix/stm_capture.py",
+"call_text"
+]
+]
+},
+"bug-566": {
+"tier": "text",
+"tree": "7cfb0d74bcf2df2dcf8b4031a2827cbf6ae08e88",
+"funcs": [
+[
+"src/refmatrix/modctl.py",
+"_write"
+],
+[
+"src/refmatrix/modctl.py",
+"enable"
+]
+]
+},
+"bug-567": {
+"tier": "none",
+"tree": "7cfb0d74bcf2df2dcf8b4031a2827cbf6ae08e88",
+"funcs": []
+},
+"bug-569": {
+"tier": "text",
+"tree": "7cfb0d74bcf2df2dcf8b4031a2827cbf6ae08e88",
+"funcs": [
+[
+"src/refmatrix/scan.py",
+"_overflow_line"
+]
+]
+},
+"bug-570": {
+"tier": "text",
+"tree": "7cfb0d74bcf2df2dcf8b4031a2827cbf6ae08e88",
+"funcs": [
+[
+"src/refmatrix/modctl.py",
+"_tail_text"
+],
+[
+"src/refmatrix/modctl.py",
+"status"
+]
+]
+},
+"bug-571": {
+"tier": "text",
+"tree": "7cfb0d74bcf2df2dcf8b4031a2827cbf6ae08e88",
+"funcs": [
+[
+"src/refmatrix/modgen.py",
+"main"
+]
+]
+},
+"bug-572": {
+"tier": "text",
+"tree": "7cfb0d74bcf2df2dcf8b4031a2827cbf6ae08e88",
+"funcs": [
+[
+"src/refmatrix/modgen.py",
+"_verbs"
+],
+[
+"src/refmatrix/pagerank.py",
+"_NeighborView.items"
+]
+]
+},
+"bug-573": {
+"tier": "none",
+"tree": "7cfb0d74bcf2df2dcf8b4031a2827cbf6ae08e88",
+"funcs": []
+},
+"bug-574": {
+"tier": "text",
+"tree": "7cfb0d74bcf2df2dcf8b4031a2827cbf6ae08e88",
+"funcs": [
+[
+"src/refmatrix/checks.py",
+"builtin_seen_failing"
+]
+]
+},
+"bug-584": {
+"tier": "text",
+"tree": "7cfb0d74bcf2df2dcf8b4031a2827cbf6ae08e88",
+"funcs": [
+[
+"src/refmatrix/cli/__init__.py",
+"_memory_write_root"
+],
+[
+"src/refmatrix/cli/memory_cmds.py",
+"_memory_write"
+],
+[
+"src/refmatrix/coref.py",
+"apply"
+],
+[
+"src/refmatrix/discovery.py",
+"_store_walk"
+],
+[
+"src/refmatrix/discovery.py",
+"refuse_storeless_memory_write"
+],
+[
+"src/refmatrix/discovery.py",
+"resolve_root"
+],
+[
+"src/refmatrix/discovery.py",
+"store_for_cwd"
+],
+[
+"src/refmatrix/mcp.py",
+"_target_root"
+],
+[
+"src/refmatrix/switches.py",
+"state"
+],
+[
+"src/refmatrix/taxonomy.py",
+"user_home"
+],
+[
+"src/refmatrix/telemetry.py",
+"summarize"
+],
+[
+"src/refmatrix/verbs.py",
+"refuse_storeless_verb_write"
+],
+[
+"src/refmatrix/verbs.py",
+"session"
+]
+]
+},
+"bug-587": {
+"tier": "text",
+"tree": "7cfb0d74bcf2df2dcf8b4031a2827cbf6ae08e88",
+"funcs": [
+[
+"src/refmatrix/bus.py",
+"Bus.archive"
+]
+]
+},
+"bug-588": {
+"tier": "text",
+"tree": "7cfb0d74bcf2df2dcf8b4031a2827cbf6ae08e88",
+"funcs": [
+[
+"src/refmatrix/hooks.py",
+"_counted"
+],
+[
+"src/refmatrix/hooks.py",
+"_curator_status_cmd"
+],
+[
+"src/refmatrix/stm.py",
+"HookEnvelope.prompt"
+]
+]
+},
+"bug-591": {
+"tier": "none",
+"tree": "7cfb0d74bcf2df2dcf8b4031a2827cbf6ae08e88",
+"funcs": []
+},
+"bug-593": {
+"tier": "text",
+"tree": "7cfb0d74bcf2df2dcf8b4031a2827cbf6ae08e88",
+"funcs": [
+[
+"src/refmatrix/coref.py",
+"apply"
+]
+]
+},
+"bug-594": {
+"tier": "text",
+"tree": "7cfb0d74bcf2df2dcf8b4031a2827cbf6ae08e88",
+"funcs": [
+[
+"src/refmatrix/coref.py",
+"apply"
+],
+[
+"src/refmatrix/mcp.py",
+"_target_root"
+],
+[
+"src/refmatrix/verbs.py",
+"local_write"
+],
+[
+"src/refmatrix/verbs.py",
+"refuse_storeless_verb_write"
+],
+[
+"src/refmatrix/verbs.py",
+"verb"
+],
+[
+"src/refmatrix/verbs.py",
+"writes_memory"
+]
+]
+},
+"bug-597": {
+"tier": "text",
+"tree": "7cfb0d74bcf2df2dcf8b4031a2827cbf6ae08e88",
+"funcs": [
+[
+"src/refmatrix/cli/__init__.py",
+"_DaemonWriter.link"
+],
+[
+"src/refmatrix/cli/__init__.py",
+"_matrix_verb"
+],
+[
+"src/refmatrix/cli/__init__.py",
+"_memory_write_root"
+],
+[
+"src/refmatrix/cli/__init__.py",
+"_root"
+],
+[
+"src/refmatrix/cli/catalog_cmds.py",
+"derive_denotes_cmd"
+],
+[
+"src/refmatrix/cli/focus_cmds.py",
+"_focus_verb"
+],
+[
+"src/refmatrix/cli/graph_cmds.py",
+"_canon_verb"
+],
+[
+"src/refmatrix/cli/graph_cmds.py",
+"canon"
+],
+[
+"src/refmatrix/cli/graph_cmds.py",
+"link"
+],
+[
+"src/refmatrix/cli/removal_cmds.py",
+"_curate"
+],
+[
+"src/refmatrix/cli/removal_cmds.py",
+"forget_cmd"
+],
+[
+"src/refmatrix/verbs.py",
+"Verb.run"
+],
+[
+"src/refmatrix/verbs.py",
+"canon"
+],
+[
+"src/refmatrix/verbs.py",
+"curate"
+],
+[
+"src/refmatrix/verbs.py",
+"memory"
+],
+[
+"src/refmatrix/verbs.py",
+"verb"
+],
+[
+"src/refmatrix/verbs.py",
+"writes_memory"
+]
+]
+},
+"bug-598": {
+"tier": "text",
+"tree": "7cfb0d74bcf2df2dcf8b4031a2827cbf6ae08e88",
+"funcs": [
+[
+"src/refmatrix/cli/catalog_cmds.py",
+"partition"
+],
+[
+"src/refmatrix/cli/catalog_cmds.py",
+"replica"
+],
+[
+"src/refmatrix/cli/catalog_cmds.py",
+"replica_merge"
+],
+[
+"src/refmatrix/daemon.py",
+"_cooperative_ingest"
+],
+[
+"src/refmatrix/daemon.py",
+"_daemon_bind"
+],
+[
+"src/refmatrix/daemon.py",
+"_op_ann_search"
+],
+[
+"src/refmatrix/daemon.py",
+"_op_replica_merge"
+],
+[
+"src/refmatrix/daemon.py",
+"_partition_keeping_yield"
+],
+[
+"src/refmatrix/daemon.py",
+"_writer_swap_refusal"
+],
+[
+"src/refmatrix/store.py",
+"Store.binding"
+]
+]
+},
+"bug-600": {
+"tier": "text",
+"tree": "7cfb0d74bcf2df2dcf8b4031a2827cbf6ae08e88",
+"funcs": [
+[
+"src/refmatrix/mcp.py",
+"_resolve_root"
+]
+]
+},
+"bug-601": {
+"tier": "text",
+"tree": "7cfb0d74bcf2df2dcf8b4031a2827cbf6ae08e88",
+"funcs": [
+[
+"src/refmatrix/memory_index.py",
+"RepairedIndex.written"
+],
+[
+"src/refmatrix/stm.py",
+"Stm._write_inflight"
+],
+[
+"src/refmatrix/stm.py",
+"_rmw_locked"
+],
+[
+"src/refmatrix/stm.py",
+"_tmp_for"
+],
+[
+"src/refmatrix/stm_capture.py",
+"observe"
+],
+[
+"src/refmatrix/verbs.py",
+"session"
+]
+]
+},
+"bug-604": {
+"tier": "text",
+"tree": "66ddc916963ef5393012878625336859964abb63",
+"funcs": [
+[
+"src/refmatrix/verbs.py",
+"session"
+]
+]
+},
+"bug-605": {
+"tier": "text",
+"tree": "66ddc916963ef5393012878625336859964abb63",
+"funcs": [
+[
+"src/refmatrix/bus.py",
+"Bus._render"
+],
+[
+"src/refmatrix/bus.py",
+"_field"
+]
+]
+},
+"bug-606": {
+"tier": "text",
+"tree": "66ddc916963ef5393012878625336859964abb63",
+"funcs": [
+[
+"src/refmatrix/bus.py",
+"Bus.wait"
+],
+[
+"src/refmatrix/caller.py",
+"caller"
+]
+]
+},
+"bug-610": {
+"tier": "none",
+"tree": "66ddc916963ef5393012878625336859964abb63",
+"funcs": []
+},
+"bug-611": {
+"tier": "none",
+"tree": "66ddc916963ef5393012878625336859964abb63",
+"funcs": []
+},
+"bug-612": {
+"tier": "text",
+"tree": "66ddc916963ef5393012878625336859964abb63",
+"funcs": [
+[
+"src/refmatrix/cli/hub_cmds.py",
+"bus"
+],
+[
+"src/refmatrix/cli/hub_cmds.py",
+"bus_wait"
+]
+]
+},
+"bug-613": {
+"tier": "text",
+"tree": "66ddc916963ef5393012878625336859964abb63",
+"funcs": [
+[
+"src/refmatrix/bus.py",
+"Bus.archive"
+]
+]
+},
+"bug-617": {
+"tier": "text",
+"tree": "66ddc916963ef5393012878625336859964abb63",
+"funcs": [
+[
+"src/refmatrix/backend.py",
+"DuckDBConnection.executemany"
+],
+[
+"src/refmatrix/backend.py",
+"bulk_write"
+],
+[
+"src/refmatrix/bus.py",
+"Bus._apply_acks"
+],
+[
+"src/refmatrix/cli/catalog_cmds.py",
+"replica_merge"
+]
+]
+},
+"bug-618": {
+"tier": "text",
+"tree": "66ddc916963ef5393012878625336859964abb63",
+"funcs": [
+[
+"src/refmatrix/daemon.py",
+"_daemon_bind"
+],
+[
+"src/refmatrix/daemon.py",
+"_op_top_concepts"
+]
+]
+},
+"bug-619": {
+"tier": "text",
+"tree": "66ddc916963ef5393012878625336859964abb63",
+"funcs": [
+[
+"src/refmatrix/agent_ledger.py",
+"check"
+],
+[
+"src/refmatrix/cli/ingest_cmds.py",
+"_tail_ingest_progress"
+],
+[
+"src/refmatrix/cli/ingest_cmds.py",
+"ingest"
+],
+[
+"src/refmatrix/cli/ingest_cmds.py",
+"ingest_status"
+],
+[
+"src/refmatrix/daemon.py",
+"_writer_swap_refusal"
+],
+[
+"src/refmatrix/modctl.py",
+"enable"
+],
+[
+"src/refmatrix/verbs_host.py",
+"Handler.route"
+]
+]
+},
+"bug-620": {
+"tier": "text",
+"tree": "66ddc916963ef5393012878625336859964abb63",
+"funcs": [
+[
+"src/refmatrix/daemon.py",
+"_op_ingest_path"
+]
+]
+},
+"bug-621": {
+"tier": "fix",
+"tree": "0d613cadf40ddcbe9ab7b9ff26776c308140499a",
+"funcs": [
+[
+"src/refmatrix/hub.py",
+"Hub._op_bus_wait"
+],
+[
+"src/refmatrix/verbs_host.py",
+"VerbHost.serve_hub"
+]
+]
+},
+"bug-622": {
+"tier": "fix",
+"tree": "0d613cadf40ddcbe9ab7b9ff26776c308140499a",
+"funcs": [
+[
+"src/refmatrix/hub.py",
+"Hub._op_bus_wait"
+],
+[
+"src/refmatrix/verbs_host.py",
+"VerbHost.serve_hub"
+]
+]
+},
+"bug-623": {
+"tier": "text",
+"tree": "66ddc916963ef5393012878625336859964abb63",
+"funcs": [
+[
+"src/refmatrix/cli/ingest_cmds.py",
+"_tail_ingest_progress"
+],
+[
+"src/refmatrix/cli/ingest_cmds.py",
+"ingest"
+],
+[
+"src/refmatrix/cli/ingest_cmds.py",
+"ingest_status"
+]
+]
+},
+"bug-625": {
+"tier": "text",
+"tree": "66ddc916963ef5393012878625336859964abb63",
+"funcs": [
+[
+"src/refmatrix/use_observations.py",
+"CueLookup.reply"
+],
+[
+"src/refmatrix/verbs.py",
+"session"
+]
+]
+},
+"bug-626": {
+"tier": "text",
+"tree": "66ddc916963ef5393012878625336859964abb63",
+"funcs": [
+[
+"src/refmatrix/daemon.py",
+"_read_with_fallback"
+],
+[
+"src/refmatrix/verbs.py",
+"snapshot_read"
+]
+]
+},
+"bug-635": {
+"tier": "text",
+"tree": "66ddc916963ef5393012878625336859964abb63",
+"funcs": [
+[
+"src/refmatrix/bus.py",
+"Bus.history"
+],
+[
+"src/refmatrix/jsonl_ledger.py",
+"append"
+]
+]
+},
+"bug-642": {
+"tier": "text",
+"tree": "66ddc916963ef5393012878625336859964abb63",
+"funcs": [
+[
+"src/refmatrix/compose.py",
+"preload_fallback"
+],
+[
+"src/refmatrix/compose.py",
+"with_skills"
+],
+[
+"src/refmatrix/instructions.py",
+"strip_generated"
+],
+[
+"src/refmatrix/partitions.py",
+"audit"
+]
+]
+},
+"bug-646": {
+"tier": "none",
+"tree": "66ddc916963ef5393012878625336859964abb63",
+"funcs": []
+},
+"bug-654": {
+"tier": "none",
+"tree": "66ddc916963ef5393012878625336859964abb63",
+"funcs": []
+},
+"bug-655": {
+"tier": "text",
+"tree": "66ddc916963ef5393012878625336859964abb63",
+"funcs": [
+[
+"src/refmatrix/coref.py",
+"apply"
+]
+]
+},
+"bug-656": {
+"tier": "path-only",
+"tree": "66ddc916963ef5393012878625336859964abb63",
+"funcs": []
+},
+"31a-spec-r1-B1": {
+"tier": "none",
+"tree": "c0de7dd03b7dc015761bba2efa56fc42edd79e3c",
+"funcs": []
+},
+"cah-r1-b-1": {
+"tier": "text",
+"tree": "cbbe9e3f180c1e754d6ff918c7454c1c9e8f10ba",
+"funcs": [
+[
+"src/refmatrix/stm.py",
+"session_id"
+]
+]
+},
+"cah-r1-b-2": {
+"tier": "fix",
+"tree": "54b34efe9ff8ac54fd2b6fce738dbdae6e76ef92",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"_memory_recall_impl"
+],
+[
+"src/refmatrix/cli.py",
+"_precompact_hook"
+],
+[
+"src/refmatrix/cli.py",
+"_recall_state_handoff"
+],
+[
+"src/refmatrix/cli.py",
+"handoff_gate"
+],
+[
+"src/refmatrix/cli.py",
+"handoff_pulled"
+],
+[
+"src/refmatrix/cli.py",
+"handoff_remind"
+],
+[
+"src/refmatrix/cli.py",
+"install_hooks"
+],
+[
+"src/refmatrix/cli.py",
+"save_state"
+],
+[
+"src/refmatrix/handoff.py",
+"_now_ts"
+],
+[
+"src/refmatrix/handoff.py",
+"_promote_digest"
+],
+[
+"src/refmatrix/handoff.py",
+"_record_event"
+],
+[
+"src/refmatrix/handoff.py",
+"_ss_sh"
+],
+[
+"src/refmatrix/handoff.py",
+"compose_save_state"
+],
+[
+"src/refmatrix/handoff.py",
+"finalize_save_state"
+],
+[
+"src/refmatrix/handoff.py",
+"gate_decision"
+],
+[
+"src/refmatrix/handoff.py",
+"gate_status"
+],
+[
+"src/refmatrix/handoff.py",
+"handoff_events"
+],
+[
+"src/refmatrix/handoff.py",
+"record_pull"
+],
+[
+"src/refmatrix/handoff.py",
+"remind_line"
+],
+[
+"src/refmatrix/handoff.py",
+"write_pulled_handoff"
+],
+[
+"src/refmatrix/hooks.py",
+"_claude_hook_block"
+],
+[
+"src/refmatrix/hooks.py",
+"_handoff_cmd"
+],
+[
+"src/refmatrix/telemetry.py",
+"hook_producer"
+],
+[
+"src/refmatrix/verbs.py",
+"save_state"
+]
+]
+},
+"t02-r1-S3": {
+"tier": "fix",
+"tree": "1121b4ea107b59db841ae8f9c934ee21a16497f6",
+"funcs": [
+[
+"src/refmatrix/daemon.py",
+"Daemon._join_pool_workers_for_host"
+],
+[
+"src/refmatrix/daemon.py",
+"Daemon.serve_forever"
+]
+]
+},
+"b318-r1-B1": {
+"tier": "fix",
+"tree": "9954e391428964e7375e07b4fc9e29057f9f63af",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"_git_call_repo"
+],
+[
+"src/refmatrix/cli.py",
+"_git_head_line"
+],
+[
+"src/refmatrix/cli.py",
+"_git_milestone_calls"
+],
+[
+"src/refmatrix/cli.py",
+"_recall_state_handoff"
+],
+[
+"src/refmatrix/cli.py",
+"_shell_segments"
+],
+[
+"src/refmatrix/cli.py",
+"focus_hook"
+],
+[
+"src/refmatrix/cli.py",
+"recall_state"
+],
+[
+"src/refmatrix/handoff.py",
+"_focus_digest"
+],
+[
+"src/refmatrix/stm.py",
+"Stm.inflight_begin"
+]
+]
+},
+"i1e-r1-B2": {
+"tier": "fix",
+"tree": "a7e2bca5f8928d696d43ab75d236ff9a62e5b8a6",
+"funcs": [
+[
+"src/refmatrix/checks.py",
+"Report.as_dict"
+],
+[
+"src/refmatrix/checks.py",
+"builtin_fixed_is_reachable"
+],
+[
+"src/refmatrix/checks.py",
+"format_report"
+],
+[
+"src/refmatrix/checks.py",
+"run_checks"
+],
+[
+"src/refmatrix/cli.py",
+"rules_check"
+],
+[
+"src/refmatrix/cli.py",
+"save_state"
+],
+[
+"src/refmatrix/instructions.py",
+"_post_checks"
+],
+[
+"src/refmatrix/instructions.py",
+"fire"
+]
+]
+},
+"h1c2-r1-B1": {
+"tier": "fix",
+"tree": "fe82d4bdeb7af9ca4167a73917059f47f397b8d6",
+"funcs": [
+[
+"src/refmatrix/cli.py",
+"init"
+],
+[
+"src/refmatrix/compose.py",
+"Backup._fresh_dir"
+],
+[
+"src/refmatrix/compose.py",
+"Backup.save"
+],
+[
+"src/refmatrix/compose.py",
+"Standing.versions"
+],
+[
+"src/refmatrix/compose.py",
+"class_lines"
+],
+[
+"src/refmatrix/compose.py",
+"decide"
+],
+[
+"src/refmatrix/compose.py",
+"place"
+],
+[
+"src/refmatrix/compose.py",
+"preflight_targets"
+],
+[
+"src/refmatrix/compose.py",
+"write_files"
+],
+[
+"src/refmatrix/hooks.py",
+"_check_git_hooks"
+],
+[
+"src/refmatrix/hooks.py",
+"_install_briefing"
+],
+[
+"src/refmatrix/hooks.py",
+"_install_composed"
+],
+[
+"src/refmatrix/hooks.py",
+"_install_git_hooks"
+],
+[
+"src/refmatrix/hooks.py",
+"install"
+],
+[
+"src/refmatrix/init_agents.py",
+"_install_user_level"
+],
+[
+"src/refmatrix/init_agents.py",
+"install_commands"
+]
+]
+},
+"0904-B2": {
+"tier": "fix",
+"tree": "79f1977d9819d69a1d518999bbbe9c12978e47c8",
+"funcs": [
+[
+"src/refmatrix/cli/__init__.py",
+"_resolve_query_env"
+],
+[
+"src/refmatrix/cli/hub_cmds.py",
+"_curator_line_already_said"
+],
+[
+"src/refmatrix/cli/hub_cmds.py",
+"curator_status"
+],
+[
+"src/refmatrix/cli/learn_cmds.py",
+"_switch_status"
+],
+[
+"src/refmatrix/cli/memory_cmds.py",
+"_memory_recall_impl"
+],
+[
+"src/refmatrix/cli/memory_cmds.py",
+"_stm_mod_agent"
+],
+[
+"src/refmatrix/cli/scan_cmds.py",
+"scan_prompt_cmd"
+],
+[
+"src/refmatrix/mcp.py",
+"serve_stdio"
+],
+[
+"src/refmatrix/stm.py",
+"is_agent_message"
+],
+[
+"src/refmatrix/verbs.py",
+"resolve_session_source"
+]
+]
+},
+"0902-r1-B1": {
+"tier": "text",
+"tree": "c4e81660eee49aba62e0ad4b37db0f05020e25fe",
+"funcs": [
+[
+"src/refmatrix/checks.py",
+"_error_text"
+],
+[
+"src/refmatrix/checks.py",
+"_short_row_error"
+]
+]
+}
+}

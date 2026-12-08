@@ -139,6 +139,12 @@ did not.
   `workflow/ledgers/`; a row is entered there before any plan is amended. {#ledgers}
 - **Proportionate process.** Before running a band, a round or a table, say what it buys in
   this case; propose the lighter path first. {#proportionate}
+- **Limits give way to correctness** (L564, the user: "any limit that negatively impacts
+  correctness or required specificity is exceedable"). A length, count, size, round or time limit
+  is a default: where keeping it would make the work wrong or leave out what it must say, exceed
+  it and say why. Run limits by the agent's raise request (L558); a code-enforced cap (an inject
+  unit's size, a hook budget) by moving detail behind a pointer, or a ruling, never by cutting
+  what is needed. {#limits}
 - **Measure before deciding**, read-only, on a copy of `catalog.read.duckdb`. {#measure}
 - **A timing states its conditions** (the user, 2026-11-26: "do the latest changes for the
   utilization/command efficiency have any impact on measurements past or planned?"). Any latency

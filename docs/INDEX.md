@@ -39,6 +39,7 @@ rel: catalogs -> [[refmatrix/adr-0005-memory-dir-layout]]
 rel: catalogs -> [[refmatrix/adr-0006-module-layout-and-layering]]
 rel: catalogs -> [[refmatrix/adr-0007-instruction-architecture]]
 rel: catalogs -> [[refmatrix/adr-0008-two-tier-verb-host]]
+rel: catalogs -> [[refmatrix/adr-0009-context-pool-and-selection]]
 
 | Doc | Hook |
 |-----|------|
@@ -51,6 +52,7 @@ rel: catalogs -> [[refmatrix/adr-0008-two-tier-verb-host]]
 | [[refmatrix/adr-0006-module-layout-and-layering]] | Module layout and import layering for the 29.5 split: `cli` and `store` each stay one namespace read late by attribute; imports point down (adapters, `verbs`, engine) under an import census with two owned exceptions; one CLI copy under `python -m`; a 3,000-line ceiling with dated exceptions (Accepted) |
 | [[refmatrix/adr-0007-instruction-architecture]] | Instruction architecture: each rule delivered by its trigger event (deny, path rule, skill, check, agent start) from one generated unit, injected once, with a ledger row; always-on ≤ 10,000 B beside the PRIMER (Accepted) |
 | [[refmatrix/adr-0008-two-tier-verb-host]] | The two-tier verb host for the mod: each store's daemon serves that store's verbs only, on `rmxd-http.sock`, in process with no self-dial, on five lanes of its own; the hub serves the global tier (24.3); session required; 25 s synchronous, submit-then-poll above it; idempotency keys settled in the write's own transaction; the engine never imports `verbs` (Accepted) |
+| [[refmatrix/adr-0009-context-pool-and-selection]] | The context pool (plan 36): every memory, lesson, registry row, ruling and unit is one item with one header in its own file; named code areas by globs as the one place vocabulary, the SA question as the second axis; six modes read from STM; `select(event, who, mode, cue)` packs every push channel from a daemon-free snapshot; one once-ledger with a held set; one delivery row; one curator verb and one promotion ladder, budgets kept at write time (Accepted, L576) |
 
 ## Authoring guides {#guides}
 

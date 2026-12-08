@@ -1,0 +1,4 @@
+A1 check: 341295f9 src/refmatrix/cli.py: 6768 statement lines, 3181 with a literal unique in the file there and once in src at the base
+  blame --reverse carries 3067 to the base (3067 of them into another path); calls 114 not surviving = 0.036 (pre-registered cut 0.05) -> follows the split: True
+  last commit of the lost lines: [('39abb045d9', 90), ('fb0f79bced', 9), ('d80f6b3450', 6), ('8e33662aa4', 4), ('46141fe8d9', 3)]
+  F2 forward blame -C -C maps 3 of the 114 lost lines, 3 to the literal's line

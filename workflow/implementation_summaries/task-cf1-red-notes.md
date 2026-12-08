@@ -13,8 +13,8 @@ metadata:
 
 rel: implements -> [[agent-brief-red-cf1]]
 rel: evidence-for -> [[task-cf1-hook-report-surface#red]]
-rel: related-to -> [[bug_registry#bug-497]]
-rel: related-to -> [[bug_registry#bug-528]]
+rel: related-to -> [[finished-bugs#bug-497]]
+rel: related-to -> [[finished-bugs#bug-528]]
 
 Branch `red-cf1`, base `9069ec18` (master with the approved spec). Tests: new `tests/test_hook_reports.py`
 (R1-R3), `tests/test_hook_wiring.py` (R4 as the `every-kind` case, R5), `tests/test_memory_index.py` (R6).

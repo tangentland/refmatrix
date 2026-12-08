@@ -5,10 +5,10 @@ title: "brief: what a dispatch brief names before an agent starts"
 tags: [instruction-unit, skill, brief, dispatch]
 metadata:
   node_type: skill
-  version: 2.2.2
-  installed_from: "0.90.2+b62c90eccc32"
+  version: 2.3.1
+  installed_from: "0.93.1+ab723578880a"
 name: brief
-description: "Write an agent brief: a fixed template plus the task's delta, 40 lines or fewer; the kind of work, the clone, branch, base sha, what to read, the artifact, the hard rules, the orient-first step, and every ruling the agent needs."
+description: "Write an agent brief: a fixed template plus the task's delta, as long as the task needs and concise; the kind of work, the clone, branch, base sha, what to read, the artifact, the hard rules, the orient-first step, and every ruling the agent needs."
 unit:
   kind: skill
   bind:
@@ -38,7 +38,8 @@ unit:
 # brief {#root}
 
 The one home of the brief rule (census R136). The lead writes a brief for every agent it
-dispatches: the project's fixed template plus the task's delta, 40 lines or fewer. `brief-gate`
+dispatches: the project's fixed template plus the task's delta, as long as the task needs and
+concise, with no line limit. `brief-gate`
 delivers the checklist below at the first Agent call of a context.
 {#lead}
 
@@ -59,11 +60,11 @@ Before dispatching, the brief names:
 6. **Orient first:** a memory recall on the task, a context lookup on each named file, and a
    bug-registry search on the area, with the findings named in the report.
 7. **Every ruling it needs,** sent with the brief; it asks the lead where its sources are
-   silent or disagree (L562).
+   silent or disagree.
 8. **A time box and the run limits,** and that it reports when done or blocked. The limits
    are one column-0 line, `limits: tool_calls=N commits=N lane_runs=N active_min=N`, every key
    stated (never the class default). Near a limit the agent is told once and asks for a raise it expects to need:
-   the shas done, what is left, the amount and why (L558). At a limit the hook denies all but
+   the shas done, what is left, the amount and why. At a limit the hook denies all but
    SendMessage and the agent reports with that request; it cannot edit its brief. The lead
    judges whether it is effective and grants a raise only on a request: a `limits:` line below
    `## Amendments` saying why.
@@ -77,5 +78,6 @@ If this call was held, retry it.
 ## Why {#why}
 
 An agent knows only its brief. A missing clone, base sha or rule is the gap it fills with a
-guess: a write to a live store, a test run on an uncommitted tree, a ruling it never saw. A long
-brief buries the delta the agent needs.
+guess: a write to a live store, a test run on an uncommitted tree, a ruling it never saw. A brief
+cut to a line count drops what the agent needs the same way; padding and restated context
+bury the delta, so it stays concise.

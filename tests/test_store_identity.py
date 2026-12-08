@@ -2,7 +2,7 @@
 `<store>/.refmatrix/identity.json`, and the verb `rmx_store_identity` / `rmx daemon identity`
 reads it.
 
-RED tests from `workflow/plans/plan-24-mod-transport-tasks/task-24.1-store-runtime-identity.md`
+RED tests from `workflow/finished/plans/plan-24-mod-transport-tasks/task-24.1-store-runtime-identity.md`
 (`#acceptance` AC-1..AC-6). Written 2026-12-01 by red-241 BEFORE the fix; the GREEN builder makes
 them pass and never edits them.
 

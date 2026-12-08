@@ -715,6 +715,14 @@ STANCE_BEGIN = "<!-- rmx:practice-stance:begin -->"
 STANCE_END = "<!-- rmx:practice-stance:end -->"
 STANCE_MARKER = "<!-- rmx:practice-stance -->"
 _STANCE_RE = re.compile(re.escape(STANCE_BEGIN) + r".*?" + re.escape(STANCE_END), re.S)
+# bug-642 (2026-12-07): a named teammate gets none of its definition's preloaded skill bodies
+# (Claude Code 2.1.337; a plain subagent gets them), so the render writes, between this pair, one
+# line naming each skill of the agent's `skills:` line and its file to read; the core holds the
+# marker. Generated from the same list as the `skills:` line, so the two cannot drift.
+PRELOADS_BEGIN = "<!-- rmx:preloads:begin -->"
+PRELOADS_END = "<!-- rmx:preloads:end -->"
+PRELOADS_MARKER = "<!-- rmx:preloads -->"
+_PRELOADS_RE = re.compile(re.escape(PRELOADS_BEGIN) + r".*?" + re.escape(PRELOADS_END), re.S)
 # Frontmatter keys an installed copy holds that the render writes for the project: its GMD `id:`
 # (the project's own, task-H1.a AC-2) and the agent's `skills:` preload list (task-H1.b D7).
 GENERATED_KEYS = ("id", "skills")
@@ -726,10 +734,12 @@ _SEMVER_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
 def strip_generated(text: str) -> str:
     """`text` with its generated parts removed (task-H1.c D7): in the leading frontmatter block,
     each GENERATED_KEYS key with its continuation lines (an indented or `- ` block list) and every
-    `installed_from:` line; in the whole text, the stance between its markers, reduced to the
-    core's one marker. Nothing else changes, so every other frontmatter line (`tools:`, `model:`,
-    `metadata.version`, ...) still counts."""
+    `installed_from:` line; in the whole text, the stance between its markers and the preload
+    fallback between its markers (bug-642), each reduced to the core's one marker. Nothing else
+    changes, so every other frontmatter line (`tools:`, `model:`, `metadata.version`, ...) still
+    counts."""
     text = _STANCE_RE.sub(STANCE_MARKER, text)
+    text = _PRELOADS_RE.sub(PRELOADS_MARKER, text)
     lines = text.splitlines(keepends=True)
     if not lines or lines[0].rstrip("\n") != "---":
         return text

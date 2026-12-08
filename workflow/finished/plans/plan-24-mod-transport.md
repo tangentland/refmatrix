@@ -5,9 +5,9 @@ title: "Plan 24: refmatrix's Claude Code integration as a mod — tighter integr
 tags: [plan, mod, plugin, hooks, mcp, transport, http, integration]
 metadata:
   node_type: plan
-  status: in-progress
+  status: completed
   created: 2026-10-20
-  updated: 2026-11-29
+  updated: 2026-12-07
 ---
 
 # Plan 24: mod transport {#root}
@@ -164,11 +164,11 @@ Every spec is `approved` (L365). "Open" is what is not yet settled in it: a `to 
 - **The held items** have left this plan for the mod work ([[#d1-superseded]], [[#mod-work]]).
   {#phase-held}
 
-**Process (L355 (c), L356, L357).** One agent writes a task's tests and its change, each test
-seen failing first; the lead reads the diff; the task's tests and every importer's pass in a
-lane slot. A critical-path task gets its one ch-bsd pass before it merges: 24.2a, 24.2, 24.3,
-24.5, 24.6, 24.7 and 24.8 (it edits the hook generator's matcher) are critical-path; 24.0 (no
-`src/`), 24.1 and 24.4 are not. Tests are
+**Process (L355 (c), L356, L357; superseded in part by L387).** One agent writes a task's tests
+and its change, each test seen failing first; the lead reads the diff; the task's tests pass in a
+lane slot. The per-task ch-bsd pass on the critical path was retired by L387 (process-v2): the
+tasks were reviewed by the release passes of 0.92.0 and 0.93.0, and 0.93.0's was plan-24's
+completion pass (L510). Tests are
 named for the behaviour, in the feature's file (CLAUDE.md `#test-discipline`); no spec here
 names a `test_task24_*` file any more. Each spec is read once more against master when it is
 next (L165), and an ADR for the two-tier verb host is authored by ch-architect before 24.2 is

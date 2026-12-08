@@ -1,0 +1,175 @@
+rows 73 {'M7': 20, 'CLOSED': 18, 'OPEN': 1, 'M8': 25, 'FWD': 9}
+joined to a brief: 67 ; not joined: [('t03-confirm-A2', []), ('bug-228', ['21.1-RED']), ('bug-184', ['21.1-RED']), ('bug-196', ['21.1-GREEN']), ('bug-141', ['bug-109-GREEN']), ('bug-226', ['3.6-r10-GREEN'])]
+prior is a pool item available at the author's cut: 46
+  out: b2-r1-B1 [sal] unit: ['NOPOOL:unit(self-audit#q-loud)']
+  out: i1e-r1-B3 [sal] always-on: ['NOPOOL:always-on(claude#no-silent-failures)']
+  out: h1c2-r1-B2 [sal] after-cut: ['NOPOOL:report-finding(bsd-h1c1-c#c-s1)', 'bsd-pattern-write-outside-the-preflight']
+  out: h1c2-c-B3 [sal] after-cut: ['NOPOOL:report-finding(bsd-h1c2-r1#b3)', 'bsd-pattern-hint-route-not-followed']
+  out: 0900-r1-B2 [sal] after-cut: ['NOPOOL:report-finding(bsd-h1c2-r1#s1)', 'bsd-pattern-hint-route-not-followed']
+  out: 0900-r1-B1 [sal] report-finding: ['NOPOOL:report-finding(bsd-i1b3-r1#b-3)']
+  out: 267e-B1 [sal] spec: ['NOPOOL:spec(task-19.3#requirements)']
+  out: 267e-B4 [sal] report-finding: ['NOPOOL:report-finding(bsd-0900-r1#b3)']
+  out: 267-B4 [sal] report-finding: ['NOPOOL:report-finding(bsd-267-early#b4)']
+  out: bug-262 [sal] spec: ['NOPOOL:spec(task-bug216#r13)']
+  out: bug-260 [sal] spec: ['NOPOOL:spec(task-bug216#r13)']
+  out: bug-245 [sal] always-on: ['NOPOOL:always-on(claude#before-commit)']
+  out: bug-249 [sal] after-cut: ['feedback_repo_gate_before_persisting_reports']
+  out: bug-213 [sal] spec: ['NOPOOL:spec(task-26.4#requirements)']
+  out: bug-158 [sal] spec: ['NOPOOL:spec(task-3.7#c7)']
+  out: bug-276 [sal] spec: ['NOPOOL:spec(task-31.5#r0-6-list)']
+  out: bug-295 [sal] spec: ['NOPOOL:spec(task-26.6#rm-one-corpus)']
+  out: bug-308 [sal] spec: ['NOPOOL:spec(task-compaction-as-handoff#r3b)']
+  out: bug-605 [sal] spec: ['NOPOOL:spec(task-6d-bus-wake#risk-other)']
+  out: bug-618 [sal] always-on: ['NOPOOL:always-on(claude#test-discipline)']
+  out: bug-636 [sal] after-cut: ['bug-630']
+  out by kind: {'unit': 1, 'always-on': 3, 'after-cut': 5, 'report-finding': 3, 'spec': 9}
+
+== headline: coarse areas, hop, all kinds, area-free tier
+  all in-pool rows: 1K 1/46 [0.00,0.11]; 2K 4/46 [0.03,0.20]; 4K 8/46 [0.09,0.31]
+  retrieval: 1K 1/29 [0.01,0.17]; 2K 3/29 [0.04,0.26]; 4K 7/29 [0.12,0.42]
+  salience: 1K 0/17 [0.00,0.18]; 2K 1/17 [0.01,0.27]; 4K 1/17 [0.01,0.27]
+  M9's 13: 1K 0/13 [0.00,0.23]; 2K 1/13 [0.01,0.33]; 4K 4/13 [0.13,0.58]
+  best prior rank median 144; ranks <= 10: 1, <= 30: 8, <= 100: 23, unranked 4; candidates median 1149
+  bytes the block needs to hold the prior: median 18611; quartiles 5736 / 69894; <= 8 KB 17, <= 16 KB 23, never 4
+  bytes median 1K 952 (6 items), 2K 1986 (15 items), 4K 4052 (30 items)
+== mode filter
+  all in-pool rows: 1K 1/46 [0.00,0.11]; 2K 4/46 [0.03,0.20]; 4K 8/46 [0.09,0.31]
+  retrieval: 1K 1/29 [0.01,0.17]; 2K 3/29 [0.04,0.26]; 4K 7/29 [0.12,0.42]
+  salience: 1K 0/17 [0.00,0.18]; 2K 1/17 [0.01,0.27]; 4K 1/17 [0.01,0.27]
+  M9's 13: 1K 0/13 [0.00,0.23]; 2K 1/13 [0.01,0.33]; 4K 4/13 [0.13,0.58]
+  best prior rank median 166; ranks <= 10: 1, <= 30: 9, <= 100: 20, unranked 11; candidates median 887
+  bytes the block needs to hold the prior: median 23118; quartiles 6073 / 154466; <= 8 KB 15, <= 16 KB 21, never 11
+  bytes median 1K 952 (6 items), 2K 1987 (15 items), 4K 4022 (30 items)
+== no area-free tier
+  all in-pool rows: 1K 0/46 [0.00,0.08]; 2K 3/46 [0.02,0.18]; 4K 7/46 [0.08,0.28]
+  retrieval: 1K 0/29 [0.00,0.12]; 2K 2/29 [0.02,0.22]; 4K 6/29 [0.10,0.38]
+  salience: 1K 0/17 [0.00,0.18]; 2K 1/17 [0.01,0.27]; 4K 1/17 [0.01,0.27]
+  M9's 13: 1K 0/13 [0.00,0.23]; 2K 1/13 [0.01,0.33]; 4K 4/13 [0.13,0.58]
+  best prior rank median 146; ranks <= 10: 0, <= 30: 7, <= 100: 22, unranked 17; candidates median 371
+  bytes the block needs to hold the prior: median 20469; quartiles 6134 / 1000000000; <= 8 KB 16, <= 16 KB 22, never 17
+  bytes median 1K 952 (6 items), 2K 1986 (15 items), 4K 4052 (30 items)
+== brief only (no hop)
+  all in-pool rows: 1K 3/46 [0.02,0.18]; 2K 3/46 [0.02,0.18]; 4K 7/46 [0.08,0.28]
+  retrieval: 1K 2/29 [0.02,0.22]; 2K 2/29 [0.02,0.22]; 4K 6/29 [0.10,0.38]
+  salience: 1K 1/17 [0.01,0.27]; 2K 1/17 [0.01,0.27]; 4K 1/17 [0.01,0.27]
+  M9's 13: 1K 1/13 [0.01,0.33]; 2K 1/13 [0.01,0.33]; 4K 4/13 [0.13,0.58]
+  best prior rank median 261; ranks <= 10: 3, <= 30: 7, <= 100: 15, unranked 14; candidates median 896
+  bytes the block needs to hold the prior: median 32262; quartiles 9140 / 1000000000; <= 8 KB 11, <= 16 KB 17, never 14
+  bytes median 1K 987 (6 items), 2K 1950 (14 items), 4K 4000 (30 items)
+== fine areas (module)
+  all in-pool rows: 1K 1/46 [0.00,0.11]; 2K 6/46 [0.06,0.26]; 4K 9/46 [0.11,0.33]
+  retrieval: 1K 1/29 [0.01,0.17]; 2K 5/29 [0.08,0.35]; 4K 8/29 [0.15,0.46]
+  salience: 1K 0/17 [0.00,0.18]; 2K 1/17 [0.01,0.27]; 4K 1/17 [0.01,0.27]
+  M9's 13: 1K 0/13 [0.00,0.23]; 2K 2/13 [0.04,0.42]; 4K 4/13 [0.13,0.58]
+  best prior rank median 103; ranks <= 10: 1, <= 30: 9, <= 100: 23, unranked 7; candidates median 1010
+  bytes the block needs to hold the prior: median 13954; quartiles 4447 / 76475; <= 8 KB 20, <= 16 KB 25, never 7
+  bytes median 1K 952 (6 items), 2K 1989 (15 items), 4K 4035 (30 items)
+== fine areas + mode filter
+  all in-pool rows: 1K 1/46 [0.00,0.11]; 2K 6/46 [0.06,0.26]; 4K 10/46 [0.12,0.36]
+  retrieval: 1K 1/29 [0.01,0.17]; 2K 5/29 [0.08,0.35]; 4K 9/29 [0.17,0.49]
+  salience: 1K 0/17 [0.00,0.18]; 2K 1/17 [0.01,0.27]; 4K 1/17 [0.01,0.27]
+  M9's 13: 1K 0/13 [0.00,0.23]; 2K 2/13 [0.04,0.42]; 4K 4/13 [0.13,0.58]
+  best prior rank median 212; ranks <= 10: 1, <= 30: 10, <= 100: 20, unranked 14; candidates median 843
+  bytes the block needs to hold the prior: median 28375; quartiles 4474 / 1000000000; <= 8 KB 18, <= 16 KB 23, never 14
+  bytes median 1K 952 (6 items), 2K 1989 (15 items), 4K 4039 (30 items)
+== fine areas, no area-free tier
+  all in-pool rows: 1K 0/46 [0.00,0.08]; 2K 5/46 [0.05,0.23]; 4K 8/46 [0.09,0.31]
+  retrieval: 1K 0/29 [0.00,0.12]; 2K 4/29 [0.05,0.31]; 4K 7/29 [0.12,0.42]
+  salience: 1K 0/17 [0.00,0.18]; 2K 1/17 [0.01,0.27]; 4K 1/17 [0.01,0.27]
+  M9's 13: 1K 0/13 [0.00,0.23]; 2K 2/13 [0.04,0.42]; 4K 4/13 [0.13,0.58]
+  best prior rank median 113; ranks <= 10: 0, <= 30: 8, <= 100: 22, unranked 20; candidates median 294
+  bytes the block needs to hold the prior: median 15211; quartiles 4638 / 1000000000; <= 8 KB 19, <= 16 KB 24, never 20
+  bytes median 1K 952 (6 items), 2K 1989 (15 items), 4K 4035 (30 items)
+== fine areas, brief only
+  all in-pool rows: 1K 3/46 [0.02,0.18]; 2K 5/46 [0.05,0.23]; 4K 8/46 [0.09,0.31]
+  retrieval: 1K 2/29 [0.02,0.22]; 2K 4/29 [0.05,0.31]; 4K 7/29 [0.12,0.42]
+  salience: 1K 1/17 [0.01,0.27]; 2K 1/17 [0.01,0.27]; 4K 1/17 [0.01,0.27]
+  M9's 13: 1K 1/13 [0.01,0.33]; 2K 2/13 [0.04,0.42]; 4K 4/13 [0.13,0.58]
+  best prior rank median 285; ranks <= 10: 4, <= 30: 8, <= 100: 17, unranked 17; candidates median 837
+  bytes the block needs to hold the prior: median 38813; quartiles 7948 / 1000000000; <= 8 KB 12, <= 16 KB 18, never 17
+  bytes median 1K 979 (7 items), 2K 1976 (14 items), 4K 4030 (30 items)
+== A1 graph-scoped block (one hop 1), strength order
+  all in-pool rows: 1K 0/46 [0.00,0.08]; 2K 1/46 [0.00,0.11]; 4K 9/46 [0.11,0.33]
+  retrieval: 1K 0/29 [0.00,0.12]; 2K 0/29 [0.00,0.12]; 4K 6/29 [0.10,0.38]
+  salience: 1K 0/17 [0.00,0.18]; 2K 1/17 [0.01,0.27]; 4K 3/17 [0.06,0.41]
+  M9's 13: 1K 0/13 [0.00,0.23]; 2K 0/13 [0.00,0.23]; 4K 3/13 [0.08,0.50]
+  walk reaches the prior at any rank: 31/46; best rank median 97; <= 30: 9; candidates median 596; bytes median 951, 2036, 4057
+  reached at 2K: ['t03-r1-S3']
+  walk reaches, any rank: ['0902-r1-B1', '0904-B2', '0910-B1', '267-B5', '267e-B6', '311-r1-B1', '315-r1-S4', '31a-spec-r1-B1', '31a-spec-r1-B2', '31b-spec-r1-B2', 'b318-r1-B1', 'bug-171', 'bug-198', 'bug-199', 'bug-200', 'bug-253', 'bug-278', 'bug-285', 'bug-563', 'bug-564', 'bug-565', 'cah-r1-b-1', 'cah-r1-b-2', 'cah-r1-s-2', 'h1c2-r1-B1', 't02-r1-B1', 't02-r1-B2', 't02-r1-S3', 't03-r1-B1', 't03-r1-S3', 't06-r1-b-2']
+== A1 graph-scoped block (one hop 0), strength order
+  all in-pool rows: 1K 0/46 [0.00,0.08]; 2K 2/46 [0.01,0.15]; 4K 7/46 [0.08,0.28]
+  retrieval: 1K 0/29 [0.00,0.12]; 2K 2/29 [0.02,0.22]; 4K 6/29 [0.10,0.38]
+  salience: 1K 0/17 [0.00,0.18]; 2K 0/17 [0.00,0.18]; 4K 1/17 [0.01,0.27]
+  M9's 13: 1K 0/13 [0.00,0.23]; 2K 1/13 [0.01,0.33]; 4K 3/13 [0.08,0.50]
+  walk reaches the prior at any rank: 22/46; best rank median 99999; <= 30: 7; candidates median 167; bytes median 931, 1940, 3999
+  reached at 2K: ['315-r1-S4', 'bug-564']
+  walk reaches, any rank: ['0902-r1-B1', '0904-B2', '0910-B1', '267-B5', '267e-B6', '311-r1-B1', '315-r1-S4', '31a-spec-r1-B1', 'b318-r1-B1', 'bug-171', 'bug-198', 'bug-199', 'bug-200', 'bug-253', 'bug-285', 'bug-563', 'bug-564', 'bug-565', 'cah-r1-b-1', 'cah-r1-b-2', 'cah-r1-s-2', 'h1c2-r1-B1']
+
+ROW TABLE (headline variant; fine in brackets): id | source | class | authors | areas | prior | best rank (fine) | in block 1/2/4K (fine) | block items 4K | on defect area 1/2/4K
+31a-spec-r1-B1 | M7 | sal | arch-31a:spec | daemon,hooks,lanes,memory,mod,process,retrieval,stm,store,verbs | bug-214 | 651 (576) | 000 (000) | 29 | 0/0/0 | defect -
+31a-spec-r1-B2 | M7 | ret | arch-31a:spec | daemon,hooks,lanes,memory,mod,process,retrieval,stm,store,verbs | impression_bsd_registry_row_deferral | 46 (45) | 000 (000) | 29 | 0/0/0 | defect -
+31b-spec-r1-B1 | M7 | ret | arch-31b:spec | hooks,lanes,memory,mod,process,retrieval,store,verbs | impression_bsd_ledger_2026_11_10#imp-clear-on-the-failed-item | 1044 (905) | 000 (000) | 29 | 0/0/0 | defect -
+31b-spec-r1-B2 | M7 | ret | arch-31b:spec | hooks,lanes,memory,mod,process,retrieval,store,verbs | NOPOOL:registry-doc; impression_bsd_registry_row_deferral | 41 (31) | 000 (000) | 29 | 0/0/0 | defect -
+t02-r1-B1 | M7 | ret | red-t02:buil,green-t02:buil | daemon,hooks,hub,lanes,memory,mod,retrieval,stm,store,verbs | bsd-pattern-guard-cannot-fire | 463 (397) | 000 (000) | 30 | 0/3/8 | defect daemon
+t02-r1-B2 | M7 | ret | red-t02:buil,green-t02:buil | daemon,hooks,hub,lanes,memory,mod,retrieval,stm,store,verbs | NOPOOL:registry-doc; impression_bsd_registry_row_deferral | 47 (42) | 000 (000) | 30 | 6/13/28 | defect daemon,hooks,lanes,mod,retrieval,store,verbs
+t03-r1-B1 | M7 | ret | green-t03:buil | daemon,hooks,hub,lanes,memory,mod,process,retrieval,stm,store,verbs | bsd-pattern-partial-bound; impression_bsd_ledger_2026_10_07#imp-budget-view-shares-the-lock | 37 (34) | 000 (000) | 30 | 2/6/11 | defect daemon,retrieval
+t06-r1-b-1 | M7 | sal | t06-run:buil | daemon,hooks,hub,lanes,memory,mod,retrieval,stm,store,verbs | feedback_measure_the_outcome_not_the_wall | 534 (452) | 000 (000) | 30 | 2/3/3 | defect retrieval
+t06-r1-b-2 | M7 | sal | t06-run:buil | daemon,hooks,hub,lanes,memory,mod,retrieval,stm,store,verbs | feedback_causal_story_before_evidence | 469 (387) | 000 (000) | 30 | 0/0/0 | defect -
+294a-r1-b-1 | M7 | ret | red-294a:buil,green-294a:buil | daemon,hooks,hub,lanes,memory,mod,retrieval,stm,store,verbs | impression_bsd_ledger_2026_11_09e#imp-carry-rule-eats-own-output | 1206 (1091) | 000 (000) | 30 | 2/3/4 | defect lanes
+cah-r1-b-1 | M7 | ret | red-cah:buil,green-cah:buil | hooks,lanes,memory,stm | bug-103; reference_claude_code_mod_probe_facts | 24 (19) | 001 (001) | 30 | 6/14/30 | defect hooks,memory
+cah-r1-b-2 | M7 | ret | red-cah:buil,green-cah:buil | hooks,lanes,memory,stm | bug-103; reference_claude_code_mod_probe_facts | 24 (19) | 001 (001) | 30 | 6/14/30 | defect hooks,memory
+t02-r1-S3 | M7 | sal | red-t02:buil,green-t02:buil | daemon,hooks,hub,lanes,memory,mod,retrieval,stm,store,verbs | bug-051 | 310 (261) | 000 (000) | 30 | 4/9/15 | defect daemon,lanes,retrieval
+315-r1-S4 | M7 | ret | red-315:buil,green-315:buil | daemon,hooks,lanes,process,retrieval,stm,store,verbs | impression_bsd_quoted_line_sibling | 15 (15) | 011 (011) | 29 | 2/4/7 | defect stm,verbs
+294a-r1-s-1 | M7 | ret | red-294a:buil,green-294a:buil | daemon,hooks,hub,lanes,memory,mod,retrieval,stm,store,verbs | impression_bsd_ledger_2026_11_09#imp-gate-false-positive-population | 1198 (1083) | 000 (000) | 30 | 2/3/4 | defect lanes
+cah-r1-s-2 | M7 | sal | red-cah:buil,green-cah:buil | hooks,lanes,memory,stm | feedback_daemon_call_retries_multiply_timeouts | None (None) | 000 (000) | 30 | 4/10/19 | defect memory
+t08-r1-S2 | M7 | ret | red-t08:buil | daemon,hooks,hub,lanes,memory,mod,retrieval,stm,store,verbs | impression_bsd_ledger_2026_11_11_13#imp-printed-count-needs-a-fixture | 580 (505) | 000 (000) | 30 | 0/0/0 | defect -
+t03-r1-S3 | M7 | sal | red-t03:buil,green-t03:buil | daemon,hooks,hub,lanes,memory,mod,process,retrieval,stm,store,verbs | feedback_clean_corpus_hides_a_dead_gate | 14 (14) | 011 (011) | 30 | 2/7/12 | defect daemon,retrieval
+b318-r1-B1 | M7 | ret | fix-handoff:buil | memory,verbs | bug-103; bug-307 | 25 (11) | 001 (011) | 29 | 0/0/1 | defect -
+b2-r1-B1 | CLOSED | sal | red-i1b2:buil,green-i1b2:buil | hooks,memory,retrieval,stm,verbs | NOPOOL:unit(self-audit#q-loud) | None (None) | 000 (000) | 35 | 1/2/4 | defect daemon
+311r6-r1-B2 | CLOSED | ret | red-311r6:buil,green-311r6:buil | daemon,lanes,memory,process,store,verbs | bsd-impressions#imp-dropped-purge-drops-its-cleanup | 261 (154) | 000 (000) | 30 | 8/15/30 | defect daemon,memory,store,verbs
+i1e-r1-B2 | CLOSED | sal | red-i1e:buil,green-i1e:buil | hooks,lanes,mod,process,verbs | bug-253 | 31 (None) | 000 (000) | 27 | 3/4/6 | defect mod,store
+i1e-r1-B3 | CLOSED | sal | red-i1e:buil,green-i1e:buil | hooks,lanes,mod,process,verbs | NOPOOL:always-on(claude#no-silent-failures) | None (None) | 000 (000) | 27 | 3/7/19 | defect hooks,verbs
+311-r1-B1 | CLOSED | sal | red-311:buil,green-311:buil | daemon,lanes,memory,process,store,verbs | project_sync_mtime_gate_strands_docs | 218 (173) | 000 (000) | 30 | 4/9/15 | defect store
+h1c2-r1-B1 | CLOSED | sal | build-h1c2:buil | hooks,lanes | bug-387 | 70 (61) | 000 (000) | 27 | 2/7/18 | defect hooks
+h1c2-r1-B2 | CLOSED | sal | build-h1c2:buil | hooks,lanes | NOPOOL:report-finding(bsd-h1c1-c#c-s1); bsd-pattern-write-outside-the-preflight | None (None) | 000 (000) | 27 | 2/7/18 | defect hooks,verbs
+h1c2-c-B3 | CLOSED | sal | build-h1c2:buil | hooks,lanes | NOPOOL:report-finding(bsd-h1c2-r1#b3); bsd-pattern-hint-route-not-followed | None (None) | 000 (000) | 27 | 2/7/18 | defect hooks,verbs
+0900-r1-B2 | CLOSED | sal | build-h1c2:buil | hooks,lanes | NOPOOL:report-finding(bsd-h1c2-r1#s1); bsd-pattern-hint-route-not-followed | None (None) | 000 (000) | 27 | 2/7/18 | defect hooks
+0900-r1-B1 | CLOSED | sal | build-agent-ledger:buil | hooks,lanes,memory | NOPOOL:report-finding(bsd-i1b3-r1#b-3) | None (None) | 000 (000) | 30 | 1/2/9 | defect hooks
+267e-B1 | CLOSED | sal | build-267:buil | daemon,memory,store,verbs | NOPOOL:spec(task-19.3#requirements) | None (None) | 000 (000) | 29 | 2/5/8 | defect memory
+267e-B4 | CLOSED | sal | build-267:buil | daemon,memory,store,verbs | NOPOOL:report-finding(bsd-0900-r1#b3) | None (None) | 000 (000) | 29 | 0/0/0 | defect -
+267e-B6 | CLOSED | ret | build-267:buil | daemon,memory,store,verbs | bsd-pattern-hint-route-not-followed | None (None) | 000 (000) | 29 | 0/0/0 | defect -
+267-B4 | CLOSED | sal | build-267:buil | daemon,memory,store,verbs | NOPOOL:report-finding(bsd-267-early#b4) | None (None) | 000 (000) | 29 | 0/0/0 | defect -
+267-B5 | CLOSED | sal | build-267:buil | daemon,memory,store,verbs | bsd-pattern-hint-route-not-followed | None (None) | 000 (000) | 29 | 0/0/0 | defect -
+0904-B2 | CLOSED | sal | change-scan-switch:buil | hooks,retrieval,stm,store,verbs | bug-080 | 173 (59) | 000 (000) | 30 | 1/2/4 | defect hooks
+0910-B1 | CLOSED | ret | red-cf1:buil,green-cf1:buil | daemon,hooks,memory,retrieval,stm,store,verbs | bsd-pattern-long-read-under-the-mirror-lock | 155 (103) | 000 (000) | 31 | 0/3/8 | defect daemon
+0930-B3 | CLOSED | sal | fix-584:buil | verbs | bsd-pattern-control-point-claim-without-census | 53 (None) | 000 (000) | 29 | 1/2/4 | defect store
+0902-r1-B1 | OPEN | sal | build-1j:buil | hooks,lanes | bug-418 | 64 (50) | 000 (000) | 26 | 2/7/20 | defect hooks
+bug-262 | M8 | sal | green-216:buil | daemon,hooks,lanes,memory,process,retrieval,store | NOPOOL:spec(task-bug216#r13) | None (None) | 000 (000) | 30 | 6/6/11 | defect store
+bug-260 | M8 | sal | green-216:buil | daemon,hooks,lanes,memory,process,retrieval,store | NOPOOL:spec(task-bug216#r13) | None (None) | 000 (000) | 30 | 6/6/11 | defect store
+bug-245 | M8 | sal | green-216:buil | daemon,hooks,lanes,memory,process,retrieval,store | NOPOOL:always-on(claude#before-commit) | None (None) | 000 (000) | 30 | 1/2/3 | defect verbs
+bug-249 | M8 | sal | green-216:buil | daemon,hooks,lanes,memory,process,retrieval,store | feedback_repo_gate_before_persisting_reports | None (None) | 000 (000) | 30 | 0/0/0 | defect -
+bug-286 | M8 | ret | green-t03:buil | daemon,hooks,hub,lanes,memory,mod,process,retrieval,stm,store,verbs | impression_bsd_ledger_2026_11_11_13#imp-default-reaches-every-caller | 593 (524) | 000 (000) | 30 | 2/4/6 | defect hub,retrieval
+bug-278 | M8 | ret | green-t03:buil | daemon,hooks,hub,lanes,memory,mod,process,retrieval,stm,store,verbs | impression_bsd_quoted_line_sibling | 16 (16) | 001 (001) | 30 | 0/4/10 | defect daemon,hub
+bug-213 | M8 | sal | green-264:buil | memory,store,verbs | NOPOOL:spec(task-26.4#requirements) | None (None) | 000 (000) | 30 | 5/8/19 | defect memory,verbs
+bug-171 | M8 | sal | Batch A GREEN (3.7):buil | hooks,hub,verbs | project_shared_worker_private_split | 318 (263) | 000 (000) | 29 | 1/3/6 | defect retrieval
+bug-158 | M8 | sal | Batch A GREEN (3.7):buil | hooks,hub,verbs | NOPOOL:spec(task-3.7#c7) | None (None) | 000 (000) | 29 | 4/7/17 | defect verbs
+bug-276 | M8 | sal | green-315:buil | daemon,hooks,lanes,process,retrieval,stm,store,verbs | NOPOOL:spec(task-31.5#r0-6-list) | None (None) | 000 (000) | 29 | 2/4/7 | defect stm,verbs
+bug-285 | M8 | sal | green-315:buil | daemon,hooks,lanes,process,retrieval,stm,store,verbs | bug-268 | 937 (876) | 000 (000) | 29 | 0/1/1 | defect stm
+bug-295 | M8 | sal | green-t05:buil | daemon,hooks,hub,lanes,memory,mod,process,retrieval,stm,store,verbs | NOPOOL:spec(task-26.6#rm-one-corpus) | None (None) | 000 (000) | 30 | 1/4/10 | defect daemon,hooks
+bug-254 | M8 | ret | bug-179 RED tests:buil | lanes,memory,process,verbs | impression_bsd_lint_scope_is_checkout_derived | 66 (33) | 000 (000) | 29 | 4/10/21 | defect verbs
+bug-208 | M8 | ret | green-263:buil | hooks,memory,store,verbs | bug-142 | 146 (None) | 000 (000) | 30 | 2/5/6 | defect memory
+bug-199 | M8 | ret | green-bug195:buil | hooks,memory,store,verbs | bug-050 | 46 (12) | 000 (011) | 30 | 2/5/6 | defect memory
+bug-253 | M8 | ret | red-216:buil | daemon,hooks,lanes,memory,process,store | bug-127 | 12 (12) | 011 (011) | 31 | 5/8/14 | defect mod,store
+bug-198 | M8 | ret | green-266r1:buil | daemon,hooks,memory,retrieval,stm,store,verbs | project_verbs_layer_antidrift | 47 (40) | 000 (000) | 31 | 3/4/8 | defect verbs
+bug-308 | M8 | sal | green-cah:buil | hooks,lanes,memory,stm | NOPOOL:spec(task-compaction-as-handoff#r3b) | None (None) | 000 (000) | 30 | 4/10/23 | defect hooks,memory
+bug-200 | M8 | ret | green-bug197:buil | hooks,memory,store,verbs | impression_bsd_dead_flag_surface | 69 (35) | 000 (000) | 30 | 3/6/15 | defect hooks,verbs
+bug-224 | M8 | ret | green-251:buil | - | feedback_no_silent_failures | 3 (3) | 111 (111) | 31 | 1/1/1 | defect hooks,retrieval,verbs
+bug-563 | FWD | ret | green-246:buil | daemon,hooks,hub,memory,mod,process,retrieval,stm,store,verbs | bug-414 | 196 (113) | 000 (000) | 31 | 2/4/10 | defect hooks,verbs
+bug-564 | FWD | ret | green-246:buil | daemon,hooks,hub,memory,mod,process,retrieval,stm,store,verbs | bsd-pattern-busy-is-not-absent | 42 (33) | 000 (000) | 31 | 0/1/1 | defect mod
+bug-565 | FWD | ret | green-246:buil | daemon,hooks,hub,memory,mod,process,retrieval,stm,store,verbs | bug-333 | 86 (50) | 000 (000) | 31 | 0/1/1 | defect stm
+bug-575 | FWD | sal | red-0920:buil | daemon,mod | bug-561 | 91 (72) | 000 (000) | 30 | 1/2/3 | defect mod
+bug-605 | FWD | sal | green-6d:buil | daemon,hooks,hub,lanes,mod,retrieval,verbs | NOPOOL:spec(task-6d-bus-wake#risk-other) | None (None) | 000 (000) | 30 | 1/2/6 | defect hub
+bug-618 | FWD | sal | green-586:buil | daemon,hooks,hub,lanes,memory,retrieval,store,verbs | NOPOOL:always-on(claude#test-discipline) | None (None) | 000 (000) | 31 | 4/8/11 | defect store
+bug-634 | FWD | sal | fix-626:buil | hooks,mod | bug-626 | 144 (99) | 000 (000) | 28 | 1/1/5 | defect daemon,hub
+bug-636 | FWD | sal | green-i1e:buil | hooks,lanes,mod,process,verbs | bug-630 | None (None) | 000 (000) | 27 | 1/2/6 | defect hooks
+bug-649 | FWD | ret | fix-v1:buil | hooks,lanes | bug-253 | None (None) | 000 (000) | 27 | 4/6/10 | defect lanes

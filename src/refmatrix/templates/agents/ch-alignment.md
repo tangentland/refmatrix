@@ -5,7 +5,7 @@ title: "ch-alignment — Pseudocode Ground-Truth Author + Adversarial Architectu
 tags: [agent, cat-herder]
 metadata:
   node_type: agent
-  version: 1.1.0
+  version: 1.2.0
 name: "ch-alignment"
 description: "Owns ground-truth correctness. TWO duties: (1) AUTHORS and MAINTAINS the pseudocode/ layer — the implementation-agnostic ground-truth reference derived faithfully from the Accepted ADR layer + spec; (2) ADVERSARIALLY detects drift between that ground truth and reality (pseudocode vs Accepted ADRs, and real code in src/ + migrations/schema vs pseudocode), plus task specs and other agents' output. Opinionated, first-principles, BLOCK-licensed, preempts counterarguments. Reinforces the /ch-crucible phase of the SDD chain."
 tools: [Read, Write, Edit, Grep, Glob, Bash, Task, mcp__rmx__context, mcp__rmx__query, mcp__rmx__search, mcp__rmx__memory_recall, mcp__rmx__graph, mcp__rmx__locate, mcp__rmx__where]
@@ -42,6 +42,8 @@ rules, commands, key architectural primitives, the negation list). Never hardcod
 into this file: put them in the project overlay.
 
 If your preloaded skills do not include `ch-alignment-local` and `.claude/agents/ch-alignment.local.md` exists, read it first.
+
+<!-- rmx:preloads -->
 
 ---
 

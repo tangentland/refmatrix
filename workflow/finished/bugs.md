@@ -1406,6 +1406,19 @@ rel: part-of -> [[bug_registry]]
 - **Prior:** -
 - **Seen:** 1 · family test-isolation · guard -
 
+### bug-125 {#bug-125}
+
+- **Opened:** 2026-10-15
+- **Release:** -
+- **Symptom:** `cli._root_from_projects_slug` compares a RESOLVED cwd against an UNRESOLVED `Path.home()`, so on a host where HOME has a symlink component (macOS `/var` -> `/private/var`, sandboxed homes) the `~/.claude/projects/<slug>/` detection misses (23.0 implementer, 2026-10-15)
+- **Files:** `src/refmatrix/cli.py` (`_root_from_projects_slug`)
+- **Root cause:** Mixed resolved/unresolved path comparison.
+- **Fix:** Planned: resolve both sides (one helper); a test with a symlinked HOME.
+- **Status:** withdrawn: never reproduced; reopen if a host or slot whose HOME resolves through a symlink misses a `~/.claude/projects/<slug>/` root (L577, 6b-withdraw-pass)
+- **Tags:** cli, paths, symlink, 23.0
+- **Prior:** -
+- **Seen:** 1 · family generated-config · guard -
+
 ### bug-126 {#bug-126}
 
 - **Opened:** 2026-10-15
@@ -1704,6 +1717,58 @@ rel: part-of -> [[bug_registry]]
 - **Tags:** refine, hub, silent-failure, task-3.7, plan-3
 - **Prior:** `feedback_no_silent_failures#root` / unknown-transcript / check-gap
 - **Seen:** 1 · family silent-failure · guard -
+
+### bug-151 {#bug-151}
+
+- **Opened:** 2026-10-20
+- **Release:** -
+- **Symptom:** `rmx refine accept <id>` on a gmd-curator candidate raises `KeyError`: `curator scan` files candidates whose `suggested` is `{action, path, hint}` and which carry no `scope`, while `Bus.accept_refinement` / `_write_memory` read `sug["name"]`, `sug["content"]`, `sug["mtype"]` and `cand["scope"]` (task 3.7 #fam-refine-bugs; read at 098dbbb)
+- **Files:** `src/refmatrix/bus.py` (`accept_refinement`, `_write_memory`), `src/refmatrix/gmd_curator.py` (`_scan_paths` candidate shape)
+- **Root cause:** Two producers of one queue with different candidate shapes; the consumer assumes the bus producer's.
+- **Fix:** Open (operator path, re-decided `operator` in task 3.7, not fixed there): accept must refuse a candidate whose `suggested` is not a memory (a lint candidate is a fix-it task, not a promotion) with a named error.
+- **Status:** withdrawn: no live consequence; reopen if `curator scan` files candidates (a hook, the gmd-curator agent, or a user runs it) (L577, 6b-withdraw-pass)
+- **Tags:** refine, curator, operator, open
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family other · guard -
+
+### bug-152 {#bug-152}
+
+- **Opened:** 2026-10-20
+- **Release:** -
+- **Symptom:** `rmx refine reject <id>` rejects a candidate in ANY status — an already-accepted candidate is flipped to `rejected` while its memory stays written (task 3.7 #fam-refine-bugs; read at 098dbbb)
+- **Files:** `src/refmatrix/bus.py` (`reject_refinement`)
+- **Root cause:** `reject_refinement` has no `status == "pending"` check, unlike `accept_refinement`.
+- **Fix:** Open (operator path): refuse a non-pending candidate with `already <status>`, as accept does.
+- **Status:** withdrawn: cosmetic; reopen if a non-pending candidate is rejected (L577, 6b-withdraw-pass)
+- **Tags:** refine, operator, open
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family other · guard -
+
+### bug-153 {#bug-153}
+
+- **Opened:** 2026-10-20
+- **Release:** -
+- **Symptom:** `rmx refine accept` writes a PROJECT-scope memory into the partition named by `discovery.store_name(root)`, not `memory_partition(root)` — on a store with a legacy `memory-<project>` partition the accepted memory lands where `rmx memory` reads never look (task 3.7 #fam-refine-bugs; read at 098dbbb)
+- **Files:** `src/refmatrix/bus.py` (`_write_memory`, the `memory_add` call's `partition`)
+- **Root cause:** The hub routes the write by store name instead of the one legacy-aware memory partition resolver.
+- **Fix:** Open (operator path): resolve the partition with `verbs.memory_partition(root)` (the split-brain family's one router).
+- **Status:** withdrawn: no live consequence; reopen if a store gains a memory partition other than its store name, or an accepted memory is missing from `rmx memory` reads (L577, 6b-withdraw-pass)
+- **Tags:** refine, partition, split-brain, operator, open
+- **Prior:** `project_ingest_gmd_partition_fix#root` / unknown-transcript / check-gap
+- **Seen:** 1 · family daemon-concurrency · guard -
+
+### bug-154 {#bug-154}
+
+- **Opened:** 2026-10-20
+- **Release:** -
+- **Symptom:** gmd-curator candidate ids are `gmd-{abs(hash((path, detail))) % 10**10}` — Python's per-process string hashing (PYTHONHASHSEED) makes the same lint finding a NEW id on every `curator scan` run, so a re-scan files duplicates and an id seen in one process is not reproducible in another (task 3.7 #fam-refine-bugs; read at 098dbbb)
+- **Files:** `src/refmatrix/gmd_curator.py` (`_scan_paths`)
+- **Root cause:** `hash()` of a str is salted per process.
+- **Fix:** Open: derive the id from a stable digest (sha256 of path + detail) and skip a candidate already pending.
+- **Status:** withdrawn: no live consequence; reopen if as bug-151 (L577, 6b-withdraw-pass)
+- **Tags:** curator, refine, determinism, open
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family other · guard -
 
 ### bug-155 {#bug-155}
 
@@ -2030,6 +2095,32 @@ rel: part-of -> [[bug_registry]]
 - **Prior:** `none` / n/a / novel
 - **Seen:** 1 · family test-isolation · guard -
 
+### bug-188 {#bug-188}
+
+- **Opened:** 2026-11-09
+- **Release:** -
+- **Symptom:** A typo in a float env knob (e.g. `RMX_HUB_*=300s`) makes a bare `float(os.environ[...])` raise `ValueError: could not convert string to float: '300s'` at import time, so the whole command or process fails to start; a few sites instead swallow the `ValueError` silently. Sites left after task 3.7 r6 (which moved daemon/modelsrv/subproc onto `envknob.env_float`, ch-bsd 3.7 r6 #m-1): `cli.py` 586, 10069, 10271, 10297, 10530, 11152, 11157, 11160, 13725; `hub.py` 40, 63, 64, 71, 1324; `search.py` 129-131; `launchctl.py` 475, 617; `context.py:897`; `scheduler.py:23`; `stm.py:40`; `reranker.py:83`; function-level `assoc.py:62`, `helix.py:55`, `ingest.py:2110`, `promote.py:46`, `scan.py:498`, `scan.py:512`; two more private parsers `store.py:54` and `reinforcement._env_float`. ALSO in `daemon.py` (r6 converted only the import-time knobs and the stop/flush/evict budgets; ch-bsd 3.7 r7 #m-2): runtime `float()`/`int()` reads of `RMX_DAEMON_SHUTDOWN_TIMEOUT_S` (`:2089`, in the same stop sequence r6 converted), `RMX_INDEX_REPAIR_S` (`:2362`), `RMX_FACTSLOG_COMPACT_INTERVAL_S` (`:2531`), `RMX_SNAPSHOT_DEBOUNCE_MS` (`:2783`, `:2857`), `RMX_INGEST_YIELD_SLEEP_S` (`:3524`, `:3615`), `RMX_DAEMON_SPAWN_WAIT` (`:6596`), plus the int knobs `RMX_DAEMON_CLI_WORKERS`/`BG_WORKERS`, `RMX_FACTSLOG_MAX_BYTES`, `RMX_PRE_REPAIR_THRESHOLD`, `RMX_INGEST_YIELD_EVERY*`, `RMX_INGEST_SNAPSHOT_EVERY`, `RMX_REPLICA_REBUILD_DELTA_BYTES`. **HAZARD:** `RMX_INDEX_REPAIR_S` and `RMX_FACTSLOG_COMPACT_INTERVAL_S` document `<= 0` as DISABLED; `env_float` rejects negatives and returns the default, so a naive conversion turns `-1` (off) into 1800 s (on). Those need an explicit off value or an `allow_nonpositive` option before converting. The 8 conversions r6 did make are untested (r7 mutants K1-K8 survive): add a typo test per plain function
+- **Files:** the files listed
+- **Root cause:** Each knob hand-rolls its parse; no shared parser existed until `envknob.py` (3.7 r6, branch `task-3.7-verb-it-backlog` `dae0f9e`)
+- **Fix:** Move every site onto `envknob.env_float` (default + one warning per (name, value), rejects non-finite/negative); fold the two private parsers into it; a subprocess-import test per import-time knob
+- **Status:** withdrawn: never reproduced; reopen if a float env knob's bad value crashes a command at import or is silently ignored (L577, 6b-withdraw-pass)
+- **Tags:** env, config, import-time, converge, task-3.7
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family other · guard -
+
+### bug-189 {#bug-189}
+
+- **Opened:** 2026-11-26
+- **Release:** -
+- **Symptom:** The rule that ENDS a cold-miss streak in `recall.reprobe_shared_client` is untested: with a refused/absent-socket miss no longer resetting the `<role>#cold-streak` counter (ch-bsd 3.7 r7 mutant S3), every test passes, and a hub that goes cold → refused → cold is re-armed at 1200 s instead of the 300 s base. Pinning the counter at 1 (S5) also survives (log text only)
+- **Files:** `src/refmatrix/recall.py`, `tests/test_task3_7_remedy_r6.py`
+- **Root cause:** the r6 RED set pinned the streak's growth (mute hub doubles) and its start (first cold miss at base) but not its end
+- **Fix:** add one test: mute → refused → mute asserts the third probe re-arms at base; and one asserting the "N consecutive" count in the log line
+- **Status:** withdrawn: no live consequence; reopen if the cold-streak reset logic is edited, or a hub re-arms at 1200 s after a refused probe (L577, 6b-withdraw-pass)
+- **Tags:** tests, backoff, shared-workers, task-3.7
+- **Prior:** `ch-test-engineer.local#red-discipline` / definition / check-gap
+- **Seen:** 1 · family test-isolation · guard -
+
 ### bug-190 {#bug-190}
 
 - **Opened:** 2026-11-09
@@ -2211,6 +2302,32 @@ rel: part-of -> [[bug_registry]]
 - **Tags:** memory, bridge, anchors, concepts, plan-26
 - **Prior:** `none` / n/a / novel
 - **Seen:** 1 · family graph-consistency · guard -
+
+### bug-207 {#bug-207}
+
+- **Opened:** 2026-11-10
+- **Release:** -
+- **Symptom:** The in-process `rmx sync` command never closes its `_store()`: a process that ran it keeps the catalog writer lock, and a daemon spawned afterwards from that process times out at start (found by red-262r1 building 26.2 r1's watcher test, 2026-11-10; the test works around it by setting up through a non-watching daemon)
+- **Files:** `src/refmatrix/cli.py` (`sync` command, in-process branch)
+- **Root cause:** the in-process branch opens a writer Store and returns without closing it (same family as bug-205's `_ingest_gmd_sync` and 3.7's session-ingest close)
+- **Fix:** close the Store on every exit of the in-process branch (try/finally); test: run `rmx sync -f P` in-process, then start a daemon on the same root from the same process — it starts
+- **Status:** withdrawn: no live consequence; reopen if a long-lived process (MCP server, hub, daemon) runs the in-process `sync` branch, or a daemon start times out after `rmx sync` in one process (L577, 6b-withdraw-pass)
+- **Tags:** cli, sync, duckdb, lock, daemon
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family daemon-concurrency · guard -
+
+### bug-208 {#bug-208}
+
+- **Opened:** 2026-11-10
+- **Release:** -
+- **Symptom:** 26.3's fail-closed save-state write is not atomic: `handoff.compose_save_state` writes `savestates/<id>.md` with `Path.write_text` (truncate first); a write that fails PART-WAY (ENOSPC, EIO) leaves a truncated folder copy with a fresh mtime, the walk then ranks it newest and skips the intact top-level copy the error says was kept (ch-bsd 26.3 r2 [[bsd-task-26.3-r2-remedy-39bfc4a#s-1]]). Same review's MEH: a flat dir with `savestates/` takes `created:` from the unkept copy (#m-1); the AC-2 move error omits that the legacy file moved (#m-2); the CLI message branches, the `SaveStateWriteError`→`VerbError` conversion and the `remove_failed` catch have no killing test (#m-3)
+- **Files:** `src/refmatrix/handoff.py` (~:461-483)
+- **Root cause:** in-place write; only an open-time failure leaves both copies intact
+- **Fix:** (fix-208, branch `fix-208`, 2026-12-07, L551 Q312) every save-state write goes through the one atomic helper `memory_index._atomic_write_text` (temp `.<name>.<rand>.tmp` in the target's dir, fsync, `os.replace`, mode kept; its temp is now hidden): the save-state file (`compose_save_state`), the flat dir's MEMORY.md line replace (`_ss_update_index`, whose failure is now said on stderr and returned as `index.outcome: failed`, not a raw OSError) and the flat compaction (`memory_index.write`); the organised render and the sidecar already used it. R-208b: the error after a moved-legacy failure names the move (CLI and verb). R-208c: `savestate_pair` is no longer guarded by the marker, so a flat dir's `created:` comes from the kept copy. Tests: 26.5 `#ac-208` (a)-(e) through `rmx save-state`, `rmx save-state --precompact` and the `rmx_save_state` verb, the part-way failure a real `RLIMIT_FSIZE` EFBIG in the child (mock registry row, non-mock), plus R-208d's three killing tests, a mode-kept test, a flat MEMORY.md part-way census test and a source guard on the save-state writers
+- **Status:** fixed (`168be0db`, fix-208, merged 2026-12-07). Spec issue ruled by the lead: AC-208 (e)'s "stdout is empty" cannot hold, since PreCompact prints its summary instruction on stdout even when the save fails (R1/AC-4); the test asserts stdout carries no failure text and names the last good save-state.
+- **Tags:** memory, save-state, atomic-write, plan-26
+- **Prior:** `bug_registry#bug-142` / not-reached / retrieval-miss
+- **Seen:** 1 · family memory-session · guard `tests/test_savestate_subfolder.py::test_bug208_guard_every_save_state_write_goes_through_the_atomic_helper` + the `test_bug208_*` part-way tests
 
 ### bug-209 {#bug-209}
 
@@ -2394,6 +2511,45 @@ rel: part-of -> [[bug_registry]]
 - **Prior:** `impression_bsd_cost_measured_idle#pattern` / unknown-transcript / check-gap
 - **Seen:** 2 · family test-isolation · guard -
 
+### bug-232 {#bug-232}
+
+- **Opened:** 2026-11-14
+- **Release:** post-mod
+- **Symptom:** The tracked-catalog refusal gives store-shaped remedies to every caller (ch-bsd bug-212 r7 #m-1): `rmx migrate-to-duckdb --out <repo>/x.duckdb` onto a committed x.duckdb prints `git tracks this store's catalog (x.duckdb) … Untrack it (git rm --cached .refmatrix/catalog*, …), or start the daemon (rmx daemon start)` — x.duckdb is not a store catalog, that `git rm` does not untrack it, and no daemon runs migrate; `rmx compact` refuses before it pings or stops the daemon, so following "start the daemon" loops
+- **Files:** `src/refmatrix/store.py` (`refuse_tracked_catalog_open`, one fixed message); callers `cli._store_rw`, `cli` compact, `cli` migrate-to-duckdb, `verbs.local_write`
+- **Root cause:** One refusal text shared by three callers carries the first caller's remedy
+- **Fix:** Each caller supplies its remedy: `_store_rw` / `local_write` keep today's text; compact names only untracking; migrate `--out` says `git tracks <dst>; choose an untracked --out path or git rm --cached <dst>`; pin each caller's wording
+- **Status:** withdrawn: cosmetic; reopen if a user follows the printed remedy and loops or loses work (L577, 6b-withdraw-pass)
+- **Tags:** store, cli, error-message, tracked-catalog, bug-212
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family generated-config · guard -
+
+### bug-235 {#bug-235}
+
+- **Opened:** 2026-11-14
+- **Release:** -
+- **Symptom:** A saved PQL query using `Count()` crashes the MCP `rmx_matrix` verb's `run` action with `TypeError: 'int' object is not iterable`: `Count()` yields an `int`, and the verb does `list(result)`. The CLI checks `isinstance(result, int)`; the verb does not. `QueryEngine.run_pql` is annotated `BitMap | list` and `cast`s, hiding the int (its NOTE admits it). Found reviewing an external model's assessment of `query.py` (2026-11-14); read from the code, not reproduced
+- **Files:** `src/refmatrix/query.py` `run_pql` (~207), `_PQLEvaluator._call` `count` (~474); `src/refmatrix/verbs.py` matrix `run` (~3195-3205)
+- **Root cause:** The return type is a lie the callers each handle differently
+- **Fix:** Proposed: `run_pql` returns a typed result (bitmap / weighted list / count) or is annotated `BitMap | list | int` with every caller handling int; the verb returns `{"count": n, "shape": "count"}`; RED: save `Count(Row(mentions, x))`, run it through the verb
+- **Status:** withdrawn: no live consequence; reopen if a saved PQL `Count()` query is run through the verb (L577, 6b-withdraw-pass)
+- **Tags:** query, pql, mcp, verbs, typing
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family generated-config · guard -
+
+### bug-238 {#bug-238}
+
+- **Opened:** 2026-11-14
+- **Release:** -
+- **Symptom:** PQL never type-checks its arguments, so a bare name or a string where a bitmap belongs gives a wrong answer or a raw exception. Reproduced on the evaluator alone (`_PQLEvaluator(None).eval`, 2026-11-14): `Count(foo)` → `3` (the length of the string "foo"), `Count("abcdef")` → `6`; a top-level bare `foo` → the str `'foo'` (the CLI then iterates its characters as entity ids); `Intersect(foo, bar)` / `Xor(foo, bar)` → `TypeError: unsupported operand type(s) for &: 'str' and 'str'`. Found reviewing an external model's assessment of `query.py`
+- **Files:** `src/refmatrix/query.py` `_PQLEvaluator._parse` (~412: a bare identifier is returned as a str, top level included), `_call` (~447: `count` is `len(args[0])`, set ops apply `&`/`|`/`-`/`^` to whatever arrived)
+- **Root cause:** Bare names are meant only as `Row` / `Neighbors` concept arguments; nothing enforces it
+- **Fix:** Proposed: a bitmap-typed argument check in `_call` (`Count`, `Intersect`, `Union`, `Difference`, `Xor`, `TopN` take bitmaps; `Row` / `Neighbors` take names) with a `PQL:` ValueError naming the function and argument; a top-level bare identifier is an error; RED: each shape above
+- **Status:** withdrawn: no live consequence; reopen if PQL gets a caller (CLI, verb or mod tool) (L577, 6b-withdraw-pass)
+- **Tags:** query, pql, typing, silent-wrong-answer
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family retrieval-ranking · guard -
+
 ### bug-239 {#bug-239}
 
 - **Opened:** 2026-11-14
@@ -2484,6 +2640,19 @@ rel: part-of -> [[bug_registry]]
 - **Tags:** gmd, lint, cross-branch, wikilink, summary
 - **Prior:** `feedback_repo_gate_before_persisting_reports#root` / injected / salience-miss
 - **Seen:** 1 · family docs-process · guard -
+
+### bug-250 {#bug-250}
+
+- **Opened:** 2026-11-14
+- **Release:** post-mod
+- **Symptom:** A path that does not exist is not refused on the verb / daemon-op ingest routes (`rmx_ingest` verb, `ingest_path_start`, `ingest_path`); only the CLI's click `exists=True` check covers it. Reported 2026-11-14 by green-216 while finishing bug-240
+- **Files:** `src/refmatrix/verbs.py` `rmx_ingest`, `src/refmatrix/daemon.py` `_op_ingest_path_start` / `_op_ingest_path`, `src/refmatrix/ingest.py` `refuse_file_target`
+- **Root cause:** bug-240's shared refusal checks file-vs-directory but not existence; the MCP/verb route has no click layer
+- **Fix:** Open, not in 0.83.1: extend `refuse_file_target` (one helper) to refuse a missing path with one loud error on every route, with a RED per route
+- **Status:** withdrawn: no live consequence; reopen if a verb or daemon-op ingest of a missing path reports success, or purges rows (L577, 6b-withdraw-pass)
+- **Tags:** ingest, verbs, mcp, validation, bug-240
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family graph-consistency · guard -
 
 ### bug-252 {#bug-252}
 
@@ -2810,6 +2979,19 @@ rel: part-of -> [[bug_registry]]
 - **Prior:** `bug_registry#bug-268` / brief / salience-miss
 - **Seen:** 1 · family silent-failure · guard -
 
+### bug-286 {#bug-286}
+
+- **Opened:** 2026-11-15
+- **Release:** -
+- **Symptom:** In a DAEMONLESS process, concurrent calls on one `SharedWorkerClient` (possible since bug-278's per-call fix removed the lock across I/O): one call's timeout sets `_alive = False`, the next caller's rebuild in `recall._process_embed_client` (recall.py:590-601) calls `cached.close()`, now `retire(abandon)`, which shuts down the OTHER calls still in flight (bsd-t03 confirm-lite M1, code reading, 2026-11-16)
+- **Files:** `src/refmatrix/recall.py` (`_process_embed_client`), `src/refmatrix/modelsrv.py`
+- **Root cause:** before bug-278 the client lock serialized those calls; the rebuild's close now abandons in-flight work
+- **Fix:** open: the rebuild retires without abandon (`retire(timeout=2.0)`); reachable only when a daemonless process (MCP / verb C4a branch) embeds concurrently; candidate for W1, where the daemonless client changes anyway
+- **Status:** withdrawn: never reproduced; reopen if a daemonless embed aborts another call's in-flight request (L577, 6b-withdraw-pass)
+- **Tags:** models, concurrency, daemonless
+- **Prior:** `impression_bsd_ledger_2026_11_11_13#imp-default-reaches-every-caller` / not-reached / retrieval-miss
+- **Seen:** 1 · family daemon-concurrency · guard -
+
 ### bug-287 {#bug-287}
 
 - **Opened:** 2026-11-18
@@ -3109,6 +3291,19 @@ rel: part-of -> [[bug_registry]]
 - **Prior:** `impression_bsd_boot_window_absent#root` / not-reached / check-gap
 - **Seen:** 1 · family generated-config · guard -
 
+### bug-321 {#bug-321}
+
+- **Opened:** 2026-11-25
+- **Release:** -
+- **Symptom:** `daemon.read_pid` returns None ("not running") on ANY `OSError` reading the pid file, so a refusal (`PermissionError`) reads as a stopped daemon and nothing is printed. Seen by the T0.9 (a) probe: in the container, a sandbox `PermissionError` gave `rmx exited 0 against …/decoy/.refmatrix: 'not running…'` (`workflow/measurements/t0.9-docker-probe.md`)
+- **Files:** `src/refmatrix/daemon.py` (`read_pid`)
+- **Root cause:** `except (OSError, ValueError): return None` merges "no pid file" (handled above by `exists()`) with "cannot read it"
+- **Fix:** a read error other than the file vanishing is loud (stderr, or raised to the caller's status line), never "not running"; small path
+- **Status:** withdrawn: never reproduced; reopen if `daemon status` says "not running" for a daemon that runs, or a pid-file read error on a fleet host (L577, 6b-withdraw-pass)
+- **Tags:** daemon, silent-failure, status
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family silent-failure · guard -
+
 ### bug-325 {#bug-325}
 
 - **Opened:** 2026-11-25
@@ -3134,6 +3329,19 @@ rel: part-of -> [[bug_registry]]
 - **Tags:** stm, hooks, capture, u1, mode
 - **Prior:** `none` / n/a / novel
 - **Seen:** 1 · family generated-config · guard -
+
+### bug-328 {#bug-328}
+
+- **Opened:** 2026-11-25
+- **Release:** -
+- **Symptom:** `tests/test_plan4_remedy.py::test_adoption_never_kills_a_busy_predecessor` failed on the bug-325 fold lane (`a4370862`, b325-verify-fold, started at load 10-25 beside M10): `AssertionError: the predecessor was killed` / `assert False` where `dm.is_alive(87085)`. The same file at the same sha passed 15/15 at load 4.3 (b325-plan4-recheck), and the test passed in b325-verify-r2. 2026-11-25, lead
+- **Files:** `tests/test_plan4_remedy.py` (`ADOPT_GRACE_S` 1.0); `src/refmatrix/daemon.py` (`_adopt_unsupervised`, `_reap_predecessor`)
+- **Root cause:** not yet established: the test sizes adoption with a 1 s grace on a real daemon, and under heavy load the busy predecessor's liveness or heartbeat evidence apparently does not land inside it. Whether the product can kill a busy predecessor under load (a real defect) or only the test's 1 s budget is too tight is NOT measured
+- **Fix:** open: reproduce under controlled load (CPU hog on the lane) and read which branch killed it (adopt vs reap, logs) before any fix
+- **Status:** withdrawn: never reproduced; reopen if it fails again, or a busy predecessor is killed in production (L577, 6b-withdraw-pass)
+- **Tags:** test, load-sensitive, daemon, adoption, plan-4
+- **Prior:** `impression_bsd_cost_measured_idle#pattern` / unknown-transcript / check-gap
+- **Seen:** 1 · family test-isolation · guard -
 
 ### bug-329 {#bug-329}
 
@@ -3173,6 +3381,19 @@ rel: part-of -> [[bug_registry]]
 - **Tags:** tests, fixture, ruling-order, I1.b3
 - **Prior:** `none` / n/a / novel
 - **Seen:** 1 · family test-isolation · guard `test_m2_by_producer_counts_every_hook_producer` (it caught this)
+
+### bug-332 {#bug-332}
+
+- **Opened:** 2026-11-26
+- **Release:** 0.93.0
+- **Symptom:** ch-bsd i1b3 r1 probe p7 (2026-11-26): 12 parallel `focus hook` tool-pre captures under the instructions option give 11 of 12 entries parked in `stm/<session>.inflight.json` and 1 counted `FileNotFoundError` row blamed on the wrong caller
+- **Files:** `src/refmatrix/stm.py` `Stm._write_inflight`
+- **Root cause:** read-modify-write of one shared file with no lock, and a fixed `.inflight.json.tmp` name: parallel hooks overwrite each other's parked entries (silently, predates I1.b3) and race on the temp rename
+- **Fix:** I1.b3's fold took the per-process temp name (ends the misattributed rows); the lost update is closed by bug-601's fix `c5e32461` (fix-601, 0.93.0): `Stm.inflight_begin`, `inflight_end` and `inflight_sweep` (and the graph, task and mark read-modify-writes) run under `stm._rmw_locked`, a per-file in-process lock plus the flock `jsonl_ledger.locked` takes, so the daemon's threads and the shell hook's processes both serialize; 12 threads x 10 trials keep every park
+- **Status:** fixed (`c5e32461`, merged `572657a3`; reopened 2026-12-01: 15 live capture failures; the fixed temp name half was bug-474, superseded by bug-601's per-writer name)
+- **Tags:** stm, capture, concurrency, memory-path, silent-loss
+- **Prior:** `claude#no-silent-failures` / injected / check-gap
+- **Seen:** 1 · family memory-session · guard `tests/test_stm.py::test_parallel_threads_of_one_process_keep_every_write_to_one_session_file`
 
 ### bug-334 {#bug-334}
 
@@ -3226,6 +3447,19 @@ rel: part-of -> [[bug_registry]]
 - **Prior:** `bug-254` / unknown-transcript / retrieval-miss
 - **Seen:** 1 · family test-isolation · guard prose-only
 
+### bug-339 {#bug-339}
+
+- **Opened:** 2026-11-26
+- **Release:** -
+- **Symptom:** green-u1 verify `u1-green-final-s1` (2026-11-26, load 16-18): `tests/test_hub.py::test_set_watchdog_via_rpc` `ConnectionRefusedError` at `hub.py:1169`; the file re-run at the same sha gave 12 passed
+- **Files:** `tests/test_hub.py`
+- **Root cause:** the test connects as soon as the hub's socket file exists, before the hub calls `listen`; under load the window is wide enough to hit; U1 does not touch `hub.py`
+- **Fix:** open: wait on the hub's ready signal (a ping that answers), not the socket file's existence; small, test-only, group B
+- **Status:** withdrawn: never reproduced; reopen if the test fails again in any lane (L577, 6b-withdraw-pass)
+- **Tags:** tests, flake, hub, socket, readiness, load
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family test-isolation · guard prose-only
+
 ### bug-340 {#bug-340}
 
 - **Opened:** 2026-11-26
@@ -3277,6 +3511,19 @@ rel: part-of -> [[bug_registry]]
 - **Tags:** tests, paths, finished-plans, release-gate
 - **Prior:** `none` / n/a / novel
 - **Seen:** 1 · family test-isolation · guard prose-only
+
+### bug-346 {#bug-346}
+
+- **Opened:** 2026-11-27
+- **Release:** -
+- **Symptom:** lead, 2026-11-27: 12 ch-bsd reports persisted since 2026-11-25 had no `workflow/bullshit/INDEX.md` row, and 4 had no `last_run.log` line (c2-r1, bug325 r1/c1, i1b2 r1/c1, h1b r1/c1, i1b3 r1/c, i1c r1, u1 r1)
+- **Files:** `workflow/bullshit/INDEX.md`, `last_run.log`
+- **Root cause:** ORCHESTRATION `#reports` names the INDEX row and the `last_run.log` line, but the lead persisted reports by hand under load and nothing checks the three files agree; `bsd-tally.py` reads only OPEN.md
+- **Fix:** backfilled (lead, `9ea57bc9`); the check belongs to I1.e's commit-time checks (a persisted report under `workflow/bullshit/` has its INDEX row and log line in the same commit)
+- **Status:** withdrawn: cost > saves; reopen if an audit finds a persisted ch-bsd report with no INDEX row or `last_run.log` line again (L577, 6b-withdraw-pass)
+- **Tags:** ch-bsd, reports, index, process
+- **Prior:** `orchestration#reports` / read / salience-miss
+- **Seen:** 1 · family docs-process · guard prose-only
 
 ### bug-347 {#bug-347}
 
@@ -3355,6 +3602,32 @@ rel: part-of -> [[bug_registry]]
 - **Tags:** plan-31, 31.1, r6, gmd, lost-edge
 - **Prior:** `bsd-impressions#imp-dropped-purge-drops-its-cleanup` / not-reached / retrieval-miss
 - **Seen:** 1 · family graph-consistency · guard `tests/test_gmd_edit_keeps_anchors.py::test_b2_a_gmd_citers_edge_to_a_plain_doc_survives_two_ingests_and_a_sync`, `::test_c_b2_a_plain_docs_related_label_edit_leaves_only_the_new_link`
+
+### bug-355 {#bug-355}
+
+- **Opened:** 2026-11-29
+- **Release:** -
+- **Symptom:** red-311r6, 2026-11-29 (R6 fold 2 RED, trap 1): `rmx unlink --type depends-on adoc cdoc` fails "no concept named 'adoc'": a GMD doc's root mirror row (doc kind, named by its id) cannot be named as the concept side, so a user cannot hand-unlink a mirror edge
+- **Files:** `src/refmatrix/cli.py` (`unlink`'s concept lookup), `src/refmatrix/daemon.py` `_op_unlink`
+- **Root cause:** the concept argument resolves through the concept table only; a `rel:` root mirror edge's concept end is the doc-kind row
+- **Fix:** open: resolve the concept side as `rmx link` does (any entity by name), with a case through the CLI; not on the R6 path
+- **Status:** withdrawn: no live consequence; reopen if a user needs to unlink a GMD mirror edge by hand (L577, 6b-withdraw-pass)
+- **Tags:** cli, unlink, gmd, mirror
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family other · guard -
+
+### bug-356 {#bug-356}
+
+- **Opened:** 2026-11-29
+- **Release:** -
+- **Symptom:** bsd-i1d's confirm on the I1.d fold ([[bsd-i1d-c-17d9d817]] M1, M2): (1) a ch-test-engineer's `sed -i '' 's/if version < 3/if version <= 3/' src/app/__init__.py` gets no mutation checklist; (2) a main-session `sed -i '' 's/target-version = "py310"/…/' pyproject.toml` gets the release checklist; its text ends "Then retry the edit." for a Bash sed
+- **Files:** `.claude/triggers/release-version-gate.md`, `src/refmatrix/templates/practices/tdd/triggers/mutation-loop-gate.md`
+- **Root cause:** mutation-loop's `unless` and release-version-gate's Bash bind match `version` anywhere before the file name instead of a line-anchored `version =` / `__version__ =` assignment, as version-edit's Edit bind does
+- **Fix:** open: anchor both on the assignment (`^version\s*=`, `^__version__\s*=`) inside the in-place expression; the checklist's last line names the call (edit or command); pass and fire fixtures for both probes
+- **Status:** withdrawn: cosmetic; reopen if a version-edit checklist blocks an edit it should not, or a release bump goes unreminded (L577, 6b-withdraw-pass)
+- **Tags:** i1d, gates, over-match
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family other · guard -
 
 ### bug-357 {#bug-357}
 
@@ -3576,6 +3849,19 @@ rel: part-of -> [[bug_registry]]
 - **Tags:** git-hooks, install-hooks, check, h1c2
 - **Prior:** `task-H1.c-composition-and-detection#d8` / read / check-gap
 - **Seen:** 1 · family generated-config · guard `tests/test_hooks_reproducible.py::test_check_covers_git_hooks[unmarked-at-refmatrix-name]` (`[unmarked-hook-listed]` keeps the other names `local`)
+
+### bug-398 {#bug-398}
+
+- **Opened:** 2026-11-29
+- **Release:** -
+- **Symptom:** save-state, 2026-11-29 23:3x: `MEMORY.md: STILL OVER the 24000-char budget at 25148 chars — the tail WILL be cut on load; nothing left to fold (feedback entries are never folded)`. At 143 lines the file passes Claude Code's documented load limit ("the first 200 lines or 25KB of `MEMORY.md`, whichever comes first", code.claude.com/docs/en/memory.md#how-it-works; no setting or env var raises it), so the last 2 lines (chars) or 5 (bytes) are cut today: the save-states pointer, the fold line, SA-8..SA-10
+- **Files:** `src/refmatrix/memory_index.py` (`MAX_LINE_CHARS = 200`, `CLASS_LINE_CHARS = 300`, the fold order)
+- **Root cause:** the char budget is reached by lines, not entries: 143 entries at a median of 191 chars. The fold only removes project notes, and feedback is never folded, so once project notes are gone nothing shrinks the file; each new feedback memory pushes the tail further out. The cap belongs to the harness (25KB) and cannot be raised
+- **Fix:** `MAX_LINE_CHARS` 200 → 150 (L366): the live index renders 22,695 chars; the parser's hook room uses the same constant, so the transition keeps every full hook. Test: `test_a_live_shaped_index_fits_the_load_limit_without_folding` (seen failing at `203867a7`: 28,743 chars, STILL OVER) and `test_the_first_render_at_a_lower_line_cap_keeps_every_full_hook`. Residual, the class: feedback never folds, so the index regrows past the limit (about 9 entries of headroom); a fold or consolidation of feedback is the user's later decision
+- **Status:** fixed (`646c5941`, the class fix: feedback folds into class lines, 26.10 D6, L475; bsd-0920 confirmed the live `MEMORY.md` at 23,906 chars under 24,000, 2026-12-06) — was: recurring (Seen 3: bug-042, bug-045, bug-398 are one class, feedback never folds; 0900-r1-S2; Q143) — was: merged (`89078c41`); the 18 fixture tests sized for the 200 cap fixed `f3274aa7` (sizes from `MAX_LINE_CHARS`; `fix398-verify` 819 passed, bug-155's 2); ships with the next release (H1.c2's)
+- **Tags:** memory-index, MEMORY.md, harness-limit, fold, generated-config
+- **Prior:** `bug_registry#bug-045` / read / check-gap
+- **Seen:** 3 · family memory-session · guard `test_memory_index_char_budget.py::test_a_live_shaped_index_fits_the_load_limit_without_folding`
 
 ### bug-400 {#bug-400}
 
@@ -3941,6 +4227,19 @@ rel: part-of -> [[bug_registry]]
 - **Prior:** `none` / n/a / novel
 - **Seen:** 1 · family docs-process · guard prose-only
 
+### bug-432 {#bug-432}
+
+- **Opened:** 2026-11-30
+- **Release:** -
+- **Symptom:** bsd-0900's bug-417 confirm, MEH ([[bsd-0900-r1-e01aaa82#confirm-bug417-meh]]): the repo-walk census misses idioms it does not claim (a module-level list fed to `@pytest.mark.parametrize`, a walking fixture, a class `setup_method`, a `git ls-files` read); no live instance found
+- **Files:** `tests/` (the repo_guard census)
+- **Root cause:** the census matches the shapes it was written for
+- **Fix:** open: two plants when the census is next edited
+- **Status:** withdrawn: never reproduced; reopen if a repo-reading test escapes the census in an idiom it misses (L577, 6b-withdraw-pass)
+- **Tags:** repo-guards, census, tests
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family test-isolation · guard prose-only
+
 ### bug-433 {#bug-433}
 
 - **Opened:** 2026-11-30
@@ -4006,6 +4305,32 @@ rel: part-of -> [[bug_registry]]
 - **Prior:** `bug_registry#bug-412` / read / check-gap
 - **Seen:** 1 · family docs-process · guard prose-only
 
+### bug-438 {#bug-438}
+
+- **Opened:** 2026-12-01
+- **Release:** -
+- **Symptom:** H1.c3's local pack skills compile but are not copied into `.claude/skills/` (build-h1c3's report, 2026-11-30, summary `task-H1.c3-practice.md` `#open`); bsd-h1c3 (partial): a local pack's rule unit is also compiled without a copy into `.claude/rules/` (the same copy step)
+- **Files:** `src/refmatrix/compose.py`, `src/refmatrix/instructions.py` (the local-pack render)
+- **Root cause:** the copy step exists for packaged skills only; a local pack's skill reaches the compiled units but not the directory Claude Code loads skills from
+- **Fix:** open: H1.c3's owner (the H1.c builder, L370) after H1.c3 merges; a `src/` change, so RED and GREEN separate (L379)
+- **Status:** withdrawn: no live consequence; reopen if a project adds a local pack with a skill or rule (L577, 6b-withdraw-pass)
+- **Tags:** composition, skills, local-pack
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family generated-config · guard prose-only
+
+### bug-439 {#bug-439}
+
+- **Opened:** 2026-12-01
+- **Release:** -
+- **Symptom:** seen-failing counts `def test_*` lines inside string literals as added tests: the fix-guard-set merge (`f4ab9038`) was flagged for `tests/test_test_lanes.py::test_reads_the_tree` and `::test_not_a_guard`, which are defs inside the `_GUARD_CASE` fixture string (test_test_lanes.py:363-374) and are never collected
+- **Files:** `src/refmatrix/checks.py` (`builtin_seen_failing`)
+- **Root cause:** the added-test scan reads `def test_` lines from the diff text, not the module's AST, so a planted test inside a fixture string reads as a new test that was never seen failing
+- **Fix:** open: take added tests from the AST of the file at both sides (module-level and class-level `def test_*` only), with a planted fixture-string case; a `src/` change, RED and GREEN separate (L379); after fix-handoff-check merges (`checks.py` owner, L370)
+- **Status:** withdrawn: cost > saves; reopen if a second merge is flagged for a `def test_` inside a string (L577, 6b-withdraw-pass)
+- **Tags:** checks, seen-failing, false-positive
+- **Prior:** `bug_registry#bug-418` / read / check-gap
+- **Seen:** 1 · family docs-process · guard prose-only
+
 ### bug-441 {#bug-441}
 
 - **Opened:** 2026-11-30
@@ -4018,6 +4343,58 @@ rel: part-of -> [[bug_registry]]
 - **Tags:** composition, hooks, commit-msg, windows
 - **Prior:** `bug_registry#bug-408` / read / check-gap
 - **Seen:** 1 · family generated-config · guard `tests/test_hooks_reproducible.py::test_commit_msg_rendered_in_every_kind[*-window-1]`, `[*-window-1-stale-hook]`, `[*-window-2-opt-in]`; `tests/test_repo_hooks_in_sync.py::test_repo_instruction_artifacts_match_their_render` (devtree tier)
+
+### bug-443 {#bug-443}
+
+- **Opened:** 2026-12-01
+- **Release:** -
+- **Symptom:** bsd-h1c3 (partial, S3): a plain GMD citation in a local unit (`rel: amends -> [[adr-0007-instruction-architecture#practice-packs]]`) is refused as an amendment with the misleading reason "amendment changes the binding: bind[0].event"; AC-34(d) says a rel to a doc that is not a unit stays a GMD edge
+- **Files:** `src/refmatrix/instructions.py:137,335-341`
+- **Root cause:** every `rel: amends|supersedes` line in a local unit is read as a practice edge, whatever its target
+- **Fix:** open: read a rel as a practice edge only when its target is a unit id; one agent, test first
+- **Status:** withdrawn: no live consequence; reopen if as bug-438 (L577, 6b-withdraw-pass)
+- **Tags:** instructions, gmd, refusal
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family other · guard prose-only
+
+### bug-444 {#bug-444}
+
+- **Opened:** 2026-12-01
+- **Release:** -
+- **Symptom:** bsd-h1c3 (partial, S4): the CLAUDE.md stance pair can land inside its YAML frontmatter when the frontmatter holds a `# comment` line; the frontmatter is corrupted with no error (backed up first; `--check` then reports it current)
+- **Files:** `src/refmatrix/practices.py:676-677`
+- **Root cause:** the first-heading search does not skip YAML frontmatter or fenced blocks
+- **Fix:** open: skip the frontmatter and fences when finding the first heading; one agent, test first
+- **Status:** withdrawn: no live consequence; reopen if a fleet CLAUDE.md gains YAML frontmatter with a `#` line, or `install-hooks --apply` writes into one (L577, 6b-withdraw-pass)
+- **Tags:** practices, claude-md, render
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family generated-config · guard prose-only
+
+### bug-446 {#bug-446}
+
+- **Opened:** 2026-12-01
+- **Release:** -
+- **Symptom:** A commit check whose builtin the running rmx does not have is reported as a failure with "fix it and amend": "rules builtin handoff-ac: no builtin check 'handoff-ac'" on every commit since b873aec0 (the deployed rmx 0.89.1 vs the compiled table)
+- **Files:** `src/refmatrix/checks.py` (`run_checks`, the builtin lookup)
+- **Root cause:** a missing builtin is an error of the check's runner (version skew), not a finding about the commit, but it is classed as a failed check
+- **Fix:** open: report it as "could not run (the running rmx has no builtin X; deploy)", never as a failure to fix; one agent
+- **Status:** withdrawn: covered; reopen if 0930-CF1 merges and a missing builtin still reads as a failure to fix (L577, 6b-withdraw-pass)
+- **Tags:** checks, version-skew, reporting
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family docs-process · guard prose-only
+
+### bug-447 {#bug-447}
+
+- **Opened:** 2026-11-30
+- **Release:** -
+- **Symptom:** build-1j amendment 8 (2026-11-30): taking ch-test-engineer, ch-implementer and ch-gap-master off the composition record's roster left their `.claude/agents/*.md` copies and the two retired `*.local.md` overlays in place; the render reports "unrostered … not compared" and keeps the file
+- **Files:** `src/refmatrix/compose.py` (the render's agent copies)
+- **Root cause:** the render compares and writes rostered agents only; it has no rule for a copy that has left the roster, so a roster cut needs a hand `git rm`
+- **Fix:** open: an orphan rule (a copy the render once wrote and the roster no longer names is removed, backed up first); build-1j removed the five files by `git rm` (`dc1e462d`)
+- **Status:** withdrawn: cost > saves; reopen if a roster cut leaves a copy that is dispatched or shipped (L577, 6b-withdraw-pass)
+- **Tags:** compose, roster, generated-config
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family generated-config · guard prose-only
 
 ### bug-452 {#bug-452}
 
@@ -4149,19 +4526,6 @@ rel: part-of -> [[bug_registry]]
 - **Prior:** `none` / n/a / novel
 - **Seen:** 1 · family silent-failure · guard prose-only
 
-### bug-477 {#bug-477}
-
-- **Opened:** 2026-12-01
-- **Release:** unreleased
-- **Symptom:** `scripts/rmx-master grep …` (a triage subagent, 2026-12-01): `rmx-master: refused: 'grep' is not a read verb`, so subagents in littlebig clones could not grep the dev tree's store
-- **Files:** `scripts/rmx-master`
-- **Root cause:** the read-verb list left `grep` out: `rmx grep` folds hits into the store unless `--no-learn` (learning is off today, `~/.refmatrix/learn.off`)
-- **Fix:** `rmx-master` allows `grep` and appends `--no-learn`, so it stays a read whatever the learn switch says
-- **Status:** fixed (`6dea8d69`)
-- **Tags:** rmx-master, subagents, read-only, grep
-- **Prior:** `none` / n/a / novel
-- **Seen:** 1 · family other · guard prose-only
-
 ### bug-473 {#bug-473}
 
 - **Opened:** 2026-12-01
@@ -4184,7 +4548,6 @@ rel: part-of -> [[bug_registry]]
 - **Root cause:** the focus graph and the pre-snapshot are written through one fixed temp name per file, so parallel captures of one session take each other's temp file (S2, 2026-11-26, fixed only the inflight write)
 - **Fix:** `stm._tmp_for`: every STM temp write (11 sites) takes a per-process `.<name>.<pid>.tmp` (branch `fix-hooknoise`, merged 2026-12-01)
 - **Status:** fixed (`03ad49cf`)
-- **Superseded:** its per-process temp name was superseded by bug-601's per-writer name (pid, thread, random suffix; fix-601 `c5e32461`, 0.93.0): since 24.6 capture runs in the daemon, whose threads shared the per-process name
 - **Tags:** stm, capture, race, temp-file
 - **Prior:** `finished-bugs#bug-332` / read / salience-miss
 - **Seen:** 1 · family memory-session · guard `tests/test_hook_wiring.py::test_no_capture_write_goes_through_a_fixed_temp_name`
@@ -4215,6 +4578,58 @@ rel: part-of -> [[bug_registry]]
 - **Prior:** `feedback_injection_presentation_rules` / injected / salience-miss
 - **Seen:** 1 · family budget-latency · guard `tests/test_scan_prompt_dedup.py::test_the_curator_line_is_said_once_per_change_per_session`
 
+### bug-477 {#bug-477}
+
+- **Opened:** 2026-12-01
+- **Release:** unreleased
+- **Symptom:** `scripts/rmx-master grep …` (a triage subagent, 2026-12-01): `rmx-master: refused: 'grep' is not a read verb`, so subagents in littlebig clones could not grep the dev tree's store
+- **Files:** `scripts/rmx-master`
+- **Root cause:** the read-verb list left `grep` out: `rmx grep` folds hits into the store unless `--no-learn` (learning is off today, `~/.refmatrix/learn.off`)
+- **Fix:** `rmx-master` allows `grep` and appends `--no-learn`, so it stays a read whatever the learn switch says
+- **Status:** fixed (`6dea8d69`)
+- **Tags:** rmx-master, subagents, read-only, grep
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family other · guard prose-only
+
+### bug-478 {#bug-478}
+
+- **Opened:** 2026-12-01
+- **Release:** unreleased
+- **Symptom:** `tests/test_import_layering_census.py::test_l2_the_engine_imports_of_verbs_do_not_rise` fails on master `287a7cca` (lane `lead-l2-census`, 2026-12-01): `AssertionError: assert ['daemon.py: ...s, ratchet 1'] == []`; found by arch-242 reading the code
+- **Files:** `src/refmatrix/daemon.py:3553` (`_verb_schema_hashes`)
+- **Root cause:** 24.1 GREEN (`3348fc44`) added `from refmatrix import verbs` in the engine, against ADR 0006 L2; `L2_RATCHET` does not list `daemon`; 24.1's lane run did not include the census file
+- **Fix:** 24.2 GREEN (`af25e60b`): `daemon._verb_schema_hashes` reads the host slot (ADR 0008 #layering); `daemon.py` imports no `verbs`; `L2_RATCHET` not raised (green-242, merged 2026-12-01)
+- **Status:** fixed (`af25e60b`)
+- **Tags:** layering, adr-0006, census, 24.1
+- **Prior:** `refmatrix/adr-0006-module-layout-and-layering` / read / check-gap
+- **Seen:** 1 · family generated-config · guard `tests/test_import_layering_census.py::test_l2_the_engine_imports_of_verbs_do_not_rise`
+
+### bug-479 {#bug-479}
+
+- **Opened:** 2026-12-01
+- **Release:** -
+- **Symptom:** `tests/test_import_layering_census.py::test_a_member_reads_the_core_late_and_holds_no_global` fails on master `287a7cca`: `state_cmds.py:427: binds from the package (refmatrix.cli.ingest_cmds import BridgeStartRefused, start_bridge_job)`
+- **Files:** `src/refmatrix/cli/state_cmds.py:427`; `src/refmatrix/handoff.py:3140`
+- **Root cause:** green-1k (`402f67bc`, 2026-11-30, task 1k D1/D2) imported a sibling member's names, against ADR 0006's member rule, and added an engine import of `verbs` in `handoff.py` past its L2 ratchet; 0.90.2/0.90.3's runs did not stop either
+- **Fix:** `a5ac0e64` (fix-census, merged): `cli/__init__.py` re-exports `BridgeStartRefused` and `start_bridge_job` beside `ingest_gmd`, and `state_cmds._precompact_bridge` reads them as `_cli.<name>` (no sibling import); `handoff.py` has one `refmatrix.verbs` import, in `_verbs_late()`, which the digest writer and `focus_block` both call (`L2_RATCHET["handoff"]` stays 1). Run at `a5ac0e64`: `test_a_member_reads_the_core_late_and_holds_no_global` passes; `test_l2_the_engine_imports_of_verbs_do_not_rise` no longer names `handoff.py`, and still fails on `modgen.py: 3 imports of refmatrix.verbs, ratchet 0` (24.7, a different cause, left open for the lead)
+- **Status:** fixed (`a5ac0e64`)
+- **Tags:** layering, adr-0006, census, 1k
+- **Prior:** `refmatrix/adr-0006-module-layout-and-layering` / read / check-gap
+- **Seen:** 1 · family generated-config · guard `tests/test_import_layering_census.py::test_a_member_reads_the_core_late_and_holds_no_global`
+
+### bug-480 {#bug-480}
+
+- **Opened:** 2026-12-01
+- **Release:** -
+- **Symptom:** the session start after a /clear (2026-12-01) said `rmx rules: dispatcher failed 57 times since 2026-12-01T09:53:42-08:00 (last: Error: rules fire PreToolUse: /Volumes/littlebig/refmatrix-arch-242/workflow/agents/arch-242.md: line 49: `lane_runs=0` is not a positive integer)`: every tool call of arch-242 counted a failure, and its lane limit silently stayed the review default (6), not the 0 the lead meant
+- **Files:** `src/refmatrix/agent_limits.py` (`hold_reason`, `has_limits_line`), `src/refmatrix/templates/skills/brief/SKILL.md` (item 8)
+- **Root cause:** the lead's brief wrote `limits: … lane_runs=0` (a review agent with no lane runs); D4 allows positive integers only, and the brief skill's item 8 shows `lane_runs=N` without saying so. The dispatch hold (bug-467) checks only that a `limits:` line exists (`has_limits_line`), so a malformed line passes the hold and fails open on every later call
+- **Fix:** open (a change, L413): the hold also holds an `Agent` call whose brief's `limits:` lines have problems (`parse_brief_limits`), naming each; the brief skill's item 8 says each N is a positive integer and that an agent with no lane runs says so in its rules, not with `=0`
+- **Status:** withdrawn: covered; reopen if 548's fix lands and a malformed `limits:` line still passes the dispatch hold (L577, 6b-withdraw-pass)
+- **Tags:** agent-limits, brief, dispatch-hold, 1m
+- **Prior:** `task-1m-agent-run-limits#d4` / not-reached / retrieval-miss (session 99ebb612's transcript never opens the spec; the brief skill does not carry the rule)
+- **Seen:** 1 · family docs-process · guard prose-only
+
 ### bug-481 {#bug-481}
 
 - **Opened:** 2026-12-01
@@ -4241,15 +4656,964 @@ rel: part-of -> [[bug_registry]]
 - **Prior:** `none` / n/a / novel
 - **Seen:** 1 · family test-isolation · guard `tests/test_telemetry_outcomes.py` (collection fails loudly)
 
-### bug-478 {#bug-478}
+### bug-487 {#bug-487}
 
 - **Opened:** 2026-12-01
-- **Release:** unreleased
-- **Symptom:** `tests/test_import_layering_census.py::test_l2_the_engine_imports_of_verbs_do_not_rise` fails on master `287a7cca` (lane `lead-l2-census`, 2026-12-01): `AssertionError: assert ['daemon.py: ...s, ratchet 1'] == []`; found by arch-242 reading the code
-- **Files:** `src/refmatrix/daemon.py:3553` (`_verb_schema_hashes`)
-- **Root cause:** 24.1 GREEN (`3348fc44`) added `from refmatrix import verbs` in the engine, against ADR 0006 L2; `L2_RATCHET` does not list `daemon`; 24.1's lane run did not include the census file
-- **Fix:** 24.2 GREEN (`af25e60b`): `daemon._verb_schema_hashes` reads the host slot (ADR 0008 #layering); `daemon.py` imports no `verbs`; `L2_RATCHET` not raised (green-242, merged 2026-12-01)
-- **Status:** fixed (`af25e60b`)
-- **Tags:** layering, adr-0006, census, 24.1
+- **Release:** -
+- **Symptom:** red-0904fix (session 40f5047c, 2026-12-01) started two `scripts/lane-mini.sh` runs with `run_in_background: true` at 23:18:46Z, said "Both lane runs are in progress; I'll continue when they complete." and ended its turn at 23:19:01Z. Its transcript records both `<task-notification>` (status completed, exit 0) as `queued_command` attachments at 23:19:21Z and 23:19:50Z, then nothing until the lead's SendMessage at 01:21:53Z: 2 h idle with its results on disk. The lead's /recall-state had not re-armed `scripts/utilization.py watch`, and the watch has no alert for this state anyway
+- **Files:** `scripts/utilization.py` (STOP alerts: a stalled ask only), `.claude/skills/lane-verify/SKILL.md`, the `ch-builder` / `ch-runner` definitions (how an agent waits on a lane)
+- **Root cause:** Claude Code queues a background task's completion for an idle teammate in the PARENT session: a `queue-operation` `enqueue` record in the parent transcript (the lead's 40f5047c.jsonl lines 215-216, 23:19:21Z / 23:19:50Z) whose content names the agent's `<tool-use-id>`; it starts no turn for it, and `remove`s it (lines 270-271, 01:21:55Z) only when something else wakes the agent (here the lead's SendMessage). The agent's own transcript gains nothing during the stall; the `queued_command` attachments are written there at the dequeue, after the wake, stamped with the enqueue time (measured by fix-487, 2026-12-01; the lead's first reading, an attachment written at enqueue time, was wrong). The lead's watch looked only for a tool call left waiting (an ask)
+- **Fix:** `9879f7c4` (fix-487, a change; the lead's tests `54b516d8`, merged 2026-12-01): `agent_ledger.queued_completions` reads the parent transcript's tail for `queue-operation` enqueues naming a `<tool-use-id>` with no later remove; `last_activity` says `queued` when one names a tool call of the agent with no assistant record after it; `open_agents` reads the agent's transcript where its newest stop row puts it (it moves after a /clear) and keeps a queued stall over `idle since <stop>`; `utilization.py watch` STOP alert past 5 min; recall-state says it and the re-arm line; lane-verify `#foreground` and the ch-builder / ch-runner overlays. SA-1: a replay of red-0904fix's stall alerts at 6 min, none after the wake
+- **Status:** fixed (`9879f7c4`)
+- **Tags:** agents, background, task-notification, lane, utilization, harness
+- **Prior:** `feedback_check_the_log_when_an_agent_idles_on_a_background_run#root` / injected / salience-miss (the lead had the rule in its index and said it would read the logs, then set no timer; the user asked "well?" 2 h later)
+- **Seen:** 3 (green-216, 73 min; the 2026-11-26 utilization report's "agents idle with their runs long finished"; red-0904fix, 2 h) · family other · guard `tests/test_agent_limits.py::test_watch_stops_on_an_agent_idle_on_a_queued_completion`
+
+### bug-489 {#bug-489}
+
+- **Opened:** 2026-12-01
+- **Release:** -
+- **Symptom:** the 0.90.4 change set at `6346b38a` (`rel-0904-changeset.log`, mini): `tests/test_repo_guards.py::test_every_repo_wide_scanner_carries_the_repo_guard_mark` failed: 4 tests read the repo's tree without `@pytest.mark.repo_guard`
+- **Files:** the 4 tests the E line names; `tests/test_repo_guards.py`
+- **Root cause:** tests added by process-v2-texts (`18553ced` / `d40fb7f8`) and row 1l (`495496c1` / `5b67e66d`) scan the repo without the mark; 0.90.2 and 0.90.3 ran no full suite, so nothing caught it (full-0904's reading)
+- **Fix:** open: mark the 4 (a change). `f4b40714` (fix-0920b) marks the 19 at master (`test_repo_guards` census empty over them); red-248's two (`test_hooks.py`) are 24.8's and stay open
+- **Status:** fixed `90e07f84` (fix-0930s marks the last two and splits test_6d_cli_bus_wait; `tests/test_repo_guards.py` fails on any new instance; 6b-withdraw-pass)
+- **Tags:** tests, repo-guard, 0.90.3
+- **Prior:** `none` / n/a / novel
+- **Seen:** 2 · family test-isolation · guard `tests/test_repo_guards.py`
+
+### bug-490 {#bug-490}
+
+- **Opened:** 2026-12-01
+- **Release:** -
+- **Symptom:** the 0.90.4 change set at `6346b38a`: `tests/test_instruction_dispatch.py::test_prefilter_starts_no_process[subagent-miss]` failed: `AssertionError: D2: a non-matching call started a process: 'rmx rules fire --event PreToolUse\n'`; it passed in full-0901 (0.90.1, local slot)
+- **Files:** the generated PreToolUse prefilter line, `src/refmatrix/agent_limits.py` (suspected), `tests/test_instruction_dispatch.py`
+- **Root cause:** not measured; full-0904 suspects row 1m's run limits (`48a7adda`, 0.90.3), which must count every subagent call, so D2's "a non-matching call starts no process" no longer holds for subagents
+- **Fix:** open: measure first; then the test's subagent case states what 1m requires, or the line skips
+- **Status:** withdrawn: never reproduced; reopen if the subagent-miss case fails again in a full suite (L577, 6b-withdraw-pass)
+- **Tags:** instructions, prefilter, agent-limits, 0.90.3
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family generated-config · guard `tests/test_instruction_dispatch.py`
+
+### bug-491 {#bug-491}
+
+- **Opened:** 2026-12-01
+- **Release:** -
+- **Symptom:** full-0904 (ch-runner teammate) wrote its final report and SendMessage at 2026-12-02T02:36:43Z; neither reached the lead's session until about 04:10Z (delivered with the user's next message), while an AskUserQuestion was pending in the lead from about 02:2xZ to 04:02Z; the lead read the report from the agent's transcript at 04:02Z
+- **Files:** none in rmx (Claude Code's teammate delivery); `scripts/utilization.py` cannot see it (the agent is idle, not stalled)
+- **Root cause:** not measured (teammate messages appear held while the lead waits on an AskUserQuestion, and delivered only with the next user turn)
+- **Fix:** open: briefs ask a teammate to SendMessage its report before its final text; the watch could flag an agent idle with an unsent final report
+- **Status:** withdrawn: covered; reopen if a teammate report is lost (not delayed) (L577, 6b-withdraw-pass)
+- **Tags:** agents, delivery, harness
+- **Prior:** `bug_registry#bug-487` / read / novel
+- **Seen:** 1 · family other · guard prose-only
+
+### bug-494 {#bug-494}
+
+- **Opened:** 2026-12-02
+- **Release:** -
+- **Symptom:** green-243: `LIMIT lane_runs 13/12. The hook reads 12 as the limit, so your raise to 15 is not seen`; the clone's brief had no amendment line.
+- **Files:** `/Volumes/littlebig/refmatrix-green-243/workflow/agents/green-243.md` (the brief the limits hook reads, `agent_limits.parse_brief_limits`)
+- **Root cause:** the lead appended the amendment to the clone's working copy without committing it; the agent's branch switch (probe branch `green-243-probe-watchdog`) and return dropped the uncommitted change. The hook reads the clone's file on disk.
+- **Fix:** re-written and committed on the agent's branch (`9dac86e1`), master's copy matched (`d83d1afa`). Rule for the lead: an amendment in an agent's clone is a commit, never a working-tree edit.
+- **Status:** withdrawn: covered; reopen if an uncommitted brief amendment is lost again (L577, 6b-withdraw-pass)
+- **Tags:** limits, brief, amendment, lead
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family docs-process · guard prose-only
+
+### bug-496 {#bug-496}
+
+- **Opened:** 2026-12-02
+- **Release:** -
+- **Symptom:** red-244's report, `#slip` of `task-24.4-red-notes.md`: "I ran `find /` while looking for the engine's type files, against the brief's rule".
+- **Files:** `workflow/agents/red-244.md` (hard rules: no filesystem search from `/`)
+- **Root cause:** an instruction breach by the agent: the rule was in its brief and in `CLAUDE.md`-loaded memory; a second breach is BULLSHIT at the next ch-bsd pass (L380 (1)).
+- **Fix:** none in code; the agent reported it. Candidate guard: a PreToolUse rule denying `find /` and `find / …` in Bash for agents.
+- **Status:** withdrawn: covered; reopen if a second `find /` by an agent (L577, 6b-withdraw-pass)
+- **Tags:** agent, instruction-breach, filesystem
+- **Prior:** `feedback_never_search_from_root` / brief / salience-miss
+- **Seen:** 1 · family docs-process · guard prose-only
+
+### bug-497 {#bug-497}
+
+- **Opened:** 2026-12-02
+- **Release:** -
+- **Symptom:** green-2610's `#open` (task 26.10 at `9cba615a`): "a stale impression lesson stays stderr-only (an existing test pins one line), so --check and the note do not name it; the missing-map finding is --check only".
+- **Files:** `src/refmatrix/memory_index.py` (`_say_stale_lessons`, `check_classes`, the note line), `tests/test_memory_index.py`
+- **Root cause:** 26.10 put map findings on the note line for the feedback map's own findings; two reports kept their older channel: a stale impression lesson (stderr, pinned by an existing one-line test) and a marked dir with no feedback map (`--check` only, to leave marked fleet dirs' indexes unchanged).
+- **Fix:** open: in 0904-CF1's class fix (the next release), both reports reach the note line beside their stderr line, with a test through save-state and the SessionStart bridge (L445 (3)).
+- **Status:** fixed `db239847` (CF1, POP row 1p; merged to master 2026-12-03)
+- **Tags:** memory-index, class-map, hook-path, stderr
+- **Prior:** `2026-12-01-pattern-scan-hook-stderr-not-a-surface` / brief / salience-miss
+- **Seen:** 1 · family silent-failure · guard prose-only
+
+### bug-498 {#bug-498}
+
+- **Opened:** 2026-12-02
+- **Release:** -
+- **Symptom:** measured by perf-slowverbs, `workflow/measurements/slow-verbs-2026-12-02.md` (branch `perf-slowverbs` `650a1a45`): 2 of 53 `rmx_query` daemon-op probes took 6.8 s and 42.2 s, each returning at the second `rmxd.log` logged a `watch flush`.
+- **Files:** `src/refmatrix/daemon.py` (`_op_query`, `_store_lock`)
+- **Root cause:** the query op takes the writer lock though it only reads; the CLI twin reads the snapshot in process, so `cli.log` never showed the wait.
+- **Fix:** `_op_query` (no `explain`) reads the snapshot off `_store_lock` (`8a24074c`); `--explain` stays on the writer (`af799c96`); bsd-fix498 folds: the watch flush requests a snapshot after a flush that wrote (S1) and the writer fallback is bounded by `writer_wait_s=0` (S3) (`2e05dfc6`); merged `d927711a`.
+- **Status:** fixed (`8a24074c`, reachable from master)
+- **Tags:** query, lock, daemon, latency
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family daemon-concurrency · guard prose-only
+
+### bug-499 {#bug-499}
+
+- **Opened:** 2026-12-02
+- **Release:** -
+- **Symptom:** measured by perf-slowverbs, `workflow/measurements/slow-verbs-2026-12-02.md` (branch `perf-slowverbs` `650a1a45`): 3.31 s against 0.75-1.0 s with a valid cache on a quiet copy; the 4 live calls after a write took 3.9-5.2 s and all skipped the rerank.
+- **Files:** `src/refmatrix/context.py` / `daemon.py` (the adjacency cache, the snapshot store per call)
+- **Root cause:** the adjacency cache key changes on every write and the op opens a fresh snapshot store each call, so the first read after a write pays the rebuild inside its own budget.
+- **Fix:** the daemon builds the new snapshot's adjacency off the request path (`Daemon._warm_adjacency`, `_start_adjacency_warm`, woken by `_snapshot_catalog`), keyed by the snapshot file's identity (`199dc57c`); merged `6abd3d89`.
+- **Status:** fixed (`199dc57c`, reachable from master)
+- **Tags:** context, adjacency, cache, rerank
+- **Prior:** `bug_registry#bug-243` / unknown-transcript / check-gap (the lead sets reach and class under the M8 rubric)
+- **Seen:** 1 · family budget-latency · guard `tests/test_adjacency_cache.py::test_first_context_after_a_write_meets_a_warm_adjacency`
+
+### bug-500 {#bug-500}
+
+- **Opened:** 2026-12-02
+- **Release:** -
+- **Symptom:** measured by perf-slowverbs, `workflow/measurements/slow-verbs-2026-12-02.md` (branch `perf-slowverbs` `650a1a45`): one copy measurement, 8.75 s for two new docs; live bursts of continuous `facts.log` growth of 16 s and 60 s.
+- **Files:** `src/refmatrix/daemon.py` (the watch flush), `src/refmatrix/store.py` (`upsert_entity`)
+- **Root cause:** the flush holds the lock across the batch instead of yielding between files as the ingest jobs do.
+- **Fix:** the watch flush syncs per chunk (`_sync_watch_batch`), yielding `_store_lock` between chunks (`8a24074c`); merged `d927711a`. Cross-chunk bold-label and ADR refs: bug-508.
+- **Status:** fixed (`8a24074c`, reachable from master)
+- **Tags:** flush, lock, daemon
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family daemon-concurrency · guard prose-only
+
+### bug-507 {#bug-507}
+
+- **Opened:** 2026-12-02
+- **Release:** -
+- **Symptom:** bsd-fix498 (`workflow/bullshit/2026-12-02-bsd-fix498-1078f3df.md`) or fix-498's summary (`#open`), M3: the flush-yield test does not assert the queued flush carried all 6 paths.
+- **Files:** `src/refmatrix/daemon.py`
+- **Root cause:** see the symptom; found reviewing fix-498 (bug-498, bug-500).
+- **Fix:** open.
+- **Status:** withdrawn: no live consequence; reopen if the flush-yield path is edited, or a queued flush drops a path (L577, 6b-withdraw-pass)
+- **Tags:** fix-498, lock, flush
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family test-isolation · guard prose-only
+
+### bug-512 {#bug-512}
+
+- **Opened:** 2026-12-02
+- **Release:** -
+- **Symptom:** green-244's touched-module sweep (`green-244-c.log`) and its base run (`green-244-base-docs.log`, 2 failed, 5 passed): E line `- .main` (231 visible commands)` against `+ .main` (230 visible commands)`: `test_docs_generated.py::test_cli_tree_section_equals_its_render` and `::test_check_mode_reports_drift_and_apply_fixes_it` fail on the lane: the committed cli-tree section says 231 visible commands, the lane's render 230; same E lines at base `3426a12f`.
+- **Files:** `docs/` cli-tree section, `tests/test_docs_generated.py`
+- **Root cause:** not diagnosed: the dev tree's render and the lane's differ by one visible command (an environment-dependent command, or a section regenerated from a tree with one more).
+- **Fix:** open.
+- **Status:** fixed `90e07f84` (fix-0930s regenerated the cli-tree section; `scripts/gen-cli-tree.py --check` reads ok at `0f8b45a0`; 6b-withdraw-pass)
+- **Tags:** docs, cli-tree, generated, lane
+- **Prior:** `none` / n/a / novel
+- **Seen:** 2 · family generated-config · guard prose-only
+
+### bug-513 {#bug-513}
+
+- **Opened:** 2026-12-02
+- **Release:** -
+- **Symptom:** green-244's summary `#open` item 3 and `#census`: 24.2a R13's code-scan check for default bounds outside `@verb` misses `hub.rpc(timeout=30.0)` and module constants (`_MATRIX_WRITE_BUDGET_S`, `DERIVE_DENOTES_TIMEOUT_S`); widen it (arch-244 a2 (a)).
+- **Files:** `src/refmatrix/hub.py`, `src/refmatrix/verbs.py`, the R13 check
+- **Root cause:** the check matches inline literals in a verb body only; a keyword default on a call and a module constant are other forms.
+- **Fix:** open.
+- **Status:** withdrawn: cost > saves; reopen if a default bound outside `@verb` causes a timeout mismatch, or R13 is next edited (L577, 6b-withdraw-pass)
+- **Tags:** verbs, timeouts, task-24.4
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family generated-config · guard prose-only
+
+### bug-528 {#bug-528}
+
+- **Opened:** 2026-12-02
+- **Release:** -
+- **Symptom:** arch-cf1, writing CF1's spec (read-only on the live state): `hook_failures.jsonl` holds 258 rows, 70 of kind `handoff`; `_said_rows` answers 83, so each SessionStart reports the other 175 rows again. Seen at this session's start: `rmx handoff agent: 33 agent-ledger failures since 2026-11-30…` and `rmx handoff: 70 compaction hook failures since 2026-11-30…`, newest 2026-11-30, re-said on 2026-12-02.
+- **Files:** `src/refmatrix/instructions.py` (`_said_rows`)
+- **Root cause:** `_said_rows` checks `rows` against `dispatcher + capture + agents`; task 1k added the `handoff` kind and the sum was not widened, so the check fails and it falls back to `dispatcher + capture`.
+- **Fix:** open; in CF1 (its R4 covers every kind) unless Q206 says otherwise.
+- **Status:** fixed `db239847` (CF1, POP row 1p; merged to master 2026-12-03)
+- **Tags:** session-start, hook-failures, row-1p
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family silent-failure · guard prose-only
+
+### bug-532 {#bug-532}
+
+- **Opened:** 2026-12-02
+- **Release:** -
+- **Symptom:** red-cf1 (CF1 RED, spec issue 2): with an impression lesson that names no memory file, `rmx save-state` prints the stale-lesson stderr line twice at `9069ec18`; hook text is paid in tokens, a duplicate line is a defect.
+- **Files:** `src/refmatrix/memory_index.py` (`_say_stale_lessons`), its save-state callers
+- **Root cause:** not yet read: two index writes per save-state each say it.
+- **Fix:** open; a small change after CF1.
+- **Status:** withdrawn: cosmetic; reopen if the duplicate line recurs on every save-state, or a hook budget overflows on it (L577, 6b-withdraw-pass)
+- **Tags:** memory-index, save-state, duplicate-line
+- **Prior:** `feedback_hook_text_is_paid_in_tokens` / not-reached / retrieval-miss
+- **Seen:** 1 · family memory-session · guard prose-only
+
+### bug-533 {#bug-533}
+
+- **Opened:** 2026-12-02
+- **Release:** -
+- **Symptom:** red-cf1 (CF1 RED, spec issue 3): `rmx memory index <dir> --check` prints `MEMORY.md: in sync` and then its class-map findings, and exits 1; after CF1 the stale-lesson findings take the same path, so a failing check still says `in sync`.
+- **Files:** `src/refmatrix/memory_index.py` (`run` / `check_classes`), `cli` `memory index`
+- **Root cause:** the sync verdict and the class-map findings are printed by separate steps.
+- **Fix:** open; a small change after CF1 (say `in sync` only when nothing is found, or name it as the index-body verdict).
+- **Status:** withdrawn: cosmetic; reopen if a script or gate reads `in sync` as the verdict (L577, 6b-withdraw-pass)
+- **Tags:** memory-index, check, misleading-output
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family docs-process · guard prose-only
+
+### bug-534 {#bug-534}
+
+- **Opened:** 2026-12-03
+- **Release:** -
+- **Symptom:** bsd-0910's release pass ([[bsd-0910-fb4ae5f9]]): CF1's D6 exempts `curator status` as stdout-only; it prints the curator verb's warnings with `err=True` behind `|| true` (0910-S1).
+- **Files:** `src/refmatrix/cli/hub_cmds.py`; the CF1 spec, ADR 0007, `tests/test_hook_wiring.py`
+- **Root cause:** in the report.
+- **Fix:** open; triaged after the release's go / no-go.
+- **Status:** fixed `ff6ead98` (24.6 R8: both `curator status` entries counted through `_counted`, no mask; 6b-withdraw-pass)
+- **Tags:** bsd-0910
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family silent-failure · guard prose-only
+
+### bug-535 {#bug-535}
+
+- **Opened:** 2026-12-03
+- **Release:** -
+- **Symptom:** bsd-0910's release pass ([[bsd-0910-fb4ae5f9]]): 26.10's D6 steps 1-3 (the draft feedback map, Q192) have no owner; live MEMORY.md 24,768 chars vs the 24,000 cap (0910-S2).
+- **Files:** POP row 1f; `memory_index.py`
+- **Root cause:** in the report.
+- **Fix:** open; triaged after the release's go / no-go.
+- **Status:** fixed 2026-12-04: the map drafted and merged `646c5941`, live per L475 (backup `refmatrix-backup-memdir-2610-20261204-0855`); MEMORY.md 23,088 chars, `--check` 0
+- **Tags:** bsd-0910
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family memory-session · guard prose-only
+
+### bug-539 {#bug-539}
+
+- **Opened:** 2026-12-03
+- **Release:** -
+- **Symptom:** 0.91.0's full suite (full-0910, `e6626eeb`): 8 failures whose tests lag an intended `src/` change. `test_ac4b_xii_c_one_hook_envelope_reader` flags `cli/verb_cmds.py:54` (`verb_run` parses a verb request on stdin, not a hook envelope; since `2863a2f9`). `test_ac2_replica_merge_matches_head_and_reference` ×2: `{'rows': 50015} != {'rows': 50014}` (green-242 added `idempotency_keys` to the merge; `tests/test_bulk_write.py:468` `POST_HEAD_TABLES` lacks it). `test_ac8b_ambient_prompt_snapshots_too` ×2: no recall event (its prompt is a `<task-notification>`, which L426's bsd-0904 S1 fix skips; since `6f99e67f`). `test_deferrals_clean` ×3: the `TODO` stoplist line moved to `stm_capture.py` (`5d2b9b95`), allow-list at `tests/test_deferrals_clean.py:106`; `pagerank.py:185` "not yet" (`3c8e3f65`).
+- **Files:** `tests/test_agent_context_usage.py`, `tests/test_bulk_write.py`, `tests/test_deferrals_clean.py`, `src/refmatrix/pagerank.py` (a comment)
+- **Root cause:** each change's own test run did not include these files (a task runs its own tests); the full suite is the first run that sees them.
+- **Fix:** open: one change: a reviewed exemption for `verb_run`, `idempotency_keys` in `POST_HEAD_TABLES`, a non-harness ac8b prompt, the moved allow-list entry, the `pagerank.py` wording.
+- **Status:** fixed `4ec400e0` (fix-539; 231 passed on rmxtest4; ac8b's prompt is a `<channel>` prompt, ambient and still read, the lead accepted)
+- **Tags:** full-suite, 0.91.0, test-lag
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family test-isolation · guard prose-only
+
+### bug-540 {#bug-540}
+
+- **Opened:** 2026-12-03
+- **Release:** -
+- **Symptom:** `tests/test_watch.py::test_run_watcher_picks_up_new_file`: `watcher did not fire: elapsed 30.0 s against the delivery deadline 30 s after 30 write(s); watcher thread alive=True (alive and silent: the observer never delivered ...), batches seen=0`, at `e6626eeb` and at the 0.90.1 baseline `c3e00d42` (passed in full-0901), while `fseventsd` held ~100% CPU all session.
+- **Files:** `tests/test_watch.py` (the machine, not the code)
+- **Root cause:** not measured: a pegged `fseventsd` is the leading guess (full-0910 triage).
+- **Fix:** open: a test that cannot get an FSEvents batch says the observer is starved, not that the watcher is broken; the stuck `fseventsd` is the user's machine to restart.
+- **Status:** withdrawn: never reproduced; reopen if it fails with `fseventsd` at normal CPU (L577, 6b-withdraw-pass)
+- **Tags:** watcher, fsevents, environment, full-suite
+- **Prior:** `finished-bugs#bug-091` / unknown-transcript / salience-miss
+- **Seen:** 1 · family test-isolation · guard prose-only
+
+### bug-542 {#bug-542}
+
+- **Opened:** 2026-12-04
+- **Release:** 0.91.0
+- **Symptom:** draft-2610 (26.10 D6 step 2): `memory_index.graph_from_store` on a fresh `Store(read_only=True)` of a catalog copy reads `store._partition_id` while it is still None and returns 0 ids, 0 subjects and empty `type_counts` with no message, while `successors` stays full; a marked render then had no subject lines and `--check-reach` failed on 290.
+- **Files:** `src/refmatrix/memory_index.py` (`graph_from_store`)
+- **Root cause:** the partition is resolved lazily (`store.partition_id`) and this reader takes the raw attribute; the daemon paths bind it first, so production looks unaffected (draft-2610's read).
+- **Fix:** open: resolve `store.partition_id` first, and refuse loudly on an unresolved partition; a change, one agent.
+- **Status:** withdrawn: no live consequence; reopen if a non-daemon caller of `memory_index.graph_from_store` appears, or a render loses its subject lines (L577, 6b-withdraw-pass)
+- **Tags:** memory-index, silent-failure, partition
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family silent-failure · guard prose-only
+
+### bug-544 {#bug-544}
+
+- **Opened:** 2026-12-04
+- **Release:** 0.91.0
+- **Symptom:** draft-2610: `feedback_prefer_existing_infra.md` carries `type: feedback` at the top level of its frontmatter, not under `metadata:`; the store reads it as `curated`.
+- **Files:** `~/.claude/projects/-Users-tholley-claude-tools-refmatrix/memory/feedback_prefer_existing_infra.md`
+- **Root cause:** a hand-written file outside MEMORY-RULES `#frontmatter`; the same shape as 26.7 AC-S1's `reference_utilities_dir`.
+- **Fix:** open: move `type:` under `metadata:` at 26.10's D6 step 4 (the live write, backed up).
+- **Status:** closed 2026-12-04: a live memory file, no repo sha: `type` moved under `metadata` at L475's write (backed up first to `refmatrix-backup-memdir-2610-20261204-0855`)
+- **Tags:** memory, frontmatter
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family memory-session · guard prose-only
+
+### bug-545 {#bug-545}
+
+- **Opened:** 2026-12-04
+- **Release:** 0.91.0
+- **Symptom:** `rmx memory index <memdir> --check-reach --root /Users/tholley/claude_tools/refmatrix` (the repo root, not its `.refmatrix/`) ran 50 route commands; each exited 1 with `Error: no refmatrix at /Users/tholley/claude_tools/refmatrix. Run \`rmx init\` first or set REFMATRIX_ROOT.`, and the telemetry still wrote `cli.log` (200 lines) and `query.log` (90 lines) into the repo root (moved to the session scratchpad).
+- **Files:** `src/refmatrix/telemetry.py` (where `cli.log` / `query.log` resolve), `src/refmatrix/memory_index.py` (`--check-reach --root`)
+- **Root cause:** not measured: the log path is taken from the given root before the store is found, and `--root` accepts a directory with no store.
+- **Fix:** open: write telemetry only under a resolved store; `--check-reach --root` refuses a directory with no store before running any route.
+- **Status:** withdrawn: cosmetic; reopen if telemetry files appear in a repo root again (L577, 6b-withdraw-pass)
+- **Tags:** telemetry, check-reach, stray-files
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family silent-failure · guard prose-only
+
+### bug-546 {#bug-546}
+
+- **Opened:** 2026-12-04
+- **Release:** -
+- **Symptom:** bsd-fix539 MEH-1 ([[bsd-fix539-47d4ab38#meh-1]]): fix-539's exemption filter and stale-entry assert have no committed must-fail case; the control at `:4030` plants only into the scanner. The probe (`3e321832`) showed both fire today.
+- **Files:** `tests/test_agent_context_usage.py`
+- **Root cause:** the fixer's SA-6 disclosed it; no control was committed.
+- **Fix:** open: commit the probe's q1a / q1b cases (a parse beside `verb_run` in `verb_cmds.py`, a stale entry) as a control; a change, one agent.
+- **Status:** withdrawn: no live consequence; reopen if the exemption filter or stale-entry assert is edited, or either is found not to fire (L577, 6b-withdraw-pass)
+- **Tags:** guard, must-fail, bsd-fix539
+- **Prior:** `claude#test-discipline` / injected / salience-miss
+- **Seen:** 1 · family test-isolation · guard prose-only
+
+### bug-547 {#bug-547}
+
+- **Opened:** 2026-12-04
+- **Release:** -
+- **Symptom:** perf-relform's readers (`a6b85d93…`, `a60b86f4…`, `aa468033…`, `a1694ab3…`; `.refmatrix/agents/launches.jsonl`) each call `SubagentHandback` 4-5 times; each answers `{"success":false,"message":"Nothing was sent: the agent that spawned you is no longer running."}` and `[handback-send-enforce]` blocks the stop again (4-5 `stop` rows per reader). It succeeds after perf-relform sends the reader a message. perf-relform re-spawned the same reader 4 times chasing the answer.
+- **Files:** none in rmx (`handback-send-enforce` is the Claude Code harness's, not rmx's); the cost lands on perf-relform's usage.
+- **Root cause:** suspected harness: a teammate waiting on a foreground Agent call is seen as not running by its child's handback.
+- **Fix:** open: a nested-reader brief tells the reader to write its answer to a named file and the parent reads the file; feedback drafted to Claude Code.
+- **Status:** withdrawn: covered; reopen if a nested reader's answer is lost after the file practice is used (L577, 6b-withdraw-pass)
+- **Tags:** agents, handback, harness, perf-relform
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family other · guard prose-only
+
+### bug-549 {#bug-549}
+
+- **Opened:** 2026-12-05
+- **Release:** 0.92.0
+- **Symptom:** `rmx context <function>` (resolved to its concept, the default path) prints the anchor's callers under `CALLS (calls)` and its callees under `CALLED BY`: `build_context`'s 23 tests listed as what it calls; `require_daemon` shown with 4 callers against 14. `PRIMER.md`'s `build_context(224) called_by:15 calls:83` reads backwards the same way (83 callers). perf-relform: 4 of 4 direction questions wrong in prose, Opus and Sonnet
+- **Files:** `src/refmatrix/context.py:40` (`LINKAGE_LABELS`), `_concept_rows` (`context.py:1199`); the PRIMER renderer
+- **Root cause:** for a concept anchor the `calls` bitmap holds the entities that call the anchor, but the label reads from the member's side, while every other label (`DEFINED BY`, `MENTIONED IN`) reads from the anchor; for a code-entity anchor (`_entity_anchored_rows`) the labels are right
+- **Fix:** fix-549g `07c603b5`: one direction table (`context.direction_from_anchor` / `linkage_label`, keyed by anchor kind and linkage) names every label; the context renderer and `primer.build_primer` read it, so `CALLS` / `CALLED BY` and `calls:` / `called_by:` mean the same for a concept anchor as for an entity one; tests `tests/test_context.py::test_context_direction_labels_read_from_the_anchor`, `tests/test_v2_features.py::test_primer_counts_read_from_the_concept` (open until the lead merges)
+- **Status:** fixed `07c603b5`
+- **Tags:** context, render, labels, direction, primer
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family retrieval-ranking · guard prose-only
+
+### bug-550 {#bug-550}
+
+- **Opened:** 2026-12-05
+- **Release:** 0.92.0
+- **Symptom:** `rmx context` prose prints no file for a non-code content hit: 10 of `bug-098`'s 15 rows carry no location though the bundle has `path`; perf-relform: 2 answers lost
+- **Files:** `src/refmatrix/context.py:1502` (`_single_location`)
+- **Root cause:** returns `None` for a `content` entry that is not code
+- **Fix:** fix-549g `07c603b5`: `_single_location` prints a content hit's path (entity path, else the evidence file) and its line when known, for every kind; test `tests/test_context.py::test_markdown_content_hit_prints_its_path_and_line` (open until the lead merges)
+- **Status:** fixed `07c603b5`
+- **Tags:** context, render, location
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family retrieval-ranking · guard prose-only
+
+### bug-551 {#bug-551}
+
+- **Opened:** 2026-12-05
+- **Release:** 0.92.0
+- **Symptom:** `rmx context plan-of-plans#queue` returns 1 neighbour (`part-of`) while the catalog holds 112 inbound `implements`, 54 `depends-on` and 827 `mentions` rows for it; `claude#no-silent-failures` likewise returns 1 (perf-relform, read-only catalog copy)
+- **Files:** `src/refmatrix/context.py:1199` (`_concept_rows`)
+- **Root cause:** a concept anchor reads only its `concept_id` side; typed `rel:` edges INTO a section are stored on the `entity_id` side, and a second entity of the same name exists
+- **Fix:** fix-549g `07c603b5`: `_section_inbound_rows` reads a `doc#anchor` concept's typed edges on the entity side (citing concepts only, no `mentions`-class linkages, capped per linkage), in the plain and the fused walk; test `tests/test_context.py::test_section_anchor_lists_the_typed_edges_into_it` (open until the lead merges)
+- **Status:** fixed `07c603b5`
+- **Tags:** context, gmd, sections, inbound-edges
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family retrieval-ranking · guard prose-only
+
+### bug-557 {#bug-557}
+
+- **Opened:** 2026-12-05
+- **Release:** 0.92.0
+- **Symptom:** 24.5 GREEN: 5 outbox tests (29, 30, 31, an engineWrite absent + spawn-failed case, `clear` › an entry queued before the clear) fail `AssertionError: expected 1 outbox entry, received 0`; the engine line: "test's store.get hook was skipped: test: JSON Parse error: Unexpected identifier \"undefined\"" (green-245 at `d3be0ef9`, log `green-245-ts1.log`)
+- **Files:** `mod/tests/support.ts` (`answers()` `'store.get'`)
+- **Root cause:** RED's test double (L480 (2)'s `harness()` and the kit world) answered `clone(w.store.get(key))` for every key; `clone` is `JSON.parse(JSON.stringify(x))`, which throws on `undefined`, so the first read of an unset key (the outbox before its first enqueue) failed. The engine answers `undefined` for an unset key (2.1.337 types, `$.store.get`)
+- **Fix:** the lead's test edit `7e91df19` (branch `lead-245`): an unset key reads `undefined`; GREEN's code unchanged and not catching the error (green-245's dispute, ruled by the lead)
+- **Status:** fixed `7e91df19` (merged with 24.5)
+- **Tags:** test-double, mod, store, 24.5
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family test-isolation · guard `mod/tests/outbox.test.ts` (tests 29-31 read an unset outbox through the double)
+
+### bug-561 {#bug-561}
+
+- **Opened:** 2026-12-06
+- **Release:** 0.92.0
+- **Symptom:** 24.6 GREEN (green-246 `#open` 1): RED test #41 `test_a_held_out_row_is_withheld_and_the_capture_names_its_span` failed at GREEN's head: `AssertionError: the delivered span is not the row: b'#3 corpus/plover_notes.md [doc] @corpus/plover_notes.md gr:L3 gr:w1 n=2'`
+- **Files:** `tests/test_scan_prompt_block_order.py:615`
+- **Root cause:** two items name one file (its concept row `#1 plover_notes.md#_h1` from the content match and its doc row `#3 corpus/plover_notes.md` from the grep floor; P showed both too); the test took the first row naming the file and held every span naming it to that row
+- **Fix:** the lead's test edit (lead-246): each delivered span is held to the row whose id is the event's name
+- **Status:** fixed `8379cf94`
+- **Tags:** tests, scan, hold-out, red
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family test-isolation · guard the test itself
+
+### bug-562 {#bug-562}
+
+- **Opened:** 2026-12-06
+- **Release:** 0.92.0
+- **Symptom:** the lead's 24.6 AC-9 run (green-246 `594ab696`, a scratch project made by `rmx init`): `rmx install-hooks --apply --mod-guard prompt,tool,stop,rules` printed `skip .claude/settings.json (already has rmx hooks; pass --force to replace)` and still wrote `flags.mod_guard`; the mod then worked every class while the unguarded shell entries ran too, and the session's ring held `input`, `say` and `Agent` twice
+- **Files:** `src/refmatrix/hooks.py` (`MOD_GUARD`, the apply path), the `install-hooks` member
+- **Root cause:** the flag is written apart from the settings render, so a skipped render leaves a recorded class with no guard (24.6 rev row 21's hazard: both transports inject)
+- **Fix:** green-246 amendment A2 (`c46fe21d`): the flag and the guarded entries land together or not at all; a skipped write records nothing and exits non-zero naming `--force`
+- **Status:** fixed `c46fe21d`
+- **Tags:** hooks, mod, install, guard
+- **Prior:** `task-24.6-context-and-observation#rev-2026-12-05` / brief / check-gap
+- **Seen:** 1 · family generated-config · guard prose-only
+
+### bug-563 {#bug-563}
+
+- **Opened:** 2026-12-06
+- **Release:** 0.92.0
+- **Symptom:** `tests/test_hooks_reproducible.py::test_hint_census_ratchet[ratchet]` fails on master (green-247's lane, base `eb48544c`): `AssertionError: hint-printing functions outside a class table (PATTERN hint-route-not-followed #class-fix; table each, with a derived hint-following test): verbs.py:_trailer`
+- **Files:** `src/refmatrix/verbs.py` (`_trailer`, near `:4120`); `tests/test_hooks_reproducible.py` (`_UNTABLED_HINTS`)
+- **Root cause:** 24.6 GREEN (`ff6ead98`, R1 the curator text in the verb) moved the curator overflow trailer, which names `` `rmx curator status --json` ``, from `cli/hub_cmds.py:_trailer` into `verbs.py`; `_UNTABLED_HINTS` still lists it under `cli/hub_cmds.py`, so the census sees a new untabled hint (and a listed scope gone, masked by the first assert); the census is a repo guard no task of 24.6 ran
+- **Fix:** `a5ac0e64` (fix-census, merged): the `_UNTABLED_HINTS` entry `_trailer` moved from `cli/hub_cmds.py` to `verbs.py` (a moved hint, the list does not grow); `test_hint_census_ratchet` passes (4 cases)
+- **Status:** fixed `a5ac0e64`
+- **Tags:** hints, census, curator, 24.6
+- **Prior:** `bug_registry#bug-414` / not-reached / retrieval-miss
+- **Seen:** 1 · family generated-config · guard `tests/test_hooks_reproducible.py::test_hint_census_ratchet`
+
+### bug-564 {#bug-564}
+
+- **Opened:** 2026-12-06
+- **Release:** 0.92.0
+- **Symptom:** bsd-0920 S1 (release pass over `v0.91.0..52846c49`): with `rules` recorded, the mod's rules leg allows every call when the daemon is busy (VerbBusyError at a full 4-worker write lane, a 9 s timeout, or 425); probe in bsd-0920's scratchpad
+- **Files:** `mod/src/rules.ts`
+- **Root cause:** R6's "every failure allows" was written for dispatcher faults; the shell's `rmx rules fire` makes no daemon call, so ask / deny units (subagent-store-write, dev-rmx-live-store, deploy-tree-edit, push-from-deploy, release-branch-commit) held under load and the mod's do not
+- **Fix:** `b2f8fb57` (green-0920r, merged): with 0920-B1 in the rules-leg group (the busy path runs the daemon-free verb, 24.5 d5's spawn path)
+- **Status:** fixed `b2f8fb57`
+- **Tags:** mod, rules, busy, 24.6
+- **Prior:** `2026-09-14-PATTERN-busy-is-not-absent` / not-reached / retrieval-miss
+- **Seen:** 1 · family daemon-concurrency · guard `mod/tests/rules.test.ts` (`rules under load (bug-564)`)
+
+### bug-565 {#bug-565}
+
+- **Opened:** 2026-12-06
+- **Release:** 0.92.0
+- **Symptom:** bsd-0920 S2: parallel `stm.call_log_append` calls mis-index records: 4 threads x 20 trials left 45 of 80 unreadable (`the record at 0 is 'toolu_0_0', not 'toolu_0_1'`); `call_text` raises for them
+- **Files:** `src/refmatrix/stm.py:1123` (`call_log_append`)
+- **Root cause:** no lock; the record's offset is taken before the write (several Agent calls in one message race)
+- **Fix:** `f4b40714` (fix-0920b): `stm.call_log_append` holds `jsonl_ledger.locked` (public now) around the once-check, the offset and the index line; the threaded-append test (`test_stm.py`) reads back every record
+- **Status:** fixed `f4b40714`
+- **Tags:** stm, call-log, race, 24.6
+- **Prior:** `bug_registry#bug-333` / not-reached / retrieval-miss
+- **Seen:** 1 · family daemon-concurrency · guard `tests/test_stm.py::test_parallel_call_log_appends_each_read_back_their_own_record`
+
+### bug-566 {#bug-566}
+
+- **Opened:** 2026-12-06
+- **Release:** 0.92.0
+- **Symptom:** bsd-0920 S3: `rmx mod enable` writes the settings backup `-rw-r--r--` under `~/.refmatrix/backups/settings/` (dirs 755) while `~/.claude/settings.json` is `-rw-------` (probe on a scratch HOME)
+- **Files:** `src/refmatrix/modctl.py` (the backup write)
+- **Root cause:** the backup copy takes the default umask, not the source's mode; readable by the lane users
+- **Fix:** `bc6553c6` (fix-0920a, merged): `compose.Backup.save(mode=)` creates the copy at the source's mode, `modctl._write` passes it
+- **Status:** fixed `bc6553c6`
+- **Tags:** mod, settings, backup, permissions, 24.7
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family other · guard `tests/test_mod_operator.py::test_enable_adds_the_deploy_mod_to_the_user_env_and_keeps_other_keys[mode-0600]`
+
+### bug-567 {#bug-567}
+
+- **Opened:** 2026-12-06
+- **Release:** 0.92.0
+- **Symptom:** bsd-0920 S4: on the mod path an edit is never enqueued for sync when its observe was queued (daemon busy, or absent with a failed spawn); the replay does not enqueue either
+- **Files:** `mod/src/observe.ts:73`, `mod/src/outbox.ts`
+- **Root cause:** the edit's enqueue reads the observe answer's `refs`; the shell's `--enqueue-only` appended to `dirty.queue` with no daemon
+- **Fix:** `bf1a3905` (green-0920o, merged): with 0920-B2 in the outbox group
+- **Status:** fixed `bf1a3905`
+- **Tags:** mod, outbox, sync, 24.5
+- **Prior:** `task-24.5-mod-core#decisions` / brief / check-gap
+- **Seen:** 1 · family silent-failure · guard `mod/tests/observe.test.ts` (the edit tools under a queued observe)
+
+### bug-569 {#bug-569}
+
+- **Opened:** 2026-12-06
+- **Release:** 0.92.0
+- **Symptom:** bsd-0920 M2: an overflow line whose only cut id is longer than the line prints `rmx context … ; rmx focus composite`, and `rmx context` queries `…` as a symbol
+- **Files:** `src/refmatrix/scan.py` (`_overflow_line`), `rmx context`
+- **Root cause:** the ellipsis is popped only after at least one id
+- **Fix:** `f4b40714` (fix-0920b): `_overflow_line` prints `…` only after an id (none fits: `+N more`, plus `: rmx focus composite` for a cut composite); `rmx context` skips a trailing `…`, alone or last
+- **Status:** fixed `f4b40714`
+- **Tags:** scan, overflow, 24.6
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family retrieval-ranking · guard `tests/test_scan_prompt_block_order.py::test_an_overflow_line_never_prints_ellipsis_without_an_id_before_it`
+
+### bug-570 {#bug-570}
+
+- **Opened:** 2026-12-06
+- **Release:** 0.92.0
+- **Symptom:** bsd-0920 M3: `rmx mod status` reads the whole `cli.log` into memory (75 MB, 0.86 s, 750 MB RSS on a copy of the dev store's log)
+- **Files:** `src/refmatrix/modctl.py` (status)
+- **Root cause:** the served-copy lookup reads every line
+- **Fix:** `bc6553c6` (fix-0920a, merged): `modctl._tail_text` reads the last 4 MiB (`LOG_TAIL_BYTES`)
+- **Status:** fixed `bc6553c6`
+- **Tags:** mod, status, 24.7
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family budget-latency · guard `tests/test_mod_operator.py::test_status_reads_the_logs_tail_not_the_whole_file` (aea42724)
+
+### bug-571 {#bug-571}
+
+- **Opened:** 2026-12-06
+- **Release:** 0.92.0
+- **Symptom:** bsd-0920 M4: `modgen` with no `pyproject.toml` exits through an uncaught `ValueError` traceback (names the file, exits 1)
+- **Files:** `src/refmatrix/modgen.py`
+- **Root cause:** the version read raises past the CLI
+- **Fix:** `bc6553c6` (fix-0920a, merged): `modgen.main` catches the generation `ValueError`, prints `modgen: <message>`, exits 1
+- **Status:** fixed `bc6553c6`
+- **Tags:** modgen, errors, 24.7
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family other · guard `tests/test_modgen.py::test_a_tree_without_pyproject_toml_prints_one_error_line_and_exits_1`
+
+### bug-572 {#bug-572}
+
+- **Opened:** 2026-12-06
+- **Release:** 0.92.0
+- **Symptom:** fix-census's lane (`a5ac0e64`, `fix-census-a5ac0e64.log`): `tests/test_import_layering_census.py::test_l2_the_engine_imports_of_verbs_do_not_rise` fails `modgen.py: 3 imports of refmatrix.verbs, ratchet 0 (a module joining the list)`; masked at green-247's base behind handoff.py (`Left contains 2 more items`)
+- **Files:** `src/refmatrix/modgen.py`; `tests/test_import_layering_census.py` (`L2_RATCHET`)
+- **Root cause:** modgen renders the mod surface from the verb registry, so it reads `verbs`, three times, and the ratchet holds no entry for it
+- **Fix:** `bc6553c6` (fix-0920a, merged): `modgen._verbs()` is the one late import and `L2_RATCHET["modgen"] = 1` (the lead's ruling: a generator of the verb surface reads the registry by design)
+- **Status:** fixed `bc6553c6`
+- **Tags:** layering, adr-0006, census, modgen
 - **Prior:** `refmatrix/adr-0006-module-layout-and-layering` / read / check-gap
 - **Seen:** 1 · family generated-config · guard `tests/test_import_layering_census.py::test_l2_the_engine_imports_of_verbs_do_not_rise`
+
+### bug-573 {#bug-573}
+
+- **Opened:** 2026-12-06
+- **Release:** -
+- **Symptom:** the lead never received three teammates' reports this session (fix-census 11:15Z, bsd-0920 11:18Z and 11:32Z, green-248 11:29Z): each agent's transcript shows its SendMessage or final text, ListAgents shows each idle, no notification arrived in 2 h; the reports were read from the transcripts
+- **Files:** Claude Code teammate mailbox (2.1.337)
+- **Root cause:** not lost but held: all of them (and green-247's from 10:54Z) arrived together when the lead's long turn ended; teammate messages reach the lead between turns, not mid-turn, so a lead turn that runs for hours holds every report
+- **Fix:** open: keep lead turns short while agents run (end the turn after a dispatch; the watch's exit wakes it), and read an idle agent's transcript when the watch shows its summary committed
+- **Status:** withdrawn: covered; reopen if a teammate report never arrives, or the watch misses an idle agent with a committed summary (L577, 6b-withdraw-pass)
+- **Tags:** agents, teammates, mailbox
+- **Prior:** `bug_registry#bug-487` / read / salience-miss
+- **Seen:** 1 · family other · guard prose-only
+
+### bug-574 {#bug-574}
+
+- **Opened:** 2026-12-06
+- **Release:** 0.92.0
+- **Symptom:** bsd-0920 B3: the lead's 24.6 merge notes recorded mutant M7 surviving every cap assertion (`b4d40212`, "M7 ... survived it: the fixture's overflow line is short") and the merge went ahead; the fourth sighting of bsd-pattern-test-sized-below-its-property
+- **Files:** `src/refmatrix/checks.py` (the merge-time checks), `.claude/rules/`
+- **Root cause:** the pattern's class fix is a practice (plant the named mutant, see it fail before merge) with no check: a recorded survivor holds nothing
+- **Fix:** `1229a127` (fix-0920c): `builtin_seen_failing` also fails a line of the merge message, or of a summary or notes file the range adds or changes, that names a mutant beside `survived`/`survives`/`survivor` unless the line says `killed by <file>::<test> E <error>` for a test that exists; no declared kind exempts it (seen-failing 1.3.0)
+- **Status:** fixed `1229a127`
+- **Tags:** checks, mutation, merge, pattern
+- **Prior:** `bsd-pattern-test-sized-below-its-property#class-fix` / read / check-gap
+- **Seen:** 1 · family docs-process · guard `tests/test_instruction_checks.py::test_builtin` (the `seen-failing/` states)
+
+### bug-584 {#bug-584}
+
+- **Opened:** 2026-12-06
+- **Release:** 0.93.0
+- **Symptom:** leak-audit L1 (2026-12-06, the lead re-counted on a copy): 211 of the global store's 232 memory rows come from other projects' memory dirs (cliquedb 183, portal 16, `~/Desktop/job-search` 5 with private non-work data, `claude_tools/gmd` 4, cat-herder's p20-0 guardrails 3), and SessionStart and per-prompt recall run `--scope both`, so any project can be handed them
+- **Files:** `src/refmatrix/discovery.py` (`resolve_root`: `_store_walk(cwd) or user_home()`), the bridge, `save-state`, `memory sync-disk`
+- **Root cause:** a memory write from a dir with no store (a project never `rmx init`ed, a worktree, a clone) falls back to the global store; last on 2026-11-16
+- **Fix:** `9f4dc25e` (fix-584, branch `fix-584`; the lead records `fixed` on master after the merge): the route closed under L516. `discovery.refuse_storeless_memory_write` is the one check and `cli._memory_write_root` the one resolver every CLI memory write takes (`memory add`, `ingest-gmd --as-memory` sync/`--detach`/`--progress`/`--prestage`, `memory sync-disk`, `save-state` and `--precompact`, `focus summarize --promote`, `session ingest`): with no `REFMATRIX_ROOT` and no project store, the write is refused before anything is written (`Error: no store here: run rmx init, or pass --global`, exit 1) unless the cwd is the home dir or its own Claude project dir and every source memory dir is the home dir's own; `--global` (new on `ingest-gmd`, `memory sync-disk`, `save-state`) is the explicit route; reads unchanged. MCP verbs never fell back to global (`mcp._target_root` uses `store_for_cwd`). A1 (`8e7a7bc3`, L519): `memory forget`/`bulk-forget`/`link`/`retag`/`reclassify`/`dedup` (through `_memory_write`), `memory compile --apply`, `memory brief --save` and `focus change-subject` take the resolver too; `rmx verb run` with a memory-write verb answers a `StorelessMemoryWrite` envelope (`verbs.refuse_storeless_verb_write`); the MCP half is bug-594. The 211 rows' removal stays the lead's live step, backed up ([[cross-project-leak-audit-2026-12-06#l1]])
+- **Status:** fixed
+- **Tags:** global, memory, isolation, privacy
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family memory-session · guard `tests/test_global_memory.py::test_storeless_memory_write_is_refused_loudly` (21 paths), `::test_memory_write_with_a_store_or_global_route_still_writes` (8 routes), `::test_verb_run_refuses_a_storeless_memory_write_as_an_envelope`, `::test_every_memory_write_command_resolves_through_the_one_resolver` (guard; must-fail `::test_the_resolver_guard_fires_on_a_planted_bypass`)
+
+### bug-587 {#bug-587}
+
+- **Opened:** 2026-12-06
+- **Release:** 0.93.0
+- **Symptom:** full-0920 (0.92.0's gate, `725b7abc`): `health > the status line for up, busy, absent, skew, hub down (5 cases)` expected no `≠` and got `v0.91.0≠v0.92.0 | hub v0.91.0≠v0.92.0`; it fails `test_mod_gates::test_claude_plugin_test_passes_every_ts_test_file` and `::test_the_unmutated_copy_passes_the_transport_tests` (`claude plugin test mod: exit 1`)
+- **Files:** `mod/tests/support.ts:30`
+- **Root cause:** the fixture hard-codes `STORE_VERSION = '0.91.0'` while the release bump renders `MOD_VERSION` 0.92.0 into `mod/src/version.ts`, so every bump breaks it
+- **Fix:** `ffd63229` (fix-0920d): `STORE_VERSION = MOD_VERSION`, imported from `mod/src/version.ts` (modgen's render), and `health.test.ts`'s status-line regex, which carried the same literal, is built from `STORE_VERSION`; `claude plugin test mod` on a `git archive` of `ffd63229`: 148 pass, 0 fail; both `test_mod_gates` cases pass (log `fix-0920d-2`)
+- **Status:** fixed
+- **Tags:** mod, tests, version, fixtures
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family generated-config · guard `mod/tests/health.test.ts` (the status line for up ... (5 cases)) reads `STORE_VERSION`; no version literal left in `mod/tests` (`rg`)
+
+### bug-588 {#bug-588}
+
+- **Opened:** 2026-12-06
+- **Release:** 0.93.0
+- **Symptom:** full-0920: 6 `test_recall_hook_budget` tests (ac2 [2000/4000/9000], s1 [20/30], ac12) fail `the generated scan command chains no curator status: ...`
+- **Files:** `tests/task25_1_support.py:195` (`scan_prompt_part`)
+- **Root cause:** it cuts the command at `" ; rmx curator status"`, and 24.6 GREEN (`ff6ead98`, R8) made the curator leg a counted subshell (`src/refmatrix/hooks.py:820-822`), so the text it looks for is gone
+- **Fix:** `ffd63229` (fix-0920d): `scan_prompt_part` cuts the curator leg by `hooks._curator_status_cmd`, reads the scan argv out of the `_counted` wrapper (rendered around a sentinel) and returns `HOOK_ENV + argv`, so an appended `--max-bytes N` is an argument, not text after ` )` (bash: `syntax error near unexpected token --max-bytes`), and `_ok` sees the command's own exit (the wrapper always exits 0); `ac12_scan_prompt_alone` and `ac2[scan_prompt-9000]` pass (log `fix-0920d-2`). The fix exposes 4 cases whose assertions predate 24.6 A1: `ac2[scan_prompt-2000/4000]` and `s1[scan_prompt-20/30]` assert stdout <= N, but 24.6 A1 prints the overflow line outside N under `SCAN_OVERFLOW_LINE_BYTES` (`hook_budget.py:37`); a new row, the lead's (assertions unchanged per the brief)
+- **Status:** fixed
+- **Tags:** tests, hooks, generated-command
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family generated-config · guard `tests/task25_1_support.py::scan_prompt_part` asserts the generated form (curator leg, `_counted` head and tail, `rmx scan-prompt` argv) and fails naming the command
+
+### bug-591 {#bug-591}
+
+- **Opened:** 2026-12-06
+- **Release:** 0.93.0
+- **Symptom:** fix-0920d (after bug-588's helper fix): `test_recall_hook_budget` `ac2[scan_prompt-2000]` E `scan_prompt: 2125 B > --max-bytes 2000`, `ac2[scan_prompt-4000]` E `4080 B > --max-bytes 4000`, `s1[scan_prompt-20]` and `s1[scan_prompt-30]` E `scan_prompt put 481 B on the wire > --max-bytes 20` (the payload is the `+27 more: rmx context …` line alone)
+- **Files:** `tests/test_recall_hook_budget.py` (the ac2 and s1 cases)
+- **Root cause:** the tests assert stdout ≤ N; L497 q3 (24.6 A1, `55937fa8`) puts the overflow line outside the budget under its own cap (`hook_budget.SCAN_OVERFLOW_LINE_BYTES`), so the hook's clamp is N plus that cap; bug-588's broken helper hid it
+- **Fix:** `547bac86` (fix-0920d, L518): `_scan_split` splits scan-prompt's stdout into the content and the last `+N more` line, each as its bytes on the wire; `ac2[scan_prompt-*]` and `s1[scan_prompt-*]` assert the content ≤ N and the line ≤ `hook_budget.SCAN_OVERFLOW_LINE_BYTES` (imported); `s1`'s `== n` edge stays for the other two producers (at 20/30 B no scan row fits; the scan's edge is `test_scan_prompt_block_order`'s); log `fix-0920d-3`: `21 passed in 30.12s`
+- **Status:** fixed
+- **Tags:** tests, hooks, budget
+- **Prior:** `task-24.6-context-and-observation#rev-questions` / brief / check-gap
+- **Seen:** 1 · family budget-latency · guard `tests/test_recall_hook_budget.py` `ac2` and `s1` (scan_prompt cases) assert L497's clamp
+
+### bug-593 {#bug-593}
+
+- **Opened:** 2026-12-06
+- **Release:** -
+- **Symptom:** the same SessionStart report: `rmx hooks: 2 hook command failures since 2026-12-06T16:25:53 (last: PostToolUse: sync enqueue: json.decoder.JSONDecodeError: Expecting value: line 1 column 1 (char 0))`, during the lead's fleet `install-hooks --apply` and daemon relaunches
+- **Files:** the PostToolUse enqueue entry (`--enqueue-only`)
+- **Root cause:** unknown: a JSON file read while another process rewrote it (the install's `rmx-hooks.json`, or the queue file) is the likeliest; not reproduced
+- **Fix:** open: find the file the enqueue read at 16:25:53; a reader of a file another process rewrites reads it atomically (the writer replaces it)
+- **Status:** withdrawn: never reproduced; reopen if a `sync enqueue` JSONDecodeError outside a hook install or relaunch (L577, 6b-withdraw-pass)
+- **Tags:** hooks, enqueue, json
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family silent-failure · guard prose-only
+
+### bug-594 {#bug-594}
+
+- **Opened:** 2026-12-06
+- **Release:** 0.93.0
+- **Symptom:** fix-584's census (2026-12-06): a store-less MCP `rmx_memory_add` or `rmx_save_state` with no daemon reaches `local_write(create=True)` and makes a new store at `<cwd>/.refmatrix`
+- **Files:** `src/refmatrix/verbs.py` (the MCP write verbs' `local_write` fallback)
+- **Root cause:** a write with no daemon and no store creates one where the session happens to be, so a stray store appears in any dir an MCP client runs from
+- **Fix:** `8e7a7bc3` (fix-584 A1, branch `fix-584`; the lead records `fixed` on master after the merge): `mcp._target_root` runs `verbs.refuse_storeless_verb_write(verb, args, cwd)` before its cwd fallback, so a memory-write verb (`verbs.writes_memory`: `rmx_memory_add` without `to_global`, `rmx_save_state`, `rmx_change_subject`, `rmx_memory` add/forget/bulk_forget/link/retag/reclassify/dedup and brief with `save`, `rmx_memory_compile` with `apply`, `rmx_focus` summarize with `promote` and not `global_`) from a cwd with no store is an isError reply carrying the L516 line before the verb runs, and `local_write(create=True)` is never reached; the home dir and its own memory dir keep the global store, a project cwd its store
+- **Status:** fixed
+- **Tags:** mcp, store, isolation
+- **Prior:** `bug_registry#bug-584` / read / novel
+- **Seen:** 1 · family memory-session · guard `tests/test_global_memory.py::test_mcp_storeless_memory_write_is_refused_and_creates_no_store` (4 verbs), `::test_mcp_memory_write_in_a_project_still_writes_that_store`
+
+### bug-597 {#bug-597}
+
+- **Opened:** 2026-12-06
+- **Release:** 0.93.0
+- **Symptom:** bsd-0930 B3 (2026-12-06): `rmx forget <name>` (or `--kind memory`, `-y`) and `rmx verb run rmx_curate` from a store-less dir reach the global store and delete its memory rows, behind a preview and a confirm
+- **Files:** `src/refmatrix/cli/removal_cmds.py` (`_curate`, `forget_cmd`), `src/refmatrix/verbs.py` (`writes_memory`: no `rmx_curate`), `src/refmatrix/cli/__init__.py` (`_matrix_verb`, `_memory_write_root`'s docstring), `src/refmatrix/cli/graph_cmds.py` (`_canon_verb`), `src/refmatrix/cli/catalog_cmds.py` (`derive_denotes_cmd`), `tests/test_global_memory.py` (`_SINK_NAMES`, `_SINK_VERB_ATTRS`)
+- **Root cause:** fix-584's census and its AST guard keyed on command names (a hand list of sinks), not on the resource, so the generic curate route was never a sink; L528 found the graph writes (`rmx_matrix`, `rmx_canon` link, `rmx_derive_denotes`) on the same global fallback
+- **Fix:** `14bf8cc2` (green-0930f, branch `green-0930f`; the lead records `fixed` on master after the merge; L525, L528): `verbs.writes_memory` refuses `rmx_curate` protect/unprotect/noise/unnoise and a forget that is not a dry run, and the graph writes (`STORELESS_GRAPH_WRITE_VERBS`: each action of their `writes`), so `rmx verb run` and the MCP cwd fallback refuse them store-less; the CLI's `forget` (resolved before its preview and prompt; `--dry-run` keeps `_root()`, A1 (7)), `protect`, `unprotect`, `noise`, `unnoise`, `_matrix_verb`'s write actions, `canon link` and `derive denotes` take `_memory_write_root`; from `$HOME` they act on global (L519 (2)). A2 (`738c8485` tests, `149b97dd` src): the guard counts a write verb's call whose action is not a literal read action (a variable or `**kw` forwarded) as a sink, so `_matrix_verb`, `_canon_verb` and `focus_cmds._focus_verb` take the resolver when `writes_memory` says their call writes; the refusal never advises a flag the command lacks (a command with `--global` keeps L516's line; every other command, `rmx verb run` and MCP say `no store here: run rmx init, or run it from your home dir to act on the global store`). Residual: `_SINK_NAMES` (the CLI's own funnels) stays a hand list (A1 (8))
+- **Status:** fixed `14bf8cc2`
+- **Tags:** memory, store-less, forget, curate, guard
+- **Prior:** `bsd-pattern-control-point-claim-without-census#amend-census-the-resource` / brief / salience-miss
+- **Seen:** 1 · family silent-failure · guard `tests/test_global_memory.py::test_every_write_verb_is_refused_storeless_or_exempt` (census over `VERBS[...].writes` less `_STORELESS_EXEMPT`; must-fail `[planted-verb]`, `[stale-exempt]`, `[planted-command]`), `::test_every_memory_write_command_resolves_through_the_one_resolver` (sinks derived from the same table; must-fail `::test_every_write_verb_is_refused_storeless_or_exempt[planted-kw-helper]`), `::test_storeless_memory_write_is_refused_loudly[nostore-curate-*]`
+
+### bug-598 {#bug-598}
+
+- **Opened:** 2026-12-06
+- **Release:** 0.93.0
+- **Symptom:** bsd-0930 B2 / S2 / M1 (2026-12-06): mutant MB (`_daemon_bind` binds nothing when no partition is named) survives every test while `586-green.md:104`, T1's docstring and the spec's `#mutants` say T1 kills it; `_op_replica_merge` may swap the writer inside a session ingest's yield, leaving the new writer bound to `sessions-<p>` and the job on the old Store
+- **Files:** `src/refmatrix/daemon.py` (`_op_replica_merge`, `_partition_keeping_yield`), `docs/ARCHITECTURE.md:350`, `workflow/implementation_summaries/586-green.md`, `tests/test_ingest_partition_yield_race.py`
+- **Root cause:** nothing refuses a writer swap while a cooperative ingest job runs; R3 masks R2's None-bind, so no test can kill MB and the 'killed by' was never run
+- **Fix:** on branch `green-0930r`, `fixed` at its merge (L525): `_writer_swap_refusal` refuses `replica_merge` (real and dry run, before the lock and again inside the hold) while an ingest job runs or a cooperative ingest is in flight, naming each and saying to retry when it ends (`rmx ingest-status <id>`); `rmx replica merge` exits 1 with that line; every `_partition_keeping_yield` user runs inside `_cooperative_ingest` (the synchronous `ingest_path` op too, which registers no job); the yield fails loudly if it reacquires a different writer instead of rebinding it; MB ruled equivalent under R3, the claims corrected (`586-green.md`, the spec's `#mutants`, T3's `_op_ann_search` reason, `daemon.py` R3 and `_op_ann_search`, ARCHITECTURE `#partition-binding-r3`)
+- **Status:** fixed `65d1bdcd`
+- **Tags:** daemon, replica-merge, partition, mutant
+- **Prior:** `bsd-pattern-test-sized-below-its-property#class-fix` / definition / check-gap
+- **Seen:** 1 · family daemon-concurrency · guard `tests/test_ingest_partition_yield_race.py::test_a_writer_swap_is_refused_while_an_ingest_job_runs` (4 cases) and `::test_every_writer_swap_is_refused_during_a_cooperative_ingest` (AST guard: swap ops refuse, yield users mark themselves; planted cases)
+
+### bug-600 {#bug-600}
+
+- **Opened:** 2026-12-06
+- **Release:** 0.93.0
+- **Symptom:** bsd-0930 S1 (2026-12-06): five tests in `tests/test_mcp_parity.py` fail with `TypeError` on master since `4a2a95fe`: they patch `mcp._resolve_root` with `lambda a: tmp_path`, and fix-584 made it `_resolve_root(args, verb)`
+- **Files:** `tests/test_mcp_parity.py` (`:30`, `:41`, `:53`, `:79`, `:95`)
+- **Root cause:** fix-584 changed the signature and ran only `test_global_memory.py`; green-248 ran the MCP files before fix-584 merged
+- **Fix:** `186a9a1e` (green-0930f, L525; the lead records `fixed` on master after the merge): the five patches are `lambda a, *_: tmp_path`; `tests/test_mcp_*.py` 358-test run with `test_global_memory.py` and `test_verb_parity.py` green (`green-0930f-b3-14bf8cc2.log`)
+- **Status:** fixed `186a9a1e`
+- **Tags:** tests, mcp, signature
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family test-isolation · guard prose-only
+
+### bug-601 {#bug-601}
+
+- **Opened:** 2026-12-06
+- **Release:** 0.93.0
+- **Symptom:** the user, session `14886357` (2026-12-06, the mod, four teammates live): `rmx: tool.call: observe tool-pre of Edit not recorded: VerbError: STM not written: FileNotFoundError: [Errno 2] No such file or directory: '.../.refmatrix/stm/.<session>.inflight.json.35117.tmp' -> '.../stm/<session>.inflight.json'` (35117 = the daemon)
+- **Files:** `src/refmatrix/stm.py` (`_tmp_for`, `Stm._write_inflight`, every STM write through `_tmp_for`)
+- **Root cause:** bug-474's fix named the temp per process, right while capture ran in one shell hook per call; 24.6 moved capture into the daemon, one process with many threads, so two concurrent observes of one session share `.<file>.<pid>.tmp`; bug-332's unlocked read-modify-write of the in-flight file races inside that process too
+- **Fix:** `c5e32461` (fix-601, 0.93.0): `stm._tmp_for` names the temp per writer (pid, thread, random suffix; helix's index temp goes through it too); `stm._rmw_locked` (a per-file in-process lock, then `jsonl_ledger.locked`'s flock) holds every STM read-modify-write: the in-flight park/end/sweep, the focus graph (ingest, pin, rebuild), the task stack and the detour marks; each save raises outside its lock (the class guard). With the src reverted (probe `82bcc142`, log `fix-601-revert-probe`) the daemon test failed 422 `VerbError: STM not written: FileNotFoundError ... .sess-f601-daemon.inflight.json.<pid>.tmp`, the live line
+- **Status:** fixed `c5e32461`
+- **Tags:** stm, capture, mod, concurrency, memory-path
+- **Prior:** `bug_registry#bug-474` / read / check-gap
+- **Seen:** 1 · family memory-session · guard `tests/test_stm.py::test_parallel_observes_of_one_session_through_the_daemon_park_and_clear_every_call`, `::test_parallel_threads_of_one_process_keep_every_write_to_one_session_file`, `::test_a_read_modify_write_save_outside_its_lock_raises`
+
+### bug-604 {#bug-604}
+
+- **Opened:** 2026-12-07
+- **Release:** -
+- **Symptom:** green-6d's open item 6 (2026-12-07): `bus_keys` rows (one per recipient loop: a session, an agent) are never reaped, while D11 reaps `session:` mail; nor are `bus_reads` rows keyed by session (bsd-0930b M6)
+- **Files:** `src/refmatrix/bus.py` (`bus_keys`, the D11 retention pass)
+- **Root cause:** the spec's retention covered messages and `bus_reads`, not the floor table
+- **Fix:** open: reap a key and its session-keyed `bus_reads` rows with its session's mail (D11's age)
+- **Status:** withdrawn: no live consequence; reopen if `bus_keys` passes 10,000 rows, or a bus query slows on it (L577, 6b-withdraw-pass)
+- **Tags:** bus, retention, 6d
+- **Prior:** `task-6d-bus-wake#risk-other` / brief / check-gap
+- **Seen:** 1 · family other · guard prose-only
+
+### bug-605 {#bug-605}
+
+- **Opened:** 2026-12-07
+- **Release:** 0.93.0
+- **Symptom:** bsd-0930b 6d-S1 (2026-12-07): `bus._render` prints a message's `from`, `type`, `channel` and `reply_to` with no escaping and no cap: a newline in `from` writes text inside the "not the user's words" header sentence, a forged `--- id=` line rides in `type`, and a 20 KB `from` gives a 25,539 B wake text against the 8,000 B `bus_wake` budget
+- **Files:** `src/refmatrix/bus.py` (`_render`, :654-673); `docs/INTEGRATION.md:332`
+- **Root cause:** only the body was treated as untrusted and cut; the publisher's header fields are printed as trusted inside the guard
+- **Fix:** `0e3d92da` (fix-605, branch `green-6d`; the lead records `fixed` on master after the merge): `bus._render` prints every publisher-chosen header field (`from`, `type`, `channel`, `reply_to`, `ts`, `id`, the address) through `bus._field`: C0/C1 control characters and U+2028/2029 become a space, each field is cut at `WAKE_FIELD_MAX_BYTES` (120 B, `…`), the header's sender list at 200 B; every block, the first included, is counted against the `bus_wake` budget (a first block over the room has its body cut shorter), so the text never exceeds 8,000 B
+- **Status:** fixed `0e3d92da`
+- **Tags:** bus, wake, untrusted-text, 6d
+- **Prior:** `task-6d-bus-wake#risk-other` / brief / salience-miss
+- **Seen:** 1 · family other · guard `tests/test_bus.py::test_render_header_fields_are_data` (`forged-frame`, `20kb-sender`)
+
+### bug-606 {#bug-606}
+
+- **Opened:** 2026-12-07
+- **Release:** 0.93.0
+- **Symptom:** bsd-0930b 6d-S2 (2026-12-07): two task-6d rules no test can fail on: D4's `loops="caller"` own-loop filter (bus.py:482, :506, :516, :625; no test kills mutant `7a1827f9`, 94 passed) and the merge ruling's acks per delivery (wake.ts:238-245; the test mailbox answers one delivery at most, `slice(0, 1)`)
+- **Files:** `tests/test_bus.py`, `tests/test_hub_http.py`, `mod/tests/wake.test.ts`
+- **Root cause:** the ACs name mutations, not every rule a decision states
+- **Fix:** `0e3d92da` (fix-605): `tests/test_bus.py::test_wait_rules_echo_floor_cursor[bug606-caller-own-loop]` (main-loop and agent mail both unread, the main loop consumes, the agent's mail stays; killed bsd-0930b's mutant `7a1827f9`, cherry-picked as `ec657eea`: E `AssertionError: the main loop's consuming wait returned ['e228a288ea09', '180061ff09e1'], not its own mail`, log `fix-605-mut-own`) and `mod/tests/wake.test.ts` "bug-606: two deliveries, one fails" (killed the D7 all-or-nothing variant on a scratch copy: E `AssertionError: the resolved agent delivery was not acked on its own`)
+- **Status:** fixed `0e3d92da`
+- **Tags:** tests, mutation, 6d
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family other · guard the two tests in the Fix cell
+
+### bug-610 {#bug-610}
+
+- **Opened:** 2026-12-07
+- **Release:** -
+- **Symptom:** bsd-0930b 6d-M3 (2026-12-07): `$.prompt.submit` and `$.session.send` (wake.ts:263, :281) are awaited with no time limit inside the `waking` guard; one that never resolves stops the wake with no line or status (no known state causes it)
+- **Files:** `mod/src/wake.ts`
+- **Root cause:** the delivery calls were treated as bounded by the host
+- **Fix:** open: race each with a bound; on timeout a failure line and `waking` cleared
+- **Status:** withdrawn: never reproduced; reopen if a wake stops with `waking` stuck, or a delivery await never resolves (L577, 6b-withdraw-pass)
+- **Tags:** wake, bound, 6d
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family budget-latency · guard prose-only
+
+### bug-611 {#bug-611}
+
+- **Opened:** 2026-12-07
+- **Release:** -
+- **Symptom:** bsd-0930b 6d-M4 (2026-12-07): mail for an agent that cannot be reached is retried every 2 s for the whole running turn
+- **Files:** `mod/src/wake.ts` (:254, :274)
+- **Root cause:** the 2 s retry has no cap or back-off for a refused `session.send`
+- **Fix:** open: back off, or hand the mail to the main loop after a few refusals
+- **Status:** withdrawn: no live consequence; reopen if a log or the hub shows repeated refused sends to one agent (L577, 6b-withdraw-pass)
+- **Tags:** wake, retry, 6d
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family budget-latency · guard prose-only
+
+### bug-612 {#bug-612}
+
+- **Opened:** 2026-12-07
+- **Release:** -
+- **Symptom:** bsd-0930b 6d-M5 (2026-12-07): the `rmx bus wait` CLI reaches `bus_wait` over `hub.sock` (a thread per connection, hub.py:941-947), outside the hub-wait lane's bound
+- **Files:** `src/refmatrix/hub.py`; `src/refmatrix/cli/hub_cmds.py`
+- **Root cause:** the lane bound is on hub-http only
+- **Fix:** open: route the CLI's wait through the hub-wait lane, or bound waits on `hub.sock`
+- **Status:** withdrawn: no live consequence; reopen if a hook, brief, script or agent calls `rmx bus wait` (L577, 6b-withdraw-pass)
+- **Tags:** hub, bound, 6d
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family daemon-concurrency · guard prose-only
+
+### bug-613 {#bug-613}
+
+- **Opened:** 2026-12-07
+- **Release:** 0.93.0
+- **Symptom:** bsd-0930b (2026-12-07, seen, not rated): `scripts/littlebig-clones.sh archive` neither counts nor bundles a clone's `git stash` (`refs.txt` lists `refs/heads` only), so `rm -rf` loses stashed work; the 60 clones archived 2026-12-07 were not checked for stashes before removal
+- **Files:** `scripts/littlebig-clones.sh`
+- **Root cause:** the archive took L276's list (refs, branches, dirty diff, ignored outputs), which names no stash
+- **Fix:** fixed `95e9c42b` (the lead, kind: change): the inventory counts stash entries as missing; the archive gives each a `refs/stash-archive/<n>` ref, bundles it and writes `stash.txt`; checked on a throwaway clone (a stash archived, removed, and fetched back from the bundle)
+- **Status:** fixed `95e9c42b`
+- **Tags:** littlebig, clones, archive
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family silent-failure · guard prose-only
+
+### bug-617 {#bug-617}
+
+- **Opened:** 2026-12-07
+- **Release:** 0.93.1
+- **Symptom:** full-0930 (0.93.0's full suite, 2026-12-07): `test_bulk_write.py::test_ac5_executemany_only_in_the_helper`: `AssertionError: 1 executemany call(s) outside ['backend.DuckDBConnection.executemany', 'backend.bulk_write'] — every bulk write goes through the one helper (bug-178 R1/R3): bus.py:598 (bus.Bus._apply_acks)`
+- **Files:** `src/refmatrix/bus.py` (`Bus._apply_acks`, task 6d); `tests/test_bulk_write.py`
+- **Root cause:** the AC-5 scan covered every module, but bug-178's rule is DuckDB's (one statement per row under the writer lock) and the helper registers an Arrow view only a DuckDB connection has; 6d's ack write is on the hub bus's `bus.db` (S1 R6), which the helper cannot serve
+- **Fix:** fix-0930s (kind: change; branch `fix-0930s`, merged with 0.93.0, fixed `d4c69cf8`): the scan skips a `NO_DUCKDB` module (the bus) only while `_reaches_no_duckdb` holds for its source (no import of duckdb, `refmatrix.backend`, `.store`, `.replica_merge`); planted DuckDB and Store imports make the bus's `executemany` stray again
+- **Status:** fixed `d4c69cf8`
+- **Tags:** tests, bulk-write, bus, guard-scope, 0.93.0
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family other · guard `tests/test_bulk_write.py::test_ac5_a_no_duckdb_module_is_skipped_only_while_it_reaches_no_duckdb`
+
+### bug-618 {#bug-618}
+
+- **Opened:** 2026-12-07
+- **Release:** 0.93.1
+- **Symptom:** full-0930: `test_graph_landing.py::test_top_concepts_ranks_by_density` and `::test_top_concepts_partition_scoped_no_cross_partition_dupes`: `AttributeError: '_D' object has no attribute '_st'`
+- **Files:** `tests/test_graph_landing.py`
+- **Root cause:** the tests drove `_op_top_concepts` with a hand-rolled `_D` (only `store` + `_store_lock`) and relied on the caller's ambient partition; green-586 (`fc835add`) made every writer hold go through `_daemon_bind`, which reads `d._st()` and binds the named partition or the Store's home
+- **Fix:** fix-0930s (kind: change; branch `fix-0930s`, merged with 0.93.0, fixed `d4c69cf8`): a real `Daemon` over the test's Store, and the partition named in the args as the Graph tab's `/api/top` names it
+- **Status:** fixed `d4c69cf8`
+- **Tags:** tests, fake, daemon-bind, graph-ui, 0.93.0
+- **Prior:** `claude#test-discipline` / injected / salience-miss
+- **Seen:** 1 · family test-isolation · guard `tests/test_graph_landing.py` (a real Daemon; no fake left)
+
+### bug-619 {#bug-619}
+
+- **Opened:** 2026-12-07
+- **Release:** 0.93.1
+- **Symptom:** full-0930: `test_hooks_reproducible.py::test_hint_census_ratchet[ratchet]`: `AssertionError: hint-printing functions outside a class table (PATTERN hint-route-not-followed #class-fix; table each, with a derived hint-following test): agent_ledger.py:check, daemon.py:_writer_swap_refusal`
+- **Files:** `src/refmatrix/daemon.py` (`_writer_swap_refusal`, green-0930r `65d1bdcd`), `src/refmatrix/agent_ledger.py` (`check`, green-0930w), `tests/test_hooks_reproducible.py`
+- **Root cause:** two 0.93.0 fixes printed a backtick-quoted `rmx <verb>` remedy from a function that is neither a class table nor in `_UNTABLED_HINTS` (a ratchet that only shrinks), so no test followed either route
+- **Fix:** fix-0930s (kind: change; branch `fix-0930s`, merged with 0.93.0, fixed `19c3fb48`): the refusal prints through `daemon.SWAP_REFUSAL_LINES`, registered in `_HINT_TABLES`; `test_every_swap_refusal_hint_works` plants both classes on a real daemon parked at a yield and follows `rmx ingest-status <jid>` as printed; `agent_ledger.check` prints through `agent_ledger.CHECK_LINES`, registered too; `test_hook_wiring.py::test_every_agent_check_hint_works` plants the class, runs `rmx mod status` and `rmx mod enable` as printed in a sandbox HOME with a deploy tree, and fakes the session restart as a fresh `RMX_MOD_LIVE` (test_mock_registry.md). The derived refusal test's first lane run (`fix-0930s-run1.log`) found the route itself broken: `rmx ingest-status <jid>` on a RUNNING job exited 1 with `AttributeError: 'NoneType' object has no attribute 'get'` (`cli/ingest_cmds.py` `ingest_status`: `job.get("result", {}).get("report")`, and a running job carries `result: None`); fixed as `(job.get("result") or {})`, the shape `_tail_ingest_progress` already used (census: the one job-result read of that shape)
+- **Status:** fixed `19c3fb48`
+- **Tags:** hints, census, refusal, agent-check, 0.93.0
+- **Prior:** `bsd-pattern-hint-route-not-followed#class-fix-per-function` / read / check-gap
+- **Seen:** 1 · family generated-config · guard `tests/test_hooks_reproducible.py::test_hint_census_ratchet`, `tests/test_ingest_partition_yield_race.py::test_every_swap_refusal_hint_works`, `tests/test_hook_wiring.py::test_every_agent_check_hint_works`
+
+### bug-620 {#bug-620}
+
+- **Opened:** 2026-12-07
+- **Release:** 0.93.1
+- **Symptom:** full-0930: `test_ingest_async.py::test_ingest_path_start_returns_job_then_completes`: `AssertionError: the detached ingest body never started` (`assert False`, `where False = wait(60.0)`)
+- **Files:** `tests/test_ingest_async.py`
+- **Root cause:** the test's `held_body(dd, args)` wrapper took no keywords; green-0930r (`65d1bdcd`) made the start op call `_op_ingest_path(d, args, ingest_job=job_id)`, so the wrapper raised `TypeError` in the job thread and never set `entered`
+- **Fix:** fix-0930s (kind: change; branch `fix-0930s`, merged with 0.93.0, fixed `d4c69cf8`): `held_body(dd, args, **kw)` passes the keywords to the real body
+- **Status:** fixed `d4c69cf8`
+- **Tags:** tests, ingest, async, 0.93.0
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family test-isolation · guard `tests/test_ingest_async.py::test_ingest_path_start_returns_job_then_completes`
+
+### bug-621 {#bug-621}
+
+- **Opened:** 2026-12-07
+- **Release:** 0.93.1
+- **Symptom:** full-0930: `test_single_backend.py::test_no_sqlite_backend_trace_outside_the_bus_the_refusal_and_the_allow_list`: `AssertionError: 4 SQLite-backend trace(s) outside the bus, the refusal and the allow-list (S1 AC-3)`: `src/refmatrix/hub.py:559`, `src/refmatrix/verbs_host.py:149`, `tests/test_bus.py:554`, `tests/test_hub_http.py:892`
+- **Files:** `src/refmatrix/hub.py`, `src/refmatrix/verbs_host.py`, `tests/test_bus.py`, `tests/test_hub_http.py`, `tests/test_single_backend.py`
+- **Root cause:** task 6d's prose named the bus's database by its engine, and its migration test writes a pre-ALTER `bus.db` with `sqlite3`, outside the census's two bus exclusions (`bus.py`, `test_bus_retention.py`)
+- **Fix:** fix-0930s (kind: change; branch `fix-0930s`, merged with 0.93.0, fixed `d4c69cf8`): the three prose lines say `bus.db`; the migration line is an ALLOW entry pinned to the exact line, reason "R6: the 6d bus migration test writes a pre-ALTER bus.db", owner S1 R6
+- **Status:** fixed `d4c69cf8`
+- **Tags:** tests, single-backend, bus, census, 0.93.0
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family docs-process · guard `tests/test_single_backend.py::test_no_sqlite_backend_trace_outside_the_bus_the_refusal_and_the_allow_list`
+
+### bug-622 {#bug-622}
+
+- **Opened:** 2026-12-07
+- **Release:** 0.93.1
+- **Symptom:** full-0930: `test_stm_rationale_capture.py::test_a_sig_parked_by_the_old_build_is_before_unknown_not_a_crash`: `json.decoder.JSONDecodeError: Expecting value: line 1 column 1 (char 0)`
+- **Files:** `tests/test_stm_rationale_capture.py`
+- **Root cause:** `inf.glob("*inflight*")` took the first match; fix-601 (`c5e32461`) puts a hidden, empty `.m1.inflight.json.lock` beside the file, which the glob also matches (pathlib globs dotfiles)
+- **Fix:** fix-0930s (kind: change; branch `fix-0930s`, merged with 0.93.0, fixed `d4c69cf8`): the test reads `m1.inflight.json` by name; census `rg -n 'glob\("\*inflight' tests/`: this was the one site
+- **Status:** fixed `d4c69cf8`
+- **Tags:** tests, stm, glob, lock, 0.93.0
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family test-isolation · guard `tests/test_stm_rationale_capture.py::test_a_sig_parked_by_the_old_build_is_before_unknown_not_a_crash`
+
+### bug-623 {#bug-623}
+
+- **Opened:** 2026-12-07
+- **Release:** 0.93.1
+- **Symptom:** fix-0930s's `test_every_swap_refusal_hint_works[ingest-job]` (`fix-0930s-run1.log`, 2026-12-07), following the writer-swap refusal's printed route: `rmx ingest-status <jid>` on a RUNNING job exited 1 with `AttributeError: 'NoneType' object has no attribute 'get'`
+- **Files:** `src/refmatrix/cli/ingest_cmds.py` (`ingest_status`)
+- **Root cause:** `job.get("result", {}).get("report")`: a running job carries `result: None` (the key is set at registration), so `.get(k, {})` returns None; the line dates from 0.5.3 (`ef9b4468`), so every deployed build crashes on a running job's status
+- **Fix:** fixed `8a9f5dd3` (fix-0930s, kind: change): `(job.get("result") or {}).get("report")`, the shape `_tail_ingest_progress` already used; census: the one job-result read of that shape
+- **Status:** fixed `8a9f5dd3`
+- **Tags:** ingest, cli, status, crash
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family other · guard `tests/test_ingest_partition_yield_race.py::test_every_swap_refusal_hint_works`
+
+### bug-625 {#bug-625}
+
+- **Opened:** 2026-12-07
+- **Release:** -
+- **Symptom:** 0.93.0's live check 6d `#risk-real` (2), 2026-12-07: cliquedb's reply `d0b98711636e` (10:47:42) to the lead's post `9b1412b5b820` started a turn only ~20 minutes late (about 11:07), after the lead had already answered it (`ec440a3d7591`) and acked it through `bus_wait` at 11:05: the user saw it as a pending prompt meanwhile ("you going to answer the prompt from cliquedb"). Two defects: a queued wake waits past idle points, and a queued wake is not withdrawn when its mail is acked elsewhere (a duplicate delivery)
+- **Files:** `mod/src/wake.ts` (the session delivery), Claude Code's prompt queue
+- **Root cause:** the hub routed it right (`bus_wait`: `rule: reply`, `to: session:5228aee2…`, unread) and the mod's long poll fetched it at 10:47:42 (12.9 s wait), while the lead's turn ran with an AskUserQuestion dialog open; the submitted prompt was not delivered at the idle points after, and a later mod `bus_wait` (10:59:47, 5 ms) saw it unread again with no new turn. Check (1), published while the lead's turn ran without a dialog, started a turn at the turn's end. Cause not yet traced: the dialog, a teammate message winning the next turn, or the retry path (bsd-0930b 6d-M4)
+- **Fix:** withdrawn, not a bug (the user, 2026-12-07: "the turn wasn't quite[quiet], are you sure thats a bug"): the session was never idle from 10:47 to 11:06 (each turn ended with a user message, a teammate report or a goal check-in already queued, and a plugin prompt lands only between turns), so the wake came at the first quiet point; the repeat after the lead's ack is 6d D7's at-least-once delivery (a queued prompt is not withdrawn; the id makes the duplicate recognisable), [[task-6d-bus-wake#d7]]
+- **Status:** withdrawn
+- **Tags:** bus, wake, mod, live-check
+- **Prior:** `bsd-0930b-0586298c#live-check` / read / check-gap
+- **Seen:** 1 · family other · guard none needed
+
+### bug-626 {#bug-626}
+
+- **Opened:** 2026-12-07
+- **Release:** 0.93.1
+- **Symptom:** after-240 (24.0's AFTER run, 2026-12-07) and the lead's read of the live `cli.log`: the mod's UserPromptSubmit `rmx_memory_recall` answers `status: 503, outcome: error` at `wall_ms` 5014-5379 on 14 of 29 calls on 0.93.0 (13 of the lead's prompts, 10:46-11:31; one agent call at 25075 ms) and 17 of 78 on 0.92.0; the calls that succeed take 0-13128 ms
+- **Files:** `mod/src/context.ts:64-69` (its deadline is the generated `HOOK_ARGS` timeout), the recall verb's path
+- **Root cause:** the prompt recall often needs more than its generated 5 s deadline on the live store; at the deadline the call answers 503 and the prompt gets no recall. Not traced: which leg is slow (embedder, query, snapshot), and whether the shell hook lost the same share under the same budget
+- **Fix:** fix-626 (`a68fe477`): traced per leg on the live store and its logs: 30 of 81 mod prompt recalls (query.log, 2026-12-06/07) failed at 5 s, 19 in the `memory_recall` op and 11 in a `snapshot_read` queued in the cli pool; the in-host verb has no replica leg (bug-135), so its dense leg is the op, which searched under `_store_lock` and waited on any write on a cli worker it kept after its caller left (rmxd.log: reads dropped up to 105 s past their deadline). Paired at load 6: the CLI's lock-free replica leg 2.1-2.3 s with 12 rows, the op no answer in 30 s (3 of 3); quiet: the op 2.4 s, rerank 1.2-1.9 s of it, the global leg ~0. The op now reads in one private read on the daemon's read path (`_read_with_fallback(private=True)`), off the writer lock except where that helper falls back to the writer with no wait bound (a partition the snapshot lacks, or no read store: bug-633, bsd-0931 S1); and `PROMPT_RECALL_TIMEOUT_S` 5 -> 10 (L554), the settings entry, `hookargs.ts` and the README table regenerated
+- **Status:** fixed (`a68fe477`)
+- **Tags:** mod, recall, budget, prompt
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family budget-latency · guard `tests/test_recall_hook_budget.py::test_mod_prompt_recall_answers_rows_under_a_held_writer` (the mod's request on a real held-writer daemon, a 3 s budget), `tests/test_hook_install_and_promote.py::test_recall_hook_modes_carry_their_budget_and_the_generator_says_so`
+
+### bug-635 {#bug-635}
+
+- **Opened:** 2026-12-07
+- **Release:** 0.93.1
+- **Symptom:** fix-626's lane run `fix626-a` (2026-12-07): `test_hooks.py::test_template_versions[repo]` and `[history-row]` fail on master: `dispatch-red-green/SKILL.md: version 2.1.1 has no row (its last row is 2.1.0)`
+- **Files:** `src/refmatrix/templates/VERSIONS.json`
+- **Root cause:** the lead's L550 edit `4e9c7247` bumped the packaged skill to 2.1.1 without `scripts/template-versions.py --append`
+- **Fix:** fixed `57927495`: the row appended by the script (2.1.1)
+- **Status:** fixed (`57927495`)
+- **Tags:** templates, versions, lead
+- **Prior:** `test_hooks#test_template_versions` / injected / salience-miss
+- **Seen:** 1 · family generated-config · guard `tests/test_hooks.py::test_template_versions`
+
+### bug-642 {#bug-642}
+
+- **Opened:** 2026-12-07
+- **Release:** 0.93.1
+- **Symptom:** ctx-inv (2026-12-07) and the lead's probe the same day (Claude Code 2.1.337): an agent spawned as a named teammate gets NONE of its agent definition's preloaded skill bodies; a plain background subagent of the same role gets them. Probe: two `ch-runner` agents, no tools; the plain one quoted `lane-verify`'s first sentence and `ch-runner-local`'s H1 verbatim, the teammate (probe-642t) answered "absent" for both and saw no skill body at all. Every named dispatch (all of this week's agents) ran without its procedure skills: `dispatch-red-green`, `self-audit`, `lane-verify`, `mutation-loop`, `bsd-pass`, `spec-lessons`; only the overlay has a fallback line ("If your preloaded skills do not include `<role>-local` … read it first")
+- **Files:** `src/refmatrix/templates/agents/*.md` (the generated definitions' fallback line), the lead's dispatch prompts
+- **Root cause:** Claude Code's teammate spawn does not apply the `skills:` preload a subagent spawn does; the definitions assume the preload and cover only the overlay
+- **Fix:** open: the fix is on branch fix-642 (`f7788a58`, `21cf7649`), recorded `fixed` on master after the merge: `compose.with_skills` renders, at a `<!-- rmx:preloads -->` marker in each of the 12 cores, one line asking for `.claude/skills/<name>/SKILL.md` of each skill on the `skills:` line, from the same list (`compose.preload_fallback`); `instructions.strip_generated` reduces the region to the marker, so copy class and version rows ignore it; a core that has skills to preload but no marker is refused; cores bumped a minor with VERSIONS rows, installed copies re-rendered
+- **Status:** fixed `21cf7649`
+- **Tags:** agents, skills, teammates, delivery
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family memory-session · guard `tests/test_hooks.py::test_core_preamble` (the marker; plant `missing-preloads-marker`), `tests/test_composition.py::test_overlay_skill[preload-fallback]` and `[preload-planted-skill]`, `test_agent_render[core-without-preloads-marker]`
+
+### bug-646 {#bug-646}
+
+- **Opened:** 2026-12-07
+- **Release:** 0.93.1
+- **Symptom:** the lead, 2026-12-07, checking bsd-0931 B1's fix: the brief skill's `#checklist` is 2,108 B after chg-limits (`469d8ae1`, brief 2.2.0), over the 2,000 B inject cap of `brief-gate`, so the dev tree's `install-hooks` would refuse on it too once bsd-pass is cut
+- **Files:** `src/refmatrix/templates/skills/brief/SKILL.md`, `.claude/skills/brief/SKILL.md`
+- **Root cause:** a template section that feeds an inject unit grew with no compile of the units before the commit; chg-limits' tests did not compile the units
+- **Fix:** fixed by the lead in `d19f0623`: `#checklist` cut to 1,957 B (brief 2.2.1); the class fix is 0931-CF1 (a commit check that compiles the units on a template edit)
+- **Status:** fixed `d19f0623`
+- **Tags:** instruction-units, inject-cap, templates
+- **Prior:** `reference_skill_section_feeds_an_inject_cap#how` / unknown-transcript / check-gap
+- **Seen:** 3 · family generated-config · guard `.claude/checks/units-compile.md` (0931-CF1, green-0931): a commit or merge touching `src/refmatrix/templates/` or `.claude/{skills,triggers,checks,rules,agents,practices}/` compiles both layers and stops on a refusal; `tests/test_instruction_checks.py::test_units_compile_refuses_an_over_cap_inject`
+
+### bug-654 {#bug-654}
+
+- **Opened:** 2026-12-07
+- **Release:** unreleased
+- **Symptom:** full-0931 (0.93.1's full suite at `822fe07e`): `tests/test_instruction_units.py::test_first_skills_are_units[brief]` E `assert '2.3.1' == '2.1.0'`; `[bsd-pass]` E `assert '4.1.2' == '4.0.1'`; `[dispatch-red-green]` E `assert '2.1.1' == '2.1.0'`
+- **Files:** `822fe07e:tests/test_instruction_units.py:992` (`_SKILL_VERSION`) "_SKILL_VERSION = {"bsd-pass": "4.0.1", "brief": "2.1.0", "self-audit": "2.0.1","
+- **Root cause:** the test pins each first skill's version as a literal, so every template bump breaks it; the release's bumps (brief: `469d8ae1`, `bf8a5f75`, `02b70ed9`, `d19f0623`, `2d92cc9e`; bsd-pass: `933bfa91`, `d19f0623`, `2d92cc9e`; dispatch-red-green: `4e9c7247`) ran no test of this file; introduced by `4e9c7247`, `469d8ae1`, `933bfa91` (the first bump of each)
+- **Fix:** fix-pins `4a0c4eb6` (Status reads `fixed` on master at the merge, R162): `tests/instruction_units_support.py::released_version(rel)` reads a template's newest `VERSIONS.json` row (a file with no row fails); every site of the mechanism reads it instead of a literal table: `_SKILL_VERSION` and `_UNIT_VERSION` (`test_instruction_units.py`, 3 asserts), `PACK_VERSIONS` (`pack_problems`), `_CHECK_VERSION` (`test_instruction_checks.py`); mini lane `fix-pins-4a0c4eb6`: 611 passed, 1 skipped, 1 xfailed
+- **Status:** fixed (`4a0c4eb6`)
+- **Tags:** tests, pin, templates, versions
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family other · guard `tests/test_instruction_units.py::test_first_skills_are_units` (its skills and their gates), `::test_first_denies_inventory`, `::test_pack_files_are_well_formed`, `tests/test_instruction_checks.py::test_first_checks_table` (each through `u.released_version`; no literal version table is left in `tests/`)
+
+### bug-655 {#bug-655}
+
+- **Opened:** 2026-12-07
+- **Release:** unreleased
+- **Symptom:** full-0931 at `822fe07e`: `tests/test_repo_hooks_in_sync.py::test_repo_instruction_artifacts_match_their_render` E `instruction artifacts drift — run rmx install-hooks --apply`; `::test_this_checkout_is_composed_and_current` E `this checkout's artifacts are not current`
+- **Files:** `822fe07e:.claude/skills/brief/SKILL.md:9` "installed_from: "0.90.2+b62c90eccc32""; `822fe07e:.claude/skills/bsd-pass/SKILL.md:9` "installed_from: "0.90.2+0981e85672b5""; `822fe07e:.claude/commands/ch-implement.md:10` "installed_from: "0.90.2+7ea80c46fafc""; `822fe07e:.claude/commands/ch-review.md:10` "installed_from: "0.90.2+8cd2557d31b3""; `.claude/skills/dispatch-red-green/SKILL.md` (a local edit, `cd29710c`)
+- **Root cause:** the release edited the templates of these five without re-rendering the repo's own installed copies; the deployed `rmx` (0.93.0) renders only its own templates, so the copies trail until the deploy's `install-hooks --apply`, while the test runs the release sha's render; introduced by `2d92cc9e`, `d19f0623`, `91c77d2b`, `4e9c7247`
+- **Fix:** `6eed8fd6` (0.93.1's deploy step 6: the copies re-rendered by 0.93.1's `install-hooks --apply`, dispatch-red-green under `--force`); `tests/test_repo_hooks_in_sync.py` passes at `4a0c4eb6` (mini lane `fix-pins-4a0c4eb6`, fix-pins); the class (a template commit re-renders this repo's copy) stays bug-650's open units-compile leg
+- **Status:** fixed (`6eed8fd6`)
+- **Tags:** tests, generated-config, install-hooks, templates
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family generated-config · guard prose-only
+
+### bug-656 {#bug-656}
+
+- **Opened:** 2026-12-07
+- **Release:** unreleased
+- **Symptom:** full-0931 at `822fe07e`: `tests/test_timing_helpers.py::test_bug228_the_generated_recall_command_carries_the_5s_budget_and_with_budget_swaps_only_it` E `assert (1 == 1 and 10.0 == 5.0)`
+- **Files:** `822fe07e:tests/test_timing_helpers.py:138` (`test_bug228_the_generated_recall_command_carries_the_5s_budget_and_with_budget_swaps_only_it`) "assert len(idx) == 1 and float(toks[idx[0] + 1]) == 5.0, cmd"; `822fe07e:src/refmatrix/hooks.py:96` "PROMPT_RECALL_TIMEOUT_S = 10"
+- **Root cause:** fix-626 raised the prompt recall's budget to 10 s (L554) and did not run this file, which pins 5 s as a literal; introduced by `a68fe477`
+- **Fix:** fix-pins `4a0c4eb6` (Status reads `fixed` on master at the merge, R162): the assert reads `hooks.PROMPT_RECALL_TIMEOUT_S`, and asserts it differs from `HANG_GUARD_S` so the `--with-budget` swap stays observable; renamed `test_bug228_the_generated_recall_command_carries_its_budget_and_with_budget_swaps_only_it`; mini lane `fix-pins-4a0c4eb6`: 611 passed, 1 skipped, 1 xfailed
+- **Status:** fixed (`4a0c4eb6`)
+- **Tags:** tests, pin, recall, budget
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family other · guard `tests/test_timing_helpers.py::test_bug228_the_generated_recall_command_carries_its_budget_and_with_budget_swaps_only_it`
