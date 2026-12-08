@@ -46,8 +46,9 @@ rel: implements -> [[agent-brief-chg-sw]]
   - curator line: `verbs.curator(status)`, the one render the CLI and the mod share, gated on
     `_curator_hook_call()` (a caller with a hook event, or invocation `hook`); `--drain` is never
     gated. Paused: `text` empty, `paused: true`, the queue kept and the line not marked said.
-    This pauses the hook's line at SessionStart too (option (a) of the question sent to the lead;
-    no answer by the report, see open items).
+    It pauses every hook and mod curator line, at SessionStart and UserPromptSubmit alike (the
+    lead's ruling on option (a): the user asked for the curator line paused, with no event
+    limit; no hook-text change or regen). Its status line says so.
 - An explicit `rmx scan-prompt`, `rmx memory recall` or `rmx curator status` still answers.
   Input capture is untouched. No hook text, verb schema or CLI symbol changed.
 
@@ -91,16 +92,13 @@ SA-1 real:     dev code, throwaway store /tmp/csw.ugqV, RMX_HOME=/tmp/csw.ugqV/h
 SA-10 power:   N/A, kind: change (L413-L415): no red run. The switch test's paused-block
                assertions are on the mod push and both hook paths, each with an on-control
                in the same test.
-SA-8 handoff:  the curator switch's SessionStart scope -> question to the lead (open item 1);
-               prefilter.ts parity drift at master -> open item 2 (no registry row found).
+SA-8 handoff:  the curator switch's SessionStart scope -> ruled by the lead: (a), both events;
+               prefilter.ts parity drift at master -> open item 1 (no registry row found).
 ```
 
 ## Open items {#open}
 
-1. The lead decides whether the `curator` switch also pauses the SessionStart curator line
-   (built: yes, option (a)); option (b) (UserPromptSubmit only) needs the shell entry to pass
-   its event.
-2. `test_ac4_the_generated_mod_surface_has_no_parity_problem` fails at master `a51d7592`
+1. `test_ac4_the_generated_mod_surface_has_no_parity_problem` fails at master `a51d7592`
    (`prefilter.ts` differs from a fresh render); no `workflow/bug_registry.md` row names it.
-3. The lead flips `prompt-recall` and `curator` off globally after the deploy (L600); no live
+2. The lead flips `prompt-recall` and `curator` off globally after the deploy (L600); no live
    marker was touched.
