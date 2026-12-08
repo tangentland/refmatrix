@@ -902,7 +902,8 @@ def test_an_op_with_no_deadline_after_a_deadline_op_on_the_worker_sees_no_deadli
     wait the whole read bound (the test-sized knob, 1 s), not the expired deadline left behind
     (which reads as a 0 s wait). The same after a deadline op that raises (an unknown partition
     beside a busy writer is `ok: false`). Passes at f44fe83c; with the `finally`'s reset deleted
-    the no-deadline ops report `past 0s`."""
+    the no-deadline op waits half of what the earlier op's deadline had left (0.0746 s on the
+    mutant's lane run, `red-634-mut704`), or 0 once it has passed."""
     import re
     from tests.held_writer import HeldWriterDaemon
     root = _held_writer_store()
