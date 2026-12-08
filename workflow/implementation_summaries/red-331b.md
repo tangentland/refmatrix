@@ -22,8 +22,10 @@ not on this branch): `#b1`, `#b2`, `#s1`, `#s3`, `#m2`. Branch `red-331b` (clone
 `red-331b-7373d2d1`: 13 failed, 1 passed (S3, a guard by its nature). This note's commit also
 drops evidence ops from B2's "unchanged writes nothing" check ([[#spec-issues]] 1): B2-1 and
 B2-2 re-run at `0efd5df8`, log `red-331b-0efd5df8`: 5 failed, with the same E lines minus the
-WidgetStore evidence part. Last run per case: B1, M2, S1, S3 at `7373d2d1`; B2-1, B2-2 at
-`0efd5df8`. {#head}
+WidgetStore evidence part. A5 (the lead's ruling (b) with
+L329 (2)): M2 now asserts path naming on every route; re-run at `93a612db`, log
+`red-331b-93a612db`: 2 failed. Last run per case: B1, S1, S3 at `7373d2d1`; B2-1, B2-2 at
+`0efd5df8`; M2 at `93a612db`. {#head}
 
 **Orient.** bsd-331 `#b1`, `#b2`, `#s1`, `#s3`, `#m2` and its probes P1-P6 (`#runs-table`).
 Prior: `bsd-pattern-sibling-render-path` (B1: two `adr_num_to_eid` builders),
@@ -38,7 +40,7 @@ Prior: `bsd-pattern-sibling-render-path` (B1: two `adr_num_to_eid` builders),
 | B2-2 | `test_a_plain_docs_lenient_anchor_drops_an_edited_away_term_on_sync` (same file) | `after the edit's rmx sync, zoo.md's anchors keep {'docs/zoo.md#_h1': [('lead', 'tusks'), ('lead', 'walrus'), ('mentions', 'tusks'), ('mentions', 'walrus')]}` |
 | S1 | `test_a_later_append_after_a_log_behind_error_appends_the_committed_spool_first` (`tests/test_rebuild_from_log.py`) [an-upsert-outside-a-transaction, the-next-transaction-commits] | `facts.log holds src/t1.py 0 time(s) and src/later.py 1 time(s) ...; spools at the next writer open: ['facts.log.txn.refused-…'] ([rmx] facts.log.txn.committed.393 refused (the 131 bytes past 393 are not its prefix) ...)`; next-transaction leg: `... src/t1.py 0 time(s) ...; a replay of facts.log does not hold the committed row src/t1.py` |
 | S3 | `test_daemon_status_names_a_refused_spool` (same file) | passes at 8c40228d (P4: the line works; S3 is that no test read it). A guard: deleting the `daemon_status` block fails it |
-| M2 | `test_an_id_only_doc_gets_no_relpath_twin_and_no_tombstone_on_any_route` (`tests/test_reupsert_staleness.py`) [first rmx-sync, first rmx-ingest] | `a relpath twin docs/stance.md after rmx sync; a relpath twin docs/stance.md after edit and rmx sync; tombstone event(s) for ['docs/stance.md']`; first-ingest leg: `a relpath twin docs/stance.md after edit and rmx sync` |
+| M2 | `test_an_id_only_doc_gets_no_relpath_twin_and_no_tombstone_on_any_route` (`tests/test_reupsert_staleness.py`) [first rmx-sync, first rmx-ingest] | after A5 (`red-331b-93a612db`): first-sync leg `0 doc row(s) docs/stance.md after rmx ingest, not 1; 1 id-named practice-walrus-stance row(s) after rmx ingest; 1 id-named practice-walrus-stance row(s) after edit and rmx sync; tombstone event(s) for ['docs/stance.md']`; first-ingest leg `0 doc row(s) docs/stance.md after rmx ingest, not 1; 1 id-named practice-walrus-stance row(s) after rmx ingest; ...`. Before A5 (`red-331b-7373d2d1`, the twin form): `a relpath twin docs/stance.md after rmx sync; a relpath twin docs/stance.md after edit and rmx sync; tombstone event(s) for ['docs/stance.md']` |
 
 {#tests-table}
 
@@ -55,7 +57,7 @@ without removing the record's previous `::` rows; a fix that purges and re-makes
 (the WidgetStore no-event check). B2-2: the keep path leaving `<doc>#*` anchors; a fix that
 purges all anchors (the unchanged-anchor no-event check). S1: no pending-spool append before
 `_append_log_text` outside a scope, or before `_txn_publish_spool`. S3: the `daemon_status`
-block deleted. M2: sync naming an `id:`-only file by its relpath. {#mutants-body}
+block deleted. M2 (after A5): either route naming an `id:`-only file (no `gmd:`) by its id; a twin or a tombstone left between the routes. {#mutants-body}
 
 ## Spec issues {#spec-issues}
 
