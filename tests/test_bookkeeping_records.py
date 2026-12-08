@@ -702,7 +702,10 @@ def test_bsd_tally_reads_the_records(tmp_path, case):
 def _clone(path: Path) -> str:
     path.mkdir(parents=True)
     env = {**os.environ, **GIT_ENV}
-    for args in (["init", "-q", "-b", "task-x"], ["commit", "-q", "--allow-empty", "-m", "work"]):
+    # A3 (green-353): each clone its own commit, so the two heads are two shas (one empty
+    # commit with the same author, message and second would give both clones one sha)
+    for args in (["init", "-q", "-b", "task-x"],
+                 ["commit", "-q", "--allow-empty", "-m", f"work-{path.name}"]):
         subprocess.run(["git", "-C", str(path), *args], check=True, env=env, capture_output=True)
     return subprocess.run(["git", "-C", str(path), "rev-parse", "HEAD"], check=True, text=True,
                           capture_output=True).stdout.strip()
