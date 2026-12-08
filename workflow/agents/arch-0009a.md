@@ -83,3 +83,17 @@ limits: tool_calls=500 commits=12 lane_runs=1 active_min=180
 - **A6 (ask: gap; fingerprint storage):** (a), every typed edge carries `at=<sha>` plus the
   per-type `fp=` L585 defines. For `code:` the fp is the literal and the structural address
   meas-loc kept, not a winnowed or MinHash fingerprint (L3 at most a scored candidate).
+- **A7 (2026-12-07, the lead, the user's "send both"; memory types beyond bugs):** a `code:`
+  scope on any memory type (feedback, project, impression, reference) takes the same target,
+  re-find and drift flag as a bug site. Memories rarely cite lines (30 of 465 non-session
+  memories cite a `path:line`; about 260 name a symbol or file), so the writer records the
+  qualname and the literal at write time, with `at=<sha>`; non-Python files have no
+  structural address, only the literal. `process:` needs no re-find (GMD anchors are stable),
+  only L585's section hash; `action:`, `behavior:` and `mechanism:` have no location.
+- **A8 (2026-12-07, the lead, the user's "send both"; a proposal for the user to rule on, so a
+  question in your list with options and your pick):** code files carry a header comment block
+  of outbound `rel:` edges (`# rel: implements -> [[adr-0009#amend-scope]]`), so a module says
+  which spec, ADR or ruling it implements, walkable both ways; no `id` or per-function anchors
+  in code (path and qualname already identify). Costs: ingest parses `rel:` from Python and
+  shell comments, a lint checks targets, and a stale `implements` takes the same drift flag.
+  No code file carries a `rel:` line today.
