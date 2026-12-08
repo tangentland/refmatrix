@@ -2738,7 +2738,7 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Status:** open
 - **Tags:** daemon, cli-pool, writer-lock, budget
 - **Prior:** `bug_registry#bug-626` / read / salience-miss
-- **Seen:** 1 · family daemon-concurrency · guard prose-only
+- **Seen:** 2 (the lead, 2026-12-08, the live dev store: a `sync_since` (the 35.3 merge's post-commit sync, 267 new record files) held the writer from 13:24:35; `stats` calls queued behind it about every 15 s (the hub's `_op_adoption`, `hub.py:507`, `include_stale`) until the disp pool read "20 of 20 workers still running (in flight: memory_add, memory_add, snapshot_read, stats, stats, …)"; ping went unanswered and the hub watchdog SIGTERMed pid 605 at 13:29:58 ("final flush skipped: _store_lock contended; in flight: sync_since (322s), stats (317s), stats (302s), stats (287s), stats (284s), sync_since (161s), sync_since (96s), memory_add (48s), memory_add (41s)"); the three post-commit syncs died with it (`FileNotFoundError`, exit 1, `cli.log`); the watchdog made 4 such kills on 2026-12-08 (04:57, 07:49, 07:55, 13:29)) · family daemon-concurrency · guard prose-only · fix-634 dispatched (L599)
 
 ### bug-643 {#bug-643}
 
