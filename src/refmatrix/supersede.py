@@ -20,7 +20,8 @@ What this module does, for the hook channels that push memories (`HOOK_CHANNELS`
    `amended by:` line; task 34.2 (D2, 2026-12-08) dropped that line from every push channel
    (about 27 tokens a prompt on prompt_recall alone). The view still reads `amends` edges:
    the memory index's rank rule reads them (`SupersedeView.amenders`), no push channel does.
-   Until plan-34 slice 6 folds amendments, a pushed amended memory does not say it is amended;
+   Until plan-34 slice 6 folds amendments (`plan-34-negation#g6`; no task spec yet, bug-707),
+   a pushed amended memory does not say it is amended;
    a pull of it (or of its amendment) still shows the `amends` edge.
 4. The delivered row/entry carries `superseded` (the retrieved memory's id), which the recall
    events writer logs, so U1's and 21.1's readers still see what was retrieved.

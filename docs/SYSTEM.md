@@ -245,10 +245,16 @@ The hook channels that push memories (`scan_prompt`, `prompt_recall`, `session_s
 `supersede.HOOK_CHANNELS`) deliver a superseded memory's live successor, and every memory body
 without the lines the GMD parser reads as `rel:` edges (column 0, outside a fence;
 `gmd_syntax.strip_edge_lines`, the parser's own patterns). An amended memory carries no
-`amended by:` line. The call's `query.log` row counts the removed lines (`edge_lines_removed`),
-and the capture records the stripped body. A pull (`rmx context`, `rmx memory get`, an
-interactive or MCP recall with no channel) keeps every line. A doc or code entry's text in a
-scan-prompt bundle keeps its lines. {#push-bodies-body}
+`amended by:` line. The capture records the stripped body. The call's `query.log` row counts
+the removed lines (`edge_lines_removed`, 0 included): the lines removed from the rows handed to
+the packer, delivered or not (a hook-only hit, a prompt_recall pointer list), so it is an upper
+bound on the delivered lines, not a count of them. A pull (`rmx context`, `rmx memory get`, an
+interactive or MCP recall with no channel) keeps every line. {#push-bodies-body}
+
+Three pushed sources are not memory bodies and keep their `rel:` lines (Q322 = a: the strip
+covers memory bodies only): a doc or code entry's text in a scan-prompt bundle; a memory's
+node-concept tldr (`X#root` or a section node: its title and first body lines); and the STM
+topic composite scan-prompt appends. {#push-bodies-kept}
 
 rel: implements -> [[task-34.2-push-token-quick-win#d2-what]]
 
