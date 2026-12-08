@@ -20,8 +20,10 @@ not on this branch): `#b1`, `#b2`, `#s1`, `#s3`, `#m2`. Branch `red-331b` (clone
 `refmatrix-red-331`), based on green-331's `8c40228d`. Tests only, no
 `src/` change. Tests committed at `7373d2d1` and run there on the mini lane, log
 `red-331b-7373d2d1`: 13 failed, 1 passed (S3, a guard by its nature). This note's commit also
-drops evidence ops from B2's "unchanged writes nothing" check ([[#spec-issues]] 1); that
-commit's run is named in the report. {#head}
+drops evidence ops from B2's "unchanged writes nothing" check ([[#spec-issues]] 1): B2-1 and
+B2-2 re-run at `0efd5df8`, log `red-331b-0efd5df8`: 5 failed, with the same E lines minus the
+WidgetStore evidence part. Last run per case: B1, M2, S1, S3 at `7373d2d1`; B2-1, B2-2 at
+`0efd5df8`. {#head}
 
 **Orient.** bsd-331 `#b1`, `#b2`, `#s1`, `#s3`, `#m2` and its probes P1-P6 (`#runs-table`).
 Prior: `bsd-pattern-sibling-render-path` (B1: two `adr_num_to_eid` builders),
