@@ -55,3 +55,7 @@ limits: tool_calls=200 commits=6 lane_runs=2 active_min=60
 ## Amendments {#amendments}
 
 - **A1 (ask: scope; the brief's bug-654 site):** the census found four literal version pins (`_SKILL_VERSION`, `_UNIT_VERSION`, `PACK_VERSIONS`, `_CHECK_VERSION`) → option 3: one helper (VERSIONS.json's newest row), every site, `tests/test_instruction_checks.py` added to the run; each converted site proven able to fail once with a planted mismatch.
+
+- **A2 (2026-12-07, the lead, on fix-pins's raise request at lane_runs 2/2):** granted for reading the plant run's log and one summary commit, no new lane run. Its runs were effective: `4a0c4eb6` passed 611 on the four files, and the plant run at `a3d1c9f6` exited 1. The lead briefed lane_runs as the runs needed, not plus one (bug-488, `feedback_runner_lane_limit_plus_one`), after A1 added a run.
+
+limits: tool_calls=200 commits=7 lane_runs=3 active_min=75
