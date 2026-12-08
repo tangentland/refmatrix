@@ -977,27 +977,10 @@ _SKILLS = {
 # `skills:` lines); its id, and so its unit id, is `skill-self-audit`.
 # spec-lessons' id is not `spec-lessons`, `workflow/spec-lessons.md`'s (the same rule).
 _UNIT_ID = {"self-audit": "skill-self-audit", "spec-lessons": "skill-spec-lessons"}
-# L241's semver per packaged skill: 1.0.0 as I1.d shipped them, but bsd-pass r4 (the user's
-# approved text, 2026-11-29) is 2.0.0, a major bump (the contract changed shape). agent-defs
-# (L362, L363): brief's effort-by-role line is a new item (minor), and self-audit's bind for the
-# builder is a new preload (minor). fix-bsdpass-l369 (L369, L370): bsd-pass's early look on a
-# critical-path task and its code-area owners are new rules (minor), 2.1.0.
-# process-v2-texts (L385-L388): bsd-pass at a release or a plan's completion only, brief's fixed
-# template and kind of work, self-audit's three questions, dispatch-red-green's four kinds of
-# work: each a change of the contract's shape (major).
-# row 1l (L413-L415, bug-456, bug-457): dispatch-red-green draws the RED/GREEN line (2.1.0),
-# its and mutation-loop's binds move to ch-builder (mutation-loop 1.1.0), self-audit drops the two
-# retired binds (2.0.1), bsd-pass's release pass runs before the cut (4.0.1); row 1m's
-# brief `limits:` line (2.1.0).
-_SKILL_VERSION = {"bsd-pass": "4.0.1", "brief": "2.1.0", "self-audit": "2.0.1",
-                  "dispatch-red-green": "2.1.0", "mutation-loop": "1.1.0"}
-# units bumped since L241's 1.0.0: 0.89.1 changed these five units' frontmatter (the ask tags
-# and titles) at 1.0.0, and H1.c2's version guard (`test_hooks.py::test_template_versions`)
-# requires the bump; the 1.0.0 bodies keep their rows in VERSIONS.json
-_UNIT_VERSION = {"find-from-root": "1.0.1", "hub-start": "1.0.1", "test-output-to-file": "1.0.2",
-                 "no-skipped-groups": "1.0.2", "commit-before-mutation": "1.1.0",
-                 "mutation-loop-gate": "1.0.1", "dispatch-red-green-gate": "1.0.1",
-                 "bsd-pass-gate": "1.0.1", "brief-gate": "1.0.1"}
+# L241's semver: a packaged skill or trigger carries the version of its newest VERSIONS.json row
+# (`u.released_version`). Two literal tables (`_SKILL_VERSION`, `_UNIT_VERSION`) pinned them
+# and broke at every bump that did not edit the test (bug-654: 0.93.1's brief 2.3.1, bsd-pass
+# 4.1.2, dispatch-red-green 2.1.1); the table is the one record of a release's version.
 _PRACTICE_SKILLS = ("dispatch-red-green", "mutation-loop")
 _PRACTICE_SLOT = {"dispatch-red-green": "dispatch", "mutation-loop": "proof"}
 _GATES = [(sid, g[0]) for sid, spec in _SKILLS.items() for g in spec[3]]
@@ -1031,9 +1014,9 @@ def test_first_skills_are_units(sid):
     agent that preloads it and none for any other agent; each gate is ONE trigger unit of the
     same layer whose `from:` names the skill's checklist anchor, bound to the tool, `who` and
     `where` of the spec's table, in its mode (brief and lane-verify: `context` with
-    `fallback: gate`, L243). Every packaged file carries its `metadata.version` (L241: 1.0.0,
-    `_SKILL_VERSION` names a skill bumped since), and a packaged skill has its generated copy
-    under this checkout's `.claude/skills/`."""
+    `fallback: gate`, L243). Every packaged file carries the `metadata.version` of its newest
+    `VERSIONS.json` row (L241, bug-654), and a packaged skill has its generated copy under this
+    checkout's `.claude/skills/`."""
     from refmatrix import instructions
     layer, preloaded, limit, gates = _SKILLS[sid]
     path = _skill_file(sid)
@@ -1052,7 +1035,7 @@ def test_first_skills_are_units(sid):
         f"{sid}: SubagentStart binds name {sorted(agents)}; the preload list is "
         f"{sorted(preloaded)} (#skill-units)")
     if layer in ("T", "P"):
-        want_v = _SKILL_VERSION.get(sid, "1.0.0")
+        want_v = u.released_version(path.relative_to(u.TEMPLATES).as_posix())
         assert str((fm.get("metadata") or {}).get("version")) == want_v, (
             f"{sid}: a packaged skill carries metadata.version: {want_v} (L241): "
             f"{fm.get('metadata')}")
@@ -1084,7 +1067,7 @@ def test_first_skills_are_units(sid):
             assert b.get("fallback") == fallback, (where_b, "fallback", b.get("fallback"), fallback)
         if layer in ("T", "P"):
             gfm, _ = u.frontmatter(files[0])
-            want_v = _UNIT_VERSION.get(gate.id, "1.0.0")
+            want_v = u.released_version(files[0].relative_to(u.TEMPLATES).as_posix())
             assert str((gfm.get("metadata") or {}).get("version")) == want_v, (
                 f"{gate.id}: a packaged trigger carries metadata.version: {want_v} (L241)")
 
@@ -3214,8 +3197,8 @@ def test_first_denies_inventory(uid):
     """task-I1.c AC-1 (in its layer), AC-8, D2, risk 3, risk 4, and the structural halves of
     AC-3 and AC-4. The unit is at its layer's path and loads; it is an `ask` with its L351
     comment line (window 1; the gate: an `inject` whose every bind is `mode: gate`) on
-    PreToolUse only; its `census` names its row;
-    a packaged unit carries `metadata.version: 1.0.0` (L241); every bind has a prefilter (one
+    PreToolUse only; its `census` names its row; a packaged unit carries its newest
+    VERSIONS.json row's version (L241, bug-654); every bind has a prefilter (one
     bind without one makes EVERY PreToolUse call start Python, I1.b3 D2); compiled by a real
     `--apply`, its text is at most 600 B and carries an `Instead:` line (AC-8: all sixteen,
     the gate included). `commit-before-mutation` carries `repo:` fixtures: a fire with a
@@ -3243,7 +3226,7 @@ def test_first_denies_inventory(uid):
     assert row in (fm["unit"].get("census") or []), (
         f"{uid}: `census` does not name {row}: {fm['unit'].get('census')}")
     if layer in ("T", "P"):
-        want_v = _UNIT_VERSION.get(uid, "1.0.0")
+        want_v = u.released_version(path.relative_to(u.TEMPLATES).as_posix())
         assert str((fm.get("metadata") or {}).get("version")) == want_v, (
             f"{uid}: a packaged unit carries metadata.version {want_v} (D2, L241): "
             f"{fm.get('metadata')}")

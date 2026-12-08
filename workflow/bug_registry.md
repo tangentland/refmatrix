@@ -156,7 +156,7 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-484 | 2026-12-01 | - | [green-242a's summary (#open, 2026-12-01): tools/split_maps/cli.json still lists under…](#bug-484) | open | - | 1 | docs-process | prose-only |
 | bug-485 | 2026-12-01 | - | [green-242's census (task 24.2 GREEN, 2026-12-01): embed_start, ingest_path_start,…](#bug-485) | open | - | 1 | daemon-concurrency | prose-only |
 | bug-486 | 2026-12-01 | - | [merging green-242 (task 24.2, 2026-12-01): the commit hook's seen-failing named 5…](#bug-486) | open | - | 1 | docs-process | prose-only |
-| bug-488 | 2026-12-01 | - | [full-0904 (ch-runner, brief limits: … lane_runs=1) started the one full-suite run its…](#bug-488) | open | - | 3 | other | prose-only |
+| bug-488 | 2026-12-01 | - | [full-0904 (ch-runner, brief limits: … lane_runs=1) started the one full-suite run its…](#bug-488) | open | - | 4 | other | prose-only (seen again twice… |
 | bug-492 | 2026-12-01 | - | [the session start after a /clear (2026-12-01) said rmx handoff: 70 compaction hook…](#bug-492) | recurring | - | 3 | generated-config | tests/test_hook_wiring.py::test_agent_c… |
 | bug-493 | 2026-12-02 | - | [red-2610's lane run red-2610-base-supersedes at 2afb9323 (master ac5c4b26 under it):…](#bug-493) | open | - | 1 | test-isolation | prose-only |
 | bug-495 | 2026-12-02 | - | [rmx rules check: gmd-lint fail (commit check, commit 6f9e79f): (dangling-doc)…](#bug-495) | open | `db820132` | 1 | docs-process | prose-only |
@@ -251,6 +251,9 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-650 | 2026-12-07 | - | [green-0931's verify run green0931-verify (2026-12-07):…](#bug-650) | open | - | 2 | generated-config | tests/test_hooks.py::test_packaged_temp… |
 | bug-651 | 2026-12-07 | - | [green-0931 open item 3 (2026-12-07): scripts/check-generated.sh's install-hooks --check…](#bug-651) | open | - | 1 | generated-config | prose-only |
 | bug-652 | 2026-12-07 | - | [arch-350's census of rel: readers (2026-12-07, 35.0 risk 17):…](#bug-652) | open | - | 1 | silent-failure | prose-only |
+| bug-653 | 2026-12-07 | - | [the lead's merge of wd-6b (bf890713, 2026-12-07): seen-failing failed on…](#bug-653) | open | - | 1 | other | prose-only |
+| bug-657 | 2026-12-07 | - | [full-0931 at 822fe07e (2026-12-07): progress stalled at ~70% from 15:30 to 16:05 inside…](#bug-657) | open | - | 1 | budget-latency | prose-only |
+| bug-658 | 2026-12-07 | - | [fix-pins (a teammate dispatched after 0.93.1's deploy), 2026-12-08T00:47:00Z:…](#bug-658) | open | - | 1 | generated-config | prose-only |
 
 ## Details {#details}
 
@@ -1721,7 +1724,7 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Status:** open
 - **Tags:** agent-limits, lane, runner, brief
 - **Prior:** `none` / n/a / novel
-- **Seen:** 3 · family other · guard prose-only (seen again twice 2026-12-07 by wd-6b: at `lane_runs` 1/1 and 2/2 every tool but SendMessage was denied, Edit included, so the agent could neither fix its test nor commit its summary)
+- **Seen:** 4 · family other · guard prose-only (seen again twice 2026-12-07 by wd-6b: at `lane_runs` 1/1 and 2/2 every tool but SendMessage was denied, Edit included, so the agent could neither fix its test nor commit its summary; and 2026-12-07 by fix-pins at 2/2, the lead having briefed the runs it needed, not plus one, after A1 added a run)
 
 ### bug-492 {#bug-492}
 
@@ -2945,6 +2948,45 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Prior:** `none` / n/a / novel
 - **Seen:** 1 · family silent-failure · guard prose-only
 
+### bug-653 {#bug-653}
+
+- **Opened:** 2026-12-07
+- **Release:** -
+- **Symptom:** the lead's merge of wd-6b (`bf890713`, 2026-12-07): `seen-failing` failed on `tests/test_bug_registry_tidy.py::test_withdrawn_rows_in_details_and_new_rows_are_archived` though the branch's summary declares `kind: change` on a line of its own
+- **Files:** `src/refmatrix/checks.py` (`declared_kinds` over every summary the range adds or changes)
+- **Root cause:** the range's summaries include old feature summaries the branch touched only to retarget `[[bug_registry#…]]` links; their `kind: feature` keeps the check on, so a link-only edit to an old summary removes a change's exemption
+- **Fix:** open: read the kinds of the summaries the range adds (or whose kind line it changes), not of every summary it touches
+- **Status:** open
+- **Tags:** checks, seen-failing, false-positive
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family other · guard prose-only
+
+### bug-657 {#bug-657}
+
+- **Opened:** 2026-12-07
+- **Release:** -
+- **Symptom:** full-0931 at `822fe07e` (2026-12-07): progress stalled at ~70% from 15:30 to 16:05 inside one test while the host's load rose to 23; py-spy showed `test_b_every_route_in_turn_still_leaves_one_profile_doc_and_no_agent` starting embed workers one after another; the suite took 2:32:50 wall against pytest's 1:49:49
+- **Files:** `822fe07e:tests/test_rule_docs_in_graph.py:1320` (`test_b_every_route_in_turn_still_leaves_one_profile_doc_and_no_agent`) "def test_b_every_route_in_turn_still_leaves_one_profile_doc_and_no_agent(env_bug216_hidden_no_pollution, monkeypatch):"
+- **Root cause:** each route in turn starts its own embed worker (a real model load) instead of sharing one, so the test's time scales with the routes and with the host's load (test-discipline rule 6: no real waits); introduced: unknown
+- **Fix:** open: one shared embed worker for the routes, or a faked model-worker boundary (registered in the mock registry); first check whether the routes need a real embedding at all (L577)
+- **Status:** open
+- **Tags:** tests, slow, embed-worker, suite-time
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family budget-latency · guard prose-only
+
+### bug-658 {#bug-658}
+
+- **Opened:** 2026-12-07
+- **Release:** -
+- **Symptom:** fix-pins (a teammate dispatched after 0.93.1's deploy), 2026-12-08T00:47:00Z: `mcp__rmx__memory_recall` returned `rmx registered the tool memory_recall but no hook answered this call: add on("tool.run", { tool: "mcp__rmx__memory_recall" }, ...) to the plugin`; the lead's own call to the same tool at ~01:05Z answered (dense, daemon RPC)
+- **Files:** the mod's tool registration and its `tool.run` handler (`mod/src/`); site not located: `locator: ambiguous (0)`, the code is not read yet
+- **Root cause:** seen once, 7 minutes after the deploy's fast-forward of `~/refmatrix` (16:40 local) while the parent session's mod was at 0.93.0 and reloading (`rmx mod status`: the session's newest request 0.93.0); a reload that registers the tool before its handler, or a subagent call routed to the old instance, would read this way; introduced: unknown
+- **Fix:** open: reproduce first (a subagent tool call during a mod reload after a fast-forward); if it never recurs, withdraw (L577)
+- **Status:** open
+- **Tags:** mod, tools, reload, subagent
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family generated-config · guard prose-only
+
 ## Archived rows {#archived}
 
 Fixed and closed bugs, whole, in [[finished-bugs#rows]]. One line each here, so a commit that names one still finds its row (R158) and its fix sha (R162). {#archived-body}
@@ -3381,16 +3423,13 @@ rel: catalogs -> [[finished-bugs]]
 | bug-635 | fixed (`57927495`) | `57927495` | 0.93.1 |
 | bug-642 | fixed `21cf7649` | `21cf7649` | 0.93.1 |
 | bug-646 | fixed `d19f0623` | `d19f0623` | 0.93.1 |
+| bug-654 | fixed (`4a0c4eb6`) | `4a0c4eb6` | unreleased |
+| bug-655 | fixed (`6eed8fd6`) | `6eed8fd6` | unreleased |
+| bug-656 | fixed (`4a0c4eb6`) | `4a0c4eb6` | unreleased |
 
 ## New rows {#new}
 
-Append a new bug here as one row (the 11 columns below); the next `scripts/bug-registry-tidy.py` run moves it into the index and [[#details]]. File(s) names each site as `` `<sha>:<path>:<line>` (`<qualname>`: `Class.method`, `function` or `<module>`, L582) `` at the sha the bug was seen in, and Root cause says `introduced by <sha>` or `introduced: unknown` (L578). Each site is followed by its locator (`"<line text>"`: the whole text of the shortest run of one to three lines from the site that is unique in its qualname's body, joined by ` ⏎ `, uncapped; `locator: ambiguous (<n>)` past three, L583); a bug with siblings adds `pattern: /<regex>/ (<n> at <sha>)`, any `|` written `\|` (L579). {#new-body}
+Append a new bug here as one row (the 11 columns below); the next `scripts/bug-registry-tidy.py` run moves it into the index and [[#details]]. {#new-body}
 
 | ID | Symptom / error | File(s) | Root cause | Fix | Tags | Status | Seen | Family | Prior | Guard |
 |----|----|----|----|----|----|----|----|----|----|----|
-| bug-653 | the lead's merge of wd-6b (`bf890713`, 2026-12-07): `seen-failing` failed on `tests/test_bug_registry_tidy.py::test_withdrawn_rows_in_details_and_new_rows_are_archived` though the branch's summary declares `kind: change` on a line of its own | `src/refmatrix/checks.py` (`declared_kinds` over every summary the range adds or changes) | the range's summaries include old feature summaries the branch touched only to retarget `[[bug_registry#…]]` links; their `kind: feature` keeps the check on, so a link-only edit to an old summary removes a change's exemption | open: read the kinds of the summaries the range adds (or whose kind line it changes), not of every summary it touches | checks, seen-failing, false-positive | open | 1 | other | `none` / n/a / novel | prose-only |
-| bug-654 | full-0931 (0.93.1's full suite at `822fe07e`): `tests/test_instruction_units.py::test_first_skills_are_units[brief]` E `assert '2.3.1' == '2.1.0'`; `[bsd-pass]` E `assert '4.1.2' == '4.0.1'`; `[dispatch-red-green]` E `assert '2.1.1' == '2.1.0'` | `822fe07e:tests/test_instruction_units.py:992` (`_SKILL_VERSION`) "_SKILL_VERSION = {"bsd-pass": "4.0.1", "brief": "2.1.0", "self-audit": "2.0.1"," | the test pins each first skill's version as a literal, so every template bump breaks it; the release's bumps (brief: `469d8ae1`, `bf8a5f75`, `02b70ed9`, `d19f0623`, `2d92cc9e`; bsd-pass: `933bfa91`, `d19f0623`, `2d92cc9e`; dispatch-red-green: `4e9c7247`) ran no test of this file; introduced by `4e9c7247`, `469d8ae1`, `933bfa91` (the first bump of each) | open: read each expected version from `templates/VERSIONS.json`'s newest entry instead of a literal (a change); the same mechanism as bug-656 | tests, pin, templates, versions | open | 1 | other | `none` / n/a / novel | prose-only |
-| bug-655 | full-0931 at `822fe07e`: `tests/test_repo_hooks_in_sync.py::test_repo_instruction_artifacts_match_their_render` E `instruction artifacts drift — run rmx install-hooks --apply`; `::test_this_checkout_is_composed_and_current` E `this checkout's artifacts are not current` | `822fe07e:.claude/skills/brief/SKILL.md:9` "installed_from: "0.90.2+b62c90eccc32""; `822fe07e:.claude/skills/bsd-pass/SKILL.md:9` "installed_from: "0.90.2+0981e85672b5""; `822fe07e:.claude/commands/ch-implement.md:10` "installed_from: "0.90.2+7ea80c46fafc""; `822fe07e:.claude/commands/ch-review.md:10` "installed_from: "0.90.2+8cd2557d31b3""; `.claude/skills/dispatch-red-green/SKILL.md` (a local edit, `cd29710c`) | the release edited the templates of these five without re-rendering the repo's own installed copies; the deployed `rmx` (0.93.0) renders only its own templates, so the copies trail until the deploy's `install-hooks --apply`, while the test runs the release sha's render; introduced by `2d92cc9e`, `d19f0623`, `91c77d2b`, `4e9c7247` | open: at 0.93.1's deploy step 6, `rmx install-hooks --apply` here and `--force` for dispatch-red-green after diffing it with 2.1.1, then commit the copies and re-run the file; the class: a commit that edits a template re-renders this repo's copy (bug-650's open units-compile leg) | tests, generated-config, install-hooks, templates | open | 1 | generated-config | `none` / n/a / novel | prose-only |
-| bug-656 | full-0931 at `822fe07e`: `tests/test_timing_helpers.py::test_bug228_the_generated_recall_command_carries_the_5s_budget_and_with_budget_swaps_only_it` E `assert (1 == 1 and 10.0 == 5.0)` | `822fe07e:tests/test_timing_helpers.py:138` (`test_bug228_the_generated_recall_command_carries_the_5s_budget_and_with_budget_swaps_only_it`) "assert len(idx) == 1 and float(toks[idx[0] + 1]) == 5.0, cmd"; `822fe07e:src/refmatrix/hooks.py:96` "PROMPT_RECALL_TIMEOUT_S = 10" | fix-626 raised the prompt recall's budget to 10 s (L554) and did not run this file, which pins 5 s as a literal; introduced by `a68fe477` | open: assert against `hooks.PROMPT_RECALL_TIMEOUT_S`, and rename the test for the budget, not its value (a change); the same mechanism as bug-654 | tests, pin, recall, budget | open | 1 | other | `none` / n/a / novel | prose-only |
-| bug-657 | full-0931 at `822fe07e` (2026-12-07): progress stalled at ~70% from 15:30 to 16:05 inside one test while the host's load rose to 23; py-spy showed `test_b_every_route_in_turn_still_leaves_one_profile_doc_and_no_agent` starting embed workers one after another; the suite took 2:32:50 wall against pytest's 1:49:49 | `822fe07e:tests/test_rule_docs_in_graph.py:1320` (`test_b_every_route_in_turn_still_leaves_one_profile_doc_and_no_agent`) "def test_b_every_route_in_turn_still_leaves_one_profile_doc_and_no_agent(env_bug216_hidden_no_pollution, monkeypatch):" | each route in turn starts its own embed worker (a real model load) instead of sharing one, so the test's time scales with the routes and with the host's load (test-discipline rule 6: no real waits); introduced: unknown | open: one shared embed worker for the routes, or a faked model-worker boundary (registered in the mock registry); first check whether the routes need a real embedding at all (L577) | tests, slow, embed-worker, suite-time | open | 1 | budget-latency | `none` / n/a / novel | prose-only |
-| bug-658 | fix-pins (a teammate dispatched after 0.93.1's deploy), 2026-12-08T00:47:00Z: `mcp__rmx__memory_recall` returned `rmx registered the tool memory_recall but no hook answered this call: add on("tool.run", { tool: "mcp__rmx__memory_recall" }, ...) to the plugin`; the lead's own call to the same tool at ~01:05Z answered (dense, daemon RPC) | the mod's tool registration and its `tool.run` handler (`mod/src/`); site not located: `locator: ambiguous (0)`, the code is not read yet | seen once, 7 minutes after the deploy's fast-forward of `~/refmatrix` (16:40 local) while the parent session's mod was at 0.93.0 and reloading (`rmx mod status`: the session's newest request 0.93.0); a reload that registers the tool before its handler, or a subagent call routed to the old instance, would read this way; introduced: unknown | open: reproduce first (a subagent tool call during a mod reload after a fast-forward); if it never recurs, withdraw (L577) | mod, tools, reload, subagent | open | 1 | generated-config | `none` / n/a / novel | prose-only |

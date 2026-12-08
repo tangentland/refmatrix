@@ -125,17 +125,21 @@ def root():
     return Path(os.environ["REFMATRIX_ROOT"])
 
 
-def test_bug228_the_generated_recall_command_carries_the_5s_budget_and_with_budget_swaps_only_it(
+def test_bug228_the_generated_recall_command_carries_its_budget_and_with_budget_swaps_only_it(
         root):
-    """The split's no-daemon half: the generated UserPromptSubmit recall command carries the 5 s
-    budget, and `with_budget(cmd, HANG_GUARD_S)` changes that one token and nothing else (the
-    live half runs the swapped command)."""
+    """The split's no-daemon half: the generated UserPromptSubmit recall command carries the
+    prompt recall's budget (`hooks.PROMPT_RECALL_TIMEOUT_S`, read, not a literal: the 5 s pin
+    broke when L554 raised it to 10, bug-656), and `with_budget(cmd, HANG_GUARD_S)` changes that
+    one token and nothing else (the live half runs the swapped command)."""
+    from refmatrix.hooks import PROMPT_RECALL_TIMEOUT_S
     from tests.timing import HANG_GUARD_S, with_budget
 
     cmd = h.generated_cmd(root, "UserPromptSubmit", "memory recall --stdin-json")
     toks = cmd.split()
     idx = [i for i, t in enumerate(toks) if t == "--timeout"]
-    assert len(idx) == 1 and float(toks[idx[0] + 1]) == 5.0, cmd
+    assert len(idx) == 1 and float(toks[idx[0] + 1]) == float(PROMPT_RECALL_TIMEOUT_S), cmd
+    assert float(PROMPT_RECALL_TIMEOUT_S) != float(HANG_GUARD_S), (
+        "the swap is unobservable when the budget already equals HANG_GUARD_S")
     out = with_budget(cmd, HANG_GUARD_S).split()
     assert len(out) == len(toks), (cmd, out)
     diff = [i for i, (a, b) in enumerate(zip(toks, out)) if a != b]

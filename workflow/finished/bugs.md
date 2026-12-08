@@ -5578,3 +5578,42 @@ rel: part-of -> [[bug_registry]]
 - **Tags:** instruction-units, inject-cap, templates
 - **Prior:** `reference_skill_section_feeds_an_inject_cap#how` / unknown-transcript / check-gap
 - **Seen:** 3 · family generated-config · guard `.claude/checks/units-compile.md` (0931-CF1, green-0931): a commit or merge touching `src/refmatrix/templates/` or `.claude/{skills,triggers,checks,rules,agents,practices}/` compiles both layers and stops on a refusal; `tests/test_instruction_checks.py::test_units_compile_refuses_an_over_cap_inject`
+
+### bug-654 {#bug-654}
+
+- **Opened:** 2026-12-07
+- **Release:** unreleased
+- **Symptom:** full-0931 (0.93.1's full suite at `822fe07e`): `tests/test_instruction_units.py::test_first_skills_are_units[brief]` E `assert '2.3.1' == '2.1.0'`; `[bsd-pass]` E `assert '4.1.2' == '4.0.1'`; `[dispatch-red-green]` E `assert '2.1.1' == '2.1.0'`
+- **Files:** `822fe07e:tests/test_instruction_units.py:992` (`_SKILL_VERSION`) "_SKILL_VERSION = {"bsd-pass": "4.0.1", "brief": "2.1.0", "self-audit": "2.0.1","
+- **Root cause:** the test pins each first skill's version as a literal, so every template bump breaks it; the release's bumps (brief: `469d8ae1`, `bf8a5f75`, `02b70ed9`, `d19f0623`, `2d92cc9e`; bsd-pass: `933bfa91`, `d19f0623`, `2d92cc9e`; dispatch-red-green: `4e9c7247`) ran no test of this file; introduced by `4e9c7247`, `469d8ae1`, `933bfa91` (the first bump of each)
+- **Fix:** fix-pins `4a0c4eb6` (Status reads `fixed` on master at the merge, R162): `tests/instruction_units_support.py::released_version(rel)` reads a template's newest `VERSIONS.json` row (a file with no row fails); every site of the mechanism reads it instead of a literal table: `_SKILL_VERSION` and `_UNIT_VERSION` (`test_instruction_units.py`, 3 asserts), `PACK_VERSIONS` (`pack_problems`), `_CHECK_VERSION` (`test_instruction_checks.py`); mini lane `fix-pins-4a0c4eb6`: 611 passed, 1 skipped, 1 xfailed
+- **Status:** fixed (`4a0c4eb6`)
+- **Tags:** tests, pin, templates, versions
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family other · guard `tests/test_instruction_units.py::test_first_skills_are_units` (its skills and their gates), `::test_first_denies_inventory`, `::test_pack_files_are_well_formed`, `tests/test_instruction_checks.py::test_first_checks_table` (each through `u.released_version`; no literal version table is left in `tests/`)
+
+### bug-655 {#bug-655}
+
+- **Opened:** 2026-12-07
+- **Release:** unreleased
+- **Symptom:** full-0931 at `822fe07e`: `tests/test_repo_hooks_in_sync.py::test_repo_instruction_artifacts_match_their_render` E `instruction artifacts drift — run rmx install-hooks --apply`; `::test_this_checkout_is_composed_and_current` E `this checkout's artifacts are not current`
+- **Files:** `822fe07e:.claude/skills/brief/SKILL.md:9` "installed_from: "0.90.2+b62c90eccc32""; `822fe07e:.claude/skills/bsd-pass/SKILL.md:9` "installed_from: "0.90.2+0981e85672b5""; `822fe07e:.claude/commands/ch-implement.md:10` "installed_from: "0.90.2+7ea80c46fafc""; `822fe07e:.claude/commands/ch-review.md:10` "installed_from: "0.90.2+8cd2557d31b3""; `.claude/skills/dispatch-red-green/SKILL.md` (a local edit, `cd29710c`)
+- **Root cause:** the release edited the templates of these five without re-rendering the repo's own installed copies; the deployed `rmx` (0.93.0) renders only its own templates, so the copies trail until the deploy's `install-hooks --apply`, while the test runs the release sha's render; introduced by `2d92cc9e`, `d19f0623`, `91c77d2b`, `4e9c7247`
+- **Fix:** `6eed8fd6` (0.93.1's deploy step 6: the copies re-rendered by 0.93.1's `install-hooks --apply`, dispatch-red-green under `--force`); `tests/test_repo_hooks_in_sync.py` passes at `4a0c4eb6` (mini lane `fix-pins-4a0c4eb6`, fix-pins); the class (a template commit re-renders this repo's copy) stays bug-650's open units-compile leg
+- **Status:** fixed (`6eed8fd6`)
+- **Tags:** tests, generated-config, install-hooks, templates
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family generated-config · guard prose-only
+
+### bug-656 {#bug-656}
+
+- **Opened:** 2026-12-07
+- **Release:** unreleased
+- **Symptom:** full-0931 at `822fe07e`: `tests/test_timing_helpers.py::test_bug228_the_generated_recall_command_carries_the_5s_budget_and_with_budget_swaps_only_it` E `assert (1 == 1 and 10.0 == 5.0)`
+- **Files:** `822fe07e:tests/test_timing_helpers.py:138` (`test_bug228_the_generated_recall_command_carries_the_5s_budget_and_with_budget_swaps_only_it`) "assert len(idx) == 1 and float(toks[idx[0] + 1]) == 5.0, cmd"; `822fe07e:src/refmatrix/hooks.py:96` "PROMPT_RECALL_TIMEOUT_S = 10"
+- **Root cause:** fix-626 raised the prompt recall's budget to 10 s (L554) and did not run this file, which pins 5 s as a literal; introduced by `a68fe477`
+- **Fix:** fix-pins `4a0c4eb6` (Status reads `fixed` on master at the merge, R162): the assert reads `hooks.PROMPT_RECALL_TIMEOUT_S`, and asserts it differs from `HANG_GUARD_S` so the `--with-budget` swap stays observable; renamed `test_bug228_the_generated_recall_command_carries_its_budget_and_with_budget_swaps_only_it`; mini lane `fix-pins-4a0c4eb6`: 611 passed, 1 skipped, 1 xfailed
+- **Status:** fixed (`4a0c4eb6`)
+- **Tags:** tests, pin, recall, budget
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family other · guard `tests/test_timing_helpers.py::test_bug228_the_generated_recall_command_carries_its_budget_and_with_budget_swaps_only_it`
