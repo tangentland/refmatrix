@@ -644,3 +644,97 @@ def test_a_rolled_back_transaction_writes_no_event_and_no_bit(monkeypatch, capfd
         if log.exists():
             os.chmod(log, 0o644)
         shutil.rmtree(base, ignore_errors=True)
+
+
+# =============================================================================================
+# Fix round 331b (bsd-331 S1, S3): a `.committed` spool a failed post-COMMIT append left is
+# appended before the next append that succeeds, so the log never loses a committed event; and
+# `rmx daemon status` names a refused spool.
+# =============================================================================================
+
+@pytest.mark.parametrize("later", ["an-upsert-outside-a-transaction",
+                                   "the-next-transaction-commits"])
+def test_a_later_append_after_a_log_behind_error_appends_the_committed_spool_first(
+        monkeypatch, capfd, later):
+    """S1 (bsd-331 P5): a transaction writes `src/t1.py`; facts.log is read-only at its COMMIT,
+    so the append fails (`LogBehindError`) and leaves `facts.log.txn.committed.<size>`. The
+    permission is restored and the store keeps writing, as a daemon does: one later write
+    (outside a transaction, or a second transaction) appends. Then t1's `entity` event is in
+    facts.log once, before the later write's, no spool is left or refused at the next writer
+    open, and a replay of the log holds `src/t1.py`. At 8c40228d the later append lands first,
+    so the next open refuses the spool and t1's event is lost."""
+    from refmatrix.store import LogBehindError
+    monkeypatch.setenv("RMX_LOG", "1")
+    root, s, ids = _seeded("s1-")
+    base = root.parent.parent
+    log = root / "facts.log"
+    try:
+        with pytest.raises(LogBehindError):
+            try:
+                with s.transaction():
+                    s.upsert_entity("code", "src/t1.py", path="/t1.py")
+                    os.chmod(log, 0o444)
+            finally:
+                os.chmod(log, 0o644)
+        assert _committed_spools(root), "fixture: no .committed spool after the LogBehindError"
+        if later == "an-upsert-outside-a-transaction":
+            s.upsert_entity("code", "src/later.py", path="/later.py")
+        else:
+            with s.transaction():
+                s.upsert_entity("code", "src/later.py", path="/later.py")
+        names = [json.loads(x).get("name") for x in log.read_text().splitlines() if x.strip()]
+        problems = []
+        if names.count("src/t1.py") != 1 or "src/later.py" not in names or \
+                names.index("src/t1.py") > names.index("src/later.py"):
+            problems.append(f"after a later append succeeded ({later}), facts.log holds "
+                            f"src/t1.py {names.count('src/t1.py')} time(s) and src/later.py "
+                            f"{names.count('src/later.py')} time(s), t1 first: "
+                            f"{'src/t1.py' in names and 'src/later.py' in names and names.index('src/t1.py') < names.index('src/later.py')}")
+        s.close()
+        capfd.readouterr()
+        s2 = Store(root)
+        s2._connect()
+        s2.close()
+        left = _committed_spools(root) + sorted(p.name for p in root.glob("facts.log.txn.refused-*"))
+        if left:
+            problems.append(f"spools at the next writer open: {left} "
+                            f"(stderr {capfd.readouterr().err.strip()[:200]!r})")
+        back = _no_rows_named(root, base, "src/t1.py")
+        if not back:
+            problems.append("a replay of facts.log does not hold the committed row src/t1.py")
+        assert not problems, "; ".join(problems)
+    finally:
+        try:
+            s.close()
+        except Exception:  # noqa: BLE001 -- teardown of a throwaway store
+            pass
+        if log.exists():
+            os.chmod(log, 0o644)
+        shutil.rmtree(base, ignore_errors=True)
+
+
+def _no_rows_named(root: Path, base: Path, name: str) -> list:
+    fresh = base / "replay-s1" / "proj" / ".refmatrix"
+    fresh.mkdir(parents=True)
+    f = Store(fresh)
+    f.init()
+    f.close()
+    shutil.copyfile(root / "facts.log", fresh / "facts.log")
+    f = Store(fresh)
+    f.rebuild_index_from_log()
+    got = [r[0] for r in f._connect().execute(
+        "SELECT name FROM entities WHERE name = ?", (name,)).fetchall()]
+    f.close()
+    return got
+
+
+def test_daemon_status_names_a_refused_spool(proj_inproc):
+    """S3 (bsd-331 P4): D4 says a refused spool is said on stderr AND in `rmx daemon status`.
+    A `facts.log.txn.refused-<ts>` under the test root: `rmx daemon status` (no daemon up)
+    names it. A guard: it passes at 8c40228d (P4 ran it for real); deleting the status block
+    fails it."""
+    base, proj, root = proj_inproc
+    (root / "facts.log.txn.refused-1796700000").write_bytes(_events_blob("src/refused.py"))
+    out = _invoke(["daemon", "status"], ok=False)
+    assert "facts.log.txn.refused-1796700000" in out, \
+        f"`rmx daemon status` does not name the refused spool:\n{out}"

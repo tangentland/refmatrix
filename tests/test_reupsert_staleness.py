@@ -487,3 +487,92 @@ def test_a_changed_bulk_upsert_logs_only_its_changed_row(log_store):
     f.close()
     assert got is not None and got[0] == "tldr two changed", \
         f"a replay of the log holds tldr {got}, not the changed one"
+
+
+# ---- fix round 331b (bsd-331 B1, M2): the sync route names a GMD ADR and an `id:` doc as ingest does
+
+_GMD_CITER = ('---\ngmd: "0.1"\nid: proj/walrus-notes\ntitle: "Walrus notes"\ntags: [t]\n---\n\n'
+              "# Walrus notes {#root}\n\nThe store follows ADR-0001.\n")
+_PLAIN_CITER = "# Notes\n\nThe store follows ADR-0001.\n"
+
+
+def _adr_xref(root: Path, citer: str) -> "tuple[int, int]":
+    """(`related-to(adr/0001, citer)` links, their evidence rows)."""
+    def _read(s):
+        con = s._connect()
+        q = ("FROM {t} x JOIN linkage_types lt ON lt.id = x.linkage_id "
+             "JOIN entities c ON c.id = x.concept_id JOIN entities e ON e.id = x.entity_id "
+             "WHERE lt.name = 'related-to' AND c.name = 'adr/0001' AND e.name = ?")
+        return (con.execute("SELECT count(*) " + q.format(t="entity_links"),
+                            (citer,)).fetchone()[0],
+                con.execute("SELECT count(*) " + q.format(t="linkage_evidence"),
+                            (citer,)).fetchone()[0])
+    return _with_store(root, _read)
+
+
+@pytest.mark.parametrize("first", ["rmx-sync", "rmx-ingest"])
+@pytest.mark.parametrize("citer", ["gmd-citer", "plain-citer"])
+def test_an_adr_cross_reference_survives_a_sync_of_its_citer(proj_inproc, citer, first):
+    """bsd-331 B1: with every ADR a GMD file (its doc row named by its id since A2), `rmx sync`
+    resolved `ADR-NNNN` only by an ADR's relpath row (or `name LIKE '%/adr/%'`), so a sync of
+    an edited citer re-wrote no `related-to(adr/0001, citer)`: the scope unlinked it and its
+    evidence went. The tree is first indexed by `rmx sync` or by `rmx ingest`; after the citer's
+    edit and its `rmx sync -f`, the edge and its evidence are there."""
+    base, proj, root = proj_inproc
+    adrs = [_write(proj / "docs" / "adr" / "0001-walrus-store.md", _ADR_ONE),
+            _write(proj / "docs" / "adr" / "0002-narwhal-index.md", _ADR_TWO)]
+    if citer == "gmd-citer":
+        name, text = "proj/walrus-notes", _GMD_CITER
+    else:
+        name, text = "docs/notes.md", _PLAIN_CITER
+    c = _write(proj / "docs" / "notes.md", text)
+
+    def sync(*files: Path) -> None:
+        args = ["sync", "--project-root", proj, "--semantic"]
+        for f in files:
+            args += ["-f", f.resolve()]
+        _invoke(args)
+    if first == "rmx-sync":
+        sync(*adrs, c)
+    else:
+        _invoke(["ingest", proj])
+    before = _adr_xref(root, name)
+    assert before[0] == 1 and before[1] >= 1, \
+        f"{citer}: after the first {first} the citer {name} has {before[0]} " \
+        f"related-to(adr/0001) link(s) and {before[1]} evidence row(s), not 1 and >= 1"
+    _write(c, text.replace("follows ADR-0001.", "follows ADR-0001, as edited."))
+    sync(c)
+    after = _adr_xref(root, name)
+    assert after == before, \
+        f"{citer}: the `rmx sync` of the edited citer left {after[0]} related-to(adr/0001) " \
+        f"link(s) and {after[1]} evidence row(s), not {before} (its ADR cross-ref was unlinked)"
+
+
+@pytest.mark.parametrize("first", ["rmx-sync", "rmx-ingest"])
+def test_an_id_only_doc_gets_no_relpath_twin_and_no_tombstone_on_any_route(proj_inproc, first):
+    """bsd-331 M2: `rmx ingest` names `docs/stance.md` (`id:`, no `gmd:`) by its id; sync's
+    strict rule named it by its relpath, so each sync made a relpath row (an id, an `entity`
+    event, a slot) and the next ingest tombstoned it. Through `rmx sync`, `rmx ingest` and
+    `rmx sync` again (after an edit), in either order of the first two: no `docs/stance.md`
+    doc row at any step, and no `tombstone` in the log."""
+    base, proj, root = proj_inproc
+    p = _write(proj / "docs" / "stance.md", _LENIENT_ID)
+    sync = ["sync", "--project-root", proj, "--semantic", "-f", p.resolve()]
+    steps = [("rmx sync", sync), ("rmx ingest", ["ingest", proj])]
+    if first == "rmx-ingest":
+        steps.reverse()
+    steps.append(("edit and rmx sync", sync))
+    problems = []
+    for what, args in steps:
+        if what.startswith("edit"):
+            _write(p, _LENIENT_ID.replace("walrus-driven.", "walrus-driven, edited."))
+        _invoke(args)
+        twins = _with_store(root, lambda s: s._connect().execute(
+            "SELECT count(*) FROM entities WHERE kind = 'doc' AND name = 'docs/stance.md'"
+        ).fetchone()[0])
+        if twins:
+            problems.append(f"a relpath twin docs/stance.md after {what}")
+    tombs = [e.get("name") for e in _events_from(root, 0) if e.get("op") == "tombstone"]
+    if tombs:
+        problems.append(f"tombstone event(s) for {tombs}")
+    assert not problems, "; ".join(problems)
