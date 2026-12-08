@@ -349,3 +349,34 @@ The triage froze the registry; these are the POP's other 0.94.0 items (the user,
 - bug-236 and bug-396: see `#m-overrides`.
 - T1 has no release; bugs 291 and 305 depend on it.
 {#open-list}
+
+## Re-sort under L599 (2026-12-08) {#resort-l599}
+
+L599 (the user): a bug is fixed at its second sighting, at that moment; a few kinds at the first
+(a failure on a memory path, a live store's integrity, a gate that cannot fail, security or a
+cross-project leak); a row seen once waits, and is withdrawn after two releases unseen. Of the
+40 rows left in 0.94.0's 15 fix groups after L577, 11 were seen twice or more (bug-104's second
+sighting was recorded today); 26 stay, 14 wait for a second sighting, and G12 and G18 dissolve.
+G25 holds the leak audit's live steps (row 6c, the user's ask) and stays. {#resort-lead}
+
+rel: derives-from -> [[ledger-rulings#rulings]] {row="L599"}
+
+| group | stays (why) | waits for a second sighting |
+|---|---|---|
+| G1 | 096 (memory step failed, exit 0) | 203 (unreproduced), 210, 226 |
+| G3 | 261 (store files open to commit in fleet repos: leak), 354 (a memory link lost silently) | 320, 343, 463 (loud) |
+| G4 | 103, 233 (seen 2), 104 (seen 2 today) | |
+| G5 | 538, 603 (swallowed errors on memory read paths) | |
+| G8 | 548 (seen 2), 493 (a red guard test, rule 8); 488 fixed (row lc) | |
+| G9 | 397 (seen 2) | 590 |
+| G11a | 469 (seen 2), 454 (a gate that cannot fail; OPEN 0902-r1-B1) | 453, 455 |
+| G11b | 596 (seen 2) | 486 |
+| G12 | (dissolves) | 402, 440 |
+| G14 | 448, 592, 599 (seen 2-3) | |
+| G18 | (dissolves; the query surface goes to exploration gx) | 234 |
+| G20 | 449, 585 (leaks), 543, 582 (live store integrity), 583 (L513) | |
+| G23 | 371, 468 (misleading docs: fixed before the release) | |
+| G24a | 322 (seen 3) | 608 |
+| G25 | the leak audit's L4-L6 live steps (row 6c) | |
+
+{#resort-table}
