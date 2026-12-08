@@ -18,8 +18,8 @@ rel: depends-on -> [[task-354-red-notes]]
 
 kind: feature
 
-Branch `green-354`, code head `1346fad3`, merged with master for brief A1 at `b75dff0b` (no code
-change in the merge). Upstream gmd `9f064f5` (branch `green-354` of the gmd clone, fast-forwarded
+Branch `green-354`, code head `8e6a1b4d` (A3's deadline knob and tests on `1346fad3`; master merged
+for A1, A2 and A3 at `b75dff0b`, `62c72bc5`, `f960b5d3`, no code in the merges). Upstream gmd `9f064f5` (branch `green-354` of the gmd clone, fast-forwarded
 live by the lead, every lane slot synced): `lint gates: 86 cases pass`. No RED test was changed;
 one test of my own was added beside them. {#lead}
 
@@ -103,6 +103,8 @@ stderr; exit 1 with no reason; exit 0 missing a key; exit 0 with no JSON; and, w
   All 8 are `test_mod_gates.py`, E "the `claude` binary is not on PATH" (bug-614: the mini has
   no `claude`; an independent second sighting, reported to the lead).
 - `green-354-modgates` (local lane `rmxtest4`, `b75dff0b`): `tests/test_mod_gates.py` 17 passed.
+- `green-354-a3` (mini, `8e6a1b4d`): `tests/test_gmd_section_verb.py` 66 passed (A3's three tests
+  among them).
 - `RMX_DEV_PYTHON=.../.venv-eval/bin/python ./scripts/lint-gmd.sh` at `d74887f6`: 1942 files,
   0 errors, 0 warnings. {#tallies-body}
 
@@ -123,6 +125,8 @@ refs) and `collect_gmd_files`, `frontmatter_doc_id` (`:204`, the walk) name real
 | exit2 | toolkit exit 2 mapped to a refusal | `9d6f6712` | `test_attr_get_and_set_by_ref[empty-value]` | `green-354-mut-exit2` |
 | exit1 | the `code == 1` branch off | `e1ba5090` | survived, 63 passed: **equivalent**. With the branch off, exit 1 falls to the catch-all `code != 0`, which raises the same `SectionError` carrying the toolkit's stderr; only the empty-stderr wording differs, and the gap test checks only that the toolkit is named, which both wordings do. The mutant did not change behaviour, so `exit1ok` below is the real pass-through mutant (lead A2) | `green-354-mut-exit1` |
 | exit1ok | exit 1 read as success: the `code == 1` branch off and the catch-all narrowed to codes other than 0 and 1, so stdout is parsed (spec mutants 6, 9) | `0d5633cb` | 16 tests, among them `test_read_refuses_what_it_cannot_address[unknown-anchor]` and `[no-anchor]`: E `the toolkit's reason "an empty anchor; ..." is not passed on: ... printed no JSON object on exit 0`; R6's 4 cases, R10 `held`, my `[refusal-on-stderr]` | `green-354-mut-exit1ok` |
+
+| nokill (A3) | the timed-out toolkit's session is not killed (`os.killpg` off) | `43d3b6de` | `test_a_toolkit_that_outlives_its_bound_is_killed_and_its_candidate_named`: E `took 20.1s: the toolkit was not killed at its bound` | `green-354-mut-nokill` |
 
 {#mutants-table}
 
@@ -146,9 +150,13 @@ only when `changed` (else R7 would be refused). (2) `#d3-attr-json` does not say
 an `attr set` dry run; it is the pairs the write would leave (the lead read and accepted it). (3)
 red-354's four rulings applied as made (the three lookups name `nodoc`, `fx/nodoc` and the stem;
 the stem doc's `doc_id` is `stemonly`; the `attr-set` stderr line has no `base`; RED's click
-names). (4) The timeout path (D3: kill the session, name the candidate) and the spent-budget
-refusal have no test: there is no budget knob short of the 25 s declaration, and the test rules
-forbid waiting it out. {#spec-issues-body}
+names). (4) The timeout path and the spent-budget refusal had no test (no budget knob short of the
+25 s declaration); closed by A3: `RMX_SECTION_DEADLINE_S` (`gmd_section.deadline`, unset = the
+declared timeout), `test_the_deadline_is_the_declared_one_when_the_knob_is_unset`,
+`test_a_toolkit_that_outlives_its_bound_is_killed_and_its_candidate_named` (4.5 s, the stand-in
+sleeps 20 s), `test_a_spent_budget_is_refused_before_the_toolkit_runs` (3 s). (5) For any R from 4
+to 14 s, D3's formulas give L = R - 4 and T = 1 s exactly, so the T < 1 s refusal compares with a
+1e-6 tolerance; float noise would otherwise refuse at that boundary. {#spec-issues-body}
 
 ## Self-audit {#self-audit}
 
@@ -160,7 +168,7 @@ SA-10 power:   GREEN: RED's E lines are red-354's (#e-table); my test fails for 
                its mutants: [missing-key] at 2f634578 E "missing-key: exit 0";
                [usage-before-the-toolkit] at e9c989c9 E "exit 1 ... no GMD toolkit";
                [refusal-on-stderr] at 0d5633cb
-SA-8 handoff:  the timeout and spent-budget paths untested -> spec issue 4, for the lead;
+SA-8 handoff:  the timeout and spent-budget paths -> closed by A3 (spec issue 4);
                bug-614 second sighting -> the lead bumped it (seen 2); bug-687 (the commit
                check ran refmatrix's units in the gmd repo) -> logged by the lead
 ```
