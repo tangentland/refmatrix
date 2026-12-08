@@ -2379,6 +2379,7 @@ from refmatrix.cli import grep_cmds  # noqa: E402,F401
 from refmatrix.cli import memory_cmds  # noqa: E402,F401
 from refmatrix.cli import verb_cmds  # noqa: E402,F401
 from refmatrix.cli import mod_cmds  # noqa: E402,F401
+from refmatrix.cli import section_cmds  # noqa: E402,F401
 from refmatrix.cli.vectors_cmds import (  # noqa: E402,F401
     _degraded_embed_line, _embed_batch_verdict, embed_cmd,
 )
