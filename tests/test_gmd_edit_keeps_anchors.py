@@ -1612,3 +1612,106 @@ def test_an_edited_doc_writes_only_its_edge_delta(proj_inproc, monkeypatch, case
         problems.append(f"the doc's edges after the edit differ from a fresh ingest of the edited "
                         f"version at {len(diff)} key(s) (live, fresh): {sorted(diff.items())[:5]}")
     assert not problems, f"{case}: " + "; ".join(problems)
+
+
+# =============================================================================================
+# Fix round 331b (bsd-331 B2): sync keeps an edited plain doc in place (33.1 A2), so it must
+# also remove what the purge used to clean, and write nothing for what did not change: a
+# removed or renamed `### PascalCase` sub-entity (B2-1), and the lenient anchors `rmx ingest`
+# gave the plain doc (B2-2).
+# =============================================================================================
+
+_PLAN_V1 = ("# Feature plan\n\nThe feature.\n\n### WidgetStore\n\nHolds the widgets.\n\n"
+            "### CacheLayer\n\nCaches the widgets.\n")
+
+
+def _subs(root: Path, rel: str) -> dict:
+    """{sub-entity name: its `specifies` link count} for `rel`'s `::` rows."""
+    return dict(_rows(root, (
+        "SELECT e.name, (SELECT count(*) FROM entity_links el JOIN linkage_types lt "
+        "ON lt.id = el.linkage_id WHERE el.entity_id = e.id AND lt.name = 'specifies') "
+        "FROM entities e WHERE e.kind = 'doc' AND e.name LIKE ?"), (f"{rel}::%",)))
+
+
+def _events_naming(events: list, prefix: str) -> list:
+    return [(e.get("op"), e.get("name") or e.get("e") or e.get("c")) for e in events
+            if any(isinstance(e.get(k), str) and e[k].startswith(prefix)
+                   for k in ("name", "e", "c"))]
+
+
+@pytest.mark.parametrize("edit", ["renamed", "removed"])
+@pytest.mark.parametrize("route", ["rmx-sync", "rmx-ingest"])
+def test_a_plain_docs_gone_sub_entity_is_removed_and_an_unchanged_one_writes_nothing(
+        proj_inproc, route, edit):
+    """B2-1: a plan doc's `### CacheLayer` renamed (`QueueLayer`) or removed. After the edit's
+    `rmx sync -f` (then also after an unchanged `rmx ingest`) or its `rmx ingest`, the row
+    `plans/feature.md::CacheLayer` and its `specifies` edge are gone, and the unchanged
+    `::WidgetStore` sub-entity logged no event (at 8c40228d the sync kept CacheLayer forever;
+    the ingest route kept it too, pre-existing)."""
+    base, proj, root = proj_inproc
+    rel = "plans/feature.md"
+    p = _write(proj / rel, _PLAN_V1)
+    _invoke(["ingest", proj])
+    subs0 = _subs(root, rel)
+    assert subs0.get(f"{rel}::CacheLayer") and subs0.get(f"{rel}::WidgetStore"), \
+        f"fixture: the plan's sub-entities after the first ingest: {subs0}"
+    v2 = (_PLAN_V1.replace("### CacheLayer", "### QueueLayer") if edit == "renamed"
+          else _PLAN_V1.replace("\n\n### CacheLayer\n\nCaches the widgets.", ""))
+    mark = (root / "facts.log").stat().st_size
+    _write(p, v2)
+    runs = ([("rmx sync", ["sync", "--project-root", proj, "--semantic", "-f", p.resolve()]),
+             ("the next rmx ingest", ["ingest", proj])] if route == "rmx-sync"
+            else [("rmx ingest", ["ingest", proj])])
+    problems = []
+    for what, args in runs:
+        _invoke(args)
+        subs = _subs(root, rel)
+        if f"{rel}::CacheLayer" in subs:
+            problems.append(f"{rel}::CacheLayer still exists after {what}, with "
+                            f"{subs[f'{rel}::CacheLayer']} specifies edge(s)")
+        if edit == "renamed" and not subs.get(f"{rel}::QueueLayer"):
+            problems.append(f"{rel}::QueueLayer or its specifies edge is missing after {what}")
+        if not subs.get(f"{rel}::WidgetStore"):
+            problems.append(f"the unchanged {rel}::WidgetStore lost its row or edge after {what}")
+    touched = _events_naming(_events_after(root, mark), f"{rel}::WidgetStore")
+    if touched:
+        problems.append(f"the unchanged {rel}::WidgetStore logged {touched}")
+    assert not problems, "; ".join(problems)
+
+
+def _anchor_terms(root: Path, rel: str) -> dict:
+    """{anchor name: sorted (linkage, concept) of its `mentions` / `lead` edges}."""
+    out: dict = {}
+    for a, lt, c in _rows(root, (
+            "SELECT e.name, lt.name, c.name FROM entities e JOIN entity_links el "
+            "ON el.entity_id = e.id JOIN linkage_types lt ON lt.id = el.linkage_id "
+            "JOIN entities c ON c.id = el.concept_id "
+            "WHERE e.name LIKE ? AND lt.name IN ('mentions', 'lead')"), (f"{rel}#%",)):
+        out.setdefault(a, []).append((lt, c.lower()))
+    return {a: sorted(v) for a, v in out.items()}
+
+
+def test_a_plain_docs_lenient_anchor_drops_an_edited_away_term_on_sync(proj_inproc):
+    """B2-2 (bsd-331 P6): `rmx ingest` gives plain `docs/zoo.md` lenient anchors with
+    `mentions` / `lead` edges to their terms. "Walrus tusks." edited to "Penguin flippers."
+    and `rmx sync -f`: no anchor of zoo.md keeps a `mentions` or `lead` edge to walrus or
+    tusks, and the unchanged section's anchor logs no event."""
+    base, proj, root = proj_inproc
+    rel = "docs/zoo.md"
+    v1 = "# Zoo\n\nWalrus tusks.\n\n## Otters\n\nOtters float calmly.\n"
+    p = _write(proj / rel, v1)
+    _invoke(["ingest", proj])
+    terms0 = _anchor_terms(root, rel)
+    edited = [a for a, v in terms0.items() if any(c == "walrus" for _lt, c in v)]
+    kept = [a for a, v in terms0.items() if any(c == "otters" for _lt, c in v)]
+    assert edited and kept and not set(edited) & set(kept), \
+        f"fixture: zoo.md's lenient anchors after the ingest: {terms0}"
+    mark = (root / "facts.log").stat().st_size
+    _write(p, v1.replace("Walrus tusks.", "Penguin flippers."))
+    _invoke(["sync", "--project-root", proj, "--semantic", "-f", p.resolve()])
+    terms1 = _anchor_terms(root, rel)
+    stale = {a: [x for x in v if x[1] in ("walrus", "tusks")] for a, v in terms1.items()}
+    stale = {a: v for a, v in stale.items() if v}
+    assert not stale, f"after the edit's rmx sync, zoo.md's anchors keep {stale}"
+    touched = [t for a in kept for t in _events_naming(_events_after(root, mark), a)]
+    assert not touched, f"the unchanged anchor(s) {kept} logged {touched}"
