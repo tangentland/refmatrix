@@ -738,7 +738,8 @@ def mode_merge_gate(args, co: Path) -> int:
     lint_log = rd / "lint-gmd.log"
     if lint.is_file():
         with open(lint_log, "w") as fh:
-            lint_rc = subprocess.run(["bash", str(lint)], cwd=str(co), stdout=fh,
+            # task 35.3 D6: the gate judges the checkout, it never renders into it
+            lint_rc = subprocess.run(["bash", str(lint), "--check"], cwd=str(co), stdout=fh,
                                      stderr=subprocess.STDOUT).returncode
     else:
         lint_rc = None

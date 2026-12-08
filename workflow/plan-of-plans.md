@@ -1,5 +1,5 @@
 ---
-gmd: "0.1"
+gmd: "0.2"
 id: plan-of-plans
 title: "Plan of Plans"
 tags: [planning]
@@ -15,7 +15,10 @@ that changes state updates this file in the same commit. A plan or task file's
 `metadata.status` **follows** the row here: where the two differ, this file is right and the
 file is corrected. This file holds **current state only**. A finished
 plan, task, ruling, decision or question is appended whole to [[pop-finished]] and deleted here
-or from its ledger ([[#ledgers]]) in the same commit. The lead keeps it current.
+or from its ledger ([[#ledgers]]) in the same commit; a finished queue, plan or standalone row is
+its record, moved whole by `git mv` to `workflow/finished/pop/<kind>/` (its id kept, so links
+resolve) with one line in [[pop-finished]], and never appended (Q306, task 35.3). The lead keeps
+it current.
 
 **Ledgers, each in its own file** (2026-11-26): rulings `L<n>` →
 [[ledger-rulings]] (`workflow/ledgers/rulings.md`); plan decisions `plan-N D<n>` →
@@ -38,11 +41,44 @@ their row in [[ledger-questions]]. Review documents are evidence; none of them h
 **A state cell holds the current state only** (plan-35 rule 1, L523): where the item stands, the
 next step, and the refs that step needs (a sha, a brief, a spec), in about 400 characters. A
 writer overwrites the cell, never appends to it; what was done, by whom and at which earlier sha
-lives in git and the ledgers. {#rule-current-state}
+lives in git and the ledgers. **A row is a record** (task 35.3, L546): the queue, plans and
+standalone tables below are generated views over one record file per row under
+`workflow/pop/queue/`, `workflow/pop/plans/` and `workflow/pop/standalone/` (id `pop/<kind>/<row>`,
+its one heading's anchor the row id); a row's state is its record's `state` attribute. A view
+region is never edited by hand: the next render overwrites it. To change a cell, set the
+attribute and render: `tools/gmd/gmd attr set workflow/pop/queue/6.md#6 state="…"`, then
+`./scripts/lint-gmd.sh` (by hand it renders every stale view, then checks) or
+`tools/gmd/gmd view render workflow/plan-of-plans.md`; commit the record and the POP together.
+Rows sort by `order`, a gapped integer no view shows: a reshuffle is one `order` edit into a gap
+(`grep -H '^order:' workflow/pop/queue/*.md` lists them); when a gap runs out, renumber the few
+records around it. A new row is a new record written from this template, with an `order` in the
+gap it goes to, then a render: {#rule-current-state}
 
-**One home per fact** (plan-35 rule 2, L523): a work item's state lives in its row here.
-`handoff.md`, [[release-plan]] and memories link to the row (`[[plan-of-plans#queue]] row 6c`),
-never restate it. {#rule-one-home}
+```markdown
+---
+gmd: "0.2"
+id: pop/queue/<row>
+title: "POP row <row>: <the bold lead of item>"
+tags: [pop-row]
+metadata:
+  node_type: pop-row
+---
+
+# <the bold lead of item> {#<row>}
+
+order: <a gapped integer>
+item: **<the bold lead>** (<why, the ruling>)
+state: <where it stands; **next:** the next step>
+release: <the release it clears in>
+refs: <the refs that step needs>
+```
+
+{#rule-record-template}
+
+**One home per fact** (plan-35 rule 2, L523): a work item's state lives in its row here, which
+is its record. `handoff.md`, [[release-plan]] and memories link to the row by its record's full
+id (`[[pop/queue/<row>]]`; `[[plan-of-plans#queue]] row 6c` still resolves), never by a stem
+alone (`7` and `35` are both queue and plan rows), and never restate it. {#rule-one-home}
 
 rel: implements -> [[plan-35-lean-bookkeeping#rules]]
 
@@ -81,6 +117,8 @@ and one release train ([[release-plan]]). Every agent follows [[agent-operating-
 
 {#groups-body}
 
+<!-- gmd:view from=pop/queue/ cols=@anchor,item,state,release,refs head="#,item,state,release,refs" sort=order,@anchor -->
+
 | # | item | state | release | refs |
 |---|---|---|---|---|
 | 1 | **Window 1, ask mode** (I1.c's 15 denies as `ask`) | **installed** (0.89.1); the 7-day count ran 2026-12-07 (19 approved asks, 0 declined, 1 unjoined: `workflow/review-output/stats/window1/asks-2026-12-07.txt`); **reviewed** ([[window1-review-2026-12-07]]): 5 right fires, 16 over-blocks in 4 units (scope misread), 8 units silent; limits all keep (lane_runs stops are bug-488's); **L591:** `find-from-root` and `no-skipped-groups` go to `deny` in 0.94.0 (a change); the four over-blocking units stay `ask`, their fixes bug-660 to bug-663 in 0.94.0; **merged** (chg-w1 `5f8e16d3`, kind: change; chgw1-instr2 542 passed with 2 no-git-sandbox failures fixed at `949b9c30`, chgw1-fix 12 passed; the 13 over-blocks replayed: all pass, right fires still ask): the two units at `deny` 2.0.0, bug-660 to bug-663 fixed in code, closed at 0.94.0's deploy (the live hook is 0.93.1); bug-664 open (met, worked around); the promotion to `deny`, with bug-396 and bug-390 ([[6b-triage#addendum]]), goes to the user on its own when ready (L576) | 0.94.0 | L351, L360, L368, L576 |
@@ -92,7 +130,7 @@ and one release train ([[release-plan]]). Every agent follows [[agent-operating-
 | 1o | **Log, event and storage consolidation and garbage collection** (Q196 = a, L444) | **plan approved (L535)**: [[plan-33-consolidation-and-gc]]; **33.1's and 33.2's specs approved** (arch-331 `0b0599fa`, `8af677f0`, `09913437`: bug-248 in 33.1; Q289's rotation, L537; the daemon's segment close raises the rotate event, with `rollup`, `limits` and `summary` its subscribers, L538, L540); rev-specs' 12 items folded (`3ad7a5c4`); the failure-row schema agreed with CF2 (`b7940b55`: `said_total` decides what is new; CF2 merges first, then 33.2's GREEN); **next:** 33.1's RED done (red-331 `2f4375c0`; R5's `apply_log_delta` case a strict xfail on bug-247), its GREEN done (green-331 `8c40228d`: RED's files 115 passed, 1 xfailed; AC-6 (a) 0 outside bug-665, (b) 0.53%, (c) no rise; 20 mutants killed, m02 by GREEN's added test); bsd-331 (`0904a690`, [[bsd-331-8c40228d]]): **HOLD**, B1 (sync unlinks ADR cross-refs after A2) and B2 (sync's keep-in-place leaves stale sub-rows and anchors), OPEN 331-B1/B2/S1; **33.1 merged** (green-331 `47ecb559`: fix round 331b and A6; bsd-331 pass 2 GO, P2-S1 and P2-S2 folded as bug-669, bug-670; bug-671 waits (L599); bug-672 is 0.94.0's deploy step; M1 is bug-666); OPEN 331-B1, B2, S1 closed (fixed `d69e0976`); next: 33.2's GREEN after CF2; M1 is bug-666; 33.2's RED done (red-332 `42a08ac1`); 33.2's GREEN parked (clone `/Volumes/littlebig/refmatrix-green-332` at `9aca6315`, brief `workflow/agents/green-332.md`): it follows CF2's merge, which follows 26.5 (spec D6); 0.93.1 is deployed, so merges may land | 0.94.0, first (L535) | L444, L449-L455 |
 | 3 | **I1.g's GREEN, then window 2** (ask; owner = the I1.g builder, L370) | **placed by the triage** ([[6b-triage#row-3]], L507): I1.g folds into row 7's specs, no rebased GREEN; row 7's spec adopts AC-6b, AC-6c and AC-10, and i1g-early-B1 and G1 close at its merge; window 2 goes with it; applied when the lead applies 6b's table (row 6b) | 0.96.0, with row 7 | L343, L357, L369, L507 |
 | 6 | **Mod start: the transport** (plan-24, 24.0 ∥ 24.1 → … → 24.8; plugin `rmx`, hooks module only) | **plan-24 completed** 2026-12-07 ([[plan-24-mod-transport]]). **0.93.2 deployed** 2026-12-08 at `c7977350` (tag `rmx--v0.93.2`; L603, L604: chg-sw's pause switches alone, no full suite): daemon, hub and 8 stores on 0.93.2, `prompt-recall` and `curator` off globally (scan-prompt off since 2026-12-02), the hook-form pauses checked live; the bdep repos' settings keep 0.93.0's 5 s recall line (bug-686, inert while paused). **Next:** the user pushes `main` and `rmx--v0.93.2` | 0.92.0 ✓ (24.5-24.7); 0.93.0 ✓ (24.8; plan-24's completion pass, L510); 0.93.1 ✓; 0.93.2 ✓ | L361, L476-L480, L497, L500-L503, L559, L573, L603, L604 |
-| 6b | **Bug-fix release: triage and drain the registry** (L504): every open row (189 on 2026-12-06) either folded into the scheduled item that can own it or grouped by code area into this release's fix groups; with row 1o (plan-33) resolved to cut overhead; the triage also takes [[#queue-stale]] and [[#queue-quiet]] (L506) and row 3 (L507); plan-34's 34.1 and 34.2 ride it (L508); it ends with one placement table for every waiting plan task in [[#plans]] (fold into row 7, its own release after row 7, or retire); **its searches are bounded and one-pass (L521):** a frozen row list, each row placed once, one hop per row, 8 tool calls per row, siblings by Family only, disjoint Family slices per agent, no prior-knowledge research; with plan-33's orphans step, bug-582, bug-583 and the two stray-looking partitions (L513) | **table approved** (L576, on its own) and trimmed by **L577's withdraw pass** ([[6b-withdraw-pass]], merged `7453d7b8`): of 100 items 46 withdrawn, 4 fixed, 50 kept; G2, G6, G10, G13, G15, G16, G19, G21 and G24b dissolved; 207 registry rows open (102 archived); CF2's spec approved (L545; amend it before its RED with 680-B1's unknown-builtin exit 126/127 and a compile refusal of a unit whose builtin rmx lacks); the packaged `dispatch-red-green` 2.1.1 ships with it (the installed copy, edited at `cd29710c`, reads as a local edit to `install-hooks --check` until then: never `--force` it); **next:** the lead applies the table (each row's placement into its registry row, plan and release); 0.94.0's fix groups re-sorted under L599 (fix at the second sighting): 13 groups, 26 rows, 14 rows wait ([[6b-triage#resort-l599]]), with bug-668 (the duplicate check); they start after 0.93.1's deploy (L576); G4 merged (fix-g4: bug-103, bug-104, bug-233; bsd-331's L448 confirm GO); window 1's promotion (row 1) and the 1m limits review go to the user on their own | 0.94.0, with rows 1o and 35's first three, 26.5, CF2 and 34.2 (L534, L535, L545, L548, L549) | L504-L508, L510, L576, L577, L599 |
+| 6b | **Bug-fix release: triage and drain the registry** (L504): every open row (189 on 2026-12-06) either folded into the scheduled item that can own it or grouped by code area into this release's fix groups; with row 1o (plan-33) resolved to cut overhead; the triage also takes [[plan-of-plans#queue-stale]] and [[plan-of-plans#queue-quiet]] (L506) and row 3 (L507); plan-34's 34.1 and 34.2 ride it (L508); it ends with one placement table for every waiting plan task in [[plan-of-plans#plans]] (fold into row 7, its own release after row 7, or retire); **its searches are bounded and one-pass (L521):** a frozen row list, each row placed once, one hop per row, 8 tool calls per row, siblings by Family only, disjoint Family slices per agent, no prior-knowledge research; with plan-33's orphans step, bug-582, bug-583 and the two stray-looking partitions (L513) | **table approved** (L576, on its own) and trimmed by **L577's withdraw pass** ([[6b-withdraw-pass]], merged `7453d7b8`): of 100 items 46 withdrawn, 4 fixed, 50 kept; G2, G6, G10, G13, G15, G16, G19, G21 and G24b dissolved; 207 registry rows open (102 archived); CF2's spec approved (L545; amend it before its RED with 680-B1's unknown-builtin exit 126/127 and a compile refusal of a unit whose builtin rmx lacks); the packaged `dispatch-red-green` 2.1.1 ships with it (the installed copy, edited at `cd29710c`, reads as a local edit to `install-hooks --check` until then: never `--force` it); **next:** the lead applies the table (each row's placement into its registry row, plan and release); 0.94.0's fix groups re-sorted under L599 (fix at the second sighting): 13 groups, 26 rows, 14 rows wait ([[6b-triage#resort-l599]]), with bug-668 (the duplicate check); they start after 0.93.1's deploy (L576); G4 merged (fix-g4: bug-103, bug-104, bug-233; bsd-331's L448 confirm GO); window 1's promotion (row 1) and the 1m limits review go to the user on their own | 0.94.0, with rows 1o and 35's first three, 26.5, CF2 and 34.2 (L534, L535, L545, L548, L549) | L504-L508, L510, L576, L577, L599 |
 | 6c | **Cross-project leaks: verify, then clean up** (the user, 2026-12-06: "we need to verify there are no cross project leaks and if htere are, clean them up") | **audit done** ([[cross-project-leak-audit-2026-12-06]]); L1, L2 and global's L4 cleaned; bug-584 and bug-586 shipped in 0.93.0; **L3 cleaned** 2026-12-07 after 0.93.0's deploy (bug-586's class fix live): `forget --kind code\|doc` in `sessions-refmatrix` (2,651 code, 13 doc, the 13th written at 0.92.0's deploy) and `sessions-cliquedb` (261 code, 302 doc), project partitions untouched, backup `/Volumes/littlebig/refmatrix-backup-l3-cleanup-20261207-1109`; their `tracked_files` rows go to plan-33's orphans step; L4's rows in project stores, L5 and L6 are G25 in 0.94.0, L5 as plan-33's orphans step ([[6b-triage#addendum]]) | bug-584, bug-586 ✓ 0.93.0; bug-585, 34.1 and G25 in 0.94.0; the cleanups are live steps | bug-556, bug-582..586; L513, L516 |
 | 35 | **Lean bookkeeping** (plan-35; the user, 2026-12-06: "the overhead is slowing us down and costing tokens") | 35.1, 35.2 merged (POP 61.1 → 53.8 KB; handoff 5.1 → 3.4 KB). **35.0 merged** ([[task-35.0-gmd-0-2]], green-350 `ecc42e18`; bsd-350's three passes: 350-B1 fixed `2de56605`, 350-B2 `8c50e365` under L601; spec D4 and D2c's A14 scope written by the lead; upstream `~/claude_tools/gmd` at `8a9514f`, every lane slot synced). **Specs approved:** 35.3 (L546, arch-353 `34303411`), 35.4 (= row 1s, L546, arch-354 `6c5f5705`). **35.3 built** (green-353 `fa41ef57` = the migration alone, code tip `56c5cb72`; 512 passed, 20 mutants killed; 266 records), bsd-353 ([[bsd-353-56c5cb72]]): **HOLD on 353-B1** (a record that does not parse drops out of its view and every reader, gates green), S1, S2 docs; fix round: red-353 A4 (must-fail tests on `56c5cb72`), then green-353 A2, then bsd-353's confirm; the merge carries the migration in one commit (L605); 35.4 **built** (green-354 head `64b6af5d`, code `3d502264`; upstream gmd `9f064f5` live); bsd-354 ([[bsd-354-f3d112e2]]): 0 BULLSHIT, bug-690..695 fixed (A4, A5), bsd-354's re-check GO (`7ecd8152`); **35.4 merged** (green-354 `67c7f300`; spec risk 3 corrected; bug-698 open); then the merge, and the lead corrects spec risk 3's sentence; **next:** a ch-bsd pass on each at its merge (shared code: checks and the mod, L559); 34.2 builds after 35.0 (both edit `ingest_gmd.py`, L559). Deploy note: 35.0's parser edit and 34.2's regex move change derive code hashes, so every fleet store reads `behind_code` for the gmd and sessions passes after 0.94.0's deploy, with no graph change | 35.0, 35.3, 35.4 in 0.94.0, first (L534); 35.5 later | [[plan-35-lean-bookkeeping]]; L523, L524, L534, L536 |
 | lm | **Agents ask for raises** (L558) | **in 0.93.1** (chg-limits `e510ceb6`, in the cut `822fe07e`): a one-time near-limit notice at 80%, or one below a small limit; the at-limit deny asks for the shas done, what is left, the amount and why; the brief skill 2.2.0 and 1m's D5 say so; live at 0.93.1's deploy | 0.93.1 | L558 |
@@ -107,6 +145,8 @@ and one release train ([[release-plan]]). Every agent follows [[agent-operating-
 | 29b | **29.5's remainder: split `store.py`; assess and split `daemon.py`, `verbs.py`, `ingest.py`** (L355 (b), L509; ADR 0006, D3 ~3,000 lines) | **spec approved, restored after L550** (arch-295b `ae6bf10b`, merged `c5552945`; L532, Q263-Q270 each (a); ADR 0006's amendment in force): seven modules over 3,000 lines, `store.py` into mixins, `verbs.py` and `daemon.py` by R0's plan; 26.5's and 35.4's symbols mapped (26.5's rows matched to its redo at `90f63d2c`); rev-specs' six items added at `5208bffb`; hist-specs' eight at `4ee4339e` (29b builds and dry-runs `tools/repoint_citations.py`, R0 14's pin census, deterministic dumps, the restamp stop); 29.6's header and step 3 still say `daemon.py` is not split (stale since L532), for 29.6's next pass | 0.95.0, first, alone (L549): 0.94.0's full suite is its baseline | L355, L509, L510 |
 | 7 | **The mod work, fully specced before any of it is built** (L361): D1's eleven held items; A1 (c) with the pane (the wake and `rmx_bus_wait` shipped in 0.93.0, L530); mod-registered agents and the `ch-` → `rmx:`/`rmx-` rename; plugin skills if they take a local override; the `prompt.context` / `session.compact` handoff forms; agent definitions for every role rmx dispatches, so no `general-purpose` agent is used (L362: the prober, the builder and runner being row 4b's (L363); ch-implementer / ch-test-engineer reconciled with L355; effort by role). **A packaged lane runner** (L514): an rmx verb running a committed sha in an isolated local slot (a macOS slot user, else a scratch clone with its own HOME and TMPDIR), the alternate-host backend optional, so the packaged test-first process runs on a fresh install. The move to the mod is one-way: breaking API and DDL changes are expected. **Measured goal (L423): the agent pulls from rmx** (baseline: 59 raw greps, 0 rmx retrieval calls in one session); candidates: the Read/Edit-keyed file pack, grep-keyed hits, eager tool loading, the enclosing function's local call graph as recall expansion (L586: one hop, resolved edges only, k per function; after bug-659); every recall walk avoids supernodes by degree, one rule beside `DENOTES_TERM_LINKAGES` (L587: 1.5% of concepts hold 63% of links, the largest prose words); scan-prompt retires if one beats it | specced while row 6b's release is built (after plan-24; L505), taking what 6b's triage routes to it (I1.g by row 3; 25.1b; 21.2 and 21.4); built after 6b and 29b (L509), beside plan-34's later slices (L508) | 0.96.0 (the mod work) | L361, L362, L505, L508, L509, L586, L587 |
 | 7a | **The rmx-native agent monitor** (L427 (2)): the hub watches the launch ledger and agent transcripts and pushes a stall into the lead's session through the bus wake (0.93.0; `claude/channel` no longer reaches Claude Code sessions since 24.8, L502), with no watch to arm | **to plan** in row 7; its transport, the wake, shipped in 0.93.0 (L530); row 1g, its prerequisite, shipped in 0.91.0 | 0.96.0, with row 7 | L427, Q137, L527, L530 |
+
+<!-- gmd:view-end -->
 
 What is merged for the next release, and what each release holds: [[release-plan]]. The queue table as it stood before the cut is [[finished-pop-rewrites#queue-2026-11-29]]. {#queue-state}
 
@@ -142,6 +182,8 @@ Live plans only: in progress, approved and waiting, dormant, or post-mod. Finish
 `metadata.status` carries. **Where** says which queue step holds the remaining work, or that it
 is post-mod. {#plans-lead}
 
+<!-- gmd:view from=pop/plans/ cols=@anchor,plan,status,what-remains,where,evidence head="#,plan,status,what remains,where,evidence" sort=order,@anchor -->
+
 | # | plan | status | what remains | where | evidence |
 |---|---|---|---|---|---|
 | 2 | [[plan-2-hooks-reproducible]] | in-progress | Tasks built. Three riders are open. r9 #s-3 (a write resolves its partition off the lagging snapshot) is 23.5's folded rider. r9 #s-2, #m-4 and r5's rerank-rate rider are 25.1b R16, R17 and R0. The plan closes when all land | #s-3 rides 23.5 (0.95.0); #s-2, #m-4 and the rerank-rate rider fold into row 7 with 25.1b ([[6b-triage#plan-tasks]]) | D-Q6, L51; [[task-23.5-read-path-and-holder-bounds#w1c-rider]] |
@@ -164,14 +206,18 @@ is post-mod. {#plans-lead}
 | 28 | [[plan-28-handhold-outcome-experiment]] | approved | 28.1 → 28.2 → 28.3 → 28.4 → 28.5: one leg, the paired re-entry series (L83). It needs 10.2 built, 21.5 phase M reported, G32 clean and bug-216 live. The charter decision (G18) follows its report | 0.98.0 ([[6b-triage#plan-tasks]]) | L78, L80, L83, L86-L89; `b1be2e4` |
 | 29 | [[plan-29-code-quality]] | in-progress | 29.4 stages 0-5 and 29.5 merged; left: 29.1, 29.3, 29.2, 29.4f, 29.6, and **29.5's remainder** (POP row 29b, L509: the `store.py` split, D17's assessment of `daemon.py`, `verbs.py`, `ingest.py`; 9,366, 8,269 and 5,326 lines on 2026-12-06 against D3's ~3,000). `consolidate.py` is not edited by plan-29; its held rows and one silent handler wait for the next release that changes that file (L110) | 29b in 0.95.0 (row 29b); 29.2, 29.3 in 0.97.0; 29.6 after 29b; 29.1 retires ([[6b-triage#plan-tasks]]) | L104-L111, L113, L115, L118, L121-L124, L126, L130; `3b930e4`, `a0c7560` |
 | 30 | [[plan-30-materialisation]] | approved | 30.0-30.5 and 30.6 (spec pending; G30 folds into it). It fixes bug-243 (30.4) and bug-246 (30.5). D1-D3 are decided | 0.95.0, with G30 in 30.6 ([[6b-triage#plan-tasks]]) | L116, L117, L128; `df75516` |
-| 31 | [[plan-31-pre-mod-loose-ends]] | approved | built: 31.1 (R1-R6), 31.3, 31.4, 31.5 step 0; left: 31.2 (bug-107, bug-247, 22.6 R4), 31.5's cut, 31.6 (one wikilink resolver). D1-D10 and D14 decided ([[#decisions]]); D14's reading is (a) (Q38) | 31.2, 31.6 in 0.97.0; 31.5's cut folds into row 7 ([[6b-triage#plan-tasks]]) | L125, L140, L149; [[#decisions]] |
+| 31 | [[plan-31-pre-mod-loose-ends]] | approved | built: 31.1 (R1-R6), 31.3, 31.4, 31.5 step 0; left: 31.2 (bug-107, bug-247, 22.6 R4), 31.5's cut, 31.6 (one wikilink resolver). D1-D10 and D14 decided ([[plan-of-plans#decisions]]); D14's reading is (a) (Q38) | 31.2, 31.6 in 0.97.0; 31.5's cut folds into row 7 ([[6b-triage#plan-tasks]]) | L125, L140, L149; [[plan-of-plans#decisions]] |
 | 32 | [[plan-32-instruction-architecture]] | in-progress | built: window 1 (ask mode), I1.a-I1.e, I1.v, H1.a, H1.b, H1.c1-H1.c3; left: I1.g with window 2 (row 3, to row 6b's triage, L507), I1.f, I1.h, I1.i, H1.d-H1.g (post-mod, L355) | I1.g folds into row 7 (row 3); I1.f, I1.h, I1.i, H1.d-H1.g in 0.98.0 ([[6b-triage#plan-tasks]]) | L226, L355, L507 |
 | 33 | [[plan-33-consolidation-and-gc]] | approved (L535) | Eight steps: 33.1 stop no-op writes (bug-515, bug-517) first; telemetry and working-state retention (60 days, L450); the facts.log gate; the catalog backlog (hand compact after 33.1, L449); orphans and backups on plans 31, 17, 18 (keep two prior releases' backups, L451); the launchd loops. Next: 33.1's and 33.2's RED in 0.94.0 (both specs approved, L537, L538) | POP row 1o | L444; `consolidation-inventory-2026-12-02` |
 | 34 | [[plan-34-negation]] | approved | memory trust (L498: rows 1u-1x folded in): 34.1 and 34.2 approved; 1b, 1c, 2b, 2c, 3-7 to spec; two tracks (L499); after plan-24 | queue row 1z | L471, L483-L499 |
 | 35 | [[plan-35-lean-bookkeeping]] | approved | 35.1, 35.2 shipped; **35.0's, 35.3's and 35.4's specs approved** (L536, L546; 35.0 amended by L569, L570, L574, L575, arch-350 `7f77eff2`); next: their builds (queue row 35); 35.5 later | 0.94.0, built first (L534) | L523, L524, L534 |
 | 36 | [[plan-36-context-exposure]] | approved | approved by the user (L566); ADR 0009 Accepted (L576); 36.1's spec approved | queue row 36 | L557, L561, L562, L564, L565, L566 |
 
+<!-- gmd:view-end -->
+
 ### Standalone tasks {#standalone}
+
+<!-- gmd:view from=pop/standalone/ cols=task,status,what-it-is,where,evidence head="task,status,what it is,where,evidence" sort=order,@anchor -->
 
 | task | status | what it is | where | evidence |
 |---|---|---|---|---|
@@ -184,6 +230,8 @@ is post-mod. {#plans-lead}
 | the cross-partition `rel:` probe | admitted | One read-only probe; no spec file | 0.98.0 measurements | L106, L128 |
 | [[task-agent-start-context]] | drafting | A generated agent-start hook (Q15) | folds into row 7 with I1.g (row 3, L507) | L85, L226 |
 | [[task-linked-readonly-store]] | drafting | A `.refmatrix` symlink in a clone makes a linked, read-only store (Q16 a); usage is measured first (queue review D2) | retire (6b triage, approved L576): subagents read through `scripts/rmx-master` and the read-only mod tools | L88, L106, L128 |
+
+<!-- gmd:view-end -->
 
 ## Retired sections (2026-12-07, L536, L539, L541, L542) {#retired}
 
@@ -241,9 +289,11 @@ drafting → approved → in-progress → completed
   (L232):** the five queue items after the one in flight always have an approved spec for their
   next task; when the head moves, the sixth is specced. A window item is a queue row (L233).
 - **in-progress** — at least one task has shipped and at least one remains.
-- **completed** — done. The plan's row is appended to [[pop-finished]] and deleted here; the
-  plan file, with its `-tasks/` folder, moves to `workflow/finished/plans/` with
-  `status: completed` (CLAUDE.md `#plans-pre-written`, 2026-11-26).
+- **completed** — done. The plan's row is its record (`workflow/pop/plans/<n>.md`, task 35.3):
+  it moves whole by `git mv` to `workflow/finished/pop/plans/` (its id kept), with a render and
+  one `#entries` line in [[pop-finished]], and is never appended (Q306); the plan file, with its
+  `-tasks/` folder, moves to `workflow/finished/plans/` with `status: completed` (CLAUDE.md
+  `#plans-pre-written`, 2026-11-26).
 
 A plan can also be **dormant** ([[#dormant]]) or **post-mod** ([[#post-mod]]); those are
 positions, not `metadata.status` values. The stage is set **here first**, in the row's status

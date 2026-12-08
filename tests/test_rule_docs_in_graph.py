@@ -4009,7 +4009,10 @@ def test_ac12_the_gate_passes_a_checkout_with_no_ignore_file():
     try:
         assert not (root / ".refmatrix").exists()
         env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
-        p = subprocess.run(["bash", str(root / "scripts" / "lint-gmd.sh")], capture_output=True,
+        # task 35.3 D6: a caller that judges a tree passes `--check` (by hand the script
+        # renders stale views first)
+        p = subprocess.run(["bash", str(root / "scripts" / "lint-gmd.sh"), "--check"],
+                           capture_output=True,
                            text=True, cwd=root, env=env, timeout=600)
         assert p.returncode == 0, p.stdout + p.stderr
     finally:

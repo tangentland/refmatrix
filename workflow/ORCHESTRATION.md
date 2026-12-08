@@ -130,8 +130,12 @@ did not.
 - **The POP is the source of truth** for order, scope and status, at one line per queue item (L358):
   its state, its agent and clone while in flight, its merge sha when merged. A dispatch, merge,
   release or scope change updates that line in the same commit; everything else (tallies, findings,
-  mutant tables, verify logs, the lead's reasons) goes in the commit message or the task summary. `scripts/lane-groups.conf` edits ride those commits, never one of their own. Finished
-  items move to [[pop-finished]]. {#pop-truth}
+  mutant tables, verify logs, the lead's reasons) goes in the commit message or the task summary. `scripts/lane-groups.conf` edits ride those commits, never one of their own. Since task
+  35.3 a POP row is its record (`workflow/pop/<kind>/<row>.md`; the POP's tables are views over
+  them): a line is updated by `tools/gmd/gmd attr set` on the record and a render
+  (`./scripts/lint-gmd.sh` by hand), and the commit carries the record and the rendered POP. A
+  finished row's record moves by `git mv` to `workflow/finished/pop/<kind>/` with one line in
+  [[pop-finished]]; other finished items move to [[pop-finished]]. {#pop-truth}
 - **Ledgers, minimal.** A `Q<n>`, or the plan's own D label, for every question to the user (open
   ids listed at the end of the reply); an `L<n>` only for a decision that changes scope, order or
   what is built. No rows for relays, bookkeeping or "the agent did what was ruled". Each ledger is its own
@@ -199,12 +203,15 @@ did not.
 Copy a ch-bsd report to `workflow/bullshit/<UTC-stamp>-<subject>-r<n>-<sha>.md`, add its
 `INDEX.md` row and `last_run.log` line, and copy any new IMPRESSIONS bullet whole (each ends in exactly one `{#id}`; the lint gate
 below checks it). Update
-`workflow/bullshit/OPEN.md` in the same commit: add a row for every new BULLSHIT and
-handed-off SKETCHY (GATE rows from before bsd-pass r4 stay valid); move a row to `CLOSED.md`
-only with its evidence (a fix sha reachable from
-`master`, or an L-row) and its F5 outcome (upheld / overruled) (L216). Every BULLSHIT-level row
-carries the `question` column: the self-audit question ch-bsd named (`SA-1`..`SA-10`, `none:
-<proposal>`, or `unnamed`), copied by the lead; every BULLSHIT-level and GATE row carries `prior`,
+the findings in the same commit. A finding is a record (task 35.3), and `OPEN.md` and
+`CLOSED.md` are views over the records: open a finding by writing
+`workflow/bullshit/findings/<id>.md` for every new BULLSHIT and handed-off SKETCHY (GATE rows
+from before bsd-pass r4 stay valid); close one, so it leaves `OPEN.md` for `CLOSED.md`, only by
+`tools/gmd/gmd attr set` of its `evidence` (a fix sha reachable from `master`, or an L-row), its
+F5 `outcome` (upheld / overruled) and `closed` (L216); then render (`./scripts/lint-gmd.sh` by
+hand). Every BULLSHIT-level row
+carries the `question` attribute: the self-audit question ch-bsd named (`SA-1`..`SA-10`, `none:
+<proposal>`, or `unnamed`), written by the lead; every BULLSHIT-level and GATE row carries `prior`,
 `reach` and `class` from the finding's **Prior knowledge:** line (Q92 = a, L259;
 [[bsd-open-findings#question-column]]); `python3 scripts/bsd-tally.py` fails on an empty cell. `IMPRESSIONS.md` is capped at 50 lines (`wc -l`); its pointer register is
 `IMPRESSION_ANCHORS.md`, and the fold is in `.claude/agents/ch-bsd.local.md`. Lint

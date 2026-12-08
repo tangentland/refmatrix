@@ -21,11 +21,20 @@ check-in interval (operating-rules #time): an agent commits many times between r
 lead records the report, not each commit, so a head is drift only once a report was due. The compaction check
 passes nothing, so the handoff names every unrecorded head, however new.
 
+Task 35.3 D4: the POP's tables are views over record files, so "named in the POP" is named in
+`plan-of-plans.md` or in any file its views read (the vendored `tools/gmd/lint.py`'s
+`view_sources`): a sha in a record's `refs` or body counts, though no view shows it. A toolkit
+that cannot load is `POP drift: cannot run`, exit 1, never a narrower search; a source file that
+cannot be read is one `POP drift: cannot read <file>: <error>` line, never a silent skip. It runs
+as a recall check inside SessionStart (`handoff.py` `RECALL_CHECK_TIMEOUT_S`, 3 s), so loading
+the linter and reading the records stays well inside that.
+
 Callers: `scripts/utilization.py watch` (each sample, an alert on any line) and
 `.claude/recall-checks/pop-drift` (the compaction handoff's anomalies, once L287 (3) ships).
 """
 from __future__ import annotations
 
+import importlib.util
 import re
 import subprocess
 import sys
@@ -35,6 +44,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 CONF = REPO / "scripts" / "lane-groups.conf"
 POP = REPO / "workflow" / "plan-of-plans.md"
+LINT_PATH = REPO / "tools" / "gmd" / "lint.py"
 GIT_TIMEOUT = 5.0
 
 
@@ -109,6 +119,35 @@ def drift_lines(conf_text: str, pop_text: str, now: "float | None" = None,
     return lines
 
 
+def load_lint():
+    """The vendored linter, loaded by path (as `check-ledger-anchors.py` loads it); registered in
+    `sys.modules` before it runs: its dataclasses resolve their module by name."""
+    name = "_pop_drift_lint"
+    spec = importlib.util.spec_from_file_location(name, LINT_PATH)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"cannot load {LINT_PATH}")
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def source_texts(sources: "list[Path]") -> "tuple[list[str], list[str]]":
+    """(the text of every file the POP's views read, one `POP drift: cannot read <file>: <error>`
+    line per file that cannot be read)."""
+    texts, unread = [], []
+    for f in sources:
+        try:
+            texts.append(Path(f).read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError) as exc:
+            try:
+                name = Path(f).resolve().relative_to(REPO.resolve()).as_posix()
+            except ValueError:
+                name = str(f)
+            unread.append(f"POP drift: cannot read {name}: {exc}")
+    return texts, unread
+
+
 def main() -> int:
     import argparse
     ap = argparse.ArgumentParser()
@@ -121,7 +160,17 @@ def main() -> int:
     except OSError as exc:
         print(f"POP drift: cannot run: {exc}")
         return 1
-    for line in drift_lines(conf_text, pop_text, min_age_s=a.min_age * 60):
+    try:
+        lint = load_lint()
+        sources = lint.view_sources(POP)
+    except Exception as exc:  # noqa: BLE001 -- a toolkit that cannot load stops the check, named
+        print(f"POP drift: cannot run: the vendored linter {LINT_PATH} does not load: {exc}")
+        return 1
+    texts, unread = source_texts(sources)
+    for line in unread:
+        print(line)
+    for line in drift_lines(conf_text, "\n".join([pop_text, *texts]),
+                            min_age_s=a.min_age * 60):
         print(line)
     return 0
 

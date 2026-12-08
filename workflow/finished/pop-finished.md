@@ -23,6 +23,7 @@ The user, 2026-11-15: "append finished items to a pop-finished.md doc before del
 | work | [[finished-work]] (`work.md`) | a plan, task, queue row, bug fix or pending-status row finished |
 | POP rewrites | [[finished-pop-rewrites]] (`pop-rewrites.md`) | POP wording or a section replaced |
 | plans and task specs | `plans/` | a finished plan file with its `-tasks/` folder, or a finished standalone task spec, moved whole by `git mv` |
+| POP and release records | `pop/<kind>/` | a finished queue, plan or standalone row, or a shipped release: its record moved whole by `git mv`, id kept (task 35.3, Q306); one `#entries` line appended at the end, `- [[<id>]] — <title>, finished <YYYY-MM-DD>` (for a release, `shipped`) |
 
 {#kinds}
 

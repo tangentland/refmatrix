@@ -1,5 +1,5 @@
 ---
-gmd: "0.1"
+gmd: "0.2"
 id: bsd-open-findings
 title: "ch-bsd open findings: every BULLSHIT, GATE and handed-off SKETCHY until closed with evidence"
 tags: [ch-bsd, ledger, open-findings, f5]
@@ -14,18 +14,61 @@ Imported by `CLAUDE.md` (always loaded, re-read after compaction), so an unaddre
 cannot scroll out of view (L216, 2026-11-24; ch-bsd assessment F1 + F5). {#purpose}
 
 **Rules.** A row is added for every BULLSHIT and GATE, and for every SKETCHY that is handed to
-another task instead of folded. A row leaves only with evidence: `fixed <sha>` (the sha reachable
-from `master`, checked with `git merge-base --is-ancestor`) or `ruled <L-row>`; it then moves to
-[[bsd-closed-findings]] with that evidence. ch-bsd re-checks the open rows in its range on every
-run and carries the rest in its report's "Carried over" section; the lead updates this file when
-persisting a report. Keep this file to open rows only. A `CLASS-FIX` row (L382) is a code pattern's class fix, opened when its PATTERN file is written: its owner cell names the POP row, and it holds the next release until the class fix merges (release-deploy `#checklist-release` step 2); only a user ruling defers it. {#rules}
+another task instead of folded. **A row is a record** (task 35.3, L546): each finding, open or
+closed, is one file `workflow/bullshit/findings/<id>.md` (its heading the id as written, its
+anchor the id lowercased; `level` is stored as `severity`), and the table below is a generated
+view of the records with no `outcome`. A finding is added by writing its record (`order: 10`;
+the view sorts by `opened`, then `order`); a view region is never edited by hand, since the next
+render (`./scripts/lint-gmd.sh` by hand, or `tools/gmd/gmd view render`) overwrites it. A row
+leaves this view only with evidence, set on its record by `gmd attr set`: `outcome`, `evidence`
+(`fixed <sha>`, the sha reachable from `master`, checked with `git merge-base --is-ancestor`, or
+`ruled <L-row>`) and `closed`; [[bsd-closed-findings]] then renders it with that evidence.
+ch-bsd re-checks the open rows in its range on every run and carries the rest in its report's
+"Carried over" section; the lead updates the records when persisting a report. Keep this view to
+open rows only. A `CLASS-FIX` row (L382) is a code pattern's class fix, opened when its PATTERN file is written: its owner cell names the POP row, and it holds the next release until the class fix merges (release-deploy `#checklist-release` step 2); only a user ruling defers it. {#rules}
 
 rel: implements -> [[refmatrix/ch-bsd-assessment-2026-11-23#f5]]
 
-The `question` column (after `level`) names the self-audit question ch-bsd said missed a BULLSHIT-level row: `SA-1`..`SA-10` (several allowed), `none: <proposal>`, or `unnamed` (its report names none); `-` for GATE and SKETCHY rows. `python3 scripts/bsd-tally.py` tallies it and exits 1 on an empty or `-` cell in a BULLSHIT-level row. The `prior` column (after `question`; Q92 = a, L259) names, for every BULLSHIT-level and GATE row, the earliest artifact that already covered the defect before the range's base commit: `<doc-id>#<anchor>` (a memory, impression, bug-registry row, rule, ADR or spec anchor, `CLAUDE.md` / `PROJECT_PROFILE.md` anchor) or `none`. The `reach` column says where the author could have met it: `brief`, `definition`, `read`, `injected`, `not-reached`, `n/a` (exactly when `prior` is `none`) or `unknown-transcript`; the value sets are [[agent-brief-m7-prior-knowledge#labels]], verbatim. The `class` column (after `reach`) is M7's class: `novel`, `retrieval-miss`, `salience-miss` or `check-gap`; it is its own column because the other two cannot tell a salience miss from a check gap (lead amendment, [[agent-brief-bsd-prior-reach#change-list]] item 4). All three are `-` for SKETCHY rows, and `pending (M7)` in rows from before the columns existed, until M7 labels them. `bsd-tally.py` tallies `class`, counts `pending (M7)`, and exits 1 on an empty, `-` or out-of-set cell in a BULLSHIT-level or GATE row, or on a contradiction (`novel` exactly when `prior` is `none`; `retrieval-miss` exactly when `reach` is `not-reached`). {#question-column}
+**A finding record** is written from this template, nothing else: `gmd: "0.2"` (a 0.1 file holds
+no attributes), one H1 whose anchor is the id lowercased, and the attributes directly under it
+after one blank line (a note line between the heading and the attributes makes it no record).
+`bsd-tally.py` and `./scripts/lint-gmd.sh` refuse a file under `findings/` that is not exactly
+one record, naming it (353-B1). An empty column is an absent key; a closed finding adds
+`outcome`, `evidence` and `closed`:
+
+```markdown
+---
+gmd: "0.2"
+id: bullshit/findings/<id lowercased>
+title: "ch-bsd finding <id>"
+tags: [bsd-finding]
+metadata:
+  node_type: bsd-finding
+---
+
+# <id as written> {#<id lowercased>}
+
+order: 10
+report: [[<the report's doc id>]]
+severity: <BULLSHIT | GATE | SKETCHY (handed off) | CLASS-FIX>
+question: <SA-n, none: <proposal> or unnamed; - for GATE and SKETCHY>
+prior: <doc-id#anchor or none; - for SKETCHY>
+reach: <brief, definition, read, injected, not-reached, n/a or unknown-transcript>
+class: <novel, retrieval-miss, salience-miss or check-gap>
+finding: <one line>
+consequence: <one line>
+owner: <the owner and the next step>
+opened: <YYYY-MM-DD>
+```
+
+{#finding-record-template}
+
+The `question`, `prior`, `reach` and `class` columns below are attributes of the finding's record; their rules stand as written. The `question` column (after `level`) names the self-audit question ch-bsd said missed a BULLSHIT-level row: `SA-1`..`SA-10` (several allowed), `none: <proposal>`, or `unnamed` (its report names none); `-` for GATE and SKETCHY rows. `python3 scripts/bsd-tally.py` tallies it and exits 1 on an empty or `-` cell in a BULLSHIT-level row. The `prior` column (after `question`; Q92 = a, L259) names, for every BULLSHIT-level and GATE row, the earliest artifact that already covered the defect before the range's base commit: `<doc-id>#<anchor>` (a memory, impression, bug-registry row, rule, ADR or spec anchor, `CLAUDE.md` / `PROJECT_PROFILE.md` anchor) or `none`. The `reach` column says where the author could have met it: `brief`, `definition`, `read`, `injected`, `not-reached`, `n/a` (exactly when `prior` is `none`) or `unknown-transcript`; the value sets are [[agent-brief-m7-prior-knowledge#labels]], verbatim. The `class` column (after `reach`) is M7's class: `novel`, `retrieval-miss`, `salience-miss` or `check-gap`; it is its own column because the other two cannot tell a salience miss from a check gap (lead amendment, [[agent-brief-bsd-prior-reach#change-list]] item 4). All three are `-` for SKETCHY rows, and `pending (M7)` in rows from before the columns existed, until M7 labels them. `bsd-tally.py` tallies `class`, counts `pending (M7)`, and exits 1 on an empty, `-` or out-of-set cell in a BULLSHIT-level or GATE row, or on a contradiction (`novel` exactly when `prior` is `none`; `retrieval-miss` exactly when `reach` is `not-reached`). {#question-column}
 
 rel: depends-on -> [[bsd-closed-findings]]
 rel: specified-by -> [[agent-brief-m7-prior-knowledge#labels]]
+
+<!-- gmd:view from=findings/ where=!outcome cols=@title,report,severity,question,prior,reach,class,finding,consequence,owner,opened head="id,report,level,question,prior,reach,class,finding (one line),consequence,owner / next,opened" sort=opened,order,@anchor -->
 
 | id | report | level | question | prior | reach | class | finding (one line) | consequence | owner / next | opened |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -47,6 +90,8 @@ rel: specified-by -> [[agent-brief-m7-prior-knowledge#labels]]
 | 680-B1 | [[bsd-680-fc495c90]] | BULLSHIT | SA-1 | 2026-12-07-pattern-generated-config-ahead-of-runtime#root | injected | check-gap | the `template-versions` unit is live at the merge (the leg reads the dev tree's table) while deployed 0.93.1 has no such builtin: `rules builtin` exits 1, so every commit reads `fail` (0930-CF1's mechanism) | every agent commit and lead merge gets a false fail and "fix it and amend" until 0.94.0 deploys | the lead: merge the check part (chg-lc's round after 680-B2) in the 0.94.0 deploy step (closes on that sha); CF2 takes the unknown-builtin exit (126/127) and a compile refusal of a unit whose builtin rmx lacks | 2026-12-08 |
 | 680-B2 | [[bsd-680-fc495c90]] | BULLSHIT | SA-10 | impression_bsd_ledger_2026_10_14#imp-remedy-guards-unpinned | injected | check-gap | `builtin_template_versions`' `.md` filter, removal guard and commit-not-work-tree reads survive together (mutant A, 4 passed); no merge state | a bump with its row only unstaged would pass the class guard with every test green; a template removal or an `__init__.py` edit would be stopped | fixed `d7b17d95` (bsd-350's `#confirm`: mutant a4's four gates each killed by its own state); closes when that sha reaches master in the deploy-step merge, with 680-B1 | 2026-12-08 |
 | 353-B1 | [[bsd-353-56c5cb72]] | BULLSHIT | SA-7 | task-35.3-records-and-views#d1-records | brief | check-gap | a record that does not parse as one (`gmd: "0.1"`, a note above its attributes, unreadable) drops from its view, `bsd-tally.py` and `open-findings`, and every gate exits 0 | an open BULLSHIT or a POP row is lost from every reader, and a release passes over it | green-353 (35.3 area), before L605's merge: bsd-tally's per-file count, the `lint-gmd.sh --check` step over every view source, `OPEN.md` `#rules`' record template; RED of the must-fail tests by red-353 (A4) | 2026-12-08 |
+
+<!-- gmd:view-end -->
 
 {#open-table}
 

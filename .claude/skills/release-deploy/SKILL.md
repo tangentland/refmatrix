@@ -53,12 +53,13 @@ shipped: it names this workstation's deploy tree. {#lead}
    `src/refmatrix/__init__.py`. A shared path is **major** (`0.N.0`); a fix in a few modules is
    **minor** (`0.N.x`); when unsure, major. Never bump on a task branch. Then `modgen --write`
    ([[#mod-release]]).
-2. **Step 1b, the findings ledger** (L217), in the same commit: walk every row of
-   `workflow/bullshit/OPEN.md`. A row whose fix sha is reachable from `master`
-   (`git merge-base --is-ancestor <sha> master`), or that an L-row ruled, moves to
-   `CLOSED.md` with that evidence and its outcome (upheld / overruled). An open BULLSHIT or GATE
-   row on code this release ships holds the release unless an L-row rules it, and so does every
-   open `CLASS-FIX` row (a pattern's class fix, due before the next release, L382).
+2. **Step 1b, the findings ledger** (L217), in the same commit: walk each row of
+   `OPEN.md`'s view. A row whose fix sha is reachable from `master`
+   (`git merge-base --is-ancestor <sha> master`), or that an L-row ruled, is closed on its
+   record (`gmd attr set` outcome, evidence, closed), shown in `CLOSED.md`. An open
+   BULLSHIT or GATE row on code this release ships holds the release unless an L-row rules it,
+   and so does every open `CLASS-FIX` row (a pattern's class fix, due before the next release,
+   L382).
 3. **The commit body** states the counts (closed this release, still open) and the lines of
    `python3 scripts/bsd-tally.py` (it exits 1 on an unfilled or contradictory cell).
 4. **The flow report** (a measure, not a guard; L384) in the same body: the (overhead + tests) :
