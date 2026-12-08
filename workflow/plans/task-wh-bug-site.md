@@ -322,7 +322,8 @@ copied into the fixture repo; R6 and R9 read this checkout. {#red-lead}
 ## Questions {#questions}
 
 For the lead (L562); each with options and my pick. The spec is written on the picks.
-{#questions-lead}
+**Answered by the lead (A1, 2026-12-08): Q1 to Q9 all (a).** The two hand-written sites cut at
+an inner `"` are the lead's to rewrite with `bug-site.py` once it lands. {#questions-lead}
 
 1. **Q1 Where L1 and L2 live** {#q1}: (a) `src/refmatrix/code_sites.py` now, moved by 36.9 into
    `pool` with `git mv`; (b) inside `scripts/bug-site.py`, moved by 36.9 into `src` (the tidy
