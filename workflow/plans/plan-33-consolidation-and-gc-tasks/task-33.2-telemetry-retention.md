@@ -443,6 +443,17 @@ every other kind keeps its body, which two `rmx telemetry` reports read (`teleme
   `.claude/settings.json` is regenerated in the same commit, and `test_repo_hooks_in_sync`
   and `rmx install-hooks --check` pass on it. {#ac-17}
 
+**Shapes and knobs settled at RED (red-332 A1, 2026-12-08).** `rmx daemon status --json` carries
+`retention[<class file name>]` = `{last_tick (null before any run), offered: {count, bytes},
+subscriber_failures, last_close}`; tests read `last_tick`, `offered.count` and
+`subscriber_failures` only. `rmx telemetry retention` names each offered segment's file on its
+line. A rollup row's `key` is a JSON object with D4's field names (`hook_failures`: `kind`,
+`hook`, `usage_error`). Knobs: `RMX_RETENTION_NOW` (epoch seconds) and
+`RMX_BUS_WAIT_COUNT_WINDOW_S` (default 3600, one case at the default); the launchd cap needs
+none. The daemon's start installs the retention registry with its three built-ins, and
+re-registering a name replaces it. R6's rotation cases build the rotated state on disk, so a
+reader of the live file only fails at HEAD. {#red-settled}
+
 ## RED tests {#red}
 
 Through what users call: a real sandbox daemon with the tick knob and D2's knobs (status read by
