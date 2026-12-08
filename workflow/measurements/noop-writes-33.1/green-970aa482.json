@@ -1,0 +1,90 @@
+{
+  "code_sha": "970aa482",
+  "corpus_sha": "3fdab570",
+  "root": "/private/tmp/m331y1zgw0d1/refmatrix/.refmatrix",
+  "warm_ingest_s": 472.4,
+  "a_unchanged": {
+    "seconds": 22.3,
+    "delta": {
+      "entities": 2,
+      "entity_links": 27,
+      "concepts": 0,
+      "tracked_files": 0,
+      "linkage_evidence": 0,
+      "seq_entities_id": 0,
+      "facts.log bytes": 37518
+    },
+    "events": {
+      "entity": 18,
+      "link": 109,
+      "pending_refs_clear": 2,
+      "rel_evidence_clear": 2,
+      "unlink": 103
+    }
+  },
+  "b_edit": {
+    "row": "bug-055",
+    "seconds": 28.8,
+    "delta": {
+      "entities": 2,
+      "entity_links": 27,
+      "concepts": 0,
+      "tracked_files": 0,
+      "linkage_evidence": 7,
+      "seq_entities_id": 0,
+      "facts.log bytes": 48738
+    },
+    "events": {
+      "entity": 59,
+      "evidence": 7,
+      "evidence_delete": 4,
+      "link": 111,
+      "pending_refs_clear": 3,
+      "rel_evidence_clear": 3,
+      "track": 1,
+      "unlink": 103
+    }
+  },
+  "d_sync_unchanged": {
+    "files": 2333,
+    "seconds": 13.9,
+    "delta": {
+      "entities": 0,
+      "entity_links": 0,
+      "concepts": 0,
+      "tracked_files": 0,
+      "linkage_evidence": 0,
+      "seq_entities_id": 0,
+      "facts.log bytes": 0
+    },
+    "events": {}
+  },
+  "e_sync_edit": {
+    "row": "bug-075",
+    "seconds": 7.0,
+    "delta": {
+      "entities": 0,
+      "entity_links": 0,
+      "concepts": 0,
+      "tracked_files": 0,
+      "linkage_evidence": 7,
+      "seq_entities_id": 0,
+      "facts.log bytes": 7322
+    },
+    "events": {
+      "entity": 20,
+      "evidence": 7,
+      "evidence_delete": 4,
+      "link": 2,
+      "pending_refs_clear": 1,
+      "rel_evidence_clear": 1,
+      "track": 1
+    }
+  },
+  "c_link": {
+    "present_calls": 10000,
+    "present_mean_ms": 0.9518,
+    "new_calls": 10000,
+    "new_mean_ms": 1.9279
+  }
+}

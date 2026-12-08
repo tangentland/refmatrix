@@ -109,6 +109,24 @@ residual events at the final sha, `green-276a87ad-a-residue.jsonl`.
 | (c) `link()` present key, non-NULL weight, mean | 2.07 ms | 0.81 ms | 0.79 ms |
 | (c) `link()` new key, mean | 2.06 ms | 1.79 ms | 1.69 ms |
 
+**331b re-measure (S2), with the sync legs** (`base-3fdab570-with-sync.json`,
+`green-970aa482.json`; same copy, corpus and method; (d) `rmx sync -f` of the tree's 2,333
+`.md` / `.py` files unchanged, (e) a second registry row, bug-075, `open` -> `fixed` through
+`rmx sync -f` of that file):
+
+| | base `3fdab570` | GREEN `970aa482` |
+|---|---|---|
+| (a) unchanged ingest: bytes / entities slots / seq | 431,679 / +1,082 / +1,092 | 37,518 / +2 / 0 (bug-665's 234 events, again read) |
+| (b) registry edit via ingest: bytes | 9,084,705 | 48,738 (0.54%) |
+| (d) unchanged sync: bytes / events | 10,301 / untrack 82 | **0 / none** |
+| (e) registry edit via sync: bytes | 8,648,188 (entity 5,397, link 24,404, unlink 24,404) | 7,322 (0.08%: entity 20, link 2, evidence 7 + 4 deletes, 0 unlink) |
+| (c) `link()` present / new key, mean | 2.54 / 2.50 ms | 0.95 / 1.93 ms |
+
+(d) found one more no-op write, fixed at `970aa482` ([[#fix-331b]]): `purge_path` logged an
+`untrack` for each ignored or unsupported file a sync purged though no row was tracked (82 at
+`0bf2d179`, as at the base). (c) ran beside two other measurements and two lanes, so its
+absolute numbers are higher than the first run's; the ratio holds.
+
 (b) passes (at most 5%). (c): no rise; the present-key call no longer writes. **(a) is 0
 outside bug-665**: every one of the 234 residual events at `276a87ad` (read one by one) belongs
 to the two files holding the GMD id `stack-docker`: 221 of their own (35.5 KB) and 13 bug-615
@@ -231,7 +249,9 @@ xfailed** (R5, bug-247); `green-331-0bf2d179-touched` (`test_ingest_adr`, `test_
   route; L329 (2)'s guard stands. Tests: red-331b M2 [2 legs]; my
   `test_a_reingest_remakes_no_relpath_twin[lenient-id-doc]` now asserts one `docs/stance.md`
   row.
-- **S2.** AC-6 legs (d), (e): [[#ac-6]].
+- **S2.** AC-6 legs (d), (e): [[#ac-6]]. (d) caught `purge_path` logging `untrack` with
+  nothing tracked; `970aa482` logs it only for a tracked row it deleted. Test (mine):
+  `test_a_sync_of_an_untracked_unsupported_file_logs_nothing` (`test_reupsert_staleness.py`).
 
 Mutants (A1's queue on `0bf2d179`, refs `g331-mut-<id>`, logs `g331-mut-<id>.log`), one per
 fix site, all killed:
