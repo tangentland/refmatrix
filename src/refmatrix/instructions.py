@@ -1301,8 +1301,10 @@ def _in_project(target: "str | None") -> bool:
     """`where: project` (bug-663, A1 on L591): the target's git work tree (the nearest directory
     at or above it holding `.git`, the target itself need not exist yet: `cd tests && pytest`)
     has `PROJECT_MARKER` at its top. The project and an agent's clone of it carry the marker;
-    another repo (`llm-tldr-alias-fix`, window 1's four over-blocks) does not, nor does a
-    directory in no work tree (a `mktemp` sandbox). Stat-only: no git call."""
+    another repo (`llm-tldr-alias-fix`, window 1's four over-blocks) does not. A project in no
+    work tree (`rmx init` in a plain directory; the lane's sandbox project) counts by the marker
+    at the nearest directory above the target that has one; a `mktemp` sandbox has none.
+    Stat-only: no git call."""
     if not target or target.startswith("?"):
         return False
     p = Path(os.path.expanduser(target))
@@ -1311,7 +1313,7 @@ def _in_project(target: "str | None") -> bool:
     for d in (p, *p.parents):
         if os.path.lexists(d / ".git"):
             return os.path.isfile(d.joinpath(*PROJECT_MARKER))
-    return False
+    return any(os.path.isfile(d.joinpath(*PROJECT_MARKER)) for d in (p, *p.parents))
 
 
 def _git_env() -> dict:
