@@ -80,6 +80,22 @@ Lane runs (mini):
 `rmx install-hooks --check` with the clone's dev code under a throwaway HOME prints exactly
 what master `a51d7592` prints (diffed): the generator's output is unchanged.
 
+## A1: bsd-350's findings folded {#a1}
+
+On bsd-350's review (`bsd-sw-2c97920e`: GO once S1 lands, 0 BULLSHIT), after merging master
+`3639ff84` (bug-679's prefilter fix):
+
+- **S1:** each pauses line `rmx switch NAME` prints (scan-prompt's too) says a paused push
+  writes no query.log row, event or capture (the curator's also: keeps the queue, does not mark
+  the line said).
+- **S2:** `test_a_paused_curator_line_is_said_once_the_switch_is_on`: one session's hook call
+  while `curator` is off prints nothing, and the same session's call once it is on prints the
+  line. bsd-350's mutant `852845ce` (marks the line said while paused) is its target.
+- **M1:** the mod-path check asserts the paused block's pushed text is `""` (recall included);
+  recall's on-control stays "mode is not paused".
+
+rel: amends -> [[agent-brief-chg-sw#amendments]]
+
 ## Self-audit {#self-audit}
 
 ```

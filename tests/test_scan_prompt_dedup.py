@@ -698,6 +698,36 @@ def test_an_in_session_curator_drain_prints_every_entry_it_drains(tmp_path, sour
         f"left {sorted(queued())}")
 
 
+# bsd-350 S2 (2026-12-08): a curator line paused by `rmx switch curator off` is not marked said:
+# the same session's hook, once the switch is back on, says it (bug-476's once-per-session rule
+# must not count a paused call as said).
+
+def test_a_paused_curator_line_is_said_once_the_switch_is_on(tmp_path):
+    from refmatrix import gmd_curator
+    root, proj = _curator_store()
+    gmd_curator.write_spool(root, [str(proj / "docs" / f"s2_said_{i}.md") for i in range(2)])
+    rmx_home = tmp_path / "rmxhome"
+    rmx_home.mkdir()
+
+    def switch(*args: str) -> None:
+        r = h.run_rmx(["switch", "curator", *args], root=root, RMX_HOME=str(rmx_home))
+        assert r.returncode == 0, (args, r.stdout[-1000:], r.stderr[-2000:])
+
+    def status() -> str:
+        return _curator_status(root, "sess-s2-said", hook=True, RMX_HOME=str(rmx_home))
+
+    switch("off")
+    try:
+        paused = status()
+        assert paused.strip() == "", f"control: the paused hook said the line: {paused!r}"
+    finally:
+        switch("on")
+    back = status()
+    assert "curator-queue: 2 " in back, (
+        f"bsd-350 S2: the line paused in session sess-s2-said was marked said, so the same "
+        f"session's hook printed {back!r} once the switch was on")
+
+
 # ---- L423 (1): the scan-prompt switch ------------------------------------------------------
 #
 # 2026-12-01, L423: scan-prompt can be paused so it can be compared with tool-keyed injection
@@ -744,10 +774,11 @@ def _curator_alone(cmd: str) -> str:
     return HOOK_ENV + cmd[at:]
 
 
-def _mod_push(root, prompt: str, session: str) -> "dict[str, bool]":
+def _mod_push(root, prompt: str, session: str) -> "dict[str, str]":
     """What the mod's `prompt.submit` gets back from the three verbs it calls (context.ts), each
-    a push: `{block: delivered}`. Recall's `delivered` is "not paused" (its pack can be empty on
-    a fresh store inside the budget; the hook control below shows it delivers)."""
+    a push: `{block: pushed text}`, and `recall-mode`, the recall's mode (its pack can be empty
+    on a fresh store inside the budget, so "not paused" is its on-control; paused is judged on
+    the text, bsd-350 M1)."""
     from refmatrix import hooks, verbs
     with verbs.caller(session=session, invocation="mod", hook_event="UserPromptSubmit",
                       in_host=True):
@@ -756,9 +787,15 @@ def _mod_push(root, prompt: str, session: str) -> "dict[str, bool]":
             "query": prompt, "k": hooks.PROMPT_RECALL_K, "scope": hooks.PROMPT_RECALL_SCOPE,
             "pack": True, "trigger": "prompt", "timeout": hooks.PROMPT_RECALL_TIMEOUT_S})
         cur = verbs.VERBS["rmx_curator"].run(root, {"action": "status"})
-    return {"scan-prompt": "=== context for" in (scan.get("text") or ""),
-            "prompt-recall": rec.get("mode") != "paused",
-            "curator": _CURATOR_LINE.search(cur.get("text") or "") is not None}
+    return {"scan-prompt": scan.get("text") or "", "prompt-recall": rec.get("text") or "",
+            "recall-mode": str(rec.get("mode")), "curator": cur.get("text") or ""}
+
+
+def _mod_says(push: "dict[str, str]") -> "dict[str, bool]":
+    """Each block's on-signal in a mod push."""
+    return {"scan-prompt": "=== context for" in push["scan-prompt"],
+            "prompt-recall": push["recall-mode"] != "paused",
+            "curator": _CURATOR_LINE.search(push["curator"]) is not None}
 
 
 @pytest.mark.parametrize("scope", ["store", "global"])
@@ -813,7 +850,7 @@ def test_a_switch_pauses_only_its_own_block(supersede_store, tmp_path, monkeypat
     hook(recall_cmd)
     on = hooks_say()
     assert all(on.values()), f"control: with every switch on a block was missing: {on}"
-    mod_on = _mod_push(root, prompt, f"sess-l600-mod-{tag}-{next(calls)}")
+    mod_on = _mod_says(_mod_push(root, prompt, f"sess-l600-mod-{tag}-{next(calls)}"))
     assert all(mod_on.values()), f"control: the mod push missed a block: {mod_on}"
     if own is not None:
         w0 = _hook_writes(root)
@@ -831,9 +868,13 @@ def test_a_switch_pauses_only_its_own_block(supersede_store, tmp_path, monkeypat
         paused = {name} | ({"curator@SessionStart"} if name == "curator" else set())
         assert {b for b, said in off.items() if not said} == paused, (
             f"L600: `rmx switch {name} off` ({scope}) left the hooks saying {off}")
-        mod_off = _mod_push(root, prompt, f"sess-l600-mod-{tag}-{next(calls)}")
-        assert {b for b, said in mod_off.items() if not said} == {name}, (
-            f"L600 / 0930-CF1: `rmx switch {name} off` ({scope}) left the mod push {mod_off}")
+        pushed = _mod_push(root, prompt, f"sess-l600-mod-{tag}-{next(calls)}")
+        assert pushed[name] == "", (
+            f"L600 / 0930-CF1: `rmx switch {name} off` ({scope}) left the mod push its "
+            f"{name} text: {pushed[name][:300]!r}")
+        mod_off = _mod_says(pushed)
+        assert {b for b, said in mod_off.items() if not said and b != name} == set(), (
+            f"L600: `rmx switch {name} off` ({scope}) paused another mod block: {mod_off}")
         if own is not None:
             w0 = _hook_writes(root)
             hook(own)

@@ -53,18 +53,22 @@ SWITCH_LINES: dict[str, str] = {
     # that still answers while it is paused.
     "pauses-scan-prompt": ("the context block of the generated UserPromptSubmit scan-prompt "
                            "entry (a hook or mod push only: an explicit `rmx scan-prompt` still "
-                           "answers; the curator line and prompt recall have their own "
-                           "switches, input capture is untouched)"),
+                           "answers; a paused push writes no query.log row, event or capture; "
+                           "the curator line and prompt recall have their own switches, input "
+                           "capture is untouched)"),
     # L600 (2026-12-08): the prompt recall's pack, on the hook entry and the mod's push.
     "pauses-prompt-recall": ("the memory pack of the generated UserPromptSubmit prompt-recall "
                              "entry (a hook or mod push only: an explicit `rmx memory recall` "
-                             "still answers; SessionStart recall, scan-prompt, the curator line "
-                             "and input capture are untouched)"),
+                             "still answers; a paused push writes no query.log row, event or "
+                             "capture; SessionStart recall, scan-prompt, the curator line and "
+                             "input capture are untouched)"),
     # L600: the curator line, wherever a hook or the mod says it.
     "pauses-curator": ("the curator line the generated hooks print (SessionStart and "
                        "UserPromptSubmit) and the mod's prompt push adds (a hook or mod call "
-                       "only: an explicit `rmx curator status` still answers, and the queue is "
-                       "kept; scan-prompt, prompt recall and input capture are untouched)"),
+                       "only: an explicit `rmx curator status` still answers; a paused push "
+                       "writes no query.log row, event or capture, keeps the queue and does not "
+                       "mark the line said; scan-prompt, prompt recall and input capture are "
+                       "untouched)"),
     # The body of a scope's `<name>.off` marker file: the routes that write and clear it.
     "marker-body": ("off\n"
                     "# the rmx injection point {name!r} is PAUSED for this scope.\n"
