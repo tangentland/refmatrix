@@ -30,13 +30,13 @@ Re-issue `/goal finsih the mod/plugin development` to resume. {#active-goal-body
   bug-656 by fix-pins `4a0c4eb6`, merged; bug-655 at the deploy): [[plan-of-plans#queue]] row 6.
   When the user has pushed, the goal is met: clear this block.
 - **Agents running at save time** (each stops when the session exits):
-  - meas-loc · ch-architect · branch `meas-loc` · clone `/Volumes/littlebig/refmatrix-meas-loc` ·
-    base `66ddc916` · artifact `workflow/measurements/locator-forms-2026-12-07.md` and its
-    scripts, reported by SendMessage · brief `workflow/agents/meas-loc.md` (L584's measurement).
-    On resume: `git -C <clone> log --oneline 66ddc916..meas-loc`; if it has commits and no
-    report, re-dispatch from the brief with "resume from meas-loc@<tip>: inspect the clone first".
-  - Queued: arch-0009a (brief `workflow/agents/arch-0009a.md`, ADR 0009's scope amendment,
-    L581, L582, L584, L585), dispatched when meas-loc reports.
+  - meas-loc: done and merged 2026-12-07 (build the literal, then the structural address; POP
+    row wh; [[locator-forms-2026-12-07#for-bug-site]]).
+  - arch-0009a · ch-architect · branch `arch-0009a` · clone `/Volumes/littlebig/refmatrix-arch-0009a`
+    · base `411815bc` · artifact ADR 0009 `#amend-scope` and 36.1's spec, reported by SendMessage
+    · brief `workflow/agents/arch-0009a.md` (L581, L582, L584, L585). On resume:
+    `git -C <clone> log --oneline 411815bc..arch-0009a`; if it has commits and no report,
+    re-dispatch from the brief with "resume from arch-0009a@<tip>: inspect the clone first".
 - **Pending user decisions:** (1) bug-488's fix (block only new lane starts at the limit, not
   every tool) into POP row lc with L580's checks; (2) the push of `main` (681 commits ahead of
   `origin/main`) and the three tags; (3) the littlebig cull, which resumes now 0.93.x shipped
