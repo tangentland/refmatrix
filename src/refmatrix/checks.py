@@ -1360,7 +1360,8 @@ def builtin_seen_failing(env: _Env) -> "list[str]":
 def builtin_template_versions(env: _Env) -> "list[str]":
     """bug-680 (L599: bug-635's class guard, at its second sighting): a commit or merge that
     changes a packaged template (`src/refmatrix/templates/<agents|commands|...>/*.md`), or the
-    template's rows in `VERSIONS.json` (bsd-680 M1: a commit dropping a row), leaves its version
+    template's rows in `VERSIONS.json` against every parent (bsd-680 M1, M4: a commit dropping
+    a row), leaves its version
     and body equal to its last row, judged by `template_versions.problems`, the function
     `scripts/template-versions.py` refuses with (one judge, never a copy): a bump with no row, a
     body edit with no bump, a lowered version. Each problem names the template, its version and
@@ -1379,13 +1380,17 @@ def builtin_template_versions(env: _Env) -> "list[str]":
         raise CheckError(str(e)) from e
     judged = {f[len(pre):] for f in env.files if f.startswith(pre) and f.endswith(".md")
               and f[len(pre):].split("/", 1)[0] in tv._TOP}
+    # bsd-680 M4 (bug-630's rule): a template's rows changed only when they differ from EVERY
+    # parent's; one parent's differing rows on a merge are the other side's, already judged
+    olds = []
     for old_raw in env.olds(rel):
         try:
-            old = tv.parse(old_raw, rel)["files"] if old_raw is not None else {}
+            olds.append(tv.parse(old_raw, rel)["files"] if old_raw is not None else {})
         except ValueError:
-            old = {}                    # a parent's unreadable table: every row reads changed
-        judged |= {t for t in set(old) | set(table["files"])
-                   if old.get(t) != table["files"].get(t)}
+            olds.append({})             # a parent's unreadable table: every row reads changed
+    new_rows = table["files"]
+    judged |= {t for t in set(new_rows).union(*olds)
+               if all(o.get(t) != new_rows.get(t) for o in olds)}
     files = {}
     for t in sorted(judged):
         text = env.new(pre + t)

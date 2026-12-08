@@ -453,6 +453,9 @@ _AC7 = {
     "template-versions/merge-bumped-without-row": True,
     "template-versions/merge-bumped-with-row": False,
     "template-versions/versions-row-dropped": True,
+    # bsd-680 M4: a merge of a branch that touched no template, over trunk rows changed after
+    # it left (the trunk's own body edit with no bump, made under --no-verify), is not judged
+    "template-versions/merge-unrelated-over-changed-trunk-rows": False,
     "pop-in-commit/no-pop-in-project": False,         # the no-POP skip
     "registry-row/no-registry-in-project": False,     # the no-file skip
     "open-findings/no-open-md-in-project": False,     # the no-file skip
@@ -616,6 +619,19 @@ def test_builtin(cs):
         elif state == "template-removed":
             iu.git_ok(proj, "rm", "-q", _TPL, env=env)
             argv = ["git", "commit", "-m", "i1e: a template removed"]
+        elif state == "merge-unrelated-over-changed-trunk-rows":
+            iu.git_ok(proj, "checkout", "-q", "-b", "topic", env=env)
+            iu.write_files(proj, {"z.txt": "z\n"})
+            iu.git_ok(proj, "add", "z.txt", env=env)
+            iu.git_ok(proj, "commit", "-q", "--no-verify", "-m", "topic work", env=env)
+            iu.git_ok(proj, "checkout", "-q", "master", env=env)
+            # trunk X: the template bumped with its row; trunk Y: its body edited, no bump
+            body_three = _templates("1.1.0", "body three", rows=("1.0.0", "1.1.0"))[_TPL]
+            for files in (bump_row, {_TPL: body_three}):
+                iu.write_files(proj, files)
+                iu.git_ok(proj, "add", *files, env=env)
+                iu.git_ok(proj, "commit", "-q", "--no-verify", "-m", "trunk work", env=env)
+            argv = ["git", "merge", "--no-ff", "-m", "merge topic", "topic"]
         elif state.startswith("merge-"):
             # a branch (made before the guard: its own commit skips the hook) merged into
             # the trunk; the merge is judged over its range
