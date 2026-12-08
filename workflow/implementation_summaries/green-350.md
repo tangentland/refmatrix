@@ -134,3 +134,55 @@ exits 1, never skipped: `test_a_rebuild_names_a_store_file_gone_from_disk` and m
 (3) The colon-form census found 40 lines (`#rewrite`). (4) Schema messages name the kind, not
 the allowed lists (A13's case rejects a message naming `ships-in`). (5) The spec has no
 mutant 20. (6) Mutant 7 is equivalent as built (ruled, A3); its edge half is 7b, killed. {#spec-issues-body}
+
+## Fix round (A4, A5: bsd-350) {#fix-round}
+
+rel: evidence-for -> [[bsd-350-500ac0ef#b1]]
+
+Merged master `3639ff84` (`aa12e6ea`: `ingest_gmd.py` keeps master's restructured node loop with
+35.0's commit-ref branches re-applied; the brief keeps A3-A5) and red-350b `f7465272`
+(`fa7a84c3`). Upstream gmd `8a9514f` (gates 76 pass), mirrored in `8c50e365`. {#fix-round-lead}
+
+- **B1 (BULLSHIT), the class:** `IngestStats.as_dict()` carries every dataclass field (the old
+  keys keep their shapes); the GMD pass's `report()` rides as `gmd_report` on the sync result,
+  on the `ingest_path` result (daemon op and the CLI's in-process leg, through the store's
+  `gmd_reports` side channel) and in a sync refusal's error on the daemon route;
+  `cli._say_gmd_report` prints it on `rmx sync` (both legs), `rmx ingest` and the foreground
+  watcher, leaving the anchors_removed lines to `_say_anchors_removed` (`e4d00274`,
+  `2f911a10`). RED's census: see `#fix-round-runs`.
+- **B2 / bug-673:** `lint.store_owners` (twin of `parse_gmd`'s walk) keys the graph diff and
+  `edge rm`'s own drop; parity's `[owner-parity]` compares it with the ingester on every doc
+  (8340 `rel:` lines, 0 splits); `--lint` is test-only and the summary names the lint compared.
+  GREEN's `test_section_set_keys_edges_on_the_store_owner` (A3 re-judged: applies unnamed;
+  bsd-350's probe; a renumber past the span) and `test_parity_gate_compares_edge_owners`.
+- **bug-674:** the rebuild check keys scope, stale rule, rebuild and comparison by partition;
+  `test_a_rebuild_compares_each_partition_on_its_own`. On a copy of the dev snapshot
+  (`.venv-eval`, read-only copy): `rebuild-parity: 27426 nodes compared, 39 stale files
+  skipped, 52 files gone, 1325 difference(s)`, exit 1, 52 min; 0 `differ` (bsd-350's cross-
+  partition ones are gone); 1208 rebuild-only nodes in `refmatrix` (326 at littlebig clone
+  paths, 882 in dev-tree docs, most in `workflow/finished/` task files), 107 store-only, 10
+  memory nodes not in the store: store drift for its own rows.
+- **bug-675:** a refused file is named with its refusal, counted, exit 1;
+  `test_a_rebuild_names_a_file_the_bridge_refuses`.
+- **bug-676:** the candidate write loops on the count and an `OSError` is the named refusal;
+  `test_a_candidate_write_is_whole_or_a_named_refusal` (short write by `RLIMIT_FSIZE` in the
+  child, nothing patched; a read-only directory). {#fix-round-body}
+
+### Fix-round runs {#fix-round-runs}
+
+rel: depends-on -> [[task-350b-red-notes#spec-issues]]
+
+- `green-350-fix-e4d00274` (mini, main + parity files): 1 failed, 111 passed: RED's census
+  collected no counter, because master's `cancelled_unstarted: list[Path]` had no sample
+  (RED's spec issue 4, `ab98f3fa`).
+- `green-350-touched-e4d00274` (local, the touched files' tests, 9 files): 1 failed, 673
+  passed: `test_m1_foreground_watch_prints_anchors_removed` (the watcher lost its
+  anchors_removed line); fixed at `2f911a10`, `green-350-anchors-2f911a10`: 46 passed.
+- `green-350-final-779d926a` (mini): 2 failed, 137 passed: `skipped_non_gmd` (sync) and
+  `links_cleared`, RED's table stale after master's 33.1 (RED's spec issue 5, amended at
+  `60e2102a`).
+- `green-350-final-touched-779d926a` (local, the 9 touched files): 674 passed.
+- `green-350-final-66a55566` (mini, main + parity files with red-350b `8e49b9a5`): **139
+  passed** (27 census counter cases collected, B2's 2 cases, GREEN's tests).
+
+Lane starts: 10 of 12. {#fix-round-runs-body}
