@@ -108,7 +108,9 @@ def _project_root(f: Path) -> Path:
 
 
 def _load_lint():
-    """The lint `--lint <path>` names (a planted drift's copy, in a test), else the mirror's."""
+    """The lint `--lint <path>` names, else the mirror's. `--lint` is test-only (a planted
+    drift's copy, `test_parity_gate_compares_edge_owners`): `scripts/lint-gmd.sh` and the merge
+    gate never pass it, and the summary says which lint was compared (the lead, A4 (a))."""
     if not LINT_PATH.is_file():
         raise FileNotFoundError(f"gmd lint not found at {LINT_PATH}")
     name = "_gmd_parity_lint"
@@ -368,7 +370,8 @@ def main(argv: list[str]) -> int:
           f"{'' if attrs.edge_sets else none}, {len(attrs.edge_splits)} split(s); "
           f"owners: {attrs.owner_sets} rel: lines compared"
           f"{'' if attrs.owner_sets else none}, {len(attrs.owner_splits)} split(s); "
-          f"{len(attrs.unread)} unread edge tail(s)",
+          f"{len(attrs.unread)} unread edge tail(s); lint compared: "
+          f"{'the mirror' if LINT_PATH == ROOT / 'tools' / 'gmd' / 'lint.py' else LINT_PATH}",
           file=sys.stderr if n else sys.stdout)
     return 1 if n else 0
 

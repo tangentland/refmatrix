@@ -22,7 +22,7 @@ import json
 import os
 import re
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import Callable, Iterable
 
@@ -1142,7 +1142,19 @@ class IngestStats:
 
     def as_dict(self) -> dict:
         """The counters, structurally — for the daemon result and the
-        bridge's callers (ch-bsd plan-5 #m-7: no report scraping)."""
+        bridge's callers (ch-bsd plan-5 #m-7: no report scraping).
+
+        EVERY field, so a counter added later cannot be left out (bsd-350 B1, 2026-12-08:
+        `commit_unresolved` and `linkage_types_added` were counted, printed by `report()` and
+        missing here, bug-258's mechanism again). The keys below keep the shapes their
+        consumers read (`unresolved` is a count); any other field goes in as plain JSON."""
+        out = self._shaped()
+        for f in fields(self):
+            if f.name not in out:
+                out[f.name] = _plain(getattr(self, f.name))
+        return out
+
+    def _shaped(self) -> dict:
         return {"docs": self.docs, "nodes": self.nodes, "rels": self.rels,
                 "mentions": self.mentions, "unresolved": len(self.unresolved),
                 "skipped_non_gmd": self.skipped_non_gmd,
@@ -1260,6 +1272,17 @@ class IngestStats:
             if len(self.unresolved) > 10:
                 lines.append(f"  ... and {len(self.unresolved) - 10} more")
         return "\n".join(lines)
+
+
+def _plain(v):
+    """A stats field as plain JSON: a set sorted, a path a string, containers element-wise."""
+    if isinstance(v, (set, frozenset)):
+        return sorted(_plain(x) for x in v)
+    if isinstance(v, (list, tuple)):
+        return [_plain(x) for x in v]
+    if isinstance(v, Path):
+        return str(v)
+    return v
 
 
 def _doc_authority(doc) -> float:

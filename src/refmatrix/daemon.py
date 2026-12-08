@@ -4404,6 +4404,7 @@ def _op_ingest_path(d: Daemon, args: dict, *, ingest_job: "str | None" = None) -
         # THIS op's, reset under the lock like the lists above.
         d._st().gmd_files_skipped = []
         d._st().gmd_files_covered = 0
+        d._st().gmd_reports = []  # the pass's report() text, THIS op's (bsd-350 B1)
         n = ingest_path(
             d._st(), path, source=source, semantic=semantic,
             yield_lock=_yield, yield_every=yield_every,
@@ -4422,7 +4423,9 @@ def _op_ingest_path(d: Daemon, args: dict, *, ingest_job: "str | None" = None) -
            # each; `gmd_pass_failure_message` turns them into the CLI's `Error:` line and the
            # `ingest_path_start` job's top-level `error`.
            "gmd_files_skipped": list(getattr(d._st(), "gmd_files_skipped", [])),
-           "gmd_files_covered": int(getattr(d._st(), "gmd_files_covered", 0))}
+           "gmd_files_covered": int(getattr(d._st(), "gmd_files_covered", 0)),
+           # every counter in report()'s words; `cli._say_gmd_report` prints it (bsd-350 B1)
+           "gmd_report": "\n".join(getattr(d._st(), "gmd_reports", []))}
     if gmd_failed:
         out["gmd_pass_error"] = getattr(d._st(), "gmd_pass_last_error", None)
     return out

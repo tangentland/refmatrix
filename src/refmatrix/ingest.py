@@ -1552,6 +1552,11 @@ def _ingest_markdown_gmd(s: Store, root: Path, *, ignore_root: "Path | None" = N
         skipped = [[str(p), e] for p, e in st.skipped_unparseable]
         s.gmd_files_skipped = list(getattr(s, "gmd_files_skipped", [])) + skipped
         s.gmd_files_covered = getattr(s, "gmd_files_covered", 0) + len(gmd_paths)
+        # The pass's whole report rides back the same way (bsd-350 B1, 2026-12-08): the
+        # fields above were picked one by one, and every counter not picked
+        # (`commit_unresolved` among them) reached no `rmx ingest` output. The daemon's
+        # `ingest_path` op and the CLI's in-process leg return it as `gmd_report`.
+        s.gmd_reports = list(getattr(s, "gmd_reports", [])) + [st.report()]
     except Exception as exc:  # noqa: BLE001 — printed, counted, and the files kept
         print(f"rmx ingest: GMD pass failed ({type(exc).__name__}: {exc}); "
               f"registering {len(gmd_paths)} markdown file(s) as plain docs",
