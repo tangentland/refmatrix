@@ -292,6 +292,11 @@ rel: implements -> [[agent-brief-green-331#amendments]]
   and synced logs exactly its `untrack`) fails a never-log `purge_path`, the first an
   always-log one (u1).
 
+Run once at `8dc919af` (one lane start, `green-331-8dc919af`): `test_sync_and_extras.py`
+(the cancel test's two legs with it), the bug-670 test's two cases, `test_sync_gmd_routing.py`,
+`test_sync_fails_loudly.py`: **56 passed**. Rows bug-669 and bug-670 are in the registry's
+`#new` table, `open` until the merge records them fixed on master (R162). {#a6-body}
+
 ## Spec issues {#spec-issues}
 
 spec issues: (1) R3 `bridge-memory-coref` needs the content-hash meta write logged (above);
