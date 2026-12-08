@@ -997,6 +997,9 @@ def _b1_tree() -> Path:
         _put(root / rel, text)
     shutil.copytree(REPO / "tools" / "gmd", root / "tools" / "gmd", dirs_exist_ok=True)
     shutil.copy2(REPO / "scripts" / "bsd-tally.py", root / "scripts" / "bsd-tally.py")
+    for rel in ("scripts/checks/gmd-lint.sh", "scripts/checks/dev-python.sh"):
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(REPO / rel, root / rel)
     r = _migrate(root)
     assert r.returncode == 0, f"fixture: records-migrate.py: exit {r.returncode}\n{_out(r)}"
     return root
@@ -1008,8 +1011,10 @@ def test_a_record_that_does_not_parse_is_refused(case):
     file that yields no record (a finding at `gmd: "0.1"`, a note paragraph between a record's
     heading and its attributes, an unreadable finding, a POP queue row with such a note) and
     whose views are then rendered by hand is not dropped in silence: `scripts/bsd-tally.py`
-    exits 1 naming the finding's file, and `scripts/lint-gmd.sh --check` exits 1 naming the
-    record's file. The control, a new finding record that parses, passes both. HEAD
+    exits 1 naming the finding's file, and the gate exits 1 naming the record's file, both
+    through `scripts/lint-gmd.sh --check` and through the commit check's own entry,
+    `scripts/checks/gmd-lint.sh` with `RMX_CHECK_ON=commit` and the record in
+    `RMX_CHECK_FILES` (the A4 addendum). The control, a new finding record that parses, passes both. HEAD
     (`56c5cb72`): both exit 0 and the row is gone from its view (the control passes there)."""
     plant, names, tallied = B1_CASES[case]
     root = _b1_tree()
@@ -1031,13 +1036,22 @@ def test_a_record_that_does_not_parse_is_refused(case):
                 f"{case}: bsd-tally.py exit {t.returncode}, want {want}\n{_out(t)[-2000:]}")
             if names:
                 assert names in _out(t), f"{case}: bsd-tally does not name {names}:\n{_out(t)}"
-        g = _run(["bash", root / "scripts" / "lint-gmd.sh", "--check"], cwd=root,
-                 env=gmd_gate_tree.gate_env(dev_python=True))
+        env = gmd_gate_tree.gate_env(dev_python=True)
+        rel = planted.relative_to(root).as_posix()
+        # the wrapper's check-only run, and the commit check's own entry as the runner calls
+        # it (bsd-353, the A4 addendum): `RMX_CHECK_ON=commit`, the commit's files
+        gates = {"lint-gmd.sh --check": _run(["bash", root / "scripts" / "lint-gmd.sh",
+                                              "--check"], cwd=root, env=env),
+                 "checks/gmd-lint.sh": _run(["sh", root / "scripts" / "checks" / "gmd-lint.sh"],
+                                            cwd=root, env={**env, "RMX_CHECK_ON": "commit",
+                                                           "RMX_CHECK_FILES": rel})}
         want = 0 if names is None else 1
-        assert g.returncode == want, (
-            f"{case}: lint-gmd.sh --check exit {g.returncode}, want {want}\n{_out(g)[-3000:]}")
-        if names:
-            assert names in _out(g), f"{case}: the gate does not name {names}:\n{_out(g)[-3000:]}"
+        for gate, g in gates.items():
+            assert g.returncode == want, (
+                f"{case}: {gate} exit {g.returncode}, want {want}\n{_out(g)[-3000:]}")
+            if names:
+                assert names in _out(g), (
+                    f"{case}: {gate} does not name {names}:\n{_out(g)[-3000:]}")
     finally:
         if planted is not None and planted.exists():
             planted.chmod(stat.S_IRUSR | stat.S_IWUSR)
