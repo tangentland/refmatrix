@@ -3384,7 +3384,7 @@ rel: catalogs -> [[finished-bugs]]
 
 ## New rows {#new}
 
-Append a new bug here as one row (the 11 columns below); the next `scripts/bug-registry-tidy.py` run moves it into the index and [[#details]]. File(s) names each site as `` `<sha>:<path>:<line>` (`<qualname>`: `Class.method`, `function` or `<module>`, L582) `` at the sha the bug was seen in, and Root cause says `introduced by <sha>` or `introduced: unknown` (L578). Each site is followed by its line's exact text (`"<line text>"`, trimmed, at most 120 characters); a bug with siblings adds `pattern: /<regex>/ (<n> at <sha>)`, any `|` written `\|` (L579). {#new-body}
+Append a new bug here as one row (the 11 columns below); the next `scripts/bug-registry-tidy.py` run moves it into the index and [[#details]]. File(s) names each site as `` `<sha>:<path>:<line>` (`<qualname>`: `Class.method`, `function` or `<module>`, L582) `` at the sha the bug was seen in, and Root cause says `introduced by <sha>` or `introduced: unknown` (L578). Each site is followed by its locator (`"<line text>"`: the whole text of the shortest run of one to three lines from the site that is unique in its qualname's body, joined by ` ⏎ `, uncapped; `locator: ambiguous (<n>)` past three, L583); a bug with siblings adds `pattern: /<regex>/ (<n> at <sha>)`, any `|` written `\|` (L579). {#new-body}
 
 | ID | Symptom / error | File(s) | Root cause | Fix | Tags | Status | Seen | Family | Prior | Guard |
 |----|----|----|----|----|----|----|----|----|----|----|

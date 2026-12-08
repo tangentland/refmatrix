@@ -26,8 +26,13 @@ registries). The threshold to log is LOW — when in doubt, log it.
     or `<module>` for module-level code (it survives edits and links method, class and module,
     L582), and the root
     cause names `introduced by <sha>` when known (`git log -S`, blame), else
-    `introduced: unknown` (L578). Each site is followed by its line's exact text, trimmed, at
-    most 120 characters: `` `<sha>:<path>:<line>` (`<qualname>`) "<line text>" ``; a bug with
+    `introduced: unknown` (L578). Each site is followed by its locator: the exact text, whole and
+    uncapped, of the shortest run of one to three consecutive lines from the site that is unique
+    in its qualname's body (else its file), the lines joined by ` ⏎ `:
+    `` `<sha>:<path>:<line>` (`<qualname>`) "<line text>" ``, or `locator: ambiguous (<n>)` when
+    three lines are not enough (L583; one line is unique in its file 77% of the time, three
+    97%); `scripts/bug-site.py <path>:<line>` prints the whole site once it lands (POP row wh),
+    until then write it by hand. A bug with
     siblings adds `pattern: /<regex>/ (<n> at <sha>)`, its match count at that sha, with any `|`
     written `\|` (L579). The line text re-finds the site (`git grep -F`) and dates it
     (`git log -S'<line text>' --reverse -- <path>` gives `introduced by`).

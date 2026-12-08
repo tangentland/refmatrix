@@ -100,7 +100,9 @@ empty cell, an out-of-set cell or a contradiction). The value sets of the prior-
 **Sites (L578).** Quote each BULLSHIT and GATE site as `` `<sha>:<path>:<line>` (`<qualname>`: `Class.method`, `function` or `<module>`, L582) ``
 at the sha of the tree you read (the range's head), and name `introduced by <sha>` when you can
 find it (`git log -S`, blame), else `introduced: unknown`; the lead copies both into the bug row.
-Follow each site with its line's exact text (`"<line text>"`, at most 120 characters), and for a
+Follow each site with its locator (`"<line text>"`: the whole text of the shortest run of one to
+three lines from the site that is unique in its qualname's body, joined by ` ⏎ `, uncapped,
+L583), and for a
 finding with siblings `pattern: /<regex>/ (<n> at <sha>)`, the census you ran (L579).
 
 ## One pass, and close the loop (L165, L166)
