@@ -547,8 +547,8 @@ with 36.1, 36.8, 35.0 and row wh merged). {#red-lead}
 
 For the lead (L562), options and my pick; the spec is written on the picks. **Answered by the
 lead (A2, 2026-12-08): Q1, Q3, Q4 and Q5 each (a). Q2 by the user (L593, A4): every memory
-file moves to 0.2** (wider than pick (a)), folded as D8 to D10. Q6 and Q7 are new with A4.
-{#questions-lead}
+file moves to 0.2** (wider than pick (a)), folded as D8 to D10. **Q6 and Q7 (new with A4),
+answered by the lead (A5): each (a).** {#questions-lead}
 
 1. **Q1 The Family `other` and the type `other` share the anchor `#other`** {#q1}: (a) Family
    `other` takes no `mechanism:` scope (it names no mechanism; the column keeps it, L572);
