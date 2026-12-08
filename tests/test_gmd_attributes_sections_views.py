@@ -1526,15 +1526,13 @@ def test_view_sort_takes_order_then_anchor(tmp_path):
 
 
 def _view_records(path: Path) -> list:
+    """`view_records(path)`: a list in document order of `{"params": {...}, "records": [...]}`,
+    one per view (the lead's A2, `#red-settled`); returned as (params, records) pairs here."""
     views = load_lint().view_records(path)
-    norm = []
-    for v in views:
-        if isinstance(v, dict):
-            norm.append((v["params"], v["records"]))
-        else:
-            params, records = v
-            norm.append((params, records))
-    return norm
+    assert isinstance(views, list) and all(
+        isinstance(v, dict) and isinstance(v.get("params"), dict)
+        and isinstance(v.get("records"), list) for v in views), views
+    return [(v["params"], v["records"]) for v in views]
 
 
 def test_view_records_are_what_the_render_shows(tmp_path):
@@ -1570,45 +1568,34 @@ def test_view_records_are_what_the_render_shows(tmp_path):
 
 def test_view_render_renders_only_the_stale_views_under_a_dir(tmp_path):
     """C6 (`#amend-render`): under a directory the stale view is written and named; the fresh
-    doc's bytes and mtime are unchanged (mutant 15); a doc whose file changes between the read
-    and the write is refused and named, exit 1, the rest rendered; a second run prints nothing,
-    exit 0; `--dry-run` names the stale view and writes nothing.
+    doc's bytes and mtime are unchanged (mutant 15); a second run prints nothing, exit 0;
+    `--dry-run` names the stale view and writes nothing.
 
-    The changed doc is staged with the directory lock (lead's answer to red-350's C6 question):
-    it sits in its own subdir, a helper holds that subdir's lock, the render reads it and waits,
-    the doc is edited, the lock is released."""
+    The spec's "a doc whose file changes between the read and the write" case is dropped (the
+    lead's A2, `#red-settled`): `view render` builds from the current file under the lock and runs
+    `section set`'s step 7 re-read, which B5 tests; D4 names the lockless window as open."""
     d = repo_dir(tmp_path / "tree")
     put(d / "r.md", C2_RECORDS)
     put(d / "sub" / "r.md", C2_RECORDS.replace("id: r", "id: rs"))
     stale = put(d / "s.md", view_doc({"v": ("from=r.md cols=@anchor,k", C2_TABLE)},
                                      doc_id="s"))
+    stale2 = put(d / "sub" / "c.md", view_doc({"v": ("from=r.md cols=@anchor,k", C2_TABLE)},
+                                              doc_id="c"))
     fresh = put(d / "f.md", view_doc({"v": ("from=r.md cols=@anchor,k", C2_TABLE)},
                                      fresh={"v"}, doc_id="fr"))
-    changed = put(d / "sub" / "c.md", view_doc({"v": ("from=r.md cols=@anchor,k", C2_TABLE)},
-                                               doc_id="c"))
-    dry_s, dry_f = snap(stale), snap(fresh)
+    s0, c0, f0 = snap(stale), snap(stale2), snap(fresh)
     r = gmd("view", "render", d, "--dry-run")
-    assert r.returncode == 0 and "s.md#v" in r.stdout, out(r)
-    assert snap(stale) == dry_s and snap(fresh) == dry_f
-    f0 = snap(fresh)
-    holder = _hold(d / "sub")
-    try:
-        p = subprocess.Popen(["bash", str(GMD), "view", "render", str(d)],
-                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-        deadline = time.monotonic() + 20
-        while stale.read_text() == dry_s[0].decode() and time.monotonic() < deadline:
-            time.sleep(0.05)
-        changed.write_text(changed.read_text().replace("## V {#v}", "## V {#v}\n\nEdited."))
-    finally:
-        _release(holder)
-    o, e = p.communicate(timeout=60)
-    assert p.returncode == 1 and "c.md" in o + e, o + e
-    assert "rendered" in o and "s.md#v" in o, o
-    assert stale.read_text() == view_doc({"v": ("from=r.md cols=@anchor,k", C2_TABLE)},
-                                         fresh={"v"}, doc_id="s")
+    assert r.returncode == 0 and "s.md#v" in r.stdout and "c.md#v" in r.stdout, out(r)
+    assert "f.md" not in r.stdout, out(r)
+    assert (snap(stale), snap(stale2), snap(fresh)) == (s0, c0, f0), "the dry run wrote"
+    r = gmd("view", "render", d)
+    assert r.returncode == 0, out(r)
+    assert "rendered" in r.stdout and "s.md#v" in r.stdout and "c.md#v" in r.stdout, out(r)
+    assert "f.md" not in r.stdout, out(r)
+    for f, i in ((stale, "s"), (stale2, "c")):
+        assert f.read_text() == view_doc({"v": ("from=r.md cols=@anchor,k", C2_TABLE)},
+                                         fresh={"v"}, doc_id=i), f.read_text()
     assert snap(fresh) == f0, "a fresh view's file was rewritten"
-    changed.write_text(view_doc({"v": ("from=r.md cols=@anchor,k", C2_TABLE)}, fresh={"v"},
-                                doc_id="c"))
     r = gmd("view", "render", d)
     assert r.returncode == 0 and r.stdout.strip() == "", out(r)
 
