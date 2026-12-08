@@ -226,6 +226,44 @@ def test_prompt_recall_delivers_an_amended_memory_with_no_amended_by_line(
     assert not said, f"{said[0]!r} delivered"
 
 
+def _capture_record(root, query_id: str) -> dict:
+    """The call's ONE injection-capture record (task 31.5), by its query id."""
+    recs = []
+    for f in sorted((root / "injection-capture").glob("capture-*.jsonl")):
+        recs += [json.loads(x) for x in f.read_text(encoding="utf-8").splitlines() if x]
+    mine = [c for c in recs if c.get("query_id") == query_id]
+    assert len(mine) == 1, f"fixture: capture records for the call: {len(mine)}"
+    return mine[0]
+
+
+@pytest.mark.parametrize("via", ["hook", "mod"])
+def test_prompt_recall_push_row_counts_the_edge_lines_it_strips(
+        supersede_store, _live_logs_untouched_here, monkeypatch, via):
+    """bug-705 (bsd-342 S5, probes A and B): the prompt_recall push's query.log row carries
+    `edge_lines_removed`, through the generated hook (the CLI's verb path,
+    `cli/memory_cmds.py`) and through the mod's push (the verb's own row, `verbs.py`). The count
+    is the edge lines of the rows handed to the packer -- every recall hit of the call's capture
+    record, delivered or not -- though the pack is a pointer list that delivers no body
+    (`#d3-count`: an upper bound on the delivered lines)."""
+    before = h.line_count(supersede_store / "query.log")
+    if via == "hook":
+        text, _err, _evs, row = _hook_recall(supersede_store, "UserPromptSubmit",
+                                             _SUP["fenced_recall"])
+    else:
+        monkeypatch.setenv("RMX_RERANK", "0")
+        text = _mod_push(supersede_store, _SUP["fenced_recall"])
+        rows = [q for q in h.query_rows(supersede_store)[before:] if q.get("kind") == "recall"]
+        assert len(rows) == 1, rows
+        row = rows[0]
+    assert "b325_fenced_note" in [r["name"] for r in h.pack_rows(text)], text
+    assert "Check it with" not in text, "fixture: the pointer pack delivered a body"
+    hits = [b["name"] for b in _capture_record(supersede_store, row["query_id"]).get("blocks")
+            or [] if b.get("kind") == "recall_hit"]
+    want = sum(len(h.gmd_edge_lines(_stored(n))) for n in hits if _stored(n))
+    assert want > 0, f"fixture: the hits hold no edge line: {hits}"
+    assert row.get("edge_lines_removed") == want, (via, want, row)
+
+
 def test_prompt_recall_hook_cycle_is_loud_once_and_delivers_the_originals(
         supersede_store, _live_logs_untouched_here):
     """bug-325 #fix 1: A supersedes B supersedes A. Both originals are delivered (never
@@ -239,7 +277,7 @@ def test_prompt_recall_hook_cycle_is_loud_once_and_delivers_the_originals(
     assert row.get("supersede_cycles") == 1, row
 
 
-@pytest.mark.parametrize("served_by", ["daemon", "replica"])
+@pytest.mark.parametrize("served_by", ["daemon", "replica", "json"])
 def test_session_start_hook_delivers_the_live_successors_and_no_amendment_line(
         supersede_store, supersede_replica, _live_logs_untouched_here, served_by):
     """bsd-325 r1 S1 (the lead's ruling: SessionStart is a hook entry point): the 7-day window
@@ -248,6 +286,20 @@ def test_session_start_hook_delivers_the_live_successors_and_no_amendment_line(
     the CLI's replica fall-through (daemon down), and counts the three substitutions on its
     query.log row. Task 34.2 R3 (D2 `#d2-amended`, inverting bug-325's pin): the amended memory
     carries no `amended by:` line; the window also holds the fenced note (fresh, R2)."""
+    if served_by == "json":
+        # bug-706 (bsd-342 S6, probe D): `rmx memory recall --session-start --json` is a push
+        # by its flags and prints its rows whole, so an `amended_by` key attached to a row and
+        # never rendered (green-342's M5) is printed here; its bodies are stripped too.
+        r = h.run_rmx(["memory", "recall", "--session-start", "--k", "12", "--json"],
+                      root=supersede_store)
+        assert r.returncode == 0, r.stderr[-1500:]
+        rows = json.loads(r.stdout)
+        base = [x for x in rows if x.get("name") == "b325_amend_base"]
+        assert base, [x.get("name") for x in rows]
+        assert "amended_by" not in base[0], f"amended_by printed: {base[0].get('amended_by')}"
+        fen = [x for x in rows if x.get("name") == "b325_fenced_note"]
+        assert fen and not h.edge_lines_in(fen[0]["content"]), fen
+        return
     root = supersede_store if served_by == "daemon" else supersede_replica
     text, err, evs, row = _hook_recall(root, "SessionStart")
     if served_by == "replica":
