@@ -58,3 +58,14 @@ read `ch-builder-local` and `self-audit` first. {#lead}
 limits: tool_calls=250 commits=6 lane_runs=3 active_min=120
 
 ## Amendments {#amendments}
+- **A1 (2026-12-08, the lead, on bsd-350's changeset review `bsd-sw-2c97920e`, master
+  `3639ff84`: GO once S1's text lands; 0 BULLSHIT).** Fold all three now, in files you already
+  changed (L599 (2)); they close in the report, no registry rows: (1) **S1:** each pauses line
+  `rmx switch NAME` prints (scan-prompt's too) says a paused push writes no `query.log` row,
+  event or capture; (2) **S2:** a test that can fail for "the paused curator line is not marked
+  said": the same session calls while paused, then after the switch is back on, and the line
+  prints (mutant `852845ce`, which marks it said while paused, must fail it); (3) **M1:** the
+  mod-path recall check asserts the pushed text is empty (`text == ""`), not `mode`. Run
+  `tests/test_scan_prompt_dedup.py` and `tests/test_verb_parity.py` once at your committed sha
+  (your last lane start; the parity test is green on master since `4290417e`, bug-679), and
+  `852845ce`'s mutant against the S2 test inside that run if you can, else say so. Report.
