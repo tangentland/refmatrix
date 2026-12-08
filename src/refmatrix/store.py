@@ -972,13 +972,14 @@ _DERIVE_PASS_MODULES: "dict[str, tuple]" = {
     "ingest": ("ingest.py",),
     # The Python/markdown semantic passes — same module, same extractor family.
     "semantic": ("ingest.py",),
-    # GMD: frontmatter, anchors and `rel:` edges.
-    "gmd": ("ingest_gmd.py",),
+    # GMD: frontmatter, anchors and `rel:` edges. `gmd_syntax.py` holds the parser's edge-line
+    # patterns since task 34.2 D3 (2026-12-08): an edit there changes the edges the pass reads.
+    "gmd": ("ingest_gmd.py", "gmd_syntax.py"),
     # Claude Code session JSONLs -> GMD cards -> the sessions partition
     # (task 15.4). Two modules because the pass is two stages: the card is
     # written by `session_ingest.py` and indexed by `ingest_gmd.py`, and a
     # change to either one changes what the sessions graph contains.
-    "sessions": ("session_ingest.py", "ingest_gmd.py"),
+    "sessions": ("session_ingest.py", "ingest_gmd.py", "gmd_syntax.py"),
     # Dense vectors. `embedder.py` decides WHICH TEXT a row is embedded from —
     # the defect that made code retrieval search filenames lived there
     # (`project_dense_was_searching_filenames`) — and `vectors.py` writes the

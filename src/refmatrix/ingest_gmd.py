@@ -26,6 +26,7 @@ from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import Callable, Iterable
 
+from refmatrix.gmd_syntax import _CODE_FENCE_RE, _REL_RE
 from refmatrix.memory_layout import SAVESTATE_MTYPE
 from refmatrix.store import MemoryOwnershipError, Store
 
@@ -163,9 +164,9 @@ def prestage_hashes(store: Store, paths: list[Path], *,
 _ID_RE = re.compile(r"\{#([a-z0-9][a-z0-9._/-]*)([^}]*)\}")
 _WIKILINK_RE = re.compile(r"\[\[([^\[\]]+)\]\]")
 _HEADING_RE = re.compile(r"^(#{1,6})\s+(.*)$")
-_REL_RE = re.compile(
-    r"^rel:\s+([a-z][a-z0-9-]*)\s*->\s*(\S+(?:\s+\S+)*?)(?:\s*\{([^}]*)\})?\s*$"
-)
+# The edge-line patterns live in `gmd_syntax` (task 34.2 D3): the push channels' strip reads
+# them there, so the parser and the strip read one definition of an edge line.
+
 # Inline code is matched as CommonMark backtick RUNS — an opening run of N
 # backticks, not adjacent to another, closes at the next run of exactly N. The
 # old single-run pattern read a double-backtick span as two empty spans and
@@ -173,7 +174,6 @@ _REL_RE = re.compile(
 # tools/gmd/lint.py and slice.py, so the three parsers agree (bug-179 R3b,
 # 2026-11-09). Masking keeps the line length, so column offsets stay valid.
 _INLINE_CODE_RE = re.compile(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)")
-_CODE_FENCE_RE = re.compile(r"^(```|~~~)")
 _FRONTMATTER_DELIM = "---"
 _TITLE_TOKEN_RE = re.compile(r"[A-Za-z][A-Za-z0-9_-]{2,}")
 _BODY_TOKEN_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]{2,}")

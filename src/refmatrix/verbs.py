@@ -1639,6 +1639,8 @@ def memory_recall(root: Path, *, query: str | None = None, k: int = 10,
                                   cue=cue_req, **params)
         if sw_warn:                      # an unreadable switch marker, said on the answer too
             res.setdefault("warnings", []).extend(sw_warn)
+        if "edge_lines_removed" in res:  # task 34.2 D3: a push call's strip, counted on its row
+            t.extra["edge_lines_removed"] = int(res["edge_lines_removed"])
         if push:
             base_pack = dict(res)        # the packer's own result: the capture's blocks (31.5)
             held_view = recall_pack_holdout(root, uo_plan, list(res.get("memories") or []), res)
@@ -1854,14 +1856,49 @@ def _recall_pack_budget(channel: str, max_bytes: "int | None") -> int:
         raise VerbArgsError(str(e)) from e
 
 
-def _live_successors(root: Path, rows: "list[dict]", partition: str, warnings: "list[str]",
-                     left_s: "float | None") -> "tuple[list[dict], dict]":
-    """bug-325 (Q88 = a, L254): a hook recall's final rows with each superseded memory replaced
-    by its live successor(s), read from the verb-layer snapshot (never the writer), inside the
-    call's budget; a skip is said and counted (`supersede.live_rows`)."""
+def strip_push_rows(rows: "list[dict]") -> "tuple[list[dict], int]":
+    """Task 34.2 D2/D3 (2026-12-08): the rows with every memory body (`content`) less the lines
+    the GMD parser reads as `rel:` edges (`gmd_syntax.strip_edge_lines`), and how many lines
+    went. Every row, global ones included; a row whose body holds none is returned as it is."""
+    from refmatrix.gmd_syntax import strip_edge_lines
+    out: list[dict] = []
+    removed = 0
+    for r in rows:
+        body = r.get("content")
+        if isinstance(body, str) and body:
+            text, n = strip_edge_lines(body)
+            if n:
+                r = {**r, "content": text}
+                removed += n
+        out.append(r)
+    return out, removed
+
+
+def push_rows(read: "typing.Callable", rows: "list[dict]", warnings: "list[str]",
+              left_s: "float | None", *, project: bool,
+              merge: "typing.Callable[[list[dict]], list[dict]] | None" = None
+              ) -> "tuple[list[dict], dict | None, int]":
+    """THE row step of a push channel's recall (`supersede.HOOK_CHANNELS`), for the verb and the
+    CLI's replica fall-through alike. Returns `(rows, supersede stats or None, edge lines
+    removed)`.
+
+    1. bug-325 (Q88 = a, L254): with `project` rows, each superseded memory is replaced by its
+       live successor(s), read by `read(fn)` (the verb's snapshot, the CLI's replica), inside
+       the call's budget `left_s`; a skip is said and counted (`supersede.live_rows`). Global
+       rows are left as they are (the view reads the project store).
+    2. `merge` (the CLI fall-through's global leg, which comes after the supersede step there).
+    3. Task 34.2 D3: the strip, its own step on every row, global ones included, whether the
+       supersede step ran, was skipped or did not apply; the count is the call's
+       `edge_lines_removed`, 0 included. It is never inside `live_rows`, which a budget or a
+       failed read skips."""
     from refmatrix import supersede as supersede_mod
-    return supersede_mod.live_rows(lambda fn: snapshot_read(root, fn, partition=partition),
-                                   rows, warnings, left_s)
+    sup = None
+    if project and rows:
+        rows, sup = supersede_mod.live_rows(read, rows, warnings, left_s)
+    if merge is not None:
+        rows = merge(rows)
+    rows, removed = strip_push_rows(rows)
+    return rows, sup, removed
 
 
 def _live_turn(root: Path, session: "str | None") -> "int | None":
@@ -2198,10 +2235,11 @@ def _memory_recall_rows(root: Path, *, query: str | None = None, k: int = 10,
         rows = merge_scope(project_rows, grows, k, scope)
       from refmatrix import supersede as supersede_mod
       supersede_stats = None
-      if channel in supersede_mod.HOOK_CHANNELS and want_project and rows:
-        rows, supersede_stats = _live_successors(
-            root, rows, partition, warnings,
-            None if deadline is None else deadline - _time.monotonic())
+      edge_lines_removed = None
+      if channel in supersede_mod.HOOK_CHANNELS:
+        rows, supersede_stats, edge_lines_removed = push_rows(
+            lambda fn: snapshot_read(root, fn, partition=partition), rows, warnings,
+            None if deadline is None else deadline - _time.monotonic(), project=want_project)
       rows = attach_context(root, rows, degree, partition, warnings,
                             timeout=_left(120.0) if degree > 0 else 120.0)
     except VerbBusyError as e:
@@ -2214,6 +2252,8 @@ def _memory_recall_rows(root: Path, *, query: str | None = None, k: int = 10,
            "since_seconds": since_seconds, "warnings": warnings}
     if supersede_stats is not None:
         out["supersede"] = supersede_stats
+    if edge_lines_removed is not None:
+        out["edge_lines_removed"] = edge_lines_removed
     if pack:
         out.update(pack_recall(root, rows, mode=mode, query=query, k=k, max_bytes=max_bytes,
                                channel=channel, since=since if not widened else None,
@@ -3466,6 +3506,80 @@ def rules_check(root: Path, on: typing.Literal["commit", "merge", "release", "au
     return out
 
 
+ACTION_DEFAULTS.update({
+    # task 35.4 D2: a replace is a dry run until asked (1s); an attr_set applies unless asked
+    # not to (35.0 D4.3: a computed replace that needs no base).
+    ("rmx_section", "replace"): {"apply": False},
+    ("rmx_section", "attr_set"): {"apply": True},
+})
+
+
+@verb("rmx_section",
+      "Read or edit ONE section of a GMD doc by ref `<doc-id>#<anchor>` (or `<path>.md#<anchor>`, "
+      "`<project>/<doc-id>#<anchor>`, `[[...]]`), through the GMD toolkit, without reading the "
+      "rest of the file. action=read (default) returns {text, sha, bytes, lines, children, "
+      "truncated}, text cut to max_bytes. action=replace swaps the section for `content` (its "
+      "anchor line first): a dry run (diff, graph, lint) until apply=true with `base`, 12+ hex "
+      "of the section's `sha` from a read or a dry run; the write is refused when the section "
+      "changed since, or when it drops an anchor or edge not named in drop_anchors / drop_edges. "
+      "action=attr_get returns the node's attributes {attrs, inline}; action=attr_set sets "
+      "`values` (KEY=VALUE) and removes `unset` keys, and applies unless apply=false; it returns "
+      "the section's new `sha`, the base for a following replace. A write (replace, attr_set) "
+      "needs `repo`, the git work tree whose doc it writes. The lean edit: read, then replace "
+      "apply=true base=<sha[:12]>. A repeated write is a no-op (changed: false), except an "
+      "attr_set that unsets a key: its replay is refused naming the key, which says the first "
+      "call landed. Every result "
+      "names ref, doc_id, repo, path and the toolkit that ran. No store read or write: the "
+      "daemon's watcher ingests the written file.",
+      descriptions={
+          "ref": "<doc-id>#<anchor>; a doc ending in .md or .gmd is a path in the tree",
+          "base": "12 or more hex characters of the section's sha (from a read or a dry run); "
+                  "apply=true needs it unless the content is unchanged",
+          "drop_anchors": "anchors the replace may drop (each as its id, e.g. `sub`)",
+          "drop_edges": "edges the replace may drop, in the form a refusal prints: "
+                        "`#<owner> rel: <verb> -> <target>`",
+          "values": "attr_set: KEY=VALUE entries",
+          "unset": "attr_set: keys to remove from the attribute block",
+          "key": "attr_get: one key to read",
+          "max_bytes": "bound on a read's text and a replace's diff, whole lines; 0 means whole",
+          "repo": "the git work tree whose doc is read or written (required for a write; a "
+                  "read defaults to the store's project)",
+          "apply": "replace: write (default false, a dry run); attr_set: default true",
+      },
+      writes={"replace", "attr_set"},
+      # ADR 0008: a replayed write is the toolkit's no-op (`changed: false`), checked before base.
+      # One exception, stated in the description and the timeout text (bug-693, the lead's ruling
+      # (b) on bsd-354 S4): a replayed `unset` is refused naming the key (35.0 B6 keeps refusing
+      # an absent key, which catches a mistyped one), and that refusal says the first call landed.
+      idempotent_by={"replace": "natural", "attr_set": "natural"},
+      timeouts={"*": SYNC_DEADLINE_S})
+def section(root: Path, ref: str, *,
+            action: typing.Literal["read", "replace", "attr_get", "attr_set"] = "read",
+            content: "str | None" = None, base: "str | None" = None,
+            apply: "bool | None" = None, drop_anchors: "list[str] | None" = None,
+            drop_edges: "list[str] | None" = None, key: "str | None" = None,
+            values: "list[str] | None" = None, unset: "list[str] | None" = None,
+            max_bytes: int = 16000, repo: "str | None" = None) -> dict:
+    """task 35.4 (plan-35, POP row 1s): the section verb. Thin: the mechanics (the tree, the ref's
+    doc-id walk, the scope, the toolkit and its budget, the answer's mapping) are
+    `refmatrix.gmd_section` (ADR 0006: an engine module behind a thin verb); the extent, the
+    write contract, the lock and every anchor-level refusal are the GMD toolkit's. No daemon
+    call, as `rmx_rules_check`: the CLI runs it in its own process on its cwd's tree, the mod
+    tool in the daemon's verb host on the tree `repo` names."""
+    from refmatrix import gmd_section
+    try:
+        return gmd_section.run(
+            root, ref, action=action, content=content, base=base,
+            apply=bool(action_default("rmx_section", action, "apply", apply)),
+            drop_anchors=drop_anchors, drop_edges=drop_edges, key=key, values=values,
+            unset=unset, max_bytes=max_bytes, repo=repo,
+            deadline_s=gmd_section.deadline(float(verb_timeout("rmx_section", action))))
+    except gmd_section.SectionArgsError as e:
+        raise VerbArgsError(str(e)) from None
+    except gmd_section.SectionError as e:
+        raise VerbError(str(e)) from None
+
+
 # ---- the hook paths the mod takes over (task 24.2a R3, R4, R6, R8) ---------------------------
 #
 # Engine verbs (`surface="engine"`, d6): the model never calls them and they are no MCP tools; the
@@ -3626,6 +3740,9 @@ def scan_prompt(root: Path, *, text: str, session: str | None, max_tokens: int =
             # (the generated command discards stderr, so a cycle is COUNTED here).
             sup = trace.get("supersede") or {}
             tlog.extra.update({f"supersede_{k}": int(v) for k, v in sup.items()})
+            if "edge_lines_removed" in trace:
+                # task 34.2 D3: the memory bodies' edge lines the strip removed, its own field
+                tlog.extra["edge_lines_removed"] = int(trace["edge_lines_removed"])
             # The item rows' partitions, read on the store that served them (R10).
             annotate_items(s, trace.get("retrieved") or [])
             annotate_items(s, trace.get("delivered") or [])
@@ -5218,6 +5335,8 @@ CLI_MAP: dict[str, "tuple[str, ...] | None"] = {
     # bug-216 R14: the `denotes` derive (the op `denotes_link`).
     "rmx_derive_denotes": ("derive", "denotes"),
     "rmx_rules_check": ("rules", "check"),
+    # task 35.4 D2: the section verb's default action; its other actions are CLI_ACTIONS twins.
+    "rmx_section": ("section", "read"),
     # task 24.1 R5 (plan-24): the store's runtime identity.
     "rmx_store_identity": ("daemon", "identity"),
     # task 24.2a R10 (plan-24): the hook paths the mod takes over are twins of their engine verbs.
@@ -5336,6 +5455,10 @@ CLI_ACTIONS: dict[tuple[str, ...], tuple[str, str]] = {
     ("session", "recall"): ("rmx_session", "recall"),
     ("session", "show"): ("rmx_session", "show"),
     ("refine", "show"): ("rmx_refine", "show"),
+    # task 35.4 (Q1 = Q299 a): the section verb's write and attribute actions.
+    ("section", "replace"): ("rmx_section", "replace"),
+    ("section", "attr-get"): ("rmx_section", "attr_get"),
+    ("section", "attr-set"): ("rmx_section", "attr_set"),
 }
 
 # CLI-only BY DECISION. On 2026-10-06 the user accepted CLI-only commands for

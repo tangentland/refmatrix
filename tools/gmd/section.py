@@ -11,6 +11,13 @@ write contract of SPEC §6b, implemented here once for the shell, other projects
 Addressing is `FILE#ANCHOR` (SPEC §6a, the extent rules). Exit codes, for every subcommand:
 0 written or no-op, 1 refused (the reason is printed), 2 an invocation error.
 
+Streams (refmatrix task 35.4 D3, the rule a caller reads): on exit 0 stdout holds the result (with
+`--json`, exactly one JSON object); on exit 1 or 2 the reason is on stderr, whole, and stdout is
+empty. `attr get --json` prints `{anchor, kind, gmd, attrs, inline}`; `attr set --json` prints
+`{changed, applied, diff, attrs, sha}`, where `attrs` is the node's pairs after the call (on a dry
+run, the pairs the write would leave) and `sha` the section's sha after the call (on a dry run or a
+no-op, the current one), so it can be the `--base` of a following `section set`.
+
 Stdlib only, Python 3.9 (`/usr/bin/python3` on macOS): no `match`, no API newer than 3.9. The
 linter is the sibling `lint.py`, imported by path; it imports no sibling module.
 
@@ -19,9 +26,9 @@ Usage:
   gmd section set FILE#ANCHOR --content-file PATH|- [--apply --base HEX]
                   [--drop-anchor ID]... [--drop-edge EDGE]... [--max-bytes N]
                   [--lint-timeout S] [--lock-wait S] [--json]
-  gmd attr get  FILE#ANCHOR [KEY]
+  gmd attr get  FILE#ANCHOR [KEY] [--json]
   gmd attr set  FILE#ANCHOR KEY=VALUE... [--unset KEY]... [--dry-run] [--lint-timeout S]
-                [--lock-wait S]
+                [--lock-wait S] [--json]
   gmd edge get  FILE#ANCHOR [VERB] [--json]
   gmd edge set  FILE#ANCHOR VERB TARGET [KEY=VALUE...] [--unset KEY]... [--dry-run]
                 [--lint-timeout S] [--lock-wait S] [--json]
@@ -405,19 +412,47 @@ def cmd_section_get(argv: list[str]) -> int:
     return 0
 
 
+def inline_keys(t: Text, anchor: str, n: int) -> list[str]:
+    """The keys of the inline list `{#anchor k=v}` on the node's line `n`, in order: the pairs
+    `attr set` cannot change (`attr-conflict`). Lint's `attrs` merges them with the block's, so
+    they are read again from the line, with lint's own inline grammar."""
+    for m in lint.ID_RE.finditer(lint.strip_inline_code(t.lines[n - 1])):
+        if m.group(1) == anchor:
+            return list(lint.inline_attrs(m.group(2))[0])
+    return []
+
+
+def attr_record(t: Text, anchor: str) -> dict:
+    """`attr get --json`'s object (refmatrix task 35.4 `#d3-attr-json`): the node's pairs in
+    D2's order (inline first, then the block's; a 0.1 doc's inline pairs only) and the keys that
+    come from the inline list."""
+    n = locate(t, anchor)
+    kind = extent(t, n)[0]
+    attrs = node_attrs(t, anchor)
+    inline = [k for k in inline_keys(t, anchor, n) if k in attrs]
+    return {"anchor": anchor, "kind": kind, "gmd": t.doc.gmd_version, "attrs": attrs,
+            "inline": inline}
+
+
 def cmd_attr_get(argv: list[str]) -> int:
-    pos, _opt = _opts(argv, {})
+    pos, opt = _opts(argv, {"--json": "bool"})
     if len(pos) not in (1, 2):
-        raise Usage("gmd attr get FILE#ANCHOR [KEY]")
+        raise Usage("gmd attr get FILE#ANCHOR [KEY] [--json]")
     path, anchor = split_ref(pos[0])
     t = read_text(path)
-    locate(t, anchor)
-    attrs = node_attrs(t, anchor)
+    rec = attr_record(t, anchor)
+    attrs = rec["attrs"]
     if len(pos) == 2:
         key = pos[1]
         if key not in attrs:
             raise Refused(f"{path}#{anchor} carries no attribute `{key}`")
-        print(attrs[key])
+        rec["attrs"] = {key: attrs[key]}
+        rec["inline"] = [k for k in rec["inline"] if k == key]
+    if opt["--json"]:
+        print(json.dumps(rec, indent=2, ensure_ascii=False))
+        return 0
+    if len(pos) == 2:
+        print(attrs[pos[1]])
         return 0
     for k, v in attrs.items():
         print(f"{k}: {v}")
@@ -949,7 +984,19 @@ def cmd_attr_set(argv: list[str]) -> int:
                 raise Refused(f"#{anchor} has no attribute block")
             out_lines = _with_new_paragraph(t0, h, [f"{k}: {v}" for k, v in sets])
         res = _computed(t0, _join(t0, out_lines), lint_timeout=lt, dry=opt["--dry-run"])
-        res["attrs"] = {k: v for k, v in sets}
+        # task 35.4 `#d3-attr-json`: the node's pairs after the call and the section's sha after
+        # it. An applied write is read back here, inside the lock, so both are the file's; a dry
+        # run or a no-op keeps the current sha (a following `section set --base` matches it).
+        if res["applied"]:
+            t1 = read_text(path)
+            res["attrs"] = node_attrs(t1, anchor)
+            res["sha"] = section(t1, anchor)["sha"]
+        else:
+            after = {k: v for k, v in node_attrs(t0, anchor).items() if k not in opt["--unset"]}
+            for k, v in sets:
+                after[k] = v
+            res["attrs"] = after
+            res["sha"] = section(t0, anchor)["sha"]
         return res
 
     if opt["--dry-run"]:

@@ -1,7 +1,7 @@
 # GMD mirror manifest (task 35.0 D6): the upstream sha this mirror is pinned to, then each
 # mirrored file: `<local> <upstream> exact`, or `<local> <upstream> localized <upstream blob>
 # <local sha256>`. Checked by scripts/check-gmd-vendor.py; upstream is ~/claude_tools/gmd.
-sha 8a9514f0de72d778cfbe50b9da5617138d3e4db7
+sha 9f064f57ee6560855f02fdf89f7562b9c6b7cd04
 tools/gmd/lint.py lint.py exact
 tools/gmd/slice.py slice.py exact
 tools/gmd/audit.py audit.py exact
