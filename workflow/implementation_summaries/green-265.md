@@ -75,13 +75,18 @@ predictable, so ch-bsd's probe takes it. {#own-test}
 | `green-265-r1a.log` | `b90fa561` | `tests/test_memory_organise.py` | 1 failed, 42 passed (420 s) |
 | `green-265-r1b.log` | `b90fa561` | `test_save_state`, `test_savestate_mtype`, `test_global_memory`, `test_verb_parity`, `test_docs_generated`, `test_mod_gates` | 2 failed, 349 passed (326 s) |
 | `green-265-r2.log` (the verify) | `00cb8ef1` | all seven files above, `--durations=0` | 3 failed, 392 passed (710 s) |
+| `green-265-r3.log` (after A2 and A3) | `8850618c` | `test_memory_organise.py`, `test_savestate_mtype.py` | 82 passed (568 s) |
 
 {#tallies-table}
 
 The verify's 3 failures are the same as the first runs': R8 `[flat-cut-index-hook]` and R17
 `[subdir-unresolvable-inproc]` / `[-daemon]`. Each is a RED test that conflicts with an existing
 rule, and both conflicts were sent to the lead (L562) with options; see [[#spec-issues]].
-GREEN's own test passes in r2 (0.35 s). {#tallies-note}
+GREEN's own test passes in r2 (0.35 s). The lead ruled both conflicts as option (a): L606
+for R17, which red-265 amended in A2 (`03d1b807`), and L607 for R8, amended in A3
+(`0f472636`). `8850618c` merges red-265 `86174807` and master `a20d8a2a`; neither merge changed
+`src/`. The run of the two files whose tests changed, at that sha, is green (r3, the one extra
+run granted, 11 of 11). {#tallies-note}
 
 ## Wall times {#wall-times}
 
@@ -145,17 +150,13 @@ caches were cleared after the batch. {#mutants-note}
 ## Spec issues {#spec-issues}
 
 spec issues:
-- **R17 [subdir x unresolvable] (2 ids)** conflicts with the suite. An unmarked dir outside
+- **R17 [subdir x unresolvable] (2 ids)** conflicted with the suite. An unmarked dir outside
   `~/.claude/projects` is also how `test_ac1_top_level_hand_typed_savestate_is_stored_as_recall_state`
-  (in the same file) and `test_memory_compile_scope.py::test_twin_the_global_store_says_it_skips_the_index`
-  bridge, and nothing tells the two apart. Built as option (a): an unplaceable FILE is
-  refused; an unplaceable DIR is its own memdir, as before. Sent to the lead; awaiting the
-  ruling.
-- **R8 [flat-cut-index-hook]** models a hand-shortened hook (not a prefix of the derived
-  prose, on a line with room). `memory_index._index_hook_wins` keeps such a hook by design
-  (ch-bsd 26.1 r3 #s-1), and organise does not touch hooks (the spec's `#d5-apply` step 6;
-  memory_index.py is not touched). Proposed: RED amends the fixture to the r4 shape. Sent to
-  the lead; awaiting the ruling.
+  bridges. Resolved by L606 (a): an unplaceable FILE is refused; an unplaceable DIR is its own
+  memdir. red-265 A2 amended the pair, and AC-7 `#d8-body` says so.
+- **R8 [flat-cut-index-hook]** modelled a hand-shortened hook, which
+  `memory_index._index_hook_wins` keeps by design (26.1 r3 #s-1). Resolved by L607 (a):
+  red-265 A3 rebuilt CUT_HOOK in 26.1 r4's prefix shape, and memory_index.py is untouched.
 - **AC-9** is red-265's (the log stands; the finding goes to 27.5), not mine.
 
 {#spec-issues-body}
@@ -174,8 +175,10 @@ SA-10 power:   RED's tests were seen failing at 7ecf78bc (red-265.md #tests). GR
                Mutants m1-m7 each failed their killing test (#mutants).
 SA-8 handoff:  a backup that fails after a successful stage -> ch-bsd's probe (#own-test);
                R9's "target appears" -> ch-bsd's probe (spec #risks, Q2 = a); R17 and R8
-               conflicts -> the lead's rulings (#spec-issues); bug-624 and bug-213 close at
-               the merge (the lead writes the registry status with the merge sha).
+               conflicts -> L606, L607 (#spec-issues); mutant m8 ("refuse every unplaceable
+               directory", A2) built at b1bff5c9, run pending the lead's grant of a 12th
+               lane run; bug-624 and bug-213 close at the merge (the lead writes the
+               registry status with the merge sha).
 ```
 
 {#self-audit-body}
