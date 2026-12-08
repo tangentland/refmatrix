@@ -68,3 +68,16 @@ report and the scripts that produce it: no spec, no `src/`, no test. First read
 limits: tool_calls=450 commits=10 lane_runs=1 active_min=150
 
 ## Amendments {#amendments}
+
+- **A1 (ask: gap; `#lead` (A)'s "about 30, 100 and 300 first-parent commits"; asked by the
+  first meas-loc before it stopped at 2026-12-08T01:12Z, answered by the lead on re-dispatch):** 30 back
+  from `66ddc916` is `fbe0c9ed`, and no file under `src/` differs between it and the base, so it
+  measures nothing → option (b): the shas 100, 300, 1000 and 2000 first-parent commits back from
+  `66ddc916` (`e3a7f8ac`, `74051929`, `341295f9` before the `cli` package split, `502c2e5b`;
+  23, 61, 127 and 167 `src/` files differ from the base), 120 sites each, 480 in all. Sites are
+  mapped to `66ddc916`, not to the re-dispatch's master, so the four shas stay as stated. Ground
+  truth: `git blame --reverse --first-parent -w -M -C <sha>..66ddc916` per file. Pre-register a
+  check of it: a sample of lines at `341295f9`'s `src/refmatrix/cli.py` whose literal is unique
+  at the base, and the share blame calls gone that the literal finds; if blame does not follow
+  the split, say so in `#deviations` and fall back to the literal plus `git log -L` for the
+  moved lines, with both numbers.
