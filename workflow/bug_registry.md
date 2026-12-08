@@ -231,17 +231,17 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-627 | 2026-12-07 | - | [after-240 (24.0's AFTER run, 2026-12-07): the mod's turn-end summarize, rmx_focus, has a…](#bug-627) | open | - | 1 | budget-latency | prose-only |
 | bug-628 | 2026-12-07 | - | [after-240 (24.0's AFTER run, 2026-12-07): the mod's health tick calls rmx_store_identity…](#bug-628) | open | - | 1 | budget-latency | prose-only |
 | bug-629 | 2026-12-07 | - | [after-240 (24.0's AFTER run, 2026-12-07): with the mod's classes stood down, the largest…](#bug-629) | open | - | 1 | budget-latency | prose-only |
-| bug-630 | 2026-12-07 | - | [arch-295b, 2026-12-07: the fixed-is-reachable check flagged its merge of master into its…](#bug-630) | open | `1bce5669` | 3 | docs-process | prose-only |
-| bug-631 | 2026-12-07 | - | [arch-350's 35.0 D7 spec, 2026-12-07 (corrected by arch-350): on the merge of 8985f393 in…](#bug-631) | open | - | 2 | budget-latency | prose-only |
+| bug-630 | 2026-12-07 | - | [arch-295b, 2026-12-07: the fixed-is-reachable check flagged its merge of master into its…](#bug-630) | fixed (`215cd81f`) | `215cd81f` | 3 | docs-process | tests/test_instruction_checks.py::test_… |
+| bug-631 | 2026-12-07 | - | [arch-350's 35.0 D7 spec, 2026-12-07 (corrected by arch-350): on the merge of 8985f393 in…](#bug-631) | open (F2, F6 fixed `215cd81f`; F1 waits for 35.0's toolkit change) | `215cd81f` | 2 | budget-latency | tests/test_instruction_checks.py::test_… |
 | bug-632 | 2026-12-07 | - | [arch-331's 33.1 spec (Q-d, 2026-12-07): a Lance vector delete made inside a…](#bug-632) | open | - | 1 | graph-consistency | prose-only |
 | bug-633 | 2026-12-07 | - | [fix-626 (2026-12-07): _read_with_fallback(private=True) still waits on the writer lock…](#bug-633) | open | - | 1 | daemon-concurrency | prose-only |
 | bug-634 | 2026-12-07 | - | [fix-626 (2026-12-07): other cli-pool ops wait on the writer lock with no bound and run…](#bug-634) | open | - | 1 | daemon-concurrency | prose-only |
-| bug-636 | 2026-12-07 | - | [perf-cc F5 (2026-12-07): checks.hook_context (checks.py:183-204) lacks the PostToolUse…](#bug-636) | open | - | 1 | generated-config | prose-only |
-| bug-637 | 2026-12-07 | - | [perf-cc F8 (2026-12-07): seen-failing reads an added implementation summary twice…](#bug-637) | open | - | 1 | other | prose-only |
-| bug-638 | 2026-12-07 | - | [perf-cc F10 (2026-12-07, not measured: the live daemon is off-limits): rmx_rules_fire is…](#bug-638) | open | - | 1 | daemon-concurrency | prose-only |
-| bug-639 | 2026-12-07 | - | [perf-cc F11 (2026-12-07): instructions.decide recomputes hook_temp_roots() for every…](#bug-639) | open | - | 1 | budget-latency | prose-only |
-| bug-640 | 2026-12-07 | - | [perf-cc F13 (2026-12-07): a check the dispatcher's budget cuts is reported wrongly in…](#bug-640) | open | - | 1 | silent-failure | prose-only |
-| bug-641 | 2026-12-07 | - | [perf-cc F14 (2026-12-07): the commit-check leg applies the dispatcher's own project's…](#bug-641) | open | - | 1 | generated-config | prose-only |
+| bug-636 | 2026-12-07 | - | [perf-cc F5 (2026-12-07): checks.hook_context (checks.py:183-204) lacks the PostToolUse…](#bug-636) | fixed (`215cd81f`) | `215cd81f` | 1 | generated-config | tests/test_instruction_checks.py::test_… |
+| bug-637 | 2026-12-07 | - | [perf-cc F8 (2026-12-07): seen-failing reads an added implementation summary twice…](#bug-637) | fixed (`215cd81f`) | `215cd81f` | 1 | other | tests/test_instruction_checks.py::test_… |
+| bug-638 | 2026-12-07 | - | [perf-cc F10 (2026-12-07, not measured: the live daemon is off-limits): rmx_rules_fire is…](#bug-638) | fixed (`215cd81f`) | `215cd81f` | 1 | daemon-concurrency | tests/test_instruction_dispatch.py::tes… |
+| bug-639 | 2026-12-07 | - | [perf-cc F11 (2026-12-07): instructions.decide recomputes hook_temp_roots() for every…](#bug-639) | fixed (`215cd81f`) | `215cd81f` | 1 | budget-latency | tests/test_instruction_dispatch.py::tes… |
+| bug-640 | 2026-12-07 | - | [perf-cc F13 (2026-12-07): a check the dispatcher's budget cuts is reported wrongly in…](#bug-640) | fixed (`215cd81f`) | `215cd81f` | 1 | silent-failure | tests/test_instruction_dispatch.py::tes… |
+| bug-641 | 2026-12-07 | - | [perf-cc F14 (2026-12-07): the commit-check leg applies the dispatcher's own project's…](#bug-641) | fixed (`215cd81f`) | `215cd81f` | 1 | generated-config | tests/test_instruction_dispatch.py::tes… |
 | bug-643 | 2026-12-07 | - | [bsd-0931 M1 (2026-12-07): handoff.py:497-503: a failed flat-index line replace prints…](#bug-643) | open | - | 1 | memory-session | prose-only |
 | bug-644 | 2026-12-07 | - | [bsd-0931 M2 (2026-12-07): the bug-208 guard SAVE_STATE_WRITERS names six functions and…](#bug-644) | open | - | 1 | memory-session | prose-only |
 | bug-645 | 2026-12-07 | - | [bsd-0931 B2 (2026-12-07): L559 changed the ch-bsd pass rules and named ORCHESTRATION,…](#bug-645) | open | - | 2 | docs-process | prose-only |
@@ -2700,11 +2700,11 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Symptom:** arch-295b, 2026-12-07: the `fixed-is-reachable` check flagged its merge of master into its branch (`d5215241`) with "bug-605..623 newly fixed off master", though the merged `workflow/bug_registry.md` is byte-identical to master's `8985f393`; seen again on its next master merge (`dc9d6734`, bug-208)
 - **Files:** the rules check `fixed-is-reachable`
 - **Root cause:** confirmed by perf-cc F4: `_Env.old` is the first parent only (`checks.py:573-578`, used at :740-746), so a merge of master into a branch reads master's newly fixed rows as new
-- **Fix:** open: a merge's newly fixed row must differ from that row in every parent (checked in memory on five real merges: d5215241 10 → 0, dc9d6734 1 → 0, 3aca3122 1 → 1); seen again 2026-12-07 on arch-350's merge of master `1bce5669` (bug-642's `fixed` row, recorded on master)
-- **Status:** open
+- **Fix:** `215cd81f` (fix-cc): `builtin_fixed_is_reachable` reads the row in every parent (`_Env.parents` / `olds`: a made commit's parents, or HEAD and the MERGE_HEAD tips while it is made); a row is newly fixed only when it differs from that row in all of them; seen again 2026-12-07 on arch-350's merge of master `1bce5669` (bug-642's `fixed` row, recorded on master)
+- **Status:** fixed (`215cd81f`)
 - **Tags:** rules-check, false-positive, merge
 - **Prior:** `none` / n/a / novel
-- **Seen:** 3 · family docs-process · guard prose-only
+- **Seen:** 3 · family docs-process · guard tests/test_instruction_checks.py::test_merge_being_made[master-into-branch-fixed-by-master], [fixed-in-merge-commit-off-history]; tests/test_instruction_dispatch.py::test_post_leg_fixed_on_task_branch[master-merged-into-branch]
 
 ### bug-631 {#bug-631}
 
@@ -2713,11 +2713,11 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Symptom:** arch-350's 35.0 D7 spec, 2026-12-07 (corrected by arch-350): on the merge of `8985f393` in a clone, the hook dispatcher stopped the commit check's gmd-lint after 3.2 s ("stopped by the dispatcher's time budget after 3.2s"; the dispatcher's budget is 9 s), so that check did not finish; seen again on arch-265's merge `ead3eab7` (stopped at 2.1 s, reported "gmd-lint could not run" though its printed output read 0/0); D7's branch-aware lint would add a local fetch and a `git merge-tree` to it
 - **Files:** `src/refmatrix/checks.py`, the commit-check hook, `scripts/lint-gmd.sh`
 - **Root cause:** perf-cc (`workflow/measurements/commit-check-review-2026-12-07.md`): the commit check takes 3.0-3.2 s on all three shapes and gmd-lint is 2.70-2.81 s of it; no 3.2 s budget exists in code (the bounds are 60 s per check, `checks.py:43`, and the dispatcher's 9 s). F1: the gate parses all 1,846 docs (22.6 MB) every commit, `lint.parse_doc` twice (lint and parity) plus `parse_gmd`; F2: `lint-gmd.sh:113-118` runs its three independent steps in series; F3: parity re-parses and walks the scope twice; F6: `run_checks` waits in start order (`checks.py:405-419`), so a check's reported seconds include the ones before it; F7, F9: repeated git calls and origin walks. The two dispatcher stops are explained (perf-cc, `#budget-split`): the 9 s is one window from the checks' start to the dispatcher's deadline (`checks.py:376-380`); before the checks start, `decide` recomputes `hook_temp_roots()` for each of 80 unit decisions (1,138 lstat calls, each yielding the GIL), 0.002 s quiet but 15.7 s with 4 CPU-bound threads, and on the mod path the leg runs in a daemon lane thread, so on a saturated daemon (the live log shows reads 16.6-53.6 s past their deadlines at both cut times) the budget is spent before the checks start and gmd-lint, the slowest, is cut; "after X s" is time since the checks started, which is how 3.2 s read as a budget
-- **Fix:** open: F1 a parse cache keyed by content and parser version (upstream lint.py, about 2.3 s), F2 the three steps side by side (0.9 s), F6 per-check wall time measured per check; then F7, F9. D7 adds about 0.1 s (0.7 s worst)
-- **Status:** open
+- **Fix:** `215cd81f` (fix-cc), F2 and F6 only: `scripts/lint-gmd.sh` runs lint, parity and ledger anchors side by side, output buffered and printed in step order, exit the worst (the commit check's gmd-lint 2.67 s → 1.82 s alone, `run_checks` 2.82 s → 1.82 s, harness S-HEAD); `run_checks` polls every process and records each check's own seconds, in the report, `as_dict` `seconds` and the `check_run` row. F1 (the lint.py parse cache) waits for 35.0 (L560)
+- **Status:** open (F2, F6 fixed `215cd81f`; F1 waits for 35.0's toolkit change)
 - **Tags:** rules-check, commit, budget
 - **Prior:** `none` / n/a / novel
-- **Seen:** 2 · family budget-latency · guard prose-only
+- **Seen:** 2 · family budget-latency · guard tests/test_instruction_checks.py::test_rules_check_seconds_and_head (F6)
 
 ### bug-632 {#bug-632}
 
@@ -2765,11 +2765,11 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Symptom:** perf-cc F5 (2026-12-07): `checks.hook_context` (`checks.py:183-204`) lacks the PostToolUse leg's demotion of a merge of master into a branch (`instructions.py:2816-2822`); on a staged merge of `8985f393`, seen-failing fails on master's tests
 - **Files:** `src/refmatrix/checks.py`, `src/refmatrix/instructions.py`
 - **Root cause:** the commit-msg path builds its context without the merge-of-master rule the PostToolUse path applies
-- **Fix:** open: one context builder for both paths
-- **Status:** open
+- **Fix:** `215cd81f` (fix-cc): `checks.check_context` is the one builder (`rules_check` and the PostToolUse leg); `demote_off_trunk` applies to a merge read from the repository (`--on auto` or `--head`) on a branch other than master
+- **Status:** fixed (`215cd81f`)
 - **Tags:** rules-check, merge, latent
 - **Prior:** `bug_registry#bug-630` / read / salience-miss
-- **Seen:** 1 · family generated-config · guard prose-only
+- **Seen:** 1 · family generated-config · guard tests/test_instruction_checks.py::test_merge_being_made[master-into-branch], [branch-into-master]
 
 ### bug-637 {#bug-637}
 
@@ -2778,11 +2778,11 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Symptom:** perf-cc F8 (2026-12-07): seen-failing reads an added implementation summary twice (`checks.py:599-603` and :810), so a surviving mutant is reported twice; 25 of the last 60 merges into master carried the double report. Also, its mutant rule reads prose that describes a mutant as a recorded one: it failed the merge of perf-cc's report on its own F8 sentence
 - **Files:** `src/refmatrix/checks.py`
 - **Root cause:** two readers of the same added file in one check; the mutant pattern matches any line naming a mutant beside `survive*`
-- **Fix:** open: one read; the mutant rule reads only a notes or summary file's mutation table or a declared line form
-- **Status:** open
+- **Fix:** `215cd81f` (fix-cc): `source_texts(*also)` reads each path once (the added `.md` files and the range's summaries); `recorded_survivors`: a mutation table's row (a `mutant`/`mutation` column) or a line naming a mutant by its id (`M7`, `mutant <id>`) beside a survive word; seen-failing 1.4.0
+- **Status:** fixed (`215cd81f`)
 - **Tags:** rules-check, seen-failing, duplicate, false-positive
 - **Prior:** `none` / n/a / novel
-- **Seen:** 1 · family other · guard prose-only
+- **Seen:** 1 · family other · guard tests/test_instruction_checks.py::test_builtin[seen-failing/mutant-survived-in-summary-file] (reported once), [seen-failing/mutant-prose-names-no-mutant], [seen-failing/mutation-table-row-without-an-id]
 
 ### bug-638 {#bug-638}
 
@@ -2791,11 +2791,11 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Symptom:** perf-cc F10 (2026-12-07, not measured: the live daemon is off-limits): `rmx_rules_fire` is `writes=True`, so on the mod path a 3 s commit check holds one of the daemon's 4 write-lane workers (`verbs_host.py:66-67`)
 - **Files:** `src/refmatrix/verbs_host.py`, the rules-fire verb
 - **Root cause:** a read-mostly check registered as a write verb takes the write lane
-- **Fix:** open: measure on a throwaway daemon; declare the verb's lane by what it writes; perf-cc F12: run the commit-check leg in a child process on the mod path (about 0.14 s to start), off the GIL and off the write lane
-- **Status:** open
+- **Fix:** `215cd81f` (fix-cc): in the verb host (`httpsock.in_host()`) `_post_checks` judges in a child process (`_judge_in_child` / `leg_child_main`, the budget left handed over, a child that fails said as a failure); `Verb.lane` (joins the schema entry only when set) and `rmx_rules_fire` declares `lane="read"` (it writes ledger and once files, no store row)
+- **Status:** fixed (`215cd81f`)
 - **Tags:** mod, daemon, lanes, rules-check
 - **Prior:** `none` / n/a / novel
-- **Seen:** 1 · family daemon-concurrency · guard prose-only
+- **Seen:** 1 · family daemon-concurrency · guard tests/test_instruction_dispatch.py::test_rules_fire_on_the_mod_path_judges_in_a_child_off_the_write_lane
 
 ### bug-639 {#bug-639}
 
@@ -2804,11 +2804,11 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Symptom:** perf-cc F11 (2026-12-07): `instructions.decide` recomputes `hook_temp_roots()` for every unit (`instructions.py:1746`, reached from :2731): 80 calls and 1,138 lstat calls per commit check, 0.002 s quiet and 15.7 s when 4 CPU-bound threads share the GIL; every PreToolUse decision pays 39 of 40 calls needlessly
 - **Files:** `src/refmatrix/instructions.py`
 - **Root cause:** a per-fire value computed per unit
-- **Fix:** open: compute it once per fire and pass it to each decide (no behaviour change)
-- **Status:** open
+- **Fix:** `215cd81f` (fix-cc): `fire` reads `hook_temp_roots()` once and passes `temp_roots` to every `_decide_each` / `decide` (budget sim K=4: 24-28 s → 8.7 s before the checks)
+- **Status:** fixed (`215cd81f`)
 - **Tags:** instructions, dispatcher, budget, gil
 - **Prior:** `none` / n/a / novel
-- **Seen:** 1 · family budget-latency · guard prose-only
+- **Seen:** 1 · family budget-latency · guard tests/test_instruction_dispatch.py::test_fire_reads_the_temp_roots_once
 
 ### bug-640 {#bug-640}
 
@@ -2817,11 +2817,11 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Symptom:** perf-cc F13 (2026-12-07): a check the dispatcher's budget cuts is reported wrongly in seven ways: "after X s" is time since the checks started, not the budget; checks still start once the budget is gone and are killed by timing; the header counts `could not run` as a break (arch-265's clean lint read as "breaks 1 check"); the next step says "fix it and amend" with nothing to fix and no command judges HEAD; the once marker is written whatever the outcome, so HEAD is not judged again; the ledger cause is only `could not run` (budget, missing script and timeout look alike, 8 live rows today); the kept output shows a killed step's partial text unlabelled
 - **Files:** `src/refmatrix/checks.py:376-414`, :469, :520-521; `src/refmatrix/instructions.py:2824`, :2839-2840
 - **Root cause:** the budget-cut path was written as a failure path, not as "not judged"
-- **Fix:** open: name the window, the time used before the checks and each check's own time; start no check once the budget is gone and report it not started; `could not run` is not a break; a next step with a command that judges HEAD; the once marker only when every check finished; the ledger cause as budget, timeout or cannot-start with seconds; no check dropped
-- **Status:** open
+- **Fix:** `215cd81f` (fix-cc): outcome `not judged` (cause `budget`) for a check the budget stopped or never started; no check starts once the budget is gone; the window, the time used before the checks and each check's own seconds named; the header counts only `fail` as a break; next step `rmx rules check --on auto --head` (new `--head`, verb arg `head`); the once marker only when `rep.finished`; ledger cause `<class> <s>s`, the class `fail`, `cannot-start`, `timeout` or `budget`, or `budget not-started`; a cut check's output marked partial
+- **Status:** fixed (`215cd81f`)
 - **Tags:** rules-check, dispatcher, reporting
 - **Prior:** `none` / n/a / novel
-- **Seen:** 1 · family silent-failure · guard prose-only
+- **Seen:** 1 · family silent-failure · guard tests/test_instruction_dispatch.py::test_post_leg_budget_reports_what_did_not_run[cut-mid-run], [spent-before-start]; tests/test_instruction_checks.py::test_rules_check_seconds_and_head (`--head`)
 
 ### bug-641 {#bug-641}
 
@@ -2830,11 +2830,11 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Symptom:** perf-cc F14 (2026-12-07): the commit-check leg applies the dispatcher's own project's checks to a commit in any repo (`instructions.py:2781`), while `rmx rules check` loads the target repo's own table (`verbs.py:3397`); a commit in a non-refmatrix repo got "breaks 4 check(s)", each script check failing with exit 127, and the live ledger shows the same four failing together on 2026-12-03 14:58 (agent tldr-fix)
 - **Files:** `src/refmatrix/instructions.py`, `src/refmatrix/verbs.py`
 - **Root cause:** two loaders of the check table, one keyed on the wrong repo
-- **Fix:** open: load the target repo's own table (a behaviour change)
-- **Status:** open
+- **Fix:** `215cd81f` (fix-cc): `_judge_commits` loads `checks.load_checks(repo)` per repository; the dispatcher's table only says the leg exists; a repository with no table is not judged
+- **Status:** fixed (`215cd81f`)
 - **Tags:** rules-check, cross-project, dispatcher
 - **Prior:** `none` / n/a / novel
-- **Seen:** 1 · family generated-config · guard prose-only
+- **Seen:** 1 · family generated-config · guard tests/test_instruction_dispatch.py::test_post_leg_judges_a_repo_by_its_own_table
 
 ### bug-643 {#bug-643}
 

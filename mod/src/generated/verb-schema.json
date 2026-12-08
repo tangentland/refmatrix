@@ -2612,7 +2612,7 @@
     },
     {
       "name": "rmx_rules_check",
-      "description": "Run this repository's compiled check units for a git event and report each failure. on=commit runs the commit checks over the staged files; merge runs the merge and commit checks over the merging branch's range (MERGE_HEAD); release runs the release and commit checks; auto reads the event from the repository (MERGE_HEAD, then the staged version line of pyproject.toml). Returns {event, ran, passed, failed: [{id, outcome: fail|could not run, why, text, stderr}], rows, problems, unrecorded}. Each run writes a check_run ledger row and one check_failed row per failure to the project store; with no store, `unrecorded` says the rows were not written. No daemon call.",
+      "description": "Run this repository's compiled check units for a git event and report each failure. on=commit runs the commit checks over the staged files; merge runs the merge and commit checks over the merging branch's range (MERGE_HEAD); release runs the release and commit checks; auto reads the event from the repository (MERGE_HEAD, then the staged version line of pyproject.toml); head=true judges the commit HEAD names, already made, with on=auto. A merge read from the repository on a branch other than master runs the commit checks only. Returns {event, ran, passed, failed: [{id, outcome: fail|could not run|not judged, why, text, stderr, cause, seconds}], seconds, window, rows, problems, unrecorded}. Each run writes a check_run ledger row and one check_failed row per failure to the project store; with no store, `unrecorded` says the rows were not written. No daemon call.",
       "schema": {
         "type": "object",
         "properties": {
@@ -2634,6 +2634,10 @@
             "type": "string",
             "description": "the repository to check (default: the store's project directory)"
           },
+          "head": {
+            "type": "boolean",
+            "description": "judge the commit HEAD names, already made (needs on=auto)"
+          },
           "root": {
             "type": "string",
             "description": "Store root (path to a project or its .refmatrix); default: the server's project"
@@ -2648,6 +2652,7 @@
         ]
       },
       "defaults": {
+        "head": false,
         "message": null,
         "repo": null
       },
@@ -2710,7 +2715,8 @@
         "*": null
       },
       "hub_actions": null,
-      "hub_clamped": []
+      "hub_clamped": [],
+      "lane": "read"
     },
     {
       "name": "rmx_save_state",

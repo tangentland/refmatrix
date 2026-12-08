@@ -110,12 +110,30 @@ if [[ -n "$MEMDIR" ]]; then
 fi
 
 # Extra arguments ("$@") are lint flags and go to lint only.
+#
+# bug-631 F2 (perf-cc, commit-check-review-2026-12-07 #f2): the three steps need none of each
+# other's output, so they run side by side (2.75 s -> 1.78-1.94 s measured). Each step's stdout
+# and stderr are buffered to files and printed in step order afterwards, so the output reads as
+# it did when they ran one after another; every step still runs, and the exit is still the worst.
+STEPS_DIR="$(mktemp -d "${TMPDIR:-/tmp}/lint-gmd.XXXXXX")"
+trap 'rm -f "$STEPS_DIR"/lint.out "$STEPS_DIR"/lint.err "$STEPS_DIR"/parity.out \
+  "$STEPS_DIR"/parity.err "$STEPS_DIR"/ledger.out "$STEPS_DIR"/ledger.err; rmdir "$STEPS_DIR"' EXIT
+python3 "$LINTER" --strict "${SCOPE[@]}" "$@" >"$STEPS_DIR/lint.out" 2>"$STEPS_DIR/lint.err" &
+lint_pid=$!
+"$DEVPY" "$PARITY" "${PARITY_ARGS[@]}" >"$STEPS_DIR/parity.out" 2>"$STEPS_DIR/parity.err" &
+parity_pid=$!
+python3 "$LEDGER" "${LEDGER_ARGS[@]}" >"$STEPS_DIR/ledger.out" 2>"$STEPS_DIR/ledger.err" &
+ledger_pid=$!
 lint_status=0
-python3 "$LINTER" --strict "${SCOPE[@]}" "$@" || lint_status=$?
+wait "$lint_pid" || lint_status=$?
 parity_status=0
-"$DEVPY" "$PARITY" "${PARITY_ARGS[@]}" || parity_status=$?
+wait "$parity_pid" || parity_status=$?
 ledger_status=0
-python3 "$LEDGER" "${LEDGER_ARGS[@]}" || ledger_status=$?
+wait "$ledger_pid" || ledger_status=$?
+for step in lint parity ledger; do
+  cat "$STEPS_DIR/$step.out"
+  cat "$STEPS_DIR/$step.err" >&2
+done
 
 if (( lint_status != 0 || parity_status != 0 || ledger_status != 0 )); then
   echo "lint-gmd: lint exit $lint_status, anchor parity exit $parity_status," \

@@ -114,6 +114,11 @@ class Verb:
     # answers 422 `HubJobUnsupported` (d14: the hub has no job lane).
     hub_actions: "frozenset[str] | None" = None
     hub_clamped: "frozenset[str]" = frozenset()
+    # bug-638 (perf-cc F10): the synchronous lane the store's host runs the verb in, declared by
+    # what it writes: None takes it from `writes` ("write" for a writer); "read" for a verb whose
+    # only writes are ledger files beside the store (no catalog row), so a 3 s commit check
+    # never holds one of the write lane's workers the store's writers wait on.
+    lane: "str | None" = None
 
     def run(self, root: Path, args: dict) -> dict:
         """Invoke with an MCP-style args dict: unknown keys are ignored so
@@ -223,7 +228,8 @@ def verb(name: str, description: str, *,
          timeouts: "dict[str, float | None] | None" = None,
          idempotent_by: "dict[str, str | None] | None" = None,
          hub_actions: "set[str] | frozenset[str] | None" = None,
-         hub_clamped: "set[str] | frozenset[str]" = frozenset()) -> Callable:
+         hub_clamped: "set[str] | frozenset[str]" = frozenset(),
+         lane: "str | None" = None) -> Callable:
     """Register `fn` as the ONE implementation of tool `name`. `aliases` maps
     an extra tool-arg spelling onto a verb param (`{"from": "sender"}` —
     `from` is a Python keyword; `{"note": "text"}` — a documented convenience).
@@ -246,6 +252,8 @@ def verb(name: str, description: str, *,
         raise ValueError(f"@verb {name}: tier {tier!r} is not one of {VERB_TIERS}")
     if tier != "both" and (hub_actions is not None or hub_clamped):
         raise ValueError(f"@verb {name}: hub_actions / hub_clamped belong to tier=\"both\" verbs")
+    if lane not in (None, "read", "write"):
+        raise ValueError(f"@verb {name}: lane {lane!r} is not read, write or None")
     write_set: "bool | frozenset[str]" = (writes if isinstance(writes, bool)
                                            else frozenset(writes))
     aliases = dict(aliases or {})
@@ -272,7 +280,7 @@ def verb(name: str, description: str, *,
                                           else None),
                            hub_actions=(frozenset(hub_actions) if hub_actions is not None
                                         else None),
-                           hub_clamped=frozenset(hub_clamped))
+                           hub_clamped=frozenset(hub_clamped), lane=lane)
         return fn
     return _register
 
@@ -3366,20 +3374,25 @@ from refmatrix.checks import CHECK_TIMEOUT_S  # noqa: E402  (the runner's per-ch
       "on=commit runs the commit checks over the staged files; merge runs the merge and "
       "commit checks over the merging branch's range (MERGE_HEAD); release runs the release "
       "and commit checks; auto reads the event from the repository (MERGE_HEAD, then the "
-      "staged version line of pyproject.toml). Returns {event, ran, passed, failed: [{id, "
-      "outcome: fail|could not run, why, text, stderr}], rows, problems, unrecorded}. Each run writes a "
+      "staged version line of pyproject.toml); head=true judges the commit HEAD names, "
+      "already made, with on=auto. A merge read from the repository on a branch other than "
+      "master runs the commit checks only. Returns {event, ran, passed, failed: [{id, "
+      "outcome: fail|could not run|not judged, why, text, stderr, cause, seconds}], seconds, "
+      "window, rows, problems, unrecorded}. Each run writes a "
       "check_run ledger row and one check_failed row per failure to the project store; with "
       "no store, `unrecorded` says the rows were not written. No daemon call.",
       descriptions={
           "on": "commit, merge, release, or auto (read from the repository)",
           "message": "path of the commit message file the checks read (RMX_CHECK_MESSAGE)",
           "repo": "the repository to check (default: the store's project directory)",
+          "head": "judge the commit HEAD names, already made (needs on=auto)",
       },
       # every run appends ledger rows, so a repeat is not confirmable
       writes=True, idempotent_by={"*": None},
       timeouts={"*": CHECK_TIMEOUT_S})
 def rules_check(root: Path, on: typing.Literal["commit", "merge", "release", "auto"], *,
-                message: "str | None" = None, repo: "str | None" = None) -> dict:
+                message: "str | None" = None, repo: "str | None" = None,
+                head: bool = False) -> dict:
     """task-I1.e #d1 (plan-32; ADR-0007 #contract): the check runner as the ONE capability the
     generated `commit-msg` hook (`rmx rules check --on auto`), a person and an agent (MCP
     `rmx_rules_check`) all call. Its logic is `checks`: the event and the files are read from the
@@ -3390,12 +3403,16 @@ def rules_check(root: Path, on: typing.Literal["commit", "merge", "release", "au
     raises `VerbError` naming it (no check ran: never "passed"). The ledger rows go to `root`
     only when that store exists (a clone with no store writes none, and never the global one:
     the CLI hands the work tree's own `.refmatrix`); a row that cannot be written is listed in
-    `problems`, and the caller fails on it."""
+    `problems`, and the caller fails on it.
+
+    `head` (bug-640): judge the commit HEAD names, already made: the command the PostToolUse
+    leg names when its budget left a check not judged. The context comes from
+    `checks.check_context`, the one builder both triggers share (bug-636)."""
     from refmatrix import checks, instructions
     try:
         top = checks.toplevel(Path(repo) if repo else Path(root).parent)
         entries = checks.load_checks(top)
-        ctx = checks.hook_context(top, on, message)
+        ctx = checks.check_context(top, on, message, head=bool(head))
     except checks.CheckError as e:
         raise VerbError(f"rules check: {e}") from None
     try:
@@ -3763,6 +3780,8 @@ def sync(root: Path, action: typing.Literal["flush", "enqueue"], *,
       "PreToolUse / PostToolUse hook entries. Returns the decision as data: {decision: deny | "
       "ask | null, reason, context, units, failures}.",
       surface="engine", writes=True,
+      # bug-638: it writes the rules ledger and the once files, no store row: the read lane
+      lane="read",
       # DISPATCH_TIMEOUT_S (10) minus the one second the dispatcher keeps for itself (D8)
       timeouts={"*": 9.0},
       # a repeat appends its own ledger rows and the once-ledger answers it differently
@@ -5044,6 +5063,9 @@ def verb_schema(registry: "dict[str, Verb] | None" = None) -> dict:
             # on it (a hub target never gets a submit), so it is in the export and its hash.
             "hub_actions": None if v.hub_actions is None else sorted(v.hub_actions),
             "hub_clamped": sorted(v.hub_clamped),
+            # bug-638: a declared lane joins the entry (and its hash) only where it is set, so
+            # no other verb's hash moves
+            **({"lane": v.lane} if v.lane is not None else {}),
         })
     return {"format": 1, "verbs": entries}
 

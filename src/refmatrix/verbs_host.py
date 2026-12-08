@@ -559,7 +559,10 @@ class Handler:
         return parse(name, body, headers, self.root)
 
     def _lane_for(self, call: Call) -> str:
-        return "wait" if call.name == "rmx_job" else ("write" if call.writes else "read")
+        if call.name == "rmx_job":
+            return "wait"
+        # bug-638: a verb's declared lane (`Verb.lane`) before the one its `writes` implies
+        return call.verb.lane or ("write" if call.writes else "read")
 
     def note(self, msg: str) -> None:
         """One line in the host's own log (the daemon's `rmxd.log`; the hub's `hub.log`)."""

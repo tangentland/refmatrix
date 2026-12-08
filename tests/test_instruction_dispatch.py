@@ -32,6 +32,7 @@ import os
 import re
 import shutil
 import subprocess
+import tempfile
 import time
 import uuid
 from pathlib import Path
@@ -1202,19 +1203,43 @@ def _clone_repo(pp: "str | None", files=None, **extra):
 
 
 @pytest.mark.repo_guard
-def test_post_leg_fixed_on_task_branch():
+@pytest.mark.parametrize("case", ["fixed-on-task-branch", "master-merged-into-branch"])
+def test_post_leg_fixed_on_task_branch(case):
     """i1e-r1-G1 (L323). The clone leg judges HEAD (`env.commit`): a registry row newly reading
     `fixed <sha>`, the sha an ancestor, committed on a task branch, breaks fixed-is-reachable
-    ("the commit is not on master"). a7e2bca5: the clause can be dropped unseen."""
+    ("the commit is not on master"). a7e2bca5: the clause can be dropped unseen.
+
+    bug-630 (`master-merged-into-branch`): master records the row fixed, and the task branch
+    merges master: the merge's row equals master's, so it is not newly fixed (a row is newly
+    fixed only when it differs from that row in every parent) and the leg reports nothing.
+    9fd47627 (d5215241's case): the first parent alone was read, and the merge failed "newly
+    read fixed in a commit that is not on master"."""
     from tests.test_instruction_checks import _REGISTRY, _base_files, _copy_local_check
     root, proj = iu.sandbox()
     _copy_local_check(proj, "fixed-is-reachable")
     env = iu.checks_repo(root, proj, _base_files(status="open", fix="none yet"), git_hooks=False)
     hooks = json.loads((proj / ".claude" / "settings.json").read_text())["hooks"]
     sha = iu.head(proj, env)
+    fixed = {"workflow/bug_registry.md": _REGISTRY.format(status=f"fixed `{sha[:8]}`",
+                                                          fix=f"`{sha[:8]}`")}
+    if case == "master-merged-into-branch":
+        iu.git_ok(proj, "checkout", "-q", "-b", "task-x", env=env)
+        iu.write_files(proj, {"t.txt": "t\n"})
+        iu.git_ok(proj, "add", "t.txt", env=env)
+        iu.git_ok(proj, "commit", "-q", "-m", "task work", env=env)
+        iu.git_ok(proj, "checkout", "-q", "master", env=env)
+        iu.write_files(proj, fixed)
+        iu.git_ok(proj, "commit", "-q", "-am", "registry: bug-001 fixed", env=env)
+        iu.git_ok(proj, "checkout", "-q", "task-x", env=env)
+        iu.git_ok(proj, "merge", "--no-ff", "-q", "-m", "merge master", "master", env=env)
+        ctx, r = _leg(iu.as_post(iu.bash_env(proj, "g1merge", "git merge --no-ff master",
+                                             cwd=proj)), root, hooks)
+        assert r is not None, "D4: no PostToolUse dispatcher selects the merge"
+        assert "fixed-is-reachable" not in (ctx or ""), (
+            f"bug-630: master's fixed row read as fixed by the branch's merge: {ctx!r}")
+        return
     iu.git_ok(proj, "checkout", "-q", "-b", "task-x", env=env)
-    iu.write_files(proj, {"workflow/bug_registry.md": _REGISTRY.format(
-        status=f"fixed `{sha[:8]}`", fix=f"`{sha[:8]}`")})
+    iu.write_files(proj, fixed)
     iu.git_ok(proj, "commit", "-q", "-am", "registry: bug-001 fixed", env=env)
     ctx, r = _leg(iu.as_post(iu.bash_env(proj, "g1sess", "git commit -am 'x'", cwd=proj)),
                   root, hooks)
@@ -1223,28 +1248,57 @@ def test_post_leg_fixed_on_task_branch():
         f"G1: a fixed row committed on a task branch passed the leg: {ctx!r}")
 
 
-def test_post_leg_budget_reports_what_did_not_run(no_check_pp_dispatch):
-    """i1e-r1-G2 (L323). A slow local check under a test-sized `RMX_RULES_FIRE_BUDGET_S`: the leg
-    returns inside its budget and names the check it did not finish as `could not run` (the
-    hook is never killed by Claude Code's entry timeout, losing text and rows). a7e2bca5: the
-    budget can be dropped unseen. The kill guard is run_entry's timeout, no wall-clock assert."""
+@pytest.mark.parametrize("case", ["cut-mid-run", "spent-before-start"])
+def test_post_leg_budget_reports_what_did_not_run(case, no_check_pp_dispatch):
+    """i1e-r1-G2 (L323), bug-640 (perf-cc F13). Under a test-sized `RMX_RULES_FIRE_BUDGET_S`
+    the leg returns inside its budget, and a check it did not finish is `not judged`, never a
+    pass and never a break: its line names the budget, the window and the time used before the
+    checks; the header does not say the commit "breaks" it; the next step is `rmx rules check
+    --on auto --head`; the ledger's `check_failed` cause is `budget`. `cut-mid-run`: a slow
+    check is stopped by the budget after its own seconds. `spent-before-start`: a budget spent
+    before the checks start (0.05 s, gone while the CLI starts; never a real 9 s wait) starts
+    no check, and the once marker is not written, so the same HEAD in the same session is
+    judged on the next call (here with the default budget: the check runs and fails).
+    a7e2bca5: the budget can be dropped unseen. 9fd47627: `could not run`, "breaks 1 check",
+    "fix it and amend", cause `could not run`, and the second call says nothing (the marker)."""
     root, proj = iu.sandbox()
-    iu.install_check(proj, "i1e-g2-slow", "commit", "sleep 40", "I1E-G2 slow.")
+    run = "sleep 40" if case == "cut-mid-run" else "exit 1"
+    iu.install_check(proj, "i1e-g2-slow", "commit", run, "I1E-G2 slow.")
     env = iu.checks_repo(root, proj, {"a.txt": "a\n"}, git_hooks=False,
                          PYTHONPATH=no_check_pp_dispatch)
     hooks = json.loads((proj / ".claude" / "settings.json").read_text())["hooks"]
     iu.write_files(proj, {"a.txt": "a2\n"})
     iu.git_ok(proj, "commit", "-q", "-am", "x", env=env)
-    env_in = iu.as_post(iu.bash_env(proj, "g2sess", "git commit -am 'x'", cwd=proj))
+    env_in = iu.as_post(iu.bash_env(proj, f"g2{case}", "git commit -am 'x'", cwd=proj))
     hits = iu.dispatch_hooks_of(hooks, "PostToolUse", env_in)
     assert hits, "D4: no PostToolUse dispatcher"
+    budget = "3" if case == "cut-mid-run" else "0.05"
+    before = len(_ledger(root))
     r = iu.run_entry(hits[0][1]["command"], root, env_in, timeout=30,
-                     PYTHONPATH=no_check_pp_dispatch, **{iu.FIRE_BUDGET_ENV: "3"})
+                     PYTHONPATH=no_check_pp_dispatch, **{iu.FIRE_BUDGET_ENV: budget})
     out = iu.hso(r)
     ctx = str((out or {}).get("additionalContext") or "")
-    assert [ln for ln in ctx.splitlines() if "i1e-g2-slow" in ln and "could not run" in ln], (
-        f"G2: the check the budget stopped is not named `could not run`: {ctx!r} "
-        f"stderr {r.stderr.decode()[-500:]!r}")
+    line = [ln for ln in ctx.splitlines() if "i1e-g2-slow" in ln and "not judged" in ln]
+    assert line, (f"bug-640: the check the budget stopped is not named `not judged`: {ctx!r} "
+                  f"stderr {r.stderr.decode()[-500:]!r}")
+    want = "stopped by the dispatcher's budget after" if case == "cut-mid-run" else "not started"
+    assert want in line[0], f"bug-640: the line does not say how it was not judged: {line[0]!r}"
+    assert f"the dispatcher's {budget}s window" in ctx and "used before the checks" in ctx, (
+        f"bug-640: the window and the time before the checks are not named: {ctx!r}")
+    assert "breaks" not in ctx, f"bug-640: a check that was not judged reads as a break: {ctx!r}"
+    assert "rmx rules check --on auto --head" in ctx and "amend" not in ctx, (
+        f"bug-640: the next step is not the command that judges HEAD: {ctx!r}")
+    rows = [x for x in _ledger(root)[before:] if x.get("outcome") == "check_failed"]
+    assert rows and str(rows[0].get("cause") or "").startswith("budget"), (
+        f"bug-640: the ledger cause is not `budget`: {rows}")
+    if case == "spent-before-start":
+        assert rows[0]["cause"] == "budget not-started", rows
+        again = iu.run_entry(hits[0][1]["command"], root, env_in, timeout=30,
+                             PYTHONPATH=no_check_pp_dispatch)
+        ctx2 = str((iu.hso(again) or {}).get("additionalContext") or "")
+        assert "i1e-g2-slow fail" in ctx2 and "breaks 1 check(s)" in ctx2, (
+            f"bug-640: a commit the budget left not judged was not judged again: {ctx2!r} "
+            f"stderr {again.stderr.decode()[-500:]!r}")
 
 
 @pytest.fixture(scope="module")
@@ -1354,6 +1408,118 @@ def test_post_leg_bind_and_once(case, tmp_path, no_check_pp_dispatch):
     again, _r = _leg(iu.as_post(iu.bash_env(proj, sess, "git commit -m 'again'", cwd=proj)),
                      root, hooks, **pp)
     assert not again, f"S2: the same HEAD was reported twice in one session: {again!r}"
+
+
+@pytest.mark.parametrize("case", ["own-table", "no-table"])
+def test_post_leg_judges_a_repo_by_its_own_table(case, tmp_path, no_check_pp_dispatch):
+    """bug-641 (perf-cc F14). A call that commits in ANOTHER repository (`git -C <other>
+    commit`) is judged by that repository's own compiled table, as `rmx rules check` judges
+    it: `own-table`, its own check is reported and the dispatcher project's is not;
+    `no-table`, a repository with no table is not judged (nothing reported, no row).
+    9fd47627: the dispatcher's own checks ran there (tldr-fix, 2026-12-03: four checks `could
+    not run` together in another project)."""
+    root, proj = iu.sandbox()
+    iu.install_check(proj, "i1e-home-check", "commit", "exit 1", "I1E-HOME: the home project's.")
+    iu.checks_repo(root, proj, {"a.txt": "a\n"}, git_hooks=False,
+                   PYTHONPATH=no_check_pp_dispatch)
+    hooks = json.loads((proj / ".claude" / "settings.json").read_text())["hooks"]
+    other = Path(tempfile.mkdtemp(prefix="o641-", dir=tmp_path))
+    genv = iu.git_env(root)
+    files = {"b.txt": "b\n"}
+    if case == "own-table":
+        # the other project's compiled table, in the shape `checks.load_checks` reads
+        files[".claude/rmx-instructions.json"] = json.dumps({"units": [{
+            "id": "other-own-check", "kind": "check", "on": "commit", "run": "exit 1",
+            "text": "OTHER-OWN: the other project's own check.", "bind": []}]})
+    iu.write_files(other, files)
+    iu.git_ok(other, "init", "-q", "-b", "master", env=genv)
+    iu.git_ok(other, "add", "-A", env=genv)
+    iu.git_ok(other, "commit", "-q", "-m", "other: initial", env=genv)
+    before = len(_ledger(root))
+    ctx, r = _leg(iu.as_post(iu.bash_env(proj, f"o641{case}",
+                                         f"git -C {other} commit -am 'x'", cwd=proj)),
+                  root, hooks, PYTHONPATH=no_check_pp_dispatch)
+    assert r is not None, "D4: no PostToolUse dispatcher selects the commit"
+    assert "i1e-home-check" not in (ctx or ""), (
+        f"bug-641: the dispatcher project's check judged another repository: {ctx!r}")
+    rows = [x for x in _ledger(root)[before:] if str(x.get("outcome")).startswith("check")]
+    if case == "own-table":
+        assert ctx and "other-own-check" in ctx, (
+            f"bug-641: the other repository's own check did not judge its commit: {ctx!r} "
+            f"stderr {r.stderr.decode()[-500:]!r}")
+    else:
+        assert not ctx and not rows, (
+            f"bug-641: a repository with no table was judged: {ctx!r} {rows}")
+
+
+@pytest.mark.parametrize("event", ["PreToolUse", "PostToolUse"])
+def test_fire_reads_the_temp_roots_once(event, monkeypatch):
+    """bug-639 (perf-cc F11). One `instructions.fire` reads this process's temp roots ONCE,
+    however many units it decides (PostToolUse decides each unit twice). The counter wraps
+    `hook_temp_roots` and calls through (a spy, `workflow/test_mock_registry.md`); the function
+    under test is `fire`. 9fd47627: one call per decided unit (80 per PostToolUse call in this
+    repository), each a set of realpath / lstat calls that yield the GIL."""
+    from refmatrix import instructions
+    root, proj, _hooks = _setup(*_DISPATCH_UNITS)
+    calls = []
+    real = instructions.hook_temp_roots
+
+    def counted():
+        calls.append(1)
+        return real()
+    monkeypatch.setattr(instructions, "hook_temp_roots", counted)
+    entries = json.loads((proj / ".claude" / "rmx-instructions.json").read_text())["units"]
+    assert len(entries) > 2, "fixture: too few units to tell once from once per unit"
+    env_in = iu.bash_env(proj, "tr639", "git status", cwd=proj)
+    if event == "PostToolUse":
+        env_in = iu.as_post(env_in)
+    instructions.fire(root, event, json.dumps(env_in), started=time.monotonic())
+    assert len(calls) == 1, (
+        f"bug-639: hook_temp_roots ran {len(calls)} times in one fire over {len(entries)} units")
+
+
+def test_rules_fire_on_the_mod_path_judges_in_a_child_off_the_write_lane():
+    """bug-638 (perf-cc F10, F12). Through the store's real verb host (a daemon child on a
+    short root, `tests/http_unix_support.HostStore`): `rmx_rules_fire` for a commit's
+    PostToolUse envelope judges the commit in a child process, not in the daemon (the check's
+    shell parent is not the daemon's pid), and it is served while the four write-lane workers
+    are held by parked writes (its lane is the read lane: it writes ledger files, no store row).
+    9fd47627: the check ran in the daemon's lane thread (its parent the daemon), and the verb
+    waited behind the parked writes until its deadline."""
+    from tests import http_unix_support as hu
+    st = hu.HostStore("v638-")
+    try:
+        root, proj = st.root, st.root.parent
+        ppid = st.fx / "check.ppid"
+        iu.install_check(proj, "i638-where", "commit", f"echo $PPID > {ppid}; exit 1",
+                         "I638: says which process ran the checks.")
+        env = iu.checks_repo(root, proj, {"a.txt": "a\n"}, git_hooks=False)
+        iu.write_files(proj, {"a.txt": "a2\n"})
+        iu.git_ok(proj, "commit", "-q", "-am", "x", env=env)
+        d = st.start()
+        c = d.client()
+        parked = [c.verb_async("rmx_fx_write_gate", {"gate": "w638"}, deadline_s=30,
+                               idempotency_key=f"k-w638-{i}") for i in range(4)]
+        try:
+            d.wait_entered("w638", 4)
+            env_in = iu.as_post(iu.bash_env(proj, "m638", "git commit -am 'x'", cwd=proj))
+            resp = c.verb("rmx_rules_fire", {"event": "PostToolUse", "session": "m638",
+                                             "envelope": env_in}, session="m638",
+                          deadline_s=9, timeout=30)
+        finally:
+            d.release("w638")
+        for f in parked:
+            f.result(60)
+        assert resp.status == 200, (
+            f"bug-638: rmx_rules_fire was not served beside a full write lane: {resp.status} "
+            f"{resp.raw[-800:]!r}")
+        ctx = str(resp.json["result"].get("context") or "")
+        assert "i638-where" in ctx, f"fixture: the commit was not judged: {ctx!r}"
+        assert ppid.is_file(), "fixture: the check never ran"
+        assert int(ppid.read_text().strip()) != d.pid, (
+            "bug-638: the commit check ran in the daemon's own process")
+    finally:
+        st.close()
 
 
 # ---- task 24.2a AC-5 (R8): `rmx_rules_fire`, the dispatcher behind a verb -----------------------

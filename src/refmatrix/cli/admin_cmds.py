@@ -369,8 +369,11 @@ def rules_fire(event):
 @click.option("--message", default=None,
               help="The commit message file the checks read (RMX_CHECK_MESSAGE); the hook "
                    "passes git's.")
+@click.option("--head", "head", is_flag=True,
+              help="Judge the commit HEAD names, already made (with --on auto): the command "
+                   "the PostToolUse leg names when its budget left a check not judged.")
 @click.option("--json", "as_json", is_flag=True, help="Print the verb's result as JSON.")
-def rules_check(on, message, as_json):
+def rules_check(on, message, head, as_json):
     """Run this repository's compiled check units for a git event (task-I1.e #d1).
 
     Every `check` unit of the event runs as `sh -c <run>` from the repository root, side by
@@ -380,8 +383,9 @@ def rules_check(on, message, as_json):
     there is none; exit 1 naming each check that failed or could not run (a command that
     cannot start, or that outlives RMX_CHECK_TIMEOUT_S, 60 s), or naming the compiled table
     when it cannot be read. The generated `commit-msg` hook runs `--on auto`; its non-zero
-    exit stops the commit. Rows go to `<work tree>/.refmatrix` (or REFMATRIX_ROOT) only when
-    that store exists. No daemon call."""
+    exit stops the commit. `--head` judges the commit HEAD names, already made (bug-640: the
+    PostToolUse leg names it when its time budget left a check not judged). Rows go to
+    `<work tree>/.refmatrix` (or REFMATRIX_ROOT) only when that store exists. No daemon call."""
     from refmatrix import checks
     env_root = os.environ.get("REFMATRIX_ROOT")
     try:
@@ -390,7 +394,7 @@ def rules_check(on, message, as_json):
         raise click.ClickException(" ".join(f"rules check: {e}".split())) from None
     root = Path(env_root) if env_root else top / ".refmatrix"
     try:
-        res = _rules_verbs().rules_check(root, on, message=message, repo=str(top))
+        res = _rules_verbs().rules_check(root, on, message=message, repo=str(top), head=head)
     except _rules_verbs().VerbError as e:
         raise click.ClickException(" ".join(str(e).split())) from None
     failed = res["failed"]
@@ -400,7 +404,8 @@ def rules_check(on, message, as_json):
         # task-H1.c3 D12 (AC-20): a check an exception skipped is listed and counted too
         rep = checks.Report(event=res["event"], results=[
             checks.Result(id=f["id"], sha=None, on=f["on"], text=f["text"],
-                          outcome=f["outcome"], why=f["why"], stderr=f["stderr"])
+                          outcome=f["outcome"], why=f["why"], stderr=f["stderr"],
+                          seconds=float(f.get("seconds") or 0.0), cause=f.get("cause") or "")
             for f in failed] + [checks.Result(id=i, sha=None, on="", text="", outcome="pass")
                                 for i in res["passed"]]
             + [checks.Result(id=s["id"], sha=None, on=s.get("on", ""), text="",

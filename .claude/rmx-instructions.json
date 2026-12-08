@@ -1187,9 +1187,9 @@
       "on": "merge",
       "priority": 20,
       "run": "rmx rules builtin seen-failing",
-      "sha": "168ecfae62303a12bcea30b42bc67e4c1d55334336772d000537efffc27e273b",
+      "sha": "e004e17f7ac00960d13b5d1bf54ee8eeb4e458d1f96e44ac632cac17fdea311a",
       "source": "refmatrix/templates/practices/tdd/checks/seen-failing.md",
-      "text": "Each test the merged branch adds is named, with its E line, in the merge message or a summary the branch adds: `<file>::<test> E <error>` on one line (a renamed or strict-xfail test: with its reason). A test never seen failing may not be able to fail.\n\nA bug fix or a change has no red run (the registry symptom is its evidence): a summary or merge message that declares `kind: bug fix` or `kind: change` on a line of its own needs no E line; a feature (and a group, or no declaration) does.\n\nA surviving mutant holds the merge (bug-574): a line of the message or of a summary or notes file the branch adds or changes, naming a mutant (`mutant`, or `M7`) beside `survived`, `survives` or `survivor`, fails unless it says `killed by <file>::<test> E <error>`. No kind exempts it.\n\nFix: run the new test at the base and copy its E line into the summary (one line, or a table row with the node id or its short name where the row or section names the file)."
+      "text": "Each test the merged branch adds is named, with its E line, in the merge message or a summary the branch adds: `<file>::<test> E <error>` on one line (a renamed or strict-xfail test: with its reason). A test never seen failing may not be able to fail.\n\nA bug fix or a change has no red run (the registry symptom is its evidence): a summary or merge message that declares `kind: bug fix` or `kind: change` on a line of its own needs no E line; a feature (and a group, or no declaration) does.\n\nA recorded surviving mutant holds the merge (bug-574, bug-637): a mutation table's row, or a line naming a mutant's id (`M7`, `mutant <sha>`) beside `survived`/`survives`/`survivor`, in the message or a summary or notes file the branch adds or changes, fails unless it says `killed by <file>::<test> E <error>`. No kind exempts it.\n\nFix: run the new test at the base and copy its E line into the summary (one line, or a table row with the node id or its short name where the row or section names the file)."
     },
     {
       "bind": [
