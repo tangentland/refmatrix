@@ -23,18 +23,26 @@ rel: depends-on -> [[plan-34-negation]]
 deployed, and `main` plus the tags `rmx--v0.92.0`, `rmx--v0.93.0`, `rmx--v0.93.1` pushed (the lead, on the
 user's word, L590). {#active-goal-body}
 
-- **Agents running** (0.94.0's first wave, base `119ea8c9`, ch-builder RED, briefs `workflow/agents/red-<id>.md`,
-  clones `/Volumes/littlebig/refmatrix-red-<id>`): red-350 (35.0), red-332 (33.2); red-331 done (`2f4375c0`), green-331 (33.1's GREEN, clone
-  `/Volumes/littlebig/refmatrix-green-331`, base `3fdab570`, brief `workflow/agents/green-331.md`). On resume:
-  `git -C <clone> log --oneline 119ea8c9..red-<id>`.
-  Beside them (L592, base `7f21020c`, briefs `workflow/agents/<id>.md`, clones `/Volumes/littlebig/refmatrix-<id>`):
-  arch-wh (ch-architect: row wh's, 36.9's and 36.10's specs), chg-lc (row lc: bug-488 + L580),
-  chg-w1 (row 1: two guards to deny, bug-660 to bug-663). fix-cc merged 2026-12-08 (POP row cc).
+- **Agents running** (one row each: name · type · branch · clone · base · artifact · brief):
+  - green-350 · ch-builder (GREEN of 35.0) · `green-350` · `/Volumes/littlebig/refmatrix-green-350`
+    (+ upstream clone `/Volumes/littlebig/gmd-green-350`, its `0b8b0dc` live in `~/claude_tools/gmd`) ·
+    base `e8897ecf`, verify green at `43b76c75` · its 61 mutants as queues (refs `g350-mut-<n>`), then
+    `workflow/implementation_summaries/green-350.md` · `workflow/agents/green-350.md` (A1, A2).
+  - red-331 · ch-builder (RED of fix round 331b, bsd-331's B1/B2 + S1, S3, M2) · `red-331b` ·
+    `/Volumes/littlebig/refmatrix-red-331` · base `8c40228d` · tests failing there +
+    `workflow/implementation_summaries/red-331b.md` · `workflow/agents/red-331.md` (A4, cumulative limits).
+- **Waiting, idle:** green-331 (A3: GREEN of 331b, starts on the lead's message naming red-331b's sha;
+  clone `/Volumes/littlebig/refmatrix-green-331`, head `8c40228d`); bsd-331 (pass 2 after green-331's
+  fix; clone `/Volumes/littlebig/refmatrix-bsd-331`, report `workflow/bullshit/bsd-331-8c40228d.md`);
+  green-332 parked until CF2 merges (clone `/Volumes/littlebig/refmatrix-green-332` at `9aca6315`).
+- **Merged today:** chg-lc (`a75291fe`), chg-w1 (`be7abd88`), arch-wh's three specs (`d93815b3`:
+  row wh, 36.9 with L593's memory migration, 36.10). Pending user decisions: (1) answered: L594, POP row gx (graph usefulness and use, an exploration); (2) withdrawn by the user's intuition correction: a raw-log pull arm is at most a
+  ceiling baseline, never the target ([[project_intuition_context_butler]]).
 - **Done (L590, L591):** the littlebig cull (153 archived and removed, archive
   `/Volumes/littlebig/refmatrix-archive-2026-12-07`); window 1 judged ([[window1-review-2026-12-07]]): two
   guards to `deny` and bug-660-663 in 0.94.0; the limits keep their defaults.
 - **0.94.0:** bug-488's fix in row lc (deny only a further lane start at the limit, L590); fix-cc first,
-  then the first wave (33.1, 33.2, 35.0, 35.3, 35.4, 6b's groups). Next Q is Q347; next L is L594; next
+  then the first wave (33.1, 33.2, 35.0, 35.3, 35.4, 6b's groups). Next Q is Q348; next L is L595; next
   bug is bug-667 (bug-665 allocated to green-331, A2).
 
 ## This session {#did}
