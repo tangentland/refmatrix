@@ -365,7 +365,7 @@ rel: derives-from -> [[ledger-rulings#rulings]] {row="L599"}
 |---|---|---|
 | G1 | 096 (memory step failed, exit 0) | 203 (unreproduced), 210, 226 |
 | G3 | 261 (store files open to commit in fleet repos: leak), 354 (a memory link lost silently) | 320, 343, 463 (loud) |
-| G4 | 103, 233 (seen 2), 104 (seen 2 today) | |
+| G4 | 103, 233 (seen 2), 104 (seen 2 today); all three seen again 2026-12-08, so fixed now: fix-g4 dispatched (clone `/Volumes/littlebig/refmatrix-fix-g4`, brief `edf87cf5`) | |
 | G5 | 538, 603 (swallowed errors on memory read paths) | |
 | G8 | 548 (seen 2), 493 (a red guard test, rule 8); 488 fixed (row lc) | |
 | G9 | 397 (seen 2) | 590 |
