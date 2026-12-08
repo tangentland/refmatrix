@@ -947,6 +947,31 @@ def test_rules_check_seconds_and_head(no_check_pp):
     assert secs["b631-fast"] < 0.5, f"F6: the fast check read the slow one's end: {secs}"
 
 
+@pytest.mark.repo_guard
+def test_pop_in_commit_head_reads_a_record_moved_by_git_mv():
+    """Task 35.3 D4 (GREEN's test, a gap in RED's: R3 judges the commit being made through the
+    hook, and only that path's `--cached` diff). `rmx rules check --head`, the PostToolUse leg's
+    command, judges a merge commit already made whose own change moves a POP record by `git mv`
+    (Q306): its first-parent diff is rename-blind (`--no-renames`), so it lists the source path
+    the POP's view reads and pop-in-commit passes. Mutant 16h (that diff with rename detection
+    on: only the destination shows, which no view reads)."""
+    root, proj = iu.sandbox()
+    base = _base_files()
+    base.update(_pop_record_files("pop/queue"))
+    env = iu.checks_repo(root, proj, base, git_hooks=False)
+    _merge(proj, env, {"t.txt": "t\n"}, "unused", pop=False)
+    iu.git_ok(proj, "merge", "--no-ff", "--no-commit", "topic", env=env)
+    (proj / "workflow" / "finished" / "pop" / "queue").mkdir(parents=True)
+    iu.git_ok(proj, "mv", "workflow/pop/queue/b.md", "workflow/finished/pop/queue/b.md", env=env)
+    iu.git_ok(proj, "commit", "-q", "-m", "merge topic\n\n" + _SELF_AUDIT, env=env)
+    r = iu.rmx(root, "rules", "check", "--on", "auto", "--head", "--json")
+    res = json.loads(r.stdout)
+    assert res["event"] == "merge", res
+    assert "pop-in-commit" not in [f["id"] for f in res["failed"]], (
+        f"--head: pop-in-commit failed on a merge whose own change moves a record:\n"
+        f"{iu.out_of(r)[-2000:]}")
+
+
 # ---- AC-8 / the table: the eleven checks exist where the spec puts them ---------------------
 
 _TABLE = {
