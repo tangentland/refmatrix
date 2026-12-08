@@ -470,6 +470,12 @@ _AC7 = {
     "fixed-is-reachable/master-into-branch-stale-local-master": False,
     "fixed-is-reachable/branch-into-master-sha-off-history": True,
     "fixed-is-reachable/branch-into-master-sha-on-branch": False,
+    # G11a, bug-700 (green-g11a's cases): a kind counts only from a summary the range adds or
+    # from the lines it adds. A merge that rewrites one line of an old `kind: bug fix` summary
+    # and adds a test it names nowhere stops; a changed summary whose ADDED line declares the
+    # kind is the efficient path and passes.
+    "seen-failing/changed-old-bug-fix-summary-new-test-unnamed": True,
+    "seen-failing/changed-summary-added-kind-line": False,
 }
 # States whose project keeps no such file (the builtin's no-file skip, GREEN's decision).
 _NO_FILE = {"pop-in-commit/no-pop-in-project": "workflow/plan-of-plans.md",
@@ -519,6 +525,13 @@ _OLD_SUMMARY_STATES = {
             "| `be796646` | killed |\n| the cap compared with < instead of <= | `abcdef12` | survived: no "
             "case |\n")),
 }
+# bug-700 (green-g11a): the old summary declares `kind: bug fix` on master; the branch rewrites
+# its `rel:` attribute only, or adds a `kind: bug fix` line of its own to it.
+_OLD_SUMMARY_STATES["seen-failing/changed-old-bug-fix-summary-new-test-unnamed"] = (
+    "kind: bug fix\n\n" + _old_summary(),
+    "kind: bug fix\n\n" + _old_summary(rel_attr="{row=L320}"))
+_OLD_SUMMARY_STATES["seen-failing/changed-summary-added-kind-line"] = (
+    _old_summary(), "kind: bug fix\n\n" + _old_summary())
 
 
 # A shell line that sources a repo-relative file (`. ./scripts/x.sh`, `source scripts/x.sh`):
@@ -965,6 +978,9 @@ def test_builtin(cs):
                  "changed-summary-old-resolved-survivor": "kind: change\n",
                  "added-line-survive-word-in-anchor-id": "kind: change\n",
                  "changed-summary-added-survivor-row": "kind: change\n",
+                 # G11a, bug-700 (green-g11a): the kind is in the old summary, not the message
+                 "changed-old-bug-fix-summary-new-test-unnamed": "",
+                 "changed-summary-added-kind-line": "",
                  }[state]
         files = {"tests/test_alpha.py": _TEST_FILE}
         if cs in _OLD_SUMMARY_STATES:
