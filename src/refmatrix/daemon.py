@@ -4392,12 +4392,12 @@ def _bounded_read(d: Daemon, partition: "str | None", fn, *, op: str):
     except WriterBusy:
         if entered:
             raise
-    busy = (f"the writer was busy past {wait:g}s; {op} answered from the read snapshot, "
+    busy = (f"the writer was busy past {wait:.3g}s; {op} answered from the read snapshot, "
             f"which lags the writer")
     try:
         return _read_with_fallback(d, partition, fn, private=True, writer=False), busy
     except LookupError as exc:
-        raise WriterBusy(f"the writer is busy past {wait:g}s and the read snapshot cannot "
+        raise WriterBusy(f"the writer is busy past {wait:.3g}s and the read snapshot cannot "
                          f"answer {op}: {exc}") from None
 
 
@@ -4412,7 +4412,7 @@ class _BoundedLock:
     def __enter__(self):
         wait = _read_writer_wait_s()
         if not self._lock.acquire(timeout=wait):
-            raise WriterBusy(f"the writer is busy past {wait:g}s; this read does not wait "
+            raise WriterBusy(f"the writer is busy past {wait:.3g}s; this read does not wait "
                              f"longer")
         return self._lock
 
