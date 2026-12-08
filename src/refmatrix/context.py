@@ -113,10 +113,9 @@ class ContextEntry:
     hit_lines: list[tuple[int, str]] | None = None
     # bug-325 (2026-11-25): on the scan-prompt hook a superseded memory's entry is replaced by
     # its live successor (`supersede.apply_to_bundle`). `superseded` names the memory the
-    # bundle retrieved, for the delivered event; `amended_by` names the memories that amend
-    # this one, rendered as one `amended by:` line under the entry.
+    # bundle retrieved, for the delivered event. (bug-325's `amended_by` and its `amended by:`
+    # line went with task 34.2 D2: no push channel names an amendment.)
     superseded: str | None = None
-    amended_by: list[str] | None = None
     # bsd-325 r1 B1: an entry of a TYPED group (an edge the graph holds for THIS memory) is kept
     # when the memory is superseded, and names its live head(s) on a `superseded by:` line.
     superseded_by: list[str] | None = None
@@ -167,10 +166,9 @@ class ContextBundle:
     # bug-325: scan-prompt built this bundle for a superseded memory's live head in place of
     # the memory (a symbol the prompt did not name); the anchor's delivered event carries it.
     anchor_superseded: "str | None" = None
-    # bsd-325 r1 S3: an anchor the prompt NAMED that is superseded / amended keeps its place
-    # and carries the same pointer line an entry carries.
+    # bsd-325 r1 S3: an anchor the prompt NAMED that is superseded keeps its place and carries
+    # the same pointer line an entry carries.
     anchor_superseded_by: "list[str] | None" = None
-    anchor_amended_by: "list[str] | None" = None
 
     def total_entities(self) -> int:
         return sum(len(v) for v in self.groups.values())
@@ -1640,8 +1638,6 @@ def _render_entry(e: ContextEntry) -> str:
     # (the span recorder finds it with `endswith`).
     if e.superseded_by:
         line += f"\n    superseded by: {', '.join(e.superseded_by)}"
-    if e.amended_by:
-        line += f"\n    amended by: {', '.join(e.amended_by)}"
     parts, show_snippet = _location_block(e)
     # text mode: location + hit lines are the whole payload.
     if e.hit_lines:
@@ -1712,8 +1708,6 @@ def render_text_spans(b: ContextBundle) -> "tuple[str, list[dict]]":
         anchor_line = len(lines) - 1
         if b.anchor_superseded_by:
             lines.append(f"  superseded by: {', '.join(b.anchor_superseded_by)}")
-        if b.anchor_amended_by:
-            lines.append(f"  amended by: {', '.join(b.anchor_amended_by)}")
         if a.tldr:
             lines.append(f"  {a.tldr}")
         if b.helix_note:
@@ -2118,8 +2112,6 @@ def _entry_prose(e: ContextEntry) -> "list[str]":
     out: "list[str]" = []
     if e.superseded_by:
         out.append(f"superseded by: {', '.join(e.superseded_by)}")
-    if e.amended_by:
-        out.append(f"amended by: {', '.join(e.amended_by)}")
     if e.hit_lines:
         out += [f"{n}: {txt}" for n, txt in e.hit_lines]
         extra = len(e.lines or []) - len(e.hit_lines)
@@ -2188,8 +2180,6 @@ def render_relational_spans(b: ContextBundle, *, rank0: int = 0) -> RelationalSe
         prose: "list[str]" = []
         if b.anchor_superseded_by:
             prose.append(f"    superseded by: {', '.join(b.anchor_superseded_by)}")
-        if b.anchor_amended_by:
-            prose.append(f"    amended by: {', '.join(b.anchor_amended_by)}")
         if a.tldr:
             prose += [f"    {ln}" for ln in a.tldr.splitlines()]
         body = None

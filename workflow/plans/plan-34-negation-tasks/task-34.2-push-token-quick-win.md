@@ -39,7 +39,7 @@ rel: related-to -> [[spec-lessons#t-real-input]]
 amended memory carries an `amended by:` line (bug-325's pointer). Measured on the logged product
 path over 2026-11-24 → 2026-12-05 ([[#measure]]): 277,963 B (about 69,500 tokens) of such
 lines, about 275 B (69 tokens) on every prompt. They are graph edges the store already holds;
-the model never acts on them in a push, and a pull by name still shows them (L490). {#why}
+the model never acts on them in a push, and a pull by name still shows them (L490). Most of scan_prompt's share of those bytes is the STM composite, which 34.2 does not strip ([[#corrected-bsd-342]], which overrides this paragraph's numbers too). {#why}
 
 **The saving while scan-prompt is paused.** The 69 tokens a prompt are 27 from prompt_recall and
 42 from scan_prompt ([[#measure-before]]), and scan-prompt has been off since 2026-12-02
@@ -58,7 +58,7 @@ they call the channels directly. The after-measure ([[#measure-after]]) reads ea
 whose switch is on during its window and names the paused ones; their share applies when
 their switches read on. {#why-paused-l600}
 
-**Corrected by bsd-342's pass (2026-12-08, [[bsd-342-47fd7f4f#s1]], [[bsd-342-47fd7f4f#s2]]); it overrides the two paragraphs above where they differ.** Of the scan_prompt `rel:` bytes in the baseline's capture leg, 86% (115,695 of 134,821 B) sit in the STM topic composite, a generated GMD subgraph that is not a memory body and that 34.2 does not strip; 34.2's scan_prompt share is at most about 23 B of `rel:` and 11 B of `amended by:` a prompt, not 168 B, and [[#measure-after-kinds]] gives the composite a bucket of its own. The session start is packed to its 9,000 B cap (39 of 40 captured calls over 8,000 B) and the packer refills what the strip frees, so its gain is more body per byte, not 375 B fewer: over five simulated windows of real bodies the payload fell 133 B on average and one rose 196 B, while the delivered `rel:` lines went to 0. The after report's bytes per call ([[#measure-after-bytes]]) show the net. {#corrected-bsd-342}
+**Corrected by bsd-342's pass (2026-12-08, [[bsd-342-47fd7f4f#s1]], [[bsd-342-47fd7f4f#s2]]); it overrides `#why` and the two paragraphs above where they differ.** Of the scan_prompt `rel:` bytes in the baseline's capture leg, 86% (115,695 of 134,821 B) sit in the STM topic composite, a generated GMD subgraph that is not a memory body and that 34.2 does not strip; 34.2's scan_prompt share is at most about 23 B of `rel:` and 11 B of `amended by:` a prompt, not 168 B, and [[#measure-after-kinds]] gives the composite a bucket of its own. The session start is packed to its 9,000 B cap (39 of 40 captured calls over 8,000 B) and the packer refills what the strip frees, so its gain is more body per byte, not 375 B fewer: over five simulated windows of real bodies the payload fell 133 B on average and one rose 196 B, while the delivered `rel:` lines went to 0. The after report's bytes per call ([[#measure-after-bytes]]) show the net. {#corrected-bsd-342}
 
 **Placement.** 34.2 builds in 0.94.0 (L508, L549) and does not wait for row 7's spec, though
 L508 holds the delivery-path slices (2, 2b, 2c; this is slice 2) for it "if it changes how pushed
