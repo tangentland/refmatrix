@@ -150,7 +150,7 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-463 | 2026-11-30 | - | [The fourth save-state of session 32c160d3 (2026-11-30, rmx save-state after 67441679)…](#bug-463) | open | - | 1 | silent-failure | prose-only |
 | bug-465 | 2026-12-01 | - | [Row 1m's AC-11 probe (green-1m, a real claude -p foreground agent): all 6 calls counted,…](#bug-465) | open | - | 1 | other | tests/test_agent_limits.py (background… |
 | bug-468 | 2026-12-01 | - | [the process texts still say a bug fix's brief NAMES its tests and the agent writes them…](#bug-468) | open | - | 1 | docs-process | prose-only |
-| bug-469 | 2026-12-01 | - | [merging master into a task clone trips fixed-is-reachable on bug-registry rows the merge…](#bug-469) | recurring | - | 3 | generated-config | prose-only |
+| bug-469 | 2026-12-01 | - | [merging master into a task clone trips fixed-is-reachable on bug-registry rows the merge…](#bug-469) | recurring | - | 4 | generated-config | prose-only |
 | bug-471 | 2026-12-01 | - | [24.0's hook-cost harness (green-240's runs, 2026-12-01) wrote into the user's LIVE…](#bug-471) | open | `5ae44cea` | 2 | test-isolation | prose-only |
 | bug-483 | 2026-12-01 | - | [bug-476's fix (03ad49cf) writes <store>/curator_said/<session>.sha once per session that…](#bug-483) | open | - | 1 | other | prose-only |
 | bug-484 | 2026-12-01 | - | [green-242a's summary (#open, 2026-12-01): tools/split_maps/cli.json still lists under…](#bug-484) | open | - | 1 | docs-process | prose-only |
@@ -1646,7 +1646,7 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Status:** recurring
 - **Tags:** checks, merge, bug-registry
 - **Prior:** `none` / n/a / novel
-- **Seen:** 3 (red-353, 2026-12-08: its merge of master `1b97c3f2` read bug-614 "newly read fixed in a commit that is not on master"; G11a dispatches after 35.3 merges, `checks.py` serialised) · family generated-config · guard prose-only
+- **Seen:** 4 (green-354, 2026-12-08: its merge of master `f960b5d3`, the same bug-614 line; red-353, 2026-12-08: its merge of master `1b97c3f2` read bug-614 "newly read fixed in a commit that is not on master"; G11a dispatches after 35.3 merges, `checks.py` serialised) · family generated-config · guard prose-only
 
 ### bug-471 {#bug-471}
 
