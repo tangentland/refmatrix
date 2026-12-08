@@ -93,9 +93,10 @@ def _load_lint():
 
 
 def _snap(root: Path) -> dict:
-    """Every file's bytes under a scratch root, `.git` aside."""
+    """Every file's bytes under a scratch root, `.git` and `__pycache__` aside (a script that
+    imports the vendored linter by path compiles it there: not a write the tests judge)."""
     return {p.relative_to(root).as_posix(): p.read_bytes() for p in sorted(root.rglob("*"))
-            if p.is_file() and ".git" not in p.relative_to(root).parts}
+            if p.is_file() and not {".git", "__pycache__"} & set(p.relative_to(root).parts)}
 
 
 def _record(doc_id: str, anchor: str, title: str, attrs, node_type: str) -> str:
