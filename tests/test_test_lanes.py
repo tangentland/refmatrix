@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -382,24 +383,31 @@ _GUARDS_LINE_FILE = "# local-lane repo guards added: 1 by scripts/repo-guards.py
 _GUARDS_LINE_NODE = "# local-lane repo guards added: 0 (node-only run: not a verify run)"
 _GUARDS_LINE_NAMED = "# local-lane repo guards added: 0 by scripts/repo-guards.py"
 _GUARDS_LINE_FILTERED = "# local-lane repo guards added: 0 (filtered run: not a verify run)"
-_GUARDS_LINE_TASK = "# local-lane repo guards added: 0 (a task run: LANE_GUARDS=1 adds them)"
+# L608 (0940-CF1): `LANE_GUARDS=0` is a task run's one opt-out, and line 2 says so. The note is
+# the one text both lanes print after their `repo guards added: 0`
+# (`test_every_verify_lane_runs_the_repo_guards_by_default` reads it in lane-mini.sh).
+_OPT_OUT_NOTE = " (LANE_GUARDS=0: the run opted out)"
+_GUARDS_LINE_OPT_OUT = "# local-lane repo guards added: 0" + _OPT_OUT_NOTE
 
 
 @pytest.mark.parametrize("named,guards,added,tally,line2", [
-    (("tests/test_trivial.py",), None, False, "1 passed", _GUARDS_LINE_TASK),
+    (("tests/test_trivial.py",), None, True, "2 passed", _GUARDS_LINE_FILE),
+    (("tests/test_trivial.py",), "0", False, "1 passed", _GUARDS_LINE_OPT_OUT),
     (("tests/test_trivial.py",), "1", True, "2 passed", _GUARDS_LINE_FILE),
     (("tests/test_trivial.py", "tests/test_guard_case.py"), "1", False, "3 passed",
      _GUARDS_LINE_NAMED),
     ((_TRIVIAL_NODE, "-x"), "1", False, "1 passed", _GUARDS_LINE_NODE),
     ((_TRIVIAL_NODE, "tests/test_plain_case.py"), "1", True, "3 passed", _GUARDS_LINE_FILE),
     (("tests/test_trivial.py", "-k", "nothing"), "1", False, "1 passed", _GUARDS_LINE_FILTERED),
-], ids=["task-run", "guard-not-named", "guard-file-named", "node-only", "node-and-file",
+], ids=["task-run", "opt-out", "guard-not-named", "guard-file-named", "node-only", "node-and-file",
         "filtered"])
 def test_a_slot_run_carries_every_marked_repo_guard(tmp_path, named, guards, added, tally,
                                                      line2):
-    """Process v2 (the verification is the release's): a task run adds no repo guard unless
-    it opts in with `LANE_GUARDS=1`, and its log's second line says so (`task-run`).
-    bug-417, with `LANE_GUARDS=1`: whatever files a group run names, the slot's pytest also
+    """L608 (0940-CF1, amends process v2's "no repo guards"): a task run carries the repo
+    guards by default, `LANE_GUARDS` unset (`task-run`: line 2 names a non-zero count), and
+    `LANE_GUARDS=0` is its one opt-out, which line 2 says (`opt-out`). `28075b0f`: a task run
+    added 0 guards unless `LANE_GUARDS=1`, and `0` was not named on line 2.
+    bug-417, with the guards on: whatever files a group run names, the slot's pytest also
     gets every test marked `repo_guard` at the run's sha (`scripts/repo-guards.py`), so a verify set cannot omit a
     repo-wide guard; a guard whose file the run already names is not passed twice.
     Amendment 3: a run whose args name no whole file (node ids only: a red, mutant or
@@ -427,6 +435,39 @@ def test_a_slot_run_carries_every_marked_repo_guard(tmp_path, named, guards, add
     log = (_review(tree) / f"{name}.log").read_text().splitlines()
     assert log[1] == line2, f"log line 2: {log[1]!r}, want {line2!r}"
     assert log[-1] == "exit 0" and any(tally in ln for ln in log), log[-5:]
+
+
+_FAILING_GUARD = '''"""0940-CF1 fixture: a marked repo-wide guard that fails, as bug-701's did on master."""
+import pytest
+
+
+@pytest.mark.repo_guard
+def test_guard_fails():
+    assert False, "planted repo guard failure"
+'''
+
+
+def test_a_task_run_fails_on_a_failing_repo_guard(tmp_path):
+    """L608 (0940-CF1; the PATTERN's sightings bug-416, bug-699, bug-701, 634-B2): a task run
+    (its own file named, `LANE_GUARDS` unset) carries the marked repo guards, so a change that
+    turns one red fails the task's own run, which names the guard, instead of merging green and
+    leaving master red until the release's full suite. `28075b0f`: the run added no guard and
+    exited 0."""
+    tree = sht.build(tmp_path / "repo", {"test_trivial.py": "case_trivial"})
+    (tree / ".venv-eval").unlink()
+    (tree / "tests" / "test_guard_fail.py").write_text(_FAILING_GUARD)
+    _git(tree, "init", "-q")
+    _git(tree, "add", "-A")
+    _git(tree, "commit", "-q", "-m", "a failing marked guard")
+    sha = _git(tree, "rev-parse", "HEAD")
+    slots = _Slots(tmp_path)
+    r = slots.run(tree, sha, "guards-failing", "tests/test_trivial.py", group="A")
+    log = (_review(tree) / "guards-failing.log").read_text().splitlines()
+    assert r.returncode != 0, (
+        f"a task run passed over a failing repo guard: exit {r.returncode}, line 2 {log[1]!r}")
+    assert log[1] == _GUARDS_LINE_FILE, f"log line 2: {log[1]!r}, want {_GUARDS_LINE_FILE!r}"
+    assert any("FAILED tests/test_guard_fail.py::test_guard_fails" in ln for ln in log), log[-8:]
+    assert log[-1] == "exit 1" and any("1 failed, 1 passed" in ln for ln in log), log[-5:]
 
 
 _UNPARSABLE_GUARD = "import pytest\n\n\n@pytest.mark.repo_guard\ndef test_broken(:\n    pass\n"
@@ -475,6 +516,59 @@ def test_every_verify_lane_adds_the_marked_repo_guards():
     assert "lane-mini.sh" in _lanes_without_guards(planted), "the guard cannot fire"
     assert _lanes_without_guards(scripts) == [], (
         f"verify lanes that do not add the marked repo-wide guards: {_lanes_without_guards(scripts)}")
+
+
+# A `[ ... ]` test of LANE_GUARDS in a lane script: its `${LANE_GUARDS:-<default>}`, the operator
+# and the value it is compared with.
+_LANE_GUARDS_TEST = re.compile(
+    r'"?\$\{?LANE_GUARDS(?::-([^}"]*))?\}?"?\s*(!=|==|=)\s*"?([^"\s\]]*)"?')
+
+
+def _lanes_keeping_the_opt_in(scripts: "dict[str, str]") -> "list[str]":
+    """L608 (0940-CF1): each verify lane whose code (comment lines dropped) does not run the
+    repo guards by default with `LANE_GUARDS=0` as the one opt-out: a `LANE_GUARDS` test that
+    compares with anything but `0` (the old `= 1` opt-in), a `${LANE_GUARDS:-0}` default, no
+    `LANE_GUARDS` test at all, or no line-2 opt-out note (`_OPT_OUT_NOTE`)."""
+    bad = []
+    for name in ("lane-local.sh", "lane-mini.sh"):
+        code = "\n".join(ln for ln in scripts[name].splitlines()
+                         if not ln.lstrip().startswith("#"))
+        tests = _LANE_GUARDS_TEST.findall(code)
+        if not tests:
+            bad.append(f"{name}: no LANE_GUARDS=0 opt-out")
+        bad += [f"{name}: LANE_GUARDS test {op} {value!r} (default {default!r})"
+                for default, op, value in tests if value != "0" or default == "0"]
+        if _OPT_OUT_NOTE not in code:
+            bad.append(f"{name}: no line-2 opt-out note {_OPT_OUT_NOTE!r}")
+    return bad
+
+
+@pytest.mark.repo_guard
+def test_every_verify_lane_runs_the_repo_guards_by_default():
+    """L608 (0940-CF1): `scripts/lane-mini.sh` makes the same default as `lane-local.sh`, whose
+    behaviour `test_a_slot_run_carries_every_marked_repo_guard` and
+    `test_a_task_run_fails_on_a_failing_repo_guard` run; the mini cannot run here, so this reads
+    both scripts' `LANE_GUARDS` tests (CLAUDE.md `#test-discipline` rule 5: a guard on the
+    stated rule). Planted must-fail copies: each script with the old opt-in test added
+    (`= 1`, `!= 1`), with every `LANE_GUARDS` test removed, and without the opt-out note.
+    `28075b0f`: both scripts add guards only on `LANE_GUARDS=1`."""
+    scripts = {n: (_REPO / "scripts" / n).read_text(encoding="utf-8")
+               for n in ("lane-local.sh", "lane-mini.sh")}
+    old_opt_in = {"lane-local.sh": 'elif [ "${LANE_GUARDS:-}" != 1 ]; then :\n',
+                  "lane-mini.sh": 'if [ "${LANE_GUARDS:-}" = 1 ]; then :; fi\n'}
+    for name, line in old_opt_in.items():
+        planted = dict(scripts, **{name: scripts[name] + "\nif false; then :\n" + line + "fi\n"})
+        assert any(b.startswith(f"{name}: LANE_GUARDS test")
+                   for b in _lanes_keeping_the_opt_in(planted)), f"cannot fire on {name}'s opt-in"
+        gone = dict(scripts, **{name: _LANE_GUARDS_TEST.sub('"$X" = 0', scripts[name])})
+        assert f"{name}: no LANE_GUARDS=0 opt-out" in _lanes_keeping_the_opt_in(gone), \
+            f"cannot fire on {name} without an opt-out"
+        mute = dict(scripts, **{name: scripts[name].replace(_OPT_OUT_NOTE, " (opted out)")})
+        assert f"{name}: no line-2 opt-out note {_OPT_OUT_NOTE!r}" in \
+            _lanes_keeping_the_opt_in(mute), f"cannot fire on {name} without the note"
+    assert _lanes_keeping_the_opt_in(scripts) == [], (
+        "verify lanes that do not run the repo guards by default (LANE_GUARDS=0 the one "
+        f"opt-out): {_lanes_keeping_the_opt_in(scripts)}")
 
 
 # ---- the nightly full suite's E-line comparison (L559, scripts/nightly_compare.py) -----------
