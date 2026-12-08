@@ -28,6 +28,8 @@ import os
 import re
 import shutil
 import stat
+import subprocess
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -421,6 +423,26 @@ _AC7 = {
     "open-findings/no-open-md-in-project": False,     # the no-file skip
     # The row reader (fix-handoff-check): the judged row stands after a comment between rows.
     "fixed-is-reachable/sha-not-ancestor-after-a-comment": True,
+    # Task 35.3 R3 (D4): the POP's views read records; a commit (a merge: its range, or the
+    # merge commit's own change) that carries only a record the POP's views read carries the
+    # POP. G1: a `.md` under workflow/ that no view reads does not.
+    "pop-in-commit/plan-status-with-pop-record": False,
+    "pop-in-commit/merge-with-pop-record": False,
+    "pop-in-commit/pop-record-in-merge-commit-itself": False,
+    "pop-in-commit/view-reads-another-dir": False,
+    "pop-in-commit/pop-record-archived-by-git-mv": False,
+    "pop-in-commit/plan-status-with-unread-md": True,
+    # Task 35.3 A2 (7): L580's row check reads the records (D4), never the rendered view: a
+    # merge naming `POP row a` that changes only row a's record (the view left unrendered)
+    # passes; one that changes row b's record and not row a's is stopped for row a.
+    "pop-in-commit/record-merge-names-row-changed": False,
+    "pop-in-commit/record-merge-names-row-unchanged": True,
+    # Task 35.3 G2: open-findings reads OPEN.md's rendered view over the finding records.
+    "open-findings/records-release-names-nothing": True,
+    "open-findings/records-release-rules-the-row": False,
+    # Task 35.3 R4 (D4): a commit carrying only a findings record runs question-cell, and the
+    # stop names the record (`findings/<id>.md`), which a reader of the rendered region cannot.
+    "question-cell/finding-record-without-question": True,
 }
 # States whose project keeps no such file (the builtin's no-file skip, GREEN's decision).
 _NO_FILE = {"pop-in-commit/no-pop-in-project": "workflow/plan-of-plans.md",
@@ -479,6 +501,102 @@ def _base_files(status: str = "fixed", fix: str = "`aaaaaaa`", *,
     return files
 
 
+# ---- task 35.3: the POP and the findings ledger as views over records ----------------------
+
+_GMD = REPO / "tools" / "gmd" / "gmd"
+_VIEW_DOC = ('---\ngmd: "0.2"\nid: {id}\ntitle: "{t}"\ntags: [t]\n---\n\n# {t} {{#root}}\n\n'
+             "{body}")
+_POP_VIEW = ("## Queue {{#queue}}\n\nThe queue. {{#queue-lead}}\n\n"
+             '<!-- gmd:view from={src} cols=@anchor,item,state head="#,item,state" '
+             "sort=order,@anchor -->\n<!-- gmd:view-end -->\n")
+# 35.3 D2's findings views, verbatim
+_OPEN_VIEW = ('<!-- gmd:view from=findings/ where=!outcome cols=@title,report,severity,question,'
+              'prior,reach,class,finding,consequence,owner,opened head="id,report,level,question,'
+              'prior,reach,class,finding (one line),consequence,owner / next,opened" '
+              "sort=opened,order,@anchor -->\n<!-- gmd:view-end -->\n")
+_CLOSED_VIEW = ('<!-- gmd:view from=findings/ where=outcome cols=@title,report,severity,question,'
+                'prior,reach,class,finding,outcome,evidence,closed head="id,report,level,'
+                'question,prior,reach,class,finding (one line),outcome,evidence,closed" '
+                "sort=closed,order,@anchor -->\n<!-- gmd:view-end -->\n")
+_FINDING_REL = "workflow/bullshit/findings/x1-r1-b1.md"
+
+
+def _record(doc_id: str, anchor: str, title: str, attrs, node_type: str) -> str:
+    body = "".join(f"{k}: {v}\n" for k, v in attrs)
+    return (f'---\ngmd: "0.2"\nid: {doc_id}\ntitle: "{title}"\ntags: [{node_type}]\n'
+            f"metadata:\n  node_type: {node_type}\n---\n\n# {title} {{#{anchor}}}\n\n{body}")
+
+
+def _row_record(rdir: str, anchor: str, state: str, order: int) -> str:
+    return _record(f"{rdir}/{anchor}", anchor, f"Row {anchor}",
+                   [("order", order), ("item", f"the {anchor} work"), ("state", state)],
+                   "pop-row")
+
+
+def _finding_record(question: "str | None") -> str:
+    attrs = [("order", 10), ("report", "bsd-x1"), ("severity", "BULLSHIT"),
+             ("question", question), ("prior", "none"), ("reach", "n/a"), ("class", "novel"),
+             ("finding", "a defect"), ("consequence", "a consequence"), ("owner", "X1 fold"),
+             ("opened", "2026-11-26")]
+    return _record("bullshit/findings/x1-r1-b1", "x1-r1-b1", "x1-r1-B1",
+                   [(k, v) for k, v in attrs if v is not None], "bsd-finding")
+
+
+def _rendered(files: dict, docs: "tuple[str, ...]") -> dict:
+    """`files` with each doc of `docs` rendered by `tools/gmd/gmd view render` in a scratch
+    repo: a view is written by the toolkit, never by hand."""
+    d = Path(tempfile.mkdtemp(prefix="t353-"))
+    try:
+        (d / ".git").mkdir()
+        iu.write_files(d, files)
+        r = subprocess.run(["bash", str(_GMD), "view", "render", *(str(d / x) for x in docs)],
+                           capture_output=True, text=True, timeout=120)
+        assert r.returncode == 0, f"fixture: view render: {r.stdout}{r.stderr}"
+        return {**files, **{x: (d / x).read_text(encoding="utf-8") for x in docs}}
+    finally:
+        shutil.rmtree(d)
+
+
+def _pop_record_files(rdir: str = "pop/queue") -> dict:
+    """The POP as a 0.2 view over `workflow/<rdir>/` (rows a and b), rendered."""
+    files = {"workflow/plan-of-plans.md": _VIEW_DOC.format(
+                 id="plan-of-plans", t="POP", body=_POP_VIEW.format(src=rdir + "/")),
+             f"workflow/{rdir}/a.md": _row_record(rdir, "a", "open", 10),
+             f"workflow/{rdir}/b.md": _row_record(rdir, "b", "open", 20)}
+    return _rendered(files, ("workflow/plan-of-plans.md",))
+
+
+def _findings_files(question: "str | None") -> dict:
+    """OPEN.md and CLOSED.md as D2's views over one finding record, x1-r1-B1, rendered."""
+    files = {"workflow/bullshit/OPEN.md": _VIEW_DOC.format(
+                 id="bsd-open-findings", t="Open ch-bsd findings",
+                 body="Every open finding. {#rules}\n\n" + _OPEN_VIEW),
+             "workflow/bullshit/CLOSED.md": _VIEW_DOC.format(
+                 id="bsd-closed-findings", t="Closed ch-bsd findings",
+                 body="Every closed finding. {#purpose}\n\n" + _CLOSED_VIEW),
+             _FINDING_REL: _finding_record(question)}
+    return _rendered(files, ("workflow/bullshit/OPEN.md", "workflow/bullshit/CLOSED.md"))
+
+
+def _copy_question_cell(proj: Path) -> None:
+    """This checkout's local `question-cell` and what its run reaches: `scripts/bsd-tally.py`
+    and the vendored toolkit the tally loads by path (35.3 D4)."""
+    _copy_local_check(proj, "question-cell")
+    (proj / "scripts").mkdir(parents=True, exist_ok=True)
+    shutil.copy2(REPO / "scripts" / "bsd-tally.py", proj / "scripts" / "bsd-tally.py")
+    shutil.copytree(REPO / "tools" / "gmd", proj / "tools" / "gmd")
+
+
+_RECORD_STATES = {"pop-in-commit/plan-status-with-pop-record": "pop/queue",
+                  "pop-in-commit/merge-with-pop-record": "pop/queue",
+                  "pop-in-commit/pop-record-in-merge-commit-itself": "pop/queue",
+                  "pop-in-commit/view-reads-another-dir": "rows",
+                  "pop-in-commit/pop-record-archived-by-git-mv": "pop/queue",
+                  "pop-in-commit/plan-status-with-unread-md": "pop/queue",
+                  "pop-in-commit/record-merge-names-row-changed": "pop/queue",
+                  "pop-in-commit/record-merge-names-row-unchanged": "pop/queue"}
+
+
 def _merge(proj, env, files: dict, message: str, *, pop: bool = True):
     iu.git_ok(proj, "checkout", "-q", "-b", "topic", env=env)
     if pop:
@@ -521,7 +639,15 @@ def test_builtin(cs):
     root, proj = iu.sandbox()
     if check_id == "fixed-is-reachable":
         _copy_local_check(proj, "fixed-is-reachable")
-    env = iu.checks_repo(root, proj, _base_files(without=_NO_FILE.get(cs)))
+    base = _base_files(without=_NO_FILE.get(cs))
+    if cs in _RECORD_STATES:
+        base.update(_pop_record_files(_RECORD_STATES[cs]))
+    elif state.startswith("records-"):
+        base.update(_findings_files("SA-1"))
+    elif check_id == "question-cell":
+        _copy_question_cell(proj)
+        base.update(_findings_files("SA-1"))
+    env = iu.checks_repo(root, proj, base)
     hook = iu.commit_msg_hook(proj)
     assert hook.is_file(), "D3: no generated commit-msg hook (the packaged checks are compiled)"
     if check_id == "pop-in-commit":
@@ -551,6 +677,37 @@ def test_builtin(cs):
                      "merge-names-row-and-prose": "POP rows a and the plans table"}[state]
             argv = _merge(proj, env, {"workflow/plan-of-plans.md": _POP_TABLE.format(a="merged")},
                           f"merge topic; {names}\n\n" + _SELF_AUDIT, pop=False)
+        elif state in ("plan-status-with-pop-record", "view-reads-another-dir",
+                       "plan-status-with-unread-md"):
+            # 35.3 R3 / G1: the commit carries the plan and one file beside it, not the POP
+            rdir = _RECORD_STATES[cs]
+            beside = ({"workflow/notes.md": "# notes\n"} if state.endswith("unread-md")
+                      else {f"workflow/{rdir}/a.md": _row_record(rdir, "a", "merged", 10)})
+            argv = _commit(proj, env, {**plan, **beside}, "i1e: approve plan-x")
+        elif state == "merge-with-pop-record":
+            argv = _merge(proj, env, {"workflow/pop/queue/a.md": _row_record(
+                "pop/queue", "a", "merged", 10)}, "merge topic\n\n" + _SELF_AUDIT, pop=False)
+        elif state.startswith("record-merge-names-row-"):
+            # 35.3 A2 (7): the branch edits one record only; the POP's region is not rendered
+            row = "a" if state.endswith("-changed") else "b"
+            argv = _merge(proj, env, {f"workflow/pop/queue/{row}.md": _row_record(
+                "pop/queue", row, "merged", 10 if row == "a" else 20)},
+                "merge topic; POP row a\n\n" + _SELF_AUDIT, pop=False)
+        elif state in ("pop-record-in-merge-commit-itself", "pop-record-archived-by-git-mv"):
+            # 35.3 R3: the record changes in the merge commit itself (the lead's form); in the
+            # second, a finished row's record moves by `git mv` (Q306), so only a rename-blind
+            # diff (`--no-renames`) shows the source path a view reads (mutant 16)
+            _merge(proj, env, {"t.txt": "t\n"}, "unused", pop=False)
+            iu.git_ok(proj, "merge", "--no-ff", "--no-commit", "topic", env=env)
+            if state == "pop-record-in-merge-commit-itself":
+                iu.write_files(proj, {"workflow/pop/queue/a.md": _row_record(
+                    "pop/queue", "a", "merged", 10)})
+                iu.git_ok(proj, "add", "workflow/pop/queue/a.md", env=env)
+            else:
+                (proj / "workflow" / "finished" / "pop" / "queue").mkdir(parents=True)
+                iu.git_ok(proj, "mv", "workflow/pop/queue/b.md",
+                          "workflow/finished/pop/queue/b.md", env=env)
+            argv = ["git", "commit", "-m", "merge topic\n\n" + _SELF_AUDIT]
         else:   # merge-without-pop, no-pop-in-project
             argv = _merge(proj, env, {"t.txt": "t\n"}, "merge topic\n\n" + _SELF_AUDIT,
                           pop=False)
@@ -575,10 +732,20 @@ def test_builtin(cs):
         argv = _commit(proj, env, {"workflow/bug_registry.md": reg.format(
             status=f"fixed `{sha[:8]}`", fix=f"`{sha[:8]}`")}, "registry: bug-001 fixed")
     elif check_id == "open-findings":
-        msg = "release 0.2.0" + ("\n\nx1-r1-B1 ruled L12" if state == "release-rules-the-row"
-                                 else "")
+        msg = "release 0.2.0" + ("\n\nx1-r1-B1 ruled L12"
+                                 if state.endswith("release-rules-the-row") else "")
         argv = _commit(proj, env, {"pyproject.toml": _PYPROJECT.format(v="0.2.0"),
                                    "workflow/plan-of-plans.md": _POP.format(n=2)}, msg)
+    elif check_id == "question-cell":
+        # 35.3 R4: the record loses its question; OPEN.md is re-rendered in the working tree
+        # (as the recipe does) but only the record is staged
+        iu.write_files(proj, {_FINDING_REL: _finding_record(None)})
+        r = subprocess.run(["bash", str(_GMD), "view", "render",
+                            str(proj / "workflow" / "bullshit" / "OPEN.md")],
+                           capture_output=True, text=True, timeout=120)
+        assert r.returncode == 0, f"fixture: view render: {r.stdout}{r.stderr}"
+        iu.git_ok(proj, "add", _FINDING_REL, env=env)
+        argv = ["git", "commit", "-m", "bsd: x1-r1-B1's question"]
     elif check_id == "seen-failing":
         named = {"test-not-named": "",
                  "test-named": _NAMED,
@@ -682,6 +849,13 @@ def test_builtin(cs):
         if state.startswith("merge-names-"):
             # L580 (3): stopped for the named row (lc), not for the file or for row a
             assert "names POP row lc" in out and "names POP row a," not in out, out[-2000:]
+        if state == "record-merge-names-row-unchanged":
+            # 35.3 A2 (7): stopped for the named row, whose record did not change
+            assert "names POP row a" in out, f"{cs}: not stopped for row a:\n{out[-2000:]}"
+        if check_id == "question-cell":
+            # 35.3 R4: the tally reads the record, so its stop names it (mutant 4 names OPEN.md)
+            assert "findings/x1-r1-b1.md" in out, (
+                f"{cs}: the stop does not name the record:\n{out[-2000:]}")
     else:
         assert not hit, f"{cs}: {check_id} failed on its passing state:\n{out[-2000:]}"
 
