@@ -18,7 +18,7 @@ rel: depends-on -> [[task-354-red-notes]]
 
 kind: feature
 
-Branch `green-354`, code head `8e6a1b4d` (A3's deadline knob and tests on `1346fad3`; master merged
+Branch `green-354`, code head `3d502264` (A4, below), before it `8e6a1b4d` (A3's deadline knob and tests on `1346fad3`; master merged
 for A1, A2 and A3 at `b75dff0b`, `62c72bc5`, `f960b5d3`, no code in the merges). Upstream gmd `9f064f5` (branch `green-354` of the gmd clone, fast-forwarded
 live by the lead, every lane slot synced): `lint gates: 86 cases pass`. No RED test was changed;
 one test of my own was added beside them. {#lead}
@@ -157,6 +157,25 @@ declared timeout), `test_the_deadline_is_the_declared_one_when_the_knob_is_unset
 sleeps 20 s), `test_a_spent_budget_is_refused_before_the_toolkit_runs` (3 s). (5) For any R from 4
 to 14 s, D3's formulas give L = R - 4 and T = 1 s exactly, so the T < 1 s refusal compares with a
 1e-6 tolerance; float noise would otherwise refuse at that boundary. {#spec-issues-body}
+
+## A4: bsd-354's findings {#a4}
+
+kind: bug fix (each row one agent, no red run; bsd-354 confirms the changed code). Code `3d502264`
+on `839fed82` (master merged for A4). Run `green-354-a4` (mini, `3d502264`):
+`tests/test_gmd_section_verb.py` and `tests/test_verb_parity.py`, 278 passed.
+
+| row | fix | its test (mine, never inside RED's) |
+|---|---|---|
+| bug-690 (S1) | `in_scope` compares `(st_dev, st_ino)` along the parents with `<top>`, `<top>/.git`, `<top>/.refmatrix` and each home's `.claude/projects`; nested names compared case-folded; the doc returned under the tree's own spelling | `test_a_case_variant_of_a_forbidden_root_is_refused` [refmatrix, git, memory]: `.REFMATRIX/`, `.GIT/`, `PROJECTS/-p/memory/` with `repo=<HOME>/.claude` and a home toolkit present |
+| bug-691 (S2) | `_spawn` kills and reaps the group on any `BaseException` out of the wait, then re-raises | `test_an_interrupted_write_kills_the_toolkit`: SIGINT to a CLI process; a stand-in that writes 3 s after it starts; the doc unchanged 4 s later |
+| bug-692 (S3) | an `attr_set` first probes `attr get --json` (read-only); exit 2 there refuses "nothing was written", naming the toolkit; a malformed exit-0 answer to an applying write says "exited 0 (written, or no change)", names the missing keys and the toolkit, asks for a read | `test_an_older_toolkit_is_refused_before_it_writes` [attr_set, attr_get] with gmd `8a9514f`'s `section.py` and `lint.py`; `test_an_answer_out_of_shape_is_named_with_its_toolkit[write-lacks-keys]` |
+| bug-693 (S4, ruling b) | the description and the timeout text say a replayed unset is refused naming its key | `test_a_replayed_unset_is_refused_naming_the_key`; the timeout test's `[attr-set-unset]` |
+| bug-694 (M1) | the timeout text follows `apply`: a read or a dry run "nothing was written" | the timeout test's `[replace-dry-run]` |
+| bug-695 (M2) | exit-0 stderr, less `section get`'s own two human lines, is `warnings` (the CLI prints each); D3's key types checked (a wrong one refused naming it and the toolkit); an exit 2 names the toolkit | `test_an_answer_out_of_shape_is_named_with_its_toolkit` [wrong-type, stderr-warning, exit-2] |
+
+The mod was regenerated for the description (`modgen --write`); the cli tree is unchanged
+(`gen-cli-tree.py --check` ok). The stand-ins are on the registered row in
+`workflow/test_mock_registry.md`. {#a4-body}
 
 ## Self-audit {#self-audit}
 
