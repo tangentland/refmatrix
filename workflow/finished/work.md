@@ -290,3 +290,16 @@ check are in [[plan-of-plans#queue]] row 6. The row as it stood: {#release-0931-
 | **0.93.1** | the patch release (L559): bug-626 (the prompt recall off the writer lock, 10 s), bug-208 (atomic save-state writes), bug-635, and the fix round of its release pass ([[bsd-0931-933bfa91]]) | [[plan-of-plans#queue]] row 6 | L559; POP row 6 |
 
 {#release-0931-body}
+
+## Release 0.93.2 deployed (2026-12-08) {#release-0932-deployed}
+
+Moved from [[release-plan#queue-releases]] when it shipped. Deployed 2026-12-08 at `c7977350`
+(tag `rmx--v0.93.2`; the release commit `18c328b4` on `rel-0932`, merged into master at
+`beb2aa55`); its go (L603), the stopped suite (L604) and the live check are in
+[[plan-of-plans#queue]] row 6. The row as it stood: {#release-0932-lead}
+
+| release | holds | state | fixed by |
+|---|---|---|---|
+| **0.93.2** | the patch (L603): chg-sw's `prompt-recall` and `curator` pause switches (L600) alone, from `rmx--v0.93.1` on `rel-0932` | **deployed** 2026-12-08 at `c7977350` (tag `rmx--v0.93.2`): daemon, hub and 8 stores on 0.93.2; `prompt-recall` and `curator` off globally; no full suite (L604) | L600, L603, L604 |
+
+{#release-0932-body}
