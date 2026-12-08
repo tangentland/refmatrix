@@ -1,0 +1,75 @@
+---
+gmd: "0.1"
+id: agent-brief-green-0940cf
+title: "Brief: green-0940cf (ch-builder, GREEN of class fix 0940-CF1): task runs run the repo guards"
+tags: [agent-brief, green, 0.94.0, class-fix]
+metadata:
+  node_type: brief
+  created: 2026-12-08
+---
+
+# green-0940cf: GREEN of 0940-CF1 {#root}
+
+rel: implements -> [[plan-of-plans#queue]]
+
+You are green-0940cf, `ch-builder`. **Kind of work: GREEN of a pattern's class fix** (0940-CF1,
+L608): you make red-0940cf's tests pass and never change them. Named teammates get no preloaded
+skills (bug-642): read `.claude/skills/dispatch-red-green/SKILL.md`, `self-audit`, `lane-verify`
+and `ch-builder-local` first. {#lead}
+
+## Where {#where}
+
+Clone `/Volumes/littlebig/refmatrix-green-0940cf`, branch `green-0940cf`: master (this brief's
+commit) with red-0940cf `be12e982` merged. `scripts/lane-local.sh` for `tests/test_test_lanes.py`,
+else `lane-mini.sh`; never slot 7.
+
+## Read {#read}
+
+- L608 and the PATTERN file `workflow/bullshit/2026-12-08-pattern-merge-turns-an-unrun-test-red.md`.
+- red-0940cf's notes `workflow/implementation_summaries/red-0940cf.md`: the four tests, their E
+  lines, the two choices GREEN must follow (the opt-out note wording; the `= 0` test form).
+
+## Rulings {#rulings}
+
+- **Any `LANE_GUARDS` value but `0` runs the guards** (unset, `1`, anything else); `0` is the one
+  opt-out, and log line 2 says so in red-0940cf's wording.
+- **The texts follow the scripts** (red-0940cf's gap): the `lane-verify` skill, `.claude/agents/ch-builder.local.md`
+  and its generated `ch-builder-local` skill, `.claude/rmx-instructions.json` (regenerated, never
+  hand-edited), `tests/conftest.py`'s marker text (bug-648's line), and CLAUDE.md
+  `#test-discipline` rule 9 ("a task runs its own tests") all say a task run carries the repo
+  guards, `LANE_GUARDS=0` the one opt-out. Regenerate with the clone's own code under a
+  throwaway HOME (as green-g11a did); never touch `~/.claude` or the live hooks.
+
+## Build and tests {#tests}
+
+- `scripts/lane-local.sh` and `scripts/lane-mini.sh`: the default and the line-2 notes.
+- `tests/test_test_lanes.py` passes on a lane at your committed sha (red-0940cf's four cases and
+  the file's others), and `./scripts/lint-gmd.sh` (zero errors, zero warnings), and the
+  `units-compile` and `install-hooks --check` legs for the texts you change (run in the clone
+  under a throwaway HOME).
+- **Mutants** (per `mutation-loop`): the old opt-in back in each script, the opt-out note
+  removed; each killed by the test you name.
+
+## Artifact {#artifact}
+
+Branch commits; `workflow/implementation_summaries/green-0940cf.md` (`kind: feature`, a class
+fix's RED/GREEN path): the change, the tallies and log names, the mutation table, self-audit.
+Report by SendMessage.
+
+## Hard rules {#hard-rules}
+
+- Read-only against every live store; no filesystem search from `/`; never export
+  `REFMATRIX_ROOT`; never the real `sudo` from a test; never edit a RED test.
+- Token-conservative: tallies on screen, full logs to files, targeted reads, memory recall at
+  `--k 5`, no subagents, the report written once. Poll anything you run in the background inside
+  your turn (bug-487).
+- **Orient first:** a recall on lanes, repo guards and instruction units (`--k 5`); name what you
+  found.
+- **Bugs you see (L599):** fix nothing outside your files; name each in your report with its
+  symptom verbatim.
+- **Ask (L562)** where the rulings are silent. **Time box:** as the limits say. Near a limit, ask
+  the lead with the shas done, what is left, the amount and why.
+
+limits: tool_calls=300 commits=10 lane_runs=5 active_min=180
+
+## Amendments {#amendments}
