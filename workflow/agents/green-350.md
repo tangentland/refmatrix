@@ -89,3 +89,10 @@ the mutant list, a 24-doc rewrite, and a wait for the lead's fast-forward (feedb
 to correctness).
 
 ## Amendments {#amendments}
+- **A1 (2026-12-08, the lead, before green-350's first lane run):** the 61 mutants of `#mutants`
+  run as queues, as green-331's A1: each a scratch commit on your final sha (refs
+  `g350-mut-<n>`), its killing test's file on its own ref, one background command per slice's
+  batch, polled inside your turn, a log per mutant. A toolkit mutant whose killer is an upstream
+  gate case runs `scripts/test-lint-gates.py` in the gmd clone (no lane). None is thinned.
+
+limits: tool_calls=800 commits=25 lane_runs=12 active_min=420
