@@ -4540,8 +4540,11 @@ def _run_ingest_gmd_body(d: Daemon, job_id: str, files: list, args: dict, *,
                 as_memory=bool(args.get("as_memory")),
                 memory_mtype_default=args.get("memory_mtype") or "curated",
                 progress_cb=_progress,
-                # the marker lookup stops at the bridge's targets (26.2 r1 #m-3)
-                marker_roots=[Path(p).resolve() for p in (args.get("targets") or [])],
+                # the marker lookup stops at the bridge's targets (26.2 r1 #m-3), or at the
+                # memdirs the caller found for them (`marker_roots`, task 26.5 AC-7, bug-213:
+                # a file or subdir target is judged against its memdir, never itself)
+                marker_roots=[Path(p).resolve() for p in (args.get("marker_roots")
+                                                          or args.get("targets") or [])],
             )
     except Exception as exc:
         with d._ingest_jobs_lock:
@@ -6271,6 +6274,21 @@ def _op_memory_reclassify(d: Daemon, args: dict) -> dict:
     return res
 
 
+def _op_memory_clear_hashes(d: Daemon, args: dict) -> dict:
+    """Clear the GMD content hash of the NAMED memory rows (`names`) in the caller's memory
+    partition, so the next bridge re-ingests those files (task 26.5 AC-4 step 7 and AC-5,
+    Q315 = a): `rmx memory organise` forces bug-213's sticky wrong-typed rows and the files a
+    flat rollback moved back. A scoped write, never the partition-wide `clear_tracked_stamps`,
+    so no derive verdict flips. Returns `{cleared, skipped, missing, partition}`."""
+    names = args.get("names")
+    if not isinstance(names, list):
+        raise ValueError("memory_clear_hashes takes `names`, a list of memory row names")
+    with _daemon_bind(d, _memory_partition(d, args)):
+        res = d._st().clear_memory_gmd_hashes([str(n) for n in names])
+    d._request_snapshot()
+    return res
+
+
 def _op_memory_dedup(d: Daemon, args: dict) -> dict:
     """Fold concept↔memory duplicate nodes in a partition (pre-0.7.6 debt), or,
     with `orphan_blocks`, ONLY purge the GMD block nodes whose memory/doc is
@@ -7809,6 +7827,7 @@ OPS: dict[str, Callable[[Daemon, dict], Any]] = {
     "memory_retag": _op_memory_retag,
     "memory_facets": _op_memory_facets,
     "memory_reclassify": _op_memory_reclassify,
+    "memory_clear_hashes": _op_memory_clear_hashes,
     "memory_dedup": _op_memory_dedup,
     "memory_bulk_forget": _op_memory_bulk_forget,
     "memory_link": _op_memory_link,

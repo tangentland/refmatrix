@@ -2333,6 +2333,13 @@ def save_state(root: Path, *, message: str | None = None,
     # but nothing embedded is durable and unreachable by recall, which is the
     # half that matters — so the count rides back to every caller, CLI and MCP.
     res["embed"] = fin.get("embed")
+    # Task 26.5 AC-6 (Q318): in a marked dir, the organise check's one line (never on a dry
+    # run, never under `sync=False`: `--no-sync` and the PreCompact save pass it). Computed
+    # before the incomplete raise below, so a save that ends incomplete still says it.
+    if sync:
+        line = organise_save_line(root, memdir)
+        if line is not None:
+            res["organise"] = line
     res.pop("doc", None)
     # The handoff is written; a promote or bridge that failed after it is the CALL's error
     # (bug-212 r5, L95): one message, raised here for every adapter, with the result attached.
@@ -2345,6 +2352,515 @@ def save_state(root: Path, *, message: str | None = None,
         raise SaveStateIncompleteError(
             f"save-state wrote {res['target']} but " + "; and ".join(failed), res)
     return res
+
+
+# ---- `rmx memory organise` (task 26.5) -------------------------------------------------------
+# The verb half (`#d1-surface`): it resolves the memdir's store, makes every daemon call and
+# sequences the steps; `memory_organise` does the file work. The bounds are `#bounds`', named
+# here so no body carries a literal (R13): the hash-clear op and the read-snapshot request.
+ORGANISE_CLEAR_S = 30.0
+ORGANISE_SNAPSHOT_S = 10.0
+ORGANISE_ACTIONS = ("preview", "apply", "rollback", "check")
+ORGANISE_HELD = "held (plan-27 Q4)"
+
+
+class OrganiseRefusedError(VerbError):
+    """`rmx memory organise` refused because the state needs a fix first (the daemon, the
+    lock, the marker, `--require-cwd-match`): exit 2 on the CLI, a `VerbError` naming the fix
+    on MCP and the mod."""
+
+
+def _organise_refusal(exc: Exception) -> VerbError:
+    """An engine refusal as the verb raises it: the call is wrong (`kind="args"`) ->
+    `VerbArgsError`; the state needs a fix -> `OrganiseRefusedError`. Both are exit 2 on the
+    CLI (`#exit-codes`)."""
+    if getattr(exc, "kind", "fix") == "args":
+        return VerbArgsError(str(exc))
+    return OrganiseRefusedError(str(exc))
+
+
+def _organise_store(given: Path) -> dict:
+    """AC-1 `#fresh-candidates`: the memdir's store from its slug, matched against the
+    supervised roots, the registry and the global store, never the caller's root (P3). The
+    home dir's memdir resolves to the global store and is `held` (plan-27 Q4). When only the
+    caller's root would match, the call is refused naming it and `rmx daemon start`, which
+    registers it; a slug that matches nothing is `no store` (files organised, no bridge)."""
+    from refmatrix import discovery
+    found = discovery.root_from_projects_slug(given, include_caller=False)
+    if found is not None:
+        return {"mode": "held" if discovery.is_global_root(found) else "store", "root": found}
+    caller = discovery.root_from_projects_slug(given)
+    if caller is not None:
+        raise OrganiseRefusedError(
+            f"the memory dir {given} matches only the caller's store {caller}, which is neither "
+            f"supervised nor registered; run `rmx daemon start` in {caller.parent} (that "
+            f"registers it), then run this again. Nothing was changed")
+    return {"mode": "no store", "root": None}
+
+
+def _organise_read(root: Path, fn: "Callable[[Any], dict]", partition: str) -> dict:
+    """`snapshot_read` for the organise verb. A daemon that has not written its first read
+    snapshot is asked for one (the `snapshot` op) before the read: a fresh store under a live
+    daemon has none, and its absence says nothing about the rows."""
+    from refmatrix import discovery
+    snap = Path(root) / "catalog.read.duckdb"
+    if not snap.exists() and discovery.daemon_status(root, retries=0).get("up"):
+        _call(root, "snapshot", {"force": True}, timeout=ORGANISE_SNAPSHOT_S, retries=0)
+    return snapshot_read(root, fn, partition=partition)
+
+
+def _organise_mtype_repair(root: Path, partition: str, resolved: Path, plan: dict) -> list:
+    """AC-2's `mtype_repair` (R-264b): the memory rows of files the plan leaves in place whose
+    stored mtype disagrees with ADR-0005 #authority for their file, by name."""
+    from refmatrix import memory_organise as mo
+    dup = {i for i, _ps in plan["duplicate_ids"]}
+    want = {}
+    for f in mo.unmoved_facts(plan):
+        auth = mo.authority_mtype(resolved, f)
+        if auth is not None and f["id"] not in dup:
+            want[f["id"]] = auth
+    if not want:
+        return []
+
+    def _rows(s) -> dict:
+        return {"rows": {str(n): str(m) for n, m in s._connect().execute(
+            "SELECT e.name, mc.mtype FROM entities e JOIN memory_content mc "
+            "ON mc.entity_id = e.id WHERE e.partition_id = ? AND e.kind = 'memory'",
+            (s._partition_id,)).fetchall()}}
+    rows = _organise_read(root, _rows, partition)["rows"]
+    return sorted(i for i, a in want.items() if i in rows and rows[i] != a)
+
+
+def _organise_refresh(root: Path, partition: str, resolved: Path,
+                      copy: "Path | None") -> dict:
+    """AC-2 `#rev-round-5`: what the bridge will refresh, by the bridge's own classifier
+    (`plan_memory_refresh`, 26.2 AC-1b) over the staged copy with a path map from the memdir
+    to the copy, or over the dir as it is (`copy` None: the check, AC-6)."""
+    from refmatrix import memory_layout
+    from refmatrix.ingest_gmd import plan_memory_refresh
+    target = (copy.resolve() if copy is not None else resolved)
+    paths = list(memory_layout.iter_memory_files(target))
+    path_map = [(str(resolved), str(target))] if copy is not None else None
+
+    def _plan(s) -> dict:
+        st = plan_memory_refresh(s, paths, path_map=path_map)
+        return {"moved": st.moved, "stale_before": st.stale_before, "forced": st.forced,
+                "moved_legacy": st.moved_legacy, "refresh_pending": st.refresh_pending}
+    out = _organise_read(root, _plan, partition)
+    out.pop("source", None)
+    return out
+
+
+def _organise_survey(store: dict, partition: "str | None", resolved: Path, plan: dict, *,
+                     slug: str, marker: "dict | None", stage: bool, keep_rendered: bool,
+                     staged_projection: bool) -> dict:
+    """The read-only half every action shares: 26.4's rewrite list, `mtype_repair`, the
+    staged index verdict (AC-3) and the refresh projection (AC-2). With no store, or the
+    global store held, the store reads are `n/a`."""
+    from refmatrix import memory_layout, memory_organise as mo
+    normalise = memory_layout.normalise_savestate_types(resolved, apply=False)
+    live = store["mode"] == "store"
+    repair = (_organise_mtype_repair(store["root"], partition, resolved, plan) if live
+              else [])
+    proj = None
+    if live and staged_projection:
+        proj = (lambda copy: _organise_refresh(store["root"], partition, resolved, copy))
+    st = (mo.stage(resolved, plan, slug, marker=marker, keep_rendered=keep_rendered,
+                   on_copy=proj) if stage else
+          {"verdict": "not staged", "rendered": None, "said": "", "projection": None})
+    refresh = st.get("projection")
+    if live and refresh is None:
+        refresh = _organise_refresh(store["root"], partition, resolved, None)
+    return {"normalise": normalise, "mtype_repair": repair if live else "n/a",
+            "index": {"verdict": st["verdict"], "rendered": st["rendered"]},
+            "index_said": st.get("said") or "",
+            "refresh": refresh if live else None}
+
+
+def _organise_bridge(given: Path, store: dict, partition: "str | None",
+                     force: "list[str]") -> dict:
+    """AC-4 step 7 / AC-5: the hash clear of `force` (Q315, `forced`), then the bridge
+    through `handoff` into the resolved store. `no store` and `held` skip both, said."""
+    from refmatrix import handoff
+    if store["mode"] == "no store":
+        return {"forced": 0, "bridge": "no store"}
+    if store["mode"] == "held":
+        return {"forced": 0, "bridge": ORGANISE_HELD}
+    forced: "int | str" = 0
+    forced_error = None
+    if force:
+        try:
+            r = _call(store["root"], "memory_clear_hashes",
+                      {"names": list(force), "partition": partition},
+                      timeout=ORGANISE_CLEAR_S, retries=0, write=True)
+            forced = int(r.get("cleared") or 0)
+        except VerbError as e:
+            forced, forced_error = "not run", str(e)
+    sync = handoff.bridge_memory_dir(given, store["root"])
+    if sync.get("error"):
+        bridge: "dict | str" = {"error": sync["error"]}
+    elif sync.get("deferred"):
+        bridge = {"deferred": sync["deferred"]}
+    else:
+        bridge = {k: sync.get(k) for k in ("moved", "stale_before", "forced", "moved_legacy",
+                                           "skipped_unchanged", "duplicate_ids",
+                                           "mtype_normalised", "embed", "partition",
+                                           "skipped")}
+    return {"forced": forced, "forced_error": forced_error, "bridge": bridge}
+
+
+def _organise_exit(git_top, bridge) -> int:
+    if isinstance(bridge, dict) and bridge.get("error"):
+        return 1
+    return 3 if git_top is not None else 0
+
+
+@verb("rmx_memory_organise",
+      "Move a memory dir's files into ADR-0005's type folders: preview (default, writes "
+      "nothing), apply (backup, then moves; git mv where tracked, staged never committed), "
+      "rollback <archive> (per id, from the apply's record), check (exit 1 on a finding). "
+      "The store is the memory dir's own, never the caller's.",
+      writes={"apply", "rollback"},
+      timeouts={"preview": 20.0, "check": 20.0, "apply": 600.0, "rollback": 600.0},
+      idempotent_by={"apply": "natural", "rollback": "natural"},
+      aliases={"root": "explicit_root"},
+      descriptions={
+          "memory_dir": "the memory dir as ~/.claude/projects/<slug>/memory (absolute, never "
+                        "its symlink target)",
+          "action": "preview | apply | rollback | check",
+          "archive": "the archive a rollback restores (rollback only)",
+          "only": "narrow the moves to those into one table folder",
+          "require_cwd_match": "refuse when the caller's store is not the memory dir's",
+          "prefer_archive": "rollback: ids whose archive copy wins over an edited current one",
+          "project": "transport: a store named here must be the memory dir's own",
+          "explicit_root": "transport `root`: it must be the memory dir's own store"})
+def memory_organise(root: Path, *, memory_dir: str,
+                    action: typing.Literal["preview", "apply", "rollback", "check"] = "preview",
+                    archive: str | None = None, only: str | None = None,
+                    require_cwd_match: bool = False,
+                    prefer_archive: list[str] | None = None,
+                    project: str | None = None, explicit_root: str | None = None) -> dict:
+    """THE `rmx memory organise` (task 26.5): the CLI renders this result, MCP returns it.
+
+    The store is the memory dir's (AC-1): its slug against the supervised roots, the registry
+    and the global store, never the caller's root, the cwd or the transport's default root; an
+    explicit `project` / `root` naming another store is a `VerbArgsError` naming both. Exit
+    codes (`#exit-codes`): 0 done (untracked) or a clean check; 1 a check finding, or a
+    failure after the backup; 2 refused before any change (raised: `VerbArgsError` /
+    `OrganiseRefusedError`); 3 done in a git-tracked dir, staged for the user's commit; 4
+    apply refused by the index verdict."""
+    from refmatrix import memory_layout, memory_organise as mo
+    if action not in ORGANISE_ACTIONS:
+        raise VerbArgsError(f"action {action!r} is not one of {', '.join(ORGANISE_ACTIONS)}")
+    if action == "rollback" and not archive:
+        raise VerbArgsError("action=rollback needs `archive` (the archive to restore)")
+    if action != "rollback" and archive:
+        raise VerbArgsError(f"`archive` goes with action=rollback only, not {action}; "
+                                f"nothing ran")
+    if prefer_archive and action != "rollback":
+        raise VerbArgsError("`prefer_archive` goes with action=rollback only")
+    if only is not None and only not in memory_layout.FOLDERS:
+        raise VerbArgsError(f"--only {only!r} is not a table folder "
+                                f"({', '.join(sorted(memory_layout.FOLDERS))})")
+    try:
+        return _memory_organise(root, memory_dir=memory_dir, action=action, archive=archive,
+                                only=only, require_cwd_match=require_cwd_match,
+                                prefer_archive=prefer_archive, project=project,
+                                explicit_root=explicit_root)
+    except mo.OrganiseRefused as e:
+        raise _organise_refusal(e) from e
+
+
+def _memory_organise(root: Path, *, memory_dir: str, action: str, archive: "str | None",
+                     only: "str | None", require_cwd_match: bool,
+                     prefer_archive: "list[str] | None", project: "str | None",
+                     explicit_root: "str | None") -> dict:
+    import os as _os
+    from refmatrix import discovery, memory_organise as mo
+    given = mo.check_memdir_path(memory_dir)
+    resolved = given.resolve()
+    slug = mo.slug_of(given)
+    store = _organise_store(given)
+    if project is not None or explicit_root is not None:
+        named = Path(root)
+        if store["mode"] != "store" or named.resolve() != Path(store["root"]).resolve():
+            raise VerbArgsError(
+                f"the call names the store {named} (project {project!r}), but the memory dir "
+                f"{given} belongs to {store['root'] or store['mode']}; its store comes from the "
+                f"memory dir, never the caller. Nothing ran")
+    if require_cwd_match:
+        cur = discovery.store_for_cwd(Path(_os.getcwd()))
+        if cur is None or store["root"] is None or \
+                Path(cur).resolve() != Path(store["root"]).resolve():
+            raise OrganiseRefusedError(
+                f"--require-cwd-match: the caller's store is {cur or 'none'}, the memory dir "
+                f"{given} belongs to {store['root'] or store['mode']}; nothing was changed")
+    live = store["mode"] == "store"
+    partition = memory_partition(store["root"]) if live else None
+    res: dict = {"action": action, "memdir": str(memory_dir), "resolved": str(resolved),
+                 "symlink": str(resolved) if given.is_symlink() else None,
+                 "store": str(store["root"]) if live else store["mode"],
+                 "partition": partition if live else store["mode"],
+                 "backup": None, "record": None, "rollback_command": None, "moved": [],
+                 "vanished": [], "appeared": [], "normalise_errors": [], "forced": 0,
+                 "bridge": None, "staged": None, "status": None, "exit": 0}
+    if action in ("preview", "check"):
+        return _organise_read_only(res, given, resolved, slug, store, partition, only=only,
+                                   check=action == "check")
+    with mo.Lock(slug):
+        if action == "apply":
+            return _organise_apply(res, given, resolved, slug, store, partition, only=only)
+        return _organise_rollback(res, given, resolved, slug, store, partition,
+                                  archive=str(archive), prefer=set(prefer_archive or ()))
+
+
+def _organise_common(res: dict, resolved: Path, plan: dict, survey: dict,
+                     marker: "dict | None") -> None:
+    from refmatrix import memory_organise as mo
+    git = mo.Git(resolved)
+    res.update(plan=mo.public_plan(plan), prose=mo.prose(resolved), git=git.describe(),
+               marker=sorted(marker) if marker is not None else "absent",
+               index=survey["index"])
+    res["plan"]["normalise"] = survey["normalise"]
+    res["plan"]["mtype_repair"] = survey["mtype_repair"]
+    refresh = survey["refresh"]
+    res["plan"]["moved_legacy"] = refresh["moved_legacy"] if refresh else "n/a"
+    res["plan"]["refresh_pending"] = refresh["refresh_pending"] if refresh else "n/a"
+    res["refresh"] = refresh
+    res["_git"] = git
+
+
+def _organise_read_only(res: dict, given: Path, resolved: Path, slug: str, store: dict,
+                        partition: "str | None", *, only: "str | None", check: bool) -> dict:
+    """AC-2 (preview) and AC-6 (check): nothing in the memdir is written. The preview keeps
+    the rendered index under the backups dir for review; the check keeps nothing."""
+    from refmatrix import memory_organise as mo
+    marker, _raw = mo.read_marker(resolved)
+    plan = mo.plan(resolved, only=only)
+    survey = _organise_survey(store, partition, resolved, plan, slug=slug, marker=marker,
+                              stage=True, keep_rendered=not check,
+                              staged_projection=not check)
+    _organise_common(res, resolved, plan, survey, marker)
+    res.pop("_git")
+    if check:
+        repair = survey["mtype_repair"] if isinstance(survey["mtype_repair"], list) else []
+        findings = mo.check_findings(plan, survey["normalise"], repair, survey["refresh"],
+                                     survey["index"]["verdict"])
+        res["findings"] = findings
+        res["status"] = "findings" if findings else "clean"
+        res["exit"] = 1 if findings else 0
+    else:
+        res["status"] = "preview"
+    return res
+
+
+def _organise_apply(res: dict, given: Path, resolved: Path, slug: str, store: dict,
+                    partition: "str | None", *, only: "str | None") -> dict:
+    """AC-4, under AC-8's lock: the marker check, the plan, the daemon check and the verdict
+    before any change; then backup, rewrites, moves, record, marker, index, bridge, staging,
+    each only after the one before succeeded."""
+    from refmatrix import memory_layout, memory_organise as mo
+    marker, marker_bytes = mo.read_marker(resolved)
+    plan = mo.plan(resolved, only=only)
+    if store["mode"] == "store":
+        try:
+            require_daemon(store["root"])
+        except VerbAbsentError as e:
+            raise OrganiseRefusedError(
+                f"{e}: the apply bridges into that store and never writes it in-process; run "
+                f"`rmx daemon start` in {Path(store['root']).parent}, then run this again. "
+                f"Nothing was changed") from e
+        except VerbBusyError:
+            pass                       # busy is not absent: the bridge may defer (SA-5)
+    survey = _organise_survey(store, partition, resolved, plan, slug=slug, marker=marker,
+                              stage=False, keep_rendered=False, staged_projection=False)
+    repair = survey["mtype_repair"] if isinstance(survey["mtype_repair"], list) else []
+    if not plan["moves"] and not survey["normalise"] and not repair and \
+            marker is not None and "organised" in marker:
+        _organise_common(res, resolved, plan, survey, marker)
+        res.pop("_git")
+        res.update(status="no-op", exit=0)
+        return res
+    try:
+        verdict = mo.stage(resolved, plan, slug, marker=marker, keep_rendered=False,
+                           on_copy=(lambda copy: _organise_refresh(
+                               store["root"], partition, resolved, copy))
+                           if store["mode"] == "store" else None)
+    except mo.OrganiseFailed as e:
+        _organise_common(res, resolved, plan, survey, marker)
+        res.pop("_git")
+        res.update(status="failed", error=str(e), exit=1)
+        return res
+    survey["index"] = {"verdict": verdict["verdict"], "rendered": verdict["rendered"]}
+    if verdict.get("projection") is not None:
+        survey["refresh"] = verdict["projection"]
+    _organise_common(res, resolved, plan, survey, marker)
+    git = res.pop("_git")
+    if verdict["verdict"] not in ("ok", "not staged"):
+        res.update(status="refused", exit=4,
+                   error=f"index: {verdict['verdict']}: {verdict['said'].strip()}")
+        return res
+    try:
+        arc = mo.backup(given, resolved, slug, marker_bytes)
+    except mo.OrganiseFailed as e:
+        res.update(status="failed", error=str(e), exit=1)
+        return res
+    res["backup"] = str(arc)
+    res["rollback_command"] = mo.rollback_command(given, arc)
+
+    def _fail(what: str, e: Exception) -> dict:
+        res.update(status="failed", exit=1,
+                   error=f"{what}: {type(e).__name__}: {e}; roll back with: "
+                         f"{res['rollback_command']}")
+        return res
+    try:
+        rewrites = memory_layout.normalise_savestate_types(resolved, apply=True)
+    except OSError as e:
+        return _fail("the save-state type rewrites failed", e)
+    res["rewrites"] = rewrites
+    res["normalise_errors"] = [e for e in rewrites if e.get("error")]
+    try:
+        mv = mo.apply_moves(resolved, plan, git)
+    except mo.OrganiseFailed as e:
+        res["moved"] = getattr(e, "moved", [])
+        return _fail("a move failed", e)
+    res.update(moved=mv["moved"], vanished=mv["vanished"], appeared=mv["appeared"])
+    new_of = {m["from"]: m["to"] for m in mv["moved"]}
+    ids: dict = {}
+    for f in plan["facts"]:
+        rewritten = any(e["path"] == str(f["path"]) and not e.get("error") for e in rewrites)
+        if f["rel"] in new_of or rewritten:
+            now = new_of.get(f["rel"], f["rel"])
+            ids[f["id"]] = {"path": now, "sha256": mo._file_sha(resolved / now)}
+    try:
+        res["record"] = str(mo.write_record(arc, given, resolved, ids, {}))
+        mk = mo.write_marker(resolved, marker, arc)
+        res["marker_written"] = mk
+        res["index_said"] = mo.write_index(resolved)
+    except (OSError, mo.OrganiseFailed) as e:
+        return _fail("the record, the marker or the index write failed", e)
+    br = _organise_bridge(given, store, partition, repair)
+    res.update(forced=br["forced"], bridge=br["bridge"])
+    if br.get("forced_error"):
+        res["forced_error"] = br["forced_error"]
+    try:
+        mo.write_record(arc, given, resolved, ids, mo.index_shas(resolved))
+    except (OSError, mo.OrganiseFailed) as e:
+        return _fail("the record's index sums could not be written", e)
+    if git.top is not None:
+        try:
+            extra = [r for r in ("MEMORY.md", memory_layout.MARKER_NAME)
+                     if (resolved / r).exists()]
+            extra += [ids[f["id"]]["path"] for f in plan["facts"] if any(
+                e["path"] == str(f["path"]) and not e.get("error") for e in rewrites)
+                if f["id"] in ids]
+            git.stage(extra, what="stage the index, the marker and the rewritten files")
+            moved_tracked = [x for m in mv["moved"] for x in (m["from"], m["to"])
+                             if m["to"] in git.tracked]
+            res["staged"] = git.summary(moved_tracked + extra,
+                                        f"memory: organise {given.parent.name} into the "
+                                        f"ADR-0005 type folders")
+        except mo.OrganiseFailed as e:
+            return _fail("staging in the owning repo failed", e)
+    res["exit"] = _organise_exit(git.top, res["bridge"])
+    res["status"] = ("bridge failed" if res["exit"] == 1 else
+                     "staged" if res["exit"] == 3 else "applied")
+    return res
+
+
+def _organise_rollback(res: dict, given: Path, resolved: Path, slug: str, store: dict,
+                       partition: "str | None", *, archive: str, prefer: set) -> dict:
+    """AC-5, under AC-8's lock: the archive is checked (this dir's, readable) and the daemon
+    (when a bridge will run) before any change; then the per-id restore, the forced re-bridge
+    of every file it moved, and the staging of a tracked dir."""
+    from refmatrix import memory_organise as mo
+    arch = mo.read_archive(archive, given, resolved)
+    if store["mode"] == "store":
+        try:
+            require_daemon(store["root"])
+        except VerbAbsentError as e:
+            raise OrganiseRefusedError(
+                f"{e}: the rollback bridges into that store; run `rmx daemon start` in "
+                f"{Path(store['root']).parent}, then run this again. Nothing was changed") from e
+        except VerbBusyError:
+            pass
+    git = mo.Git(resolved)
+    res["git"] = git.describe()
+    res["backup"] = archive
+    try:
+        rb = mo.rollback(given, resolved, archive, arch, slug, git, prefer_archive=prefer)
+    except (OSError, mo.OrganiseFailed) as e:
+        res.update(status="failed", exit=1,
+                   error=f"the rollback failed part-way: {type(e).__name__}: {e}")
+        return res
+    res["rollback"] = {k: v for k, v in rb.items() if k != "touched"}
+    br = _organise_bridge(given, store, partition, rb["moved_ids"])
+    res.update(forced=br["forced"], bridge=br["bridge"])
+    if br.get("forced_error"):
+        res["forced_error"] = br["forced_error"]
+    if git.top is not None:
+        try:
+            git.stage(sorted(set(rb["touched"])), what="stage the rollback's files")
+            res["staged"] = git.summary(sorted(set(rb["touched"])),
+                                        f"memory: roll back the organise of "
+                                        f"{given.parent.name}")
+        except mo.OrganiseFailed as e:
+            res.update(status="failed", exit=1, error=f"staging in the owning repo failed: {e}")
+            return res
+    res["exit"] = _organise_exit(git.top, res["bridge"])
+    res["status"] = ("bridge failed" if res["exit"] == 1 else
+                     "staged" if res["exit"] == 3 else "rolled back")
+    return res
+
+
+def organise_save_line(root: Path, memdir: Path) -> "str | None":
+    """AC-6 `#d7-body` (Q318): save-state's one-line organise summary, from the check without
+    its index verdict (no copy is staged on a save), or None in a flat dir. A check that fails
+    or passes its declared bound reads `organise: not checked (<reason>)`; it never fails the
+    save, and save-state never moves a file (plan Q2)."""
+    import threading
+    from refmatrix import memory_layout, memory_organise as mo
+    try:
+        if not memory_layout.is_organised(memdir):
+            return None
+    except memory_layout.MemoryLayoutError as e:
+        return f"organise: not checked ({e})"
+    bound = verb_timeout("rmx_memory_organise", "check")
+    box: dict = {}
+
+    def _run() -> None:
+        try:
+            resolved = Path(memdir).resolve()
+            plan = mo.plan(resolved)
+            partition = memory_partition(root)
+            survey = _organise_survey({"mode": "store", "root": root}, partition, resolved,
+                                      plan, slug="save-state", marker=None, stage=False,
+                                      keep_rendered=False, staged_projection=False)
+            repair = survey["mtype_repair"] if isinstance(survey["mtype_repair"], list) else []
+            box["findings"] = mo.check_findings(plan, survey["normalise"], repair,
+                                                survey["refresh"], "not staged")
+            box["reported"] = {k: len(plan[k]) for k in ("type_mismatch", "by_prefix",
+                                                          "unplaceable") if plan[k]}
+        except Exception as e:  # noqa: BLE001 — said on the line, never fails the save
+            box["error"] = f"{type(e).__name__}: {e}"
+    t = threading.Thread(target=_run, name="organise-save-line", daemon=True)
+    t.start()
+    t.join(bound)
+    if t.is_alive():
+        return f"organise: not checked (the check passed its {bound:g}s bound)"
+    if "error" in box:
+        return f"organise: not checked ({box['error']})"
+    cmd = f"rmx memory organise {_shlex_quote(str(memdir))} --check"
+    if not box["findings"]:
+        rep = ", ".join(f"{k} {n}" for k, n in box["reported"].items())
+        return "organise: clean" + (f" (reported: {rep})" if rep else "")
+    return (f"organise: {len(box['findings'])} finding(s): "
+            + "; ".join(f.split(':')[0] for f in box["findings"]) + f" -- run `{cmd}`")
+
+
+def _shlex_quote(s: str) -> str:
+    import shlex
+    return shlex.quote(s)
 
 
 # Per-action defaults (task 3.7 C6, spec review r1 S1). A dispatcher param whose default
@@ -5289,6 +5805,8 @@ CLI_MAP: dict[str, "tuple[str, ...] | None"] = {
     "rmx_refine": ("refine", "list"),
     # task 26.6 R-D (19.4 R1's op half): `memory compile` left LEGACY_UNPAIRED.
     "rmx_memory_compile": ("memory", "compile"),
+    # task 26.5: the one mover of a memory dir's files (the save-state command's route).
+    "rmx_memory_organise": ("memory", "organise"),
     # bug-216 R14: the `denotes` derive (the op `denotes_link`).
     "rmx_derive_denotes": ("derive", "denotes"),
     "rmx_rules_check": ("rules", "check"),

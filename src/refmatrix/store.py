@@ -8642,7 +8642,34 @@ class Store:
                 "gmd_hashes_skipped": gmd_skipped,
                 "partition": self._partition_name}
 
-    def _clear_gmd_content_hashes(self, con) -> tuple[int, int]:
+    def clear_memory_gmd_hashes(self, names: "list[str]") -> dict:
+        """Clear the GMD content hash of the NAMED memory rows of the active partition, so the
+        next bridge re-ingests exactly those files (task 26.5 AC-4 step 7, AC-5, Q315 = a).
+
+        WHY a scoped clear: a row bug-213 stored with the wrong type keeps it, since its file's
+        hash is unchanged and the bridge skips it; a file a flat rollback moved back keeps its
+        folder `source_path` for the same reason (the hash-only gate of an unmarked dir). The
+        partition-wide clear (`rmx reingest --force`) would re-derive every file. Returns
+        `{"cleared", "skipped", "missing"}`: `missing` names the names with no memory row."""
+        con = self._connect()
+        want = sorted({str(n) for n in names or ()})
+        ids: list[int] = []
+        found: set = set()
+        if want:
+            marks = ",".join("?" for _ in want)
+            for eid, name in con.execute(
+                    f"SELECT id, name FROM entities WHERE partition_id=? AND kind='memory' "
+                    f"AND name IN ({marks})", (self._partition_id, *want)).fetchall():
+                ids.append(int(eid))
+                found.add(str(name))
+        cleared, skipped = (self._clear_gmd_content_hashes(con, ids=ids) if ids else (0, 0))
+        self._maybe_commit(con)
+        return {"cleared": cleared, "skipped": skipped,
+                "missing": [n for n in want if n not in found],
+                "partition": self._partition_name}
+
+    def _clear_gmd_content_hashes(self, con, *, ids: "list[int] | None" = None
+                                  ) -> tuple[int, int]:
         """Strip `gmd_content_hash` / `gmd_pass2_done` from doc+memory meta in
         the active partition.
 
@@ -8658,13 +8685,28 @@ class Store:
         rows keep their hash, so the next ingest skips them again — an
         uncounted `continue` on a memory path hid that. The LIKE prefilter
         selects only rows whose text names the stamp, so an unstamped row is
-        never counted."""
-        rows = con.execute(
-            "SELECT id, meta FROM entities "
-            "WHERE partition_id=? AND kind IN ('doc','memory') "
-            "AND meta IS NOT NULL AND meta LIKE '%gmd_content_hash%'",
-            (self._partition_id,),
-        ).fetchall()
+        never counted.
+
+        `ids` (task 26.5, Q315): the named-rows form, memory rows with those ids only; the
+        same `(cleared, skipped)` return. None is the partition-wide clear."""
+        if ids is None:
+            rows = con.execute(
+                "SELECT id, meta FROM entities "
+                "WHERE partition_id=? AND kind IN ('doc','memory') "
+                "AND meta IS NOT NULL AND meta LIKE '%gmd_content_hash%'",
+                (self._partition_id,),
+            ).fetchall()
+        else:
+            want = sorted({int(i) for i in ids})
+            if not want:
+                return 0, 0
+            marks = ",".join("?" for _ in want)
+            rows = con.execute(
+                f"SELECT id, meta FROM entities "
+                f"WHERE partition_id=? AND kind='memory' AND id IN ({marks}) "
+                f"AND meta IS NOT NULL AND meta LIKE '%gmd_content_hash%'",
+                (self._partition_id, *want),
+            ).fetchall()
         payload: list[tuple[str, int]] = []
         skipped = 0
         for eid, raw in rows:
