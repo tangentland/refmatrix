@@ -152,7 +152,11 @@ empty), lane `red-350b2-bcdbaca1`: **2 failed** in 1.08 s. Both fixture checks p
      `memory_ownership_refused` 1.
 
    `nodes`, `mentions`, `unresolved`, `denotes_added` and `links_cleared` are by-products, so
-   the test asks for at least 1. {#spec-issues-list}
+   the test asks for at least 1.
+4. **`list[Path]` sample (the lead's A3).** Master's 33.1 added `IngestStats.cancelled_unstarted:
+   list[Path]` after this branch's base, so `(derivation)` would fail on the census's own
+   sample table at green-350's merge. `_sample` gains `list[Path]`. On master `report()` does
+   not print that field, so it is not a counter and needs no plant. No lane run (A3). {#spec-issues-list}
 
 ## Self-audit {#self-audit}
 
