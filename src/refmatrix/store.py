@@ -679,14 +679,15 @@ _ACTIVE_SPOOLS: "set[str]" = set()
 class LogBehindError(OSError):
     """A transaction COMMITTED, and appending its events to facts.log then failed (task 33.1
     D4). `committed` is always True: the caller must not retry or reject what it applied. The
-    events wait in `facts.log.txn.committed.<size>` for the next writer open, which appends
-    them; until then the log is behind the catalog."""
+    events wait in `facts.log.txn.committed.<size>`: this Store appends them, in order, before
+    its next facts.log append (bsd-331 S1), and a writer's open appends any still left; until
+    then the log is behind the catalog."""
 
     committed = True
 
     def __init__(self, spool: "Path", cause: BaseException):
         super().__init__(f"facts.log append failed after COMMIT ({cause!r}); the events wait "
-                         f"in {spool.name} for the next writer open")
+                         f"in {spool.name} for the next facts.log append or writer open")
         self.spool = spool
         self.cause = cause
 
@@ -737,30 +738,37 @@ def _recover_log_spools(root: "Path") -> "dict[str, int]":
                        f"committed")
             out["removed"] += 1
     for size, p in sorted(committed):
-        data = p.read_bytes()
-        cur = log.stat().st_size if log.exists() else 0
-        if cur < size:
-            _refuse_spool(p, f"facts.log is {cur} bytes, smaller than the recorded {size}")
-            out["refused"] += 1
-            continue
-        if cur > size:
-            with open(log, "rb") as fh:
-                fh.seek(size)
-                tail = fh.read()
-            if not data.startswith(tail):
-                _refuse_spool(p, f"the {cur - size} bytes past {size} are not its prefix")
-                out["refused"] += 1
-                continue
-            with open(log, "r+b") as fh:
-                fh.truncate(size)
-        with open(log, "ab") as fh:
-            fh.write(data)
-        p.unlink()
-        _spool_say(f"{p.name} appended at the writer's open ({len(data)} bytes"
-                   + (f", a partial append of {cur - size} cut first" if cur > size else "")
-                   + ")")
-        out["appended"] += 1
+        out[_publish_committed_spool(log, size, p, "at the writer's open")] += 1
     return out
+
+
+def _publish_committed_spool(log: "Path", size: int, p: "Path", when: str) -> str:
+    """Append one `.committed.<size>` spool to facts.log once (task 33.1 D4 point 1): the log
+    at the recorded size, appended whole; larger, the bytes past `size` compared with the
+    spool's first bytes BEFORE anything is cut (a prefix is cut back, then appended whole);
+    else, or smaller, refused. Returns "appended" or "refused"; a failed write raises (the
+    spool stays). Shared by the writer's open and a live Store's catch-up (bsd-331 S1)."""
+    data = p.read_bytes()
+    cur = log.stat().st_size if log.exists() else 0
+    if cur < size:
+        _refuse_spool(p, f"facts.log is {cur} bytes, smaller than the recorded {size}")
+        return "refused"
+    if cur > size:
+        with open(log, "rb") as fh:
+            fh.seek(size)
+            tail = fh.read()
+        if not data.startswith(tail):
+            _refuse_spool(p, f"the {cur - size} bytes past {size} are not its prefix")
+            return "refused"
+        with open(log, "r+b") as fh:
+            fh.truncate(size)
+    with open(log, "ab") as fh:
+        fh.write(data)
+    p.unlink()
+    _spool_say(f"{p.name} appended {when} ({len(data)} bytes"
+               + (f", a partial append of {cur - size} cut first" if cur > size else "")
+               + ")")
+    return "appended"
 
 
 def refused_log_spools(root: "Path") -> "list[str]":
@@ -1493,6 +1501,9 @@ class Store:
         # the dirty flag at first access). None outside a scope.
         self._txn_spool: "Path | None" = None
         self._txn_frag_saved: "dict[tuple, tuple] | None" = None
+        # `.committed.<size>` spools this Store left on a failed post-COMMIT append, in append
+        # order: appended before its next facts.log append (bsd-331 S1).
+        self._log_pending: "list[tuple[int, Path]]" = []
         # Open `replacing_links` scopes, innermost last (task 33.1 D3).
         self._replace_scopes: "list[_ReplaceScope]" = []
 
@@ -1622,9 +1633,48 @@ class Store:
         """The one writer of event lines: facts.log outside a `transaction()`, its spool
         inside one (task 33.1 D4). A spool write that fails raises inside the scope, so the
         transaction rolls back and nothing is half logged."""
-        target = self._txn_spool if self._txn_spool is not None else self.log_path
-        with target.open("a", encoding="utf-8") as f:
+        if self._txn_spool is not None:
+            with self._txn_spool.open("a", encoding="utf-8") as f:
+                f.write(text)
+            return
+        # Outside a scope the catalog write has landed: a committed spool this Store left goes
+        # first (bsd-331 S1). Still pending, these lines queue behind it as one more committed
+        # spool, so no later append can put the log past a recorded size.
+        if self._log_pending and not self._catch_up_log():
+            p = self._queue_committed(text.encode("utf-8"))
+            raise LogBehindError(p, OSError("an earlier committed spool is still pending"))
+        with self.log_path.open("a", encoding="utf-8") as f:
             f.write(text)
+
+    def _pending_bytes(self) -> int:
+        return sum(p.stat().st_size for _s, p in self._log_pending if p.exists())
+
+    def _queue_committed(self, data: bytes) -> "Path":
+        """Write `data` as a `.committed.<size>` spool behind this Store's pending ones: its
+        recorded size is the log's plus theirs, the offset it will be appended at."""
+        log = self.log_path
+        size = (log.stat().st_size if log.exists() else 0) + self._pending_bytes()
+        p = self.root / f"{TXN_COMMITTED_PREFIX}{size}"
+        p.write_bytes(data)
+        self._log_pending.append((size, p))
+        return p
+
+    def _catch_up_log(self) -> bool:
+        """Append this Store's pending `.committed` spools in order (bsd-331 S1: a failed
+        post-COMMIT append is kept, not overtaken: the next append that would succeed first
+        appends what is waiting). True when none is left; a spool another open already
+        appended is dropped from the list; a write that fails again leaves the rest
+        pending."""
+        while self._log_pending:
+            size, p = self._log_pending[0]
+            if p.exists():
+                try:
+                    _publish_committed_spool(self.log_path, size, p, "before the next append")
+                except OSError as exc:
+                    _spool_say(f"{p.name} still pending: facts.log append failed ({exc!r})")
+                    return False
+            self._log_pending.pop(0)
+        return True
 
     def _log_events(self, records: "list[dict]") -> None:
         """Append MANY events in one open/write/close.
@@ -5153,8 +5203,8 @@ class Store:
     def _txn_publish_spool(self) -> "LogBehindError | None":
         """COMMIT's half (task 33.1 D4 point 1): rename the spool `.committed.<size>`, append
         it to facts.log, remove it. A failed append returns `LogBehindError` (raised by the
-        caller after the fragment flush) and leaves the `.committed` spool for the next writer
-        open."""
+        caller after the fragment flush) and leaves the `.committed` spool pending: this Store
+        appends it before its next facts.log append (bsd-331 S1), else the next writer open."""
         spool, self._txn_spool = self._txn_spool, None
         if spool is None:
             return None
@@ -5162,16 +5212,25 @@ class Store:
         if not spool.exists():
             return None
         log = self.log_path
-        size = log.stat().st_size if log.exists() else 0
+        # A committed spool this Store left goes first (bsd-331 S1); still pending, this one
+        # queues behind it, its recorded size past theirs.
+        caught_up = self._catch_up_log() if self._log_pending else True
+        size = (log.stat().st_size if log.exists() else 0) + self._pending_bytes()
         committed = spool.with_name(f"{TXN_COMMITTED_PREFIX}{size}")
         spool.rename(committed)
+        if not caught_up:
+            self._log_pending.append((size, committed))
+            return LogBehindError(committed, OSError("an earlier committed spool is still "
+                                                     "pending"))
         try:
             data = committed.read_bytes()
             with open(log, "ab") as fh:
                 fh.write(data)
         except OSError as exc:
+            self._log_pending.append((size, committed))
             _spool_say(f"facts.log append failed after COMMIT ({exc!r}); the log is behind "
-                       f"until the next writer open appends {committed.name}")
+                       f"until this Store's next facts.log append, or the next writer open, "
+                       f"appends {committed.name}")
             return LogBehindError(committed, exc)
         committed.unlink()
         return None

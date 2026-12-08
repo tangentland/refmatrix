@@ -24,6 +24,7 @@ from refmatrix.ingest import (
     _ingest_pseudo_semantics,
     _ingest_tldr,
     _is_adr_file,
+    adr_doc_ids,
     is_gmd_file,
     should_ignore,
 )
@@ -308,12 +309,14 @@ def _sync_one(s: Store, ap: Path, project_root: Path, gmd_paths: list,
                 and not _gmd_route_pending(s, ap, ext)):
             return "skipped_unchanged"
 
-    # GMD dispatch: .gmd extension, or .md with gmd: frontmatter. Only the
-    # relpath-named `doc` row the semantic pass re-makes goes first; the doc-id
-    # row and its anchors are updated in place by the GMD pass, which removes
-    # what the new text no longer names (task 31.1 R6, bug-264: `purge_path`
-    # here took the anchors' inbound `rel:` edges on every edit).
-    if ext == ".gmd" or (ext == ".md" and _is_gmd_file(ap)):
+    # GMD dispatch: every .gmd and .md file, plain markdown included, as `rmx ingest` routes
+    # it (`ingest._ingest_markdown_gmd`, lenient): one keep path on both routes (bsd-331 B2,
+    # the lead's ruling A4 (3)). A plain doc kept in place without the lenient pass kept its
+    # anchors' stale `mentions` / `lead` edges until the next ingest. Only the relpath-named
+    # `doc` row an older semantic pass made goes first; the doc-id row and its anchors are
+    # updated in place by the GMD pass, which removes what the new text no longer names (task
+    # 31.1 R6, bug-264: `purge_path` here took the anchors' inbound `rel:` edges on every edit).
+    if ext in (".gmd", ".md"):
         # The refusal comes BEFORE any purge (task 31.1 R2 `#r2-sync-order` step 1, ch-bsd
         # r1 B1). Refused here, nothing at the path is purged and it is not put on
         # `gmd_paths`, so it is never "touched": no semantic pass, no `mark_tracked`. Its
@@ -338,14 +341,8 @@ def _sync_one(s: Store, ap: Path, project_root: Path, gmd_paths: list,
     existed_before = s.get_entity(kind, rel) is not None
     # purge before re-add: drops stale per-function entities and any
     # linkages (semantic mentions, etc.) tied to the previous version.
-    # EXCEPT an edited plain markdown doc (task 33.1 A2, bug-353's keep path): its row is
-    # kept in place, as `rmx ingest` keeps it, and the markdown semantic pass below replaces
-    # its record's previous output through `clear_record_output`'s `replacing_links` scope,
-    # which writes only the difference. Purged, every edge was unlinked and re-made and the
-    # row re-inserted, an `unlink` per link and an `entity` event per edit. An ADR doc keeps
-    # the purge: `_ingest_adr_semantics` does not replace its previous output.
-    keep_in_place = kind == "doc" and ext == ".md" and _is_adr_file(ap) is None
-    if existed_before and not keep_in_place:
+    # (Markdown never reaches here: the GMD dispatch above keeps its doc in place.)
+    if existed_before:
         s.purge_path(str(ap))
     s.upsert_entity(kind=kind, name=rel, path=str(ap))
     s.mark_tracked(str(ap), ap.stat().st_mtime)
@@ -444,7 +441,8 @@ def _sync_paths(
         # Batch GMD ingest so cross-doc refs in the same sync resolve correctly.
         if gmd_paths and not _cancelled():
             from refmatrix.ingest_gmd import ingest_gmd_paths
-            gmd_stats = ingest_gmd_paths(s, gmd_paths)
+            gmd_stats = ingest_gmd_paths(s, gmd_paths, lenient=True,
+                                         project_root=project_root)
             added += gmd_stats.docs
             anchors_removed += gmd_stats.anchors_removed
             anchors_removed_names.extend(gmd_stats.anchors_removed_names)
@@ -485,24 +483,12 @@ def _sync_paths(
             _ingest_pseudo_semantics(s, ap, project_root)
 
         if md_touched and not _cancelled():
-            adr_num_to_eid: dict[str, int] = {}
-            adr_touched: list[Path] = []
-            for ap in md_touched:
-                adr_num = _is_adr_file(ap)
-                if adr_num is not None:
-                    adr_touched.append(ap)
-                    e = s.get_entity("doc", _relpath(ap, project_root))
-                    if e is not None:
-                        adr_num_to_eid[adr_num] = e.id
-
-            import re as _re
-            adr_fn_re = _re.compile(r"/adr/(\d{4})-")
-            for row in s._connect().execute(
-                "SELECT id, name FROM entities WHERE kind='doc' AND name LIKE '%/adr/%'"
-            ).fetchall():
-                m = adr_fn_re.search(row["name"])
-                if m:
-                    adr_num_to_eid.setdefault(m.group(1), row["id"])
+            adr_touched = [ap for ap in md_touched if _is_adr_file(ap) is not None]
+            # THE ADR lookup `rmx ingest` uses, by the GMD pass's doc row (bsd-331 B1: a
+            # lookup by relpath name or `name LIKE '%/adr/%'` found no GMD ADR, so a sync of a
+            # citer unlinked its ADR cross-reference).
+            adr_num_to_eid = adr_doc_ids(
+                s, [(ap, _relpath(ap, project_root)) for ap in adr_touched])
 
             for ap in adr_touched:
                 if _cancelled():

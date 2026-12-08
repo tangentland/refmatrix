@@ -329,10 +329,11 @@ def drain(root: "Path | str", store, *, store_lock, log: Callable[[str], None],
                         except LogBehindError as exc:
                             # The transaction COMMITTED and only the facts.log append failed
                             # (task 33.1 D4): the entry is applied, never rejected or retried;
-                            # its events wait in the `.committed` spool for the next writer
-                            # open.
-                            log(f"hook_writes drain: facts.log is behind until the next writer "
-                                f"open ({exc}); the entry counts as applied")
+                            # its events wait in the `.committed` spool, appended before the
+                            # store's next facts.log append or at the next writer open (S1).
+                            log(f"hook_writes drain: facts.log is behind until the store's next "
+                                f"facts.log append or writer open ({exc}); the entry counts as "
+                                f"applied")
                         except Exception as exc:  # noqa: BLE001 -- fatal re-raised, else moved
                             if is_fatal(exc):
                                 raise

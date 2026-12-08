@@ -224,6 +224,22 @@ class RecordingStore:
         return None
 
 
+def _purge_gone_subs(s, record: IngestRecord, rel: str, rows: "list[int]") -> int:
+    """Remove the record's PREVIOUS sub-entities (`<rel>::<name>` rows: `rel` is the file's)
+    that this version no longer produces; returns the rows removed (bsd-331 B2-1, both
+    routes). The purge `rmx sync` ran before 33.1 kept the doc in place removed them; nothing
+    else did, so a renamed or removed `### PascalCase` kept its row and its `specifies` edge
+    forever (on `rmx ingest` too, before). An unchanged sub-row is in `rows` and untouched."""
+    keep = set(rows)
+    gone = [int(r[0]) for r in s._connect().execute(
+        "SELECT id FROM entities WHERE partition_id = ? AND starts_with(name, ?)",
+        (s.partition_id, f"{rel}::")).fetchall()
+        if int(r[0]) not in keep]
+    for eid in gone:
+        s.purge_entity(eid)
+    return len(gone)
+
+
 def clear_record_output(s, record: IngestRecord, doc_eid: int,
                         sub_eids: "list[int]"):
     """The `Store.replacing_links` scope over a markdown semantic record's
@@ -255,6 +271,7 @@ def clear_record_output(s, record: IngestRecord, doc_eid: int,
     # `mentions` it writes onto its sub-entities; a learned row's key is never
     # the record's (L333 (1)).
     ev_file = record.evidence_file or record.rel
+    _purge_gone_subs(s, record, ev_file, rows)
     ev_keys = {(r[0], int(r[1]), int(r[2])) for r in con.execute(
         f"SELECT lt.name, ev.concept_id, ev.entity_id FROM linkage_evidence ev "
         f"JOIN linkage_types lt ON lt.id = ev.linkage_id "

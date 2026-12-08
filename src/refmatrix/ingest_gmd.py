@@ -329,6 +329,15 @@ def _parse_attrs(raw: str) -> tuple[dict[str, str], list[str]]:
 
 # ---- doc parsing ----------------------------------------------------------
 
+def frontmatter_doc_id(fm: dict) -> "str | None":
+    """The doc id a file's frontmatter gives it, or None (its path or stem names it): THE
+    rule `parse_gmd` and `ingest.markdown_doc_name` share (bsd-331 M2), so every pass on every
+    route names one file's doc alike. A string `id:` names it, with or without a `gmd:` key
+    (the lenient parse has always read it so)."""
+    doc_id = fm.get("id")
+    return doc_id if isinstance(doc_id, str) and doc_id else None
+
+
 def _lenient_doc_id(path: Path, project_root: "Path | None") -> str:
     """Collision-free doc id for markdown that carries no `id:` frontmatter.
 
@@ -390,7 +399,7 @@ def parse_gmd(path: Path, *, lenient: bool = False,
     # `memory_ids`: a curated memory file is named by its frontmatter `id`,
     # else its STEM (the memory-file rule: id == filename stem) — never the
     # path-shaped lenient id, which would name it `note.md`.
-    doc_id = fm.get("id") or (
+    doc_id = frontmatter_doc_id(fm) or (
         path.stem if memory_ids else
         (_lenient_doc_id(path, project_root) if lenient else path.stem))
     title = fm.get("title") or doc_id
