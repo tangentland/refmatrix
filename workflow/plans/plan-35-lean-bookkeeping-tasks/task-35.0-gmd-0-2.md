@@ -1008,6 +1008,14 @@ the verbs and the migration). {#downstream-l569-353}
   commit nodes (L575).
   {#downstream-l569-354-body}
 
+**Settled at RED (red-350 A1, A2, 2026-12-08).** A14 runs on a real test daemon with a forced
+snapshot; tracked rows come from `rmx sync -f <file> --semantic`, and `ingest-gmd` leaves files
+untracked (outside D2c's default scope). C6 has no "file changes between the read and the write"
+case: `view render` runs the same step 7 re-read as `section set` (one implementation, B5 tests
+it), and D4's lockless window stays named, not closed; D4 is unchanged. `view_records(path)`
+returns a list in document order of `{"params": {...}, "records": [...]}`, one per view.
+{#red-settled}
+
 ## RED tests {#red}
 
 These run through the toolkit's CLI (`python3 tools/gmd/lint.py`, `tools/gmd/gmd …`), through
