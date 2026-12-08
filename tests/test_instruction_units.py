@@ -3643,11 +3643,17 @@ def _amend_case(case: str) -> "tuple[dict[str, str], list[tuple[str, ...]] | Non
         unit = u.zap_deny(fire=("zapme --all",))
         return {"triggers/my-zap.md": u.unit_md(
             "my-zap", unit, _MY_DENY_TEXT, rel_lines=(_SUPERSEDE.format("fixp-deny"),))}, None
-    if case == "amended-text":
+    if case in ("amended-text", "amended-text-edge-attrs"):
+        # amended-text-edge-attrs (35.0 A15, bug-652): SPEC section 5 allows an attribute tail
+        # on a `rel:` line, and `PRACTICE_EDGE_RE` ended at `]]`, so an attributed amends edge
+        # was not read and its line stayed in the served text.
         unit = {"kind": "inject", "census": ["R994"],
                 "fixtures": u.ship_gate()["fixtures"]}
+        edge = _AMEND.format("fixp-gate")
+        if case == "amended-text-edge-attrs":
+            edge += " {row=L1}"
         return {"triggers/my-gate-more.md": u.unit_md(
-            "my-gate-more", unit, _MY_TEXT, rel_lines=(_AMEND.format("fixp-gate"),))}, None
+            "my-gate-more", unit, _MY_TEXT, rel_lines=(edge,))}, None
     if case == "amended-deny":
         rel, text = _deny_amendment("my-zap-dry", {"unless": "--dry-run"})
         return {rel: text}, None
@@ -3709,7 +3715,8 @@ def _c3_apply(root: Path, **extra):
                  timeout=180, **extra)
 
 
-_AMEND_CASES = ["superseded", "amended-text", "amended-deny", "refused-event", "refused-tool",
+_AMEND_CASES = ["superseded", "amended-text", "amended-text-edge-attrs", "amended-deny",
+                "refused-event", "refused-tool",
                 "refused-no-packaged-fire", "refused-supersede-other-kind",
                 "refused-target-gone", "refused-target-inactive",
                 # bsd-h1c3-early S7 (AC-34)
@@ -3775,10 +3782,12 @@ def test_practice_amendments(case, _c3_site):
         assert "my-zap" in units, f"the superseding my-zap is not compiled: {sorted(units)}"
         assert u.lines_with(cout, "fixp-deny", "my-zap"), (
             f"D14: --check does not print the superseded pair on one line:\n{cout}")
-    elif case == "amended-text":
+    elif case in ("amended-text", "amended-text-edge-attrs"):
         text = units["fixp-gate"]["text"]
         assert "FIXP-GATE-TEXT" in text and _MY_TEXT in text, (
             f"D12: the amendment is not appended to fixp-gate's text: {text!r}")
+        assert "rel:" not in text, (
+            f"35.0 A15 (bug-652): a `rel:` line is left in the served text: {text!r}")
         assert text.index("FIXP-GATE-TEXT") < text.index("MY-AMEND-TEXT"), text
         assert "my-gate-more" not in units, "the text amendment is compiled as its own unit"
         assert u.lines_with(cout, "fixp-gate", "my-gate-more"), (
