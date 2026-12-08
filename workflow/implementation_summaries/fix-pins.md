@@ -70,6 +70,24 @@ One run at the committed sha `4a0c4eb6`, mini lane slot `rmxtest1`, log
 `tests/test_repo_hooks_in_sync.py` passes, so bug-655's re-rendered copies at `6eed8fd6` are
 current; nothing was changed for it. {#tests-body}
 
+## A1: each converted site can fail {#a1}
+
+Commit `a3d1c9f6` on branch `fix-pins-plant` (from `4a0c4eb6`; a plant, never merged) bumps
+one template per site a patch above its newest VERSIONS.json row, so the two sides the guard
+compares (the template file, the table) disagree. Mini lane, log
+`workflow/review-output/fix-pins-plant-a3d1c9f6.log`: **5 failed in 1.42s**, each on its version:
+
+- `test_first_skills_are_units[brief]` (skill site): E `assert '2.3.2' == '2.3.1'`
+- `test_first_skills_are_units[bsd-pass]` (gate site): E `bsd-pass-gate: a packaged trigger
+  carries metadata.version: 1.0.1 (L241)`, `assert '1.0.2' == '1.0.1'`
+- `test_first_denies_inventory[find-from-root]`: E `assert '1.0.2' == '1.0.1'`
+- `test_pack_files_are_well_formed`: E `skills/ch-bsd-node/SKILL.md: metadata.version is
+  '1.1.1', want 1.1.0`
+- `test_instruction_checks.py::test_first_checks_table[seen-failing]`: E
+  `assert '1.3.1' == '1.3.0'`
+
+{#a1-body}
+
 ## Registry {#registry}
 
 bug-654 and bug-656: Fix `4a0c4eb6`, Guard the tests above. bug-655: Fix `6eed8fd6` (its
@@ -89,7 +107,8 @@ SA-1 real:     the four files on the mini lane at 4a0c4eb6 -> 611 passed, 1 skip
                templates/{skills,triggers,rules,checks,practices/tdd} unit's metadata.version
                against its newest VERSIONS.json row -> "0 []" (no file without a row, no
                mismatch), so the helper's no-row assert fires for none of today's files.
-SA-10 power:   N/A, kind: bug fix (no red run, L413-L415). The seen-failing evidence is
+SA-10 power:   kind: bug fix, no red run (L413-L415); A1's plant run (#a1) shows all
+               five converted sites failing on a planted mismatch. The seen-failing evidence is
                full-0931 at 822fe07e: test_first_skills_are_units[brief] E assert '2.3.1' ==
                '2.1.0'; test_bug228_..._5s_budget_... E assert (1 == 1 and 10.0 == 5.0).
 SA-8 handoff:  none. The class leg of bug-655 (a template commit re-renders the repo's copy)
