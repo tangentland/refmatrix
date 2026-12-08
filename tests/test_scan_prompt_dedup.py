@@ -721,41 +721,102 @@ def _hook_writes(root) -> dict:
             "recall-events": h.line_count(root / "recall-events.jsonl"), "capture": caps}
 
 
+# L600 (the user, 2026-12-08): prompt-time injection paused. `prompt-recall` and `curator` join
+# `scan-prompt` in `switches.SWITCHES`, with the same markers, flip log and status. Each pauses
+# only its own block, on the GENERATED hook entry AND on the mod's push (the verbs the mod's
+# `prompt.submit` calls under a UserPromptSubmit caller): the gate is in the command or verb
+# both run, never only in hook text (0930-CF1's class). An explicit command still answers.
+# The mod's push is driven here in-process through `verbs.VERBS[...]`, under the caller the
+# mod's host sets (`invocation="mod"`, `hook_event="UserPromptSubmit"`); the TypeScript
+# `onPromptSubmit` itself is not reached (no harness runs the mod against a Python store).
+
+_SWITCH_NAMES = ("scan-prompt", "prompt-recall", "curator")
+
+
+def _curator_alone(cmd: str) -> str:
+    """A generated entry's `rmx curator status` half with the entry's environment prefix (the
+    scan-prompt segment on UserPromptSubmit, the PRIMER regeneration on SessionStart, cut)."""
+    from refmatrix.hooks import HOOK_ENV
+    at = cmd.find("( exec 3>&1; E=$( { rmx curator status")
+    assert cmd.startswith(HOOK_ENV) and at > 0, cmd
+    return HOOK_ENV + cmd[at:]
+
+
+def _mod_push(root, prompt: str, session: str) -> "dict[str, bool]":
+    """What the mod's `prompt.submit` gets back from the three verbs it calls (context.ts), each
+    a push: `{block: delivered}`. Recall's `delivered` is "not paused" (its pack can be empty on
+    a fresh store inside the budget; the hook control below shows it delivers)."""
+    from refmatrix import hooks, verbs
+    with verbs.caller(session=session, invocation="mod", hook_event="UserPromptSubmit",
+                      in_host=True):
+        scan = verbs.VERBS["rmx_scan_prompt"].run(root, {"text": prompt, "session": session})
+        rec = verbs.VERBS["rmx_memory_recall"].run(root, {
+            "query": prompt, "k": hooks.PROMPT_RECALL_K, "scope": hooks.PROMPT_RECALL_SCOPE,
+            "pack": True, "trigger": "prompt", "timeout": hooks.PROMPT_RECALL_TIMEOUT_S})
+        cur = verbs.VERBS["rmx_curator"].run(root, {"action": "status"})
+    return {"scan-prompt": "=== context for" in (scan.get("text") or ""),
+            "prompt-recall": rec.get("mode") != "paused",
+            "curator": "curator-queue: 1 " in (cur.get("text") or "")}
+
+
 @pytest.mark.parametrize("scope", ["store", "global"])
-def test_the_scan_prompt_switch_pauses_only_the_hook_entry(supersede_store, tmp_path,
-                                                            _live_logs_untouched_here, scope):
+@pytest.mark.parametrize("name", _SWITCH_NAMES)
+def test_a_switch_pauses_only_its_own_block(supersede_store, tmp_path, monkeypatch,
+                                            _live_logs_untouched_here, name, scope):
     from refmatrix import gmd_curator
     root = supersede_store
+    prompt = _SUP["plain"]
     gmd_curator.write_spool(root, [str(root.parent / "docs" / "l423_change.md")])
     scan_cmd = h.generated_cmd(root, "UserPromptSubmit", "scan-prompt")
     recall_cmd = h.generated_cmd(root, "UserPromptSubmit", "memory recall")
+    start_cmd = _curator_alone(h.generated_cmd(root, "SessionStart", "rmx curator status"))
     flag = ["--global"] if scope == "global" else []
     rmx_home = tmp_path / "rmxhome"
     rmx_home.mkdir()
+    monkeypatch.setenv("RMX_HOME", str(rmx_home))      # the mod push runs in this process
     calls = iter(range(1000))
 
-    def hook(cmd: str) -> str:
+    def hook(cmd: str, event: str = "UserPromptSubmit") -> str:
         r = h.run_hook_bytes(cmd, root=root, RMX_HOME=str(rmx_home), envelope={
-            "session_id": f"sess-l423-{next(calls)}", "prompt": _SUP["plain"],
-            "hook_event_name": "UserPromptSubmit", "cwd": "", "transcript_path": ""})
+            "session_id": f"sess-l600-{next(calls)}", "prompt": prompt,
+            "hook_event_name": event, "cwd": "", "transcript_path": ""})
         assert r.returncode == 0, r.stderr[-2000:]
         return r.stdout.decode("utf-8")
 
+    def hooks_say() -> "dict[str, bool]":
+        scan = hook(scan_cmd)
+        return {"scan-prompt": "=== context for" in scan,
+                "curator": "curator-queue: 1 " in scan,
+                "prompt-recall": bool(hook(recall_cmd).strip()),
+                "curator@SessionStart": "curator-queue: 1 " in hook(start_cmd, "SessionStart")}
+
     def switch(*args: str) -> str:
-        r = h.run_rmx(["switch", "scan-prompt", *args], root=root, RMX_HOME=str(rmx_home))
+        r = h.run_rmx(["switch", name, *args], root=root, RMX_HOME=str(rmx_home))
         assert r.returncode == 0, (args, r.stdout[-1000:], r.stderr[-2000:])
         return r.stdout
 
-    w0 = _hook_writes(root)
-    on = hook(scan_cmd)
-    assert "=== context for" in on, f"control: scan-prompt delivered no block: {on[:400]!r}"
-    w1 = _hook_writes(root)
-    assert all(w1[k] > w0[k] for k in w0), f"control: an unpaused call wrote {w0} -> {w1}"
-    assert "curator-queue: 1 " in on, f"control: no curator line: {on[-400:]!r}"
+    def explicit() -> str:
+        """The paused point's explicit command (an agent's call): it still answers."""
+        args = {"scan-prompt": ["scan-prompt", "--text", prompt],
+                "prompt-recall": ["memory", "recall", prompt, "--pack"],
+                "curator": ["curator", "status"]}[name]
+        r = h.run_rmx(args, root=root, RMX_HOME=str(rmx_home), CLAUDECODE="1")
+        assert r.returncode == 0, r.stderr[-2000:]
+        return r.stdout
+
+    own = {"scan-prompt": scan_cmd, "prompt-recall": recall_cmd}.get(name)
     # The module's first recall on a fresh store can come back empty inside the hook's 5 s
     # budget (lane lead-scanswitch-control, 2026-12-01: the [store] case alone); warm it once.
     hook(recall_cmd)
-    assert hook(recall_cmd).strip(), "control: prompt recall delivered nothing"
+    on = hooks_say()
+    assert all(on.values()), f"control: with every switch on a block was missing: {on}"
+    mod_on = _mod_push(root, prompt, f"sess-l600-mod-{next(calls)}")
+    assert all(mod_on.values()), f"control: the mod push missed a block: {mod_on}"
+    if own is not None:
+        w0 = _hook_writes(root)
+        hook(own)
+        w1 = _hook_writes(root)
+        assert any(w1[k] > w0[k] for k in w0), f"control: an unpaused {name} wrote {w0} -> {w1}"
     assert "ON" in switch(), "the switch starts on"
     try:
         switch("off", *flag)
@@ -763,22 +824,28 @@ def test_the_scan_prompt_switch_pauses_only_the_hook_entry(supersede_store, tmp_
         assert "OFF" in st, f"status after off: {st!r}"
         flip = _SWITCH_FLIP.search(st)
         assert flip and flip.groups() == ("off", scope), f"no dated flip line: {st!r}"
-        w0 = _hook_writes(root)
-        off = hook(scan_cmd)
-        assert "=== context for" not in off, f"L423: the paused entry injected: {off[:400]!r}"
-        w1 = _hook_writes(root)
-        assert w1 == w0, f"0904-S3: a paused hook call wrote {w0} -> {w1}"
-        assert "curator-queue: 1 " in off, f"L423: the curator line went with it: {off!r}"
-        assert hook(recall_cmd).strip(), "L423: prompt recall went with the switch"
-        r = h.run_rmx(["scan-prompt", "--text", _SUP["plain"]], root=root,
-                      RMX_HOME=str(rmx_home))
-        assert r.returncode == 0, r.stderr[-2000:]
-        assert "=== context for" in r.stdout, "an explicit scan-prompt was paused too"
+        off = hooks_say()
+        paused = {name} | ({"curator@SessionStart"} if name == "curator" else set())
+        assert {b for b, said in off.items() if not said} == paused, (
+            f"L600: `rmx switch {name} off` ({scope}) left the hooks saying {off}")
+        mod_off = _mod_push(root, prompt, f"sess-l600-mod-{next(calls)}")
+        assert {b for b, said in mod_off.items() if not said} == {name}, (
+            f"L600 / 0930-CF1: `rmx switch {name} off` ({scope}) left the mod push {mod_off}")
+        if own is not None:
+            w0 = _hook_writes(root)
+            hook(own)
+            w1 = _hook_writes(root)
+            assert w1 == w0, f"0904-S3: a paused {name} hook call wrote {w0} -> {w1}"
+        out = explicit()
+        want = {"scan-prompt": "=== context for", "prompt-recall": "# rmx recall",
+                "curator": "curator-queue: 1 "}[name]
+        assert want in out, f"an explicit `{name}` call was paused too: {out[:400]!r}"
     finally:
         switch("on", *flag)
     st = switch()
     assert "ON" in st and (_SWITCH_FLIP.search(st) or [None, None])[1] == "on", st
-    assert "=== context for" in hook(scan_cmd), "on did not restore the entry"
+    back = hooks_say()
+    assert all(back.values()), f"`rmx switch {name} on` did not restore every block: {back}"
 
 
 # bsd-0904 B2 (L426, 2026-12-01): with the switch off at store scope and `<store>/switches`
@@ -794,13 +861,24 @@ def test_the_scan_prompt_switch_pauses_only_the_hook_entry(supersede_store, tmp_
 # `learn-switch.log`, outside every marker directory, and the test runs at both scopes.
 
 @pytest.mark.parametrize("scope", ["store", "global"])
+@pytest.mark.parametrize("name", _SWITCH_NAMES)
 def test_an_unreadable_switch_marker_is_reported_where_the_hook_keeps_it(
-        supersede_store, tmp_path, _live_logs_untouched_here, scope):
+        supersede_store, tmp_path, _live_logs_untouched_here, name, scope):
+    """L600: every switch, scan-prompt's rule (0904-B2, L430): the entry fails open, the report
+    is kept where the hook keeps it and status prints it."""
     import os
     root = supersede_store
+    from refmatrix import gmd_curator
+    gmd_curator.write_spool(root, [str(root.parent / "docs" / "l600_unreadable.md")])
     scan_cmd = h.generated_cmd(root, "UserPromptSubmit", "scan-prompt")
     # task 24.6 R8: counted, no longer masked; the report goes where the hook keeps it anyway
     assert "rmx scan-prompt" in scan_cmd and " 2>/dev/null" not in scan_cmd, scan_cmd
+    cmd, said_it = {
+        "scan-prompt": (scan_cmd, lambda out: "=== context for" in out),
+        "curator": (scan_cmd, lambda out: "curator-queue: 1 " in out),
+        "prompt-recall": (h.generated_cmd(root, "UserPromptSubmit", "memory recall"),
+                          lambda out: bool(out.strip())),
+    }[name]
     rmx_home = tmp_path / "rmxhome"
     rmx_home.mkdir()
     report = rmx_home / "switch-hook-reports.log"
@@ -808,10 +886,18 @@ def test_an_unreadable_switch_marker_is_reported_where_the_hook_keeps_it(
     flag = () if scope == "store" else ("--global",)
 
     def switch(*args: str) -> str:
-        r = h.run_rmx(["switch", "scan-prompt", *args], root=root, RMX_HOME=str(rmx_home))
+        r = h.run_rmx(["switch", name, *args], root=root, RMX_HOME=str(rmx_home))
         assert r.returncode == 0, (args, r.stdout[-1000:], r.stderr[-2000:])
         return r.stdout
 
+    def run(session: str) -> str:
+        r = h.run_hook_bytes(cmd, root=root, RMX_HOME=str(rmx_home), envelope={
+            "session_id": session, "prompt": _SUP["plain"],
+            "hook_event_name": "UserPromptSubmit", "cwd": "", "transcript_path": ""})
+        assert r.returncode == 0, r.stderr[-2000:]
+        return r.stdout.decode("utf-8")
+
+    run("sess-b904-warm")     # a fresh store's first recall can miss the hook's budget
     switch("off", *flag)
     try:
         assert "OFF" in switch(), f"control: the {scope} marker did not turn the switch off"
@@ -819,24 +905,20 @@ def test_an_unreadable_switch_marker_is_reported_where_the_hook_keeps_it(
         mode = sw_dir.stat().st_mode & 0o7777
         os.chmod(sw_dir, 0)
         try:
-            r = h.run_hook_bytes(scan_cmd, root=root, RMX_HOME=str(rmx_home), envelope={
-                "session_id": "sess-b904-unreadable", "prompt": _SUP["plain"],
-                "hook_event_name": "UserPromptSubmit", "cwd": "", "transcript_path": ""})
+            out = run("sess-b904-unreadable")
         finally:
             os.chmod(sw_dir, mode)
-        assert r.returncode == 0, r.stderr[-2000:]
-        out = r.stdout.decode("utf-8")
-        assert "=== context for" in out, (
-            f"the unreadable marker no longer reads as absent (the entry was paused): "
+        assert said_it(out), (
+            f"the unreadable {name} marker no longer reads as absent (the entry was paused): "
             f"{out[:400]!r}")
         lines = report.read_text(encoding="utf-8").splitlines() if report.exists() else []
-        said = [ln for ln in lines if "scan-prompt" in ln and "UNREADABLE" in ln]
-        assert said, (f"0904-B2 ({scope} scope): the hook's unreadable-marker report reached no "
-                      f"surface it keeps: {report} holds {lines!r}")
+        said = [ln for ln in lines if f"switch {name}: " in ln and "UNREADABLE" in ln]
+        assert said, (f"0904-B2 ({name}, {scope} scope): the hook's unreadable-marker report "
+                      f"reached no surface it keeps: {report} holds {lines!r}")
         st = switch()
         assert "OFF" in st, f"control: the marker reads again, the switch is off: {st!r}"
         assert "UNREADABLE" in st, (
-            f"0904-B2 ({scope} scope): `rmx switch scan-prompt` status does not print the "
+            f"0904-B2 ({name}, {scope} scope): `rmx switch {name}` status does not print the "
             f"hook's report {said[-1]!r}: {st!r}")
     finally:
         switch("on", *flag)
@@ -857,15 +939,37 @@ def _switch_routes(text: str) -> "list[list[str]]":
     return [shlex.split(m)[1:] for m in _SWITCH_ROUTE.findall(" ".join(text.split()))]
 
 
-def _follow_pauses(root, rmx_home, switch):
-    switch("off")
-    routes = _switch_routes(switch())
-    assert ["scan-prompt"] in routes, f"the pauses line names no `rmx scan-prompt`: {routes}"
-    for args in routes:
-        r = h.run_rmx([*args, "--text", _SUP["plain"]], root=root, RMX_HOME=str(rmx_home))
-        assert r.returncode == 0 and "=== context for" in r.stdout, (
-            f"L432: `rmx {' '.join(args)}` (the pauses line's route) answered nothing while "
-            f"paused: {r.stdout[:400]!r} {r.stderr[-400:]!r}")
+# A pauses line's route, the arguments a user adds to it, and what its answer holds (L600).
+_PAUSES_ROUTES = {
+    "scan-prompt": (["scan-prompt"], ["--text", _SUP["plain"]], "=== context for"),
+    "prompt-recall": (["memory", "recall"], [_SUP["plain"], "--pack"], "# rmx recall"),
+    "curator": (["curator", "status"], [], "curator-queue: 1 "),
+}
+
+
+def _follow_pauses_of(name: str):
+    def follow(root, rmx_home, _switch):
+        from refmatrix import gmd_curator
+        gmd_curator.write_spool(root, [str(root.parent / "docs" / "l600_route.md")])
+
+        def switch(*args: str) -> str:
+            r = h.run_rmx(["switch", name, *args], root=root, RMX_HOME=str(rmx_home))
+            assert r.returncode == 0, (args, r.stdout[-1000:], r.stderr[-2000:])
+            return r.stdout
+        route, extra, want = _PAUSES_ROUTES[name]
+        switch("off")
+        try:
+            routes = _switch_routes(switch())
+            assert route in routes, f"the {name} pauses line names no `rmx {route}`: {routes}"
+            for args in routes:
+                r = h.run_rmx([*args, *extra], root=root, RMX_HOME=str(rmx_home),
+                              CLAUDECODE="1")
+                assert r.returncode == 0 and want in r.stdout, (
+                    f"L432: `rmx {' '.join(args)}` (the {name} pauses line's route) answered "
+                    f"nothing while paused: {r.stdout[:400]!r} {r.stderr[-400:]!r}")
+        finally:
+            switch("on")
+    return follow
 
 
 def _follow_marker(root, rmx_home, switch):
@@ -903,8 +1007,10 @@ def _follow_flip(root, rmx_home, switch):
         flips.rmdir()
 
 
-_SWITCH_HINT_CASES = {"pauses-scan-prompt": _follow_pauses, "marker-body": _follow_marker,
-                      "flip-unrecorded": _follow_flip}
+_SWITCH_HINT_CASES = {"pauses-scan-prompt": _follow_pauses_of("scan-prompt"),
+                      "pauses-prompt-recall": _follow_pauses_of("prompt-recall"),
+                      "pauses-curator": _follow_pauses_of("curator"),
+                      "marker-body": _follow_marker, "flip-unrecorded": _follow_flip}
 
 
 def _switch_classes() -> "list[str]":

@@ -871,6 +871,22 @@ def _memory_recall_impl(query, prompt_query, text, stdin_json, k, recent, since,
     import time as _time
     budget = float(timeout)
     _t_start = _time.monotonic()
+    # L600 (2026-12-08): `rmx switch prompt-recall off` pauses the generated UserPromptSubmit
+    # entry (`--stdin-json` under the hook's invocation); the mod's push asks the same gate in
+    # `verbs.memory_recall`. Checked first, so a paused prompt costs no store probe. An
+    # explicit `rmx memory recall` (any other form or invocation) still answers. Paused: nothing
+    # printed and nothing written (no query.log row, no recall events, no capture record).
+    if stdin_json and rec.invocation == "hook":
+        from refmatrix import switches as _sw
+        # An unreadable marker is said on stderr and kept in the hook-reports log by the gate.
+        paused, _said = _sw.paused_push(_cli._root(), "prompt-recall")
+        if paused:
+            rec.nothing_asked = True
+            if rec.tlog is not None:
+                rec.tlog.suppress = True
+            if as_json:
+                click.echo("[]")
+            return
     _cli._memory_intent("memory_recall", partition_timeout=min(5.0, budget))
     if sum(bool(x) for x in (as_json, as_gmd, pack)) > 1:
         raise click.ClickException(
