@@ -171,8 +171,9 @@ shape (ADR 0009 S1, A2). {#d3-lead}
   `guarded-by`, ...), or a body mention.
 - **Version.** Read as a code reference only in 0.2 docs. In a 0.1 doc either namespaced form
   (`commit:`, `code:`) is lint's error `needs-0.2` (35.0's rule for a view marker), not the
-  `dangling-doc` warning it is today, so a memory that carries one and forgot its version fails
-  loudly ([[#q2]]). This amends 35.0 D1's one exception (a view marker) with a second, and SPEC
+  `dangling-doc` warning it is today, so a doc that carries one and forgot its version fails
+  loudly. It stays under L593 (every memory moves to 0.2), for the 0.1 docs that remain
+  ([[#q2]]). This amends 35.0 D1's one exception (a view marker) with a second, and SPEC
   §2 states both, upstream first (A3 (1)). **Census at `820082db`** (the lint scope and the
   memory dir): 51 lines hold either form; 43 are inside code spans, 6 inside fences (ADR 0009
   S7's example, 35.0 D2's example, savestate git logs) and 2 in frontmatter `title:` values (this
@@ -319,13 +320,15 @@ opens no store and calls no daemon. {#d4-lead}
 - **`edge_facets`:** `scoped-to: [label]` in `.gmd/config.yml`; `scoped-to` in `extra_verbs`
   if 36.1 or 36.8 has not declared it.
 
-## D8. The MEMORY-RULES text (S7), for the lead at the merge {#d8-memory-rules}
+## D8. The MEMORY-RULES text (S7, L593), for the lead at the merge {#d8-memory-rules}
 
-Applied by the lead to `~/.claude/MEMORY-RULES.md` when this task merges and its deploy carries
-`rmx scope` (L589: never before the tools it names exist). It loads in every session, so it is
-short (about 650 B net, measured with `wc -c` in the merge note): {#d8-lead}
+The lead applies this to `~/.claude/MEMORY-RULES.md` when this task merges, after 0.94.0 has
+deployed 35.0's 0.2 toolkit and bridge and this task's deploy carries `rmx scope` (L589, L593:
+never before the tools it names exist). It loads in every session, so it is short: about 700 B
+net, measured with `wc -c` in the merge note. {#d8-lead}
 
-- In `#frontmatter`, after the `gmd:` line: `# "0.2" when the memory carries a code: scope`.
+- In `#frontmatter`, the template's `gmd: "0.1"` becomes `gmd: "0.2"`: every memory file
+  (L593). The validation gate is unchanged.
 - In `#edges`, the standard verbs gain `scoped-to`.
 - A new section after `#edges`:
 
@@ -336,23 +339,80 @@ Say where and when a memory applies with one `rel: scoped-to -> [[...]]` line pe
 under `#root`: an area, symbol or site (`code:`), a process step, a mechanism, an action, a
 behavior, or an `other` label, from the closed list `rmx scope list` prints. Print each line
 with `rmx scope record <type> <value>` and paste it whole (it carries `at` and the fingerprint);
-never compose one. A memory with a `code:` scope declares `gmd: "0.2"`. No typed scope: the
-memory is knowledge only until the curator scopes it.
+never compose one. No typed scope: the memory is knowledge only until the curator scopes it.
+At 0.2 a line in `word: text` shape right after a heading is an attribute, so never open a
+memory's body that way.
 ```
 
+{#d8-block}
+
 `pool:` (`gist`, `form`) is 36.2's addition to the same file, and `question` never enters it
-(S7, A5).
+(S7, A5). Other projects' memory dirs follow the same template from the edit on, and their
+existing files stay 0.1 until someone migrates them with [[#d9-migration]]'s tool. A dir may
+hold both versions.
 
-**Held with Q2** (A3 (7)): if the user takes (a), a memory moved to 0.2 meets 35.0's risk 1.
-A one-line lead paragraph in `key: value` shape right after `# Title {#root}` (`Note: ...`)
-becomes a node attribute silently. The check that names it has two halves, both the lead's at
-the merge:
-- D8's text gains one clause: "at 0.2 the first line after the H1 is never `word: text`".
-- The memory lint hook (`~/.claude/hooks/lint-memory-gmd.sh`) runs `gmd attr get <file>#root`
-  on a 0.2 memory and reports every attribute it reads there as a finding naming the line. A
-  memory carries no node attributes (its fields are frontmatter), so any hit is prose misread.
+## D9. The migration of a memory dir to 0.2 (L593) {#d9-migration}
 
-If the user takes (b) or (c), this paragraph and D8's `gmd: "0.2"` lines fall away.
+{#d9-lead}
+
+- **One tool:** the toolkit's `migrate_memory.py`, which today inserts `gmd: "0.1"` into a
+  memory file that lacks the key. It gains `--to 0.2`, and from this task on it inserts `"0.2"`
+  for a file with no `gmd:` key. As an exact-mirrored toolkit file it lands upstream first, in
+  35.0 D6's order ([[#q6]]). No second migration script exists.
+- **What it changes:** only the `gmd:` line of a file whose frontmatter says `"0.1"` (or
+  lacks the key). The other bytes, the mode and the mtime are kept (the memory walk ranks
+  save-states by mtime, so a rewrite that reset it would change which save-state is newest),
+  and each file is written atomically. `MEMORY.md`, files with no frontmatter, non-GMD files and files already
+  at 0.2 are skipped and counted.
+- **Refusal first** (35.0 risk 1; A3 (7)): before it bumps a file, it reads the file as 0.2
+  with the toolkit's own 0.2 reader and lint.
+  - It lists every attribute the bump would create as `<file>:<line>: #<anchor> would gain
+    <key>=<value>`. A memory carries no node attributes (its fields are frontmatter), so every
+    hit is prose misread.
+  - It also lists every 0.2 lint finding the file does not have at 0.1 (`attr-block-run-on`
+    among them).
+  - It refuses that file (leaves it unchanged) until a writer fixes it, and bumps the others.
+  - Exit 1 when any file is refused, 0 when all are bumped or skipped, 2 when it cannot run.
+  - `--dry-run` lists and writes nothing. `--check` lists the attributes any 0.2 memory
+    already carries, so a memory written at 0.2 later with a `word: text` lead is caught by the
+    same code. Wiring `--check` into the memory lint hook is the lead's call at the merge (the
+    hook is user-level).
+- **Census at `820082db`** (this project's memory dir, 536 files besides `MEMORY.md`): 6 would
+  be refused, all of them save-states. Their line after the `{#root}` H1 is the save-state's
+  message (`auto: pre-compact checkpoint` in 5, `pre-restart: bug-398 merged ...` in 1). Each is
+  fixed by rewriting that one line before the run. The census applied 35.0's attribute-line
+  pattern to the first non-blank line after each anchored heading outside fences. It
+  approximates the toolkit's reader, which is not built yet, so the run's `--dry-run` is the
+  count of record.
+- **The run, the lead's**, announced and backed up first (CLAUDE.md `#permissions`):
+  1. A dated archive of the memory dir.
+  2. `--dry-run`.
+  3. Fix every refused file.
+  4. The run, then `--check` (expecting nothing).
+  5. The bridge (`rmx ingest-gmd --as-memory`) re-ingests every bumped file, since each
+     content hash changes. That is 536 files through the daemon on the live store, so the deploy
+     note names it.
+  6. `rmx memory index --check` stays clean.
+- **The store sees no change but the version:** the bump moves `gmd_version` in each memory's
+  meta and nothing else. Its nodes, edges and attributes are the same.
+
+## D10. Every rmx memory writer writes 0.2 (L593) {#d10-writers}
+
+The census at `820082db`: every `src/` writer of GMD frontmatter (a grep for `gmd: "0.1"` in
+`src/refmatrix`).
+{#d10-lead}
+
+| writer | what it writes | change |
+|---|---|---|
+| save-state, `handoff._ss_render` | `savestates/savestate_*.md` in the memory dir | writes `gmd: "0.2"`. Its message line moves out of the attribute shape: the census's 6 refusals are this line, and the PreCompact hook's `auto: pre-compact checkpoint` would make every automatic save-state one. GREEN chooses the form (a lead word with a capital, or bold) and names it |
+| compile, `consolidate.render_gmd` | the subjects index (outside the memory dir by default; `--out` may put it there) | writes `gmd: "0.2"`; its body after each heading opens with a count (`N member(s).`), never `word: text` |
+| `memory add` (`verbs.memory_add`, `_op_memory_add`) | store rows only, no file | none |
+| organise | no `memory organise` command exists at `820082db` (named only in `ingest_gmd.py`'s docstring as 26.5's) | none here; the task that builds it writes 0.2, and the lead adds that clause to its POP row |
+| the curator (36.3) | its write paths into memory files | none here; 36.3's spec takes "writes 0.2" as an AC, and the lead adds it to plan 36's 36.3 row at this spec's approval |
+| `tools/gmd/migrate_memory.py` | memory frontmatter | D9 |
+| not memory files: `composite._render_gmd` (hook text), `brief.render_gmd` and `memory_cmds._render_memory_gmd_spans` (stdout), `session_ingest.build_card` (cards under the store root's `sessions/`) | GMD text that is no memory-dir file | stay 0.1 ([[#q7]]): a session card's decision paragraphs are free text that 0.2 could read as attributes |
+
+{#d10-table}
 
 ## Acceptance criteria {#acceptance}
 
@@ -383,6 +443,11 @@ throwaway store; the real-list cases read this checkout read-only. {#acceptance-
 - **AC-10 Topic nodes** are written by 36.1's writer and resolve refs pending on them; the
   `scoped-to.label` facet cell holds an `other:` item. T10.
 - **AC-11 Verb parity:** `rmx_scope` has its CLI twin and MCP tool. T11.
+- **AC-12 The migration** refuses each file the 0.2 bump would misread, naming each attribute,
+  and bumps the rest. It changes only the `gmd:` line and keeps each mtime. It is idempotent.
+  The bumped dir bridges to the same graph. T12.
+- **AC-13 Every memory writer writes 0.2:** a save-state with the real automatic message, and
+  compile's index, each lint clean at 0.2 with no attribute read. T13.
 
 ## RED tests {#red}
 
@@ -405,6 +470,8 @@ with 36.1, 36.8, 35.0 and row wh merged). {#red-lead}
 | T9 | `test_the_bridge_keeps_current_hashes` [a process anchor; an edit to its subsection; an action's matcher edit; an anchor inside a fence and one carried twice; a doc ingested before the change, then left unedited] (`tests/test_typed_scopes.py`) | `rmx ingest-gmd`; `rmx ingest`; `gmd section get`; `scripts/check-attr-rebuild.py` | `section_fp` equals the recorder's fp and the toolkit's extent hash; changes after the edit; topic `fp` changes after the matcher edit; the unaddressable anchors have none, counted by reason; the unedited doc gains it at the next ingest through the derive, which runs once (a second ingest says nothing to derive); rebuild parity exit 0 | meta has no `section_fp` |
 | T10 | `test_topic_nodes_come_from_the_one_writer` [a memory scoped to `scope-topics#bash-background` bridged before the list's derive; an `other:` label] (same) | `rmx ingest`, `rmx query` | the node exists with `type`, `fp`; the pending edge resolved; `scoped-to.label:<text>` holds the item | no node |
 | T11 | the `rmx_scope` row (`tests/test_verb_parity.py`) | the parity tables | twin and MCP tool present | missing verb |
+| T12 | `test_a_memory_dir_migrates_to_0_2` [a copy of real memory files at the base: `savestates/savestate_67d35b176a68.md` (refused: `auto: pre-compact checkpoint`), a feedback memory, an impression ledger, a reference class map, `MEMORY.md`, a file with no frontmatter] (`tests/test_typed_scopes.py`) | `tools/gmd/migrate_memory.py --to 0.2` (`--dry-run`, the run, `--check`) | the dry run names the save-state's line and key and writes nothing; the run exits 1, bumps the rest byte-for-byte but the `gmd:` line with mtimes kept, and leaves the save-state; after the line is fixed a re-run exits 0; a third run changes nothing; `--check` lists nothing; skips counted; `rmx ingest-gmd --as-memory` of the 0.1 copy and of the bumped copy on two short-root stores give the same nodes, edges and attributes but `gmd_version` | `unrecognized arguments: --to` |
+| T13 | `test_memory_writers_write_0_2` [`rmx save-state -m "auto: pre-compact checkpoint"` into a throwaway memory dir; `rmx memory compile --apply --out <file>` on a throwaway store] (`tests/test_save_state.py`, `tests/test_memory_compile.py`) | the CLI | each file says `gmd: "0.2"`; `gmd attr get` reads no attribute; lint clean at 0.2; the save-state's message still reaches its title and body | `gmd: "0.1"` |
 
 {#red-table}
 
@@ -420,10 +487,13 @@ with 36.1, 36.8, 35.0 and row wh merged). {#red-lead}
   a CLI member under `cli/` (ADR 0006 `#names`, GREEN's choice, named).
 - `.claude/scope-topics.md`, `.claude/checks/scope-topics.md` (new); `.gmd/config.yml`;
   `scripts/lint-gmd.sh` (scope); `scripts/bug-site.py`, `scripts/bug-registry-tidy.py` (import).
+- `tools/gmd/migrate_memory.py` (upstream first, D9); `src/refmatrix/handoff.py`
+  (`_ss_render`), `src/refmatrix/consolidate.py` (`render_gmd`) (D10).
 - Tests: `tests/test_typed_scopes.py` (new), `tests/test_instruction_checks.py`,
-  `tests/test_verb_parity.py`, `tests/test_bug_site.py`, the file holding 35.0's A12.
-- Not in the branch: `~/.claude/MEMORY-RULES.md` (the lead, D8); ADR 0009 S7's example,
-  commas to spaces (the lead, A2).
+  `tests/test_verb_parity.py`, `tests/test_bug_site.py`, the file holding 35.0's A12,
+  `tests/test_save_state.py`, `tests/test_memory_compile.py`.
+- Not in the branch, the lead's: `~/.claude/MEMORY-RULES.md` (D8); ADR 0009 S7's example,
+  commas to spaces (A2); the migration run on this project's memory dir (D9).
 
 {#files-body}
 
@@ -431,7 +501,9 @@ with 36.1, 36.8, 35.0 and row wh merged). {#red-lead}
 
 - **SA-1 real:** GREEN's summary pastes `rmx scope check` and `rmx scope list` on its base, one
   `rmx scope record` per type on real values of this checkout, and an ingest of a copy of this
-  repo into a throwaway store with one memory per type, then `rmx query "scope-of:scope-topics#bash-background"`.
+  repo into a throwaway store with one memory per type, then `rmx query "scope-of:scope-topics#bash-background"`,
+  and `migrate_memory.py --to 0.2 --dry-run` on a copy of this project's memory dir (its refused
+  list against D9's census of 6).
 - **SA-2 wiring:** every case goes through the CLI, the generated hook, the toolkit's CLI or
   `rmx ingest-gmd`.
 - **SA-3 census:** the readers of `[[…]]` targets (lint, `parse_gmd`, the bridge,
@@ -449,8 +521,9 @@ with 36.1, 36.8, 35.0 and row wh merged). {#red-lead}
 - **SA-8 handoff:** writing items' scopes (36.2 backfill, 36.3 classify), drift comparison and the
   `gone?` sweep (36.3), the action match at tool calls and process detection (36.4), the brief's
   task side (36.5), skill anchors as nodes (36.2), a process topic's `signals` (36.4), and
-  36.10's `# rel:` block and its `blocks` action on this verb ([[task-36.10-code-rel-block#d4-drift]]).
-  Nothing else.
+  36.10's `# rel:` block and its `blocks` action on this verb ([[task-36.10-code-rel-block#d4-drift]]);
+  the curator's and organise's 0.2 writes (D10: the lead adds each to its task's row at this
+  spec's approval); the migration run itself (the lead's, D9). Nothing else.
 - **SA-9 the number:** `section_fp` is compared with the toolkit's extent hash (T9), and the
   recorder's fp with the bridge's topic `fp` (T9, AC-9).
 - **SA-10 power:** every RED E line is a missing command, builtin, code or link.
@@ -463,7 +536,8 @@ with 36.1, 36.8, 35.0 and row wh merged). {#red-lead}
   count. The deploy note names the derive and its count line. The lead announces it and backs up
   first (CLAUDE.md `#permissions`).
 - **Spec lessons:** `g-level` (the plan's row, one spec); `m-contradicting-specs`: 35.0 D1 says
-  memory files stay 0.1; D3 and D8 amend that for a memory with a `code:` scope ([[#q2]]);
+  memory files stay 0.1; L593 amends it for every memory (D8 to D10, [[#q2]]), and 35.0's build
+  is unchanged;
   `i-stale-by-another-task`: 35.0 (lint, parse_gmd, bridge), 36.1 (D9 writer, checks), 36.8
   (bridge attributes, pending refs) and row wh (`code_sites`) are all in flight on the same
   files: GREEN starts after all four merge and re-reads each named function there;
@@ -472,16 +546,15 @@ with 36.1, 36.8, 35.0 and row wh merged). {#red-lead}
 ## Questions {#questions}
 
 For the lead (L562), options and my pick; the spec is written on the picks. **Answered by the
-lead (A2, 2026-12-08): Q1, Q3, Q4 and Q5 each (a). Q2 goes to the user** (it changes
-MEMORY-RULES and 35.0 D1's "memory files stay 0.1"): open; D3's `needs-0.2` rule, D8's
-`gmd: "0.2"` lines and T4's 0.1 case stand on its pick (a) until the user answers.
+lead (A2, 2026-12-08): Q1, Q3, Q4 and Q5 each (a). Q2 by the user (L593, A4): every memory
+file moves to 0.2** (wider than pick (a)), folded as D8 to D10. Q6 and Q7 are new with A4.
 {#questions-lead}
 
 1. **Q1 The Family `other` and the type `other` share the anchor `#other`** {#q1}: (a) Family
    `other` takes no `mechanism:` scope (it names no mechanism; the column keeps it, L572);
    (b) every Family id gets a `family-` prefix; (c) the `other:` type's node is renamed
    (amending S1's example). **Pick (a).**
-2. **Q2 (open, for the user) A memory with a `code:` scope, and 35.0 D1's "memory files stay 0.1"** (the sources
+2. **Q2 (answered, L593: every memory file to 0.2) A memory with a `code:` scope, and 35.0 D1's "memory files stay 0.1"** (the sources
    disagree: ADR 0009 S7 puts `[[code:]]` in memories; 35.0 reads namespaced targets only in
    0.2) {#q2}: (a) such a memory declares 0.2, and a namespaced target in a 0.1 doc is
    `needs-0.2`; (b) namespaced targets are read in every version (changes G1 for refs that
@@ -496,3 +569,10 @@ MEMORY-RULES and 35.0 D1's "memory files stay 0.1"): open; D3's `needs-0.2` rule
 5. **Q5 `section_fp` on every anchored node or only on admitted process anchors** {#q5}:
    (a) every one (no coupling of the bridge to the list; a few tens of bytes per anchor);
    (b) only admitted ones (the bridge reads the list). **Pick (a).**
+6. **Q6 The migration tool** {#q6}: (a) the toolkit's `migrate_memory.py` gains `--to 0.2`
+   and the refusal, upstream first; (b) a new refmatrix script beside it (two tools that write
+   one key). **Pick (a):** one path, and the toolkit already owns memory frontmatter.
+7. **Q7 GMD renderers that write no memory-dir file** (hook text, stdout renders, session
+   cards) {#q7}: (a) stay 0.1; (b) move to 0.2 with the writers. **Pick (a):** L593 names
+   memory files. A session card's free-text decisions would meet risk 1, and a card is neither
+   curated nor under MEMORY-RULES.
