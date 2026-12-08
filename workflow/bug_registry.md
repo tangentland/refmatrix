@@ -47,7 +47,7 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-055 | 2026-09-20 | - | [An eval measured "the deployed path" through a store daemon running unknown,…](#bug-055) | open | - | 1 | daemon-concurrency | - |
 | bug-075 | 2026-10-06 | - | [GMD section text that ranking reads is the section's first 8 body lines, capped at 500…](#bug-075) | open | - | 1 | retrieval-ranking | - |
 | bug-086 | 2026-10-07 | - | [rmx grep on the GLOBAL store (~/.refmatrix) counts ~700 of its 1,087 relative learned…](#bug-086) | open | - | 1 | retrieval-ranking | - |
-| bug-096 | 2026-10-08 | - | [rmx reingest --force on the refmatrix store (0.77.0, 2026-10-08 01:09-01:39) printed…](#bug-096) | open | - | 1 | silent-failure | - |
+| bug-096 | 2026-10-08 | - | [rmx reingest --force on the refmatrix store (0.77.0, 2026-10-08 01:09-01:39) printed…](#bug-096) | fixed `7220124b` | `7220124b` | 1 | silent-failure | `tests/test_reingest.py::test_reingest_exits_1_naming_each_failed_step` |
 | bug-097 | 2026-10-08 | - | [rmx embed / the reingest embed pass / the as-memory drain fail with Error: timed out…](#bug-097) | open | - | 1 | budget-latency | - |
 | bug-099 | 2026-10-14 | - | [A SIGKILL of the daemon mid-drain of the grep learn queue loses the drained batch…](#bug-099) | open | - | 1 | other | - |
 | bug-100 | 2026-10-14 | - | [With two Claude sessions on one project, scan-prompt's STM enrichment…](#bug-100) | open | - | 1 | daemon-concurrency | - |
@@ -300,13 +300,13 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Opened:** 2026-10-08
 - **Release:** -
 - **Symptom:** `rmx reingest --force` on the refmatrix store (0.77.0, 2026-10-08 01:09-01:39) printed `reingest done — 4/6 steps ok` with `✗ 2/5 memory — ingest already active: job cea984e3231b` and `✗ 4/5 embed — timed out`, and EXITED 0; cliquedb likewise (`5/6 steps ok`, embed timed out, exit 0). A fleet loop (`workflow/review-output/reingest-0.77.0-*.log`) read every store as done.
-- **Files:** `src/refmatrix/cli.py` (`reingest`, the summary after `reingest done`)
+- **Files:** `src/refmatrix/cli/__init__.py` (`src/refmatrix/cli.py` before the 29.5 split) (`reingest`, the summary after `reingest done`)
 - **Root cause:** The command counts and prints failed steps but never turns a failed step into a non-zero exit; the ✗ lines are the only signal.
-- **Fix:** OPEN — fix: exit 1 when any step failed (and name them on stderr). Remedy run: the failed passes were re-run by hand (`rmx ingest-gmd --as-memory`, `rmx embed`).
-- **Status:** open
+- **Fix:** `reingest` ends in one `Error: reingest: <k> of <n> step(s) failed: <label> (<detail>); …` line on stderr and exit 1 when any step failed, after its ✓/✗ list and coverage lines; a pass ending in a non-zero `SystemExit` / `click.exceptions.Exit` counts as failed (fix-g1, `7220124b`). Census (SA-3): `rmx session ingest` printed `raw link FAILED` and exited 0 (it is reingest's step 3) → exit 1 after indexing; `rmx sync --stale` stopped mid-batch with a yellow line and exit 0, and swallowed an enqueue failure → `Error:` naming the stop and the enqueue outcome, exit 1; `rmx sync` and `rmx ingest` already exit 1 on a refused or failed pass; `rmx partition audit` already exits 1. Remedy run then: the failed passes were re-run by hand (`rmx ingest-gmd --as-memory`, `rmx embed`).
+- **Status:** fixed `7220124b`
 - **Tags:** cli, reingest, exit-code, silent-failure
 - **Prior:** -
-- **Seen:** 1 · family silent-failure · guard -
+- **Seen:** 1 · family silent-failure · guard `tests/test_reingest.py::test_reingest_exits_1_naming_each_failed_step`
 
 ### bug-097 {#bug-097}
 
