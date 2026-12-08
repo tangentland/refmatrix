@@ -50,6 +50,7 @@ import pytest
 import rmx_sandbox  # tests/sandbox_site, on sys.path via tests/conftest.py
 from refmatrix import daemon as dm
 from refmatrix import discovery
+from refmatrix.memory_index import _with_hook
 from refmatrix.store import Store
 from tests.task21_1_support import rmx_env, run_rmx
 from tests.timing import HANG_GUARD_S, wait_for
@@ -58,7 +59,14 @@ RS = "session/recall-state"
 MARKER = ".memory-layout"
 SIDECAR = ".memory_hooks.json"
 CURATED_HOOK = "the curated alpha hook, kept by hand"
-CUT_HOOK = "a long curated hook the old renderer cut at the width of the line and…"
+# 26.1 r4's shape (A3, L607): project_one's derived hook (its first body line) is longer than
+# the room its top-level index line leaves after the link, and its index hook is the old
+# renderer's cut of it: a prefix plus `…`, as `memory_index._with_hook` writes it.
+PROJECT_ONE_BODY = ("The 26.5 fixture memory project_one has a body line that runs well past "
+                    "the room an index line leaves for a hook after its link, so the old "
+                    "renderer cut it short.")
+_ONE_LINK = "- [project_one](project_one.md)"
+CUT_HOOK = _with_hook(_ONE_LINK, PROJECT_ONE_BODY)[len(_ONE_LINK) + len(" — "):]
 PROSE_LINE = "Hand-written note: this memory dir is the 26.5 sandbox fixture."
 S1_PHRASE = "periwinkle lighthouse ledger"
 RUN_S = 600.0
@@ -143,7 +151,7 @@ def fill_memdir(memdir: Path, *, marker: "dict | None" = None, sidecar: bool = T
     t0 = 1793000000.0                                   # 2026-10-26, whole seconds
     gmd(memdir, "feedback_alpha.md", mtype="feedback", mtime=t0)
     gmd(memdir, "feedback_beta.md", mtype="feedback", mtime=t0 + 60)
-    gmd(memdir, "project_one.md", mtype="project", mtime=t0 + 120)
+    gmd(memdir, "project_one.md", mtype="project", body=PROJECT_ONE_BODY, mtime=t0 + 120)
     gmd(memdir, "project_two.md", mtype="project", mtime=t0 + 180)
     gmd(memdir, "savestate_s1.md", mtype=RS, updated="2026-11-01",
         body=f"Session one handed off the {S1_PHRASE} work.", mtime=t0 + day)
@@ -166,12 +174,31 @@ def fill_memdir(memdir: Path, *, marker: "dict | None" = None, sidecar: bool = T
                ("project_one.md", CUT_HOOK if cut_hook else "project one"),
                ("savestate_s3.md", "the newest handoff")]
     (memdir / "MEMORY.md").write_text(index_text(entries, prose=prose), encoding="utf-8")
+    if cut_hook:
+        _assert_cut_hook_shape(memdir)
     if sidecar and not cut_hook:
         (memdir / SIDECAR).write_text(json.dumps({"feedback_alpha.md": CURATED_HOOK}),
                                       encoding="utf-8")
     if marker is not None:
         (memdir / MARKER).write_text(json.dumps(marker) + "\n", encoding="utf-8")
     return memdir
+
+
+def _assert_cut_hook_shape(memdir: Path) -> None:
+    """The fixture check of A3 (L607): `project_one`'s index hook is 26.1 r4's renderer cut,
+    not a user's edit. It ends `…`, its prefix is a prefix of the memory's derived hook, and that
+    derived hook is longer than the line's room, so `memory_index._index_hook_wins` (26.1 r3
+    `#s-1`) does NOT take it over the derived hook."""
+    from refmatrix import memory_index as mi
+    hook, room = mi._index_hook_records(Path(memdir) / "MEMORY.md")["project_one.md"]
+    derived = mi._first_prose((Path(memdir) / "project_one.md").read_text(encoding="utf-8"))
+    assert derived == PROJECT_ONE_BODY, f"fixture: project_one's derived hook is {derived!r}"
+    assert hook == CUT_HOOK and hook.endswith("…"), f"fixture: the index hook is {hook!r}"
+    assert derived.startswith(hook[:-1].rstrip()), \
+        f"fixture: {hook!r} is not a prefix of the derived hook {derived!r}"
+    assert len(derived) > room, f"fixture: the line has room ({room}) for {len(derived)} chars"
+    assert not mi._index_hook_wins(hook, derived, room), \
+        "fixture: the cut hook would win as a user's edit (26.1 r3 #s-1)"
 
 
 def organised_memdir(memdir: Path) -> Path:

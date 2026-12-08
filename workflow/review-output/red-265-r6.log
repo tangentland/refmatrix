@@ -1,0 +1,2560 @@
+# mini-lane slot=rmxtest2 sha=0f472636a1d9606519dbdf38eb7c3d9e19e18726 host=mini.local macOS 15.3.2 py=Python 3.14.10 venv=.venv-lane start=2026-12-08 14:20:36 load={ 2.27 2.43 2.51 } nofile=65536
+# mini-lane repo guards added: 0 (a task run: LANE_GUARDS=1 adds them)
+pyc-guard: recompiled 52 timestamp pyc(s) under /Users/rmxtest2/lane/runs/red-265-r6.BtmK/src/refmatrix as checked-hash (bug-037)
+FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF                              [100%]
+=================================== FAILURES ===================================
+________________ test_the_store_comes_from_the_memdir[default] _________________
+
+org = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-wrpq3oh4'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-wrpq...PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-wrpq3oh4/beta/.refmatrix')}, pids={'alpha': 37702, 'beta': 37711}, held={})
+mode = 'default'
+
+    @pytest.mark.parametrize("mode", ["default", "store-from-memdir", "require-cwd-match",
+                                      "explicit-other-project", "explicit-own-project"])
+    def test_the_store_comes_from_the_memdir(org, mode):
+        """R1. The caller stands in store alpha; the memdir is beta's. The CLI's default and
+        `--store-from-memdir` bridge into beta and leave alpha empty; `--require-cwd-match` refuses
+        (exit 2) naming both roots, changing nothing; the MCP tool with `project=alpha` (another
+        store) is a VerbArgsError naming both, changing nothing; with `project=beta` (the memdir's
+        own) it runs as the default does. E at base: no such command / unknown tool."""
+        org.start("alpha")
+        org.start("beta")
+        mem = fill_memdir(org.memdir("beta"))
+        before = snapshot(mem)
+        if mode in ("default", "store-from-memdir"):
+            extra = ["--store-from-memdir"] if mode == "store-from-memdir" else []
+>           cp = org.organise(mem, "--apply", "--json", *extra, caller="alpha")
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_memory_organise.py:126: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-wrpq3oh4'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-wrpq...PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-wrpq3oh4/beta/.refmatrix')}, pids={'alpha': 37702, 'beta': 37711}, held={})
+memdir = PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-wrpq3oh4/h/.claude/projects/-private-tmp-rmx-wpf9ocqj-t-o265-wrpq3oh4-beta/memory')
+args = ('--apply', '--json'), kw = {'caller': 'alpha'}
+cp = CompletedProcess(args=['/Users/rmxtest2/.venv-lane/bin/rmx', 'memory', 'organise', '/private/tmp/rmx-wpf9ocqj/t/o265-w..."Usage: rmx memory [OPTIONS] COMMAND [ARGS]...\nTry 'rmx memory -h' for help.\n\nError: No such command 'organise'.\n")
+
+    def organise(self, memdir, *args, **kw) -> subprocess.CompletedProcess:
+        """`rmx memory organise MEMDIR ...`. The command must exist before any exit code is
+        read: click's own usage error is exit 2, the code the verb's refusals use too."""
+        cp = self.rmx("memory", "organise", str(memdir), *args, **kw)
+>       assert "No such command 'organise'" not in cp.stderr, \
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            f"rmx memory organise: no such command\n{said(cp)}"
+E       AssertionError: rmx memory organise: no such command
+E       exit 2
+E       --- stdout ---
+E       
+E       --- stderr ---
+E       Usage: rmx memory [OPTIONS] COMMAND [ARGS]...
+E       Try 'rmx memory -h' for help.
+E       
+E       Error: No such command 'organise'.
+
+tests/memory_organise_support.py:429: AssertionError
+___________ test_the_store_comes_from_the_memdir[store-from-memdir] ____________
+
+org = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-7odpifwi'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-7odp...PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-7odpifwi/beta/.refmatrix')}, pids={'alpha': 37746, 'beta': 37755}, held={})
+mode = 'store-from-memdir'
+
+    @pytest.mark.parametrize("mode", ["default", "store-from-memdir", "require-cwd-match",
+                                      "explicit-other-project", "explicit-own-project"])
+    def test_the_store_comes_from_the_memdir(org, mode):
+        """R1. The caller stands in store alpha; the memdir is beta's. The CLI's default and
+        `--store-from-memdir` bridge into beta and leave alpha empty; `--require-cwd-match` refuses
+        (exit 2) naming both roots, changing nothing; the MCP tool with `project=alpha` (another
+        store) is a VerbArgsError naming both, changing nothing; with `project=beta` (the memdir's
+        own) it runs as the default does. E at base: no such command / unknown tool."""
+        org.start("alpha")
+        org.start("beta")
+        mem = fill_memdir(org.memdir("beta"))
+        before = snapshot(mem)
+        if mode in ("default", "store-from-memdir"):
+            extra = ["--store-from-memdir"] if mode == "store-from-memdir" else []
+>           cp = org.organise(mem, "--apply", "--json", *extra, caller="alpha")
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_memory_organise.py:126: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-7odpifwi'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-7odp...PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-7odpifwi/beta/.refmatrix')}, pids={'alpha': 37746, 'beta': 37755}, held={})
+memdir = PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-7odpifwi/h/.claude/projects/-private-tmp-rmx-wpf9ocqj-t-o265-7odpifwi-beta/memory')
+args = ('--apply', '--json', '--store-from-memdir'), kw = {'caller': 'alpha'}
+cp = CompletedProcess(args=['/Users/rmxtest2/.venv-lane/bin/rmx', 'memory', 'organise', '/private/tmp/rmx-wpf9ocqj/t/o265-7..."Usage: rmx memory [OPTIONS] COMMAND [ARGS]...\nTry 'rmx memory -h' for help.\n\nError: No such command 'organise'.\n")
+
+    def organise(self, memdir, *args, **kw) -> subprocess.CompletedProcess:
+        """`rmx memory organise MEMDIR ...`. The command must exist before any exit code is
+        read: click's own usage error is exit 2, the code the verb's refusals use too."""
+        cp = self.rmx("memory", "organise", str(memdir), *args, **kw)
+>       assert "No such command 'organise'" not in cp.stderr, \
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            f"rmx memory organise: no such command\n{said(cp)}"
+E       AssertionError: rmx memory organise: no such command
+E       exit 2
+E       --- stdout ---
+E       
+E       --- stderr ---
+E       Usage: rmx memory [OPTIONS] COMMAND [ARGS]...
+E       Try 'rmx memory -h' for help.
+E       
+E       Error: No such command 'organise'.
+
+tests/memory_organise_support.py:429: AssertionError
+___________ test_the_store_comes_from_the_memdir[require-cwd-match] ____________
+
+org = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-oggie5_k'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-oggi...PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-oggie5_k/beta/.refmatrix')}, pids={'alpha': 37797, 'beta': 37813}, held={})
+mode = 'require-cwd-match'
+
+    @pytest.mark.parametrize("mode", ["default", "store-from-memdir", "require-cwd-match",
+                                      "explicit-other-project", "explicit-own-project"])
+    def test_the_store_comes_from_the_memdir(org, mode):
+        """R1. The caller stands in store alpha; the memdir is beta's. The CLI's default and
+        `--store-from-memdir` bridge into beta and leave alpha empty; `--require-cwd-match` refuses
+        (exit 2) naming both roots, changing nothing; the MCP tool with `project=alpha` (another
+        store) is a VerbArgsError naming both, changing nothing; with `project=beta` (the memdir's
+        own) it runs as the default does. E at base: no such command / unknown tool."""
+        org.start("alpha")
+        org.start("beta")
+        mem = fill_memdir(org.memdir("beta"))
+        before = snapshot(mem)
+        if mode in ("default", "store-from-memdir"):
+            extra = ["--store-from-memdir"] if mode == "store-from-memdir" else []
+            cp = org.organise(mem, "--apply", "--json", *extra, caller="alpha")
+            assert cp.returncode == 0, said(cp)
+            res = as_json(cp)
+            assert res["exit"] == 0, res
+            assert Path(res["store"]).resolve() == org.roots["beta"].resolve(), res["store"]
+            _rows_in_beta_not_alpha(org, mem, mode)
+        elif mode == "require-cwd-match":
+>           cp = org.organise(mem, "--apply", "--require-cwd-match", caller="alpha")
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_memory_organise.py:133: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-oggie5_k'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-oggi...PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-oggie5_k/beta/.refmatrix')}, pids={'alpha': 37797, 'beta': 37813}, held={})
+memdir = PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-oggie5_k/h/.claude/projects/-private-tmp-rmx-wpf9ocqj-t-o265-oggie5-k-beta/memory')
+args = ('--apply', '--require-cwd-match'), kw = {'caller': 'alpha'}
+cp = CompletedProcess(args=['/Users/rmxtest2/.venv-lane/bin/rmx', 'memory', 'organise', '/private/tmp/rmx-wpf9ocqj/t/o265-o..."Usage: rmx memory [OPTIONS] COMMAND [ARGS]...\nTry 'rmx memory -h' for help.\n\nError: No such command 'organise'.\n")
+
+    def organise(self, memdir, *args, **kw) -> subprocess.CompletedProcess:
+        """`rmx memory organise MEMDIR ...`. The command must exist before any exit code is
+        read: click's own usage error is exit 2, the code the verb's refusals use too."""
+        cp = self.rmx("memory", "organise", str(memdir), *args, **kw)
+>       assert "No such command 'organise'" not in cp.stderr, \
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            f"rmx memory organise: no such command\n{said(cp)}"
+E       AssertionError: rmx memory organise: no such command
+E       exit 2
+E       --- stdout ---
+E       
+E       --- stderr ---
+E       Usage: rmx memory [OPTIONS] COMMAND [ARGS]...
+E       Try 'rmx memory -h' for help.
+E       
+E       Error: No such command 'organise'.
+
+tests/memory_organise_support.py:429: AssertionError
+_________ test_the_store_comes_from_the_memdir[explicit-other-project] _________
+
+org = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-kqieygk8'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-kqie...PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-kqieygk8/beta/.refmatrix')}, pids={'alpha': 37832, 'beta': 37845}, held={})
+mode = 'explicit-other-project'
+
+    @pytest.mark.parametrize("mode", ["default", "store-from-memdir", "require-cwd-match",
+                                      "explicit-other-project", "explicit-own-project"])
+    def test_the_store_comes_from_the_memdir(org, mode):
+        """R1. The caller stands in store alpha; the memdir is beta's. The CLI's default and
+        `--store-from-memdir` bridge into beta and leave alpha empty; `--require-cwd-match` refuses
+        (exit 2) naming both roots, changing nothing; the MCP tool with `project=alpha` (another
+        store) is a VerbArgsError naming both, changing nothing; with `project=beta` (the memdir's
+        own) it runs as the default does. E at base: no such command / unknown tool."""
+        org.start("alpha")
+        org.start("beta")
+        mem = fill_memdir(org.memdir("beta"))
+        before = snapshot(mem)
+        if mode in ("default", "store-from-memdir"):
+            extra = ["--store-from-memdir"] if mode == "store-from-memdir" else []
+            cp = org.organise(mem, "--apply", "--json", *extra, caller="alpha")
+            assert cp.returncode == 0, said(cp)
+            res = as_json(cp)
+            assert res["exit"] == 0, res
+            assert Path(res["store"]).resolve() == org.roots["beta"].resolve(), res["store"]
+            _rows_in_beta_not_alpha(org, mem, mode)
+        elif mode == "require-cwd-match":
+            cp = org.organise(mem, "--apply", "--require-cwd-match", caller="alpha")
+            assert cp.returncode == 2, said(cp)
+            out = _out(cp)
+            assert _names_root(out, org.roots["alpha"]) and _names_root(out, org.roots["beta"]), \
+                f"the refusal does not name both roots:\n{said(cp)}"
+            _unchanged(org, mem, before, 0, mode)
+            assert org.rows("beta") == {} and org.rows("alpha") == {}
+        else:
+            project = "alpha" if mode == "explicit-other-project" else "beta"
+>           res, text = _mcp("rmx_memory_organise", {"memory_dir": str(mem), "action": "apply",
+                                                     "project": project})
+
+tests/test_memory_organise.py:142: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'rmx_memory_organise'
+args = {'action': 'apply', 'memory_dir': '/private/tmp/rmx-wpf9ocqj/t/o265-kqieygk8/h/.claude/projects/-private-tmp-rmx-wpf9ocqj-t-o265-kqieygk8-beta/memory', 'project': 'alpha'}
+
+    def _mcp(name: str, args: dict) -> "tuple[dict, str]":
+        from refmatrix import mcp as mcp_mod
+        rep = mcp_mod.handle_message({"jsonrpc": "2.0", "id": 26, "method": "tools/call",
+                                      "params": {"name": name, "arguments": args}})
+        res = rep.get("result") or {}
+        text = " ".join(c.get("text", "") for c in res.get("content", []))
+>       assert res, f"MCP {name} gave no result: {rep}"
+E       AssertionError: MCP rmx_memory_organise gave no result: {'jsonrpc': '2.0', 'id': 26, 'error': {'code': -32602, 'message': 'unknown tool: rmx_memory_organise'}}
+E       assert {}
+
+tests/test_memory_organise.py:93: AssertionError
+__________ test_the_store_comes_from_the_memdir[explicit-own-project] __________
+
+org = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-3qxgav2d'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-3qxg...PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-3qxgav2d/beta/.refmatrix')}, pids={'alpha': 37855, 'beta': 37873}, held={})
+mode = 'explicit-own-project'
+
+    @pytest.mark.parametrize("mode", ["default", "store-from-memdir", "require-cwd-match",
+                                      "explicit-other-project", "explicit-own-project"])
+    def test_the_store_comes_from_the_memdir(org, mode):
+        """R1. The caller stands in store alpha; the memdir is beta's. The CLI's default and
+        `--store-from-memdir` bridge into beta and leave alpha empty; `--require-cwd-match` refuses
+        (exit 2) naming both roots, changing nothing; the MCP tool with `project=alpha` (another
+        store) is a VerbArgsError naming both, changing nothing; with `project=beta` (the memdir's
+        own) it runs as the default does. E at base: no such command / unknown tool."""
+        org.start("alpha")
+        org.start("beta")
+        mem = fill_memdir(org.memdir("beta"))
+        before = snapshot(mem)
+        if mode in ("default", "store-from-memdir"):
+            extra = ["--store-from-memdir"] if mode == "store-from-memdir" else []
+            cp = org.organise(mem, "--apply", "--json", *extra, caller="alpha")
+            assert cp.returncode == 0, said(cp)
+            res = as_json(cp)
+            assert res["exit"] == 0, res
+            assert Path(res["store"]).resolve() == org.roots["beta"].resolve(), res["store"]
+            _rows_in_beta_not_alpha(org, mem, mode)
+        elif mode == "require-cwd-match":
+            cp = org.organise(mem, "--apply", "--require-cwd-match", caller="alpha")
+            assert cp.returncode == 2, said(cp)
+            out = _out(cp)
+            assert _names_root(out, org.roots["alpha"]) and _names_root(out, org.roots["beta"]), \
+                f"the refusal does not name both roots:\n{said(cp)}"
+            _unchanged(org, mem, before, 0, mode)
+            assert org.rows("beta") == {} and org.rows("alpha") == {}
+        else:
+            project = "alpha" if mode == "explicit-other-project" else "beta"
+>           res, text = _mcp("rmx_memory_organise", {"memory_dir": str(mem), "action": "apply",
+                                                     "project": project})
+
+tests/test_memory_organise.py:142: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'rmx_memory_organise'
+args = {'action': 'apply', 'memory_dir': '/private/tmp/rmx-wpf9ocqj/t/o265-3qxgav2d/h/.claude/projects/-private-tmp-rmx-wpf9ocqj-t-o265-3qxgav2d-beta/memory', 'project': 'beta'}
+
+    def _mcp(name: str, args: dict) -> "tuple[dict, str]":
+        from refmatrix import mcp as mcp_mod
+        rep = mcp_mod.handle_message({"jsonrpc": "2.0", "id": 26, "method": "tools/call",
+                                      "params": {"name": name, "arguments": args}})
+        res = rep.get("result") or {}
+        text = " ".join(c.get("text", "") for c in res.get("content", []))
+>       assert res, f"MCP {name} gave no result: {rep}"
+E       AssertionError: MCP rmx_memory_organise gave no result: {'jsonrpc': '2.0', 'id': 26, 'error': {'code': -32602, 'message': 'unknown tool: rmx_memory_organise'}}
+E       assert {}
+
+tests/test_memory_organise.py:93: AssertionError
+______ test_a_memdir_not_given_as_its_projects_path_is_refused[relative] _______
+
+org = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-oc12h7ui'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-oc12...trix'), 'beta': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-oc12h7ui/beta/.refmatrix')}, pids={'beta': 37922}, held={})
+shape = 'relative'
+
+    @pytest.mark.parametrize("shape", ["relative", "symlink-target", "outside-projects", "slug-dir",
+                                       "subdir"])
+    def test_a_memdir_not_given_as_its_projects_path_is_refused(org, shape):
+        """R2. A memdir given as anything but `~/.claude/projects/<slug>/memory`, as given, exits 2
+        with the fix text, and nothing changes: never `.resolve()`d before the lookup, and a
+        subdir is not organised as if it were the memdir. E at base: no such command."""
+        org.start("beta")
+        cwd = None
+        if shape == "symlink-target":
+            real = fill_memdir(org.base / "real-memory")
+            link = org.memdir("beta")
+            link.parent.mkdir(parents=True)
+            link.symlink_to(real)
+            given, watched = str(real), real
+        elif shape == "outside-projects":
+            watched = fill_memdir(org.base / "loose" / "memory")
+            given = str(watched)
+        else:
+            watched = fill_memdir(org.memdir("beta"))
+            given = {"relative": "memory", "slug-dir": str(watched.parent),
+                     "subdir": str(watched / "feedback")}[shape]
+            cwd = watched.parent if shape == "relative" else None
+        before = snapshot(watched)
+>       cp = org.organise(given, "--apply", caller="alpha", cwd=cwd)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_memory_organise.py:182: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-oc12h7ui'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-oc12...trix'), 'beta': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-oc12h7ui/beta/.refmatrix')}, pids={'beta': 37922}, held={})
+memdir = 'memory', args = ('--apply',)
+kw = {'caller': 'alpha', 'cwd': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-oc12h7ui/h/.claude/projects/-private-tmp-rmx-wpf9ocqj-t-o265-oc12h7ui-beta')}
+cp = CompletedProcess(args=['/Users/rmxtest2/.venv-lane/bin/rmx', 'memory', 'organise', 'memory', '--apply'], returncode=2,..."Usage: rmx memory [OPTIONS] COMMAND [ARGS]...\nTry 'rmx memory -h' for help.\n\nError: No such command 'organise'.\n")
+
+    def organise(self, memdir, *args, **kw) -> subprocess.CompletedProcess:
+        """`rmx memory organise MEMDIR ...`. The command must exist before any exit code is
+        read: click's own usage error is exit 2, the code the verb's refusals use too."""
+        cp = self.rmx("memory", "organise", str(memdir), *args, **kw)
+>       assert "No such command 'organise'" not in cp.stderr, \
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            f"rmx memory organise: no such command\n{said(cp)}"
+E       AssertionError: rmx memory organise: no such command
+E       exit 2
+E       --- stdout ---
+E       
+E       --- stderr ---
+E       Usage: rmx memory [OPTIONS] COMMAND [ARGS]...
+E       Try 'rmx memory -h' for help.
+E       
+E       Error: No such command 'organise'.
+
+tests/memory_organise_support.py:429: AssertionError
+___ test_a_memdir_not_given_as_its_projects_path_is_refused[symlink-target] ____
+
+org = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-yicba2_2'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-yicb...trix'), 'beta': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-yicba2_2/beta/.refmatrix')}, pids={'beta': 37946}, held={})
+shape = 'symlink-target'
+
+    @pytest.mark.parametrize("shape", ["relative", "symlink-target", "outside-projects", "slug-dir",
+                                       "subdir"])
+    def test_a_memdir_not_given_as_its_projects_path_is_refused(org, shape):
+        """R2. A memdir given as anything but `~/.claude/projects/<slug>/memory`, as given, exits 2
+        with the fix text, and nothing changes: never `.resolve()`d before the lookup, and a
+        subdir is not organised as if it were the memdir. E at base: no such command."""
+        org.start("beta")
+        cwd = None
+        if shape == "symlink-target":
+            real = fill_memdir(org.base / "real-memory")
+            link = org.memdir("beta")
+            link.parent.mkdir(parents=True)
+            link.symlink_to(real)
+            given, watched = str(real), real
+        elif shape == "outside-projects":
+            watched = fill_memdir(org.base / "loose" / "memory")
+            given = str(watched)
+        else:
+            watched = fill_memdir(org.memdir("beta"))
+            given = {"relative": "memory", "slug-dir": str(watched.parent),
+                     "subdir": str(watched / "feedback")}[shape]
+            cwd = watched.parent if shape == "relative" else None
+        before = snapshot(watched)
+>       cp = org.organise(given, "--apply", caller="alpha", cwd=cwd)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_memory_organise.py:182: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-yicba2_2'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-yicb...trix'), 'beta': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-yicba2_2/beta/.refmatrix')}, pids={'beta': 37946}, held={})
+memdir = '/private/tmp/rmx-wpf9ocqj/t/o265-yicba2_2/real-memory'
+args = ('--apply',), kw = {'caller': 'alpha', 'cwd': None}
+cp = CompletedProcess(args=['/Users/rmxtest2/.venv-lane/bin/rmx', 'memory', 'organise', '/private/tmp/rmx-wpf9ocqj/t/o265-y..."Usage: rmx memory [OPTIONS] COMMAND [ARGS]...\nTry 'rmx memory -h' for help.\n\nError: No such command 'organise'.\n")
+
+    def organise(self, memdir, *args, **kw) -> subprocess.CompletedProcess:
+        """`rmx memory organise MEMDIR ...`. The command must exist before any exit code is
+        read: click's own usage error is exit 2, the code the verb's refusals use too."""
+        cp = self.rmx("memory", "organise", str(memdir), *args, **kw)
+>       assert "No such command 'organise'" not in cp.stderr, \
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            f"rmx memory organise: no such command\n{said(cp)}"
+E       AssertionError: rmx memory organise: no such command
+E       exit 2
+E       --- stdout ---
+E       
+E       --- stderr ---
+E       Usage: rmx memory [OPTIONS] COMMAND [ARGS]...
+E       Try 'rmx memory -h' for help.
+E       
+E       Error: No such command 'organise'.
+
+tests/memory_organise_support.py:429: AssertionError
+__ test_a_memdir_not_given_as_its_projects_path_is_refused[outside-projects] ___
+
+org = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-41ndfaez'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-41nd...trix'), 'beta': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-41ndfaez/beta/.refmatrix')}, pids={'beta': 37964}, held={})
+shape = 'outside-projects'
+
+    @pytest.mark.parametrize("shape", ["relative", "symlink-target", "outside-projects", "slug-dir",
+                                       "subdir"])
+    def test_a_memdir_not_given_as_its_projects_path_is_refused(org, shape):
+        """R2. A memdir given as anything but `~/.claude/projects/<slug>/memory`, as given, exits 2
+        with the fix text, and nothing changes: never `.resolve()`d before the lookup, and a
+        subdir is not organised as if it were the memdir. E at base: no such command."""
+        org.start("beta")
+        cwd = None
+        if shape == "symlink-target":
+            real = fill_memdir(org.base / "real-memory")
+            link = org.memdir("beta")
+            link.parent.mkdir(parents=True)
+            link.symlink_to(real)
+            given, watched = str(real), real
+        elif shape == "outside-projects":
+            watched = fill_memdir(org.base / "loose" / "memory")
+            given = str(watched)
+        else:
+            watched = fill_memdir(org.memdir("beta"))
+            given = {"relative": "memory", "slug-dir": str(watched.parent),
+                     "subdir": str(watched / "feedback")}[shape]
+            cwd = watched.parent if shape == "relative" else None
+        before = snapshot(watched)
+>       cp = org.organise(given, "--apply", caller="alpha", cwd=cwd)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_memory_organise.py:182: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-41ndfaez'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-41nd...trix'), 'beta': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-41ndfaez/beta/.refmatrix')}, pids={'beta': 37964}, held={})
+memdir = '/private/tmp/rmx-wpf9ocqj/t/o265-41ndfaez/loose/memory'
+args = ('--apply',), kw = {'caller': 'alpha', 'cwd': None}
+cp = CompletedProcess(args=['/Users/rmxtest2/.venv-lane/bin/rmx', 'memory', 'organise', '/private/tmp/rmx-wpf9ocqj/t/o265-4..."Usage: rmx memory [OPTIONS] COMMAND [ARGS]...\nTry 'rmx memory -h' for help.\n\nError: No such command 'organise'.\n")
+
+    def organise(self, memdir, *args, **kw) -> subprocess.CompletedProcess:
+        """`rmx memory organise MEMDIR ...`. The command must exist before any exit code is
+        read: click's own usage error is exit 2, the code the verb's refusals use too."""
+        cp = self.rmx("memory", "organise", str(memdir), *args, **kw)
+>       assert "No such command 'organise'" not in cp.stderr, \
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            f"rmx memory organise: no such command\n{said(cp)}"
+E       AssertionError: rmx memory organise: no such command
+E       exit 2
+E       --- stdout ---
+E       
+E       --- stderr ---
+E       Usage: rmx memory [OPTIONS] COMMAND [ARGS]...
+E       Try 'rmx memory -h' for help.
+E       
+E       Error: No such command 'organise'.
+
+tests/memory_organise_support.py:429: AssertionError
+______ test_a_memdir_not_given_as_its_projects_path_is_refused[slug-dir] _______
+
+org = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-bgssn1w0'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-bgss...trix'), 'beta': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-bgssn1w0/beta/.refmatrix')}, pids={'beta': 38034}, held={})
+shape = 'slug-dir'
+
+    @pytest.mark.parametrize("shape", ["relative", "symlink-target", "outside-projects", "slug-dir",
+                                       "subdir"])
+    def test_a_memdir_not_given_as_its_projects_path_is_refused(org, shape):
+        """R2. A memdir given as anything but `~/.claude/projects/<slug>/memory`, as given, exits 2
+        with the fix text, and nothing changes: never `.resolve()`d before the lookup, and a
+        subdir is not organised as if it were the memdir. E at base: no such command."""
+        org.start("beta")
+        cwd = None
+        if shape == "symlink-target":
+            real = fill_memdir(org.base / "real-memory")
+            link = org.memdir("beta")
+            link.parent.mkdir(parents=True)
+            link.symlink_to(real)
+            given, watched = str(real), real
+        elif shape == "outside-projects":
+            watched = fill_memdir(org.base / "loose" / "memory")
+            given = str(watched)
+        else:
+            watched = fill_memdir(org.memdir("beta"))
+            given = {"relative": "memory", "slug-dir": str(watched.parent),
+                     "subdir": str(watched / "feedback")}[shape]
+            cwd = watched.parent if shape == "relative" else None
+        before = snapshot(watched)
+>       cp = org.organise(given, "--apply", caller="alpha", cwd=cwd)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_memory_organise.py:182: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-bgssn1w0'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-bgss...trix'), 'beta': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-bgssn1w0/beta/.refmatrix')}, pids={'beta': 38034}, held={})
+memdir = '/private/tmp/rmx-wpf9ocqj/t/o265-bgssn1w0/h/.claude/projects/-private-tmp-rmx-wpf9ocqj-t-o265-bgssn1w0-beta'
+args = ('--apply',), kw = {'caller': 'alpha', 'cwd': None}
+cp = CompletedProcess(args=['/Users/rmxtest2/.venv-lane/bin/rmx', 'memory', 'organise', '/private/tmp/rmx-wpf9ocqj/t/o265-b..."Usage: rmx memory [OPTIONS] COMMAND [ARGS]...\nTry 'rmx memory -h' for help.\n\nError: No such command 'organise'.\n")
+
+    def organise(self, memdir, *args, **kw) -> subprocess.CompletedProcess:
+        """`rmx memory organise MEMDIR ...`. The command must exist before any exit code is
+        read: click's own usage error is exit 2, the code the verb's refusals use too."""
+        cp = self.rmx("memory", "organise", str(memdir), *args, **kw)
+>       assert "No such command 'organise'" not in cp.stderr, \
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            f"rmx memory organise: no such command\n{said(cp)}"
+E       AssertionError: rmx memory organise: no such command
+E       exit 2
+E       --- stdout ---
+E       
+E       --- stderr ---
+E       Usage: rmx memory [OPTIONS] COMMAND [ARGS]...
+E       Try 'rmx memory -h' for help.
+E       
+E       Error: No such command 'organise'.
+
+tests/memory_organise_support.py:429: AssertionError
+_______ test_a_memdir_not_given_as_its_projects_path_is_refused[subdir] ________
+
+org = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-n2vby0gh'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-n2vb...trix'), 'beta': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-n2vby0gh/beta/.refmatrix')}, pids={'beta': 38065}, held={})
+shape = 'subdir'
+
+    @pytest.mark.parametrize("shape", ["relative", "symlink-target", "outside-projects", "slug-dir",
+                                       "subdir"])
+    def test_a_memdir_not_given_as_its_projects_path_is_refused(org, shape):
+        """R2. A memdir given as anything but `~/.claude/projects/<slug>/memory`, as given, exits 2
+        with the fix text, and nothing changes: never `.resolve()`d before the lookup, and a
+        subdir is not organised as if it were the memdir. E at base: no such command."""
+        org.start("beta")
+        cwd = None
+        if shape == "symlink-target":
+            real = fill_memdir(org.base / "real-memory")
+            link = org.memdir("beta")
+            link.parent.mkdir(parents=True)
+            link.symlink_to(real)
+            given, watched = str(real), real
+        elif shape == "outside-projects":
+            watched = fill_memdir(org.base / "loose" / "memory")
+            given = str(watched)
+        else:
+            watched = fill_memdir(org.memdir("beta"))
+            given = {"relative": "memory", "slug-dir": str(watched.parent),
+                     "subdir": str(watched / "feedback")}[shape]
+            cwd = watched.parent if shape == "relative" else None
+        before = snapshot(watched)
+>       cp = org.organise(given, "--apply", caller="alpha", cwd=cwd)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_memory_organise.py:182: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-n2vby0gh'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-n2vb...trix'), 'beta': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-n2vby0gh/beta/.refmatrix')}, pids={'beta': 38065}, held={})
+memdir = '/private/tmp/rmx-wpf9ocqj/t/o265-n2vby0gh/h/.claude/projects/-private-tmp-rmx-wpf9ocqj-t-o265-n2vby0gh-beta/memory/feedback'
+args = ('--apply',), kw = {'caller': 'alpha', 'cwd': None}
+cp = CompletedProcess(args=['/Users/rmxtest2/.venv-lane/bin/rmx', 'memory', 'organise', '/private/tmp/rmx-wpf9ocqj/t/o265-n..."Usage: rmx memory [OPTIONS] COMMAND [ARGS]...\nTry 'rmx memory -h' for help.\n\nError: No such command 'organise'.\n")
+
+    def organise(self, memdir, *args, **kw) -> subprocess.CompletedProcess:
+        """`rmx memory organise MEMDIR ...`. The command must exist before any exit code is
+        read: click's own usage error is exit 2, the code the verb's refusals use too."""
+        cp = self.rmx("memory", "organise", str(memdir), *args, **kw)
+>       assert "No such command 'organise'" not in cp.stderr, \
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            f"rmx memory organise: no such command\n{said(cp)}"
+E       AssertionError: rmx memory organise: no such command
+E       exit 2
+E       --- stdout ---
+E       
+E       --- stderr ---
+E       Usage: rmx memory [OPTIONS] COMMAND [ARGS]...
+E       Try 'rmx memory -h' for help.
+E       
+E       Error: No such command 'organise'.
+
+tests/memory_organise_support.py:429: AssertionError
+______ test_an_unregistered_store_is_named_not_found_from_the_cwd[inside] ______
+
+org = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-anqvldp1'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-anqv...ix'), 'gamma': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-anqvldp1/gamma/.refmatrix')}, pids={'beta': 38094}, held={})
+where = 'inside'
+
+    @pytest.mark.parametrize("where", ["inside", "outside", "home-memdir"])
+    def test_an_unregistered_store_is_named_not_found_from_the_cwd(org, where):
+        """R3. Store gamma exists but is neither supervised nor registered. Standing in it, its
+        memdir is refused (exit 2) naming gamma and `rmx daemon start`, since only the caller's root
+        would match. From another store its memdir is `no store`: files moved, no bridge, no row
+        anywhere. The home dir's memdir resolves to the global store and is organised with its
+        bridge `held (plan-27 Q4)`. E at base: no such command."""
+        org.start("beta")
+        if where == "home-memdir":
+            mem = fill_memdir(org.home_memdir())
+        else:
+            gamma = org.add_store("gamma", register=False)
+            mem = fill_memdir(org.memdir("gamma"))
+        before = snapshot(mem)
+        if where == "inside":
+>           cp = org.organise(mem, "--apply", caller="gamma")
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_memory_organise.py:204: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-anqvldp1'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-anqv...ix'), 'gamma': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-anqvldp1/gamma/.refmatrix')}, pids={'beta': 38094}, held={})
+memdir = PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-anqvldp1/h/.claude/projects/-private-tmp-rmx-wpf9ocqj-t-o265-anqvldp1-gamma/memory')
+args = ('--apply',), kw = {'caller': 'gamma'}
+cp = CompletedProcess(args=['/Users/rmxtest2/.venv-lane/bin/rmx', 'memory', 'organise', '/private/tmp/rmx-wpf9ocqj/t/o265-a..."Usage: rmx memory [OPTIONS] COMMAND [ARGS]...\nTry 'rmx memory -h' for help.\n\nError: No such command 'organise'.\n")
+
+    def organise(self, memdir, *args, **kw) -> subprocess.CompletedProcess:
+        """`rmx memory organise MEMDIR ...`. The command must exist before any exit code is
+        read: click's own usage error is exit 2, the code the verb's refusals use too."""
+        cp = self.rmx("memory", "organise", str(memdir), *args, **kw)
+>       assert "No such command 'organise'" not in cp.stderr, \
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            f"rmx memory organise: no such command\n{said(cp)}"
+E       AssertionError: rmx memory organise: no such command
+E       exit 2
+E       --- stdout ---
+E       
+E       --- stderr ---
+E       Usage: rmx memory [OPTIONS] COMMAND [ARGS]...
+E       Try 'rmx memory -h' for help.
+E       
+E       Error: No such command 'organise'.
+
+tests/memory_organise_support.py:429: AssertionError
+_____ test_an_unregistered_store_is_named_not_found_from_the_cwd[outside] ______
+
+org = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-0c0g6nk3'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-0c0g...ix'), 'gamma': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-0c0g6nk3/gamma/.refmatrix')}, pids={'beta': 38108}, held={})
+where = 'outside'
+
+    @pytest.mark.parametrize("where", ["inside", "outside", "home-memdir"])
+    def test_an_unregistered_store_is_named_not_found_from_the_cwd(org, where):
+        """R3. Store gamma exists but is neither supervised nor registered. Standing in it, its
+        memdir is refused (exit 2) naming gamma and `rmx daemon start`, since only the caller's root
+        would match. From another store its memdir is `no store`: files moved, no bridge, no row
+        anywhere. The home dir's memdir resolves to the global store and is organised with its
+        bridge `held (plan-27 Q4)`. E at base: no such command."""
+        org.start("beta")
+        if where == "home-memdir":
+            mem = fill_memdir(org.home_memdir())
+        else:
+            gamma = org.add_store("gamma", register=False)
+            mem = fill_memdir(org.memdir("gamma"))
+        before = snapshot(mem)
+        if where == "inside":
+            cp = org.organise(mem, "--apply", caller="gamma")
+            assert cp.returncode == 2, said(cp)
+            assert _names_root(_out(cp), gamma) and "rmx daemon start" in _out(cp), said(cp)
+            _unchanged(org, mem, before, 0, where)
+            return
+>       cp = org.organise(mem, "--apply", "--json", caller="alpha")
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_memory_organise.py:209: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-0c0g6nk3'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-0c0g...ix'), 'gamma': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-0c0g6nk3/gamma/.refmatrix')}, pids={'beta': 38108}, held={})
+memdir = PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-0c0g6nk3/h/.claude/projects/-private-tmp-rmx-wpf9ocqj-t-o265-0c0g6nk3-gamma/memory')
+args = ('--apply', '--json'), kw = {'caller': 'alpha'}
+cp = CompletedProcess(args=['/Users/rmxtest2/.venv-lane/bin/rmx', 'memory', 'organise', '/private/tmp/rmx-wpf9ocqj/t/o265-0..."Usage: rmx memory [OPTIONS] COMMAND [ARGS]...\nTry 'rmx memory -h' for help.\n\nError: No such command 'organise'.\n")
+
+    def organise(self, memdir, *args, **kw) -> subprocess.CompletedProcess:
+        """`rmx memory organise MEMDIR ...`. The command must exist before any exit code is
+        read: click's own usage error is exit 2, the code the verb's refusals use too."""
+        cp = self.rmx("memory", "organise", str(memdir), *args, **kw)
+>       assert "No such command 'organise'" not in cp.stderr, \
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            f"rmx memory organise: no such command\n{said(cp)}"
+E       AssertionError: rmx memory organise: no such command
+E       exit 2
+E       --- stdout ---
+E       
+E       --- stderr ---
+E       Usage: rmx memory [OPTIONS] COMMAND [ARGS]...
+E       Try 'rmx memory -h' for help.
+E       
+E       Error: No such command 'organise'.
+
+tests/memory_organise_support.py:429: AssertionError
+___ test_an_unregistered_store_is_named_not_found_from_the_cwd[home-memdir] ____
+
+org = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-hcvcg0pv'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-hcvc...trix'), 'beta': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-hcvcg0pv/beta/.refmatrix')}, pids={'beta': 38149}, held={})
+where = 'home-memdir'
+
+    @pytest.mark.parametrize("where", ["inside", "outside", "home-memdir"])
+    def test_an_unregistered_store_is_named_not_found_from_the_cwd(org, where):
+        """R3. Store gamma exists but is neither supervised nor registered. Standing in it, its
+        memdir is refused (exit 2) naming gamma and `rmx daemon start`, since only the caller's root
+        would match. From another store its memdir is `no store`: files moved, no bridge, no row
+        anywhere. The home dir's memdir resolves to the global store and is organised with its
+        bridge `held (plan-27 Q4)`. E at base: no such command."""
+        org.start("beta")
+        if where == "home-memdir":
+            mem = fill_memdir(org.home_memdir())
+        else:
+            gamma = org.add_store("gamma", register=False)
+            mem = fill_memdir(org.memdir("gamma"))
+        before = snapshot(mem)
+        if where == "inside":
+            cp = org.organise(mem, "--apply", caller="gamma")
+            assert cp.returncode == 2, said(cp)
+            assert _names_root(_out(cp), gamma) and "rmx daemon start" in _out(cp), said(cp)
+            _unchanged(org, mem, before, 0, where)
+            return
+>       cp = org.organise(mem, "--apply", "--json", caller="alpha")
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_memory_organise.py:209: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-hcvcg0pv'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-hcvc...trix'), 'beta': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-hcvcg0pv/beta/.refmatrix')}, pids={'beta': 38149}, held={})
+memdir = PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-hcvcg0pv/h/.claude/projects/-private-tmp-rmx-wpf9ocqj-t-o265-hcvcg0pv-h/memory')
+args = ('--apply', '--json'), kw = {'caller': 'alpha'}
+cp = CompletedProcess(args=['/Users/rmxtest2/.venv-lane/bin/rmx', 'memory', 'organise', '/private/tmp/rmx-wpf9ocqj/t/o265-h..."Usage: rmx memory [OPTIONS] COMMAND [ARGS]...\nTry 'rmx memory -h' for help.\n\nError: No such command 'organise'.\n")
+
+    def organise(self, memdir, *args, **kw) -> subprocess.CompletedProcess:
+        """`rmx memory organise MEMDIR ...`. The command must exist before any exit code is
+        read: click's own usage error is exit 2, the code the verb's refusals use too."""
+        cp = self.rmx("memory", "organise", str(memdir), *args, **kw)
+>       assert "No such command 'organise'" not in cp.stderr, \
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            f"rmx memory organise: no such command\n{said(cp)}"
+E       AssertionError: rmx memory organise: no such command
+E       exit 2
+E       --- stdout ---
+E       
+E       --- stderr ---
+E       Usage: rmx memory [OPTIONS] COMMAND [ARGS]...
+E       Try 'rmx memory -h' for help.
+E       
+E       Error: No such command 'organise'.
+
+tests/memory_organise_support.py:429: AssertionError
+______________ test_preview_changes_nothing_and_names_every_class ______________
+
+org = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-fhjoa9ek'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-fhjo...trix'), 'beta': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-fhjoa9ek/beta/.refmatrix')}, pids={'beta': 38226}, held={})
+
+    def test_preview_changes_nothing_and_names_every_class(org):
+        """R5. With no flag nothing changes (bytes, mtimes, rows); the preview names every row of
+        the placement table the fixture hits with its count, 26.4's rewrite, `mtype_repair`, the
+        projected `moved_legacy` / `refresh_pending`, `prose_lines`, the marker and git state, and
+        the index verdict, whose rendered `MEMORY.md` is kept under the backups dir only (the staged
+        copy removed). E at base: no such command."""
+        org.start("beta")
+        mem = fill_memdir(org.memdir("beta"))
+        org.bridge("beta", mem)
+        org.seed_legacy("beta", mem, "project_two.md")
+        before, rows_before = snapshot(mem), org.rows("beta")
+>       cp = org.organise(mem)
+             ^^^^^^^^^^^^^^^^^
+
+tests/test_memory_organise.py:239: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-fhjoa9ek'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-fhjo...trix'), 'beta': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-fhjoa9ek/beta/.refmatrix')}, pids={'beta': 38226}, held={})
+memdir = PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-fhjoa9ek/h/.claude/projects/-private-tmp-rmx-wpf9ocqj-t-o265-fhjoa9ek-beta/memory')
+args = (), kw = {}
+cp = CompletedProcess(args=['/Users/rmxtest2/.venv-lane/bin/rmx', 'memory', 'organise', '/private/tmp/rmx-wpf9ocqj/t/o265-f..."Usage: rmx memory [OPTIONS] COMMAND [ARGS]...\nTry 'rmx memory -h' for help.\n\nError: No such command 'organise'.\n")
+
+    def organise(self, memdir, *args, **kw) -> subprocess.CompletedProcess:
+        """`rmx memory organise MEMDIR ...`. The command must exist before any exit code is
+        read: click's own usage error is exit 2, the code the verb's refusals use too."""
+        cp = self.rmx("memory", "organise", str(memdir), *args, **kw)
+>       assert "No such command 'organise'" not in cp.stderr, \
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            f"rmx memory organise: no such command\n{said(cp)}"
+E       AssertionError: rmx memory organise: no such command
+E       exit 2
+E       --- stdout ---
+E       
+E       --- stderr ---
+E       Usage: rmx memory [OPTIONS] COMMAND [ARGS]...
+E       Try 'rmx memory -h' for help.
+E       
+E       Error: No such command 'organise'.
+
+tests/memory_organise_support.py:429: AssertionError
+__________ test_apply_refuses_on_the_index_verdict_before_the_backup ___________
+
+org = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-3p9lqc7_'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-3p9l...trix'), 'beta': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-3p9lqc7_/beta/.refmatrix')}, pids={'beta': 38263}, held={})
+
+    def test_apply_refuses_on_the_index_verdict_before_the_backup(org):
+        """R6. Carried prose at 94% of the budget: the staged render refuses (`prose-share`), so
+        `--apply` exits 4 before the backup and the first move; no archive, the dir byte-identical.
+        E at base: no such command."""
+        org.start("beta")
+        mem = fill_memdir(org.memdir("beta"), prose=_prose_over(0.94))
+        before = snapshot(mem)
+>       cp = org.organise(mem, "--apply")
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_memory_organise.py:297: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-3p9lqc7_'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-3p9l...trix'), 'beta': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-3p9lqc7_/beta/.refmatrix')}, pids={'beta': 38263}, held={})
+memdir = PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-3p9lqc7_/h/.claude/projects/-private-tmp-rmx-wpf9ocqj-t-o265-3p9lqc7--beta/memory')
+args = ('--apply',), kw = {}
+cp = CompletedProcess(args=['/Users/rmxtest2/.venv-lane/bin/rmx', 'memory', 'organise', '/private/tmp/rmx-wpf9ocqj/t/o265-3..."Usage: rmx memory [OPTIONS] COMMAND [ARGS]...\nTry 'rmx memory -h' for help.\n\nError: No such command 'organise'.\n")
+
+    def organise(self, memdir, *args, **kw) -> subprocess.CompletedProcess:
+        """`rmx memory organise MEMDIR ...`. The command must exist before any exit code is
+        read: click's own usage error is exit 2, the code the verb's refusals use too."""
+        cp = self.rmx("memory", "organise", str(memdir), *args, **kw)
+>       assert "No such command 'organise'" not in cp.stderr, \
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            f"rmx memory organise: no such command\n{said(cp)}"
+E       AssertionError: rmx memory organise: no such command
+E       exit 2
+E       --- stdout ---
+E       
+E       --- stderr ---
+E       Usage: rmx memory [OPTIONS] COMMAND [ARGS]...
+E       Try 'rmx memory -h' for help.
+E       
+E       Error: No such command 'organise'.
+
+tests/memory_organise_support.py:429: AssertionError
+_______ test_apply_moves_nothing_when_the_backups_dir_cannot_be_written ________
+
+org = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-ds8x6boj'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-ds8x...trix'), 'beta': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-ds8x6boj/beta/.refmatrix')}, pids={'beta': 38327}, held={})
+
+    def test_apply_moves_nothing_when_the_backups_dir_cannot_be_written(org):
+        """R7, as the lead ruled it (Q1 = a): the backups dir cannot be written (real mode bits).
+        The lock file an earlier run left there is writable, so the lock is not what fails; AC-3's
+        staged copy, which lives in the same dir and comes before the backup, is. The apply exits
+        1 with no archive and the dir byte-identical: nothing moved. A backup that fails AFTER a
+        successful stage has no test here (no real state found for it; GREEN adds one if it finds
+        one, else ch-bsd's probe takes it). E at base: no such command."""
+        org.start("beta")
+        mem = fill_memdir(org.memdir("beta"))
+        before = snapshot(mem)
+        org.backups.mkdir(parents=True)
+        (org.backups / f"{mem.parent.name}.lock").write_text("", encoding="utf-8")
+        os.chmod(org.backups, 0o500)
+        try:
+>           cp = org.organise(mem, "--apply")
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_memory_organise.py:321: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-ds8x6boj'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-ds8x...trix'), 'beta': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-ds8x6boj/beta/.refmatrix')}, pids={'beta': 38327}, held={})
+memdir = PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-ds8x6boj/h/.claude/projects/-private-tmp-rmx-wpf9ocqj-t-o265-ds8x6boj-beta/memory')
+args = ('--apply',), kw = {}
+cp = CompletedProcess(args=['/Users/rmxtest2/.venv-lane/bin/rmx', 'memory', 'organise', '/private/tmp/rmx-wpf9ocqj/t/o265-d..."Usage: rmx memory [OPTIONS] COMMAND [ARGS]...\nTry 'rmx memory -h' for help.\n\nError: No such command 'organise'.\n")
+
+    def organise(self, memdir, *args, **kw) -> subprocess.CompletedProcess:
+        """`rmx memory organise MEMDIR ...`. The command must exist before any exit code is
+        read: click's own usage error is exit 2, the code the verb's refusals use too."""
+        cp = self.rmx("memory", "organise", str(memdir), *args, **kw)
+>       assert "No such command 'organise'" not in cp.stderr, \
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            f"rmx memory organise: no such command\n{said(cp)}"
+E       AssertionError: rmx memory organise: no such command
+E       exit 2
+E       --- stdout ---
+E       
+E       --- stderr ---
+E       Usage: rmx memory [OPTIONS] COMMAND [ARGS]...
+E       Try 'rmx memory -h' for help.
+E       
+E       Error: No such command 'organise'.
+
+tests/memory_organise_support.py:429: AssertionError
+_ test_apply_files_every_memory_and_recall_still_finds_it[flat-path-keyed-sidecar] _
+
+org = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-j_umjgl5'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-j_um...trix'), 'beta': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-j_umjgl5/beta/.refmatrix')}, pids={'beta': 38360}, held={})
+shape = 'flat-path-keyed-sidecar'
+
+    @pytest.mark.parametrize("shape", ["flat-path-keyed-sidecar", "flat-cut-index-hook",
+                                       "marked-flat", "symlinked-memdir"])
+    def test_apply_files_every_memory_and_recall_still_finds_it(org, shape):
+        """R8. `--apply` files every placeable memory with its mtime kept, leaves the
+        `type_mismatch` and `duplicate_ids` files where they were, merges the marker's keys (a
+        marked-flat dir keeps its own), keeps every curated hook on its line keyed by id with no
+        `…`-ended sidecar value (26.7 AC-C, 26.1 r4), leaves no dead index link, logs the type
+        rewrite between the backup and the bridge (AC-264 d); then recall finds a moved save-state's
+        phrase, recall-state names the newest, the bridge's `moved_legacy` equals the preview's, and
+        a second apply is a no-op with no new archive. E at base: no such command."""
+        org.start("beta")
+        marker = {"layout": 1, "placed_by": "lead"} if shape == "marked-flat" else None
+        if shape == "symlinked-memdir":
+            real = fill_memdir(org.base / "real-memory")
+            mem = org.memdir("beta")
+            mem.parent.mkdir(parents=True)
+            mem.symlink_to(real)
+        else:
+            mem = fill_memdir(org.memdir("beta"), marker=marker,
+                              cut_hook=shape == "flat-cut-index-hook")
+        top = mem.resolve()
+        org.bridge("beta", mem)
+        org.seed_legacy("beta", mem, "project_two.md")
+        before = snapshot(mem)
+>       pre = org.organise(mem, "--json")
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_memory_organise.py:360: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-j_umjgl5'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-j_um...trix'), 'beta': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-j_umjgl5/beta/.refmatrix')}, pids={'beta': 38360}, held={})
+memdir = PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-j_umjgl5/h/.claude/projects/-private-tmp-rmx-wpf9ocqj-t-o265-j-umjgl5-beta/memory')
+args = ('--json',), kw = {}
+cp = CompletedProcess(args=['/Users/rmxtest2/.venv-lane/bin/rmx', 'memory', 'organise', '/private/tmp/rmx-wpf9ocqj/t/o265-j..."Usage: rmx memory [OPTIONS] COMMAND [ARGS]...\nTry 'rmx memory -h' for help.\n\nError: No such command 'organise'.\n")
+
+    def organise(self, memdir, *args, **kw) -> subprocess.CompletedProcess:
+        """`rmx memory organise MEMDIR ...`. The command must exist before any exit code is
+        read: click's own usage error is exit 2, the code the verb's refusals use too."""
+        cp = self.rmx("memory", "organise", str(memdir), *args, **kw)
+>       assert "No such command 'organise'" not in cp.stderr, \
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            f"rmx memory organise: no such command\n{said(cp)}"
+E       AssertionError: rmx memory organise: no such command
+E       exit 2
+E       --- stdout ---
+E       
+E       --- stderr ---
+E       Usage: rmx memory [OPTIONS] COMMAND [ARGS]...
+E       Try 'rmx memory -h' for help.
+E       
+E       Error: No such command 'organise'.
+
+tests/memory_organise_support.py:429: AssertionError
+_ test_apply_files_every_memory_and_recall_still_finds_it[flat-cut-index-hook] _
+
+org = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-oqizp3vj'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-oqiz...trix'), 'beta': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-oqizp3vj/beta/.refmatrix')}, pids={'beta': 38393}, held={})
+shape = 'flat-cut-index-hook'
+
+    @pytest.mark.parametrize("shape", ["flat-path-keyed-sidecar", "flat-cut-index-hook",
+                                       "marked-flat", "symlinked-memdir"])
+    def test_apply_files_every_memory_and_recall_still_finds_it(org, shape):
+        """R8. `--apply` files every placeable memory with its mtime kept, leaves the
+        `type_mismatch` and `duplicate_ids` files where they were, merges the marker's keys (a
+        marked-flat dir keeps its own), keeps every curated hook on its line keyed by id with no
+        `…`-ended sidecar value (26.7 AC-C, 26.1 r4), leaves no dead index link, logs the type
+        rewrite between the backup and the bridge (AC-264 d); then recall finds a moved save-state's
+        phrase, recall-state names the newest, the bridge's `moved_legacy` equals the preview's, and
+        a second apply is a no-op with no new archive. E at base: no such command."""
+        org.start("beta")
+        marker = {"layout": 1, "placed_by": "lead"} if shape == "marked-flat" else None
+        if shape == "symlinked-memdir":
+            real = fill_memdir(org.base / "real-memory")
+            mem = org.memdir("beta")
+            mem.parent.mkdir(parents=True)
+            mem.symlink_to(real)
+        else:
+            mem = fill_memdir(org.memdir("beta"), marker=marker,
+                              cut_hook=shape == "flat-cut-index-hook")
+        top = mem.resolve()
+        org.bridge("beta", mem)
+        org.seed_legacy("beta", mem, "project_two.md")
+        before = snapshot(mem)
+>       pre = org.organise(mem, "--json")
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_memory_organise.py:360: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-oqizp3vj'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-oqiz...trix'), 'beta': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-oqizp3vj/beta/.refmatrix')}, pids={'beta': 38393}, held={})
+memdir = PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-oqizp3vj/h/.claude/projects/-private-tmp-rmx-wpf9ocqj-t-o265-oqizp3vj-beta/memory')
+args = ('--json',), kw = {}
+cp = CompletedProcess(args=['/Users/rmxtest2/.venv-lane/bin/rmx', 'memory', 'organise', '/private/tmp/rmx-wpf9ocqj/t/o265-o..."Usage: rmx memory [OPTIONS] COMMAND [ARGS]...\nTry 'rmx memory -h' for help.\n\nError: No such command 'organise'.\n")
+
+    def organise(self, memdir, *args, **kw) -> subprocess.CompletedProcess:
+        """`rmx memory organise MEMDIR ...`. The command must exist before any exit code is
+        read: click's own usage error is exit 2, the code the verb's refusals use too."""
+        cp = self.rmx("memory", "organise", str(memdir), *args, **kw)
+>       assert "No such command 'organise'" not in cp.stderr, \
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            f"rmx memory organise: no such command\n{said(cp)}"
+E       AssertionError: rmx memory organise: no such command
+E       exit 2
+E       --- stdout ---
+E       
+E       --- stderr ---
+E       Usage: rmx memory [OPTIONS] COMMAND [ARGS]...
+E       Try 'rmx memory -h' for help.
+E       
+E       Error: No such command 'organise'.
+
+tests/memory_organise_support.py:429: AssertionError
+_____ test_apply_files_every_memory_and_recall_still_finds_it[marked-flat] _____
+
+org = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-hfpn5xg3'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-hfpn...trix'), 'beta': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-hfpn5xg3/beta/.refmatrix')}, pids={'beta': 38490}, held={})
+shape = 'marked-flat'
+
+    @pytest.mark.parametrize("shape", ["flat-path-keyed-sidecar", "flat-cut-index-hook",
+                                       "marked-flat", "symlinked-memdir"])
+    def test_apply_files_every_memory_and_recall_still_finds_it(org, shape):
+        """R8. `--apply` files every placeable memory with its mtime kept, leaves the
+        `type_mismatch` and `duplicate_ids` files where they were, merges the marker's keys (a
+        marked-flat dir keeps its own), keeps every curated hook on its line keyed by id with no
+        `…`-ended sidecar value (26.7 AC-C, 26.1 r4), leaves no dead index link, logs the type
+        rewrite between the backup and the bridge (AC-264 d); then recall finds a moved save-state's
+        phrase, recall-state names the newest, the bridge's `moved_legacy` equals the preview's, and
+        a second apply is a no-op with no new archive. E at base: no such command."""
+        org.start("beta")
+        marker = {"layout": 1, "placed_by": "lead"} if shape == "marked-flat" else None
+        if shape == "symlinked-memdir":
+            real = fill_memdir(org.base / "real-memory")
+            mem = org.memdir("beta")
+            mem.parent.mkdir(parents=True)
+            mem.symlink_to(real)
+        else:
+            mem = fill_memdir(org.memdir("beta"), marker=marker,
+                              cut_hook=shape == "flat-cut-index-hook")
+        top = mem.resolve()
+        org.bridge("beta", mem)
+        org.seed_legacy("beta", mem, "project_two.md")
+        before = snapshot(mem)
+>       pre = org.organise(mem, "--json")
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_memory_organise.py:360: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-hfpn5xg3'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-hfpn...trix'), 'beta': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-hfpn5xg3/beta/.refmatrix')}, pids={'beta': 38490}, held={})
+memdir = PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-hfpn5xg3/h/.claude/projects/-private-tmp-rmx-wpf9ocqj-t-o265-hfpn5xg3-beta/memory')
+args = ('--json',), kw = {}
+cp = CompletedProcess(args=['/Users/rmxtest2/.venv-lane/bin/rmx', 'memory', 'organise', '/private/tmp/rmx-wpf9ocqj/t/o265-h..."Usage: rmx memory [OPTIONS] COMMAND [ARGS]...\nTry 'rmx memory -h' for help.\n\nError: No such command 'organise'.\n")
+
+    def organise(self, memdir, *args, **kw) -> subprocess.CompletedProcess:
+        """`rmx memory organise MEMDIR ...`. The command must exist before any exit code is
+        read: click's own usage error is exit 2, the code the verb's refusals use too."""
+        cp = self.rmx("memory", "organise", str(memdir), *args, **kw)
+>       assert "No such command 'organise'" not in cp.stderr, \
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            f"rmx memory organise: no such command\n{said(cp)}"
+E       AssertionError: rmx memory organise: no such command
+E       exit 2
+E       --- stdout ---
+E       
+E       --- stderr ---
+E       Usage: rmx memory [OPTIONS] COMMAND [ARGS]...
+E       Try 'rmx memory -h' for help.
+E       
+E       Error: No such command 'organise'.
+
+tests/memory_organise_support.py:429: AssertionError
+__ test_apply_files_every_memory_and_recall_still_finds_it[symlinked-memdir] ___
+
+org = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-e6ueo7ex'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-e6ue...trix'), 'beta': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-e6ueo7ex/beta/.refmatrix')}, pids={'beta': 38624}, held={})
+shape = 'symlinked-memdir'
+
+    @pytest.mark.parametrize("shape", ["flat-path-keyed-sidecar", "flat-cut-index-hook",
+                                       "marked-flat", "symlinked-memdir"])
+    def test_apply_files_every_memory_and_recall_still_finds_it(org, shape):
+        """R8. `--apply` files every placeable memory with its mtime kept, leaves the
+        `type_mismatch` and `duplicate_ids` files where they were, merges the marker's keys (a
+        marked-flat dir keeps its own), keeps every curated hook on its line keyed by id with no
+        `…`-ended sidecar value (26.7 AC-C, 26.1 r4), leaves no dead index link, logs the type
+        rewrite between the backup and the bridge (AC-264 d); then recall finds a moved save-state's
+        phrase, recall-state names the newest, the bridge's `moved_legacy` equals the preview's, and
+        a second apply is a no-op with no new archive. E at base: no such command."""
+        org.start("beta")
+        marker = {"layout": 1, "placed_by": "lead"} if shape == "marked-flat" else None
+        if shape == "symlinked-memdir":
+            real = fill_memdir(org.base / "real-memory")
+            mem = org.memdir("beta")
+            mem.parent.mkdir(parents=True)
+            mem.symlink_to(real)
+        else:
+            mem = fill_memdir(org.memdir("beta"), marker=marker,
+                              cut_hook=shape == "flat-cut-index-hook")
+        top = mem.resolve()
+        org.bridge("beta", mem)
+        org.seed_legacy("beta", mem, "project_two.md")
+        before = snapshot(mem)
+>       pre = org.organise(mem, "--json")
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_memory_organise.py:360: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-e6ueo7ex'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-e6ue...trix'), 'beta': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-e6ueo7ex/beta/.refmatrix')}, pids={'beta': 38624}, held={})
+memdir = PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-e6ueo7ex/h/.claude/projects/-private-tmp-rmx-wpf9ocqj-t-o265-e6ueo7ex-beta/memory')
+args = ('--json',), kw = {}
+cp = CompletedProcess(args=['/Users/rmxtest2/.venv-lane/bin/rmx', 'memory', 'organise', '/private/tmp/rmx-wpf9ocqj/t/o265-e..."Usage: rmx memory [OPTIONS] COMMAND [ARGS]...\nTry 'rmx memory -h' for help.\n\nError: No such command 'organise'.\n")
+
+    def organise(self, memdir, *args, **kw) -> subprocess.CompletedProcess:
+        """`rmx memory organise MEMDIR ...`. The command must exist before any exit code is
+        read: click's own usage error is exit 2, the code the verb's refusals use too."""
+        cp = self.rmx("memory", "organise", str(memdir), *args, **kw)
+>       assert "No such command 'organise'" not in cp.stderr, \
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            f"rmx memory organise: no such command\n{said(cp)}"
+E       AssertionError: rmx memory organise: no such command
+E       exit 2
+E       --- stdout ---
+E       
+E       --- stderr ---
+E       Usage: rmx memory [OPTIONS] COMMAND [ARGS]...
+E       Try 'rmx memory -h' for help.
+E       
+E       Error: No such command 'organise'.
+
+tests/memory_organise_support.py:429: AssertionError
+____________________ test_apply_never_overwrites_a_conflict ____________________
+
+org = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-4bp2id7f'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-4bp2...trix'), 'beta': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-4bp2id7f/beta/.refmatrix')}, pids={'beta': 38805}, held={})
+
+    def test_apply_never_overwrites_a_conflict(org):
+        """R9 (the planned-target-exists case; a target that appears during the run needs a seam
+        in src, so the spec's #risks gives it to ch-bsd's probe). `feedback/feedback_alpha.md`
+        already holds another memory: both files are kept and the conflict is listed.
+        E at base: no such command."""
+        org.start("beta")
+        mem = fill_memdir(org.memdir("beta"))
+        other = gmd(mem, "feedback/feedback_alpha.md", mtype="feedback", mid="feedback_alpha_other",
+                    body="Another memory filed under the same name.")
+        other_bytes = other.read_bytes()
+        before = snapshot(mem)
+>       cp = org.organise(mem, "--apply", "--json")
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_memory_organise.py:427: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-4bp2id7f'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-4bp2...trix'), 'beta': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-4bp2id7f/beta/.refmatrix')}, pids={'beta': 38805}, held={})
+memdir = PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-4bp2id7f/h/.claude/projects/-private-tmp-rmx-wpf9ocqj-t-o265-4bp2id7f-beta/memory')
+args = ('--apply', '--json'), kw = {}
+cp = CompletedProcess(args=['/Users/rmxtest2/.venv-lane/bin/rmx', 'memory', 'organise', '/private/tmp/rmx-wpf9ocqj/t/o265-4..."Usage: rmx memory [OPTIONS] COMMAND [ARGS]...\nTry 'rmx memory -h' for help.\n\nError: No such command 'organise'.\n")
+
+    def organise(self, memdir, *args, **kw) -> subprocess.CompletedProcess:
+        """`rmx memory organise MEMDIR ...`. The command must exist before any exit code is
+        read: click's own usage error is exit 2, the code the verb's refusals use too."""
+        cp = self.rmx("memory", "organise", str(memdir), *args, **kw)
+>       assert "No such command 'organise'" not in cp.stderr, \
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            f"rmx memory organise: no such command\n{said(cp)}"
+E       AssertionError: rmx memory organise: no such command
+E       exit 2
+E       --- stdout ---
+E       
+E       --- stderr ---
+E       Usage: rmx memory [OPTIONS] COMMAND [ARGS]...
+E       Try 'rmx memory -h' for help.
+E       
+E       Error: No such command 'organise'.
+
+tests/memory_organise_support.py:429: AssertionError
+____________ test_apply_in_a_git_tracked_dir_stages_and_stops[all] _____________
+
+org = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-rqka3aws'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-rqka...trix'), 'beta': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-rqka3aws/beta/.refmatrix')}, pids={'beta': 38849}, held={})
+tracked = 'all'
+
+    @pytest.mark.parametrize("tracked", ["all", "two-of-many"])
+    def test_apply_in_a_git_tracked_dir_stages_and_stops(org, tracked):
+        """R10. The memdir sits in a git repo (`~/.claude`, as live) with dirt outside it. Tracked
+        moves are staged as renames (never a delete plus an untracked file); the index, the marker
+        and the rewritten save-state are staged; the bridge ran; the commit command names its paths
+        after `--` and never `-a`; the dirt is counted; exit 3. E at base: no such command."""
+        org.start("beta")
+        mem = fill_memdir(org.memdir("beta"))
+        top = org.home / ".claude"
+        _git(top, "init", "-q")
+        (top / "settings.json").write_text("{}\n", encoding="utf-8")
+        mrel = mem.relative_to(top)
+        if tracked == "all":
+            paths = [str(mrel / k) for k in snapshot(mem)]
+        else:
+            paths = [str(mrel / "MEMORY.md"), str(mrel / "feedback_alpha.md")]
+        _git(top, "add", "settings.json", *paths)
+        _git(top, "commit", "-q", "-m", "fixture")
+        (top / "settings.json").write_text('{"dirty": true}\n', encoding="utf-8")
+        (top / "notes.txt").write_text("untracked dirt\n", encoding="utf-8")
+        moved_tracked = {str(mrel / s): str(mrel / d) for s, d in MOVES.items()
+                         if str(mrel / s) in paths}
+>       cp = org.organise(mem, "--apply", "--json")
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_memory_organise.py:464: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-rqka3aws'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-rqka...trix'), 'beta': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-rqka3aws/beta/.refmatrix')}, pids={'beta': 38849}, held={})
+memdir = PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-rqka3aws/h/.claude/projects/-private-tmp-rmx-wpf9ocqj-t-o265-rqka3aws-beta/memory')
+args = ('--apply', '--json'), kw = {}
+cp = CompletedProcess(args=['/Users/rmxtest2/.venv-lane/bin/rmx', 'memory', 'organise', '/private/tmp/rmx-wpf9ocqj/t/o265-r..."Usage: rmx memory [OPTIONS] COMMAND [ARGS]...\nTry 'rmx memory -h' for help.\n\nError: No such command 'organise'.\n")
+
+    def organise(self, memdir, *args, **kw) -> subprocess.CompletedProcess:
+        """`rmx memory organise MEMDIR ...`. The command must exist before any exit code is
+        read: click's own usage error is exit 2, the code the verb's refusals use too."""
+        cp = self.rmx("memory", "organise", str(memdir), *args, **kw)
+>       assert "No such command 'organise'" not in cp.stderr, \
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            f"rmx memory organise: no such command\n{said(cp)}"
+E       AssertionError: rmx memory organise: no such command
+E       exit 2
+E       --- stdout ---
+E       
+E       --- stderr ---
+E       Usage: rmx memory [OPTIONS] COMMAND [ARGS]...
+E       Try 'rmx memory -h' for help.
+E       
+E       Error: No such command 'organise'.
+
+tests/memory_organise_support.py:429: AssertionError
+________ test_apply_in_a_git_tracked_dir_stages_and_stops[two-of-many] _________
+
+org = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-yd37kn3m'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-yd37...trix'), 'beta': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-yd37kn3m/beta/.refmatrix')}, pids={'beta': 38916}, held={})
+tracked = 'two-of-many'
+
+    @pytest.mark.parametrize("tracked", ["all", "two-of-many"])
+    def test_apply_in_a_git_tracked_dir_stages_and_stops(org, tracked):
+        """R10. The memdir sits in a git repo (`~/.claude`, as live) with dirt outside it. Tracked
+        moves are staged as renames (never a delete plus an untracked file); the index, the marker
+        and the rewritten save-state are staged; the bridge ran; the commit command names its paths
+        after `--` and never `-a`; the dirt is counted; exit 3. E at base: no such command."""
+        org.start("beta")
+        mem = fill_memdir(org.memdir("beta"))
+        top = org.home / ".claude"
+        _git(top, "init", "-q")
+        (top / "settings.json").write_text("{}\n", encoding="utf-8")
+        mrel = mem.relative_to(top)
+        if tracked == "all":
+            paths = [str(mrel / k) for k in snapshot(mem)]
+        else:
+            paths = [str(mrel / "MEMORY.md"), str(mrel / "feedback_alpha.md")]
+        _git(top, "add", "settings.json", *paths)
+        _git(top, "commit", "-q", "-m", "fixture")
+        (top / "settings.json").write_text('{"dirty": true}\n', encoding="utf-8")
+        (top / "notes.txt").write_text("untracked dirt\n", encoding="utf-8")
+        moved_tracked = {str(mrel / s): str(mrel / d) for s, d in MOVES.items()
+                         if str(mrel / s) in paths}
+>       cp = org.organise(mem, "--apply", "--json")
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_memory_organise.py:464: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-yd37kn3m'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-yd37...trix'), 'beta': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-yd37kn3m/beta/.refmatrix')}, pids={'beta': 38916}, held={})
+memdir = PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-yd37kn3m/h/.claude/projects/-private-tmp-rmx-wpf9ocqj-t-o265-yd37kn3m-beta/memory')
+args = ('--apply', '--json'), kw = {}
+cp = CompletedProcess(args=['/Users/rmxtest2/.venv-lane/bin/rmx', 'memory', 'organise', '/private/tmp/rmx-wpf9ocqj/t/o265-y..."Usage: rmx memory [OPTIONS] COMMAND [ARGS]...\nTry 'rmx memory -h' for help.\n\nError: No such command 'organise'.\n")
+
+    def organise(self, memdir, *args, **kw) -> subprocess.CompletedProcess:
+        """`rmx memory organise MEMDIR ...`. The command must exist before any exit code is
+        read: click's own usage error is exit 2, the code the verb's refusals use too."""
+        cp = self.rmx("memory", "organise", str(memdir), *args, **kw)
+>       assert "No such command 'organise'" not in cp.stderr, \
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            f"rmx memory organise: no such command\n{said(cp)}"
+E       AssertionError: rmx memory organise: no such command
+E       exit 2
+E       --- stdout ---
+E       
+E       --- stderr ---
+E       Usage: rmx memory [OPTIONS] COMMAND [ARGS]...
+E       Try 'rmx memory -h' for help.
+E       
+E       Error: No such command 'organise'.
+
+tests/memory_organise_support.py:429: AssertionError
+______________ test_a_deferred_bridge_is_said_and_keeps_check_red ______________
+
+org = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-n0k0mgxv'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-n0k0...t/o265-n0k0mgxv/beta/.refmatrix')}, pids={}, held={'beta': <tests.held_writer.HeldWriterDaemon object at 0x106329be0>})
+
+    def test_a_deferred_bridge_is_said_and_keeps_check_red(org):
+        """R11 (busy is not absent, on a real daemon). Another ingest job holds beta's slot, parked
+        at its first yield by the held-writer gate, and `RMX_BRIDGE_WAIT_S` is small: the apply says
+        `bridge: DEFERRED behind ingest job <id>` and prints no counts (never zeros); once the job
+        ends `--check` stays red (exit 1) until a bridge has run; after one
+        `rmx ingest-gmd --as-memory <memdir>` it is green and the bridge's terms equal the preview's
+        projection. E at base: no such command."""
+        root = org.roots["beta"]
+        hd = HeldWriterDaemon(root, flush_s=3600, yield_gate=True)
+        org.held["beta"] = hd
+        rmx_sandbox.register_spawn(hd.pid, root, "26.5 RED R11: beta's held-writer daemon")
+        mem = fill_memdir(org.memdir("beta"), check_clean=True)
+        org.bridge("beta", mem)
+        org.seed_legacy("beta", mem, "project_two.md")
+>       pre = org.organise(mem, "--json")
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_memory_organise.py:525: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-n0k0mgxv'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-n0k0...t/o265-n0k0mgxv/beta/.refmatrix')}, pids={}, held={'beta': <tests.held_writer.HeldWriterDaemon object at 0x106329be0>})
+memdir = PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-n0k0mgxv/h/.claude/projects/-private-tmp-rmx-wpf9ocqj-t-o265-n0k0mgxv-beta/memory')
+args = ('--json',), kw = {}
+cp = CompletedProcess(args=['/Users/rmxtest2/.venv-lane/bin/rmx', 'memory', 'organise', '/private/tmp/rmx-wpf9ocqj/t/o265-n..."Usage: rmx memory [OPTIONS] COMMAND [ARGS]...\nTry 'rmx memory -h' for help.\n\nError: No such command 'organise'.\n")
+
+    def organise(self, memdir, *args, **kw) -> subprocess.CompletedProcess:
+        """`rmx memory organise MEMDIR ...`. The command must exist before any exit code is
+        read: click's own usage error is exit 2, the code the verb's refusals use too."""
+        cp = self.rmx("memory", "organise", str(memdir), *args, **kw)
+>       assert "No such command 'organise'" not in cp.stderr, \
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            f"rmx memory organise: no such command\n{said(cp)}"
+E       AssertionError: rmx memory organise: no such command
+E       exit 2
+E       --- stdout ---
+E       
+E       --- stderr ---
+E       Usage: rmx memory [OPTIONS] COMMAND [ARGS]...
+E       Try 'rmx memory -h' for help.
+E       
+E       Error: No such command 'organise'.
+
+tests/memory_organise_support.py:429: AssertionError
+_____________ test_apply_refuses_when_the_resolved_daemon_is_down ______________
+
+org = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-0w95fd9u'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-0w95.../alpha/.refmatrix'), 'beta': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-0w95fd9u/beta/.refmatrix')}, pids={}, held={})
+
+    def test_apply_refuses_when_the_resolved_daemon_is_down(org):
+        """R12. beta's daemon is stopped: `--apply` exits 2 naming `rmx daemon start` before the
+        backup, so the bridge never falls back to an in-process writer and nothing is half done.
+        E at base: no such command."""
+        org.start("beta")
+        org.stop("beta")
+        mem = fill_memdir(org.memdir("beta"))
+        before = snapshot(mem)
+>       cp = org.organise(mem, "--apply")
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_memory_organise.py:567: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-0w95fd9u'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-0w95.../alpha/.refmatrix'), 'beta': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-0w95fd9u/beta/.refmatrix')}, pids={}, held={})
+memdir = PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-0w95fd9u/h/.claude/projects/-private-tmp-rmx-wpf9ocqj-t-o265-0w95fd9u-beta/memory')
+args = ('--apply',), kw = {}
+cp = CompletedProcess(args=['/Users/rmxtest2/.venv-lane/bin/rmx', 'memory', 'organise', '/private/tmp/rmx-wpf9ocqj/t/o265-0..."Usage: rmx memory [OPTIONS] COMMAND [ARGS]...\nTry 'rmx memory -h' for help.\n\nError: No such command 'organise'.\n")
+
+    def organise(self, memdir, *args, **kw) -> subprocess.CompletedProcess:
+        """`rmx memory organise MEMDIR ...`. The command must exist before any exit code is
+        read: click's own usage error is exit 2, the code the verb's refusals use too."""
+        cp = self.rmx("memory", "organise", str(memdir), *args, **kw)
+>       assert "No such command 'organise'" not in cp.stderr, \
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            f"rmx memory organise: no such command\n{said(cp)}"
+E       AssertionError: rmx memory organise: no such command
+E       exit 2
+E       --- stdout ---
+E       
+E       --- stderr ---
+E       Usage: rmx memory [OPTIONS] COMMAND [ARGS]...
+E       Try 'rmx memory -h' for help.
+E       
+E       Error: No such command 'organise'.
+
+tests/memory_organise_support.py:429: AssertionError
+________________________ test_rollback_is_per_id[flat] _________________________
+
+org = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-puzkanjb'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-puzk...trix'), 'beta': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-puzkanjb/beta/.refmatrix')}, pids={'beta': 39237}, held={})
+archive = 'flat'
+
+    @pytest.mark.parametrize("archive", ["flat", "marked"])
+    def test_rollback_is_per_id(org, archive):
+        """R13. After an apply, a save-state is re-saved and two feedback memories are edited;
+        `--rollback <archive> --prefer-archive feedback_beta`: an edited file keeps its new bytes
+        (flat archive: at its archive path; marked: where it is) and its archive copy goes aside
+        with the line; `feedback_beta` swaps (archive bytes back, current aside); the save-state the
+        apply re-typed but nobody edited gets its archive bytes back, not set aside; the rest come
+        back with their mtimes; the prose line kept, every link resolves. Flat: the marker aside,
+        `is_organised` False, no `savestates/`, `refresh_pending: 0`. Marked: the archived marker
+        bytes. recall-state resumes the re-save. E at base: no such command."""
+        org.start("beta")
+        marked = archive == "marked"
+        mem = fill_memdir(org.memdir("beta"), marker={"layout": 1} if marked else None)
+        org.bridge("beta", mem)
+        before = snapshot(mem)
+>       ap = org.organise(mem, "--apply", "--json")
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_memory_organise.py:596: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-puzkanjb'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-puzk...trix'), 'beta': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-puzkanjb/beta/.refmatrix')}, pids={'beta': 39237}, held={})
+memdir = PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-puzkanjb/h/.claude/projects/-private-tmp-rmx-wpf9ocqj-t-o265-puzkanjb-beta/memory')
+args = ('--apply', '--json'), kw = {}
+cp = CompletedProcess(args=['/Users/rmxtest2/.venv-lane/bin/rmx', 'memory', 'organise', '/private/tmp/rmx-wpf9ocqj/t/o265-p..."Usage: rmx memory [OPTIONS] COMMAND [ARGS]...\nTry 'rmx memory -h' for help.\n\nError: No such command 'organise'.\n")
+
+    def organise(self, memdir, *args, **kw) -> subprocess.CompletedProcess:
+        """`rmx memory organise MEMDIR ...`. The command must exist before any exit code is
+        read: click's own usage error is exit 2, the code the verb's refusals use too."""
+        cp = self.rmx("memory", "organise", str(memdir), *args, **kw)
+>       assert "No such command 'organise'" not in cp.stderr, \
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            f"rmx memory organise: no such command\n{said(cp)}"
+E       AssertionError: rmx memory organise: no such command
+E       exit 2
+E       --- stdout ---
+E       
+E       --- stderr ---
+E       Usage: rmx memory [OPTIONS] COMMAND [ARGS]...
+E       Try 'rmx memory -h' for help.
+E       
+E       Error: No such command 'organise'.
+
+tests/memory_organise_support.py:429: AssertionError
+_______________________ test_rollback_is_per_id[marked] ________________________
+
+org = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-uyhjn2br'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-uyhj...trix'), 'beta': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-uyhjn2br/beta/.refmatrix')}, pids={'beta': 39341}, held={})
+archive = 'marked'
+
+    @pytest.mark.parametrize("archive", ["flat", "marked"])
+    def test_rollback_is_per_id(org, archive):
+        """R13. After an apply, a save-state is re-saved and two feedback memories are edited;
+        `--rollback <archive> --prefer-archive feedback_beta`: an edited file keeps its new bytes
+        (flat archive: at its archive path; marked: where it is) and its archive copy goes aside
+        with the line; `feedback_beta` swaps (archive bytes back, current aside); the save-state the
+        apply re-typed but nobody edited gets its archive bytes back, not set aside; the rest come
+        back with their mtimes; the prose line kept, every link resolves. Flat: the marker aside,
+        `is_organised` False, no `savestates/`, `refresh_pending: 0`. Marked: the archived marker
+        bytes. recall-state resumes the re-save. E at base: no such command."""
+        org.start("beta")
+        marked = archive == "marked"
+        mem = fill_memdir(org.memdir("beta"), marker={"layout": 1} if marked else None)
+        org.bridge("beta", mem)
+        before = snapshot(mem)
+>       ap = org.organise(mem, "--apply", "--json")
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_memory_organise.py:596: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-uyhjn2br'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-uyhj...trix'), 'beta': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-uyhjn2br/beta/.refmatrix')}, pids={'beta': 39341}, held={})
+memdir = PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-uyhjn2br/h/.claude/projects/-private-tmp-rmx-wpf9ocqj-t-o265-uyhjn2br-beta/memory')
+args = ('--apply', '--json'), kw = {}
+cp = CompletedProcess(args=['/Users/rmxtest2/.venv-lane/bin/rmx', 'memory', 'organise', '/private/tmp/rmx-wpf9ocqj/t/o265-u..."Usage: rmx memory [OPTIONS] COMMAND [ARGS]...\nTry 'rmx memory -h' for help.\n\nError: No such command 'organise'.\n")
+
+    def organise(self, memdir, *args, **kw) -> subprocess.CompletedProcess:
+        """`rmx memory organise MEMDIR ...`. The command must exist before any exit code is
+        read: click's own usage error is exit 2, the code the verb's refusals use too."""
+        cp = self.rmx("memory", "organise", str(memdir), *args, **kw)
+>       assert "No such command 'organise'" not in cp.stderr, \
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            f"rmx memory organise: no such command\n{said(cp)}"
+E       AssertionError: rmx memory organise: no such command
+E       exit 2
+E       --- stdout ---
+E       
+E       --- stderr ---
+E       Usage: rmx memory [OPTIONS] COMMAND [ARGS]...
+E       Try 'rmx memory -h' for help.
+E       
+E       Error: No such command 'organise'.
+
+tests/memory_organise_support.py:429: AssertionError
+_ test_rollback_refuses_an_archive_that_is_not_this_dirs[another-memdirs-archive] _
+
+org = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-eg2zm7o4'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-eg2z...ix'), 'gamma': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-eg2zm7o4/gamma/.refmatrix')}, pids={'beta': 39400}, held={})
+case = 'another-memdirs-archive'
+
+    @pytest.mark.parametrize("case", ["another-memdirs-archive", "missing-archive",
+                                      "archive-with-apply"])
+    def test_rollback_refuses_an_archive_that_is_not_this_dirs(org, case):
+        """R14. A rollback to another memdir's archive, or to a missing file, exits 2 naming it;
+        `archive` with `action=apply` on the MCP tool is a VerbArgsError. Nothing changes.
+        E at base: no such command / unknown tool."""
+        org.start("beta")
+        mem = fill_memdir(org.memdir("beta"))
+        arc = str(org.base / "no-such-archive.tar.gz")
+        if case == "another-memdirs-archive":
+            org.add_store("gamma", register=False)
+            other = fill_memdir(org.memdir("gamma"))
+>           oa = org.organise(other, "--apply", "--json")
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_memory_organise.py:673: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-eg2zm7o4'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-eg2z...ix'), 'gamma': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-eg2zm7o4/gamma/.refmatrix')}, pids={'beta': 39400}, held={})
+memdir = PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-eg2zm7o4/h/.claude/projects/-private-tmp-rmx-wpf9ocqj-t-o265-eg2zm7o4-gamma/memory')
+args = ('--apply', '--json'), kw = {}
+cp = CompletedProcess(args=['/Users/rmxtest2/.venv-lane/bin/rmx', 'memory', 'organise', '/private/tmp/rmx-wpf9ocqj/t/o265-e..."Usage: rmx memory [OPTIONS] COMMAND [ARGS]...\nTry 'rmx memory -h' for help.\n\nError: No such command 'organise'.\n")
+
+    def organise(self, memdir, *args, **kw) -> subprocess.CompletedProcess:
+        """`rmx memory organise MEMDIR ...`. The command must exist before any exit code is
+        read: click's own usage error is exit 2, the code the verb's refusals use too."""
+        cp = self.rmx("memory", "organise", str(memdir), *args, **kw)
+>       assert "No such command 'organise'" not in cp.stderr, \
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            f"rmx memory organise: no such command\n{said(cp)}"
+E       AssertionError: rmx memory organise: no such command
+E       exit 2
+E       --- stdout ---
+E       
+E       --- stderr ---
+E       Usage: rmx memory [OPTIONS] COMMAND [ARGS]...
+E       Try 'rmx memory -h' for help.
+E       
+E       Error: No such command 'organise'.
+
+tests/memory_organise_support.py:429: AssertionError
+___ test_rollback_refuses_an_archive_that_is_not_this_dirs[missing-archive] ____
+
+org = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-kssllka0'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-kssl...trix'), 'beta': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-kssllka0/beta/.refmatrix')}, pids={'beta': 39428}, held={})
+case = 'missing-archive'
+
+    @pytest.mark.parametrize("case", ["another-memdirs-archive", "missing-archive",
+                                      "archive-with-apply"])
+    def test_rollback_refuses_an_archive_that_is_not_this_dirs(org, case):
+        """R14. A rollback to another memdir's archive, or to a missing file, exits 2 naming it;
+        `archive` with `action=apply` on the MCP tool is a VerbArgsError. Nothing changes.
+        E at base: no such command / unknown tool."""
+        org.start("beta")
+        mem = fill_memdir(org.memdir("beta"))
+        arc = str(org.base / "no-such-archive.tar.gz")
+        if case == "another-memdirs-archive":
+            org.add_store("gamma", register=False)
+            other = fill_memdir(org.memdir("gamma"))
+            oa = org.organise(other, "--apply", "--json")
+            assert oa.returncode == 0, said(oa)
+            arc = as_json(oa)["backup"]
+        before, n = snapshot(mem), len(org.archives())
+        if case == "archive-with-apply":
+            res, text = _mcp("rmx_memory_organise", {"memory_dir": str(mem), "action": "apply",
+                                                     "archive": arc, "root": str(org.roots["beta"])})
+            assert res.get("isError") is True and "VerbArgsError" in text, text[:800]
+        else:
+>           cp = org.organise(mem, "--rollback", arc)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_memory_organise.py:682: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-kssllka0'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-kssl...trix'), 'beta': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-kssllka0/beta/.refmatrix')}, pids={'beta': 39428}, held={})
+memdir = PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-kssllka0/h/.claude/projects/-private-tmp-rmx-wpf9ocqj-t-o265-kssllka0-beta/memory')
+args = ('--rollback', '/private/tmp/rmx-wpf9ocqj/t/o265-kssllka0/no-such-archive.tar.gz')
+kw = {}
+cp = CompletedProcess(args=['/Users/rmxtest2/.venv-lane/bin/rmx', 'memory', 'organise', '/private/tmp/rmx-wpf9ocqj/t/o265-k..."Usage: rmx memory [OPTIONS] COMMAND [ARGS]...\nTry 'rmx memory -h' for help.\n\nError: No such command 'organise'.\n")
+
+    def organise(self, memdir, *args, **kw) -> subprocess.CompletedProcess:
+        """`rmx memory organise MEMDIR ...`. The command must exist before any exit code is
+        read: click's own usage error is exit 2, the code the verb's refusals use too."""
+        cp = self.rmx("memory", "organise", str(memdir), *args, **kw)
+>       assert "No such command 'organise'" not in cp.stderr, \
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            f"rmx memory organise: no such command\n{said(cp)}"
+E       AssertionError: rmx memory organise: no such command
+E       exit 2
+E       --- stdout ---
+E       
+E       --- stderr ---
+E       Usage: rmx memory [OPTIONS] COMMAND [ARGS]...
+E       Try 'rmx memory -h' for help.
+E       
+E       Error: No such command 'organise'.
+
+tests/memory_organise_support.py:429: AssertionError
+__ test_rollback_refuses_an_archive_that_is_not_this_dirs[archive-with-apply] __
+
+org = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-9c7brstg'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-9c7b...trix'), 'beta': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-9c7brstg/beta/.refmatrix')}, pids={'beta': 39497}, held={})
+case = 'archive-with-apply'
+
+    @pytest.mark.parametrize("case", ["another-memdirs-archive", "missing-archive",
+                                      "archive-with-apply"])
+    def test_rollback_refuses_an_archive_that_is_not_this_dirs(org, case):
+        """R14. A rollback to another memdir's archive, or to a missing file, exits 2 naming it;
+        `archive` with `action=apply` on the MCP tool is a VerbArgsError. Nothing changes.
+        E at base: no such command / unknown tool."""
+        org.start("beta")
+        mem = fill_memdir(org.memdir("beta"))
+        arc = str(org.base / "no-such-archive.tar.gz")
+        if case == "another-memdirs-archive":
+            org.add_store("gamma", register=False)
+            other = fill_memdir(org.memdir("gamma"))
+            oa = org.organise(other, "--apply", "--json")
+            assert oa.returncode == 0, said(oa)
+            arc = as_json(oa)["backup"]
+        before, n = snapshot(mem), len(org.archives())
+        if case == "archive-with-apply":
+>           res, text = _mcp("rmx_memory_organise", {"memory_dir": str(mem), "action": "apply",
+                                                     "archive": arc, "root": str(org.roots["beta"])})
+
+tests/test_memory_organise.py:678: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'rmx_memory_organise'
+args = {'action': 'apply', 'archive': '/private/tmp/rmx-wpf9ocqj/t/o265-9c7brstg/no-such-archive.tar.gz', 'memory_dir': '/pri...ate-tmp-rmx-wpf9ocqj-t-o265-9c7brstg-beta/memory', 'root': '/private/tmp/rmx-wpf9ocqj/t/o265-9c7brstg/beta/.refmatrix'}
+
+    def _mcp(name: str, args: dict) -> "tuple[dict, str]":
+        from refmatrix import mcp as mcp_mod
+        rep = mcp_mod.handle_message({"jsonrpc": "2.0", "id": 26, "method": "tools/call",
+                                      "params": {"name": name, "arguments": args}})
+        res = rep.get("result") or {}
+        text = " ".join(c.get("text", "") for c in res.get("content", []))
+>       assert res, f"MCP {name} gave no result: {rep}"
+E       AssertionError: MCP rmx_memory_organise gave no result: {'jsonrpc': '2.0', 'id': 26, 'error': {'code': -32602, 'message': 'unknown tool: rmx_memory_organise'}}
+E       assert {}
+
+tests/test_memory_organise.py:93: AssertionError
+_____ test_check_fails_on_each_finding_and_writes_nothing[a-file-to-move] ______
+
+org = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-csdpl1vy'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-csdp...trix'), 'beta': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-csdpl1vy/beta/.refmatrix')}, pids={'beta': 39575}, held={})
+case = 'a-file-to-move'
+
+    @pytest.mark.parametrize("case", _CHECK)
+    def test_check_fails_on_each_finding_and_writes_nothing(org, case):
+        """R15. On a clean organised dir, bridged: each finding alone makes `--check` exit 1 and
+        names it (`moved_legacy: 1` on its own line for a hand-moved file whose legacy row stayed);
+        `type_mismatch`, `by_prefix` and `unplaceable` alone, and the clean dir, exit 0. Bytes and
+        rows unchanged. E at base: no such command."""
+        org.start("beta")
+        mem = organised_memdir(org.memdir("beta"))
+        want, word = 1, None
+        if case == "a-file-to-move":
+            gmd(mem, "project_new.md", mtype="project")
+            word = "project_new"
+        elif case == "misfiled-stem":
+            gmd(mem, "feedback/savestate_mis.md", mtype="project")
+            word = "savestate_mis"
+        elif case == "mistyped-savestate":
+            gmd(mem, "savestates/savestate_c2.md", mtype="project", updated="2026-11-02")
+            word = "savestate_c2"
+        elif case == "only-reported-classes":
+            gmd(mem, "feedback/project_x.md", mtype="project")
+            gmd(mem, "feedback/feedback_untyped.md", mtype=None)
+            (mem / "notes_plain.md").write_text("# Plain\n\nNo frontmatter.\n", encoding="utf-8")
+            want = 0
+        elif case == "clean":
+            want = 0
+        elif case == "hand-moved-file-with-a-legacy-row":
+            # Bridged where it stood (the top level), with a legacy row on that path, then moved
+            # by hand into its folder: the bridge has not seen the move.
+            os.replace(mem / "project" / "project_one.md", mem / "project_one.md")
+        org.bridge("beta", mem)
+        if case == "duplicate-id":
+            gmd(mem, "project/dup_x.md", mtype="project", mid="twin_x")
+            gmd(mem, "feedback/dup_y.md", mtype="feedback", mid="twin_x")
+            word = "twin_x"
+        elif case == "hand-moved-file-with-a-legacy-row":
+            org.seed_legacy("beta", mem, "project_one.md")
+            os.replace(mem / "project_one.md", mem / "project" / "project_one.md")
+            word = "refresh_pending"
+        elif case == "mtype-repair":
+            org.retype("beta", "feedback_alpha", RS)
+            word = "mtype_repair"
+        elif case == "index-refuse":
+            (mem / "MEMORY.md").write_text(index_text([], prose=_prose_over(0.94)), encoding="utf-8")
+            gmd(mem, "project_late.md", mtype="project")
+            word = "refuse(prose-share)"
+        before, rows_before = snapshot(mem), org.rows("beta")
+>       cp = org.organise(mem, "--check")
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_memory_organise.py:743: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-csdpl1vy'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-csdp...trix'), 'beta': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-csdpl1vy/beta/.refmatrix')}, pids={'beta': 39575}, held={})
+memdir = PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-csdpl1vy/h/.claude/projects/-private-tmp-rmx-wpf9ocqj-t-o265-csdpl1vy-beta/memory')
+args = ('--check',), kw = {}
+cp = CompletedProcess(args=['/Users/rmxtest2/.venv-lane/bin/rmx', 'memory', 'organise', '/private/tmp/rmx-wpf9ocqj/t/o265-c..."Usage: rmx memory [OPTIONS] COMMAND [ARGS]...\nTry 'rmx memory -h' for help.\n\nError: No such command 'organise'.\n")
+
+    def organise(self, memdir, *args, **kw) -> subprocess.CompletedProcess:
+        """`rmx memory organise MEMDIR ...`. The command must exist before any exit code is
+        read: click's own usage error is exit 2, the code the verb's refusals use too."""
+        cp = self.rmx("memory", "organise", str(memdir), *args, **kw)
+>       assert "No such command 'organise'" not in cp.stderr, \
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            f"rmx memory organise: no such command\n{said(cp)}"
+E       AssertionError: rmx memory organise: no such command
+E       exit 2
+E       --- stdout ---
+E       
+E       --- stderr ---
+E       Usage: rmx memory [OPTIONS] COMMAND [ARGS]...
+E       Try 'rmx memory -h' for help.
+E       
+E       Error: No such command 'organise'.
+
+tests/memory_organise_support.py:429: AssertionError
+______ test_check_fails_on_each_finding_and_writes_nothing[misfiled-stem] ______
+
+org = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-hny0ia9l'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-hny0...trix'), 'beta': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-hny0ia9l/beta/.refmatrix')}, pids={'beta': 39660}, held={})
+case = 'misfiled-stem'
+
+    @pytest.mark.parametrize("case", _CHECK)
+    def test_check_fails_on_each_finding_and_writes_nothing(org, case):
+        """R15. On a clean organised dir, bridged: each finding alone makes `--check` exit 1 and
+        names it (`moved_legacy: 1` on its own line for a hand-moved file whose legacy row stayed);
+        `type_mismatch`, `by_prefix` and `unplaceable` alone, and the clean dir, exit 0. Bytes and
+        rows unchanged. E at base: no such command."""
+        org.start("beta")
+        mem = organised_memdir(org.memdir("beta"))
+        want, word = 1, None
+        if case == "a-file-to-move":
+            gmd(mem, "project_new.md", mtype="project")
+            word = "project_new"
+        elif case == "misfiled-stem":
+            gmd(mem, "feedback/savestate_mis.md", mtype="project")
+            word = "savestate_mis"
+        elif case == "mistyped-savestate":
+            gmd(mem, "savestates/savestate_c2.md", mtype="project", updated="2026-11-02")
+            word = "savestate_c2"
+        elif case == "only-reported-classes":
+            gmd(mem, "feedback/project_x.md", mtype="project")
+            gmd(mem, "feedback/feedback_untyped.md", mtype=None)
+            (mem / "notes_plain.md").write_text("# Plain\n\nNo frontmatter.\n", encoding="utf-8")
+            want = 0
+        elif case == "clean":
+            want = 0
+        elif case == "hand-moved-file-with-a-legacy-row":
+            # Bridged where it stood (the top level), with a legacy row on that path, then moved
+            # by hand into its folder: the bridge has not seen the move.
+            os.replace(mem / "project" / "project_one.md", mem / "project_one.md")
+        org.bridge("beta", mem)
+        if case == "duplicate-id":
+            gmd(mem, "project/dup_x.md", mtype="project", mid="twin_x")
+            gmd(mem, "feedback/dup_y.md", mtype="feedback", mid="twin_x")
+            word = "twin_x"
+        elif case == "hand-moved-file-with-a-legacy-row":
+            org.seed_legacy("beta", mem, "project_one.md")
+            os.replace(mem / "project_one.md", mem / "project" / "project_one.md")
+            word = "refresh_pending"
+        elif case == "mtype-repair":
+            org.retype("beta", "feedback_alpha", RS)
+            word = "mtype_repair"
+        elif case == "index-refuse":
+            (mem / "MEMORY.md").write_text(index_text([], prose=_prose_over(0.94)), encoding="utf-8")
+            gmd(mem, "project_late.md", mtype="project")
+            word = "refuse(prose-share)"
+        before, rows_before = snapshot(mem), org.rows("beta")
+>       cp = org.organise(mem, "--check")
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_memory_organise.py:743: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-hny0ia9l'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-hny0...trix'), 'beta': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-hny0ia9l/beta/.refmatrix')}, pids={'beta': 39660}, held={})
+memdir = PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-hny0ia9l/h/.claude/projects/-private-tmp-rmx-wpf9ocqj-t-o265-hny0ia9l-beta/memory')
+args = ('--check',), kw = {}
+cp = CompletedProcess(args=['/Users/rmxtest2/.venv-lane/bin/rmx', 'memory', 'organise', '/private/tmp/rmx-wpf9ocqj/t/o265-h..."Usage: rmx memory [OPTIONS] COMMAND [ARGS]...\nTry 'rmx memory -h' for help.\n\nError: No such command 'organise'.\n")
+
+    def organise(self, memdir, *args, **kw) -> subprocess.CompletedProcess:
+        """`rmx memory organise MEMDIR ...`. The command must exist before any exit code is
+        read: click's own usage error is exit 2, the code the verb's refusals use too."""
+        cp = self.rmx("memory", "organise", str(memdir), *args, **kw)
+>       assert "No such command 'organise'" not in cp.stderr, \
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            f"rmx memory organise: no such command\n{said(cp)}"
+E       AssertionError: rmx memory organise: no such command
+E       exit 2
+E       --- stdout ---
+E       
+E       --- stderr ---
+E       Usage: rmx memory [OPTIONS] COMMAND [ARGS]...
+E       Try 'rmx memory -h' for help.
+E       
+E       Error: No such command 'organise'.
+
+tests/memory_organise_support.py:429: AssertionError
+___ test_check_fails_on_each_finding_and_writes_nothing[mistyped-savestate] ____
+
+org = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-gtbpo4bd'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-gtbp...trix'), 'beta': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-gtbpo4bd/beta/.refmatrix')}, pids={'beta': 39714}, held={})
+case = 'mistyped-savestate'
+
+    @pytest.mark.parametrize("case", _CHECK)
+    def test_check_fails_on_each_finding_and_writes_nothing(org, case):
+        """R15. On a clean organised dir, bridged: each finding alone makes `--check` exit 1 and
+        names it (`moved_legacy: 1` on its own line for a hand-moved file whose legacy row stayed);
+        `type_mismatch`, `by_prefix` and `unplaceable` alone, and the clean dir, exit 0. Bytes and
+        rows unchanged. E at base: no such command."""
+        org.start("beta")
+        mem = organised_memdir(org.memdir("beta"))
+        want, word = 1, None
+        if case == "a-file-to-move":
+            gmd(mem, "project_new.md", mtype="project")
+            word = "project_new"
+        elif case == "misfiled-stem":
+            gmd(mem, "feedback/savestate_mis.md", mtype="project")
+            word = "savestate_mis"
+        elif case == "mistyped-savestate":
+            gmd(mem, "savestates/savestate_c2.md", mtype="project", updated="2026-11-02")
+            word = "savestate_c2"
+        elif case == "only-reported-classes":
+            gmd(mem, "feedback/project_x.md", mtype="project")
+            gmd(mem, "feedback/feedback_untyped.md", mtype=None)
+            (mem / "notes_plain.md").write_text("# Plain\n\nNo frontmatter.\n", encoding="utf-8")
+            want = 0
+        elif case == "clean":
+            want = 0
+        elif case == "hand-moved-file-with-a-legacy-row":
+            # Bridged where it stood (the top level), with a legacy row on that path, then moved
+            # by hand into its folder: the bridge has not seen the move.
+            os.replace(mem / "project" / "project_one.md", mem / "project_one.md")
+        org.bridge("beta", mem)
+        if case == "duplicate-id":
+            gmd(mem, "project/dup_x.md", mtype="project", mid="twin_x")
+            gmd(mem, "feedback/dup_y.md", mtype="feedback", mid="twin_x")
+            word = "twin_x"
+        elif case == "hand-moved-file-with-a-legacy-row":
+            org.seed_legacy("beta", mem, "project_one.md")
+            os.replace(mem / "project_one.md", mem / "project" / "project_one.md")
+            word = "refresh_pending"
+        elif case == "mtype-repair":
+            org.retype("beta", "feedback_alpha", RS)
+            word = "mtype_repair"
+        elif case == "index-refuse":
+            (mem / "MEMORY.md").write_text(index_text([], prose=_prose_over(0.94)), encoding="utf-8")
+            gmd(mem, "project_late.md", mtype="project")
+            word = "refuse(prose-share)"
+        before, rows_before = snapshot(mem), org.rows("beta")
+>       cp = org.organise(mem, "--check")
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_memory_organise.py:743: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-gtbpo4bd'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-gtbp...trix'), 'beta': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-gtbpo4bd/beta/.refmatrix')}, pids={'beta': 39714}, held={})
+memdir = PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-gtbpo4bd/h/.claude/projects/-private-tmp-rmx-wpf9ocqj-t-o265-gtbpo4bd-beta/memory')
+args = ('--check',), kw = {}
+cp = CompletedProcess(args=['/Users/rmxtest2/.venv-lane/bin/rmx', 'memory', 'organise', '/private/tmp/rmx-wpf9ocqj/t/o265-g..."Usage: rmx memory [OPTIONS] COMMAND [ARGS]...\nTry 'rmx memory -h' for help.\n\nError: No such command 'organise'.\n")
+
+    def organise(self, memdir, *args, **kw) -> subprocess.CompletedProcess:
+        """`rmx memory organise MEMDIR ...`. The command must exist before any exit code is
+        read: click's own usage error is exit 2, the code the verb's refusals use too."""
+        cp = self.rmx("memory", "organise", str(memdir), *args, **kw)
+>       assert "No such command 'organise'" not in cp.stderr, \
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            f"rmx memory organise: no such command\n{said(cp)}"
+E       AssertionError: rmx memory organise: no such command
+E       exit 2
+E       --- stdout ---
+E       
+E       --- stderr ---
+E       Usage: rmx memory [OPTIONS] COMMAND [ARGS]...
+E       Try 'rmx memory -h' for help.
+E       
+E       Error: No such command 'organise'.
+
+tests/memory_organise_support.py:429: AssertionError
+______ test_check_fails_on_each_finding_and_writes_nothing[duplicate-id] _______
+
+org = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-r6e229wj'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-r6e2...trix'), 'beta': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-r6e229wj/beta/.refmatrix')}, pids={'beta': 39809}, held={})
+case = 'duplicate-id'
+
+    @pytest.mark.parametrize("case", _CHECK)
+    def test_check_fails_on_each_finding_and_writes_nothing(org, case):
+        """R15. On a clean organised dir, bridged: each finding alone makes `--check` exit 1 and
+        names it (`moved_legacy: 1` on its own line for a hand-moved file whose legacy row stayed);
+        `type_mismatch`, `by_prefix` and `unplaceable` alone, and the clean dir, exit 0. Bytes and
+        rows unchanged. E at base: no such command."""
+        org.start("beta")
+        mem = organised_memdir(org.memdir("beta"))
+        want, word = 1, None
+        if case == "a-file-to-move":
+            gmd(mem, "project_new.md", mtype="project")
+            word = "project_new"
+        elif case == "misfiled-stem":
+            gmd(mem, "feedback/savestate_mis.md", mtype="project")
+            word = "savestate_mis"
+        elif case == "mistyped-savestate":
+            gmd(mem, "savestates/savestate_c2.md", mtype="project", updated="2026-11-02")
+            word = "savestate_c2"
+        elif case == "only-reported-classes":
+            gmd(mem, "feedback/project_x.md", mtype="project")
+            gmd(mem, "feedback/feedback_untyped.md", mtype=None)
+            (mem / "notes_plain.md").write_text("# Plain\n\nNo frontmatter.\n", encoding="utf-8")
+            want = 0
+        elif case == "clean":
+            want = 0
+        elif case == "hand-moved-file-with-a-legacy-row":
+            # Bridged where it stood (the top level), with a legacy row on that path, then moved
+            # by hand into its folder: the bridge has not seen the move.
+            os.replace(mem / "project" / "project_one.md", mem / "project_one.md")
+        org.bridge("beta", mem)
+        if case == "duplicate-id":
+            gmd(mem, "project/dup_x.md", mtype="project", mid="twin_x")
+            gmd(mem, "feedback/dup_y.md", mtype="feedback", mid="twin_x")
+            word = "twin_x"
+        elif case == "hand-moved-file-with-a-legacy-row":
+            org.seed_legacy("beta", mem, "project_one.md")
+            os.replace(mem / "project_one.md", mem / "project" / "project_one.md")
+            word = "refresh_pending"
+        elif case == "mtype-repair":
+            org.retype("beta", "feedback_alpha", RS)
+            word = "mtype_repair"
+        elif case == "index-refuse":
+            (mem / "MEMORY.md").write_text(index_text([], prose=_prose_over(0.94)), encoding="utf-8")
+            gmd(mem, "project_late.md", mtype="project")
+            word = "refuse(prose-share)"
+        before, rows_before = snapshot(mem), org.rows("beta")
+>       cp = org.organise(mem, "--check")
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_memory_organise.py:743: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-r6e229wj'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-r6e2...trix'), 'beta': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-r6e229wj/beta/.refmatrix')}, pids={'beta': 39809}, held={})
+memdir = PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-r6e229wj/h/.claude/projects/-private-tmp-rmx-wpf9ocqj-t-o265-r6e229wj-beta/memory')
+args = ('--check',), kw = {}
+cp = CompletedProcess(args=['/Users/rmxtest2/.venv-lane/bin/rmx', 'memory', 'organise', '/private/tmp/rmx-wpf9ocqj/t/o265-r..."Usage: rmx memory [OPTIONS] COMMAND [ARGS]...\nTry 'rmx memory -h' for help.\n\nError: No such command 'organise'.\n")
+
+    def organise(self, memdir, *args, **kw) -> subprocess.CompletedProcess:
+        """`rmx memory organise MEMDIR ...`. The command must exist before any exit code is
+        read: click's own usage error is exit 2, the code the verb's refusals use too."""
+        cp = self.rmx("memory", "organise", str(memdir), *args, **kw)
+>       assert "No such command 'organise'" not in cp.stderr, \
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            f"rmx memory organise: no such command\n{said(cp)}"
+E       AssertionError: rmx memory organise: no such command
+E       exit 2
+E       --- stdout ---
+E       
+E       --- stderr ---
+E       Usage: rmx memory [OPTIONS] COMMAND [ARGS]...
+E       Try 'rmx memory -h' for help.
+E       
+E       Error: No such command 'organise'.
+
+tests/memory_organise_support.py:429: AssertionError
+_ test_check_fails_on_each_finding_and_writes_nothing[hand-moved-file-with-a-legacy-row] _
+
+org = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-uo39mlmm'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-uo39...trix'), 'beta': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-uo39mlmm/beta/.refmatrix')}, pids={'beta': 39876}, held={})
+case = 'hand-moved-file-with-a-legacy-row'
+
+    @pytest.mark.parametrize("case", _CHECK)
+    def test_check_fails_on_each_finding_and_writes_nothing(org, case):
+        """R15. On a clean organised dir, bridged: each finding alone makes `--check` exit 1 and
+        names it (`moved_legacy: 1` on its own line for a hand-moved file whose legacy row stayed);
+        `type_mismatch`, `by_prefix` and `unplaceable` alone, and the clean dir, exit 0. Bytes and
+        rows unchanged. E at base: no such command."""
+        org.start("beta")
+        mem = organised_memdir(org.memdir("beta"))
+        want, word = 1, None
+        if case == "a-file-to-move":
+            gmd(mem, "project_new.md", mtype="project")
+            word = "project_new"
+        elif case == "misfiled-stem":
+            gmd(mem, "feedback/savestate_mis.md", mtype="project")
+            word = "savestate_mis"
+        elif case == "mistyped-savestate":
+            gmd(mem, "savestates/savestate_c2.md", mtype="project", updated="2026-11-02")
+            word = "savestate_c2"
+        elif case == "only-reported-classes":
+            gmd(mem, "feedback/project_x.md", mtype="project")
+            gmd(mem, "feedback/feedback_untyped.md", mtype=None)
+            (mem / "notes_plain.md").write_text("# Plain\n\nNo frontmatter.\n", encoding="utf-8")
+            want = 0
+        elif case == "clean":
+            want = 0
+        elif case == "hand-moved-file-with-a-legacy-row":
+            # Bridged where it stood (the top level), with a legacy row on that path, then moved
+            # by hand into its folder: the bridge has not seen the move.
+            os.replace(mem / "project" / "project_one.md", mem / "project_one.md")
+        org.bridge("beta", mem)
+        if case == "duplicate-id":
+            gmd(mem, "project/dup_x.md", mtype="project", mid="twin_x")
+            gmd(mem, "feedback/dup_y.md", mtype="feedback", mid="twin_x")
+            word = "twin_x"
+        elif case == "hand-moved-file-with-a-legacy-row":
+            org.seed_legacy("beta", mem, "project_one.md")
+            os.replace(mem / "project_one.md", mem / "project" / "project_one.md")
+            word = "refresh_pending"
+        elif case == "mtype-repair":
+            org.retype("beta", "feedback_alpha", RS)
+            word = "mtype_repair"
+        elif case == "index-refuse":
+            (mem / "MEMORY.md").write_text(index_text([], prose=_prose_over(0.94)), encoding="utf-8")
+            gmd(mem, "project_late.md", mtype="project")
+            word = "refuse(prose-share)"
+        before, rows_before = snapshot(mem), org.rows("beta")
+>       cp = org.organise(mem, "--check")
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_memory_organise.py:743: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-uo39mlmm'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-uo39...trix'), 'beta': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-uo39mlmm/beta/.refmatrix')}, pids={'beta': 39876}, held={})
+memdir = PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-uo39mlmm/h/.claude/projects/-private-tmp-rmx-wpf9ocqj-t-o265-uo39mlmm-beta/memory')
+args = ('--check',), kw = {}
+cp = CompletedProcess(args=['/Users/rmxtest2/.venv-lane/bin/rmx', 'memory', 'organise', '/private/tmp/rmx-wpf9ocqj/t/o265-u..."Usage: rmx memory [OPTIONS] COMMAND [ARGS]...\nTry 'rmx memory -h' for help.\n\nError: No such command 'organise'.\n")
+
+    def organise(self, memdir, *args, **kw) -> subprocess.CompletedProcess:
+        """`rmx memory organise MEMDIR ...`. The command must exist before any exit code is
+        read: click's own usage error is exit 2, the code the verb's refusals use too."""
+        cp = self.rmx("memory", "organise", str(memdir), *args, **kw)
+>       assert "No such command 'organise'" not in cp.stderr, \
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            f"rmx memory organise: no such command\n{said(cp)}"
+E       AssertionError: rmx memory organise: no such command
+E       exit 2
+E       --- stdout ---
+E       
+E       --- stderr ---
+E       Usage: rmx memory [OPTIONS] COMMAND [ARGS]...
+E       Try 'rmx memory -h' for help.
+E       
+E       Error: No such command 'organise'.
+
+tests/memory_organise_support.py:429: AssertionError
+______ test_check_fails_on_each_finding_and_writes_nothing[mtype-repair] _______
+
+org = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-fj0dwd_v'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-fj0d...trix'), 'beta': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-fj0dwd_v/beta/.refmatrix')}, pids={'beta': 40046}, held={})
+case = 'mtype-repair'
+
+    @pytest.mark.parametrize("case", _CHECK)
+    def test_check_fails_on_each_finding_and_writes_nothing(org, case):
+        """R15. On a clean organised dir, bridged: each finding alone makes `--check` exit 1 and
+        names it (`moved_legacy: 1` on its own line for a hand-moved file whose legacy row stayed);
+        `type_mismatch`, `by_prefix` and `unplaceable` alone, and the clean dir, exit 0. Bytes and
+        rows unchanged. E at base: no such command."""
+        org.start("beta")
+        mem = organised_memdir(org.memdir("beta"))
+        want, word = 1, None
+        if case == "a-file-to-move":
+            gmd(mem, "project_new.md", mtype="project")
+            word = "project_new"
+        elif case == "misfiled-stem":
+            gmd(mem, "feedback/savestate_mis.md", mtype="project")
+            word = "savestate_mis"
+        elif case == "mistyped-savestate":
+            gmd(mem, "savestates/savestate_c2.md", mtype="project", updated="2026-11-02")
+            word = "savestate_c2"
+        elif case == "only-reported-classes":
+            gmd(mem, "feedback/project_x.md", mtype="project")
+            gmd(mem, "feedback/feedback_untyped.md", mtype=None)
+            (mem / "notes_plain.md").write_text("# Plain\n\nNo frontmatter.\n", encoding="utf-8")
+            want = 0
+        elif case == "clean":
+            want = 0
+        elif case == "hand-moved-file-with-a-legacy-row":
+            # Bridged where it stood (the top level), with a legacy row on that path, then moved
+            # by hand into its folder: the bridge has not seen the move.
+            os.replace(mem / "project" / "project_one.md", mem / "project_one.md")
+        org.bridge("beta", mem)
+        if case == "duplicate-id":
+            gmd(mem, "project/dup_x.md", mtype="project", mid="twin_x")
+            gmd(mem, "feedback/dup_y.md", mtype="feedback", mid="twin_x")
+            word = "twin_x"
+        elif case == "hand-moved-file-with-a-legacy-row":
+            org.seed_legacy("beta", mem, "project_one.md")
+            os.replace(mem / "project_one.md", mem / "project" / "project_one.md")
+            word = "refresh_pending"
+        elif case == "mtype-repair":
+            org.retype("beta", "feedback_alpha", RS)
+            word = "mtype_repair"
+        elif case == "index-refuse":
+            (mem / "MEMORY.md").write_text(index_text([], prose=_prose_over(0.94)), encoding="utf-8")
+            gmd(mem, "project_late.md", mtype="project")
+            word = "refuse(prose-share)"
+        before, rows_before = snapshot(mem), org.rows("beta")
+>       cp = org.organise(mem, "--check")
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_memory_organise.py:743: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-fj0dwd_v'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-fj0d...trix'), 'beta': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-fj0dwd_v/beta/.refmatrix')}, pids={'beta': 40046}, held={})
+memdir = PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-fj0dwd_v/h/.claude/projects/-private-tmp-rmx-wpf9ocqj-t-o265-fj0dwd-v-beta/memory')
+args = ('--check',), kw = {}
+cp = CompletedProcess(args=['/Users/rmxtest2/.venv-lane/bin/rmx', 'memory', 'organise', '/private/tmp/rmx-wpf9ocqj/t/o265-f..."Usage: rmx memory [OPTIONS] COMMAND [ARGS]...\nTry 'rmx memory -h' for help.\n\nError: No such command 'organise'.\n")
+
+    def organise(self, memdir, *args, **kw) -> subprocess.CompletedProcess:
+        """`rmx memory organise MEMDIR ...`. The command must exist before any exit code is
+        read: click's own usage error is exit 2, the code the verb's refusals use too."""
+        cp = self.rmx("memory", "organise", str(memdir), *args, **kw)
+>       assert "No such command 'organise'" not in cp.stderr, \
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            f"rmx memory organise: no such command\n{said(cp)}"
+E       AssertionError: rmx memory organise: no such command
+E       exit 2
+E       --- stdout ---
+E       
+E       --- stderr ---
+E       Usage: rmx memory [OPTIONS] COMMAND [ARGS]...
+E       Try 'rmx memory -h' for help.
+E       
+E       Error: No such command 'organise'.
+
+tests/memory_organise_support.py:429: AssertionError
+______ test_check_fails_on_each_finding_and_writes_nothing[index-refuse] _______
+
+org = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-ymelq84f'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-ymel...trix'), 'beta': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-ymelq84f/beta/.refmatrix')}, pids={'beta': 40107}, held={})
+case = 'index-refuse'
+
+    @pytest.mark.parametrize("case", _CHECK)
+    def test_check_fails_on_each_finding_and_writes_nothing(org, case):
+        """R15. On a clean organised dir, bridged: each finding alone makes `--check` exit 1 and
+        names it (`moved_legacy: 1` on its own line for a hand-moved file whose legacy row stayed);
+        `type_mismatch`, `by_prefix` and `unplaceable` alone, and the clean dir, exit 0. Bytes and
+        rows unchanged. E at base: no such command."""
+        org.start("beta")
+        mem = organised_memdir(org.memdir("beta"))
+        want, word = 1, None
+        if case == "a-file-to-move":
+            gmd(mem, "project_new.md", mtype="project")
+            word = "project_new"
+        elif case == "misfiled-stem":
+            gmd(mem, "feedback/savestate_mis.md", mtype="project")
+            word = "savestate_mis"
+        elif case == "mistyped-savestate":
+            gmd(mem, "savestates/savestate_c2.md", mtype="project", updated="2026-11-02")
+            word = "savestate_c2"
+        elif case == "only-reported-classes":
+            gmd(mem, "feedback/project_x.md", mtype="project")
+            gmd(mem, "feedback/feedback_untyped.md", mtype=None)
+            (mem / "notes_plain.md").write_text("# Plain\n\nNo frontmatter.\n", encoding="utf-8")
+            want = 0
+        elif case == "clean":
+            want = 0
+        elif case == "hand-moved-file-with-a-legacy-row":
+            # Bridged where it stood (the top level), with a legacy row on that path, then moved
+            # by hand into its folder: the bridge has not seen the move.
+            os.replace(mem / "project" / "project_one.md", mem / "project_one.md")
+        org.bridge("beta", mem)
+        if case == "duplicate-id":
+            gmd(mem, "project/dup_x.md", mtype="project", mid="twin_x")
+            gmd(mem, "feedback/dup_y.md", mtype="feedback", mid="twin_x")
+            word = "twin_x"
+        elif case == "hand-moved-file-with-a-legacy-row":
+            org.seed_legacy("beta", mem, "project_one.md")
+            os.replace(mem / "project_one.md", mem / "project" / "project_one.md")
+            word = "refresh_pending"
+        elif case == "mtype-repair":
+            org.retype("beta", "feedback_alpha", RS)
+            word = "mtype_repair"
+        elif case == "index-refuse":
+            (mem / "MEMORY.md").write_text(index_text([], prose=_prose_over(0.94)), encoding="utf-8")
+            gmd(mem, "project_late.md", mtype="project")
+            word = "refuse(prose-share)"
+        before, rows_before = snapshot(mem), org.rows("beta")
+>       cp = org.organise(mem, "--check")
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_memory_organise.py:743: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-ymelq84f'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-ymel...trix'), 'beta': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-ymelq84f/beta/.refmatrix')}, pids={'beta': 40107}, held={})
+memdir = PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-ymelq84f/h/.claude/projects/-private-tmp-rmx-wpf9ocqj-t-o265-ymelq84f-beta/memory')
+args = ('--check',), kw = {}
+cp = CompletedProcess(args=['/Users/rmxtest2/.venv-lane/bin/rmx', 'memory', 'organise', '/private/tmp/rmx-wpf9ocqj/t/o265-y..."Usage: rmx memory [OPTIONS] COMMAND [ARGS]...\nTry 'rmx memory -h' for help.\n\nError: No such command 'organise'.\n")
+
+    def organise(self, memdir, *args, **kw) -> subprocess.CompletedProcess:
+        """`rmx memory organise MEMDIR ...`. The command must exist before any exit code is
+        read: click's own usage error is exit 2, the code the verb's refusals use too."""
+        cp = self.rmx("memory", "organise", str(memdir), *args, **kw)
+>       assert "No such command 'organise'" not in cp.stderr, \
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            f"rmx memory organise: no such command\n{said(cp)}"
+E       AssertionError: rmx memory organise: no such command
+E       exit 2
+E       --- stdout ---
+E       
+E       --- stderr ---
+E       Usage: rmx memory [OPTIONS] COMMAND [ARGS]...
+E       Try 'rmx memory -h' for help.
+E       
+E       Error: No such command 'organise'.
+
+tests/memory_organise_support.py:429: AssertionError
+__ test_check_fails_on_each_finding_and_writes_nothing[only-reported-classes] __
+
+org = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-o0bh0vjd'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-o0bh...trix'), 'beta': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-o0bh0vjd/beta/.refmatrix')}, pids={'beta': 40324}, held={})
+case = 'only-reported-classes'
+
+    @pytest.mark.parametrize("case", _CHECK)
+    def test_check_fails_on_each_finding_and_writes_nothing(org, case):
+        """R15. On a clean organised dir, bridged: each finding alone makes `--check` exit 1 and
+        names it (`moved_legacy: 1` on its own line for a hand-moved file whose legacy row stayed);
+        `type_mismatch`, `by_prefix` and `unplaceable` alone, and the clean dir, exit 0. Bytes and
+        rows unchanged. E at base: no such command."""
+        org.start("beta")
+        mem = organised_memdir(org.memdir("beta"))
+        want, word = 1, None
+        if case == "a-file-to-move":
+            gmd(mem, "project_new.md", mtype="project")
+            word = "project_new"
+        elif case == "misfiled-stem":
+            gmd(mem, "feedback/savestate_mis.md", mtype="project")
+            word = "savestate_mis"
+        elif case == "mistyped-savestate":
+            gmd(mem, "savestates/savestate_c2.md", mtype="project", updated="2026-11-02")
+            word = "savestate_c2"
+        elif case == "only-reported-classes":
+            gmd(mem, "feedback/project_x.md", mtype="project")
+            gmd(mem, "feedback/feedback_untyped.md", mtype=None)
+            (mem / "notes_plain.md").write_text("# Plain\n\nNo frontmatter.\n", encoding="utf-8")
+            want = 0
+        elif case == "clean":
+            want = 0
+        elif case == "hand-moved-file-with-a-legacy-row":
+            # Bridged where it stood (the top level), with a legacy row on that path, then moved
+            # by hand into its folder: the bridge has not seen the move.
+            os.replace(mem / "project" / "project_one.md", mem / "project_one.md")
+        org.bridge("beta", mem)
+        if case == "duplicate-id":
+            gmd(mem, "project/dup_x.md", mtype="project", mid="twin_x")
+            gmd(mem, "feedback/dup_y.md", mtype="feedback", mid="twin_x")
+            word = "twin_x"
+        elif case == "hand-moved-file-with-a-legacy-row":
+            org.seed_legacy("beta", mem, "project_one.md")
+            os.replace(mem / "project_one.md", mem / "project" / "project_one.md")
+            word = "refresh_pending"
+        elif case == "mtype-repair":
+            org.retype("beta", "feedback_alpha", RS)
+            word = "mtype_repair"
+        elif case == "index-refuse":
+            (mem / "MEMORY.md").write_text(index_text([], prose=_prose_over(0.94)), encoding="utf-8")
+            gmd(mem, "project_late.md", mtype="project")
+            word = "refuse(prose-share)"
+        before, rows_before = snapshot(mem), org.rows("beta")
+>       cp = org.organise(mem, "--check")
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_memory_organise.py:743: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-o0bh0vjd'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-o0bh...trix'), 'beta': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-o0bh0vjd/beta/.refmatrix')}, pids={'beta': 40324}, held={})
+memdir = PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-o0bh0vjd/h/.claude/projects/-private-tmp-rmx-wpf9ocqj-t-o265-o0bh0vjd-beta/memory')
+args = ('--check',), kw = {}
+cp = CompletedProcess(args=['/Users/rmxtest2/.venv-lane/bin/rmx', 'memory', 'organise', '/private/tmp/rmx-wpf9ocqj/t/o265-o..."Usage: rmx memory [OPTIONS] COMMAND [ARGS]...\nTry 'rmx memory -h' for help.\n\nError: No such command 'organise'.\n")
+
+    def organise(self, memdir, *args, **kw) -> subprocess.CompletedProcess:
+        """`rmx memory organise MEMDIR ...`. The command must exist before any exit code is
+        read: click's own usage error is exit 2, the code the verb's refusals use too."""
+        cp = self.rmx("memory", "organise", str(memdir), *args, **kw)
+>       assert "No such command 'organise'" not in cp.stderr, \
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            f"rmx memory organise: no such command\n{said(cp)}"
+E       AssertionError: rmx memory organise: no such command
+E       exit 2
+E       --- stdout ---
+E       
+E       --- stderr ---
+E       Usage: rmx memory [OPTIONS] COMMAND [ARGS]...
+E       Try 'rmx memory -h' for help.
+E       
+E       Error: No such command 'organise'.
+
+tests/memory_organise_support.py:429: AssertionError
+__________ test_check_fails_on_each_finding_and_writes_nothing[clean] __________
+
+org = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-qukt3c_e'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-qukt...trix'), 'beta': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-qukt3c_e/beta/.refmatrix')}, pids={'beta': 40470}, held={})
+case = 'clean'
+
+    @pytest.mark.parametrize("case", _CHECK)
+    def test_check_fails_on_each_finding_and_writes_nothing(org, case):
+        """R15. On a clean organised dir, bridged: each finding alone makes `--check` exit 1 and
+        names it (`moved_legacy: 1` on its own line for a hand-moved file whose legacy row stayed);
+        `type_mismatch`, `by_prefix` and `unplaceable` alone, and the clean dir, exit 0. Bytes and
+        rows unchanged. E at base: no such command."""
+        org.start("beta")
+        mem = organised_memdir(org.memdir("beta"))
+        want, word = 1, None
+        if case == "a-file-to-move":
+            gmd(mem, "project_new.md", mtype="project")
+            word = "project_new"
+        elif case == "misfiled-stem":
+            gmd(mem, "feedback/savestate_mis.md", mtype="project")
+            word = "savestate_mis"
+        elif case == "mistyped-savestate":
+            gmd(mem, "savestates/savestate_c2.md", mtype="project", updated="2026-11-02")
+            word = "savestate_c2"
+        elif case == "only-reported-classes":
+            gmd(mem, "feedback/project_x.md", mtype="project")
+            gmd(mem, "feedback/feedback_untyped.md", mtype=None)
+            (mem / "notes_plain.md").write_text("# Plain\n\nNo frontmatter.\n", encoding="utf-8")
+            want = 0
+        elif case == "clean":
+            want = 0
+        elif case == "hand-moved-file-with-a-legacy-row":
+            # Bridged where it stood (the top level), with a legacy row on that path, then moved
+            # by hand into its folder: the bridge has not seen the move.
+            os.replace(mem / "project" / "project_one.md", mem / "project_one.md")
+        org.bridge("beta", mem)
+        if case == "duplicate-id":
+            gmd(mem, "project/dup_x.md", mtype="project", mid="twin_x")
+            gmd(mem, "feedback/dup_y.md", mtype="feedback", mid="twin_x")
+            word = "twin_x"
+        elif case == "hand-moved-file-with-a-legacy-row":
+            org.seed_legacy("beta", mem, "project_one.md")
+            os.replace(mem / "project_one.md", mem / "project" / "project_one.md")
+            word = "refresh_pending"
+        elif case == "mtype-repair":
+            org.retype("beta", "feedback_alpha", RS)
+            word = "mtype_repair"
+        elif case == "index-refuse":
+            (mem / "MEMORY.md").write_text(index_text([], prose=_prose_over(0.94)), encoding="utf-8")
+            gmd(mem, "project_late.md", mtype="project")
+            word = "refuse(prose-share)"
+        before, rows_before = snapshot(mem), org.rows("beta")
+>       cp = org.organise(mem, "--check")
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_memory_organise.py:743: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-qukt3c_e'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-qukt...trix'), 'beta': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-qukt3c_e/beta/.refmatrix')}, pids={'beta': 40470}, held={})
+memdir = PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-qukt3c_e/h/.claude/projects/-private-tmp-rmx-wpf9ocqj-t-o265-qukt3c-e-beta/memory')
+args = ('--check',), kw = {}
+cp = CompletedProcess(args=['/Users/rmxtest2/.venv-lane/bin/rmx', 'memory', 'organise', '/private/tmp/rmx-wpf9ocqj/t/o265-q..."Usage: rmx memory [OPTIONS] COMMAND [ARGS]...\nTry 'rmx memory -h' for help.\n\nError: No such command 'organise'.\n")
+
+    def organise(self, memdir, *args, **kw) -> subprocess.CompletedProcess:
+        """`rmx memory organise MEMDIR ...`. The command must exist before any exit code is
+        read: click's own usage error is exit 2, the code the verb's refusals use too."""
+        cp = self.rmx("memory", "organise", str(memdir), *args, **kw)
+>       assert "No such command 'organise'" not in cp.stderr, \
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            f"rmx memory organise: no such command\n{said(cp)}"
+E       AssertionError: rmx memory organise: no such command
+E       exit 2
+E       --- stdout ---
+E       
+E       --- stderr ---
+E       Usage: rmx memory [OPTIONS] COMMAND [ARGS]...
+E       Try 'rmx memory -h' for help.
+E       
+E       Error: No such command 'organise'.
+
+tests/memory_organise_support.py:429: AssertionError
+_____________________ test_apply_repairs_sticky_rows_once ______________________
+
+org = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-hnyu_4ut'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-hnyu...trix'), 'beta': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-hnyu_4ut/beta/.refmatrix')}, pids={'beta': 40480}, held={})
+
+    def test_apply_repairs_sticky_rows_once(org):
+        """R18. beta holds bug-213's wrong row (`feedback/savestate_misfiled.md`, a `project` file,
+        stored `session/recall-state`, its hash unchanged so a bridge skips it): the preview counts
+        `mtype_repair: 1`; the apply repairs it through the hash clear (`forced: 1`); a second
+        apply repairs 0. E at base: no such command."""
+        org.start("beta")
+        mem = fill_memdir(org.memdir("beta"))
+        org.bridge("beta", mem)
+        org.retype("beta", "savestate_misfiled", RS)
+>       pre = org.organise(mem, "--json")
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_memory_organise.py:770: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-hnyu_4ut'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-hnyu...trix'), 'beta': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-hnyu_4ut/beta/.refmatrix')}, pids={'beta': 40480}, held={})
+memdir = PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-hnyu_4ut/h/.claude/projects/-private-tmp-rmx-wpf9ocqj-t-o265-hnyu-4ut-beta/memory')
+args = ('--json',), kw = {}
+cp = CompletedProcess(args=['/Users/rmxtest2/.venv-lane/bin/rmx', 'memory', 'organise', '/private/tmp/rmx-wpf9ocqj/t/o265-h..."Usage: rmx memory [OPTIONS] COMMAND [ARGS]...\nTry 'rmx memory -h' for help.\n\nError: No such command 'organise'.\n")
+
+    def organise(self, memdir, *args, **kw) -> subprocess.CompletedProcess:
+        """`rmx memory organise MEMDIR ...`. The command must exist before any exit code is
+        read: click's own usage error is exit 2, the code the verb's refusals use too."""
+        cp = self.rmx("memory", "organise", str(memdir), *args, **kw)
+>       assert "No such command 'organise'" not in cp.stderr, \
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            f"rmx memory organise: no such command\n{said(cp)}"
+E       AssertionError: rmx memory organise: no such command
+E       exit 2
+E       --- stdout ---
+E       
+E       --- stderr ---
+E       Usage: rmx memory [OPTIONS] COMMAND [ARGS]...
+E       Try 'rmx memory -h' for help.
+E       
+E       Error: No such command 'organise'.
+
+tests/memory_organise_support.py:429: AssertionError
+_____________ test_apply_names_its_rollback_and_runs_alone[named] ______________
+
+org = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-mtt0lqzn'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-mtt0...trix'), 'beta': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-mtt0lqzn/beta/.refmatrix')}, pids={'beta': 40504}, held={})
+case = 'named'
+
+    @pytest.mark.parametrize("case", ["named", "locked", "unreadable-marker"])
+    def test_apply_names_its_rollback_and_runs_alone(org, case):
+        """R20. The apply prints `rollback: rmx memory organise <memdir> --rollback <archive>` after
+        the backup and as its last line, equal to the marker's `backup`, and that line run in a
+        shell exactly as printed restores the dir. With the lock held by another process (this
+        test's), exit 2 naming its pid; with an unreadable marker, exit 2 naming it; nothing changes
+        in either. E at base: no such command."""
+        org.start("beta")
+        mem = fill_memdir(org.memdir("beta"))
+        if case == "unreadable-marker":
+            (mem / MARKER).write_text("{not json\n", encoding="utf-8")
+        before = snapshot(mem)
+        if case == "named":
+>           cp = org.organise(mem, "--apply")
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_memory_organise.py:802: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-mtt0lqzn'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-mtt0...trix'), 'beta': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-mtt0lqzn/beta/.refmatrix')}, pids={'beta': 40504}, held={})
+memdir = PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-mtt0lqzn/h/.claude/projects/-private-tmp-rmx-wpf9ocqj-t-o265-mtt0lqzn-beta/memory')
+args = ('--apply',), kw = {}
+cp = CompletedProcess(args=['/Users/rmxtest2/.venv-lane/bin/rmx', 'memory', 'organise', '/private/tmp/rmx-wpf9ocqj/t/o265-m..."Usage: rmx memory [OPTIONS] COMMAND [ARGS]...\nTry 'rmx memory -h' for help.\n\nError: No such command 'organise'.\n")
+
+    def organise(self, memdir, *args, **kw) -> subprocess.CompletedProcess:
+        """`rmx memory organise MEMDIR ...`. The command must exist before any exit code is
+        read: click's own usage error is exit 2, the code the verb's refusals use too."""
+        cp = self.rmx("memory", "organise", str(memdir), *args, **kw)
+>       assert "No such command 'organise'" not in cp.stderr, \
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            f"rmx memory organise: no such command\n{said(cp)}"
+E       AssertionError: rmx memory organise: no such command
+E       exit 2
+E       --- stdout ---
+E       
+E       --- stderr ---
+E       Usage: rmx memory [OPTIONS] COMMAND [ARGS]...
+E       Try 'rmx memory -h' for help.
+E       
+E       Error: No such command 'organise'.
+
+tests/memory_organise_support.py:429: AssertionError
+_____________ test_apply_names_its_rollback_and_runs_alone[locked] _____________
+
+org = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-vh3emqe8'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-vh3e...trix'), 'beta': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-vh3emqe8/beta/.refmatrix')}, pids={'beta': 40514}, held={})
+case = 'locked'
+
+    @pytest.mark.parametrize("case", ["named", "locked", "unreadable-marker"])
+    def test_apply_names_its_rollback_and_runs_alone(org, case):
+        """R20. The apply prints `rollback: rmx memory organise <memdir> --rollback <archive>` after
+        the backup and as its last line, equal to the marker's `backup`, and that line run in a
+        shell exactly as printed restores the dir. With the lock held by another process (this
+        test's), exit 2 naming its pid; with an unreadable marker, exit 2 naming it; nothing changes
+        in either. E at base: no such command."""
+        org.start("beta")
+        mem = fill_memdir(org.memdir("beta"))
+        if case == "unreadable-marker":
+            (mem / MARKER).write_text("{not json\n", encoding="utf-8")
+        before = snapshot(mem)
+        if case == "named":
+            cp = org.organise(mem, "--apply")
+            assert cp.returncode == 0, said(cp)
+            lines = [ln for ln in cp.stdout.splitlines() if ln.strip()]
+            last = lines[-1]
+            assert last.startswith("rollback: rmx memory organise "), f"last line {last!r}"
+            i_backup = _line_index(lines, lambda ln: ln.startswith("backup:"), "backup", cp.stdout)
+            i_roll = _line_index(lines, lambda ln: ln.startswith("rollback:"), "rollback", cp.stdout)
+            assert i_backup < i_roll, cp.stdout
+            command = last[len("rollback: "):]
+            argv = shlex.split(command)
+            arc = json.loads((mem / MARKER).read_text(encoding="utf-8"))["backup"]
+            assert argv[argv.index("--rollback") + 1] == arc, (argv, arc)
+            assert argv[:4] == ["rmx", "memory", "organise", str(mem)], argv
+            rb = org.run_shell(command)
+            assert rb.returncode == 0, said(rb)
+            bad = _restored(before, snapshot(mem))
+            assert not bad, f"the printed rollback did not restore the dir:\n{bad}"
+            return
+        if case == "locked":
+            org.backups.mkdir(parents=True, exist_ok=True)
+            fd = os.open(org.backups / f"{mem.parent.name}.lock", os.O_RDWR | os.O_CREAT, 0o600)
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                os.write(fd, str(os.getpid()).encode())
+>               cp = org.organise(mem, "--apply")
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_memory_organise.py:826: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-vh3emqe8'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-vh3e...trix'), 'beta': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-vh3emqe8/beta/.refmatrix')}, pids={'beta': 40514}, held={})
+memdir = PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-vh3emqe8/h/.claude/projects/-private-tmp-rmx-wpf9ocqj-t-o265-vh3emqe8-beta/memory')
+args = ('--apply',), kw = {}
+cp = CompletedProcess(args=['/Users/rmxtest2/.venv-lane/bin/rmx', 'memory', 'organise', '/private/tmp/rmx-wpf9ocqj/t/o265-v..."Usage: rmx memory [OPTIONS] COMMAND [ARGS]...\nTry 'rmx memory -h' for help.\n\nError: No such command 'organise'.\n")
+
+    def organise(self, memdir, *args, **kw) -> subprocess.CompletedProcess:
+        """`rmx memory organise MEMDIR ...`. The command must exist before any exit code is
+        read: click's own usage error is exit 2, the code the verb's refusals use too."""
+        cp = self.rmx("memory", "organise", str(memdir), *args, **kw)
+>       assert "No such command 'organise'" not in cp.stderr, \
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            f"rmx memory organise: no such command\n{said(cp)}"
+E       AssertionError: rmx memory organise: no such command
+E       exit 2
+E       --- stdout ---
+E       
+E       --- stderr ---
+E       Usage: rmx memory [OPTIONS] COMMAND [ARGS]...
+E       Try 'rmx memory -h' for help.
+E       
+E       Error: No such command 'organise'.
+
+tests/memory_organise_support.py:429: AssertionError
+_______ test_apply_names_its_rollback_and_runs_alone[unreadable-marker] ________
+
+org = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-szm081js'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-szm0...trix'), 'beta': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-szm081js/beta/.refmatrix')}, pids={'beta': 40524}, held={})
+case = 'unreadable-marker'
+
+    @pytest.mark.parametrize("case", ["named", "locked", "unreadable-marker"])
+    def test_apply_names_its_rollback_and_runs_alone(org, case):
+        """R20. The apply prints `rollback: rmx memory organise <memdir> --rollback <archive>` after
+        the backup and as its last line, equal to the marker's `backup`, and that line run in a
+        shell exactly as printed restores the dir. With the lock held by another process (this
+        test's), exit 2 naming its pid; with an unreadable marker, exit 2 naming it; nothing changes
+        in either. E at base: no such command."""
+        org.start("beta")
+        mem = fill_memdir(org.memdir("beta"))
+        if case == "unreadable-marker":
+            (mem / MARKER).write_text("{not json\n", encoding="utf-8")
+        before = snapshot(mem)
+        if case == "named":
+            cp = org.organise(mem, "--apply")
+            assert cp.returncode == 0, said(cp)
+            lines = [ln for ln in cp.stdout.splitlines() if ln.strip()]
+            last = lines[-1]
+            assert last.startswith("rollback: rmx memory organise "), f"last line {last!r}"
+            i_backup = _line_index(lines, lambda ln: ln.startswith("backup:"), "backup", cp.stdout)
+            i_roll = _line_index(lines, lambda ln: ln.startswith("rollback:"), "rollback", cp.stdout)
+            assert i_backup < i_roll, cp.stdout
+            command = last[len("rollback: "):]
+            argv = shlex.split(command)
+            arc = json.loads((mem / MARKER).read_text(encoding="utf-8"))["backup"]
+            assert argv[argv.index("--rollback") + 1] == arc, (argv, arc)
+            assert argv[:4] == ["rmx", "memory", "organise", str(mem)], argv
+            rb = org.run_shell(command)
+            assert rb.returncode == 0, said(rb)
+            bad = _restored(before, snapshot(mem))
+            assert not bad, f"the printed rollback did not restore the dir:\n{bad}"
+            return
+        if case == "locked":
+            org.backups.mkdir(parents=True, exist_ok=True)
+            fd = os.open(org.backups / f"{mem.parent.name}.lock", os.O_RDWR | os.O_CREAT, 0o600)
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                os.write(fd, str(os.getpid()).encode())
+                cp = org.organise(mem, "--apply")
+            finally:
+                os.close(fd)
+            assert cp.returncode == 2, said(cp)
+            assert str(os.getpid()) in _out(cp), f"the refusal does not name pid {os.getpid()}"
+        else:
+>           cp = org.organise(mem, "--apply")
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_memory_organise.py:832: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = Org(base=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-szm081js'), home=PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-szm0...trix'), 'beta': PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-szm081js/beta/.refmatrix')}, pids={'beta': 40524}, held={})
+memdir = PosixPath('/private/tmp/rmx-wpf9ocqj/t/o265-szm081js/h/.claude/projects/-private-tmp-rmx-wpf9ocqj-t-o265-szm081js-beta/memory')
+args = ('--apply',), kw = {}
+cp = CompletedProcess(args=['/Users/rmxtest2/.venv-lane/bin/rmx', 'memory', 'organise', '/private/tmp/rmx-wpf9ocqj/t/o265-s..."Usage: rmx memory [OPTIONS] COMMAND [ARGS]...\nTry 'rmx memory -h' for help.\n\nError: No such command 'organise'.\n")
+
+    def organise(self, memdir, *args, **kw) -> subprocess.CompletedProcess:
+        """`rmx memory organise MEMDIR ...`. The command must exist before any exit code is
+        read: click's own usage error is exit 2, the code the verb's refusals use too."""
+        cp = self.rmx("memory", "organise", str(memdir), *args, **kw)
+>       assert "No such command 'organise'" not in cp.stderr, \
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            f"rmx memory organise: no such command\n{said(cp)}"
+E       AssertionError: rmx memory organise: no such command
+E       exit 2
+E       --- stdout ---
+E       
+E       --- stderr ---
+E       Usage: rmx memory [OPTIONS] COMMAND [ARGS]...
+E       Try 'rmx memory -h' for help.
+E       
+E       Error: No such command 'organise'.
+
+tests/memory_organise_support.py:429: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_memory_organise.py::test_the_store_comes_from_the_memdir[default]
+FAILED tests/test_memory_organise.py::test_the_store_comes_from_the_memdir[store-from-memdir]
+FAILED tests/test_memory_organise.py::test_the_store_comes_from_the_memdir[require-cwd-match]
+FAILED tests/test_memory_organise.py::test_the_store_comes_from_the_memdir[explicit-other-project]
+FAILED tests/test_memory_organise.py::test_the_store_comes_from_the_memdir[explicit-own-project]
+FAILED tests/test_memory_organise.py::test_a_memdir_not_given_as_its_projects_path_is_refused[relative]
+FAILED tests/test_memory_organise.py::test_a_memdir_not_given_as_its_projects_path_is_refused[symlink-target]
+FAILED tests/test_memory_organise.py::test_a_memdir_not_given_as_its_projects_path_is_refused[outside-projects]
+FAILED tests/test_memory_organise.py::test_a_memdir_not_given_as_its_projects_path_is_refused[slug-dir]
+FAILED tests/test_memory_organise.py::test_a_memdir_not_given_as_its_projects_path_is_refused[subdir]
+FAILED tests/test_memory_organise.py::test_an_unregistered_store_is_named_not_found_from_the_cwd[inside]
+FAILED tests/test_memory_organise.py::test_an_unregistered_store_is_named_not_found_from_the_cwd[outside]
+FAILED tests/test_memory_organise.py::test_an_unregistered_store_is_named_not_found_from_the_cwd[home-memdir]
+FAILED tests/test_memory_organise.py::test_preview_changes_nothing_and_names_every_class
+FAILED tests/test_memory_organise.py::test_apply_refuses_on_the_index_verdict_before_the_backup
+FAILED tests/test_memory_organise.py::test_apply_moves_nothing_when_the_backups_dir_cannot_be_written
+FAILED tests/test_memory_organise.py::test_apply_files_every_memory_and_recall_still_finds_it[flat-path-keyed-sidecar]
+FAILED tests/test_memory_organise.py::test_apply_files_every_memory_and_recall_still_finds_it[flat-cut-index-hook]
+FAILED tests/test_memory_organise.py::test_apply_files_every_memory_and_recall_still_finds_it[marked-flat]
+FAILED tests/test_memory_organise.py::test_apply_files_every_memory_and_recall_still_finds_it[symlinked-memdir]
+FAILED tests/test_memory_organise.py::test_apply_never_overwrites_a_conflict
+FAILED tests/test_memory_organise.py::test_apply_in_a_git_tracked_dir_stages_and_stops[all]
+FAILED tests/test_memory_organise.py::test_apply_in_a_git_tracked_dir_stages_and_stops[two-of-many]
+FAILED tests/test_memory_organise.py::test_a_deferred_bridge_is_said_and_keeps_check_red
+FAILED tests/test_memory_organise.py::test_apply_refuses_when_the_resolved_daemon_is_down
+FAILED tests/test_memory_organise.py::test_rollback_is_per_id[flat] - Asserti...
+FAILED tests/test_memory_organise.py::test_rollback_is_per_id[marked] - Asser...
+FAILED tests/test_memory_organise.py::test_rollback_refuses_an_archive_that_is_not_this_dirs[another-memdirs-archive]
+FAILED tests/test_memory_organise.py::test_rollback_refuses_an_archive_that_is_not_this_dirs[missing-archive]
+FAILED tests/test_memory_organise.py::test_rollback_refuses_an_archive_that_is_not_this_dirs[archive-with-apply]
+FAILED tests/test_memory_organise.py::test_check_fails_on_each_finding_and_writes_nothing[a-file-to-move]
+FAILED tests/test_memory_organise.py::test_check_fails_on_each_finding_and_writes_nothing[misfiled-stem]
+FAILED tests/test_memory_organise.py::test_check_fails_on_each_finding_and_writes_nothing[mistyped-savestate]
+FAILED tests/test_memory_organise.py::test_check_fails_on_each_finding_and_writes_nothing[duplicate-id]
+FAILED tests/test_memory_organise.py::test_check_fails_on_each_finding_and_writes_nothing[hand-moved-file-with-a-legacy-row]
+FAILED tests/test_memory_organise.py::test_check_fails_on_each_finding_and_writes_nothing[mtype-repair]
+FAILED tests/test_memory_organise.py::test_check_fails_on_each_finding_and_writes_nothing[index-refuse]
+FAILED tests/test_memory_organise.py::test_check_fails_on_each_finding_and_writes_nothing[only-reported-classes]
+FAILED tests/test_memory_organise.py::test_check_fails_on_each_finding_and_writes_nothing[clean]
+FAILED tests/test_memory_organise.py::test_apply_repairs_sticky_rows_once - A...
+FAILED tests/test_memory_organise.py::test_apply_names_its_rollback_and_runs_alone[named]
+FAILED tests/test_memory_organise.py::test_apply_names_its_rollback_and_runs_alone[locked]
+FAILED tests/test_memory_organise.py::test_apply_names_its_rollback_and_runs_alone[unreadable-marker]
+43 failed in 279.00s (0:04:38)
+exit 1
