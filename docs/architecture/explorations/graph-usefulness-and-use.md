@@ -82,6 +82,55 @@ top 300 31.0%). Grouped by the lead, by hand: {#top-30-lead}
   decision, bullshit, finding, findings, build, rules, fold, pattern, class, merged, symptom,
   audit, workflow. {#top-30-process}
 
+## Parts of speech and stoplists (2026-12-08) {#pos}
+
+The top 500 tagged with nltk 3.10.4: each term's primary part of speech is WordNet's commonest
+sense, and the Penn tagger's tag for a word WordNet lacks. Per term:
+`workflow/measurements/graph-top500-pos-2026-12-08.tsv`. {#pos-lead}
+
+| part of speech | terms | share of all links |
+|---|---|---|
+| noun | 202 | 14.9% |
+| verb | 148 | 11.6% |
+| adjective | 59 | 4.2% |
+| not in WordNet (rmx, gmd, src, json, grep, duckdb, ...) | 36 | 2.7% |
+| adverb | 20 | 1.9% |
+| preposition or conjunction | 16 | 1.3% |
+| determiner | 8 | 0.9% |
+| number | 6 | 0.9% |
+| pronoun | 3 | 0.2% |
+| modal | 2 | 0.1% |
+
+{#pos-table}
+
+- **The noun/verb split is soft.** 234 of the 500 can be either (18.6% of all links); WordNet's
+  commonest sense makes file, plan, test, lead, hook and commit verbs, and here they are mostly
+  nouns. {#pos-ambiguous}
+- **Stoplists catch little.** nltk's English list (198 words) and `terms.STOPWORDS` (86) together
+  hold 38 of the 500 (100,340 links, 4.0%): only, one, each, under, same, own, both, does,
+  through, against, why, over, now, other, must, whose, once, because, there, how, until, here,
+  about, did, below, above, these, those, itself, done, yes, too, more, may, again, most, and
+  `keyword/one`, `keyword/its`. 30 function words are in neither list: every, never, two,
+  still, none, three, already, without, plus, also, inside, four, back, exactly, since,
+  outside, later, instead, across, either, alone, another, five, neither, whether. In the four
+  large classes (445 terms) the lists catch 8: why, yes, does, did, same, own, other, done.
+  {#pos-stoplists}
+- **Generic words are most of the low-meaning mass.** The hand lists ([[#top-30-filler]],
+  [[#top-30-generic]], ranks 1-231 only) put 107 of those 445 in filler or generic, 12.2% of all
+  links: ordinary content words (file, run, read, row, line, check, change, says, holds, new,
+  real, full), which no stoplist holds. Past rank 231, words with 15 or more WordNet senses are
+  the next candidates: see, answers, found, match, seen, hold, clean, last, dropped, keep, kept,
+  left, work, bound, stop, drop, ran, moved, level, block, split, home, makes, hand, checks,
+  takes, checked, carry, leaves, answer, goes, pop, top, reading, drops, cut, move, end,
+  matches, running, done, walk, get, model, gets, range, post, loop, covers, killed, shows,
+  section, point, stay, part, moves, raises, cross, form, short, close, lands, hit. Sense count
+  alone also takes words this project uses precisely (section, block, level, model, loop, pop,
+  killed; above rank 231, lead, review, hook, release, lock, master, finding), so a cut needs a
+  protected project vocabulary. {#pos-generic}
+- **What it means:** a stoplist alone barely touches the graph. Choosing the words to drop takes
+  the corpus (how evenly a word spreads over docs and sections) plus that protected vocabulary.
+  {#pos-means}
+
 ## What we already know {#known}
 
 - **The section is the answer unit.** `rmx context` returns a section with its `path:line`;
@@ -110,6 +159,21 @@ top 300 31.0%). Grouped by the lead, by hand: {#top-30-lead}
    df (counted per doc), so it ships only if the replay and MemAware hold. {#opt-doc-level}
 4. **Leave `lead` and the section unit as they are** unless a measurement says otherwise.
    {#opt-keep}
+5. **A structural graph (L597, the user):** nodes and edges from GMD anchors, `rel:` edges and
+   resolved wikilinks, plus the code call graph; word matching stays with full text (BM25) and
+   similarity with dense vectors, each its own method. {#opt-structural}
+
+   Today's store (2026-12-08 copy, 2.54 M links): term postings (`mentions` and `lead` from body
+   words) are 89.1% (2.26 M); the code graph (`calls`, `called_by`, `defines`, `imports`, `is_a`,
+   `has-part`) 5.5% (141 K); aliases (`same_as`, `denotes`) 3.6% (91 K); GMD `part-of` 1.2%
+   (30 K); `rel:` edges 0.6% (14.3 K, 18 verbs). **Prose wikilinks are not node-to-node edges
+   today:** the bridge stores each as a `mentions` of a concept named by the bare anchor (or the
+   doc id), so `[[bsd-331-8c40228d#b-1]]` and every other report's `#b-1` are one concept `b_1`
+   (264 links). At least 2,341 such concepts and 11,033 links; a lower bound, since an anchor
+   name first met as a body word keeps the word's concept (`root`, `why`, `lead`). A structural
+   graph needs that first: a wikilink as an edge to the node it resolves to. {#opt-structural-today}
+
+rel: derives-from -> [[ledger-rulings#rulings]] {row="L597"}
 
 ## Questions for the exploration {#questions}
 
@@ -122,3 +186,9 @@ top 300 31.0%). Grouped by the lead, by hand: {#top-30-lead}
   brief's pack), better first results, or fewer surfaces. {#q-push}
 - What the cleaned graph changes in the replay, MemAware and the CodeSearchNet eval, measured
   through the production path. {#q-measure}
+- What reads the term postings today (`content_rank`'s BM25, scan-prompt, `co-occur`, `assoc`,
+  PPR and PageRank, the primer, `prune-noise`), what each would read in a structural graph, and
+  whether BM25 then needs its own full-text index. {#q-postings-readers}
+- The structural graph ([[#opt-structural]]) measured: walks over `rel:` edges, resolved
+  wikilinks, `part-of` and the call graph, with BM25 and dense as separate arms, on the replay,
+  MemAware and CodeSearchNet, through the production path. {#q-structural}
