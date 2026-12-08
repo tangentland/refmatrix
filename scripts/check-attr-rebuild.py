@@ -21,7 +21,9 @@ Parser parity (`check-gmd-parity.py`) cannot answer this: it never opens a store
    printed, never compared. The last write is its `tracked_files.last_synced`, else the newest
    `updated_at` of the store's entities at that path. Both sources matter: `clear_tracked_stamps`
    (the reingest op) deletes the tracked rows, and the store's entities still name the files
-   (green-350, A14: a scope read from `tracked_files` alone went empty after the clear).
+   (green-350, A14: a scope read from `tracked_files` alone went empty after the clear). A file
+   the store names that is gone from disk is reported, named and counted, never skipped: the
+   store then holds nodes no rebuild from the files can give, so it exits 1 (the lead, A2).
 4. Compares every GMD node entity (meta `gmd_node`) of the scope, by file and name
    (`<doc id>#<anchor>`), on its whole meta as parsed JSON (key order is not a difference). The
    doc-level entity (the bare doc id: the bridge's bookkeeping `gmd_content_hash`,
@@ -154,6 +156,7 @@ def _rebuild(files: list[Path], mem_files: list[Path]) -> dict:
 
 def main(argv: list[str]) -> int:
     store_root, mem_dirs, paths = _parse_argv(argv)
+    gone: list[Path] = []
     snap = store_root / SNAPSHOT
     if not snap.is_file():
         print(f"check-attr-rebuild: no read snapshot {snap} (the daemon writes it; this check "
@@ -172,8 +175,9 @@ def main(argv: list[str]) -> int:
     if paths:
         candidates = [f for p in paths for f in _expand(p)]
     else:
-        candidates = [Path(p) for p in sorted(set(synced) | gmd_docs)
-                      if Path(p).suffix in _GMD_EXT and Path(p).is_file()]
+        named = [Path(p) for p in sorted(set(synced) | gmd_docs) if Path(p).suffix in _GMD_EXT]
+        candidates = [p for p in named if p.is_file()]
+        gone = [p for p in named if not p.exists()]
     mem_files = [f for d in mem_dirs for f in _expand(d)]
     stale: list[Path] = []
     files: list[Path] = []
@@ -185,6 +189,8 @@ def main(argv: list[str]) -> int:
             stale.append(f)
             continue
         files.append(f)
+    for f in gone:
+        print(f"check-attr-rebuild: the store names a file that is gone from disk: {f}")
     for f in stale:
         print(f"check-attr-rebuild: stale in the store (edited after its last sync), skipped: "
               f"{f}")
@@ -233,11 +239,13 @@ def main(argv: list[str]) -> int:
                 diffs += 1
     if compared == 0:
         print(f"rebuild-parity: compared none ({len(files) + len(mem_files)} GMD file(s) in "
-              f"scope, {len(stale)} stale files skipped): an empty scope is not clean")
+              f"scope, {len(stale)} stale files skipped, {len(gone)} files gone): an empty "
+              "scope is not clean")
         return 1
     print(f"rebuild-parity: {compared} nodes compared, {len(stale)} stale files skipped"
+          + (f", {len(gone)} files gone" if gone else "")
           + (f", {diffs} difference(s)" if diffs else ""))
-    return 1 if diffs else 0
+    return 1 if diffs or gone else 0
 
 
 if __name__ == "__main__":

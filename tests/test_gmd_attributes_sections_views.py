@@ -813,6 +813,23 @@ def test_a_rebuild_from_the_files_reproduces_the_store(daemon_proj):
     assert r.returncode == 1 and "compared none" in out(r), out(r)
 
 
+def test_a_rebuild_names_a_store_file_gone_from_disk(daemon_proj):
+    """D2c as amended by the lead's A2 (green-350, 2026-12-08): the default scope is the tracked
+    files plus the store's GMD doc entities by path, and a file the store names that is gone from
+    disk is reported, named and counted, never skipped; the store then holds nodes no rebuild of
+    the files gives, so the check exits 1. GREEN's own test: RED's A14 has no vanished file."""
+    base, proj, root = daemon_proj
+    d = proj / "docs"
+    keep = put(d / "keep.md", doc("## K1 {#k1}\n\nstate: open\n", doc_id="keepdoc"))
+    gone = put(d / "gone.md", doc("## G1 {#g1}\n\nstate: open\n", doc_id="gonedoc"))
+    _sync(proj, keep, gone)
+    gone.unlink()
+    _snapshot(root)
+    r = _rebuild(root)
+    named = [ln for ln in out(r).splitlines() if "gone from disk" in ln and "gone.md" in ln]
+    assert r.returncode == 1 and len(named) == 1 and "1 files gone" in out(r), out(r)
+
+
 # =============================================================================================
 # Slice B: sections
 # =============================================================================================
