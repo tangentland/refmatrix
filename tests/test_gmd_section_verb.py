@@ -847,3 +847,62 @@ def test_the_toolkits_answer_is_read_by_exit_code_and_stream(case, fx):
         assert "REASON-ON-STDERR" in o.msg and "STDOUT-IS-IGNORED" not in o.msg, o.msg
     else:
         assert str(tk.resolve()) in o.msg or str(tk) in o.msg, f"{case}: toolkit not named\n{o.msg}"
+
+
+# ---- the verb's deadline (green-354, amendment A3; CLAUDE.md #test-discipline rule 6) ----------
+#
+# `RMX_SECTION_DEADLINE_S` is the test-sized knob of the verb's bound (D3 "The budget"); unset, the
+# bound is the declared one. The two budget paths run through the CLI with the registered stand-in
+# toolkit: one that outlives its bound (it leaves a candidate beside the file first, as 35.0 D4
+# step 5 does), and one that would leave a marker if it ran at all.
+
+_SLEEPER = ("import os, sys, time\n"
+            "open(os.path.join('docs', '.a.md.%d.tmp' % os.getpid()), 'w').close()\n"
+            "time.sleep(20)\n")
+_MARKER = "open('RAN', 'w').close()\nprint('{}')\n"
+
+
+def test_the_deadline_is_the_declared_one_when_the_knob_is_unset(monkeypatch):
+    """D3 / rule 6: with `RMX_SECTION_DEADLINE_S` unset, every action's bound is the verb's
+    declared timeout, the 25 s sync deadline; the knob, set, replaces it."""
+    from refmatrix import gmd_section
+    monkeypatch.delenv("RMX_SECTION_DEADLINE_S", raising=False)
+    for action in ("read", "replace", "attr_get", "attr_set"):
+        declared = verbs.verb_timeout("rmx_section", action)
+        assert declared == verbs.SYNC_DEADLINE_S == 25.0, (action, declared)
+        assert gmd_section.deadline(declared) == 25.0, action
+    monkeypatch.setenv("RMX_SECTION_DEADLINE_S", "4.5")
+    assert gmd_section.deadline(verbs.verb_timeout("rmx_section", "replace")) == 4.5
+
+
+def test_a_toolkit_that_outlives_its_bound_is_killed_and_its_candidate_named(fx, monkeypatch):
+    """D3 "A timeout kills the session": with a 4.5 s deadline, a toolkit that sleeps 20 s is
+    killed within the bound; the refusal says the write may or may not have landed, that a repeat
+    is safe, and names the candidate it left beside the file. The doc is unchanged."""
+    monkeypatch.setenv("RMX_SECTION_DEADLINE_S", "4.5")
+    (fx.proj / "tools" / "gmd" / "section.py").write_text(_SLEEPER, encoding="utf-8")
+    before = snap(fx.a)
+    t0 = time.monotonic()
+    o = call("cli", "replace", "adoc#one", content=ONE.replace("Prose", "Slow"),
+             base=sha(ONE)[:12], apply=True)
+    took = time.monotonic() - t0
+    assert o.rc == 1, f"exit {o.rc}\n{o.msg}"
+    assert took < 15.0, f"took {took:.1f}s: the toolkit was not killed at its bound"
+    left = candidates(fx.a.parent)
+    assert len(left) == 1 and left[0] in o.msg, (left, o.msg)
+    assert "may or may not have landed" in o.msg and "adoc#one" in o.msg, o.msg
+    assert snap(fx.a) == before
+
+
+def test_a_spent_budget_is_refused_before_the_toolkit_runs(fx, monkeypatch):
+    """D3: when the lint bound T = (R - L - 2 s) / 2 comes out under 1 s (a 3 s deadline), the
+    call is refused saying the budget is spent, and the toolkit never starts."""
+    monkeypatch.setenv("RMX_SECTION_DEADLINE_S", "3")
+    (fx.proj / "tools" / "gmd" / "section.py").write_text(_MARKER, encoding="utf-8")
+    before = snap(fx.a)
+    o = call("cli", "replace", "adoc#one", content=ONE.replace("Prose", "Late"),
+             base=sha(ONE)[:12], apply=True)
+    assert o.rc == 1 and "budget is spent" in o.msg and "adoc#one" in o.msg, \
+        f"exit {o.rc}\n{o.msg}"
+    assert not (fx.proj / "RAN").exists(), "the toolkit ran"
+    assert snap(fx.a) == before

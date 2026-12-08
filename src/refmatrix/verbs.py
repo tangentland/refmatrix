@@ -3528,7 +3528,7 @@ def section(root: Path, ref: str, *,
             apply=bool(action_default("rmx_section", action, "apply", apply)),
             drop_anchors=drop_anchors, drop_edges=drop_edges, key=key, values=values,
             unset=unset, max_bytes=max_bytes, repo=repo,
-            deadline_s=float(verb_timeout("rmx_section", action)))
+            deadline_s=gmd_section.deadline(float(verb_timeout("rmx_section", action))))
     except gmd_section.SectionArgsError as e:
         raise VerbArgsError(str(e)) from None
     except gmd_section.SectionError as e:

@@ -46,6 +46,10 @@ import time
 from pathlib import Path
 
 LOCK_WAIT_ENV = "RMX_SECTION_LOCK_WAIT_S"
+# The verb's whole bound, R before the walk (green-354 A3, CLAUDE.md #test-discipline rule 6: a
+# budget has a test-sized knob and one test at the real default). Unset, it is the verb's
+# declared timeout (`verbs.verb_timeout("rmx_section", action)`, SYNC_DEADLINE_S = 25 s).
+DEADLINE_ENV = "RMX_SECTION_DEADLINE_S"
 DEFAULT_LOCK_WAIT_S = 10.0
 # D3 "The budget": the lock wait is at most R - 4 s, and each of the two lint runs gets
 # (R - L - 2 s) / 2; under 1 s the call is refused without running the toolkit.
@@ -251,6 +255,14 @@ def find_toolkit(top: Path) -> Path:
     raise SectionError(f"no GMD toolkit: neither {tree} nor {home} exists")
 
 
+def deadline(declared_s: float) -> float:
+    """The verb's bound: `RMX_SECTION_DEADLINE_S` when set (a test-sized budget), else the
+    declared timeout the verb passes. A malformed value is the declared one, warned once
+    (`envknob.env_float`)."""
+    from refmatrix.envknob import env_float
+    return env_float(DEADLINE_ENV, declared_s, logger=__name__)
+
+
 def budget(deadline_s: float, spent_s: float) -> "tuple[float, float, float]":
     """(R, L, T) of D3 "The budget": R the time left, L the lock wait, T each lint run's bound."""
     from refmatrix.envknob import env_float
@@ -326,7 +338,9 @@ def run(root: Path, ref: str, *, action: str, content=None, base=None, apply: bo
     real, doc_id = resolve_doc(top, doc, ref)
     toolkit = find_toolkit(top)
     r, lock, lint = budget(deadline_s, time.monotonic() - t0)
-    if lint < _MIN_LINT_S:
+    # for R under 14 s, L = R - 4 and T = (4 - 2) / 2 = 1 s exactly; float noise in R - L must
+    # not turn that boundary into a refusal
+    if lint < _MIN_LINT_S - 1e-6:
         raise SectionError(f"{ref}: the budget is spent ({r:.1f} s of {deadline_s:g} s left after "
                            "the doc walk); nothing ran")
     rtop = top.resolve()
