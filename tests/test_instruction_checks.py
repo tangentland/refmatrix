@@ -476,6 +476,10 @@ _AC7 = {
     # kind is the efficient path and passes.
     "seen-failing/changed-old-bug-fix-summary-new-test-unnamed": True,
     "seen-failing/changed-summary-added-kind-line": False,
+    # G11a A1, bug-702 (green-g11a's case): a survive word joined to a name by `-` or `_` (a
+    # test id, an anchor id) is part of the name: a mutation-table row naming RED's test id,
+    # its mutant killed, records no survivor (green-g11a's own summary draft was stopped).
+    "seen-failing/mutation-row-test-id-with-survive-word": False,
 }
 # States whose project keeps no such file (the builtin's no-file skip, GREEN's decision).
 _NO_FILE = {"pop-in-commit/no-pop-in-project": "workflow/plan-of-plans.md",
@@ -981,6 +985,11 @@ def test_builtin(cs):
                  # G11a, bug-700 (green-g11a): the kind is in the old summary, not the message
                  "changed-old-bug-fix-summary-new-test-unnamed": "",
                  "changed-summary-added-kind-line": "",
+                 # G11a A1, bug-702 (green-g11a): the draft's m4 row
+                 "mutation-row-test-id-with-survive-word": (
+                     "kind: bug fix\n| mutant | sha | killing test | result |\n|---|---|---|---|\n"
+                     "| m4 | `7105e2bc` | `test_builtin[seen-failing/changed-summary-added-"
+                     "survivor-row]` | killed |\n"),
                  }[state]
         files = {"tests/test_alpha.py": _TEST_FILE}
         if cs in _OLD_SUMMARY_STATES:
