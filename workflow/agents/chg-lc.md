@@ -116,3 +116,19 @@ Report the sha to the lead. The `lane_runs` line keeps one spare: the deployed l
 (bug-488) denies every tool at the limit until 0.94.0 deploys.
 
 limits: tool_calls=480 commits=12 lane_runs=8 active_min=260
+
+### A5 (the lead, 2026-12-08): fold bsd-350's M4 {#a5}
+
+bsd-350 confirmed 680-B2 on `d7b17d95` (`bsd-680-fc495c90#confirm`, on master `134c6936`) and
+found M4 (MEH): `checks.py:1382` counts a template's rows as changed when they differ from ANY
+parent's `VERSIONS.json`, so a merge of an unrelated branch also judges rows the trunk changed
+after the branch left (probe: trunk X bumps `skills/brief/SKILL.md` with its row, trunk Y edits
+its body with no bump under `--no-verify`; merging a branch that changed only `z.txt` is
+refused for that template). **Kind:** change, one agent, no red run. **Fold:** count a template
+only when its rows differ from EVERY parent (bug-630's rule, as `_Env.olds`' docstring states);
+the branch's own templates stay judged through the range's files. Add one `test_builtin` state,
+`merge-unrelated-over-changed-trunk-rows` (bsd-350's probe shape: passes). Run the
+template-versions states once on a lane at your committed sha; an `#a5` line in your summary
+with the sha and the tally; report the sha. The lead reviews the diff; no further bsd pass.
+
+limits: tool_calls=480 commits=13 lane_runs=9 active_min=260
