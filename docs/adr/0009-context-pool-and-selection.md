@@ -11,7 +11,8 @@ metadata:
 # ADR-0009: The context pool, its curator and its selection {#root}
 
 **Status:** Accepted (the user, 2026-12-07, L576, Q337; written by ch-architect arch-360 as
-Proposed, reviewed whole by the lead, L557) · **Date:** 2026-12-07 · **Implementation:** plan 36, tasks 36.1 to 36.8
+Proposed, reviewed whole by the lead, L557) · **Date:** 2026-12-07 · **Implementation:** plan 36, tasks 36.1 to 36.8 ·
+**Amendment** [[#amend-scope]] (typed scopes and their fingerprints, L581, L582, L584, L585): Proposed, 2026-12-07
 
 Every piece of context an agent may need (a feedback rule, an impression lesson, a spec lesson,
 a registry lesson, a class fix, a ruling, a unit, a fact) is one **item**: an entity of the
@@ -153,6 +154,9 @@ status are **derived from the edges**, never stored as fields. {#pool-lead}
 
 {#pool-fields-table}
 
+The Proposed amendment [[#amend-scope-typed]] moves `question` and `family` into `mechanism:`
+typed scopes.
+
 **Edges** (`rel: <verb> -> [[target]] {k=v ...}`, attributes per GMD SPEC §5, the syntax agreed
 with 35.0 ([[#open]] 1)): {#pool-edges}
 
@@ -271,7 +275,9 @@ Built by 36.8, before 36.2 (L569). The file is the source; this is the derived c
 
 **Named code areas, defined by globs** (Q325), are the one **place** vocabulary; the registry's
 **Family** is the **mechanism** facet and the **SA question** the **check** facet (L572). Each is
-a concept namespace in the graph (L568). {#scope-lead}
+a concept namespace in the graph (L568). The Proposed amendment [[#amend-scope]] makes the three
+facets types of one typed scope (`code:`, `mechanism:`) beside `process:`, `action:`,
+`behavior:` and `other:`, from a closed topic list. {#scope-lead}
 
 - **The area table** is project-local: `.claude/code-areas.md`, GMD, one `## <title>
   {#<area-id>}` section per area holding its globs. The mechanism (reader, matcher, lint, brief
@@ -641,3 +647,297 @@ the entry point (the generated hook command, the verb's CLI, the bridge on a thr
 feature's first build is RED and GREEN apart; a feature that changes shared code (store, bridge,
 hooks) gets a ch-bsd pass at its merge (L559); every new failure path counted and said;
 subagents never write the pool, a memory dir or the store. {#implementation-constraints}
+
+## Amendment 2026-12-07: typed scopes and their fingerprints {#amend-scope}
+
+**Status:** Proposed (ch-architect arch-0009a, 2026-12-07, on L581, L582, L584 and L585, with
+the lead's A2 to A9 folded in; binds on the user's acceptance). It amends [[#pool-fields]], [[#pool-edges]], [[#pool-homes]],
+[[#scope]], [[#select]] (cue and rank), [[#curator]], [[#ladder]] and [[#implementation]], and
+36.1's merge table and node writer. Every item, of every kind, says where and when it applies
+through **typed scopes** taken from a **closed topic list**; each typed scope records a
+**fingerprint** when it is written, and the curator flags **drift**. {#amend-scope-lead}
+
+rel: derives-from -> [[ledger-rulings#rulings]] {row="L572, L576, L581, L582, L584, L585, L586"}
+rel: derives-from -> [[locator-forms-2026-12-07#for-bug-site]]
+rel: derives-from -> [[plan36-replay-2026-12-07#misses]]
+rel: derives-from -> [[plan36-replay-2026-12-07#ranking]]
+rel: derives-from -> [[agent-brief-arch-0009a#amendments]]
+rel: amends -> [[task-36.1-code-areas#merge]]
+rel: amends -> [[task-36.1-code-areas#d9-graph]]
+
+### S1. One typed scope for every item {#amend-scope-typed}
+
+Every item (feedback, impression, project, reference and user memories, spec lessons, class
+fixes, registry rows, L-rows, units) carries **one or more** typed scopes. "One typed scope"
+(L582) is read as one scheme for every item, each item holding as many typed anchors as apply
+(L582's "typed anchors"; A4). A typed scope is a `scoped-to` edge
+([[#pool-edges]]); its **type** is the section of the list its target is in. There is one verb:
+L581's `applies-when` is the `action:` type, not a second edge. {#amend-scope-typed-lead}
+
+| type | target | it says | closed by |
+|---|---|---|---|
+| `code:` | an area `[[code-areas#<id>]]`; a symbol `[[code:<path>::<qualname>]]` (qualname `Class.method`, `function` or `<module>`, L582); a site: the symbol with `{line=<n>}` | where in the code | the area table (36.1); the symbol must resolve at `at` |
+| `process:` | a listed process anchor, `[[process-v2#kinds]]` | which step of the process | the list's `process` section |
+| `mechanism:` | `[[scope-topics#<family>]]` for the ten Families; `[[self-audit#q-real]]` ... `#q-power` for SA-1 to SA-10 | the defect's class, the check that catches it | the list |
+| `action:` | `[[scope-topics#<action>]]`, a node holding one matcher in the bind form | the tool call it applies at (L581) | the list |
+| `behavior:` | `[[scope-topics#<behavior>]]`, a node naming its detector or `none` | what an agent or the code does | the list |
+| `other:` | `[[scope-topics#other]] {label="<text>"}` | anything else | counted, promoted by the curator ([[#amend-scope-list]]) |
+
+{#amend-scope-types}
+
+- **The who-targets stay.** A role node and a mode node remain `scoped-to` targets that select
+  reads against `who` and `mode` ([[#modes-contract]] 5). They are not topics.
+- **No `code:` scope means general** for the glob leg, as no area did ([[#select]]). A
+  cross-cutting lesson is scoped by mechanism, action or behavior, never by the paths its
+  example names (rep-365 lost four priors that way, [[plan36-replay-2026-12-07#misses]]).
+- **`family` and `question` leave [[#pool-fields]]** (A5): they are `mechanism:` scopes, so
+  one fact has one form. The registry's Family column (L572) and OPEN.md's `question` column
+  stay as written and are read as those edges, as `File(s)` is read as `code:`; an impression's
+  SA class is read the same way. The cells `family:<f>` and `question:<q>` become the `scope-of` cells of those nodes.
+- **No writer coins a value.** A target outside the list, or a `code:` symbol that does not
+  resolve at `at`, makes the item invalid: named, counted, not pushed, still pulled
+  ([[#pool]]). An `other:` label is free text, counted.
+- **The `code:` symbol form** (A2): a GMD 0.2 namespaced target, resolved by the bridge as
+  35.0 resolves `[[commit:<sha>]]`; one it cannot resolve is counted and printed. It is the
+  target form for code under every verb, not only `scoped-to`: a memory's `rel: implements` to a
+  function lands today on a bare-name concept (bug-659's mechanism) and lands on the definition
+  through this form. Any memory kind takes it, as a registry row does (A7).
+  Ingest names a definition `<path>::<name>` today, the bare name (`defines` links it to the
+  bare-name concept), so a method's class is not in the name: 36.9 resolves the qualname by its
+  leaf and the def's line at `at` (meas-loc's structural address), counts a name two defs in one
+  file share as ambiguous, and also lands the edge's mirror on the file entity, so the walk
+  reaches the module. 36.1's `in-area` then reaches the item from its area by one join
+  (`scope-of`, then `in-area`). The same form answers [[#open-syntax]]: a `guarded-by` test is
+  `[[code:tests/<file>.py::<test>]]`.
+
+### S2. The topic list {#amend-scope-list}
+
+- **Home:** `.claude/scope-topics.md`, project-local GMD beside `.claude/code-areas.md`, on
+  36.1 D1's pattern: the reader, lint and node derive are packaged, the list is the project's
+  own, promoted to the template when a second project keeps one (ADR 0007 `#layers`). One `##
+  <Type> {#<type>}` per type; under it one `### <title> {#<value-id>}` per value, holding its
+  source, and for an action its matcher, for a behavior its detector. The `process` section is
+  a list of wikilinks to the anchors it admits. {#amend-scope-list-home}
+- **Nodes:** 36.1 D9's node writer, the one writer of vocabulary nodes, makes one concept per
+  value (`scope-topics#<value-id>`) and resolves the refs pending on it. A `process:` value is
+  the anchor's own node: `workflow/` docs are in the corpus; `.claude/skills/` anchors become
+  nodes when 36.2 reads the unit homes ([[#pool-homes]]).
+- **The matcher dialect is the bind's** (`event`, `tool`, `match` over the tool input's fields,
+  `prefilter`, `where`; `instructions._bind_fires`). An action already held by a unit's bind
+  names that unit and reuses its text: one matcher, one home.
+- **Promotion from `other:`.** The curator counts labels (the `scoped-to.label` facet). A label
+  on 3 or more items (the ladder's third sighting; a table value) is proposed to the lead as a
+  value; on the lead's yes the list gains it and the curator rewrites those edges to it. Near
+  labels are merged in the proposal, never by a writer.
+
+**Seed values and their sources** (36.9 writes the list from this table; the matchers' text is
+its spec's): {#amend-scope-seeds}
+
+| type | seed values | source |
+|---|---|---|
+| `mechanism:` | the ten Families: `test-isolation`, `graph-consistency`, `daemon-concurrency`, `silent-failure`, `generated-config`, `budget-latency`, `retrieval-ranking`, `memory-session`, `docs-process`, `other`; SA-1 to SA-10 | `.claude/rules/bug-registry.md` (Family, L272); `self-audit` `#q-real` to `#q-power` |
+| `process:` | `process-v2#kinds`, `#bugs`, `#testing`, `#review`, `#go-no-go`, `#spec-feedback`, `#bookkeeping`, `#measure`; `orchestration#planning`, `#task`, `#release`, `#reports`; `release-deploy#checklist-release`, `#checklist-deploy`; `brief#checklist`; `bsd-pass#checklist-lead`, `#severity`, `#patterns`, `#docs`; `claude#git-workflow`, `#test-discipline`, `#session-start` | the process docs' anchors that briefs and rulings cite |
+| `action:` | `bash-background` (`run_in_background: true`); `bash-test-run` (pytest, `scripts/lane-*`); `bash-git-ref` (a ref- or tree-changing git verb); `bash-git-merge`; `bash-git-push`; `bash-store-write` (an `rmx` verb that writes a store); `bash-service-restart` (`rmx daemon`, `rmx hub`, `launchctl`); `bash-deploy-pull` (git in the deploy tree); `bash-live-store-read` (a command naming `.refmatrix/catalog`); `edit-src`, `edit-templates`, `edit-tests`, `edit-memory-dir`, `edit-generated` (`.claude/settings.json`, `.claude/hooks/**`), `edit-version` (Edit, Write, MultiEdit, NotebookEdit under those paths); `agent-dispatch` (Agent); `send-message`; `turn-end` (Stop, SubagentStop) | the tool names and call shapes the rulings and units name: bug-487 and L580 (1); `claude#test-discipline` rule 9; the `deploy-from-master` trigger; L580 (3); PROJECT_PROFILE `#corpus`; the services and deploy classes; L581's three examples; the release gates |
+| `behavior:` | `idles-on-background-run` (detector: `scripts/utilization.py`'s queued check); `edits-one-file-thrice` (STM tool events); `runs-tests-inline` (the test-to-file hook's ledger); `writes-live-store-as-subagent` (the ask ledger's store rows); `skips-orient-first` (a transcript with no recall before the first write); `fixes-site-not-class`, `tests-helper-not-entry`, `probes-fixture-not-real`, `defers-on-paper`, `measures-idle-not-busy`, `claims-without-evidence`, `explains-away-a-failing-guard` (detector `none`) | L582's two examples; the impression classes' lessons (`quoted-line-sibling` SA-3, `tests-bypass-wiring` SA-2, `probe-real-dirs-not-fixture` SA-1, `registry-row-deferral` SA-8, `cost-measured-idle` SA-5); the `evidence` and `tests` feedback classes; `.claude/rules/bug-registry.md`; the ch-architect overlay's orient-first |
+| `other:` | none | written by writers, counted |
+
+{#amend-scope-seeds-table}
+
+A behavior is an act a transcript or ledger can show; a mechanism is the defect's class. A
+behavior whose detector is `none` is a candidate for one, as an action is for a check.
+
+### S3. Fingerprints {#amend-scope-fp}
+
+Every typed edge carries `at=<sha>`, the repo commit its scope was confirmed against, and the
+type's `fp` where it has one (A6: both, so the daemon's pass compares in the store and the lead
+reads a diff from `at`). They are recorded when the item is written (L585, A7): the writer
+runs the one recorder, which prints the whole `rel:` line with `at` and `fp`, and never
+computes a value by hand (L584); the curator re-records them when it re-confirms. They are edge
+attributes in the file (36.8), since the target's state at write time cannot be derived later
+from the file alone (L570). {#amend-scope-fp-lead}
+
+| type | `fp` | drift, and how it is found |
+|---|---|---|
+| `code:` area | none | an id the table lacks or aliases: 36.2's lint |
+| `code:` symbol or site, on any item kind (A7) | the two layers meas-loc kept (A6): `literal=`, the locator text (L583) of the site's line, or of the def line when the scope names a symbol and no line; and `addr=`, the structural address (the qualname and the statement's path in its syntax tree). A non-Python file has the literal only | when `<path>::<qualname>` no longer resolves at HEAD, or the literal is not in its body, meas-loc's re-find ([[locator-forms-2026-12-07#for-bug-site]]): the literal (`moved`), then the structural address (`changed, candidate`, with its score). **A literal miss is the drift flag** (A2); `gone?` keys on it, never on the resolver's silence. No winnowed or MinHash fingerprint as `fp`: L3 is at most a scored candidate; no `git log -L` |
+| `process:` | the first 12 hex of sha256 over the anchor's section text, whitespace collapsed (the block the anchor owns, to the next heading of its level or higher) | the bridge keeps each anchor node's current section hash; `fp` differs: `possibly stale: <anchor> changed since <at>` (helix's "last worked" is the precedent); anchor gone: dangling |
+| `action:` | 12 hex of the matcher's text | the topic's matcher changed since `at`: re-confirm. The matcher's own health is measured by replaying recorded transcripts' tool calls (L585): calls matched per window (0: dead) and its share of that tool's calls (breadth) |
+| `behavior:` | `<detector>@<12 hex of its definition>`, or `none` | the detector changed or went; a detector that never fired in the window is reported |
+| `mechanism:` | none: the label is the fingerprint | a label the list lacks: invalid |
+| `other:` | none | counted for promotion |
+
+{#amend-scope-fp-table}
+
+- **The item's own text** gets a MinHash for the same rule restated (L585): derived by the
+  bridge from the file (a function of the file, so not written in it), pairs over a threshold
+  reported as duplicate, amend or supersede candidates beside memory compile's clusters. It
+  reports and never acts. meas-loc's negative result was on function bodies as sibling finders
+  (AUC 0.61 against same-file pairs), not on restated rules; question Q1 asks whether it is
+  measured first.
+- **The code re-find is one implementation:** POP row wh's `scripts/bug-site.py` (0.94.0)
+  builds L1 then L2; 36.9's recorder needs both at write time (A7), so 36.9 moves them into the
+  engine (`pool` family) and the script becomes its thin CLI. No second re-find.
+
+### S4. The drift flag, and who acts {#amend-scope-drift}
+
+- **Drift is computed, never stored.** The bridge keeps each anchor's section hash and each
+  topic's matcher and detector hash on their nodes (derived from the files, like any column).
+  A comparison of an edge's `fp` with its target's current value is then a read of the store:
+  the daemon's pass after the bridge counts the mismatches by type in its one SessionStart line
+  and changes nothing ([[#curator]]), and select makes the same comparison for the items it
+  sends. The code re-find and the matcher replay need git and transcripts: they run in the
+  curator's sweep, a submitted job ([[#curator]] lanes), at each release's review and on the
+  lead's call, and report.
+- **Select still delivers an item whose `fp` differs,** its line marked `[drift <type> <at>]` (at most 24
+  B), as helix annotates a stale retrieval (question Q3). Drift never drops an item (L564).
+- **The lead acts, through the curator,** one decision per flagged item: **re-confirm** (new
+  `at` and `fp`: the rule still holds), **amend** (rewrite, then re-confirm), **supersede** or
+  **retire** (plan-34 G7; a `gone?` code scope is an L577 withdraw candidate). The decision is
+  the file's change, in git or the memory dir's backup ([[#curator]]).
+
+### S5. The task side: what select reads at each event {#amend-scope-select}
+
+The item side is typed by its writer; the task side is typed by what the context is doing.
+Process and action are known exactly at the tool call; mechanism is not (L582).
+{#amend-scope-select-lead}
+
+| type | `SubagentStart` | `PreToolUse` / `PostToolUse` | `SessionStart`, `UserPromptSubmit` |
+|---|---|---|---|
+| `code:` | the brief's areas and modules (36.1 D6); a symbol it names (`path::qualname`, `module.Name`) | the touched path's area and module; on an `Edit`, the qualname enclosing `old_string` (L586's anchor; its call-graph expansion stays a row-7 candidate, L587) | STM's recent paths |
+| `process:` | the brief's `Kind of work:` line and the process anchors it names; the role | the gates and skills this context was given; the process an action topic names | the session's gates and skills |
+| `action:` | none: nothing is acting yet | **exact:** the call run through every action matcher (the bind dialect) | none |
+| `mechanism:` | only from an item the brief names (a `bug-NNN`, an L-row, a finding id): that item's own | none | none |
+| `behavior:` | none | a behavior whose detector reads the context's STM tool events inside ADR 0007's cost band (`edits-one-file-thrice`) | none |
+
+{#amend-scope-select-table}
+
+- **Mechanism is never inferred from files.** rep-365's A5 tagged a cue with the Families of
+  every registry row naming its files: the tag was broad, and BM25 fell from 8 to 6 at 2 KB
+  ([[plan36-replay-2026-12-07#ranking]]).
+- **Process detection is the mode detector's** ([[#modes-contract]]): one detector, one
+  contract (one source per signal; a process topic declares its signals in the list), shadow
+  first. Two detectors over the same signals would drift.
+- **Candidates:** the union of [[#select]]'s two legs, plus each item whose `action:` matcher
+  fires on this call, plus each item scoped to a detected process. No type excludes a
+  candidate, as no mode does (L576).
+- **Rank** (amends [[#select-rank]]): an exact `action:` match first (the call is the cue; such
+  an item is a check candidate, L580), then a `process:` match, then the relevance order 36.5
+  pre-registers. rep-365's post-hoc split block (19 of 46 at 4 KB, [[plan36-replay-2026-12-07#ranking]])
+  is a hypothesis, not a result. **Both tiers start in shadow,** recorded on the row and not
+  applied, until 36.4's transcript replay (action) and 36.5's harness with the backfilled
+  scopes (process) measure them, as the mode weights do.
+- **Once per context still holds:** an action-scoped item is sent at its first matching call
+  in the context, then held ([[#once-held]]).
+- **The delivery row** ([[#once-row]]) gains `scopes`, the typed ids that matched: an action's
+  id, never the command's text.
+
+### S6. Existing items: the backfill {#amend-scope-backfill}
+
+Inside 36.2's backfill, lessons first and memories later ([[#consequences]]): {#amend-scope-backfill-lead}
+
+1. **Mechanical, counted, no review.** Registry rows: Family to `mechanism:`; a wh-form site to
+   a `code:` site; a path-only `File(s)` cell to its area. L-rows: the paths they name to areas,
+   the process anchors they cite to `process:`. Impression bullets: their SA class
+   (`reference_impression_classes`) to `mechanism:`. Spec lessons: their subject to an area
+   (36.1's merge table). PATTERN files: their Family and SA class. Feedback memories: their class
+   to areas and modes (36.1's merge table).
+2. **Proposed by a script, no model call.** For every memory and lesson, a pass matches the
+   item's text against the list: the anchors it cites (`process:`), the tool names, flags and
+   paths an action matcher's own fields name (`action:`), a behavior's named phrases, and the
+   `path::qualname` tokens that resolve (`code:`). It writes one row per (item, value) with the
+   evidence span to a proposal file under `workflow/`. An item with no proposal keeps its
+   mechanical scopes and is counted.
+3. **Reviewed by the lead, by type.** Every `action:` proposal (an action makes a check
+   candidate, L580); `process:` and `behavior:` by a sample of 20 rows per value, accepted whole
+   at 18 of 20 or better, else row by row. The curator then writes the edges with `at` and
+   `fp`. Agents may run the proposal pass; they never write the pool.
+4. **The cost** (counted at `411815bc`): the memory dir holds 467 files outside the save-states
+   (192 project, 148 feedback, 41 reference, 86 impression ledgers holding about 376 lessons);
+   642 registry rows; L-rows to L587; 16 PATTERN files. Save-states take no scope. At about two
+   proposals per memory and lesson, the review reads about 1,700 lines of about 100 B (170 KB),
+   the action share whole and the rest by samples. 36.2 measures the real counts on a dry run
+   and reports them before any write.
+
+### S7. The memory frontmatter rule {#amend-scope-memory}
+
+For the lead's edit of `~/.claude/MEMORY-RULES.md` after approval: {#amend-scope-memory-lead}
+
+- `pool:` keeps `gist` and `form`; `question` leaves (it is a `mechanism:` scope).
+- Under `#root`, one `rel: scoped-to -> [[<target>]]` line per typed scope, the target from
+  [[#amend-scope-types]], printed whole by the recorder at write time with `at` and `fp`
+  ([[#amend-scope-fp]]; for `code:` the qualname, `literal` and `addr`, A7), pasted, never
+  composed by hand. An item with no typed scope is knowledge only until the curator scopes it.
+- `scoped-to` joins the memory verbs (MEMORY-RULES `#edges`). The single-file memory lint shows
+  a target in the repo as a `dangling-doc` warning (a cross-tree link); 36.2's lint, which reads
+  the list, judges closed-list membership.
+
+```markdown
+rel: scoped-to -> [[scope-topics#bash-background]] {at=<sha>, fp=<12 hex of the matcher>}
+rel: scoped-to -> [[scope-topics#idles-on-background-run]] {at=<sha>, fp=<detector>@<12 hex>}
+rel: scoped-to -> [[process-v2#testing]] {at=<sha>, fp=<12 hex of the section>}
+rel: scoped-to -> [[code:<path>::<qualname>]] {at=<sha>, literal="<locator text>", addr="<structural address>"}
+```
+
+{#amend-scope-memory-example}
+
+### S8. What 36.1 and plan 36's later tasks change {#amend-scope-tasks}
+
+| task | change |
+|---|---|
+| 36.1 | amended in place: the merge table maps an SA class to `mechanism:`; D9's node writer is the one writer of vocabulary nodes, which 36.9 calls; nothing else |
+| 36.9 (new; after 36.1 and 36.8, before 36.2; A3) | `.claude/scope-topics.md` with its seeds, its reader and lint (an unknown type, a duplicate id, a value with no source, an action whose bind does not parse), its nodes through 36.1 D9's writer; the `[[code:<path>::<qualname>]]` target under every verb (A2); the one recorder, a verb that prints a typed scope's whole `rel:` line with `at` and `fp`, with wh's L1 and L2 moved into the engine behind it; the current hashes the bridge keeps on anchor and topic nodes; `edge_facets` `scoped-to: [label]` |
+| 36.8 | none: `at`, `fp`, `line`, `literal` and `label` are attributes like any other |
+| 36.2 | typed scopes read from every home; `family` and `question` retire into `mechanism:` edges; the backfill of [[#amend-scope-backfill]]; invalid typed scopes in its lint |
+| 36.3 | classify writes typed scopes with `at` and `fp`; `other:` counting and promotion; the drift pass and the sweep ([[#amend-scope-drift]]); an action-scoped item at step 2 or later listed as a check candidate, its matcher the unit's bind, a deny entering as `ask` ([[#ladder]]) |
+| 36.4 | the action match at tool events; process detection in the mode detector; both tiers in shadow; `scopes` on the row; the matcher replay over recorded transcripts as its measure |
+| 36.5 | the `SubagentStart` task side of [[#amend-scope-select-table]]; its replay with the backfilled scopes, pre-registered |
+| 36.6 | the views group by typed scope |
+| 36.7 | deliveries joined with typed scopes; drift counts; `other:` label counts; the matcher replay's numbers |
+| 36.10 (only if the user takes Q4 (a); after 36.9) | the `# rel:` block in Python and shell files: ingest parses it into edges from the file's entity, the GMD gate checks its targets and its place, and its drift is `process:`'s, with `at` from the commit that last touched the line ([[#amend-scope-questions]] Q4) |
+
+{#amend-scope-tasks-table}
+
+### S9. Alternatives rejected {#amend-scope-alternatives}
+
+- **Free topics.** Rejected by L582: they drift into near-duplicates.
+- **Tags inferred for the task from its files.** Rejected on rep-365's A5 ([[#amend-scope-select]]).
+- **`applies-when` as a second verb.** Rejected: one typed scope (L582); the action is a type.
+- **A scope header in frontmatter.** Rejected by L569, as in [[#alternatives]].
+- **Embeddings or a hash of the text as a code identifier; `git log -L`; a MinHash sibling
+  finder.** Rejected by L584 and meas-loc ([[locator-forms-2026-12-07#for-bug-site]]).
+- **A second detector for process.** Rejected: the mode detector reads the same signals.
+
+### S10. Questions for the user {#amend-scope-questions}
+
+Each with its options and the pick. The lead approved the five asks it could settle (A2 to A6
+in [[agent-brief-arch-0009a#amendments]]): the `code:` target form, task 36.9, one or more typed
+anchors per item, `family` and `question` retired into `mechanism:` edges, and `at` with `fp`.
+{#amend-scope-questions-lead}
+
+1. **Q1 The item-text MinHash.** (a) build it as L585 says, report-only; (b) measure it first
+   against memory compile's clusters on a copy of the live pool and build it only if it finds
+   pairs they miss. **Pick (b):** meas-loc found MinHash added nothing a qualname did not give.
+2. **Q2 The global behavior store.** (a) its memories stay outside plan 36's pool (recall only)
+   until a later plan; (b) they take typed scopes from a packaged seed list now. **Pick (a):**
+   this ADR is silent on it, and the list is project-local.
+3. **Q3 A drift-flagged item in select.** (a) delivered with its mark; (b) ranked below
+   unflagged items; (c) held back until re-confirmed. **Pick (a)** (L564; helix's precedent).
+4. **Q4 Code files say what they implement** (A8, shaped by A9). Today no code file carries a
+   `rel:` line; a doc names code, never the reverse. {#amend-scope-q4}
+   - (a) **A compact `# rel:` block.** Contiguous `# rel: <verb> -> [[target]]` lines, one edge
+     per line, no banner, no blank line, no prose, no attributes. It never starts at line 1: it
+     sits after the shebang and encoding lines and, in Python, after the module docstring,
+     before the first import, so tools that read a file's first lines are untouched. No `id`
+     and no per-function anchor: the path and the qualname identify. The edges leave the file's
+     entity, and their inverse cells make them walkable from the ADR, spec or ruling back to the
+     module. A stale `implements` takes `process:`'s drift flag, its `at` the commit that last
+     touched the line (git blame), so the line needs no `at` or `fp` of its own. Costs: ingest
+     parses the block from Python and shell comments; the GMD gate checks its targets and its
+     place (a block after the first import, or with a gap, is a finding); task 36.10.
+   - (b) **Docs only.** The spec, ADR or ruling names the code with `[[code:<path>::<qualname>]]`
+     (A2) and the inverse cell gives the walk back. No ingest change, but the module's reader
+     does not see what it implements, and nothing flags a module whose ADR changed.
+   - (c) **A sidecar map** (path to targets) in one file. Rejected: a second index beside the
+     graph (L568).
+   - **Pick (a),** after 36.9 so it reuses the `code:` resolution and the section hash. Python
+     and shell first; a file type with no comment syntax the ingest knows takes no block.

@@ -32,16 +32,13 @@ Re-issue `/goal finsih the mod/plugin development` to resume. {#active-goal-body
 - **Agents running at save time** (each stops when the session exits):
   - meas-loc: done and merged 2026-12-07 (build the literal, then the structural address; POP
     row wh; [[locator-forms-2026-12-07#for-bug-site]]).
-  - arch-0009a · ch-architect · branch `arch-0009a` · clone `/Volumes/littlebig/refmatrix-arch-0009a`
-    · base `411815bc` · artifact ADR 0009 `#amend-scope` and 36.1's spec, reported by SendMessage
-    · brief `workflow/agents/arch-0009a.md` (L581, L582, L584, L585). On resume:
-    `git -C <clone> log --oneline 411815bc..arch-0009a`; if it has commits and no report,
-    re-dispatch from the brief with "resume from arch-0009a@<tip>: inspect the clone first".
+  - arch-0009a: done and merged 2026-12-07 (ADR 0009 `#amend-scope`, Proposed); the user's
+    approval and Q342-Q345 pending (POP row 36).
 - **Pending user decisions:** (1) bug-488's fix (block only new lane starts at the limit, not
   every tool) into POP row lc with L580's checks; (2) the push of `main` (681 commits ahead of
   `origin/main`) and the three tags; (3) the littlebig cull, which resumes now 0.93.x shipped
   (L532; keep list `arch-242`, `295` and live agents, L565); (4) window 1's promotion to deny
-  and the 1m limits review, when ready (L576). Next Q is Q342; next L is L588; next bug is
+  and the 1m limits review, when ready (L576). Next Q is Q346; next L is L588; next bug is
   bug-660.
 
 ## This session {#did}
