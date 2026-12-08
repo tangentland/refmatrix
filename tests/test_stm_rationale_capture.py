@@ -239,9 +239,9 @@ def test_git_dash_C_runs_in_that_repo_not_cwd(tmp_path):
 
 
 @pytest.mark.parametrize("shape", [
-    "git -C {o} add -A && git -C {o} commit -q -m 'feat: o'",
-    "cd {o} && git add -A && git commit -q -m 'feat: o'",
-    "o={o}; git -C $o add -A && git -C $o commit -q -m 'feat: o'",
+    "git -C {o} add other_only.txt && git -C {o} commit -q -m 'feat: o'",
+    "cd {o} && git add other_only.txt && git commit -q -m 'feat: o'",
+    "o={o}; git -C $o add other_only.txt && git -C $o commit -q -m 'feat: o'",
 ], ids=["dash-C", "cd", "variable"])
 def test_the_milestone_is_the_acted_on_repos_line_and_diffstat(tmp_path, shape):
     """bug-233: the envelope's cwd is a repo whose HEAD touched `src/gate.py`; the command
@@ -254,7 +254,7 @@ def test_the_milestone_is_the_acted_on_repos_line_and_diffstat(tmp_path, shape):
     cmd = shape.format(o=other)
     _hook(tmp_path, "tool-pre", here, cmd)
     (other / "other_only.txt").write_text("o\n")
-    _git(other, "add", "-A")
+    _git(other, "add", "other_only.txt")   # `_repo` leaves msg.txt out
     _git(other, "commit", "-q", "-m", "feat: o")
     _hook(tmp_path, "tool", here, cmd, "[master abc1234] bogus\n 9 files changed")
     assert [(r["terse"], r["refs"]) for r in _gits(tmp_path)] == [
