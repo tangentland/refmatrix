@@ -377,7 +377,7 @@ def test_read_is_bounded_by_max_bytes(max_bytes, fx):
     stderr names the cut and the children; 0 reads it whole; -1 is a usage error (exit 2)."""
     o = call("cli", "read", "adoc#big", max_bytes=max_bytes)
     if max_bytes == -1:
-        assert o.rc == 2, f"exit {o.rc}\n{o.msg}"
+        assert o.rc == 2 and re.search(r"max[-_]bytes", o.msg), f"exit {o.rc}\n{o.msg}"
         return
     assert o.rc == 0, o.msg
     want = BIG if max_bytes == 0 else prefix(BIG, 16000 if max_bytes is None else max_bytes)
