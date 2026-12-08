@@ -116,8 +116,11 @@ while :; do
 set -u
 # sshd gives a command session /usr/bin:/bin:/usr/sbin:/sbin, so the run found no rg (bug-297's
 # "needs rg" SkipGate) and Apple's python3 3.9. MacPorts first, as on this workstation's slots:
-# rg 16 and python3 = MacPorts python314 (installed and selected 2026-11-29).
-export PATH=/opt/local/bin:/opt/local/sbin:\$PATH
+# rg 16 and python3 = MacPorts python314 (installed and selected 2026-11-29). Then the slot's own
+# ~/.local/bin: Claude Code's native install, which tests/test_mod_gates.py runs as `claude plugin
+# test mod` (bug-614: installed per lane user 2026-12-08, the user's go; the local slots get
+# tholley's from the PATH they inherit).
+export PATH=/opt/local/bin:/opt/local/sbin:\$HOME/.local/bin:\$PATH
 mkdir -p ~/lane/runs ~/lane/logs
 /usr/bin/lockf -t 0 ~/lane/slot.lock bash -c '
   set -u

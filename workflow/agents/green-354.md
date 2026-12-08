@@ -104,3 +104,24 @@ tally, the mutation table, self-audit. Report by SendMessage.
 limits: tool_calls=500 commits=20 lane_runs=5 active_min=300
 
 ## Amendments {#amendments}
+- **A1 (green-354's ask at `1346fad3`, L558):** (a): one verify run, six mutants (the brief's
+  five and the exit-2 mapping), each its own sha, and one spare. The upstream step was done
+  before this ask: `~/claude_tools/gmd` at `9f064f5`, every lane slot synced; your lane runs
+  count. Merge master for this amendment.
+
+limits: tool_calls=500 commits=20 lane_runs=8 active_min=300
+- **A2 (green-354's ask at `b75dff0b`, L558):** one more lane run for the real pass-through
+  mutant ("exit 1 read as success", `0d5633cb` on `mut354-exit1ok`); report mutant exit1 as
+  equivalent, with the reason. bug-614's second sighting is the lead's to bump (done).
+
+limits: tool_calls=500 commits=20 lane_runs=9 active_min=300
+- **A3 (green-354's open item 4):** CLAUDE.md `#test-discipline` rule 6: a budget gets a
+  test-sized knob and one test at the real default. Add an `envknob` override of the verb's
+  deadline (the declared 25 s stays the default; name it like the module's other knobs), a test
+  that the deadline is the declared one when the knob is unset, and two tests through the verb
+  with your registered stand-in toolkit: the timeout path (the toolkit outlives its bound, is
+  killed, and the answer names the candidate) and the spent-budget refusal (refused before the
+  toolkit runs). Run `tests/test_gmd_section_verb.py` once at the new sha; one mutant on the
+  kill path. Merge master for this amendment.
+
+limits: tool_calls=600 commits=24 lane_runs=11 active_min=360
