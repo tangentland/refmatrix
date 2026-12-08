@@ -666,18 +666,13 @@ _TABLE = {
 }
 
 
-# L241's semver: a packaged check bumped since 1.0.0 (process-v2-texts: seen-failing's text
-# names the short-name table row; 1.3.0, bug-574: a surviving mutant holds the merge).
-_CHECK_VERSION = {"seen-failing": "1.3.0"}
-
-
 @pytest.mark.repo_guard
 @pytest.mark.parametrize("uid", list(_TABLE))
 def test_first_checks_table(uid):
     """#checks. Each of the kept checks (process v2 #bookkeeping) is one unit file in
     its layer (T `templates/checks/`,
     P `templates/practices/tdd/checks/`, L this checkout's `.claude/checks/`), a `check` with the
-    table's `on`, loading clean; every packaged one carries `metadata.version: 1.0.0` (L241);
+    table's `on`, loading clean; every packaged one carries its newest VERSIONS row's version;
     a local one's `run:` names a file that exists in this checkout (AC-8), unless it calls a
     builtin (`rmx rules builtin <name>`). HEAD: no such file."""
     d, on = _TABLE[uid]
@@ -689,7 +684,8 @@ def test_first_checks_table(uid):
     assert unit.spec.get("on") == on, (uid, unit.spec.get("on"))
     fm, _ = iu.frontmatter(p)
     if d.startswith("src/"):
-        want_v = _CHECK_VERSION.get(uid, "1.0.0")
+        # L241: the version of its newest VERSIONS.json row, not a literal (bug-654)
+        want_v = iu.released_version(p.relative_to(iu.TEMPLATES).as_posix())
         assert (fm.get("metadata") or {}).get("version") == want_v, (uid, fm.get("metadata"))
     else:
         run = str(unit.spec["run"])
