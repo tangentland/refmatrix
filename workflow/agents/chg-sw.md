@@ -69,3 +69,9 @@ limits: tool_calls=250 commits=6 lane_runs=3 active_min=120
   `tests/test_scan_prompt_dedup.py` and `tests/test_verb_parity.py` once at your committed sha
   (your last lane start; the parity test is green on master since `4290417e`, bug-679), and
   `852845ce`'s mutant against the S2 test inside that run if you can, else say so. Report.
+- **A2 (2026-12-08, the lead):** chg-sw-3 at `044ffbc3` read by the lead: 250 passed, exit 0.
+  One more lane start for S2's mutant evidence: `852845ce`'s patch on a scratch commit over
+  `044ffbc3` (`git commit-tree`, no branch commit), S2's test alone; record its E line in the
+  summary's `#a1`, then report.
+
+limits: tool_calls=250 commits=8 lane_runs=4 active_min=120
