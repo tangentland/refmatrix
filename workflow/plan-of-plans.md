@@ -277,9 +277,11 @@ drafting → approved → in-progress → completed
   (L232):** the five queue items after the one in flight always have an approved spec for their
   next task; when the head moves, the sixth is specced. A window item is a queue row (L233).
 - **in-progress** — at least one task has shipped and at least one remains.
-- **completed** — done. The plan's row is appended to [[pop-finished]] and deleted here; the
-  plan file, with its `-tasks/` folder, moves to `workflow/finished/plans/` with
-  `status: completed` (CLAUDE.md `#plans-pre-written`, 2026-11-26).
+- **completed** — done. The plan's row is its record (`workflow/pop/plans/<n>.md`, task 35.3):
+  it moves whole by `git mv` to `workflow/finished/pop/plans/` (its id kept), with a render and
+  one `#entries` line in [[pop-finished]], and is never appended (Q306); the plan file, with its
+  `-tasks/` folder, moves to `workflow/finished/plans/` with `status: completed` (CLAUDE.md
+  `#plans-pre-written`, 2026-11-26).
 
 A plan can also be **dormant** ([[#dormant]]) or **post-mod** ([[#post-mod]]); those are
 positions, not `metadata.status` values. The stage is set **here first**, in the row's status

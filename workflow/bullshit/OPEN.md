@@ -29,6 +29,40 @@ open rows only. A `CLASS-FIX` row (L382) is a code pattern's class fix, opened w
 
 rel: implements -> [[refmatrix/ch-bsd-assessment-2026-11-23#f5]]
 
+**A finding record** is written from this template, nothing else: `gmd: "0.2"` (a 0.1 file holds
+no attributes), one H1 whose anchor is the id lowercased, and the attributes directly under it
+after one blank line (a note line between the heading and the attributes makes it no record).
+`bsd-tally.py` and `./scripts/lint-gmd.sh` refuse a file under `findings/` that is not exactly
+one record, naming it (353-B1). An empty column is an absent key; a closed finding adds
+`outcome`, `evidence` and `closed`:
+
+```markdown
+---
+gmd: "0.2"
+id: bullshit/findings/<id lowercased>
+title: "ch-bsd finding <id>"
+tags: [bsd-finding]
+metadata:
+  node_type: bsd-finding
+---
+
+# <id as written> {#<id lowercased>}
+
+order: 10
+report: [[<the report's doc id>]]
+severity: <BULLSHIT | GATE | SKETCHY (handed off) | CLASS-FIX>
+question: <SA-n, none: <proposal> or unnamed; - for GATE and SKETCHY>
+prior: <doc-id#anchor or none; - for SKETCHY>
+reach: <brief, definition, read, injected, not-reached, n/a or unknown-transcript>
+class: <novel, retrieval-miss, salience-miss or check-gap>
+finding: <one line>
+consequence: <one line>
+owner: <the owner and the next step>
+opened: <YYYY-MM-DD>
+```
+
+{#finding-record-template}
+
 The `question`, `prior`, `reach` and `class` columns below are attributes of the finding's record; their rules stand as written. The `question` column (after `level`) names the self-audit question ch-bsd said missed a BULLSHIT-level row: `SA-1`..`SA-10` (several allowed), `none: <proposal>`, or `unnamed` (its report names none); `-` for GATE and SKETCHY rows. `python3 scripts/bsd-tally.py` tallies it and exits 1 on an empty or `-` cell in a BULLSHIT-level row. The `prior` column (after `question`; Q92 = a, L259) names, for every BULLSHIT-level and GATE row, the earliest artifact that already covered the defect before the range's base commit: `<doc-id>#<anchor>` (a memory, impression, bug-registry row, rule, ADR or spec anchor, `CLAUDE.md` / `PROJECT_PROFILE.md` anchor) or `none`. The `reach` column says where the author could have met it: `brief`, `definition`, `read`, `injected`, `not-reached`, `n/a` (exactly when `prior` is `none`) or `unknown-transcript`; the value sets are [[agent-brief-m7-prior-knowledge#labels]], verbatim. The `class` column (after `reach`) is M7's class: `novel`, `retrieval-miss`, `salience-miss` or `check-gap`; it is its own column because the other two cannot tell a salience miss from a check gap (lead amendment, [[agent-brief-bsd-prior-reach#change-list]] item 4). All three are `-` for SKETCHY rows, and `pending (M7)` in rows from before the columns existed, until M7 labels them. `bsd-tally.py` tallies `class`, counts `pending (M7)`, and exits 1 on an empty, `-` or out-of-set cell in a BULLSHIT-level or GATE row, or on a contradiction (`novel` exactly when `prior` is `none`; `retrieval-miss` exactly when `reach` is `not-reached`). {#question-column}
 
 rel: depends-on -> [[bsd-closed-findings]]

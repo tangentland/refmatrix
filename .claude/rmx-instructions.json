@@ -1114,9 +1114,9 @@
       "on": "commit",
       "priority": 20,
       "run": "./scripts/checks/release-row-shipped.sh",
-      "sha": "18d57f848beaa2d9f0ed13cc661b5729ebc703a57fcf02193460ccc0376da2ce",
+      "sha": "77fe1d806ca3fdd0847ee14bd9b3648183b8e6140f716e11d67bf7a2d86accb4",
       "source": ".claude/checks/release-row-shipped.md",
-      "text": "A commit that changes `workflow/releases.md` or `workflow/plan-of-plans.md` leaves no `| **X.Y.Z** |` row in releases.md's `#queue-releases` table whose tag `rmx--vX.Y.Z` exists. A release that ships moves to pop-finished and is deleted here, in one commit: a row left behind restates a state that is no longer true (bsd-0931 B3, the one-home rule).\n\nFix: move each named row to pop-finished, delete it from `#queue-releases`, and stage both files."
+      "text": "A commit that changes `workflow/releases.md` or `workflow/plan-of-plans.md` leaves no `| **X.Y.Z** |` row in releases.md's `#queue-releases` view whose tag `rmx--vX.Y.Z` exists. Each row is a release record (`workflow/pop/releases/<version>.md`, task 35.3) rendered into that view. A release that ships has its record moved whole by `git mv` to `workflow/finished/pop/releases/`, in one commit with the render and its `pop-finished` `#entries` line: a row left behind restates a state that is no longer true (bsd-0931 B3, the one-home rule).\n\nFix: for each named release, `git mv workflow/pop/releases/<v>.md workflow/finished/pop/releases/<v>.md`, render (`./scripts/lint-gmd.sh` by hand), append its `- [[pop/releases/<v>]] — <title>, shipped <YYYY-MM-DD>` line to `workflow/finished/pop-finished.md` `#entries`, and stage all three. A view row is never deleted by hand: the next render puts it back."
     },
     {
       "bind": [

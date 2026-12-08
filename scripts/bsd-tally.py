@@ -29,7 +29,10 @@ membership in OPEN.md's view; closed is the record's `outcome`. Each record is
 the row the tally used to read: `id` from its title, `level` from `severity`
 (35.0 reserves `level`), the other keys as stored. Every error names the
 record, `findings/<id>.md:<line>`. A ledger doc with no view, or a view that
-cannot be read, is an error naming it: one reader, no table fallback.
+cannot be read, is an error naming it: one reader, no table fallback. A file
+in a view's `from` directory that is not exactly one record (unreadable, at
+`gmd: "0.1"`, a note line above its attributes) is an error naming it: the
+renderer drops such a file uncounted (bsd-353 353-B1).
 """
 
 from __future__ import annotations
@@ -85,6 +88,50 @@ def _src(rec: dict, ledger: Path) -> str:
     return f"{rel}:{rec['@line']}"
 
 
+_REPORTED: "set[Path]" = set()
+
+
+def _rel_src(f: Path, ledger: Path) -> str:
+    """`findings/<id>.md`: a source file's path under the ledger's directory."""
+    try:
+        return f.resolve().relative_to(ledger.resolve().parent).as_posix()
+    except ValueError:
+        return str(f)
+
+
+def source_files(lint, path: Path, params: dict) -> "list[Path]":
+    """Every `*.md` file the view's `from` paths name (a directory: the files directly in
+    it), whether or not it yields a record: the renderer and `view_records` skip a file that
+    yields none, uncounted (bsd-353 353-B1)."""
+    try:
+        return [f for _item, files in lint.view_from(path, params["from"]) for f in files]
+    except lint.ViewError:
+        return []
+
+
+def record_problem(lint, f: Path) -> "str | None":
+    """Why the source file `f` is not exactly one record (35.3 D1: one record per file), or
+    None. `scripts/check-view-sources.py` (the lint gate's step) holds the same test for every
+    view's sources; this copy lets the tally run where only it and the toolkit are copied."""
+    try:
+        f.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as e:
+        return f"cannot be read ({e})"
+    try:
+        d, _issues = lint.parse_doc(f.resolve())
+    except Exception as e:  # noqa: BLE001 -- a record lint cannot parse is named, never skipped
+        return f"does not parse ({e})"
+    if d.gmd_version is None:
+        return "is no GMD doc (no `gmd:` frontmatter), so it holds no record"
+    if d.read_as != "0.2":
+        return f'is at gmd: "{d.gmd_version}", which holds no attributes (a record is 0.2)'
+    n = len(lint.doc_records(f))
+    if n != 1:
+        return (f"yields {n} records, want exactly one (its attributes directly under its one "
+                "heading; a note line between them makes it no record)")
+    return None
+
+
 def read_rows(lint, path: Path, errors: list[str]) -> list[dict]:
     """The records the views of one ledger doc select, as the row dicts the tally reads: `id`
     from the record's title, `level` from `severity`, the other attributes as stored."""
@@ -101,6 +148,13 @@ def read_rows(lint, path: Path, errors: list[str]) -> list[dict]:
         if v.get("error"):
             errors.append(f"{path.name}: a view cannot be read: {v['error']}")
             continue
+        for f in source_files(lint, path, v["params"]):
+            why = record_problem(lint, f)
+            if why and f.resolve() not in _REPORTED:
+                _REPORTED.add(f.resolve())
+                errors.append(f"{_rel_src(f, path)}: {why}: it is in no view, the tally or "
+                              "open-findings (353-B1); write it from OPEN.md "
+                              "#finding-record-template")
         for rec in v["records"]:
             row = {k: str(val) for k, val in rec.items() if not k.startswith("@")}
             row.pop("severity", None)
