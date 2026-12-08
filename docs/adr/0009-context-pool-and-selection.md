@@ -12,7 +12,7 @@ metadata:
 
 **Status:** Accepted (the user, 2026-12-07, L576, Q337; written by ch-architect arch-360 as
 Proposed, reviewed whole by the lead, L557) · **Date:** 2026-12-07 · **Implementation:** plan 36, tasks 36.1 to 36.8 ·
-**Amendment** [[#amend-scope]] (typed scopes and their fingerprints, L581, L582, L584, L585): Proposed, 2026-12-07
+**Amendment** [[#amend-scope]] (typed scopes and their fingerprints, L581, L582, L584, L585): Accepted (the user, 2026-12-07, L589)
 
 Every piece of context an agent may need (a feedback rule, an impression lesson, a spec lesson,
 a registry lesson, a class fix, a ruling, a unit, a fact) is one **item**: an entity of the
@@ -154,7 +154,7 @@ status are **derived from the edges**, never stored as fields. {#pool-lead}
 
 {#pool-fields-table}
 
-The Proposed amendment [[#amend-scope-typed]] moves `question` and `family` into `mechanism:`
+The amendment [[#amend-scope-typed]] (Accepted, L589) moves `question` and `family` into `mechanism:`
 typed scopes.
 
 **Edges** (`rel: <verb> -> [[target]] {k=v ...}`, attributes per GMD SPEC §5, the syntax agreed
@@ -275,7 +275,7 @@ Built by 36.8, before 36.2 (L569). The file is the source; this is the derived c
 
 **Named code areas, defined by globs** (Q325), are the one **place** vocabulary; the registry's
 **Family** is the **mechanism** facet and the **SA question** the **check** facet (L572). Each is
-a concept namespace in the graph (L568). The Proposed amendment [[#amend-scope]] makes the three
+a concept namespace in the graph (L568). The amendment [[#amend-scope]] (Accepted, L589) makes the three
 facets types of one typed scope (`code:`, `mechanism:`) beside `process:`, `action:`,
 `behavior:` and `other:`, from a closed topic list. {#scope-lead}
 
@@ -650,8 +650,8 @@ subagents never write the pool, a memory dir or the store. {#implementation-cons
 
 ## Amendment 2026-12-07: typed scopes and their fingerprints {#amend-scope}
 
-**Status:** Proposed (ch-architect arch-0009a, 2026-12-07, on L581, L582, L584 and L585, with
-the lead's A2 to A9 folded in; binds on the user's acceptance). It amends [[#pool-fields]], [[#pool-edges]], [[#pool-homes]],
+**Status:** Accepted (the user, 2026-12-07, L589; written by ch-architect arch-0009a as Proposed,
+on L581, L582, L584 and L585, with the lead's A2 to A10 folded in). It amends [[#pool-fields]], [[#pool-edges]], [[#pool-homes]],
 [[#scope]], [[#select]] (cue and rank), [[#curator]], [[#ladder]] and [[#implementation]], and
 36.1's merge table and node writer. Every item, of every kind, says where and when it applies
 through **typed scopes** taken from a **closed topic list**; each typed scope records a
@@ -956,4 +956,4 @@ Each with its options and the pick. Q1, Q2 and Q6 were answered by the lead (A2,
    - **Pick (a),** after 36.9 so it reuses the `code:` resolution and the section hash. Python
      and shell first; a file type with no comment syntax the ingest knows takes no block.
 
-**Answered by the user, 2026-12-07 (L588):** Q3 (b), Q4 (a), Q5 (a), Q7 (a), each the pick above. The amendment stays Proposed until the user approves it. {#amend-scope-answers}
+**Answered by the user, 2026-12-07 (L588):** Q3 (b), Q4 (a), Q5 (a), Q7 (a), each the pick above. The user accepted the amendment the same day (L589). {#amend-scope-answers}
