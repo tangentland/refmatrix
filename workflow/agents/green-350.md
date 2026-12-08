@@ -146,3 +146,11 @@ limits: tool_calls=800 commits=25 lane_runs=12 active_min=420
   The spec's D4 text (S1's text half) and D2c's A14 scope are the lead's, at the merge. Run
   your tests once at your committed sha with RED's B1 tests when B1 lands; update the summary
   (`#fix-round`). The limits line stands.
+- **A5 (2026-12-08, the lead): bug-673 is now 350-B2, BULLSHIT** (bsd-350's `#correction`: an
+  independent recurrence of bug-036's mechanism; master `936dcb27`), so it holds the merge with
+  B1 and takes RED from red-350 (A2 on `red-350b`: section-set cases where the stored owner
+  moves). Keep the work you have built under A4 item 1 (the graph diff's store owner, the
+  twin parity check, its planted drift through the test-only `--lint` option); your own tests
+  stay where they are not RED's cases. Merge `red-350b` when the lead sends its sha, make
+  RED's B1 and B2 tests pass, never change them, and run them with yours once at your
+  committed sha.
