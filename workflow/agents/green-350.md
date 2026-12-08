@@ -96,3 +96,11 @@ to correctness).
   gate case runs `scripts/test-lint-gates.py` in the gmd clone (no lane). None is thinned.
 
 limits: tool_calls=800 commits=25 lane_runs=12 active_min=420
+- **A2 (2026-12-08, the lead, on green-350's A14 pick and upstream fix `0b8b0dc`):** D6 steps
+  2-3 done again (gates 76 pass; 0.1 lint output byte-identical to the live toolkit; upstream
+  fast-forwarded; all 10 lane slots at `0b8b0dc`). A14: the pick stands, and the lead writes it
+  into 35.0 D2c at the merge: the default scope is the tracked files plus the store's GMD doc
+  entities by path (which also closes red-350's spec issue 1: `ingest-gmd`'s untracked files),
+  and a file with no tracked row is stale against the newest `updated_at` of its entities. One
+  addition: a store entity whose file is gone is reported, named and counted, never skipped;
+  say in the summary which case covers it.
