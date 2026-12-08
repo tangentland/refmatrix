@@ -1,0 +1,2583 @@
+# mini-lane slot=rmxtest1 sha=304392679d675a0cdb0877c3e972c4c5b6103557 host=mini.local macOS 15.3.2 py=Python 3.14.10 venv=.venv-lane start=2026-12-08 00:22:57 load={ 2.19 1.84 1.60 } nofile=65536
+# mini-lane repo guards added: 0 (a task run: LANE_GUARDS=1 adds them)
+pyc-guard: recompiled 52 timestamp pyc(s) under /Users/rmxtest1/lane/runs/red-332-a-30439267.J4z9/src/refmatrix as checked-hash (bug-037)
+FFF.FFFFFFFFFFFFFF.FFFFFF.F.FFFFFFFFFFFFFFFFFFFF                         [100%]
+=================================== FAILURES ===================================
+______ test_a_telemetry_class_closes_a_segment_when_it_fills[cli-daemon] _______
+
+store = PosixPath('/private/tmp/rmx-j2ud7u28/r/1/.refmatrix')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x106bd0e90>
+tmp_path = PosixPath('/private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/pytest-of-rmxtest1/pytest-680/test_a_telemetry_class_closes_0')
+case = 'cli-daemon'
+
+    @pytest.mark.parametrize("case", list(_R1))
+    def test_a_telemetry_class_closes_a_segment_when_it_fills(store, monkeypatch, tmp_path, case):
+        """AC-1 (D1, D2 points 1-2). The daemon's own append that leaves a class at or over the
+        segment size closes it at once: `<class>.000001`, a rename, the next append in a fresh live
+        file (`*-daemon`: the tick interval is an hour, so only the append can close). A CLI
+        process's append past the size closes nothing (`cli-append`, a guard that passes at HEAD).
+        `hook_failures.jsonl`, written by the bash wrapper and CLI processes only, is closed by the
+        next tick. A live file over twice the size at the first run is split by the tick into
+        segments of at most the size, at line boundaries, in order, and rows appended meanwhile
+        land in the fresh live file.
+    
+        `events-daemon`: the daemon's `rmx_memory get` of a memory the session was delivered emits
+        the `used` event (`verbs.emit_memory_get_used`) from the verb host. SA-3 asks GREEN to
+        name the classes the daemon appends to; if `recall-events.jsonl` is not one of them this
+        case's premise is wrong and GREEN reports it, never edits it."""
+        root = store
+        cls, how = _R1[case]
+        live = root / cls
+        if how == "split":
+            T.knobs(monkeypatch, now=T.DAY0 + DAY)
+            T.fill(live, cls, nbytes=3 * SEG + SEG // 2, start_ts=T.DAY0)
+            before = live.read_bytes()
+            T.start_daemon(root)
+            segs = T.poll(lambda: T.segments(root, cls), T.TICK_WAIT_S)
+            assert len(segs) >= 4, (
+                f"{cls} is {len(before) // KIB} KiB, over twice a {SEG // KIB} KiB segment, and the "
+                f"tick split it into {len(segs)} segment(s): {[p.name for p in segs]}")
+            T.wait_retention(root, cls)
+            assert not (root / f"{cls}.rotating").exists(), "the split left its .rotating file"
+            assert not (root / f"{cls}.rotating.seq").exists(), "the split left its .seq file"
+            for p in segs:
+                b = p.read_bytes()
+                assert 0 < len(b) <= SEG and b.endswith(b"\n"), (
+                    f"{p.name}: {len(b)} bytes, not a whole-line segment of at most {SEG}")
+            joined = b"".join(p.read_bytes() for p in segs)
+            assert joined == before, (
+                "the segments are not the old live file's rows, each once, in order "
+                f"({len(joined)} bytes in segments, {len(before)} before)")
+            # rows appended meanwhile (the status calls' own cli.log rows) are in the fresh file
+            assert not live.exists() or not T.probes(live), "a seeded row is still live"
+            return
+    
+        env = T.knobs(monkeypatch, now=None, tick="3600" if how in ("daemon", "cli") else T.TICK_S)
+        nxt = T.fill(live, cls, nbytes=70 * KIB, start_ts=time.time() - 3 * 3600)
+        T.start_daemon(root)
+        if how == "daemon":
+            if cls == "recall-events.jsonl":
+                r = _verb(root, "rmx_memory_add", {"name": "memory_probe_0",
+                                                   "content": "the delivered probe memory"}, **env)
+                assert r.returncode == 0, r.stdout + r.stderr
+                r = _verb(root, "rmx_memory", {"action": "get", "name": "memory_probe_0"}, **env)
+            else:
+                r = _verb(root, "rmx_context", {"ref": "retention_probe"}, **env)
+            assert r.returncode == 0, r.stdout + r.stderr
+        elif how == "cli":
+            r = T.rmx(root, "cli-log", "-n", "1", **env)
+            assert r.returncode == 0, r.stdout + r.stderr
+        else:
+            cause = tmp_path / "cause.txt"
+            cause.write_text("Error: No such command 'agent'.\n", encoding="utf-8")
+            r = subprocess.run(["/bin/bash", "-c", T.counted_cmd(root, cause)],
+                               env=h.rmx_env(root, **env), capture_output=True, text=True,
+                               timeout=60)
+            assert r.returncode == 0, r.stderr
+        size = live.stat().st_size if live.exists() else 0
+        wait = 3.0 if how == "cli" else (5.0 if how == "daemon" else T.TICK_WAIT_S)
+        segs = T.poll(lambda: T.segments(root, cls), wait)
+        if how == "cli":
+            assert not segs, (f"a CLI append past the size closed {[p.name for p in segs]}: only "
+                              "the store's daemon closes a segment (D1)")
+            return
+        who = "the daemon's own append" if how == "daemon" else "the tick"
+>       assert segs, (f"{cls} is {max(size, 70 * KIB) // KIB} KiB over a {SEG // KIB} KiB segment "
+                      f"and no segment was closed ({who})")
+E       AssertionError: cli.log is 71 KiB over a 64 KiB segment and no segment was closed (the daemon's own append)
+E       assert []
+
+tests/test_telemetry_retention.py:166: AssertionError
+_____ test_a_telemetry_class_closes_a_segment_when_it_fills[query-daemon] ______
+
+store = PosixPath('/private/tmp/rmx-j2ud7u28/r/2/.refmatrix')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x10596f360>
+tmp_path = PosixPath('/private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/pytest-of-rmxtest1/pytest-680/test_a_telemetry_class_closes_1')
+case = 'query-daemon'
+
+    @pytest.mark.parametrize("case", list(_R1))
+    def test_a_telemetry_class_closes_a_segment_when_it_fills(store, monkeypatch, tmp_path, case):
+        """AC-1 (D1, D2 points 1-2). The daemon's own append that leaves a class at or over the
+        segment size closes it at once: `<class>.000001`, a rename, the next append in a fresh live
+        file (`*-daemon`: the tick interval is an hour, so only the append can close). A CLI
+        process's append past the size closes nothing (`cli-append`, a guard that passes at HEAD).
+        `hook_failures.jsonl`, written by the bash wrapper and CLI processes only, is closed by the
+        next tick. A live file over twice the size at the first run is split by the tick into
+        segments of at most the size, at line boundaries, in order, and rows appended meanwhile
+        land in the fresh live file.
+    
+        `events-daemon`: the daemon's `rmx_memory get` of a memory the session was delivered emits
+        the `used` event (`verbs.emit_memory_get_used`) from the verb host. SA-3 asks GREEN to
+        name the classes the daemon appends to; if `recall-events.jsonl` is not one of them this
+        case's premise is wrong and GREEN reports it, never edits it."""
+        root = store
+        cls, how = _R1[case]
+        live = root / cls
+        if how == "split":
+            T.knobs(monkeypatch, now=T.DAY0 + DAY)
+            T.fill(live, cls, nbytes=3 * SEG + SEG // 2, start_ts=T.DAY0)
+            before = live.read_bytes()
+            T.start_daemon(root)
+            segs = T.poll(lambda: T.segments(root, cls), T.TICK_WAIT_S)
+            assert len(segs) >= 4, (
+                f"{cls} is {len(before) // KIB} KiB, over twice a {SEG // KIB} KiB segment, and the "
+                f"tick split it into {len(segs)} segment(s): {[p.name for p in segs]}")
+            T.wait_retention(root, cls)
+            assert not (root / f"{cls}.rotating").exists(), "the split left its .rotating file"
+            assert not (root / f"{cls}.rotating.seq").exists(), "the split left its .seq file"
+            for p in segs:
+                b = p.read_bytes()
+                assert 0 < len(b) <= SEG and b.endswith(b"\n"), (
+                    f"{p.name}: {len(b)} bytes, not a whole-line segment of at most {SEG}")
+            joined = b"".join(p.read_bytes() for p in segs)
+            assert joined == before, (
+                "the segments are not the old live file's rows, each once, in order "
+                f"({len(joined)} bytes in segments, {len(before)} before)")
+            # rows appended meanwhile (the status calls' own cli.log rows) are in the fresh file
+            assert not live.exists() or not T.probes(live), "a seeded row is still live"
+            return
+    
+        env = T.knobs(monkeypatch, now=None, tick="3600" if how in ("daemon", "cli") else T.TICK_S)
+        nxt = T.fill(live, cls, nbytes=70 * KIB, start_ts=time.time() - 3 * 3600)
+        T.start_daemon(root)
+        if how == "daemon":
+            if cls == "recall-events.jsonl":
+                r = _verb(root, "rmx_memory_add", {"name": "memory_probe_0",
+                                                   "content": "the delivered probe memory"}, **env)
+                assert r.returncode == 0, r.stdout + r.stderr
+                r = _verb(root, "rmx_memory", {"action": "get", "name": "memory_probe_0"}, **env)
+            else:
+                r = _verb(root, "rmx_context", {"ref": "retention_probe"}, **env)
+            assert r.returncode == 0, r.stdout + r.stderr
+        elif how == "cli":
+            r = T.rmx(root, "cli-log", "-n", "1", **env)
+            assert r.returncode == 0, r.stdout + r.stderr
+        else:
+            cause = tmp_path / "cause.txt"
+            cause.write_text("Error: No such command 'agent'.\n", encoding="utf-8")
+            r = subprocess.run(["/bin/bash", "-c", T.counted_cmd(root, cause)],
+                               env=h.rmx_env(root, **env), capture_output=True, text=True,
+                               timeout=60)
+            assert r.returncode == 0, r.stderr
+        size = live.stat().st_size if live.exists() else 0
+        wait = 3.0 if how == "cli" else (5.0 if how == "daemon" else T.TICK_WAIT_S)
+        segs = T.poll(lambda: T.segments(root, cls), wait)
+        if how == "cli":
+            assert not segs, (f"a CLI append past the size closed {[p.name for p in segs]}: only "
+                              "the store's daemon closes a segment (D1)")
+            return
+        who = "the daemon's own append" if how == "daemon" else "the tick"
+>       assert segs, (f"{cls} is {max(size, 70 * KIB) // KIB} KiB over a {SEG // KIB} KiB segment "
+                      f"and no segment was closed ({who})")
+E       AssertionError: query.log is 70 KiB over a 64 KiB segment and no segment was closed (the daemon's own append)
+E       assert []
+
+tests/test_telemetry_retention.py:166: AssertionError
+_____ test_a_telemetry_class_closes_a_segment_when_it_fills[events-daemon] _____
+
+store = PosixPath('/private/tmp/rmx-j2ud7u28/r/3/.refmatrix')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x106997ad0>
+tmp_path = PosixPath('/private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/pytest-of-rmxtest1/pytest-680/test_a_telemetry_class_closes_2')
+case = 'events-daemon'
+
+    @pytest.mark.parametrize("case", list(_R1))
+    def test_a_telemetry_class_closes_a_segment_when_it_fills(store, monkeypatch, tmp_path, case):
+        """AC-1 (D1, D2 points 1-2). The daemon's own append that leaves a class at or over the
+        segment size closes it at once: `<class>.000001`, a rename, the next append in a fresh live
+        file (`*-daemon`: the tick interval is an hour, so only the append can close). A CLI
+        process's append past the size closes nothing (`cli-append`, a guard that passes at HEAD).
+        `hook_failures.jsonl`, written by the bash wrapper and CLI processes only, is closed by the
+        next tick. A live file over twice the size at the first run is split by the tick into
+        segments of at most the size, at line boundaries, in order, and rows appended meanwhile
+        land in the fresh live file.
+    
+        `events-daemon`: the daemon's `rmx_memory get` of a memory the session was delivered emits
+        the `used` event (`verbs.emit_memory_get_used`) from the verb host. SA-3 asks GREEN to
+        name the classes the daemon appends to; if `recall-events.jsonl` is not one of them this
+        case's premise is wrong and GREEN reports it, never edits it."""
+        root = store
+        cls, how = _R1[case]
+        live = root / cls
+        if how == "split":
+            T.knobs(monkeypatch, now=T.DAY0 + DAY)
+            T.fill(live, cls, nbytes=3 * SEG + SEG // 2, start_ts=T.DAY0)
+            before = live.read_bytes()
+            T.start_daemon(root)
+            segs = T.poll(lambda: T.segments(root, cls), T.TICK_WAIT_S)
+            assert len(segs) >= 4, (
+                f"{cls} is {len(before) // KIB} KiB, over twice a {SEG // KIB} KiB segment, and the "
+                f"tick split it into {len(segs)} segment(s): {[p.name for p in segs]}")
+            T.wait_retention(root, cls)
+            assert not (root / f"{cls}.rotating").exists(), "the split left its .rotating file"
+            assert not (root / f"{cls}.rotating.seq").exists(), "the split left its .seq file"
+            for p in segs:
+                b = p.read_bytes()
+                assert 0 < len(b) <= SEG and b.endswith(b"\n"), (
+                    f"{p.name}: {len(b)} bytes, not a whole-line segment of at most {SEG}")
+            joined = b"".join(p.read_bytes() for p in segs)
+            assert joined == before, (
+                "the segments are not the old live file's rows, each once, in order "
+                f"({len(joined)} bytes in segments, {len(before)} before)")
+            # rows appended meanwhile (the status calls' own cli.log rows) are in the fresh file
+            assert not live.exists() or not T.probes(live), "a seeded row is still live"
+            return
+    
+        env = T.knobs(monkeypatch, now=None, tick="3600" if how in ("daemon", "cli") else T.TICK_S)
+        nxt = T.fill(live, cls, nbytes=70 * KIB, start_ts=time.time() - 3 * 3600)
+        T.start_daemon(root)
+        if how == "daemon":
+            if cls == "recall-events.jsonl":
+                r = _verb(root, "rmx_memory_add", {"name": "memory_probe_0",
+                                                   "content": "the delivered probe memory"}, **env)
+                assert r.returncode == 0, r.stdout + r.stderr
+                r = _verb(root, "rmx_memory", {"action": "get", "name": "memory_probe_0"}, **env)
+            else:
+                r = _verb(root, "rmx_context", {"ref": "retention_probe"}, **env)
+            assert r.returncode == 0, r.stdout + r.stderr
+        elif how == "cli":
+            r = T.rmx(root, "cli-log", "-n", "1", **env)
+            assert r.returncode == 0, r.stdout + r.stderr
+        else:
+            cause = tmp_path / "cause.txt"
+            cause.write_text("Error: No such command 'agent'.\n", encoding="utf-8")
+            r = subprocess.run(["/bin/bash", "-c", T.counted_cmd(root, cause)],
+                               env=h.rmx_env(root, **env), capture_output=True, text=True,
+                               timeout=60)
+            assert r.returncode == 0, r.stderr
+        size = live.stat().st_size if live.exists() else 0
+        wait = 3.0 if how == "cli" else (5.0 if how == "daemon" else T.TICK_WAIT_S)
+        segs = T.poll(lambda: T.segments(root, cls), wait)
+        if how == "cli":
+            assert not segs, (f"a CLI append past the size closed {[p.name for p in segs]}: only "
+                              "the store's daemon closes a segment (D1)")
+            return
+        who = "the daemon's own append" if how == "daemon" else "the tick"
+>       assert segs, (f"{cls} is {max(size, 70 * KIB) // KIB} KiB over a {SEG // KIB} KiB segment "
+                      f"and no segment was closed ({who})")
+E       AssertionError: recall-events.jsonl is 71 KiB over a 64 KiB segment and no segment was closed (the daemon's own append)
+E       assert []
+
+tests/test_telemetry_retention.py:166: AssertionError
+__ test_a_telemetry_class_closes_a_segment_when_it_fills[hook-failures-tick] ___
+
+store = PosixPath('/private/tmp/rmx-j2ud7u28/r/5/.refmatrix')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x106bd98c0>
+tmp_path = PosixPath('/private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/pytest-of-rmxtest1/pytest-680/test_a_telemetry_class_closes_4')
+case = 'hook-failures-tick'
+
+    @pytest.mark.parametrize("case", list(_R1))
+    def test_a_telemetry_class_closes_a_segment_when_it_fills(store, monkeypatch, tmp_path, case):
+        """AC-1 (D1, D2 points 1-2). The daemon's own append that leaves a class at or over the
+        segment size closes it at once: `<class>.000001`, a rename, the next append in a fresh live
+        file (`*-daemon`: the tick interval is an hour, so only the append can close). A CLI
+        process's append past the size closes nothing (`cli-append`, a guard that passes at HEAD).
+        `hook_failures.jsonl`, written by the bash wrapper and CLI processes only, is closed by the
+        next tick. A live file over twice the size at the first run is split by the tick into
+        segments of at most the size, at line boundaries, in order, and rows appended meanwhile
+        land in the fresh live file.
+    
+        `events-daemon`: the daemon's `rmx_memory get` of a memory the session was delivered emits
+        the `used` event (`verbs.emit_memory_get_used`) from the verb host. SA-3 asks GREEN to
+        name the classes the daemon appends to; if `recall-events.jsonl` is not one of them this
+        case's premise is wrong and GREEN reports it, never edits it."""
+        root = store
+        cls, how = _R1[case]
+        live = root / cls
+        if how == "split":
+            T.knobs(monkeypatch, now=T.DAY0 + DAY)
+            T.fill(live, cls, nbytes=3 * SEG + SEG // 2, start_ts=T.DAY0)
+            before = live.read_bytes()
+            T.start_daemon(root)
+            segs = T.poll(lambda: T.segments(root, cls), T.TICK_WAIT_S)
+            assert len(segs) >= 4, (
+                f"{cls} is {len(before) // KIB} KiB, over twice a {SEG // KIB} KiB segment, and the "
+                f"tick split it into {len(segs)} segment(s): {[p.name for p in segs]}")
+            T.wait_retention(root, cls)
+            assert not (root / f"{cls}.rotating").exists(), "the split left its .rotating file"
+            assert not (root / f"{cls}.rotating.seq").exists(), "the split left its .seq file"
+            for p in segs:
+                b = p.read_bytes()
+                assert 0 < len(b) <= SEG and b.endswith(b"\n"), (
+                    f"{p.name}: {len(b)} bytes, not a whole-line segment of at most {SEG}")
+            joined = b"".join(p.read_bytes() for p in segs)
+            assert joined == before, (
+                "the segments are not the old live file's rows, each once, in order "
+                f"({len(joined)} bytes in segments, {len(before)} before)")
+            # rows appended meanwhile (the status calls' own cli.log rows) are in the fresh file
+            assert not live.exists() or not T.probes(live), "a seeded row is still live"
+            return
+    
+        env = T.knobs(monkeypatch, now=None, tick="3600" if how in ("daemon", "cli") else T.TICK_S)
+        nxt = T.fill(live, cls, nbytes=70 * KIB, start_ts=time.time() - 3 * 3600)
+        T.start_daemon(root)
+        if how == "daemon":
+            if cls == "recall-events.jsonl":
+                r = _verb(root, "rmx_memory_add", {"name": "memory_probe_0",
+                                                   "content": "the delivered probe memory"}, **env)
+                assert r.returncode == 0, r.stdout + r.stderr
+                r = _verb(root, "rmx_memory", {"action": "get", "name": "memory_probe_0"}, **env)
+            else:
+                r = _verb(root, "rmx_context", {"ref": "retention_probe"}, **env)
+            assert r.returncode == 0, r.stdout + r.stderr
+        elif how == "cli":
+            r = T.rmx(root, "cli-log", "-n", "1", **env)
+            assert r.returncode == 0, r.stdout + r.stderr
+        else:
+            cause = tmp_path / "cause.txt"
+            cause.write_text("Error: No such command 'agent'.\n", encoding="utf-8")
+            r = subprocess.run(["/bin/bash", "-c", T.counted_cmd(root, cause)],
+                               env=h.rmx_env(root, **env), capture_output=True, text=True,
+                               timeout=60)
+            assert r.returncode == 0, r.stderr
+        size = live.stat().st_size if live.exists() else 0
+        wait = 3.0 if how == "cli" else (5.0 if how == "daemon" else T.TICK_WAIT_S)
+        segs = T.poll(lambda: T.segments(root, cls), wait)
+        if how == "cli":
+            assert not segs, (f"a CLI append past the size closed {[p.name for p in segs]}: only "
+                              "the store's daemon closes a segment (D1)")
+            return
+        who = "the daemon's own append" if how == "daemon" else "the tick"
+>       assert segs, (f"{cls} is {max(size, 70 * KIB) // KIB} KiB over a {SEG // KIB} KiB segment "
+                      f"and no segment was closed ({who})")
+E       AssertionError: hook_failures.jsonl is 70 KiB over a 64 KiB segment and no segment was closed (the tick)
+E       assert []
+
+tests/test_telemetry_retention.py:166: AssertionError
+____ test_a_telemetry_class_closes_a_segment_when_it_fills[first-run-split] ____
+
+store = PosixPath('/private/tmp/rmx-j2ud7u28/r/6/.refmatrix')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x106c3be50>
+tmp_path = PosixPath('/private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/pytest-of-rmxtest1/pytest-680/test_a_telemetry_class_closes_5')
+case = 'first-run-split'
+
+    @pytest.mark.parametrize("case", list(_R1))
+    def test_a_telemetry_class_closes_a_segment_when_it_fills(store, monkeypatch, tmp_path, case):
+        """AC-1 (D1, D2 points 1-2). The daemon's own append that leaves a class at or over the
+        segment size closes it at once: `<class>.000001`, a rename, the next append in a fresh live
+        file (`*-daemon`: the tick interval is an hour, so only the append can close). A CLI
+        process's append past the size closes nothing (`cli-append`, a guard that passes at HEAD).
+        `hook_failures.jsonl`, written by the bash wrapper and CLI processes only, is closed by the
+        next tick. A live file over twice the size at the first run is split by the tick into
+        segments of at most the size, at line boundaries, in order, and rows appended meanwhile
+        land in the fresh live file.
+    
+        `events-daemon`: the daemon's `rmx_memory get` of a memory the session was delivered emits
+        the `used` event (`verbs.emit_memory_get_used`) from the verb host. SA-3 asks GREEN to
+        name the classes the daemon appends to; if `recall-events.jsonl` is not one of them this
+        case's premise is wrong and GREEN reports it, never edits it."""
+        root = store
+        cls, how = _R1[case]
+        live = root / cls
+        if how == "split":
+            T.knobs(monkeypatch, now=T.DAY0 + DAY)
+            T.fill(live, cls, nbytes=3 * SEG + SEG // 2, start_ts=T.DAY0)
+            before = live.read_bytes()
+            T.start_daemon(root)
+            segs = T.poll(lambda: T.segments(root, cls), T.TICK_WAIT_S)
+>           assert len(segs) >= 4, (
+                f"{cls} is {len(before) // KIB} KiB, over twice a {SEG // KIB} KiB segment, and the "
+                f"tick split it into {len(segs)} segment(s): {[p.name for p in segs]}")
+E           AssertionError: cli.log is 224 KiB, over twice a 64 KiB segment, and the tick split it into 0 segment(s): []
+E           assert 0 >= 4
+E            +  where 0 = len([])
+
+tests/test_telemetry_retention.py:118: AssertionError
+_ test_a_segment_past_60_days_or_the_class_size_is_rolled_up_and_offered[age] __
+
+store = PosixPath('/private/tmp/rmx-j2ud7u28/r/7/.refmatrix')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x106c50850>
+case = 'age'
+
+    @pytest.mark.parametrize("case", list(_R2))
+    def test_a_segment_past_60_days_or_the_class_size_is_rolled_up_and_offered(store, monkeypatch,
+                                                                               case):
+        """AC-2, AC-3 (D2 points 3-5). At `RMX_RETENTION_NOW` = day 0 + 61: a segment whose newest
+        row's day is more than 60 days old is offered (`age`); with the class over its byte limit
+        the oldest segments are offered until the live file and the rest fit (`size`, `both`); the
+        live file is never offered, even alone over the limit (`live-over-size`); a line that is not
+        a JSON object is counted on an `unreadable` rollup row (`unreadable`). Every offered segment
+        is in the rollup first, and its rolled rows per day equal its rows per day. Then ten more
+        ticks with no answer: every offered segment is still on disk and still listed (AC-3)."""
+        root = store
+        layout, cmax, want, bad = _R2[case]
+        env = T.knobs(monkeypatch, class_max=cmax)
+        rows = _build(root, layout, bad_line_in=bad)
+        segs = T.segments(root, "cli.log")
+        before = {p.name: _sha(p) for p in segs}
+        days = {p.name: T.row_days(p, "cli.log") for p in segs}
+        T.start_daemon(root)
+>       c = T.wait_retention(root, "cli.log", **env)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_telemetry_retention.py:234: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-j2ud7u28/r/7/.refmatrix'), cls = 'cli.log'
+since = None, timeout = 12.0
+env = {'RMX_FACTSLOG_COMPACT_INTERVAL_S': '0.5', 'RMX_RETENTION_NOW': '1793559600', 'RMX_TELEMETRY_CLASS_MAX_BYTES': '8388608', 'RMX_TELEMETRY_KEEP_DAYS': '60', ...}
+deadline = 1944321.010865375
+raw = "Usage: rmx daemon status [OPTIONS]\nTry 'rmx daemon status -h' for help.\n\nError: No such option: --json\n"
+st = None, c = None
+
+    def wait_retention(root: Path, cls: str, *, since: "object" = None,
+                       timeout: float = TICK_WAIT_S, **env) -> dict:
+        """The class's `retention` block of `rmx daemon status --json` once its `last_tick` is set
+        (and differs from `since`). Fails with `NO_RUN` naming the last status seen."""
+        deadline = time.monotonic() + timeout
+        raw = ""
+        while True:
+            st, raw = status(root, **env)
+            c = retention_of(st, cls)
+            if c is not None and c.get("last_tick") not in (None, "never", since):
+                return c
+            if time.monotonic() >= deadline:
+>               raise AssertionError(f"{NO_RUN} ({cls}, {timeout:g}s): {raw[-600:]}")
+E               AssertionError: no retention run in daemon status after the tick (cli.log, 12s): Usage: rmx daemon status [OPTIONS]
+E               Try 'rmx daemon status -h' for help.
+E               
+E               Error: No such option: --json
+
+tests/telemetry_retention_support.py:273: AssertionError
+_ test_a_segment_past_60_days_or_the_class_size_is_rolled_up_and_offered[size] _
+
+store = PosixPath('/private/tmp/rmx-j2ud7u28/r/8/.refmatrix')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x106cc3f20>
+case = 'size'
+
+    @pytest.mark.parametrize("case", list(_R2))
+    def test_a_segment_past_60_days_or_the_class_size_is_rolled_up_and_offered(store, monkeypatch,
+                                                                               case):
+        """AC-2, AC-3 (D2 points 3-5). At `RMX_RETENTION_NOW` = day 0 + 61: a segment whose newest
+        row's day is more than 60 days old is offered (`age`); with the class over its byte limit
+        the oldest segments are offered until the live file and the rest fit (`size`, `both`); the
+        live file is never offered, even alone over the limit (`live-over-size`); a line that is not
+        a JSON object is counted on an `unreadable` rollup row (`unreadable`). Every offered segment
+        is in the rollup first, and its rolled rows per day equal its rows per day. Then ten more
+        ticks with no answer: every offered segment is still on disk and still listed (AC-3)."""
+        root = store
+        layout, cmax, want, bad = _R2[case]
+        env = T.knobs(monkeypatch, class_max=cmax)
+        rows = _build(root, layout, bad_line_in=bad)
+        segs = T.segments(root, "cli.log")
+        before = {p.name: _sha(p) for p in segs}
+        days = {p.name: T.row_days(p, "cli.log") for p in segs}
+        T.start_daemon(root)
+>       c = T.wait_retention(root, "cli.log", **env)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_telemetry_retention.py:234: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-j2ud7u28/r/8/.refmatrix'), cls = 'cli.log'
+since = None, timeout = 12.0
+env = {'RMX_FACTSLOG_COMPACT_INTERVAL_S': '0.5', 'RMX_RETENTION_NOW': '1793559600', 'RMX_TELEMETRY_CLASS_MAX_BYTES': '196608', 'RMX_TELEMETRY_KEEP_DAYS': '60', ...}
+deadline = 1944336.190136625
+raw = "Usage: rmx daemon status [OPTIONS]\nTry 'rmx daemon status -h' for help.\n\nError: No such option: --json\n"
+st = None, c = None
+
+    def wait_retention(root: Path, cls: str, *, since: "object" = None,
+                       timeout: float = TICK_WAIT_S, **env) -> dict:
+        """The class's `retention` block of `rmx daemon status --json` once its `last_tick` is set
+        (and differs from `since`). Fails with `NO_RUN` naming the last status seen."""
+        deadline = time.monotonic() + timeout
+        raw = ""
+        while True:
+            st, raw = status(root, **env)
+            c = retention_of(st, cls)
+            if c is not None and c.get("last_tick") not in (None, "never", since):
+                return c
+            if time.monotonic() >= deadline:
+>               raise AssertionError(f"{NO_RUN} ({cls}, {timeout:g}s): {raw[-600:]}")
+E               AssertionError: no retention run in daemon status after the tick (cli.log, 12s): Usage: rmx daemon status [OPTIONS]
+E               Try 'rmx daemon status -h' for help.
+E               
+E               Error: No such option: --json
+
+tests/telemetry_retention_support.py:273: AssertionError
+_ test_a_segment_past_60_days_or_the_class_size_is_rolled_up_and_offered[both] _
+
+store = PosixPath('/private/tmp/rmx-j2ud7u28/r/9/.refmatrix')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x106cb8e60>
+case = 'both'
+
+    @pytest.mark.parametrize("case", list(_R2))
+    def test_a_segment_past_60_days_or_the_class_size_is_rolled_up_and_offered(store, monkeypatch,
+                                                                               case):
+        """AC-2, AC-3 (D2 points 3-5). At `RMX_RETENTION_NOW` = day 0 + 61: a segment whose newest
+        row's day is more than 60 days old is offered (`age`); with the class over its byte limit
+        the oldest segments are offered until the live file and the rest fit (`size`, `both`); the
+        live file is never offered, even alone over the limit (`live-over-size`); a line that is not
+        a JSON object is counted on an `unreadable` rollup row (`unreadable`). Every offered segment
+        is in the rollup first, and its rolled rows per day equal its rows per day. Then ten more
+        ticks with no answer: every offered segment is still on disk and still listed (AC-3)."""
+        root = store
+        layout, cmax, want, bad = _R2[case]
+        env = T.knobs(monkeypatch, class_max=cmax)
+        rows = _build(root, layout, bad_line_in=bad)
+        segs = T.segments(root, "cli.log")
+        before = {p.name: _sha(p) for p in segs}
+        days = {p.name: T.row_days(p, "cli.log") for p in segs}
+        T.start_daemon(root)
+>       c = T.wait_retention(root, "cli.log", **env)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_telemetry_retention.py:234: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-j2ud7u28/r/9/.refmatrix'), cls = 'cli.log'
+since = None, timeout = 12.0
+env = {'RMX_FACTSLOG_COMPACT_INTERVAL_S': '0.5', 'RMX_RETENTION_NOW': '1793559600', 'RMX_TELEMETRY_CLASS_MAX_BYTES': '196608', 'RMX_TELEMETRY_KEEP_DAYS': '60', ...}
+deadline = 1944350.841348041
+raw = "Usage: rmx daemon status [OPTIONS]\nTry 'rmx daemon status -h' for help.\n\nError: No such option: --json\n"
+st = None, c = None
+
+    def wait_retention(root: Path, cls: str, *, since: "object" = None,
+                       timeout: float = TICK_WAIT_S, **env) -> dict:
+        """The class's `retention` block of `rmx daemon status --json` once its `last_tick` is set
+        (and differs from `since`). Fails with `NO_RUN` naming the last status seen."""
+        deadline = time.monotonic() + timeout
+        raw = ""
+        while True:
+            st, raw = status(root, **env)
+            c = retention_of(st, cls)
+            if c is not None and c.get("last_tick") not in (None, "never", since):
+                return c
+            if time.monotonic() >= deadline:
+>               raise AssertionError(f"{NO_RUN} ({cls}, {timeout:g}s): {raw[-600:]}")
+E               AssertionError: no retention run in daemon status after the tick (cli.log, 12s): Usage: rmx daemon status [OPTIONS]
+E               Try 'rmx daemon status -h' for help.
+E               
+E               Error: No such option: --json
+
+tests/telemetry_retention_support.py:273: AssertionError
+_ test_a_segment_past_60_days_or_the_class_size_is_rolled_up_and_offered[live-over-size] _
+
+store = PosixPath('/private/tmp/rmx-j2ud7u28/r/10/.refmatrix')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x106cfd9b0>
+case = 'live-over-size'
+
+    @pytest.mark.parametrize("case", list(_R2))
+    def test_a_segment_past_60_days_or_the_class_size_is_rolled_up_and_offered(store, monkeypatch,
+                                                                               case):
+        """AC-2, AC-3 (D2 points 3-5). At `RMX_RETENTION_NOW` = day 0 + 61: a segment whose newest
+        row's day is more than 60 days old is offered (`age`); with the class over its byte limit
+        the oldest segments are offered until the live file and the rest fit (`size`, `both`); the
+        live file is never offered, even alone over the limit (`live-over-size`); a line that is not
+        a JSON object is counted on an `unreadable` rollup row (`unreadable`). Every offered segment
+        is in the rollup first, and its rolled rows per day equal its rows per day. Then ten more
+        ticks with no answer: every offered segment is still on disk and still listed (AC-3)."""
+        root = store
+        layout, cmax, want, bad = _R2[case]
+        env = T.knobs(monkeypatch, class_max=cmax)
+        rows = _build(root, layout, bad_line_in=bad)
+        segs = T.segments(root, "cli.log")
+        before = {p.name: _sha(p) for p in segs}
+        days = {p.name: T.row_days(p, "cli.log") for p in segs}
+        T.start_daemon(root)
+>       c = T.wait_retention(root, "cli.log", **env)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_telemetry_retention.py:234: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-j2ud7u28/r/10/.refmatrix'), cls = 'cli.log'
+since = None, timeout = 12.0
+env = {'RMX_FACTSLOG_COMPACT_INTERVAL_S': '0.5', 'RMX_RETENTION_NOW': '1793559600', 'RMX_TELEMETRY_CLASS_MAX_BYTES': '16384', 'RMX_TELEMETRY_KEEP_DAYS': '60', ...}
+deadline = 1944365.949610583
+raw = "Usage: rmx daemon status [OPTIONS]\nTry 'rmx daemon status -h' for help.\n\nError: No such option: --json\n"
+st = None, c = None
+
+    def wait_retention(root: Path, cls: str, *, since: "object" = None,
+                       timeout: float = TICK_WAIT_S, **env) -> dict:
+        """The class's `retention` block of `rmx daemon status --json` once its `last_tick` is set
+        (and differs from `since`). Fails with `NO_RUN` naming the last status seen."""
+        deadline = time.monotonic() + timeout
+        raw = ""
+        while True:
+            st, raw = status(root, **env)
+            c = retention_of(st, cls)
+            if c is not None and c.get("last_tick") not in (None, "never", since):
+                return c
+            if time.monotonic() >= deadline:
+>               raise AssertionError(f"{NO_RUN} ({cls}, {timeout:g}s): {raw[-600:]}")
+E               AssertionError: no retention run in daemon status after the tick (cli.log, 12s): Usage: rmx daemon status [OPTIONS]
+E               Try 'rmx daemon status -h' for help.
+E               
+E               Error: No such option: --json
+
+tests/telemetry_retention_support.py:273: AssertionError
+_ test_a_segment_past_60_days_or_the_class_size_is_rolled_up_and_offered[unreadable] _
+
+store = PosixPath('/private/tmp/rmx-j2ud7u28/r/11/.refmatrix')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x106cfc3d0>
+case = 'unreadable'
+
+    @pytest.mark.parametrize("case", list(_R2))
+    def test_a_segment_past_60_days_or_the_class_size_is_rolled_up_and_offered(store, monkeypatch,
+                                                                               case):
+        """AC-2, AC-3 (D2 points 3-5). At `RMX_RETENTION_NOW` = day 0 + 61: a segment whose newest
+        row's day is more than 60 days old is offered (`age`); with the class over its byte limit
+        the oldest segments are offered until the live file and the rest fit (`size`, `both`); the
+        live file is never offered, even alone over the limit (`live-over-size`); a line that is not
+        a JSON object is counted on an `unreadable` rollup row (`unreadable`). Every offered segment
+        is in the rollup first, and its rolled rows per day equal its rows per day. Then ten more
+        ticks with no answer: every offered segment is still on disk and still listed (AC-3)."""
+        root = store
+        layout, cmax, want, bad = _R2[case]
+        env = T.knobs(monkeypatch, class_max=cmax)
+        rows = _build(root, layout, bad_line_in=bad)
+        segs = T.segments(root, "cli.log")
+        before = {p.name: _sha(p) for p in segs}
+        days = {p.name: T.row_days(p, "cli.log") for p in segs}
+        T.start_daemon(root)
+>       c = T.wait_retention(root, "cli.log", **env)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_telemetry_retention.py:234: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-j2ud7u28/r/11/.refmatrix'), cls = 'cli.log'
+since = None, timeout = 12.0
+env = {'RMX_FACTSLOG_COMPACT_INTERVAL_S': '0.5', 'RMX_RETENTION_NOW': '1793559600', 'RMX_TELEMETRY_CLASS_MAX_BYTES': '8388608', 'RMX_TELEMETRY_KEEP_DAYS': '60', ...}
+deadline = 1944381.133897125
+raw = "Usage: rmx daemon status [OPTIONS]\nTry 'rmx daemon status -h' for help.\n\nError: No such option: --json\n"
+st = None, c = None
+
+    def wait_retention(root: Path, cls: str, *, since: "object" = None,
+                       timeout: float = TICK_WAIT_S, **env) -> dict:
+        """The class's `retention` block of `rmx daemon status --json` once its `last_tick` is set
+        (and differs from `since`). Fails with `NO_RUN` naming the last status seen."""
+        deadline = time.monotonic() + timeout
+        raw = ""
+        while True:
+            st, raw = status(root, **env)
+            c = retention_of(st, cls)
+            if c is not None and c.get("last_tick") not in (None, "never", since):
+                return c
+            if time.monotonic() >= deadline:
+>               raise AssertionError(f"{NO_RUN} ({cls}, {timeout:g}s): {raw[-600:]}")
+E               AssertionError: no retention run in daemon status after the tick (cli.log, 12s): Usage: rmx daemon status [OPTIONS]
+E               Try 'rmx daemon status -h' for help.
+E               
+E               Error: No such option: --json
+
+tests/telemetry_retention_support.py:273: AssertionError
+______ test_the_user_is_asked_before_a_segment_leaves[session-start-once] ______
+
+store = PosixPath('/private/tmp/rmx-j2ud7u28/r/12/.refmatrix')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x105901090>
+tmp_path = PosixPath('/private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/pytest-of-rmxtest1/pytest-680/test_the_user_is_asked_before_0')
+case = 'session-start-once'
+
+    @pytest.mark.parametrize("case", _R3)
+    def test_the_user_is_asked_before_a_segment_leaves(store, monkeypatch, tmp_path, case):
+        """AC-4 (D3). The generated SessionStart entry prints the offer line once per newly offered
+        segment and not again until another is offered; `--archive DIR` moves each offered segment
+        to `DIR/<store-name>/<class>/` with size and sha256 checked; `--delete` removes after a yes
+        typed at a terminal, keeps on a no, and with no terminal and no `--yes` keeps everything and
+        exits 1; a destination file of the same sha256 counts as archived, another is refused and
+        the segment stays. In every case the live file and the unoffered segment are untouched and
+        the archived or deleted segment's rows stay counted in the rollup. `telemetry-options`:
+        `rmx telemetry --since`, `--agent-usage`, `--zero-results` run as before the group (a guard
+        that passes at HEAD)."""
+        root = store
+        if case == "telemetry-options":
+            for args in (["--since", "2026-01-01"], ["--agent-usage"], ["--zero-results"]):
+                r = T.rmx(root, "telemetry", *args)
+                out = r.stdout + r.stderr
+                assert r.returncode == 0 and "Usage:" not in out and "No such" not in out, (args, out)
+            return
+        if case == "session-start-once":
+>           env, rows = _offered_store(root, monkeypatch)
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_telemetry_retention.py:320: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_telemetry_retention.py:272: in _offered_store
+    T.wait_retention(root, "cli.log", **env)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-j2ud7u28/r/12/.refmatrix'), cls = 'cli.log'
+since = None, timeout = 12.0
+env = {'RMX_FACTSLOG_COMPACT_INTERVAL_S': '0.5', 'RMX_RETENTION_NOW': '1793559600', 'RMX_TELEMETRY_CLASS_MAX_BYTES': '8388608', 'RMX_TELEMETRY_KEEP_DAYS': '60', ...}
+deadline = 1944396.286181375
+raw = "Usage: rmx daemon status [OPTIONS]\nTry 'rmx daemon status -h' for help.\n\nError: No such option: --json\n"
+st = None, c = None
+
+    def wait_retention(root: Path, cls: str, *, since: "object" = None,
+                       timeout: float = TICK_WAIT_S, **env) -> dict:
+        """The class's `retention` block of `rmx daemon status --json` once its `last_tick` is set
+        (and differs from `since`). Fails with `NO_RUN` naming the last status seen."""
+        deadline = time.monotonic() + timeout
+        raw = ""
+        while True:
+            st, raw = status(root, **env)
+            c = retention_of(st, cls)
+            if c is not None and c.get("last_tick") not in (None, "never", since):
+                return c
+            if time.monotonic() >= deadline:
+>               raise AssertionError(f"{NO_RUN} ({cls}, {timeout:g}s): {raw[-600:]}")
+E               AssertionError: no retention run in daemon status after the tick (cli.log, 12s): Usage: rmx daemon status [OPTIONS]
+E               Try 'rmx daemon status -h' for help.
+E               
+E               Error: No such option: --json
+
+tests/telemetry_retention_support.py:273: AssertionError
+___________ test_the_user_is_asked_before_a_segment_leaves[archive] ____________
+
+store = PosixPath('/private/tmp/rmx-j2ud7u28/r/13/.refmatrix')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x105dadb50>
+tmp_path = PosixPath('/private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/pytest-of-rmxtest1/pytest-680/test_the_user_is_asked_before_1')
+case = 'archive'
+
+    @pytest.mark.parametrize("case", _R3)
+    def test_the_user_is_asked_before_a_segment_leaves(store, monkeypatch, tmp_path, case):
+        """AC-4 (D3). The generated SessionStart entry prints the offer line once per newly offered
+        segment and not again until another is offered; `--archive DIR` moves each offered segment
+        to `DIR/<store-name>/<class>/` with size and sha256 checked; `--delete` removes after a yes
+        typed at a terminal, keeps on a no, and with no terminal and no `--yes` keeps everything and
+        exits 1; a destination file of the same sha256 counts as archived, another is refused and
+        the segment stays. In every case the live file and the unoffered segment are untouched and
+        the archived or deleted segment's rows stay counted in the rollup. `telemetry-options`:
+        `rmx telemetry --since`, `--agent-usage`, `--zero-results` run as before the group (a guard
+        that passes at HEAD)."""
+        root = store
+        if case == "telemetry-options":
+            for args in (["--since", "2026-01-01"], ["--agent-usage"], ["--zero-results"]):
+                r = T.rmx(root, "telemetry", *args)
+                out = r.stdout + r.stderr
+                assert r.returncode == 0 and "Usage:" not in out and "No such" not in out, (args, out)
+            return
+        if case == "session-start-once":
+            env, rows = _offered_store(root, monkeypatch)
+            out1 = T.session_start(root, "a")
+            lines = T.OFFER_LINE_RE.findall(out1)
+            assert len(lines) == 1, f"no offer line on a store with an offered segment: {out1!r}"
+            assert lines[0][0] == "1" and "cli.log" in lines[0][1], lines
+            out2 = T.session_start(root, "b")
+            assert not T.OFFER_LINE_RE.search(out2), f"the offer line said again: {out2!r}"
+            st = T.retention_of(T.status(root, **env)[0], "cli.log") or {}
+            T.stop_daemon(root)
+            T.fill(_seg_file(root, "cli.log", 3), "cli.log", nbytes=8 * KIB, start_ts=_AGED,
+                   first=10_000)
+            env = T.knobs(monkeypatch, now=T.NOW61 + DAY)
+            T.start_daemon(root)
+            T.wait_retention(root, "cli.log", since=st.get("last_tick"), **env)
+            out3 = T.session_start(root, "c")
+            lines = T.OFFER_LINE_RE.findall(out3)
+            assert len(lines) == 1 and lines[0][0] == "1", (
+                f"a newly offered segment is not said once (count 1): {out3!r}")
+            return
+    
+>       env, rows = _offered_store(root, monkeypatch)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_telemetry_retention.py:340: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_telemetry_retention.py:272: in _offered_store
+    T.wait_retention(root, "cli.log", **env)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-j2ud7u28/r/13/.refmatrix'), cls = 'cli.log'
+since = None, timeout = 12.0
+env = {'RMX_FACTSLOG_COMPACT_INTERVAL_S': '0.5', 'RMX_RETENTION_NOW': '1793559600', 'RMX_TELEMETRY_CLASS_MAX_BYTES': '8388608', 'RMX_TELEMETRY_KEEP_DAYS': '60', ...}
+deadline = 1944411.720999916
+raw = "Usage: rmx daemon status [OPTIONS]\nTry 'rmx daemon status -h' for help.\n\nError: No such option: --json\n"
+st = None, c = None
+
+    def wait_retention(root: Path, cls: str, *, since: "object" = None,
+                       timeout: float = TICK_WAIT_S, **env) -> dict:
+        """The class's `retention` block of `rmx daemon status --json` once its `last_tick` is set
+        (and differs from `since`). Fails with `NO_RUN` naming the last status seen."""
+        deadline = time.monotonic() + timeout
+        raw = ""
+        while True:
+            st, raw = status(root, **env)
+            c = retention_of(st, cls)
+            if c is not None and c.get("last_tick") not in (None, "never", since):
+                return c
+            if time.monotonic() >= deadline:
+>               raise AssertionError(f"{NO_RUN} ({cls}, {timeout:g}s): {raw[-600:]}")
+E               AssertionError: no retention run in daemon status after the tick (cli.log, 12s): Usage: rmx daemon status [OPTIONS]
+E               Try 'rmx daemon status -h' for help.
+E               
+E               Error: No such option: --json
+
+tests/telemetry_retention_support.py:273: AssertionError
+__________ test_the_user_is_asked_before_a_segment_leaves[delete-yes] __________
+
+store = PosixPath('/private/tmp/rmx-j2ud7u28/r/14/.refmatrix')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x105dada90>
+tmp_path = PosixPath('/private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/pytest-of-rmxtest1/pytest-680/test_the_user_is_asked_before_2')
+case = 'delete-yes'
+
+    @pytest.mark.parametrize("case", _R3)
+    def test_the_user_is_asked_before_a_segment_leaves(store, monkeypatch, tmp_path, case):
+        """AC-4 (D3). The generated SessionStart entry prints the offer line once per newly offered
+        segment and not again until another is offered; `--archive DIR` moves each offered segment
+        to `DIR/<store-name>/<class>/` with size and sha256 checked; `--delete` removes after a yes
+        typed at a terminal, keeps on a no, and with no terminal and no `--yes` keeps everything and
+        exits 1; a destination file of the same sha256 counts as archived, another is refused and
+        the segment stays. In every case the live file and the unoffered segment are untouched and
+        the archived or deleted segment's rows stay counted in the rollup. `telemetry-options`:
+        `rmx telemetry --since`, `--agent-usage`, `--zero-results` run as before the group (a guard
+        that passes at HEAD)."""
+        root = store
+        if case == "telemetry-options":
+            for args in (["--since", "2026-01-01"], ["--agent-usage"], ["--zero-results"]):
+                r = T.rmx(root, "telemetry", *args)
+                out = r.stdout + r.stderr
+                assert r.returncode == 0 and "Usage:" not in out and "No such" not in out, (args, out)
+            return
+        if case == "session-start-once":
+            env, rows = _offered_store(root, monkeypatch)
+            out1 = T.session_start(root, "a")
+            lines = T.OFFER_LINE_RE.findall(out1)
+            assert len(lines) == 1, f"no offer line on a store with an offered segment: {out1!r}"
+            assert lines[0][0] == "1" and "cli.log" in lines[0][1], lines
+            out2 = T.session_start(root, "b")
+            assert not T.OFFER_LINE_RE.search(out2), f"the offer line said again: {out2!r}"
+            st = T.retention_of(T.status(root, **env)[0], "cli.log") or {}
+            T.stop_daemon(root)
+            T.fill(_seg_file(root, "cli.log", 3), "cli.log", nbytes=8 * KIB, start_ts=_AGED,
+                   first=10_000)
+            env = T.knobs(monkeypatch, now=T.NOW61 + DAY)
+            T.start_daemon(root)
+            T.wait_retention(root, "cli.log", since=st.get("last_tick"), **env)
+            out3 = T.session_start(root, "c")
+            lines = T.OFFER_LINE_RE.findall(out3)
+            assert len(lines) == 1 and lines[0][0] == "1", (
+                f"a newly offered segment is not said once (count 1): {out3!r}")
+            return
+    
+>       env, rows = _offered_store(root, monkeypatch)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_telemetry_retention.py:340: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_telemetry_retention.py:272: in _offered_store
+    T.wait_retention(root, "cli.log", **env)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-j2ud7u28/r/14/.refmatrix'), cls = 'cli.log'
+since = None, timeout = 12.0
+env = {'RMX_FACTSLOG_COMPACT_INTERVAL_S': '0.5', 'RMX_RETENTION_NOW': '1793559600', 'RMX_TELEMETRY_CLASS_MAX_BYTES': '8388608', 'RMX_TELEMETRY_KEEP_DAYS': '60', ...}
+deadline = 1944427.1522015
+raw = "Usage: rmx daemon status [OPTIONS]\nTry 'rmx daemon status -h' for help.\n\nError: No such option: --json\n"
+st = None, c = None
+
+    def wait_retention(root: Path, cls: str, *, since: "object" = None,
+                       timeout: float = TICK_WAIT_S, **env) -> dict:
+        """The class's `retention` block of `rmx daemon status --json` once its `last_tick` is set
+        (and differs from `since`). Fails with `NO_RUN` naming the last status seen."""
+        deadline = time.monotonic() + timeout
+        raw = ""
+        while True:
+            st, raw = status(root, **env)
+            c = retention_of(st, cls)
+            if c is not None and c.get("last_tick") not in (None, "never", since):
+                return c
+            if time.monotonic() >= deadline:
+>               raise AssertionError(f"{NO_RUN} ({cls}, {timeout:g}s): {raw[-600:]}")
+E               AssertionError: no retention run in daemon status after the tick (cli.log, 12s): Usage: rmx daemon status [OPTIONS]
+E               Try 'rmx daemon status -h' for help.
+E               
+E               Error: No such option: --json
+
+tests/telemetry_retention_support.py:273: AssertionError
+__________ test_the_user_is_asked_before_a_segment_leaves[delete-no] ___________
+
+store = PosixPath('/private/tmp/rmx-j2ud7u28/r/15/.refmatrix')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x106ce7120>
+tmp_path = PosixPath('/private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/pytest-of-rmxtest1/pytest-680/test_the_user_is_asked_before_3')
+case = 'delete-no'
+
+    @pytest.mark.parametrize("case", _R3)
+    def test_the_user_is_asked_before_a_segment_leaves(store, monkeypatch, tmp_path, case):
+        """AC-4 (D3). The generated SessionStart entry prints the offer line once per newly offered
+        segment and not again until another is offered; `--archive DIR` moves each offered segment
+        to `DIR/<store-name>/<class>/` with size and sha256 checked; `--delete` removes after a yes
+        typed at a terminal, keeps on a no, and with no terminal and no `--yes` keeps everything and
+        exits 1; a destination file of the same sha256 counts as archived, another is refused and
+        the segment stays. In every case the live file and the unoffered segment are untouched and
+        the archived or deleted segment's rows stay counted in the rollup. `telemetry-options`:
+        `rmx telemetry --since`, `--agent-usage`, `--zero-results` run as before the group (a guard
+        that passes at HEAD)."""
+        root = store
+        if case == "telemetry-options":
+            for args in (["--since", "2026-01-01"], ["--agent-usage"], ["--zero-results"]):
+                r = T.rmx(root, "telemetry", *args)
+                out = r.stdout + r.stderr
+                assert r.returncode == 0 and "Usage:" not in out and "No such" not in out, (args, out)
+            return
+        if case == "session-start-once":
+            env, rows = _offered_store(root, monkeypatch)
+            out1 = T.session_start(root, "a")
+            lines = T.OFFER_LINE_RE.findall(out1)
+            assert len(lines) == 1, f"no offer line on a store with an offered segment: {out1!r}"
+            assert lines[0][0] == "1" and "cli.log" in lines[0][1], lines
+            out2 = T.session_start(root, "b")
+            assert not T.OFFER_LINE_RE.search(out2), f"the offer line said again: {out2!r}"
+            st = T.retention_of(T.status(root, **env)[0], "cli.log") or {}
+            T.stop_daemon(root)
+            T.fill(_seg_file(root, "cli.log", 3), "cli.log", nbytes=8 * KIB, start_ts=_AGED,
+                   first=10_000)
+            env = T.knobs(monkeypatch, now=T.NOW61 + DAY)
+            T.start_daemon(root)
+            T.wait_retention(root, "cli.log", since=st.get("last_tick"), **env)
+            out3 = T.session_start(root, "c")
+            lines = T.OFFER_LINE_RE.findall(out3)
+            assert len(lines) == 1 and lines[0][0] == "1", (
+                f"a newly offered segment is not said once (count 1): {out3!r}")
+            return
+    
+>       env, rows = _offered_store(root, monkeypatch)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_telemetry_retention.py:340: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_telemetry_retention.py:272: in _offered_store
+    T.wait_retention(root, "cli.log", **env)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-j2ud7u28/r/15/.refmatrix'), cls = 'cli.log'
+since = None, timeout = 12.0
+env = {'RMX_FACTSLOG_COMPACT_INTERVAL_S': '0.5', 'RMX_RETENTION_NOW': '1793559600', 'RMX_TELEMETRY_CLASS_MAX_BYTES': '8388608', 'RMX_TELEMETRY_KEEP_DAYS': '60', ...}
+deadline = 1944442.6821565
+raw = "Usage: rmx daemon status [OPTIONS]\nTry 'rmx daemon status -h' for help.\n\nError: No such option: --json\n"
+st = None, c = None
+
+    def wait_retention(root: Path, cls: str, *, since: "object" = None,
+                       timeout: float = TICK_WAIT_S, **env) -> dict:
+        """The class's `retention` block of `rmx daemon status --json` once its `last_tick` is set
+        (and differs from `since`). Fails with `NO_RUN` naming the last status seen."""
+        deadline = time.monotonic() + timeout
+        raw = ""
+        while True:
+            st, raw = status(root, **env)
+            c = retention_of(st, cls)
+            if c is not None and c.get("last_tick") not in (None, "never", since):
+                return c
+            if time.monotonic() >= deadline:
+>               raise AssertionError(f"{NO_RUN} ({cls}, {timeout:g}s): {raw[-600:]}")
+E               AssertionError: no retention run in daemon status after the tick (cli.log, 12s): Usage: rmx daemon status [OPTIONS]
+E               Try 'rmx daemon status -h' for help.
+E               
+E               Error: No such option: --json
+
+tests/telemetry_retention_support.py:273: AssertionError
+______ test_the_user_is_asked_before_a_segment_leaves[delete-no-terminal] ______
+
+store = PosixPath('/private/tmp/rmx-j2ud7u28/r/16/.refmatrix')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x106ce75f0>
+tmp_path = PosixPath('/private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/pytest-of-rmxtest1/pytest-680/test_the_user_is_asked_before_4')
+case = 'delete-no-terminal'
+
+    @pytest.mark.parametrize("case", _R3)
+    def test_the_user_is_asked_before_a_segment_leaves(store, monkeypatch, tmp_path, case):
+        """AC-4 (D3). The generated SessionStart entry prints the offer line once per newly offered
+        segment and not again until another is offered; `--archive DIR` moves each offered segment
+        to `DIR/<store-name>/<class>/` with size and sha256 checked; `--delete` removes after a yes
+        typed at a terminal, keeps on a no, and with no terminal and no `--yes` keeps everything and
+        exits 1; a destination file of the same sha256 counts as archived, another is refused and
+        the segment stays. In every case the live file and the unoffered segment are untouched and
+        the archived or deleted segment's rows stay counted in the rollup. `telemetry-options`:
+        `rmx telemetry --since`, `--agent-usage`, `--zero-results` run as before the group (a guard
+        that passes at HEAD)."""
+        root = store
+        if case == "telemetry-options":
+            for args in (["--since", "2026-01-01"], ["--agent-usage"], ["--zero-results"]):
+                r = T.rmx(root, "telemetry", *args)
+                out = r.stdout + r.stderr
+                assert r.returncode == 0 and "Usage:" not in out and "No such" not in out, (args, out)
+            return
+        if case == "session-start-once":
+            env, rows = _offered_store(root, monkeypatch)
+            out1 = T.session_start(root, "a")
+            lines = T.OFFER_LINE_RE.findall(out1)
+            assert len(lines) == 1, f"no offer line on a store with an offered segment: {out1!r}"
+            assert lines[0][0] == "1" and "cli.log" in lines[0][1], lines
+            out2 = T.session_start(root, "b")
+            assert not T.OFFER_LINE_RE.search(out2), f"the offer line said again: {out2!r}"
+            st = T.retention_of(T.status(root, **env)[0], "cli.log") or {}
+            T.stop_daemon(root)
+            T.fill(_seg_file(root, "cli.log", 3), "cli.log", nbytes=8 * KIB, start_ts=_AGED,
+                   first=10_000)
+            env = T.knobs(monkeypatch, now=T.NOW61 + DAY)
+            T.start_daemon(root)
+            T.wait_retention(root, "cli.log", since=st.get("last_tick"), **env)
+            out3 = T.session_start(root, "c")
+            lines = T.OFFER_LINE_RE.findall(out3)
+            assert len(lines) == 1 and lines[0][0] == "1", (
+                f"a newly offered segment is not said once (count 1): {out3!r}")
+            return
+    
+>       env, rows = _offered_store(root, monkeypatch)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_telemetry_retention.py:340: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_telemetry_retention.py:272: in _offered_store
+    T.wait_retention(root, "cli.log", **env)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-j2ud7u28/r/16/.refmatrix'), cls = 'cli.log'
+since = None, timeout = 12.0
+env = {'RMX_FACTSLOG_COMPACT_INTERVAL_S': '0.5', 'RMX_RETENTION_NOW': '1793559600', 'RMX_TELEMETRY_CLASS_MAX_BYTES': '8388608', 'RMX_TELEMETRY_KEEP_DAYS': '60', ...}
+deadline = 1944458.08972825
+raw = "Usage: rmx daemon status [OPTIONS]\nTry 'rmx daemon status -h' for help.\n\nError: No such option: --json\n"
+st = None, c = None
+
+    def wait_retention(root: Path, cls: str, *, since: "object" = None,
+                       timeout: float = TICK_WAIT_S, **env) -> dict:
+        """The class's `retention` block of `rmx daemon status --json` once its `last_tick` is set
+        (and differs from `since`). Fails with `NO_RUN` naming the last status seen."""
+        deadline = time.monotonic() + timeout
+        raw = ""
+        while True:
+            st, raw = status(root, **env)
+            c = retention_of(st, cls)
+            if c is not None and c.get("last_tick") not in (None, "never", since):
+                return c
+            if time.monotonic() >= deadline:
+>               raise AssertionError(f"{NO_RUN} ({cls}, {timeout:g}s): {raw[-600:]}")
+E               AssertionError: no retention run in daemon status after the tick (cli.log, 12s): Usage: rmx daemon status [OPTIONS]
+E               Try 'rmx daemon status -h' for help.
+E               
+E               Error: No such option: --json
+
+tests/telemetry_retention_support.py:273: AssertionError
+________ test_the_user_is_asked_before_a_segment_leaves[dest-same-sha] _________
+
+store = PosixPath('/private/tmp/rmx-j2ud7u28/r/17/.refmatrix')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x106cf7610>
+tmp_path = PosixPath('/private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/pytest-of-rmxtest1/pytest-680/test_the_user_is_asked_before_5')
+case = 'dest-same-sha'
+
+    @pytest.mark.parametrize("case", _R3)
+    def test_the_user_is_asked_before_a_segment_leaves(store, monkeypatch, tmp_path, case):
+        """AC-4 (D3). The generated SessionStart entry prints the offer line once per newly offered
+        segment and not again until another is offered; `--archive DIR` moves each offered segment
+        to `DIR/<store-name>/<class>/` with size and sha256 checked; `--delete` removes after a yes
+        typed at a terminal, keeps on a no, and with no terminal and no `--yes` keeps everything and
+        exits 1; a destination file of the same sha256 counts as archived, another is refused and
+        the segment stays. In every case the live file and the unoffered segment are untouched and
+        the archived or deleted segment's rows stay counted in the rollup. `telemetry-options`:
+        `rmx telemetry --since`, `--agent-usage`, `--zero-results` run as before the group (a guard
+        that passes at HEAD)."""
+        root = store
+        if case == "telemetry-options":
+            for args in (["--since", "2026-01-01"], ["--agent-usage"], ["--zero-results"]):
+                r = T.rmx(root, "telemetry", *args)
+                out = r.stdout + r.stderr
+                assert r.returncode == 0 and "Usage:" not in out and "No such" not in out, (args, out)
+            return
+        if case == "session-start-once":
+            env, rows = _offered_store(root, monkeypatch)
+            out1 = T.session_start(root, "a")
+            lines = T.OFFER_LINE_RE.findall(out1)
+            assert len(lines) == 1, f"no offer line on a store with an offered segment: {out1!r}"
+            assert lines[0][0] == "1" and "cli.log" in lines[0][1], lines
+            out2 = T.session_start(root, "b")
+            assert not T.OFFER_LINE_RE.search(out2), f"the offer line said again: {out2!r}"
+            st = T.retention_of(T.status(root, **env)[0], "cli.log") or {}
+            T.stop_daemon(root)
+            T.fill(_seg_file(root, "cli.log", 3), "cli.log", nbytes=8 * KIB, start_ts=_AGED,
+                   first=10_000)
+            env = T.knobs(monkeypatch, now=T.NOW61 + DAY)
+            T.start_daemon(root)
+            T.wait_retention(root, "cli.log", since=st.get("last_tick"), **env)
+            out3 = T.session_start(root, "c")
+            lines = T.OFFER_LINE_RE.findall(out3)
+            assert len(lines) == 1 and lines[0][0] == "1", (
+                f"a newly offered segment is not said once (count 1): {out3!r}")
+            return
+    
+>       env, rows = _offered_store(root, monkeypatch)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_telemetry_retention.py:340: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_telemetry_retention.py:272: in _offered_store
+    T.wait_retention(root, "cli.log", **env)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-j2ud7u28/r/17/.refmatrix'), cls = 'cli.log'
+since = None, timeout = 12.0
+env = {'RMX_FACTSLOG_COMPACT_INTERVAL_S': '0.5', 'RMX_RETENTION_NOW': '1793559600', 'RMX_TELEMETRY_CLASS_MAX_BYTES': '8388608', 'RMX_TELEMETRY_KEEP_DAYS': '60', ...}
+deadline = 1944473.504064166
+raw = "Usage: rmx daemon status [OPTIONS]\nTry 'rmx daemon status -h' for help.\n\nError: No such option: --json\n"
+st = None, c = None
+
+    def wait_retention(root: Path, cls: str, *, since: "object" = None,
+                       timeout: float = TICK_WAIT_S, **env) -> dict:
+        """The class's `retention` block of `rmx daemon status --json` once its `last_tick` is set
+        (and differs from `since`). Fails with `NO_RUN` naming the last status seen."""
+        deadline = time.monotonic() + timeout
+        raw = ""
+        while True:
+            st, raw = status(root, **env)
+            c = retention_of(st, cls)
+            if c is not None and c.get("last_tick") not in (None, "never", since):
+                return c
+            if time.monotonic() >= deadline:
+>               raise AssertionError(f"{NO_RUN} ({cls}, {timeout:g}s): {raw[-600:]}")
+E               AssertionError: no retention run in daemon status after the tick (cli.log, 12s): Usage: rmx daemon status [OPTIONS]
+E               Try 'rmx daemon status -h' for help.
+E               
+E               Error: No such option: --json
+
+tests/telemetry_retention_support.py:273: AssertionError
+________ test_the_user_is_asked_before_a_segment_leaves[dest-other-sha] ________
+
+store = PosixPath('/private/tmp/rmx-j2ud7u28/r/18/.refmatrix')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x106cf77f0>
+tmp_path = PosixPath('/private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/pytest-of-rmxtest1/pytest-680/test_the_user_is_asked_before_6')
+case = 'dest-other-sha'
+
+    @pytest.mark.parametrize("case", _R3)
+    def test_the_user_is_asked_before_a_segment_leaves(store, monkeypatch, tmp_path, case):
+        """AC-4 (D3). The generated SessionStart entry prints the offer line once per newly offered
+        segment and not again until another is offered; `--archive DIR` moves each offered segment
+        to `DIR/<store-name>/<class>/` with size and sha256 checked; `--delete` removes after a yes
+        typed at a terminal, keeps on a no, and with no terminal and no `--yes` keeps everything and
+        exits 1; a destination file of the same sha256 counts as archived, another is refused and
+        the segment stays. In every case the live file and the unoffered segment are untouched and
+        the archived or deleted segment's rows stay counted in the rollup. `telemetry-options`:
+        `rmx telemetry --since`, `--agent-usage`, `--zero-results` run as before the group (a guard
+        that passes at HEAD)."""
+        root = store
+        if case == "telemetry-options":
+            for args in (["--since", "2026-01-01"], ["--agent-usage"], ["--zero-results"]):
+                r = T.rmx(root, "telemetry", *args)
+                out = r.stdout + r.stderr
+                assert r.returncode == 0 and "Usage:" not in out and "No such" not in out, (args, out)
+            return
+        if case == "session-start-once":
+            env, rows = _offered_store(root, monkeypatch)
+            out1 = T.session_start(root, "a")
+            lines = T.OFFER_LINE_RE.findall(out1)
+            assert len(lines) == 1, f"no offer line on a store with an offered segment: {out1!r}"
+            assert lines[0][0] == "1" and "cli.log" in lines[0][1], lines
+            out2 = T.session_start(root, "b")
+            assert not T.OFFER_LINE_RE.search(out2), f"the offer line said again: {out2!r}"
+            st = T.retention_of(T.status(root, **env)[0], "cli.log") or {}
+            T.stop_daemon(root)
+            T.fill(_seg_file(root, "cli.log", 3), "cli.log", nbytes=8 * KIB, start_ts=_AGED,
+                   first=10_000)
+            env = T.knobs(monkeypatch, now=T.NOW61 + DAY)
+            T.start_daemon(root)
+            T.wait_retention(root, "cli.log", since=st.get("last_tick"), **env)
+            out3 = T.session_start(root, "c")
+            lines = T.OFFER_LINE_RE.findall(out3)
+            assert len(lines) == 1 and lines[0][0] == "1", (
+                f"a newly offered segment is not said once (count 1): {out3!r}")
+            return
+    
+>       env, rows = _offered_store(root, monkeypatch)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_telemetry_retention.py:340: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_telemetry_retention.py:272: in _offered_store
+    T.wait_retention(root, "cli.log", **env)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-j2ud7u28/r/18/.refmatrix'), cls = 'cli.log'
+since = None, timeout = 12.0
+env = {'RMX_FACTSLOG_COMPACT_INTERVAL_S': '0.5', 'RMX_RETENTION_NOW': '1793559600', 'RMX_TELEMETRY_CLASS_MAX_BYTES': '8388608', 'RMX_TELEMETRY_KEEP_DAYS': '60', ...}
+deadline = 1944488.958755583
+raw = "Usage: rmx daemon status [OPTIONS]\nTry 'rmx daemon status -h' for help.\n\nError: No such option: --json\n"
+st = None, c = None
+
+    def wait_retention(root: Path, cls: str, *, since: "object" = None,
+                       timeout: float = TICK_WAIT_S, **env) -> dict:
+        """The class's `retention` block of `rmx daemon status --json` once its `last_tick` is set
+        (and differs from `since`). Fails with `NO_RUN` naming the last status seen."""
+        deadline = time.monotonic() + timeout
+        raw = ""
+        while True:
+            st, raw = status(root, **env)
+            c = retention_of(st, cls)
+            if c is not None and c.get("last_tick") not in (None, "never", since):
+                return c
+            if time.monotonic() >= deadline:
+>               raise AssertionError(f"{NO_RUN} ({cls}, {timeout:g}s): {raw[-600:]}")
+E               AssertionError: no retention run in daemon status after the tick (cli.log, 12s): Usage: rmx daemon status [OPTIONS]
+E               Try 'rmx daemon status -h' for help.
+E               
+E               Error: No such option: --json
+
+tests/telemetry_retention_support.py:273: AssertionError
+___ test_an_interrupted_rotation_or_answer_counts_each_row_once[half-split] ____
+
+store = PosixPath('/private/tmp/rmx-j2ud7u28/r/20/.refmatrix')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x106c77cd0>
+tmp_path = PosixPath('/private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/pytest-of-rmxtest1/pytest-680/test_an_interrupted_rotation_o0')
+case = 'half-split'
+
+    @pytest.mark.parametrize("case", ["half-split", "rolled-not-offered", "archived-not-removed"])
+    def test_an_interrupted_rotation_or_answer_counts_each_row_once(store, monkeypatch, tmp_path,
+                                                                     case):
+        """AC-5 (D2 points 2(c) and 4, D3). Each crash point, left on disk as the crash leaves it:
+        `half-split`: `cli.log.rotating` with its `.seq` (first number 1) and the first segment
+        written; the next run finishes the split with the same names, each row once.
+        `rolled-not-offered`: a segment closed and rolled up while inside the limits, offered by a
+        later run (day 0 + 62) without being rolled again. `archived-not-removed`: the archive's
+        copy written, the store's not yet removed; the rerun of `--archive` removes it and the
+        rows stay counted once."""
+        root = store
+        if case == "half-split":
+            T.knobs(monkeypatch, now=T.DAY0 + DAY)
+            rot = root / "cli.log.rotating"
+            T.fill(rot, "cli.log", nbytes=3 * SEG + SEG // 2, start_ts=T.DAY0)
+            data = rot.read_bytes()
+            (root / "cli.log.rotating.seq").write_text("1\n", encoding="utf-8")
+            _seg_file(root, "cli.log", 1).write_bytes(_greedy_chunks(data, SEG)[0])
+            live_first = T.write_rows(root / "cli.log", "cli.log", [T.DAY0 + 3600] * 5, first=50_000)
+            T.start_daemon(root)
+>           T.wait_retention(root, "cli.log")
+
+tests/test_telemetry_retention.py:406: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-j2ud7u28/r/20/.refmatrix'), cls = 'cli.log'
+since = None, timeout = 12.0, env = {}, deadline = 1944505.351813166
+raw = "Usage: rmx daemon status [OPTIONS]\nTry 'rmx daemon status -h' for help.\n\nError: No such option: --json\n"
+st = None, c = None
+
+    def wait_retention(root: Path, cls: str, *, since: "object" = None,
+                       timeout: float = TICK_WAIT_S, **env) -> dict:
+        """The class's `retention` block of `rmx daemon status --json` once its `last_tick` is set
+        (and differs from `since`). Fails with `NO_RUN` naming the last status seen."""
+        deadline = time.monotonic() + timeout
+        raw = ""
+        while True:
+            st, raw = status(root, **env)
+            c = retention_of(st, cls)
+            if c is not None and c.get("last_tick") not in (None, "never", since):
+                return c
+            if time.monotonic() >= deadline:
+>               raise AssertionError(f"{NO_RUN} ({cls}, {timeout:g}s): {raw[-600:]}")
+E               AssertionError: no retention run in daemon status after the tick (cli.log, 12s): Usage: rmx daemon status [OPTIONS]
+E               Try 'rmx daemon status -h' for help.
+E               
+E               Error: No such option: --json
+
+tests/telemetry_retention_support.py:273: AssertionError
+_ test_an_interrupted_rotation_or_answer_counts_each_row_once[rolled-not-offered] _
+
+store = PosixPath('/private/tmp/rmx-j2ud7u28/r/21/.refmatrix')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x10701ead0>
+tmp_path = PosixPath('/private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/pytest-of-rmxtest1/pytest-680/test_an_interrupted_rotation_o1')
+case = 'rolled-not-offered'
+
+    @pytest.mark.parametrize("case", ["half-split", "rolled-not-offered", "archived-not-removed"])
+    def test_an_interrupted_rotation_or_answer_counts_each_row_once(store, monkeypatch, tmp_path,
+                                                                     case):
+        """AC-5 (D2 points 2(c) and 4, D3). Each crash point, left on disk as the crash leaves it:
+        `half-split`: `cli.log.rotating` with its `.seq` (first number 1) and the first segment
+        written; the next run finishes the split with the same names, each row once.
+        `rolled-not-offered`: a segment closed and rolled up while inside the limits, offered by a
+        later run (day 0 + 62) without being rolled again. `archived-not-removed`: the archive's
+        copy written, the store's not yet removed; the rerun of `--archive` removes it and the
+        rows stay counted once."""
+        root = store
+        if case == "half-split":
+            T.knobs(monkeypatch, now=T.DAY0 + DAY)
+            rot = root / "cli.log.rotating"
+            T.fill(rot, "cli.log", nbytes=3 * SEG + SEG // 2, start_ts=T.DAY0)
+            data = rot.read_bytes()
+            (root / "cli.log.rotating.seq").write_text("1\n", encoding="utf-8")
+            _seg_file(root, "cli.log", 1).write_bytes(_greedy_chunks(data, SEG)[0])
+            live_first = T.write_rows(root / "cli.log", "cli.log", [T.DAY0 + 3600] * 5, first=50_000)
+            T.start_daemon(root)
+            T.wait_retention(root, "cli.log")
+            assert not rot.exists() and not (root / "cli.log.rotating.seq").exists(), (
+                "the interrupted split was not finished")
+            segs = T.segments(root, "cli.log")
+            assert b"".join(p.read_bytes() for p in segs) == data, (
+                "the finished split is not the .rotating rows, each once, in order: "
+                f"{[p.name for p in segs]}")
+            assert T.probes(root / "cli.log")[:5] == list(range(50_000, live_first))
+            return
+        if case == "rolled-not-offered":
+            env = T.knobs(monkeypatch, now=T.DAY0 + DAY)
+            nxt = T.fill(root / "cli.log", "cli.log", nbytes=70 * KIB, start_ts=T.DAY0)
+            T.start_daemon(root)
+>           c = T.wait_retention(root, "cli.log", **env)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_telemetry_retention.py:419: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-j2ud7u28/r/21/.refmatrix'), cls = 'cli.log'
+since = None, timeout = 12.0
+env = {'RMX_FACTSLOG_COMPACT_INTERVAL_S': '0.5', 'RMX_RETENTION_NOW': '1788375600', 'RMX_TELEMETRY_CLASS_MAX_BYTES': '8388608', 'RMX_TELEMETRY_KEEP_DAYS': '60', ...}
+deadline = 1944520.768611
+raw = "Usage: rmx daemon status [OPTIONS]\nTry 'rmx daemon status -h' for help.\n\nError: No such option: --json\n"
+st = None, c = None
+
+    def wait_retention(root: Path, cls: str, *, since: "object" = None,
+                       timeout: float = TICK_WAIT_S, **env) -> dict:
+        """The class's `retention` block of `rmx daemon status --json` once its `last_tick` is set
+        (and differs from `since`). Fails with `NO_RUN` naming the last status seen."""
+        deadline = time.monotonic() + timeout
+        raw = ""
+        while True:
+            st, raw = status(root, **env)
+            c = retention_of(st, cls)
+            if c is not None and c.get("last_tick") not in (None, "never", since):
+                return c
+            if time.monotonic() >= deadline:
+>               raise AssertionError(f"{NO_RUN} ({cls}, {timeout:g}s): {raw[-600:]}")
+E               AssertionError: no retention run in daemon status after the tick (cli.log, 12s): Usage: rmx daemon status [OPTIONS]
+E               Try 'rmx daemon status -h' for help.
+E               
+E               Error: No such option: --json
+
+tests/telemetry_retention_support.py:273: AssertionError
+_ test_an_interrupted_rotation_or_answer_counts_each_row_once[archived-not-removed] _
+
+store = PosixPath('/private/tmp/rmx-j2ud7u28/r/22/.refmatrix')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x106c4d400>
+tmp_path = PosixPath('/private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/pytest-of-rmxtest1/pytest-680/test_an_interrupted_rotation_o2')
+case = 'archived-not-removed'
+
+    @pytest.mark.parametrize("case", ["half-split", "rolled-not-offered", "archived-not-removed"])
+    def test_an_interrupted_rotation_or_answer_counts_each_row_once(store, monkeypatch, tmp_path,
+                                                                     case):
+        """AC-5 (D2 points 2(c) and 4, D3). Each crash point, left on disk as the crash leaves it:
+        `half-split`: `cli.log.rotating` with its `.seq` (first number 1) and the first segment
+        written; the next run finishes the split with the same names, each row once.
+        `rolled-not-offered`: a segment closed and rolled up while inside the limits, offered by a
+        later run (day 0 + 62) without being rolled again. `archived-not-removed`: the archive's
+        copy written, the store's not yet removed; the rerun of `--archive` removes it and the
+        rows stay counted once."""
+        root = store
+        if case == "half-split":
+            T.knobs(monkeypatch, now=T.DAY0 + DAY)
+            rot = root / "cli.log.rotating"
+            T.fill(rot, "cli.log", nbytes=3 * SEG + SEG // 2, start_ts=T.DAY0)
+            data = rot.read_bytes()
+            (root / "cli.log.rotating.seq").write_text("1\n", encoding="utf-8")
+            _seg_file(root, "cli.log", 1).write_bytes(_greedy_chunks(data, SEG)[0])
+            live_first = T.write_rows(root / "cli.log", "cli.log", [T.DAY0 + 3600] * 5, first=50_000)
+            T.start_daemon(root)
+            T.wait_retention(root, "cli.log")
+            assert not rot.exists() and not (root / "cli.log.rotating.seq").exists(), (
+                "the interrupted split was not finished")
+            segs = T.segments(root, "cli.log")
+            assert b"".join(p.read_bytes() for p in segs) == data, (
+                "the finished split is not the .rotating rows, each once, in order: "
+                f"{[p.name for p in segs]}")
+            assert T.probes(root / "cli.log")[:5] == list(range(50_000, live_first))
+            return
+        if case == "rolled-not-offered":
+            env = T.knobs(monkeypatch, now=T.DAY0 + DAY)
+            nxt = T.fill(root / "cli.log", "cli.log", nbytes=70 * KIB, start_ts=T.DAY0)
+            T.start_daemon(root)
+            c = T.wait_retention(root, "cli.log", **env)
+            seg = _seg_file(root, "cli.log", 1)
+            assert T.poll(lambda: T.rolled_rows(root, "cli.log", seg.name), 5.0), (
+                "the closed segment was not rolled up")
+            assert seg.name not in T.offers(root, **env)[0], "a young segment was offered"
+            n = T.json_rows(seg)[0]
+            T.stop_daemon(root)
+            env = T.knobs(monkeypatch, now=T.DAY0 + 62 * DAY)
+            T.start_daemon(root)
+            T.wait_retention(root, "cli.log", since=c.get("last_tick"), **env)
+            assert T.poll(lambda: seg.name in T.offers(root, **env)[0], 5.0), (
+                "the rolled segment past 60 days was not offered")
+            assert T.rolled_rows(root, "cli.log", seg.name) == n, (
+                f"{seg.name} rolled again: {T.rolled_rows(root, 'cli.log', seg.name)} rows in the "
+                f"rollup for {n} in the segment")
+            assert sorted(T.probes(seg) + T.probes(root / "cli.log"))[:nxt] == list(range(nxt))
+            return
+>       env, rows = _offered_store(root, monkeypatch)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_telemetry_retention.py:436: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_telemetry_retention.py:272: in _offered_store
+    T.wait_retention(root, "cli.log", **env)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-j2ud7u28/r/22/.refmatrix'), cls = 'cli.log'
+since = None, timeout = 12.0
+env = {'RMX_FACTSLOG_COMPACT_INTERVAL_S': '0.5', 'RMX_RETENTION_NOW': '1793559600', 'RMX_TELEMETRY_CLASS_MAX_BYTES': '8388608', 'RMX_TELEMETRY_KEEP_DAYS': '60', ...}
+deadline = 1944535.94363375
+raw = "Usage: rmx daemon status [OPTIONS]\nTry 'rmx daemon status -h' for help.\n\nError: No such option: --json\n"
+st = None, c = None
+
+    def wait_retention(root: Path, cls: str, *, since: "object" = None,
+                       timeout: float = TICK_WAIT_S, **env) -> dict:
+        """The class's `retention` block of `rmx daemon status --json` once its `last_tick` is set
+        (and differs from `since`). Fails with `NO_RUN` naming the last status seen."""
+        deadline = time.monotonic() + timeout
+        raw = ""
+        while True:
+            st, raw = status(root, **env)
+            c = retention_of(st, cls)
+            if c is not None and c.get("last_tick") not in (None, "never", since):
+                return c
+            if time.monotonic() >= deadline:
+>               raise AssertionError(f"{NO_RUN} ({cls}, {timeout:g}s): {raw[-600:]}")
+E               AssertionError: no retention run in daemon status after the tick (cli.log, 12s): Usage: rmx daemon status [OPTIONS]
+E               Try 'rmx daemon status -h' for help.
+E               
+E               Error: No such option: --json
+
+tests/telemetry_retention_support.py:273: AssertionError
+_________ test_an_append_during_a_rotation_is_kept[cli-row-lock-held] __________
+
+store = PosixPath('/private/tmp/rmx-j2ud7u28/r/23/.refmatrix')
+tmp_path = PosixPath('/private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/pytest-of-rmxtest1/pytest-680/test_an_append_during_a_rotati0')
+case = 'cli-row-lock-held'
+
+    @pytest.mark.parametrize("case", ["cli-row-lock-held", "wrapper-lock-held", "lockf-missing",
+                                      "quote-bytes", "fresh-store", "python-writer-bytes"])
+    def test_an_append_during_a_rotation_is_kept(store, tmp_path, case):
+        """AC-6 (D1). Every writer appends under the ledger's lock (`jsonl_ledger.locked`, held
+        here by the test): an `rmx` process's `cli.log` row waits for it; the bash wrapper's
+        (`hooks._counted`'s failure path, `/usr/bin/lockf -s -t 2 9`) waits for it; with `lockf`
+        missing the wrapper says so on stderr and still appends (the faked boundary: the rendered
+        `/usr/bin/lockf` path pointed at a missing file, `workflow/test_mock_registry.md`); a cause
+        holding `'`, `%` and `"` is written byte for byte as today (a guard that passes at HEAD); in
+        a fresh store with no lock file the wrapper creates it and writes its row; each Python
+        writer's row bytes are today's (a guard: `json.dumps` order and escaping, never `append`'s
+        sorted keys)."""
+        root = store
+        hf = root / "hook_failures.jsonl"
+        if case == "cli-row-lock-held":
+            log = root / "cli.log"
+            n0 = _rows_now(log)
+            with jsonl_ledger.locked(log):
+                p = subprocess.Popen([h.rmx_bin(), "cli-log", "-n", "1"], env=h.rmx_env(root),
+                                     cwd=str(root.parent), stdout=subprocess.DEVNULL,
+                                     stderr=subprocess.DEVNULL)
+                time.sleep(4.0)
+                during = _rows_now(log)
+            assert p.wait(timeout=60) == 0
+>           assert during == n0, "rmx appended a cli.log row while the test held the ledger lock"
+E           AssertionError: rmx appended a cli.log row while the test held the ledger lock
+E           assert 1 == 0
+
+tests/test_telemetry_retention.py:486: AssertionError
+_________ test_an_append_during_a_rotation_is_kept[wrapper-lock-held] __________
+
+store = PosixPath('/private/tmp/rmx-j2ud7u28/r/24/.refmatrix')
+tmp_path = PosixPath('/private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/pytest-of-rmxtest1/pytest-680/test_an_append_during_a_rotati1')
+case = 'wrapper-lock-held'
+
+    @pytest.mark.parametrize("case", ["cli-row-lock-held", "wrapper-lock-held", "lockf-missing",
+                                      "quote-bytes", "fresh-store", "python-writer-bytes"])
+    def test_an_append_during_a_rotation_is_kept(store, tmp_path, case):
+        """AC-6 (D1). Every writer appends under the ledger's lock (`jsonl_ledger.locked`, held
+        here by the test): an `rmx` process's `cli.log` row waits for it; the bash wrapper's
+        (`hooks._counted`'s failure path, `/usr/bin/lockf -s -t 2 9`) waits for it; with `lockf`
+        missing the wrapper says so on stderr and still appends (the faked boundary: the rendered
+        `/usr/bin/lockf` path pointed at a missing file, `workflow/test_mock_registry.md`); a cause
+        holding `'`, `%` and `"` is written byte for byte as today (a guard that passes at HEAD); in
+        a fresh store with no lock file the wrapper creates it and writes its row; each Python
+        writer's row bytes are today's (a guard: `json.dumps` order and escaping, never `append`'s
+        sorted keys)."""
+        root = store
+        hf = root / "hook_failures.jsonl"
+        if case == "cli-row-lock-held":
+            log = root / "cli.log"
+            n0 = _rows_now(log)
+            with jsonl_ledger.locked(log):
+                p = subprocess.Popen([h.rmx_bin(), "cli-log", "-n", "1"], env=h.rmx_env(root),
+                                     cwd=str(root.parent), stdout=subprocess.DEVNULL,
+                                     stderr=subprocess.DEVNULL)
+                time.sleep(4.0)
+                during = _rows_now(log)
+            assert p.wait(timeout=60) == 0
+            assert during == n0, "rmx appended a cli.log row while the test held the ledger lock"
+            assert _rows_now(log) == n0 + 1, "the waiting cli.log row was lost after the release"
+            return
+        if case in ("wrapper-lock-held", "lockf-missing"):
+            cmd = T.counted_cmd(root, _cause(tmp_path, "Error: No such command 'agent'."))
+>           assert "/usr/bin/lockf -s -t 2 9" in cmd, (
+                f"the wrapper's failure path takes no lock (no `/usr/bin/lockf`): {cmd[-400:]}")
+E           AssertionError: the wrapper's failure path takes no lock (no `/usr/bin/lockf`):  if [ -d '/private/tmp/rmx-j2ud7u28/r/24/.refmatrix' ]; then printf '{"ts": %s, "hook": "retention-probe", "kind": "dispatcher", "exit": %s, "stderr": "%s"}\n' "$(/bin/date +%s)" "$s" "$L" >> '/private/tmp/rmx-j2ud7u28/r/24/.refmatrix/hook_failures.jsonl'; else printf 'rmx retention-probe: failed (exit %s); no store at /private/tmp/rmx-j2ud7u28/r/24/.refmatrix counts it\n' "$s" >&2; fi; fi; exit 0
+E           assert '/usr/bin/lockf -s -t 2 9' in 'exec 3>&1; E=$( { cat \'/private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/pytest-of-rmxtest1/pytest-680/test_a...probe: failed (exit %s); no store at /private/tmp/rmx-j2ud7u28/r/24/.refmatrix counts it\\n\' "$s" >&2; fi; fi; exit 0'
+
+tests/test_telemetry_retention.py:491: AssertionError
+___________ test_an_append_during_a_rotation_is_kept[lockf-missing] ____________
+
+store = PosixPath('/private/tmp/rmx-j2ud7u28/r/25/.refmatrix')
+tmp_path = PosixPath('/private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/pytest-of-rmxtest1/pytest-680/test_an_append_during_a_rotati2')
+case = 'lockf-missing'
+
+    @pytest.mark.parametrize("case", ["cli-row-lock-held", "wrapper-lock-held", "lockf-missing",
+                                      "quote-bytes", "fresh-store", "python-writer-bytes"])
+    def test_an_append_during_a_rotation_is_kept(store, tmp_path, case):
+        """AC-6 (D1). Every writer appends under the ledger's lock (`jsonl_ledger.locked`, held
+        here by the test): an `rmx` process's `cli.log` row waits for it; the bash wrapper's
+        (`hooks._counted`'s failure path, `/usr/bin/lockf -s -t 2 9`) waits for it; with `lockf`
+        missing the wrapper says so on stderr and still appends (the faked boundary: the rendered
+        `/usr/bin/lockf` path pointed at a missing file, `workflow/test_mock_registry.md`); a cause
+        holding `'`, `%` and `"` is written byte for byte as today (a guard that passes at HEAD); in
+        a fresh store with no lock file the wrapper creates it and writes its row; each Python
+        writer's row bytes are today's (a guard: `json.dumps` order and escaping, never `append`'s
+        sorted keys)."""
+        root = store
+        hf = root / "hook_failures.jsonl"
+        if case == "cli-row-lock-held":
+            log = root / "cli.log"
+            n0 = _rows_now(log)
+            with jsonl_ledger.locked(log):
+                p = subprocess.Popen([h.rmx_bin(), "cli-log", "-n", "1"], env=h.rmx_env(root),
+                                     cwd=str(root.parent), stdout=subprocess.DEVNULL,
+                                     stderr=subprocess.DEVNULL)
+                time.sleep(4.0)
+                during = _rows_now(log)
+            assert p.wait(timeout=60) == 0
+            assert during == n0, "rmx appended a cli.log row while the test held the ledger lock"
+            assert _rows_now(log) == n0 + 1, "the waiting cli.log row was lost after the release"
+            return
+        if case in ("wrapper-lock-held", "lockf-missing"):
+            cmd = T.counted_cmd(root, _cause(tmp_path, "Error: No such command 'agent'."))
+>           assert "/usr/bin/lockf -s -t 2 9" in cmd, (
+                f"the wrapper's failure path takes no lock (no `/usr/bin/lockf`): {cmd[-400:]}")
+E           AssertionError: the wrapper's failure path takes no lock (no `/usr/bin/lockf`):  if [ -d '/private/tmp/rmx-j2ud7u28/r/25/.refmatrix' ]; then printf '{"ts": %s, "hook": "retention-probe", "kind": "dispatcher", "exit": %s, "stderr": "%s"}\n' "$(/bin/date +%s)" "$s" "$L" >> '/private/tmp/rmx-j2ud7u28/r/25/.refmatrix/hook_failures.jsonl'; else printf 'rmx retention-probe: failed (exit %s); no store at /private/tmp/rmx-j2ud7u28/r/25/.refmatrix counts it\n' "$s" >&2; fi; fi; exit 0
+E           assert '/usr/bin/lockf -s -t 2 9' in 'exec 3>&1; E=$( { cat \'/private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/pytest-of-rmxtest1/pytest-680/test_a...probe: failed (exit %s); no store at /private/tmp/rmx-j2ud7u28/r/25/.refmatrix counts it\\n\' "$s" >&2; fi; fi; exit 0'
+
+tests/test_telemetry_retention.py:491: AssertionError
+____________ test_an_append_during_a_rotation_is_kept[fresh-store] _____________
+
+store = PosixPath('/private/tmp/rmx-j2ud7u28/r/27/.refmatrix')
+tmp_path = PosixPath('/private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/pytest-of-rmxtest1/pytest-680/test_an_append_during_a_rotati4')
+case = 'fresh-store'
+
+    @pytest.mark.parametrize("case", ["cli-row-lock-held", "wrapper-lock-held", "lockf-missing",
+                                      "quote-bytes", "fresh-store", "python-writer-bytes"])
+    def test_an_append_during_a_rotation_is_kept(store, tmp_path, case):
+        """AC-6 (D1). Every writer appends under the ledger's lock (`jsonl_ledger.locked`, held
+        here by the test): an `rmx` process's `cli.log` row waits for it; the bash wrapper's
+        (`hooks._counted`'s failure path, `/usr/bin/lockf -s -t 2 9`) waits for it; with `lockf`
+        missing the wrapper says so on stderr and still appends (the faked boundary: the rendered
+        `/usr/bin/lockf` path pointed at a missing file, `workflow/test_mock_registry.md`); a cause
+        holding `'`, `%` and `"` is written byte for byte as today (a guard that passes at HEAD); in
+        a fresh store with no lock file the wrapper creates it and writes its row; each Python
+        writer's row bytes are today's (a guard: `json.dumps` order and escaping, never `append`'s
+        sorted keys)."""
+        root = store
+        hf = root / "hook_failures.jsonl"
+        if case == "cli-row-lock-held":
+            log = root / "cli.log"
+            n0 = _rows_now(log)
+            with jsonl_ledger.locked(log):
+                p = subprocess.Popen([h.rmx_bin(), "cli-log", "-n", "1"], env=h.rmx_env(root),
+                                     cwd=str(root.parent), stdout=subprocess.DEVNULL,
+                                     stderr=subprocess.DEVNULL)
+                time.sleep(4.0)
+                during = _rows_now(log)
+            assert p.wait(timeout=60) == 0
+            assert during == n0, "rmx appended a cli.log row while the test held the ledger lock"
+            assert _rows_now(log) == n0 + 1, "the waiting cli.log row was lost after the release"
+            return
+        if case in ("wrapper-lock-held", "lockf-missing"):
+            cmd = T.counted_cmd(root, _cause(tmp_path, "Error: No such command 'agent'."))
+            assert "/usr/bin/lockf -s -t 2 9" in cmd, (
+                f"the wrapper's failure path takes no lock (no `/usr/bin/lockf`): {cmd[-400:]}")
+            if case == "lockf-missing":
+                cmd = cmd.replace("/usr/bin/lockf", str(tmp_path / "no-such-lockf"))
+            n0 = _rows_now(hf)
+            with jsonl_ledger.locked(hf):
+                p = subprocess.Popen(["/bin/bash", "-c", cmd], env=h.rmx_env(root),
+                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+                time.sleep(1.2)
+                during = _rows_now(hf)
+                if case == "wrapper-lock-held":
+                    assert during == n0, "wrapper appended while the ledger lock was held"
+                time.sleep(0.3)
+            _out, err = p.communicate(timeout=30)
+            assert p.returncode == 0, err
+            assert _rows_now(hf) == n0 + 1, f"the wrapper's row was lost: {err}"
+            said = "hook_failures lock not taken in 2 s; row appended unlocked" in err
+            assert said == (case == "lockf-missing"), (case, err)
+            return
+        if case == "quote-bytes":
+            cause = "it's 100% \"done\""
+            r = subprocess.run(["/bin/bash", "-c", T.counted_cmd(root, _cause(tmp_path, cause))],
+                               env=h.rmx_env(root), capture_output=True, text=True, timeout=30)
+            assert r.returncode == 0, r.stderr
+            last = hf.read_bytes().splitlines(keepends=True)[-1]
+            ts = json.loads(last)["ts"]
+            want = ('{"ts": %d, "hook": "retention-probe", "kind": "dispatcher", "exit": 3, '
+                    '"stderr": "it\'s 100%% \\"done\\""}\n' % ts).encode()
+            assert last == want, f"the wrapper's row bytes changed: {last!r} != {want!r}"
+            return
+        if case == "fresh-store":
+            fresh = Path(tempfile.mkdtemp(dir=str(root.parent))) / ".refmatrix"
+            fresh.mkdir()
+            r = subprocess.run(["/bin/bash", "-c",
+                                T.counted_cmd(fresh, _cause(tmp_path, "Error: boom"))],
+                               env=h.rmx_env(root), capture_output=True, text=True, timeout=30)
+            assert r.returncode == 0, r.stderr
+            assert _rows_now(fresh / "hook_failures.jsonl") == 1, r.stderr
+>           assert (fresh / ".hook_failures.jsonl.lock").exists(), (
+                "the wrapper created no lock file in a fresh store")
+E           AssertionError: the wrapper created no lock file in a fresh store
+E           assert False
+E            +  where False = exists()
+E            +    where exists = (PosixPath('/private/tmp/rmx-j2ud7u28/r/27/tmp_dlymqak/.refmatrix') / '.hook_failures.jsonl.lock').exists
+
+tests/test_telemetry_retention.py:529: AssertionError
+__________ test_readers_see_the_same_rows_across_a_rotation[cli-log] ___________
+
+store = PosixPath('/private/tmp/rmx-j2ud7u28/r/29/.refmatrix'), case = 'cli-log'
+
+    @pytest.mark.parametrize("case", list(_R6_ROTATION) + [f"split-{s}" for s in _SPLIT_STATES])
+    def test_readers_see_the_same_rows_across_a_rotation(store, case):
+        """AC-7 (D5). Every reader goes through `jsonl_ledger.class_files`: the same rows after a
+        close as before it (`rmx cli-log`, `rmx telemetry`, `rmx telemetry --agent-usage`,
+        `delivered_in_session` across the segment edge; the rotated state is built on disk as a
+        close leaves it, RED's pick Q5), and each row once at every step of a split, each state
+        built on disk: `.rotating` alone; its `.seq` written; some segments written (their rows
+        are still in `.rotating`); `.rotating` removed; `.seq` removed."""
+        root = store
+        if not case.startswith("split-"):
+            cls = _R6_ROTATION[case]
+            stamps = [T.NOW61 - 3600 + 30 * k for k in range(40)]
+            T.write_rows(root / cls, cls, stamps)
+            if case == "agent-usage":
+                T.write_rows(root / "query.log", "query.log", stamps)
+            before = _read(root, case)
+>           assert before, f"{case}: the reader found nothing before the rotation"
+E           AssertionError: cli-log: the reader found nothing before the rotation
+E           assert []
+
+tests/test_telemetry_retention.py:616: AssertionError
+_________ test_readers_see_the_same_rows_across_a_rotation[telemetry] __________
+
+store = PosixPath('/private/tmp/rmx-j2ud7u28/r/30/.refmatrix')
+case = 'telemetry'
+
+    @pytest.mark.parametrize("case", list(_R6_ROTATION) + [f"split-{s}" for s in _SPLIT_STATES])
+    def test_readers_see_the_same_rows_across_a_rotation(store, case):
+        """AC-7 (D5). Every reader goes through `jsonl_ledger.class_files`: the same rows after a
+        close as before it (`rmx cli-log`, `rmx telemetry`, `rmx telemetry --agent-usage`,
+        `delivered_in_session` across the segment edge; the rotated state is built on disk as a
+        close leaves it, RED's pick Q5), and each row once at every step of a split, each state
+        built on disk: `.rotating` alone; its `.seq` written; some segments written (their rows
+        are still in `.rotating`); `.rotating` removed; `.seq` removed."""
+        root = store
+        if not case.startswith("split-"):
+            cls = _R6_ROTATION[case]
+            stamps = [T.NOW61 - 3600 + 30 * k for k in range(40)]
+            T.write_rows(root / cls, cls, stamps)
+            if case == "agent-usage":
+                T.write_rows(root / "query.log", "query.log", stamps)
+            before = _read(root, case)
+            assert before, f"{case}: the reader found nothing before the rotation"
+            _split_live(root, cls, 25)
+            after = _read(root, case)
+>           assert after == before, f"{case}: rows lost or doubled across a rotation"
+E           AssertionError: telemetry: rows lost or doubled across a rotation
+E           assert 15 == 40
+
+tests/test_telemetry_retention.py:619: AssertionError
+________ test_readers_see_the_same_rows_across_a_rotation[agent-usage] _________
+
+store = PosixPath('/private/tmp/rmx-j2ud7u28/r/31/.refmatrix')
+case = 'agent-usage'
+
+    @pytest.mark.parametrize("case", list(_R6_ROTATION) + [f"split-{s}" for s in _SPLIT_STATES])
+    def test_readers_see_the_same_rows_across_a_rotation(store, case):
+        """AC-7 (D5). Every reader goes through `jsonl_ledger.class_files`: the same rows after a
+        close as before it (`rmx cli-log`, `rmx telemetry`, `rmx telemetry --agent-usage`,
+        `delivered_in_session` across the segment edge; the rotated state is built on disk as a
+        close leaves it, RED's pick Q5), and each row once at every step of a split, each state
+        built on disk: `.rotating` alone; its `.seq` written; some segments written (their rows
+        are still in `.rotating`); `.rotating` removed; `.seq` removed."""
+        root = store
+        if not case.startswith("split-"):
+            cls = _R6_ROTATION[case]
+            stamps = [T.NOW61 - 3600 + 30 * k for k in range(40)]
+            T.write_rows(root / cls, cls, stamps)
+            if case == "agent-usage":
+                T.write_rows(root / "query.log", "query.log", stamps)
+            before = _read(root, case)
+            assert before, f"{case}: the reader found nothing before the rotation"
+            _split_live(root, cls, 25)
+            after = _read(root, case)
+>           assert after == before, f"{case}: rows lost or doubled across a rotation"
+E           AssertionError: agent-usage: rows lost or doubled across a rotation
+E           assert 'agent usage ...ent events.\n' == 'agent usage ...ent events.\n'
+E             
+E             Skipping 669 identical leading characters in diff, use -v to show
+E             Skipping 120 identical trailing characters in diff, use -v to show
+E             - malformed=40 unparsea
+E             ?           ^^
+E             + malformed=15 unparsea
+E             ?           ^^
+
+tests/test_telemetry_retention.py:619: AssertionError
+_________ test_readers_see_the_same_rows_across_a_rotation[delivered] __________
+
+store = PosixPath('/private/tmp/rmx-j2ud7u28/r/32/.refmatrix')
+case = 'delivered'
+
+    @pytest.mark.parametrize("case", list(_R6_ROTATION) + [f"split-{s}" for s in _SPLIT_STATES])
+    def test_readers_see_the_same_rows_across_a_rotation(store, case):
+        """AC-7 (D5). Every reader goes through `jsonl_ledger.class_files`: the same rows after a
+        close as before it (`rmx cli-log`, `rmx telemetry`, `rmx telemetry --agent-usage`,
+        `delivered_in_session` across the segment edge; the rotated state is built on disk as a
+        close leaves it, RED's pick Q5), and each row once at every step of a split, each state
+        built on disk: `.rotating` alone; its `.seq` written; some segments written (their rows
+        are still in `.rotating`); `.rotating` removed; `.seq` removed."""
+        root = store
+        if not case.startswith("split-"):
+            cls = _R6_ROTATION[case]
+            stamps = [T.NOW61 - 3600 + 30 * k for k in range(40)]
+            T.write_rows(root / cls, cls, stamps)
+            if case == "agent-usage":
+                T.write_rows(root / "query.log", "query.log", stamps)
+            before = _read(root, case)
+            assert before, f"{case}: the reader found nothing before the rotation"
+            _split_live(root, cls, 25)
+            after = _read(root, case)
+>           assert after == before, f"{case}: rows lost or doubled across a rotation"
+E           AssertionError: delivered: rows lost or doubled across a rotation
+E           assert [('memory_pro...roject'), ...] == [('memory_pro...roject'), ...]
+E             
+E             At index 0 diff: ('memory_probe_25', 'memory', 'project') != ('memory_probe_0', 'memory', 'project')
+E             Right contains 25 more items, first extra item: ('memory_probe_22', 'memory', 'project')
+E             Use -v to get more diff
+
+tests/test_telemetry_retention.py:619: AssertionError
+____ test_readers_see_the_same_rows_across_a_rotation[split-rotating-alone] ____
+
+store = PosixPath('/private/tmp/rmx-j2ud7u28/r/33/.refmatrix')
+case = 'split-rotating-alone'
+
+    @pytest.mark.parametrize("case", list(_R6_ROTATION) + [f"split-{s}" for s in _SPLIT_STATES])
+    def test_readers_see_the_same_rows_across_a_rotation(store, case):
+        """AC-7 (D5). Every reader goes through `jsonl_ledger.class_files`: the same rows after a
+        close as before it (`rmx cli-log`, `rmx telemetry`, `rmx telemetry --agent-usage`,
+        `delivered_in_session` across the segment edge; the rotated state is built on disk as a
+        close leaves it, RED's pick Q5), and each row once at every step of a split, each state
+        built on disk: `.rotating` alone; its `.seq` written; some segments written (their rows
+        are still in `.rotating`); `.rotating` removed; `.seq` removed."""
+        root = store
+        if not case.startswith("split-"):
+            cls = _R6_ROTATION[case]
+            stamps = [T.NOW61 - 3600 + 30 * k for k in range(40)]
+            T.write_rows(root / cls, cls, stamps)
+            if case == "agent-usage":
+                T.write_rows(root / "query.log", "query.log", stamps)
+            before = _read(root, case)
+            assert before, f"{case}: the reader found nothing before the rotation"
+            _split_live(root, cls, 25)
+            after = _read(root, case)
+            assert after == before, f"{case}: rows lost or doubled across a rotation"
+            return
+        state = case[len("split-"):]
+        stamps = [T.NOW61 - 7200 + 10 * k for k in range(150)]
+        lines = [T.line("cli.log", ts, k) for k, ts in enumerate(stamps)]
+        _seg_file(root, "cli.log", 1).write_text("".join(lines[:20]), encoding="utf-8")
+        if state in ("rotating-alone", "seq-written", "some-segments"):
+            (root / "cli.log.rotating").write_text("".join(lines[20:140]), encoding="utf-8")
+        if state in ("seq-written", "some-segments", "rotating-removed"):
+            (root / "cli.log.rotating.seq").write_text("2\n", encoding="utf-8")
+        done = {"some-segments": 1, "rotating-removed": 3, "seq-removed": 3}.get(state, 0)
+        for k in range(done):
+            _seg_file(root, "cli.log", 2 + k).write_text(
+                "".join(lines[20 + 40 * k:60 + 40 * k]), encoding="utf-8")
+        (root / "cli.log").write_text("".join(lines[140:]), encoding="utf-8")
+        got = _cli_log_probes(root)
+        twice = len(got) - len(set(got))
+        lost = 150 - len(set(got))
+>       assert not twice and not lost, (
+            f"{state}: {twice} rows read twice and {lost} lost during a split")
+E       AssertionError: rotating-alone: 0 rows read twice and 150 lost during a split
+E       assert (not 0 and not 150)
+
+tests/test_telemetry_retention.py:637: AssertionError
+_____ test_readers_see_the_same_rows_across_a_rotation[split-seq-written] ______
+
+store = PosixPath('/private/tmp/rmx-j2ud7u28/r/34/.refmatrix')
+case = 'split-seq-written'
+
+    @pytest.mark.parametrize("case", list(_R6_ROTATION) + [f"split-{s}" for s in _SPLIT_STATES])
+    def test_readers_see_the_same_rows_across_a_rotation(store, case):
+        """AC-7 (D5). Every reader goes through `jsonl_ledger.class_files`: the same rows after a
+        close as before it (`rmx cli-log`, `rmx telemetry`, `rmx telemetry --agent-usage`,
+        `delivered_in_session` across the segment edge; the rotated state is built on disk as a
+        close leaves it, RED's pick Q5), and each row once at every step of a split, each state
+        built on disk: `.rotating` alone; its `.seq` written; some segments written (their rows
+        are still in `.rotating`); `.rotating` removed; `.seq` removed."""
+        root = store
+        if not case.startswith("split-"):
+            cls = _R6_ROTATION[case]
+            stamps = [T.NOW61 - 3600 + 30 * k for k in range(40)]
+            T.write_rows(root / cls, cls, stamps)
+            if case == "agent-usage":
+                T.write_rows(root / "query.log", "query.log", stamps)
+            before = _read(root, case)
+            assert before, f"{case}: the reader found nothing before the rotation"
+            _split_live(root, cls, 25)
+            after = _read(root, case)
+            assert after == before, f"{case}: rows lost or doubled across a rotation"
+            return
+        state = case[len("split-"):]
+        stamps = [T.NOW61 - 7200 + 10 * k for k in range(150)]
+        lines = [T.line("cli.log", ts, k) for k, ts in enumerate(stamps)]
+        _seg_file(root, "cli.log", 1).write_text("".join(lines[:20]), encoding="utf-8")
+        if state in ("rotating-alone", "seq-written", "some-segments"):
+            (root / "cli.log.rotating").write_text("".join(lines[20:140]), encoding="utf-8")
+        if state in ("seq-written", "some-segments", "rotating-removed"):
+            (root / "cli.log.rotating.seq").write_text("2\n", encoding="utf-8")
+        done = {"some-segments": 1, "rotating-removed": 3, "seq-removed": 3}.get(state, 0)
+        for k in range(done):
+            _seg_file(root, "cli.log", 2 + k).write_text(
+                "".join(lines[20 + 40 * k:60 + 40 * k]), encoding="utf-8")
+        (root / "cli.log").write_text("".join(lines[140:]), encoding="utf-8")
+        got = _cli_log_probes(root)
+        twice = len(got) - len(set(got))
+        lost = 150 - len(set(got))
+>       assert not twice and not lost, (
+            f"{state}: {twice} rows read twice and {lost} lost during a split")
+E       AssertionError: seq-written: 0 rows read twice and 150 lost during a split
+E       assert (not 0 and not 150)
+
+tests/test_telemetry_retention.py:637: AssertionError
+____ test_readers_see_the_same_rows_across_a_rotation[split-some-segments] _____
+
+store = PosixPath('/private/tmp/rmx-j2ud7u28/r/35/.refmatrix')
+case = 'split-some-segments'
+
+    @pytest.mark.parametrize("case", list(_R6_ROTATION) + [f"split-{s}" for s in _SPLIT_STATES])
+    def test_readers_see_the_same_rows_across_a_rotation(store, case):
+        """AC-7 (D5). Every reader goes through `jsonl_ledger.class_files`: the same rows after a
+        close as before it (`rmx cli-log`, `rmx telemetry`, `rmx telemetry --agent-usage`,
+        `delivered_in_session` across the segment edge; the rotated state is built on disk as a
+        close leaves it, RED's pick Q5), and each row once at every step of a split, each state
+        built on disk: `.rotating` alone; its `.seq` written; some segments written (their rows
+        are still in `.rotating`); `.rotating` removed; `.seq` removed."""
+        root = store
+        if not case.startswith("split-"):
+            cls = _R6_ROTATION[case]
+            stamps = [T.NOW61 - 3600 + 30 * k for k in range(40)]
+            T.write_rows(root / cls, cls, stamps)
+            if case == "agent-usage":
+                T.write_rows(root / "query.log", "query.log", stamps)
+            before = _read(root, case)
+            assert before, f"{case}: the reader found nothing before the rotation"
+            _split_live(root, cls, 25)
+            after = _read(root, case)
+            assert after == before, f"{case}: rows lost or doubled across a rotation"
+            return
+        state = case[len("split-"):]
+        stamps = [T.NOW61 - 7200 + 10 * k for k in range(150)]
+        lines = [T.line("cli.log", ts, k) for k, ts in enumerate(stamps)]
+        _seg_file(root, "cli.log", 1).write_text("".join(lines[:20]), encoding="utf-8")
+        if state in ("rotating-alone", "seq-written", "some-segments"):
+            (root / "cli.log.rotating").write_text("".join(lines[20:140]), encoding="utf-8")
+        if state in ("seq-written", "some-segments", "rotating-removed"):
+            (root / "cli.log.rotating.seq").write_text("2\n", encoding="utf-8")
+        done = {"some-segments": 1, "rotating-removed": 3, "seq-removed": 3}.get(state, 0)
+        for k in range(done):
+            _seg_file(root, "cli.log", 2 + k).write_text(
+                "".join(lines[20 + 40 * k:60 + 40 * k]), encoding="utf-8")
+        (root / "cli.log").write_text("".join(lines[140:]), encoding="utf-8")
+        got = _cli_log_probes(root)
+        twice = len(got) - len(set(got))
+        lost = 150 - len(set(got))
+>       assert not twice and not lost, (
+            f"{state}: {twice} rows read twice and {lost} lost during a split")
+E       AssertionError: some-segments: 0 rows read twice and 150 lost during a split
+E       assert (not 0 and not 150)
+
+tests/test_telemetry_retention.py:637: AssertionError
+___ test_readers_see_the_same_rows_across_a_rotation[split-rotating-removed] ___
+
+store = PosixPath('/private/tmp/rmx-j2ud7u28/r/36/.refmatrix')
+case = 'split-rotating-removed'
+
+    @pytest.mark.parametrize("case", list(_R6_ROTATION) + [f"split-{s}" for s in _SPLIT_STATES])
+    def test_readers_see_the_same_rows_across_a_rotation(store, case):
+        """AC-7 (D5). Every reader goes through `jsonl_ledger.class_files`: the same rows after a
+        close as before it (`rmx cli-log`, `rmx telemetry`, `rmx telemetry --agent-usage`,
+        `delivered_in_session` across the segment edge; the rotated state is built on disk as a
+        close leaves it, RED's pick Q5), and each row once at every step of a split, each state
+        built on disk: `.rotating` alone; its `.seq` written; some segments written (their rows
+        are still in `.rotating`); `.rotating` removed; `.seq` removed."""
+        root = store
+        if not case.startswith("split-"):
+            cls = _R6_ROTATION[case]
+            stamps = [T.NOW61 - 3600 + 30 * k for k in range(40)]
+            T.write_rows(root / cls, cls, stamps)
+            if case == "agent-usage":
+                T.write_rows(root / "query.log", "query.log", stamps)
+            before = _read(root, case)
+            assert before, f"{case}: the reader found nothing before the rotation"
+            _split_live(root, cls, 25)
+            after = _read(root, case)
+            assert after == before, f"{case}: rows lost or doubled across a rotation"
+            return
+        state = case[len("split-"):]
+        stamps = [T.NOW61 - 7200 + 10 * k for k in range(150)]
+        lines = [T.line("cli.log", ts, k) for k, ts in enumerate(stamps)]
+        _seg_file(root, "cli.log", 1).write_text("".join(lines[:20]), encoding="utf-8")
+        if state in ("rotating-alone", "seq-written", "some-segments"):
+            (root / "cli.log.rotating").write_text("".join(lines[20:140]), encoding="utf-8")
+        if state in ("seq-written", "some-segments", "rotating-removed"):
+            (root / "cli.log.rotating.seq").write_text("2\n", encoding="utf-8")
+        done = {"some-segments": 1, "rotating-removed": 3, "seq-removed": 3}.get(state, 0)
+        for k in range(done):
+            _seg_file(root, "cli.log", 2 + k).write_text(
+                "".join(lines[20 + 40 * k:60 + 40 * k]), encoding="utf-8")
+        (root / "cli.log").write_text("".join(lines[140:]), encoding="utf-8")
+        got = _cli_log_probes(root)
+        twice = len(got) - len(set(got))
+        lost = 150 - len(set(got))
+>       assert not twice and not lost, (
+            f"{state}: {twice} rows read twice and {lost} lost during a split")
+E       AssertionError: rotating-removed: 0 rows read twice and 150 lost during a split
+E       assert (not 0 and not 150)
+
+tests/test_telemetry_retention.py:637: AssertionError
+_____ test_readers_see_the_same_rows_across_a_rotation[split-seq-removed] ______
+
+store = PosixPath('/private/tmp/rmx-j2ud7u28/r/37/.refmatrix')
+case = 'split-seq-removed'
+
+    @pytest.mark.parametrize("case", list(_R6_ROTATION) + [f"split-{s}" for s in _SPLIT_STATES])
+    def test_readers_see_the_same_rows_across_a_rotation(store, case):
+        """AC-7 (D5). Every reader goes through `jsonl_ledger.class_files`: the same rows after a
+        close as before it (`rmx cli-log`, `rmx telemetry`, `rmx telemetry --agent-usage`,
+        `delivered_in_session` across the segment edge; the rotated state is built on disk as a
+        close leaves it, RED's pick Q5), and each row once at every step of a split, each state
+        built on disk: `.rotating` alone; its `.seq` written; some segments written (their rows
+        are still in `.rotating`); `.rotating` removed; `.seq` removed."""
+        root = store
+        if not case.startswith("split-"):
+            cls = _R6_ROTATION[case]
+            stamps = [T.NOW61 - 3600 + 30 * k for k in range(40)]
+            T.write_rows(root / cls, cls, stamps)
+            if case == "agent-usage":
+                T.write_rows(root / "query.log", "query.log", stamps)
+            before = _read(root, case)
+            assert before, f"{case}: the reader found nothing before the rotation"
+            _split_live(root, cls, 25)
+            after = _read(root, case)
+            assert after == before, f"{case}: rows lost or doubled across a rotation"
+            return
+        state = case[len("split-"):]
+        stamps = [T.NOW61 - 7200 + 10 * k for k in range(150)]
+        lines = [T.line("cli.log", ts, k) for k, ts in enumerate(stamps)]
+        _seg_file(root, "cli.log", 1).write_text("".join(lines[:20]), encoding="utf-8")
+        if state in ("rotating-alone", "seq-written", "some-segments"):
+            (root / "cli.log.rotating").write_text("".join(lines[20:140]), encoding="utf-8")
+        if state in ("seq-written", "some-segments", "rotating-removed"):
+            (root / "cli.log.rotating.seq").write_text("2\n", encoding="utf-8")
+        done = {"some-segments": 1, "rotating-removed": 3, "seq-removed": 3}.get(state, 0)
+        for k in range(done):
+            _seg_file(root, "cli.log", 2 + k).write_text(
+                "".join(lines[20 + 40 * k:60 + 40 * k]), encoding="utf-8")
+        (root / "cli.log").write_text("".join(lines[140:]), encoding="utf-8")
+        got = _cli_log_probes(root)
+        twice = len(got) - len(set(got))
+        lost = 150 - len(set(got))
+>       assert not twice and not lost, (
+            f"{state}: {twice} rows read twice and {lost} lost during a split")
+E       AssertionError: seq-removed: 0 rows read twice and 150 lost during a split
+E       assert (not 0 and not 150)
+
+tests/test_telemetry_retention.py:637: AssertionError
+_____________ test_rmxd_log_rotates_at_its_cap_and_tailers_follow ______________
+
+store = PosixPath('/private/tmp/rmx-j2ud7u28/r/38/.refmatrix')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x105dcd4e0>
+tmp_path = PosixPath('/private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/pytest-of-rmxtest1/pytest-680/test_rmxd_log_rotates_at_its_c0')
+
+    def test_rmxd_log_rotates_at_its_cap_and_tailers_follow(store, monkeypatch, tmp_path):
+        """AC-9 (D7, bug-518). With `RMX_DAEMON_LOG_MAX_BYTES` = 64 KiB, the daemon's `_log` that
+        takes `rmxd.log` over the cap renames it to `rmxd.log.1` and reopens; an `rmx ingest` that
+        streams `ingest-progress` from `rmxd.log` while the rotation happens prints the lines
+        written after it (the tailer reopens on a new inode); a second rotation replaces `.1` and
+        no `.2` is made. The log is filled while the daemon is stopped (its writes are counted by
+        its handle's position, D7), calibrated so the ingest's own lines cross the cap."""
+        root = store
+        cap = 64 * KIB
+        env = T.knobs(monkeypatch, tick="3600", RMX_DAEMON_LOG_MAX_BYTES=cap)
+        log, old = root / "rmxd.log", root / "rmxd.log.1"
+        _rmxd_fill(log, cap // 2, "calibrate")
+        s0 = log.stat().st_size
+        T.start_daemon(root)
+        T.stop_daemon(root)
+        cycle = log.stat().st_size - s0                  # one start and stop's own lines
+        src = tmp_path / "corpus"
+        src.mkdir()
+        for k in range(60):
+            (src / f"m{k}.py").write_text(f"def f{k}():\n    return {k}\n", encoding="utf-8")
+            (src / f"d{k}.md").write_text(f"# Doc {k}\n\nbody about f{k}\n", encoding="utf-8")
+        _rmxd_fill(log, cap - log.stat().st_size - cycle - 400, "first-fill")
+        T.start_daemon(root)
+        r = T.rmx(root, "ingest", str(src), "--semantic", timeout=300, **env)
+        assert r.returncode == 0, (r.stdout + r.stderr)[-2000:]
+        size = log.stat().st_size + (old.stat().st_size if old.exists() else 0)
+>       assert old.exists(), (f"rmxd.log is {size // KIB} KiB over a {cap // KIB} KiB cap, "
+                              "no rmxd.log.1")
+E       AssertionError: rmxd.log is 66 KiB over a 64 KiB cap, no rmxd.log.1
+E       assert False
+E        +  where False = exists()
+E        +    where exists = PosixPath('/private/tmp/rmx-j2ud7u28/r/38/.refmatrix/rmxd.log.1').exists
+
+tests/test_telemetry_retention.py:682: AssertionError
+________ test_a_launchd_log_is_capped_at_start[daemon-already-running] _________
+
+store = PosixPath('/private/tmp/rmx-j2ud7u28/r/39/.refmatrix')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x10711a3c0>
+who = 'daemon-already-running'
+
+    @pytest.mark.parametrize("who", ["daemon-already-running", "hub", "session-indexer"])
+    def test_a_launchd_log_is_capped_at_start(store, monkeypatch, who):
+        """AC-10 (D8, bug-524's cap; Q290 = a). launchd opens `StandardOutPath` and
+        `StandardErrorPath` `O_APPEND` and hands them to the process as fd 1 and 2 (the faked
+        boundary: the test opens them the same way; `workflow/test_mock_registry.md`). Over
+        4 MiB, the process renames each to `<name>.1` first thing at start and `dup2`s a fresh
+        file onto the fd, so its own lines land in the fresh file. The daemon checks before the
+        start's "already running" refusal; the hub and the session indexer at their start."""
+        root = store
+        cap = 4 * 1024 * KIB
+        if who == "daemon-already-running":
+            T.start_daemon(root)
+            base, stem = root, "daemon"
+            argv = [h.rmx_bin(), "daemon", "start", "--no-detach", "--no-watch"]
+            env = h.rmx_env(root)
+        elif who == "session-indexer":
+            base, stem = root, "session-indexer"
+            argv = [h.rmx_bin(), "session", "ingest"]
+            env = h.rmx_env(root)
+        else:
+            import rmx_sandbox                   # tests/sandbox_site, on sys.path via conftest
+            home = Path(rmx_sandbox.short_root("r332h")) / "home" / ".refmatrix"
+            home.mkdir(parents=True)
+            base, stem = home, "hub"
+            argv = [sys.executable, "-c", _HUB_CHILD]
+            env = h.clean_env(HOME=str(home.parent), RMX_HOME=str(home), RMX_HUB_MODELS="0")
+            env.pop("REFMATRIX_ROOT", None)
+        out_p, err_p = _launchd_files(base, stem)
+        with out_p.open("ab") as fo, err_p.open("ab") as fe:
+            p = subprocess.Popen(argv, stdout=fo, stderr=fe, env=env, cwd=str(base.parent))
+        try:
+            if who == "hub":
+                T.poll(lambda: (base / "hub-http.sock").exists() or p.poll() is not None, 30.0)
+            else:
+                p.wait(timeout=120)
+        finally:
+            if p.poll() is None:
+                p.send_signal(signal.SIGTERM)
+                try:
+                    p.wait(timeout=30)
+                except subprocess.TimeoutExpired:
+                    p.kill()
+                    p.wait(timeout=30)
+            if who == "hub":
+                dm.stop_daemon(base, timeout=15)
+        for path in (out_p, err_p):
+            old = path.with_name(path.name + ".1")
+>           assert old.exists(), (f"{path.name} {path.stat().st_size // (1024 * KIB)} MiB over a "
+                                  f"4 MiB cap at start, no {old.name}")
+E           AssertionError: daemon.stdout.log 5 MiB over a 4 MiB cap at start, no daemon.stdout.log.1
+E           assert False
+E            +  where False = exists()
+E            +    where exists = PosixPath('/private/tmp/rmx-j2ud7u28/r/39/.refmatrix/daemon.stdout.log.1').exists
+
+tests/test_telemetry_retention.py:767: AssertionError
+__________________ test_a_launchd_log_is_capped_at_start[hub] __________________
+
+store = PosixPath('/private/tmp/rmx-j2ud7u28/r/40/.refmatrix')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x1072564a0>
+who = 'hub'
+
+    @pytest.mark.parametrize("who", ["daemon-already-running", "hub", "session-indexer"])
+    def test_a_launchd_log_is_capped_at_start(store, monkeypatch, who):
+        """AC-10 (D8, bug-524's cap; Q290 = a). launchd opens `StandardOutPath` and
+        `StandardErrorPath` `O_APPEND` and hands them to the process as fd 1 and 2 (the faked
+        boundary: the test opens them the same way; `workflow/test_mock_registry.md`). Over
+        4 MiB, the process renames each to `<name>.1` first thing at start and `dup2`s a fresh
+        file onto the fd, so its own lines land in the fresh file. The daemon checks before the
+        start's "already running" refusal; the hub and the session indexer at their start."""
+        root = store
+        cap = 4 * 1024 * KIB
+        if who == "daemon-already-running":
+            T.start_daemon(root)
+            base, stem = root, "daemon"
+            argv = [h.rmx_bin(), "daemon", "start", "--no-detach", "--no-watch"]
+            env = h.rmx_env(root)
+        elif who == "session-indexer":
+            base, stem = root, "session-indexer"
+            argv = [h.rmx_bin(), "session", "ingest"]
+            env = h.rmx_env(root)
+        else:
+            import rmx_sandbox                   # tests/sandbox_site, on sys.path via conftest
+            home = Path(rmx_sandbox.short_root("r332h")) / "home" / ".refmatrix"
+            home.mkdir(parents=True)
+            base, stem = home, "hub"
+            argv = [sys.executable, "-c", _HUB_CHILD]
+            env = h.clean_env(HOME=str(home.parent), RMX_HOME=str(home), RMX_HUB_MODELS="0")
+            env.pop("REFMATRIX_ROOT", None)
+        out_p, err_p = _launchd_files(base, stem)
+        with out_p.open("ab") as fo, err_p.open("ab") as fe:
+            p = subprocess.Popen(argv, stdout=fo, stderr=fe, env=env, cwd=str(base.parent))
+        try:
+            if who == "hub":
+                T.poll(lambda: (base / "hub-http.sock").exists() or p.poll() is not None, 30.0)
+            else:
+                p.wait(timeout=120)
+        finally:
+            if p.poll() is None:
+                p.send_signal(signal.SIGTERM)
+                try:
+                    p.wait(timeout=30)
+                except subprocess.TimeoutExpired:
+                    p.kill()
+                    p.wait(timeout=30)
+            if who == "hub":
+                dm.stop_daemon(base, timeout=15)
+        for path in (out_p, err_p):
+            old = path.with_name(path.name + ".1")
+>           assert old.exists(), (f"{path.name} {path.stat().st_size // (1024 * KIB)} MiB over a "
+                                  f"4 MiB cap at start, no {old.name}")
+E           AssertionError: hub.stdout.log 5 MiB over a 4 MiB cap at start, no hub.stdout.log.1
+E           assert False
+E            +  where False = exists()
+E            +    where exists = PosixPath('/private/tmp/rmx-j2ud7u28/t/r332hyrw3l0h_/home/.refmatrix/hub.stdout.log.1').exists
+
+tests/test_telemetry_retention.py:767: AssertionError
+____________ test_a_launchd_log_is_capped_at_start[session-indexer] ____________
+
+store = PosixPath('/private/tmp/rmx-j2ud7u28/r/41/.refmatrix')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x1072562e0>
+who = 'session-indexer'
+
+    @pytest.mark.parametrize("who", ["daemon-already-running", "hub", "session-indexer"])
+    def test_a_launchd_log_is_capped_at_start(store, monkeypatch, who):
+        """AC-10 (D8, bug-524's cap; Q290 = a). launchd opens `StandardOutPath` and
+        `StandardErrorPath` `O_APPEND` and hands them to the process as fd 1 and 2 (the faked
+        boundary: the test opens them the same way; `workflow/test_mock_registry.md`). Over
+        4 MiB, the process renames each to `<name>.1` first thing at start and `dup2`s a fresh
+        file onto the fd, so its own lines land in the fresh file. The daemon checks before the
+        start's "already running" refusal; the hub and the session indexer at their start."""
+        root = store
+        cap = 4 * 1024 * KIB
+        if who == "daemon-already-running":
+            T.start_daemon(root)
+            base, stem = root, "daemon"
+            argv = [h.rmx_bin(), "daemon", "start", "--no-detach", "--no-watch"]
+            env = h.rmx_env(root)
+        elif who == "session-indexer":
+            base, stem = root, "session-indexer"
+            argv = [h.rmx_bin(), "session", "ingest"]
+            env = h.rmx_env(root)
+        else:
+            import rmx_sandbox                   # tests/sandbox_site, on sys.path via conftest
+            home = Path(rmx_sandbox.short_root("r332h")) / "home" / ".refmatrix"
+            home.mkdir(parents=True)
+            base, stem = home, "hub"
+            argv = [sys.executable, "-c", _HUB_CHILD]
+            env = h.clean_env(HOME=str(home.parent), RMX_HOME=str(home), RMX_HUB_MODELS="0")
+            env.pop("REFMATRIX_ROOT", None)
+        out_p, err_p = _launchd_files(base, stem)
+        with out_p.open("ab") as fo, err_p.open("ab") as fe:
+            p = subprocess.Popen(argv, stdout=fo, stderr=fe, env=env, cwd=str(base.parent))
+        try:
+            if who == "hub":
+                T.poll(lambda: (base / "hub-http.sock").exists() or p.poll() is not None, 30.0)
+            else:
+                p.wait(timeout=120)
+        finally:
+            if p.poll() is None:
+                p.send_signal(signal.SIGTERM)
+                try:
+                    p.wait(timeout=30)
+                except subprocess.TimeoutExpired:
+                    p.kill()
+                    p.wait(timeout=30)
+            if who == "hub":
+                dm.stop_daemon(base, timeout=15)
+        for path in (out_p, err_p):
+            old = path.with_name(path.name + ".1")
+>           assert old.exists(), (f"{path.name} {path.stat().st_size // (1024 * KIB)} MiB over a "
+                                  f"4 MiB cap at start, no {old.name}")
+E           AssertionError: session-indexer.stdout.log 5 MiB over a 4 MiB cap at start, no session-indexer.stdout.log.1
+E           assert False
+E            +  where False = exists()
+E            +    where exists = PosixPath('/private/tmp/rmx-j2ud7u28/r/41/.refmatrix/session-indexer.stdout.log.1').exists
+
+tests/test_telemetry_retention.py:767: AssertionError
+_ test_the_rotate_event_runs_each_subscriber_once_off_the_request_thread[gate-order-raise] _
+
+store = PosixPath('/private/tmp/rmx-j2ud7u28/r/42/.refmatrix')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x107256dd0>
+case = 'gate-order-raise'
+
+    @pytest.mark.parametrize("case", ["gate-order-raise", "restart", "long-interval"])
+    def test_the_rotate_event_runs_each_subscriber_once_off_the_request_thread(store, monkeypatch,
+                                                                                case):
+        """AC-13 (D2b). An in-process `Daemon` (its tick started by `_start_factslog_compact_tick`,
+        which installs the registry and its built-ins `rollup`, `limits`, `summary`; RED's pick
+        Q4) with test subscribers registered through `retention.on_rotate`. `gate-order-raise`:
+        the append that closes a segment returns while the first test subscriber is held on a
+        gate; subscribers run on the tick thread, after the built-ins, in registration order, each
+        once per segment; one that raises is one `rmxd.log` line and the next still runs; one
+        `summary` line per close. `restart`: a second `Daemon` on the root (a restart) runs only the
+        subscriber the first never ran, and writes no second `summary` line. `long-interval`: with
+        the tick interval an hour, the close's rollup is in place within seconds (closes drive the
+        work, not the interval)."""
+>       retention = importlib.import_module("refmatrix.retention")
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_telemetry_retention.py:813: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/opt/local/Library/Frameworks/Python.framework/Versions/3.14/lib/python3.14/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+<frozen importlib._bootstrap>:1406: in _gcd_import
+    ???
+<frozen importlib._bootstrap>:1371: in _find_and_load
+    ???
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'refmatrix.retention', import_ = <function _gcd_import at 0x10289fe20>
+
+>   ???
+E   ModuleNotFoundError: No module named 'refmatrix.retention'
+
+<frozen importlib._bootstrap>:1335: ModuleNotFoundError
+_ test_the_rotate_event_runs_each_subscriber_once_off_the_request_thread[restart] _
+
+store = PosixPath('/private/tmp/rmx-j2ud7u28/r/43/.refmatrix')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x107254210>
+case = 'restart'
+
+    @pytest.mark.parametrize("case", ["gate-order-raise", "restart", "long-interval"])
+    def test_the_rotate_event_runs_each_subscriber_once_off_the_request_thread(store, monkeypatch,
+                                                                                case):
+        """AC-13 (D2b). An in-process `Daemon` (its tick started by `_start_factslog_compact_tick`,
+        which installs the registry and its built-ins `rollup`, `limits`, `summary`; RED's pick
+        Q4) with test subscribers registered through `retention.on_rotate`. `gate-order-raise`:
+        the append that closes a segment returns while the first test subscriber is held on a
+        gate; subscribers run on the tick thread, after the built-ins, in registration order, each
+        once per segment; one that raises is one `rmxd.log` line and the next still runs; one
+        `summary` line per close. `restart`: a second `Daemon` on the root (a restart) runs only the
+        subscriber the first never ran, and writes no second `summary` line. `long-interval`: with
+        the tick interval an hour, the close's rollup is in place within seconds (closes drive the
+        work, not the interval)."""
+>       retention = importlib.import_module("refmatrix.retention")
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_telemetry_retention.py:813: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/opt/local/Library/Frameworks/Python.framework/Versions/3.14/lib/python3.14/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+<frozen importlib._bootstrap>:1406: in _gcd_import
+    ???
+<frozen importlib._bootstrap>:1371: in _find_and_load
+    ???
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'refmatrix.retention', import_ = <function _gcd_import at 0x10289fe20>
+
+>   ???
+E   ModuleNotFoundError: No module named 'refmatrix.retention'
+
+<frozen importlib._bootstrap>:1335: ModuleNotFoundError
+_ test_the_rotate_event_runs_each_subscriber_once_off_the_request_thread[long-interval] _
+
+store = PosixPath('/private/tmp/rmx-j2ud7u28/r/44/.refmatrix')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x107254670>
+case = 'long-interval'
+
+    @pytest.mark.parametrize("case", ["gate-order-raise", "restart", "long-interval"])
+    def test_the_rotate_event_runs_each_subscriber_once_off_the_request_thread(store, monkeypatch,
+                                                                                case):
+        """AC-13 (D2b). An in-process `Daemon` (its tick started by `_start_factslog_compact_tick`,
+        which installs the registry and its built-ins `rollup`, `limits`, `summary`; RED's pick
+        Q4) with test subscribers registered through `retention.on_rotate`. `gate-order-raise`:
+        the append that closes a segment returns while the first test subscriber is held on a
+        gate; subscribers run on the tick thread, after the built-ins, in registration order, each
+        once per segment; one that raises is one `rmxd.log` line and the next still runs; one
+        `summary` line per close. `restart`: a second `Daemon` on the root (a restart) runs only the
+        subscriber the first never ran, and writes no second `summary` line. `long-interval`: with
+        the tick interval an hour, the close's rollup is in place within seconds (closes drive the
+        work, not the interval)."""
+>       retention = importlib.import_module("refmatrix.retention")
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_telemetry_retention.py:813: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/opt/local/Library/Frameworks/Python.framework/Versions/3.14/lib/python3.14/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+<frozen importlib._bootstrap>:1406: in _gcd_import
+    ???
+<frozen importlib._bootstrap>:1371: in _find_and_load
+    ???
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'refmatrix.retention', import_ = <function _gcd_import at 0x10289fe20>
+
+>   ???
+E   ModuleNotFoundError: No module named 'refmatrix.retention'
+
+<frozen importlib._bootstrap>:1335: ModuleNotFoundError
+__________ test_a_ledger_that_never_fills_is_cut_by_age[old-and-new] ___________
+
+store = PosixPath('/private/tmp/rmx-j2ud7u28/r/45/.refmatrix')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x107254d00>
+case = 'old-and-new'
+
+    @pytest.mark.parametrize("case", ["old-and-new", "nothing-old"])
+    def test_a_ledger_that_never_fills_is_cut_by_age(store, monkeypatch, case):
+        """AC-14 (D2 point 2(a)). `hook_failures.jsonl` far under the segment size: at day 0 + 61
+        the tick seals its rows more than 60 days old into a segment, rolls it up and offers it,
+        and keeps the 10-day-old rows live. With no row past 60 days nothing is sealed."""
+        root = store
+        env = T.knobs(monkeypatch)
+        cls = "hook_failures.jsonl"
+        old = [T.NOW61 - 61 * DAY - 60 * k for k in range(8)][::-1]
+        new = [T.NOW61 - 10 * DAY + 60 * k for k in range(5)]
+        stamps = (old if case == "old-and-new" else []) + new
+        T.write_rows(root / cls, cls, stamps)
+        T.start_daemon(root)
+>       T.wait_retention(root, cls, **env)
+
+tests/test_telemetry_retention.py:908: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-j2ud7u28/r/45/.refmatrix')
+cls = 'hook_failures.jsonl', since = None, timeout = 12.0
+env = {'RMX_FACTSLOG_COMPACT_INTERVAL_S': '0.5', 'RMX_RETENTION_NOW': '1793559600', 'RMX_TELEMETRY_CLASS_MAX_BYTES': '8388608', 'RMX_TELEMETRY_KEEP_DAYS': '60', ...}
+deadline = 1944577.22669175
+raw = "Usage: rmx daemon status [OPTIONS]\nTry 'rmx daemon status -h' for help.\n\nError: No such option: --json\n"
+st = None, c = None
+
+    def wait_retention(root: Path, cls: str, *, since: "object" = None,
+                       timeout: float = TICK_WAIT_S, **env) -> dict:
+        """The class's `retention` block of `rmx daemon status --json` once its `last_tick` is set
+        (and differs from `since`). Fails with `NO_RUN` naming the last status seen."""
+        deadline = time.monotonic() + timeout
+        raw = ""
+        while True:
+            st, raw = status(root, **env)
+            c = retention_of(st, cls)
+            if c is not None and c.get("last_tick") not in (None, "never", since):
+                return c
+            if time.monotonic() >= deadline:
+>               raise AssertionError(f"{NO_RUN} ({cls}, {timeout:g}s): {raw[-600:]}")
+E               AssertionError: no retention run in daemon status after the tick (hook_failures.jsonl, 12s): Usage: rmx daemon status [OPTIONS]
+E               Try 'rmx daemon status -h' for help.
+E               
+E               Error: No such option: --json
+
+tests/telemetry_retention_support.py:273: AssertionError
+__________ test_a_ledger_that_never_fills_is_cut_by_age[nothing-old] ___________
+
+store = PosixPath('/private/tmp/rmx-j2ud7u28/r/46/.refmatrix')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x10711b3f0>
+case = 'nothing-old'
+
+    @pytest.mark.parametrize("case", ["old-and-new", "nothing-old"])
+    def test_a_ledger_that_never_fills_is_cut_by_age(store, monkeypatch, case):
+        """AC-14 (D2 point 2(a)). `hook_failures.jsonl` far under the segment size: at day 0 + 61
+        the tick seals its rows more than 60 days old into a segment, rolls it up and offers it,
+        and keeps the 10-day-old rows live. With no row past 60 days nothing is sealed."""
+        root = store
+        env = T.knobs(monkeypatch)
+        cls = "hook_failures.jsonl"
+        old = [T.NOW61 - 61 * DAY - 60 * k for k in range(8)][::-1]
+        new = [T.NOW61 - 10 * DAY + 60 * k for k in range(5)]
+        stamps = (old if case == "old-and-new" else []) + new
+        T.write_rows(root / cls, cls, stamps)
+        T.start_daemon(root)
+>       T.wait_retention(root, cls, **env)
+
+tests/test_telemetry_retention.py:908: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-j2ud7u28/r/46/.refmatrix')
+cls = 'hook_failures.jsonl', since = None, timeout = 12.0
+env = {'RMX_FACTSLOG_COMPACT_INTERVAL_S': '0.5', 'RMX_RETENTION_NOW': '1793559600', 'RMX_TELEMETRY_CLASS_MAX_BYTES': '8388608', 'RMX_TELEMETRY_KEEP_DAYS': '60', ...}
+deadline = 1944592.394499083
+raw = "Usage: rmx daemon status [OPTIONS]\nTry 'rmx daemon status -h' for help.\n\nError: No such option: --json\n"
+st = None, c = None
+
+    def wait_retention(root: Path, cls: str, *, since: "object" = None,
+                       timeout: float = TICK_WAIT_S, **env) -> dict:
+        """The class's `retention` block of `rmx daemon status --json` once its `last_tick` is set
+        (and differs from `since`). Fails with `NO_RUN` naming the last status seen."""
+        deadline = time.monotonic() + timeout
+        raw = ""
+        while True:
+            st, raw = status(root, **env)
+            c = retention_of(st, cls)
+            if c is not None and c.get("last_tick") not in (None, "never", since):
+                return c
+            if time.monotonic() >= deadline:
+>               raise AssertionError(f"{NO_RUN} ({cls}, {timeout:g}s): {raw[-600:]}")
+E               AssertionError: no retention run in daemon status after the tick (hook_failures.jsonl, 12s): Usage: rmx daemon status [OPTIONS]
+E               Try 'rmx daemon status -h' for help.
+E               
+E               Error: No such option: --json
+
+tests/telemetry_retention_support.py:273: AssertionError
+________ test_a_late_unlocked_row_in_a_closed_segment_is_counted[tick] _________
+
+store = PosixPath('/private/tmp/rmx-j2ud7u28/r/47/.refmatrix')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x107255710>
+tmp_path = PosixPath('/private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/pytest-of-rmxtest1/pytest-680/test_a_late_unlocked_row_in_a_0')
+case = 'tick'
+
+    @pytest.mark.parametrize("case", ["tick", "answer"])
+    def test_a_late_unlocked_row_in_a_closed_segment_is_counted(store, monkeypatch, tmp_path, case):
+        """AC-16 (D2 point 7). The bash wrapper's unlocked fallback can write a row into a segment
+        just closed. `tick`: the next run rolls the segment's new tail once (a supplement keyed by
+        its first byte), and a later run does not roll it again. `answer`: `--archive` on such a
+        segment rolls the tail before it moves the segment."""
+        root = store
+        cls = "hook_failures.jsonl"
+        now = T.DAY0 + DAY if case == "tick" else T.NOW61
+        env = T.knobs(monkeypatch, now=now)
+        start = T.DAY0 if case == "tick" else T.DAY0 - 2 * DAY
+        T.fill(root / cls, cls, nbytes=70 * KIB, start_ts=start)
+        T.start_daemon(root)
+>       c = T.wait_retention(root, cls, **env)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_telemetry_retention.py:936: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-j2ud7u28/r/47/.refmatrix')
+cls = 'hook_failures.jsonl', since = None, timeout = 12.0
+env = {'RMX_FACTSLOG_COMPACT_INTERVAL_S': '0.5', 'RMX_RETENTION_NOW': '1788375600', 'RMX_TELEMETRY_CLASS_MAX_BYTES': '8388608', 'RMX_TELEMETRY_KEEP_DAYS': '60', ...}
+deadline = 1944607.540055
+raw = "Usage: rmx daemon status [OPTIONS]\nTry 'rmx daemon status -h' for help.\n\nError: No such option: --json\n"
+st = None, c = None
+
+    def wait_retention(root: Path, cls: str, *, since: "object" = None,
+                       timeout: float = TICK_WAIT_S, **env) -> dict:
+        """The class's `retention` block of `rmx daemon status --json` once its `last_tick` is set
+        (and differs from `since`). Fails with `NO_RUN` naming the last status seen."""
+        deadline = time.monotonic() + timeout
+        raw = ""
+        while True:
+            st, raw = status(root, **env)
+            c = retention_of(st, cls)
+            if c is not None and c.get("last_tick") not in (None, "never", since):
+                return c
+            if time.monotonic() >= deadline:
+>               raise AssertionError(f"{NO_RUN} ({cls}, {timeout:g}s): {raw[-600:]}")
+E               AssertionError: no retention run in daemon status after the tick (hook_failures.jsonl, 12s): Usage: rmx daemon status [OPTIONS]
+E               Try 'rmx daemon status -h' for help.
+E               
+E               Error: No such option: --json
+
+tests/telemetry_retention_support.py:273: AssertionError
+_______ test_a_late_unlocked_row_in_a_closed_segment_is_counted[answer] ________
+
+store = PosixPath('/private/tmp/rmx-j2ud7u28/r/48/.refmatrix')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x107255d30>
+tmp_path = PosixPath('/private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/pytest-of-rmxtest1/pytest-680/test_a_late_unlocked_row_in_a_1')
+case = 'answer'
+
+    @pytest.mark.parametrize("case", ["tick", "answer"])
+    def test_a_late_unlocked_row_in_a_closed_segment_is_counted(store, monkeypatch, tmp_path, case):
+        """AC-16 (D2 point 7). The bash wrapper's unlocked fallback can write a row into a segment
+        just closed. `tick`: the next run rolls the segment's new tail once (a supplement keyed by
+        its first byte), and a later run does not roll it again. `answer`: `--archive` on such a
+        segment rolls the tail before it moves the segment."""
+        root = store
+        cls = "hook_failures.jsonl"
+        now = T.DAY0 + DAY if case == "tick" else T.NOW61
+        env = T.knobs(monkeypatch, now=now)
+        start = T.DAY0 if case == "tick" else T.DAY0 - 2 * DAY
+        T.fill(root / cls, cls, nbytes=70 * KIB, start_ts=start)
+        T.start_daemon(root)
+>       c = T.wait_retention(root, cls, **env)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_telemetry_retention.py:936: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-j2ud7u28/r/48/.refmatrix')
+cls = 'hook_failures.jsonl', since = None, timeout = 12.0
+env = {'RMX_FACTSLOG_COMPACT_INTERVAL_S': '0.5', 'RMX_RETENTION_NOW': '1793559600', 'RMX_TELEMETRY_CLASS_MAX_BYTES': '8388608', 'RMX_TELEMETRY_KEEP_DAYS': '60', ...}
+deadline = 1944622.654586625
+raw = "Usage: rmx daemon status [OPTIONS]\nTry 'rmx daemon status -h' for help.\n\nError: No such option: --json\n"
+st = None, c = None
+
+    def wait_retention(root: Path, cls: str, *, since: "object" = None,
+                       timeout: float = TICK_WAIT_S, **env) -> dict:
+        """The class's `retention` block of `rmx daemon status --json` once its `last_tick` is set
+        (and differs from `since`). Fails with `NO_RUN` naming the last status seen."""
+        deadline = time.monotonic() + timeout
+        raw = ""
+        while True:
+            st, raw = status(root, **env)
+            c = retention_of(st, cls)
+            if c is not None and c.get("last_tick") not in (None, "never", since):
+                return c
+            if time.monotonic() >= deadline:
+>               raise AssertionError(f"{NO_RUN} ({cls}, {timeout:g}s): {raw[-600:]}")
+E               AssertionError: no retention run in daemon status after the tick (hook_failures.jsonl, 12s): Usage: rmx daemon status [OPTIONS]
+E               Try 'rmx daemon status -h' for help.
+E               
+E               Error: No such option: --json
+
+tests/telemetry_retention_support.py:273: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_telemetry_retention.py::test_a_telemetry_class_closes_a_segment_when_it_fills[cli-daemon]
+FAILED tests/test_telemetry_retention.py::test_a_telemetry_class_closes_a_segment_when_it_fills[query-daemon]
+FAILED tests/test_telemetry_retention.py::test_a_telemetry_class_closes_a_segment_when_it_fills[events-daemon]
+FAILED tests/test_telemetry_retention.py::test_a_telemetry_class_closes_a_segment_when_it_fills[hook-failures-tick]
+FAILED tests/test_telemetry_retention.py::test_a_telemetry_class_closes_a_segment_when_it_fills[first-run-split]
+FAILED tests/test_telemetry_retention.py::test_a_segment_past_60_days_or_the_class_size_is_rolled_up_and_offered[age]
+FAILED tests/test_telemetry_retention.py::test_a_segment_past_60_days_or_the_class_size_is_rolled_up_and_offered[size]
+FAILED tests/test_telemetry_retention.py::test_a_segment_past_60_days_or_the_class_size_is_rolled_up_and_offered[both]
+FAILED tests/test_telemetry_retention.py::test_a_segment_past_60_days_or_the_class_size_is_rolled_up_and_offered[live-over-size]
+FAILED tests/test_telemetry_retention.py::test_a_segment_past_60_days_or_the_class_size_is_rolled_up_and_offered[unreadable]
+FAILED tests/test_telemetry_retention.py::test_the_user_is_asked_before_a_segment_leaves[session-start-once]
+FAILED tests/test_telemetry_retention.py::test_the_user_is_asked_before_a_segment_leaves[archive]
+FAILED tests/test_telemetry_retention.py::test_the_user_is_asked_before_a_segment_leaves[delete-yes]
+FAILED tests/test_telemetry_retention.py::test_the_user_is_asked_before_a_segment_leaves[delete-no]
+FAILED tests/test_telemetry_retention.py::test_the_user_is_asked_before_a_segment_leaves[delete-no-terminal]
+FAILED tests/test_telemetry_retention.py::test_the_user_is_asked_before_a_segment_leaves[dest-same-sha]
+FAILED tests/test_telemetry_retention.py::test_the_user_is_asked_before_a_segment_leaves[dest-other-sha]
+FAILED tests/test_telemetry_retention.py::test_an_interrupted_rotation_or_answer_counts_each_row_once[half-split]
+FAILED tests/test_telemetry_retention.py::test_an_interrupted_rotation_or_answer_counts_each_row_once[rolled-not-offered]
+FAILED tests/test_telemetry_retention.py::test_an_interrupted_rotation_or_answer_counts_each_row_once[archived-not-removed]
+FAILED tests/test_telemetry_retention.py::test_an_append_during_a_rotation_is_kept[cli-row-lock-held]
+FAILED tests/test_telemetry_retention.py::test_an_append_during_a_rotation_is_kept[wrapper-lock-held]
+FAILED tests/test_telemetry_retention.py::test_an_append_during_a_rotation_is_kept[lockf-missing]
+FAILED tests/test_telemetry_retention.py::test_an_append_during_a_rotation_is_kept[fresh-store]
+FAILED tests/test_telemetry_retention.py::test_readers_see_the_same_rows_across_a_rotation[cli-log]
+FAILED tests/test_telemetry_retention.py::test_readers_see_the_same_rows_across_a_rotation[telemetry]
+FAILED tests/test_telemetry_retention.py::test_readers_see_the_same_rows_across_a_rotation[agent-usage]
+FAILED tests/test_telemetry_retention.py::test_readers_see_the_same_rows_across_a_rotation[delivered]
+FAILED tests/test_telemetry_retention.py::test_readers_see_the_same_rows_across_a_rotation[split-rotating-alone]
+FAILED tests/test_telemetry_retention.py::test_readers_see_the_same_rows_across_a_rotation[split-seq-written]
+FAILED tests/test_telemetry_retention.py::test_readers_see_the_same_rows_across_a_rotation[split-some-segments]
+FAILED tests/test_telemetry_retention.py::test_readers_see_the_same_rows_across_a_rotation[split-rotating-removed]
+FAILED tests/test_telemetry_retention.py::test_readers_see_the_same_rows_across_a_rotation[split-seq-removed]
+FAILED tests/test_telemetry_retention.py::test_rmxd_log_rotates_at_its_cap_and_tailers_follow
+FAILED tests/test_telemetry_retention.py::test_a_launchd_log_is_capped_at_start[daemon-already-running]
+FAILED tests/test_telemetry_retention.py::test_a_launchd_log_is_capped_at_start[hub]
+FAILED tests/test_telemetry_retention.py::test_a_launchd_log_is_capped_at_start[session-indexer]
+FAILED tests/test_telemetry_retention.py::test_the_rotate_event_runs_each_subscriber_once_off_the_request_thread[gate-order-raise]
+FAILED tests/test_telemetry_retention.py::test_the_rotate_event_runs_each_subscriber_once_off_the_request_thread[restart]
+FAILED tests/test_telemetry_retention.py::test_the_rotate_event_runs_each_subscriber_once_off_the_request_thread[long-interval]
+FAILED tests/test_telemetry_retention.py::test_a_ledger_that_never_fills_is_cut_by_age[old-and-new]
+FAILED tests/test_telemetry_retention.py::test_a_ledger_that_never_fills_is_cut_by_age[nothing-old]
+FAILED tests/test_telemetry_retention.py::test_a_late_unlocked_row_in_a_closed_segment_is_counted[tick]
+FAILED tests/test_telemetry_retention.py::test_a_late_unlocked_row_in_a_closed_segment_is_counted[answer]
+44 failed, 4 passed in 378.35s (0:06:18)
+exit 1
