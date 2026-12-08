@@ -3122,7 +3122,8 @@ def test_a_mover_leaves_any_base(mover, tmp_path):
 # it (no `who:` in its binds), so the main session and a subagent see the same answer.
 _ASK_BY_LAYER = {"local": ("add-all-shared-tree", "git add -A"),
                  "tdd-pack": ("test-output-to-file", "python3 -m pytest tests/test_a.py -q"),
-                 "shipped": ("find-from-root", "find / -name x.py")}
+                 # L591 promoted find-from-root to `deny`: the shipped layer's ask is hub-start
+                 "shipped": ("hub-start", "rmx hub start")}
 
 
 @pytest.mark.repo_guard
@@ -3334,6 +3335,12 @@ def test_first_denies_inventory(uid):
     if outcome == "gate":
         assert unit.kind == "inject" and all(b.get("mode") == "gate" for b in unit.bind), (
             f"{uid}: L243 makes it a gate (deny once, the retry passes): {unit.kind} {unit.bind}")
+    elif outcome == "deny":
+        # L591: promoted from window 1's `ask`; the unit names the ruling right above `kind`
+        assert unit.kind == "deny", (uid, unit.kind, outcome)
+        assert re.search(r"(?m)^unit:\n  # L591\b.*\n(  # .*\n)*  kind: deny$",
+                         path.read_text(encoding="utf-8")), (
+            f"{uid}: no `# L591 …` comment right above `kind: deny`")
     else:
         # L351: window 1 installs the denies as `ask`; the unit says why and how it goes back
         assert unit.kind == outcome == "ask", (uid, unit.kind, outcome)
