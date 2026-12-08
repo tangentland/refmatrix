@@ -1807,3 +1807,284 @@ def test_0_1_corpus_reads_unchanged(tmp_path):
     now, then = lint(planted), lint(planted, lint_path=base_lint(tmp_path))
     assert (now.returncode, now.stdout) == (then.returncode, then.stdout), (
         f"the planted 0.1 doc lints differently:\nnow:\n{out(now)}\n0.1 linter:\n{out(then)}")
+
+
+# =============================================================================================
+# 35.0's fix round, bsd-350 B1: every counter `IngestStats.report()` prints reaches every route
+# =============================================================================================
+#
+# WHY (bsd-350 `#b1`, BULLSHIT, 2026-12-08). `commit_unresolved` was counted, and only
+# `report()` printed it, which only `rmx ingest-gmd` renders: `rmx sync` (the watcher's route,
+# `_sync_paths`), `rmx ingest` (`_ingest_markdown_gmd`) and `as_dict()` never carried it. That
+# is bug-258's mechanism on the same two routes, recurring. So the test covers the class, not
+# the one counter: the counter list is DERIVED from `report()` itself (a field whose value
+# changes what `report()` prints), each counter is planted on a real input, and its count must
+# reach `rmx sync`'s output, `rmx ingest`'s output and `as_dict()`. A counter added later
+# without a route fails here ("no plant or exemption"). The expected text is `report()`'s own
+# line for that counter, so every route says it in the bridge's words. Whitespace is collapsed
+# before matching, so a console's line wrap is not a difference.
+
+import dataclasses  # noqa: E402
+
+_MEMORY_ONLY = ("only the memory bridge's walk (`as_memory=True`, `rmx ingest-gmd --as-memory`) "
+                "produces it; `rmx sync` and `rmx ingest` never pass `as_memory`")
+ROUTE_EXEMPT = {
+    "skipped_unchanged": _MEMORY_ONLY, "moved": _MEMORY_ONLY, "stale_before": _MEMORY_ONLY,
+    "moved_legacy": _MEMORY_ONLY, "duplicate_ids": _MEMORY_ONLY,
+    "mtype_normalised": _MEMORY_ONLY, "marker_errors": _MEMORY_ONLY,
+    "skipped_index": _MEMORY_ONLY,
+    "forced": "nothing sets it yet (its field comment: 26.5 AC-5 has not landed)",
+    "doc_drop_failed": "a store failure while dropping a doc; no file input produces it",
+    "pending_dropped": ("purge and the removal step delete a source's pending rows with it, so "
+                        "no route input leaves a pending row without its source"),
+}
+_LENIENT = ("`rmx ingest`'s GMD pass is lenient: it parses every markdown file it is given, so "
+            "nothing is skipped as non-GMD")
+
+_SYNC_PRECHECK = ("`rmx sync` refuses an unparseable frontmatter in its pre-check, before the "
+                  "GMD pass (task 31.1 `#r2-sync-order`), so the pass never counts it there")
+_X_MD = ('---\ngmd: "0.1"\nid: {id}\ntitle: "{id}"\ntags: [project]\nmetadata:\n'
+         '  type: feedback\n---\n# {id} {{#root}}\n\n{body}\n\n'
+         '## First {{#one}}\n\nalpha\n\n## Second {{#two}}\n\nbeta\n')
+PLANTS = {
+    "basic": [{"docs/a.md": doc("## X {#x}\n\nrel: depends-on -> [[#y]]\n"
+                                "rel: depends-on -> [[missing-doc]]\n\nSee [[#y]] and [[bdoc]].\n"
+                                "\n## Y {#y}\n\nY.\n", doc_id="adoc", version="0.1"),
+               "docs/bdoc.md": doc("B.\n", doc_id="bdoc", version="0.1")}],
+    "linkage": [{"docs/seed.md": doc("## S {#s}\n\nrel: depends-on -> [[#t]]\n\n## T {#t}\n\nT.\n",
+                                     doc_id="seed", version="0.1")},
+                {"docs/l.md": doc("## X {#x}\n\nrel: zz-relates -> [[#y]]\n\n## Y {#y}\n\nY.\n",
+                                  doc_id="ldoc", version="0.1")}],
+    "pending": [{"docs/p.md": doc("## X {#x}\n\nrel: depends-on -> [[missing-doc]]\n",
+                                  doc_id="pdoc", version="0.1")},
+                {"docs/missing-doc.md": doc("M.\n", doc_id="missing-doc", version="0.1")}],
+    "removed": [{"docs/r.md": doc("## One {#one}\n\nrel: depends-on -> [[#two]]\n\n"
+                                  "## Two {#two}\n\nTwo.\n", doc_id="rdoc", version="0.1")},
+                {"docs/r.md": doc("## One {#one}\n\nOne, without two.\n", doc_id="rdoc",
+                                  version="0.1")}],
+    "commit": [{"docs/c.md": doc("## X {#x}\n\nFixed by [[commit:0123abcd]].\n", doc_id="cdoc")}],
+    "unparseable": [{"docs/u.md": '---\ngmd: "0.1"\nid: [a, b]\ntitle: "u"\ntags: [t]\n---\n\n'
+                                  "# U {#root}\n\nU.\n"}],
+    "gmd-ext": [{"docs/x.gmd": "# Plain\n\nA .gmd file with no frontmatter.\n"}],
+    "ownership": "special",  # a memory x with unreadable metadata, see _plant_ownership
+}
+# counter -> (plant, expected count or None for "at least 1", or the printed value), or a dict
+# of route -> that or an exemption reason.
+ROUTE_PLANTS = {
+    "docs": ("basic", 2), "nodes": ("basic", None), "rels": ("basic", 1),
+    "mentions": ("basic", None), "unresolved": ("basic", None), "pending_recorded": ("basic", 1),
+    "denotes_added": ("basic", None),
+    "linkage_types_added": ("linkage", {"zz-relates"}),
+    "pending_resolved": ("pending", 1),
+    "anchors_removed": ("removed", 1), "anchors_removed_names": ("removed", ["rdoc#two"]),
+    "links_cleared": ("removed", None),
+    "commit_unresolved": ("commit", 1),
+    "skipped_unparseable": {"sync": _SYNC_PRECHECK, "ingest": ("unparseable", 1)},
+    "memory_ownership_refused": ("ownership", 1),
+    "skipped_non_gmd": {"sync": ("gmd-ext", 1), "ingest": _LENIENT},
+}
+ROUTES = ("sync", "ingest")
+
+
+def _sample(ann: str, n: int, tag: str):
+    """`n` values of a field annotated `ann` (the dataclass field's type string), named by
+    `tag`; an annotation with no sample fails the derivation, naming the field."""
+    return {
+        "int": lambda: n,
+        "set[str]": lambda: {f"{tag}{i}" for i in range(n)},
+        "list[str]": lambda: [f"{tag}{i}" for i in range(n)],
+        "list[tuple[Path, int, str]]": lambda: [(Path(f"{tag}{i}.md"), i, f"{tag}{i}")
+                                                for i in range(n)],
+        "list[tuple[Path, str]]": lambda: [(Path(f"{tag}{i}.md"), f"{tag}{i}") for i in range(n)],
+        "list[tuple[str, list[Path]]]": lambda: [(f"{tag}{i}", [Path("p.md"), Path("q.md")])
+                                                 for i in range(n)],
+        "list[tuple[str, str, str]]": lambda: [(f"{tag}{i}", "a", "b") for i in range(n)],
+        "list[list[str]]": lambda: [[f"{tag}{i}.md", f"{tag}{i}"] for i in range(n)],
+    }[ann]()
+
+
+def _zero(ann: str):
+    return 0 if ann == "int" else (set() if ann.startswith("set") else [])
+
+
+def _full(cls, **over):
+    """Every field of `cls` set (distinct small counts), then `over`."""
+    kw = {}
+    for i, f in enumerate(dataclasses.fields(cls)):
+        kw[f.name] = over[f.name] if f.name in over else _sample(str(f.type), 3 + i, "s")
+    return cls(**kw)
+
+
+def report_counters(cls) -> "tuple[list[str], list[str]]":
+    """(the fields whose value changes what `cls.report()` prints, the fields with no sample)."""
+    counters, unknown = [], []
+    for f in dataclasses.fields(cls):
+        try:
+            base = _full(cls).report()
+            zeroed = _full(cls, **{f.name: _zero(str(f.type))}).report()
+        except KeyError:
+            unknown.append(f"{f.name}: {f.type}")
+            continue
+        if base != zeroed:
+            counters.append(f.name)
+    return counters, unknown
+
+
+def _norm(text: str) -> str:
+    return " ".join(text.split())
+
+
+def counter_pattern(cls, name: str, value) -> "tuple[re.Pattern, str]":
+    """The regex of `report()`'s line for counter `name` printed with `value`: the runs that
+    change when only this counter changes are its own (a digit run is captured), the other
+    digit runs are any number."""
+    ann = str({f.name: f.type for f in dataclasses.fields(cls)}[name])
+    n = len(value) if isinstance(value, (list, set)) else int(value)
+    if ann != "int" and not isinstance(value, (list, set)):
+        value = _sample(ann, n, "a")  # a count for a list field: n entries
+    bump = _sample(ann, n + 1, "b")
+    a = [_norm(x) for x in _full(cls, **{name: value}).report().splitlines()]
+    b = [_norm(x) for x in _full(cls, **{name: bump}).report().splitlines()]
+    i = next(k for k in range(len(a)) if k >= len(b) or a[k] != b[k])
+    ra = re.findall(r"\d+|\D+", a[i])
+    rb = re.findall(r"\d+|\D+", b[i]) if i < len(b) else []
+    same_shape = len(ra) == len(rb)
+    parts, last = [], -1
+    for k, x in enumerate(ra):
+        own = not same_shape or rb[k] != x
+        if x.isdigit():
+            parts.append(r"(\d+)" if own else r"\d+")
+        else:
+            parts.append(re.escape(x))
+        if own:
+            last = k
+    assert last >= 0, f"no part of report()'s line {a[i]!r} is {name}'s"
+    tail = ""
+    if last + 1 < len(ra) and not ra[last + 1].isdigit():
+        tail = re.escape(ra[last + 1][:15])
+    return re.compile("".join(parts[:last + 1]) + tail), a[i]
+
+
+def _count(v) -> int:
+    return len(v) if isinstance(v, (list, set, tuple, dict)) else int(v)
+
+
+def _route(route: str, proj: Path, files: "list[Path]") -> str:
+    from click.testing import CliRunner
+    from refmatrix import cli as cli_mod
+    if route == "sync":
+        args = ["sync", "--project-root", str(proj), "--semantic"]
+        for p in files:
+            args += ["-f", str(p.resolve())]
+    else:
+        args = ["ingest", str(proj)]
+    r = CliRunner().invoke(cli_mod.main, args)
+    return f"[exit {r.exit_code}]\n{r.output}" + (f"\n{r.exception!r}" if r.exception and not
+                                                 isinstance(r.exception, SystemExit) else "")
+
+
+def _plant(plant: str, route: str, proj: Path, root: Path) -> str:
+    """Run plant `plant`'s steps through `route` on a fresh project; the last step's output."""
+    if plant == "ownership":
+        return _plant_ownership(route, proj, root)
+    o = ""
+    for step in PLANTS[plant]:
+        files = [put(proj / rel, text) for rel, text in step.items()]
+        o = _route(route, proj, files)
+    return o
+
+
+def _plant_ownership(route: str, proj: Path, root: Path) -> str:
+    """test_sync_fails_loudly's real trigger: a project doc reuses memory x's id; x's metadata is
+    unreadable; the doc's edit removes `## Second`, so the removal step must ask whether memory x
+    owns `x#two` and is refused for that file (`MemoryOwnershipError`)."""
+    from click.testing import CliRunner
+    from refmatrix import cli as cli_mod
+    from tests.test_bridge_move_safety import _set_metadata_raw
+    memdir = proj / ".claude" / "projects" / "slug" / "memory"
+    put(memdir / "a" / "x.md", _X_MD.format(id="x", body="body of memory x"))
+    r = CliRunner().invoke(cli_mod.main, ["ingest-gmd", "--as-memory", str(memdir)])
+    assert r.exit_code == 0, f"fixture: the bridge failed:\n{r.output}"
+    d = put(proj / "docs" / "x.md", _X_MD.format(id="x", body="a project doc reusing id x"))
+    _route(route, proj, [d])
+    _set_metadata_raw(root, "x", "{not json")
+    d.write_text(_X_MD.format(id="x", body="a project doc reusing id x").replace(
+        "\n\n## Second {#two}\n\nbeta\n", "\n"))
+    return _route(route, proj, [d])
+
+
+def _route_plan(name: str) -> "dict | str":
+    """route -> (plant, expected) or an exemption reason; a str when the counter has neither."""
+    if name in ROUTE_EXEMPT:
+        return {r: ROUTE_EXEMPT[name] for r in ROUTES}
+    spec = ROUTE_PLANTS.get(name)
+    if spec is None:
+        return (f"{name}: report() prints it, and it has no plant and no exemption here; give it "
+                "a real input on `rmx sync` and `rmx ingest` (ROUTE_PLANTS) or a reason "
+                "(ROUTE_EXEMPT)")
+    return spec if isinstance(spec, dict) else {r: spec for r in ROUTES}
+
+
+def _counters_for_params() -> list:
+    from refmatrix.ingest_gmd import IngestStats
+    counters, _unknown = report_counters(IngestStats)
+    return ["(derivation)"] + counters
+
+
+@pytest.mark.parametrize("counter", _counters_for_params())
+def test_every_report_counter_reaches_every_route(counter, monkeypatch):
+    """bsd-350 B1's route census (35.0 fix round). For each counter `IngestStats.report()`
+    prints: `as_dict()` carries it, and its planted count reaches `rmx sync`'s and `rmx ingest`'s
+    output in `report()`'s words, each on a throwaway store under a short root. The
+    `(derivation)` case proves the census sees a counter added later (a planted subclass field)
+    and that every field has a sample; a table entry naming no report() counter fails too."""
+    from refmatrix.ingest_gmd import IngestStats
+    counters, unknown = report_counters(IngestStats)
+    if counter == "(derivation)":
+        assert not unknown, f"IngestStats fields with no sample for the census: {unknown}"
+        planted = dataclasses.make_dataclass(
+            "Planted", [("zz_planted", int, dataclasses.field(default=0))], bases=(IngestStats,),
+            namespace={"report": lambda self: IngestStats.report(self) + (
+                f"\nzz_planted: {self.zz_planted}" if self.zz_planted else "")})
+        assert "zz_planted" in report_counters(planted)[0], "the derivation misses a new counter"
+        assert isinstance(_route_plan("zz_planted"), str), "a counter with no route passed"
+        stale = sorted((set(ROUTE_PLANTS) | set(ROUTE_EXEMPT)) - set(counters))
+        assert not stale, f"census entries that report() does not print: {stale}"
+        return
+    misses = []
+    full = _full(IngestStats)
+    d = full.as_dict()
+    if counter not in d:
+        misses.append(f"as_dict(): no key {counter!r}")
+    elif _count(d[counter]) != _count(getattr(full, counter)):
+        misses.append(f"as_dict()[{counter!r}] = {d[counter]!r}, the field holds "
+                      f"{getattr(full, counter)!r}")
+    plan = _route_plan(counter)
+    assert not isinstance(plan, str), plan
+    from tests.test_bridge_move_safety import _pin_child_pythonpath
+    _pin_child_pythonpath(monkeypatch)
+    monkeypatch.delenv("RMX_PARTITION", raising=False)
+    for route in ROUTES:
+        spec = plan[route]
+        if isinstance(spec, str):
+            continue  # exempt on this route, for the reason in the table
+        plant, want = spec
+        value = want if isinstance(want, (list, set)) else (want or 7)
+        pat, line = counter_pattern(IngestStats, counter, value)
+        base, proj, root = _store_project("t350b-")
+        try:
+            monkeypatch.setenv("REFMATRIX_ROOT", str(root))
+            o = _plant(plant, route, proj, root)
+        finally:
+            shutil.rmtree(base, ignore_errors=True)
+        m = pat.search(_norm(o))
+        if not m:
+            misses.append(f"rmx {route} (plant {plant}): no {line!r}-shaped line for {counter}; "
+                          f"output:\n{o[-1500:]}")
+            continue
+        got = [int(g) for g in m.groups()]
+        if got and isinstance(want, int) and got[0] != want:
+            misses.append(f"rmx {route}: {counter} printed {got[0]}, the plant makes {want}")
+        elif got and want is None and got[0] < 1:
+            misses.append(f"rmx {route}: {counter} printed {got[0]}, the plant makes at least 1")
+    assert not misses, f"{counter} does not reach every route:\n" + "\n".join(misses)
