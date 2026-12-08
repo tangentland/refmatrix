@@ -1154,6 +1154,24 @@ class IngestStats:
                 out[f.name] = _plain(getattr(self, f.name))
         return out
 
+    def log_tokens(self, skip: "tuple[str, ...]" = ()) -> str:
+        """Every nonzero field as ` <name>=<n>` (n a container's length), for a log line on a
+        route that prints no report (bsd-350 B1 pass 2, the lead's ruling after A5): the
+        daemon's watch flush and the edit hook's async flush write only `_sync_paths`'
+        `sync.log` line, so a counter left off it reached no surface. Every field, so a counter
+        added later is on the line too; `skip` names fields the line already carries."""
+        out = []
+        for f in fields(self):
+            if f.name in skip:
+                continue
+            v = getattr(self, f.name)
+            n = len(v) if isinstance(v, (list, tuple, set, frozenset, dict)) else v
+            if isinstance(n, bool):
+                n = int(n)
+            if isinstance(n, int) and n:
+                out.append(f" {f.name}={n}")
+        return "".join(out)
+
     def _shaped(self) -> dict:
         return {"docs": self.docs, "nodes": self.nodes, "rels": self.rels,
                 "mentions": self.mentions, "unresolved": len(self.unresolved),
