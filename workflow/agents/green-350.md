@@ -104,3 +104,19 @@ limits: tool_calls=800 commits=25 lane_runs=12 active_min=420
   and a file with no tracked row is stale against the newest `updated_at` of its entities. One
   addition: a store entity whose file is gone is reported, named and counted, never skipped;
   say in the summary which case covers it.
+- **A3 (2026-12-08, the lead, on mutant 7):** as built (anchor drops narrowed to the span),
+  mutant 7 is ruled equivalent: an anchor past the span vanishes only through parse state that
+  crosses the span's end, and the only such state that touches anchors is the fence, which the
+  fence gate refuses first. The spec's wording ("the graph diff covers the span only") covers
+  edges too, and that half is not equivalent: `parse_doc`'s owner walk does not reset at an
+  unanchored heading, so a `rel:` under an unanchored heading after the span takes its owner
+  from the span. The lead's probe at `43b76c75`: a 0.2 doc `# T {#root}`, `## A {#a}`, text,
+  `## Plain heading`, `rel: depends-on -> [[#root]]`; `gmd section set t.md#a` with content
+  that adds `### New {#new}` at the span's end is refused ("edge #a rel: depends-on ->
+  [[#root]]" dropped). A span-only edge diff passes it. Do: (1) your own test, not RED's B3, in
+  `tests/test_gmd_attributes_sections_views.py`: that replace is refused naming the edge, the
+  file unchanged, and applies once `--drop-edge` names it; (2) mutant 7b as the wording reads:
+  rels dropped and added narrowed to edges whose line lies in the span (B0's extent for d0,
+  B1's for d1), anchors as mutant 7; (3) run your test at your committed sha and 7b against
+  it (killed); (4) the summary's mutant table: 7 equivalent as built, 7b and its killer. The
+  limits line above stands (4 lane starts left; this needs at most 2).
