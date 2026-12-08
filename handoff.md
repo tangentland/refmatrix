@@ -19,27 +19,17 @@ rel: depends-on -> [[plan-34-negation]]
 
 ## Active goal {#active-goal}
 
-**Goal (verbatim, set 2026-12-05, re-issued 2026-12-07):** `finsih the mod/plugin development`.
-Re-issue `/goal finsih the mod/plugin development` to resume. {#active-goal-body}
+**No active goal.** `finsih the mod/plugin development` was met 2026-12-07: plan-24 completed, 0.93.1
+deployed, and `main` plus the tags `rmx--v0.92.0`, `rmx--v0.93.0`, `rmx--v0.93.1` pushed (the lead, on the
+user's word, L590). {#active-goal-body}
 
-- **Scope:** plan-24's 24.5-24.8 and their releases 0.92.0 and 0.93.0, with the patch 0.93.1.
-- **Done when:** plan-24 `completed`; POP row 6 done; the user's push of `main` and the tags
-  `rmx--v0.92.0`, `rmx--v0.93.0`, `rmx--v0.93.1` (L526, L565).
-- **Position:** all done but the push. plan-24 completed; **0.93.1 deployed** 2026-12-07 at
-  `6eed8fd6` (tag `rmx--v0.93.1` created, unpushed), its suite's six new failures fixed (bug-654,
-  bug-656 by fix-pins `4a0c4eb6`, merged; bug-655 at the deploy): [[plan-of-plans#queue]] row 6.
-  When the user has pushed, the goal is met: clear this block.
-- **Agents running at save time** (each stops when the session exits):
-  - meas-loc: done and merged 2026-12-07 (build the literal, then the structural address; POP
-    row wh; [[locator-forms-2026-12-07#for-bug-site]]).
-  - arch-0009a: done and merged 2026-12-07 (ADR 0009 `#amend-scope`, Accepted L589; Q342-Q345
-    answered, L588; POP row 36).
-- **Pending user decisions:** (1) bug-488's fix (block only new lane starts at the limit, not
-  every tool) into POP row lc with L580's checks; (2) the push of `main` (681 commits ahead of
-  `origin/main`) and the three tags; (3) the littlebig cull, which resumes now 0.93.x shipped
-  (L532; keep list `arch-242`, `295` and live agents, L565); (4) window 1's promotion to deny
-  and the 1m limits review, when ready (L576). Next Q is Q346; next L is L590; next bug is
-  bug-660.
+- **Agents running:** fix-cc-m (ch-builder) in `/Volumes/littlebig/refmatrix-fix-cc`, re-merging master
+  `ebc60d5d` into `fix-cc` before the lead's merge (brief `workflow/agents/fix-cc.md` A1; POP row cc).
+- **Lead work in flight (L590):** the littlebig cull (keep `arch-242`, `295`, `fix-cc`); the window-1
+  review (judge the 19 asks) and the 7-day agent-limits review, results to the user.
+- **0.94.0:** bug-488's fix in row lc (deny only a further lane start at the limit, L590); fix-cc first,
+  then the first wave (33.1, 33.2, 35.0, 35.3, 35.4, 6b's groups). Next Q is Q346; next L is L591; next
+  bug is bug-660.
 
 ## This session {#did}
 
