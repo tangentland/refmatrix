@@ -24,6 +24,17 @@
 # python3, not $DEVPY: it imports only the vendored linter, so the step needs no dev venv. It
 # exits 2 when it finds no ledger doc, so a scope that lost the ledgers is not read as clean.
 # Every step always runs (one failure never hides another); the exit is the worst of the three.
+#
+# Branch-aware lint (task 35.0 D7, L556; bug-249's shape): on a task branch, lint resolves
+# cross-doc links against the merge result of the target branch into HEAD (`lint.py --against
+# REF`), so a link to a doc master gained after the branch's base resolves. REF is
+# `$GMD_LINT_AGAINST` when set (empty: the step is off); else the target repo is the end of the
+# local origin chain (`gmd_memdir.py --target`, the memory-dir walk) and its `.gmd/config.yml`
+# `target_branch:` (default master): the checkout itself uses its local branch; any other is
+# fetched (10 s bound) into the private ref `refs/gmd-lint/target`, which moves no branch and no
+# `origin/*` ref. HEAD already in REF passes no `--against`, so master's gate is unchanged. A walk
+# that fails, a target with no such branch, or a fetch that fails or times out prints one stderr
+# line naming why and lints as before. It writes inside `.git` only: objects and the one ref.
 # Exit non-zero on errors AND on warnings: lint runs with --strict (task 31.4, 2026-11-29). The
 # gate printed 93 warnings and exited 0 at be32c1f3; a warning tier that never fails is read by
 # nobody, so a new warning would not have been read either. Each of the four warn classes named a
@@ -109,6 +120,63 @@ if [[ -n "$MEMDIR" ]]; then
   LEDGER_ARGS+=("$MEMDIR")
 fi
 
+AGAINST_ARGS=()
+# The fetch, bounded at 10 s (macOS has no `timeout`): its last stderr line on failure.
+FETCH_PY='
+import subprocess, sys
+root, target, branch = sys.argv[1:4]
+cmd = ["git", "-C", root, "fetch", "--quiet", "--no-tags", target,
+       "+refs/heads/%s:refs/gmd-lint/target" % branch]
+try:
+    p = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+except subprocess.TimeoutExpired:
+    print("timed out after 10 s")
+    sys.exit(1)
+if p.returncode != 0:
+    print((p.stderr.strip().splitlines() or ["exit %d" % p.returncode])[-1])
+    sys.exit(1)
+'
+if [[ -n "${GMD_LINT_AGAINST+set}" ]]; then
+  if [[ -z "$GMD_LINT_AGAINST" ]]; then
+    echo "lint-gmd: GMD_LINT_AGAINST is set and empty: branch-aware resolution is off" >&2
+  else
+    AGAINST_ARGS=(--against "$GMD_LINT_AGAINST")
+    echo "lint-gmd: resolving links against $GMD_LINT_AGAINST (GMD_LINT_AGAINST)" >&2
+  fi
+else
+  TBRANCH="master"
+  if [[ -f "$ROOT/.gmd/config.yml" ]]; then
+    tb="$(sed -n 's/^target_branch:[[:space:]]*//p' "$ROOT/.gmd/config.yml" | head -n 1 \
+      | tr -d "\"'" | sed 's/[[:space:]]*$//')"
+    [[ -n "$tb" ]] && TBRANCH="$tb"
+  fi
+  target_err="$(mktemp "${TMPDIR:-/tmp}/lint-gmd-target.XXXXXX")"
+  TARGET="$(python3 "$RESOLVER" --target "$ROOT" 2>"$target_err")" || TARGET=""
+  if [[ -z "$TARGET" ]]; then
+    why="$(tr '\n' ' ' <"$target_err")"
+    echo "lint-gmd: no target repo for branch-aware resolution (${why:-the walk printed none}); linting without it" >&2
+  elif sr_status=0; sr_err="$(git -C "$TARGET" show-ref --verify -q "refs/heads/$TBRANCH" 2>&1)" \
+      || sr_status=$?; (( sr_status == 1 )); then
+    # exit 1 is git's "no such ref"; any other failure (an unreadable repo) is left to the
+    # fetch below, which names it
+    echo "lint-gmd: target repo $TARGET has no branch $TBRANCH; linting without branch-aware resolution" >&2
+  else
+    REF=""
+    if [[ "$(cd "$TARGET" && pwd -P)" == "$(cd "$ROOT" && pwd -P)" ]]; then
+      REF="$TBRANCH"
+    elif fetch_err="$(python3 -c "$FETCH_PY" "$ROOT" "$TARGET" "$TBRANCH")"; then
+      REF="refs/gmd-lint/target"
+    else
+      echo "lint-gmd: the fetch of $TBRANCH from $TARGET failed (${fetch_err}); linting without branch-aware resolution" >&2
+    fi
+    if [[ -n "$REF" ]] && ! git -C "$ROOT" merge-base --is-ancestor HEAD "$REF"; then
+      AGAINST_ARGS=(--against "$REF")
+      echo "lint-gmd: resolving links against $TARGET $TBRANCH as $REF" >&2
+    fi
+  fi
+  rm -f "$target_err"
+fi
+
 # Extra arguments ("$@") are lint flags and go to lint only.
 #
 # bug-631 F2 (perf-cc, commit-check-review-2026-12-07 #f2): the three steps need none of each
@@ -118,7 +186,8 @@ fi
 STEPS_DIR="$(mktemp -d "${TMPDIR:-/tmp}/lint-gmd.XXXXXX")"
 trap 'rm -f "$STEPS_DIR"/lint.out "$STEPS_DIR"/lint.err "$STEPS_DIR"/parity.out \
   "$STEPS_DIR"/parity.err "$STEPS_DIR"/ledger.out "$STEPS_DIR"/ledger.err; rmdir "$STEPS_DIR"' EXIT
-python3 "$LINTER" --strict "${SCOPE[@]}" "$@" >"$STEPS_DIR/lint.out" 2>"$STEPS_DIR/lint.err" &
+python3 "$LINTER" --strict ${AGAINST_ARGS[@]+"${AGAINST_ARGS[@]}"} "${SCOPE[@]}" "$@" \
+  >"$STEPS_DIR/lint.out" 2>"$STEPS_DIR/lint.err" &
 lint_pid=$!
 "$DEVPY" "$PARITY" "${PARITY_ARGS[@]}" >"$STEPS_DIR/parity.out" 2>"$STEPS_DIR/parity.err" &
 parity_pid=$!

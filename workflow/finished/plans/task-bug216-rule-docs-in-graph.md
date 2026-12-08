@@ -23,7 +23,7 @@ metadata:
 rel: derives-from -> [[bug_registry]]
 rel: derives-from -> [[measurement-task-21.5-relation-gaps-2026-11-13#gmd-gap-correction]]
 rel: related-to -> [[task-bug179-lint-ingest-anchor-parity]]
-rel: related-to -> [[task-bug185-bulk-gmd-ingest]] {order: "bug-216 before bug-185"}
+rel: related-to -> [[task-bug185-bulk-gmd-ingest]] {order="bug-216 before bug-185"}
 rel: related-to -> [[feedback_operational_content_not_in_graph]]
 rel: reinforces -> [[feedback_clean_corpus_hides_a_dead_gate]]
 

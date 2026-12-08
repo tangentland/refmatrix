@@ -79,7 +79,7 @@ rel: related-to -> [[plan-18-duckdb-store-maintenance]]
 rel: related-to -> [[task-18.2-catalog-maintain-step]]
 rel: related-to -> [[task-18.3-offline-reclaim#r8-one-helper]]
 rel: derives-from -> [[bsd-plan23-17-spec-diffcheck-r9-b84fd8d]]
-rel: depends-on -> [[bug_registry]] {bug: "bug-112", gate: "fixed and reachable from master"}
+rel: depends-on -> [[bug_registry]] {row=bug-112 gate="fixed and reachable from master"}
 rel: related-to -> [[feedback_causal_story_before_evidence]]
 rel: related-to -> [[project_store_decays_behind_green_health]]
 
@@ -1154,8 +1154,7 @@ here, as riders, because each is a read path or a lock holder outside the harnes
 open and their code is unchanged at `34607998`.
 
 rel: derives-from -> [[spec-alignment-2026-11-26#rows-11-13]]
-rel: implements -> [[bug_registry]] {bug: "bug-194"}
-rel: implements -> [[bug_registry]] {bug: "bug-207"}
+rel: implements -> [[bug_registry]] {row="bug-194, bug-207"}
 
 - **R-194 (bug-194): a reply frame is read whole, or the call fails as a transport timeout.**
   `daemon.call`'s read loop never parses a partial frame. It reads until the frame is complete,

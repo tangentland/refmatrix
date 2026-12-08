@@ -579,6 +579,24 @@ def _inproc_daemon(root: Path, store):
         d._close_workers()
 
 
+def _say_gmd_report(result) -> None:
+    """Put the GMD pass's whole `IngestStats.report()` on the caller's terminal: `rmx sync` and
+    `rmx ingest`, daemon or in-process leg, read it from the result's `gmd_report` (bsd-350
+    B1, 2026-12-08). The routes used to copy chosen counters, so `commit_unresolved` and 13
+    other counters reached neither; `report()` is now the one text, and a counter it prints
+    reaches both routes (`test_every_report_counter_reaches_every_route`)."""
+    if not isinstance(result, dict):
+        return
+    # `_say_anchors_removed` prints the anchors_removed lines on every route (the foreground
+    # watcher too); the report holds the same lines, so they are left to it, never twice.
+    from refmatrix.ingest_gmd import anchors_removed_lines
+    names = list(result.get("anchors_removed_names") or [])
+    said = set(anchors_removed_lines(int(result.get("anchors_removed") or len(names)), names))
+    for line in str(result.get("gmd_report") or "").splitlines():
+        if line not in said:
+            console.print(line, markup=False, highlight=False, soft_wrap=True)
+
+
 def _say_anchors_removed(result) -> None:
     """Put the rows a GMD re-derive removed on the caller's terminal (task 31.1
     R6, #r6-removed-how; ruling L305: the count and the names on every route,

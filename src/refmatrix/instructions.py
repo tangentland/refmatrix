@@ -136,9 +136,13 @@ TEMPLATE_PKG = "refmatrix.templates"
 _INSTEAD_RE = re.compile(r"(?m)^[ \t]*Instead:")
 # task-H1.c3 D12: a local unit's typed edge to a practice unit, `rel: supersedes|amends ->
 # [[practice-<name>#<unit>]]`, at column 0 of its body. Any supersede or amend edge of a unit is
-# read (a target that is not a practice unit is refused, AC-34 (d)).
+# read (a target that is not a practice unit is refused, AC-34 (d)). SPEC §5 allows an attribute
+# tail `{...}` after the target; the pattern ended at `]]`, so an attributed edge was not read and
+# its line stayed in the served text (bug-652, task 35.0 A15): the optional tail is part of the
+# line now, and dropped with it.
 PRACTICE_EDGE_RE = re.compile(
-    r"(?m)^rel:[ \t]*(supersedes|amends)[ \t]*->[ \t]*\[\[([^\]#\s]+)#([^\]\s]+)\]\][ \t]*$")
+    r"(?m)^rel:[ \t]*(supersedes|amends)[ \t]*->[ \t]*\[\[([^\]#\s]+)#([^\]\s]+)\]\]"
+    r"(?:[ \t]*\{[^}\n]*\})?[ \t]*$")
 _UNIT_LINE_RE = re.compile(r"(?m)^unit:")
 _HEADING_RE = re.compile(r"^(#{1,6})[ \t]")
 _WHO_RE = re.compile(r"^(any|main|subagent|agent:[A-Za-z0-9_.:-]+)$")

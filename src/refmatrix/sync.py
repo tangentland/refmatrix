@@ -274,7 +274,10 @@ def raise_if_refused(report: dict) -> None:
     the caller still sees a `SyncRefusedError` naming every refused path."""
     refused = sync_refusals(report)
     if refused:
-        raise SyncRefusedError(refusal_summary(refused))
+        # The GMD pass's report rides in the error (bsd-350 B1): on the daemon route the
+        # raise replaces the result, and the report's counters would reach no terminal.
+        gmd = str(report.get("gmd_report") or "")
+        raise SyncRefusedError(refusal_summary(refused) + (f"\n{gmd}" if gmd else ""))
 
 
 def _sync_one(s: Store, ap: Path, project_root: Path, gmd_paths: list,
@@ -416,6 +419,7 @@ def _sync_paths(
     # GMD batch and not begun. Reported, counted in the sync log, and put back on the queue by
     # `flush_queue`, so the next flush takes them.
     unstarted: list[str] = []
+    gmd_report, gmd_counts, gmd_tokens = "", {}, ""
     with s.transaction(), s.deferred_links():
         for i, p in enumerate(paths):
             if _cancelled():
@@ -475,6 +479,19 @@ def _sync_paths(
             for sp, err in gmd_stats.skipped_unparseable:
                 gmd_refused.append([str(sp), err])
                 refused_gmd.add(str(sp))
+            # The pass's whole report, in its own words, and its counters (bsd-350 B1,
+            # 2026-12-08): the fields copied above were chosen one by one, and every counter
+            # not chosen (`commit_unresolved` among them) reached no route. `rmx sync` prints
+            # `gmd_report` (`cli._say_gmd_report`); a refusal's error carries it too.
+            gmd_report = gmd_stats.report()
+            gmd_counts = gmd_stats.as_dict()
+            # ...and on this function's `sync.log` line, which the daemon's watch flush and the
+            # edit hook's async flush write and print nothing else (bsd-350 B1 pass 2): every
+            # nonzero counter as ` <name>=<n>`, but those the line already says in its own
+            # tokens (`anchors_removed`, `memory_ownership_refused`, the cancelled paths).
+            gmd_tokens = gmd_stats.log_tokens(skip=(
+                "anchors_removed", "anchors_removed_names", "memory_ownership_refused",
+                "cancelled_unstarted"))
             not_begun = {str(q) for q in gmd_stats.cancelled_unstarted}
             touched_existing.extend(ap for ap in gmd_paths
                                     if str(ap) not in refused_gmd and str(ap) not in not_begun)
@@ -561,7 +578,8 @@ def _sync_paths(
               "anchors_removed": anchors_removed,
               "anchors_removed_names": anchors_removed_names,
               "memory_ownership_errors": refused,
-              "gmd_refused": gmd_refused}
+              "gmd_refused": gmd_refused,
+              "gmd_report": gmd_report, "gmd_stats": gmd_counts}
     s.append_sync_log(
         f"{time.strftime('%Y-%m-%dT%H:%M:%S')} "
         f"paths={len(paths)} +{added} ~{updated} -{purged} touched={len(touched_existing)} "
@@ -573,6 +591,7 @@ def _sync_paths(
         + (f" gmd_refused={len(gmd_refused)}" if gmd_refused else "")
         + (f" cancelled unstarted={len(unstarted)}" if unstarted else "")
         + (f" cancelled unfinished={len(unfinished)}" if unfinished else "")
+        + gmd_tokens
     )
     return report
 

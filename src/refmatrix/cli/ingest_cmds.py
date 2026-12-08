@@ -82,6 +82,7 @@ def _ingest(writer: "Store | _DaemonWriter", path, *,
         writer.gmd_memory_ownership_refused = []
         writer.gmd_files_skipped = []        # this ingest's (task 31.1 R2)
         writer.gmd_files_covered = 0
+        writer.gmd_reports = []              # the pass's report() text (bsd-350 B1)
         n = _ip(writer, Path(path), source=source, semantic=semantic)
         failed = getattr(writer, "gmd_pass_failures", 0) - failed0
         removed = list(getattr(writer, "gmd_anchors_removed", []))
@@ -92,8 +93,11 @@ def _ingest(writer: "Store | _DaemonWriter", path, *,
                    list(getattr(writer, "gmd_memory_ownership_refused", [])),
                # the same fields the daemon's op returns (task 31.1 R2 `#r2-ingest`)
                "gmd_files_skipped": list(getattr(writer, "gmd_files_skipped", [])),
-               "gmd_files_covered": int(getattr(writer, "gmd_files_covered", 0))}
-    # Before a failure verdict: what the GMD pass removed is said either way.
+               "gmd_files_covered": int(getattr(writer, "gmd_files_covered", 0)),
+               "gmd_report": "\n".join(getattr(writer, "gmd_reports", []))}
+    # Before a failure verdict: the GMD pass's report (every counter, bsd-350 B1) and what it
+    # removed are said either way.
+    _cli._say_gmd_report(res)
     _cli._say_anchors_removed(res)
     from refmatrix.ingest import gmd_pass_failure_message
     why = gmd_pass_failure_message(res, path)
@@ -673,6 +677,7 @@ def sync(files, since, flush_queue, invalidate, project_root, semantic,
                 f"-{r['purged']} (touched={r['touched']}) [daemon]"
             )
             _cli._say_memory_anchors_kept(r)
+            _cli._say_gmd_report(r)
             _cli._say_anchors_removed(r)
             _cli._say_vector_delete_failures(r, "sync")
         return
@@ -799,6 +804,7 @@ def _sync_in_process(s, proot: Path, *, files, since, flush_queue, invalidate,
         f"-{report['purged']} (touched={report['touched']})"
     )
     _cli._say_memory_anchors_kept(report)
+    _cli._say_gmd_report(report)
     _cli._say_anchors_removed(report)
     # After the batch: the healthy paths are synced, and every refused one is
     # named on stderr with exit 1 (the `sync` command's boundary turns this

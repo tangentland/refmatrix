@@ -22,7 +22,7 @@ import json
 import os
 import re
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import Callable, Iterable
 
@@ -186,6 +186,12 @@ _BODY_STOPWORDS = {
     "wasn't", "isn't", "doesn't", "didn't",
 }
 _ATTR_LIST_RE = re.compile(r'([a-zA-Z_][\w-]*)=("[^"]*"|\[[^\]]*\]|\S+)')
+# GMD 0.2 (task 35.0 D2): an attribute line, the exact pattern of `tools/gmd/lint.py`'s
+# `ATTR_LINE_RE` (parity: `scripts/check-gmd-parity.py` compares the two parsers' attributes).
+_ATTR_LINE_RE = re.compile(r"^([a-z][a-z0-9_-]*): [ \t]*(\S.*?)[ \t]*$")
+# `[[commit:<sha>]]` (D2b `#d2-edges-commit`), read in 0.2 docs only.
+_COMMIT_PREFIX = "commit:"
+_COMMIT_SHA_RE = re.compile(r"^[0-9a-f]{8,64}$")
 
 # Verbs from spec §8 with their rmx linkage direction conventions.
 # rmx `link(linkage, concept_id, entity_id)` packs (a, b) where the bitmap
@@ -211,6 +217,10 @@ class GmdNode:
     refs: list[tuple[int, str]] = field(default_factory=list)
     aliases: list[str] = field(default_factory=list)
     attrs: dict[str, str] = field(default_factory=dict)
+    # GMD 0.2 (task 35.0 D2b): a `rel:` line's number -> its edge attributes, for a tail that
+    # parses whole under `_ATTR_LIST_RE` (a dict keyed by line, not a fourth `rels` field: two
+    # readers unpack the `(line, verb, target)` triple). Plan 36's 36.8 stores them.
+    rel_attrs: dict[int, dict[str, str]] = field(default_factory=dict)
 
 
 @dataclass
@@ -309,6 +319,87 @@ def frontmatter_refusal(path: Path) -> "str | None":
         return f"{type(e).__name__}: {e}"
     why = frontmatter_type_refusal(_parse_frontmatter(lines)[0])
     return f"{GmdFrontmatterError.__name__}: {why}" if why else None
+
+
+def _edge_attrs(tail: "str | None") -> dict[str, str]:
+    """A `rel:` line's `{...}` tail as edge attributes (D2b): `_ATTR_LIST_RE` pairs, quotes
+    stripped, but only when the tail parses WHOLE (nothing but pairs and whitespace); the colon
+    form `{k: "v"}` and any other unparsed tail carry none. Lint's `edge_attrs` reads the same."""
+    if not tail:
+        return {}
+    out: dict[str, str] = {}
+    pos = 0
+    for m in _ATTR_LIST_RE.finditer(tail):
+        if tail[pos:m.start()].strip():
+            return {}
+        out[m.group(1)] = m.group(2).strip().strip('"')
+        pos = m.end()
+    if tail[pos:].strip():
+        return {}
+    return out
+
+
+def _heading_anchor(line: str) -> "str | None":
+    hm = _HEADING_RE.match(line)
+    if not hm:
+        return None
+    scan = _INLINE_CODE_RE.sub(lambda m: " " * len(m.group(0)), line)
+    m = _ID_RE.search(scan, hm.start(2))
+    return m.group(1) if m else None
+
+
+def attr_blocks(lines: list[str], body_start: int) -> dict:
+    """The attribute blocks of a 0.2 doc (task 35.0 D2), keyed by heading line (1-based):
+    (the heading's anchor or None, [(line, key, value)], the run-on line or None).
+
+    The twin of `tools/gmd/lint.py`'s `attr_blocks`: a candidate run starts at the first
+    non-blank line after a heading and runs while each line is an attribute line or a `rel:`
+    line (a blank line, a heading, a fence or EOF ends it); a run with at least one attribute
+    line is the block, and a line of another shape ends it (lint's `attr-block-run-on`); a run
+    of `rel:` lines only is not a block. Parity is checked, never assumed."""
+    out: dict = {}
+    in_code = False
+    pending = None
+    i, n = body_start, len(lines)
+    while i < n:
+        line = lines[i]
+        if _CODE_FENCE_RE.match(line.strip()):
+            in_code = not in_code
+            pending = None
+            i += 1
+            continue
+        if in_code:
+            i += 1
+            continue
+        if _HEADING_RE.match(line):
+            pending = (i + 1, _heading_anchor(line))
+            i += 1
+            continue
+        if pending is None or not line.strip():
+            i += 1
+            continue
+        head, pending = pending, None
+        found: list[tuple[int, str, str]] = []
+        runon = None
+        j = i
+        while j < n:
+            ln = lines[j]
+            if not ln.strip() or _HEADING_RE.match(ln) or _CODE_FENCE_RE.match(ln.strip()):
+                break
+            if ln.startswith("rel:"):
+                j += 1
+                continue
+            am = _ATTR_LINE_RE.match(ln)
+            if am and am.group(1) != "rel":
+                found.append((j + 1, am.group(1), am.group(2)))
+                j += 1
+                continue
+            runon = j + 1
+            break
+        if found:
+            out[head[0]] = (head[1], found, runon)
+        i = j
+    return out
 
 
 def _parse_attrs(raw: str) -> tuple[dict[str, str], list[str]]:
@@ -423,6 +514,12 @@ def parse_gmd(path: Path, *, lenient: bool = False,
     current = root
     in_code = False
     auto = 0
+    # GMD 0.2 (task 35.0 D1, D2): attribute blocks are read in 0.2 docs only, so every 0.1
+    # doc's graph is unchanged by construction (guard G1). Their lines stay in `body_lines`
+    # (the node's tldr shows them, their links are harvested) and register no anchor.
+    v02 = str(fm.get("gmd")) == "0.2"
+    blocks = attr_blocks(lines, body_start) if v02 else {}
+    attr_lines = {ln for _h, (_a, found, _r) in blocks.items() for ln, _k, _v in found}
 
     for idx in range(body_start, len(lines)):
         line = lines[idx]
@@ -463,6 +560,12 @@ def parse_gmd(path: Path, *, lenient: bool = False,
             if nid in by_id:
                 auto += 1
                 nid = f"{nid}_{auto}"
+            elif idm and line_no in blocks:
+                # inline pairs in written order, then the block's (D2 order); a block under
+                # an unanchored heading has no owner (lint's `attr-no-anchor`)
+                node_attrs = dict(node_attrs)
+                for _ln, _k, _v in blocks[line_no][1]:
+                    node_attrs[_k] = _v
             while stack and stack[-1].level >= level:
                 stack.pop()
             parent = stack[-1] if stack else root
@@ -481,7 +584,14 @@ def parse_gmd(path: Path, *, lenient: bool = False,
         if rm:
             verb = rm.group(1)
             target = rm.group(2).strip()
-            current.rels.append((line_no, verb, target))
+            # One edge per target (task 35.0 D2b): `rel: v -> [[a]] [[b]] {k=v}` is two edges
+            # with the same attributes, keyed by the line in `rel_attrs`.
+            targets = [w.group(0) for w in _WIKILINK_RE.finditer(target)] or [target]
+            for tgt in targets:
+                current.rels.append((line_no, verb, tgt))
+            e_attrs = _edge_attrs(rm.group(3))
+            if e_attrs:
+                current.rel_attrs[line_no] = e_attrs
             current.body_lines.append(line)
             continue
 
@@ -492,7 +602,7 @@ def parse_gmd(path: Path, *, lenient: bool = False,
         # fall through to the anchor scan below and register its id, while lint
         # keys the same rule on the bare prefix (bug-179 R2/d8, 2026-11-09).
         # Its wikilinks are still harvested below, as before.
-        is_rel_line = line.startswith("rel:")
+        is_rel_line = line.startswith("rel:") or line_no in attr_lines
 
         # A `{#id}` on a paragraph or list item is a NODE, not decoration.
         # GMD's primer says an anchor is "a stable node id for any heading,
@@ -532,6 +642,82 @@ def parse_gmd(path: Path, *, lenient: bool = False,
         gmd_version=str(fm.get("gmd", "lenient")),
         imports=imports, nodes=nodes, tags=tags,
     )
+
+
+# ---- commit refs (task 35.0 D2b, L575) -------------------------------------
+
+def _repo_root(path: Path) -> "Path | None":
+    """Nearest ancestor holding a `.git` entry (lint's walk)."""
+    start = path.resolve().parent
+    for p in [start, *start.parents]:
+        if (p / ".git").exists():
+            return p
+    return None
+
+
+def _git_full_shas(root: Path, shas: list[str]) -> dict[str, "str | None"]:
+    """One `git cat-file --batch-check` (5 s bound) for `<sha>^{commit}` of each sha: the full
+    commit sha, or None when git answers missing or ambiguous or cannot run. The caller counts
+    every None (`commit refs unresolved`)."""
+    import subprocess
+    out: dict[str, "str | None"] = {s: None for s in shas}
+    try:
+        p = subprocess.run(["git", "--git-dir", str(root / ".git"), "cat-file", "--batch-check"],
+                           input="".join(f"{s}^{{commit}}\n" for s in shas),
+                           capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.TimeoutExpired):
+        return out
+    if p.returncode != 0:
+        return out
+    for sha, ln in zip(shas, p.stdout.splitlines()):
+        parts = ln.split()
+        if len(parts) >= 2 and parts[1] == "commit" and parts[0].startswith(sha):
+            out[sha] = parts[0]
+    return out
+
+
+def _resolve_commit_refs(docs) -> dict:
+    """`(repo root, written sha) -> full sha | None` for every well-formed commit ref of the
+    batch's 0.2 docs, with one batch-check per repository."""
+    by_root: dict = {}
+    for doc in docs:
+        if doc.gmd_version != "0.2":
+            continue
+        root = _repo_root(doc.path)
+        if root is None:
+            continue
+        for node in doc.nodes:
+            refs = [r for _l, _v, t in node.rels for r in _WIKILINK_RE.findall(t)]
+            refs += [r for _l, r in node.refs]
+            for r in refs:
+                r = r.strip()
+                if r.startswith(_COMMIT_PREFIX) and _COMMIT_SHA_RE.match(r[len(_COMMIT_PREFIX):]):
+                    by_root.setdefault(root, set()).add(r[len(_COMMIT_PREFIX):])
+    full: dict = {}
+    for root, shas in by_root.items():
+        for sha, f in _git_full_shas(root, sorted(shas)).items():
+            full[(root, sha)] = f
+    return full
+
+
+def _commit_node(store: Store, doc, ref: str, commit_full: dict, stats) -> int:
+    """The concept `commit/<full sha>` a commit ref links to, created here (L575): the written
+    prefix is its alias, a variant concept linked `same_as` (as `add_concept` makes), so two
+    prefixes of one commit are one node. A ref git cannot resolve links to
+    `commit/<written form>` and is counted."""
+    written = ref[len(_COMMIT_PREFIX):]
+    root = _repo_root(doc.path)
+    full = commit_full.get((root, written)) if root is not None else None
+    if full is None:
+        stats.commit_unresolved += 1
+        return store.add_concept(f"commit/{written}", description=f"commit {written}")
+    cid = store.add_concept(f"commit/{full}", description=f"commit {full}")
+    if written != full:
+        vid = store.upsert_entity(kind="concept", name=f"commit/{written}",
+                                  meta={"description": f"alias of 'commit/{full}'"})
+        if vid != cid:
+            store.link("same_as", vid, cid)
+    return cid
 
 
 # ---- ref resolution -------------------------------------------------------
@@ -928,6 +1114,9 @@ class IngestStats:
     pending_recorded: int = 0
     pending_resolved: int = 0
     pending_dropped: int = 0
+    # task 35.0 (D2b `#d2-edges-commit`, L575): `[[commit:<sha>]]` refs (0.2 docs) that git
+    # could not resolve, linked to `commit/<written form>`; counted and printed, never silent.
+    commit_unresolved: int = 0
     denotes_added: int = 0
     # Task 31.1 R6 (#r6-removed-how, bug-206 / bug-264, 2026-11-27): the rows a
     # re-derived file's new text no longer names -- the anchors an edit deleted
@@ -953,7 +1142,37 @@ class IngestStats:
 
     def as_dict(self) -> dict:
         """The counters, structurally — for the daemon result and the
-        bridge's callers (ch-bsd plan-5 #m-7: no report scraping)."""
+        bridge's callers (ch-bsd plan-5 #m-7: no report scraping).
+
+        EVERY field, so a counter added later cannot be left out (bsd-350 B1, 2026-12-08:
+        `commit_unresolved` and `linkage_types_added` were counted, printed by `report()` and
+        missing here, bug-258's mechanism again). The keys below keep the shapes their
+        consumers read (`unresolved` is a count); any other field goes in as plain JSON."""
+        out = self._shaped()
+        for f in fields(self):
+            if f.name not in out:
+                out[f.name] = _plain(getattr(self, f.name))
+        return out
+
+    def log_tokens(self, skip: "tuple[str, ...]" = ()) -> str:
+        """Every nonzero field as ` <name>=<n>` (n a container's length), for a log line on a
+        route that prints no report (bsd-350 B1 pass 2, the lead's ruling after A5): the
+        daemon's watch flush and the edit hook's async flush write only `_sync_paths`'
+        `sync.log` line, so a counter left off it reached no surface. Every field, so a counter
+        added later is on the line too; `skip` names fields the line already carries."""
+        out = []
+        for f in fields(self):
+            if f.name in skip:
+                continue
+            v = getattr(self, f.name)
+            n = len(v) if isinstance(v, (list, tuple, set, frozenset, dict)) else v
+            if isinstance(n, bool):
+                n = int(n)
+            if isinstance(n, int) and n:
+                out.append(f" {f.name}={n}")
+        return "".join(out)
+
+    def _shaped(self) -> dict:
         return {"docs": self.docs, "nodes": self.nodes, "rels": self.rels,
                 "mentions": self.mentions, "unresolved": len(self.unresolved),
                 "skipped_non_gmd": self.skipped_non_gmd,
@@ -1040,6 +1259,10 @@ class IngestStats:
                 "new linkage types: "
                 + ", ".join(sorted(self.linkage_types_added))
             )
+        if self.commit_unresolved:
+            lines.append(f"commit refs unresolved: {self.commit_unresolved} (outside a git "
+                         f"checkout, or git answered missing or ambiguous: linked to "
+                         f"commit/<written form>)")
         if self.pending_resolved:
             lines.append(f"pending refs resolved: {self.pending_resolved} "
                          f"(their target was ingested)")
@@ -1067,6 +1290,17 @@ class IngestStats:
             if len(self.unresolved) > 10:
                 lines.append(f"  ... and {len(self.unresolved) - 10} more")
         return "\n".join(lines)
+
+
+def _plain(v):
+    """A stats field as plain JSON: a set sorted, a path a string, containers element-wise."""
+    if isinstance(v, (set, frozenset)):
+        return sorted(_plain(x) for x in v)
+    if isinstance(v, (list, tuple)):
+        return [_plain(x) for x in v]
+    if isinstance(v, Path):
+        return str(v)
+    return v
 
 
 def _doc_authority(doc) -> float:
@@ -1961,12 +2195,14 @@ def ingest_gmd_paths(
                 f"{node.title}\n\n"
                 + "\n".join(node.body_lines[:8]).strip()
             )[:500]
+            # The attributes first, the structural keys after them (task 35.0 D2): an
+            # attribute named `line` or `level` used to overwrite the store's own key.
             meta = {
+                **node.attrs,
                 "doc": doc.doc_id, "anchor": node.id,
                 "level": node.level, "line": node.line,
                 "gmd_node": True,
                 **({"aliases": node.aliases} if node.aliases else {}),
-                **node.attrs,
             }
             eid = store.upsert_entity(
                 kind="concept", name=name,
@@ -2045,6 +2281,10 @@ def ingest_gmd_paths(
     # Bulk concept creation (mirrors add_concept, batched). Lazy import to
     # avoid a circular import with refmatrix.ingest (which calls this module).
     from refmatrix.ingest import _bulk_add_concepts
+
+    # `[[commit:<sha>]]` refs of the 0.2 docs (task 35.0 D2b): resolved to full shas with one
+    # `git cat-file --batch-check` per repository, as lint resolves them.
+    commit_full = _resolve_commit_refs(docs)
 
     pass2_processed = 0
     for doc in docs:
@@ -2230,12 +2470,27 @@ def ingest_gmd_paths(
                             link_batch.append(("lead", cid, src_eid, 1.0))
 
                 # rel: edges
+                _v02 = doc.gmd_version == "0.2"
                 for line_no, verb, target in node.rels:
                     _ensure_linkage(store, verb, stats)
                     resolved = False
                     _weight = _authority if _authority != 1.0 else None
                     for wm in _WIKILINK_RE.finditer(target):
                         ref = wm.group(1).strip()
+                        if _v02 and ref.startswith(_COMMIT_PREFIX):
+                            # a commit is a node, never a pending doc ref (L575)
+                            cid = _commit_node(store, doc, ref, commit_full, stats)
+                            store.link(verb, src_eid, cid, weight=_weight)
+                            store.add_evidence(verb, src_eid, cid, file=str(doc.path),
+                                               line=line_no, detail=f"rel: {verb} -> {ref}")
+                            if node.id == "root" and doc_eid != src_eid:
+                                store.link(verb, doc_eid, cid, weight=_weight)
+                                store.add_evidence(verb, doc_eid, cid, file=str(doc.path),
+                                                   line=line_no,
+                                                   detail=f"rel: {verb} -> {ref} (root-mirror)")
+                            stats.rels += 1
+                            resolved = True
+                            continue
                         target_doc, target_name = _target_name(doc.doc_id, ref)
                         target_eid = _resolve_ref(store, eid_by_name, target_doc, target_name)
                         if target_eid is None:
@@ -2285,6 +2540,11 @@ def ingest_gmd_paths(
 
                 # plain wikilinks → mentions linkage on resolved targets
                 for line_no, ref in node.refs:
+                    if _v02 and ref.startswith(_COMMIT_PREFIX):
+                        cid = _commit_node(store, doc, ref, commit_full, stats)
+                        store.link("mentions", cid, src_eid)
+                        stats.mentions += 1
+                        continue
                     target_doc, target_name = _target_name(doc.doc_id, ref)
                     anchor = _split_ref(ref)[1]
                     target_eid = _resolve_ref(store, eid_by_name, target_doc, target_name)

@@ -451,9 +451,14 @@ store, and no attribute lives only in the store. {#d2-source-why}
      production bridge: `ingest_gmd_paths`, with memory dirs ingested as the bridge ingests them
      (`as_memory=True`, `lenient=True`). No embedding runs.
   3. The scope is the PATHs given, else every GMD file that the store's tracked-files table
-     lists for its project partition and that exists on disk. Each `--memory-dir` is added and
-     goes to the memory partition, as the bridge sends it. A file whose mtime is newer than its
-     `last_synced` is stale in the store: it is skipped, counted and printed, never compared.
+     lists for its project partition, plus every GMD doc entity the store holds by path (A14,
+     the lead's green-350 A2: `clear_tracked_stamps` empties `tracked_files`, and `ingest-gmd`
+     leaves its files untracked, red-350's spec issue 1). Each `--memory-dir` is added and goes
+     to the memory partition, as the bridge sends it. A file whose mtime is newer than its
+     `last_synced` (with no tracked row: than the newest `updated_at` of its entities) is stale
+     in the store: it is skipped, counted and printed, never compared. Each pass keys scope,
+     stale rule, rebuild and comparison by partition (bug-674). A store entity whose file is gone
+     is named, counted and exits 1, never skipped (green-350's spec issue 2).
   4. It compares each GMD node entity (meta `gmd_node`) by name (`<doc id>#<anchor>`) within its
      partition, on its whole meta, as parsed JSON objects, so key order is not a difference.
      - **Compared:** every key. These are the node's attributes (D2: inline, then block) and the
