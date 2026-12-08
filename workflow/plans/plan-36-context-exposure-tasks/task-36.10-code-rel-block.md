@@ -73,8 +73,8 @@ from __future__ import annotations
 ## D2. The gate {#d2-gate}
 
 The toolkit's lint learns code blocks ([[#q1]]). Like every toolkit change, it lands upstream
-first (35.0 D6's order), and the SPEC gains a section, "Code files", that states D1.
-{#d2-lead}
+first (35.0 D6's order), and the SPEC gains a section, "Code files", that states D1. In that
+order, its upstream commit follows 35.4's `--json` (A2). {#d2-lead}
 
 - **Scope.** `lint.py --code <path>...` scans the `.py`, `.pyi`, `.sh`, `.bash` and `.zsh`
   files under the paths it is given. A file with no `rel:` substring is skipped by a byte
@@ -239,7 +239,7 @@ docstring and `from __future__` ([[spec-lessons#t-real-input]]). The E lines are
 ## Questions {#questions}
 
 For the lead (L562). Each gives options and my pick. The spec is written on the picks.
-{#questions-lead}
+**Answered by the lead (A2, 2026-12-08): Q1 to Q5 each (a).** {#questions-lead}
 
 1. **Q1 The gate's home** {#q1}: (a) the toolkit's lint learns code blocks (`--code`) and the
    SPEC states them, upstream first; (b) a refmatrix-only builtin check that imports lint's

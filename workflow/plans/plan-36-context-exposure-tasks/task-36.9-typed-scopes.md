@@ -216,7 +216,8 @@ opens no store and calls no daemon. {#d4-lead}
 - **Attribute values** (35.0's grammar, `_ATTR_LIST_RE`: a quoted value cannot hold `"`, and
   values are separated by spaces, not commas): the recorder writes `"` as `%22` and `%` as
   `%25` inside a quoted value, and `pool_sites` decodes them; nothing else is encoded ([[#q3]]).
-  ADR 0009 S7's example writes commas between attributes; the recorder writes spaces.
+  35.0's grammar stays as built (A2). The recorder writes spaces between attributes; ADR 0009
+  S7's example, which writes commas, is a doc fix the lead makes at the merge (A2).
 - **`at` is an attribute** by ADR 0009 S3 (A6), the one exception to 35.0's A2 convention that a
   sha naming a commit is an edge target: `at` is the confirmation point of the edge, not a
   relation of the item.
@@ -363,7 +364,8 @@ with 36.1, 36.8, 35.0 and row wh merged). {#red-lead}
   `scripts/lint-gmd.sh` (scope); `scripts/bug-site.py`, `scripts/bug-registry-tidy.py` (import).
 - Tests: `tests/test_typed_scopes.py` (new), `tests/test_instruction_checks.py`,
   `tests/test_verb_parity.py`, `tests/test_bug_site.py`, the file holding 35.0's A12.
-- Not in the branch: `~/.claude/MEMORY-RULES.md` (the lead, D8).
+- Not in the branch: `~/.claude/MEMORY-RULES.md` (the lead, D8); ADR 0009 S7's example,
+  commas to spaces (the lead, A2).
 
 {#files-body}
 
@@ -409,14 +411,17 @@ with 36.1, 36.8, 35.0 and row wh merged). {#red-lead}
 
 ## Questions {#questions}
 
-For the lead (L562), options and my pick; the spec is written on the picks.
+For the lead (L562), options and my pick; the spec is written on the picks. **Answered by the
+lead (A2, 2026-12-08): Q1, Q3, Q4 and Q5 each (a). Q2 goes to the user** (it changes
+MEMORY-RULES and 35.0 D1's "memory files stay 0.1"): open; D3's `needs-0.2` rule, D8's
+`gmd: "0.2"` lines and T4's 0.1 case stand on its pick (a) until the user answers.
 {#questions-lead}
 
 1. **Q1 The Family `other` and the type `other` share the anchor `#other`** {#q1}: (a) Family
    `other` takes no `mechanism:` scope (it names no mechanism; the column keeps it, L572);
    (b) every Family id gets a `family-` prefix; (c) the `other:` type's node is renamed
    (amending S1's example). **Pick (a).**
-2. **Q2 A memory with a `code:` scope, and 35.0 D1's "memory files stay 0.1"** (the sources
+2. **Q2 (open, for the user) A memory with a `code:` scope, and 35.0 D1's "memory files stay 0.1"** (the sources
    disagree: ADR 0009 S7 puts `[[code:]]` in memories; 35.0 reads namespaced targets only in
    0.2) {#q2}: (a) such a memory declares 0.2, and a namespaced target in a 0.1 doc is
    `needs-0.2`; (b) namespaced targets are read in every version (changes G1 for refs that
