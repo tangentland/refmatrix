@@ -291,16 +291,16 @@ def load_memory_items():
                     dm = re.match(r"(\d{4}-\d{2}-\d{2})", line)
                     key = f"{iid}#{anc}"
                     items.append({"key": key, "kind": "impression", "created": dm.group(1) if dm else created,
-                                  "text": line, "gist": cap(M9_GISTS.get(key) or first_sentence(re.sub(r"^\d{4}-\d{2}-\d{2}\s*\([^)]*\):\s*", "", line))),
+                                  "text": line, "src": line, "gist": cap(M9_GISTS.get(key) or first_sentence(re.sub(r"^\d{4}-\d{2}-\d{2}\s*\([^)]*\):\s*", "", line))),
                                   "alias": [anc]})
             else:
-                items.append({"key": iid, "kind": "impression", "created": created, "text": t,
+                items.append({"key": iid, "kind": "impression", "created": created, "text": t, "src": body(t),
                               "gist": cap(M9_GISTS.get(iid) or title), "alias": [iid]})
         elif mtype == "feedback" or iid.startswith("feedback_"):
-            items.append({"key": iid, "kind": "feedback", "created": created, "text": t,
+            items.append({"key": iid, "kind": "feedback", "created": created, "text": t, "src": body(t),
                           "gist": cap(title), "alias": [iid]})
         elif mtype in ("project", "reference") or iid.startswith(("project_", "reference_")):
-            items.append({"key": iid, "kind": "fact", "created": created, "text": t,
+            items.append({"key": iid, "kind": "fact", "created": created, "text": t, "src": body(t),
                           "gist": cap(title), "alias": [iid]})
     return items
 
@@ -312,24 +312,24 @@ def load_repo_items(sha: str):
     t = show(sha, "workflow/bullshit/IMPRESSIONS.md") or ""
     for line, anc in bullet_blocks(t):  # read at the cut commit, so present = available
         items.append({"key": f"bsd-impressions#{anc}", "kind": "impression",
-                      "created": "0000-00-00", "text": line,
+                      "created": "0000-00-00", "text": line, "src": line,
                       "gist": cap(first_sentence(re.sub(r"^\d{4}-\d{2}-\d{2}\s*\([^)]*\):\s*", "", line))),
                       "alias": [anc]})
     for path in tree(sha):
         if path.startswith("workflow/bullshit/") and "PATTERN" in path:
             pt = show(sha, path) or ""
             pid = (fm(pt, "id") or Path(path).stem).lower()
-            items.append({"key": pid, "kind": "classfix", "created": "0000-00-00", "text": pt,
+            items.append({"key": pid, "kind": "classfix", "created": "0000-00-00", "text": pt, "src": body(pt),
                           "gist": cap(fm(pt, "title") or pid), "alias": [pid]})
     for path in ("workflow/bug_registry.md", "workflow/finished/bugs.md"):
         for d in registry_rows(show(sha, path) or ""):
             items.append({"key": d["id"], "kind": "registry", "created": "0000-00-00",
-                          "text": d["files"], "seen": d["seen"], "alias": [d["id"]],
+                          "text": d["files"], "src": d["full"], "seen": d["seen"], "alias": [d["id"]],
                           "gist": cap(first_sentence(d["rc"]) or d["id"]), "family": d["family"]})
     st = show(sha, "workflow/spec-lessons.md") or ""
     for line, anc in re.findall(r"^\s*(?:-|\d+\.)\s*(.*\{#([\w-]+)\}.*)$", st, re.M):
         items.append({"key": f"spec-lessons#{anc}", "kind": "speclesson", "created": "0000-00-00",
-                      "text": line, "gist": cap(first_sentence(line)), "alias": [anc]})
+                      "text": line, "src": line, "gist": cap(first_sentence(line)), "alias": [anc]})
     return items
 
 
@@ -347,7 +347,7 @@ def registry_rows(rt: str):
             fcol = next(h for h in hdr if h.startswith("File"))
             rc = next((d[h] for h in hdr if h.lower().startswith("root")), "")
             m = re.match(r"\d+", d.get("Seen", "") or "")
-            out[c[0]] = {"id": c[0], "files": d.get(fcol, ""), "rc": rc,
+            out[c[0]] = {"id": c[0], "files": d.get(fcol, ""), "rc": rc, "full": line,
                          "seen": int(m.group(0)) if m else 1, "family": d.get("Family")}
     for m in re.finditer(r"^### (bug-\d+) \{#bug-\d+\}\n(.*?)(?=^### |\Z)", rt, re.M | re.S):
         sec = m.group(2)
@@ -355,7 +355,8 @@ def registry_rows(rt: str):
         rc = re.search(r"^- \*\*Root cause:\*\*\s*(.*)$", sec, re.M)
         sn = re.search(r"^- \*\*Seen:\*\*\s*(\d+)(?:.*?family\s+([\w-]+))?", sec, re.M)
         out[m.group(1)] = {"id": m.group(1), "files": f.group(1) if f else "", "rc": rc.group(1) if rc else "",
-                           "seen": int(sn.group(1)) if sn else 1, "family": sn.group(2) if sn else None}
+                           "full": sec, "seen": int(sn.group(1)) if sn else 1,
+                           "family": sn.group(2) if sn else None}
     return list(out.values())
 
 
@@ -417,6 +418,32 @@ def cue(name: str, info: dict, hop: bool):
                         files |= paths_in(st)
     return ({a for a in (area_of(p) for p in files) if a},
             {a for a in (mod_of(p) for p in files) if a})
+
+
+def cue_full(name: str, info: dict):
+    """A5: the one-hop cue's named files and its text (prompt, agent file, the specs and plans
+    the hop reaches), at the cut."""
+    sha = commit_at(info["ts"])
+    text = info["prompt"]
+    own = show(sha, f"workflow/agents/{name}.md")
+    if own:
+        text += "\n" + own
+    files = paths_in(text)
+    parts = [text]
+    hop = [p for p in list(files) if (p.startswith("workflow/plans/") or p.startswith("docs/adr/"))
+           and p.endswith(".md")]
+    for sid in set(re.findall(r"\b(task-[\w.\-]+?)(?:#|\b)", text)):
+        hop += [p for p in tree(sha) if p.startswith("workflow/plans/") and Path(p).stem == sid]
+    for p in dict.fromkeys(hop):
+        st = show(sha, p)
+        if st:
+            files |= paths_in(st)
+            parts.append(st)
+    return files, "\n".join(parts)
+
+
+def is_hub(path: str) -> bool:
+    return path in HUB_FILES or path.startswith(HUB_PREFIX)
 
 
 def defect_paths(rid: str, head_reg: dict) -> set[str]:
@@ -509,6 +536,20 @@ def main():
             raise SystemExit(f"gist over {GIST_MAX} B: {k}")
     repo_cache, reg_cites = {}, {}
     results = []
+    ranker, reg_cut = None, {}
+    if os.environ.get("A5"):
+        import ranking
+        pattern_ids = {}
+        for pth in (REPO / "workflow" / "bullshit").glob("*PATTERN*.md"):
+            pattern_ids[pth.name] = (fm(pth.read_text(), "id") or pth.stem).lower()
+        store = ranking.Store(ROOT / "catalog-copy.duckdb", pattern_ids)
+        from sentence_transformers import SentenceTransformer
+        model = SentenceTransformer("BAAI/bge-small-en-v1.5")
+        ranker = ranking.Ranker(store, ranking.load_classes(M9, MEM),
+                                {k: d["family"] for k, d in head_reg.items()},
+                                lambda ts: model.encode(ts, batch_size=64, normalize_embeddings=True))
+        print(f"A5 store: {len(store.links)} lessons with links, {len(store.functions)} functions",
+              file=sys.stderr)
     for r in rows:
         rid, source, cls, authors, priors, dfiles = (r + [""] * 6)[:6]
         priors = [p for p in priors.split("|") if p]
@@ -550,6 +591,11 @@ def main():
                 it["mods"] = mods_in(it["text"])
                 if it["key"] in gists:
                     it["gist"] = gists[it["key"]]
+                if ranker is not None:
+                    src = it.get("src", it["text"])
+                    it["doc"] = it["gist"] + " " + src.encode()[:600].decode(errors="ignore")
+                    it["derived_mods"] = {Path(p).stem.lower().lstrip("_") for p in paths_in(src)}
+                    it["idents"] = ranking.idents(src)
             keys = {it["key"] for it in pool}
             mode = ROLE_MODE.get(info["type"], "building")
             if name.startswith("arch-"):
@@ -576,6 +622,30 @@ def main():
                             "hit": [p for p in pool_priors if p in ks], "bytes": used, "items": len(ks),
                             "rank": {p: grank.get(p) for p in pool_priors}, "cand": len(gc),
                             "reach": {p: (p in reach) for p in pool_priors}}
+                if ranker is not None and hop:
+                    if sha not in reg_cut:
+                        reg_cut[sha] = {d["id"]: d for f in ("workflow/bug_registry.md", "workflow/finished/bugs.md")
+                                        for d in registry_rows(show(sha, f) or "")}
+                    cfiles, ctext = cue_full(name, info)
+                    U = {it["key"] for it in pool if (it["areas"] & areas_c) or not it["areas"]} | reach
+                    orders = ranker.rank_all(pool, U, ctext, cfiles, graph_concepts(areas_f),
+                                             reg_cut[sha], paths_in, is_hub)
+                    arow["a5_diag"] = ranker.last
+                    gl = {it["key"]: it["gist"] for it in pool}
+                    for oname, keys in orders.items():
+                        rk = {k: i + 1 for i, k in enumerate(keys)}
+                        for b in (2048, 4096):
+                            used = len("Lessons for this brief's areas (gist, id):\n".encode())
+                            ks = set()
+                            for k in keys:
+                                n = len(f"- {gl[k]} ({k.replace('impression_bsd_', '')})\n".encode())
+                                if used + n > b:
+                                    break
+                                used += n
+                                ks.add(k)
+                            arow["v"][f"a5-{oname}-{b}"] = {"hit": [p for p in pool_priors if p in ks],
+                                                           "bytes": used, "items": len(ks),
+                                                           "rank": {p: rk.get(p) for p in pool_priors}}
                 arow["areas_hop" if hop else "areas"] = sorted(areas_c)
                 arow["mods_hop" if hop else "mods"] = sorted(areas_f)
                 for modef, gen, fine in VARIANTS:
@@ -628,7 +698,8 @@ def main():
                                 "cand": len(cand)}
             row["authors"].append(arow)
         results.append(row)
-    json.dump(results, open(ROOT / f"replay-results{'' if STRENGTH == 'final' else '-' + STRENGTH}.json", "w"),
+    suffix = ('' if STRENGTH == 'final' else '-' + STRENGTH) + ('-a5' if os.environ.get("A5") else '')
+    json.dump(results, open(ROOT / f"replay-results{suffix}.json", "w"),
               indent=1, default=list)
     report(results)
 
