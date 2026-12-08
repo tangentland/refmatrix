@@ -1,0 +1,96 @@
+{
+  "code_sha": "3fdab570",
+  "corpus_sha": "3fdab570",
+  "root": "/private/tmp/m331qg0f51c_/refmatrix/.refmatrix",
+  "warm_ingest_s": 759.1,
+  "a_unchanged": {
+    "seconds": 29.1,
+    "delta": {
+      "entities": 1082,
+      "entity_links": 36,
+      "concepts": 0,
+      "tracked_files": 0,
+      "linkage_evidence": 0,
+      "seq_entities_id": 1092,
+      "facts.log bytes": 431679
+    },
+    "events": {
+      "entity": 1092,
+      "link": 121,
+      "pending_refs_clear": 2,
+      "rel_evidence_clear": 2,
+      "tombstone": 12,
+      "track": 978,
+      "unlink": 140
+    }
+  },
+  "b_edit": {
+    "row": "bug-055",
+    "seconds": 56.8,
+    "delta": {
+      "entities": 6401,
+      "entity_links": 24444,
+      "concepts": 0,
+      "tracked_files": 0,
+      "linkage_evidence": 7,
+      "seq_entities_id": 6489,
+      "facts.log bytes": 9084705
+    },
+    "events": {
+      "entity": 6489,
+      "evidence": 7,
+      "evidence_delete": 4,
+      "link": 24573,
+      "pending_refs_clear": 3,
+      "rel_evidence_clear": 3,
+      "tombstone": 10,
+      "track": 979,
+      "unlink": 24525
+    }
+  },
+  "d_sync_unchanged": {
+    "files": 2333,
+    "seconds": 16.3,
+    "delta": {
+      "entities": 0,
+      "entity_links": 0,
+      "concepts": 0,
+      "tracked_files": 0,
+      "linkage_evidence": 0,
+      "seq_entities_id": 0,
+      "facts.log bytes": 10301
+    },
+    "events": {
+      "untrack": 82
+    }
+  },
+  "e_sync_edit": {
+    "row": "bug-075",
+    "seconds": 29.3,
+    "delta": {
+      "entities": 5373,
+      "entity_links": 24404,
+      "concepts": 0,
+      "tracked_files": 0,
+      "linkage_evidence": 7,
+      "seq_entities_id": 5397,
+      "facts.log bytes": 8648188
+    },
+    "events": {
+      "entity": 5397,
+      "evidence": 7,
+      "evidence_delete": 4,
+      "link": 24404,
+      "pending_refs_clear": 1,
+      "rel_evidence_clear": 1,
+      "track": 1,
+      "unlink": 24404
+    }
+  },
+  "c_link": {
+    "present_calls": 10000,
+    "present_mean_ms": 2.5371,
+    "new_calls": 10000,
+    "new_mean_ms": 2.5019
+  }
+}

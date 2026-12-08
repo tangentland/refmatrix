@@ -273,6 +273,8 @@ my-project/
 │   ├── rmxd.pid                 # daemon pidfile
 │   ├── dirty.queue              # pending paths from PostToolUse hook
 │   ├── query.log                # JSONL telemetry
+│   ├── facts.log                # JSONL write events: the replay / replication log
+│   ├── facts.log.txn            # a transaction's events until its COMMIT (transient)
 │   ├── PRIMER.md                # auto-generated symbol primer
 │   └── CLAUDE.md                # briefing for Claude Code agents
 ├── .tldr/                       # populated by `llm-tldr`; rmx reads only
@@ -281,6 +283,15 @@ my-project/
 │       └── call_graph.json
 └── .tldrignore                  # exclusions (shared with llm-tldr)
 ```
+
+`facts.log` holds one event per write that changed something: a no-op writes no event (an
+unchanged entity upsert, an equal-mtime `track`, a re-link at an equal or NULL weight), and
+a re-derive of an edited doc logs only its delta, the `unlink`s of the edges the edit removed
+and the `link`s of those it added or reweighted (task 33.1). Events written inside a
+`transaction()` go to `facts.log.txn` and land in `facts.log` at its COMMIT, after its rows;
+a ROLLBACK removes them. A writer's open recovers a spool a crash left: a plain one is
+removed, a `facts.log.txn.committed.<size>` one appended once, and one that no longer matches
+the log is kept as `facts.log.txn.refused-<ts>` and named by `rmx daemon status`. {#facts-log}
 
 ## Where to go next {#where-to-go-next}
 

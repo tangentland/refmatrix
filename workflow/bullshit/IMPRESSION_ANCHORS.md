@@ -370,3 +370,5 @@ Folded 2026-11-25 (B1 F7) into [[impression_bsd_ledger_2026_11_14_15]]:
 - `imp-confirm-replays-r1-probes` → [[impression_bsd_ledger_2026_11_25#imp-confirm-replays-r1-probes]]. {#imp-confirm-replays-r1-probes}
 - `imp-capture-cwd-is-not-the-repo` → [[impression_bsd_ledger_2026_11_25#imp-capture-cwd-is-not-the-repo]]. {#imp-capture-cwd-is-not-the-repo}
 - `imp-disclosed-gap-needs-a-count` → [[impression_bsd_ledger_2026_11_25#imp-disclosed-gap-needs-a-count]]. {#imp-disclosed-gap-needs-a-count}
+- `imp-score-is-not-classifier` → [[impression_bsd_ledger_2026_12_08#imp-score-is-not-classifier]]. {#imp-score-is-not-classifier}
+- `imp-origin-chain-is-the-review-layout` → [[impression_bsd_ledger_2026_12_08#imp-origin-chain-is-the-review-layout]]. {#imp-origin-chain-is-the-review-layout}
