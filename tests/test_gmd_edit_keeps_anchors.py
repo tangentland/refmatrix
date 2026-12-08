@@ -1634,9 +1634,14 @@ def _subs(root: Path, rel: str) -> dict:
 
 
 def _events_naming(events: list, prefix: str) -> list:
+    """Graph events (entity, link, unlink, protect, tombstone...) naming a row under `prefix`.
+    Evidence ops are left out: 33.1 D3 keeps evidence's clear-and-add for an edited doc
+    (`task-33.1-stop-no-op-writes#d3-scope`), so an unchanged sub-row's `evidence_delete` +
+    `evidence` pair is by design (seen at 8c40228d, lane red-331b-7373d2d1)."""
     return [(e.get("op"), e.get("name") or e.get("e") or e.get("c")) for e in events
-            if any(isinstance(e.get(k), str) and e[k].startswith(prefix)
-                   for k in ("name", "e", "c"))]
+            if e.get("op") not in ("evidence", "evidence_delete", "rel_evidence_delete")
+            and any(isinstance(e.get(k), str) and e[k].startswith(prefix)
+                    for k in ("name", "e", "c"))]
 
 
 @pytest.mark.parametrize("edit", ["renamed", "removed"])
