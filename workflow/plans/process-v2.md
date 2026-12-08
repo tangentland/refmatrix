@@ -140,6 +140,7 @@ they show where the process is getting fat.
    groups); the verify set's importer sweep and repo guards on task runs (the lanes add guards to
    release runs only); rows 1g (the lead's merge read does it) and 1h (narrowing makes the
    re-find key moot); the commit checks handoff-ac, never-red, self-audit-section.
+   L608 (2026-12-08): task runs also carry the repo guards; LANE_GUARDS=0 is the one opt-out.
 2. Tests: the 115 per-round and per-bug test files (43k lines) fold into their feature files;
    process-only tests (~12k lines) cut to those that guard the live store and the generated
    config. One test-only change, one agent.

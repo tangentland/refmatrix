@@ -76,9 +76,11 @@ branch tree is clean. {#mutants-body}
 
 ## Open items {#open}
 
-- Not changed, asked of the lead (L562): the packaged neutral `ch-builder.md` template
-  `#one-path` step 5 ("no repo-wide guard set") and `workflow/plans/process-v2.md`
-  `#changes` item 1 (history).
+- Asked of the lead (L562), ruled: the packaged neutral `ch-builder.md` template `#one-path`
+  step 5 ("no repo-wide guard set") stays as written (project-neutral; this repo's rule is in
+  the overlay and `lane-verify`); `workflow/plans/process-v2.md` `#changes` item 1 keeps its
+  sentence and gains the line "L608 (2026-12-08): task runs also carry the repo guards;
+  LANE_GUARDS=0 is the one opt-out."
 - spec issues: none. red-0940cf's choices (the note's text, the `= 0` form) were followed.
   {#open-body}
 
@@ -92,7 +94,7 @@ SA-1 real:     LANE_GUARDS unset: scripts/lane-local.sh <clone> 0252af4f green-0
                (LANE_GUARDS=0: the run opted out)"
 SA-10 power:   red-0940cf's four tests fail at 225a130e (red-0940cf #tests); M1-M3 each fail
                them again (#mutants)
-SA-8 handoff:  the two texts the rulings do not name -> asked of the lead (#open); bug-648's
+SA-8 handoff:  the two texts the rulings did not name -> ruled by the lead (#open); bug-648's
                fixed status -> the lead, after the merge
 ```
 
