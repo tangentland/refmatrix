@@ -1601,6 +1601,17 @@ def memory_recall(root: Path, *, query: str | None = None, k: int = 10,
                 "warnings": []}
     t_call = _time.time()
     inv = tel.invocation_source()
+    # L600 (2026-12-08): `rmx switch prompt-recall off` pauses the prompt recall's push (the
+    # mod's `prompt.submit` lands here; the shell hook's `--stdin-json` form asks the same gate
+    # in `cli.memory_cmds`). A pull (no UserPromptSubmit caller, or an explicit call) still
+    # answers. Paused: no memories, nothing written (no query row, no events, no capture).
+    sw_warn: list = []
+    if trigger == "prompt" and push_caller() is not None and inv in ("hook", "mod"):
+        from refmatrix import switches as _sw
+        paused, sw_warn = _sw.paused_push(root, "prompt-recall")
+        if paused:
+            return {"memories": [], "mode": "paused", "widened": False, "since_seconds": None,
+                    "text": "", "warnings": sw_warn}
     ev_channel = tel.recall_channel(session_start=bool(session_start), stdin_json=False,
                                     recent=bool(recent or session_start), invocation=inv,
                                     trigger=trigger)
@@ -1626,6 +1637,8 @@ def memory_recall(root: Path, *, query: str | None = None, k: int = 10,
         res = _memory_recall_rows(root, trace=trace, embedder_policy=policy,
                                   channel=channel or (ev_channel if push else None),
                                   cue=cue_req, **params)
+        if sw_warn:                      # an unreadable switch marker, said on the answer too
+            res.setdefault("warnings", []).extend(sw_warn)
         if push:
             base_pack = dict(res)        # the packer's own result: the capture's blocks (31.5)
             held_view = recall_pack_holdout(root, uo_plan, list(res.get("memories") or []), res)
@@ -3548,20 +3561,13 @@ def scan_prompt(root: Path, *, text: str, session: str | None, max_tokens: int =
     # injection. The INVOCATION decides, not the push alone: the CLI marks every text render a
     # push (24.2a), and an explicit `rmx scan-prompt` still answers. Paused: no text, nothing
     # written (no query row, no events, no capture record, no hold-out).
+    # The gate and its unreadable-marker report are `switches.paused_push`'s (L600: one gate
+    # for every switchable point).
     switch_warnings: list = []
     if push_caller() is not None and _tel.invocation_source() in ("hook", "mod"):
         from refmatrix import switches as _sw
-        sw = _sw.state(root, "scan-prompt")
-        if sw.marker_error:
-            # An unreadable marker is not an answer (the walk fell through it), but it is SAID
-            # where the hook keeps it (bsd-0904 B2, L426): the generated command discards
-            # stderr, so the report goes to `switches.hook_reports_log()` (which `rmx switch
-            # scan-prompt` prints) as well as stderr, and on the call's warnings.
-            text = (f"marker UNREADABLE ({sw.marker_error}); "
-                    f"the switch reads {'ON' if sw.on else 'OFF'} (rule: {sw.rule})")
-            _sw.say_hook_report("scan-prompt", text)
-            switch_warnings.append(f"switch scan-prompt: {text}")
-        if not sw.on:
+        paused, switch_warnings = _sw.paused_push(root, "scan-prompt")
+        if paused:
             return {"text": "", "blocks": [], "warnings": switch_warnings}
     composite_root = root if composite else None
     # Task 31.5 S0 (release A, 2026-11-15): the injection capture's switch and mode, read ONCE
@@ -4175,6 +4181,21 @@ def curator(root: Path, action: typing.Literal["status", "drain"] = "status", *,
     try:
         if action == "status":
             out = gmd_curator.read_spool(root, max_entries=max_entries)
+            if not internal.get("drains") and _curator_hook_call():
+                # L600 (2026-12-08): `rmx switch curator off` pauses the line a hook or the
+                # mod's push says; the queue is read and kept, nothing is drained, and the line
+                # is not marked said (it is said once the switch is on again). An explicit
+                # `rmx curator status` (and any `--drain`) still answers.
+                from refmatrix import switches as _sw
+                paused, sw_warn = _sw.paused_push(root, "curator")
+                # The gate said an unreadable marker on stderr (the shell hook's surface, which
+                # `rmx curator status` would print a second time from `warnings`); a caller's
+                # (the mod's) host stderr reaches no transcript, so it gets it on `warnings`.
+                if sw_warn and CALLER.get() is not None:
+                    out["warnings"] = list(out.get("warnings") or []) + sw_warn
+                if paused:
+                    out["text"], out["shown"], out["paused"] = "", [], True
+                    return out
             out["text"], out["shown"] = _curator_line(root, out, limit=limit,
                                                       max_bytes=max_bytes)
             session = None if internal.get("drains") else _curator_hook_session()
@@ -4197,20 +4218,32 @@ def curator(root: Path, action: typing.Literal["status", "drain"] = "status", *,
     raise VerbArgsError(f"unknown curator action {action!r}")
 
 
+def _curator_hook_call() -> bool:
+    """True when a hook or the mod asks for the curator line (L600's `curator` switch): a
+    caller standing for a hook event (the mod's push), or the shell hook
+    (`RMX_INVOCATION_SOURCE=hook`, which HOOK_ENV exports). An agent's or an operator's
+    explicit `rmx curator status` is no hook call. The predicate `_curator_hook_session`
+    narrows to the calls that also name a session."""
+    from refmatrix import telemetry as _tel
+    c = CALLER.get()
+    if c is not None and c.hook_event:
+        return True
+    return _tel.invocation_source() == "hook"
+
+
 def _curator_hook_session() -> "str | None":
     """The session whose hook asks for the curator line, or None when the call is no hook's
     (task 24.6 A1 (4); bug-476, bsd-0904 B1). The mod's push names it on its caller
     (`hook_event` set, `session` the request's); the shell hook (`RMX_INVOCATION_SOURCE=hook`,
     which HOOK_ENV exports) reads `CLAUDE_CODE_SESSION_ID`, which Claude Code sets in every child
     of a session. An agent's explicit `rmx curator status` (or a mod call with no hook event) is
-    no hook call: it always gets the line."""
+    no hook call: it always gets the line. Which call is a hook's is `_curator_hook_call`."""
     import os
-    from refmatrix import telemetry as _tel
+    if not _curator_hook_call():
+        return None
     c = CALLER.get()
     if c is not None and c.hook_event:
         return (c.session or "").strip() or None
-    if _tel.invocation_source() != "hook":
-        return None
     return os.environ.get("CLAUDE_CODE_SESSION_ID", "").strip() or None
 
 
@@ -5317,7 +5350,8 @@ INTERNAL_CLI: dict[tuple[str, ...], str] = {
                           f"prints (task 26.7) — {_INTERNAL_DECISION}"),
     # L423 (1), 2026-12-01: an operator command, not an agent verb: it pauses an injection
     # point for a comparison (POP row 7); its logic is `refmatrix.switches`.
-    ("switch",): (f"the injection-point switch (scan-prompt pause, L423) — "
+    ("switch",): (f"the injection-point switch (scan-prompt pause L423; prompt-recall and "
+                  f"curator pauses L600) — "
                   f"{_INTERNAL_DECISION}"),
     # task 24.7 d9 (q1, L500): an operator command, not an agent verb: it writes the user's
     # Claude Code settings (CLAUDE_CODE_PLUGIN_DIRS) to load the deploy tree's mod, so only the

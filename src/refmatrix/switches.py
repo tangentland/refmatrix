@@ -6,7 +6,9 @@ stretch of real prompts and a dated record of when it was off, so the state outl
 (a marker file, as `rmx learn`'s does) and every flip is one appended JSON line.
 
 ONE table (`SWITCHES`) names every switchable injection point; row 7's tool-keyed points join
-it when they exist. The marker walk and the marker write are `learn_switch`'s (`first_marker`,
+it when they exist. L600 (2026-12-08) added `prompt-recall` and `curator`: prompt-time
+injection paused. Every point's push is gated by ONE function, `paused_push`, called where the
+hook AND the mod run the point (the verb or the command, never the generated hook text). The marker walk and the marker write are `learn_switch`'s (`first_marker`,
 `write_marker`), never a copy, so the unreadable-marker rule (said, never read silently; the
 walk falls through to the next scope) is the same for both switches.
 
@@ -51,8 +53,22 @@ SWITCH_LINES: dict[str, str] = {
     # that still answers while it is paused.
     "pauses-scan-prompt": ("the context block of the generated UserPromptSubmit scan-prompt "
                            "entry (a hook or mod push only: an explicit `rmx scan-prompt` still "
-                           "answers; the curator line, prompt recall and input capture are "
-                           "untouched)"),
+                           "answers; a paused push writes no query.log row, event or capture; "
+                           "the curator line and prompt recall have their own switches, input "
+                           "capture is untouched)"),
+    # L600 (2026-12-08): the prompt recall's pack, on the hook entry and the mod's push.
+    "pauses-prompt-recall": ("the memory pack of the generated UserPromptSubmit prompt-recall "
+                             "entry (a hook or mod push only: an explicit `rmx memory recall` "
+                             "still answers; a paused push writes no query.log row, event or "
+                             "capture; SessionStart recall, scan-prompt, the curator line and "
+                             "input capture are untouched)"),
+    # L600: the curator line, wherever a hook or the mod says it.
+    "pauses-curator": ("the curator line the generated hooks print (SessionStart and "
+                       "UserPromptSubmit) and the mod's prompt push adds (a hook or mod call "
+                       "only: an explicit `rmx curator status` still answers; a paused push "
+                       "writes no query.log row, event or capture, keeps the queue and does not "
+                       "mark the line said; scan-prompt, prompt recall and input capture are "
+                       "untouched)"),
     # The body of a scope's `<name>.off` marker file: the routes that write and clear it.
     "marker-body": ("off\n"
                     "# the rmx injection point {name!r} is PAUSED for this scope.\n"
@@ -75,6 +91,10 @@ def switch_line(cls: str, **fields: str) -> str:
 # The switchable injection points: name -> what turning it off pauses. One row per point.
 SWITCHES: dict[str, str] = {
     "scan-prompt": switch_line("pauses-scan-prompt"),
+    # L600 (the user, 2026-12-08): prompt-time injection paused; recall comes back keyed on the
+    # session's focus (plan 36), not on prompt words.
+    "prompt-recall": switch_line("pauses-prompt-recall"),
+    "curator": switch_line("pauses-curator"),
 }
 
 DIR_NAME = "switches"
@@ -157,6 +177,28 @@ def set_on(root: "str | os.PathLike | None", name: str, on: bool, *, scope: str)
     with open(log, "a", encoding="utf-8") as f:
         f.write(json.dumps(line, sort_keys=True) + "\n")
     return marker
+
+
+def paused_push(root: "str | os.PathLike | None", name: str) -> "tuple[bool, list[str]]":
+    """THE gate of a switchable injection point on a hook or mod push (L600, 2026-12-08):
+    `(paused, warnings)`. Each site decides whether its call IS a push (an explicit command is
+    not, and always answers); this decides whether the push is paused and says an unreadable
+    marker. Scan-prompt's verb, the prompt recall (CLI hook form and verb) and the curator verb
+    all ask it, so the check lives where the hook AND the mod run it, never only in generated
+    hook text (0930-CF1's class: config ahead of the runtime).
+
+    An unreadable marker is not an answer (the walk fell through it), but it is SAID where the
+    hook keeps it (bsd-0904 B2, L426): the generated command's stderr may be lost, so the report
+    goes to `hook_reports_log()` (which `rmx switch NAME` prints) as well as stderr, and on the
+    returned warnings."""
+    sw = state(root, name)
+    warnings: list[str] = []
+    if sw.marker_error:
+        text = (f"marker UNREADABLE ({sw.marker_error}); "
+                f"the switch reads {'ON' if sw.on else 'OFF'} (rule: {sw.rule})")
+        say_hook_report(name, text)
+        warnings.append(f"switch {name}: {text}")
+    return (not sw.on), warnings
 
 
 def last_flip(root: "str | os.PathLike | None", name: str) -> "tuple[dict | None, list[str]]":
