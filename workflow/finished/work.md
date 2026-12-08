@@ -278,3 +278,15 @@ The row as it stood: {#queue-finished-2026-12-07-lead}
 | 6d | **The bus wake** (L527, Q250; Q137's part of A1 (c)): the mod delivers a bus message into the session it is addressed to: the `prompt.submit` wake of an idle session and `rmx_bus_wait`, so a lead or agent is interrupted back instead of polling `mcp__rmx__bus_read` | **merged** (green-6d `acc539d2`; bug-605/606 by fix-605 `458e0924`) and in 0.93.0 (cut); release pass GO ([[bsd-0930b-0586298c]]); **next:** its live check ([[task-6d-bus-wake]] `#risk-real`) after the deploy | 0.93.0 (L530) | L527, L529, L530, Q137, L502 |
 
 {#queue-finished-2026-12-07-body}
+
+## Release 0.93.1 deployed (2026-12-07) {#release-0931-deployed}
+
+Moved from [[release-plan#queue-releases]] when it shipped. Deployed 2026-12-07 at `6eed8fd6`
+(tag `rmx--v0.93.1`; the release commit `822fe07e`); its suite, go / no-go (Q340, L581) and live
+check are in [[plan-of-plans#queue]] row 6. The row as it stood: {#release-0931-lead}
+
+| release | holds | state | fixed by |
+|---|---|---|---|
+| **0.93.1** | the patch release (L559): bug-626 (the prompt recall off the writer lock, 10 s), bug-208 (atomic save-state writes), bug-635, and the fix round of its release pass ([[bsd-0931-933bfa91]]) | [[plan-of-plans#queue]] row 6 | L559; POP row 6 |
+
+{#release-0931-body}

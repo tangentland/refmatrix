@@ -29,7 +29,7 @@ compared by E line with the last release's log (L404), the tag `rmx--v<version>`
 
 | release | holds | state | fixed by |
 |---|---|---|---|
-| **0.93.1** | the patch release (L559): bug-626 (the prompt recall off the writer lock, 10 s), bug-208 (atomic save-state writes), bug-635, and the fix round of its release pass ([[bsd-0931-933bfa91]]) | [[plan-of-plans#queue]] row 6 | L559; POP row 6 |
+| **0.93.2** | the patch (L603): chg-sw's `prompt-recall` and `curator` pause switches (L600) alone, from `rmx--v0.93.1` on `rel-0932` | **cutting** (the user's GO, L603): the bump, the full suite on `rmxtest7`, the merge back, the deploy, both switches off | L600, L603 |
 | **0.94.0** | **row 6b**, the bug-fix release (L504), with plan-35's 35.0, 35.3 and 35.4 and plan-33's 33.1 and 33.2 first (L534, L535), plan-34's 34.2, CF2 (0930-CF1's class fix, L545) and 26.5 `rmx memory organise` (L548); 29b and 34.1 moved to 0.95.0 (L549): [[plan-of-plans#queue]] | **queued** (POP rows 6b, 35, 1o). Inside the release (L549): the token savers first (plan-35, plan-33), then 26.5, CF2 (after 26.5, L548), 34.2 and 6b's fix groups; the full suite once on merged `master` as the gate (and 29b's baseline for 0.95.0); one release pass, one deploy | L504-L510; POP rows 6b, 29b |
 | **Row 7's releases** | the mod work (row 7, L361); plan-34's slices 1b, 1c, 2b, 2c and 3-7 beside it (L499, L508); the plan tasks 6b's triage places after row 7 | [[plan-of-plans#queue]] row 7; grouped into releases when row 7's specs are approved | L361, L505, L508, L509 |
 
