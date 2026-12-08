@@ -731,6 +731,8 @@ def _hook_writes(root) -> dict:
 # `onPromptSubmit` itself is not reached (no harness runs the mod against a Python store).
 
 _SWITCH_NAMES = ("scan-prompt", "prompt-recall", "curator")
+# The module's store keeps one curator spool, so the count grows across tests: match any count.
+_CURATOR_LINE = re.compile(r"curator-queue: \d+ ")
 
 
 def _curator_alone(cmd: str) -> str:
@@ -756,7 +758,7 @@ def _mod_push(root, prompt: str, session: str) -> "dict[str, bool]":
         cur = verbs.VERBS["rmx_curator"].run(root, {"action": "status"})
     return {"scan-prompt": "=== context for" in (scan.get("text") or ""),
             "prompt-recall": rec.get("mode") != "paused",
-            "curator": "curator-queue: 1 " in (cur.get("text") or "")}
+            "curator": _CURATOR_LINE.search(cur.get("text") or "") is not None}
 
 
 @pytest.mark.parametrize("scope", ["store", "global"])
@@ -775,20 +777,21 @@ def test_a_switch_pauses_only_its_own_block(supersede_store, tmp_path, monkeypat
     rmx_home.mkdir()
     monkeypatch.setenv("RMX_HOME", str(rmx_home))      # the mod push runs in this process
     calls = iter(range(1000))
+    tag = f"{name}-{scope}"         # sessions unique across the module's cases (bug-476 dedupe)
 
     def hook(cmd: str, event: str = "UserPromptSubmit") -> str:
         r = h.run_hook_bytes(cmd, root=root, RMX_HOME=str(rmx_home), envelope={
-            "session_id": f"sess-l600-{next(calls)}", "prompt": prompt,
+            "session_id": f"sess-l600-{tag}-{next(calls)}", "prompt": prompt,
             "hook_event_name": event, "cwd": "", "transcript_path": ""})
         assert r.returncode == 0, r.stderr[-2000:]
         return r.stdout.decode("utf-8")
 
     def hooks_say() -> "dict[str, bool]":
-        scan = hook(scan_cmd)
+        scan, start = hook(scan_cmd), hook(start_cmd, "SessionStart")
         return {"scan-prompt": "=== context for" in scan,
-                "curator": "curator-queue: 1 " in scan,
+                "curator": _CURATOR_LINE.search(scan) is not None,
                 "prompt-recall": bool(hook(recall_cmd).strip()),
-                "curator@SessionStart": "curator-queue: 1 " in hook(start_cmd, "SessionStart")}
+                "curator@SessionStart": _CURATOR_LINE.search(start) is not None}
 
     def switch(*args: str) -> str:
         r = h.run_rmx(["switch", name, *args], root=root, RMX_HOME=str(rmx_home))
@@ -810,7 +813,7 @@ def test_a_switch_pauses_only_its_own_block(supersede_store, tmp_path, monkeypat
     hook(recall_cmd)
     on = hooks_say()
     assert all(on.values()), f"control: with every switch on a block was missing: {on}"
-    mod_on = _mod_push(root, prompt, f"sess-l600-mod-{next(calls)}")
+    mod_on = _mod_push(root, prompt, f"sess-l600-mod-{tag}-{next(calls)}")
     assert all(mod_on.values()), f"control: the mod push missed a block: {mod_on}"
     if own is not None:
         w0 = _hook_writes(root)
@@ -828,7 +831,7 @@ def test_a_switch_pauses_only_its_own_block(supersede_store, tmp_path, monkeypat
         paused = {name} | ({"curator@SessionStart"} if name == "curator" else set())
         assert {b for b, said in off.items() if not said} == paused, (
             f"L600: `rmx switch {name} off` ({scope}) left the hooks saying {off}")
-        mod_off = _mod_push(root, prompt, f"sess-l600-mod-{next(calls)}")
+        mod_off = _mod_push(root, prompt, f"sess-l600-mod-{tag}-{next(calls)}")
         assert {b for b, said in mod_off.items() if not said} == {name}, (
             f"L600 / 0930-CF1: `rmx switch {name} off` ({scope}) left the mod push {mod_off}")
         if own is not None:
@@ -838,7 +841,7 @@ def test_a_switch_pauses_only_its_own_block(supersede_store, tmp_path, monkeypat
             assert w1 == w0, f"0904-S3: a paused {name} hook call wrote {w0} -> {w1}"
         out = explicit()
         want = {"scan-prompt": "=== context for", "prompt-recall": "# rmx recall",
-                "curator": "curator-queue: 1 "}[name]
+                "curator": "curator-queue: "}[name]
         assert want in out, f"an explicit `{name}` call was paused too: {out[:400]!r}"
     finally:
         switch("on", *flag)
@@ -875,7 +878,7 @@ def test_an_unreadable_switch_marker_is_reported_where_the_hook_keeps_it(
     assert "rmx scan-prompt" in scan_cmd and " 2>/dev/null" not in scan_cmd, scan_cmd
     cmd, said_it = {
         "scan-prompt": (scan_cmd, lambda out: "=== context for" in out),
-        "curator": (scan_cmd, lambda out: "curator-queue: 1 " in out),
+        "curator": (scan_cmd, lambda out: _CURATOR_LINE.search(out) is not None),
         "prompt-recall": (h.generated_cmd(root, "UserPromptSubmit", "memory recall"),
                           lambda out: bool(out.strip())),
     }[name]
@@ -943,7 +946,7 @@ def _switch_routes(text: str) -> "list[list[str]]":
 _PAUSES_ROUTES = {
     "scan-prompt": (["scan-prompt"], ["--text", _SUP["plain"]], "=== context for"),
     "prompt-recall": (["memory", "recall"], [_SUP["plain"], "--pack"], "# rmx recall"),
-    "curator": (["curator", "status"], [], "curator-queue: 1 "),
+    "curator": (["curator", "status"], [], "curator-queue: "),
 }
 
 
