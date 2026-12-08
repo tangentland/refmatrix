@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import json
 import os
+import posixpath
 import re
 import signal
 import subprocess
@@ -868,11 +869,103 @@ def _plan_status(text: "str | None") -> "str | None":
     return s.group(1).strip("'\"") if s else None
 
 
+# Task 35.3 D4: the POP's views read records (`<!-- gmd:view from=pop/queue/ ... -->`). The
+# marker grammar is SPEC §3's attribute list, read here without the vendored toolkit: this module
+# is packaged and cannot load `tools/gmd/lint.py`, so `pop_sources` reads the markers itself and
+# R10 holds it equal to `lint.view_sources` on the real POP.
+_VIEW_MARKER_RE = re.compile(r"^<!--\s*gmd:view(?:\s+(.*?))?\s*-->\s*$")
+_VIEW_PARAM_RE = re.compile(r'([a-zA-Z_][\w-]*)=("[^"]*"|\[[^\]]*\]|\S+)')
+_FENCE_RE = re.compile(r"^\s{0,3}(`{3,}|~{3,})")
+
+
+def _unfenced_lines(text: str) -> "list[tuple[int, str]]":
+    """(index, line) of every line of `text` outside a fenced code block: a marker shown as an
+    example inside a fence is no view."""
+    out: "list[tuple[int, str]]" = []
+    fence = ""
+    for i, ln in enumerate(text.splitlines()):
+        m = _FENCE_RE.match(ln)
+        if fence:
+            if m and m.group(1)[0] == fence[0] and len(m.group(1)) >= len(fence) \
+                    and not ln.strip()[len(m.group(1)):].strip():
+                fence = ""
+            continue
+        if m:
+            fence = m.group(1)
+            continue
+        out.append((i, ln))
+    return out
+
+
+def pop_sources(pop_text: "str | None") -> "list[str]":
+    """35.3 D4: the files the POP's views read, from its own `gmd:view` markers: each `from`
+    path (split on `,`, a quoted value's spaces kept inside it), joined to the POP's directory
+    and normalized, repo-relative; a directory keeps its trailing `/` and means the `*.md` files
+    directly in it. A fenced marker, a marker with no `from` and a path that leaves the repo add
+    nothing (lint reports them: `view-bad-param`, `view-source-outside`). A POP with no marker
+    has no sources, and pop-in-commit then behaves as before 35.3."""
+    base = posixpath.dirname(POP_REL)
+    out: "list[str]" = []
+    for _i, ln in _unfenced_lines(pop_text or ""):
+        m = _VIEW_MARKER_RE.match(ln)
+        if not m:
+            continue
+        params = dict(_VIEW_PARAM_RE.findall(m.group(1) or ""))
+        raw = params.get("from", "")
+        if len(raw) >= 2 and raw[0] == raw[-1] == '"':
+            raw = raw[1:-1]
+        for item in (x.strip() for x in raw.split(",")):
+            if not item or item.startswith("/"):
+                continue
+            path = posixpath.normpath(posixpath.join(base, item))
+            if path == ".." or path.startswith("../"):
+                continue
+            path += "/" if item.endswith("/") else ""
+            if path not in out:
+                out.append(path)
+    return out
+
+
+def _covered(path: str, sources: "list[str]") -> bool:
+    """`path` is a file the views read: named exactly, or a `*.md` directly in a source
+    directory."""
+    return any(path == s or (s.endswith("/") and path.startswith(s) and path.endswith(".md")
+                             and "/" not in path[len(s):]) for s in sources)
+
+
+def _pop_and_sources(env: _Env) -> "tuple[str | None, list[str]]":
+    """(the POP's text at the commit, else at its parent; the sources its markers name)."""
+    text = env.new(POP_REL)
+    if text is None:
+        text = env.old(POP_REL)
+    return text, pop_sources(text)
+
+
+def _own_change(env: _Env) -> "list[str]":
+    """The paths the commit itself changes against its first parent (a merge: its own change,
+    the branch's included), rename-blind (`--no-renames`, as every diff here): a `git mv` of a
+    record lists its source path, which a view reads, and not only its destination."""
+    if env.commit:
+        parents = _parents(env.repo, env.commit)
+        if parents:
+            out = _git(env.repo, "diff", "--name-only", "-z", "--no-renames", parents[0],
+                       env.commit).stdout
+        else:
+            out = _git(env.repo, "diff-tree", "-r", "--no-commit-id", "--name-only", "-z",
+                       "--no-renames", "--root", env.commit).stdout
+        return _names(out)
+    head = _rev(env.repo, "HEAD")
+    out = _git(env.repo, "diff", "--cached", "--name-only", "-z", "--no-renames",
+               *([head] if head else [])).stdout
+    return _names(out)
+
+
 def builtin_pop_in_commit(env: _Env) -> "list[str]":
     """R113: a merge, a release, a commit that changes the version line or a plan's
     `metadata.status` carries `workflow/plan-of-plans.md` (for a merge: the range changes it),
     and a merge or release changes every POP row its message names (L580 (3),
-    `_pop_rows_unchanged`).
+    `_pop_rows_unchanged`). Task 35.3 D4: "the POP" is the file or any record its views read
+    (`pop_sources`), so a commit that carries only the record it changed carries the POP.
     A project with no plan-of-plans on either side keeps none, and is not checked (packaged
     checks compile into every project, L304 (5); without this every merge of a project that
     has no POP would be stopped)."""
@@ -895,9 +988,14 @@ def builtin_pop_in_commit(env: _Env) -> "list[str]":
     # itself (AC-9 replay: 58649a55 and others carried the POP only there).
     if not why:
         return []
-    if POP_REL in env.files or env.old(POP_REL) != env.new(POP_REL):
+    _text, sources = _pop_and_sources(env)
+
+    def in_pop(paths: "list[str]") -> bool:
+        return any(p == POP_REL or _covered(p, sources) for p in paths)
+    if in_pop(env.files) or in_pop(_own_change(env)):
         return _pop_rows_unchanged(env)
-    return [f"{POP_REL} is not in this {env.on}, and " + "; ".join(why)
+    what = f"{POP_REL} (or a record its views read)" if sources else POP_REL
+    return [f"{what} is not in this {env.on}, and " + "; ".join(why)
             + ": the plan-of-plans changes in the same commit (R113)"] + _pop_rows_unchanged(env)
 
 
@@ -908,20 +1006,55 @@ _POP_NAMED_RE = re.compile(
     r"(?:(?:, and |, | and )[0-9A-Za-z](?:[\w-]*[0-9A-Za-z])?)*)")
 
 
+def _without_view_regions(text: str) -> str:
+    """`text` with every view region (a marker, its rendered rows, the end marker) taken out:
+    a rendered row is the records', and the records are what a reader judges (35.3 A2 (7))."""
+    keep, inside = [], False
+    unfenced = {i for i, _ln in _unfenced_lines(text)}
+    for i, ln in enumerate(text.splitlines()):
+        if i in unfenced and _VIEW_MARKER_RE.match(ln):
+            inside = True
+        elif inside and i in unfenced and re.match(r"^<!--\s*gmd:view-end\s*-->\s*$", ln):
+            inside = False
+            continue
+        if not inside:
+            keep.append(ln)
+    return "\n".join(keep)
+
+
 def _pop_row_cells(text: "str | None") -> "dict[str, list[dict[str, str]]]":
     """{row id: its rows} of every plan-of-plans table whose header has a `#` column (the queue
-    and the plans table; an id in both is one row for this check)."""
+    and the plans table; an id in both is one row for this check). A view's rendered region is
+    no table here (35.3: its rows are read from the records, `_pop_row_records`)."""
     out: "dict[str, list[dict[str, str]]]" = {}
-    for r in _table_rows(text or "", "#"):
+    for r in _table_rows(_without_view_regions(text or ""), "#"):
         out.setdefault(r.get("#", ""), []).append(r)
     return out
+
+
+def _pop_row_records(env: _Env, rid: str, sources: "list[str]") -> "tuple[bool, bool]":
+    """(known, changed) of row `rid`'s records: `<source dir><rid>.md`, or a source file whose
+    stem is `rid` (D1: the anchor is the file name), read at the first parent and at the
+    commit."""
+    paths = [s + f"{rid}.md" if s.endswith("/") else s for s in sources
+             if s.endswith("/") or posixpath.splitext(posixpath.basename(s))[0] == rid]
+    known = changed = False
+    for p in paths:
+        old, new = env.old(p), env.new(p)
+        if old is None and new is None:
+            continue
+        known = True
+        changed = changed or old != new
+    return known, changed
 
 
 def _pop_rows_unchanged(env: _Env) -> "list[str]":
     """L580 (3): a merge or a release commit that names `POP row <id>` changes that row, not
     only the file. Rows are compared against the first parent (the trunk side of a merge: the
     branch's change and the merge commit's own both show there). Tonight's miss (2026-12-07):
-    row 6 was named and left contradicting itself while another row of the file changed."""
+    row 6 was named and left contradicting itself while another row of the file changed.
+    Task 35.3 A2 (7): a row the POP's views read is its record, read at both sides; the
+    rendered region is never read, so an unrendered view neither hides nor fakes a change."""
     if env.on not in ("merge", "release"):
         return []
     named: "list[str]" = []
@@ -932,9 +1065,17 @@ def _pop_rows_unchanged(env: _Env) -> "list[str]":
     if not named:
         return []
     old, new = _pop_row_cells(env.old(POP_REL)), _pop_row_cells(env.new(POP_REL))
-    return [f"the {env.on} names POP row {rid}, and that row of {POP_REL} does not change in "
-            f"it: update the row the message names in the same commit (L580)"
-            for rid in named if (rid in old or rid in new) and old.get(rid) == new.get(rid)]
+    _text, sources = _pop_and_sources(env)
+    out = []
+    for rid in named:
+        in_table = rid in old or rid in new
+        table_changed = in_table and old.get(rid) != new.get(rid)
+        rec_known, rec_changed = _pop_row_records(env, rid, sources)
+        if (in_table or rec_known) and not (table_changed or rec_changed):
+            out.append(f"the {env.on} names POP row {rid}, and that row of {POP_REL} (its "
+                       f"table row or its record) does not change in it: update the row the "
+                       f"message names in the same commit (L580)")
+    return out
 
 
 def builtin_registry_row(env: _Env) -> "list[str]":

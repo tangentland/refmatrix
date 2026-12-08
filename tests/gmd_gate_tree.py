@@ -11,8 +11,9 @@ and this module copies exactly that set from the checkout, so a new gate file is
 wrapper and nothing here. A declared Python file that imports a module beside it must declare
 that module too (`#r6-imports`): otherwise every copied tree would fail at a distance.
 
-`tests/test_gmd_gate_tree.py` holds the acceptance tests and the bypass scan that keeps every
-other test from building a gate tree by hand. Fixture docs stay each caller's business; the one
+`tests/test_gmd_gate_tree.py` held the acceptance tests and the bypass scan that kept every
+other test from building a gate tree by hand; it was cut by `2c57b794` (test-fold-cull,
+2026-11-30), so neither runs today (bsd-353, 2026-12-08). Fixture docs stay each caller's business; the one
 exception is `ledger=True`, the minimal ledger doc the gate's third step needs as input (it
 exits 2 on a tree with no ledger doc, task 31.3 `#r3`).
 """
