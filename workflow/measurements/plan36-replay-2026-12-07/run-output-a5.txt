@@ -1,0 +1,113 @@
+in-pool rows 46; kinds {'registry': 18, 'impression': 14, 'classfix': 7, 'feedback': 5, 'fact': 5}
+| order | all (n 46) 2K / 4K | retrieval (n 29) 2K / 4K | salience (n 17) 2K / 4K | kind registry (n 18) 2K / 4K | kind impression (n 14) 2K / 4K | kind classfix (n 7) 2K / 4K | kind feedback (n 5) 2K / 4K | kind fact (n 5) 2K / 4K | rank median |
+| headline | 11 [0.14, 0.38] / 13 [0.17, 0.43] | 9 / 11 | 2 / 2 | 0 / 0 | 6 / 7 | 3 / 4 | 2 / 2 | 1 / 1 | 134 |
+| S0 | 6 [0.06, 0.26] / 10 [0.12, 0.36] | 4 / 7 | 2 / 3 | 0 / 0 | 2 / 5 | 1 / 2 | 3 / 4 | 0 / 0 | 324 |
+| R1a | 8 [0.09, 0.31] / 13 [0.17, 0.43] | 5 / 7 | 3 / 6 | 6 / 10 | 1 / 1 | 0 / 0 | 0 / 1 | 3 / 3 | 84 |
+| R1b | 5 [0.05, 0.23] / 7 [0.08, 0.28] | 2 / 3 | 3 / 4 | 3 / 5 | 1 / 1 | 0 / 0 | 0 / 0 | 1 / 1 | 223 |
+| R2a | 6 [0.06, 0.26] / 10 [0.12, 0.36] | 3 / 5 | 3 / 5 | 6 / 9 | 0 / 1 | 0 / 0 | 0 / 0 | 0 / 0 | 128 |
+| R2b | 7 [0.08, 0.28] / 10 [0.12, 0.36] | 3 / 4 | 4 / 6 | 6 / 8 | 1 / 1 | 0 / 0 | 0 / 0 | 0 / 1 | 203 |
+| R3 | 1 [0.00, 0.11] / 1 [0.00, 0.11] | 1 / 1 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 1 / 1 | 0 / 0 | 331 |
+| R4 | 1 [0.00, 0.11] / 1 [0.00, 0.11] | 1 / 1 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 1 / 1 | 0 / 0 | 334 |
+| R5 | 6 [0.06, 0.26] / 10 [0.12, 0.36] | 3 / 4 | 3 / 6 | 6 / 8 | 0 / 1 | 0 / 0 | 0 / 0 | 0 / 1 | 197 |
+
+headline 2K: ['0930-B3', '315-r1-S4', '31a-spec-r1-B2', '31b-spec-r1-B2', 'bug-198', 'bug-224', 'bug-278', 'bug-564', 't02-r1-B2', 't03-r1-B1', 't03-r1-S3']
+headline 4K only: ['0910-B1', 'bug-200']
+S0 2K: ['315-r1-S4', 'bug-224', 'bug-278', 'bug-564', 't03-r1-S3', 't06-r1-b-2']
+S0 4K only: ['31a-spec-r1-B2', '31b-spec-r1-B2', 'cah-r1-s-2', 't03-r1-B1']
+R1a 2K: ['311-r1-B1', 'b318-r1-B1', 'bug-199', 'bug-254', 'bug-634', 'cah-r1-b-1', 'cah-r1-b-2', 'h1c2-r1-B1']
+R1a 4K only: ['0902-r1-B1', 'bug-208', 'bug-285', 'bug-565', 't06-r1-b-1']
+R1b 2K: ['311-r1-B1', 'bug-199', 'bug-254', 'bug-634', 'h1c2-r1-B1']
+R1b 4K only: ['0904-B2', 'b318-r1-B1']
+R2a 2K: ['b318-r1-B1', 'bug-199', 'bug-208', 'bug-285', 'bug-634', 'h1c2-r1-B1']
+R2a 4K only: ['0902-r1-B1', 'bug-254', 'bug-565', 'bug-575']
+R2b 2K: ['0904-B2', '31a-spec-r1-B1', 'bug-199', 'bug-208', 'bug-254', 'bug-634', 'h1c2-r1-B1']
+R2b 4K only: ['0902-r1-B1', '311-r1-B1', 'b318-r1-B1']
+R3 2K: ['bug-224']
+R3 4K only: []
+R4 2K: ['bug-224']
+R4 4K only: []
+R5 2K: ['0904-B2', 'b318-r1-B1', 'bug-199', 'bug-208', 'bug-634', 'h1c2-r1-B1']
+R5 4K only: ['0902-r1-B1', '311-r1-B1', 'bug-254', 't02-r1-S3']
+
+union of all A5 orders at 4K: 27 ['0902-r1-B1', '0904-B2', '311-r1-B1', '315-r1-S4', '31a-spec-r1-B1', '31a-spec-r1-B2', '31b-spec-r1-B2', 'b318-r1-B1', 'bug-199', 'bug-208', 'bug-224', 'bug-254', 'bug-278', 'bug-285', 'bug-564', 'bug-565', 'bug-575', 'bug-634', 'cah-r1-b-1', 'cah-r1-b-2', 'cah-r1-s-2', 'h1c2-r1-B1', 't02-r1-S3', 't03-r1-B1', 't03-r1-S3', 't06-r1-b-1', 't06-r1-b-2']
+headline 4K not reached by any A5 order: ['0910-B1', '0930-B3', 'bug-198', 'bug-200', 't02-r1-B2']
+never reached (any A5 order or headline, 4K): ['267-B5', '267e-B6', '294a-r1-b-1', '294a-r1-s-1', '311r6-r1-B2', '31b-spec-r1-B1', 'bug-171', 'bug-253', 'bug-286', 'bug-563', 'bug-649', 'i1e-r1-B2', 't02-r1-B1', 't08-r1-S2']
+
+diag U: median 1186, min 664, max 1322
+diag seeds: median 324, min 32, max 557
+diag fn_seeds: median 292, min 32, max 520
+diag F1: median 3754, min 1449, max 4763
+diag F2: median 4116, min 3611, max 4720
+cue families empty: 1 of 60 ; cue classes empty: 15
+
+ROWS | id | class | kinds | headline 2/4 | S0 | R1a | R1b | R2a | R2b | R3 | R4 | R5 (2K4K bits) | best A5 rank (order)
+ROW | 31a-spec-r1-B1 | sal | registry | 00 | 00 | 00 | 00 | 00 | 11 | 00 | 00 | 00 | 12 (R2b)
+ROW | 31a-spec-r1-B2 | ret | impression | 11 | 01 | 00 | 00 | 00 | 00 | 00 | 00 | 00 | 31 (S0)
+ROW | 31b-spec-r1-B1 | ret | impression | 00 | 00 | 00 | 00 | 00 | 00 | 00 | 00 | 00 | 548 (R1a)
+ROW | 31b-spec-r1-B2 | ret | impression | 11 | 01 | 00 | 00 | 00 | 00 | 00 | 00 | 00 | 29 (S0)
+ROW | t02-r1-B1 | ret | classfix | 00 | 00 | 00 | 00 | 00 | 00 | 00 | 00 | 00 | 52 (S0)
+ROW | t02-r1-B2 | ret | impression | 11 | 00 | 00 | 00 | 00 | 00 | 00 | 00 | 00 | 32 (S0)
+ROW | t03-r1-B1 | ret | classfix+impression | 11 | 01 | 00 | 00 | 00 | 00 | 00 | 00 | 00 | 19 (S0)
+ROW | t06-r1-b-1 | sal | feedback | 00 | 00 | 01 | 00 | 00 | 00 | 00 | 00 | 00 | 23 (R1a)
+ROW | t06-r1-b-2 | sal | feedback | 00 | 11 | 00 | 00 | 00 | 00 | 00 | 00 | 00 | 10 (S0)
+ROW | 294a-r1-b-1 | ret | impression | 00 | 00 | 00 | 00 | 00 | 00 | 00 | 00 | 00 | 281 (R1a)
+ROW | cah-r1-b-1 | ret | fact+registry | 00 | 00 | 11 | 00 | 00 | 00 | 00 | 00 | 00 | 11 (R1a)
+ROW | cah-r1-b-2 | ret | fact+registry | 00 | 00 | 11 | 00 | 00 | 00 | 00 | 00 | 00 | 11 (R1a)
+ROW | t02-r1-S3 | sal | registry | 00 | 00 | 00 | 00 | 00 | 00 | 00 | 00 | 01 | 26 (R5)
+ROW | 315-r1-S4 | ret | impression | 11 | 11 | 00 | 00 | 00 | 00 | 00 | 00 | 00 | 7 (S0)
+ROW | 294a-r1-s-1 | ret | impression | 00 | 00 | 00 | 00 | 00 | 00 | 00 | 00 | 00 | 300 (R1b)
+ROW | cah-r1-s-2 | sal | feedback | 00 | 01 | 00 | 00 | 00 | 00 | 00 | 00 | 00 | 22 (S0)
+ROW | t08-r1-S2 | ret | impression | 00 | 00 | 00 | 00 | 00 | 00 | 00 | 00 | 00 | 174 (S0)
+ROW | t03-r1-S3 | sal | feedback | 11 | 11 | 00 | 00 | 00 | 00 | 00 | 00 | 00 | 4 (S0)
+ROW | b318-r1-B1 | ret | registry | 00 | 00 | 11 | 01 | 11 | 01 | 00 | 00 | 11 | 4 (R2a)
+ROW | 311r6-r1-B2 | ret | impression | 00 | 00 | 00 | 00 | 00 | 00 | 00 | 00 | 00 | 113 (S0)
+ROW | i1e-r1-B2 | sal | registry | 00 | 00 | 00 | 00 | 00 | 00 | 00 | 00 | 00 | 62 (R2a)
+ROW | 311-r1-B1 | sal | fact | 00 | 00 | 11 | 11 | 00 | 01 | 00 | 00 | 01 | 5 (R1b)
+ROW | h1c2-r1-B1 | sal | registry | 00 | 00 | 11 | 11 | 11 | 11 | 00 | 00 | 11 | 1 (R1a)
+ROW | 267e-B6 | ret | classfix | 00 | 00 | 00 | 00 | 00 | 00 | 00 | 00 | 00 | 45 (R1a)
+ROW | 267-B5 | sal | classfix | 00 | 00 | 00 | 00 | 00 | 00 | 00 | 00 | 00 | 45 (R1a)
+ROW | 0904-B2 | sal | registry | 00 | 00 | 00 | 01 | 00 | 11 | 00 | 00 | 11 | 9 (R2b)
+ROW | 0910-B1 | ret | classfix | 01 | 00 | 00 | 00 | 00 | 00 | 00 | 00 | 00 | 51 (S0)
+ROW | 0930-B3 | sal | classfix | 11 | 00 | 00 | 00 | 00 | 00 | 00 | 00 | 00 | 59 (S0)
+ROW | 0902-r1-B1 | sal | registry | 00 | 00 | 01 | 00 | 01 | 01 | 00 | 00 | 01 | 13 (R2a)
+ROW | bug-286 | ret | impression | 00 | 00 | 00 | 00 | 00 | 00 | 00 | 00 | 00 | 171 (S0)
+ROW | bug-278 | ret | impression | 11 | 11 | 00 | 00 | 00 | 00 | 00 | 00 | 00 | 8 (S0)
+ROW | bug-171 | sal | fact | 00 | 00 | 00 | 00 | 00 | 00 | 00 | 00 | 00 | 167 (R3)
+ROW | bug-285 | sal | registry | 00 | 00 | 01 | 00 | 11 | 00 | 00 | 00 | 00 | 10 (R2a)
+ROW | bug-254 | ret | impression | 00 | 00 | 11 | 11 | 01 | 11 | 00 | 00 | 01 | 8 (R1b)
+ROW | bug-208 | ret | registry | 00 | 00 | 01 | 00 | 11 | 11 | 00 | 00 | 11 | 13 (R2a)
+ROW | bug-199 | ret | registry | 00 | 00 | 11 | 11 | 11 | 11 | 00 | 00 | 11 | 2 (R1b)
+ROW | bug-253 | ret | registry | 00 | 00 | 00 | 00 | 00 | 00 | 00 | 00 | 00 | 29 (R2a)
+ROW | bug-198 | ret | fact | 11 | 00 | 00 | 00 | 00 | 00 | 00 | 00 | 00 | 40 (S0)
+ROW | bug-200 | ret | impression | 01 | 00 | 00 | 00 | 00 | 00 | 00 | 00 | 00 | 41 (R1a)
+ROW | bug-224 | ret | feedback | 11 | 11 | 00 | 00 | 00 | 00 | 11 | 11 | 00 | 1 (R3)
+ROW | bug-563 | ret | registry | 00 | 00 | 00 | 00 | 00 | 00 | 00 | 00 | 00 | 80 (R4)
+ROW | bug-564 | ret | classfix | 11 | 11 | 00 | 00 | 00 | 00 | 00 | 00 | 00 | 16 (S0)
+ROW | bug-565 | ret | registry | 00 | 00 | 01 | 00 | 01 | 00 | 00 | 00 | 00 | 18 (R2a)
+ROW | bug-575 | sal | registry | 00 | 00 | 00 | 00 | 01 | 00 | 00 | 00 | 00 | 23 (R2a)
+ROW | bug-634 | sal | registry | 00 | 00 | 11 | 11 | 11 | 11 | 00 | 00 | 11 | 1 (R1a)
+ROW | bug-649 | ret | registry | 00 | 00 | 00 | 00 | 00 | 00 | 00 | 00 | 00 | 1000000 (R1a)
+in-pool rows whose cue text names a prior: 5 ['0902-r1-B1', 'bug-285', 'bug-634', 'h1c2-r1-B1', 't03-r1-S3']
+headline 2K: 11 reached; 10 with no prior named in the cue
+headline 4K: 13 reached; 12 with no prior named in the cue
+S0 2K: 6 reached; 5 with no prior named in the cue
+S0 4K: 10 reached; 9 with no prior named in the cue
+R1a 2K: 8 reached; 6 with no prior named in the cue
+R1a 4K: 13 reached; 9 with no prior named in the cue
+R1b 2K: 5 reached; 3 with no prior named in the cue
+R1b 4K: 7 reached; 5 with no prior named in the cue
+R2a 2K: 6 reached; 3 with no prior named in the cue
+R2a 4K: 10 reached; 6 with no prior named in the cue
+R2b 2K: 7 reached; 5 with no prior named in the cue
+R2b 4K: 10 reached; 7 with no prior named in the cue
+R3 2K: 1 reached; 1 with no prior named in the cue
+R3 4K: 1 reached; 1 with no prior named in the cue
+R4 2K: 1 reached; 1 with no prior named in the cue
+R4 4K: 1 reached; 1 with no prior named in the cue
+R5 2K: 6 reached; 4 with no prior named in the cue
+R5 4K: 10 reached; 7 with no prior named in the cue
+post-hoc split 4 KB = headline 2K + R1a 2K: 19; not cue-named 16; ret 14 sal 5
+post-hoc split 4 KB = headline 2K + R1b 2K: 16; not cue-named 13; ret 11 sal 5
+post-hoc split 4 KB = headline 2K + R2a 2K: 17; not cue-named 13; ret 12 sal 5
+post-hoc split 4 KB = headline 2K + R2b 2K: 18; not cue-named 15; ret 12 sal 6
+post-hoc split 4 KB = headline 2K + R5 2K: 17; not cue-named 14; ret 12 sal 5
