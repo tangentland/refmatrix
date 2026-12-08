@@ -68,3 +68,39 @@ three rows were seen again today. Named teammates get no preloaded skills (bug-6
 limits: tool_calls=300 commits=8 lane_runs=4 active_min=150
 
 ## Amendments {#amendments}
+
+### A1 (the lead, 2026-12-08): the fix round for bsd-331's L448 review {#a1}
+
+**Kind:** bug fix (tests plus one docstring line), one agent, no red run. bsd-331 confirms by
+re-running its mutants m10, m12, m13, m17 and m18 on your fixed sha. **Where:** this clone,
+branch `fix-g4`, from `ced21c14`. Do not merge master.
+
+**Read:** the review, `/Users/tholley/claude_tools/refmatrix/workflow/bullshit/bsd-g4-68628c1e.md`
+(read-only; on master at `9c54c996`): `#b1`, `#b2`, `#s1`, `#m1`, `#m2`, `#mutants`.
+
+1. **B1 + S1, one commit.** The 5-case test (`tests/test_stm_rationale_capture.py`, the one whose
+   docstring says "recall-state counts it") also reads its row through
+   `handoff.session_pointer_anomalies(root)`: exactly one `STM hook failures in 24h:
+   milestone-unreadable x1` clause, no session-pointer clause, and an empty list for another
+   root. Fix `handoff.py:997`'s docstring to name `stm.STM_HOOK_REASONS` (all four reasons).
+2. **B2.** Extend `test_an_agents_events_stay_out_of_the_leads_focus_and_digest`
+   (`tests/test_stm.py:677`), do not add a file: `focus topics` (through the verb or CLI users
+   call, as the test reads `focus context`) shows the lead's file and none of the agent's refs.
+   **Ruling (the lead):** the `input` and `say` origin tags stay and are pinned: an `input` and a
+   `say` event carrying `agent_id` get `origin: agent:<id>` and stay out of the lead's focus, as
+   a parametrized case. They make bug-683's reopen condition visible, so they are not removed.
+3. **Registry rows,** in `workflow/bug_registry.md`'s `#new` table with the M8 columns:
+   - **bug-682** = M1: the stderr line says "no milestone recorded" for the head, diff,
+     rationale and comments steps, where the milestone was recorded. Status open, Seen 1; it
+     waits for a second sighting (L599). Do not fix it in this round.
+   - **bug-683** = M2: an agent's `UserPromptSubmit` would run the lead's snapshot and sweep;
+     no producer seen. Status `withdrawn: no producer seen (0 agent input lines in 46); reopen if
+     a ring shows an input line with origin agent:` (L577).
+4. **Run** the three test files once on a lane at your committed sha (`scripts/lane-mini.sh`,
+   else `lane-local.sh`); give the tally from the log. No mutant runs: they are bsd-331's.
+5. **Summary:** an `#a1` section in your implementation summary with the sha, the tally, and
+   SA-10 for each new assertion (which mutant of bsd-331's it is meant to kill).
+
+Report the sha to the lead by SendMessage when done or blocked.
+
+limits: tool_calls=210 commits=9 lane_runs=3 active_min=75
