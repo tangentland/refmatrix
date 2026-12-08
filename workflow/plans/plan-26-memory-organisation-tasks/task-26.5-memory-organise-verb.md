@@ -397,7 +397,7 @@ daemon's `ingest_gmd` op, which takes an explicit `marker_roots` before deriving
 one `Error:` line naming the target. It resolves no store: an explicit `--as-memory` call writes
 the store it wrote before ([[refmatrix/adr-0005-memory-dir-layout#store-resolution]]).
 `ingest_gmd.py` is not edited. Rows a pre-fix ingest mis-typed are AC-2's `mtype_repair`,
-repaired by AC-4 step 7 (R-264b). R17, R18. {#d8-body}
+repaired by AC-4 step 7 (R-264b). R17, R18. **L606 (the lead, 2026-12-08, green-265's ask):** "None" refuses a FILE target only; a directory `memdir_of` cannot place is its own memdir, as before (an unmarked directory outside `~/.claude/projects` cannot be told from a top-level memdir), and R17's `[subdir x unresolvable]` cases assert that. {#d8-body}
 
 ### AC-8. Backup, lock and safety on the user's own dir {#d10-live-safe}
 
