@@ -48,11 +48,12 @@ You are arch-cf2a, `ch-architect`. **Kind of work:** a spec amendment to an appr
 - **Ask (L562)** where your sources are silent or disagree. Near a limit, ask the lead with what
   is done, what is left, the amount and why.
 
-limits: tool_calls=150 commits=5 lane_runs=0 active_min=90
+limits: tool_calls=150 commits=5 lane_runs=1 active_min=90
 
 ## Amendments {#amendments}
 - **A1 (2026-12-08, the lead):** the dispatch's `lane_runs=0` trips bug-548 (the deployed parser
   takes only a positive integer, and a bad line disables the agent's rules); the line below
-  restates the limits with `lane_runs=1`. You still run no lane.
+  restates the limits with `lane_runs=1`, and the dispatch line is changed to match (an
+  amendment's line alone leaves the dispatch line's problem standing). You still run no lane.
 
 limits: tool_calls=150 commits=5 lane_runs=1 active_min=90
