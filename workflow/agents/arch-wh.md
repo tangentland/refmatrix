@@ -59,3 +59,11 @@ limits: tool_calls=500 commits=12 lane_runs=1 active_min=240
   merges (D6 needs 0.2). The two hand-written sites cut at an inner `"` are the lead's
   (bug-659's literal among them): the sweep's "unprovable at their sha" count names them, and the
   lead rewrites them with `bug-site.py` once it lands.
+- **A2 (asks on 36.9 `569f77b1` and 36.10 `40596fee`; the lead):** 36.9 Q1 (a): Family `other`
+  takes no mechanism scope. Q3 (a): `%22` and `%25` inside a value, decoded by `pool_sites`;
+  35.0's attribute grammar stays as built (green-350 is building it now). The recorder prints
+  spaces, and the spec names ADR 0009 S7's comma example as a doc fix the lead makes at the
+  merge. Q4 (a), Q5 (a). **Q2 goes to the user** (it changes MEMORY-RULES and 35.0 D1's
+  "memory files stay 0.1"); fold the rest and leave Q2's answer open. 36.10 Q1-Q5 each (a); its
+  upstream lint commit follows 35.4's `--json` in D6's order. The POP lines stay the lead's at
+  the merge (A1). The lead's whole-spec review of 36.9 and 36.10 follows as A3.
