@@ -58,3 +58,16 @@ limits: tool_calls=450 commits=15 lane_runs=8 active_min=240
   fixture) is a duplicate-id data defect: write it as **bug-665** (Family `graph-consistency`,
   the M8 columns; the class fix is a duplicate id in the corpus refused or keyed by path), and
   report AC-6 (a) as 0 outside bug-665 with the event census as evidence.
+- **A3 (2026-12-08, the lead): GREEN of fix round 331b** (bsd-331 HOLD, `workflow/bullshit/bsd-331-8c40228d.md`).
+  Starts only on the lead's message naming red-331b's sha: merge it, never change its tests.
+  (B1) one ADR lookup that ingest and sync share, by the GMD doc row (no `LIKE '%/adr/%'` or
+  relpath-twin dependency); (B2) the lead's (a), on the one keep path both routes take: clear
+  stale `<rel>::*` sub-rows and `<doc>#*` anchors' edges, writing nothing for unchanged ones;
+  (S1) the code: append any pending `.committed` spool before a new append, so the three texts
+  bsd-331 names hold (check each); (S2) AC-6 gains a sync leg (an unchanged `rmx sync` of the
+  corpus and one edit through sync), re-measured; (M2) one naming rule for an `id:`-only doc on
+  both routes. Mutants: one per fix site, as A1's queue. Run red-331b's tests and the touched
+  files' tests once on a lane at your committed sha; update the summary. bsd-331's pass 2
+  follows.
+
+limits: tool_calls=650 commits=25 lane_runs=12 active_min=360
