@@ -91,8 +91,14 @@ On bsd-350's review (`bsd-sw-2c97920e`: GO once S1 lands, 0 BULLSHIT), after mer
 - **S2:** `test_a_paused_curator_line_is_said_once_the_switch_is_on`: one session's hook call
   while `curator` is off prints nothing, and the same session's call once it is on prints the
   line. bsd-350's mutant `852845ce` (marks the line said while paused) is its target.
+  The mutant, put on scratch commit `5d1bb894` over `044ffbc3` with `git commit-tree`, fails it
+  on the mini (log `chg-sw-mut-s2`, 1 failed, exit 1): E `AssertionError: bsd-350 S2: the line
+  paused in session sess-s2-said was marked said, so the same session's hook printed '' once
+  the switch was on` (recorded by the lead: the lane limit stopped chg-sw's edit).
 - **M1:** the mod-path check asserts the paused block's pushed text is `""` (recall included);
   recall's on-control stays "mode is not paused".
+- **Lane `chg-sw-3`** at `044ffbc3` (`tests/test_scan_prompt_dedup.py`, `tests/test_verb_parity.py`):
+  250 passed, exit 0 (the lead's read of the log).
 
 rel: amends -> [[agent-brief-chg-sw#amendments]]
 
