@@ -432,6 +432,11 @@ _AC7 = {
     "pop-in-commit/view-reads-another-dir": False,
     "pop-in-commit/pop-record-archived-by-git-mv": False,
     "pop-in-commit/plan-status-with-unread-md": True,
+    # Task 35.3 A2 (7): L580's row check reads the records (D4), never the rendered view: a
+    # merge naming `POP row a` that changes only row a's record (the view left unrendered)
+    # passes; one that changes row b's record and not row a's is stopped for row a.
+    "pop-in-commit/record-merge-names-row-changed": False,
+    "pop-in-commit/record-merge-names-row-unchanged": True,
     # Task 35.3 G2: open-findings reads OPEN.md's rendered view over the finding records.
     "open-findings/records-release-names-nothing": True,
     "open-findings/records-release-rules-the-row": False,
@@ -587,7 +592,9 @@ _RECORD_STATES = {"pop-in-commit/plan-status-with-pop-record": "pop/queue",
                   "pop-in-commit/pop-record-in-merge-commit-itself": "pop/queue",
                   "pop-in-commit/view-reads-another-dir": "rows",
                   "pop-in-commit/pop-record-archived-by-git-mv": "pop/queue",
-                  "pop-in-commit/plan-status-with-unread-md": "pop/queue"}
+                  "pop-in-commit/plan-status-with-unread-md": "pop/queue",
+                  "pop-in-commit/record-merge-names-row-changed": "pop/queue",
+                  "pop-in-commit/record-merge-names-row-unchanged": "pop/queue"}
 
 
 def _merge(proj, env, files: dict, message: str, *, pop: bool = True):
@@ -680,6 +687,12 @@ def test_builtin(cs):
         elif state == "merge-with-pop-record":
             argv = _merge(proj, env, {"workflow/pop/queue/a.md": _row_record(
                 "pop/queue", "a", "merged", 10)}, "merge topic\n\n" + _SELF_AUDIT, pop=False)
+        elif state.startswith("record-merge-names-row-"):
+            # 35.3 A2 (7): the branch edits one record only; the POP's region is not rendered
+            row = "a" if state.endswith("-changed") else "b"
+            argv = _merge(proj, env, {f"workflow/pop/queue/{row}.md": _row_record(
+                "pop/queue", row, "merged", 10 if row == "a" else 20)},
+                "merge topic; POP row a\n\n" + _SELF_AUDIT, pop=False)
         elif state in ("pop-record-in-merge-commit-itself", "pop-record-archived-by-git-mv"):
             # 35.3 R3: the record changes in the merge commit itself (the lead's form); in the
             # second, a finished row's record moves by `git mv` (Q306), so only a rename-blind
@@ -836,6 +849,9 @@ def test_builtin(cs):
         if state.startswith("merge-names-"):
             # L580 (3): stopped for the named row (lc), not for the file or for row a
             assert "names POP row lc" in out and "names POP row a," not in out, out[-2000:]
+        if state == "record-merge-names-row-unchanged":
+            # 35.3 A2 (7): stopped for the named row, whose record did not change
+            assert "names POP row a" in out, f"{cs}: not stopped for row a:\n{out[-2000:]}"
         if check_id == "question-cell":
             # 35.3 R4: the tally reads the record, so its stop names it (mutant 4 names OPEN.md)
             assert "findings/x1-r1-b1.md" in out, (

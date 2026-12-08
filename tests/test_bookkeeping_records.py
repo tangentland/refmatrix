@@ -617,7 +617,7 @@ R2_CASES = {
     "extra-cell": (_extra_cell, ["plan-of-plans", "6c"]),
     "anchor-not-safe": (_bad_anchor, ["OPEN.md", "t02 r1 S4"]),
     "section-with-neither": (_no_table, ["plans"]),
-    "pipe-in-code-span": (_pipe_in_code_span, ["CLOSED.md", "i1c-r4-B1"]),
+    "pipe-in-code-span": (_pipe_in_code_span, ["CLOSED.md", "i1c-r4-B1", "12"]),
 }
 
 
@@ -626,7 +626,8 @@ def test_migration_refuses_a_lossy_table(tmp_path, case):
     """R2 (D5). A duplicate id, two ids equal once lowercased (one open, one closed: one
     records directory), a row with an extra cell, a derived anchor lint's id pattern refuses,
     a section that holds neither its table nor its view, and a row with an unescaped `|` in a
-    code span (i1c-r4-B1 before db67c73e: GFM's cell count, A1 (3)): exit 1 naming the table and row
+    code span (i1c-r4-B1 before db67c73e: GFM reads 12 cells, A1 (3), A2: named with its
+    cell count): exit 1 naming the table and row
     (or the section), and the scratch tree's bytes unchanged. Mutant 10. HEAD: no script."""
     mutate, words = R2_CASES[case]
     t = _tables()
