@@ -109,15 +109,20 @@ def main() -> int:
     import refmatrix
     assert Path(refmatrix.__file__).resolve().is_relative_to(Path(a.src).resolve()), \
         f"refmatrix imported from {refmatrix.__file__}, not --src"
-    from click.testing import CliRunner
-    from refmatrix import cli as cli_mod
+    src = str(Path(a.src).resolve())
 
     def ingest() -> float:
+        """`rmx ingest <tree>` on the CLI's in-process leg (no daemon: no socket), in a child
+        `python -I` importing `--src`, so its Store is closed before the footprint is read."""
         t0 = time.monotonic()
-        r = CliRunner().invoke(cli_mod.main, ["ingest", str(tree)])
-        if r.exit_code != 0:
-            raise SystemExit(f"rmx ingest failed: exit {r.exit_code}\n{r.output[-2000:]}\n"
-                             f"{r.exception!r}")
+        code = (f"import sys; sys.path.insert(0, {src!r}); import refmatrix; "
+                f"assert refmatrix.__file__.startswith({src!r}), refmatrix.__file__; "
+                f"from refmatrix.cli import main; main(['ingest', {str(tree)!r}])")
+        r = subprocess.run([sys.executable, "-I", "-c", code], env=dict(os.environ),
+                           capture_output=True, text=True)
+        if r.returncode != 0:
+            raise SystemExit(f"rmx ingest failed: exit {r.returncode}\n{r.stdout[-2000:]}\n"
+                             f"{r.stderr[-2000:]}")
         return round(time.monotonic() - t0, 1)
 
     out: dict = {"code_sha": a.code_sha, "corpus_sha": a.corpus_sha, "root": str(root)}

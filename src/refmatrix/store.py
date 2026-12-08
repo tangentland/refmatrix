@@ -5131,6 +5131,8 @@ class Store:
                 dirty.add(linkage)
             else:
                 dirty.discard(linkage)
+        # A read cache filled inside the scope may hold the rolled-back rows (SA-3 census).
+        self._invalidate_content_rank_caches()
 
     def _txn_keep_fragment(self, linkage: str) -> None:
         """At a fragment's first access inside the outermost scope, keep what a ROLLBACK
