@@ -104,3 +104,9 @@ tally, the mutation table, self-audit. Report by SendMessage.
 limits: tool_calls=500 commits=20 lane_runs=5 active_min=300
 
 ## Amendments {#amendments}
+- **A1 (green-354's ask at `1346fad3`, L558):** (a): one verify run, six mutants (the brief's
+  five and the exit-2 mapping), each its own sha, and one spare. The upstream step was done
+  before this ask: `~/claude_tools/gmd` at `9f064f5`, every lane slot synced; your lane runs
+  count. Merge master for this amendment.
+
+limits: tool_calls=500 commits=20 lane_runs=8 active_min=300
