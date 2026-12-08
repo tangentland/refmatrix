@@ -576,16 +576,17 @@ dispatcher runs `python3` from `PATH`, and on this machine that is `/usr/bin/pyt
      a level change or a split block.
    - **The graph diff** parses B0 and B1 whole, with lint's `parse_doc` plus an owner walk.
      - It compares authored anchors, and `rel:` edges as a multiset of `(owner, verb, target)`.
-       The owner is the nearest **anchored heading** above the edge, or the doc root before
-       any.
-       - That is the store's owner. `parse_gmd` attaches a `rel:` to the enclosing heading and
-         never to a paragraph or list-item anchor (bug-036), and D2 keeps a `rel:` in an
-         attribute block on its heading. So moving a `rel:` past a paragraph anchor under one
-         heading is no change, and B3's "move" means a move under another anchored heading.
-       - An unanchored heading is skipped: its auto `_hN` id shifts when a heading is added
-         above it, which would show every later edge as moved. An edge moved between two
-         unanchored headings under one anchored heading is therefore not reported; the house
-         rule anchors every heading.
+       The owner is **the store's owner** (L601, bug-673): the enclosing heading's anchor, an
+       unanchored heading's auto `_hN` id numbered as `parse_gmd` numbers it, or the doc root
+       before any heading.
+       - `parse_gmd` attaches a `rel:` to the enclosing heading and never to a paragraph or
+         list-item anchor (bug-036), and D2 keeps a `rel:` in an attribute block on its heading.
+         So moving a `rel:` past a paragraph anchor under one heading is no change, and B3's
+         "move" means a move under another heading.
+       - An unanchored heading is NOT skipped: adding one above a `rel:` moves that edge's
+         stored owner, so the gate refuses the replace and names the edge (bsd-350's probe; an
+         earlier draft skipped unanchored headings, which let a stored owner move unnamed:
+         350-B2). The store's rule is unchanged (G1: 8 real edges in 2 docs would move).
        - This narrows 1s D4's "nearest authored anchor", which counted paragraph anchors the
          store never uses.
        - The diff uses lint's `parse_doc`, not `parse_gmd`: the toolkit has no refmatrix import,
