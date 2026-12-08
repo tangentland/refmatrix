@@ -194,12 +194,58 @@ def resolve_memdir(root, home) -> "tuple[Path | None, str]":
     return None, "; ".join(parts)
 
 
+def resolve_target(root) -> "tuple[Path | None, str]":
+    """The target repo of branch-aware lint (task 35.0 D7, Q320 = a): the last checkout along
+    `root`'s LOCAL origin chain, by the memory-dir walk's own rules and functions (no second copy
+    of the walk): a non-local origin or a checkout with no origin ends the chain at the checkout
+    it was read from; a cycle, the bound of `BOUND` origins, or a path that is not a checkout
+    stops the walk, and then there is no target: `(None, why)`. Run in the dev tree (whose origin
+    is the public remote) it names the dev tree."""
+    current = Path(root).resolve()
+    why = _not_a_checkout(current)
+    if why is not None:
+        return None, f"target walk: {current} is not a checkout ({why})"
+    visited = {current}
+    followed = 0
+    while True:
+        url = _origin_url(current)
+        if url is None or _is_non_local(url):
+            return current, ""
+        if followed >= BOUND:
+            return None, (f"target walk: origin {url} of {current} not followed: stopped at the "
+                          f"bound of {BOUND} origins followed")
+        nxt = canonical_origin(url, current)
+        if nxt in visited:
+            return None, f"target walk: origin {nxt} of {current} was already tried, a cycle"
+        why = _not_a_checkout(nxt)
+        if why is not None:
+            if (nxt / ".git").exists():
+                # a checkout git cannot read (permissions): the chain ends there, and the
+                # gate's fetch from it fails and says so (lint-gmd.sh's fallback line)
+                return nxt, ""
+            return None, f"target walk: origin {nxt} of {current} is not a checkout ({why})"
+        visited.add(nxt)
+        followed += 1
+        current = nxt
+
+
 def main(argv: list) -> int:
     """`python3 scripts/gmd_memdir.py <root> <home>`: the chosen dir on stdout (nothing when none
     qualifies), the note on stderr as one `lint-gmd:` line. Exit 0 either way; a usage error is
-    exit 2 and a git failure raises (non-zero), which `lint-gmd.sh` turns into its own exit 2."""
-    if len(argv) != 2:
-        sys.stderr.write("usage: gmd_memdir.py <checkout-root> <home>\n")
+    exit 2 and a git failure raises (non-zero), which `lint-gmd.sh` turns into its own exit 2.
+
+    `python3 scripts/gmd_memdir.py --target <root>` (task 35.0 D7): the target repo on stdout, or
+    nothing and one `lint-gmd:` stderr line naming why the walk stopped (a cycle, the bound)."""
+    if len(argv) == 2 and argv[0] == "--target":
+        target, note = resolve_target(Path(argv[1]))
+        if note:
+            sys.stderr.write(f"lint-gmd: {note}\n")
+        if target is not None:
+            sys.stdout.write(f"{target}\n")
+        return 0
+    if len(argv) != 2 or argv[0].startswith("--"):
+        sys.stderr.write("usage: gmd_memdir.py <checkout-root> <home> | "
+                         "gmd_memdir.py --target <checkout-root>\n")
         return 2
     chosen, note = resolve_memdir(Path(argv[0]), Path(argv[1]))
     if note:

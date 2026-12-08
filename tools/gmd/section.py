@@ -442,10 +442,725 @@ def cmd_edge_get(argv: list[str]) -> int:
     return 0
 
 
+# ---- the write lock (SPEC §6b) ------------------------------------------------------------------
+
+class DirLock:
+    """An exclusive `flock` on the resolved file's directory, from reading B0 until the rename.
+    Waits at most `wait` seconds, then refuses. A killed toolkit's lock is released by the
+    kernel."""
+
+    def __init__(self, directory: Path, wait: float) -> None:
+        self.dir = directory
+        self.wait = wait
+        self.fd = None
+
+    def __enter__(self) -> "DirLock":
+        import fcntl
+        import time
+        self.fd = os.open(str(self.dir), os.O_RDONLY)
+        deadline = time.monotonic() + self.wait
+        while True:
+            try:
+                fcntl.flock(self.fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return self
+            except BlockingIOError:
+                if time.monotonic() >= deadline:
+                    os.close(self.fd)
+                    self.fd = None
+                    raise Refused(f"another GMD write holds {self.dir} (waited {self.wait:g} s)")
+                time.sleep(0.02)
+
+    def __exit__(self, *exc) -> None:
+        if self.fd is not None:
+            import fcntl
+            fcntl.flock(self.fd, fcntl.LOCK_UN)
+            os.close(self.fd)
+            self.fd = None
+
+
+def _locked(path: Path, wait: float) -> DirLock:
+    return DirLock(path.resolve().parent, wait)
+
+
+# ---- the write contract (SPEC §6b) --------------------------------------------------------------
+
+_ISSUE_RE = re.compile(r"^(?P<path>.+?):(?P<line>\d+): (?P<sev>error|warn): \[(?P<code>[^\]]+)\] "
+                       r"(?P<msg>.*)$")
+
+
+def _edge_form(owner: str, verb: str, target: str) -> str:
+    return f"#{owner or '__root__'} rel: {verb} -> {target}"
+
+
+def _norm_edge_form(s: str) -> str:
+    return re.sub(r"\s+", " ", s.strip())
+
+
+def graph_diff(d0, d1) -> dict:
+    """Authored anchors, `rel:` edges as a multiset of (owner, verb, target) with the owner the
+    nearest anchored heading (D2b identity), and `[[...]]` mentions, B0 against B1."""
+    from collections import Counter
+    a0, a1 = set(d0.node_ids), set(d1.node_ids)
+
+    def edges(d):
+        c = Counter()
+        attrs: dict = {}
+        for ln, owner, verb, target in d.edges:
+            key = (owner, verb, target.strip())
+            c[key] += 1
+            attrs.setdefault(key, dict(d.rel_attrs.get(ln) or {}))
+        return c, attrs
+
+    e0, at0 = edges(d0)
+    e1, at1 = edges(d1)
+
+    def refs(d):
+        c = Counter(r for _l, r, _d, _a, in_rel in d.refs if not in_rel)
+        c.update(r for _l, r in d.commit_refs)
+        return c
+
+    r0, r1 = refs(d0), refs(d1)
+    changed = []
+    for key in sorted(set(e0) & set(e1)):
+        if at0.get(key) != at1.get(key):
+            changed.append({"edge": _edge_form(*key), "old": at0.get(key) or {},
+                            "new": at1.get(key) or {}})
+    return {
+        "anchors": {"dropped": sorted(a0 - a1), "added": sorted(a1 - a0)},
+        "rels": {"dropped": sorted(_edge_form(*k) for k in (e0 - e1).elements()),
+                 "added": sorted(_edge_form(*k) for k in (e1 - e0).elements()),
+                 "changed": changed},
+        "refs": {"dropped": sorted((r0 - r1).elements()),
+                 "added": sorted((r1 - r0).elements())},
+    }
+
+
+def _mask(msg: str, paths: list[str]) -> str:
+    for p in sorted(set(paths), key=len, reverse=True):
+        if p:
+            msg = msg.replace(p, "<file>")
+    return re.sub(r"\d+", "#", msg)
+
+
+def _lint_findings(path: Path, timeout: float) -> list[tuple[str, str, str]]:
+    """The sibling `lint.py --reconcile` on one file, under this interpreter, bounded: its
+    findings as (severity, code, message). A timeout, an exit of 2 or no summary line refuses,
+    never reads clean."""
+    import subprocess
+    try:
+        p = subprocess.run([sys.executable, str(HERE / "lint.py"), str(path), "--reconcile"],
+                           capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        raise Refused(f"lint of {path} timed out after {timeout:g} s (--lint-timeout)")
+    if p.returncode == 2 or "gmd lint:" not in p.stderr:
+        raise Refused(f"lint of {path} did not finish (exit {p.returncode}): "
+                      f"{(p.stderr.strip().splitlines() or ['no output'])[-1]}")
+    out = []
+    for ln in p.stdout.splitlines():
+        m = _ISSUE_RE.match(ln)
+        if m:
+            out.append((m.group("sev"), m.group("code"), m.group("msg")))
+    return out
+
+
+def lint_compare(real: Path, cand: Path, timeout: float) -> dict:
+    """D4 step 5: lint B0 and the candidate; a finding (severity, code, message with line
+    numbers and both paths masked) the candidate has and B0 does not is new. A new error or
+    warning refuses, except a new `dangling-doc` (unjudged: the toolkit may miss a corpus the
+    repo gate scans)."""
+    from collections import Counter
+    paths = [str(real), str(cand), real.name, cand.name]
+    k0 = Counter((s, c, _mask(m, paths)) for s, c, m in _lint_findings(real, timeout))
+    k1 = Counter((s, c, _mask(m, paths)) for s, c, m in _lint_findings(cand, timeout))
+    new = sorted((k1 - k0).elements())
+    unjudged = [{"severity": s, "code": c, "message": m} for s, c, m in new
+                if c == "dangling-doc"]
+    judged = [{"severity": s, "code": c, "message": m} for s, c, m in new
+              if c != "dangling-doc"]
+    return {"new": judged, "unjudged": unjudged}
+
+
+def _unified(t0: bytes, t1: bytes, name: str, budget: int) -> str:
+    a = t0.decode("utf-8").splitlines(True)
+    b = t1.decode("utf-8").splitlines(True)
+    d = "".join(difflib.unified_diff(a, b, fromfile=f"a/{name}", tofile=f"b/{name}"))
+    if budget and len(d.encode("utf-8")) > budget:
+        d = _prefix(d, budget) + f"... diff cut at {budget} B (--max-bytes)\n"
+    return d
+
+
+def _candidate(real: Path) -> Path:
+    return real.parent / f".{real.name}.{os.getpid()}.tmp"
+
+
+def _write_candidate(cand: Path, data: bytes, mode: int) -> None:
+    fd = os.open(str(cand), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try:
+        os.write(fd, data)
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+    os.chmod(str(cand), mode)
+
+
+def contract(t0: Text, b1: bytes, *, drop_anchors=(), drop_edges=(), own_drops=(),
+             lint_timeout: float = DEFAULT_LINT_TIMEOUT, target=None) -> "tuple[dict, Path]":
+    """Steps 4 and 5 of SPEC §6b on B1, through a candidate beside the file. Returns (result,
+    candidate); the caller removes or renames the candidate. Any gate refuses, naming what it
+    saw, and removes the candidate."""
+    real = t0.path.resolve()
+    cand = _candidate(real)
+    mode = os.stat(str(real)).st_mode & 0o7777
+    try:
+        _write_candidate(cand, b1, mode)
+        d1, issues1 = lint.parse_doc(cand)
+        fence = [i for i in issues1 if i.code == "unclosed-fence"]
+        if fence:
+            raise Refused(f"the replace leaves an unclosed fence (line {fence[0].line}): every "
+                          "heading, anchor and rel: edge after it would stop existing")
+        for code in ("duplicate-id", "multi-anchor"):
+            before = sum(1 for i in t0.lint_issues if i.code == code)
+            after = [i for i in issues1 if i.code == code]
+            if len(after) > before:
+                raise Refused(f"the replace leaves `{code}`: {after[-1].msg}")
+        if target is not None:
+            anchor, content = target
+            t1 = Text(cand, b1, d1, issues1)
+            n1 = locate(t1, anchor)
+            _k, a1, z1, _l = extent(t1, n1)
+            got = t1.span_bytes(a1, z1)
+            if got != content:
+                raise Refused(f"#{anchor} located again in the result spans lines {a1}-{z1}, "
+                              "not exactly the content (a sibling heading, a level change or a "
+                              "split block in the content)")
+        g = graph_diff(t0.doc, d1)
+        named_a = set(drop_anchors)
+        named_e = {_norm_edge_form(e) for e in drop_edges}
+        own = {_norm_edge_form(e) for e in own_drops}
+        kept_a = sorted(a for a in named_a if a not in g["anchors"]["dropped"])
+        dropped_e = {_norm_edge_form(e) for e in g["rels"]["dropped"]}
+        kept_e = sorted(e for e in named_e if e not in dropped_e)
+        if kept_a or kept_e:
+            raise Refused("named as dropped but kept by the replace: "
+                          + ", ".join([f"#{a}" for a in kept_a] + kept_e))
+        un_a = [a for a in g["anchors"]["dropped"] if a not in named_a]
+        un_e = [e for e in g["rels"]["dropped"] if _norm_edge_form(e) not in named_e | own]
+        if un_a or un_e:
+            parts = [f"anchor #{a} (name it: --drop-anchor {a})" for a in un_a]
+            parts += [f"edge {e} (name it: --drop-edge '{e}')" for e in un_e]
+            raise Refused("the replace drops graph items it was not asked to drop: "
+                          + "; ".join(parts))
+        lr = lint_compare(real, cand, lint_timeout)
+        if lr["new"]:
+            raise Refused("the replace adds lint finding(s): " + "; ".join(
+                f"{f['severity']} [{f['code']}] {f['message']}" for f in lr["new"]))
+        return {"graph": g, "lint": lr}, cand
+    except BaseException:
+        try:
+            cand.unlink()
+        except OSError:
+            pass
+        raise
+
+
+def apply_write(t0: Text, cand: Path) -> None:
+    """D4 step 7: the file must still be B0; then the candidate (mode set, fsynced) replaces
+    the resolved path, so a symlink is written through and stays a link."""
+    real = t0.path.resolve()
+    try:
+        now = real.read_bytes()
+        if now != t0.data:
+            raise Refused(f"{t0.path} changed since it was read; read it again (a writer that "
+                          "takes no lock edited it)")
+        os.replace(str(cand), str(real))
+    except OSError as e:
+        raise Refused(f"the write failed: {type(e).__name__}: {e}; candidate {cand} "
+                      f"{'left behind' if cand.exists() else 'removed'}")
+    except BaseException:
+        try:
+            cand.unlink()
+        except OSError:
+            pass
+        raise
+
+
+def _normalize(content: str) -> str:
+    lines = content.split("\n")
+    while lines and not lines[-1].strip():
+        lines.pop()
+    return "\n".join(lines) + "\n"
+
+
+def _splice(t: Text, a: int, b: int, content: bytes) -> bytes:
+    return t.data[:t.starts[a - 1]] + content + t.data[min(t.starts[b], len(t.data)):]
+
+
+def _print_result(res: dict, as_json: bool, verb: str) -> None:
+    if as_json:
+        print(json.dumps(res, indent=2, ensure_ascii=False))
+        return
+    if res.get("diff"):
+        sys.stdout.write(res["diff"])
+    state = ("no change" if not res.get("changed") else
+             ("applied" if res.get("applied") else "dry run (nothing written)"))
+    extra = f" sha {res['sha'][:12]}" if res.get("sha") else ""
+    print(f"gmd {verb}: {state}{extra}", file=sys.stderr)
+
+
+# ---- commands: section set ----------------------------------------------------------------------
+
+def cmd_section_set(argv: list[str]) -> int:
+    pos, opt = _opts(argv, {"--content-file": "one", "--apply": "bool", "--base": "one",
+                            "--drop-anchor": "many", "--drop-edge": "many",
+                            "--max-bytes": "one", "--lint-timeout": "one", "--lock-wait": "one",
+                            "--json": "bool"})
+    if len(pos) != 1 or opt["--content-file"] is None:
+        raise Usage("gmd section set FILE#ANCHOR --content-file PATH|- [--apply --base HEX] ...")
+    budget = int(_number(opt, "--max-bytes", DEFAULT_MAX_BYTES, integer=True))
+    lt = _number(opt, "--lint-timeout", DEFAULT_LINT_TIMEOUT)
+    wait = _number(opt, "--lock-wait", DEFAULT_LOCK_WAIT)
+    cf = opt["--content-file"]
+    try:
+        raw = sys.stdin.read() if cf == "-" else Path(cf).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as e:
+        raise Usage(f"cannot read --content-file {cf}: {e}")
+    base = opt["--base"]
+    if base is not None and not re.match(r"^[0-9a-f]{12,64}$", base):
+        raise Usage(f"--base takes at least 12 hex characters of the section's sha; got {base!r}")
+    path, anchor = split_ref(pos[0])
+    if not path.exists():
+        raise Usage(f"no such file: {path}")
+    if opt["--apply"]:
+        with _locked(path, wait):
+            res = _section_set(path, anchor, raw, base, opt, budget, lt, apply=True)
+    else:
+        res = _section_set(path, anchor, raw, base, opt, budget, lt, apply=False)
+    _print_result(res, opt["--json"], "section set")
+    return 0
+
+
+def _section_set(path: Path, anchor: str, raw: str, base, opt, budget: int, lt: float, *,
+                 apply: bool) -> dict:
+    t0 = read_text(path)
+    s = section(t0, anchor)
+    content = _normalize(raw)
+    for ch, name in _BREAKS.items():
+        if ch in content:
+            raise Refused(f"the content holds a {name} line break")
+    if content == s["text"]:
+        return {"changed": False, "applied": False, "base": s["sha"], "sha": s["sha"]}
+    if apply and base is None:
+        raise Refused(f"--apply needs --base (at least 12 hex of the current section's sha, "
+                      f"from a get or a dry run); the current sha is {s['sha']}")
+    if base is not None and not s["sha"].startswith(base):
+        raise Refused(f"--base {base} does not match #{anchor}: the section changed; its current "
+                      f"sha is {s['sha']}")
+    first = content.split("\n", 1)[0]
+    if s["kind"] == "heading":
+        hm = lint.HEADING_RE.match(first)
+        if not hm or len(hm.group(1)) != s["level"] or lint.heading_anchor(first)[0] != anchor:
+            raise Refused(f"the content's first line must be a level-{s['level']} heading "
+                          f"carrying {{#{anchor}}}; the target anchor is never renamed or "
+                          "dropped")
+    elif not any((lambda ms: bool(ms) and ms[0].group(1) == anchor)(
+            list(lint.ID_RE.finditer(lint.strip_inline_code(ln))))
+            for ln in content.split("\n")):
+        raise Refused(f"the content does not carry {{#{anchor}}}; the target anchor is never "
+                      "renamed or dropped")
+    a, b = s["lines"]
+    cb = content.encode("utf-8")
+    b1 = _splice(t0, a, b, cb)
+    res, cand = contract(t0, b1, drop_anchors=opt["--drop-anchor"],
+                         drop_edges=opt["--drop-edge"], lint_timeout=lt, target=(anchor, cb))
+    out = {"changed": True, "applied": False, "base": s["sha"],
+           "diff": _unified(t0.data, b1, path.name, budget), **res}
+    if not apply:
+        cand.unlink()
+        return out
+    apply_write(t0, cand)
+    out["applied"] = True
+    out["sha"] = hashlib.sha256(cb).hexdigest()
+    return out
+
+
+# ---- computed replaces: attr set, edge set, edge rm ---------------------------------------------
+
+_KEY_RE = re.compile(r"^[a-z][a-z0-9_-]*$")
+_EDGE_KEY_RE = re.compile(r"^[a-zA-Z_][\w-]*$")
+_BARE_RE = re.compile(r'^[^\s"{}]+$')
+
+
+def _heading_node(t: Text, anchor: str, what: str) -> int:
+    n = locate(t, anchor)
+    if not lint.HEADING_RE.match(t.lines[n - 1]):
+        raise Refused(f"#{anchor} is a paragraph or list-item anchor; {what} are written on an "
+                      "anchored heading (a block keeps its inline list `{#id k=v}`)")
+    return n
+
+
+def _run_end(t: Text, h: int) -> "tuple[int | None, int | None, str]":
+    """(first, last, kind) of the run right after heading line `h`: kind 'block' (an attribute
+    block, its `rel:` lines included), 'rels' (a `rel:`-only run) or 'none'."""
+    j = h + 1
+    while j <= len(t.lines) and not t.lines[j - 1].strip():
+        j += 1
+    if j > len(t.lines):
+        return None, None, "none"
+    first = j
+    has_attr = False
+    while j <= len(t.lines):
+        ln = t.lines[j - 1]
+        if not ln.strip() or lint.HEADING_RE.match(ln) or t.mask[j]:
+            break
+        if ln.startswith("rel:"):
+            j += 1
+            continue
+        am = lint.ATTR_LINE_RE.match(ln)
+        if am and am.group(1) != "rel" and t.doc.read_as == "0.2":
+            has_attr = True
+            j += 1
+            continue
+        break
+    if j == first:
+        return None, None, "none"
+    return first, j - 1, ("block" if has_attr else "rels")
+
+
+def _with_new_paragraph(t: Text, h: int, new_lines: list[str]) -> list[str]:
+    """Insert `new_lines` as a paragraph right after heading `h`: one blank line, the lines, one
+    blank line, then whatever followed the heading (its blank lines normalised to one)."""
+    j = h + 1
+    while j <= len(t.lines) and not t.lines[j - 1].strip():
+        j += 1
+    tail = t.lines[j - 1:] if j <= len(t.lines) else []
+    return t.lines[:h] + [""] + new_lines + ([""] + tail if tail else [])
+
+
+def _join(t: Text, lines: list[str]) -> bytes:
+    text = "\n".join(lines)
+    if t.text.endswith("\n"):
+        text += "\n"
+    return text.encode("utf-8")
+
+
+def _computed(t0: Text, b1: bytes, *, own_drops=(), lint_timeout: float, dry: bool,
+              budget: int = DEFAULT_MAX_BYTES) -> dict:
+    if b1 == t0.data:
+        return {"changed": False, "applied": False, "diff": ""}
+    res, cand = contract(t0, b1, own_drops=own_drops, lint_timeout=lint_timeout)
+    out = {"changed": True, "applied": False,
+           "diff": _unified(t0.data, b1, t0.path.name, budget), **res}
+    if dry:
+        cand.unlink()
+        return out
+    apply_write(t0, cand)
+    out["applied"] = True
+    return out
+
+
+def _parse_kv(items: list[str], key_re, what: str) -> list[tuple[str, str]]:
+    out = []
+    for it in items:
+        k, eq, v = it.partition("=")
+        if not eq or not key_re.match(k):
+            raise Usage(f"{what} `{k}` does not match the key shape {key_re.pattern}")
+        if v == "":
+            raise Usage(f"{what} `{k}=` has no value; to remove a key use --unset {k}")
+        out.append((k, v))
+    return out
+
+
+def cmd_attr_set(argv: list[str]) -> int:
+    pos, opt = _opts(argv, {"--unset": "many", "--dry-run": "bool", "--lint-timeout": "one",
+                            "--lock-wait": "one", "--json": "bool"})
+    if not pos or (len(pos) == 1 and not opt["--unset"]):
+        raise Usage("gmd attr set FILE#ANCHOR KEY=VALUE... [--unset KEY]... [--dry-run]")
+    sets = _parse_kv(pos[1:], _KEY_RE, "key")
+    for k in opt["--unset"]:
+        if not _KEY_RE.match(k):
+            raise Usage(f"key `{k}` does not match the key shape {_KEY_RE.pattern}")
+    for k, v in sets:
+        if "\n" in v or "\r" in v:
+            raise Refused(f"the value of `{k}` holds a newline; a value is one line")
+    lt = _number(opt, "--lint-timeout", DEFAULT_LINT_TIMEOUT)
+    wait = _number(opt, "--lock-wait", DEFAULT_LOCK_WAIT)
+    path, anchor = split_ref(pos[0])
+    if not path.exists():
+        raise Usage(f"no such file: {path}")
+
+    def run() -> dict:
+        t0 = read_text(path)
+        if t0.doc.read_as != "0.2":
+            raise Refused('attributes need gmd: "0.2" (an attribute block is read in 0.2 docs '
+                          "only)")
+        h = _heading_node(t0, anchor, "attributes")
+        lines = list(t0.lines)
+        blk = t0.doc.blocks.get(h)
+        found = list(blk[1]) if blk else []
+        have = {k: ln for ln, k, _v in found}
+        for k in opt["--unset"]:
+            if k not in have:
+                raise Refused(f"#{anchor} has no block attribute `{k}` to --unset")
+        first, last, kind = _run_end(t0, h)
+        if kind == "block":
+            new_block: list[str] = []
+            for i in range(first, last + 1):
+                ln = lines[i - 1]
+                am = lint.ATTR_LINE_RE.match(ln)
+                if am and not ln.startswith("rel:"):
+                    k = am.group(1)
+                    if k in opt["--unset"]:
+                        continue
+                    hit = [v for kk, v in sets if kk == k]
+                    if hit:
+                        new_block.append(f"{k}: {hit[-1]}")
+                        continue
+                new_block.append(ln)
+            for k, v in sets:
+                if k not in have and f"{k}: {v}" not in new_block:
+                    new_block.append(f"{k}: {v}")
+            if new_block:
+                out_lines = lines[:first - 1] + new_block + lines[last:]
+            else:
+                # the block's last key went: drop it and one of its bounding blank lines
+                after = lines[last:]
+                if after and not after[0].strip():
+                    after = after[1:]
+                elif first - 2 >= h and not lines[first - 2].strip():
+                    first -= 1
+                out_lines = lines[:first - 1] + after
+        else:
+            if not sets:
+                raise Refused(f"#{anchor} has no attribute block")
+            out_lines = _with_new_paragraph(t0, h, [f"{k}: {v}" for k, v in sets])
+        res = _computed(t0, _join(t0, out_lines), lint_timeout=lt, dry=opt["--dry-run"])
+        res["attrs"] = {k: v for k, v in sets}
+        return res
+
+    if opt["--dry-run"]:
+        res = run()
+    else:
+        with _locked(path, wait):
+            res = run()
+    _print_result(res, opt["--json"], "attr set")
+    return 0
+
+
+def _edge_target(target: str) -> str:
+    if re.match(r"^\[\[[^\[\]]+\]\]$", target) or target.startswith(("http://", "https://")):
+        return target
+    raise Usage(f"TARGET is a [[...]] reference or a URL; got {target!r}")
+
+
+def _fmt_attrs(pairs: list[tuple[str, str]]) -> str:
+    out = []
+    for k, v in pairs:
+        if '"' in v or "}" in v or "\n" in v:
+            raise Refused(f"the value of `{k}` holds `\"`, `}}` or a newline, which the "
+                          "attribute grammar cannot write")
+        out.append(f"{k}={v}" if _BARE_RE.match(v) else f'{k}="{v}"')
+    return " ".join(out)
+
+
+def _owned_line(t: Text, anchor: str, verb: str, target: str) -> "int | None":
+    hits = []
+    for ln, v, _raw in t.doc.rels:
+        if t.doc.rel_owner.get(ln) != anchor or v != verb:
+            continue
+        targets = [tg for l2, _o, _v, tg in t.doc.edges if l2 == ln]
+        if target in [x.strip() for x in targets]:
+            if len(targets) > 1:
+                raise Refused(f"the edge #{anchor} rel: {verb} -> {target} is on line {ln} with "
+                              "other targets; splitting the line is `section set`'s, with the "
+                              "drop named")
+            hits.append(ln)
+    return hits[0] if hits else None
+
+
+def cmd_edge_set(argv: list[str], *, rm: bool = False) -> int:
+    pos, opt = _opts(argv, {"--unset": "many", "--dry-run": "bool", "--lint-timeout": "one",
+                            "--lock-wait": "one", "--json": "bool"})
+    if len(pos) < 3 or (rm and len(pos) != 3):
+        raise Usage("gmd edge set FILE#ANCHOR VERB TARGET [KEY=VALUE...] | "
+                    "gmd edge rm FILE#ANCHOR VERB TARGET")
+    ref, verb, target = pos[0], pos[1], _edge_target(pos[2])
+    if not re.match(r"^[a-z][a-z0-9-]*$", verb):
+        raise Usage(f"VERB is kebab-case; got {verb!r}")
+    sets = _parse_kv(pos[3:], _EDGE_KEY_RE, "edge key")
+    lt = _number(opt, "--lint-timeout", DEFAULT_LINT_TIMEOUT)
+    wait = _number(opt, "--lock-wait", DEFAULT_LOCK_WAIT)
+    path, anchor = split_ref(ref)
+    if not path.exists():
+        raise Usage(f"no such file: {path}")
+
+    def run() -> dict:
+        t0 = read_text(path)
+        if t0.doc.read_as != "0.2":
+            raise Refused('edges with attributes are written in gmd: "0.2" docs')
+        h = _heading_node(t0, anchor, "edges")
+        lines = list(t0.lines)
+        ln = _owned_line(t0, anchor, verb, target)
+        own = ()
+        if rm:
+            if ln is None:
+                raise Refused(f"#{anchor} owns no edge rel: {verb} -> {target}")
+            out_lines = lines[:ln - 1] + lines[ln:]
+            own = (_edge_form(anchor, verb, target),)
+            edge = {"verb": verb, "target": target, "attrs": dict(t0.doc.rel_attrs.get(ln) or {}),
+                    "line": ln}
+        elif ln is not None:
+            cur = list((t0.doc.rel_attrs.get(ln) or {}).items())
+            for k in opt["--unset"]:
+                cur = [(kk, v) for kk, v in cur if kk != k]
+            for k, v in sets:
+                if any(kk == k for kk, _v in cur):
+                    cur = [(kk, v if kk == k else vv) for kk, vv in cur]
+                else:
+                    cur.append((k, v))
+            tail = _fmt_attrs(cur)
+            new = f"rel: {verb} -> {target}" + (f" {{{tail}}}" if tail else "")
+            out_lines = lines[:ln - 1] + [new] + lines[ln:]
+            edge = {"verb": verb, "target": target, "attrs": dict(cur), "line": ln}
+        else:
+            tail = _fmt_attrs(sets)
+            new = f"rel: {verb} -> {target}" + (f" {{{tail}}}" if tail else "")
+            first, last, kind = _run_end(t0, h)
+            if kind in ("block", "rels"):
+                out_lines = lines[:last] + [new] + lines[last:]
+                at = last + 1
+            else:
+                out_lines = _with_new_paragraph(t0, h, [new])
+                at = h + 2
+            edge = {"verb": verb, "target": target, "attrs": dict(sets), "line": at}
+        res = _computed(t0, _join(t0, out_lines), own_drops=own, lint_timeout=lt,
+                        dry=opt["--dry-run"])
+        return {"changed": res["changed"], "applied": res["applied"],
+                "diff": res.get("diff", ""), "edge": edge,
+                **({"graph": res["graph"], "lint": res["lint"]} if "graph" in res else {})}
+
+    if opt["--dry-run"]:
+        res = run()
+    else:
+        with _locked(path, wait):
+            res = run()
+    _print_result(res, opt["--json"], "edge rm" if rm else "edge set")
+    return 0
+
+
+def cmd_edge_rm(argv: list[str]) -> int:
+    return cmd_edge_set(argv, rm=True)
+
+
+# ---- commands: views (SPEC §10a) ----------------------------------------------------------------
+
+def _rendered_lines(t: Text) -> "tuple[list[str], list[tuple[str, str, str]], list[str]]":
+    """(the doc's lines with every renderable view's region replaced by its render, the views
+    that could not be rendered as (anchor, code, message), the anchors whose region changed)."""
+    refused: list[tuple[str, str, str]] = []
+    changed: list[str] = []
+    if t.doc.read_as != "0.2":
+        for v in t.doc.views:
+            refused.append((v.get("owner") or "", "needs-0.2",
+                            'a view marker needs `gmd: "0.2"`'))
+        return list(t.lines), refused, changed
+    lines = list(t.lines)
+    shift = 0
+    for st in lint.view_status(t.doc):
+        v = st["view"]
+        if st["code"]:
+            refused.append((v.get("owner") or "", st["code"], st["msg"]))
+            continue
+        region = lint.view_region(t.doc, v)
+        if region == st["lines"]:
+            continue
+        a = v["line"] + shift          # 0-based index of the first region line
+        b = v["end"] - 1 + shift       # 0-based index of the end marker
+        lines[a:b] = st["lines"]
+        shift += len(st["lines"]) - (b - a)
+        changed.append(v["owner"])
+    return lines, refused, changed
+
+
+def cmd_view_show(argv: list[str]) -> int:
+    pos, _opt = _opts(argv, {})
+    if len(pos) != 1:
+        raise Usage("gmd view show FILE")
+    t = read_text(Path(pos[0]))
+    lines, refused, _changed = _rendered_lines(t)
+    sys.stdout.write(_join(t, lines).decode("utf-8"))
+    for anchor, code, msg in refused:
+        print(f"gmd view show: {t.path}#{anchor}: [{code}] {msg}", file=sys.stderr)
+    return 1 if refused else 0
+
+
+def _view_targets(paths: list[str]) -> list[Path]:
+    out: list[Path] = []
+    for a in paths:
+        p = Path(a)
+        if p.is_dir():
+            root = lint._repo_root(p.resolve())
+            ignore = (lint.load_config(root).get("ignore") or []) if root else []
+            out.extend(lint.collect_files([a], ignore))
+        elif p.is_file():
+            out.append(p)
+        else:
+            raise Usage(f"no such path: {a}")
+    return out
+
+
+def cmd_view_render(argv: list[str]) -> int:
+    pos, opt = _opts(argv, {"--dry-run": "bool", "--lock-wait": "one",
+                            "--lint-timeout": "one"})
+    if not pos:
+        raise Usage("gmd view render PATH... [--dry-run] [--lock-wait S]")
+    wait = _number(opt, "--lock-wait", DEFAULT_LOCK_WAIT)
+    lt = _number(opt, "--lint-timeout", DEFAULT_LINT_TIMEOUT)
+    refusals = 0
+    for f in _view_targets(pos):
+        try:
+            peek, _i = lint.parse_doc(f)
+        except Exception:  # noqa: BLE001 -- lint names a file it cannot parse; not a view doc
+            continue
+        if peek.gmd_version is None or not peek.views:
+            continue
+
+        def run(dry: bool) -> "tuple[list[str], list[tuple[str, str, str]]]":
+            t0 = read_text(f)
+            lines, refused, changed = _rendered_lines(t0)
+            if changed and not dry:
+                _computed(t0, _join(t0, lines), lint_timeout=lt, dry=False)
+            return changed, refused
+
+        try:
+            if opt["--dry-run"]:
+                changed, refused = run(True)
+            else:
+                lint._DOC_CACHE.clear()
+                with _locked(f, wait):
+                    changed, refused = run(False)
+        except Refused as e:
+            print(f"gmd view render: refused {f}: {e}")
+            refusals += 1
+            continue
+        for anchor in changed:
+            print(f"rendered {f}#{anchor}" + (" (dry run: nothing written)"
+                                              if opt["--dry-run"] else ""))
+        for anchor, code, msg in refused:
+            print(f"gmd view render: refused {f}#{anchor}: [{code}] {msg}")
+            refusals += 1
+    return 1 if refusals else 0
+
+
 COMMANDS = {
     ("section", "get"): cmd_section_get,
     ("attr", "get"): cmd_attr_get,
     ("edge", "get"): cmd_edge_get,
+    ("section", "set"): cmd_section_set,
+    ("attr", "set"): cmd_attr_set,
+    ("edge", "set"): cmd_edge_set,
+    ("edge", "rm"): cmd_edge_rm,
+    ("view", "render"): cmd_view_render,
+    ("view", "show"): cmd_view_show,
 }
 
 

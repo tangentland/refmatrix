@@ -282,6 +282,67 @@ project-alpha/p1/p1.1
 
 This is derived, not authored. Authors reference by leaf ID only.
 
+## 6a. Section extent {#extent}
+
+One definition of where a node's section ends, for every reader and writer:
+
+- **Heading section:** from the heading line to the last non-blank line before the next heading
+  at the same or a higher level (anchored or not, outside fences), or to EOF; subsections
+  included.
+- **Table row:** its own line.
+- **List item:** from its marker line up to, not including, the first line that is a non-blank
+  line no deeper than the marker that starts a list item, is a heading, a fence, a table row or
+  a `rel:` line, or a non-blank line no deeper than the marker that follows a blank line.
+  Trailing blank lines are not part of it (lazy continuation, nested items and indented loose
+  content are).
+- **Paragraph or blockquote:** bounded by blank lines, a heading or a fence.
+- **Not addressable:** an anchor inside a fence, `__root__`, an auto `_hN` id, a fence info
+  string. Fenced lines never end an extent.
+- **Hash:** the extent's bytes run from the start of its first line through the newline that ends
+  its last line; its `sha` is the sha256 of those bytes.
+
+A tool addresses by `FILE#ANCHOR` and refuses, naming the reason: exit 2 for a missing or
+unreadable file, a ref with no `#` or a bad flag; exit 1 for a file that is not UTF-8, holds a CR
+or any other character `str.splitlines()` breaks on, or is not GMD, and for an empty anchor
+(naming the top-level anchors), an unknown one (naming up to five close ids), one that is not
+addressable, or one carried twice (naming both lines).
+
+## 6b. The write contract {#write-contract}
+
+An edit to a GMD doc is a graph mutation, so a tool that writes a section proves it changed only
+what it was asked to change. A replace of section S with content C:
+
+1. **Locate and normalise.** Drop C's trailing blank lines and end it with one newline. C equal
+   to S is a no-op (`changed: false`), decided before any base check.
+2. **Shape.** A heading section's content starts with a heading of the same level carrying the
+   target anchor; a block's content carries the anchor. The target is never renamed or dropped.
+3. **Splice.** B1 is the bytes before S, then C, then the bytes after S.
+4. **Gates on B1:** fences balanced; no id twice and no line with two ids; the target, located
+   again, spans exactly C; and the **graph diff** of B0 and B1 (authored anchors; `rel:` edges as
+   a multiset of `(owner, verb, target)`, the owner being the nearest anchored heading): every
+   dropped anchor and edge must be named (`--drop-anchor ID`, `--drop-edge '#<owner> rel: <verb>
+   -> <target>'`), naming a kept item is refused, dropped or added mentions are reported, and a
+   changed edge attribute is reported (`rels.changed`), never refused.
+5. **Lint** B0 and a candidate beside the file (`.<name>.<pid>.tmp`), comparing findings by
+   severity, code and message with line numbers and paths masked: a new error or warning refuses,
+   except a new `dangling-doc` (reported as unjudged). A lint that times out, exits 2 or prints no
+   summary refuses.
+6. **Dry run** (the default) reports `{changed, base, diff, graph, lint}` and writes nothing.
+7. **Apply** needs `--base` (at least 12 hex of the current section's sha) and refuses a stale
+   one, naming the current sha; it re-reads the file and refuses if it is no longer B0, then
+   gives the candidate the file's mode, fsyncs it and renames it onto the resolved path (a
+   symlink is written through).
+
+**The lock.** Every write holds an exclusive `flock` on the resolved file's directory from reading
+B0 until the rename, waiting at most `--lock-wait` seconds (default 10) before refusing with
+`another GMD write holds <dir> (waited S s)`. Reads and dry runs take no lock. A writer that takes
+no lock (an editor) is caught by step 7's re-read, except in the instant between that re-read and
+the rename: POSIX has no compare-and-rename.
+
+**Computed replaces** (`attr set`, `edge set`, `edge rm`, `view render`) build the new section
+from the current file under the lock and run steps 2 to 5 and step 7's re-read and rename; they
+apply by default (`--dry-run` previews) and need no base.
+
 ## 7. Graph {#graph}
 
 The graph layer is the union of:
@@ -345,6 +406,59 @@ CREATE TABLE embeddings (
 ```
 
 Index format is not part of conformance. Any tool may use any format.
+
+## 10a. Generated views {#views}
+
+An index table written by hand drifts from the records it indexes. In a 0.2 doc a **view** is a
+table rendered from records and checked byte for byte:
+
+```markdown
+## Queue {#queue}
+
+<!-- gmd:view from=pop/ cols=@anchor,item,state,rel:ships-in head="#,item,state,release" sort=order -->
+
+| # | item | state | release |
+|---|---|---|---|
+| 6c | the fix round | GREEN running | [[pop/releases/0.94.0]] |
+
+<!-- gmd:view-end -->
+```
+
+- **Markers** at column 0, outside fences; PARAMS use §3's grammar. A view belongs to its nearest
+  heading, which must be anchored (its address is that section): a section holds at most one
+  view, and a section and its subsection may each hold one.
+- **`from`** (required): comma list of paths relative to the doc's directory; a path ending in `/`
+  is every `*.md` directly in that directory, in name order. Every path resolves, after
+  symlinks, inside the doc's repo root (the nearest ancestor holding `.git`, else the doc's
+  directory).
+- **`cols`** (required): attribute keys, the pseudo-keys `@ref` (`[[<doc id>#<anchor>]]`),
+  `@anchor` and `@title`, and edge columns: `rel:<verb>` (each owned edge of the verb, in document
+  order, as its target written plus ` (k=v, ...)` when it has attributes, joined by `, `) and
+  `rel:<verb>.<key>` (that attribute's value on each such edge).
+- **`head`** (optional): one label per column; the default is `cols` as written.
+- **`where`** (optional): conditions joined by `;`, all of which hold: `k=v`, `k!=v`, `k`, `!k`
+  (exact strings), `rel:<verb>`, `!rel:<verb>`, `rel:<verb>=<target>` (as inside `[[...]]`).
+  A pseudo-key is not a condition.
+- **`sort`** (optional): comma list of keys, `-` for descending, natural order (digit runs as
+  integers, other runs case-folded, never an integer compared with a string), a missing value
+  last in either direction, ties in source order. `@anchor` and `@title` sort; an edge column
+  does not.
+- **Records:** anchored headings with node attributes in the source docs, in source order then
+  document order; a record's edges are the `rel:` lines it owns.
+- **Region bytes** between the markers: one blank line, the header row `| a | b |`, the separator
+  `|---|---|`, one row per record (`| ` + cells joined by ` | ` + ` |`; `|` in a cell is `\|`, a
+  missing value an empty cell), one blank line.
+- **Lint** renders every view and compares it with its region. Every code is an error:
+  `stale-view` (naming the first differing line and `run: gmd view render <file>`),
+  `view-unclosed`, `view-bad-param`, `view-source-missing`, `view-source-outside`,
+  `view-empty-source` (a `from` path that yields no record before `where`; an empty result
+  after `where` is legal), `view-duplicate`, `view-no-anchor`; and `needs-0.2` for a marker in a
+  0.1 doc. No command named in a doc ever runs.
+- **Tools:** `gmd view render PATH...` writes only the views whose region differs from their
+  render (each `rendered <file>#<anchor>`), under the write lock (§6b), refusing and naming each
+  view it cannot render while it renders the rest; `gmd view show FILE` prints the doc with its
+  views rendered and writes nothing. The reference linter exposes `view_records(path)` and
+  `view_sources(path)` for scripts.
 
 ## 11. Conformance levels {#conformance-levels}
 

@@ -54,9 +54,24 @@ GMD 0.2 (refmatrix task 35.0, 2026-12-08):
     0.1 doc is `needs-0.2`. `view_records(path)` and `view_sources(path)` are
     the public record API.
 
+Branch-aware resolution (refmatrix task 35.0 D7, L556):
+  - --against REF : for cross-doc resolution only, add the GMD docs of the tree
+    that merging REF into HEAD would give (`git merge-tree --write-tree REF
+    HEAD`): an added or modified *.md/*.gmd path under the targets and --scope
+    paths resolves against the merge tree's blob, a deleted one leaves the
+    table, every other path resolves against the working tree. Each file's own
+    issues are still the working tree's. So a link to a doc REF gained after the
+    branch's base resolves, while a link to a doc either side deleted, or to an
+    anchor REF removed, still fails (the merge result, not the union). The
+    summary gains `against <REF> <12 hex>: +a ~m -d docs, <k> refs resolved only
+    there`. A conflict uses no merge-tree doc: one stderr line names the
+    conflicted paths and the summary says `against <REF>: off (conflict)`.
+    Exit 2 when REF does not resolve, the cwd is not in a git checkout, git is
+    older than 2.38, or merge-tree fails for another reason.
+
 Usage:
   gmd lint <file-or-dir> [...] [--phase1|--phase2] [--reconcile] [--scope P]
-           [--strict]
+           [--strict] [--against REF]
 
 Exit codes:
   0 = no errors (warnings allowed, unless --strict)
@@ -1267,9 +1282,500 @@ def gmd02_issues(target_docs: list[Doc]) -> list[Issue]:
     return out
 
 
+# ---- views (SPEC §10a, task 35.0 D5) -------------------------------------------------------------
+# One renderer: lint compares every view's region with it (`stale-view`), `section.py`'s
+# `view render` and `view show` write and print its bytes, and `view_records` / `view_sources`
+# are the record API scripts load by path. No command named in a doc ever runs (Q5 = a).
+
+VIEW_PARAMS = ("from", "cols", "head", "where", "sort")
+VIEW_PSEUDO = ("@ref", "@anchor", "@title")
+_VIEW_KEY_RE = re.compile(r"^[A-Za-z_][\w-]*$")
+_VIEW_REL_COL_RE = re.compile(r"^rel:([a-z][a-z0-9-]*)(?:\.([A-Za-z_][\w-]*))?$")
+_NAT_RE = re.compile(r"(\d+)")
+
+
+class ViewError(Exception):
+    def __init__(self, code: str, msg: str) -> None:
+        super().__init__(msg)
+        self.code = code
+        self.msg = msg
+
+
+def parse_view_params(raw: str) -> dict:
+    """A marker's PARAMS (SPEC §3's attribute-list grammar), validated: `view-bad-param` for an
+    unknown or repeated parameter, a text that does not parse, a missing `from` or `cols`,
+    `head` and `cols` of different lengths, a pseudo-key in `where`, or an edge column in
+    `sort`."""
+    pairs, whole = parse_attr_list(raw)
+    if not whole:
+        raise ViewError("view-bad-param", f"the parameters `{raw}` do not parse as k=v pairs")
+    params: dict = {}
+    for k, v in pairs:
+        if k not in VIEW_PARAMS:
+            raise ViewError("view-bad-param", f"unknown view parameter `{k}` (known: "
+                            f"{', '.join(VIEW_PARAMS)})")
+        if k in params:
+            raise ViewError("view-bad-param", f"view parameter `{k}` given twice")
+        params[k] = v
+    for k in ("from", "cols"):
+        if not params.get(k):
+            raise ViewError("view-bad-param", f"a view needs `{k}=`")
+    cols = [c.strip() for c in params["cols"].split(",")]
+    for c in cols:
+        if c in VIEW_PSEUDO or _VIEW_REL_COL_RE.match(c) or _VIEW_KEY_RE.match(c):
+            continue
+        raise ViewError("view-bad-param", f"column `{c}` is not an attribute key, a pseudo-key "
+                        f"({', '.join(VIEW_PSEUDO)}) or `rel:<verb>[.<key>]`")
+    if "head" in params:
+        heads = [h.strip() for h in params["head"].split(",")]
+        if len(heads) != len(cols):
+            raise ViewError("view-bad-param", f"`head` has {len(heads)} labels and `cols` "
+                            f"{len(cols)} columns")
+    _where_conds(params.get("where"))  # validated here, so a bad view never renders
+    _sort_keys(params.get("sort"))
+    return params
+
+
+def _where_conds(raw: "str | None") -> list[tuple]:
+    out: list[tuple] = []
+    if not raw:
+        return out
+    for c in raw.split(";"):
+        c = c.strip()
+        if not c:
+            raise ViewError("view-bad-param", f"an empty condition in `where={raw}`")
+        neg = c.startswith("!")
+        body = c[1:] if neg else c
+        if body.startswith("rel:"):
+            rest = body[4:]
+            verb, eq, target = rest.partition("=")
+            if not re.match(r"^[a-z][a-z0-9-]*$", verb) or (neg and eq) or (eq and not target):
+                raise ViewError("view-bad-param", f"edge condition `{c}` is not `rel:<verb>`, "
+                                "`!rel:<verb>` or `rel:<verb>=<target>`")
+            out.append(("norel", verb) if neg else (("relto", verb, target) if eq
+                                                     else ("rel", verb)))
+            continue
+        if neg:
+            key, kind, val = body, "absent", None
+        elif "!=" in body:
+            key, _, val = body.partition("!=")
+            kind = "ne"
+        elif "=" in body:
+            key, _, val = body.partition("=")
+            kind = "eq"
+        else:
+            key, kind, val = body, "present", None
+        if key.startswith("@"):
+            raise ViewError("view-bad-param", f"`where` takes attribute keys, not the pseudo-key "
+                            f"`{key}`")
+        if not _VIEW_KEY_RE.match(key):
+            raise ViewError("view-bad-param", f"`where` condition `{c}` names no attribute key")
+        out.append((kind, key, val))
+    return out
+
+
+def _sort_keys(raw: "str | None") -> list[tuple[str, bool]]:
+    out = []
+    if not raw:
+        return out
+    for k in raw.split(","):
+        k = k.strip()
+        desc = k.startswith("-")
+        key = k[1:] if desc else k
+        if key.startswith("rel:"):
+            raise ViewError("view-bad-param", f"`sort={raw}`: an edge column is not a sort key (a "
+                            "record may own several edges of a verb)")
+        if key not in ("@anchor", "@title") and not _VIEW_KEY_RE.match(key):
+            raise ViewError("view-bad-param", f"`sort` key `{k}` is not an attribute key, "
+                            "`@anchor` or `@title`")
+        out.append((key, desc))
+    return out
+
+
+def _natural(v: str) -> list:
+    """Natural order: digit runs key as (0, int), other runs as (1, casefold), so an int is
+    never compared with a str and `7a` sorts before `a7`."""
+    return [(0, int(p)) if p.isdigit() else (1, p.casefold())
+            for p in _NAT_RE.split(v) if p != ""]
+
+
+_DOC_CACHE: dict = {}
+
+
+def _parsed(path: Path) -> "Doc | None":
+    key = path.resolve()
+    if key not in _DOC_CACHE:
+        try:
+            d, _issues = parse_doc(key)
+        except Exception:  # noqa: BLE001 -- an unreadable source is reported by its own lint
+            d = None
+        _DOC_CACHE[key] = d
+    d = _DOC_CACHE[key]
+    return d if d is not None and d.gmd_version is not None else None
+
+
+def doc_records(path: Path) -> list[dict]:
+    """The records of a source doc: anchored headings with node attributes, in document order;
+    each a dict of its attributes plus `@anchor`, `@title`, `@ref`, `@path`, `@line` and
+    `@edges` (`[{verb, target, attrs, line}]`, the `rel:` lines it owns, in document order)."""
+    d = _parsed(path)
+    if d is None:
+        return []
+    out = []
+    for line, _lv, anchor, title in d.headings:
+        if not anchor or d.node_ids.get(anchor) != line or not d.attrs.get(anchor):
+            continue
+        rec: dict = dict(d.attrs[anchor])
+        rec["@anchor"] = anchor
+        rec["@title"] = title
+        rec["@ref"] = f"[[{d.doc_id}#{anchor}]]"
+        rec["@path"] = str(path)
+        rec["@line"] = line
+        rec["@edges"] = [{"verb": v, "target": t, "attrs": dict(d.rel_attrs.get(ln) or {}),
+                          "line": ln} for ln, owner, v, t in d.edges if owner == anchor]
+        out.append(rec)
+    return out
+
+
+def view_from(doc_path: Path, raw: str) -> list[tuple[str, list[Path]]]:
+    """`from=` resolved: [(the path as written, its files)], in source order. A path ending in
+    `/` is every `*.md` directly in that directory, in name order. Every file must resolve, after
+    symlinks, inside the doc's repo root (the nearest ancestor with `.git`, else the doc's own
+    directory)."""
+    base = doc_path.resolve().parent
+    repo = _repo_root(doc_path.resolve())
+    repo = (repo or base).resolve()
+    out = []
+    for item in raw.split(","):
+        item = item.strip()
+        if not item:
+            raise ViewError("view-bad-param", f"an empty path in `from={raw}`")
+        p = base / item
+        if item.endswith("/"):
+            if not p.is_dir():
+                raise ViewError("view-source-missing", f"`from` directory `{item}` does not "
+                                "exist")
+            files = sorted((x for x in p.iterdir() if x.suffix == ".md" and x.is_file()),
+                           key=lambda x: x.name)
+        else:
+            if not p.exists():
+                raise ViewError("view-source-missing", f"`from` path `{item}` does not exist")
+            if p.is_dir():
+                raise ViewError("view-source-missing", f"`from` path `{item}` is a directory: "
+                                "end it with `/`")
+            files = [p]
+        for f in [p] + files:
+            rf = f.resolve()
+            if rf != repo and repo not in rf.parents:
+                raise ViewError("view-source-outside", f"`from` path `{item}` resolves to {rf}, "
+                                f"outside the repo root {repo}")
+        out.append((item, files))
+    return out
+
+
+def _edge_cell(rec: dict, verb: str, key: "str | None") -> str:
+    parts = []
+    for e in rec.get("@edges") or []:
+        if e["verb"] != verb:
+            continue
+        if key is None:
+            a = e["attrs"]
+            parts.append(e["target"] + (" (" + ", ".join(f"{k}={v}" for k, v in a.items()) + ")"
+                                        if a else ""))
+        elif key in e["attrs"]:
+            parts.append(e["attrs"][key])
+    return ", ".join(parts)
+
+
+def _target_inner(t: str) -> str:
+    t = t.strip()
+    return t[2:-2] if t.startswith("[[") and t.endswith("]]") else t
+
+
+def _holds(rec: dict, cond: tuple) -> bool:
+    kind = cond[0]
+    edges = rec.get("@edges") or []
+    if kind == "rel":
+        return any(e["verb"] == cond[1] for e in edges)
+    if kind == "norel":
+        return not any(e["verb"] == cond[1] for e in edges)
+    if kind == "relto":
+        return any(e["verb"] == cond[1] and _target_inner(e["target"]) == cond[2] for e in edges)
+    key = cond[1]
+    if kind == "present":
+        return key in rec
+    if kind == "absent":
+        return key not in rec
+    if kind == "eq":
+        return rec.get(key) == cond[2]
+    return rec.get(key) != cond[2]  # ne: a missing value is not equal
+
+
+def _sorted(recs: list[dict], keys: list[tuple[str, bool]]) -> list[dict]:
+    """Stable passes from the last key to the first: present values by natural order (reversed
+    for a `-` key), missing values last under either direction, ties in source order."""
+    out = list(recs)
+    for key, desc in reversed(keys):
+        have = [r for r in out if key in r]
+        miss = [r for r in out if key not in r]
+        have.sort(key=lambda r: _natural(str(r[key])), reverse=desc)
+        out = have + miss
+    return out
+
+
+def view_rows(doc_path: Path, params: dict) -> "tuple[list[dict], list[tuple[str, list[Path]]]]":
+    """A view's records after `where` and `sort`, and its resolved sources. `view-empty-source`
+    when a `from` path yields no record before `where` (an empty result after it is legal)."""
+    srcs = view_from(doc_path, params["from"])
+    recs: list[dict] = []
+    for item, files in srcs:
+        got = [r for f in files for r in doc_records(f)]
+        if not got:
+            raise ViewError("view-empty-source", f"`from` path `{item}` yields no record (no "
+                            "anchored heading with attributes)")
+        recs.extend(got)
+    conds = _where_conds(params.get("where"))
+    recs = [r for r in recs if all(_holds(r, c) for c in conds)]
+    return _sorted(recs, _sort_keys(params.get("sort"))), srcs
+
+
+def render_view(doc_path: Path, params: dict) -> list[str]:
+    """The region's lines between the markers: a blank line, the header row, the separator, one
+    row per record, a blank line. `|` in a cell is `\\|`; a missing value is an empty cell."""
+    recs, _srcs = view_rows(doc_path, params)
+    cols = [c.strip() for c in params["cols"].split(",")]
+    heads = ([h.strip() for h in params["head"].split(",")] if "head" in params else cols)
+
+    def cell(rec: dict, col: str) -> str:
+        m = _VIEW_REL_COL_RE.match(col)
+        if m and col.startswith("rel:"):
+            v = _edge_cell(rec, m.group(1), m.group(2))
+        else:
+            v = rec.get(col, "")
+        return str(v).replace("|", "\\|")
+
+    out = ["", "| " + " | ".join(heads) + " |", "|" + "|".join("---" for _ in cols) + "|"]
+    for r in recs:
+        out.append("| " + " | ".join(cell(r, c) for c in cols) + " |")
+    out.append("")
+    return out
+
+
+def view_region(doc: Doc, view: dict) -> list[str]:
+    return doc.lines[view["line"]:(view["end"] or view["line"]) - 1]
+
+
+def view_status(doc: Doc) -> list[dict]:
+    """Each view of a 0.2 doc, in document order: {view, anchor, params, lines (its render) or
+    None, code and msg when it cannot be rendered}."""
+    out = []
+    owners: dict = {}
+    for v in doc.views:
+        st = {"view": v, "anchor": v.get("owner"), "params": None, "lines": None, "code": None,
+              "msg": None}
+        out.append(st)
+        if v["end"] is None:
+            st["code"], st["msg"] = "view-unclosed", "a view marker with no `<!-- gmd:view-end -->`"
+            continue
+        if v["owner_line"] is None or v["owner"] is None:
+            where = ("comes before the first heading" if v["owner_line"] is None
+                     else "sits under a heading with no anchor")
+            st["code"], st["msg"] = "view-no-anchor", f"a view that {where} has no address"
+            continue
+        if v["owner_line"] in owners:
+            st["code"], st["msg"] = ("view-duplicate", f"a second view in #{v['owner']} (the "
+                                     f"first at line {owners[v['owner_line']]}); a section holds "
+                                     "one view")
+            continue
+        owners[v["owner_line"]] = v["line"]
+        try:
+            st["params"] = parse_view_params(v["params"])
+            st["lines"] = render_view(doc.path, st["params"])
+        except ViewError as e:
+            st["code"], st["msg"] = e.code, e.msg
+    return out
+
+
 def view_issues(doc: Doc) -> list[Issue]:
-    """Views are slice C; a doc without a view has none."""
-    return []
+    """Lint's view checks (D5): every code is an error, so it fails without `--strict`."""
+    if doc.read_as != "0.2" or not doc.views:
+        return []
+    out: list[Issue] = []
+    for st in view_status(doc):
+        v = st["view"]
+        if st["code"]:
+            out.append(Issue(doc.path, v["line"], "error", st["code"], st["msg"]))
+            continue
+        region = view_region(doc, v)
+        if region != st["lines"]:
+            n = len(region)
+            i = next((k for k in range(min(n, len(st["lines"])))
+                      if region[k] != st["lines"][k]), min(n, len(st["lines"])))
+            out.append(Issue(doc.path, v["line"], "error", "stale-view",
+                             f"view #{v['owner']} differs from its render at line "
+                             f"{v['line'] + 1 + i}; run: gmd view render {doc.path}"))
+    return out
+
+
+def view_records(path) -> list[dict]:
+    """Public record API (35.0 `#amend-api`, the lead's A2): per view of the doc, in document
+    order, `{"params": {...}, "records": [...]}` with the records after `where` and `sort`, in
+    their rendered row order; each record is its attributes plus `@anchor`, `@title`, `@ref`,
+    `@path`, `@line` and `@edges`. A view that cannot be rendered has no records and an
+    `error` (`<code>: <message>`)."""
+    d = _parsed(Path(path))
+    if d is None:
+        return []
+    out = []
+    for v in d.views:
+        try:
+            if d.read_as != "0.2":
+                raise ViewError("needs-0.2", "a view marker needs `gmd: \"0.2\"`")
+            params = parse_view_params(v["params"])
+            recs, _srcs = view_rows(d.path, params)
+            out.append({"params": params, "records": recs})
+        except ViewError as e:
+            pairs, _w = parse_attr_list(v["params"])
+            out.append({"params": dict(pairs), "records": [], "error": f"{e.code}: {e.msg}"})
+    return out
+
+
+def view_sources(path) -> list[Path]:
+    """Public record API: the files every view of the doc reads, after `from` resolution, in
+    source order, each once."""
+    d = _parsed(Path(path))
+    out: list[Path] = []
+    if d is None:
+        return out
+    for v in d.views:
+        try:
+            params = parse_view_params(v["params"])
+            for _item, files in view_from(d.path, params["from"]):
+                for f in files:
+                    if f not in out:
+                        out.append(f)
+        except ViewError:
+            continue
+    return out
+
+
+# ---- branch-aware resolution (task 35.0 D7, L556) -----------------------------------------------
+# `--against REF` adds, for cross-doc resolution only, the GMD docs of the tree that merging REF
+# into HEAD would give (`git merge-tree --write-tree REF HEAD`), so a link to a doc the target
+# gained after the branch's base resolves (bug-249's shape), while a link to a doc either side
+# deleted, or to an anchor the target removed, still fails: the merge result, not the union.
+
+MIN_GIT = (2, 38)
+
+
+class AgainstError(Exception):
+    """Exit 2: `--against` cannot be used, with the cause."""
+
+
+def _git_out(cwd: Path, *args: str, check: bool = True, timeout: float = 60):
+    import subprocess
+    env = {k: v for k, v in __import__("os").environ.items()
+           if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")}
+    try:
+        p = subprocess.run(["git", "-C", str(cwd), *args], capture_output=True, env=env,
+                           timeout=timeout)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        raise AgainstError(f"git {' '.join(args)} could not run: {e}")
+    if check and p.returncode != 0:
+        raise AgainstError(f"git {' '.join(args)} failed: "
+                           f"{p.stderr.decode(errors='replace').strip()}")
+    return p
+
+
+def against_plan(ref: str, cwd: Path, targets: list[str], scopes: list[str]) -> dict:
+    """What `--against REF` changes in the resolution table: {"ref", "sha", "top", "added",
+    "modified", "deleted" (repo-relative paths), "blobs" {path: bytes}, "conflict": [paths] or
+    None}. Raises AgainstError (exit 2) when REF does not resolve, the cwd is not in a git
+    checkout, git is older than 2.38, or merge-tree fails for a reason other than a conflict."""
+    top_p = _git_out(cwd, "rev-parse", "--show-toplevel", check=False)
+    if top_p.returncode != 0:
+        raise AgainstError(f"--against needs a git checkout: {cwd} is not in one")
+    top = Path(top_p.stdout.decode().strip()).resolve()
+    ver = _git_out(cwd, "--version").stdout.decode()
+    m = re.search(r"(\d+)\.(\d+)", ver)
+    if not m or (int(m.group(1)), int(m.group(2))) < MIN_GIT:
+        raise AgainstError(f"--against needs git >= 2.38 (`merge-tree --write-tree`); "
+                           f"found {ver.strip()}")
+    rp = _git_out(cwd, "rev-parse", "--verify", "-q", f"{ref}^{{commit}}", check=False)
+    if rp.returncode != 0:
+        raise AgainstError(f"--against {ref}: the ref does not resolve to a commit")
+    sha = rp.stdout.decode().strip()
+    mt = _git_out(cwd, "merge-tree", "--write-tree", "--name-only", ref, "HEAD", check=False)
+    out = mt.stdout.decode(errors="replace").split("\n")
+    if mt.returncode == 1:
+        conflicted = []
+        for ln in out[1:]:
+            if not ln.strip():
+                break
+            if ln not in conflicted:
+                conflicted.append(ln)
+        return {"ref": ref, "sha": sha, "top": top, "conflict": conflicted}
+    if mt.returncode != 0:
+        raise AgainstError(f"git merge-tree --write-tree {ref} HEAD failed: "
+                           f"{mt.stderr.decode(errors='replace').strip()}")
+    tree = out[0].strip()
+    roots = []
+    for t in list(targets) + list(scopes):
+        try:
+            roots.append(Path(t).resolve().relative_to(top).as_posix())
+        except ValueError:
+            continue
+    diff = _git_out(cwd, "diff", "--name-status", "-z", "--no-renames", "HEAD", tree).stdout
+    parts = diff.decode(errors="replace").split("\0")
+    plan = {"ref": ref, "sha": sha, "top": top, "conflict": None, "added": [],
+            "modified": [], "deleted": [], "blobs": {}}
+    i = 0
+    while i + 1 < len(parts):
+        status, path = parts[i], parts[i + 1]
+        i += 2
+        if not path.endswith((".md", ".gmd")):
+            continue
+        if not any(r in ("", ".") or path == r or path.startswith(r.rstrip("/") + "/")
+                   for r in roots):
+            continue
+        if status.startswith("D"):
+            plan["deleted"].append(path)
+            continue
+        plan["added" if status.startswith("A") else "modified"].append(path)
+        plan["blobs"][path] = _git_out(cwd, "show", f"{tree}:{path}").stdout
+    return plan
+
+
+def against_docs(plan: dict, tmp: Path) -> "tuple[dict[Path, Doc], set[Path]]":
+    """The merge-result docs to resolve against: (working-tree path -> its doc parsed from the
+    merge tree's blob, the working-tree paths that leave the table)."""
+    replaced: dict[Path, Doc] = {}
+    for rel, data in plan["blobs"].items():
+        f = tmp / rel
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_bytes(data)
+        try:
+            d, _issues = parse_doc(f)
+        except Exception:  # noqa: BLE001 -- an unparseable blob resolves nothing
+            continue
+        if d.gmd_version is not None and not d.type_refused:
+            replaced[(plan["top"] / rel).resolve()] = d
+    gone = {(plan["top"] / rel).resolve() for rel in plan["deleted"]}
+    return replaced, gone
+
+
+def _resolution_table(docs: dict[str, Doc]) -> "tuple[dict, set, set]":
+    by_id_or_stem: dict[str, Doc] = {}
+    for key, d in docs.items():
+        by_id_or_stem.setdefault(key, d)
+    literal_ids = set(docs.keys())
+    stem_counts: dict[str, int] = {}
+    for d in docs.values():
+        stem_counts[d.path.stem] = stem_counts.get(d.path.stem, 0) + 1
+    ambiguous_stems = {s for s, n in stem_counts.items() if n > 1} - literal_ids
+    for d in docs.values():
+        by_id_or_stem.setdefault(d.path.stem, d)
+    return by_id_or_stem, literal_ids, ambiguous_stems
 
 
 def _parse_args(argv: list[str]) -> tuple[list[str], list[str], int | None, bool, bool]:
@@ -1337,7 +1843,33 @@ def main(argv: list[str]) -> int:
     if len(argv) < 2:
         print(__doc__, file=sys.stderr)
         return 2
+    # --against REF (task 35.0 D7), taken out before the other flags
+    against_ref = None
+    rest = [argv[0]]
+    i = 1
+    while i < len(argv):
+        if argv[i] == "--against":
+            if i + 1 >= len(argv):
+                print("gmd lint: --against requires a REF argument", file=sys.stderr)
+                return 2
+            against_ref = argv[i + 1]
+            i += 2
+            continue
+        if argv[i].startswith("--against="):
+            against_ref = argv[i].split("=", 1)[1]
+            i += 1
+            continue
+        rest.append(argv[i])
+        i += 1
+    argv = rest
     targets, scope_paths, force_phase, reconcile, strict = _parse_args(argv)
+    plan = None
+    if against_ref is not None:
+        try:
+            plan = against_plan(against_ref, Path.cwd(), targets, scope_paths)
+        except AgainstError as e:
+            print(f"gmd lint: {e}", file=sys.stderr)
+            return 2
     if not targets:
         print(
             "gmd lint: at least one target file or directory required",
@@ -1413,19 +1945,10 @@ def main(argv: list[str]) -> int:
     # of `id` / `name`. Lets cross-refs use the stable filename even
     # when the file's frontmatter slug drifts (legacy `name:` rename,
     # `id:` typo, etc.). Literal id still wins; stem is a fallback.
-    by_id_or_stem: dict[str, Doc] = {}
-    for key, d in docs.items():
-        by_id_or_stem.setdefault(key, d)
-    literal_ids = set(docs.keys())
-    # A stem shared by several docs is an ambiguous address: `setdefault` below
-    # silently binds it to whichever was ingested first. Record those so a ref
-    # relying on one gets a warning instead of an arbitrary target.
-    stem_counts: dict[str, int] = {}
-    for d in docs.values():
-        stem_counts[d.path.stem] = stem_counts.get(d.path.stem, 0) + 1
-    ambiguous_stems = {s for s, n in stem_counts.items() if n > 1} - literal_ids
-    for d in docs.values():
-        by_id_or_stem.setdefault(d.path.stem, d)
+    # A stem shared by several docs is an ambiguous address: `setdefault`
+    # silently binds it to whichever was ingested first, so those are recorded
+    # and a ref relying on one gets a warning instead of an arbitrary target.
+    by_id_or_stem, literal_ids, ambiguous_stems = _resolution_table(docs)
 
     # Two-phase selection. Phase 2 (cross-doc errors) is on when a
     # directory/corpus is in scope (the scan can see referenced docs),
@@ -1451,6 +1974,38 @@ def main(argv: list[str]) -> int:
         docs, by_id_or_stem, cross_doc_severity,
         literal_ids=literal_ids, ambiguous_stems=ambiguous_stems,
     )
+    against_line = None
+    if plan is not None and plan["conflict"] is not None:
+        c = plan["conflict"]
+        print(f"gmd lint: --against {plan['ref']}: merging it into HEAD conflicts in {len(c)} "
+              f"path(s) ({', '.join(c[:3])}{', ...' if len(c) > 3 else ''}); resolving "
+              "against the working tree", file=sys.stderr)
+        against_line = f"against {plan['ref']}: off (conflict)"
+    elif plan is not None:
+        # Resolution only: each target's own refs are still the working tree's; the table they
+        # resolve against is the merge result's (added and modified docs from the merge tree,
+        # deleted ones gone, every other path the working tree's).
+        import tempfile
+        with tempfile.TemporaryDirectory(prefix="gmd-against-") as td:
+            replaced, gone = against_docs(plan, Path(td))
+            table = {k: d for k, d in docs.items()
+                     if d.path.resolve() not in gone and d.path.resolve() not in replaced}
+            for d in replaced.values():
+                key = d.doc_id or d.path.stem
+                table[key] = d
+            t_by, t_lit, t_amb = _resolution_table(table)
+            merged = resolve_refs(docs, t_by, cross_doc_severity, literal_ids=t_lit,
+                                  ambiguous_stems=t_amb)
+        base_keys = {(i.path.resolve(), i.line, i.msg) for i in ref_issues
+                     if i.code in ("dangling-doc", "dangling-anchor")
+                     and i.path.resolve() in target_paths}
+        new_keys = {(i.path.resolve(), i.line, i.msg) for i in merged
+                    if i.code in ("dangling-doc", "dangling-anchor")
+                    and i.path.resolve() in target_paths}
+        ref_issues = merged
+        against_line = (f"against {plan['ref']} {plan['sha'][:12]}: +{len(plan['added'])} "
+                        f"~{len(plan['modified'])} -{len(plan['deleted'])} docs, "
+                        f"{len(base_keys - new_keys)} refs resolved only there")
     all_issues.extend(
         i for i in ref_issues if i.path.resolve() in target_paths
     )
@@ -1469,7 +2024,8 @@ def main(argv: list[str]) -> int:
             f" (scope: +{len(scope_files)} doc(s) used for resolution only)"
             if scope_files else ""
         )
-        + (" (strict: warnings fail)" if strict else ""),
+        + (" (strict: warnings fail)" if strict else "")
+        + (f" ({against_line})" if against_line else ""),
         file=sys.stderr,
     )
     return 1 if errors or (strict and warns) else 0
