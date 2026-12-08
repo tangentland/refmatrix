@@ -53,3 +53,5 @@ registry symptoms are the evidence; your summary declares `kind: bug fix`). Firs
 limits: tool_calls=200 commits=6 lane_runs=2 active_min=60
 
 ## Amendments {#amendments}
+
+- **A1 (ask: scope; the brief's bug-654 site):** the census found four literal version pins (`_SKILL_VERSION`, `_UNIT_VERSION`, `PACK_VERSIONS`, `_CHECK_VERSION`) → option 3: one helper (VERSIONS.json's newest row), every site, `tests/test_instruction_checks.py` added to the run; each converted site proven able to fail once with a planted mismatch.
