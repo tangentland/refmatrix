@@ -1994,6 +1994,7 @@ def _sample(ann: str, n: int, tag: str):
         "int": lambda: n,
         "set[str]": lambda: {f"{tag}{i}" for i in range(n)},
         "list[str]": lambda: [f"{tag}{i}" for i in range(n)],
+        "list[Path]": lambda: [Path(f"{tag}{i}.md") for i in range(n)],
         "list[tuple[Path, int, str]]": lambda: [(Path(f"{tag}{i}.md"), i, f"{tag}{i}")
                                                 for i in range(n)],
         "list[tuple[Path, str]]": lambda: [(Path(f"{tag}{i}.md"), f"{tag}{i}") for i in range(n)],
