@@ -20,12 +20,16 @@ rel: depends-on -> [[impl-red-331]]
 kind: feature
 
 Branch `green-331`, from `3fdab570` (master with red-331 `2f4375c0`). RED's tests unchanged.
-Commits: `d10a0079` (D1-D4), `36624be7` (the GMD content-hash write logs its `entity` event;
-AC-6 script), `e470a55c` (a rollback drops the read caches; the script ingests in a child), and
-this summary's commit. Tests: lane `green-331-36624be7` (mini, RED's four files whole): **96
-passed, 1 xfailed** (R5 `apply_log_delta-onto-a-copy`, strict xfail bug-247); the first run,
-`green-331-d10a0079`, had 95 passed, 1 failed (R3 `bridge-memory-coref`, below), 1 xfailed.
-`e470a55c` changes only the rollback path (cache drop) and the script after that run. {#head}
+Head `e1f142b3` (src final at `276a87ad`). Commits: `d10a0079` (D1-D4), `36624be7` (the GMD
+content-hash write logs its `entity` event; AC-6 script), `e470a55c` (a rollback drops the read
+caches; the script ingests in a child), `87220f4a` (A2's test, before its fix), `276a87ad` (A2's
+fix; bug-665), `e1f142b3` (the test mutant m02 asked for). Tallies (all mini lanes):
+`green-331-276a87ad`: RED's four files whole + `test_ingest_adr.py` + `test_rank_modifiers.py` +
+`test_instruction_units.py::test_a_plain_markdown_file_keeps_its_path_name` (the files A2 touched)
+**115 passed, 1 xfailed** (R5 `apply_log_delta-onto-a-copy`, strict xfail bug-247);
+`green-331-e1f142b3`: `test_reupsert_staleness.py` **23 passed** (`e1f142b3` adds one test and no
+`src`). Earlier: `green-331-d10a0079` 95 passed, 1 failed (R3 `bridge-memory-coref`, below), 1
+xfailed; `green-331-36624be7` 96 passed, 1 xfailed. {#head}
 
 **Orient.** Recall: the 0.25.11 memory re-embed regression of the first no-op gate (an unchanged
 upsert must not hide a real change: AC-3's `updated_at` rule) and the facts.log audit verdict (the
@@ -71,6 +75,17 @@ xfail), bug-615 / 616 hand-offs; no earlier fix of the same mechanism. {#orient}
   line in `rmx daemon status`) when not a prefix or smaller. Fragments: copied (or an evict
   marker) at first access in `_load_fragment`, restored with their dirty flags on ROLLBACK.
   `hook_writes.drain` counts a `LogBehindError` entry applied. Test: R7 all twelve.
+- **A2 (AC-6 (a)'s residue 2 and 3).** The ADR pass (`ingest.py`, "code+docs: markdown/adr")
+  takes the GMD pass's doc row, named by `markdown_doc_name(..., lenient=True)`, and upserts a row
+  only when there is none; `_build_adr_record` writes onto that name with no meta (its evidence
+  keyed by the relpath). `markdown_doc_name(lenient=True)` (the `rmx ingest` route, where the GMD
+  pass ran leniently) names a file with `id:` and no `gmd:` by its id, as the lenient parse does;
+  `rmx sync` keeps the strict rule. Test (mine): `test_a_reingest_remakes_no_relpath_twin`
+  [`adr-doc`, `lenient-id-doc`] in `test_reupsert_staleness.py`, seen failing at `87220f4a`
+  (`green-331-87220f4a`): E `adr-doc: an unchanged re-ingest logged 6 event(s) [('entity',
+  'docs/adr/0001-walrus-store.md'), ..., ('tombstone', ...), ('unlink', ...)]; relpath rows left:
+  [...]` and E `lenient-id-doc: an unchanged re-ingest logged 1 event(s) [('tombstone',
+  'docs/stance.md')]`. (1), the duplicate id, is bug-665 (registry `#new`).
 - **AC-6.** [[#ac-6]].
 
 {#per-ac-body}
@@ -80,26 +95,26 @@ xfail), bug-615 / 616 hand-offs; no earlier fix of the same mechanism. {#orient}
 `workflow/measurements/noop-writes-33.1/measure.py`, run with `.venv-eval/bin/python -I` on a
 copy of the dev store's `catalog.read.duckdb` and `facts.log` (2.7 GB, 775 MB) under a
 `mkdtemp()` root, `HOME` / `RMX_HOME` scratch, no daemon, no hub, `HF_HUB_OFFLINE=1`; the corpus
-is `git archive 3fdab570` (the same tree for both code shas), warmed by one `rmx ingest`.
-Outputs beside it: `base-3fdab570.json`, `green-e470a55c.json`, and (a)'s residual events
-`green-e470a55c-a-residue.jsonl`.
+is `git archive 3fdab570` (the same tree for every code sha), warmed by one `rmx ingest`; each
+ingest runs the CLI's in-process leg in a child `python -I`. Outputs beside it:
+`base-3fdab570.json`, `green-e470a55c.json` (before A2), `green-276a87ad.json` (final), and (a)'s
+residual events at the final sha, `green-276a87ad-a-residue.jsonl`.
 
-| | base `3fdab570` | GREEN `e470a55c` |
-|---|---|---|
-| (a) unchanged: facts.log bytes | 431,523 | 44,495 |
-| (a) slots: entities / entity_links / others | +1,082 / +36 / 0 | +12 / +27 / 0 |
-| (a) `seq_entities_id` | +1,092 | +10 |
-| (b) registry edit (bug-055 `open` -> `fixed`): bytes | 9,108,754 | 51,804 (0.57%) |
-| (b) events | entity 6,489, link 24,573, unlink 24,525, track 979 | entity 61, link 115, unlink 103, track 1 |
-| (c) `link()` present key, NULL-free weight, mean | 2.07 ms | 0.81 ms |
-| (c) `link()` new key, mean | 2.06 ms | 1.79 ms |
+| | base `3fdab570` | `e470a55c` | final `276a87ad` |
+|---|---|---|---|
+| (a) unchanged: facts.log bytes | 431,523 | 44,495 | 37,544 |
+| (a) slots: entities / entity_links / others | +1,082 / +36 / 0 | +12 / +27 / 0 | +2 / +27 / 0 |
+| (a) `seq_entities_id` | +1,092 | +10 | 0 |
+| (b) registry edit (bug-055 `open` -> `fixed`): bytes | 9,108,754 | 51,804 | 48,716 (0.53%) |
+| (c) `link()` present key, non-NULL weight, mean | 2.07 ms | 0.81 ms | 0.79 ms |
+| (c) `link()` new key, mean | 2.06 ms | 1.79 ms | 1.69 ms |
 
-(b) passes (at most 5%). (c): no rise (the present-key call no longer writes). **(a) is not 0**:
-all 274 residual events (read one by one) come from three mechanisms outside D1-D4, present at
-the base too: the GMD id `stack-docker` held by two files (both re-derive every ingest: 35.5 KB,
-plus 1.9 KB of bug-615 description flips); the ADR pass's relpath `doc` rows, upserted each
-ingest and tombstoned by `_ingest_markdown_gmd`'s `purge_legacy_relpath_doc` (6.8 KB); two
-`stance.md` relpath rows tombstoned each ingest (269 B). Asked of the lead [[#open]].
+(b) passes (at most 5%). (c): no rise; the present-key call no longer writes. **(a) is 0
+outside bug-665**: every one of the 234 residual events at `276a87ad` (read one by one) belongs
+to the two files holding the GMD id `stack-docker`: 221 of their own (35.5 KB) and 13 bug-615
+concept-description flips written by their re-derive (2.0 KB); their 27 `entity_links` slots and 2
+entity slots are the same re-derive. The other two residues of `e470a55c` (ADR relpath rows,
+`stance.md` rows) are gone (A2).
 
 ## Census (SA-3) {#census}
 
@@ -131,7 +146,7 @@ ingest and tombstoned by `_ingest_markdown_gmd`'s `purge_legacy_relpath_doc` (6.
 - **Re-deriving passes and their gates** (`#d3-scope`): the markdown records pass is gated by
   `_md_file_changed` (`ingest.py:730`), the semantic passes by `pysem:` / `pssem:` / `sqlsem:`,
   the GMD pass by `gmd_content_hash`; no marker added. The ADR pass's ungated relpath upsert is
-  AC-6 (a)'s second residue.
+  AC-6 (a)'s second residue, fixed by A2.
 - **`transaction()` callers** (8 at HEAD): unchanged; `hook_writes.drain` gains the
   `LogBehindError` branch.
 
@@ -139,34 +154,71 @@ ingest and tombstoned by `_ingest_markdown_gmd`'s `purge_legacy_relpath_doc` (6.
 
 ## Mutation table {#mutations}
 
-(Pending the lead's answer on the run budget.)
+Per A1: each mutant a scratch commit on `276a87ad` (refs `g331-mut-<id>`, git plumbing, the tree
+untouched), its killing test run on its own ref on the mini, one after another; log
+`workflow/review-output/g331-mut-<id>.log`. 20 mutants (the spec's list, m02 split by function,
+plus m19 for A2's fix): 19 killed, 1 survivor (m02) re-run on the verify set, then killed by a test
+added for it.
+
+| id | mutation (`store.py` unless named) | killing test: failed cases |
+|---|---|---|
+| m01 | the probe compares `path` only | R4 [tldr-only, meta-only] |
+| m02 | `bulk_upsert_entity`'s changed rows not logged | **survived** its test (R5) and the verify set (`g331-mut-m02-changed-not-logged-verify`: 98 passed, 1 xfailed); killed by `test_a_changed_bulk_upsert_logs_only_its_changed_row` (`g331-mut-m02-changed-not-logged-2`, mutant on `e1f142b3`): E `a changed bulk upsert logged [], not one entity event for two.py` |
+| m02b | `upsert_entity`'s changed row not logged | R5 [after-edits, compact-log-then-edit] |
+| m03 | a weight change at scope exit not logged | R3 [registry-row-edited, term-weight-changed] |
+| m04 | the scope unlinks nothing at exit | R3 [6 cases, incl. body-term-within-a-line, rel-line-removed] |
+| m05 | the scope unlinks every key, kept ones too | R3 [7 cases] |
+| m06 | first-wins applied to every kept key | R3 [registry-row-edited] |
+| m07 | the probe keyed without `partition_id` | R2 [other-partition-new-row] |
+| m08 | `mark_tracked` skips any stored path | R6 [new-mtime] |
+| m09 | events written to facts.log inside the scope | R7 [7 cases] |
+| m10 | the inner scope flushes the spool | R7 [nested-scopes] |
+| m11 | a rollback reloads instead of restoring the copy | R7 [fragment-dirty-before-the-scope] |
+| m12 | no eviction of a fragment first loaded inside | R7 [fragment-first-loaded-inside-the-scope] |
+| m13 | a `.committed` spool appended without the cut | R7 [leftover-committed-spool-half-appended] |
+| m14 | the cut made before the tail check | R7 [committed-spool-tail-not-its-prefix] |
+| m15 | a post-COMMIT failure returned as a plain `OSError` | R7 [append-after-commit-fails-read-only, drain-counts-a-log-behind-entry-applied] |
+| m16 | scope keys caught at the `deferred_links` flush, not at `link()` | R3 [body-term-within-a-line, term-weight-changed] (not the two records cases the spec names: their edit keeps no key, so the flush order is invisible there; the GMD pass's `link()` calls inside sync's outer buffer catch it) |
+| m17 | `link()` skips a changed weight | R8 [link-at-a-null-or-equal-weight] |
+| m18 | `bulk_link`'s weight change written, not logged | R8 [bulk_link-update_weight-weight-change] |
+| m19 | `ingest.py`: the ADR pass upserts its relpath row again | `test_a_reingest_remakes_no_relpath_twin` [adr-doc] |
 
 ## Spec issues {#spec-issues}
 
 spec issues: (1) R3 `bridge-memory-coref` needs the content-hash meta write logged (above);
-resolved in `src`, the test unchanged. (2) AC-6 (a) cannot reach 0 on the real tree while the
-three pre-existing mechanisms in [[#ac-6]] stand; asked. (3) A sync of an edited plain `.md` no
-longer purges its record sub-entities (as `rmx ingest` never did): a fenced class spec removed
-from a plain doc leaves its sub-row, as on the ingest route. {#spec-issues-body}
+resolved in `src`, the test unchanged. (2) AC-6 (a) could not reach 0 on the real tree: three
+pre-existing mechanisms; A2 fixed two here and made the third bug-665. (3) A sync of an edited
+plain `.md` no longer purges its record sub-entities (as `rmx ingest` never did): a fenced class
+spec removed from a plain doc leaves its sub-row, as on the ingest route. (4) The spec's mutant
+list names R5 for "a changed row not logged"; on the bulk path no RED fixture changes a row, so
+m02 survived until GREEN's own test. (5) R3's two records cases cannot see m16 (the spec names
+them); R3's GMD cases kill it. (6) Fragment copies are taken at first access inside a
+transaction, so the daemon's per-doc commit windows copy a touched fragment once per window; not
+measured separately (AC-6 runs the CLI's one-transaction route). {#spec-issues-body}
 
 ## Open {#open}
 
-- AC-6 (a) residue: the lead's ruling (bug rows, or a fix here).
-- Mutation pass: budget asked.
+- bug-665 (duplicate corpus id), opened here; the class fix is its row's.
+- bug-616 (Lance deletes in a rolled-back transaction): the sites are in [[#census]].
+- Nothing else open.
 
 ## Self-audit {#self-audit}
 
 ```
 SA-1 real:     measure.py on a copy of the dev store: `rmx ingest <tree>` unchanged 431,523 ->
-               44,495 bytes; a real registry edit 9,108,754 -> 51,804 bytes (base-3fdab570.json,
-               green-e470a55c.json). Rollback / spool / LogBehindError on a throwaway store
+               37,544 bytes, all of them bug-665's; a real registry edit 9,108,754 -> 48,716
+               bytes (base-3fdab570.json, green-276a87ad.json). Rollback / spool / LogBehindError on a throwaway store
                (scratch diag): log byte-identical, fragment equal and still dirty; a read-only
                facts.log raised LogBehindError(committed=True) and left
                facts.log.txn.committed.954, appended at the next writer open (stderr line).
-SA-10 power:   RED's E lines at 2f4375c0 / 85cdcf16 / 825664a2 ([[impl-red-331#tests-table]]);
-               GREEN adds no test.
+SA-10 power:   RED's E lines at 2f4375c0 / 85cdcf16 / 825664a2 ([[impl-red-331#tests-table]]).
+               test_reupsert_staleness.py::test_a_reingest_remakes_no_relpath_twin fails at
+               87220f4a: E adr-doc: an unchanged re-ingest logged 6 event(s) [...] (and
+               lenient-id-doc: 1 tombstone). test_a_changed_bulk_upsert_logs_only_its_changed_row
+               fails on mutant m02 (b9b48caf): E a changed bulk upsert logged [], not one entity
+               event for two.py.
 SA-8 handoff:  Lance deletes in a rolled-back transaction -> bug-616 (sites listed in #census);
-               bug-247 -> R5's xfail (31.2); AC-6 (a) residue -> asked of the lead (#open).
+               bug-247 -> R5's xfail (31.2); AC-6 (a)'s duplicate-id residue -> bug-665.
 ```
 
 {#self-audit-body}

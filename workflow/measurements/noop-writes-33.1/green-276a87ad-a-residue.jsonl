@@ -1,0 +1,234 @@
+{"kind": "doc", "meta": {"gmd_version": "0.1", "tags": ["instruction-unit", "rule", "stack-pack", "pack-docker"]}, "name": "stack-docker", "op": "entity", "path": "/private/tmp/m331tyb_k8vx/refmatrix/src/refmatrix/templates/rules/stack-docker.md", "tldr": "Docker stack: the container is the canonical environment", "ts": 1796721262.498118}
+{"kind": "concept", "meta": {"anchor": "root", "doc": "stack-docker", "gmd_node": true, "level": 1, "line": 52}, "name": "stack-docker#root", "op": "entity", "path": "/private/tmp/m331tyb_k8vx/refmatrix/src/refmatrix/templates/rules/stack-docker.md", "tldr": "Docker stack: the container is the canonical environment\n\nIn a project that tracks a Dockerfile or a compose file, every role runs code where production\nruns it: in the container.\n\n- Tests, migrations, profilers and project commands run inside the dev container\n  (`docker compose exec <service> …`), never on the host interpreter, a host venv or a host\n  package manager. The service and the interpreter path inside it come from the project\n  profile's `#commands`.", "ts": 1796721262.5098162}
+{"kind": "doc", "meta": {"gmd_version": "0.1", "tags": ["instruction-unit", "packaged-sample", "pack", "task-H1.b"]}, "name": "stack-docker", "op": "entity", "path": "/private/tmp/m331tyb_k8vx/refmatrix/tests/fixtures/instruction_units/packaged/rules/stack-docker.md", "tldr": "Fixture pack rule: docker (task-H1.b AC-5; a pack-shaped rule the overlay site ships)", "ts": 1796721262.793016}
+{"kind": "concept", "meta": {"anchor": "root", "doc": "stack-docker", "gmd_node": true, "level": 1, "line": 36}, "name": "stack-docker#root", "op": "entity", "path": "/private/tmp/m331tyb_k8vx/refmatrix/tests/fixtures/instruction_units/packaged/rules/stack-docker.md", "tldr": "Fixture docker rule\n\nPACK-RULE-FIXTURE-TEXT: a pack file reaches a project only when its stack is selected.", "ts": 1796721262.8037791}
+{"file": "/private/tmp/m331tyb_k8vx/refmatrix/src/refmatrix/templates/rules/stack-docker.md", "op": "rel_evidence_clear", "partition": "refmatrix", "ts": 1796721274.981596}
+{"file": "/private/tmp/m331tyb_k8vx/refmatrix/src/refmatrix/templates/rules/stack-docker.md", "op": "pending_refs_clear", "partition": "refmatrix", "ts": 1796721274.982053}
+{"kind": "concept", "meta": {"description": "tag 'rule'"}, "name": "rule", "op": "entity", "path": null, "tldr": null, "ts": 1796721275.012628}
+{"kind": "concept", "meta": {"description": "title token 'stack'"}, "name": "stack", "op": "entity", "path": null, "tldr": null, "ts": 1796721275.012807}
+{"kind": "concept", "meta": {"description": "title token 'container'"}, "name": "container", "op": "entity", "path": null, "tldr": null, "ts": 1796721275.012856}
+{"kind": "concept", "meta": {"description": "title token 'canonical'"}, "name": "canonical", "op": "entity", "path": null, "tldr": null, "ts": 1796721275.012897}
+{"kind": "concept", "meta": {"description": "title token 'environment'"}, "name": "environment", "op": "entity", "path": null, "tldr": null, "ts": 1796721275.0129302}
+{"c": "stack_pack", "c_kind": "concept", "e": "stack-docker", "e_kind": "doc", "linkage": "mentions", "op": "link", "ts": 1796721275.101226, "weight": 1.0}
+{"c": "pack_docker", "c_kind": "concept", "e": "stack-docker", "e_kind": "doc", "linkage": "mentions", "op": "link", "ts": 1796721275.101226, "weight": 1.0}
+{"c": "Docker", "c_kind": "concept", "e": "stack-docker", "e_kind": "doc", "linkage": "mentions", "op": "link", "ts": 1796721275.101226, "weight": 2.0}
+{"c": "stack", "c_kind": "concept", "e": "stack-docker", "e_kind": "doc", "linkage": "mentions", "op": "link", "ts": 1796721275.101226, "weight": 2.0}
+{"c": "container", "c_kind": "concept", "e": "stack-docker", "e_kind": "doc", "linkage": "mentions", "op": "link", "ts": 1796721275.101226, "weight": 2.0}
+{"c": "canonical", "c_kind": "concept", "e": "stack-docker", "e_kind": "doc", "linkage": "mentions", "op": "link", "ts": 1796721275.101226, "weight": 2.0}
+{"c": "environment", "c_kind": "concept", "e": "stack-docker", "e_kind": "doc", "linkage": "mentions", "op": "link", "ts": 1796721275.101226, "weight": 2.0}
+{"c": "Docker", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "link", "ts": 1796721275.101226, "weight": 2.0}
+{"c": "container", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "link", "ts": 1796721275.101226, "weight": 4.0}
+{"c": "canonical", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "link", "ts": 1796721275.101226, "weight": 2.0}
+{"c": "environment", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "link", "ts": 1796721275.101226, "weight": 2.0}
+{"c": "tracks", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "link", "ts": 1796721275.101226, "weight": 1.0}
+{"c": "dockerfile", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "link", "ts": 1796721275.101226, "weight": 1.0}
+{"c": "compose", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "link", "ts": 1796721275.101226, "weight": 3.0}
+{"c": "every", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "link", "ts": 1796721275.101226, "weight": 2.0}
+{"c": "role", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "link", "ts": 1796721275.101226, "weight": 1.0}
+{"c": "runs", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "link", "ts": 1796721275.101226, "weight": 2.0}
+{"c": "code", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "link", "ts": 1796721275.101226, "weight": 1.0}
+{"c": "production", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "link", "ts": 1796721275.101226, "weight": 1.0}
+{"c": "tests", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "link", "ts": 1796721275.101226, "weight": 1.0}
+{"c": "migrations", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "link", "ts": 1796721275.101226, "weight": 1.0}
+{"c": "profilers", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "link", "ts": 1796721275.101226, "weight": 1.0}
+{"c": "commands", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "link", "ts": 1796721275.101226, "weight": 2.0}
+{"c": "run", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "link", "ts": 1796721275.101226, "weight": 2.0}
+{"c": "inside", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "link", "ts": 1796721275.101226, "weight": 2.0}
+{"c": "dev", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "link", "ts": 1796721275.101226, "weight": 1.0}
+{"c": "exec", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "link", "ts": 1796721275.101226, "weight": 1.0}
+{"c": "service", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "link", "ts": 1796721275.101226, "weight": 3.0}
+{"c": "never", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "link", "ts": 1796721275.101226, "weight": 2.0}
+{"c": "host", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "link", "ts": 1796721275.101226, "weight": 4.0}
+{"c": "interpreter", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "link", "ts": 1796721275.101226, "weight": 2.0}
+{"c": "venv", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "link", "ts": 1796721275.101226, "weight": 1.0}
+{"c": "package", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "link", "ts": 1796721275.101226, "weight": 1.0}
+{"c": "manager", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "link", "ts": 1796721275.101226, "weight": 1.0}
+{"c": "path", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "link", "ts": 1796721275.101226, "weight": 1.0}
+{"c": "come", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "link", "ts": 1796721275.101226, "weight": 1.0}
+{"c": "profile", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "link", "ts": 1796721275.101226, "weight": 1.0}
+{"c": "output", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "link", "ts": 1796721275.101226, "weight": 2.0}
+{"c": "captured", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "link", "ts": 1796721275.101226, "weight": 1.0}
+{"c": "mounted", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "link", "ts": 1796721275.101226, "weight": 1.0}
+{"c": "test", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "link", "ts": 1796721275.101226, "weight": 3.0}
+{"c": "directory", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "link", "ts": 1796721275.101226, "weight": 1.0}
+{"c": "read", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "link", "ts": 1796721275.101226, "weight": 1.0}
+{"c": "fails", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "link", "ts": 1796721275.101226, "weight": 1.0}
+{"c": "import", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "link", "ts": 1796721275.101226, "weight": 1.0}
+{"c": "missing", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "link", "ts": 1796721275.101226, "weight": 1.0}
+{"c": "system", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "link", "ts": 1796721275.101226, "weight": 1.0}
+{"c": "dependency", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "link", "ts": 1796721275.101226, "weight": 1.0}
+{"c": "means", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "link", "ts": 1796721275.101226, "weight": 1.0}
+{"c": "broken", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "link", "ts": 1796721275.101226, "weight": 1.0}
+{"c": "restart", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "link", "ts": 1796721275.101226, "weight": 2.0}
+{"c": "rebuild", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "link", "ts": 1796721275.101226, "weight": 1.0}
+{"c": "needed", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "link", "ts": 1796721275.101226, "weight": 1.0}
+{"c": "skip", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "link", "ts": 1796721275.101226, "weight": 1.0}
+{"c": "ignore", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "link", "ts": 1796721275.101226, "weight": 1.0}
+{"c": "deselect", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "link", "ts": 1796721275.101226, "weight": 1.0}
+{"c": "get", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "link", "ts": 1796721275.101226, "weight": 1.0}
+{"c": "past", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "link", "ts": 1796721275.101226, "weight": 1.0}
+{"c": "backstop", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "link", "ts": 1796721275.101226, "weight": 1.0}
+{"c": "advisory", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "link", "ts": 1796721275.101226, "weight": 1.0}
+{"c": "runs", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "lead", "op": "link", "ts": 1796721275.101226, "weight": 1.0}
+{"c": "tracks", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "lead", "op": "link", "ts": 1796721275.101226, "weight": 1.0}
+{"c": "dev", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "lead", "op": "link", "ts": 1796721275.101226, "weight": 1.0}
+{"c": "commands", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "lead", "op": "link", "ts": 1796721275.101226, "weight": 1.0}
+{"c": "run", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "lead", "op": "link", "ts": 1796721275.101226, "weight": 1.0}
+{"c": "production", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "lead", "op": "link", "ts": 1796721275.101226, "weight": 1.0}
+{"c": "role", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "lead", "op": "link", "ts": 1796721275.101226, "weight": 1.0}
+{"c": "migrations", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "lead", "op": "link", "ts": 1796721275.101226, "weight": 1.0}
+{"c": "container", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "lead", "op": "link", "ts": 1796721275.101226, "weight": 1.0}
+{"c": "code", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "lead", "op": "link", "ts": 1796721275.101226, "weight": 1.0}
+{"c": "inside", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "lead", "op": "link", "ts": 1796721275.101226, "weight": 1.0}
+{"c": "compose", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "lead", "op": "link", "ts": 1796721275.101226, "weight": 1.0}
+{"c": "tests", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "lead", "op": "link", "ts": 1796721275.101226, "weight": 1.0}
+{"c": "profilers", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "lead", "op": "link", "ts": 1796721275.101226, "weight": 1.0}
+{"c": "dockerfile", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "lead", "op": "link", "ts": 1796721275.101226, "weight": 1.0}
+{"c": "every", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "lead", "op": "link", "ts": 1796721275.101226, "weight": 1.0}
+{"c": "rule", "c_kind": "concept", "e": "stack-docker", "e_kind": "doc", "linkage": "mentions", "op": "link", "ts": 1796721275.112055, "weight": 1.0}
+{"c": "stack", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "link", "ts": 1796721275.112055, "weight": 2.0}
+{"c": "project", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "link", "ts": 1796721275.112055, "weight": 3.0}
+{"c": "docker", "c_kind": "concept", "e": "stack-docker", "e_kind": "doc", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1186712}
+{"c": "Fixture", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1186712}
+{"c": "only", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "lead", "op": "unlink", "ts": 1796721275.1186712}
+{"c": "selected", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "lead", "op": "unlink", "ts": 1796721275.1186712}
+{"c": "overlay", "c_kind": "concept", "e": "stack-docker", "e_kind": "doc", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1186712}
+{"c": "only", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1186712}
+{"c": "selected", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1186712}
+{"c": "stack", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "lead", "op": "unlink", "ts": 1796721275.1186712}
+{"c": "pack_shaped", "c_kind": "concept", "e": "stack-docker", "e_kind": "doc", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1186712}
+{"c": "fixture", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "lead", "op": "unlink", "ts": 1796721275.1186712}
+{"c": "task_H1.b", "c_kind": "concept", "e": "stack-docker", "e_kind": "doc", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1186712}
+{"c": "ships", "c_kind": "concept", "e": "stack-docker", "e_kind": "doc", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1186712}
+{"c": "fixture", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1186712}
+{"c": "Fixture", "c_kind": "concept", "e": "stack-docker", "e_kind": "doc", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1186712}
+{"c": "rule", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1186712}
+{"c": "pack", "c_kind": "concept", "e": "stack-docker", "e_kind": "doc", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1186712}
+{"c": "task_H1", "c_kind": "concept", "e": "stack-docker", "e_kind": "doc", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1186712}
+{"c": "AC_5", "c_kind": "concept", "e": "stack-docker", "e_kind": "doc", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1186712}
+{"c": "rule", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "lead", "op": "unlink", "ts": 1796721275.1186712}
+{"c": "site", "c_kind": "concept", "e": "stack-docker", "e_kind": "doc", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1186712}
+{"c": "pack", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1186712}
+{"c": "reaches", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1186712}
+{"c": "packaged_sample", "c_kind": "concept", "e": "stack-docker", "e_kind": "doc", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1186712}
+{"c": "text", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "lead", "op": "unlink", "ts": 1796721275.1186712}
+{"c": "reaches", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "lead", "op": "unlink", "ts": 1796721275.1186712}
+{"c": "pack", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "lead", "op": "unlink", "ts": 1796721275.1186712}
+{"c": "text", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1186712}
+{"kind": "doc", "meta": {"gmd_content_hash": "0ed825e7cae05b07dd45593684dfe45f6acefd9a", "gmd_pass2_done": true, "gmd_version": "0.1", "tags": ["instruction-unit", "packaged-sample", "pack", "task-H1.b"]}, "name": "stack-docker", "op": "entity", "path": "/private/tmp/m331tyb_k8vx/refmatrix/tests/fixtures/instruction_units/packaged/rules/stack-docker.md", "tldr": "Fixture pack rule: docker (task-H1.b AC-5; a pack-shaped rule the overlay site ships)", "ts": 1796721275.119638}
+{"file": "/private/tmp/m331tyb_k8vx/refmatrix/tests/fixtures/instruction_units/packaged/rules/stack-docker.md", "op": "rel_evidence_clear", "partition": "refmatrix", "ts": 1796721275.133458}
+{"file": "/private/tmp/m331tyb_k8vx/refmatrix/tests/fixtures/instruction_units/packaged/rules/stack-docker.md", "op": "pending_refs_clear", "partition": "refmatrix", "ts": 1796721275.133835}
+{"kind": "concept", "meta": {"description": "tag 'pack'"}, "name": "pack", "op": "entity", "path": null, "tldr": null, "ts": 1796721275.1636758}
+{"kind": "concept", "meta": {"description": "title token 'rule'"}, "name": "rule", "op": "entity", "path": null, "tldr": null, "ts": 1796721275.1638541}
+{"kind": "concept", "meta": {"description": "title token 'docker'"}, "name": "docker", "op": "entity", "path": null, "tldr": null, "ts": 1796721275.1638982}
+{"kind": "concept", "meta": {"description": "title token 'overlay'"}, "name": "overlay", "op": "entity", "path": null, "tldr": null, "ts": 1796721275.163933}
+{"kind": "concept", "meta": {"description": "title token 'site'"}, "name": "site", "op": "entity", "path": null, "tldr": null, "ts": 1796721275.163966}
+{"kind": "concept", "meta": {"description": "title token 'ships'"}, "name": "ships", "op": "entity", "path": null, "tldr": null, "ts": 1796721275.163998}
+{"kind": "concept", "meta": {"description": "body term 'stack'"}, "name": "stack", "op": "entity", "path": null, "tldr": null, "ts": 1796721275.1640298}
+{"kind": "concept", "meta": {"description": "body term 'selected'"}, "name": "selected", "op": "entity", "path": null, "tldr": null, "ts": 1796721275.1640582}
+{"c": "packaged_sample", "c_kind": "concept", "e": "stack-docker", "e_kind": "doc", "linkage": "mentions", "op": "link", "ts": 1796721275.1731, "weight": 1.0}
+{"c": "pack", "c_kind": "concept", "e": "stack-docker", "e_kind": "doc", "linkage": "mentions", "op": "link", "ts": 1796721275.1731, "weight": 2.0}
+{"c": "task_H1.b", "c_kind": "concept", "e": "stack-docker", "e_kind": "doc", "linkage": "mentions", "op": "link", "ts": 1796721275.1731, "weight": 1.0}
+{"c": "Fixture", "c_kind": "concept", "e": "stack-docker", "e_kind": "doc", "linkage": "mentions", "op": "link", "ts": 1796721275.1731, "weight": 2.0}
+{"c": "docker", "c_kind": "concept", "e": "stack-docker", "e_kind": "doc", "linkage": "mentions", "op": "link", "ts": 1796721275.1731, "weight": 2.0}
+{"c": "task_H1", "c_kind": "concept", "e": "stack-docker", "e_kind": "doc", "linkage": "mentions", "op": "link", "ts": 1796721275.1731, "weight": 2.0}
+{"c": "AC_5", "c_kind": "concept", "e": "stack-docker", "e_kind": "doc", "linkage": "mentions", "op": "link", "ts": 1796721275.1731, "weight": 2.0}
+{"c": "pack_shaped", "c_kind": "concept", "e": "stack-docker", "e_kind": "doc", "linkage": "mentions", "op": "link", "ts": 1796721275.1731, "weight": 2.0}
+{"c": "overlay", "c_kind": "concept", "e": "stack-docker", "e_kind": "doc", "linkage": "mentions", "op": "link", "ts": 1796721275.1731, "weight": 2.0}
+{"c": "site", "c_kind": "concept", "e": "stack-docker", "e_kind": "doc", "linkage": "mentions", "op": "link", "ts": 1796721275.1731, "weight": 2.0}
+{"c": "ships", "c_kind": "concept", "e": "stack-docker", "e_kind": "doc", "linkage": "mentions", "op": "link", "ts": 1796721275.1731, "weight": 2.0}
+{"c": "Fixture", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "link", "ts": 1796721275.1731, "weight": 2.0}
+{"c": "rule", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "link", "ts": 1796721275.1731, "weight": 1.0}
+{"c": "pack", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "link", "ts": 1796721275.1731, "weight": 2.0}
+{"c": "fixture", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "link", "ts": 1796721275.1731, "weight": 1.0}
+{"c": "text", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "link", "ts": 1796721275.1731, "weight": 1.0}
+{"c": "reaches", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "link", "ts": 1796721275.1731, "weight": 1.0}
+{"c": "only", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "link", "ts": 1796721275.1731, "weight": 1.0}
+{"c": "selected", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "link", "ts": 1796721275.1731, "weight": 1.0}
+{"c": "pack", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "lead", "op": "link", "ts": 1796721275.1731, "weight": 1.0}
+{"c": "only", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "lead", "op": "link", "ts": 1796721275.1731, "weight": 1.0}
+{"c": "fixture", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "lead", "op": "link", "ts": 1796721275.1731, "weight": 1.0}
+{"c": "rule", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "lead", "op": "link", "ts": 1796721275.1731, "weight": 1.0}
+{"c": "text", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "lead", "op": "link", "ts": 1796721275.1731, "weight": 1.0}
+{"c": "stack", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "lead", "op": "link", "ts": 1796721275.1731, "weight": 1.0}
+{"c": "reaches", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "lead", "op": "link", "ts": 1796721275.1731, "weight": 1.0}
+{"c": "selected", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "lead", "op": "link", "ts": 1796721275.1731, "weight": 1.0}
+{"c": "rule", "c_kind": "concept", "e": "stack-docker", "e_kind": "doc", "linkage": "mentions", "op": "link", "ts": 1796721275.178916, "weight": 2.0}
+{"c": "project", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "link", "ts": 1796721275.178916, "weight": 1.0}
+{"c": "stack", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "link", "ts": 1796721275.178916, "weight": 1.0}
+{"c": "container", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "environment", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "every", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "path", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "means", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "tracks", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "lead", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "compose", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "lead", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "code", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "past", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "tracks", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "compose", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "interpreter", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "manager", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "dependency", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "rebuild", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "deselect", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "container", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "lead", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "every", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "lead", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "never", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "output", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "directory", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "system", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "code", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "lead", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "restart", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "advisory", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "role", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "migrations", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "dev", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "skip", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "tests", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "lead", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "stack_pack", "c_kind": "concept", "e": "stack-docker", "e_kind": "doc", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "container", "c_kind": "concept", "e": "stack-docker", "e_kind": "doc", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "environment", "c_kind": "concept", "e": "stack-docker", "e_kind": "doc", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "package", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "stack", "c_kind": "concept", "e": "stack-docker", "e_kind": "doc", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "tests", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "read", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "import", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "dev", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "lead", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "role", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "lead", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "migrations", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "lead", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "canonical", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "runs", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "exec", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "service", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "fails", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "needed", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "production", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "lead", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "inside", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "lead", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "profilers", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "lead", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "host", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "commands", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "lead", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "production", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "profilers", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "inside", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "profile", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "test", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "broken", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "ignore", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "backstop", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "runs", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "lead", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "Docker", "c_kind": "concept", "e": "stack-docker", "e_kind": "doc", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "commands", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "missing", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "get", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "run", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "mounted", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "dockerfile", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "lead", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "pack_docker", "c_kind": "concept", "e": "stack-docker", "e_kind": "doc", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "Docker", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "canonical", "c_kind": "concept", "e": "stack-docker", "e_kind": "doc", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "dockerfile", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "come", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "captured", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "run", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "lead", "op": "unlink", "ts": 1796721275.1893098}
+{"c": "venv", "c_kind": "concept", "e": "stack-docker#root", "e_kind": "concept", "linkage": "mentions", "op": "unlink", "ts": 1796721275.1893098}
