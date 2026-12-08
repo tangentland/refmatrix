@@ -913,6 +913,8 @@ class IngestStats:
     # An unreadable `.memory-layout` met by the gate (the path-aware rule was
     # applied there; `_OrganisedDirs`), named in the report.
     marker_errors: list[str] = field(default_factory=list)
+    # bug-669: the paths a `cancel_check` left unstarted (pass 1 never begun), in walk order.
+    cancelled_unstarted: list[Path] = field(default_factory=list)
     # Task 26.4 AC-1 (ADR-0005 #authority, 2026-11-11): a save-state file
     # (`memory_layout.is_savestate_path`) is stored as `session/recall-state`
     # whatever its frontmatter says. Each override is `(id, from, to)`, where
@@ -1605,8 +1607,14 @@ def ingest_gmd_paths(
     lenient: bool = False,
     project_root: "Path | None" = None,
     marker_roots: "Iterable[Path] | None" = None,
+    cancel_check: "Callable[[], bool] | None" = None,
 ) -> IngestStats:
     """Two-pass ingest: parse all docs first (build id table), then link.
+
+    `cancel_check` (bug-669): asked before each doc's pass 1; once it answers True the pass
+    stops there, the docs already begun take pass 2 as usual, and the rest are listed in
+    `stats.cancelled_unstarted` (nothing written for them, no hash stamped), for the caller to
+    report and re-queue. A shutdown then bounds the batch to the doc in flight.
 
     Two-pass so cross-doc `[[doc-id#anchor]]` references resolve against the
     full set being ingested in this call, not just docs seen earlier.
@@ -1726,7 +1734,10 @@ def ingest_gmd_paths(
         mem_rows = {doc.doc_id: _memory_row(store, doc.doc_id) for _p, doc, _h in entries}
         walk_eids = {r.eid for r in mem_rows.values() if r is not None}
 
-    for path, doc, current_hash in entries:
+    for entry_i, (path, doc, current_hash) in enumerate(entries):
+        if cancel_check is not None and cancel_check():
+            stats.cancelled_unstarted = [p for p, _d, _h in entries[entry_i:]]
+            break
         gate: "_GateDecision | None" = None
         path_aware = False
         resolved_path = str(Path(path).resolve())

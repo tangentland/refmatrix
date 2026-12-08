@@ -224,9 +224,13 @@ def flush_queue(s: Store, project_root: Path | None = None,
             enqueue(s.root, raws)
         raise
     refused = [path for path, _msg in sync_refusals(report)]
-    if refused:
-        enqueue(s.root, refused)
-    report["requeued"] = len(refused)
+    # A cancel's unstarted and unfinished paths go back too (bug-669): drained, not (fully)
+    # synced, not stamped.
+    back = list(dict.fromkeys(
+        refused + report.get("unstarted", []) + report.get("unfinished", [])))
+    if back:
+        enqueue(s.root, back)
+    report["requeued"] = len(back)
     return report
 
 
@@ -408,10 +412,15 @@ def _sync_paths(
     # and `ingest_gmd_paths` take those parameters and this does not; the
     # daemon passes them only to those two. They sat dead in four signatures
     # here until task 6.1 (2026-09-16) removed them.
+    # Paths a cancel left unstarted (bug-669): never reached by the loop, or gathered for the
+    # GMD batch and not begun. Reported, counted in the sync log, and put back on the queue by
+    # `flush_queue`, so the next flush takes them.
+    unstarted: list[str] = []
     with s.transaction(), s.deferred_links():
-        for p in paths:
+        for i, p in enumerate(paths):
             if _cancelled():
                 cancelled = True
+                unstarted.extend(str(q) for q in paths[i:])
                 break
             # Resolve so symlinked roots like /tmp -> /private/tmp on macOS
             # don't break relative_to() against the resolved project_root.
@@ -438,15 +447,19 @@ def _sync_paths(
                     updated += 1
                 touched_existing.append(ap)
 
-        # Batch GMD ingest so cross-doc refs in the same sync resolve correctly. The paths
-        # gathered before a cancel are ingested ("files queued before the cancel point still
-        # ingest", `sync_files`' contract): since bsd-331 B2 every markdown file takes this
-        # batch, as each plain doc took its own per-file write before; a later file is never
-        # gathered, so the cancel still bounds the work.
+        # Batch GMD ingest so cross-doc refs in the same sync resolve correctly. The cancel
+        # is checked per doc inside the batch (bug-669, bsd-331 pass 2 P2-S1): a cancel stops
+        # it between docs, the docs it began finish, and the gathered ones it did not begin are
+        # unstarted (reported and re-queued, not stamped). A cancel before the batch begins
+        # none of them.
         if gmd_paths:
             from refmatrix.ingest_gmd import ingest_gmd_paths
             gmd_stats = ingest_gmd_paths(s, gmd_paths, lenient=True,
-                                         project_root=project_root)
+                                         project_root=project_root,
+                                         cancel_check=_cancelled)
+            if gmd_stats.cancelled_unstarted:
+                cancelled = True
+                unstarted.extend(str(q) for q in gmd_stats.cancelled_unstarted)
             added += gmd_stats.docs
             anchors_removed += gmd_stats.anchors_removed
             anchors_removed_names.extend(gmd_stats.anchors_removed_names)
@@ -462,7 +475,9 @@ def _sync_paths(
             for sp, err in gmd_stats.skipped_unparseable:
                 gmd_refused.append([str(sp), err])
                 refused_gmd.add(str(sp))
-            touched_existing.extend(ap for ap in gmd_paths if str(ap) not in refused_gmd)
+            not_begun = {str(q) for q in gmd_stats.cancelled_unstarted}
+            touched_existing.extend(ap for ap in gmd_paths
+                                    if str(ap) not in refused_gmd and str(ap) not in not_begun)
 
         # Refresh tldr-derived linkages only when at least one .py file
         # was touched. Doc-only commits (the common case for an ADR /
@@ -524,10 +539,23 @@ def _sync_paths(
             if records and not cancelled:
                 bulk_apply_records(s, records)
 
+    # A cancel can also stop a touched path's later pass (the markdown semantic pass that
+    # stamps it): such a path is `unfinished`, and is re-queued with the unstarted ones, so no
+    # cancelled path waits for its next edit (bug-669).
+    unfinished: list[str] = []
+    if cancelled:
+        for ap in touched_existing:
+            try:
+                disk = ap.stat().st_mtime
+            except OSError:
+                continue
+            if s.get_tracked_mtime(str(ap)) != disk:
+                unfinished.append(str(ap))
     vector_delete_failed = getattr(s, "vector_delete_failures", 0) - failed0
     memory_anchors_kept = getattr(s, "memory_anchors_kept", 0) - kept0
     report = {"added": added, "updated": updated, "purged": purged,
               "touched": len(touched_existing), "cancelled": cancelled,
+              "unstarted": unstarted, "unfinished": unfinished,
               "vector_delete_failed": vector_delete_failed,
               "memory_anchors_kept": memory_anchors_kept,
               "anchors_removed": anchors_removed,
@@ -543,6 +571,8 @@ def _sync_paths(
         + (f" anchors_removed={anchors_removed}" if anchors_removed else "")
         + (f" memory_ownership_refused={len(refused)}" if refused else "")
         + (f" gmd_refused={len(gmd_refused)}" if gmd_refused else "")
+        + (f" cancelled unstarted={len(unstarted)}" if unstarted else "")
+        + (f" cancelled unfinished={len(unfinished)}" if unfinished else "")
     )
     return report
 

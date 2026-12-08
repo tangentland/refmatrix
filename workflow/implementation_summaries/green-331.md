@@ -254,7 +254,7 @@ xfailed** (R5, bug-247); `green-331-0bf2d179-touched` (`test_ingest_adr`, `test_
   row.
 - **S2.** AC-6 legs (d), (e): [[#ac-6]]. (d) caught `purge_path` logging `untrack` with
   nothing tracked; `970aa482` logs it only for a tracked row it deleted. Test (mine):
-  `test_a_sync_of_an_untracked_unsupported_file_logs_nothing` (`test_reupsert_staleness.py`).
+  `test_purge_path_logs_untrack_only_for_a_tracked_row` (`test_reupsert_staleness.py`).
 
 Mutants (A1's queue on `0bf2d179`, refs `g331-mut-<id>`, logs `g331-mut-<id>.log`), one per
 fix site, all killed:
@@ -269,9 +269,28 @@ fix site, all killed:
 | s1b | no catch-up before a transaction's publish | S1 [the-next-transaction-commits] |
 | m2 | `frontmatter_doc_id` takes any `id:` | M2 [both legs]: E `0 doc row(s) docs/stance.md after rmx sync, not 1; 1 id-named practice-walrus-stance row(s)` |
 | s3 | `rmx daemon status` lists no refused spool | S3 |
-| u1 | `purge_path` logs `untrack` unconditionally (the code at `0bf2d179`; commit `274b1a8b`) | `test_a_sync_of_an_untracked_unsupported_file_logs_nothing`: E `a sync of an untracked unsupported file logged [('untrack', .../notes/scratch.xyz), ...]` (its seen-failing run) |
+| u1 | `purge_path` logs `untrack` unconditionally (the code at `0bf2d179`; commit `274b1a8b`) | `test_purge_path_logs_untrack_only_for_a_tracked_row`: E `a sync of an untracked unsupported file logged [('untrack', .../notes/scratch.xyz), ...]` (its seen-failing run) |
 
 {#fix-331b-body}
+
+## A6: bsd-331 pass 2's P2-S1 and P2-S2 {#a6}
+
+rel: implements -> [[agent-brief-green-331#amendments]]
+
+- **bug-669 (P2-S1).** `ingest_gmd_paths(cancel_check=...)` asks before each doc's pass 1; a
+  cancel stops the batch between docs, the docs begun take pass 2, the rest are listed in
+  `IngestStats.cancelled_unstarted` (nothing written, no hash). `_sync_paths` passes its
+  cancel in; the report carries `unstarted` (never reached by the walk, or gathered and not
+  begun by the batch) and `unfinished` (touched, but a cancel stopped the pass that stamps
+  them); both are counted in the sync log line, and `flush_queue` re-queues both with the
+  refusals, so a cancel loses no path. The `sync.py` comment now says this.
+  `test_sync_files_cooperative_cancel` is restated to the contract, through `flush_queue`,
+  [in-the-walk, in-the-markdown-batch]: the begun docs ingested, nothing stamped, every
+  unstarted and unfinished path back on the queue.
+- **bug-670 (P2-S2).** `test_purge_path_logs_untrack_only_for_a_tracked_row`
+  [untracked-unsupported-file, tracked-file-deleted]: the second case (a tracked file deleted
+  and synced logs exactly its `untrack`) fails a never-log `purge_path`, the first an
+  always-log one (u1).
 
 ## Spec issues {#spec-issues}
 

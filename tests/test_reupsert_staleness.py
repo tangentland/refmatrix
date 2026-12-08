@@ -591,16 +591,33 @@ def test_an_id_only_doc_gets_no_relpath_twin_and_no_tombstone_on_any_route(proj_
     assert not problems, "; ".join(problems)
 
 
-def test_a_sync_of_an_untracked_unsupported_file_logs_nothing(proj_inproc):
+@pytest.mark.parametrize("case", ["untracked-unsupported-file", "tracked-file-deleted"])
+def test_purge_path_logs_untrack_only_for_a_tracked_row(proj_inproc, case):
     """bsd-331 S2's sync leg (AC-6 (d), green-331): an unchanged `rmx sync -f` of the tree
     logged one `untrack` per ignored or unsupported file it purged, 82 events on the dev
     corpus, though nothing was tracked or removed. `purge_path` logs `untrack` only for a
-    tracked row it deleted."""
+    tracked row it deleted: an untracked unsupported file synced twice logs nothing; a tracked
+    file deleted and then synced logs exactly its one `untrack` (bug-670: both sides of the
+    rule, so neither an always-log nor a never-log `purge_path` passes)."""
     base, proj, root = proj_inproc
-    f = _write(proj / "notes" / "scratch.xyz", "not an indexed file type\n")
+    sync = ["sync", "--project-root", proj, "--semantic", "-f"]
+    if case == "untracked-unsupported-file":
+        f = _write(proj / "notes" / "scratch.xyz", "not an indexed file type\n")
+        mark = _log_size(root)
+        for _ in range(2):
+            _invoke(sync + [f.resolve()])
+        evs = _events_from(root, mark)
+        assert not evs, f"a sync of an untracked unsupported file logged " \
+                        f"{[(e.get('op'), e.get('path')) for e in evs]}"
+        return
+    f = _write(proj / "src" / "gone.py", "def walrus():\n    return 1\n")
+    key = str(f.resolve())
+    _invoke(sync + [key])
+    assert _with_store(root, lambda s: s.get_tracked_mtime(key)) is not None, \
+        "fixture: the synced file is not tracked"
     mark = _log_size(root)
-    for _ in range(2):
-        _invoke(["sync", "--project-root", proj, "--semantic", "-f", f.resolve()])
-    evs = _events_from(root, mark)
-    assert not evs, f"a sync of an untracked unsupported file logged " \
-                    f"{[(e.get('op'), e.get('path')) for e in evs]}"
+    f.unlink()
+    _invoke(sync + [key])
+    untracks = [e.get("path") for e in _events_from(root, mark) if e.get("op") == "untrack"]
+    assert untracks == [key], \
+        f"a tracked file deleted and synced logged untrack for {untracks}, not once for {key}"
