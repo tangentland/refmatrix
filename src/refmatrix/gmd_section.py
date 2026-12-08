@@ -161,25 +161,46 @@ def _home_dirs() -> "list[Path]":
     return out
 
 
+def _ident(p: Path) -> "tuple[int, int] | None":
+    """(st_dev, st_ino) of `p`, or None when it does not exist: a file's identity, which a case
+    variant or another spelling of its path cannot change (bug-690)."""
+    try:
+        st = os.stat(p)
+    except OSError:
+        return None
+    return st.st_dev, st.st_ino
+
+
 def in_scope(top: Path, path: Path, ref: str) -> Path:
-    """The resolved `path`, held to 1s D5: inside the tree by resolved path (never a string
-    prefix: `<x>/proj2` starts with `<x>/proj`), not under `.git/` or `.refmatrix/`, not a memory
-    file under `~/.claude/projects/`."""
+    """The resolved `path`, held to 1s D5: inside the tree, not under `.git/` or `.refmatrix/`,
+    not a memory file under `~/.claude/projects/`. Returned with the tree's own spelling of the
+    part above the doc, so `relative_to(top.resolve())` holds.
+
+    Every comparison is by file identity along the path's parents, never by spelling (bug-690,
+    bsd-354 S1, 2026-12-08): `resolve()` keeps a component's case, and the default APFS volume
+    ignores case, so `.REFMATRIX/s.md` and `PROJECTS/-p/memory/m.md` passed a string compare and
+    were written. A string prefix is wrong too (`<x>/proj2` starts with `<x>/proj`)."""
     real = path.resolve()
     rtop = top.resolve()
+    chain = [real, *real.parents]
+    ids = [_ident(c) for c in chain]
     for home in _home_dirs():
         mem = (home / ".claude" / "projects").resolve()
-        if real == mem or mem in real.parents:
+        mid = _ident(mem)
+        if mid is not None and mid in ids:
             raise SectionError(f"{ref}: {real} is a memory file under {mem}; the section verb "
                                "does not write the memory store's files")
-    if real != rtop and rtop not in real.parents:
+    tid = _ident(rtop)
+    if tid is None or tid not in ids:
         raise SectionError(f"{ref}: {real} is outside the tree {rtop}")
-    parts = real.relative_to(rtop).parts
+    i = ids.index(tid)
+    inner = real.parts[len(real.parts) - i:] if i else ()
     for bad in (".git", ".refmatrix"):
-        if bad in parts:
-            raise SectionError(f"{ref}: {_rel(rtop, real)} is under {bad}/, a store or repository "
+        bid = _ident(rtop / bad)
+        if (bid is not None and bid in ids[:i]) or any(x.casefold() == bad for x in inner):
+            raise SectionError(f"{ref}: {'/'.join(inner)} is under {bad}/, a store or repository "
                                "file the section verb does not address")
-    return real
+    return rtop.joinpath(*inner)
 
 
 def resolve_doc(top: Path, doc: str, ref: str) -> "tuple[Path, str]":
@@ -347,30 +368,82 @@ def run(root: Path, ref: str, *, action: str, content=None, base=None, apply: bo
     rel = str(real.relative_to(rtop))
     target = f"{rel}#{anchor if anchor is not None else ''}"
     from refmatrix.subproc import python_executable
-    argv = [python_executable(), str(toolkit)] + _argv(
+    py = python_executable()
+    if action == "attr_set":
+        _probe_attr_json(py, toolkit, rtop, target, ref, time.monotonic() - t0, deadline_s, real)
+    argv = [py, str(toolkit)] + _argv(
         action, target, key=key, values=values, unset=unset, apply=bool(apply), base=base,
         drop_anchors=drop_anchors, drop_edges=drop_edges,
         max_bytes=int(max_bytes) if max_bytes is not None else 0, lock=lock,
         lint=lint) + ["--json"]
+    writes = action in WRITE_ACTIONS and bool(apply)
     out, err, code = _spawn(argv, rtop, content if action == "replace" else None,
-                            time.monotonic() - t0, deadline_s, ref, toolkit, real, action)
+                            time.monotonic() - t0, deadline_s, ref, toolkit, real, writes,
+                            unsets=bool(unset) and action == "attr_set")
+    _map_exit(code, err, ref, toolkit)
+    res = _parse(out, action, toolkit, ref, writes)
+    warnings = _warnings(err)
+    if warnings:
+        res["warnings"] = warnings
+    res.update({"ref": ref, "doc_id": doc_id, "repo": str(top), "path": rel,
+                "toolkit": str(toolkit)})
+    return res
+
+
+def _map_exit(code: int, err: str, ref: str, toolkit: Path) -> None:
+    """D3 "Mapping the answer": 1 a refusal carrying the toolkit's stderr whole; 2 a usage error
+    carrying it and naming the toolkit that ran (bsd-354 M2: under skew, "unknown option --json"
+    alone did not say whose option); any other non-zero code a refusal naming the toolkit."""
     if code == 1:
         if not err.strip():
             raise SectionError(f"{ref}: the toolkit {toolkit} refused with exit 1 and no reason "
                                "on stderr")
         raise SectionError(f"{ref}: {err.strip()}")
     if code == 2:
-        raise SectionArgsError(f"{ref}: {err.strip() or f'the toolkit {toolkit} exited 2'}")
+        raise SectionArgsError(f"{ref}: {err.strip() or 'exit 2 and no reason on stderr'} "
+                               f"(the toolkit {toolkit})")
     if code != 0:
         raise SectionError(f"{ref}: the toolkit {toolkit} exited {code}: {err.strip()}")
-    res = _parse(out, action, toolkit, ref)
-    res.update({"ref": ref, "doc_id": doc_id, "repo": str(top), "path": rel,
-                "toolkit": str(toolkit)})
-    return res
+
+
+def _probe_attr_json(py: str, toolkit: Path, cwd: Path, target: str, ref: str, spent: float,
+                     deadline_s: float, real: Path) -> None:
+    """One cheap capability probe before an `attr set` (bug-692, bsd-354 S3, 2026-12-08): the
+    `attr set` answer this verb reads (its `sha` and the node's pairs) came with `attr get
+    --json` in the same toolkit change (gmd 9f064f5). A tree vendoring an older toolkit (35.0's,
+    gmd 8a9514f) applied the set and answered without `sha`, and the verb reported the landed
+    write as refused. So an `attr get --json` of the same node runs first, read-only; a toolkit
+    that does not know `--json` is refused before anything is written. A refusal of the probe
+    itself (an unknown anchor) is the one the write would give, passed on."""
+    out, err, code = _spawn([py, str(toolkit), "attr", "get", target, "--json"], cwd, None,
+                            spent, deadline_s, ref, toolkit, real, False)
+    if code == 2:
+        raise SectionError(f"{ref}: the toolkit {toolkit} cannot give the answer attr_set needs "
+                           f"(`attr get --json` exits 2: {err.strip()}): it is older than this "
+                           "verb (gmd 9f064f5); nothing was written")
+    _map_exit(code, err, ref, toolkit)
+
+
+# The human lines the toolkit prints on stderr beside a `--json` answer (`section get`'s range
+# line and its cut line): the CLI renders them itself, so they are not warnings.
+_HUMAN_LINES = ("gmd section: ", "truncated at ")
+
+
+def _warnings(err: str) -> "list[str]":
+    """The toolkit's stderr on exit 0, less its known human lines, as warnings (bsd-354 M2: it was
+    dropped)."""
+    return [ln for ln in err.splitlines() if ln.strip() and not ln.startswith(_HUMAN_LINES)]
 
 
 def _spawn(argv, cwd: Path, stdin_text, spent: float, deadline_s: float, ref: str,
-           toolkit: Path, real: Path, action: str) -> "tuple[str, str, int]":
+           toolkit: Path, real: Path, writes: bool, *,
+           unsets: bool = False) -> "tuple[str, str, int]":
+    """Run the toolkit in its own session, bounded by what is left of the deadline. On a timeout
+    its process group is killed and the error says what may be left. On ANY other way out of the
+    wait (KeyboardInterrupt from a Ctrl-C, SIGTERM turned into an exception, a broken pipe) the
+    group is killed and reaped too before the exception goes on (bug-691, bsd-354 S2: the own
+    session that lets a timeout kill the group also keeps the toolkit out of the terminal's
+    foreground group, so a Ctrl-C left it running and the write landed after "Aborted!")."""
     left = deadline_s - spent
     p = subprocess.Popen(argv, cwd=str(cwd), start_new_session=True,
                          stdin=subprocess.PIPE if stdin_text is not None else subprocess.DEVNULL,
@@ -379,30 +452,72 @@ def _spawn(argv, cwd: Path, stdin_text, spent: float, deadline_s: float, ref: st
         out, err = p.communicate(input=stdin_text.encode("utf-8") if stdin_text is not None
                                  else None, timeout=max(left, 0.1))
     except subprocess.TimeoutExpired:
-        try:
-            os.killpg(p.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
-        p.communicate()
+        _kill_group(p)
         cand = real.parent / f".{real.name}.{p.pid}.tmp"
-        what = ("the write may or may not have landed; repeating the call is safe (a replayed "
-                "write is a no-op)" if action in WRITE_ACTIONS else "nothing was written")
+        if writes:
+            what = ("the write may or may not have landed; repeating the call is safe (a "
+                    "replayed write is a no-op)")
+            if unsets:
+                what += ("; a replayed unset is refused naming its key, which says the first "
+                         "call landed")
+        else:
+            what = "nothing was written (a read or a dry run)"
         left_over = f"; its candidate {cand} is left beside the file" if cand.exists() else ""
         raise SectionError(f"{ref}: the toolkit {toolkit} did not finish within {left:.1f} s "
                            f"and was killed: {what}{left_over}") from None
+    except BaseException:
+        _kill_group(p)
+        raise
     return out.decode("utf-8", "replace"), err.decode("utf-8", "replace"), p.returncode
 
 
-def _parse(out: str, action: str, toolkit: Path, ref: str) -> dict:
-    """The toolkit's exit-0 stdout: exactly one JSON object holding the keys the verb reads."""
+def _kill_group(p: "subprocess.Popen") -> None:
+    try:
+        os.killpg(p.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    p.communicate()
+
+
+# D3's types of the keys the verb reads (bsd-354 M2: a wrong type reached the CLI as a traceback).
+_TYPES = {
+    "anchor": str, "kind": str, "level": int, "lines": list, "bytes": int, "sha": str,
+    "text": str, "truncated": bool, "children": list, "changed": bool, "applied": bool,
+    "base": str, "diff": str, "graph": dict, "lint": dict, "gmd": str, "attrs": dict,
+    "inline": list,
+}
+
+
+def _type_ok(key: str, val) -> bool:
+    want = _TYPES[key]
+    if want is int and isinstance(val, bool):
+        return False
+    if not isinstance(val, want):
+        return False
+    if key == "lines":
+        return len(val) == 2 and all(isinstance(x, int) and not isinstance(x, bool) for x in val)
+    if key in ("children", "inline"):
+        return all(isinstance(x, dict if key == "children" else str) for x in val)
+    return True
+
+
+def _parse(out: str, action: str, toolkit: Path, ref: str, writes: bool) -> dict:
+    """The toolkit's exit-0 stdout: exactly one JSON object holding the keys the verb reads, each
+    of D3's type. When it is not, an answer to a write that applies says so: exit 0 means written
+    or no change (35.0 D4), so the error says the write may have landed and asks for a read; it
+    never calls it refused (bug-692, bsd-354 S3)."""
+    def bad(what: str) -> SectionError:
+        if writes:
+            return SectionError(f"{ref}: the toolkit {toolkit} exited 0 (written, or no change) "
+                                f"but {what}: read the section again to see whether the write "
+                                "landed")
+        return SectionError(f"{ref}: the toolkit {toolkit} exited 0 but {what}")
     try:
         res = json.loads(out)
     except ValueError as e:
-        raise SectionError(f"{ref}: the toolkit {toolkit} printed no JSON object on exit 0 ({e}); "
-                           f"stdout began {out[:120]!r}") from None
+        raise bad(f"printed no JSON object ({e}; stdout began {out[:120]!r})") from None
     if not isinstance(res, dict):
-        raise SectionError(f"{ref}: the toolkit {toolkit} printed a {type(res).__name__}, not an "
-                           "object")
+        raise bad(f"printed a {type(res).__name__}, not an object")
     want = list(_KEYS[action])
     if action == "replace":
         if res.get("changed"):
@@ -411,6 +526,9 @@ def _parse(out: str, action: str, toolkit: Path, ref: str) -> dict:
             want.append("sha")
     missing = [k for k in want if k not in res]
     if missing:
-        raise SectionError(f"{ref}: the toolkit {toolkit} answered without {', '.join(missing)}: "
-                           "it is older or newer than this verb (35.4 D3's interface)")
+        raise bad(f"its answer lacks {', '.join(missing)}: it is older or newer than this verb "
+                  "(35.4 D3's interface)")
+    wrong = [f"{k} ({type(res[k]).__name__})" for k in want if not _type_ok(k, res[k])]
+    if wrong:
+        raise bad(f"its answer has the wrong type for {', '.join(wrong)} (35.4 D3's interface)")
     return res

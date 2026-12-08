@@ -856,7 +856,12 @@ def test_the_toolkits_answer_is_read_by_exit_code_and_stream(case, fx):
 # toolkit: one that outlives its bound (it leaves a candidate beside the file first, as 35.0 D4
 # step 5 does), and one that would leave a marker if it ran at all.
 
-_SLEEPER = ("import os, sys, time\n"
+_SLEEPER = ("import json, os, sys, time\n"
+            # the attr_set capability probe (`attr get --json`) is answered at once (bug-692)
+            "if sys.argv[1:3] == ['attr', 'get']:\n"
+            "    print(json.dumps({'anchor': 'two', 'kind': 'heading', 'gmd': '0.2',\n"
+            "                      'attrs': {'state': 'open', 'next': 'fix'}, 'inline': []}))\n"
+            "    sys.exit(0)\n"
             "open(os.path.join('docs', '.a.md.%d.tmp' % os.getpid()), 'w').close()\n"
             "time.sleep(20)\n")
 _MARKER = "open('RAN', 'w').close()\nprint('{}')\n"
@@ -875,22 +880,44 @@ def test_the_deadline_is_the_declared_one_when_the_knob_is_unset(monkeypatch):
     assert gmd_section.deadline(verbs.verb_timeout("rmx_section", "replace")) == 4.5
 
 
-def test_a_toolkit_that_outlives_its_bound_is_killed_and_its_candidate_named(fx, monkeypatch):
+# (the call, the wording the timeout must carry, the wording it must not): bug-694 (bsd-354 M1)
+# the wording follows `apply`; bug-693 (S4, ruling b) an unset's replay is named
+_TIMEOUT_CASES = {
+    "replace-apply": ("replace", dict(content=ONE.replace("Prose", "Slow"), base=sha(ONE)[:12],
+                                      apply=True),
+                      ["may or may not have landed", "a replayed write is a no-op"],
+                      ["unset"]),
+    "replace-dry-run": ("replace", dict(content=ONE.replace("Prose", "Slow")),
+                        ["nothing was written"], ["may or may not have landed"]),
+    "attr-set-unset": ("attr_set", dict(values=["state=s"], unset=["next"]),
+                       ["may or may not have landed", "a replayed unset is refused naming its key"],
+                       []),
+}
+
+
+@pytest.mark.parametrize("case", list(_TIMEOUT_CASES))
+def test_a_toolkit_that_outlives_its_bound_is_killed_and_its_candidate_named(case, fx,
+                                                                              monkeypatch):
     """D3 "A timeout kills the session": with a 4.5 s deadline, a toolkit that sleeps 20 s is
-    killed within the bound; the refusal says the write may or may not have landed, that a repeat
-    is safe, and names the candidate it left beside the file. The doc is unchanged."""
+    killed within the bound; the refusal names the candidate it left beside the file, and the
+    doc is unchanged. What it says follows `apply` (bug-694): an apply may have landed and a
+    repeat is safe, with an unset's replay refused naming its key (bug-693); a dry run wrote
+    nothing."""
+    action, kw, says, never = _TIMEOUT_CASES[case]
     monkeypatch.setenv("RMX_SECTION_DEADLINE_S", "4.5")
     (fx.proj / "tools" / "gmd" / "section.py").write_text(_SLEEPER, encoding="utf-8")
     before = snap(fx.a)
     t0 = time.monotonic()
-    o = call("cli", "replace", "adoc#one", content=ONE.replace("Prose", "Slow"),
-             base=sha(ONE)[:12], apply=True)
+    o = call("cli", action, "adoc#two" if action == "attr_set" else "adoc#one", **kw)
     took = time.monotonic() - t0
     assert o.rc == 1, f"exit {o.rc}\n{o.msg}"
     assert took < 15.0, f"took {took:.1f}s: the toolkit was not killed at its bound"
     left = candidates(fx.a.parent)
     assert len(left) == 1 and left[0] in o.msg, (left, o.msg)
-    assert "may or may not have landed" in o.msg and "adoc#one" in o.msg, o.msg
+    for want in says:
+        assert want in o.msg, f"{case}: {want!r} not in\n{o.msg}"
+    for bad in never:
+        assert bad not in o.msg, f"{case}: {bad!r} in\n{o.msg}"
     assert snap(fx.a) == before
 
 
@@ -906,3 +933,170 @@ def test_a_spent_budget_is_refused_before_the_toolkit_runs(fx, monkeypatch):
         f"exit {o.rc}\n{o.msg}"
     assert not (fx.proj / "RAN").exists(), "the toolkit ran"
     assert snap(fx.a) == before
+
+
+# ---- bsd-354's findings, folded before the merge (green-354, amendment A4) -------------------
+
+@pytest.mark.parametrize("case", ["refmatrix", "git", "memory"])
+def test_a_case_variant_of_a_forbidden_root_is_refused(case, fx, monkeypatch):
+    """bug-690 (bsd-354 S1): the scope compares by file identity along the parents, so a case
+    variant of `.refmatrix/`, `.git/` or `~/.claude/projects/` is refused on the case-blind
+    default volume, as the exact spelling is (R2, R9). The write carries the target's real base
+    and a toolkit is present (for the memory case the home one), so only the scope stops it."""
+    if case == "memory":
+        claude = fx.home / ".claude"
+        target = _put(claude / "projects" / "-p" / "memory" / "m.md",
+                      _front("mem") + "# M {#root}\n\n## M {#m}\n\nx\n")
+        _git_init(claude)
+        home_tk = fx.home / "claude_tools" / "gmd"
+        home_tk.mkdir(parents=True)
+        for name in ("lint.py", "section.py"):
+            shutil.copy2(TOOLKIT_SRC / name, home_tk / name)
+        monkeypatch.chdir(claude)
+        ref, anchor, variant, reason = ("PROJECTS/-p/memory/m.md#m", "m",
+                                        claude / "PROJECTS" / "-p" / "memory" / "m.md",
+                                        "memory file")
+    else:
+        d = ".refmatrix" if case == "refmatrix" else ".git"
+        target = _put(fx.proj / d / "s.md", _front("sdoc") + "# S {#root}\n\n## A {#a}\n\nx\n")
+        ref, anchor, variant, reason = (f"{d.upper()}/s.md#a", "a",
+                                        fx.proj / d.upper() / "s.md", f"under {d}/")
+    assert variant.exists(), "the volume is case-sensitive: the case variant names no file"
+    content = f"{'## M {#m}' if case == 'memory' else '## A {#a}'}\n\nchanged\n"
+    before = snap(target)
+    o = call("cli", "replace", ref, content=content, base=toolkit_base(target, anchor),
+             apply=True)
+    assert o.rc == 1 and reason in o.msg, f"{case}: exit {o.rc}\n{o.msg}"
+    assert snap(target) == before and candidates(target.parent) == []
+
+
+_LANDS_LATE = ("import os, time\n"
+               "open('STARTED', 'w').close()\n"
+               "time.sleep(3)\n"
+               "with open(os.path.join('docs', 'a.md'), 'a') as f:\n"
+               "    f.write('LANDED AFTER THE INTERRUPT\\n')\n"
+               "print('{}')\n")
+
+
+def test_an_interrupted_write_kills_the_toolkit(fx):
+    """bug-691 (bsd-354 S2): a Ctrl-C to `rmx section replace --apply` kills the toolkit's
+    process group before the CLI exits, so a write cannot land after "Aborted!". The CLI runs as
+    a process of its own (SIGINT reaches only it: the toolkit is in its own session); the
+    stand-in toolkit writes the doc 3 s after it starts."""
+    import signal as _signal
+    (fx.proj / "tools" / "gmd" / "section.py").write_text(_LANDS_LATE, encoding="utf-8")
+    before = snap(fx.a)
+    p = subprocess.Popen([sys.executable, "-m", "refmatrix.cli", "section", "replace", "adoc#one",
+                          "--content-file", "-", "--base", sha(ONE)[:12], "--apply"],
+                         cwd=str(fx.proj), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                         stderr=subprocess.PIPE, text=True)
+    try:
+        p.stdin.write(ONE.replace("Prose", "Interrupted"))
+        p.stdin.close()
+        deadline = time.monotonic() + 20
+        while not (fx.proj / "STARTED").exists():
+            assert p.poll() is None, f"the CLI exited first: {p.stderr.read()}"
+            assert time.monotonic() < deadline, "the toolkit never started"
+            time.sleep(0.05)
+        p.send_signal(_signal.SIGINT)
+        p.wait(timeout=20)
+    finally:
+        if p.poll() is None:
+            p.kill()
+            p.wait(timeout=20)
+    assert p.returncode != 0, p.returncode
+    time.sleep(4)       # past the stand-in's 3 s: a toolkit left running would have written
+    assert snap(fx.a) == before, "the write landed after the interrupt"
+
+
+def _upstream_file(name: str) -> str:
+    """`<name>` at gmd 8a9514f (35.0's toolkit), from the upstream repo check-gmd-vendor reads:
+    `$GMD_UPSTREAM`, else `claude_tools/gmd` under the password database's home."""
+    import pwd
+    up = os.environ.get("GMD_UPSTREAM") or str(Path(pwd.getpwuid(os.getuid()).pw_dir)
+                                               / "claude_tools" / "gmd")
+    r = subprocess.run(["git", "-C", up, "show", f"8a9514f:{name}"], capture_output=True,
+                       text=True, timeout=30)
+    assert r.returncode == 0, f"cannot read {name} at 8a9514f from {up}: {r.stderr}"
+    return r.stdout
+
+
+@pytest.mark.parametrize("action", ["attr_set", "attr_get"])
+def test_an_older_toolkit_is_refused_before_it_writes(action, fx):
+    """bug-692 (bsd-354 S3): a tree vendoring 35.0's toolkit (gmd 8a9514f) applied an `attr
+    set` and answered without `sha`, and the verb called the landed write refused. A capability
+    probe (`attr get --json`) now refuses before anything is written, naming the toolkit; the
+    toolkit's own exit 2 on `attr get --json` names the toolkit that ran (bsd-354 M2)."""
+    tk = fx.proj / "tools" / "gmd"
+    for name in ("lint.py", "section.py"):
+        (tk / name).write_text(_upstream_file(name), encoding="utf-8")
+    before = snap(fx.a)
+    if action == "attr_set":
+        o = call("cli", "attr_set", "adoc#two", values=["state=closed"])
+        assert o.rc == 1 and "nothing was written" in o.msg, f"exit {o.rc}\n{o.msg}"
+    else:
+        o = call("cli", "attr_get", "adoc#two")
+        assert o.rc == 2, f"exit {o.rc}\n{o.msg}"
+    assert str((tk / "section.py").resolve()) in o.msg or str(tk / "section.py") in o.msg, o.msg
+    assert snap(fx.a) == before
+
+
+_READ_ANSWER = {"anchor": "one", "kind": "heading", "level": 2, "lines": [10, 23], "bytes": 3,
+                "sha": "0" * 64, "text": "x\n", "truncated": False, "children": []}
+_OUT_OF_SHAPE = {
+    # a write that applies and then answers without the keys: exit 0 means it landed
+    "write-lacks-keys": ("replace",
+                         "with open('docs/a.md', 'a') as f:\n    f.write('LANDED\\n')\n"
+                         "print(json.dumps({'changed': True, 'applied': True, 'base': 'b'}))\n"),
+    # a key of the wrong type: refused naming it and the toolkit, no traceback
+    "wrong-type": ("read", "a = dict(ANSWER); a['lines'] = '10-23'\nprint(json.dumps(a))\n"),
+    # stderr beside a good answer: passed on as a warning
+    "stderr-warning": ("read", "sys.stderr.write('WARN-FROM-THE-TOOLKIT\\n')\n"
+                               "print(json.dumps(ANSWER))\n"),
+    # an exit 2 names the toolkit that ran
+    "exit-2": ("read", "sys.stderr.write('gmd section get: unknown option --json\\n')\n"
+                       "sys.exit(2)\n"),
+}
+
+
+@pytest.mark.parametrize("case", list(_OUT_OF_SHAPE))
+def test_an_answer_out_of_shape_is_named_with_its_toolkit(case, fx):
+    """bug-692 and bug-695 (bsd-354 S3, M2): an exit-0 answer to a write that lacks its keys is
+    reported as written-or-no-change with the missing keys and the toolkit named, never as
+    refused; a key of the wrong type is refused naming the key and the toolkit (no traceback);
+    stderr beside a good answer reaches the caller as a warning; an exit 2 names the toolkit."""
+    action, body = _OUT_OF_SHAPE[case]
+    tk = fx.proj / "tools" / "gmd" / "section.py"
+    tk.write_text(f"import json, sys\nANSWER = {_READ_ANSWER!r}\n" + body, encoding="utf-8")
+    named = str(tk.resolve())
+    if action == "replace":
+        o = call("cli", "replace", "adoc#one", content=ONE.replace("Prose", "Late"),
+                 base=sha(ONE)[:12], apply=True)
+        assert o.rc == 1 and named in o.msg, f"exit {o.rc}\n{o.msg}"
+        assert "exited 0" in o.msg and "refused" not in o.msg, o.msg
+        assert all(k in o.msg for k in ("diff", "graph", "lint", "sha")), o.msg
+        return
+    r = cli("section", "read", "adoc#one")
+    assert "Traceback" not in r.output, r.output
+    if case == "wrong-type":
+        assert r.exit_code == 1 and "lines" in r.output and named in r.output, r.output
+    elif case == "stderr-warning":
+        assert r.exit_code == 0 and "WARN-FROM-THE-TOOLKIT" in r.stderr, r.output
+        o = call("cli", "read", "adoc#one")
+        assert o.res["warnings"] == ["WARN-FROM-THE-TOOLKIT"], o.res
+    else:
+        assert r.exit_code == 2 and "unknown option --json" in r.output and named in r.output, \
+            r.output
+
+
+def test_a_replayed_unset_is_refused_naming_the_key(fx):
+    """bug-693 (bsd-354 S4, the lead's ruling (b)): 35.0 keeps refusing an `--unset` of a key the
+    block does not carry (it catches a mistyped key), so a replayed unset is refused naming the
+    key, which says the first call landed; the verb's description says so."""
+    first = call("cli", "attr_set", "adoc#two", unset=["next"])
+    assert first.rc == 0 and first.res["applied"] is True, first.msg
+    after = snap(fx.a)
+    again = call("cli", "attr_set", "adoc#two", unset=["next"])
+    assert again.rc == 1 and "`next`" in again.msg, f"exit {again.rc}\n{again.msg}"
+    assert snap(fx.a) == after
+    assert "replay is refused naming the key" in verbs.VERBS["rmx_section"].description

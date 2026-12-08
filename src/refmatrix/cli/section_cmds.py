@@ -38,13 +38,17 @@ def _call(ref: str, **kw) -> dict:
     top = _tree()
     v = _verbs()
     try:
-        return v.section(top / ".refmatrix", ref, repo=str(top), **kw)
+        res = v.section(top / ".refmatrix", ref, repo=str(top), **kw)
     except v.VerbArgsError as e:
         click.echo(f"Error: {e}", err=True)
         raise SystemExit(2) from None
     except v.VerbError as e:
         click.echo(f"Error: {e}", err=True)
         raise SystemExit(1) from None
+    # the toolkit's stderr on exit 0, less its own human lines (bsd-354 M2)
+    for w in res.get("warnings") or ():
+        click.echo(f"rmx section: toolkit warning: {w}", err=True)
+    return res
 
 
 def _json(res: dict) -> None:

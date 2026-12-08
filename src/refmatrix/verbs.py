@@ -3486,7 +3486,9 @@ ACTION_DEFAULTS.update({
       "`values` (KEY=VALUE) and removes `unset` keys, and applies unless apply=false; it returns "
       "the section's new `sha`, the base for a following replace. A write (replace, attr_set) "
       "needs `repo`, the git work tree whose doc it writes. The lean edit: read, then replace "
-      "apply=true base=<sha[:12]>. A repeated write is a no-op (changed: false). Every result "
+      "apply=true base=<sha[:12]>. A repeated write is a no-op (changed: false), except an "
+      "attr_set that unsets a key: its replay is refused naming the key, which says the first "
+      "call landed. Every result "
       "names ref, doc_id, repo, path and the toolkit that ran. No store read or write: the "
       "daemon's watcher ingests the written file.",
       descriptions={
@@ -3505,7 +3507,10 @@ ACTION_DEFAULTS.update({
           "apply": "replace: write (default false, a dry run); attr_set: default true",
       },
       writes={"replace", "attr_set"},
-      # ADR 0008: a replayed write is the toolkit's no-op (`changed: false`), checked before base
+      # ADR 0008: a replayed write is the toolkit's no-op (`changed: false`), checked before base.
+      # One exception, stated in the description and the timeout text (bug-693, the lead's ruling
+      # (b) on bsd-354 S4): a replayed `unset` is refused naming the key (35.0 B6 keeps refusing
+      # an absent key, which catches a mistyped one), and that refusal says the first call landed.
       idempotent_by={"replace": "natural", "attr_set": "natural"},
       timeouts={"*": SYNC_DEADLINE_S})
 def section(root: Path, ref: str, *,
