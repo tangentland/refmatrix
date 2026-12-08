@@ -16,6 +16,7 @@ Prints run-output-siblings.txt to stdout.
 """
 from __future__ import annotations
 
+import bisect
 import json
 import math
 import random
@@ -145,13 +146,26 @@ def fix_funcs(fix: str, paths: set[str]):
     return par, found
 
 
+@lru_cache(maxsize=1)
+def _bug_commits() -> dict:
+    """bug id -> [(sha, is_merge)] newest first, for every commit touching src/refmatrix whose
+    message names it (one `git log` instead of one per row; same rule as `--grep`)."""
+    out = git("log", "--format=%x1e%H %P%x1f%B", BASE, "--", SRC)
+    m: dict = {}
+    for rec in out.split("\x1e")[1:]:
+        head, _, body = rec.partition("\x1f")
+        ids = head.split()
+        for b in set(re.findall(r"bug-\d+(?!\d)", body)):
+            m.setdefault(b, []).append((ids[0], len(ids) > 2))
+    return m
+
+
 def fix_commit(bid: str):
-    out = git("log", "--format=%H %P", "-E", f"--grep={bid}([^0-9]|$)", BASE, "--", SRC, ok=True)
-    cs = [l.split() for l in out.splitlines() if l.strip()]
+    cs = _bug_commits().get(bid, [])
     if not cs:
         return None
-    nm = [c for c in cs if len(c) == 2]
-    return (nm[-1] if nm else cs[-1])[0]
+    nm = [c for c, merge in cs if not merge]
+    return nm[-1] if nm else cs[-1][0]
 
 
 def site_of(row: dict, kind: str) -> dict:
@@ -207,15 +221,33 @@ def site_of(row: dict, kind: str) -> dict:
     return {"tier": "path-only" if paths else "none", "tree": tree, "funcs": set(), "paths": paths}
 
 
+@lru_cache(maxsize=4096)
+def file_tokens(sha: str, path: str):
+    return norm_tokens(parsed(sha, path).text)
+
+
+@lru_cache(maxsize=4096)
+def file_lines(sha: str, path: str):
+    return [ln for _, ln in file_tokens(sha, path)]
+
+
 @lru_cache(maxsize=None)
 def feats(sha: str, path: str, qual: str):
     p = parsed(sha, path)
     s = next(x for x in p.scopes[qual] if x["kind"] == "func")
-    toks = [t for t in norm_tokens(p.text) if s["start"] <= t[1] <= s["end"]]
+    ft = file_tokens(sha, path)
+    lines = file_lines(sha, path)
+    toks = ft[bisect.bisect_left(lines, s["start"]):bisect.bisect_right(lines, s["end"])]
     g = kgrams(toks)
     sh = frozenset(h for h, _ in g)
     fp = frozenset(h for h, _ in winnow(g))
-    return sh, fp, minhash(set(sh))
+    return sh, fp
+
+
+@lru_cache(maxsize=None)
+def mh(sha: str, path: str, qual: str):
+    """The MinHash, computed only where a pair score needs it (ranks use the exact Jaccard)."""
+    return minhash(set(feats(sha, path, qual)[0]))
 
 
 def pair_scores(sa, sb):
@@ -223,7 +255,7 @@ def pair_scores(sa, sb):
     for fa in sa["funcs"]:
         for fb in sb["funcs"]:
             A, B = feats(sa["tree"], *fa), feats(sb["tree"], *fb)
-            best["mh"] = max(best["mh"], mh_sim(A[2], B[2]))
+            best["mh"] = max(best["mh"], mh_sim(mh(sa["tree"], *fa), mh(sb["tree"], *fb)))
             best["jac"] = max(best["jac"], jaccard(A[0], B[0]))
             best["fp"] = max(best["fp"], jaccard(A[1], B[1]))
     return best
@@ -311,7 +343,7 @@ def main():
     for _ in range(NULL_N):
         x, y = rng.sample(fb, 2)
         A, B = feats(BASE, *x), feats(BASE, *y)
-        null_fn.append({"mh": mh_sim(A[2], B[2]), "jac": jaccard(A[0], B[0]), "fp": jaccard(A[1], B[1])})
+        null_fn.append({"mh": mh_sim(mh(BASE, *x), mh(BASE, *y)), "jac": jaccard(A[0], B[0]), "fp": jaccard(A[1], B[1])})
     print(f"\n# AUC of the {len(true_scores)} true pairs against each null (Hanley-McNeil 95%)")
     print(f"resolvable registry rows {len(resolvable)}; same-file pool {len(same)} pairs")
     print("| null | n | MinHash AUC | exact Jaccard AUC | fp Jaccard AUC | null median MinHash |")

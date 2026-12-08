@@ -1,7 +1,7 @@
 ---
 gmd: "0.1"
 id: locator-forms-2026-12-07
-title: "meas-loc (L584): which locator layers re-find a bug's site at HEAD, and which find its siblings"
+title: "meas-loc (L584): the literal then the structural address re-find 455/458 surviving sites and most rewritten ones; git log -L and a MinHash sibling finder earn no place"
 tags: [measurement, bugs, locator, fingerprints, minhash, L584]
 metadata:
   node_type: measurement
@@ -29,7 +29,30 @@ resolvable code site at all? {#question-body}
 
 ## Answer {#answer}
 
-Pending the run. {#answer-body}
+- **Build the literal (L1) and the structural address (L2), in that order.** On the main sample
+  (480 sites, git's truth) the literal alone re-finds 453 (0.944, Wilson [0.919, 0.961]) and is
+  wrong on 4; it is never wrong on the 458 lines that survived. L1 then L2 re-finds 455 of the 458
+  survivors, and L3 the last 3. On lines that did not survive (supplement S, 40 labelled by hand), the literal
+  finds 3 of the 35 that have a successor; L2 finds 27, wrong on 3 of 40.
+- **Fingerprints (L3) do about as well as L2 and add little after it.** L3 finds 28 of the 35
+  successors on its own. As the third step of L584's order it gave 3 right answers and 5 wrong
+  on the main sample. Its vote share does not tell right from wrong: wrong answers scored 0.54
+  to 0.70, inside the range of right ones.
+- **Drop `git log -L` (L4).** It re-finds 396 of 480 (0.825), below the literal alone, and 0 of
+  the changed lines. It loses files that moved, functions with nested defs, and methods whose
+  name appears earlier in the file.
+- **The resolver cannot say "gone".** Where a line has no successor, L2 or L3 still answer:
+  in S, L584's order gave a line for 92 of the 116 lines git calls gone, and 3 of the 5
+  labelled no-successor sites got a wrong line. Report an L2 or L3 answer as "changed,
+  candidate"; the L577 withdraw sweep should key on the literal's miss.
+- **Do not build MinHash as a sibling finder.** Of the 18 earlier-bug pairs, 13 can be scored.
+  5 of 14 prior links share a function (same path and qualname), and the site's qualname
+  already finds those. The 9 with different functions score MinHash 0.008 to 0.086 (AUC 0.71
+  [0.52, 0.90] against random registry pairs, post-hoc). Against random pairs that share a
+  file, the pre-registered AUC is 0.61 [0.45, 0.77].
+- **Registry coverage:** 470 of 642 rows (0.732) name a `src` function in their own text; 496
+  (0.773) have one once fix commits are added; 101 (0.157) have no code site.
+  {#answer-body}
 
 ## Orientation {#orient}
 
@@ -198,15 +221,154 @@ Python only; tests, scripts and shell sites are out of scope.
 
 ## (A) Re-find {#refind}
 
-Pending the run. {#refind-body}
+The main sample's answers were computed with `e386fafb`'s rules; its truth was rerun with `235a209f`'s `truth.py`, which adds D1 beside the primary classes and leaves them unchanged. S ran at `235a209f`. Outputs `run-output-refind.txt`,
+`run-output-refind-s.txt`, `check-cli.txt`, `run-output-adjudication.txt`. Cells are
+right / wrong / none. {#refind-lead}
+
+**A1's check.** At `341295f9`, 3,181 `cli.py` statement lines have a unique literal. Reverse
+blame carries 3,067 of them into the `cli/` package and loses 114 (0.036, under the 0.05 cut). So
+it follows the split for lines that moved verbatim, and the primary truth stands. Forward blame
+`-C -C` (F2) recovers 3 of the 114. The check could not see lines that the split also rewrote
+(`console.` → `_cli.console.`). Those are D1 ([[#d1]]). {#refind-check}
+
+**Main sample (480).** The truth: 458 survived (0.954), 4 changed, 18 gone. Survival is
+high because two thousand first-parent commits is one month here, and most lines outlive it.
+{#refind-main-lead}
+
+| truth | n | L1 | L2 | L3 | L4 | L5a | L5b |
+|---|---|---|---|---|---|---|---|
+| survived | 458 | 453/0/5 | 441/0/17 | 438/1/19 | 396/1/61 | **458/0/0** | 458/0/0 |
+| changed | 4 | 0/1/3 | 3/1/0 | 2/1/1 | 0/0/4 | 3/1/0 | 3/1/0 |
+| gone | 18 | 0/3/15 | 0/7/11 | 0/12/6 | 0/0/18 | 0/12/6 | 0/13/5 |
+| all, git truth | 480 | 453/4/23 | 444/8/28 | 440/14/26 | 396/1/83 | 461/13/6 | 461/14/5 |
+| all, D1 truth | 480 | 454/3/23 | 447/5/28 | 446/8/26 | 396/1/83 | 467/7/6 | 467/8/5 |
+| all, F1 truth | 480 | 455/2/23 | 444/8/28 | 441/13/26 | 396/1/83 | 462/12/6 | 463/12/5 |
+
+{#refind-main}
+
+- L1's 5 survived misses: 3 sites with no unique run of 3 lines (`return None` twice) and 2 two-line
+  runs whose second line changed. A run that extends below the site breaks when that next
+  line is edited.
+- L2 says nothing when the statement's index in its body shifts (`path-unresolved`, 22). Its
+  node-type check keeps it from ever being wrong on a survived line.
+- L3's misses on survivors are ties (15; repeated code) or below θ (10).
+- L4's 83 misses: path gone (the `cli.py` split, 39); the literal not inside git's range (36;
+  the python funcname range ends at the next nested def, and `def <name>(` takes the first
+  match in the file); several matches in the range (3); no match (1); module scope (1); no
+  locator (3).
+- By sha (L5a): 120/120 right at 100 and 300 commits back, 113 at 1000, 108 at 2000.
+
+**By how much the enclosing scope changed** (main, git truth): {#refind-change-lead}
+
+| scope change | n | L1 | L2 | L3 | L4 | L5a |
+|---|---|---|---|---|---|---|
+| unchanged | 403 | 400/0/3 | 402/0/1 | 391/0/12 | 365/1/37 | 403/0/0 |
+| light (≥ 0.9) | 46 | 38/1/7 | 34/6/6 | 37/6/3 | 20/0/26 | 40/6/0 |
+| moderate (0.5-0.9) | 22 | 13/1/8 | 8/2/12 | 11/5/6 | 9/0/13 | 15/4/3 |
+| heavy (< 0.5) | 5 | 2/1/2 | 0/0/5 | 1/1/3 | 2/0/3 | 3/1/1 |
+| no counterpart | 4 | 0/1/3 | 0/0/4 | 0/2/2 | 0/0/4 | 0/2/2 |
+
+{#refind-change}
+
+**Supplement S (185 non-surviving lines; truth: 69 changed, 116 gone).** {#refind-s-lead}
+
+| truth | n | L1 | L2 | L3 | L4 | L5a |
+|---|---|---|---|---|---|---|
+| changed | 69 | 1/1/67 | 42/6/21 | 45/9/15 | 0/0/69 | 49/11/9 |
+| gone | 116 | 0/9/107 | 0/75/41 | 0/84/32 | 0/0/116 | 0/92/24 |
+
+{#refind-s}
+
+On S, θ trades right answers for wrong ones and never separates them. For changed lines, θ 0.3
+gives 48/10/11 and θ 0.7 gives 32/3/34. For gone lines, θ 0.3 gives 96 wrong and θ 0.7 gives
+63 wrong. Normalising names (`V`) changes little (43/6/20 at 0.5).
+
+**Adjudication (40 S sites, labelled blind to source).** 35 have a successor at the base and 5
+have none. The text truth matches the label on 19 of 40, and D1 on 21. The texts differ by more
+than 0.6 for most rewritten statements (`with d._store_lock:` → `with _daemon_bind(d):`). So
+S's "wrong" for L2 and L3 is mostly the truth's limit, not the layer's. {#refind-adj-lead}
+
+| layer | all 40 | 35 with a successor | 5 with none |
+|---|---|---|---|
+| L1 | 3/1/36 | 3/0/32 | 0/1/4 |
+| L2 | 27/3/10 | 27/1/7 | 0/2/3 |
+| L3 | 28/3/9 | 28/2/5 | 0/1/4 |
+| L4 | 0/0/40 | 0/0/35 | 0/0/5 |
+| L5a | 30/6/4 | 30/3/2 | 0/3/2 |
+
+L3's vote share on its 28 right answers runs 0.50 to 1.00 (median about 0.8); on its 3 wrong
+answers it is 0.54, 0.60 and 0.70. One labeller and four uncertain labels (sites 3, 5, 13 and
+31 in `adj-labels.tsv`), so this bounds the truth's limit; it is not a second truth. {#refind-adj}
 
 ## (B) Siblings {#siblings}
 
-Pending the run. {#siblings-body}
+Outputs are `run-output-siblings.txt`, `run-output-siblings-posthoc.txt` and `bug-sites.json`
+(every row's site tier, tree and functions). {#siblings-lead}
+
+**Sites.** 13 of the 18 pairs can be scored. Five cannot: `31a-spec-r1-B1` and bug-214 have no
+code site; bug-253 (prior of `i1e-r1-B2` and `bug-649`, defect of a third) names only scripts;
+bug-575's prior bug-561 names none. {#siblings-sites}
+
+**Pre-registered scores.** The true pairs' MinHash median is 0.047 (range 0.008 to 1.000).
+{#siblings-auc-lead}
+
+| null | n | MinHash AUC | exact Jaccard AUC | fp Jaccard AUC |
+|---|---|---|---|---|
+| random registry pairs | 2,000 | 0.817 [0.68, 0.96] | 0.840 [0.70, 0.97] | 0.805 [0.66, 0.95] |
+| random registry pairs sharing a file | 2,000 | 0.609 [0.45, 0.77] | 0.613 [0.45, 0.78] | 0.607 [0.44, 0.77] |
+| random function pairs at the base | 2,000 | 0.968 [0.90, 1.00] | 0.971 [0.91, 1.00] | 0.933 [0.84, 1.00] |
+
+{#siblings-auc}
+
+**Rank of the prior among all `src` functions at the defect's tree** (2,434 to 3,670 functions),
+by exact Jaccard: 1 for 6 of 13, 4 for one, then 219, 268, 505, 628, 925 and 1,449. The
+median is 4, and 7 of 13 are in the top 10. Ranked among the 496 resolvable registry rows by
+MinHash, the prior's median rank is 38; 5 of 13 are in the top 10. {#siblings-rank}
+
+**Post-hoc split, not pre-registered** (`siblings_posthoc.py`; b318's two priors scored apart,
+14 links). A pair score is the maximum over two function sets, so when both bugs name the same
+function it scores near 1 by identity, not by likeness. Five links share a function by path and
+qualname: `t02-r1-S3`~bug-051 (`Daemon.serve_forever`), `b318-r1-B1`~bug-103 (`focus_hook`),
+`0902-r1-B1`~bug-418 (`_error_text`), bug-285~bug-268 (`focus_graph_problem`) and bug-199~bug-050
+(`check`, `write`). Those are the rank-1 hits. The other 9 links score MinHash 0.008 to 0.086 and
+fingerprint Jaccard 0.000 to 0.106. Against 2,000 random registry pairs with disjoint sites
+(median 0.008), that is AUC 0.71 [0.52, 0.90] for MinHash and 0.65 [0.46, 0.85] for
+fingerprints. No threshold separates them without also passing most of the null. The sibling
+signal in these pairs is the shared qualname, which an L578 site already gives the graph.
+{#siblings-posthoc}
+
+**Registry rows with a resolvable code site** (642 rows: 211 open, 431 finished). {#siblings-resolvable-lead}
+
+| tier | rows | share |
+|---|---|---|
+| L578 site in the text | 1 | 0.002 |
+| a function the text names | 469 | 0.731 |
+| a function by the fix commit only | 26 | 0.040 |
+| a src path but no function | 45 | 0.070 |
+| none | 101 | 0.157 |
+
+443 rows (0.690) name a `src` `.py` path that resolves. The text tier exceeds the path count
+because a uniquely named function resolves without a path. The text rule's precision was not
+audited: `bug-575` → `verbs.py:session` is one doubtful match. {#siblings-resolvable}
 
 ## For bug-site.py {#for-bug-site}
 
-Pending the run. {#for-bug-site-body}
+| layer | build? | the numbers that decide it |
+|---|---|---|
+| L1 literal | **yes, first** | 453/480 right, 4 wrong, 0 wrong on 458 survivors; finds a line only while its text survives (1 of 185 in S, 3 of 35 adjudicated successors) |
+| L2 structural address | **yes, second** | fills most of L1's survivor misses (L1 then L2 = 455/458; L3 the other 3); 27 of 35 adjudicated successors, 3 wrong of 40; never wrong on a survivor |
+| L3 winnowed fingerprints | optional; if built, a candidate with its score, never a located site | 28 of 35 successors alone, but third in order it adds 3 right and 5 wrong (main); its score overlaps between right and wrong (wrong 0.54 to 0.70); 14 wrong on the main sample against L2's 8 |
+| L4 `git log -L` then L1 | **no** | 396/480, below L1 alone; 0 changed lines; breaks on file moves, nested defs and first-match names |
+| L5 resolver (L1, L2, L3) | yes, as L584 orders it; L5a = L5b | 461/480 (0.960 [0.939, 0.975]), 467/480 with D1; 30 of 35 adjudicated successors |
+| "gone" | from the literal's miss, not the resolver's silence | the resolver gave a line for 92 of 116 gone lines in S and for 3 of 5 labelled no-successor sites; L1 says nothing on 174 of 185 non-surviving lines and on 5 of 458 survivors |
+| MinHash of the function for siblings | **no** | the 5 sibling links it scores high share a qualname, which the site gives; the 9 others score at most 0.086, AUC 0.71 [0.52, 0.90] post-hoc; against same-file pairs, AUC 0.61 [0.45, 0.77] pre-registered |
+
+{#for-bug-site-table}
+
+Two fixes for L1 come from its misses, neither measured. First, a run that grows only downward
+fails when the next line changes, so allow windows around the site. Second, 3 sites had no
+unique run within 3 lines. The ratio cut θ is not tuned: no value in 0.3 to 0.7 separates
+right from wrong. {#for-bug-site-notes}
 
 ## Deviations {#deviations}
 
@@ -218,8 +380,29 @@ Pending the run. {#for-bug-site-body}
   unchanged. D1: when the own-file step finds no descendant (file deleted, pure deletion or
   unpaired), pair against the added lines of every file in the same commit's diff, ratio ≥ 0.6
   and a unique maximum. Reported beside the primary truth (`truth = d1`), both numbers; D1 maps
-  13 of the 18. {#d1}
+  13 of the 18. The adjudication shows that D1 also pairs some wrong lines
+  (`with d._store_lock:` → `lock = d._store_lock` in `_daemon_bind`). It matches the labels on
+  21 of 40 against the text truth's 19. {#d1}
+- **D2: supplement S and the adjudication were added after the main run.** Each was
+  pre-registered in `#method` and committed before it ran (`235a209f`, then `dfa4bfc5`). S is
+  conditioned on the truth and is never pooled with the main sample. {#d2}
+- **D3: `siblings.py` ran slowly and was changed with its rules unchanged.** The MinHash is now
+  computed only for pair scores; the ranks use the exact Jaccard, as pre-registered. One
+  `git log` maps bug ids to commits, replacing one `--grep` per row with the same match
+  (`bug-N` not followed by a digit). Tokens are cached per file. {#d3}
+- **D4: the post-hoc split in (B)** ([[#siblings-posthoc]]) is not pre-registered. It is
+  reported because the pre-registered pair score (a maximum over function sets) cannot tell a
+  shared function from a similar one. {#d4}
+- **(B) b318-r1-B1** takes its better-scoring prior (bug-103), as pre-registered. The post-hoc
+  split scores both priors. {#d5}
 
 ## Asks {#asks}
 
-None yet. {#asks-body}
+No ask was sent during the run: A1 answered the open choice, and the rest is decided in
+`#method`. For the lead: {#asks-body}
+
+- **Q1:** should a second labeller relabel the 40 adjudicated sites for a κ? It changes only
+  how firmly L2's and L3's 27 and 28 stand, not their order. My pick: no, unless L3 is a
+  candidate to build.
+- **Q2:** L577's withdraw sweep keyed on the literal's miss: write it into POP row wh's spec of
+  `bug-site.py`? The resolver's silence is not a "gone" signal ([[#for-bug-site]]). {#asks-list}
