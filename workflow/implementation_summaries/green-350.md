@@ -1,0 +1,129 @@
+---
+gmd: "0.1"
+id: task-350-green-summary
+title: "Task 35.0 GREEN summary: GMD 0.2 (attributes, sections, views, D7's branch-aware lint)"
+tags: [task, feature, green, gmd, plan-35, bookkeeping]
+metadata:
+  node_type: summary
+  kind: feature
+  created: 2026-12-08
+---
+
+# Task 35.0 GREEN summary {#root}
+
+rel: implements -> [[agent-brief-green-350]]
+rel: evidence-for -> [[task-35.0-gmd-0-2#mutants]]
+rel: evidence-for -> [[task-35.0-gmd-0-2#d7-acs]]
+rel: depends-on -> [[task-350-red-notes]]
+
+Branch `green-350`, head `43b76c75` (base `e8897ecf`, red-350's tests merged). Upstream gmd
+`0b8b0dc` (branch `green-350` of the gmd clone, fast-forwarded live by the lead): `lint gates: 76
+cases pass`. No RED test or gate case was changed. {#lead}
+
+## Upstream {#upstream}
+
+Commits `6e2181f` (slice A: 0.2 parse, schemas, commit refs, `needs-0.2`, `section.py` with
+`section|attr|edge get`), `bdc78fd` (slice B: `section set`, `attr set`, `edge set|rm`, the write
+contract, the directory lock), `467fb93` (slice C: views, `view render|show`), `968ee40` (D7
+`--against`), `0b8b0dc` (schema messages name the kind only). SPEC §1-§5, §3a, §3b, §6a, §6b,
+§10a, §11, §14 and PRIMER `#v02` are written. Mirrored into `tools/gmd/` and pinned in
+`tools/gmd/UPSTREAM` (5 exact files, 5 localized). {#upstream-body}
+
+## Each AC, its change and its test {#acs}
+
+| AC | change | test (file) |
+|---|---|---|
+| A1, A9 | `lint.attr_blocks` + `_merge_block`; twin `ingest_gmd.attr_blocks` | `test_attribute_block_is_read_on_an_anchored_heading`, `test_where_an_attribute_block_starts` |
+| A2 | `lint._block_issues` (run-on, duplicate, conflict, reserved, anchor-on-attr, no-anchor) | `test_attribute_errors_are_named` |
+| A3, G1 | `v02` guards in lint and the bridge | `test_a_0_1_doc_reads_no_attribute_block`, `test_0_1_corpus_reads_unchanged` |
+| A4 | `unknown-gmd-version` warning | `test_unknown_gmd_version_warns` |
+| A5 | bridge node meta: attributes first, structural keys after | `test_store_meta_carries_attributes_under_its_own_keys` |
+| A6, A11, A16 | `scripts/check-gmd-parity.py` `AttrReport` (attr, edge, unread-tail lines) | `tests/test_gmd_anchor_parity.py` |
+| A7 | `tools/gmd/UPSTREAM`, `scripts/check-gmd-vendor.py` (pwd home, not `$HOME`) | `test_mirror_matches_its_pin` |
+| A8 | `section.py` stdlib, Python 3.9 | `test_toolkit_runs_on_the_system_python` |
+| A10 | edge tail parsed whole (`bad-edge-attrs`, `duplicate-edge-attr`, `duplicate-edge`, `bad-edge-weight`) | `test_edge_attributes_are_read_and_checked` |
+| A12 | `[[commit:<sha>]]` via `cat-file --batch-check` `^{commit}`; bridge `commit/<full sha>` | `test_commit_targets_resolve_in_git` |
+| A13 | `_read_schema_blocks` (strict), `schema-attr`, `schema-edge` | `test_record_schema_is_enforced_per_kind` |
+| A14, D2c | `scripts/check-attr-rebuild.py` | `test_a_rebuild_from_the_files_reproduces_the_store`, `test_a_rebuild_names_a_store_file_gone_from_disk` (GREEN's) |
+| A15 | `instructions.PRACTICE_EDGE_RE` takes the brace tail (bug-652) | `tests/test_instruction_units.py` |
+| B1-B13 | `section.py`: extent, `section get|set`, `attr set`, `edge set|rm`, `DirLock`, the write contract | the B tests in the main file |
+| C1-C9 | lint views (`parse_view_params` .. `view_sources`); `view render|show` | the C tests in the main file |
+| D7 | `lint.py --against`; `gmd_memdir.py --target`; `scripts/lint-gmd.sh` fetch to `refs/gmd-lint/target` | 6 tests in `tests/test_gmd_lint_requires_version.py` |
+
+{#acs-table}
+
+The rewrite (`scripts/gmd-rewrite-colon-edge-attrs.py`) over the lint scope: 40 colon-form
+edge tails in 24 docs; 38 lines rewritten, 2 merged into an existing brace tail
+(`task-23.5…:1158`, `task-bug185…:63`), 0 left. {#rewrite}
+
+Site census: the block reader has two sites (lint, the bridge) held equal by the parity gate;
+the edge tail has three readers (lint, the bridge, `PRACTICE_EDGE_RE`), all take it, and A16's
+`edge-attrs-unread` fails a tail any reader drops; the commit form has two sites in each of
+lint and the bridge (`rel:` and prose), all four under `v02`. {#census}
+
+## Runs {#runs}
+
+- `green-350-verify-151bf474` (mini): 3 failed, 115 passed. A7 (`$HOME` redirected by the
+  lane), A13 (the message named the allowed `ships-in`), A14 (`clear_tracked_stamps` empties
+  `tracked_files`); fixed at `3343236b` and `43b76c75`.
+- `green-350-importers-151bf474` (local): 675 passed.
+- `green-350-reverify-43b76c75` (mini, main file): 65 passed.
+- `g350-mut-7-r2` (mini, the 4-file verify set at `43b76c75` plus mutant 7's `section.py` edit):
+  1 failed, 118 passed; the failure is `test_mirror_matches_its_pin`, so every other test in
+  the set passes at the head.
+- Lint gate (`scripts/lint-gmd.sh`, D7 step on): 0 errors, 0 warnings, 2.00 s (1.88 s off).
+
+Lane starts: 8 of 12 (3 runs, 5 queues). {#runs-body}
+
+## Mutation table {#mutation}
+
+61 mutants (the spec has no 20), each a scratch ref `g350-mut-<n>` on `43b76c75` built with
+`git commit-tree` (no branch commit), its killing test's file run on its own ref; logs
+`workflow/review-output/g350-mut-<n>.log`, re-runs `-r2`. Every toolkit mutant also fails
+`test_mirror_matches_its_pin` (the mirror no longer matches its pin); a verdict counts only the
+named killer. {#mutation-lead}
+
+| result | mutants |
+|---|---|
+| killed by the named test, first run | 2-6, 8-19, 21-33, 35-45, 47, 48, 50-62 |
+| killed after a rebuild to the spec's wording (`-r2`) | 1, 34, 46, 49 |
+| survives the verify set | 7 |
+
+{#mutation-table}
+
+- **1** first dropped only the parse guard; the merge and `_block_issues` kept theirs. Rebuilt:
+  all three unguarded. Killed by A3 and G1.
+- **34** first widened only the unjudged list; the judged list still held `dangling-anchor`.
+  Rebuilt: both lists. Killed.
+- **46** first dropped the guard at the prose site only; the `rel:` site still gave
+  `dangling-doc`. Rebuilt: both sites. Killed.
+- **49** first skipped the bad line; the completeness check still gave `bad-config`. Rebuilt:
+  the line clears the schema ("read as no schema"). Killed.
+- **7** (the graph diff covers the span only) is equivalent: the fence gate
+  (`section.py` `section_set`, `unclosed-fence` → `Refused`) refuses first, and only an unclosed
+  fence changes the parse past the span (a sibling heading is refused by B3; a view marker
+  swallows no anchor). Survives on the verify set (`g350-mut-7-r2`). {#mutants-notes}
+
+## Self-audit {#self-audit}
+
+```
+SA-1 real:     tools/gmd/gmd section get workflow/plans/plan-35-lean-bookkeeping.md#root --max-bytes 300
+               -> "gmd section: …:12-49 #root 3296 B sha 6e6f18debef0", rc 0;
+               scripts/lint-gmd.sh in the clone -> 0 errors, 0 warnings, the D7 step on
+SA-10 power:   tests/test_gmd_attributes_sections_views.py::test_a_rebuild_names_a_store_file_gone_from_disk
+               fails on g350-mut-62 (exit 0 kept when a file is gone):
+               E AssertionError: check-attr-rebuild: the store names a file that is gone from disk: …/gone.md
+SA-8 handoff:  mutant 7 equivalent -> the lead's ruling; A14 scope -> D2c at the merge (A2)
+```
+
+{#self-audit-body}
+
+## Spec issues {#spec-issues}
+
+spec issues: (1) A14's scope: `clear_tracked_stamps` deletes `tracked_files`, so the scope is
+that table plus the store's GMD doc entities, and stale falls back to the entity `updated_at`
+(the lead's A2; D2c at the merge). (2) A store entity whose file is gone is named, counted and
+exits 1, never skipped: `test_a_rebuild_names_a_store_file_gone_from_disk` and mutant 62.
+(3) The colon-form census found 40 lines (`#rewrite`). (4) Schema messages name the kind, not
+the allowed lists (A13's case rejects a message naming `ships-in`). (5) The spec has no
+mutant 20. (6) Mutant 7 is equivalent under the fence gate; rule it or drop it. {#spec-issues-body}
