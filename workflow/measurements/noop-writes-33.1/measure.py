@@ -20,7 +20,10 @@ scratch dir under the run's short `mkdtemp()` root):
    (`duckdb_tables().estimated_size`) per table appended, and `seq_entities_id`;
 4. (b) one real edit of `workflow/bug_registry.md`, a row's status cell `| open |` ->
    `| fixed |` as the lead edits it, then `rmx ingest <tree>`: the same counts;
-5. (c) the mean time of 10,000 `link()` calls on present keys with a non-NULL weight (each at its
+5. (d) `rmx sync -f` of every markdown and Python file, unchanged, and (e) a second registry
+   row's status cell edited and `rmx sync -f` of that file (the watch-flush route, bsd-331 S2):
+   the same counts;
+6. (c) the mean time of 10,000 `link()` calls on present keys with a non-NULL weight (each at its
    stored weight: D3b's added point read) and of 10,000 on new keys (a fresh linkage over
    existing pairs).
 
@@ -112,13 +115,15 @@ def main() -> int:
         f"refmatrix imported from {refmatrix.__file__}, not --src"
     src = str(Path(a.src).resolve())
 
-    def ingest() -> float:
-        """`rmx ingest <tree>` on the CLI's in-process leg (no daemon: no socket), in a child
-        `python -I` importing `--src`, so its Store is closed before the footprint is read."""
+    def ingest(args: "list[str] | None" = None) -> float:
+        """`rmx ingest <tree>` (or `rmx <args>`) on the CLI's in-process leg (no daemon: no
+        socket), in a child `python -I` importing `--src`, so its Store is closed before the
+        footprint is read."""
         t0 = time.monotonic()
+        argv = args if args is not None else ["ingest", str(tree)]
         code = (f"import sys; sys.path.insert(0, {src!r}); import refmatrix; "
                 f"assert refmatrix.__file__.startswith({src!r}), refmatrix.__file__; "
-                f"from refmatrix.cli import main; main(['ingest', {str(tree)!r}])")
+                f"from refmatrix.cli import main; main({argv!r})")
         r = subprocess.run([sys.executable, "-I", "-c", code], env=dict(os.environ),
                            capture_output=True, text=True)
         if r.returncode != 0:
@@ -157,6 +162,34 @@ def main() -> int:
                           "events": _events_by_op(root / "facts.log",
                                                   before["facts.log bytes"])})
     print(f"(b) {out['b_edit']}", file=sys.stderr, flush=True)
+
+    # (d) and (e), the sync route every daemon watch flush takes (bsd-331 S2): `rmx sync -f`
+    # of every markdown and Python file of the tree, unchanged; then a second registry row's
+    # status cell edited and `rmx sync -f` of that file alone.
+    every = sorted(str(p) for ext in ("*.md", "*.py") for p in tree.rglob(ext)
+                   if ".refmatrix" not in p.parts)
+    sync = ["sync", "--project-root", str(tree), "--semantic"]
+    before = _footprint(root)
+    secs = ingest(sync + [a for f in every for a in ("-f", f)])
+    after = _footprint(root)
+    out["d_sync_unchanged"] = {"files": len(every), "seconds": secs,
+                               "delta": _delta(before, after),
+                               "events": _events_by_op(root / "facts.log",
+                                                       before["facts.log bytes"])}
+    print(f"(d) {out['d_sync_unchanged']}", file=sys.stderr, flush=True)
+    lines = reg.read_text(encoding="utf-8").splitlines(keepends=True)
+    row = next(i for i, ln in enumerate(lines)
+               if ln.startswith("| bug-") and "| open |" in ln)
+    lines[row] = lines[row].replace("| open |", "| fixed |", 1)
+    reg.write_text("".join(lines), encoding="utf-8")
+    out["e_sync_edit"] = {"row": lines[row].split("|")[1].strip()}
+    before = _footprint(root)
+    secs = ingest(sync + ["-f", str(reg)])
+    after = _footprint(root)
+    out["e_sync_edit"].update({"seconds": secs, "delta": _delta(before, after),
+                               "events": _events_by_op(root / "facts.log",
+                                                       before["facts.log bytes"])})
+    print(f"(e) {out['e_sync_edit']}", file=sys.stderr, flush=True)
 
     from refmatrix.store import Store
     s = Store(root)

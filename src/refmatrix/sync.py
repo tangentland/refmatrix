@@ -438,8 +438,12 @@ def _sync_paths(
                     updated += 1
                 touched_existing.append(ap)
 
-        # Batch GMD ingest so cross-doc refs in the same sync resolve correctly.
-        if gmd_paths and not _cancelled():
+        # Batch GMD ingest so cross-doc refs in the same sync resolve correctly. The paths
+        # gathered before a cancel are ingested ("files queued before the cancel point still
+        # ingest", `sync_files`' contract): since bsd-331 B2 every markdown file takes this
+        # batch, as each plain doc took its own per-file write before; a later file is never
+        # gathered, so the cancel still bounds the work.
+        if gmd_paths:
             from refmatrix.ingest_gmd import ingest_gmd_paths
             gmd_stats = ingest_gmd_paths(s, gmd_paths, lenient=True,
                                          project_root=project_root)
@@ -459,8 +463,6 @@ def _sync_paths(
                 gmd_refused.append([str(sp), err])
                 refused_gmd.add(str(sp))
             touched_existing.extend(ap for ap in gmd_paths if str(ap) not in refused_gmd)
-        elif gmd_paths:
-            cancelled = True
 
         # Refresh tldr-derived linkages only when at least one .py file
         # was touched. Doc-only commits (the common case for an ADR /

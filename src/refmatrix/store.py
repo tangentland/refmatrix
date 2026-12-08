@@ -1503,7 +1503,7 @@ class Store:
         self._txn_frag_saved: "dict[tuple, tuple] | None" = None
         # `.committed.<size>` spools this Store left on a failed post-COMMIT append, in append
         # order: appended before its next facts.log append (bsd-331 S1).
-        self._log_pending: "list[tuple[int, Path]]" = []
+        self._log_behind: "list[tuple[int, Path]]" = []
         # Open `replacing_links` scopes, innermost last (task 33.1 D3).
         self._replace_scopes: "list[_ReplaceScope]" = []
 
@@ -1640,14 +1640,14 @@ class Store:
         # Outside a scope the catalog write has landed: a committed spool this Store left goes
         # first (bsd-331 S1). Still pending, these lines queue behind it as one more committed
         # spool, so no later append can put the log past a recorded size.
-        if self._log_pending and not self._catch_up_log():
+        if self._log_behind and not self._catch_up_log():
             p = self._queue_committed(text.encode("utf-8"))
             raise LogBehindError(p, OSError("an earlier committed spool is still pending"))
         with self.log_path.open("a", encoding="utf-8") as f:
             f.write(text)
 
     def _pending_bytes(self) -> int:
-        return sum(p.stat().st_size for _s, p in self._log_pending if p.exists())
+        return sum(p.stat().st_size for _s, p in self._log_behind if p.exists())
 
     def _queue_committed(self, data: bytes) -> "Path":
         """Write `data` as a `.committed.<size>` spool behind this Store's pending ones: its
@@ -1656,7 +1656,7 @@ class Store:
         size = (log.stat().st_size if log.exists() else 0) + self._pending_bytes()
         p = self.root / f"{TXN_COMMITTED_PREFIX}{size}"
         p.write_bytes(data)
-        self._log_pending.append((size, p))
+        self._log_behind.append((size, p))
         return p
 
     def _catch_up_log(self) -> bool:
@@ -1665,15 +1665,15 @@ class Store:
         appends what is waiting). True when none is left; a spool another open already
         appended is dropped from the list; a write that fails again leaves the rest
         pending."""
-        while self._log_pending:
-            size, p = self._log_pending[0]
+        while self._log_behind:
+            size, p = self._log_behind[0]
             if p.exists():
                 try:
                     _publish_committed_spool(self.log_path, size, p, "before the next append")
                 except OSError as exc:
                     _spool_say(f"{p.name} still pending: facts.log append failed ({exc!r})")
                     return False
-            self._log_pending.pop(0)
+            self._log_behind.pop(0)
         return True
 
     def _log_events(self, records: "list[dict]") -> None:
@@ -5214,12 +5214,12 @@ class Store:
         log = self.log_path
         # A committed spool this Store left goes first (bsd-331 S1); still pending, this one
         # queues behind it, its recorded size past theirs.
-        caught_up = self._catch_up_log() if self._log_pending else True
+        caught_up = self._catch_up_log() if self._log_behind else True
         size = (log.stat().st_size if log.exists() else 0) + self._pending_bytes()
         committed = spool.with_name(f"{TXN_COMMITTED_PREFIX}{size}")
         spool.rename(committed)
         if not caught_up:
-            self._log_pending.append((size, committed))
+            self._log_behind.append((size, committed))
             return LogBehindError(committed, OSError("an earlier committed spool is still "
                                                      "pending"))
         try:
@@ -5227,7 +5227,7 @@ class Store:
             with open(log, "ab") as fh:
                 fh.write(data)
         except OSError as exc:
-            self._log_pending.append((size, committed))
+            self._log_behind.append((size, committed))
             _spool_say(f"facts.log append failed after COMMIT ({exc!r}); the log is behind "
                        f"until this Store's next facts.log append, or the next writer open, "
                        f"appends {committed.name}")
