@@ -941,3 +941,5 @@ anchors per item, `family` and `question` retired into `mechanism:` edges, and `
      graph (L568).
    - **Pick (a),** after 36.9 so it reuses the `code:` resolution and the section hash. Python
      and shell first; a file type with no comment syntax the ingest knows takes no block.
+
+**Answered by the user, 2026-12-07 (L588):** Q1 (b), Q2 (a), Q3 (a), Q4 (a), each the pick above. The amendment stays Proposed until the user approves it. {#amend-scope-answers}
