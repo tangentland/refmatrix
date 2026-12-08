@@ -80,7 +80,7 @@ xfail), bug-615 / 616 hand-offs; no earlier fix of the same mechanism. {#orient}
   only when there is none; `_build_adr_record` writes onto that name with no meta (its evidence
   keyed by the relpath). `markdown_doc_name(lenient=True)` (the `rmx ingest` route, where the GMD
   pass ran leniently) names a file with `id:` and no `gmd:` by its id, as the lenient parse does;
-  `rmx sync` keeps the strict rule. Test (mine): `test_a_reingest_remakes_no_relpath_twin`
+  `rmx sync` keeps the strict rule (superseded: [[#fix-331b]], one rule, A5). Test (mine): `test_a_reingest_remakes_no_relpath_twin`
   [`adr-doc`, `lenient-id-doc`] in `test_reupsert_staleness.py`, seen failing at `87220f4a`
   (`green-331-87220f4a`): E `adr-doc: an unchanged re-ingest logged 6 event(s) [('entity',
   'docs/adr/0001-walrus-store.md'), ..., ('tombstone', ...), ('unlink', ...)]; relpath rows left:
@@ -183,23 +183,94 @@ added for it.
 | m18 | `bulk_link`'s weight change written, not logged | R8 [bulk_link-update_weight-weight-change] |
 | m19 | `ingest.py`: the ADR pass upserts its relpath row again | `test_a_reingest_remakes_no_relpath_twin` [adr-doc] |
 
+## Fix round 331b (bsd-331 pass 1; A3-A5) {#fix-331b}
+
+rel: implements -> [[agent-brief-green-331#amendments]]
+rel: depends-on -> [[impl-red-331b]]
+
+red-331b merged at `2984c6bc`, then at `b295e186` (M2's assertion changed by A5); its tests
+unchanged by me. Commits: `d69e0976` (B1, B2, S1, M2), `ec53cd18` (the S1 list renamed off a
+Store method it shadowed, `_log_pending`; a cancelled sync ingests the markdown it gathered;
+AC-6 legs (d), (e)), `0bf2d179` (A5's naming rule; my A2 test's id-only case to it). Tallies at
+`0bf2d179` (mini): `green-331-0bf2d179` (RED's 33.1 and 331b files whole): **113 passed, 1
+xfailed** (R5, bug-247); `green-331-0bf2d179-touched` (`test_ingest_adr`, `test_rank_modifiers`,
+`test_sync_gmd_routing`, `test_sync_and_extras`, `test_sync_semantic_bulk`,
+`test_sync_fails_loudly`, `test_ingest_markdown`, `test_gmd_frontmatter_refusal`,
+`test_hook_writes`, `test_instruction_units::test_a_plain_markdown_file_keeps_its_path_name`):
+**229 passed**. An earlier pair at `d69e0976`: 10 failed (the `_log_pending` shadow), and 2
+(cooperative cancel; the README guard, A5's question). {#fix-331b-head}
+
+- **B1.** `ingest.adr_doc_ids(s, files)`: THE ADR lookup, used by the ingest ADR pass and by
+  `sync._sync_paths`. A walked or touched ADR file is found by the name the GMD pass gives its
+  doc (a row made only when there is none); every other ADR of the partition by its doc-level
+  row's PATH (`_is_adr_file`), a GMD row first, never a `::` row. The name scan
+  (`name LIKE '%/adr/%'`) and the relpath lookup are gone. Test: red-331b B1 [4 legs].
+- **B2 (A4 (3)).** `sync._sync_one` sends every `.md` and `.gmd` file to the GMD dispatch, and
+  `_sync_paths` calls `ingest_gmd_paths(..., lenient=True, project_root=...)`: the same lenient
+  pass `rmx ingest` runs, so a plain doc's anchors are re-derived under `replacing_links` (a
+  changed anchor's edges replaced, an unchanged one writes nothing). The plain-doc
+  keep-in-place branch is gone (markdown no longer reaches the purge branch).
+  `ingest_records._purge_gone_subs`, called by `clear_record_output` on both routes: the
+  record's previous `<rel>::*` rows it no longer produces are purged; unchanged ones are kept
+  and write nothing (evidence's clear-and-add stays, A4 (1)). A cancelled sync now ingests the
+  markdown it gathered (`sync_files`' contract; each plain doc took its own write before).
+  Tests: red-331b B2-1 [4 legs], B2-2; `test_sync_files_cooperative_cancel` holds.
+- **S1.** A Store keeps `_log_behind`, its `.committed` spools from a failed post-COMMIT
+  append. `_catch_up_log` appends them in order (`_publish_committed_spool`, the writer
+  open's own per-spool rule) before the next facts.log append outside a scope and before a
+  transaction's publish; still failing, the new lines queue behind them as one more
+  `.committed` spool (its recorded size past theirs) and `LogBehindError` is raised, so no
+  append ever puts the log past a recorded size. The three texts (`LogBehindError`'s
+  docstring and message, the publish failure's stderr line, `hook_writes.drain`'s log line) now
+  say "the next facts.log append or writer open", which the code does. Tests: red-331b S1
+  [2 legs]; R7's read-only and drain cases.
+- **S3.** No change (the status line worked); red-331b's guard passes.
+- **M2 (A5).** `ingest_gmd.frontmatter_doc_id(fm)`: THE naming rule, shared by `parse_gmd`
+  (strict and lenient) and `ingest.markdown_doc_name`: a GMD file (`gmd:` key) by its string
+  `id:`, every other markdown file by its path. A5 reverses A2's id naming on the ingest
+  route; L329 (2)'s guard stands. Tests: red-331b M2 [2 legs]; my
+  `test_a_reingest_remakes_no_relpath_twin[lenient-id-doc]` now asserts one `docs/stance.md`
+  row.
+- **S2.** AC-6 legs (d), (e): [[#ac-6]].
+
+Mutants (A1's queue on `0bf2d179`, refs `g331-mut-<id>`, logs `g331-mut-<id>.log`), one per
+fix site, all killed:
+
+| id | mutation | killing test: failed cases |
+|---|---|---|
+| b1 | `adr_doc_ids` finds the partition's ADRs by name, not path | B1 [all 4]: E `the rmx sync of the edited citer left 0 related-to(adr/0001) link(s) and 0 evidence row(s), not (1, 1)` |
+| b2a | sync routes only GMD-fronted `.md` to the GMD pass | B2-2: E `the unchanged anchor(s) ['docs/zoo.md#_h2'] logged [('unlink', ...)...]` |
+| b2b | `_purge_gone_subs` purges nothing | B2-1 [all 4] |
+| b2c | `_purge_gone_subs` purges every sub-row | B2-1 [all 4], at its fixture line (the first ingest's subs purged right after their upsert) |
+| s1a | no catch-up before an append outside a scope | S1 [an-upsert-outside-a-transaction] |
+| s1b | no catch-up before a transaction's publish | S1 [the-next-transaction-commits] |
+| m2 | `frontmatter_doc_id` takes any `id:` | M2 [both legs]: E `0 doc row(s) docs/stance.md after rmx sync, not 1; 1 id-named practice-walrus-stance row(s)` |
+| s3 | `rmx daemon status` lists no refused spool | S3 |
+
+{#fix-331b-body}
+
 ## Spec issues {#spec-issues}
 
 spec issues: (1) R3 `bridge-memory-coref` needs the content-hash meta write logged (above);
 resolved in `src`, the test unchanged. (2) AC-6 (a) could not reach 0 on the real tree: three
 pre-existing mechanisms; A2 fixed two here and made the third bug-665. (3) A sync of an edited
-plain `.md` no longer purges its record sub-entities (as `rmx ingest` never did): a fenced class
-spec removed from a plain doc leaves its sub-row, as on the ingest route. (4) The spec's mutant
+plain `.md` no longer purged its record sub-entities: bsd-331 B2, fixed in [[#fix-331b]] on both
+routes. (4) The spec's mutant
 list names R5 for "a changed row not logged"; on the bulk path no RED fixture changes a row, so
 m02 survived until GREEN's own test. (5) R3's two records cases cannot see m16 (the spec names
 them); R3's GMD cases kill it. (6) Fragment copies are taken at first access inside a
 transaction, so the daemon's per-doc commit windows copy a touched fragment once per window; not
-measured separately (AC-6 runs the CLI's one-transaction route). {#spec-issues-body}
+measured separately (AC-6 runs the CLI's one-transaction route): bsd-331 M1 (60 ms `mentions`,
+20 ms `lead` per transaction), not in fix round 331b's scope. (7) 331b: a plain `.md` file
+stamped by an older sync's plain-doc branch and unchanged since is skipped by sync's mtime gate
+(`_gmd_route_pending` sniffs for `gmd:` only), so it reaches the lenient pass at its next edit
+or `rmx ingest`, not at the next sync. {#spec-issues-body}
 
 ## Open {#open}
 
 - bug-665 (duplicate corpus id), opened here; the class fix is its row's.
 - bug-616 (Lance deletes in a rolled-back transaction): the sites are in [[#census]].
+- bsd-331 M1 (fragment copy at first access): the lead's.
 - Nothing else open.
 
 ## Self-audit {#self-audit}

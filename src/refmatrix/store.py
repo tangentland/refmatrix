@@ -7786,12 +7786,20 @@ class Store:
         self._drop_lance_for_purge_batch(ids_by_kind)
         for eid in ids:
             self.purge_entity(eid, _skip_lance=True)
-        con.execute(
-            "DELETE FROM tracked_files WHERE partition_id=? AND path=?",
+        # An `untrack` only for a tracked row that was there (bsd-331 S2's sync leg: an
+        # unchanged `rmx sync -f` of the tree logged one per ignored or unsupported file it
+        # purged, 82 events with nothing removed): no row and no entity, no write, no event.
+        had = con.execute(
+            "SELECT 1 FROM tracked_files WHERE partition_id=? AND path=?",
             (self._partition_id, abs_path),
-        )
-        con.commit()
-        self._log_event("untrack", path=abs_path)
+        ).fetchone() is not None
+        if had:
+            con.execute(
+                "DELETE FROM tracked_files WHERE partition_id=? AND path=?",
+                (self._partition_id, abs_path),
+            )
+            con.commit()
+            self._log_event("untrack", path=abs_path)
         return len(ids)
 
     def _memory_owned_anchor_ids(

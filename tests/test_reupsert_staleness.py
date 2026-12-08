@@ -589,3 +589,18 @@ def test_an_id_only_doc_gets_no_relpath_twin_and_no_tombstone_on_any_route(proj_
     if tombs:
         problems.append(f"tombstone event(s) for {tombs}")
     assert not problems, "; ".join(problems)
+
+
+def test_a_sync_of_an_untracked_unsupported_file_logs_nothing(proj_inproc):
+    """bsd-331 S2's sync leg (AC-6 (d), green-331): an unchanged `rmx sync -f` of the tree
+    logged one `untrack` per ignored or unsupported file it purged, 82 events on the dev
+    corpus, though nothing was tracked or removed. `purge_path` logs `untrack` only for a
+    tracked row it deleted."""
+    base, proj, root = proj_inproc
+    f = _write(proj / "notes" / "scratch.xyz", "not an indexed file type\n")
+    mark = _log_size(root)
+    for _ in range(2):
+        _invoke(["sync", "--project-root", proj, "--semantic", "-f", f.resolve()])
+    evs = _events_from(root, mark)
+    assert not evs, f"a sync of an untracked unsupported file logged " \
+                    f"{[(e.get('op'), e.get('path')) for e in evs]}"
