@@ -56,3 +56,13 @@ First read `.claude/skills/spec-lessons/SKILL.md`, `.claude/skills/self-audit/SK
 limits: tool_calls=500 commits=12 lane_runs=1 active_min=180
 
 ## Amendments {#amendments}
+
+- **A1 (2026-12-07, the lead, at dispatch; the user's "make sure that is token conservative"
+  for meas-loc, applied here too):** read only the rows and sections you need (`grep` the
+  L-rows the brief names in `rulings.md`; the anchors named in rep-365's replay and meas-loc's
+  report; ADR 0009 and 36.1's spec whole, as they are the documents you amend); each command
+  prints at most ~20 lines; no `git log -p`; recall at `--k 5`; no subagents; write the
+  amendment once, then edit it in place.
+- **Input settled since the brief:** meas-loc merged 2026-12-07: the `code:` layers are the
+  literal, then the structural address; fingerprints at most a scored candidate; no
+  `git log -L`; no MinHash sibling finder (`locator-forms-2026-12-07#for-bug-site`).
