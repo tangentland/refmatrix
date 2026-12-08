@@ -130,3 +130,35 @@ SA-8 handoff:  the agent UserPromptSubmit path (#census) -> open item in the rep
 ```
 
 {#self-audit-body}
+
+## A1: bsd-331's L448 fix round {#a1}
+
+Written by the lead from fix-g4's report: its tool gate stopped it before this commit (the
+deployed bug-488, lane limit 3/3). Commits `8ca6ce09` (B1 + S1) and `ad3aaa2e` (B2, bug-682,
+bug-683). `workflow/review-output/fix-g4-a1.log` at `ad3aaa2e` (mini lane, the three files):
+129 passed in 49.38s, exit 0 (125 before plus 4 new cases).
+
+- **B1 + S1:** the 5-case test also asserts `handoff.session_pointer_anomalies(<hook root>)` is
+  exactly `["STM hook failures in 24h: milestone-unreadable x1; see <errors log>"]`, and `[]`
+  for another root. `handoff.py:997`'s docstring names `stm.STM_HOOK_REASONS` with all four.
+- **B2:** the bug-103 test gains an `agent_line` axis (`input`, `say`; 8 cases): the agent reads
+  one of the lead's files before the lead's call and one after, then writes an input or say
+  line; the ring tags all 5 agent lines `agent:<id>`; the graph (recorded and rebuilt) holds no
+  agent ref; `focus context`'s dialogue holds no agent line; `focus topics` returns one topic,
+  the lead's two files, with first_line = last_line = the lead's call. The input and say tags
+  are kept and pinned (the lead's ruling).
+- **Registry:** bug-682 (M1, open, Seen 1, waits for a second sighting, L599) and bug-683 (M2,
+  withdrawn at birth; reopen if a ring shows an input line with origin `agent:`).
+
+```
+SA-10 power:   each new assertion against bsd-331's mutant (re-run by bsd-331 on ad3aaa2e):
+               m17 (reason out of STM_HOOK_REASONS) -> the clause reads "1 session-pointer
+               failure(s)…", the equality fails; m18 (row scoped to another root) -> the hook
+               root's list is [] and the other root's is not; m10 (topics gate removed) -> the
+               agent's reads widen the topic's line range; m12 (no origin on input) -> no agent
+               input line, src/agent_input.py enters the graph and the prompt shows in the
+               dialogue; m13 (no origin on say) -> no agent say line, its answer shows in the
+               dialogue.
+```
+
+{#a1-body}
