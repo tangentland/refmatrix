@@ -125,28 +125,49 @@ def enqueue_owned(root: Path, paths: "list[str]", *, base: "Path | None" = None)
     the rest counted as `more`; the same path again within `RMX_HOOK_REPORT_EVERY_S` is said
     once), so a teammate editing one clone file all session adds a row an hour, not one an edit.
     An `OSError` writing a row is RAISED, after the owned paths are enqueued."""
-    from refmatrix import discovery, hook_reports
     root = Path(root)
     if not root.is_dir():
         return {"enqueued": 0, "refused": [], "recorded": 0}
-    base = Path(base) if base is not None else root.parent
+    kept, refused = _split_owned(root, paths, Path(base) if base is not None else root.parent)
+    if kept:
+        enqueue(root, kept)
+    recorded = _record_refused(root, refused, ENQUEUE_HOOK, "not enqueued", "PostToolUse")
+    return {"enqueued": len(kept), "refused": [p for p, _why in refused], "recorded": recorded}
+
+
+# The `hook` a flush's refused lines name (bsd-677 S2): lines queued before the check.
+FLUSH_HOOK = "sync flush"
+
+
+def _split_owned(root: Path, paths: "list[str]", base: Path
+                 ) -> "tuple[list[str], list[tuple[str, str]]]":
+    """(the paths the store at `root` owns, [(path, why not)] for the rest), each path as
+    given; a relative one is judged against `base`. THE check of `enqueue_owned` and
+    `flush_queue` (bug-677)."""
+    from refmatrix import discovery
     kept: "list[str]" = []
-    refused: "list[str]" = []
+    refused: "list[tuple[str, str]]" = []
     for p in paths:
         ap = Path(p)
         if not ap.is_absolute():
             ap = base / ap
-        (kept if discovery.store_owns_path(root, ap) else refused).append(str(p))
-    if kept:
-        enqueue(root, kept)
-    recorded = 0
-    if refused:
-        proj = root.resolve().parent
-        recorded = hook_reports.record(
-            root, ENQUEUE_HOOK,
-            [f"{p}: not enqueued, outside the store's project {proj}" for p in refused],
-            exit=0, event="PostToolUse", kind="hook")
-    return {"enqueued": len(kept), "refused": refused, "recorded": recorded}
+        why = discovery.ownership_refusal(root, ap)
+        if why is None:
+            kept.append(str(p))
+        else:
+            refused.append((str(p), why))
+    return kept, refused
+
+
+def _record_refused(root: Path, refused: "list[tuple[str, str]]", hook: str, what: str,
+                    event: str) -> int:
+    """Write each refused path as a `hook` row of `<root>/hook_failures.jsonl` (`<path>: <what>,
+    <why>`), said at the next SessionStart; the rows written. An `OSError` is RAISED."""
+    if not refused:
+        return 0
+    from refmatrix import hook_reports
+    return hook_reports.record(root, hook, [f"{p}: {what}, {why}" for p, why in refused],
+                               exit=0, event=event, kind="hook")
 
 
 def drain_queue(root: Path) -> list[str]:
@@ -264,8 +285,23 @@ def flush_queue(s: Store, project_root: Path | None = None,
     sync, so a path refused per path (`memory_ownership_errors`) goes back on
     the queue for the next flush to retry -- the healthy paths of the batch do
     not -- and a batch that raises outright puts EVERY drained path back
-    (its one transaction rolled them all back) before re-raising."""
-    raws = drain_queue(s.root)
+    (its one transaction rolled them all back) before re-raising.
+
+    bsd-677 S2 (2026-12-08): each drained line passes the enqueue's ownership check
+    (`_split_owned`, against `project_root`, else the store's project dir) before the sync. A line
+    an older `rmx` queued before the check, a clone or scratchpad path, is not indexed: it is
+    dropped from the queue, written as a `hook` row (`sync flush`), said at the next
+    SessionStart, and listed in the report's `refused_outside`."""
+    drained = drain_queue(s.root)
+    raws, outside = _split_owned(s.root, drained,
+                                 Path(project_root) if project_root else s.root.parent)
+    try:
+        _record_refused(s.root, outside, FLUSH_HOOK, "not synced", "flush")
+    except BaseException:
+        # Nothing drained is lost: an unwritable ledger puts every drained line back.
+        if drained:
+            enqueue(s.root, drained)
+        raise
     paths = [Path(p) for p in raws]
     try:
         report = _sync_paths(s, paths, project_root, semantic,
@@ -282,6 +318,7 @@ def flush_queue(s: Store, project_root: Path | None = None,
     if back:
         enqueue(s.root, back)
     report["requeued"] = len(back)
+    report["refused_outside"] = [p for p, _why in outside]
     return report
 
 

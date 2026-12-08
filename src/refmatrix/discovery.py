@@ -168,13 +168,39 @@ def store_owns_path(root: Path, path: Path) -> bool:
     queue. The slug test reads the store's own project dir, not `discover_roots()` (a launchd
     read and a registry write on the hottest hook path), so a store not yet registered still
     owns its memory dir. `path` need not exist (an edit may name a file a later call deletes)."""
+    return ownership_refusal(root, path) is None
+
+
+def ownership_refusal(root: Path, path: Path) -> "str | None":
+    """None when the store at `root` owns `path` (`store_owns_path`), else why not, for the
+    refusal's ledger row: `outside the store's project <proj>`, or, when the path's owner is the
+    store's own directory under another spelling (APFS is case-insensitive and `.resolve()` keeps
+    the given case), `the store's project <proj> spelled in another letter case`. bsd-677 M1:
+    the case-variant was refused (rightly: indexed, it would be a second path string for one
+    file) but said to be "outside the project". The path is resolved first, so a `..` that
+    climbs out of the tree and a symlink inside it pointing out are judged where they land
+    (bsd-677 S1)."""
     root = Path(root).resolve()
+    proj = root.parent
+    outside = f"outside the store's project {proj}"
     p = Path(path).resolve()
     slug = _projects_slug_under(p)
     if slug is not None:
-        return not is_global_root(root) and projects_slug(root.parent) == slug
+        owned = not is_global_root(root) and projects_slug(proj) == slug
+        return None if owned else outside
     owner = _nearest_store(p.parent)
-    return owner is not None and owner.resolve() == root
+    if owner is None:
+        return outside
+    owner = owner.resolve()
+    if owner == root:
+        return None
+    try:
+        same_dir = os.path.samefile(owner, root)
+    except OSError:
+        same_dir = False
+    if same_dir:
+        return f"the store's project {proj} spelled in another letter case"
+    return outside
 
 
 def resolve_root(cwd: Path) -> Path:
