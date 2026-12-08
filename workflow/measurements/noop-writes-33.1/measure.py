@@ -51,6 +51,7 @@ def _args() -> argparse.Namespace:
     ap.add_argument("--store", required=True, help="the dev store's .refmatrix (read only)")
     ap.add_argument("--out", required=True)
     ap.add_argument("--keep", action="store_true", help="keep the scratch root")
+    ap.add_argument("--dump-a", help="write the events (a) appended to this file")
     return ap.parse_args()
 
 
@@ -135,6 +136,10 @@ def main() -> int:
     out["a_unchanged"] = {"seconds": secs, "delta": _delta(before, after),
                           "events": _events_by_op(root / "facts.log",
                                                   before["facts.log bytes"])}
+    if a.dump_a:
+        with open(root / "facts.log", "rb") as fh:
+            fh.seek(before["facts.log bytes"])
+            Path(a.dump_a).write_bytes(fh.read())
     print(f"(a) {out['a_unchanged']}", file=sys.stderr, flush=True)
 
     reg = tree / "workflow" / "bug_registry.md"
