@@ -207,3 +207,4 @@
 2026-12-08T04:20:59-0800 commit=cdcdd8c1 verdict=DIRTY findings=4 (0B/0G/3S/1M; fix-677 changeset, L448) report=bsd-677-cdcdd8c1.md
 2026-12-08T04:26:45-0800 commit=68628c1e verdict=DIRTY findings=5 (2B/0G/1S/2M; L448 changeset review of fix-g4) report=bsd-g4-68628c1e.md
 2026-12-08T04:49:05-0800 commit=ad3aaa2e verdict=CLEAN findings=0 (0B/0G/0S/0M; confirm of fix-g4: g4-B1, g4-B2 close, S1 fixed) report=bsd-g4-68628c1e.md#confirm
+2026-12-08T04:50:21-0800 commit=fc495c90 verdict=DIRTY findings=5 (2B/0G/0S/3M; fix-680 changeset, L448) report=bsd-680-fc495c90.md

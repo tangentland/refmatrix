@@ -374,3 +374,4 @@ Folded 2026-11-25 (B1 F7) into [[impression_bsd_ledger_2026_11_14_15]]:
 - `imp-origin-chain-is-the-review-layout` → [[impression_bsd_ledger_2026_12_08#imp-origin-chain-is-the-review-layout]]. {#imp-origin-chain-is-the-review-layout}
 - `imp-routed-needs-receiver-ac` → [[impression_bsd_ledger_2026_12_08b#imp-routed-needs-receiver-ac]]. {#imp-routed-needs-receiver-ac}
 - `imp-proposal-flag-must-exist` → [[impression_bsd_ledger_2026_12_08b#imp-proposal-flag-must-exist]]. {#imp-proposal-flag-must-exist}
+- `imp-fixture-needs-the-module` → [[impression_bsd_ledger_2026_12_08b#imp-fixture-needs-the-module]]. {#imp-fixture-needs-the-module}

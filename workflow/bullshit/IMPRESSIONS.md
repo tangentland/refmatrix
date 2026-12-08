@@ -9,7 +9,6 @@ tags: [bsd, impressions]
 Window: the newest run bullets; this whole file is capped at 50 lines (`wc -l`). Fold the oldest bullets VERBATIM, ids unchanged, into one new `impression_bsd_ledger_*` memory, add one pointer line per folded id to [[bsd-impression-anchors]], and rewrite each `bsd-impressions#<id>` citation of a folded id to `bsd-impression-anchors#<id>`. Never delete an id.
 rel: related-to -> [[bsd-impression-anchors]]
 
-- 2026-11-15 (T0 fresh r2, f6b32e2): A RED WHOSE FIXTURE NEEDS THE MODULE UNDER CONSTRUCTION FAILS ON THE IMPORT AT BASE. Its stated-reason RED has to be a named mutation after GREEN, or the node never fails for the reason it guards. {#imp-fixture-needs-the-module}
 - 2026-11-15 (T0 fresh r2): A CYCLE GUARD'S "FAILS, NOT HANGS" MUTATION IS ONLY AS SAFE AS THE BOUND BEHIND IT. Give the bound its own mutation. {#imp-bound-backs-the-cycle-mutation}
 - 2026-11-15 (T0 fresh r2): "N FILES NAME X" IS A GREP RESULT. Separate "names it" from "reaches it through an import" and from "sits in the same list for another reason" before counting. {#imp-count-the-grep-not-the-list}
 - 2026-11-15 (T0.1' r1, fff91a8): ALL 11 SPEC MUTATIONS KILLED, PLUS A GUARD+BOUND DOUBLE BREAK CAUGHT BY THE 30 S CHILD DEADLINE; convergence onto one resolver is real (the AC-1.7 static check alone kills M1.8). {#imp-t01-mutations-all-killed}
@@ -48,3 +47,4 @@ rel: related-to -> [[bsd-impression-anchors]]
 - 2026-12-08 (35.0 pass): A STORE CHECK'S FIRST LIVE RUN IS ITS REAL TEST: 1,627 differences on the dev store, none about the attributes it was built for. Run a new store check on a copy of the live store before calling it a release step. {#imp-store-check-first-live-run}
 - 2026-12-08 (fix-g4 L448): A fold that moves a test's visibility from what the lead reads (the digest line) to a raw row must pin the new reader too. The fixer's docstring said "recall-state counts it", but only the writer was asserted (m17 and m18 survived). {#imp-fold-moves-the-reader}
 - 2026-12-08 (fix-g4 L448): a gate set fixed at six readers was pinned at four. Mutate every gate of a census, not only the ones the symptom named. {#imp-census-every-gate-mutated}
+- 2026-12-08 (680 pass): A NEW BUILTIN'S UNIT READS `fail`, NOT `could not run`, UNDER THE OLD rmx: `rules builtin` exits 1 on an unknown name, and only 126/127 read as not started. Probe a new unit with the deployed rmx before rating a skew. {#imp-unknown-builtin-reads-fail}

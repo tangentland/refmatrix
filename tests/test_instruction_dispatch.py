@@ -1301,6 +1301,60 @@ def test_post_leg_budget_reports_what_did_not_run(case, no_check_pp_dispatch):
             f"stderr {again.stderr.decode()[-500:]!r}")
 
 
+@pytest.mark.parametrize("cls", ["unjudged", "judge-head"])
+def test_every_next_step_hint_works(cls, no_check_pp_dispatch):
+    """bug-680: each class of `checks.NEXT_STEP_LINES` that names a command, planted through the
+    PostToolUse leg on a commit already made under a test-sized budget: `unjudged` (a 0.05 s
+    budget starts no check), `judge-head` (a failing check judged, a slow one cut by a 3 s
+    budget, held by a gate: `made`, then `judge-head`). The leg prints the table's line, and its command, run as
+    printed in the repository it names, judges that commit with every check (the failing check
+    is reported, exit 1)."""
+    import string
+    from refmatrix import checks
+    root, proj = iu.sandbox()
+    iu.install_check(proj, "n680-fail", "commit", "exit 1", "N680 failing.")
+    gate = Path(tempfile.mkdtemp(prefix="n680-")) / "release"
+    if cls == "judge-head":
+        # held open by a gate, not a real wait: the leg's budget cuts it; the route runs it
+        # after the gate is written
+        iu.install_check(proj, "n680-slow", "commit", f"[ -e {gate} ] || sleep 40",
+                         "N680 slow.")
+    env = iu.checks_repo(root, proj, {"a.txt": "a\n"}, git_hooks=False,
+                         PYTHONPATH=no_check_pp_dispatch)
+    hooks = json.loads((proj / ".claude" / "settings.json").read_text())["hooks"]
+    iu.write_files(proj, {"a.txt": "a2\n"})
+    iu.git_ok(proj, "commit", "-q", "-am", "x", env=env)
+    env_in = iu.as_post(iu.bash_env(proj, f"n680{cls}", "git commit -am 'x'", cwd=proj))
+    hits = iu.dispatch_hooks_of(hooks, "PostToolUse", env_in)
+    assert hits, "D4: no PostToolUse dispatcher"
+    budget = "0.05" if cls == "unjudged" else "3"
+    r = iu.run_entry(hits[0][1]["command"], root, env_in, timeout=30,
+                     PYTHONPATH=no_check_pp_dispatch, **{iu.FIRE_BUDGET_ENV: budget})
+    ctx = str((iu.hso(r) or {}).get("additionalContext") or "")
+    rx, seen = "", set()
+    for lit, field, _spec, _conv in string.Formatter().parse(checks.NEXT_STEP_LINES[cls]):
+        rx += re.escape(lit)
+        if field is not None:
+            rx += f"(?P={field})" if field in seen else f"(?P<{field}>.+?)"
+            seen.add(field)
+    m = re.search(rx + r"$", ctx, re.M)
+    assert m, (f"[{cls}] the leg does not print the table's line: {ctx!r} "
+               f"stderr {r.stderr.decode()[-500:]!r}")
+    head = iu.head(proj, env)
+    assert head.startswith(m.group("short")), (m.group("short"), head)
+    if cls == "judge-head":
+        assert checks.NEXT_STEP_LINES["made"].format(short=m.group("short")) in ctx, ctx
+    routes = re.findall(r"`(rmx [^`]+)`", m.group(0))
+    assert routes == ["rmx rules check --on auto --head"], routes
+    assert Path(m.group("repo")).resolve() == proj.resolve(), (m.group("repo"), proj)
+    gate.write_text("go\n")
+    # as printed, in the repository the line names (iu.rmx runs in the store's project)
+    out = iu.rmx(root, *routes[0].split()[1:], "--json", PYTHONPATH=no_check_pp_dispatch)
+    assert out.returncode == 1, (out.returncode, iu.out_of(out)[-1500:])
+    res = json.loads(out.stdout)
+    assert "n680-fail" in [f["id"] for f in res["failed"]], res
+
+
 @pytest.fixture(scope="module")
 def no_check_pp_dispatch(tmp_path_factory) -> str:
     return iu.overlay_pythonpath(iu.build_no_check_site(tmp_path_factory.mktemp("nocheck2")))

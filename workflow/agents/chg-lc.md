@@ -58,3 +58,19 @@ limits: tool_calls=300 commits=10 lane_runs=2 active_min=150
   a raise: one more lane run if item 3's run needs a fix, and headroom to commit and report.
 
 limits: tool_calls=330 commits=12 lane_runs=4 active_min=180
+- **A2 (2026-12-08, the lead): bug-680, a bug fix (one agent, no red run; your summary's new
+  section declares `kind: bug fix`), on branch `fix-680` from master `62dae920`.** fix-677's
+  lane `fix-677-r2b` (at its `5bebe0cb`, whose base files these are) shows three tests red on
+  master, all from files your merge `2eb6b3b2` last changed, with no registry row:
+  `tests/test_hooks.py::test_template_versions[repo]` and `[history-row]` (E
+  `checks/pop-in-commit.md: version 1.1.0 has no row` / `skills/brief/SKILL.md: version 2.3.2
+  has no row`) and `tests/test_hooks_reproducible.py::test_hint_census_ratchet[ratchet]` (E
+  `hint-printing functions outside a class table ...: checks.py:NEXT_JUDGE_HEAD`). A red test
+  on master is fixed now (CLAUDE.md `#test-discipline` rule 8). Fix the sources, never the
+  tests: the two VERSIONS rows, and `NEXT_JUDGE_HEAD`'s hint into its class table (or the
+  ratchet's allowed set only if the table cannot hold it, with the reason). Write bug-680's row
+  in the registry's `#new` table (full M8 columns; Family generated-config; introduced by
+  `2eb6b3b2`; status `in fix`). Run the two files once at your committed sha (one lane start),
+  then report.
+
+limits: tool_calls=400 commits=15 lane_runs=5 active_min=220

@@ -593,17 +593,28 @@ def format_report(rep: Report, *, where: str = "") -> "list[str]":
 # what to change; this line says how to land it. Amending after trigger one rewrote the PREVIOUS
 # commit (a stopped release folded its bump into the last merge), so the text never says
 # "amend" where the commit was not made.
-NEXT_NOT_MADE = ("the commit was not made: fix, stage the fix, and run `git commit` again "
-                 "(HEAD is still the previous commit)")
-NEXT_MERGE_HELD = ("the merge commit was not made and MERGE_HEAD is kept: fix, stage the fix, "
-                   "then run `git commit` to conclude the merge")
-NEXT_MADE = "commit {short} is made: fix it and amend before the lead merges"
-# bug-640: a commit already made that a check did not judge (cut by the budget, or the check
-# could not start) has nothing known to fix; the step is the command that judges HEAD.
-NEXT_JUDGE_HEAD = ("run `rmx rules check --on auto --head` in {repo} to judge commit {short} with "
-                   "every check")
-NEXT_UNJUDGED = ("commit {short} is made and no check is known to break it, but {n} check(s) "
-                 "did not judge it: " + NEXT_JUDGE_HEAD)
+# The closing next step of a check report, one class table (bug-680; PATTERN
+# hint-route-not-followed `#class-fix-per-function`): `next_step` prints only through it, and
+# `tests/test_instruction_dispatch.py::test_every_next_step_hint_works` plants each class that
+# names a command and runs that command as printed.
+# - not-made / merge-held: trigger one (the commit-msg hook) stopped the commit being made.
+# - made: a commit already made that a check broke: fix it and amend.
+# - judge-head (bug-640): a commit already made that a check did not judge (cut by the budget,
+#   or the check could not start) has nothing known to fix; the step is the command that judges
+#   HEAD. Appended to `made` when a check also failed.
+# - unjudged: no check broke the commit, some did not judge it.
+NEXT_STEP_LINES = {
+    "not-made": ("the commit was not made: fix, stage the fix, and run `git commit` again "
+                 "(HEAD is still the previous commit)"),
+    "merge-held": ("the merge commit was not made and MERGE_HEAD is kept: fix, stage the fix, "
+                   "then run `git commit` to conclude the merge"),
+    "made": "commit {short} is made: fix it and amend before the lead merges",
+    "judge-head": ("run `rmx rules check --on auto --head` in {repo} to judge commit {short} "
+                   "with every check"),
+    "unjudged": ("commit {short} is made and no check is known to break it, but {n} check(s) "
+                 "did not judge it: run `rmx rules check --on auto --head` in {repo} to judge "
+                 "commit {short} with every check"),
+}
 
 # i1e-r1-S2 with M2 (L323 (5)): the clone leg's own trigger, one simple command that makes a
 # commit: `git [-C <dir>] commit` or `git [-C <dir>] merge`, never `merge-base`, `commit-tree`,
@@ -644,14 +655,15 @@ def next_step(ctx: Context, rep: "Report | None" = None) -> str:
         short = ctx.commit[:7]
         unjudged = [r for r in (rep.failed if rep else []) if r.outcome != "fail"]
         if rep is not None and not rep.broken and unjudged:
-            return NEXT_UNJUDGED.format(short=short, n=len(unjudged), repo=ctx.repo)
-        text = NEXT_MADE.format(short=short)
+            return NEXT_STEP_LINES["unjudged"].format(short=short, n=len(unjudged),
+                                                      repo=ctx.repo)
+        text = NEXT_STEP_LINES["made"].format(short=short)
         if unjudged:
-            text += "; then " + NEXT_JUDGE_HEAD.format(repo=ctx.repo, short=short)
+            text += "; then " + NEXT_STEP_LINES["judge-head"].format(repo=ctx.repo, short=short)
         return text
     if ctx.event == "merge" and _rev(ctx.repo, "MERGE_HEAD") is not None:
-        return NEXT_MERGE_HELD
-    return NEXT_NOT_MADE
+        return NEXT_STEP_LINES["merge-held"]
+    return NEXT_STEP_LINES["not-made"]
 
 
 def ledger_rows(rep: Report, *, session=None, agent_id=None, agent_type=None,
