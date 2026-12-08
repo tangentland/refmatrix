@@ -215,7 +215,10 @@ xfailed** (R5, bug-247); `green-331-0bf2d179-touched` (`test_ingest_adr`, `test_
 `test_sync_gmd_routing`, `test_sync_and_extras`, `test_sync_semantic_bulk`,
 `test_sync_fails_loudly`, `test_ingest_markdown`, `test_gmd_frontmatter_refusal`,
 `test_hook_writes`, `test_instruction_units::test_a_plain_markdown_file_keeps_its_path_name`):
-**229 passed**. An earlier pair at `d69e0976`: 10 failed (the `_log_pending` shadow), and 2
+**229 passed**. After the S2 fix, at `e6c4079e` (src as `970aa482`): `green-331-e6c4079e`
+(`test_reupsert_staleness`, `test_gmd_edit_keeps_anchors`, `test_purge_path_batched_lance`,
+`test_lance_drop_failures_loud`, `test_sync_and_extras`: the files of the touched
+`purge_path`) **120 passed**. An earlier pair at `d69e0976`: 10 failed (the `_log_pending` shadow), and 2
 (cooperative cancel; the README guard, A5's question). {#fix-331b-head}
 
 - **B1.** `ingest.adr_doc_ids(s, files)`: THE ADR lookup, used by the ingest ADR pass and by
@@ -266,6 +269,7 @@ fix site, all killed:
 | s1b | no catch-up before a transaction's publish | S1 [the-next-transaction-commits] |
 | m2 | `frontmatter_doc_id` takes any `id:` | M2 [both legs]: E `0 doc row(s) docs/stance.md after rmx sync, not 1; 1 id-named practice-walrus-stance row(s)` |
 | s3 | `rmx daemon status` lists no refused spool | S3 |
+| u1 | `purge_path` logs `untrack` unconditionally (the code at `0bf2d179`; commit `274b1a8b`) | `test_a_sync_of_an_untracked_unsupported_file_logs_nothing`: E `a sync of an untracked unsupported file logged [('untrack', .../notes/scratch.xyz), ...]` (its seen-failing run) |
 
 {#fix-331b-body}
 
@@ -296,9 +300,10 @@ or `rmx ingest`, not at the next sync. {#spec-issues-body}
 ## Self-audit {#self-audit}
 
 ```
-SA-1 real:     measure.py on a copy of the dev store: `rmx ingest <tree>` unchanged 431,523 ->
-               37,544 bytes, all of them bug-665's; a real registry edit 9,108,754 -> 48,716
-               bytes (base-3fdab570.json, green-276a87ad.json). Rollback / spool / LogBehindError on a throwaway store
+SA-1 real:     measure.py on a copy of the dev store: `rmx ingest <tree>` unchanged 431,679 ->
+               37,518 bytes, all of them bug-665's; a registry edit via ingest 9,084,705 ->
+               48,738; an unchanged `rmx sync -f` of 2,333 files 10,301 -> 0; a registry edit
+               via sync 8,648,188 -> 7,322 (base-3fdab570-with-sync.json, green-970aa482.json). Rollback / spool / LogBehindError on a throwaway store
                (scratch diag): log byte-identical, fragment equal and still dirty; a read-only
                facts.log raised LogBehindError(committed=True) and left
                facts.log.txn.committed.954, appended at the next writer open (stderr line).
