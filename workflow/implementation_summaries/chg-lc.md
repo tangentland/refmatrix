@@ -113,3 +113,9 @@ SA-10, per new `test_builtin` state, the gate it pins (mutant A dropped the firs
 - `template-versions/versions-row-dropped` (fails): M1's row diff; before A4 it passed.
 
 {#a4-body}
+
+## A5: bsd-680 M4 folded {#a5}
+
+kind: change
+
+`c5f8994a`: a template's `VERSIONS.json` rows count as changed only when they differ from every parent's (bug-630's rule), and a new state, `template-versions/merge-unrelated-over-changed-trunk-rows`, passes. Lane `fix-680-a5` at `c5f8994a` (the 12 template-versions states of `test_builtin`): 12 passed. {#a5-body}
