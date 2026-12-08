@@ -476,7 +476,11 @@ def test_pull_calls_return_the_superseded_memory_asked_for(supersede_store,
         args = {"query": _SUP["fenced_recall"], "k": 12, "scope": "project",
                 "root": str(supersede_store)}
         if call == "mcp_pack":
-            args["pack"] = True
+            # A query-mode pack is labelled `prompt_recall`, a pointer list with no bodies
+            # (task 25.1 d3); the session-start mode's label carries them. Either way the
+            # label picks a budget, not a channel (Q-b): a pull.
+            args = {"session_start": True, "pack": True, "k": 12, "scope": "project",
+                    "root": str(supersede_store)}
         res = mcp._t_memory_recall(args)
         out = (str(res.get("text") or "") if call == "mcp_pack" else
                "\n".join(str(m.get("content") or "") for m in res.get("memories") or []))
