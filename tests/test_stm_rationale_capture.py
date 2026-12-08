@@ -375,6 +375,12 @@ def test_an_unverifiable_git_call_is_counted_and_said_never_a_milestone(tmp_path
     assert [(x["verb"], x["step"], x["session"]) for x in rows] == [
         ("commit", _UNVERIFIABLE_STEP[case], "m1")], rows
     assert "no milestone recorded" in r.stderr, r.stderr
+    # A1 (bsd-g4-68628c1e #b1): the count recall-state prints, for this root only, under the
+    # STM hook clause (never the session-pointer one)
+    from refmatrix import handoff
+    assert handoff.session_pointer_anomalies(tmp_path / ".refmatrix") == [
+        f"STM hook failures in 24h: milestone-unreadable x1; see {stm.errors_log_path()}"]
+    assert handoff.session_pointer_anomalies(tmp_path / "other" / ".refmatrix") == []
 
 
 @pytest.mark.parametrize("pre",["git reset -q p", "git tag t", "git pull --ff-only ."])
