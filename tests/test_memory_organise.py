@@ -304,10 +304,13 @@ def test_apply_refuses_on_the_index_verdict_before_the_backup(org):
 # AC-4, AC-8: apply
 # =============================================================================================
 
-def test_a_failed_backup_moves_nothing(org):
-    """R7. The backups dir is read-only (real mode bits; the lock file an earlier run left is
-    writable, so the lock is not what fails): exit 1, no archive, the dir byte-identical.
-    E at base: no such command."""
+def test_apply_moves_nothing_when_the_backups_dir_cannot_be_written(org):
+    """R7, as the lead ruled it (Q1 = a): the backups dir cannot be written (real mode bits).
+    The lock file an earlier run left there is writable, so the lock is not what fails; AC-3's
+    staged copy, which lives in the same dir and comes before the backup, is. The apply exits
+    1 with no archive and the dir byte-identical: nothing moved. A backup that fails AFTER a
+    successful stage has no test here (no real state found for it; GREEN adds one if it finds
+    one, else ch-bsd's probe takes it). E at base: no such command."""
     org.start("beta")
     mem = fill_memdir(org.memdir("beta"))
     before = snapshot(mem)
@@ -318,8 +321,9 @@ def test_a_failed_backup_moves_nothing(org):
         cp = org.organise(mem, "--apply")
     finally:
         os.chmod(org.backups, 0o700)
-    assert cp.returncode == 1, said(cp)
-    _unchanged(org, mem, before, 0, "failed backup")
+    assert cp.returncode == 1, \
+        f"the backups dir cannot be written: want exit 1, nothing moved\n{said(cp)}"
+    _unchanged(org, mem, before, 0, "the backups dir cannot be written")
 
 
 def _line_index(lines: list, pred, what: str, out: str) -> int:
