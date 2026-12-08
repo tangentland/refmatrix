@@ -692,8 +692,9 @@ B325_MEMORIES["b325_index_note"] = (
     "Index note", "See [[b325_plain_old]], [[b325_plain_new]], [[b325_amend_base]] and "
     "[[b325_typed_ref]].", [], "")
 # Task 34.2 (the push token quick win, R1-R4; spec-lessons#t-real-input): a REAL memory's body,
-# `feedback_commit_amendments_in_agent_clones` (its rule paragraph, inline `{#rule}` anchor and
-# its two column-0 `rel:` lines, targets as written: they stay unresolved here), with
+# `feedback_commit_amendments_in_agent_clones` (its rule paragraph with the inline `{#rule}`
+# anchor, lines 17-20, and its two column-0 `rel:` lines, lines 30-31, targets as written: they
+# stay unresolved here), with
 # `docs/gmd/SPEC.md`'s fenced example (L262-L270) verbatim in its body: three edge-shaped `rel:`
 # lines inside a fence, which the parser reads as text. No memory file holds a fenced
 # edge-shaped `rel:` (searched 2026-12-08; asked the lead, L562). It is FRESH, so the
