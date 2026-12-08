@@ -18,7 +18,7 @@ rel: depends-on -> [[task-354-red-notes]]
 
 kind: feature
 
-Branch `green-354`, code head `3d502264` (A4, below), before it `8e6a1b4d` (A3's deadline knob and tests on `1346fad3`; master merged
+Branch `green-354`, code head `6627eedf` (A5 on A4's `3d502264`, below), before it `8e6a1b4d` (A3's deadline knob and tests on `1346fad3`; master merged
 for A1, A2 and A3 at `b75dff0b`, `62c72bc5`, `f960b5d3`, no code in the merges). Upstream gmd `9f064f5` (branch `green-354` of the gmd clone, fast-forwarded
 live by the lead, every lane slot synced): `lint gates: 86 cases pass`. No RED test was changed;
 one test of my own was added beside them. {#lead}
@@ -172,6 +172,8 @@ on `839fed82` (master merged for A4). Run `green-354-a4` (mini, `3d502264`):
 | bug-693 (S4, ruling b) | the description and the timeout text say a replayed unset is refused naming its key | `test_a_replayed_unset_is_refused_naming_the_key`; the timeout test's `[attr-set-unset]` |
 | bug-694 (M1) | the timeout text follows `apply`: a read or a dry run "nothing was written" | the timeout test's `[replace-dry-run]` |
 | bug-695 (M2) | exit-0 stderr, less `section get`'s own two human lines, is `warnings` (the CLI prints each); D3's key types checked (a wrong one refused naming it and the toolkit); an exit 2 names the toolkit | `test_an_answer_out_of_shape_is_named_with_its_toolkit` [wrong-type, stderr-warning, exit-2] |
+
+**A5 (bug-691, SIGTERM):** bsd-354's re-check found SIGTERM still left the toolkit running. `cli/section_cmds._call` now installs a SIGTERM handler that raises `Terminated` for the call's duration (main thread only; the old handler restored), so `_spawn` kills the group, and the CLI exits 143 naming it; `_spawn`'s docstring now says a signal reaches it only as an exception (SIGINT by default, SIGTERM where the caller raises; a verb host sent SIGTERM is not covered). `test_an_interrupted_write_kills_the_toolkit` runs [SIGINT, SIGTERM]. Code `6627eedf`; run `green-354-a5` (mini): `tests/test_gmd_section_verb.py` 80 passed.
 
 The mod was regenerated for the description (`modgen --write`); the cli tree is unchanged
 (`gen-cli-tree.py --check` ok). The stand-ins are on the registered row in
