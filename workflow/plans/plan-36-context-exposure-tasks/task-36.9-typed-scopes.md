@@ -135,15 +135,27 @@ not is `none` with the signal named, said in the summary.
   `bind:` fails `_validate_bind`, whose `unit:` names no unit, or whose fixtures do not fire
   (fire) or do fire (pass) through `instructions._bind_fires`; a behavior detector that does not
   resolve (no such function at the commit, no such unit); a list item in `process` or
-  `mechanism` that is not exactly one wikilink; a `scope-topics:` key other than `version`.
+  `mechanism` that is not exactly one wikilink; a `process` link with no `#anchor`, or to an
+  anchor 35.0 D3 cannot address (it could carry no `section_fp`, [[#d6-hashes]]); a
+  `scope-topics:` key other than `version`.
   Dangling wikilinks are the GMD gate's (D1).
 - **The `scope-topics` check unit** (local, `.claude/checks/scope-topics.md`, on `commit` and
   `merge`, `run: 'rmx rules builtin scope-topics'`) calls the builtin `scope-topics` in
-  `checks.BUILTINS` (36.1's `code-areas` pattern). It judges the whole list at the commit on
-  every commit (one parse, the matchers' fixtures, the detectors' resolution: GREEN measures it
-  under the dispatcher's budget and pastes the time). A project with no list passes, with
-  `registry-row`'s no-file skip; a commit that removes it fails. Message at most 1,000 B: the
-  first 5 findings, `+N more`.
+  `checks.BUILTINS` (36.1's `code-areas` pattern).
+  - **Path filter** (A3 (5)): it runs only when the commit's files hold the list, a unit file
+    (`.claude/{triggers,checks}/*.md`, `src/refmatrix/templates/**/{triggers,checks}/*.md`), a
+    file a `detector:` names (read from the list at the commit), or
+    `src/refmatrix/instructions.py` (the bind dialect); otherwise it is skipped, said as a
+    skip. Then it judges the whole list at the commit.
+  - **Bound:** at most 0.5 s on this checkout, measured by GREEN at its base and pasted
+    (`rmx` starts in 0.22 s, measured at `820082db`; the rest is one parse, about 40 fixture
+    envelopes and one `ast` parse per detector file). Over 0.5 s GREEN reports it before the
+    merge; nothing is cut to fit.
+  - **Over the dispatcher's window** it is `not judged` (bug-640): no once marker, judged again
+    at the next matching call, and `rmx rules check --head` judges HEAD. The lead's merge read
+    runs it unbounded through `rmx rules check`.
+  - A project with no list passes, with `registry-row`'s no-file skip; a commit that removes
+    it fails. Message at most 1,000 B: the first 5 findings, `+N more`.
 - **Loud:** a list that cannot be read is a finding naming the line; the recorder and the node
   derive refuse on it ([[#d4-recorder]], [[#d7-nodes]]): the derive links nothing and says so.
 
@@ -160,7 +172,12 @@ shape (ADR 0009 S1, A2). {#d3-lead}
 - **Version.** Read as a code reference only in 0.2 docs. In a 0.1 doc either namespaced form
   (`commit:`, `code:`) is lint's error `needs-0.2` (35.0's rule for a view marker), not the
   `dangling-doc` warning it is today, so a memory that carries one and forgot its version fails
-  loudly ([[#q2]]).
+  loudly ([[#q2]]). This amends 35.0 D1's one exception (a view marker) with a second, and SPEC
+  §2 states both, upstream first (A3 (1)). **Census at `820082db`** (the lint scope and the
+  memory dir): 51 lines hold either form; 43 are inside code spans, 6 inside fences (ADR 0009
+  S7's example, 35.0 D2's example, savestate git logs) and 2 in frontmatter `title:` values (this
+  spec's and row wh's). Lint reads none of the 8 today (the full-scope lint names none of them),
+  and none is read after this change either, so no doc changes meaning and G1 stays green.
 - **Lint (toolkit, upstream first, 35.0 D6's order).**
   - `bad-code-ref` (error): an empty path, an absolute path or `..`, an anchor, `::` on a
     non-`.py` path, a qualname that is not dotted identifiers or `<module>`.
@@ -168,7 +185,10 @@ shape (ADR 0009 S1, A2). {#d3-lead}
     `def`/`class` has the qualname, at the edge's `at` attribute when it has one (`git cat-file
     --batch`, one process per repo per run, bounded 5 s as 35.0's batch-check), else in the
     working tree. The qualname is found with `ast` (stdlib, runs on 3.9).
-  - `code-unchecked` (warning): git cannot run or the batch times out.
+  - `code-unchecked` (warning): git cannot run or the batch times out; or the edge's `at` is
+    not a commit in the doc's repo (a clone's sha before its merge, a rebased-away commit),
+    named with the sha and the fix (fetch, or re-record). Lint never judges such a ref against
+    the working tree instead (A3 (2)); refmatrix's strict gate fails on the warning.
   - A doc outside any checkout (a memory file) is checked for form only; the summary counts
     `code refs not resolved here: <n>`. Its resolution is the recorder's at write time and the
     bridge's against its store's project ([[#d5-bridge]]).
@@ -244,10 +264,17 @@ opens no store and calls no daemon. {#d4-lead}
   entity's name, carrying its attributes (36.8's pending path). Every ingest path that writes a
   file's code entities resolves the pending refs on the names it wrote, through the one
   `resolve_pending_refs`; GREEN's census lists those paths (SA-3).
+- **An `at` the repo lacks** (A3 (2)): the ref is resolved in the working tree instead (the
+  symbol's presence now still makes a useful edge), the edge keeps its `at` as written, and the
+  ref is counted `at missing`; its drift is 36.3's to report. If the working tree lacks it too,
+  it is unresolved.
 - **Counted** in every bridge report, never silent: `code refs: <n> linked, <a> ambiguous (file
-  only), <p> pending, <u> unresolved`.
+  only), <p> pending, <u> unresolved, <m> at missing`.
 - **The repo** for resolution is the store's project root, for repo docs and memory files
-  alike.
+  alike. A store with no project (the hub's global store, A3 (6)) resolves no code ref: each is
+  counted unresolved with the reason `no project`, and no edge is written. The recorder cannot
+  know where a line will be pasted, so the bridge is where this is caught; global memories stay
+  outside plan 36's pool (ADR 0009 S10 Q4 (a)).
 
 ## D6. The hashes the bridge keeps (S4) {#d6-hashes}
 
@@ -255,6 +282,24 @@ opens no store and calls no daemon. {#d4-lead}
   [[#d4-types]] over its extent. One extent implementation (35.0 D3's); no second copy: a test
   compares the bridge's value with the toolkit's `gmd section get` extent hashed the same way.
   It is derived from the file, so 35.0's rebuild check compares it like any meta key (L570).
+- **An anchor 35.0 D3 cannot address** (A3 (3); its refusals, 35.0 B8: an anchor inside a fence,
+  `__root__`, an auto `_hN` id, an anchor carried twice, and every anchor of a file that holds a
+  CR or another `splitlines()` break, or is not UTF-8) gets no `section_fp`. The bridge counts
+  them by reason (`section_fp absent: <n> (<reason> <k>, ...)`), and the recorder refuses
+  `process` on one.
+- **Unchanged docs on the live stores** (A3 (4)): the GMD pass skips a file whose sha1 matches
+  its `gmd_content_hash`, so a doc nobody edits would never get `section_fp`, and 36.3 would
+  compare against absent values. A one-time derive fills them. It is keyed in `derive_stamps`
+  by the extent function's version, as 36.1's `in-area` re-derive is keyed by the table's sha.
+  It runs at the first ingest after the deploy. For every GMD doc entity whose anchors lack
+  `section_fp`, it reads the file, computes every anchor's value with the pass's own function
+  (one function, two callers: the pass for changed docs, the derive for the backlog) and merges
+  the meta key. It writes no link, runs in bounded batches through the daemon's ops, and is
+  counted (`section_fp derive: <docs> docs, <anchors> anchors, <absent> absent`). It does not
+  re-ingest every doc: bumping the content hash would rewrite every link for one meta key.
+  **Scale:** the dev store's corpus holds about 25,200 anchors in 1,500 tracked GMD docs, and
+  the memory dir 2,785 (counted at `820082db`). Each other store in the fleet gets its own run
+  at its first ingest after the deploy.
 - **Topic nodes** (D7) carry `type` and, for an action or behavior, `fp`: the same values the
   recorder prints, so 36.3's drift pass compares an edge's `fp` with its target's current one by
   a store read.
@@ -298,6 +343,17 @@ memory is knowledge only until the curator scopes it.
 `pool:` (`gist`, `form`) is 36.2's addition to the same file, and `question` never enters it
 (S7, A5).
 
+**Held with Q2** (A3 (7)): if the user takes (a), a memory moved to 0.2 meets 35.0's risk 1.
+A one-line lead paragraph in `key: value` shape right after `# Title {#root}` (`Note: ...`)
+becomes a node attribute silently. The check that names it has two halves, both the lead's at
+the merge:
+- D8's text gains one clause: "at 0.2 the first line after the H1 is never `word: text`".
+- The memory lint hook (`~/.claude/hooks/lint-memory-gmd.sh`) runs `gmd attr get <file>#root`
+  on a 0.2 memory and reports every attribute it reads there as a finding naming the line. A
+  memory carries no node attributes (its fields are frontmatter), so any hit is prose misread.
+
+If the user takes (b) or (c), this paragraph and D8's `gmd: "0.2"` lines fall away.
+
 ## Acceptance criteria {#acceptance}
 
 Each names its test ([[#red]]). CLI cases use the dev `rmx` (`tests/devbin.py`) in throwaway git
@@ -309,19 +365,21 @@ throwaway store; the real-list cases read this checkout read-only. {#acceptance-
 - **AC-2 Every list error is named with its line** and the recorder refuses on it. T2.
 - **AC-3 The check unit fires** at a commit that breaks the list (a fixture that no longer
   fires, a removed detector, a removed list) and passes on a clean one, through the generated
-  hook. T3.
+  hook; it is skipped on a commit outside its path filter. T3.
 - **AC-4 Lint reads `code:`** (form, path and qualname at `at` and in the working tree,
   `needs-0.2` in a 0.1 doc, form only outside a checkout) and parity holds. T4.
 - **AC-5 The bridge lands a code ref** on the unit and the file under three verbs and as a
-  mention; ambiguous on the file only; unresolved counted; pending resolved when the code is
-  ingested; the count line printed. T5.
+  mention; ambiguous on the file only; unresolved counted; an `at` the repo lacks resolved in
+  the working tree and counted; pending resolved when the code is ingested; a store with no
+  project counts `no project`; the count line printed. T5.
 - **AC-6 The recorder prints every type** as [[#d4-types]] says; each printed line lints clean in
   a 0.2 doc and bridges with its attributes intact (36.8's `link_attrs`). T6.
 - **AC-7 The recorder refuses** each case of D4. T7.
 - **AC-8 One re-find:** `scripts/bug-site.py` and `rmx scope record code` give the same literal
   and address for the same site, and `code_sites` no longer imports. T8.
 - **AC-9 The bridge keeps `section_fp` and topic `fp`,** equal to the recorder's values, changed
-  by an edit, compared by the rebuild check. T9.
+  by an edit, compared by the rebuild check; absent and counted on an anchor 35.0 D3 cannot
+  address; filled on an unedited doc by the one-time derive. T9.
 - **AC-10 Topic nodes** are written by 36.1's writer and resolve refs pending on them; the
   `scoped-to.label` facet cell holds an `other:` item. T10.
 - **AC-11 Verb parity:** `rmx_scope` has its CLI twin and MCP tool. T11.
@@ -338,13 +396,13 @@ with 36.1, 36.8, 35.0 and row wh merged). {#red-lead}
 |---|---|---|---|---|
 | T1 | `test_the_real_topic_list_is_clean` (`tests/test_typed_scopes.py`, repo guard) | `rmx scope check` | exit 0; the seed ids all listed by `rmx scope list` | `No such command 'scope'` |
 | T2 | `test_topic_list_errors_are_named` [unknown type; duplicate id; no `source:`; bad bind; fire fixture not firing; pass fixture firing; `unit:` unknown; detector unresolved; prose in `process`; unknown frontmatter key] (same) | `rmx scope check`; `rmx scope record action x` | exit 1 (2 unreadable) naming file, line, reason; the recorder exits 1 | `No such command 'scope'` |
-| T3 | `test_the_scope_topics_check_fires` (`tests/test_instruction_checks.py`) | the generated commit hook (`rmx rules check`) | a breaking commit fails with the finding; a clean one passes; a removed list fails; a project with none passes | unknown builtin `scope-topics` |
-| T4 | `test_code_targets_are_read_and_checked` [method; file; `<module>`; missing path; missing qualname; `at=` an older sha holding the def; `::` on `.md`; `..`; a 0.1 doc; a doc outside a checkout] (the file holding 35.0's A12) | `tools/gmd/lint.py --strict`; `check-gmd-parity.py` | the codes of D3; outside a checkout: no finding, the count line; parity exit 0 | `dangling-doc` for every case |
-| T5 | `test_code_refs_land_on_the_unit_and_the_file` [under `scoped-to`, `implements`, `guarded-by`; a body mention; two `__init__` in one file; a path absent at `at`; a memory bridged before its code file is ingested] (`tests/test_typed_scopes.py`) | `rmx ingest-gmd`, `rmx ingest` | the links on `<path>::<leaf>` and `<path>`; the ambiguous one on the file only; the pending one linked after the code ingest; the count line | no link; no count line |
+| T3 | `test_the_scope_topics_check_fires` (`tests/test_instruction_checks.py`) | the generated commit hook (`rmx rules check`) | a breaking commit fails with the finding; a clean one passes; a removed list fails; a project with none passes; a commit touching none of D2's filter paths skips it; a detector file's edit that removes the detector fails | unknown builtin `scope-topics` |
+| T4 | `test_code_targets_are_read_and_checked` [method; file; `<module>`; missing path; missing qualname; `at=` an older sha holding the def; `at=` a sha the repo lacks; `::` on `.md`; `..`; a 0.1 doc; a doc outside a checkout] (the file holding 35.0's A12) | `tools/gmd/lint.py --strict`; `check-gmd-parity.py` | the codes of D3; the missing `at` is `code-unchecked` naming the sha, never judged in the working tree; outside a checkout: no finding, the count line; parity exit 0 | `dangling-doc` for every case |
+| T5 | `test_code_refs_land_on_the_unit_and_the_file` [under `scoped-to`, `implements`, `guarded-by`; a body mention; two `__init__` in one file; a path absent at `at`; an `at` the repo lacks, the symbol present now; a memory bridged before its code file is ingested; a memory bridged into a store with no project (RED names the hub's global-store route at its base)] (`tests/test_typed_scopes.py`) | `rmx ingest-gmd`, `rmx ingest` | the links on `<path>::<leaf>` and `<path>`; the ambiguous one on the file only; the missing-`at` one linked from the working tree, `at` kept as written, counted `at missing`; the pending one linked after the code ingest; the no-project one unresolved `no project`, no edge; the count line | no link; no count line |
 | T6 | `test_the_recorder_prints_each_type` [each row of D4's table; `--verb implements`; the real quoted line] (same) | `rmx scope record` | each printed line equals the expected; it lints clean in a 0.2 doc; after `rmx ingest-gmd`, `link_attrs` holds its attributes, `literal` decoded equal to the line | `No such command 'scope'` |
 | T7 | `test_the_recorder_refuses` [unknown value with close ids; unresolved symbol; unknown area; blank line; dirty line; unadmitted process anchor; outside a repo] (same) | `rmx scope record` | exit 1 / 2, stderr names it, stdout empty | `No such command 'scope'` |
 | T8 | `test_one_refind_for_a_site` (`tests/test_bug_site.py`) | `bug-site.py`, `rmx scope record code` | equal literal and address; `import refmatrix.code_sites` fails | `No such command 'scope'` |
-| T9 | `test_the_bridge_keeps_current_hashes` [a process anchor; an edit to its subsection; an action's matcher edit] (`tests/test_typed_scopes.py`) | `rmx ingest-gmd`; `gmd section get`; `scripts/check-attr-rebuild.py` | `section_fp` equals the recorder's fp and the toolkit's extent hash; changes after the edit; topic `fp` changes after the matcher edit; rebuild parity exit 0 | meta has no `section_fp` |
+| T9 | `test_the_bridge_keeps_current_hashes` [a process anchor; an edit to its subsection; an action's matcher edit; an anchor inside a fence and one carried twice; a doc ingested before the change, then left unedited] (`tests/test_typed_scopes.py`) | `rmx ingest-gmd`; `rmx ingest`; `gmd section get`; `scripts/check-attr-rebuild.py` | `section_fp` equals the recorder's fp and the toolkit's extent hash; changes after the edit; topic `fp` changes after the matcher edit; the unaddressable anchors have none, counted by reason; the unedited doc gains it at the next ingest through the derive, which runs once (a second ingest says nothing to derive); rebuild parity exit 0 | meta has no `section_fp` |
 | T10 | `test_topic_nodes_come_from_the_one_writer` [a memory scoped to `scope-topics#bash-background` bridged before the list's derive; an `other:` label] (same) | `rmx ingest`, `rmx query` | the node exists with `type`, `fp`; the pending edge resolved; `scoped-to.label:<text>` holds the item | no node |
 | T11 | the `rmx_scope` row (`tests/test_verb_parity.py`) | the parity tables | twin and MCP tool present | missing verb |
 
@@ -399,9 +457,11 @@ with 36.1, 36.8, 35.0 and row wh merged). {#red-lead}
 - **Unmeasured:** `ast` resolution of the qualname is exact for Python 3.14 syntax at HEAD; an
   older `at` holding syntax the running Python cannot parse is `unresolved`, counted. The seed
   matchers are unmeasured until 36.4's replay; their fixtures prove only that they can fire.
-- **The live store** gains `section_fp` on every anchored node at the first re-ingest after the
-  deploy (one meta write per anchor, through the daemon, batched); the lead announces it and
-  backs up first.
+- **The live stores** gain `section_fp` through D6's derive at their first ingest after the
+  deploy. That is one meta write per anchor, through the daemon, batched: about 28,000 on the
+  dev store (25,200 corpus anchors and 2,785 in the memory dir), and each fleet store its own
+  count. The deploy note names the derive and its count line. The lead announces it and backs up
+  first (CLAUDE.md `#permissions`).
 - **Spec lessons:** `g-level` (the plan's row, one spec); `m-contradicting-specs`: 35.0 D1 says
   memory files stay 0.1; D3 and D8 amend that for a memory with a `code:` scope ([[#q2]]);
   `i-stale-by-another-task`: 35.0 (lint, parse_gmd, bridge), 36.1 (D9 writer, checks), 36.8
