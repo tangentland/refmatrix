@@ -451,3 +451,39 @@ def test_a_reingest_remakes_no_relpath_twin(proj_inproc, case):
             "WHERE lt.name = 'related-to' AND c.name = 'adr/0001'").fetchall())
         assert ("proj/0001-walrus-store",) in [tuple(r) for r in hit], \
             f"ADR-0001's cross-reference does not land on its live GMD doc row: {hit}"
+
+
+def test_a_changed_bulk_upsert_logs_only_its_changed_row(log_store):
+    """green-331 mutation pass (mutant m02: `bulk_upsert_entity`'s changed rows not logged
+    survived RED's files: no fixture there changes a row the bulk path writes). A batch with one
+    row's `tldr` changed and one unchanged logs ONE `entity` event, for the changed row, adds
+    no row slot (a `tldr` change touches no indexed column), and a replay of the log holds the
+    new `tldr` (AC-3, AC-5 on the bulk path)."""
+    s = log_store
+    rows = [("code", "one.py", "/one.py", "tldr one", {"k": 1}),
+            ("code", "two.py", "/two.py", "tldr two", None)]
+    s.bulk_upsert_entity(rows)
+    before = _st(s)
+    s.bulk_upsert_entity([rows[0], ("code", "two.py", "/two.py", "tldr two changed", None)])
+    after = _st(s)
+    evs = _events_from(s.root, before["log"])
+    assert [(e.get("op"), e.get("name"), e.get("tldr")) for e in evs] == \
+        [("entity", "two.py", "tldr two changed")], \
+        f"a changed bulk upsert logged {[(e.get('op'), e.get('name')) for e in evs]}, not one " \
+        f"entity event for two.py"
+    assert after["entities"] == before["entities"] and after["seq"] == before["seq"], \
+        f"entities slots {before['entities']} -> {after['entities']}, seq {before['seq']} -> " \
+        f"{after['seq']} on a tldr-only bulk change"
+    s.close()
+    fresh = s.root.parent / "replay" / ".refmatrix"
+    fresh.mkdir(parents=True)
+    f = Store(fresh)
+    f.init()
+    f.close()
+    (fresh / "facts.log").write_bytes((s.root / "facts.log").read_bytes())
+    f = Store(fresh)
+    f.rebuild_index_from_log()
+    got = f._connect().execute("SELECT tldr FROM entities WHERE name = 'two.py'").fetchone()
+    f.close()
+    assert got is not None and got[0] == "tldr two changed", \
+        f"a replay of the log holds tldr {got}, not the changed one"
