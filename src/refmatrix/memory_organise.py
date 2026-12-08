@@ -372,8 +372,12 @@ class Git:
         self.tracked.add(to)
 
     def stage(self, rels: list, *, what: str) -> None:
-        if rels:
-            _git_ok(["-C", str(self.top), "add", "-A", "--", *[self.in_repo(r) for r in rels]],
+        """`git add -A` of the paths that are on disk or in the index (a deletion stages too);
+        an old path `git mv` already took out of both is not a pathspec git would match."""
+        keep = sorted({r for r in rels if (self.resolved / r).exists()
+                       or (self.resolved / r).is_symlink() or r in self.tracked})
+        if keep:
+            _git_ok(["-C", str(self.top), "add", "-A", "--", *[self.in_repo(r) for r in keep]],
                     what=what)
 
     def summary(self, staged_rels: list, message: str) -> dict:
