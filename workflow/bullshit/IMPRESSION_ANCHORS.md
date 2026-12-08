@@ -375,3 +375,8 @@ Folded 2026-11-25 (B1 F7) into [[impression_bsd_ledger_2026_11_14_15]]:
 - `imp-routed-needs-receiver-ac` → [[impression_bsd_ledger_2026_12_08b#imp-routed-needs-receiver-ac]]. {#imp-routed-needs-receiver-ac}
 - `imp-proposal-flag-must-exist` → [[impression_bsd_ledger_2026_12_08b#imp-proposal-flag-must-exist]]. {#imp-proposal-flag-must-exist}
 - `imp-fixture-needs-the-module` → [[impression_bsd_ledger_2026_12_08b#imp-fixture-needs-the-module]]. {#imp-fixture-needs-the-module}
+- `imp-bound-backs-the-cycle-mutation` → [[impression_bsd_ledger_2026_12_08c#imp-bound-backs-the-cycle-mutation]]. {#imp-bound-backs-the-cycle-mutation}
+- `imp-count-the-grep-not-the-list` → [[impression_bsd_ledger_2026_12_08c#imp-count-the-grep-not-the-list]]. {#imp-count-the-grep-not-the-list}
+- `imp-t01-mutations-all-killed` → [[impression_bsd_ledger_2026_12_08c#imp-t01-mutations-all-killed]]. {#imp-t01-mutations-all-killed}
+- `imp-unpinned-defensive-guard` → [[impression_bsd_ledger_2026_12_08d#imp-unpinned-defensive-guard]]. {#imp-unpinned-defensive-guard}
+- `imp-red-scaffold-outlives-green` → [[impression_bsd_ledger_2026_12_08d#imp-red-scaffold-outlives-green]]. {#imp-red-scaffold-outlives-green}
