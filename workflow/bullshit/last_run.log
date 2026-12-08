@@ -211,3 +211,4 @@
 2026-12-08T05:03:59-0800 commit=d7b17d95 verdict=DIRTY findings=1 (0B/0G/0S/1M; confirm of 680-B2, A4) report=bsd-680-fc495c90.md#confirm
 2026-12-08T05:50:36-0800 commit=5884dc12 verdict=DIRTY findings=1 (350-B1 open, narrowed; 350-B2 fixed L601; pass 2 of 35.0, A5) report=bsd-350-500ac0ef.md#pass-2
 2026-12-08T07:08:55-0800 commit=ecc42e18 verdict=CLEAN findings=0 (350-B1 fixed 2de56605; pass 3 of 35.0, A6) report=bsd-350-500ac0ef.md#pass-3
+2026-12-08T12:37:36-0800 commit=f3d112e2 verdict=DIRTY findings=6 (0B/0G/4S/2M; bug-690..695 folded into green-354 A4) report=bsd-354-f3d112e2.md
