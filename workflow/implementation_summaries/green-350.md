@@ -16,7 +16,7 @@ rel: evidence-for -> [[task-35.0-gmd-0-2#mutants]]
 rel: evidence-for -> [[task-35.0-gmd-0-2#d7-acs]]
 rel: depends-on -> [[task-350-red-notes]]
 
-Branch `green-350`, head `43b76c75` (base `e8897ecf`, red-350's tests merged). Upstream gmd
+Branch `green-350`, code head `500ac0ef` (base `e8897ecf`, red-350's tests merged). Upstream gmd
 `0b8b0dc` (branch `green-350` of the gmd clone, fast-forwarded live by the lead): `lint gates: 76
 cases pass`. No RED test or gate case was changed. {#lead}
 
@@ -68,16 +68,17 @@ lint and the bridge (`rel:` and prose), all four under `v02`. {#census}
   `tracked_files`); fixed at `3343236b` and `43b76c75`.
 - `green-350-importers-151bf474` (local): 675 passed.
 - `green-350-reverify-43b76c75` (mini, main file): 65 passed.
+- `green-350-a3-500ac0ef` (mini, main file, with GREEN's A3 case): 66 passed.
 - `g350-mut-7-r2` (mini, the 4-file verify set at `43b76c75` plus mutant 7's `section.py` edit):
   1 failed, 118 passed; the failure is `test_mirror_matches_its_pin`, so every other test in
   the set passes at the head.
 - Lint gate (`scripts/lint-gmd.sh`, D7 step on): 0 errors, 0 warnings, 2.00 s (1.88 s off).
 
-Lane starts: 8 of 12 (3 runs, 5 queues). {#runs-body}
+Lane starts: 10 of 12 (4 runs, 6 queues). {#runs-body}
 
 ## Mutation table {#mutation}
 
-61 mutants (the spec has no 20), each a scratch ref `g350-mut-<n>` on `43b76c75` built with
+62 mutants (the spec has no 20; 7b added by the lead's A3), each a scratch ref `g350-mut-<n>` on `43b76c75` (7b on `500ac0ef`) built with
 `git commit-tree` (no branch commit), its killing test's file run on its own ref; logs
 `workflow/review-output/g350-mut-<n>.log`, re-runs `-r2`. Every toolkit mutant also fails
 `test_mirror_matches_its_pin` (the mirror no longer matches its pin); a verdict counts only the
@@ -87,7 +88,8 @@ named killer. {#mutation-lead}
 |---|---|
 | killed by the named test, first run | 2-6, 8-19, 21-33, 35-45, 47, 48, 50-62 |
 | killed after a rebuild to the spec's wording (`-r2`) | 1, 34, 46, 49 |
-| survives the verify set | 7 |
+| killed by GREEN's A3 case (`g350-mut-7b-r2`) | 7b |
+| equivalent as built (the lead's A3) | 7 |
 
 {#mutation-table}
 
@@ -102,7 +104,12 @@ named killer. {#mutation-lead}
 - **7** (the graph diff covers the span only) is equivalent: the fence gate
   (`section.py` `section_set`, `unclosed-fence` → `Refused`) refuses first, and only an unclosed
   fence changes the parse past the span (a sibling heading is refused by B3; a view marker
-  swallows no anchor). Survives on the verify set (`g350-mut-7-r2`). {#mutants-notes}
+  swallows no anchor). Survives on the verify set (`g350-mut-7-r2`); ruled equivalent as built (A3).
+- **7b** (A3: the wording's edge half; rels dropped and added narrowed to edges whose line
+  lies in the span, anchors as 7) is killed by
+  `test_section_set_refuses_an_owner_change_past_the_span` (GREEN's): a `rel:` under an
+  unanchored heading after the span takes its owner from the span. `E AssertionError: not
+  refused:` (`assert 1 == 0`). {#mutants-notes}
 
 ## Self-audit {#self-audit}
 
@@ -113,7 +120,7 @@ SA-1 real:     tools/gmd/gmd section get workflow/plans/plan-35-lean-bookkeeping
 SA-10 power:   tests/test_gmd_attributes_sections_views.py::test_a_rebuild_names_a_store_file_gone_from_disk
                fails on g350-mut-62 (exit 0 kept when a file is gone):
                E AssertionError: check-attr-rebuild: the store names a file that is gone from disk: …/gone.md
-SA-8 handoff:  mutant 7 equivalent -> the lead's ruling; A14 scope -> D2c at the merge (A2)
+SA-8 handoff:  mutant 7 ruled equivalent (A3); A14 scope -> D2c at the merge (A2)
 ```
 
 {#self-audit-body}
@@ -126,4 +133,4 @@ that table plus the store's GMD doc entities, and stale falls back to the entity
 exits 1, never skipped: `test_a_rebuild_names_a_store_file_gone_from_disk` and mutant 62.
 (3) The colon-form census found 40 lines (`#rewrite`). (4) Schema messages name the kind, not
 the allowed lists (A13's case rejects a message naming `ships-in`). (5) The spec has no
-mutant 20. (6) Mutant 7 is equivalent under the fence gate; rule it or drop it. {#spec-issues-body}
+mutant 20. (6) Mutant 7 is equivalent as built (ruled, A3); its edge half is 7b, killed. {#spec-issues-body}
