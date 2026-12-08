@@ -138,12 +138,12 @@ empty), lane `red-350b2-bcdbaca1`: **2 failed** in 1.08 s. Both fixture checks p
 
 ## Spec issues {#spec-issues}
 
-1. **Wording.** The test asks each route for `report()`'s line, not for the count in any words.
+1. **Wording (ruled by the lead: `report()`'s own wording on every route; an `Error:` line in other words may stay beside it).** The test asks each route for `report()`'s line, not for the count in any words.
    `memory_ownership_refused` and `skipped_unparseable` already reach their routes as an
    `Error:` line in another wording, and they fail here until the route also prints the
    report's line. This is the bsd fix's "printed as the other GMD-pass lines are". If the lead
    rules that a count in any wording suffices, those two cases change.
-2. **`as_dict()` is checked directly on a fully set `IngestStats`, not through an entry point.**
+2. **(Accepted by the lead.) `as_dict()` is checked directly on a fully set `IngestStats`, not through an entry point.**
    Its consumers are the daemon's `ingest_gmd` result (`stats`) and the bridge, and the routes
    under test do not return it.
 3. **Exact counts are asserted only where the plant fixes them:**
