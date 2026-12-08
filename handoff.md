@@ -25,7 +25,10 @@ user's word, L590). {#active-goal-body}
 
 - **Agents running** (0.94.0's first wave, base `119ea8c9`, ch-builder RED, briefs `workflow/agents/red-<id>.md`,
   clones `/Volumes/littlebig/refmatrix-red-<id>`): red-350 (35.0), red-331 (33.1), red-332 (33.2). On resume:
-  `git -C <clone> log --oneline 119ea8c9..red-<id>`. fix-cc merged 2026-12-08 (POP row cc).
+  `git -C <clone> log --oneline 119ea8c9..red-<id>`.
+  Beside them (L592, base `7f21020c`, briefs `workflow/agents/<id>.md`, clones `/Volumes/littlebig/refmatrix-<id>`):
+  arch-wh (ch-architect: row wh's, 36.9's and 36.10's specs), chg-lc (row lc: bug-488 + L580),
+  chg-w1 (row 1: two guards to deny, bug-660 to bug-663). fix-cc merged 2026-12-08 (POP row cc).
 - **Done (L590, L591):** the littlebig cull (153 archived and removed, archive
   `/Volumes/littlebig/refmatrix-archive-2026-12-07`); window 1 judged ([[window1-review-2026-12-07]]): two
   guards to `deny` and bug-660-663 in 0.94.0; the limits keep their defaults.
