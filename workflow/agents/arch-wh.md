@@ -53,3 +53,9 @@ its RED test list; no `src/`, no test. First read `.claude/skills/spec-lessons/S
 limits: tool_calls=500 commits=12 lane_runs=1 active_min=240
 
 ## Amendments {#amendments}
+- **A1 (ask: gap ×9 and scope; spec 1 `task-wh-bug-site.md` at `be573beb`, reviewed by the lead):**
+  Q1-Q9 each (a), as picked. The spec is approved at the merge (the lead sets its status and
+  adds the POP line then; arch-wh never touches the POP). Build order unchanged: after 35.0
+  merges (D6 needs 0.2). The two hand-written sites cut at an inner `"` are the lead's
+  (bug-659's literal among them): the sweep's "unprovable at their sha" count names them, and the
+  lead rewrites them with `bug-site.py` once it lands.
