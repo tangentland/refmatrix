@@ -291,7 +291,10 @@ the `replacing_links` scope and its catch points in `link` (before the buffer ap
 check at the writer's open, the fragment copies at each mutation of `_fragments`),
 `ingest_gmd.py` (`_clear_previous_links` returns through the scope; pass 2 and the coref step
 hold it), `ingest_records.py` (`clear_record_output`, `apply_record`, the applier at `:484`),
-`hook_writes.py` (the drain counts a `LogBehindError` entry applied), `ingest.py` (a content or mtime marker for any
+`hook_writes.py` (the drain counts a `LogBehindError` entry applied), `sync.py` (`_sync_one`'s
+non-GMD branch keeps an edited plain doc in place through the same path as ingest's keep,
+bug-353, never a second copy: today it purges every edge and re-adds, so R3's sync case logs an
+`unlink` per link; red-331 A2), `ingest.py` (a content or mtime marker for any
 re-deriving pass R1 finds ungated, `#d3-scope`), the AC-6 script
 `workflow/measurements/noop-writes-33.1/measure.py` with its output beside it,
 `docs/SYSTEM.md` (facts.log: no event for a no-op; events of a transaction land at its
