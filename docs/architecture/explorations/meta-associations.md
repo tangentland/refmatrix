@@ -761,7 +761,7 @@ rest. Arm 3 changes every prompt's cue, so its ack and other rows are part of it
 #### Amendment (L268, 2026-11-25) {#m10-amendment}
 
 rel: amends -> [[#m10-prereg]]
-rel: derives-from -> [[plan-of-plans#rulings]] {ruling: "L268"}
+rel: derives-from -> [[plan-of-plans#rulings]] {row=L268}
 
 The text above is the original pre-registration (`8a882824`), kept as written and now amended.
 The first run was stopped at 1,507 cached calls before any result was read. The diagnosis: 438

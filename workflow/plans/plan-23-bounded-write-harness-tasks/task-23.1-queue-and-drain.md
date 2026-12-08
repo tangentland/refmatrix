@@ -97,7 +97,7 @@ rel: derives-from -> [[bsd-plan23-17-spec-rereview-r7-331b414#ns23-r7-1]]
 rel: derives-from -> [[bsd-plan23-17-spec-rereview-r7-331b414#nm23-r7-1]]
 rel: derives-from -> [[bsd-plan23-17-spec-rereview-r7-331b414#nm23-r7-2]]
 rel: derives-from -> [[bsd-plan23-17-spec-rereview-r7-331b414#nm23-r7-3]]
-rel: depends-on -> [[plan-of-plans#decisions]] {row: "plan-23 · 23.1 split"}
+rel: depends-on -> [[plan-of-plans#decisions]] {row="plan-23 · 23.1 split"}
 
 ## Amended 2026-11-27 (spec alignment): 23.1b and 23.1a in place; 23.1c is rewritten at entry {#amended-2026-11-27}
 
@@ -2047,7 +2047,7 @@ Source: [[bsd-plan23-17-spec-diffcheck-r10-0dc2da3#nm23-r10-5]] (pointer finding
 | nm23-r10-5 (R1.6 item 1 and its mutation still state the old owner order: the woken waiter sets `_owner` after `ev.wait`) | [[#r1-6-proposed]] item 1 (set by the fast path in `acquire` and by `_pass_or_release_locked` under `_mu` to the chosen waiter's ident before `ev.set()`; the woken waiter does not write it), [[#ac-20]] (mutation: "`_owner` not set at hand-off in `_pass_or_release_locked`"); matches [[task-23.5-read-path-and-holder-bounds#r4]] |
 
 rel: derives-from -> [[bsd-plan23-17-spec-diffcheck-r10-0dc2da3#nm23-r10-5]]
-rel: derives-from -> [[task-23.5-read-path-and-holder-bounds#r4]] {sync: "owner order"}
+rel: derives-from -> [[task-23.5-read-path-and-holder-bounds#r4]] {sync="owner order"}
 
 ## Revision round 11 (2026-11-09) {#rev-round-11}
 
@@ -2117,7 +2117,7 @@ rel: derives-from -> [[bsd-plan23-1-2-freshness-confirm-1c0b66a#m4]]
 rel: derives-from -> [[bsd-plan23-1-2-freshness-confirm-1c0b66a#m5]]
 rel: derives-from -> [[bsd-plan23-1-2-freshness-confirm-1c0b66a#m6]]
 rel: derives-from -> [[bsd-plan23-1-2-freshness-confirm-1c0b66a#m7]]
-rel: related-to -> [[task-23.5-read-path-and-holder-bounds#r9-compile-apply]] {owner: "memory_compile apply bound"}
+rel: related-to -> [[task-23.5-read-path-and-holder-bounds#r9-compile-apply]] {owner="memory_compile apply bound"}
 
 ## Revision round 13 (2026-11-09) {#rev-round-13}
 
@@ -2142,7 +2142,7 @@ rel: derives-from -> [[bsd-plan23-fold-additions-a9147d5#s1]]
 rel: derives-from -> [[bsd-plan23-fold-additions-a9147d5#s2]]
 rel: derives-from -> [[bsd-plan23-fold-additions-a9147d5#m2]]
 rel: derives-from -> [[bsd-plan23-fold-additions-a9147d5#m3]]
-rel: related-to -> [[task-26.2-bridge-move-safety#rev-round-6]] {owner: "legacy-row event carries updated_at"}
+rel: related-to -> [[task-26.2-bridge-move-safety#rev-round-6]] {owner="legacy-row event carries updated_at"}
 
 ## Revision round 14 (2026-11-09) {#rev-round-14}
 

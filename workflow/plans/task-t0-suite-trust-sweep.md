@@ -50,7 +50,7 @@ rel: derives-from -> [[plan-review-2026-11-13#f8]]
 rel: derives-from -> [[plan-review-2026-11-13#spec-gaps]]
 rel: part-of -> [[plan-review-2026-11-13#queue-body]]
 rel: derives-from -> [[plan-review-2026-10-14#t11-folded-waves]]
-rel: derives-from -> [[bug_registry]] {bugs: "bug-215, bug-170, bug-168, bug-155, bug-127, bug-130, bug-190, bug-091, bug-196"}
+rel: derives-from -> [[bug_registry]] {row="bug-215, bug-170, bug-168, bug-155, bug-127, bug-130, bug-190, bug-091, bug-196"}
 rel: derives-from -> [[bsd-plan6-deferrals-docs-benchmark-r1-e0b7df6]]
 rel: derives-from -> [[bsd-plan8-9-10-r5-e0b7df6]]
 rel: derives-from -> [[bsd-r1-remedy-r13-dcf7115]]
@@ -1538,7 +1538,7 @@ lookup). The bug-196 row names the cause and the fix. Both tests still fail, on 
 line, in the 0.84.0 release suite and in 29.4's stage-0 clone run
 ([[task-29.4-r0-durations#digest]]). T0.8 is stage 2 ([[#amend-3]]). {#t0-8-lead}
 
-rel: derives-from -> [[bug_registry]] {bug: "bug-196"}
+rel: derives-from -> [[bug_registry]] {row=bug-196}
 
 ### Requirements {#t0-8-requirements}
 
@@ -1708,7 +1708,7 @@ gap would need is listed as a proposal ([[#rev-note-fresh-proposals]]). {#rev-no
 
 rel: derives-from -> [[task-29.4-suite-health#fold-deltas]]
 rel: derives-from -> [[task-29.4-r0-durations]]
-rel: derives-from -> [[plan-review-2026-11-13#lead]] {ruling: "L121"}
+rel: derives-from -> [[plan-review-2026-11-13#lead]] {row=L121}
 rel: depends-on -> [[orchestration#planning]]
 
 ### The ten rows of 29.4's fold {#rev-note-fresh-fold}
@@ -1888,7 +1888,7 @@ lead ruled that all ten fold (L122, [[plan-review-2026-11-13#lead]]). No test wa
 `src/` or test file was edited for this round. {#rev-note-fresh-2-lead}
 
 rel: derives-from -> [[bsd-spec-t0-fresh-r1-5b04e2d]]
-rel: derives-from -> [[plan-review-2026-11-13#lead]] {ruling: "L122"}
+rel: derives-from -> [[plan-review-2026-11-13#lead]] {row=L122}
 
 | finding | resolution | where |
 |---|---|---|
@@ -1937,7 +1937,7 @@ that the four MEHs fold before the merge and that it checks the fold itself (L12
 `src/` or test file was edited. {#rev-note-fresh-3-lead}
 
 rel: derives-from -> [[bsd-spec-t0-fresh-r2-f6b32e2]]
-rel: derives-from -> [[plan-review-2026-11-13#lead]] {ruling: "L123"}
+rel: derives-from -> [[plan-review-2026-11-13#lead]] {row=L123}
 
 | finding | resolution | where |
 |---|---|---|

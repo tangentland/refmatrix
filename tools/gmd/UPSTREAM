@@ -1,0 +1,14 @@
+# GMD mirror manifest (task 35.0 D6): the upstream sha this mirror is pinned to, then each
+# mirrored file: `<local> <upstream> exact`, or `<local> <upstream> localized <upstream blob>
+# <local sha256>`. Checked by scripts/check-gmd-vendor.py; upstream is ~/claude_tools/gmd.
+sha 6e2181fea1d0e0609a52956c8d9eb2ed81b778ad
+tools/gmd/lint.py lint.py exact
+tools/gmd/slice.py slice.py exact
+tools/gmd/audit.py audit.py exact
+tools/gmd/migrate_memory.py migrate_memory.py exact
+tools/gmd/section.py section.py exact
+tools/gmd/init.py init.py localized c7e015d7ff18c39768b605e78f67d20b821e7683 81f3f07e4b2a66739e09a283902c6cedf8f2d9890933c67c9fdc0025ce24831d
+tools/gmd/lint-memory.sh lint-memory.sh localized 9265962fb5b35add605a5d28cc456850296b709b 2e01989d90ad6d5e7c2c742b60585cd1ee82f70edf58ec74fd0c2f4f3ae8d19e
+tools/gmd/gmd gmd localized 989d16b35d427b33992c0472bce0788985b23f1a bed923d1fec83ac17c0493ed20cf3b173cd9febfc2c79345c61ad4d61fbdfc05
+docs/gmd/SPEC.md SPEC.md localized d4ef8b90c8063c7e9e486a34d410830ece37b89a 92f71a9ea307ce523fc8698018bc462cb8c8bd78e5086f6bac461ec7d0df823f
+docs/gmd/PRIMER.md PRIMER.md localized d37503298cb3f853cc755d02609db2ea85a51e39 b76ac99eb309c96660af348985bf6a0de23dfb46fe7e2c2d89e908b8619243c0

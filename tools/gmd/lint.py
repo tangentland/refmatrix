@@ -36,6 +36,24 @@ Strictness:
     project that does not ask for it, keeps today's behaviour. It covers every
     warn class, including one added later: nothing has to remember to promote it.
 
+GMD 0.2 (refmatrix task 35.0, 2026-12-08):
+  - `gmd: "0.2"` declares 0.2; a `"0.1"` doc keeps its exact 0.1 meaning, and any
+    other value is the warning `unknown-gmd-version` (the doc is read as 0.1).
+  - Node attributes: an attribute block (`key: value` lines right after an
+    anchored heading) is read in 0.2 docs only; the inline list `{#id k=v}` is
+    read in every doc, with the one grammar both parsers use (`ATTR_LIST_RE`).
+  - Edge attributes: the `{...}` tail of a `rel:` line is read in every doc and
+    checked in 0.2 docs only (`bad-edge-attrs`, `duplicate-edge-attr`,
+    `duplicate-edge`, `bad-edge-weight`).
+  - Commit targets `[[commit:<sha>]]` (0.2 docs) resolve in git, existence only
+    (`bad-commit-ref`, `dangling-commit`, the warning `commit-unchecked`).
+  - Record schemas: `.gmd/config.yml` `record_kinds:` and `edge_facets:`, read
+    strictly (`bad-config`), give `schema-attr` and `schema-edge`.
+  - Views: `<!-- gmd:view ... -->` regions are rendered from their records and
+    compared byte for byte (`stale-view` and the `view-*` codes); a marker in a
+    0.1 doc is `needs-0.2`. `view_records(path)` and `view_sources(path)` are
+    the public record API.
+
 Usage:
   gmd lint <file-or-dir> [...] [--phase1|--phase2] [--reconcile] [--scope P]
            [--strict]
@@ -104,6 +122,29 @@ CODE_FENCE_RE = re.compile(r"^(```|~~~)")
 # 2026-11-09). Masking keeps the line length, so column offsets stay valid.
 INLINE_CODE_RE = re.compile(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)")
 
+# ---- GMD 0.2 (refmatrix task 35.0) ------------------------------------------------------------
+# The versions this toolkit knows. Any other `gmd:` value warns (`unknown-gmd-version`) and the
+# doc is read as 0.1, so a mistyped 0.2 doc never gains attributes silently.
+GMD_VERSIONS = ("0.1", "0.2")
+# An attribute line (SPEC §3a): column 0, a lower-case key, `: `, a non-empty value; trailing
+# spaces and tabs are stripped. `refmatrix.ingest_gmd` uses this exact pattern (parity).
+ATTR_LINE_RE = re.compile(r"^([a-z][a-z0-9_-]*): [ \t]*(\S.*?)[ \t]*$")
+# The one attribute-list grammar (SPEC §3): inline node attributes, edge attributes, view params.
+ATTR_LIST_RE = re.compile(r'([a-zA-Z_][\w-]*)=("[^"]*"|\[[^\]]*\]|\S+)')
+# The store's own meta keys and the syntax words: never a node attribute (`reserved-attr`). An
+# inline `alias=[...]` is SPEC §3's alias form, so the inline list may carry `alias`.
+RESERVED_BLOCK_KEYS = {"id", "rel", "alias", "aliases", "doc", "anchor", "level", "line",
+                       "gmd_node"}
+RESERVED_INLINE_KEYS = RESERVED_BLOCK_KEYS - {"alias"}
+# `[[commit:<sha>]]` (SPEC §4): 8 to 64 lower-case hex, no anchor.
+COMMIT_PREFIX = "commit:"
+COMMIT_SHA_RE = re.compile(r"^[0-9a-f]{8,64}$")
+WEIGHT_RE = re.compile(r"^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$")
+COMMIT_CHECK_TIMEOUT = 5.0
+# View markers (SPEC §10a): column 0, outside fences.
+VIEW_OPEN_RE = re.compile(r"^<!--\s*gmd:view(?:\s+(.*?))?\s*-->\s*$")
+VIEW_END_RE = re.compile(r"^<!--\s*gmd:view-end\s*-->\s*$")
+
 
 # Project-local additions to RECOMMENDED_VERBS, loaded from `.gmd/config.yml`
 # (`extra_verbs:`). Populated by main() before ingest. Previously that config key
@@ -142,6 +183,30 @@ class Doc:
     # Its frontmatter `id`/`title`/`name` is a list (`bad-frontmatter-type`): kept out of the
     # id table, so a list never reaches the `key in docs` lookup.
     type_refused: bool = False
+    # ---- GMD 0.2 (task 35.0) ----
+    # The version the doc is READ as: "0.2" or "0.1" (an unknown value reads as 0.1).
+    read_as: str = "0.1"
+    node_type: str | None = None
+    lines: list[str] = field(default_factory=list)
+    body_start: int = 0
+    # anchor -> its attributes, inline pairs in written order, then block pairs (D2).
+    attrs: dict[str, dict[str, str]] = field(default_factory=dict)
+    aliases: dict[str, list[str]] = field(default_factory=dict)
+    # (line, level, anchor or None, title) for every heading outside fences.
+    headings: list[tuple[int, int, str | None, str]] = field(default_factory=list)
+    # heading line -> (anchor or None, [(line, key, value)], run-on line or None)
+    blocks: dict[int, tuple[str | None, list[tuple[int, str, str]], int | None]] = field(
+        default_factory=dict)
+    # rel: line -> its attributes (only a tail that parses whole and is non-empty), and -> its
+    # owner, the nearest anchored heading above it ("" = the doc root), D2b.
+    rel_attrs: dict[int, dict[str, str]] = field(default_factory=dict)
+    rel_owner: dict[int, str] = field(default_factory=dict)
+    # One per target: (line, owner, verb, target as written).
+    edges: list[tuple[int, str, str, str]] = field(default_factory=list)
+    # (line, the ref as written, without the brackets): `[[commit:...]]` in a 0.2 doc.
+    commit_refs: list[tuple[int, str]] = field(default_factory=list)
+    # Views (D5): {"line", "end", "params", "owner_line", "owner"}; end None = unclosed.
+    views: list[dict] = field(default_factory=list)
 
 
 def parse_frontmatter(lines: list[str]) -> tuple[dict, int]:
@@ -204,6 +269,174 @@ def frontmatter_type_issues(path: Path, fm: dict) -> list[Issue]:
     return out
 
 
+def parse_attr_list(raw: str) -> tuple[list[tuple[str, str]], bool]:
+    """`ATTR_LIST_RE` over `raw`: (pairs in written order, values with surrounding quotes
+    stripped; whether the text parses WHOLE, i.e. nothing but pairs and whitespace). The colon
+    form `{k: "v"}` does not parse whole (`bad-edge-attrs`)."""
+    pairs: list[tuple[str, str]] = []
+    pos = 0
+    whole = True
+    for m in ATTR_LIST_RE.finditer(raw):
+        if raw[pos:m.start()].strip():
+            whole = False
+        pairs.append((m.group(1), m.group(2).strip().strip('"')))
+        pos = m.end()
+    if raw[pos:].strip():
+        whole = False
+    return pairs, whole
+
+
+def inline_attrs(raw: str) -> tuple[dict[str, str], list[str], list[str]]:
+    """An anchor's inline list (`{#id k=v ...}`), as `parse_gmd` reads it: (attributes,
+    aliases from `alias=[...]`, keys written twice)."""
+    attrs: dict[str, str] = {}
+    aliases: list[str] = []
+    dups: list[str] = []
+    for k, v in ATTR_LIST_RE.findall(raw):
+        v = v.strip()
+        if k == "alias" and v.startswith("[") and v.endswith("]"):
+            for tok in v[1:-1].split(","):
+                tok = tok.strip().strip("\"'")
+                if tok:
+                    aliases.append(tok)
+            continue
+        if k in attrs:
+            dups.append(k)
+        attrs[k] = v.strip('"')
+    return attrs, aliases, dups
+
+
+def edge_attrs(tail: "str | None") -> dict[str, str]:
+    """The attributes of a `rel:` line's `{...}` tail: empty unless it parses whole (D2b).
+    `refmatrix.ingest_gmd` reads the same (parity)."""
+    if not tail:
+        return {}
+    pairs, whole = parse_attr_list(tail)
+    return dict(pairs) if whole else {}
+
+
+def heading_anchor(line: str) -> tuple[str | None, str]:
+    """(anchor or None, title without its `{#...}`) of a heading line."""
+    hm = HEADING_RE.match(line)
+    if not hm:
+        return None, ""
+    rest = hm.group(2)
+    scan = strip_inline_code(line)
+    off = hm.start(2)
+    m = ID_RE.search(scan, off)
+    if not m:
+        return None, rest.strip()
+    a, b = m.start() - off, m.end() - off
+    return m.group(1), (rest[:a] + rest[b:]).strip()
+
+
+def attr_blocks(lines: list[str], body_start: int
+                ) -> dict[int, tuple[str | None, list[tuple[int, str, str]], int | None]]:
+    """The attribute blocks of a 0.2 doc (SPEC §3a), keyed by heading line (1-based):
+    (the heading's anchor or None, [(line, key, value)], the run-on line or None).
+
+    A candidate run starts at the first non-blank line after a heading and runs while each line
+    is an attribute line or a `rel:` line; a blank line, a heading, a fence or EOF ends it. A run
+    with at least one attribute line is the block; a line of any other shape before its end is
+    the run-on line (`attr-block-run-on`) and ends it. A run of `rel:` lines only is not a
+    block. `refmatrix.ingest_gmd.attr_blocks` is this function's twin (parity)."""
+    out: dict = {}
+    in_code = False
+    pending: "tuple[int, str | None] | None" = None
+    i, n = body_start, len(lines)
+    while i < n:
+        line = lines[i]
+        if CODE_FENCE_RE.match(line.strip()):
+            in_code = not in_code
+            pending = None
+            i += 1
+            continue
+        if in_code:
+            i += 1
+            continue
+        if HEADING_RE.match(line):
+            pending = (i + 1, heading_anchor(line)[0])
+            i += 1
+            continue
+        if pending is None or not line.strip():
+            i += 1
+            continue
+        head, pending = pending, None
+        found: list[tuple[int, str, str]] = []
+        runon = None
+        j = i
+        while j < n:
+            ln = lines[j]
+            if (not ln.strip() or HEADING_RE.match(ln) or CODE_FENCE_RE.match(ln.strip())):
+                break
+            if ln.startswith("rel:"):
+                j += 1
+                continue
+            am = ATTR_LINE_RE.match(ln)
+            if am and am.group(1) != "rel":
+                found.append((j + 1, am.group(1), am.group(2)))
+                j += 1
+                continue
+            runon = j + 1
+            break
+        if found:
+            out[head[0]] = (head[1], found, runon)
+        i = j
+    return out
+
+
+def _merge_block(doc: Doc, path: Path, anchor: str, inline: dict[str, str],
+                 block: tuple, issues: list[Issue]) -> None:
+    """Add a heading's block pairs after its inline pairs (D2 order), with the block errors."""
+    merged = doc.attrs.setdefault(anchor, {})
+    seen: set[str] = set()
+    for ln, k, v in block[1]:
+        if k in seen:
+            issues.append(Issue(path, ln, "error", "duplicate-attr",
+                                f"attribute `{k}` written twice in the block of `{{#{anchor}}}`"))
+        seen.add(k)
+        if k in inline:
+            issues.append(Issue(path, ln, "error", "attr-conflict",
+                                f"attribute `{k}` is in both the block and the inline list of "
+                                f"`{{#{anchor}}}`"))
+        if k in RESERVED_BLOCK_KEYS:
+            issues.append(Issue(path, ln, "error", "reserved-attr",
+                                f"attribute `{k}` is reserved (the store's own meta key or a "
+                                "syntax word)"))
+        merged[k] = v
+
+
+def _block_issues(doc: Doc, path: Path, blocks: dict) -> list[Issue]:
+    out: list[Issue] = []
+    for h_line, (anchor, found, runon) in sorted(blocks.items()):
+        if anchor is None:
+            out.append(Issue(path, h_line, "error", "attr-no-anchor",
+                             "an attribute block under a heading with no anchor: an attribute "
+                             "must be addressable, so anchor the heading `{#id}`"))
+        if runon is not None:
+            out.append(Issue(path, runon, "error", "attr-block-run-on",
+                             f"line {runon} runs on from the attribute block at line "
+                             f"{found[0][0]} without a blank line: a key with a typo, or prose "
+                             "that needs a blank line above it"))
+    return out
+
+
+def _edge_identity_issues(doc: Doc, path: Path) -> list[Issue]:
+    """`duplicate-edge`: one (owner, verb, target) on two lines of a doc (D2b identity)."""
+    out: list[Issue] = []
+    first: dict[tuple[str, str, str], int] = {}
+    for ln, owner, verb, target in doc.edges:
+        key = (owner, verb, target.strip())
+        if key in first and first[key] != ln:
+            out.append(Issue(path, ln, "error", "duplicate-edge",
+                             f"edge `#{owner or 'root'} rel: {verb} -> {target}` also at line "
+                             f"{first[key]}; one edge per (owner, verb, target): merge the "
+                             "lines, a list value in one attribute"))
+        else:
+            first.setdefault(key, ln)
+    return out
+
+
 def parse_doc(path: Path) -> tuple[Doc, list[Issue]]:
     issues: list[Issue] = []
     raw = path.read_text(encoding="utf-8")
@@ -244,6 +477,23 @@ def parse_doc(path: Path) -> tuple[Doc, list[Issue]]:
         )
         if fm.get("node_type") == "memory" or nested_node_type == "memory":
             doc.gmd_version = "0.1"
+    # GMD 0.2 (task 35.0 D1): "0.2" reads as 0.2; "0.1" and every other value read as 0.1, and
+    # an unknown value warns, so a mistyped 0.2 doc never loses its attributes silently.
+    if doc.gmd_version is not None:
+        if doc.gmd_version == "0.2":
+            doc.read_as = "0.2"
+        elif doc.gmd_version not in GMD_VERSIONS:
+            issues.append(Issue(
+                path, 1, "warn", "unknown-gmd-version",
+                f"`gmd: {doc.gmd_version!r}` is not a GMD version this toolkit knows "
+                f"({', '.join(GMD_VERSIONS)}); the doc is read as 0.1, so attribute blocks "
+                "and views in it are not read",
+            ))
+    v02 = doc.read_as == "0.2"
+    _nt = fm.get("node_type")
+    doc.node_type = _nt if isinstance(_nt, str) and _nt else None
+    doc.lines = lines
+    doc.body_start = body_start
 
     # Memory `metadata.type` enum check (WARN-only, never fails lint). The
     # minimal frontmatter parser flattens nested `metadata.*` keys to the top
@@ -304,9 +554,17 @@ def parse_doc(path: Path) -> tuple[Doc, list[Issue]]:
 
     in_code = False
     fence_opened_at = 0
-    in_frontmatter = body_start == 0 and lines and lines[0].strip() == FRONTMATTER_DELIM
-    if in_frontmatter:
-        in_frontmatter = False
+    # GMD 0.2: attribute blocks (0.2 docs only, D1/D2) and the lines they hold.
+    blocks = attr_blocks(lines, body_start) if v02 else {}
+    doc.blocks = blocks
+    attr_line_at: dict[int, tuple[str, str]] = {}
+    for _h, (_a, _found, _ro) in blocks.items():
+        for _ln, _k, _v in _found:
+            attr_line_at[_ln] = (_k, _v)
+    owner = ""  # the nearest anchored heading above (D2b identity); "" = the doc root
+    heading_level = 0
+    heading_line = 0
+    open_view: "dict | None" = None
 
     for idx, line in enumerate(lines):
         line_no = idx + 1
@@ -322,6 +580,38 @@ def parse_doc(path: Path) -> tuple[Doc, list[Issue]]:
 
         scan_line = strip_inline_code(line)
 
+        hm = HEADING_RE.match(line)
+        if hm:
+            h_anchor, h_title = heading_anchor(line)
+            heading_level = len(hm.group(1))
+            heading_line = line_no
+            doc.headings.append((line_no, heading_level, h_anchor, h_title))
+            if h_anchor is not None:
+                owner = h_anchor
+
+        # View markers (D5): column 0, outside fences. Read in every version so a 0.1 doc's
+        # marker is `needs-0.2` (D1's one exception) instead of a comment nothing checks.
+        vm = VIEW_OPEN_RE.match(line)
+        if vm:
+            if open_view is not None:
+                doc.views.append(open_view)  # unclosed: no end before the next open
+            h = doc.headings[-1] if doc.headings else None
+            open_view = {"line": line_no, "end": None, "params": (vm.group(1) or "").strip(),
+                         "owner_line": h[0] if h else None, "owner": h[2] if h else None}
+            if not v02:
+                issues.append(Issue(
+                    path, line_no, "error", "needs-0.2",
+                    "a view marker needs `gmd: \"0.2\"`; in a 0.1 doc it is a comment nothing "
+                    "checks",
+                ))
+            continue
+        if VIEW_END_RE.match(line):
+            if open_view is not None:
+                open_view["end"] = line_no
+                doc.views.append(open_view)
+                open_view = None
+            continue
+
         # Extract {#id} anchors (heading or end-of-line on other blocks).
         # bug-179 (2026-11-09): a compaction packed 7-30 ids per line into one
         # ledger; lint registered every one and passed with 0 errors while the
@@ -336,6 +626,15 @@ def parse_doc(path: Path) -> tuple[Doc, list[Issue]]:
                 path, line_no, "error", "anchor-on-rel",
                 f"{{#{id_matches[0].group(1)}}} on a rel: line — a rel: line is not a "
                 "block; put the id on the paragraph above",
+            ))
+            id_matches = []
+        elif line_no in attr_line_at and id_matches:
+            # GMD 0.2: like a `rel:` line, an attribute line is not a block, so no anchor is
+            # registered there (parse_gmd registers none either).
+            issues.append(Issue(
+                path, line_no, "error", "anchor-on-attr",
+                f"{{#{id_matches[0].group(1)}}} on an attribute line — an attribute line is "
+                "not a block; anchor the heading instead",
             ))
             id_matches = []
         elif len(id_matches) > 1:
@@ -359,6 +658,21 @@ def parse_doc(path: Path) -> tuple[Doc, list[Issue]]:
                 ))
             else:
                 doc.node_ids[anchor] = line_no
+                # The inline list, read with parse_gmd's exact grammar in every version.
+                i_attrs, i_aliases, _dups = inline_attrs(m.group(2))
+                doc.attrs[anchor] = i_attrs
+                if i_aliases:
+                    doc.aliases[anchor] = i_aliases
+                if v02:
+                    for k in i_attrs:
+                        if k in RESERVED_INLINE_KEYS:
+                            issues.append(Issue(
+                                path, line_no, "error", "reserved-attr",
+                                f"attribute `{k}` on `{{#{anchor}}}` is reserved (the store's "
+                                "own meta key or a syntax word)",
+                            ))
+                    if hm and heading_line == line_no and line_no in blocks:
+                        _merge_block(doc, path, anchor, i_attrs, blocks[line_no], issues)
             if "external=true" in attrs:
                 doc.external_ids.add(anchor)
 
@@ -374,6 +688,35 @@ def parse_doc(path: Path) -> tuple[Doc, list[Issue]]:
             verb = m.group(1)
             target_raw = m.group(2).strip()
             doc.rels.append((line_no, verb, target_raw))
+            doc.rel_owner[line_no] = owner
+            tail = m.group(3)
+            e_attrs = edge_attrs(tail)
+            if e_attrs:
+                doc.rel_attrs[line_no] = e_attrs
+            wls = [w.group(0) for w in WIKILINK_RE.finditer(target_raw)]
+            for t in (wls or [target_raw]):
+                doc.edges.append((line_no, owner, verb, t))
+            if v02 and tail is not None:
+                pairs, whole = parse_attr_list(tail)
+                if not whole:
+                    issues.append(Issue(
+                        path, line_no, "error", "bad-edge-attrs",
+                        f"edge attributes `{{{tail}}}` do not parse as `k=v` pairs (SPEC §5); "
+                        "write `{k=v k2=\"two words\"}`",
+                    ))
+                seen: set[str] = set()
+                for k, v in pairs:
+                    if k in seen:
+                        issues.append(Issue(
+                            path, line_no, "error", "duplicate-edge-attr",
+                            f"edge attribute `{k}` written twice on one edge",
+                        ))
+                    seen.add(k)
+                    if k == "weight" and whole and not WEIGHT_RE.match(v):
+                        issues.append(Issue(
+                            path, line_no, "error", "bad-edge-weight",
+                            f"edge `weight={v}` is not a decimal number",
+                        ))
             if verb not in RECOMMENDED_VERBS and verb not in EXTRA_VERBS:
                 issues.append(Issue(
                     path, line_no, "warn", "unknown-verb",
@@ -381,6 +724,9 @@ def parse_doc(path: Path) -> tuple[Doc, list[Issue]]:
                 ))
             for wm in WIKILINK_RE.finditer(target_raw):
                 ref = wm.group(1)
+                if v02 and ref.strip().startswith(COMMIT_PREFIX):
+                    doc.commit_refs.append((line_no, ref.strip()))
+                    continue
                 doc_id, anchor = _split_ref(ref)
                 doc.refs.append((line_no, ref, doc_id, anchor, True))
             if not WIKILINK_RE.search(target_raw):
@@ -395,8 +741,26 @@ def parse_doc(path: Path) -> tuple[Doc, list[Issue]]:
         # Other wikilinks in body (skip inline code)
         for wm in WIKILINK_RE.finditer(scan_line):
             ref = wm.group(1)
+            if v02 and ref.strip().startswith(COMMIT_PREFIX):
+                doc.commit_refs.append((line_no, ref.strip()))
+                continue
             doc_id, anchor = _split_ref(ref)
             doc.refs.append((line_no, ref, doc_id, anchor, False))
+
+    if open_view is not None:
+        doc.views.append(open_view)
+
+    if v02:
+        issues.extend(_block_issues(doc, path, blocks))
+        issues.extend(_edge_identity_issues(doc, path))
+        for line_no, ref in doc.commit_refs:
+            sha = ref[len(COMMIT_PREFIX):]
+            if not COMMIT_SHA_RE.match(sha):
+                issues.append(Issue(
+                    path, line_no, "error", "bad-commit-ref",
+                    f"[[{ref}]] is not a commit ref: `[[commit:<sha>]]` takes 8 to 64 "
+                    "lower-case hex characters and no anchor",
+                ))
 
     # An UNCLOSED fence is the one malformation this linter was structurally
     # blind to: every heading, anchor and `rel:` edge after it is read as code
@@ -511,15 +875,26 @@ def _repo_root(path: Path) -> Path | None:
 
 
 def load_config(root: Path) -> dict:
-    """Read `.gmd/config.yml` from `root`. Minimal reader: the three keys the
+    """Read `.gmd/config.yml` from `root`. Minimal reader: the keys the
     linter honours (`project`, `extra_verbs`, `ignore`). Missing file or
-    unparseable lines yield defaults — config is always optional."""
-    cfg: dict = {"project": None, "extra_verbs": [], "ignore": []}
+    unparseable lines yield defaults — config is always optional.
+
+    GMD 0.2 (task 35.0 D2b `#d2-edges-schema`): the `record_kinds:` and
+    `edge_facets:` blocks have their own STRICT reader (`_read_schema_blocks`):
+    read leniently, an unparseable schema line would silently become no schema,
+    a gate that cannot fire. Its findings are `cfg["config_issues"]`, each a
+    `bad-config` error naming `.gmd/config.yml:<line>`."""
+    cfg: dict = {"project": None, "extra_verbs": [], "ignore": [],
+                 "record_kinds": {}, "edge_facets": {}, "config_issues": []}
     f = root / ".gmd" / "config.yml"
     if not f.is_file():
         return cfg
+    text_lines = f.read_text(encoding="utf-8").splitlines()
+    owned = _block_lines(text_lines)
     current_list = None
-    for raw in f.read_text(encoding="utf-8").splitlines():
+    for n, raw in enumerate(text_lines, 1):
+        if n in owned:
+            continue
         line = raw.strip()
         if not line or line.startswith("#"):
             continue
@@ -529,7 +904,7 @@ def load_config(root: Path) -> dict:
         if ":" in line:
             key, _, val = line.partition(":")
             key, val = key.strip(), val.strip()
-            if key not in cfg:
+            if key not in ("project", "extra_verbs", "ignore"):
                 current_list = None
                 continue
             if val == "":
@@ -542,7 +917,111 @@ def load_config(root: Path) -> dict:
             else:
                 cfg[key] = val.strip("\"'")
                 current_list = None
+    _read_schema_blocks(f, text_lines, owned, cfg)
     return cfg
+
+
+_SCHEMA_BLOCKS = ("record_kinds", "edge_facets")
+_BLOCK_HEAD_RE = re.compile(r"^(record_kinds|edge_facets):\s*(?:#.*)?$")
+_KIND_RE = re.compile(r"^  ([A-Za-z0-9][\w./-]*):\s*$")
+_KIND_LIST_RE = re.compile(r"^    (attrs|edges):\s*\[(.*)\]\s*$")
+_FACET_RE = re.compile(r"^  ([a-z][a-z0-9-]*):\s*\[(.*)\]\s*$")
+
+
+def _block_lines(text_lines: list[str]) -> dict[int, str]:
+    """Line number -> block name, for every line inside a `record_kinds:` or `edge_facets:`
+    block (its head included): from the head to the next non-blank line at column 0."""
+    owned: dict[int, str] = {}
+    block = None
+    for n, raw in enumerate(text_lines, 1):
+        m = _BLOCK_HEAD_RE.match(raw)
+        if m:
+            block = m.group(1)
+            owned[n] = block
+            continue
+        if block is None:
+            continue
+        if raw.strip() and not raw[0].isspace() and not raw.startswith("#"):
+            block = None
+            continue
+        owned[n] = block
+    return owned
+
+
+def _flow_list(inner: str) -> list[str]:
+    inner = inner.strip()
+    return [x.strip().strip("\"'") for x in inner.split(",")] if inner else []
+
+
+def _read_schema_blocks(f: Path, text_lines: list[str], owned: dict[int, str],
+                        cfg: dict) -> None:
+    """The strict reader of `record_kinds:` and `edge_facets:` (stdlib only, Python 3.9)."""
+    known = RECOMMENDED_VERBS | set(cfg.get("extra_verbs") or [])
+    issues = cfg["config_issues"]
+    kinds: dict[str, dict] = cfg["record_kinds"]
+    facets: dict[str, list[str]] = cfg["edge_facets"]
+    kind_line: dict[str, int] = {}
+    current = None
+
+    def bad(n: int, msg: str) -> None:
+        issues.append(Issue(f, n, "error", "bad-config", msg))
+
+    for n in sorted(owned):
+        raw = text_lines[n - 1]
+        block = owned[n]
+        if _BLOCK_HEAD_RE.match(raw):
+            current = None
+            continue
+        if not raw.strip() or raw.strip().startswith("#"):
+            continue
+        if block == "record_kinds":
+            km = _KIND_RE.match(raw)
+            if km:
+                name = km.group(1)
+                if name in kinds:
+                    bad(n, f"record kind `{name}` declared twice (also at line "
+                           f"{kind_line[name]})")
+                    current = None
+                    continue
+                kinds[name] = {}
+                kind_line[name] = n
+                current = name
+                continue
+            lm = _KIND_LIST_RE.match(raw)
+            if lm and current is not None:
+                key = lm.group(1)
+                if key in kinds[current]:
+                    bad(n, f"record kind `{current}` has two `{key}:` lists")
+                    continue
+                vals = _flow_list(lm.group(2))
+                kinds[current][key] = vals
+                if key == "edges":
+                    for v in vals:
+                        if v not in known:
+                            bad(n, f"record kind `{current}` allows edge verb `{v}`, which is "
+                                   "neither a recommended verb nor in `extra_verbs`")
+                continue
+            bad(n, f"`record_kinds:` line is not `  <node_type>:` or `    attrs|edges: [...]` "
+                   f"(a flow list): {raw.strip()!r}")
+            continue
+        fm_ = _FACET_RE.match(raw)
+        if not fm_:
+            bad(n, f"`edge_facets:` line is not `  <verb>: [keys]` (a flow list): "
+                   f"{raw.strip()!r}")
+            continue
+        verb = fm_.group(1)
+        if verb in facets:
+            bad(n, f"edge facet verb `{verb}` declared twice")
+            continue
+        if verb not in known:
+            bad(n, f"edge facet verb `{verb}` is neither a recommended verb nor in "
+                   "`extra_verbs`")
+        facets[verb] = _flow_list(fm_.group(2))
+    for name, spec in kinds.items():
+        for key in ("attrs", "edges"):
+            if key not in spec:
+                bad(kind_line[name], f"record kind `{name}` has no `{key}: [...]` list")
+                spec[key] = []
 
 
 def project_name(path: Path) -> str | None:
@@ -654,6 +1133,143 @@ def _is_ignored(f: Path, patterns: list[str]) -> bool:
         if bare and f"/{bare}/" in f"/{s}/":
             return True
     return False
+
+
+_CONFIG_CACHE: dict[Path, dict] = {}
+
+
+def config_for(path: Path) -> "tuple[Path | None, dict]":
+    """(repo root, its `.gmd/config.yml`) for a doc, cached per root."""
+    root = _repo_root(path.resolve())
+    if root is None:
+        return None, load_config(Path("/nonexistent-gmd-root"))
+    if root not in _CONFIG_CACHE:
+        _CONFIG_CACHE[root] = load_config(root)
+    return root, _CONFIG_CACHE[root]
+
+
+def schema_issues(doc: Doc, cfg: dict) -> list[Issue]:
+    """`schema-attr` / `schema-edge` (D2b `#d2-edges-schema`): a 0.2 doc whose
+    `metadata.node_type` is a declared record kind may carry only the kind's node-attribute keys
+    and edge verbs. A 0.1 doc, a doc with no node type and an undeclared kind are not checked;
+    a mention is not an edge."""
+    kinds = cfg.get("record_kinds") or {}
+    if doc.read_as != "0.2" or not doc.node_type or doc.node_type not in kinds:
+        return []
+    spec = kinds[doc.node_type]
+    allowed_attrs = set(spec.get("attrs") or [])
+    allowed_edges = set(spec.get("edges") or [])
+    out: list[Issue] = []
+    block_line: dict[tuple[str, str], int] = {}
+    for _h, (anchor, found, _ro) in doc.blocks.items():
+        for ln, k, _v in found:
+            if anchor is not None:
+                block_line.setdefault((anchor, k), ln)
+    for anchor, attrs in doc.attrs.items():
+        for k in attrs:
+            if k not in allowed_attrs:
+                ln = block_line.get((anchor, k), doc.node_ids.get(anchor, 1))
+                out.append(Issue(doc.path, ln, "error", "schema-attr",
+                                 f"node attribute `{k}` on `{{#{anchor}}}` is not in record kind "
+                                 f"`{doc.node_type}`'s attrs {sorted(allowed_attrs)}; a field "
+                                 "that names another node is an edge (`rel:`)"))
+    for ln, verb, _t in doc.rels:
+        if verb not in allowed_edges:
+            out.append(Issue(doc.path, ln, "error", "schema-edge",
+                             f"edge verb `{verb}` is not in record kind `{doc.node_type}`'s "
+                             f"edges {sorted(allowed_edges)}"))
+    return out
+
+
+def _git_batch_check(root: Path, shas: list[str]
+                     ) -> "tuple[dict[str, str] | None, str | None]":
+    """One `git cat-file --batch-check` per repository, bounded at 5 s: sha -> `ok` (a commit),
+    `missing` or `ambiguous`; or (None, why it could not run). The `^{commit}` peel makes a
+    blob's or a tree's sha `missing`."""
+    import subprocess
+    inp = "".join(f"{s}^{{commit}}\n" for s in shas)
+    cmd = ["git", "--git-dir", str(root / ".git"), "cat-file", "--batch-check"]
+    try:
+        p = subprocess.run(cmd, input=inp, capture_output=True, text=True,
+                           timeout=COMMIT_CHECK_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        return None, f"`git cat-file --batch-check` timed out after {COMMIT_CHECK_TIMEOUT:g} s"
+    except OSError as e:
+        return None, f"git cannot run ({type(e).__name__}: {e})"
+    if p.returncode != 0:
+        why = (p.stderr.strip().splitlines() or [f"exit {p.returncode}"])[0]
+        return None, f"`git cat-file --batch-check` failed: {why}"
+    got = p.stdout.splitlines()
+    if len(got) != len(shas):
+        return None, (f"`git cat-file --batch-check` answered {len(got)} lines for "
+                      f"{len(shas)} refs")
+    answers: dict[str, str] = {}
+    for s, ln in zip(shas, got):
+        parts = ln.split()
+        if ln.endswith(" missing"):
+            answers[s] = "missing"
+        elif ln.endswith(" ambiguous"):
+            answers[s] = "ambiguous"
+        elif len(parts) >= 2 and parts[1] == "commit":
+            answers[s] = "ok"
+        else:
+            answers[s] = ln.strip() or "no answer"
+    return answers, None
+
+
+def commit_issues(docs: list[Doc]) -> list[Issue]:
+    """`dangling-commit` / `commit-unchecked` (D2b `#d2-edges-commit`): every well-formed
+    `[[commit:<sha>]]` of a 0.2 doc resolves in the doc's repository, existence only. One
+    batch-check per repository per run; outside a checkout, or when git cannot answer, each
+    ref is the warning `commit-unchecked`, never resolved."""
+    by_root: dict[Path, list[tuple[Doc, int, str]]] = {}
+    out: list[Issue] = []
+    for d in docs:
+        for ln, ref in d.commit_refs:
+            sha = ref[len(COMMIT_PREFIX):]
+            if not COMMIT_SHA_RE.match(sha):
+                continue  # bad-commit-ref, reported by parse_doc
+            root = _repo_root(d.path.resolve())
+            if root is None:
+                out.append(Issue(d.path, ln, "warn", "commit-unchecked",
+                                 f"[[{ref}]] is not checked: the doc is outside any git "
+                                 "checkout"))
+                continue
+            by_root.setdefault(root, []).append((d, ln, sha))
+    for root, refs in by_root.items():
+        shas = sorted({s for _d, _l, s in refs})
+        answers, why = _git_batch_check(root, shas)
+        for d, ln, sha in refs:
+            if answers is None:
+                out.append(Issue(d.path, ln, "warn", "commit-unchecked",
+                                 f"[[commit:{sha}]] is not checked in {root}: {why}"))
+            elif answers.get(sha) != "ok":
+                out.append(Issue(d.path, ln, "error", "dangling-commit",
+                                 f"[[commit:{sha}]]: git answers `{answers.get(sha)}` in "
+                                 f"{root}"))
+    return out
+
+
+def gmd02_issues(target_docs: list[Doc]) -> list[Issue]:
+    """The GMD 0.2 checks that read beyond one file: config faults (once per config), record
+    schemas, commit refs and views."""
+    out: list[Issue] = []
+    seen_roots: set = set()
+    for d in target_docs:
+        root, cfg = config_for(d.path)
+        if root is not None and root not in seen_roots:
+            seen_roots.add(root)
+            out.extend(cfg.get("config_issues") or [])
+        out.extend(schema_issues(d, cfg))
+    out.extend(commit_issues([d for d in target_docs if d.read_as == "0.2"]))
+    for d in target_docs:
+        out.extend(view_issues(d))
+    return out
+
+
+def view_issues(doc: Doc) -> list[Issue]:
+    """Views are slice C; a doc without a view has none."""
+    return []
 
 
 def _parse_args(argv: list[str]) -> tuple[list[str], list[str], int | None, bool, bool]:
@@ -770,6 +1386,8 @@ def main(argv: list[str]) -> int:
             return
         if report_issues:
             all_issues.extend(issues)
+            if doc.gmd_version is not None:
+                target_docs.append(doc)
         if doc.gmd_version is None or doc.type_refused:
             return
         key = doc.doc_id or f.stem
@@ -782,10 +1400,14 @@ def main(argv: list[str]) -> int:
             return
         docs[key] = doc
 
+    target_docs: list[Doc] = []
     for f in target_files:
         _ingest(f, report_issues=True)
     for f in scope_files:
         _ingest(f, report_issues=False)
+
+    # GMD 0.2 (task 35.0): config faults, record schemas and commit refs of the targets.
+    all_issues.extend(gmd02_issues(target_docs))
 
     # Every file is ALSO addressable by its filename stem, regardless
     # of `id` / `name`. Lets cross-refs use the stable filename even

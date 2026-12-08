@@ -254,7 +254,13 @@ def audit_file(path: Path) -> FileReport:
         # though, is read from the raw line — an agent needs what the file
         # actually says, not a version with its code spans blanked out.
         scan = lint.strip_inline_code(raw)
-        anchored_ids.update(m.group(1) for m in ANCHOR_RE.finditer(scan))
+        # Register what lint and the store register (bug-179, 2026-11-09): only
+        # the first id on a line, and none on a `rel:` line — so a proposed slug
+        # is never judged against an id the graph does not have.
+        if not raw.startswith("rel:"):
+            first = ANCHOR_RE.search(scan)
+            if first:
+                anchored_ids.add(first.group(1))
         hm = HEADING_RE.match(scan)
         if hm and not ANCHOR_RE.search(scan):
             raw_hm = HEADING_RE.match(raw.rstrip())
