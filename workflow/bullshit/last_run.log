@@ -201,3 +201,5 @@
 2026-12-07T13:49:25-0800 commit=fa8d1db0 verdict=DIRTY findings=1 (0B/0G/1S/0M; B2 stays open) report=bsd-0931-p2-fa8d1db0.md
 2026-12-08T01:41:50-0800 commit=8c40228d verdict=DIRTY findings=7 (2B/0G/3S/2M) report=bsd-331-8c40228d.md
 2026-12-08T03:05:19-0800 commit=b2aebaa4 verdict=CLEAN findings=4 (0B/0G/2S/2M; pass 2: B1, B2, S1 hold) report=bsd-331-8c40228d.md#pass-2
+2026-12-08T03:06:58-0800 commit=500ac0ef verdict=DIRTY findings=6 (1B/0G/3S/2M) report=bsd-350-500ac0ef.md
+2026-12-08T03:15:45-0800 commit=500ac0ef verdict=DIRTY findings=7 (2B/0G/3S/2M; rating correction: S1's code half is B2) report=bsd-350-500ac0ef.md
