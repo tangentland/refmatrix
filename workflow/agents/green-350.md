@@ -154,3 +154,19 @@ limits: tool_calls=800 commits=25 lane_runs=12 active_min=420
   stay where they are not RED's cases. Merge `red-350b` when the lead sends its sha, make
   RED's B1 and B2 tests pass, never change them, and run them with yours once at your
   committed sha.
+- **A6 (2026-12-08, the lead): GREEN of 350-B1's round 3.** bsd-350's pass 2
+  (`bsd-350-500ac0ef#pass-2`, master `3c637dca`) keeps 350-B1 open on the background flushes
+  and the daemon legs. RED is red-350c at `0b99edd0` (clone `/Volumes/littlebig/refmatrix-red-350`,
+  cut from your `5884dc12`; tests `6b823fad` + the lead's `anchors_removed_names` exemption on
+  the background route; E table `red-350c.md#e-table`; `src/` untouched). Merge it and make its
+  tests pass without editing them. **Ruling (the lead), the surface:** `_sync_paths` appends
+  each nonzero counter of the pass's report to the sync.log line both flushes share, as
+  ` <name>=<n>` tokens; no new log. Fix the class, not the site: every route that runs the GMD
+  pass and writes no report (the daemon watch flush, the edit hook's async flush) carries it.
+  **Run** red-350c's tests and your touched files' tests on a lane at your committed sha (the
+  census file and `tests/test_gmd_edit_keeps_anchors.py` at least); a `#round-3` section in
+  your summary with the sha and the tallies; send the lead your sha. bsd-350 then re-runs its
+  kill and survivor bundles plus a D2-only mutant. `lane_runs` keeps one spare for the
+  deployed bug-488.
+
+limits: tool_calls=800 commits=25 lane_runs=13 active_min=420
