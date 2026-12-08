@@ -71,7 +71,7 @@ def _write_content_hash(store: Store, eid: int, content_hash: str) -> None:
     write is fast: hash match -> skip both passes for this file."""
     con = store._connect()
     row = con.execute(
-        "SELECT meta FROM entities WHERE id=?", (eid,)
+        "SELECT meta, kind, name, path, tldr FROM entities WHERE id=?", (eid,)
     ).fetchone()
     try:
         existing = json.loads(row[0]) if row and row[0] else {}
@@ -92,6 +92,12 @@ def _write_content_hash(store: Store, eid: int, content_hash: str) -> None:
         (json.dumps(existing), time.time(), eid),
     )
     con.commit()
+    # Logged as the row's `entity` event (task 33.1 AC-4): it is the one write that changes a
+    # re-derived memory row's meta now that an unchanged upsert logs nothing, and a replay
+    # then holds the same meta as the catalog (red-331 spec issue 3).
+    if row is not None:
+        store._log_event("entity", kind=row[1], name=row[2], path=row[3], tldr=row[4],
+                         meta=existing)
 
 
 def prestage_hashes(store: Store, paths: list[Path], *,
