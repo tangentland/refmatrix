@@ -97,3 +97,13 @@ The limits match green-350's: six decisions, a 247-record migration, 30 RED case
 list and the live check (feedback: limits yield to correctness).
 
 ## Amendments {#amendments}
+- **A1 (green-353's asks 2 and 3 and its R6 report, 2026-12-08):** (ask 2) **(1), L605**: the
+  lead's merge carries the migration in one commit (`--no-commit` merge of `green-353~1`, the
+  migration run, `git add` of its outputs only); your branch keeps its shape. (ask 3) **(a)**:
+  lane_runs to 25, for the 18 mutants (two at a time, each on its killing test's file) and one
+  final verify at the final sha. (R6) the fixture is RED's: red-353 gives each clone its own
+  commit (A3 on its brief); merge red-353's fix before the final verify, and R6 passes there.
+  Until then report R6 as failing for the fixture reason, never edit it. Merge master for this
+  amendment.
+
+limits: tool_calls=700 commits=25 lane_runs=25 active_min=420
