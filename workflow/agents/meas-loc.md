@@ -87,3 +87,9 @@ limits: tool_calls=450 commits=10 lane_runs=1 active_min=150
   registry rows and rep-365 anchors needed, never those files whole; no `git log -p` or
   whole-file blame or diff on screen, no re-reading a file it wrote; orient recall at `--k 5`;
   no subagents; the report written once from the tallies.
+- **A3 (ask: scope; report `#asks` Q1, answered at the merge):** a second labeller
+  for a kappa on the 40 adjudicated sites → no: L3 is not built as a locator (a scored
+  candidate at most), and L2's choice stands on the main sample alone.
+- **A4 (ask: scope; report `#asks` Q2):** the L577 withdraw sweep keyed on the literal's miss
+  goes into POP row wh's `bug-site.py` spec → yes: a row whose literal matches nothing is a
+  withdraw candidate; an L2 hit there reads "changed, candidate", never a located site.

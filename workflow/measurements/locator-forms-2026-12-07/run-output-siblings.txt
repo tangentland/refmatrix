@@ -1,0 +1,58 @@
+# Registry rows: 642 (open 211 + finished)
+  site tier counts: {'text': 469, 'path-only': 45, 'none': 101, 'fix': 26, 'l578': 1}
+  rows whose own text names a function in src: 470/642 = 0.732
+  rows with a function by text or fix commit: 496/642 = 0.773
+  rows naming a src .py path that resolves (any tier): 443/642 = 0.690
+
+# The replay's earlier-bug pairs
+| defect | tier | funcs | prior | tier | funcs | MinHash | exact Jaccard | fp Jaccard |
+|---|---|---|---|---|---|---|---|---|
+| 31a-spec-r1-B1 | none | - | bug-214 | none | - | - | - | - |
+| cah-r1-b-1 | text | stm.py:session_id | bug-103 | text | cli.py:export;cli.py:focus;cli.py:focus_hook | 0.008 | 0.005 | 0.000 |
+| cah-r1-b-2 | fix | cli.py:_memory_recall_impl;cli.py:_precompact_hook;cli.py:_recall_state_handoff;cli.py:han | bug-103 | text | cli.py:export;cli.py:focus;cli.py:focus_hook | 0.047 | 0.033 | 0.025 |
+| t02-r1-S3 | fix | daemon.py:Daemon._join_pool_workers_for_host;daemon.py:Daemon.serve_forever | bug-051 | text | daemon.py:Daemon._final_flush;daemon.py:Daemon.serve_forever;daemon.py:_StopDeadline.budge | 0.891 | 0.949 | 0.944 |
+| b318-r1-B1 | fix | cli.py:_git_call_repo;cli.py:_git_head_line;cli.py:_git_milestone_calls;cli.py:_recall_sta | bug-103 | text | cli.py:export;cli.py:focus;cli.py:focus_hook | 0.344 | 0.312 | 0.296 |
+| i1e-r1-B2 | fix | checks.py:Report.as_dict;checks.py:builtin_fixed_is_reachable;checks.py:format_report;chec | bug-253 | none | - | - | - | - |
+| h1c2-r1-B1 | fix | cli.py:init;compose.py:Backup._fresh_dir;compose.py:Backup.save;compose.py:Standing.versio | bug-387 | text | compose.py:_decide;compose.py:keep_id;compose.py:render;coref.py:apply;hooks.py:install_co | 0.086 | 0.117 | 0.106 |
+| 0904-B2 | fix | __init__.py:_resolve_query_env;hub_cmds.py:_curator_line_already_said;hub_cmds.py:curator_ | bug-080 | text | learn_switch.py:_marker_present;learn_switch.py:decision | 0.023 | 0.029 | 0.038 |
+| 0902-r1-B1 | text | checks.py:_error_text;checks.py:_short_row_error | bug-418 | text | checks.py:_error_text;checks.py:_names_mutant_and_log;checks.py:builtin_seen_failing | 1.000 | 1.000 | 1.000 |
+| bug-285 | text | stm.py:_say_corrupt;stm.py:focus_graph_problem;stm.py:pre_prompt_state;verbs.py:session | bug-268 | text | cli.py:context;cli.py:telemetry;stm.py:HookEnvelope.prompt;stm.py:Stm._ingest_into_graph;s | 1.000 | 1.000 | 1.000 |
+| bug-208 | text | handoff.py:_ss_update_index;handoff.py:compose_save_state;memory_index.py:_atomic_write_te | bug-142 | text | taxonomy.py:add_tag;taxonomy.py:load;taxonomy.py:remove_tag;taxonomy.py:save | 0.008 | 0.014 | 0.008 |
+| bug-199 | text | coref.py:apply;memory_index.py:_index_hook_wins;memory_index.py:check;memory_index.py:repa | bug-050 | text | memory_index.py:_first_prose;memory_index.py:check;memory_index.py:collect;memory_index.py | 1.000 | 1.000 | 1.000 |
+| bug-253 | none | - | bug-127 | none | - | - | - | - |
+| bug-563 | text | hub_cmds.py:curator;ingest_gmd.py:_SourcePathIndex.moved;verbs.py:_curator_line._trailer;v | bug-414 | text | ingest_cmds.py:init | 0.008 | 0.005 | 0.005 |
+| bug-565 | text | stm.py:Stm.record;stm.py:call_log_append;stm_capture.py:call_text | bug-333 | text | instructions.py:failure_report | 0.008 | 0.006 | 0.004 |
+| bug-575 | text | verbs.py:session | bug-561 | none | - | - | - | - |
+| bug-634 | text | daemon.py:_daemon_bind;daemon.py:_op_partition_list;daemon.py:_op_stats | bug-626 | text | daemon.py:_read_with_fallback;verbs.py:snapshot_read | 0.039 | 0.023 | 0.018 |
+| bug-649 | none | - | bug-253 | none | - | - | - | - |
+
+scorable pairs: 13 of 18
+
+# AUC of the 13 true pairs against each null (Hanley-McNeil 95%)
+resolvable registry rows 496; same-file pool 21833 pairs
+| null | n | MinHash AUC | exact Jaccard AUC | fp Jaccard AUC | null median MinHash |
+|---|---|---|---|---|---|
+| random bug pairs | 2000 | 0.817 [0.68, 0.96] | 0.840 [0.70, 0.97] | 0.805 [0.66, 0.95] | 0.008 |
+| same-file bug pairs | 2000 | 0.609 [0.45, 0.77] | 0.613 [0.45, 0.78] | 0.607 [0.44, 0.77] | 0.031 |
+| random function pairs (base) | 2000 | 0.968 [0.90, 1.00] | 0.971 [0.91, 1.00] | 0.933 [0.84, 1.00] | 0.000 |
+true pairs MinHash: median 0.047, min 0.008, max 1.000
+
+# Rank of the prior's function among all src functions at the defect's tree (exact shingle Jaccard; fp Jaccard), and among the registry's resolvable rows (MinHash)
+| defect | prior | corpus | rank (Jaccard) | rank (fp) | prior mapped | registry rank / rows |
+|---|---|---|---|---|---|---|
+| cah-r1-b-1 | bug-103 | 2603 | 628 | 110 | same | 111 / 496 |
+| cah-r1-b-2 | bug-103 | 2603 | 268 | 257 | same | 188 / 496 |
+| t02-r1-S3 | bug-051 | 2557 | 1 | 1 | same | 4 / 496 |
+| b318-r1-B1 | bug-103 | 2633 | 1 | 1 | same | 3 / 496 |
+| h1c2-r1-B1 | bug-387 | 3100 | 4 | 5 | own | 21 / 496 |
+| 0904-B2 | bug-080 | 3307 | 505 | 2135 | same | 228 / 496 |
+| 0902-r1-B1 | bug-418 | 3228 | 1 | 1 | same | 1 / 496 |
+| bug-285 | bug-268 | 2597 | 1 | 1 | same | 1 / 495 |
+| bug-208 | bug-142 | 2434 | 1 | 1 | same | 242 / 495 |
+| bug-199 | bug-050 | 2434 | 1 | 1 | own | 1 / 495 |
+| bug-563 | bug-414 | 3639 | 1449 | 1399 | same | 284 / 495 |
+| bug-565 | bug-333 | 3639 | 925 | 744 | same | 220 / 495 |
+| bug-634 | bug-626 | 3670 | 219 | 348 | same | 38 / 495 |
+Jaccard: median rank 4; top 1 6, top 10 7, top 50 7 of 13
+fp: median rank 5; top 1 6, top 10 7, top 50 7 of 13
+registry MinHash: median rank 38; top 1 3, top 10 5, top 50 7 of 13

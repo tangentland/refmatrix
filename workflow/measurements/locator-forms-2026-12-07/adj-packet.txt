@@ -1,0 +1,754 @@
+=== 1  502c2e5b  src/refmatrix/store.py  (Store.purge_path)
+    6201         """Remove every entity (file + per-function) anchored at abs_path.
+    6202         Returns the number of *entities* removed. Scoped to the active
+    6203         partition so two partitions tracking the same path stay isolated."""
+    6204         con = self._connect()
+>>  6205         rows = [
+    6206             (r[0], r[1]) for r in con.execute(
+    6207                 "SELECT id, kind FROM entities WHERE partition_id=? AND path=?",
+    6208                 (self._partition_id, abs_path),
+    6209             )
+  --- A: src/refmatrix/store.py:7122  (Store.purge_path)
+    7120         / `forget_by_selector`, which this guard does not touch."""
+    7121         con = self._connect()
+>>  7122         found = [
+    7123             (r[0], r[1], r[2]) for r in con.execute(
+    7124                 "SELECT id, kind, name FROM entities WHERE partition_id=? AND path=?",
+
+=== 2  74051929  src/refmatrix/daemon.py  (_op_query)
+    5557     strict = bool(args.get("strict", False))
+    5558     limit = int(args.get("limit", 50))
+    5559     name_filter = args.get("name_filter")
+    5560     explain = bool(args.get("explain", False))
+>>  5561     _q_part = args.get("partition") or d._st()._partition_name
+    5562 
+    5563     def _run(s):
+    5564         qe = QueryEngine(s, include_noise=include_noise, strict=strict)
+    5565         result = qe.run_pql(expr) if is_pql else qe.run(expr)
+  --- A: src/refmatrix/daemon.py:5683  (_op_query)
+    5681     name_filter = args.get("name_filter")
+    5682     explain = bool(args.get("explain", False))
+>>  5683     _q_part = args.get("partition") or d._st().home_partition
+    5684 
+    5685     def _run(s):
+
+=== 3  502c2e5b  src/refmatrix/daemon.py  (Daemon._start_watcher._enqueue_curator)
+    3117 
+    3118             Format: one JSON object per line — {ts, path, reason}. A
+    3119             SessionStart hook reads + drains this so Claude knows to
+    3120             dispatch the gmd-curator subagent."""
+>>  3121             import json as _json
+    3122             keep = [p for p in paths if is_curator_relevant(Path(p))]
+    3123             if not keep:
+    3124                 return 0
+    3125             now = time.time()
+  --- A: src/refmatrix/daemon.py:3543  (Daemon._start_watcher._enqueue_curator)
+    3541             the count of paths it lost (C8); its `.tmp` is reaped by the next
+    3542             startup sweep."""
+>>  3543             from refmatrix import gmd_curator
+    3544             keep = [p for p in paths if is_curator_relevant(Path(p))]
+    3545             if not keep:
+
+=== 4  502c2e5b  src/refmatrix/cli.py  (_RecallCall.echo)
+   12874         spanned by its `"name"` members (`context.name_spans`); a text payload (the table,
+   12875         GMD) brings `spans`, one per delivered row, recorded by its renderer (21.1 r2 #m1:
+   12876         text is never searched)."""
+   12877         click.echo(text)
+>> 12878         self.payload = (text + "\n").encode("utf-8")
+   12879         self.json_mode = json_mode
+   12880         self.spans = spans
+   12881 
+   12882     def close_row(self) -> None:
+  --- A: src/refmatrix/cli/memory_cmds.py:1515  (_RecallCall.echo)
+    1513         AC-7 / R8: its budget counted every byte, so the wire carries no extra one)."""
+    1514         click.echo(text, nl=nl)
+>>  1515         self.payload = (text + ("\n" if nl else "")).encode("utf-8")
+    1516         self.json_mode = json_mode
+    1517         self.spans = spans
+
+=== 5  502c2e5b  src/refmatrix/duckdb_view.py  (DuckCatalogView.read_connection)
+     128         )
+     129         return [r[0] for r in rows]
+     130 
+     131     def read_connection(self) -> ReadConnection:
+>>   132         return ReadConnection(self.con)
+  --- A: src/refmatrix/store.py:2165  (Store._read)
+    2163         the one SELECT entry point the read sites call.
+    2164         """
+>>  2165         return self._connect()
+    2166 
+    2167     def close(self) -> None:
+
+=== 6  502c2e5b  src/refmatrix/daemon.py  (_op_memory_reclassify)
+    5240 
+    5241 
+    5242 def _op_memory_reclassify(d: Daemon, args: dict) -> dict:
+    5243     """Bulk-change memory mtype in a partition (selector: like/names/from_mtype)."""
+>>  5244     with d._store_lock, d._st().with_partition(_memory_partition(d, args)):
+    5245         res = d._st().reclassify_memories(
+    5246             to_mtype=args["to_mtype"], like=args.get("like"),
+    5247             names=args.get("names"), from_mtype=args.get("from_mtype"),
+    5248             dry_run=bool(args.get("dry_run")),
+  --- A: src/refmatrix/daemon.py:6260  (_op_memory_reclassify)
+    6258 def _op_memory_reclassify(d: Daemon, args: dict) -> dict:
+    6259     """Bulk-change memory mtype in a partition (selector: like/names/from_mtype)."""
+>>  6260     with _daemon_bind(d, _memory_partition(d, args)):
+    6261         res = d._st().reclassify_memories(
+    6262             to_mtype=args["to_mtype"], like=args.get("like"),
+
+=== 7  74051929  src/refmatrix/daemon.py  (_op_merge_verb_aliases)
+    5512     linkage_type), in-process under the writer lock — so a supervised daemon
+    5513     never has to be stopped. Idempotent; snapshot refreshed on any merge."""
+    5514     from refmatrix.store import _VERB_ALIASES
+    5515     results = []
+>>  5516     with d._store_lock:
+    5517         for legacy, canon in _VERB_ALIASES.items():
+    5518             results.append(d._st().merge_verb_alias(legacy, canon))
+    5519     if any(r["merged"] for r in results):
+    5520         # merge_verb_alias rewrites the forward index + bitmaps with direct
+  --- A: src/refmatrix/daemon.py:4309  (_daemon_bind)
+    4307     `with_partition` always has (L522 q3; refusing it is 23.1's `create=False`). This is
+    4308     23.1 R1's `daemon_bind` without `create=False` and the handle (L522 q2)."""
+>>  4309     lock = d._store_lock
+    4310     if wait_s is None:
+    4311         cm = lock
+  --- B: src/refmatrix/daemon.py:5638  (_op_merge_verb_aliases)
+    5636     from refmatrix.store import _VERB_ALIASES
+    5637     results = []
+>>  5638     with _daemon_bind(d):
+    5639         for legacy, canon in _VERB_ALIASES.items():
+    5640             results.append(d._st().merge_verb_alias(legacy, canon))
+
+=== 8  502c2e5b  src/refmatrix/cli.py  (_memory_recall_impl._degrade_or_raise)
+   12354             raise click.ClickException(f"{c}")
+   12355         # R4 (21.1): classified by exception TYPE under the hook's budget (a refused or reset
+   12356         # connection degrades too, and is an `error`, not a budget skip). The recorder gets the
+   12357         # RAW exception; the words are the classifier's (plan-3 task 3.6 S2).
+>> 12358         rec.degraded(e)
+   12359         click.echo(f"# rmx: warning: recall skipped: {c}", err=True)
+   12360         if as_json:
+   12361             click.echo("[]")
+   12362         elif as_gmd:
+  --- A: src/refmatrix/cli/memory_cmds.py:1000  (_memory_recall_impl._degrade_or_raise)
+     998         # `ConnectionRefusedError` and a mid-answer close `JSONDecodeError` (both `error`),
+     999         # never the busy wrapper's `skipped_budget` (2026-11-13).
+>>  1000         rec.degraded(_raw_transport_cause(e))
+    1001         click.echo(f"# rmx: warning: recall skipped: {c}", err=True)
+    1002         if pack:
+
+=== 9  341295f9  src/refmatrix/daemon.py  (_op_partition_add)
+    4480     import time as _time
+    4481     name = args["name"]
+    4482     kind = args.get("kind", "repo")
+    4483     root_path = args.get("root_path")
+>>  4484     with d._store_lock:
+    4485         con = d._st()._connect()
+    4486         con.execute(
+    4487             "INSERT OR IGNORE INTO partitions(name, kind, root_path, created_at) "
+    4488             "VALUES (?, ?, ?, ?)",
+  --- A: src/refmatrix/daemon.py:5143  (_op_partition_add)
+    5141     kind = args.get("kind", "repo")
+    5142     root_path = args.get("root_path")
+>>  5143     with _daemon_bind(d):
+    5144         con = d._st()._connect()
+    5145         con.execute(
+  --- B: src/refmatrix/daemon.py:4309  (_daemon_bind)
+    4307     `with_partition` always has (L522 q3; refusing it is 23.1's `create=False`). This is
+    4308     23.1 R1's `daemon_bind` without `create=False` and the handle (L522 q2)."""
+>>  4309     lock = d._store_lock
+    4310     if wait_s is None:
+    4311         cm = lock
+
+=== 10  502c2e5b  src/refmatrix/stm.py  (Stm._save_tasks)
+    1558             return []
+    1559 
+    1560     def _save_tasks(self, stack: list[dict]) -> None:
+    1561         self._dir.mkdir(parents=True, exist_ok=True)
+>>  1562         tmp = self._tasks_path.with_suffix(".json.tmp")
+    1563         tmp.write_text(json.dumps(stack, indent=2))
+    1564         tmp.replace(self._tasks_path)
+    1565 
+    1566     def current_task_desc(self) -> str | None:
+  --- A: src/refmatrix/stm.py:1926  (Stm._save_tasks)
+    1924         _require_rmw_held(self._tasks_path)
+    1925         self._dir.mkdir(parents=True, exist_ok=True)
+>>  1926         tmp = _tmp_for(self._tasks_path)
+    1927         tmp.write_text(json.dumps(stack, indent=2))
+    1928         tmp.replace(self._tasks_path)
+
+=== 11  74051929  src/refmatrix/daemon.py  (_op_flush_queue)
+    4100 def _op_flush_queue(d: Daemon, args: dict) -> dict:
+    4101     from refmatrix import sync as syncmod
+    4102     proot = Path(args.get("project_root") or Path.cwd()).resolve()
+    4103     semantic = bool(args.get("semantic"))
+>>  4104     with d._store_lock:
+    4105         report = syncmod.flush_queue(
+    4106             d._st(), project_root=proot, semantic=semantic,
+    4107             cancel_check=d._shutdown_event.is_set,
+    4108         )
+  --- A: src/refmatrix/daemon.py:4309  (_daemon_bind)
+    4307     `with_partition` always has (L522 q3; refusing it is 23.1's `create=False`). This is
+    4308     23.1 R1's `daemon_bind` without `create=False` and the handle (L522 q2)."""
+>>  4309     lock = d._store_lock
+    4310     if wait_s is None:
+    4311         cm = lock
+  --- B: src/refmatrix/daemon.py:4108  (_op_flush_queue)
+    4106     proot = Path(args.get("project_root") or Path.cwd()).resolve()
+    4107     semantic = bool(args.get("semantic"))
+>>  4108     with _daemon_bind(d):
+    4109         report = syncmod.flush_queue(
+    4110             d._st(), project_root=proot, semantic=semantic,
+
+=== 12  341295f9  src/refmatrix/cli.py  (schedule_add)
+    3006     secs = _parse_duration(every)
+    3007     if not secs:
+    3008         raise click.ClickException(f"bad interval: {every}")
+    3009     sch.add_job(_root(), op, int(secs))
+>>  3010     console.print(f"[green]scheduled[/] {op} every {every} for {_root().parent.name}")
+    3011 
+    3012 
+    3013 @schedule.command("list")
+    3014 def schedule_list():
+  --- A: src/refmatrix/cli/hub_cmds.py:445  (schedule_add)
+     443         raise click.ClickException(f"bad interval: {every}")
+     444     sch.add_job(_cli._root(), op, int(secs))
+>>   445     _cli.console.print(f"[green]scheduled[/] {op} every {every} for {_cli._root().parent.name}")
+     446 
+     447 
+
+=== 13  502c2e5b  src/refmatrix/gmd_curator.py  (curator_queue_path)
+      22 DEFAULT_LINT = str(Path.home() / "claude_tools" / "gmd" / "lint.py")
+      23 
+      24 
+      25 def curator_queue_path(root: Path) -> Path:
+>>    26     return Path(root) / "curator.queue"
+      27 
+      28 
+      29 def read_queue(root: Path) -> list[str]:
+      30     p = curator_queue_path(root)
+  --- A: src/refmatrix/helix.py:62  (stm_dir)
+      60 
+      61 def stm_dir(root: Path) -> Path:
+>>    62     return Path(root) / "stm"
+      63 
+      64 
+  --- B: src/refmatrix/gmd_curator.py:41  (curator_spool_dir)
+      39 
+      40 def curator_spool_dir(root: Path) -> Path:
+>>    41     return Path(root) / SPOOL_DIR
+      42 
+      43 
+
+=== 14  74051929  src/refmatrix/stm.py  (Stm.task_swap)
+    1878 
+    1879     def task_swap(self) -> dict:
+    1880         stack = self._load_tasks()
+    1881         if len(stack) < 2:
+>>  1882             return {"swapped": False, "current": self.current_task_desc()}
+    1883         stack[-1], stack[-2] = stack[-2], stack[-1]
+    1884         self._save_tasks(stack)
+    1885         return {"swapped": True, "current": stack[-1]["desc"]}
+    1886 
+  --- A: src/refmatrix/stm.py:1992  (Stm.task_swap)
+    1990             stack = self._load_tasks()
+    1991             if len(stack) < 2:
+>>  1992                 return {"swapped": False, "current": stack[-1]["desc"] if stack else None}
+    1993             stack[-1], stack[-2] = stack[-2], stack[-1]
+    1994             self._save_tasks(stack)
+
+=== 15  502c2e5b  src/refmatrix/stm.py  (Stm._write_inflight)
+    1225             return {}
+    1226 
+    1227     def _write_inflight(self, d: dict) -> None:
+    1228         self._dir.mkdir(parents=True, exist_ok=True)
+>>  1229         tmp = self._inflight_path.with_suffix(".json.tmp")
+    1230         try:
+    1231             tmp.write_text(json.dumps(d))
+    1232             tmp.replace(self._inflight_path)
+    1233         except OSError:
+  --- A: src/refmatrix/verbs.py:4220  (_curator_line_said_before)
+    4218     except (OSError, ValueError) as e:
+    4219         warns.append(f"could not read the said-line state {p}: {type(e).__name__}: {e}")
+>>  4220     tmp = p.with_name(f".{p.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+    4221     try:
+    4222         p.parent.mkdir(parents=True, exist_ok=True)
+
+=== 16  74051929  src/refmatrix/daemon.py  (_op_partition_list)
+    5171 def _op_partition_list(d: Daemon, args: dict) -> dict:
+    5172     """List all partitions in the catalog. Routed through the daemon so
+    5173     `rmx partition list` doesn't try to grab the catalog lock the daemon
+    5174     already holds."""
+>>  5175     with d._store_lock:
+    5176         rows = d._st()._connect().execute(
+    5177             "SELECT id, name, kind, root_path, created_at "
+    5178             "FROM partitions ORDER BY id"
+    5179         ).fetchall()
+  --- A: src/refmatrix/daemon.py:5297  (_op_partition_list)
+    5295     `rmx partition list` doesn't try to grab the catalog lock the daemon
+    5296     already holds."""
+>>  5297     with _daemon_bind(d):
+    5298         rows = d._st()._connect().execute(
+    5299             "SELECT id, name, kind, root_path, created_at "
+  --- B: src/refmatrix/daemon.py:4309  (_daemon_bind)
+    4307     `with_partition` always has (L522 q3; refusing it is 23.1's `create=False`). This is
+    4308     23.1 R1's `daemon_bind` without `create=False` and the handle (L522 q2)."""
+>>  4309     lock = d._store_lock
+    4310     if wait_s is None:
+    4311         cm = lock
+
+=== 17  74051929  src/refmatrix/daemon.py  (Daemon._snapshot_catalog)
+    3107                     "since_last_s": now - self._last_snapshot_ts,
+    3108                 }
+    3109             snap_path = self._snapshot_file()
+    3110             tmp_path = snap_path.with_name(snap_path.name + ".tmp")
+>>  3111             with self._store_lock:
+    3112                 try:
+    3113                     self.store._connect().execute("CHECKPOINT")
+    3114                 except Exception as exc:
+    3115                     self._log(f"snapshot CHECKPOINT failed: {exc!r}")
+  --- A: src/refmatrix/daemon.py:4309  (_daemon_bind)
+    4307     `with_partition` always has (L522 q3; refusing it is 23.1's `create=False`). This is
+    4308     23.1 R1's `daemon_bind` without `create=False` and the handle (L522 q2)."""
+>>  4309     lock = d._store_lock
+    4310     if wait_s is None:
+    4311         cm = lock
+  --- B: src/refmatrix/daemon.py:3112  (Daemon._snapshot_catalog)
+    3110             snap_path = self._snapshot_file()
+    3111             tmp_path = snap_path.with_name(snap_path.name + ".tmp")
+>>  3112             with _daemon_bind(self):
+    3113                 try:
+    3114                     self.store._connect().execute("CHECKPOINT")
+
+=== 18  74051929  src/refmatrix/agent_limits.py  (_is_count)
+     196 # ---- the counts -------------------------------------------------------------------------------
+     197 
+     198 
+     199 def _is_count(r: dict) -> bool:
+>>   200     return "stop" not in r and "denied" not in r and isinstance(r.get("t"), (int, float)) \
+     201         and not isinstance(r.get("t"), bool)
+     202 
+     203 
+     204 def tally(rows: "list[dict]", now: "float | None" = None) -> dict:
+  --- A: src/refmatrix/agent_limits.py:215  (_is_count)
+     213 
+     214 def _is_count(r: dict) -> bool:
+>>   215     return "stop" not in r and "denied" not in r and "notice" not in r \
+     216         and isinstance(r.get("t"), (int, float)) and not isinstance(r.get("t"), bool)
+     217 
+
+=== 19  502c2e5b  src/refmatrix/cli.py  (_grep_stdin)
+    6226                    f"({total} lines matched)", err=True)
+    6227     if not gf["quiet"] and not any(gf[k] for k in _STDIN_MACHINE_KEYS):
+    6228         _grep_stdin_addendum(pattern, total)
+    6229 
+>>  6230     raise SystemExit(0 if total else 1)
+    6231 
+    6232 
+    6233 def _grep_stdin_addendum(pattern: str, total: int) -> None:
+    6234     """Append what rmx knows about PATTERN beneath the grep output.
+  --- A: src/refmatrix/cli/grep_cmds.py:557  (_grep_stdin)
+     555         _cli._grep_stdin_addendum(pattern, total)
+     556 
+>>   557     raise SystemExit(0 if total else 1)
+     558 
+     559 
+
+=== 20  502c2e5b  src/refmatrix/daemon.py  (_op_subject_upsert)
+    5365 
+    5366 def _op_subject_upsert(d: Daemon, args: dict) -> dict:
+    5367     """Upsert a durable subject node (ADR-0002) in the memory partition."""
+    5368     label = args["label"]
+>>  5369     with d._store_lock, d._st().with_partition(_memory_partition(d, args)):
+    5370         rec = d._st().upsert_subject(label)
+    5371     d._request_snapshot()
+    5372     return rec
+    5373 
+  --- A: src/refmatrix/daemon.py:6390  (_op_subject_upsert)
+    6388     """Upsert a durable subject node (ADR-0002) in the memory partition."""
+    6389     label = args["label"]
+>>  6390     with _daemon_bind(d, _memory_partition(d, args)):
+    6391         rec = d._st().upsert_subject(label)
+    6392     d._request_snapshot()
+
+=== 21  74051929  src/refmatrix/jsonl_ledger.py  (append)
+     164     out = AppendResult()
+     165     # ensure_ascii=True (ch-bsd i1b2 r1 #s-1): a lone surrogate in a row is escaped, as the
+     166     # handoff ledger wrote it before this helper, instead of raising UnicodeEncodeError.
+     167     line = json.dumps(row, sort_keys=True, ensure_ascii=True) + "\n"
+>>   168     with _locked(path):
+     169         if reap_due(path, now):
+     170             out.reap_ran = True
+     171             try:
+     172                 out.reaped = _reap_unlocked(path, now=now, keep_s=keep_s, row_epoch=row_epoch)
+  --- A: src/refmatrix/jsonl_ledger.py:169  (append)
+     167     # handoff ledger wrote it before this helper, instead of raising UnicodeEncodeError.
+     168     line = json.dumps(row, sort_keys=True, ensure_ascii=True) + "\n"
+>>   169     with locked(path):
+     170         if reap_due(path, now):
+     171             out.reap_ran = True
+
+=== 22  341295f9  src/refmatrix/cli.py  (memory_link)
+   13948         s.link(linkage, cid, m["id"], weight=weight)
+   13949         return {"src_id": m["id"], "concept_id": cid}
+   13950     result = _memory_write("link", local, **key, linkage=linkage, concept=concept,
+   13951                            weight=weight)
+>> 13952     console.print(
+   13953         f"[green]linked[/] memory:{src} --{linkage}--> concept:{concept} "
+   13954         f"(memory_id={result['src_id']}, concept_id={result['concept_id']})"
+   13955     )
+   13956 
+  --- A: src/refmatrix/cli/memory_cmds.py:1659  (memory_link)
+    1657     result = _memory_write("link", local, **key, linkage=linkage, concept=concept,
+    1658                            weight=weight)
+>>  1659     _cli.console.print(
+    1660         f"[green]linked[/] memory:{src} --{linkage}--> concept:{concept} "
+    1661         f"(memory_id={result['src_id']}, concept_id={result['concept_id']})"
+
+=== 23  502c2e5b  src/refmatrix/store.py  (Store.rename_partition)
+    1623         )
+    1624         con.commit()
+    1625         # Keep the in-memory binding correct if we renamed the active one.
+    1626         if self._partition_name == old:
+>>  1627             self._partition_name = new
+    1628 
+    1629     def merge_partition(
+    1630         self, src_name: str, dst_name: str, *, dry_run: bool = False,
+    1631         lock=None, chunk: int = 200, progress=None,
+  --- A: src/refmatrix/store.py:1728  (Store._merge_pending_refs)
+    1726                 "DELETE FROM pending_refs WHERE partition_id=? AND source_id NOT IN "
+    1727                 "(SELECT id FROM entities)", (dst_id,))
+>>  1728         return merged, dropped
+    1729 
+    1730     def merge_partition(
+  --- B: src/refmatrix/store.py:1687  (Store.rename_partition)
+    1685         # Home follows a rename of home (bug-586 R1): the one place home moves.
+    1686         if self._home_partition == old:
+>>  1687             self._home_partition = new
+    1688 
+    1689     def _merge_pending_refs(self, con, src_id: int, dst_id: int,
+
+=== 24  502c2e5b  src/refmatrix/context.py  (_spans)
+    1649     for ln in lines:
+    1650         offs.append(pos)
+    1651         pos += len(ln.encode("utf-8")) + 1
+    1652     items: list[dict] = []
+>>  1653     for it, (li, body_li, block) in zip(named, locs):
+    1654         it = dict(it)
+    1655         it.pop("attached", None)        # text mode spans the body itself
+    1656         it["offset_bytes"] = offs[li]
+    1657         it["bytes"] = len(lines[li].split("\n", 1)[0].encode("utf-8"))
+  --- A: src/refmatrix/context.py:1798  (_spans)
+    1796         pos += len(ln.encode("utf-8")) + 1
+    1797     items: list[dict] = []
+>>  1798     for it, (li, body_li, block, (first, last)) in zip(named, locs):
+    1799         it = dict(it)
+    1800         it.pop("attached", None)        # text mode spans the body itself
+
+=== 25  74051929  src/refmatrix/stm.py  (_tmp_for)
+     125     other's temp file (`FileNotFoundError ... <session>.focus.json.tmp`, 15 live rows); S2
+     126     (bsd-i1b3 r1) fixed only the in-flight write. A hidden `.<name>.<pid>.tmp` never meets a
+     127     sibling process's, and no `*.json`/`*.jsonl` glob reads it. Every STM temp write takes its
+     128     name from here. The lost update under the read-modify-write is bug-332, not this."""
+>>   129     return p.with_name(f".{p.name}.{os.getpid()}.tmp")
+     130 
+     131 
+     132 def stm_dir(root: Path) -> Path:
+     133     return Path(root) / "stm"
+  --- A: src/refmatrix/stm.py:137  (_tmp_for)
+     135     share it. It stays hidden and ends in `.tmp`, so no `*.json`/`*.jsonl` glob reads it. The
+     136     lost update under a read-modify-write is `_rmw_locked`'s, not this."""
+>>   137     return p.with_name(f".{p.name}.{os.getpid()}.{threading.get_ident()}."
+     138                        f"{os.urandom(4).hex()}.tmp")
+     139 
+
+=== 26  502c2e5b  src/refmatrix/handoff.py  (_ss_update_index)
+     232     out, replaced = [], False
+     233     needle = f"]({mem_id}.md)"
+     234     for ln in lines:
+     235         if needle in ln:
+>>   236             out.append(line); replaced = True
+     237         else:
+     238             out.append(ln)
+     239     if not replaced:
+     240         out.append(line)
+  --- A: src/refmatrix/memory_index.py:1569  (_tiered_body.assemble)
+    1567         out: list = []
+    1568         for sline, mine in blocks:
+>>  1569             out.append(sline)
+    1570             out.extend(lines_of[e.id] for e in mine if e.id not in gone)
+    1571         shown: set = set()
+
+=== 27  74051929  src/refmatrix/daemon.py  (_op_embed_gc)
+    7154         kinds = list(kinds)
+    7155     dry_run = bool(args.get("dry_run"))
+    7156     partition = args.get("partition") or d._st()._partition_name
+    7157 
+>>  7158     with d._store_lock, d._st().with_partition(partition):
+    7159         result = d._st().gc_vectors(
+    7160             kinds=kinds, dim=emb.dim, dry_run=dry_run,
+    7161         )
+    7162     if not dry_run:
+  --- A: src/refmatrix/daemon.py:6139  (_read_with_fallback)
+    6137         if partition is None:
+    6138             return fn(st)
+>>  6139         with st.with_partition(partition):
+    6140             return fn(st)
+    6141 
+  --- B: src/refmatrix/daemon.py:7274  (_op_embed_gc)
+    7272     partition = args.get("partition") or d._st().home_partition
+    7273 
+>>  7274     with _daemon_bind(d, partition):
+    7275         result = d._st().gc_vectors(
+    7276             kinds=kinds, dim=emb.dim, dry_run=dry_run,
+
+=== 28  74051929  src/refmatrix/cli/ingest_cmds.py  (ingest_gmd)
+     985         collect_gmd_files, ingest_gmd_paths, prestage_hashes,
+     986         render_ignored_line, render_memory_skip_line,
+     987     )
+     988 
+>>   989     root = _cli._root()
+     990     resolved = [Path(t).resolve() for t in targets]
+     991     # Pin partition so --as-memory rows land where `rmx memory list/recall`
+     992     # will see them. The daemon's bound partition is the code-sync target
+     993     # and typically is NOT the caller's memory-<project> partition; without
+  --- A: src/refmatrix/cli/ingest_cmds.py:997  (ingest_gmd)
+     995     )
+     996 
+>>   997     resolved = [Path(t).resolve() for t in targets]
+     998     if is_global and not as_memory:
+     999         raise click.UsageError("--global goes with --as-memory: the global store takes memory "
+  --- B: src/refmatrix/cli/state_cmds.py:93  (save_state)
+      91     # bug-584 (L516): a store-less dir is refused before the handoff file, the promote or the
+      92     # bridge writes anything (the PreCompact form too: its wrapper counts the exit 1).
+>>    93     root = _cli._memory_write_root(
+      94         to_global=is_global, sources=[Path(memory_dir).resolve()] if memory_dir else [])
+      95     repo = root.parent
+
+=== 29  341295f9  src/refmatrix/cli.py  (focus_return)
+    1907     from a specific detour. The tangent stays in the full log."""
+    1908     r = _focus_verb(action="return", selector=selector)
+    1909     if r.get("returned") is None:
+    1910         console.print(f"[yellow]{r.get('error') or 'no open detours'}[/]")
+>>  1911         return
+    1912     console.print(f"[green]⤶ returned[/] from [bold]{r['returned']}[/] "
+    1913                   f"[dim](L{r.get('line')}, {r.get('remaining', 0)} detour(s) left)[/]")
+    1914     if r.get("focus"):
+    1915         console.print(f"  [dim]focus: {', '.join(r['focus'][:8])}[/]")
+  --- A: src/refmatrix/cli/focus_cmds.py:619  (focus_return)
+     617     if r.get("returned") is None:
+     618         _cli.console.print(f"[yellow]{r.get('error') or 'no open detours'}[/]")
+>>   619         return
+     620     _cli.console.print(f"[green]⤶ returned[/] from [bold]{r['returned']}[/] "
+     621                   f"[dim](L{r.get('line')}, {r.get('remaining', 0)} detour(s) left)[/]")
+
+=== 30  502c2e5b  src/refmatrix/daemon.py  (Daemon._start_heartbeat)
+    1340         import threading as _t
+    1341         if getattr(self, "_heartbeat_thread", None) and self._heartbeat_thread.is_alive():
+    1342             return
+    1343         self._heartbeat_stop = _t.Event()
+>>  1344         interval = float(os.environ.get("RMX_HEARTBEAT_S", str(HEARTBEAT_INTERVAL_S)) or "5")
+    1345         _touch = self._heartbeat_touch
+    1346 
+    1347         def _runner():
+    1348             stop = self._heartbeat_stop
+  --- A: src/refmatrix/daemon.py:1449  (Daemon._start_heartbeat)
+    1447             return
+    1448         self._heartbeat_stop = _t.Event()
+>>  1449         interval = env_float("RMX_HEARTBEAT_S", HEARTBEAT_INTERVAL_S, logger=__name__)
+    1450         _touch = self._heartbeat_touch
+    1451 
+
+=== 31  341295f9  src/refmatrix/supersede.py  (SupersedeView._load_edges)
+      85         self._load_edges(store)
+      86 
+      87     def _load_edges(self, store: "Store") -> None:
+      88         marks = ",".join("?" for _ in _VERBS)
+>>    89         edges = store._read().execute(
+      90             "SELECT el.concept_id AS src, el.entity_id AS tgt, lt.name AS verb "
+      91             "FROM entity_links el JOIN linkage_types lt ON lt.id = el.linkage_id "
+      92             f"WHERE lt.name IN ({marks})", _VERBS).fetchall()
+      93         if not edges:
+  --- A: src/refmatrix/supersede.py:103  (memory_edges)
+     101         " AND s.partition_id = ? AND (s.kind = 'memory' OR strpos(s.name, '#') > 0)",
+     102         [int(partition_id)])
+>>   103     rows = store._read().execute(
+     104         "SELECT el.concept_id AS src, el.entity_id AS tgt, lt.name AS verb, "
+     105         "s.kind AS sk, s.name AS sn, s.partition_id AS sp, "
+
+=== 32  e3a7f8ac  src/refmatrix/daemon.py  (_op_memory_recall)
+    7544             try:
+    7545                 docs = collect_rerank_docs(d.store, hits, k=k)
+    7546             except Exception as exc:
+    7547                 d._log(f"rerank doc collect failed: {exc!r}")
+>>  7548                 docs = None
+    7549         # Task 21.1 R10/R11: each hit carries its row's name, catalog kind, partition NAME
+    7550         # and mtype, so the caller's ONE emission site can log a `retrieved` event for every
+    7551         # hit (the hook's payload drops session/* rows, the retrieval does not) without a
+    7552         # per-hit round trip. One read query, the partition read from the row itself.
+  --- A: src/refmatrix/daemon.py:7566  (_op_memory_recall._search)
+    7564             except Exception as exc:
+    7565                 d._log(f"rerank doc collect failed: {exc!r}")
+>>  7566                 rdocs = None
+    7567         # Task 21.1 R10/R11: each hit carries its row's name, catalog kind, partition NAME
+    7568         # and mtype, so the caller's ONE emission site can log a `retrieved` event for every
+
+=== 33  341295f9  src/refmatrix/cli.py  (concept_timeline_cmd)
+   16060     (files/commits -> when touched) plus a git pickaxe for the authoritative
+   16061     code-introduction commit. Direct = a session names the concept; indirect =
+   16062     a session edited one of its files without naming it. A leg that fails or is
+   16063     skipped is said (`warnings`), never dropped."""
+>> 16064     res = _graph_verb(action="timeline", concept=concept, hops=hops, since=since,
+   16065                       until=until, k=k, git=not no_git)
+   16066     if as_json:
+   16067         click.echo(json.dumps(res, indent=2, default=str))
+   16068         return
+  --- A: src/refmatrix/cli/graph_cmds.py:295  (concept_timeline_cmd)
+     293     a session edited one of its files without naming it. A leg that fails or is
+     294     skipped is said (`warnings`), never dropped."""
+>>   295     res = _cli._graph_verb(action="timeline", concept=concept, hops=hops, since=since,
+     296                       until=until, k=k, git=not no_git)
+     297     if as_json:
+
+=== 34  341295f9  src/refmatrix/daemon.py  (_op_ingest_path)
+    3743         d._log(f"ingest-progress {phase} {detail}job={job_id} "
+    3744                f"elapsed={elapsed:.0f}s {path}")
+    3745 
+    3746     part = args.get("partition")
+>>  3747     d._store_lock.acquire()
+    3748     # The GMD pass's failure count rides back in the result (ch-bsd r1 #s2, ruling L112): its
+    3749     # stderr line lands in daemon.stderr.log, which the caller never reads.
+    3750     gmd_failed0 = getattr(d._st(), "gmd_pass_failures", 0)
+    3751     try:
+  --- A: src/refmatrix/daemon.py:4309  (_daemon_bind)
+    4307     `with_partition` always has (L522 q3; refusing it is 23.1's `create=False`). This is
+    4308     23.1 R1's `daemon_bind` without `create=False` and the handle (L522 q2)."""
+>>  4309     lock = d._store_lock
+    4310     if wait_s is None:
+    4311         cm = lock
+  --- B: src/refmatrix/daemon.py:4227  (_partition_keeping_yield._yield)
+    4225                 between()
+    4226         finally:
+>>  4227             d._store_lock.acquire()
+    4228             if d._st() is not st:
+    4229                 raise RuntimeError(
+  --- C: src/refmatrix/daemon.py:4412  (_op_ingest_path)
+    4410             progress_cb=_progress,
+    4411         )
+>>  4412     d._request_snapshot()
+    4413     gmd_failed = getattr(d._st(), "gmd_pass_failures", 0) - gmd_failed0
+    4414     removed = list(getattr(d._st(), "gmd_anchors_removed", []))
+
+=== 35  341295f9  src/refmatrix/cli.py  (_stream_ingest_progress._tail)
+     588                     continue
+     589                 if "ingest-progress " in line:
+     590                     msg = line.split("ingest-progress ", 1)[1]
+     591                     msg = msg.split(" job=", 1)[0].strip()
+>>   592                     console.print(f"[dim]  ⋯ {msg}[/]")
+     593 
+     594     t = threading.Thread(target=_tail, daemon=True)
+     595     t.start()
+     596     try:
+  --- A: src/refmatrix/cli/ingest_cmds.py:46  (_stream_ingest_progress._tail)
+      44                     msg = line.split("ingest-progress ", 1)[1]
+      45                     msg = msg.split(" job=", 1)[0].strip()
+>>    46                     _cli.console.print(f"[dim]  ⋯ {msg}[/]")
+      47 
+      48     t = threading.Thread(target=_tail, daemon=True)
+
+=== 36  341295f9  src/refmatrix/cli.py  (memory_bulk_forget)
+   14587     # filter matches nothing. Both calls go through the verb (task 3.4 R3).
+   14588     result = _bulk(True)
+   14589     count = len(result.get("ids", []))
+   14590     by_mtype = result.get("by_mtype", {})
+>> 14591     console.print(
+   14592         f"[bold]bulk-forget preview:[/] {count} memories selected"
+   14593     )
+   14594     for mt, n in sorted(by_mtype.items()):
+   14595         console.print(f"  {mt}: {n}")
+  --- A: src/refmatrix/cli/memory_cmds.py:2269  (memory_bulk_forget)
+    2267     count = len(result.get("ids", []))
+    2268     by_mtype = result.get("by_mtype", {})
+>>  2269     _cli.console.print(
+    2270         f"[bold]bulk-forget preview:[/] {count} memories selected"
+    2271     )
+
+=== 37  74051929  src/refmatrix/daemon.py  (Daemon._start_index_repair_tick._runner)
+    2671                     return
+    2672                 if self.store is None:
+    2673                     continue
+    2674                 try:
+>>  2675                     with self._store_lock:
+    2676                         r = self.store.repair_entity_links_index()
+    2677                     self._log(
+    2678                         f"periodic index repair: rows={r.get('row_count','?')}"
+    2679                     )
+  --- A: src/refmatrix/daemon.py:2676  (Daemon._start_index_repair_tick._runner)
+    2674                     continue
+    2675                 try:
+>>  2676                     with _daemon_bind(self):
+    2677                         r = self.store.repair_entity_links_index()
+    2678                     self._log(
+  --- B: src/refmatrix/daemon.py:4309  (_daemon_bind)
+    4307     `with_partition` always has (L522 q3; refusing it is 23.1's `create=False`). This is
+    4308     23.1 R1's `daemon_bind` without `create=False` and the handle (L522 q2)."""
+>>  4309     lock = d._store_lock
+    4310     if wait_s is None:
+    4311         cm = lock
+
+=== 38  74051929  src/refmatrix/daemon.py  (_partition_keeping_yield)
+    4199             between()
+    4200         d._store_lock.acquire()
+    4201         st = d._st()
+    4202         st._partition_name, st._partition_id = bound
+>>  4203     return _yield
+    4204 
+    4205 
+    4206 def _op_sync_files(d: Daemon, args: dict) -> dict:
+    4207     from refmatrix import sync as syncmod
+  --- A: src/refmatrix/daemon.py:4234  (_partition_keeping_yield)
+    4232                     "rather than write through a closed Store")
+    4233             st.rebind(held)
+>>  4234     return _yield
+    4235 
+    4236 
+
+=== 39  341295f9  src/refmatrix/cli.py  (partition_rename)
+    4799     Updates the catalog row and moves the partition's fragment + vector
+    4800     directories. Entity rows reference the partition by id, so their data is
+    4801     untouched. Restart any daemon bound to OLD afterwards."""
+    4802     from refmatrix import daemon as daemon_mod
+>>  4803     root = _root()
+    4804     if daemon_mod.ping(root):
+    4805         resp = daemon_mod.call(root, "partition_rename", {
+    4806             "old": old, "new": new,
+    4807         }, timeout=60.0)
+  --- A: src/refmatrix/cli/catalog_cmds.py:379  (partition_rename)
+     377     untouched. Restart any daemon bound to OLD afterwards."""
+     378     from refmatrix import daemon as daemon_mod
+>>   379     root = _cli._root()
+     380     if daemon_mod.ping(root):
+     381         resp = daemon_mod.call(root, "partition_rename", {
+
+=== 40  74051929  src/refmatrix/bus.py  (Bus._connect)
+     107 
+     108     # ---- SQLite plumbing ----
+     109     def _connect(self) -> sqlite3.Connection:
+     110         bus_dir().mkdir(parents=True, exist_ok=True)
+>>   111         con = sqlite3.connect(db_path(), timeout=5.0)
+     112         con.row_factory = sqlite3.Row
+     113         con.execute("PRAGMA journal_mode=WAL")
+     114         con.executescript(_SCHEMA)
+     115         if not self._migrated:
+  --- A: src/refmatrix/bus.py:222  (Bus._connect)
+     220         bus_dir().mkdir(parents=True, exist_ok=True)
+     221         path = db_path()
+>>   222         con = sqlite3.connect(path, timeout=5.0)
+     223         con.row_factory = sqlite3.Row
+     224         con.execute("PRAGMA journal_mode=WAL")
+  --- B: src/refmatrix/bus.py:221  (Bus._connect)
+     219     def _connect(self) -> sqlite3.Connection:
+     220         bus_dir().mkdir(parents=True, exist_ok=True)
+>>   221         path = db_path()
+     222         con = sqlite3.connect(path, timeout=5.0)
+     223         con.row_factory = sqlite3.Row
+
