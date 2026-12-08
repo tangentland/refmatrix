@@ -55,7 +55,10 @@ W_RECENCY, W_FREQ, W_CENTRALITY, W_PIN = 1.0, 0.5, 0.8, 10.0
 EVENT_KINDS = ("input", "tool", "rmx", "result", "say", "git", "mark", "reason")
 
 _IDENT_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]{2,}(?:\.[A-Za-z_][A-Za-z0-9_]+)*")
-_PATH_RE = re.compile(r"[\w./-]+\.[A-Za-z]{1,5}")
+# A path-like ref ends where its word ends (bug-104, 2026-12-08): without the lookahead the
+# 1-5 letter tail cut `s.replace(` to `s.repla` and `sys.path.insert` to `sys.path.inser`, and
+# those truncations led the lead's focus topics. A truncated name is never a real file.
+_PATH_RE = re.compile(r"[\w./-]+\.[A-Za-z]{1,5}(?!\w)")
 # Reuse the maintained NL function-word stoplist from the prompt scanner
 # (articles/pronouns/prepositions/conjunctions/auxiliaries) — a focus note is
 # prose, same problem as a prompt. Union with the shell/path/domain noise that
@@ -382,7 +385,20 @@ _ERRORS_MAX_BYTES = 256 * 1024
 _ERRORS_WINDOW_S = 86400.0
 
 # The STM hook reasons (19.0) are reported apart from the session-pointer reasons (D6 (2)).
-STM_HOOK_REASONS = frozenset({"sweep-failed", "composite-failed", "enrichment-unresolved"})
+# `milestone-unreadable` (bug-233, 2026-12-08): a git call whose ref state, repo or HEAD could
+# not be read is no milestone; the capture counts it here and says it on stderr.
+STM_HOOK_REASONS = frozenset({"sweep-failed", "composite-failed", "enrichment-unresolved",
+                              "milestone-unreadable"})
+
+
+def is_own_event(ev: dict) -> bool:
+    """Is this ring line the session's own (the lead's), not a subagent's or a teammate's?
+    bug-103: their hook envelopes carry the lead's `session_id` plus their own `agent_id`, so
+    their calls land in the lead's ring as `origin: agent:<id>` (the whole log keeps them, the
+    timeline is full provenance), and every reader of the lead's focus (the graph, the digest,
+    `focus context`, `focus topics`, the R9 event count) takes only the lines this says yes to.
+    A line with no `origin` (input, say, mark, an older build's line) is the session's own."""
+    return ev.get("origin") in (None, "parent")
 
 
 def pointer_dir() -> Path:
@@ -1496,7 +1512,9 @@ class Stm:
         # complete context is always retrievable from disk (`focus export`). The
         # live focus GRAPH stays bounded independently via node-budget eviction,
         # so an unbounded log doesn't grow the working set.
-        self._ingest_into_graph(rlist, new_turn=(kind == "input"))
+        if is_own_event(ev):
+            # bug-103: an agent's line stays in the log, never in the lead's focus graph
+            self._ingest_into_graph(rlist, new_turn=(kind == "input"))
         return ev
 
     # ---- in-flight tool calls (PreToolUse) --------------------------------
@@ -1640,7 +1658,7 @@ class Stm:
                         n += 1
                         continue
                     try:
-                        if json.loads(ln).get("origin") in (None, "parent"):
+                        if is_own_event(json.loads(ln)):
                             n += 1
                     except ValueError:
                         continue
@@ -1697,6 +1715,12 @@ class Stm:
         except OSError:
             return []
         return out
+
+    def own_events(self) -> list[dict]:
+        """The session's own lines (`is_own_event`), oldest first: what the lead's digest
+        reads (bug-103). A reader that numbers lines into the full log (`focus show`) keeps
+        `all_events` and skips with `is_own_event` instead."""
+        return [e for e in self.all_events() if is_own_event(e)]
 
     def event_count(self) -> int:
         """Cheap total event count (line count, no parse)."""
@@ -1781,8 +1805,10 @@ class Stm:
                       drop_junk: bool = True, dry_run: bool = False) -> dict:
         """Recompute the focus graph from the event ring, dropping machine noise
         that older ingests admitted: ambient turns (hub/bus channel messages,
-        system/task notifications recorded as `input`) and shape-junk refs
-        (tool/message ids, hex blobs, deep tmp paths). Replays the SAME ingest
+        system/task notifications recorded as `input`), shape-junk refs
+        (tool/message ids, hex blobs, deep tmp paths), and a subagent's or a
+        teammate's lines (`is_own_event`, bug-103; counted in `dropped_events`
+        with the ambient turns). Replays the SAME ingest
         math over the surviving events into a fresh graph and swaps it in.
 
         The ring is left intact (full provenance); only the maintained graph is
@@ -1806,6 +1832,10 @@ class Stm:
         for ev in events:
             kind = ev.get("kind", "tool")
             terse = ev.get("terse", "")
+            if not is_own_event(ev):
+                # bug-103: a replay must not re-admit an agent's refs the record kept out
+                dropped_events += 1
+                continue
             if drop_ambient and kind == "input" and is_ambient_text(terse):
                 dropped_events += 1
                 continue

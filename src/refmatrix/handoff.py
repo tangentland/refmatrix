@@ -568,10 +568,11 @@ def _verbs_late():
 
 def _focus_digest(s) -> str:
     """Condense a session's STM — topics, milestones, intent arc, touched
-    files — into a compact markdown digest."""
+    files — into a compact markdown digest. The session's own lines only (bug-103,
+    2026-12-08): a teammate's commit in its clone was a milestone of the lead's digest."""
     from refmatrix import stm as stm_mod
     g = s.focus_graph(top=60)
-    events = s.all_events()
+    events = s.own_events()
     weight = {n["name"]: n["weight"] for n in g["nodes"]}
     clean = {"nodes": [n for n in g["nodes"]
                        if n["name"].lower() not in _SS_FOCUS_NOISE],

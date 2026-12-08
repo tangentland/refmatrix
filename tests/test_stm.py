@@ -668,6 +668,67 @@ def test_a_subagents_call_carries_origin_agent_on_both_transports(transport):
         rmx_sandbox.remove_tree(root.parent)
 
 
+# bug-103: the field is the envelope's `agent_id`, read from real payloads (the lead's ring of
+# 2026-12-08: green-350's commit `0b8b0dc` in its gmd clone is `origin: agent:agreen-350-
+# 796466370da30bbb`; a subagent's id is `a` + 16 hex). The lead's digest still listed it.
+@pytest.mark.parametrize("transport", ["shell", "verb"])
+@pytest.mark.parametrize("agent_id", ["agreen-350-796466370da30bbb", "a2f0c41d9e8b7a6c5"],
+                         ids=["teammate", "subagent"])
+def test_an_agents_events_stay_out_of_the_leads_focus_and_digest(transport, agent_id):
+    """bug-103: a teammate's or subagent's Read and its commit in its own clone are recorded
+    under that agent (`origin: agent:<id>`, the git line too), and the lead's focus graph, its
+    rebuild, its digest (`rmx focus summarize`) and `rmx focus context`'s milestones take none
+    of them; the lead's own Read is in all of them."""
+    import rmx_sandbox
+
+    from refmatrix import verbs
+    root = _obs_store()
+    try:
+        repo = _repo_in(root)
+        clone = root.parent / "clone"
+        clone.mkdir()
+        _obs_git(clone, "init", "-q")
+        (clone / "base.txt").write_text("b\n")
+        _obs_git(clone, "add", "-A")
+        _obs_git(clone, "commit", "-q", "-m", "first")
+        sid = f"sess-b103-{transport}"
+        _drive(transport, root, repo, sid, tool="Read",
+               ti={"file_path": "src/agent_only.py"}, tuid="toolu_ag1",
+               agent_id=agent_id)
+
+        def commit():
+            (clone / "agent_change.py").write_text("x = 1\n")
+            _obs_git(clone, "add", "-A")
+            _obs_git(clone, "commit", "-q", "-m", "agent work in its clone")
+        _drive(transport, root, repo, sid, tool="Bash",
+               ti={"command": f"cd {clone} && git add -A && git commit -q -m 'agent work'"},
+               tuid="toolu_ag2", agent_id=agent_id, between=commit)
+        lead_file = "src/lead_file.py"    # relative: an absolute tmp path is junk to rebuild
+        _drive(transport, root, repo, sid, tool="Read", ti={"file_path": lead_file},
+               tuid="toolu_lead")
+
+        s = Stm(root, sid)
+        mine = [e for e in s.all_events() if e.get("origin") == f"agent:{agent_id}"]
+        assert sorted(e["kind"] for e in mine) == ["git", "tool"], s.all_events()
+        agent_names = ("src/agent_only.py", "agent_change.py")
+
+        def names():
+            return {n["name"] for n in Stm(root, sid).focus_graph(top=60)["nodes"]}
+        for when in ("recorded", "rebuilt"):
+            if when == "rebuilt":
+                s.rebuild_focus()
+            got = names()
+            assert lead_file in got and not got & set(agent_names), (when, got)
+        digest = verbs.VERBS["rmx_focus"].run(root, {"action": "summarize",
+                                                     "session": sid})["digest"]
+        assert "agent work" not in digest and "agent_" not in digest, digest
+        assert "lead_file.py" in digest, digest
+        ctx = verbs.VERBS["rmx_focus"].run(root, {"action": "context", "session": sid})
+        assert ctx["milestones"] == [], ctx["milestones"]
+    finally:
+        rmx_sandbox.remove_tree(root.parent)
+
+
 def _age_parked(root, session, seconds=1000.0):
     """A call parked `seconds` ago (a hang the next prompt finds): the in-flight sidecar's own
     clock, which is the state a real hang leaves."""

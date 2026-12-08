@@ -179,6 +179,8 @@ JUNK = [
     ("git commit -m x; echo '0 errors'", "nothing to commit, working tree clean\n0 errors"),
     ("git commit -m x && echo done", "1"),
     ("git checkout -- src/gate.py", "?? .venv-eval"),
+    # bug-233: a test run's tally was the label of the checkout after it
+    ("pytest -q tests/test_x.py; git checkout -- src/gate.py", "1 failed, 7 passed in 17.30s"),
     ("git merge 9edfdbf1 master", "fatal: Not a valid object name 9edfdbf1"),
     ("rmx focus note 'git init later'; ls", "Usage: rmx install-hooks [OPTIONS]"),
     ("grep -rn 'git commit' src | head", "gmd lint: 1 files, 1 GMD docs, 0 errors, 8 warnings"),
@@ -236,16 +238,27 @@ def test_git_dash_C_runs_in_that_repo_not_cwd(tmp_path):
     assert [r["terse"] for r in rows] == [f"commit {_head(repo)}"], rows
 
 
-def test_unreadable_ref_state_is_recorded_not_dropped(tmp_path):
-    """A `git commit` whose repo cannot be read (not a repo) is a visible event, never a
-    silent drop (STM capture is a memory path)."""
-    notrepo = tmp_path / "plain"
-    notrepo.mkdir()
-    cmd = "git commit -m x"
-    _hook(tmp_path, "tool-pre", notrepo, cmd)
-    _hook(tmp_path, "tool", notrepo, cmd, "fatal: not a git repository")
-    rows = _gits(tmp_path)
-    assert [r["terse"] for r in rows] == ["commit (ref state unreadable: RuntimeError)"], rows
+@pytest.mark.parametrize("shape", [
+    "git -C {o} add -A && git -C {o} commit -q -m 'feat: o'",
+    "cd {o} && git add -A && git commit -q -m 'feat: o'",
+    "o={o}; git -C $o add -A && git -C $o commit -q -m 'feat: o'",
+], ids=["dash-C", "cd", "variable"])
+def test_the_milestone_is_the_acted_on_repos_line_and_diffstat(tmp_path, shape):
+    """bug-233: the envelope's cwd is a repo whose HEAD touched `src/gate.py`; the command
+    commits `other_only.txt` in ANOTHER repo, by `-C`, by `cd`, or by `-C $o` after `o=<repo>`
+    (the lead's 2026-12-08 shape, filed `merge (ref state unreadable: RuntimeError)` while
+    `$o` was read as `<cwd>/$o`). The milestone is that repo's `commit <sha> <subject>`, read
+    from git, and its refs are that repo's diffstat, not the cwd's and not the output's."""
+    here = _repo(tmp_path, BODY, SOURCE)
+    other = _repo(tmp_path / "o", BODY, SOURCE)
+    cmd = shape.format(o=other)
+    _hook(tmp_path, "tool-pre", here, cmd)
+    (other / "other_only.txt").write_text("o\n")
+    _git(other, "add", "-A")
+    _git(other, "commit", "-q", "-m", "feat: o")
+    _hook(tmp_path, "tool", here, cmd, "[master abc1234] bogus\n 9 files changed")
+    assert [(r["terse"], r["refs"]) for r in _gits(tmp_path)] == [
+        (f"commit {_head(other)}", ["other_only.txt"])]
 
 
 def _commit_in(repo, msg):
@@ -305,31 +318,66 @@ def test_every_ref_moving_call_is_judged_not_only_the_first(tmp_path):
         [f"commit {_head(a)}", f"commit {_head(b)}"])
 
 
-def test_an_unreadable_or_missing_before_state_is_said_never_guessed(tmp_path):
-    """B3: a pre-read that failed is recorded (`before unreadable`); no PreToolUse record is
-    `before unknown`. A previous milestone's state is never borrowed, so a failed commit after
-    someone else's commit does not record that commit."""
+_UNVERIFIABLE_STEP = {"after-unreadable": "ref-after", "no-pre-record": "ref-before",
+                      "before-unreadable": "ref-before", "old-build-sig": "ref-before",
+                      "repo-unknown": "repo"}
+
+
+@pytest.mark.parametrize("case", list(_UNVERIFIABLE_STEP))
+def test_an_unverifiable_git_call_is_counted_and_said_never_a_milestone(tmp_path, case):
+    """bug-233 (2026-12-08; replaces bug-318 B3's lines IN the milestone list): a git call
+    whose move cannot be shown (the ref state unreadable after or before the call, no
+    PreToolUse record, a sig parked by an older build, a repo that did not resolve) records no
+    milestone; the call stays on the timeline as its tool event, and the failure is ONE
+    `milestone-unreadable` row in the pointer-error log (recall-state counts it) plus one
+    stderr line. The repo DID move where it can, so only the unreadable read stands between
+    the call and a milestone. A previous milestone's state is never borrowed."""
+    from refmatrix import stm
     repo = _repo(tmp_path, BODY, SOURCE)
-    cmd = f"git -C {repo} commit -q -m x"
-    _hook(tmp_path, "tool", tmp_path, cmd, "", sid="m3")           # no pre record at all
-    assert [r["terse"] for r in _gits(tmp_path, "m3")] == [
-        "commit (ref state before unknown: no PreToolUse record)"]
-    new = tmp_path / "newrepo"
-    new.mkdir()
-    cmd = f"git -C {new} commit -q -m x"
-    _hook(tmp_path, "tool-pre", tmp_path, cmd, sid="m4")           # not a repo yet
-    subprocess.run(["git", "init", "-q", str(new)], check=True, capture_output=True)
-    _git(new, "config", "user.email", "t@e.com")
-    _git(new, "config", "user.name", "T")
-    (new / "f").write_text("1")
-    _git(new, "add", "-A")
-    _git(new, "commit", "-q", "-m", "first")
-    _hook(tmp_path, "tool", tmp_path, cmd, "", sid="m4")
-    assert [r["terse"] for r in _gits(tmp_path, "m4")] == [
-        "commit (ref state before unreadable: RuntimeError)"]
+    cwd, cmd, pre = tmp_path, f"git -C {repo} commit -q -m x", True
+    if case == "after-unreadable":
+        cwd = tmp_path / "plain"
+        cwd.mkdir()
+        cmd = "git commit -m x"
+    elif case == "no-pre-record":
+        pre = False
+    elif case == "repo-unknown":
+        cmd = "cd $CLONE && git commit -q -m x"
+    elif case == "before-unreadable":
+        new = tmp_path / "newrepo"
+        new.mkdir()
+        cmd = f"git -C {new} commit -q -m x"
+    if pre:
+        _hook(tmp_path, "tool-pre", cwd, cmd)
+    if case == "before-unreadable":                  # not a repo at the pre hook; one now
+        subprocess.run(["git", "init", "-q", str(new)], check=True, capture_output=True)
+        _git(new, "config", "user.email", "t@e.com")
+        _git(new, "config", "user.name", "T")
+        (new / "f").write_text("1")
+        _git(new, "add", "-A")
+        _git(new, "commit", "-q", "-m", "first")
+    else:
+        _commit_in(repo, "x")
+    if case == "old-build-sig":
+        f = tmp_path / ".refmatrix" / "stm" / "m1.inflight.json"
+        d = json.loads(f.read_text())
+        for rec in d.values():
+            rec["sig"] = "abc:def"                   # an older build parked a str
+        f.write_text(json.dumps(d))
+    r = _hook(tmp_path, "tool", cwd, cmd, "")
+    assert _gits(tmp_path) == [], "an unverifiable git call was filed as a milestone"
+    ring = [json.loads(x) for x in
+            (tmp_path / ".refmatrix" / "stm" / "m1.jsonl").read_text().splitlines()]
+    assert [(e["kind"], e.get("detail")) for e in ring] == [("tool", cmd)], ring
+    log = stm.errors_log_path()
+    rows = [json.loads(x) for x in log.read_text().splitlines()] if log.exists() else []
+    rows = [x for x in rows if x.get("reason") == "milestone-unreadable"]
+    assert [(x["verb"], x["step"], x["session"]) for x in rows] == [
+        ("commit", _UNVERIFIABLE_STEP[case], "m1")], rows
+    assert "no milestone recorded" in r.stderr, r.stderr
 
 
-@pytest.mark.parametrize("pre", ["git reset -q p", "git tag t", "git pull --ff-only ."])
+@pytest.mark.parametrize("pre",["git reset -q p", "git tag t", "git pull --ff-only ."])
 def test_a_content_verb_beats_every_other_ref_moving_verb(tmp_path, pre):
     """B2 residual: `<non-content verb> && git commit` records the commit with its reason."""
     repo = _repo(tmp_path, BODY, SOURCE)
@@ -340,24 +388,6 @@ def test_a_content_verb_beats_every_other_ref_moving_verb(tmp_path, pre):
     assert [r["terse"] for r in _gits(tmp_path)] == [f"commit {_head(repo)}"]
     p = tmp_path / ".refmatrix" / "stm" / "m1.jsonl"
     assert any(json.loads(x)["kind"] == "reason" for x in p.read_text().splitlines())
-
-
-def test_a_sig_parked_by_the_old_build_is_before_unknown_not_a_crash(tmp_path):
-    """N-1: an in-flight record with a STRING sig (the old build) must not raise in post."""
-    repo = _repo(tmp_path, BODY, SOURCE)
-    cmd = f"git -C {repo} commit -q -m x"
-    _hook(tmp_path, "tool-pre", tmp_path, cmd)
-    inf = tmp_path / ".refmatrix" / "stm"
-    # the file by its exact name: a `*inflight*` glob also matched fix-601's hidden
-    # `.m1.inflight.json.lock` beside it (bug-622)
-    f = inf / "m1.inflight.json"
-    d = json.loads(f.read_text())
-    for rec in d.values():
-        rec["sig"] = "abc:def"
-    f.write_text(json.dumps(d))
-    r = _hook(tmp_path, "tool", tmp_path, cmd, "")
-    assert [x["terse"] for x in _gits(tmp_path)] == [
-        "commit (ref state before unknown: no PreToolUse record)"], r.output
 
 
 @pytest.mark.parametrize("shape", [
@@ -372,11 +402,3 @@ def test_git_inside_loop_and_if_bodies_is_detected(tmp_path, shape):
     _commit_in(repo, "feat: s")
     _hook(tmp_path, "tool", tmp_path, cmd, "")
     assert [r["terse"] for r in _gits(tmp_path)] == [f"commit {_head(repo)}"]
-
-
-def test_cd_to_a_variable_is_said_not_judged_in_the_old_cwd(tmp_path):
-    repo = _repo(tmp_path, BODY, SOURCE)
-    cmd = "cd $CLONE && git commit -q -m x"
-    _hook(tmp_path, "tool-pre", repo, cmd)
-    _hook(tmp_path, "tool", repo, cmd, "")
-    assert [r["terse"] for r in _gits(tmp_path)] == ["commit (repo unknown: cd $CLONE)"]
