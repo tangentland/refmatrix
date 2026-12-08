@@ -41,3 +41,11 @@ you make red-331's tests pass and never change them. Read
 limits: tool_calls=400 commits=15 lane_runs=4 active_min=180
 
 ## Amendments {#amendments}
+- **A1 (2026-12-08, the lead, on green-331's mutant-budget ask):** every mutant on the spec's list
+  runs, none thinned (not (c)). (b) is out: both lane scripts count. Run them as a queue: each
+  mutant a scratch commit on your final sha (git plumbing, the working tree untouched, refs
+  `g331-mut-<id>`), its killing test's file run on its own ref, one after another in one
+  background command you poll inside your turn, one slot at a time, a log per mutant
+  (`g331-mut-<id>.log`). A survivor is re-run once on the verify set before it is reported.
+
+limits: tool_calls=450 commits=15 lane_runs=8 active_min=240
