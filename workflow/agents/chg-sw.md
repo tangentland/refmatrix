@@ -75,3 +75,23 @@ limits: tool_calls=250 commits=6 lane_runs=3 active_min=120
   summary's `#a1`, then report.
 
 limits: tool_calls=250 commits=8 lane_runs=4 active_min=120
+- **A3 (2026-12-08, the lead; L370: the switches area is yours this release).** Two tests are red
+  on master and must be green before 0.94.0 (test discipline 8). One bug fix each, no red run:
+  the registry symptom is the evidence; your summary `workflow/implementation_summaries/fix-699.md`
+  declares `kind: bug fix` for both. Work on branch `chg-sw` after fast-forwarding it to master
+  (this amendment's commit).
+  1. **bug-699** (yours, from e60b06d0): one unreadable `switches/` directory is reported twice in
+     one hook run (the store switch and the curator switch), so
+     `tests/test_hook_reports.py::test_a_prompt_hook_report_reaches_session_start[scan: unreadable store switch marker]`
+     gets 2 `report` rows, wants 1. Fix in `switches` (one report per unreadable directory per
+     hook run), not by loosening the test; the test is the guard and stays as written.
+  2. **bug-701** (a one-word comment, bundled here by its row): `src/refmatrix/handoff.py`
+     `arm_watch`'s comment "an alert not yet said" trips
+     `tests/test_deferrals_clean.py::test_no_stale_phase_language_in_src`; reword it ("an alert
+     still unsaid").
+  Before the fix: `rmx-master memory search` on the switch report and a registry search of the
+  `switches` tag for siblings. Run both test files once at your committed sha on one lane start
+  (`LANE_GUARDS` default: the guards run), read the tally from the log; write each row's Fix,
+  Status (`fixed <sha>`) and Guard cells under its id. Report.
+
+limits: tool_calls=250 commits=11 lane_runs=6 active_min=120
