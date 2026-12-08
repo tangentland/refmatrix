@@ -607,6 +607,10 @@ B325_PROMPTS = {
     "typed": "check b325_typed_ref please",
     "named_old": "show b325_plain_old and b325_amend_base",
     "named_new": "show b325_plain_new",
+    # Task 34.2 R1: two named memories whose bodies hold `rel:` lines (one of them fenced too).
+    "named_edges": "show b325_plain_new and b325_fenced_note",
+    # Task 34.2 R4: a pull that finds the fenced note by its words.
+    "fenced_recall": "commit an amendment to the agent brief in its clone",
     # Four named knobs reach the token stop; the fifth named identifier's bundle (cut by the
     # stop, built only for the capture) holds the superseded memory's `#ballot` section, and the
     # content bundle (cut too) holds the superseded memory itself.
@@ -687,9 +691,78 @@ for _k in _B325_KNOBS:
 B325_MEMORIES["b325_index_note"] = (
     "Index note", "See [[b325_plain_old]], [[b325_plain_new]], [[b325_amend_base]] and "
     "[[b325_typed_ref]].", [], "")
+# Task 34.2 (the push token quick win, R1-R4; spec-lessons#t-real-input): a REAL memory's body,
+# `feedback_commit_amendments_in_agent_clones` (its rule paragraph with the inline `{#rule}`
+# anchor, lines 17-20, and its two column-0 `rel:` lines, lines 30-31, targets as written: they
+# stay unresolved here), with
+# `docs/gmd/SPEC.md`'s fenced example (L262-L270) verbatim in its body: three edge-shaped `rel:`
+# lines inside a fence, which the parser reads as text. No memory file holds a fenced
+# edge-shaped `rel:` (searched 2026-12-08; asked the lead, L562). It is FRESH, so the
+# SessionStart window holds a project memory with edge lines when the supersede step is skipped
+# (the window's other memories hold none). A separate index note names it, so scan-prompt reaches
+# it by name without changing `b325_index_note`'s body (the byte-fit cases read that one).
+B325_FENCED_EXAMPLE = (
+    "```\n"
+    "## Persistent memory layer {#s1}\n"
+    "\n"
+    "Append-only log of facts referenced by ID.\n"
+    "\n"
+    "rel: solves -> [[#p1]]\n"
+    "rel: depends-on -> [[#s1.1]]\n"
+    "rel: supersedes -> [[old-design#stateless]] {confidence=high}\n"
+    "```")
+B325_MEMORIES["b325_fenced_note"] = (
+    "Commit an amendment in the agent's clone",
+    "A `limits:` raise or any amendment to an agent's brief is appended below `## Amendments` "
+    "in the\nbrief inside the agent's clone (the file the limits hook reads) AND committed on "
+    "the agent's\nbranch; master's copy is then made identical so the later merge is clean. "
+    "Check it with\n`agent_limits.parse_brief_limits` on the clone's file. {#rule}\n\n"
+    "Example:\n\n" + B325_FENCED_EXAMPLE,
+    [("related-to", "feedback_every_dispatch_states_its_limits"),
+     ("related-to", "feedback_runner_lane_limit_plus_one")], "")
+B325_MEMORIES["b325_fenced_index"] = ("Fenced index", "See [[b325_fenced_note]].", [], "")
 
 # The memories the SessionStart hook's 7-day window holds (every other memory is aged 30 days).
-B325_FRESH = ("b325_plain_old", "b325_chain_1", "b325_fork_old", "b325_amend_base")
+B325_FRESH = ("b325_plain_old", "b325_chain_1", "b325_fork_old", "b325_amend_base",
+              "b325_fenced_note")
+
+
+GMD_TEST_HEAD = '---\ngmd: "0.1"\nid: fx\ntitle: "Fx"\ntags: [t]\n---\n\n# Fx {#root}\n\n'
+
+
+def gmd_edge_lines(text: str, *, head: str = GMD_TEST_HEAD) -> "list[int]":
+    """Task 34.2: the 0-based indices of the lines of `text` that the GMD parser reads as `rel:`
+    edges, by `parse_gmd` itself on `head + text` (the one definition of an edge line: column 0,
+    the edge shape, outside a fence). A line with two targets is one line. `text` keeps its own
+    line ends (`splitlines(keepends=True)` indexes it)."""
+    import shutil
+    import tempfile
+
+    from refmatrix.ingest_gmd import parse_gmd
+    d = Path(tempfile.mkdtemp(prefix="gmdedge-"))
+    try:
+        p = d / "fx.md"
+        p.write_bytes((head + text).encode("utf-8"))
+        doc = parse_gmd(p)
+    finally:
+        shutil.rmtree(d)
+    assert doc is not None, "gmd_edge_lines: the head is not GMD"
+    off = head.count("\n")
+    return sorted({ln - 1 - off for node in doc.nodes for ln, _v, _t in node.rels})
+
+
+def edge_lines_in(text: str) -> "list[str]":
+    """The edge lines `text` holds (see `gmd_edge_lines`), as written."""
+    lines = text.splitlines()
+    return [lines[i] for i in gmd_edge_lines(text)]
+
+
+def b325_stored_body(name: str) -> str:
+    """The body the bridge stores for `name` (`ingest_gmd`: the lines after the frontmatter,
+    joined, leading blank lines dropped)."""
+    lines = b325_gmd(name).splitlines()
+    end = lines.index("---", 1)
+    return "\n".join(lines[end + 1:]).lstrip("\n")
 
 
 def b325_gmd(name: str) -> str:

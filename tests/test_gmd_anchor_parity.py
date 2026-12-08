@@ -554,3 +554,112 @@ def test_no_rel_line_carries_an_unread_attribute_tail(tmp_path):
     assert "gmd parity:" in o, f"the parity gate did not finish:\n{o[-2000:]}"
     unread = [ln for ln in o.splitlines() if "[edge-attrs-unread]" in ln]
     assert not unread, f"{len(unread)} rel: lines with an unread tail:\n" + "\n".join(unread[:20])
+
+
+# ------------------------------------------------- task 34.2 (push token quick win)
+#
+# R5 of `task-34.2-push-token-quick-win` `#red` (AC-5): the push channels drop a memory body's
+# typed-edge lines through ONE function, `gmd_syntax.strip_edge_lines(text) -> (text, removed)`,
+# that reads an edge line by the parser's own patterns (D3 `#d3-one-def`). It removes exactly
+# the lines `parse_gmd` reads as edges (column 0, the edge shape, outside a fence) and nothing
+# else: an indented, fenced or mid-line `rel:`, a malformed `rel:` line, an attribute-shaped
+# line and an inline `{#id k=v}` pair stay. A run of blank lines the removal leaves is one blank
+# line (D2 `#d2-rel`); every other byte stays, line ends included (CRLF). The bodies hold no
+# blank run of their own, so the expected text reads one way. Parity is against the parser as
+# 35.0 leaves it: in a 0.2 doc a `rel:` inside an attribute block is still its heading's edge.
+
+_STRIP_CASES = {
+    "col0": ("0.1", "Text.\n\nrel: depends-on -> [[a]]\n\nMore text.\n"),
+    "attrs": ("0.1", "Text.\n\nrel: supersedes -> [[old]] {confidence=high}\n"
+                     "rel: related-to -> [[b]] [[c]]\n\nMore.\n"),
+    "indented": ("0.1", "Text.\n\n  rel: depends-on -> [[a]]\n\nrel: related-to -> [[b]]\n\n"
+                        "More.\n"),
+    "fenced": ("0.1", "Text.\n\n```\nrel: depends-on -> [[a]]\n```\n\nrel: related-to -> [[b]]"
+                      "\n\n~~~\nrel: solves -> [[c]]\n~~~\n\nEnd.\n"),
+    "midline": ("0.1", "See rel: depends-on -> [[a]] here.\n\nrel: related-to -> [[b]]\n\n"
+                       "rel: not an edge\n\nEnd.\n"),
+    "crlf": ("0.1", "Text.\r\n\r\nrel: depends-on -> [[a]]\r\n\r\n```\r\nrel: solves -> [[c]]"
+                    "\r\n```\r\n\r\nMore text.\r\n"),
+    "attributes-0.1": ("0.1", "## Sec {#sec}\nstatus: open\nowner: lead\n\n"
+                              "A paragraph {#para k=v}\n\nrel: depends-on -> [[a]]\n\nEnd.\n"),
+    "attributes-0.2": ("0.2", "## Sec {#sec}\nstatus: open\nrel: depends-on -> [[a]]\n"
+                              "owner: lead\n\nA paragraph {#para k=v}\n\n"
+                              "rel: related-to -> [[b]]\n\nEnd.\n"),
+}
+
+
+def _parser_edge_lines(tmp_path: Path, version: str, body: str) -> "list[int]":
+    """0-based indices of `body`'s lines that `parse_gmd` reads as edges (one per line)."""
+    head = _head(version, "strip")
+    p = tmp_path / "strip.md"
+    p.write_bytes((head + body).encode("utf-8"))
+    doc = parse_gmd(p)
+    off = head.count("\n")
+    return sorted({ln - 1 - off for n in doc.nodes for ln, _v, _t in n.rels})
+
+
+def _without_lines(body: str, drop: "list[int]") -> str:
+    """`body` less the lines `drop`, each blank run that leaves folded to one blank line."""
+    out: "list[str]" = []
+    for i, ln in enumerate(body.splitlines(keepends=True)):
+        if i in drop:
+            continue
+        if not ln.strip() and out and not out[-1].strip():
+            continue
+        out.append(ln)
+    return "".join(out)
+
+
+@pytest.mark.parametrize("case", list(_STRIP_CASES))
+def test_strip_removes_exactly_the_parsers_edge_lines(tmp_path, case):
+    """AC-5 (R5): the lines removed are the parser's edge lines, their count is `removed`, and
+    the rest of the body is byte-equal (blank runs the removal leaves folded to one)."""
+    version, body = _STRIP_CASES[case]
+    edges = _parser_edge_lines(tmp_path, version, body)
+    assert edges, f"{case}: fixture: the parser reads no edge in the body"
+    from refmatrix.gmd_syntax import strip_edge_lines
+    text, removed = strip_edge_lines(body)
+    assert text == _without_lines(body, edges), (case, text)
+    assert isinstance(removed, int) and removed == len(edges), (case, removed, edges)
+
+
+_PUSH_STEP = re.compile(r"\b(?:live_rows|apply_to_rows|apply_to_bundle)\(")
+
+
+def _push_census(sources: "dict[str, str]") -> "list[str]":
+    """D3's one definition and one step, over `{repo-relative path: source}`: the edge-line
+    patterns (`_REL_RE`, `_CODE_FENCE_RE`) are compiled only in `gmd_syntax.py`, which alone
+    defines `strip_edge_lines`; every module that runs a supersede push step (`live_rows`,
+    `apply_to_rows`, `apply_to_bundle`; `supersede.py` defines them) also calls
+    `strip_edge_lines`, so a new push path cannot hand the packer unstripped rows unseen."""
+    out = []
+    for rel, text in sorted(sources.items()):
+        for pat in ("_REL_RE = re.compile", "_CODE_FENCE_RE = re.compile"):
+            if pat in text and not rel.endswith("/gmd_syntax.py"):
+                out.append(f"{rel}: {pat} outside gmd_syntax.py")
+        if (not rel.endswith("/supersede.py") and _PUSH_STEP.search(text)
+                and "strip_edge_lines(" not in text):
+            out.append(f"{rel}: a supersede push step and no strip_edge_lines call")
+    defined = [rel for rel, t in sorted(sources.items())
+               if re.search(r"^def strip_edge_lines\(", t, re.M)]
+    if defined != ["src/refmatrix/gmd_syntax.py"]:
+        out.append(f"strip_edge_lines defined in {defined}, not once in gmd_syntax.py")
+    return out
+
+
+@pytest.mark.repo_guard
+def test_every_push_step_strips_through_the_one_definition():
+    """Task 34.2 RED's census (D3 `#d3-one-def`, `#d3-step`; SA-3): run over `src/`, with a
+    planted module that runs a push step without the strip, which must be named."""
+    clean = {"src/refmatrix/gmd_syntax.py": "_REL_RE = re.compile(r'x')\n"
+                                            "def strip_edge_lines(text):\n    pass\n",
+             "src/refmatrix/scan.py": "supersede_mod.apply_to_bundle(v, s, b)\n"
+                                      "strip_edge_lines(b.anchor_body)\n"}
+    assert _push_census(clean) == [], _push_census(clean)
+    planted = {**clean, "src/refmatrix/planted.py": "rows = supersede.live_rows(read, rows)\n"}
+    assert _push_census(planted) == [
+        "src/refmatrix/planted.py: a supersede push step and no strip_edge_lines call"]
+    src = {str(p.relative_to(REPO)): p.read_text(encoding="utf-8")
+           for p in sorted((REPO / "src" / "refmatrix").rglob("*.py"))}
+    got = _push_census(src)
+    assert not got, "push census:\n" + "\n".join(got)
