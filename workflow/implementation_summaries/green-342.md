@@ -105,7 +105,7 @@ test. `__pycache__` was cleared after the batch.
 | M2 | the strip only when the supersede step ran (inside `live_rows`) | `c93b5505` | R2 [skipped-daemon, skipped-replica] | `green-342-m2` | killed: `edge line delivered on session_start: 'rel: related-to -> [[feedback_every_dispatch_states_its_limits]]' (b325_fenced_note, skipped-daemon)` |
 | M3 | global rows skipped by the strip | `2f585704` | R2 [global] | `green-342-m3` | killed: `edge line delivered on session_start: 'rel: related-to -> [[b325_plain_new]]' (b325_global_rule, global)` |
 | M4 | the strip without the fence rule | `727caa4b` | R5 [fenced, crlf], R1 [anchor] | `green-342-m4` | killed: `AssertionError: ('fenced', …`, `the fenced example was not delivered whole` |
-| M5 | `amended_by` attached to rows and entries, not printed | `68ede382` | R3; since A1, bug-706's `[json]` case | `green-342-m5`, `green-342-m5-files` (both files whole: 89 passed) | survived R3; **not equivalent** (bsd-342 S6, [[#a1]]): red-342's A2 `[json]` case kills it |
+| M5 | `amended_by` attached to rows and entries, not printed | `68ede382` | R3; since A1, bug-706's `[json]` case | `green-342-m5`, `green-342-m5-files` (both files whole: 89 passed) | passed R3 at `68ede382`; **not equivalent** (bsd-342 S6, [[#a1]]): killed by tests/test_verbs_memory_recall.py::test_session_start_hook_delivers_the_live_successors_and_no_amendment_line E AssertionError: amended_by printed: ['b325_amend_note'] (the `[json]` case, red-342 A2, on `fa7cd1fe`) |
 
 M5 is equivalent on every delivered surface. Nothing renders the key any more, and recall
 events and capture hits were never built from it: `telemetry.recall_item` and the delivered
