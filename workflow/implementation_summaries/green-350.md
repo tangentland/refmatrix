@@ -186,3 +186,23 @@ rel: depends-on -> [[task-350b-red-notes#spec-issues]]
   passed** (27 census counter cases collected, B2's 2 cases, GREEN's tests).
 
 Lane starts: 10 of 12. {#fix-round-runs-body}
+
+## Round 3 (A6: 350-B1 pass 2) {#round-3}
+
+rel: evidence-for -> [[bsd-350-500ac0ef#pass-2-b1]]
+rel: depends-on -> [[task-350c-red-notes#e-table]]
+
+Merged red-350c `0b99edd0` (`872f2b06`). The fix (`2de56605`): `IngestStats.log_tokens(skip)`
+writes every nonzero field as ` <name>=<n>` (a container's length), so a counter added later is
+on the line too; `_sync_paths` appends it to its `sync.log` line, the one surface the daemon's
+watch flush and the edit hook's async flush write, skipping the fields the line already says in
+its own tokens (`anchors_removed`, `anchors_removed_names`, `memory_ownership_refused`,
+`cancelled_unstarted`). Census of the GMD pass's routes with no terminal: the two flushes and
+`rmx sync --since` from the git hooks (stdout to `/dev/null`) all run `_sync_paths`, so all
+three carry the tokens; the detached `ingest-gmd` and `ingest_path` jobs keep the report in the
+job's result (`ingest_gmd_status`). D1, D2, R1, X6 are pinned by red-350c's tests. {#round-3-body}
+
+- `green-350-r3-2de56605` (mini; the main, edit-keeps-anchors and parity files): 190 passed.
+- `green-350-r3-touched-2de56605` (local; the other 8 touched files' tests): 628 passed.
+
+Lane starts: 12 of 13.
