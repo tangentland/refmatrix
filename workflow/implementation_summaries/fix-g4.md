@@ -76,7 +76,11 @@ run, L413-L415). Fix `84960a77`; a test-only fix `f85aac0a`. {#lead}
   only), `test_an_unverifiable_git_call_is_counted_and_said_never_a_milestone` (5 cases, one row
   and one stderr line each, no git event), and a `pytest …; git checkout --` case in
   `test_non_moving_or_quoted_git_is_not_a_milestone`. Four bug-318 tests that pinned the old
-  in-milestone lines were folded into the 5-case test (lead asked, my default stated). {#bug-233}
+  in-milestone lines were folded into the 5-case test (the lead approved the default,
+  2026-12-08). bug-318's loudness moves from the milestone text to the counted row: what
+  `commit (ref state unreadable: …)` said in the digest is now a `milestone-unreadable` row
+  that recall-state counts, plus a stderr line, and the digest lists only shown moves.
+  {#bug-233}
 
 {#rows-body}
 
