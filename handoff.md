@@ -41,8 +41,8 @@ Re-issue `/goal finsih the mod/plugin development` to resume. {#active-goal-body
   every tool) into POP row lc with L580's checks; (2) the push of `main` (681 commits ahead of
   `origin/main`) and the three tags; (3) the littlebig cull, which resumes now 0.93.x shipped
   (L532; keep list `arch-242`, `295` and live agents, L565); (4) window 1's promotion to deny
-  and the 1m limits review, when ready (L576). Next Q is Q342; next L is L586; next bug is
-  bug-659.
+  and the 1m limits review, when ready (L576). Next Q is Q342; next L is L587; next bug is
+  bug-660.
 
 ## This session {#did}
 
