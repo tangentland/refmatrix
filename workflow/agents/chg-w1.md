@@ -48,3 +48,12 @@ red run; run the named tests once at your committed sha. Read
 limits: tool_calls=300 commits=10 lane_runs=2 active_min=150
 
 ## Amendments {#amendments}
+- **A1 (ask: gap ×3, after its replay of the 13 over-blocks):** Q1 (a): the temp-root prefix
+  rule (a target whose leading variable is bound only to temp-root literals or `mktemp` under one,
+  wherever bound, with no `..` in the rest), a `;` in a for/while header does not end the list,
+  and a function body is judged at its call sites after a `cd`; HOME and RMX_HOME are never read
+  as a store root (the brief's premise was wrong: the cwd's project store wins); the accepted
+  under-matches named in the unit comment; bug-660's Fix cell corrects its root cause. The clone
+  case: a fixture, no code. Q2 (a): a `when:` state asking the deploy tree's origin when it is a
+  local path, bounded; an unreadable ref keeps asking. Q3 (a): `where: project` by the `.claude/`
+  marker at the target's work-tree top; a clone counts, an unresolved `cd` holds; stat-only.

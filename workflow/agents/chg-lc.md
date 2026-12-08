@@ -49,3 +49,8 @@ run; the brief names the tests; run them once at your committed sha. Read
 limits: tool_calls=300 commits=10 lane_runs=2 active_min=150
 
 ## Amendments {#amendments}
+- **A1 (ask: gap; item 3's alert channel):** (a): recall-state's handoff starts the watch
+  detached when `scripts/utilization.py` exists and an open ledger agent is listed, one at a
+  time by a pid file under `.refmatrix/agents/`, its line saying "watch started, pid N, log L";
+  the lead's existing per-prompt remind entry says a new STOP alert from that log once (one
+  line, then marked said: hook text is paid in tokens).

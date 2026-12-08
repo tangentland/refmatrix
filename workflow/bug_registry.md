@@ -87,7 +87,7 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-237 | 2026-11-14 | - | [Query cost: every DSL NOT rebuilds the whole partition's id set (SELECT id FROM entities…](#bug-237) | open | - | 1 | budget-latency | - |
 | bug-243 | 2026-11-14 | - | [The installed scan-prompt hook (--rank ppr) rebuilds the whole adjacency on EVERY…](#bug-243) | open (scheduled →…) | - | 1 | budget-latency | - |
 | bug-246 | 2026-11-14 | - | [len() of a pyroaring BitMap64 fragment counts every container (2.9 ms on the live…](#bug-246) | open (scheduled (plan-30 30.5,…) | `6676f39` | 1 | budget-latency | - |
-| bug-247 | 2026-11-14 | - | [A rebuild from facts.log brings back purged evidence of a file that still exists:…](#bug-247) | open (scheduled →…) | - | 1 | graph-consistency | - |
+| bug-247 | 2026-11-14 | - | [A rebuild from facts.log brings back purged evidence of a file that still exists:…](#bug-247) | open (scheduled →…) | - | 2 | graph-consistency | - |
 | bug-248 | 2026-11-14 | post-mod | [Store.transaction() rolls back the catalog only: facts.log events appended inside it and…](#bug-248) | open (deferred: post-mod under…) | - | 2 | graph-consistency | - |
 | bug-251 | 2026-11-14 | - | [After 0.84.0's forced reingest the AC-6 recount (2026-11-15,…](#bug-251) | open | - | 1 | graph-consistency | - |
 | bug-259 | 2026-11-15 | - | [dump_catalog_to_log (facts.log compaction) leaves orphan evidence out of the new log…](#bug-259) | open | - | 2 (2026-12-02, perf-consolidate C2: 1,912,593 of 2,192,643 evidence rows orphaned, 87.2%; 46,040 concept-side orphans survive `vacuum`) | graph-consistency | - |
@@ -823,10 +823,11 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Files:** `src/refmatrix/store.py` `purge_entity`, `rebuild_index_from_log` (~9180)
 - **Root cause:** bug-107's "evidence dropped with no log event", seen from the replay side: the catalog and the log disagree about purged evidence
 - **Fix:** Open. The fix belongs with bug-107 (an evidence-drop event, or a replay rule keyed on entity identity rather than name)
+- **Seen again** 2026-12-08 by red-331 (33.1 R5, `tests/test_rebuild_from_log.py`, lane red-331-825664a2): the slot catch-up `Store.apply_log_delta` (`607b1f7e:src/refmatrix/store.py:9002`, "if op == \"evidence\":") replays evidence the catalog deleted (an old `Related:` row, a removed `rel:` line's evidence): the same missing evidence-drop event, on a path that runs live; the case is `xfail(strict=True, reason="bug-247")` until 31.2's fix.
 - **Status:** open: scheduled → plan-31-pre-mod-loose-ends (P31); task 31.2 with bug-107
 - **Tags:** facts-log, replay, evidence, purge, bug-107
 - **Prior:** `none` / n/a / novel
-- **Seen:** 1 · family graph-consistency · guard -
+- **Seen:** 2 · family graph-consistency · guard -
 
 ### bug-248 {#bug-248}
 
