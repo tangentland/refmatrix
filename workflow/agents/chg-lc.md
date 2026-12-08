@@ -74,3 +74,15 @@ limits: tool_calls=330 commits=12 lane_runs=4 active_min=180
   then report.
 
 limits: tool_calls=400 commits=15 lane_runs=5 active_min=220
+- **A3 (2026-12-08, the lead): build bug-635's class guard now (L599: its second sighting is
+  bug-680's VERSIONS half),** on `fix-680`: a commit check (`checks.py`, beside the others,
+  within the commit check's time budget) that fails a commit or merge changing a packaged
+  template (`src/refmatrix/templates/`) whose version has no `VERSIONS.json` row, judged with
+  `scripts/template-versions.py`'s own check (one function, never a copy), naming each template
+  and its version and the command that appends the row. Your test (L448): through `rmx rules
+  check` on a throwaway repo, a template bumped without its row fails, with its row passes, an
+  unchanged template is not judged; a must-fail case proves the check can fail. Note in bug-635
+  and bug-680's rows that the guard is this check. Run its file once at your committed sha (your
+  last lane start), then report: one ch-bsd changeset review then covers fix-680 and the guard.
+
+limits: tool_calls=480 commits=18 lane_runs=6 active_min=260
