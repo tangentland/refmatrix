@@ -12,13 +12,14 @@ Views are written by `tools/gmd/gmd view render`, never by hand; a record edit i
 `tests/test_memory_brief_cli.py`.
 
 The migration's fixtures are real rows, verbatim, as the spec read them (`0b56bc61`): the four
-rows that hold `\\|` (one of them, i1c-r4-B1, also holds an unescaped `|` inside inline code),
+rows that hold `\\|` (i1c-r4-B1 as the lead escaped it at `db67c73e`, amendment A1 (3)),
 an uppercase finding id, bold items, wikilinks and inline code in cells, a `level` column,
 `[[#post-mod]]`, `[[#plans]]` and `[[#decisions]]` cells, standalone `[[task-…]]` and
 `(G22)` cells, `**0.94.0**` and `Row 7's releases`, both release tables, and the CLOSED row out
 of date order (t04-r1-S1). No real row has an empty cell, so queue row 35's `release` cell is
-blanked (the one edit to a real row). Cells are compared as tuples: a `|` splits cells outside
-inline code only, and `\\|` reads as `|` (the red-353 ask, pick (a)).
+blanked (the one edit to a real row). Cells are compared as tuples, read as GFM reads them: an
+unescaped `|` splits a cell, inside inline code too, and `\\|` reads as `|` (A1 (3)); a row whose
+unescaped `|` sits in a code span has too many cells, and the migration refuses it (R2).
 """
 from __future__ import annotations
 
@@ -125,42 +126,20 @@ CLOSED_VIEW = ('from=findings/ where=outcome cols=@title,report,severity,questio
 
 
 def _cells(line: str, *, unescape: bool = True) -> tuple:
-    """A table row's cells. `|` splits a cell outside inline code only (a code span's `|` is
-    text, as in i1c-r4-B1's `^[^|]*`); `\\|` reads as `|` when `unescape`."""
+    """A table row's cells, as GFM reads them: an unescaped `|` splits a cell, inside inline
+    code too (amendment A1 (3), the lead's option (b)); `\\|` reads as `|` when `unescape`."""
     s = line.strip()
     assert s.startswith("|") and s.endswith("|"), f"not a table row: {line[:80]}"
-    s = s[1:-1]
-    cells, cur, i = [], [], 0
-    while i < len(s):
-        ch = s[i]
-        if ch == "\\" and s[i + 1:i + 2] == "|":
-            cur.append("|" if unescape else "\\|")
-            i += 2
-            continue
-        if ch == "`":
-            n = len(s[i:]) - len(s[i:].lstrip("`"))
-            close = s.find("`" * n, i + n)
-            if close != -1:
-                span = s[i:close + n]
-                cur.append(span.replace("\\|", "|") if unescape else span)
-                i = close + n
-                continue
-        if ch == "|":
-            cells.append("".join(cur).strip())
-            cur = []
-            i += 1
-            continue
-        cur.append(ch)
-        i += 1
-    cells.append("".join(cur).strip())
-    return tuple(cells)
+    parts = re.split(r"(?<!\\)\|", s[1:-1])
+    return tuple((c.replace("\\|", "|") if unescape else c).strip() for c in parts)
 
 
 # ---- R1, R2: the migration --------------------------------------------------------------------
 #
 # Real rows, verbatim, from 0b56bc61 (the spec's read): plan-of-plans.md lines 84 95-97 100,
 # 157 160 180 184, 188 193 195-198; releases.md 30 33-35, 71 73 78 79; OPEN.md 30 32 43 44 46;
-# CLOSED.md 28 54-56 123 128 136 152. Each table's first line is its header.
+# CLOSED.md 28 54-56 123 128 136 152 (152, i1c-r4-B1, as escaped at db67c73e: A1 (3)). Each
+# table's first line is its header.
 
 ROWS = {
     'queue': [
@@ -330,11 +309,11 @@ ROWS = {
          '1e9`): default pinned part-of/imports links 1 → 1 on sync and ingest ([[bsd-311r6-c2-b'
          '135ae15#closing]]); k1-k3 killed | 2026-11-29 |'),
         ('| i1c-r4-B1 | [[bsd-i1c-r4-a3dc8eca]] | BULLSHIT | SA-3 | none | n/a | novel | test-ou'
-         "tput-to-file's first-stage `unless` (`^[^|]*…`) stops at a `|` inside an unquoted `$( "
-         "… )` in the run's arguments: `pytest -q $(ls tests/test_a*.py \\| grep -v b) 2>&1 \\| te"
-         'e x.log` denied (lane `24b056bf`); 3 in 30 days | upheld | fixed `4b45b47c` (bug-351, '
-         'L324 (2)), merge `92386eaf`; verify `fix351-verify-merged` 1,085 passed + bug-297 only'
-         '; M1-M4 killed | 2026-11-29 |'),
+         "tput-to-file's first-stage `unless` (`^[^\\|]*…`) stops at a `\\|` inside an unquoted `$"
+         "( … )` in the run's arguments: `pytest -q $(ls tests/test_a*.py \\| grep -v b) 2>&1 \\| "
+         'tee x.log` denied (lane `24b056bf`); 3 in 30 days | upheld | fixed `4b45b47c` (bug-351'
+         ', L324 (2)), merge `92386eaf`; verify `fix351-verify-merged` 1,085 passed + bug-297 on'
+         'ly; M1-M4 killed | 2026-11-29 |'),
     ],
 }
 
@@ -621,6 +600,16 @@ def _no_table(t):
     t["plans"] = []
 
 
+# i1c-r4-B1 as it stood before db67c73e: an unescaped `|` inside inline code (`^[^|]*…`), so
+# GFM reads 12 cells where the header has 11 (A1 (3): the row is refused, not repaired)
+_I1C_R4_B1_UNESCAPED = "`^[^|]*…`"
+
+
+def _pipe_in_code_span(t):
+    t["closed"] = [r.replace("`^[^\\|]*…`", _I1C_R4_B1_UNESCAPED, 1) for r in t["closed"]]
+    assert any(_I1C_R4_B1_UNESCAPED in r for r in t["closed"]), "fixture: the row moved"
+
+
 # case -> (mutate the tables, words the refusal must name)
 R2_CASES = {
     "duplicate-id": (_dup_in_closed, ["CLOSED.md", "t04-r1-S1"]),
@@ -628,6 +617,7 @@ R2_CASES = {
     "extra-cell": (_extra_cell, ["plan-of-plans", "6c"]),
     "anchor-not-safe": (_bad_anchor, ["OPEN.md", "t02 r1 S4"]),
     "section-with-neither": (_no_table, ["plans"]),
+    "pipe-in-code-span": (_pipe_in_code_span, ["CLOSED.md", "i1c-r4-B1"]),
 }
 
 
@@ -635,7 +625,8 @@ R2_CASES = {
 def test_migration_refuses_a_lossy_table(tmp_path, case):
     """R2 (D5). A duplicate id, two ids equal once lowercased (one open, one closed: one
     records directory), a row with an extra cell, a derived anchor lint's id pattern refuses,
-    and a section that holds neither its table nor its view: exit 1 naming the table and row
+    a section that holds neither its table nor its view, and a row with an unescaped `|` in a
+    code span (i1c-r4-B1 before db67c73e: GFM's cell count, A1 (3)): exit 1 naming the table and row
     (or the section), and the scratch tree's bytes unchanged. Mutant 10. HEAD: no script."""
     mutate, words = R2_CASES[case]
     t = _tables()
