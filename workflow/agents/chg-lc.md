@@ -54,3 +54,7 @@ limits: tool_calls=300 commits=10 lane_runs=2 active_min=150
   time by a pid file under `.refmatrix/agents/`, its line saying "watch started, pid N, log L";
   the lead's existing per-prompt remind entry says a new STOP alert from that log once (one
   line, then marked said: hook text is paid in tokens).
+- **A2 (2026-12-08, the lead, on the watch's alert: chg-lc stopped at lane_runs 2/2, bug-488's shape):**
+  a raise: one more lane run if item 3's run needs a fix, and headroom to commit and report.
+
+limits: tool_calls=330 commits=12 lane_runs=4 active_min=180
