@@ -672,3 +672,73 @@ def test_a_watch_flush_refreshes_the_snapshot_the_query_op_reads():
     finally:
         if dm.ping(root):
             dm.stop_daemon(root)
+
+
+_EXPLAIN_DOC = ('---\ngmd: "0.1"\nid: zdoc\ntitle: "Z"\ntags: [t]\n---\n\n'
+                "# Z {#root}\n\nBody of zanzibar.\n")
+
+
+def test_query_explain_beside_a_held_writer_never_prints_a_snapshot_older_than_the_write():
+    """bsd-634 B1 (2026-12-08), bug-498's contract through `rmx query --explain`: the CLI's
+    answer is the writer's own, current one ("never the lock-free replica", `_op_query`'s
+    docstring). fix-634 moved the explain read onto `_bounded_read`, so with the writer held
+    past the read bound the CLI printed the read snapshot's answer, which lags a write the
+    caller just made: an empty table, `cardinality=0`, exit 0, no busy line (bsd-634 probe P2).
+
+    A real daemon (`HeldWriterDaemon`); its snapshot tick is off (`RMX_SNAPSHOT_DEBOUNCE_MS=0`),
+    so the read snapshot stays the one forced before the write, as a long write holds the tick
+    off on the live store. The read bound is the test-sized knob (0.2 s; the real 2 s default
+    is `test_daemon_liveness`'s). The doc is synced, then the writer is held while the CLI runs,
+    until the CLI exits or 15 s pass. Held throughout, the CLI must refuse loudly (non-zero,
+    naming the busy writer); finished after the release, it must print the writer's answer (or
+    refuse). It must never exit 0 without the synced doc."""
+    from refmatrix import daemon as dm
+    from tests.held_writer import HeldWriterDaemon
+    from tests.task21_1_support import run_rmx
+    from tests.timing import HANG_GUARD_S
+    root = Path(os.environ["REFMATRIX_ROOT"])
+    st = Store(root)
+    st.init()
+    st.close()
+    proj = root.parent
+    doc = proj / "docs" / "z.md"
+    doc.parent.mkdir(parents=True, exist_ok=True)
+    doc.write_text(_EXPLAIN_DOC, encoding="utf-8")
+    q = {"expr": "mentions:zanzibar", "explain": True, "limit": 50}
+    box: dict = {}
+
+    def cli() -> None:
+        p = run_rmx(["query", "--explain", "mentions:zanzibar"], root=root,
+                    timeout=HANG_GUARD_S * 2)
+        box.update(rc=p.returncode, out=p.stdout, err=p.stderr, held=hd.is_held())
+
+    with HeldWriterDaemon(root, flush_s=3600, RMX_SNAPSHOT_DEBOUNCE_MS=0,
+                          RMX_DAEMON_READ_WRITER_WAIT_S=0.2) as hd:
+        assert dm.call(root, "snapshot", {"force": True}, timeout=300).get("ok")
+        sync = dm.call(root, "sync_files", {"project_root": str(proj),
+                                            "files": [str(doc.resolve())]}, timeout=120)
+        assert sync.get("ok"), sync
+        fresh = dm.call(root, "query", q, timeout=30, retries=0)
+        assert fresh.get("ok") and fresh["result"]["cardinality"] >= 1, \
+            f"fixture: the writer does not have the synced doc: {fresh}"
+        snap = dm.call(root, "query", {**q, "explain": False}, timeout=30, retries=0)
+        assert snap.get("ok") and snap["result"]["rows"] == [], \
+            f"fixture: the read snapshot already has the doc, so it does not lag: {snap}"
+        hd.hold()
+        th = threading.Thread(target=cli, daemon=True)
+        th.start()
+        try:
+            th.join(timeout=15.0)
+        finally:
+            hd.release()
+        th.join(timeout=HANG_GUARD_S * 2)
+    assert box, "the CLI did not finish"
+    said = (box["out"] + box["err"]).lower()
+    if box["rc"] == 0:
+        assert not box["held"], (
+            "rmx query --explain printed an answer while the writer was held, so it came from "
+            f"the read snapshot: {box}")
+        assert "zdoc" in box["out"], f"the writer's answer lacks the synced doc: {box}"
+    else:
+        assert "busy" in said and "writer" in said, \
+            f"the refusal does not name the busy writer: {box}"
