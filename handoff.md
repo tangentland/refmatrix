@@ -30,7 +30,7 @@ user's word, L590). {#active-goal-body}
   `/Volumes/littlebig/refmatrix-archive-2026-12-07`); window 1 judged ([[window1-review-2026-12-07]]): two
   guards to `deny` and bug-660-663 in 0.94.0; the limits keep their defaults.
 - **0.94.0:** bug-488's fix in row lc (deny only a further lane start at the limit, L590); fix-cc first,
-  then the first wave (33.1, 33.2, 35.0, 35.3, 35.4, 6b's groups). Next Q is Q346; next L is L592; next
+  then the first wave (33.1, 33.2, 35.0, 35.3, 35.4, 6b's groups). Next Q is Q346; next L is L593; next
   bug is bug-665.
 
 ## This session {#did}

@@ -121,6 +121,8 @@ and measures it on recorded sessions before any channel trusts it. {#modes-build
 | 36.7 | **The measures (with I1.i):** `rmx review context` reads the one ledger: delivery then use, misses by class per release, the asks per brief and per spec by kind (POP row ak's tally folded in) | feature (spec) | with 36.4 |
 
 | 36.8 | **Edge attributes in the store (L569):** the bridge keeps a `rel:` edge's `{...}` attributes (GMD SPEC §5), which it parses and drops today, in the shape 36.0 decides; reads and set algebra can filter and rank on them; the facts log carries them; a parity check proves a rebuild from the files reproduces them (L570) | feature (spec) | after 36.0; before 36.2 |
+| 36.9 | **Typed scopes: the topic list, the `code:` target, the recorder (ADR 0009 `#amend-scope`, L589):** `.claude/scope-topics.md` with its reader, lint and nodes; `[[code:<path>::<qualname>]]` resolved to the code entity under every verb (a qualname by its leaf and the def's line, ambiguous names counted); the one recorder that prints a whole `rel: scoped-to` line with `at` and the type's `fp` (code: the literal and the structural address, moved into the engine from row wh's `bug-site.py`); MEMORY-RULES edited at its merge | feature (spec) | after 36.1 and 36.8; before 36.2 |
+| 36.10 | **Code files say what they implement (L588 Q345):** a compact `# rel:` block after the shebang, encoding and module docstring, before the first import, never line 1; ingest parses it from Python and shell comments; the GMD gate checks its targets and place; a stale `implements` dated by git blame takes `process:`'s drift flag | feature (spec) | after 36.9 |
 {#tasks-table}
 
 **Overlap with queued work (ctx-inv Q7):** I1.g moves here as 36.5; I1.h is absorbed by 36.6;

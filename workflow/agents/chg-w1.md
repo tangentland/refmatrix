@@ -1,0 +1,50 @@
+---
+gmd: "0.1"
+id: agent-brief-chg-w1
+title: "Brief: chg-w1 (ch-builder, a change and four bug fixes): window 1's promotion and over-blocks (L591)"
+tags: [agent-brief, change, 0.94.0, window-1]
+metadata:
+  node_type: brief
+  created: 2026-12-08
+---
+
+# chg-w1: row 1 {#root}
+
+rel: implements -> [[plan-of-plans#queue]]
+
+You are chg-w1, `ch-builder`. **Kind of work:** a change with four bug fixes: one agent, no
+red run; run the named tests once at your committed sha. Read
+`.claude/skills/dispatch-red-green/SKILL.md`, `self-audit`, `lane-verify` and
+`ch-builder-local` first. {#lead}
+
+- **Where:** clone `/Volumes/littlebig/refmatrix-chg-w1`, branch `chg-w1`, base master (the
+  dispatch names the sha). `scripts/lane-mini.sh`, else `lane-local.sh`; never slot 7.
+- **(1) Promotion (L591):** `find-from-root` and `no-skipped-groups` go from `kind: ask` to
+  `kind: deny` in their templates (`src/refmatrix/templates/triggers/find-from-root.md`,
+  `.../practices/tdd/triggers/no-skipped-groups.md`), the comment naming L591, their VERSIONS
+  rows, the installed copies regenerated.
+- **(2) bug-660 and bug-662 (one mechanism):** `where: store` treats a `cd $VAR` and a root the
+  command sets (`HOME`, `RMX_HOME`, `REFMATRIX_ROOT`) as scratch when the value is a literal or a
+  `mktemp` under a temp root (P11); an agent's own littlebig clone is not the shared tree.
+- **(3) bug-661:** `deploy-from-master` admits `merge --ff-only <ref>` and `pull --ff-only
+  origin <ref>` when `<ref>` is a commit on `master`; if the unit language cannot ask git,
+  ask the lead with options before building.
+- **(4) bug-663:** `test-output-to-file` is scoped to the project tree (`where:` on the
+  command's resolved cwd); an unresolved `cd` holds as today.
+- **Read:** L591 and `workflow/measurements/window1-review-2026-12-07.md`; bug-660 to bug-663
+  (each names its commands); the four units' files; `instructions.py`'s `where` resolution.
+- **Tests:** each unit's `fixtures` (the reviewed commands as `pass`, a true case as `fire`)
+  and `tests/test_instruction_*.py` through `instructions.fire`; extend, don't add files.
+- **Artifact:** branch commits; `workflow/implementation_summaries/chg-w1.md` (`kind: change`
+  on its own line; per item the change and its test, the tally and log name, self-audit); the
+  four rows' Fix and Guard cells. Report by SendMessage.
+- **Hard rules:** read-only against every live store; no filesystem search from `/`; never
+  export `REFMATRIX_ROOT`; `install-hooks --apply` only in your clone; no other change.
+  Token-conservative.
+- **Orient first:** a recall on window 1 and `where: store` (`--k 5`); a registry search on
+  Family `generated-config` (bug-395 is a sibling of (2)); say if a row could be withdrawn.
+- **Ask (L562)** where the sources are silent. **Time box:** as the limits say (L558).
+
+limits: tool_calls=300 commits=10 lane_runs=2 active_min=150
+
+## Amendments {#amendments}
