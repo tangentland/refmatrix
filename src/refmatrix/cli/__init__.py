@@ -1335,6 +1335,15 @@ def reingest(ctx, semantic, do_sessions, do_embed, rebuild, force, memory_dir):
             msg = e.format_message()
             console.print(f"[red]  {label} failed:[/] {msg}")
             results.append((label, False, msg))
+        except (SystemExit, click.exceptions.Exit) as e:
+            # A pass that ends in an exit code (`raise SystemExit(1)`, `ctx.exit(n)`) failed
+            # with it; exit 0 is a pass that finished early.
+            code = getattr(e, "exit_code", getattr(e, "code", 0))
+            if code in (0, None):
+                results.append((label, True, ""))
+            else:
+                console.print(f"[red]  {label} failed:[/] exit {code}")
+                results.append((label, False, f"exit {code}"))
         except Exception as e:  # noqa: BLE001 — orchestrator continues past one bad pass
             console.print(f"[red]  {label} error:[/] {e}")
             results.append((label, False, str(e)))
@@ -1444,6 +1453,16 @@ def reingest(ctx, semantic, do_sessions, do_embed, rebuild, force, memory_dir):
             # vanished from the first run of this line. Same defect family as
             # the renderer that ate `[[wikilinks]]` (ch-bsd plans 7-10 r3).
             console.print(f"  [yellow]{rich_escape(line)}[/]")
+
+    # A failed step fails the command (bug-096): it printed the ✗ lines and exited 0, so a
+    # fleet loop read every store as done. After the coverage lines, so the run still says
+    # everything it knows; each failed step is named on stderr.
+    failed = [(label, detail) for label, good, detail in results if not good]
+    if failed:
+        raise click.ClickException(
+            f"reingest: {len(failed)} of {len(results)} step(s) failed: " + "; ".join(
+                f"{label}" + (f" ({' '.join(str(detail).split())})" if detail else "")
+                for label, detail in failed))
 
 
 # ---- incremental sync -----------------------------------------------------

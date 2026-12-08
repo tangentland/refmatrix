@@ -527,13 +527,15 @@ def _sync_stale(project_root, semantic, *, batch: int) -> None:
         remaining = paths[i:]
         try:
             syncmod.enqueue(root, remaining)
-        except Exception:
-            pass
-        _cli.console.print(
-            f"[yellow]daemon stopped at {done}/{total}[/] ({why}) — enqueued "
-            f"{len(remaining)} remaining to dirty.queue "
-            f"(recover with `rmx sync --flush-queue`; if it keeps dying on "
-            f"embed, drain in a lean process per the jetsam recipe)")
+            queued = (f"enqueued {len(remaining)} remaining to dirty.queue (recover with "
+                      f"`rmx sync --flush-queue`; if it keeps dying on embed, drain in a lean "
+                      f"process per the jetsam recipe)")
+        except Exception as exc:  # noqa: BLE001 -- named in the error below
+            queued = (f"and enqueueing the {len(remaining)} remaining FAILED "
+                      f"({type(exc).__name__}: {exc}); re-run `rmx sync --stale`")
+        # A stopped batch is a failed run (bug-096's census, fix-g1): it exited 0 with a yellow
+        # line, so a loop read the store as synced.
+        raise click.ClickException(f"sync --stale stopped at {done}/{total} ({why}); {queued}")
 
     for i in range(0, total, batch):
         chunk = paths[i:i + batch]
@@ -543,10 +545,8 @@ def _sync_stale(project_root, semantic, *, batch: int) -> None:
                 "files": chunk}, timeout=600.0)
         except (ConnectionError, OSError) as e:
             _bail(i, type(e).__name__)
-            return
         if not resp.get("ok"):
             _bail(i, resp.get("error") or "op failed")
-            return
         res = resp["result"]
         added += res.get("added", 0); updated += res.get("updated", 0)
         purged += res.get("purged", 0); done += len(chunk)
