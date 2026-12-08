@@ -750,16 +750,23 @@ behavior whose detector is `none` is a candidate for one, as an action is for a 
 
 Every typed edge carries `at=<sha>`, the repo commit its scope was confirmed against, and the
 type's `fp` where it has one (A6: both, so the daemon's pass compares in the store and the lead
-reads a diff from `at`). They are recorded when the item is written (L585, A7): the writer
-runs the one recorder, which prints the whole `rel:` line with `at` and `fp`, and never
-computes a value by hand (L584); the curator re-records them when it re-confirms. They are edge
+reads a diff from `at`). **`at` is the repo's HEAD when the item was written,** never the
+curator's run time: a change between the write and the curation would otherwise be invisible.
+The write path stamps it: the writer runs the one recorder, which prints the whole `rel:` line
+with `at` (the HEAD of the tree the writer stands in; a branch sha stays reachable, branches are
+never deleted) and `fp` (a `code:` site's literal and address by bug-site.py's code, L584),
+and pastes it. Why stamp, not derive from the write time (`git rev-list -1 --before=<written>
+master`): a memory's `created` and `updated` are dates, so a derived `at` is day-granular (the
+same-day ambiguity rep-365 met at bug-249), the memory dir is not in git, and a clone's
+writer stands on a branch, not on master. Derivation is kept only for items written before the
+recorder ([[#amend-scope-backfill]]). The curator re-records both only when it re-confirms. They are edge
 attributes in the file (36.8), since the target's state at write time cannot be derived later
 from the file alone (L570). {#amend-scope-fp-lead}
 
 | type | `fp` | drift, and how it is found |
 |---|---|---|
 | `code:` area | none | an id the table lacks or aliases: 36.2's lint |
-| `code:` symbol or site, on any item kind (A7) | the two layers meas-loc kept (A6): `literal=`, the locator text (L583) of the site's line, or of the def line when the scope names a symbol and no line; and `addr=`, the structural address (the qualname and the statement's path in its syntax tree). A non-Python file has the literal only | when `<path>::<qualname>` no longer resolves at HEAD, or the literal is not in its body, meas-loc's re-find ([[locator-forms-2026-12-07#for-bug-site]]): the literal (`moved`), then the structural address (`changed, candidate`, with its score). **A literal miss is the drift flag** (A2); `gone?` keys on it, never on the resolver's silence. No winnowed or MinHash fingerprint as `fp`: L3 is at most a scored candidate; no `git log -L` |
+| `code:` symbol or site, on any item kind (A7) | the two layers meas-loc kept (A6): `literal=`, the locator text (L583) of the site's line, or of the def line when the scope names a symbol and no line; and `addr=`, the structural address (the qualname and the statement's path in its syntax tree). A non-Python `code:` site has the literal only: it has no structural address | when `<path>::<qualname>` no longer resolves at HEAD, or the literal is not in its body, meas-loc's re-find ([[locator-forms-2026-12-07#for-bug-site]]): the literal (`moved`), then the structural address (`changed, candidate`, with its score). **A literal miss is the drift flag** (A2); `gone?` keys on it, never on the resolver's silence. No winnowed or MinHash fingerprint as `fp`: L3 is at most a scored candidate; no `git log -L` |
 | `process:` | the first 12 hex of sha256 over the anchor's section text, whitespace collapsed (the block the anchor owns, to the next heading of its level or higher) | the bridge keeps each anchor node's current section hash; `fp` differs: `possibly stale: <anchor> changed since <at>` (helix's "last worked" is the precedent); anchor gone: dangling |
 | `action:` | 12 hex of the matcher's text | the topic's matcher changed since `at`: re-confirm. The matcher's own health is measured by replaying recorded transcripts' tool calls (L585): calls matched per window (0: dead) and its share of that tool's calls (breadth) |
 | `behavior:` | `<detector>@<12 hex of its definition>`, or `none` | the detector changed or went; a detector that never fired in the window is reported |
@@ -772,7 +779,7 @@ from the file alone (L570). {#amend-scope-fp-lead}
   bridge from the file (a function of the file, so not written in it), pairs over a threshold
   reported as duplicate, amend or supersede candidates beside memory compile's clusters. It
   reports and never acts. meas-loc's negative result was on function bodies as sibling finders
-  (AUC 0.61 against same-file pairs), not on restated rules; question Q1 asks whether it is
+  (AUC 0.61 against same-file pairs), not on restated rules; question Q3 asks whether it is
   measured first.
 - **The code re-find is one implementation:** POP row wh's `scripts/bug-site.py` (0.94.0)
   builds L1 then L2; 36.9's recorder needs both at write time (A7), so 36.9 moves them into the
@@ -789,7 +796,7 @@ from the file alone (L570). {#amend-scope-fp-lead}
   curator's sweep, a submitted job ([[#curator]] lanes), at each release's review and on the
   lead's call, and report.
 - **Select still delivers an item whose `fp` differs,** its line marked `[drift <type> <at>]` (at most 24
-  B), as helix annotates a stale retrieval (question Q3). Drift never drops an item (L564).
+  B), as helix annotates a stale retrieval (question Q5). Drift never drops an item (L564).
 - **The lead acts, through the curator,** one decision per flagged item: **re-confirm** (new
   `at` and `fp`: the rule still holds), **amend** (rewrite, then re-confirm), **supersede** or
   **retire** (plan-34 G7; a `gone?` code scope is an L577 withdraw candidate). The decision is
@@ -849,8 +856,11 @@ Inside 36.2's backfill, lessons first and memories later ([[#consequences]]): {#
    mechanical scopes and is counted.
 3. **Reviewed by the lead, by type.** Every `action:` proposal (an action makes a check
    candidate, L580); `process:` and `behavior:` by a sample of 20 rows per value, accepted whole
-   at 18 of 20 or better, else row by row. The curator then writes the edges with `at` and
-   `fp`. Agents may run the proposal pass; they never write the pool.
+   at 18 of 20 or better, else row by row. The curator then writes the edges. An item written
+   before the recorder has no write-time HEAD, so its `at` is derived from its write time
+   (`git rev-list -1 --before=<updated, else created> master`, day-granular, said on the
+   edge as `at-derived=1`) and its `fp` is computed at that `at`, so a change since the write
+   shows as drift at once. Agents may run the proposal pass; they never write the pool.
 4. **The cost** (counted at `411815bc`): the memory dir holds 467 files outside the save-states
    (192 project, 148 feedback, 41 reference, 86 impression ledgers holding about 376 lessons);
    642 registry rows; L-rows to L587; 16 PATTERN files. Save-states take no scope. At about two
@@ -893,7 +903,7 @@ rel: scoped-to -> [[code:<path>::<qualname>]] {at=<sha>, literal="<locator text>
 | 36.5 | the `SubagentStart` task side of [[#amend-scope-select-table]]; its replay with the backfilled scopes, pre-registered |
 | 36.6 | the views group by typed scope |
 | 36.7 | deliveries joined with typed scopes; drift counts; `other:` label counts; the matcher replay's numbers |
-| 36.10 (only if the user takes Q4 (a); after 36.9) | the `# rel:` block in Python and shell files: ingest parses it into edges from the file's entity, the GMD gate checks its targets and its place, and its drift is `process:`'s, with `at` from the commit that last touched the line ([[#amend-scope-questions]] Q4) |
+| 36.10 (only if the user takes Q7 (a); after 36.9) | the `# rel:` block in Python and shell files: ingest parses it into edges from the file's entity, the GMD gate checks its targets and its place, and its drift is `process:`'s, with `at` from the commit that last touched the line ([[#amend-scope-questions]] Q7) |
 
 {#amend-scope-tasks-table}
 
@@ -909,21 +919,25 @@ rel: scoped-to -> [[code:<path>::<qualname>]] {at=<sha>, literal="<locator text>
 
 ### S10. Questions for the user {#amend-scope-questions}
 
-Each with its options and the pick. The lead approved the five asks it could settle (A2 to A6
-in [[agent-brief-arch-0009a#amendments]]): the `code:` target form, task 36.9, one or more typed
-anchors per item, `family` and `question` retired into `mechanism:` edges, and `at` with `fp`.
+Each with its options and the pick. Q1, Q2 and Q6 were answered by the lead (A2, A4, A5 in
+[[agent-brief-arch-0009a#amendments]]); the user's open list is Q3, Q4, Q5 and Q7.
 {#amend-scope-questions-lead}
 
-1. **Q1 The item-text MinHash.** (a) build it as L585 says, report-only; (b) measure it first
+1. **Q1 The `code:` symbol form. Answered (A2):** (a) the namespaced target
+   `[[code:<path>::<qualname>]]` under every verb ([[#amend-scope-typed]]).
+2. **Q2 How many typed scopes an item holds. Answered (A4):** (a) one or more, one scheme.
+3. **Q3 The item-text MinHash.** (a) build it as L585 says, report-only; (b) measure it first
    against memory compile's clusters on a copy of the live pool and build it only if it finds
    pairs they miss. **Pick (b):** meas-loc found MinHash added nothing a qualname did not give.
-2. **Q2 The global behavior store.** (a) its memories stay outside plan 36's pool (recall only)
+4. **Q4 The global behavior store.** (a) its memories stay outside plan 36's pool (recall only)
    until a later plan; (b) they take typed scopes from a packaged seed list now. **Pick (a):**
    this ADR is silent on it, and the list is project-local.
-3. **Q3 A drift-flagged item in select.** (a) delivered with its mark; (b) ranked below
+5. **Q5 A drift-flagged item in select.** (a) delivered with its mark; (b) ranked below
    unflagged items; (c) held back until re-confirmed. **Pick (a)** (L564; helix's precedent).
-4. **Q4 Code files say what they implement** (A8, shaped by A9). Today no code file carries a
-   `rel:` line; a doc names code, never the reverse. {#amend-scope-q4}
+6. **Q6 `family` and `question`. Answered (A5):** (a) retired into `mechanism:` edges; the
+   registry's Family column and OPEN.md's `question` column are read as those edges.
+7. **Q7 A header block of outbound `# rel:` edges in code files** (A8, shaped by A9). Today no
+   code file carries a `rel:` line; a doc names code, never the reverse. {#amend-scope-q7}
    - (a) **A compact `# rel:` block.** Contiguous `# rel: <verb> -> [[target]]` lines, one edge
      per line, no banner, no blank line, no prose, no attributes. It never starts at line 1: it
      sits after the shebang and encoding lines and, in Python, after the module docstring,
@@ -942,4 +956,4 @@ anchors per item, `family` and `question` retired into `mechanism:` edges, and `
    - **Pick (a),** after 36.9 so it reuses the `code:` resolution and the section hash. Python
      and shell first; a file type with no comment syntax the ingest knows takes no block.
 
-**Answered by the user, 2026-12-07 (L588):** Q1 (b), Q2 (a), Q3 (a), Q4 (a), each the pick above. The amendment stays Proposed until the user approves it. {#amend-scope-answers}
+**Answered by the user, 2026-12-07 (L588):** Q3 (b), Q4 (a), Q5 (a), Q7 (a), each the pick above. The amendment stays Proposed until the user approves it. {#amend-scope-answers}
