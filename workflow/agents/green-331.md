@@ -79,3 +79,7 @@ limits: tool_calls=650 commits=25 lane_runs=12 active_min=360
   status lines). (3) B2's fix is (a) through one path: sync runs the same lenient GMD pass ingest
   runs, under `replacing_links`, so a changed anchor's edges are replaced and an unchanged one
   writes nothing; the sub-entity cleanup (B2-1) holds on both routes.
+- **A5 (2026-12-08, the lead, on your M2 vs L329 (2) ask):** (b) as you picked: a markdown file
+  without `gmd:` is named by its path on both routes (the lenient parse ignores `id:` without a
+  `gmd:` key), which reverses A2's id-naming on the ingest route; L329 (2)'s guard stands.
+  red-331 changes M2's assertion (A5 in its brief) and sends its sha; merge it then.
