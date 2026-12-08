@@ -329,8 +329,13 @@ def _replay_edit(files: dict) -> None:
     _write(files["p"], "# Plain\n\n**Related:** y.md\n\nA plain doc.\n")
 
 
-@pytest.mark.parametrize("case", ["after-unchanged-reingest", "after-edits",
-                                  "compact-log-then-edit", "apply_log_delta-onto-a-copy"])
+@pytest.mark.parametrize("case", [
+    "after-unchanged-reingest", "after-edits", "compact-log-then-edit",
+    # The incremental replay keeps evidence rows the catalog deleted (a removed `rel:` line's,
+    # the old `Related: x.md` row): bug-247's mechanism (no evidence-drop event) on the slot
+    # catch-up path, fixed with plan-31's 31.2, not in 33.1 (lead ruling A3, red-331).
+    pytest.param("apply_log_delta-onto-a-copy",
+                 marks=pytest.mark.xfail(strict=True, reason="bug-247"))])
 def test_a_replay_of_the_log_equals_the_catalog(proj_inproc, monkeypatch, case):
     base, proj, root = proj_inproc
     files = _replay_tree(proj)
