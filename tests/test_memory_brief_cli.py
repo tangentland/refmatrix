@@ -422,22 +422,39 @@ def test_corroborated_falls_back_to_created_at_when_unauthored(store):
 
 # ── #b-2-r2: workflow-authored contradicts edges are a convention ──────────
 
-def test_contradicted_excludes_workflow_authored_citation_edges(store):
+@pytest.mark.parametrize("a_name,b_name", [
+    ("bsd-plan3-verbs-parity-8ba4799#bs-1", "tdd-governance"),
+    # task 35.3 R8 (Q305, D4): the record nodes, namespaced by their subdirectory
+    ("pop/queue/6c#6c", "adr-0087#zone-class"),
+    ("pop/releases/0.94.0#0.94.0", "adr-0087#zone-class"),
+    ("bullshit/findings/i1g-early-b1#i1g-early-b1", "adr-0087#zone-class"),
+])
+def test_contradicted_excludes_workflow_authored_citation_edges(store, a_name, b_name):
     """45 of 47 emitted on the live replica were ch-bsd's OWN
     `rel: contradicts -> [[rule]]` lines — a ledger citation convention, not a
     corpus disagreement (ch-bsd r2 #b-2-r2). Same principle as
     feedback_operational_content_not_in_graph: process artifacts are not
-    knowledge."""
+    knowledge. Task 35.3 (R8): a POP, release or finding record (`pop/…`,
+    `bullshit/…`) is workflow-authored too, and its skip counts as one."""
     with store.with_partition(PART):
-        a = store.add_concept("bsd-plan3-verbs-parity-8ba4799#bs-1")
-        b = store.add_concept("tdd-governance")
+        a = store.add_concept(a_name)
+        b = store.add_concept(b_name)
         store.link("contradicts", a, b)
-        assert brief.contradicted(store) == []
+        out, skipped, why = brief.contradicted(store, count_skips=True)
+    assert out == []
+    assert (skipped, why) == (1, {"workflow_authored": 1}), (skipped, why)
 
 
-def test_contradicted_keeps_a_genuine_corpus_disagreement(store):
+@pytest.mark.parametrize("a_name", [
+    "adr-0042#old-spec",
+    # task 35.3 G3: the record namespaces match with their `/`, so a corpus name that only
+    # begins like one is still reported (mutant 12)
+    "popcorn-notes#x",
+    "bullshitless-notes#x",
+])
+def test_contradicted_keeps_a_genuine_corpus_disagreement(store, a_name):
     with store.with_partition(PART):
-        a = store.add_concept("adr-0042#old-spec")
+        a = store.add_concept(a_name)
         b = store.add_concept("adr-0087#zone-class")
         store.link("contradicts", a, b)
         assert len(brief.contradicted(store)) == 1
