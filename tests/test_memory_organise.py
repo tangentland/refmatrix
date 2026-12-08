@@ -31,6 +31,7 @@ import os
 import re
 import shlex
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -882,3 +883,190 @@ def snapshot_nonsecret(mem: Path, secret: Path) -> dict:
     finally:
         os.chmod(secret, st.st_mode & 0o7777)
     return snap
+
+
+# =============================================================================================
+# bsd-265's round (A4): `workflow/bullshit/bsd-265-d48720ad.md` #b1, #s1, #s2, #m7
+# =============================================================================================
+
+_WRITER = r'''
+import os, sys, time
+trigger, target, token = sys.argv[1], sys.argv[2], sys.argv[3]
+deadline = time.monotonic() + 300
+while not os.path.exists(trigger):
+    if time.monotonic() > deadline:
+        sys.exit("writer: the first move never landed")
+    time.sleep(0.0005)
+data = open(target, "rb").read().decode() + "\nWritten during the apply: " + token + "\n"
+tmp = os.path.join(os.path.dirname(target), "." + os.path.basename(target) + ".w-tmp")
+with open(tmp, "w") as f:
+    f.write(data)
+os.replace(tmp, target)
+print("wrote", time.time(), flush=True)
+'''
+
+
+def _many(mem: Path, n: int) -> None:
+    """`n` more top-level feedback memories: a fixture of 100 files or more (#b1's RED)."""
+    for i in range(n):
+        gmd(mem, f"feedback_bulk_{i:03d}.md", mtype="feedback")
+
+
+def _track(org, mem: Path, rels: list) -> Path:
+    """`~/.claude` as a git repo (as live) tracking `rels` of the memdir."""
+    top = org.home / ".claude"
+    _git(top, "init", "-q", "--template=")
+    mrel = mem.relative_to(top)
+    _git(top, "add", "--", *[str(mrel / r) for r in rels])
+    _git(top, "commit", "-q", "-m", "fixture")
+    return top
+
+
+def _rollback_line(text: str) -> "str | None":
+    lines = [ln for ln in text.splitlines() if ln.startswith("rollback: ")]
+    return lines[-1][len("rollback: "):] if lines else None
+
+
+def test_rollback_keeps_a_write_made_during_the_apply(org):
+    """265-B1 (spec `#d6-record`, AC-4 step 3's "a save-state or an agent may write during the
+    run"). A real writer process waits for the apply's first move, then rewrites the file the
+    apply moves LAST (the probe q2 shape, an atomic rename). Its bytes move with the file; the
+    printed rollback must keep them: kept current (a flat archive: at its archive path) with the
+    `kept current` line and the archive copy aside, never restored over. The record must be what
+    the apply wrote (the backup manifest's sha for a move), not the disk after the last move. The
+    first 15 moves are tracked (`git mv`, a process each), so the window between the first move
+    and the last is wide. E at d48720ad: the writer's bytes are restored over."""
+    org.start("beta")
+    mem = fill_memdir(org.memdir("beta"))
+    _many(mem, 120)
+    pre = org.organise(mem, "--json")
+    assert pre.returncode == 0, said(pre)
+    moves = as_json(pre)["plan"]["moves"]
+    assert len(moves) >= 100, f"fixture: {len(moves)} moves"
+    _track(org, mem, [m["from"] for m in moves[:15]])
+    target, trigger = moves[-1]["from"], mem / moves[0]["to"]
+    assert "/" not in target, f"fixture: the last move {target} is not a top-level file"
+    token = "amber-writer-265b1"
+    writer = subprocess.Popen(
+        [sys.executable, "-c", _WRITER, str(trigger), str(mem / target), token],
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    try:
+        ap = org.organise(mem, "--apply")
+        wout, werr = writer.communicate(timeout=HANG_GUARD_S)
+    finally:
+        if writer.poll() is None:
+            writer.kill()
+            writer.wait(timeout=HANG_GUARD_S)
+    assert writer.returncode == 0 and wout.startswith("wrote"), f"writer: {wout} {werr}"
+    assert ap.returncode in (0, 3), said(ap)
+    moved_to = mem / moves[-1]["to"]
+    assert moved_to.is_file() and token in moved_to.read_text(encoding="utf-8"), \
+        f"fixture: the write did not land before {target}'s move (the race was lost)"
+    line = _rollback_line(ap.stdout)
+    assert line, f"no rollback line:\n{said(ap)}"
+    rb = org.run_shell(line)
+    assert rb.returncode in (0, 3), said(rb)
+    kept = mem / target
+    assert kept.is_file() and token in kept.read_text(encoding="utf-8"), (
+        f"265-B1: the write made during the apply was restored over at {target}: the rollback "
+        f"read it as the apply's output\n{said(rb)}")
+    out = rb.stdout + rb.stderr
+    asides = {Path(cur).name: Path(aside) for cur, aside in _ASIDE.findall(out)}
+    assert Path(target).name in asides, f"no `kept current` line for {target}:\n{out}"
+    assert token not in asides[Path(target).name].read_text(encoding="utf-8"), \
+        "the aside copy is not the archive's"
+
+
+def test_rollback_stages_only_what_git_tracked(org):
+    """265-S1 (AC-5 "stages its moves and restored files", the lead's reading): in a repo that
+    tracks 2 of the memdir's files, the rollback stages the inverse of what the apply staged,
+    tracked paths only. After the apply and the rollback no untracked file shows a new `A`,
+    the untracked files stay untracked, and the printed commit names only tracked paths.
+    E at d48720ad: every restored untracked file is staged `A`."""
+    org.start("beta")
+    mem = fill_memdir(org.memdir("beta"))
+    top = _track(org, mem, ["MEMORY.md", "feedback_alpha.md"])
+    mrel = str(mem.relative_to(top))
+    tracked = set(_git(top, "ls-files", "--", mrel).split())
+    ap = org.organise(mem, "--apply", "--json")
+    assert ap.returncode == 3, said(ap)
+    arc = as_json(ap)["backup"]
+    rb = org.organise(mem, "--rollback", arc, "--json")
+    assert rb.returncode == 3, said(rb)
+    res = as_json(rb)
+    status = _git(top, "status", "--porcelain=v1", "--untracked-files=all").splitlines()
+    added = [ln for ln in status if ln[0] == "A" and ln[3:].startswith(mrel)
+             and ln[3:].split(" -> ")[-1] not in tracked]
+    assert not added, ("265-S1: the rollback staged untracked files as new additions:\n"
+                       + "\n".join(added[:20]) + f"\n({len(added)} in all)")
+    assert f"?? {mrel}/project_one.md" in status, "an untracked file did not stay untracked"
+    cmd = shlex.split(res["staged"]["commit_command"])
+    paths = cmd[cmd.index("--") + 1:]
+    allowed = tracked | {f"{mrel}/feedback/feedback_alpha.md"}
+    assert set(paths) <= allowed, f"the commit names untracked paths: {sorted(set(paths) - allowed)}"
+
+
+def test_an_interrupted_apply_names_its_rollback(org):
+    """265-S2 (AC-8: "with any failure after the backup, the apply prints `rollback: …`"). A
+    real SIGINT to the CLI once the first move has landed (after the backup): stderr names the
+    archive and the rollback command, and that command, run as printed, restores the dir.
+    E at d48720ad: `Aborted!` and no rollback line."""
+    import signal
+    from tests.task21_1_support import rmx_bin
+    org.start("beta")
+    mem = fill_memdir(org.memdir("beta"))
+    _many(mem, 120)
+    pre = org.organise(mem, "--json")
+    assert pre.returncode == 0, said(pre)
+    trigger = mem / as_json(pre)["plan"]["moves"][0]["to"]
+    before = snapshot(mem)
+    proc = subprocess.Popen([rmx_bin(), "memory", "organise", str(mem), "--apply"],
+                            env=org.env("alpha"), cwd=str(org.roots["alpha"].parent),
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    try:
+        wait_for(lambda: trigger.exists() or proc.poll() is not None,
+                 what="the apply's first move", interval=0.0005)
+        assert proc.poll() is None, "fixture: the apply ended before the interrupt"
+        os.kill(proc.pid, signal.SIGINT)
+        out, err = proc.communicate(timeout=HANG_GUARD_S)
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait(timeout=HANG_GUARD_S)
+    arcs = org.archives()
+    assert len(arcs) == 1, f"fixture: the interrupt did not come after the backup: {arcs}"
+    text = f"exit {proc.returncode}\n--- stdout ---\n{out[-3000:]}\n--- stderr ---\n{err[-3000:]}"
+    line = _rollback_line(err)
+    assert line and str(arcs[0]) in err, \
+        f"265-S2: an interrupted apply named no rollback command on stderr\n{text}"
+    argv = shlex.split(line)
+    assert argv[argv.index("--rollback") + 1] == str(arcs[0]), (argv, arcs)
+    rb = org.run_shell(line)
+    assert rb.returncode == 0, said(rb)
+    bad = _restored(before, snapshot(mem))
+    assert not bad, f"the printed rollback did not restore the dir:\n{bad}"
+
+
+def test_rollback_restores_the_archive_mtime_of_an_unchanged_file(org):
+    """265-M7 (AC-5: "the rest back with mtimes"). A marked dir with an index and its score
+    sidecar written before the apply (as live): after the apply and the rollback, every file
+    whose bytes equal the archive's also has the archive's mtime (`.memory_scores.json`, which
+    the apply rewrites with equal bytes, in the probe). E at d48720ad: equal bytes, new mtime."""
+    import io
+    org.start("beta")
+    mem = fill_memdir(org.memdir("beta"), marker={"layout": 1})
+    memory_index.write(mem, out=io.StringIO())
+    old = 1793000000.0
+    for name in ("MEMORY.md", ".memory_scores.json", SIDECAR):
+        assert (mem / name).is_file(), f"fixture: no {name} before the apply"
+        os.utime(mem / name, (old, old))
+    before = snapshot(mem)
+    ap = org.organise(mem, "--apply", "--json")
+    assert ap.returncode == 0, said(ap)
+    rb = org.organise(mem, "--rollback", as_json(ap)["backup"], "--json")
+    assert rb.returncode == 0, said(rb)
+    after = snapshot(mem)
+    stale = sorted(k for k, (data, mt) in before.items()
+                   if Path(k).name != ".memory_index.lock" and k in after
+                   and after[k][0] == data and after[k][1] != mt)
+    assert not stale, f"265-M7: equal bytes, a new mtime after the rollback: {stale}"
