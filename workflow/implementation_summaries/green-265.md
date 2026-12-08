@@ -74,11 +74,14 @@ predictable, so ch-bsd's probe takes it. {#own-test}
 |---|---|---|---|
 | `green-265-r1a.log` | `b90fa561` | `tests/test_memory_organise.py` | 1 failed, 42 passed (420 s) |
 | `green-265-r1b.log` | `b90fa561` | `test_save_state`, `test_savestate_mtype`, `test_global_memory`, `test_verb_parity`, `test_docs_generated`, `test_mod_gates` | 2 failed, 349 passed (326 s) |
+| `green-265-r2.log` (the verify) | `00cb8ef1` | all seven files above, `--durations=0` | 3 failed, 392 passed (710 s) |
 
 {#tallies-table}
 
-The three failures are RED tests that conflict with an existing rule. Both were sent to the
-lead (L562) with options; see [[#spec-issues]]. {#tallies-note}
+The verify's 3 failures are the same as the first runs': R8 `[flat-cut-index-hook]` and R17
+`[subdir-unresolvable-inproc]` / `[-daemon]`. Each is a RED test that conflicts with an existing
+rule, and both conflicts were sent to the lead (L562) with options; see [[#spec-issues]].
+GREEN's own test passes in r2 (0.35 s). {#tallies-note}
 
 ## Wall times {#wall-times}
 
@@ -97,10 +100,13 @@ matches no store, so it ran file-only (no store reads, no bridge):
 {#wall-copy}
 
 The counts match the spec's `#today-live`: 406 typed moves plus 2 by prefix. On the sandbox
-fixture with a store and its daemon, each R-test runs in seconds, setup and bridge included:
-the 43 tests of `test_memory_organise.py` took 420 s with a daemon spawned per test. The
-declared bounds (20 s for preview and check, 600 s for apply and rollback) are not
-contradicted, so none was re-declared. {#wall-fixture}
+fixture, with a store, its daemon and the bridge, `green-265-r2.log`'s `--durations=0` gives
+whole-test call times. Each holds a fixture bridge, daemon restarts for fresh row reads, and
+then the action or actions. The R15 check cases take 10.0-11.2 s, the R5 preview 10.7 s, the
+R1 apply 10.6 s, the R8 apply plus recall plus second apply 7.1-7.3 s, the R13 apply plus
+rollback 6.6-7.0 s, the R18 two applies 8.8 s, and the R11 deferred apply plus check plus
+bridge 8.3 s. The declared bounds (20 s for preview and check, 600 s for apply and rollback)
+hold every action with room, so none was re-declared. {#wall-fixture}
 
 ## Mutation table {#mutants}
 
