@@ -443,11 +443,82 @@ _AC7 = {
     # Task 35.3 R4 (D4): a commit carrying only a findings record runs question-cell, and the
     # stop names the record (`findings/<id>.md`), which a reader of the rendered region cannot.
     "question-cell/finding-record-without-question": True,
+    # G11a, bug-454 (0902-r1-B1): a table row naming the test whose only other cell is not an
+    # error (an AC id, a description) gives no E line, in the full node-id form (`_error_text`)
+    # and the short-name form (`_short_row_error`) alike. bsd-0902's `f1probe.log` rows.
+    "seen-failing/test-named-short-in-table-row-ac-cell": True,
+    "seen-failing/test-named-in-table-row-ac-cell": True,
+    "seen-failing/test-named-in-table-row-description-cell": True,
+    "seen-failing/test-named-short-in-table-row-description-cell": True,
+    # ... and its controls: an `E …` cell beside the AC id, and a cell naming an exception with
+    # no `E ` that is NOT the row's last cell (the AC id follows it), in both forms.
+    "seen-failing/test-named-in-table-row-ac-and-e-cell": False,
+    "seen-failing/test-named-in-table-row-exception-cell-before-ac": False,
+    "seen-failing/test-named-short-in-table-row-exception-cell-before-ac": False,
+    # G11a, bug-685: the survivor scan reads what the range adds, not a changed summary whole
+    # (the 35.0 merge, 98cc2bc7: a one-line `rel:` rewrite of an old summary brought its
+    # resolved survivor rows in), and a survive word inside an anchor id is no survivor. The
+    # control: a survivor row the range adds to a changed summary's mutation table still stops.
+    "seen-failing/changed-summary-old-resolved-survivor": False,
+    "seen-failing/added-line-survive-word-in-anchor-id": False,
+    "seen-failing/changed-summary-added-survivor-row": True,
+    # G11a, bug-469: fixed-is-reachable judges the rows the branch wrote. An agent's merge of
+    # the dev tree's master (`origin/master`; the clone's own `master` ref is stale) brings a
+    # row master fixed: passes. The lead's merge of a task branch that wrote a fixed row whose
+    # sha is off the history stops; one whose sha is the branch's own fix (reachable once
+    # merged) passes. A plain commit writing such a row: `sha-not-ancestor` above.
+    "fixed-is-reachable/master-into-branch-stale-local-master": False,
+    "fixed-is-reachable/branch-into-master-sha-off-history": True,
+    "fixed-is-reachable/branch-into-master-sha-on-branch": False,
 }
 # States whose project keeps no such file (the builtin's no-file skip, GREEN's decision).
 _NO_FILE = {"pop-in-commit/no-pop-in-project": "workflow/plan-of-plans.md",
             "registry-row/no-registry-in-project": "workflow/bug_registry.md",
             "open-findings/no-open-md-in-project": "workflow/bullshit/OPEN.md"}
+
+# bug-685: an old summary on master before the branch, shaped as task-I1.c-first-denies.md's
+# mutation table (`V5_RESULT` is the V5 row's result cell, `REL_ATTR` the `rel:` attribute the
+# 35.0 merge rewrote from the 0.1 form to the 0.2 form).
+_OLD_SUMMARY_REL = "workflow/implementation_summaries/task-old.md"
+_OLD_SUMMARY = """# task-old {#root}
+
+## Mutants {#mutants}
+
+| mutant | sha | result |
+|---|---|---|
+| V5 no unmask inside double quotes | `0d55a19c` | V5_RESULT |
+| W1 the fresh-dir branch removed | `be796646` | killed |
+
+- 19 mutants were run: 16 killed, 3 survived.
+
+## The survivors, killed {#fold2-survivors}
+
+V5 was killed by red-old `c3a099bb`, re-applied on the fold's head.
+
+rel: related-to -> [[task-old#mutants]] REL_ATTR
+"""
+_V5_SURVIVED = "**survived** (203 passed): no case"
+
+
+def _old_summary(v5: str = "killed", rel_attr: str = '{rows: "L320"}') -> str:
+    return _OLD_SUMMARY.replace("V5_RESULT", v5).replace("REL_ATTR", rel_attr)
+
+
+# state -> (the old summary on master, the same file on the branch)
+_OLD_SUMMARY_STATES = {
+    "seen-failing/changed-summary-old-resolved-survivor": (
+        _old_summary(_V5_SURVIVED), _old_summary(_V5_SURVIVED, "{row=L320}")),
+    "seen-failing/added-line-survive-word-in-anchor-id": (
+        _old_summary(), _old_summary().replace(
+            "re-applied on the fold's head.\n",
+            "re-applied on the fold's head.\n\nM3 and M5 are now killed by the fold-2 tests. "
+            "{#fold2-survivors-body}\n")),
+    "seen-failing/changed-summary-added-survivor-row": (
+        _old_summary(), _old_summary().replace(
+            "| `be796646` | killed |\n",
+            "| `be796646` | killed |\n| the cap compared with < instead of <= | `abcdef12` | survived: no "
+            "case |\n")),
+}
 
 
 # A shell line that sources a repo-relative file (`. ./scripts/x.sh`, `source scripts/x.sh`):
@@ -631,7 +702,11 @@ def test_builtin(cs):
     E line (a table row may name it by its short name when the row or its section names the
     file: process-v2-texts). L314 item 3, GREEN's own branches: a POP staged in the merge commit
     itself passes; a project with no POP, no registry or no OPEN.md passes the check that reads
-    it. The row reader: a row after a comment between registry rows is judged too. Process v2
+    it. The row reader: a row after a comment between registry rows is judged too. G11a: a
+    table row whose only other cell is an AC id or a description names no error (bug-454); the
+    survivor scan reads what the range adds to a changed summary, never an anchor id (bug-685);
+    fixed-is-reachable judges the rows the branch wrote, through real merges both ways
+    (bug-469). Process v2
     retired handoff-ac, never-red and self-audit-section ([[#test_retired_checks_are_gone]]).
     HEAD: no hook, nothing is checked."""
     check_id, state = cs.split("/")
@@ -640,6 +715,8 @@ def test_builtin(cs):
     if check_id == "fixed-is-reachable":
         _copy_local_check(proj, "fixed-is-reachable")
     base = _base_files(without=_NO_FILE.get(cs))
+    if cs in _OLD_SUMMARY_STATES:
+        base[_OLD_SUMMARY_REL] = _OLD_SUMMARY_STATES[cs][0]
     if cs in _RECORD_STATES:
         base.update(_pop_record_files(_RECORD_STATES[cs]))
     elif state.startswith("records-"):
@@ -726,11 +803,44 @@ def test_builtin(cs):
             status="open", fix="none yet")})
         iu.git_ok(proj, "add", "workflow/bug_registry.md", env=env)
         iu.git_ok(proj, "commit", "-q", "-m", "registry: bug-001 open", env=env)
-        sha = off if state.startswith("sha-not-ancestor") else iu.head(proj, env)
-        if state == "sha-ancestor-on-task-branch":
+        def fixed_row(s: str) -> dict:
+            return {"workflow/bug_registry.md": reg.format(status=f"fixed `{s[:8]}`",
+                                                           fix=f"`{s[:8]}`")}
+
+        def fixture_commit(files: dict, msg: str) -> str:
+            iu.write_files(proj, files)
+            iu.git_ok(proj, "add", *files, env=env)
+            iu.git_ok(proj, "commit", "-q", "-m", msg, env=env)      # hooks off
+            return iu.head(proj, env)
+
+        if state == "master-into-branch-stale-local-master":
+            # bug-469, the clone layout: the dev tree's master (`origin/master` here) gained a
+            # fix and the row recording it; the clone's own `master` ref never moved.
             iu.git_ok(proj, "checkout", "-q", "-b", "task-x", env=env)
-        argv = _commit(proj, env, {"workflow/bug_registry.md": reg.format(
-            status=f"fixed `{sha[:8]}`", fix=f"`{sha[:8]}`")}, "registry: bug-001 fixed")
+            fixture_commit({"t.txt": "t\n"}, "task work")
+            iu.git_ok(proj, "checkout", "-q", "--detach", "master", env=env)
+            fix = fixture_commit({"fix.txt": "fix\n"}, "the fix, on the dev tree's master")
+            fixture_commit(fixed_row(fix), "registry: bug-001 fixed")
+            iu.git_ok(proj, "update-ref", "refs/remotes/origin/master", "HEAD", env=env)
+            iu.git_ok(proj, "checkout", "-q", "task-x", env=env)
+            argv = ["git", "merge", "--no-ff", "-m",
+                    "Merge origin/master into task-x\n\n" + _SELF_AUDIT, "origin/master"]
+        elif state.startswith("branch-into-master-"):
+            # bug-469, the lead's merge: the task branch wrote the fixed row (and its POP row);
+            # off-history names `elsewhere`'s unmerged commit, on-branch the branch's own fix.
+            iu.git_ok(proj, "checkout", "-q", "-b", "task-x", env=env)
+            sha = (fixture_commit({"fix.txt": "fix\n"}, "the fix")
+                   if state.endswith("sha-on-branch") else off)
+            fixture_commit({**fixed_row(sha), "workflow/plan-of-plans.md": _POP.format(n=9)},
+                           "registry: bug-001 fixed")
+            iu.git_ok(proj, "checkout", "-q", "master", env=env)
+            fixture_commit({"trunk.txt": "t\n"}, "trunk work")
+            argv = ["git", "merge", "--no-ff", "-m", "merge task-x\n\n" + _SELF_AUDIT, "task-x"]
+        else:
+            sha = off if state.startswith("sha-not-ancestor") else iu.head(proj, env)
+            if state == "sha-ancestor-on-task-branch":
+                iu.git_ok(proj, "checkout", "-q", "-b", "task-x", env=env)
+            argv = _commit(proj, env, fixed_row(sha), "registry: bug-001 fixed")
     elif check_id == "open-findings":
         msg = "release 0.2.0" + ("\n\nx1-r1-B1 ruled L12"
                                  if state.endswith("release-rules-the-row") else "")
@@ -827,8 +937,38 @@ def test_builtin(cs):
                  "mutation-table-row-without-an-id": (
                      "kind: bug fix\n| mutation | result |\n|---|---|\n"
                      "| the cap compared with < instead of <= | survived the old tests |\n"),
+                 # G11a, bug-454: the row's only other cell is an AC id or a description
+                 "test-named-short-in-table-row-ac-cell": (
+                     "## Seen failing: tests/test_alpha.py\n\n| test | AC |\n|---|---|\n"
+                     "| test_alpha_one | AC-3 |\n\n## Next\n"),
+                 "test-named-in-table-row-ac-cell": (
+                     "| test | AC |\n|---|---|\n"
+                     "| tests/test_alpha.py::test_alpha_one | AC-3 |\n"),
+                 "test-named-in-table-row-description-cell": (
+                     "| test | what it checks |\n|---|---|\n"
+                     "| tests/test_alpha.py::test_alpha_one | the parser refuses a bad row |\n"),
+                 "test-named-short-in-table-row-description-cell": (
+                     "## Seen failing: tests/test_alpha.py\n\n| test | what it checks |\n"
+                     "|---|---|\n| test_alpha_one | the parser refuses a bad row |\n\n## Next\n"),
+                 "test-named-in-table-row-ac-and-e-cell": (
+                     "| test | AC | E line |\n|---|---|---|\n"
+                     "| tests/test_alpha.py::test_alpha_one | AC-3 | E AssertionError: alpha "
+                     "missing |\n"),
+                 "test-named-in-table-row-exception-cell-before-ac": (
+                     "| test | E line | AC |\n|---|---|---|\n"
+                     "| tests/test_alpha.py::test_alpha_one | ValueError: bad row | AC-3 |\n"),
+                 "test-named-short-in-table-row-exception-cell-before-ac": (
+                     "## Seen failing: tests/test_alpha.py\n\n| test | E line | AC |\n"
+                     "|---|---|---|\n| test_alpha_one | ValueError: bad row | AC-3 |\n\n"
+                     "## Next\n"),
+                 # G11a, bug-685: the change is in the old summary (`_OLD_SUMMARY_STATES`)
+                 "changed-summary-old-resolved-survivor": "kind: change\n",
+                 "added-line-survive-word-in-anchor-id": "kind: change\n",
+                 "changed-summary-added-survivor-row": "kind: change\n",
                  }[state]
         files = {"tests/test_alpha.py": _TEST_FILE}
+        if cs in _OLD_SUMMARY_STATES:
+            files[_OLD_SUMMARY_REL] = _OLD_SUMMARY_STATES[cs][1]
         if state == "mutant-survived-in-summary-file":
             files["workflow/implementation_summaries/fix-x-notes.md"] = _M7_LINE
         if state == "test-named-e-none-with-mutant-and-log":
@@ -846,6 +986,10 @@ def test_builtin(cs):
             # bug-637: the added summary is read once, so its survivor is reported once
             n = out.count("a surviving mutant is recorded")
             assert n == 1, f"bug-637: the survivor is reported {n} times:\n{out[-2000:]}"
+        if state == "changed-summary-added-survivor-row":
+            # bug-685's control: the stop names the row the range added (read in its table)
+            assert "the cap compared with <" in out, (
+                f"{cs}: the added survivor row is not named:\n{out[-2000:]}")
         if state.startswith("merge-names-"):
             # L580 (3): stopped for the named row (lc), not for the file or for row a
             assert "names POP row lc" in out and "names POP row a," not in out, out[-2000:]
