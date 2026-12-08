@@ -402,11 +402,16 @@ def _claude_hook_block(refmatrix_root: Path, primer: bool = True,
     # 50-100ms per Edit/Write; multiplied by burst hooks it adds up.
     # Task 24.6 R8: counted, not masked (`( ... 2>/dev/null || true )` hid every failure): the
     # script exits with the worst `rmx sync` status, and `_counted` records a non-zero one.
+    # bug-593 (recurring, 2026-12-08, fix-677): `<&0` hands the subshell the hook's stdin. Without
+    # it, bash gives an asynchronous list stdin = /dev/null (POSIX, job control off under
+    # `bash -c`), so `json.load(sys.stdin)` read nothing and raised JSONDecodeError on every
+    # edit: the dev store's ledger held 50 such `sync enqueue` rows, and no edit was enqueued
+    # by the hook whenever the mod was not live.
     enqueue_cmd = (
         HOOK_ENV
         + "( " + _counted(f"python3 -c \"{enqueue_py}\"", refmatrix_root,
                           hook="sync enqueue", kind=HOOK_KIND, event="PostToolUse")
-        + " ) & disown"
+        + " ) <&0 & disown"
     )
     # The four STM capture commands, from ONE rendering site (`_capture_cmd`; task-I1.b3 #d9):
     # masked as before while the `instructions` option is off, counted when it is on.

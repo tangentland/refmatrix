@@ -112,7 +112,7 @@ file is a template bug — promote it into `hooks.py` or delete it (constitution
 
 | Hook event                          | Matcher (tools)                          | Command                                  | Purpose                                       |
 |-------------------------------------|------------------------------------------|------------------------------------------|-----------------------------------------------|
-| `PostToolUse`                       | `Edit\|Write\|MultiEdit\|NotebookEdit`   | `rmx sync --enqueue-only`                | Append touched paths to `dirty.queue`         |
+| `PostToolUse`                       | `Edit\|Write\|MultiEdit\|NotebookEdit`   | `rmx sync --enqueue-only`                | Append touched paths in the project to `dirty.queue`; others are refused and recorded (bug-677) |
 | `Stop`                              | (all)                                    | `rmx sync --flush-queue` (async)         | Drain queue when conversation ends            |
 | `SubagentStop`                      | (all)                                    | `rmx sync --flush-queue` (async)         | Drain queue when subagent ends                |
 | `SessionStart`                      | `startup\|resume`                        | `rmx sync --flush-queue` + `rmx primer`  | Flush + regenerate `PRIMER.md`                |
