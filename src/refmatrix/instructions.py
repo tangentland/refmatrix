@@ -3080,8 +3080,8 @@ def _judge_commits(root: Path, env: dict, targets: "list[str | None]", deadline:
 def _check_header(rep, short: str, repo: Path) -> str:
     """bug-640: the header says what the commit BREAKS (a check that ran and failed) apart from
     what did not judge it (`could not run`, `not judged`): arch-265's commit read "breaks 1
-    check" while its lint printed 0 errors. The closing line (checks.NEXT_MADE /
-    NEXT_UNJUDGED) says what to do; the header does not repeat it."""
+    check" while its lint printed 0 errors. The closing line (checks.NEXT_STEP_LINES'
+    `made` / `unjudged`) says what to do; the header does not repeat it."""
     cnr = [r for r in rep.failed if r.outcome == "could not run"]
     parts = []
     if rep.broken:

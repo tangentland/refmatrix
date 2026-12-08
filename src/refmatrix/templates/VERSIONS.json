@@ -327,6 +327,10 @@
       {
         "sha": "60ca4001a47ac0e7f8bba04962aa4e4c33468e223327129bf6df71e965d9cd6b",
         "version": "1.0.0"
+      },
+      {
+        "sha": "608aedf651c49cd5808c49b43d56544e6e0101059a4ea2a00e23a2055ab7a94a",
+        "version": "1.1.0"
       }
     ],
     "checks/registry-row.md": [
@@ -779,6 +783,10 @@
       {
         "sha": "ab723578880a78d80dae43490d526547972986f4c9d09fb3ff33c849402bd15a",
         "version": "2.3.1"
+      },
+      {
+        "sha": "59823fe7fa7fd52d2291c9d9f1d0c0f1bb684a7e5b8aa07726615c0a0dec75c2",
+        "version": "2.3.2"
       }
     ],
     "skills/bsd-pass/SKILL.md": [
