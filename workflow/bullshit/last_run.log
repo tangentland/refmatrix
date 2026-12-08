@@ -214,3 +214,4 @@
 2026-12-08T12:37:36-0800 commit=f3d112e2 verdict=DIRTY findings=6 (0B/0G/4S/2M; bug-690..695 folded into green-354 A4) report=bsd-354-f3d112e2.md
 2026-12-08T12:55:58-0800 commit=56c5cb72 verdict=DIRTY findings=5 (1B/0G/2S/2M; 35.3 shared-code pass, L605 shape; 353-B1 holds the merge) report=bsd-353-56c5cb72.md
 2026-12-08T13:23:13-0800 commit=90c09d46 verdict=DIRTY findings=2 (0B/0G/1S/1M; confirm of 353-B1, GO) report=bsd-353-56c5cb72.md#confirm
+2026-12-08T15:53:35-0800 commit=92b08e4b verdict=DIRTY findings=7 (2B/0G/2S/3M; G11a shared-code pass, NO-GO; 0902-r1-B1 still open) report=bsd-g11a-92b08e4b.md
