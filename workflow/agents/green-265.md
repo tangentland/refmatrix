@@ -98,3 +98,8 @@ limits: tool_calls=700 commits=25 lane_runs=10 active_min=420
   `tests/test_savestate_mtype.py` once at that sha. Merge master for this amendment.
 
 limits: tool_calls=700 commits=25 lane_runs=11 active_min=420
+- **A2 (green-265's ask, 2026-12-08):** run mutant m8 ("refuse every unplaceable directory",
+  `b1bff5c9`, branch `mut-265-m8-refuse-dirs`) against the two R17 `[subdir-unresolvable]` nodes
+  only, add it to the mutation table, and report. Then you are done; ch-bsd's pass follows.
+
+limits: tool_calls=720 commits=27 lane_runs=12 active_min=440
