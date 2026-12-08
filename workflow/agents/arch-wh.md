@@ -96,3 +96,12 @@ limits: tool_calls=500 commits=12 lane_runs=1 active_min=240
   `-w -M`), and C5 adds a reorder case. (6) A file with no shebang and no docstring: lint's
   `code-rel-place` message says what goes on line 1. (7) The `blocks` action's verb-parity row
   names its test.
+- **A4 (36.9 Q2, the user, L593, Q346):** **every memory file moves to 0.2** (not only one with
+  a `code:` scope). Fold into 36.9: D8's MEMORY-RULES text sets the frontmatter template to
+  `gmd: "0.2"` (applied by the lead at the merge, after 0.94.0 deploys 35.0's toolkit and
+  bridge); a new D for the migration: a script that bumps a memory dir to 0.2 and first lists,
+  per file, every attribute the bump would create (35.0 risk 1), refusing a file until it is
+  fixed, run by the lead on this project's memory dir, announced and backed up, with a RED
+  test on a real memory copy; the census of every rmx memory writer (save-state, `memory add`,
+  organise, compile, the curator) writing 0.2; D3's `needs-0.2` stays. A3 (36.9) item 7
+  becomes the migration's refusal.
