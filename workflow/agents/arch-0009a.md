@@ -97,3 +97,9 @@ limits: tool_calls=500 commits=12 lane_runs=1 active_min=180
   in code (path and qualname already identify). Costs: ingest parses `rel:` from Python and
   shell comments, a lint checks targets, and a stale `implements` takes the same drift flag.
   No code file carries a `rel:` line today.
+- **A9 (2026-12-07, the user: "make sure the header block is compact and doesn't start at line
+  1"; amends A8's proposal):** the block is contiguous `# rel: <verb> -> [[target]]` lines,
+  one edge per line, no banner, no blank lines, no prose. It never starts at line 1: it goes
+  after the shebang and encoding lines and, in Python, after the module docstring, before the
+  first import, so the shebang, the docstring and tools that read a file's first lines are
+  untouched.
