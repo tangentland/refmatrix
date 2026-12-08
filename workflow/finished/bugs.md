@@ -5241,19 +5241,6 @@ rel: part-of -> [[bug_registry]]
 - **Prior:** `task-24.6-context-and-observation#rev-questions` / brief / check-gap
 - **Seen:** 1 · family budget-latency · guard `tests/test_recall_hook_budget.py` `ac2` and `s1` (scan_prompt cases) assert L497's clamp
 
-### bug-593 {#bug-593}
-
-- **Opened:** 2026-12-06
-- **Release:** -
-- **Symptom:** the same SessionStart report: `rmx hooks: 2 hook command failures since 2026-12-06T16:25:53 (last: PostToolUse: sync enqueue: json.decoder.JSONDecodeError: Expecting value: line 1 column 1 (char 0))`, during the lead's fleet `install-hooks --apply` and daemon relaunches
-- **Files:** the PostToolUse enqueue entry (`--enqueue-only`)
-- **Root cause:** unknown: a JSON file read while another process rewrote it (the install's `rmx-hooks.json`, or the queue file) is the likeliest; not reproduced
-- **Fix:** open: find the file the enqueue read at 16:25:53; a reader of a file another process rewrites reads it atomically (the writer replaces it)
-- **Status:** withdrawn: never reproduced; reopen if a `sync enqueue` JSONDecodeError outside a hook install or relaunch (L577, 6b-withdraw-pass)
-- **Tags:** hooks, enqueue, json
-- **Prior:** `none` / n/a / novel
-- **Seen:** 1 · family silent-failure · guard prose-only
-
 ### bug-594 {#bug-594}
 
 - **Opened:** 2026-12-06
