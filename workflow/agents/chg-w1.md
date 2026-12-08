@@ -57,3 +57,8 @@ limits: tool_calls=300 commits=10 lane_runs=2 active_min=150
   case: a fixture, no code. Q2 (a): a `when:` state asking the deploy tree's origin when it is a
   local path, bounded; an unreadable ref keeps asking. Q3 (a): `where: project` by the `.claude/`
   marker at the target's work-tree top; a clone counts, an unresolved `cd` holds; stat-only.
+- **A2 (2026-12-08, the lead, on chg-w1's raise request: its first run passed `-n 4`, which the
+  lane cannot run, so no test ran):** a raise: the verify run of the two files, one more if it
+  shows a failure, and headroom to commit and report (bug-488's deployed rule locks at N).
+
+limits: tool_calls=330 commits=12 lane_runs=4 active_min=180
