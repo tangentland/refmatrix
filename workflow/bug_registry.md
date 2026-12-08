@@ -215,7 +215,7 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-586 | 2026-12-06 | - | [bug-098 recurring (leak-audit L3): project rows land in session partitions: refmatrix…](#bug-586) | recurring | - | 2 | daemon-concurrency | tests/test_ingest_partition_yield_race.… |
 | bug-589 | 2026-12-06 | - | [full-0920 and full-0910:…](#bug-589) | open | - | 2 | budget-latency | prose-only |
 | bug-590 | 2026-12-06 | - | [scripts/utilization.py watch exits 3 every run on agent fix-0920b idle for 312 min on a…](#bug-590) | open | - | 1 | other | prose-only |
-| bug-592 | 2026-12-06 | - | [the 0.92.0 live check's session (8ff1cca5, 2026-12-06 16:27): SessionStart…](#bug-592) | open | - | 1 | other | prose-only |
+| bug-592 | 2026-12-06 | - | [the 0.92.0 live check's session (8ff1cca5, 2026-12-06 16:27): SessionStart…](#bug-592) | open | - | 2 | other | prose-only |
 | bug-595 | 2026-12-06 | - | [arch-586's spec (Q246 q7, L522): a live rename of a partition that a daemon job holds…](#bug-595) | open | - | 1 | daemon-concurrency | prose-only |
 | bug-596 | 2026-12-06 | - | [merging a ch-bsd report fails seen-failing (decb2c61): "a surviving mutant is recorded…](#bug-596) | open | - | 2 | docs-process | prose-only |
 | bug-599 | 2026-12-06 | - | [the lead's recall-state, session 14886357 (2026-12-06): hook_failures.jsonl handoff…](#bug-599) | open | - | 2 | other | prose-only |
@@ -2484,14 +2484,14 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 
 - **Opened:** 2026-12-06
 - **Release:** -
-- **Symptom:** the 0.92.0 live check's session (`8ff1cca5`, 2026-12-06 16:27): SessionStart `compile_guardrails: rmx ingest-gmd --as-memory /Users/tholley/claude_tools/refmatrix/.claude/p20-0/guardrails exited 1: Error: ingest already active: job 7c7fea9dd138 (0/508 files)` and `guardrail seed step FAILED — the store may not reflect .claude/p20-0/guardrails/; nothing compiled`
+- **Symptom:** the 0.92.0 live check's session (`8ff1cca5`, 2026-12-06 16:27): SessionStart `compile_guardrails: rmx ingest-gmd --as-memory /Users/tholley/claude_tools/refmatrix/.claude/p20-0/guardrails exited 1: Error: ingest already active: job 7c7fea9dd138 (0/508 files)` and `guardrail seed step FAILED — the store may not reflect .claude/p20-0/guardrails/; nothing compiled`; again 2026-12-07 (session `67d35b17`, startup after the user's restart): `ingest already active: job 6617bd…`, the SessionStart memory bridge's job (531 files)
 - **Files:** `.claude/p20-0/compile_guardrails.py`, the SessionStart entries
 - **Root cause:** the guardrail seed runs its own ingest while the same SessionStart's sync ingest job holds the store's one ingest slot, so it is refused and nothing compiles; after a deploy (508 changed files) the collision is near certain
 - **Fix:** open: the seed waits on or joins the running job (or the compile skips the seed when the guardrail files are unchanged); row 6b
 - **Status:** open
 - **Tags:** guardrails, session-start, ingest
 - **Prior:** `none` / n/a / novel
-- **Seen:** 1 · family other · guard prose-only
+- **Seen:** 2 · family other · guard prose-only
 
 ### bug-595 {#bug-595}
 
