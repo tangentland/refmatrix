@@ -175,13 +175,13 @@ entity slots are the same re-derive. The other two residues of `e470a55c` (ADR r
 Per A1: each mutant a scratch commit on `276a87ad` (refs `g331-mut-<id>`, git plumbing, the tree
 untouched), its killing test run on its own ref on the mini, one after another; log
 `workflow/review-output/g331-mut-<id>.log`. 20 mutants (the spec's list, m02 split by function,
-plus m19 for A2's fix): 19 killed, 1 survivor (m02) re-run on the verify set, then killed by a test
+plus m19 for A2's fix): 19 killed, 1 survivor (m02) re-run on the verify set, then killed by a test (killed by tests/test_reupsert_staleness.py::test_a_changed_bulk_upsert_logs_only_its_changed_row E a changed bulk upsert logged [], not one entity event for two.py)
 added for it.
 
 | id | mutation (`store.py` unless named) | killing test: failed cases |
 |---|---|---|
 | m01 | the probe compares `path` only | R4 [tldr-only, meta-only] |
-| m02 | `bulk_upsert_entity`'s changed rows not logged | **survived** its test (R5) and the verify set (`g331-mut-m02-changed-not-logged-verify`: 98 passed, 1 xfailed); killed by `test_a_changed_bulk_upsert_logs_only_its_changed_row` (`g331-mut-m02-changed-not-logged-2`, mutant on `e1f142b3`): E `a changed bulk upsert logged [], not one entity event for two.py` |
+| m02 | `bulk_upsert_entity`'s changed rows not logged | **survived** its test (R5) and the verify set (`g331-mut-m02-changed-not-logged-verify`: 98 passed, 1 xfailed); killed by `tests/test_reupsert_staleness.py::test_a_changed_bulk_upsert_logs_only_its_changed_row` (`g331-mut-m02-changed-not-logged-2`, mutant on `e1f142b3`): E `a changed bulk upsert logged [], not one entity event for two.py` |
 | m02b | `upsert_entity`'s changed row not logged | R5 [after-edits, compact-log-then-edit] |
 | m03 | a weight change at scope exit not logged | R3 [registry-row-edited, term-weight-changed] |
 | m04 | the scope unlinks nothing at exit | R3 [6 cases, incl. body-term-within-a-line, rel-line-removed] |
@@ -305,7 +305,7 @@ pre-existing mechanisms; A2 fixed two here and made the third bug-665. (3) A syn
 plain `.md` no longer purged its record sub-entities: bsd-331 B2, fixed in [[#fix-331b]] on both
 routes. (4) The spec's mutant
 list names R5 for "a changed row not logged"; on the bulk path no RED fixture changes a row, so
-m02 survived until GREEN's own test. (5) R3's two records cases cannot see m16 (the spec names
+m02 survived until GREEN's own test (killed by tests/test_reupsert_staleness.py::test_a_changed_bulk_upsert_logs_only_its_changed_row E a changed bulk upsert logged [], not one entity event for two.py). (5) R3's two records cases cannot see m16 (killed by tests/test_gmd_edit_keeps_anchors.py::test_an_edited_doc_writes_only_its_edge_delta E body-term-within-a-line: 4 unlink events for an edit that removed 2 link(s), mutant eff99f93) (the spec names
 them); R3's GMD cases kill it. (6) Fragment copies are taken at first access inside a
 transaction, so the daemon's per-doc commit windows copy a touched fragment once per window; not
 measured separately (AC-6 runs the CLI's one-transaction route): bsd-331 M1 (60 ms `mentions`,
