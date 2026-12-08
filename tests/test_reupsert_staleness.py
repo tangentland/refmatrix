@@ -402,3 +402,52 @@ def test_mark_tracked_writes_only_a_changed_mtime(proj_inproc, case):
         got = _tracks(root, mark, str(q.resolve()))
         assert len(got) == 1 and got[0].get("mtime") == q.stat().st_mtime, \
             f"a new path logged {got}, not one track event"
+
+
+# ---- green-331 A2: a second pass's relpath twin is not re-made and re-purged ---------------------
+
+_ADR_ONE = ('---\ngmd: "0.1"\nid: proj/0001-walrus-store\ntitle: "ADR-0001: Walrus store"\n'
+            'tags: [adr]\n---\n\n# ADR-0001: Walrus store {#root}\n\nThe walrus store.\n')
+_ADR_TWO = ('---\ngmd: "0.1"\nid: proj/0002-narwhal-index\ntitle: "ADR-0002: Narwhal index"\n'
+            'tags: [adr]\n---\n\n# ADR-0002: Narwhal index {#root}\n\n'
+            "Builds on ADR-0001 for the narwhal index.\n")
+# `id:` frontmatter and no `gmd:` key, as the packaged practice stance carries: the lenient GMD
+# pass names it by its id, the markdown pass named it by its path.
+_LENIENT_ID = ("---\nid: practice-walrus-stance\ntitle: \"practice/walrus: the stance\"\n---\n\n"
+               "# The walrus stance\n\nPractice: walrus-driven.\n")
+
+
+@pytest.mark.parametrize("case", ["adr-doc", "lenient-id-doc"])
+def test_a_reingest_remakes_no_relpath_twin(proj_inproc, case):
+    """green-331 A2 (AC-6 (a)'s residue on the dev store, 2 and 3): `rmx ingest` named an ADR's
+    doc and a lenient doc with an `id:` by their relpath in one pass and by their id in the GMD
+    pass, so each ingest (the ADR pass) or each edit (the markdown pass) made a relpath row that
+    the next ingest's `purge_legacy_relpath_doc` tombstoned. The second ingest of an unchanged
+    tree appends nothing and leaves no relpath row; an ADR cross-reference lands on the live doc
+    row the GMD pass named."""
+    base, proj, root = proj_inproc
+    if case == "adr-doc":
+        _write(proj / "docs" / "adr" / "0001-walrus-store.md", _ADR_ONE)
+        _write(proj / "docs" / "adr" / "0002-narwhal-index.md", _ADR_TWO)
+        rels = ["docs/adr/0001-walrus-store.md", "docs/adr/0002-narwhal-index.md"]
+    else:
+        _write(proj / "docs" / "stance.md", _LENIENT_ID)
+        rels = ["docs/stance.md"]
+    _invoke(["ingest", proj])
+    mark = _log_size(root)
+    _invoke(["ingest", proj])
+    evs = _events_from(root, mark)
+    twins = _with_store(root, lambda s: [r[0] for r in s._connect().execute(
+        f"SELECT name FROM entities WHERE kind = 'doc' AND name IN "
+        f"({', '.join('?' for _ in rels)})", rels).fetchall()])
+    assert not evs and not twins, \
+        f"{case}: an unchanged re-ingest logged {len(evs)} event(s) " \
+        f"{sorted({(e.get('op'), e.get('name') or e.get('e')) for e in evs})[:6]}; relpath " \
+        f"rows left: {twins}"
+    if case == "adr-doc":
+        hit = _with_store(root, lambda s: s._connect().execute(
+            "SELECT e.name FROM entity_links el JOIN linkage_types lt ON lt.id = el.linkage_id "
+            "JOIN entities c ON c.id = el.concept_id JOIN entities e ON e.id = el.entity_id "
+            "WHERE lt.name = 'related-to' AND c.name = 'adr/0001'").fetchall())
+        assert ("proj/0001-walrus-store",) in [tuple(r) for r in hit], \
+            f"ADR-0001's cross-reference does not land on its live GMD doc row: {hit}"
