@@ -1982,7 +1982,13 @@ ROUTE_PLANTS = {
     "denotes_added": ("basic", None),
     "linkage_types_added": ("linkage", {"zz-relates"}),
     "pending_resolved": ("pending", 1),
-    "anchors_removed": ("removed", 1), "anchors_removed_names": ("removed", ["rdoc#two"]),
+    "anchors_removed": ("removed", 1),
+    # The lead's A5 ruling: on the background route the names list's count IS anchors_removed,
+    # which the sync.log line already carries as `anchors_removed=<n>`; no second token.
+    "anchors_removed_names": {"sync": ("removed", ["rdoc#two"]),
+                              "ingest": ("removed", ["rdoc#two"]),
+                              "background": "its count is anchors_removed's, already a sync.log "
+                                            "token (`anchors_removed=<n>`; the lead, A5)"},
     "links_cleared": ("rel-dropped", None),
     "commit_unresolved": ("commit", 1),
     "skipped_unparseable": {"sync": _SYNC_PRECHECK, "ingest": ("unparseable", 1),

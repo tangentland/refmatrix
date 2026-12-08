@@ -72,7 +72,7 @@ a ` <name>=<n>` token on the shared `_sync_paths` `sync.log` line. {#summary}
 | census `[linkage_types_added]` | `6b823fad` | `… (plant linkage): no ' linkage_types_added=<n>' token … paths=1 +1 ~0 -0 touched=1 semantic=True` |
 | census `[pending_resolved]` | `6b823fad` | `… (plant pending): no ' pending_resolved=<n>' token …` |
 | census `[commit_unresolved]` | `6b823fad` | `… (plant commit): no ' commit_unresolved=<n>' token … paths=1 +1 ~0 -0 touched=1 semantic=True` |
-| census `[anchors_removed_names]` | `6b823fad` | `… (plant removed): no ' anchors_removed_names=<n>' token … semantic=True anchors_removed=1` |
+| census `[anchors_removed_names]` | `6b823fad` | `… (plant removed): no ' anchors_removed_names=<n>' token … semantic=True anchors_removed=1` (withdrawn: exempt on background, the lead's ruling) |
 | census `[links_cleared]` | `6b823fad` | `… (plant rel-dropped): no ' links_cleared=<n>' token …` |
 | `test_a5_a_watch_flush_…` | `6b823fad` | `the watch flush's sync.log line does not carry commit_unresolved=1: … paths=1 +1 ~0 -0 touched=1 semantic=True` |
 | `test_a5_an_async_flush_…` | `6b823fad` | `the async flush's sync.log line does not carry commit_unresolved=1: … paths=1 +1 ~0 -0 touched=1 semantic=False` |
@@ -87,9 +87,10 @@ a ` <name>=<n>` token on the shared `_sync_paths` `sync.log` line. {#summary}
 - MUT-D2 is masked by MUT-D1 in the bundle: with the key gone the pin sees 0 reports, not 2. The
   pin fails on a D2-only mutant by its assertion (two `ingested … doc(s)` heads), but that was not
   run: the brief named one run on the bundle.
-- `anchors_removed_names` needs its own token, though `anchors_removed=1` is already on the line:
-  the ruling says every nonzero counter, so the census asks for `anchors_removed_names=1` too.
-  The lead may exempt it as the same count. {#open-body}
+- `anchors_removed_names` is exempt on the background route (the lead's ruling after A5): its
+  count is `anchors_removed`'s, already a `sync.log` token. Its row in the E table is withdrawn;
+  no lane run, as the exemption cannot fail. bsd-350 runs a D2-only mutant in its confirm.
+  {#open-body}
 
 ## Self-audit {#self-audit}
 
@@ -99,7 +100,7 @@ SA-1 real:     lane red-350c-a5 at 6b823fad (14 failed, 19 passed); red-350c-a5-
 SA-2 wiring:   watch flush through the fs watcher; async flush through the daemon op; pins
                through rmx ingest, rmx sync and rmx watch
 SA-10 power:   every new test's E line above names the missing token or report line
-SA-8 handoff:  D2 masked, anchors_removed_names token -> Open items, for the lead
+SA-8 handoff:  D2 masked (bsd-350's confirm), anchors_removed_names exempt -> Open items
 ```
 
 {#self-audit-body}
