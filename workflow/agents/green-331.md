@@ -49,3 +49,12 @@ limits: tool_calls=400 commits=15 lane_runs=4 active_min=180
   (`g331-mut-<id>.log`). A survivor is re-run once on the verify set before it is reported.
 
 limits: tool_calls=450 commits=15 lane_runs=8 active_min=240
+- **A2 (AC-6 (a)'s residue, 274 events at `e470a55c`; the lead):** (c). (2) the ADR pass's
+  relpath `doc` row that `purge_legacy_relpath_doc` tombstones each ingest, and (3) the two
+  `stance.md` relpath rows, are no-op re-writes, 33.1's own class: fix them here (the ADR pass
+  reuses the GMD doc row, and `adr_num_to_eid` names a live id), each with one case through
+  `rmx ingest` added to the feature's own test file (no RED test changed), and AC-6 (a)
+  re-measured. (1) the GMD id `stack-docker` held by two files (the packaged rule and its test
+  fixture) is a duplicate-id data defect: write it as **bug-665** (Family `graph-consistency`,
+  the M8 columns; the class fix is a duplicate id in the corpus refused or keyed by path), and
+  report AC-6 (a) as 0 outside bug-665 with the event census as evidence.
