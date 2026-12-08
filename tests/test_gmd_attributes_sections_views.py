@@ -989,6 +989,24 @@ def test_section_set_refuses_an_unnamed_graph_drop(tmp_path):
     assert "fence" in out(r).lower(), out(r)
 
 
+def test_section_set_refuses_an_owner_change_past_the_span(tmp_path):
+    """B3, GREEN's case (the lead's A3, mutant 7b): a `rel:` under an unanchored heading after
+    the span takes its owner from the span, so a replace of #a that ends in a new anchored
+    heading moves that edge's owner from #a to #new. It is refused naming
+    `#a rel: depends-on -> [[#root]]`, file unchanged, and applies once `--drop-edge` names it."""
+    text = doc("## A {#a}\n\nText.\n\n## Plain heading\n\nrel: depends-on -> [[#root]]\n")
+    old = "## A {#a}\n\nText.\n"
+    new = old + "\n### New {#new}\n\nNew.\n"
+    f = _sect(tmp_path, text, "t.md")
+    before = f.read_bytes()
+    r = _apply(f"{f}#a", new, tmp_path)
+    assert r.returncode == 1 and f.read_bytes() == before, f"not refused:\n{out(r)}"
+    edge = _drop_edge_form(out(r), "a")
+    assert edge == "#a rel: depends-on -> [[#root]]", out(r)
+    r = _apply(f"{f}#a", new, tmp_path, "--drop-edge", edge)
+    assert r.returncode == 0 and f.read_text() == text.replace(old, new), out(r)
+
+
 def _b4_tree(tmp: Path, text: str = SECT) -> Path:
     d = repo_dir(tmp)
     put(d / "bdoc.md", doc("## E {#exists}\n\nE.\n", doc_id="bdoc", title="B"))
