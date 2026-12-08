@@ -9,8 +9,6 @@ tags: [bsd, impressions]
 Window: the newest run bullets; this whole file is capped at 50 lines (`wc -l`). Fold the oldest bullets VERBATIM, ids unchanged, into one new `impression_bsd_ledger_*` memory, add one pointer line per folded id to [[bsd-impression-anchors]], and rewrite each `bsd-impressions#<id>` citation of a folded id to `bsd-impression-anchors#<id>`. Never delete an id.
 rel: related-to -> [[bsd-impression-anchors]]
 
-- 2026-11-15 (T0 fresh r1): "ROUTED TO TASK X'S RELEASE" WITH NO AC IN X IS A DEFERRAL WEARING A SCHEDULE. Check that the receiving spec holds the AC, both for P1 into 29.2 and for row 7's flags into 29.4 R2. {#imp-routed-needs-receiver-ac}
-- 2026-11-15 (T0 fresh r1): A PROPOSAL'S COMMAND CAN CITE A FLAG THE RUNNER SPEC NEVER DEFINED (P5's `--files`). Diff each proposed invocation against the interface line. {#imp-proposal-flag-must-exist}
 - 2026-11-15 (T0 fresh r2, f6b32e2): A RED WHOSE FIXTURE NEEDS THE MODULE UNDER CONSTRUCTION FAILS ON THE IMPORT AT BASE. Its stated-reason RED has to be a named mutation after GREEN, or the node never fails for the reason it guards. {#imp-fixture-needs-the-module}
 - 2026-11-15 (T0 fresh r2): A CYCLE GUARD'S "FAILS, NOT HANGS" MUTATION IS ONLY AS SAFE AS THE BOUND BEHIND IT. Give the bound its own mutation. {#imp-bound-backs-the-cycle-mutation}
 - 2026-11-15 (T0 fresh r2): "N FILES NAME X" IS A GREP RESULT. Separate "names it" from "reaches it through an import" and from "sits in the same list for another reason" before counting. {#imp-count-the-grep-not-the-list}
@@ -48,3 +46,5 @@ rel: related-to -> [[bsd-impression-anchors]]
 - 2026-12-01 (0904 pass): A prompt predicate named for one wrapper missed its bigger sibling (`<task-notification>`, 6x the injected scans): count the forms in query.log first. {#imp-count-prompt-forms}
 - 2026-12-08 (35.0 pass): A NEW `IngestStats` COUNTER STOPS AT `report()`: three routes call `ingest_gmd_paths` (`ingest-gmd`, `rmx sync`, `rmx ingest`) and only one renders the report; grep each route for the new field before crediting "counted and printed" (bug-258 was the same two routes). {#imp-counter-stops-at-report}
 - 2026-12-08 (35.0 pass): A STORE CHECK'S FIRST LIVE RUN IS ITS REAL TEST: 1,627 differences on the dev store, none about the attributes it was built for. Run a new store check on a copy of the live store before calling it a release step. {#imp-store-check-first-live-run}
+- 2026-12-08 (fix-g4 L448): A fold that moves a test's visibility from what the lead reads (the digest line) to a raw row must pin the new reader too. The fixer's docstring said "recall-state counts it", but only the writer was asserted (m17 and m18 survived). {#imp-fold-moves-the-reader}
+- 2026-12-08 (fix-g4 L448): a gate set fixed at six readers was pinned at four. Mutate every gate of a census, not only the ones the symptom named. {#imp-census-every-gate-mutated}
