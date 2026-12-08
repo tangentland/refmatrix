@@ -5,7 +5,7 @@ title: "brief: what a dispatch brief names before an agent starts"
 tags: [instruction-unit, skill, brief, dispatch]
 metadata:
   node_type: skill
-  version: 2.3.1
+  version: 2.3.2
 name: brief
 description: "Write an agent brief: a fixed template plus the task's delta, as long as the task needs and concise; the kind of work, the clone, branch, base sha, what to read, the artifact, the hard rules, the orient-first step, and every ruling the agent needs."
 unit:
@@ -64,7 +64,7 @@ Before dispatching, the brief names:
    are one column-0 line, `limits: tool_calls=N commits=N lane_runs=N active_min=N`, every key
    stated (never the class default). Near a limit the agent is told once and asks for a raise it expects to need:
    the shas done, what is left, the amount and why. At a limit the hook denies all but
-   SendMessage and the agent reports with that request; it cannot edit its brief. The lead
+   SendMessage (at `lane_runs` only a lane start: brief the runs needed) and the agent reports with that request; it cannot edit its brief. The lead
    judges whether it is effective and grants a raise only on a request: a `limits:` line below
    `## Amendments` saying why.
 9. **The agent type and effort by role,** from the project's agent table (its profile or the

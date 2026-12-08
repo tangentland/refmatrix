@@ -208,7 +208,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "export RMX_INVOCATION_SOURCE=hook PATH=\"$HOME/bin:$HOME/.local/bin:$PATH\"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; J=$(cat); re='\"session_id\"[[:space:]]*:[[:space:]]*\"([A-Za-z0-9_-]+)\"'; if [[ $J =~ $re ]] && [ ! -e '/Users/tholley/claude_tools/refmatrix/.refmatrix/handoffs/'\"${BASH_REMATCH[1]}\".gate ]; then exit 0; fi; printf '%s' \"$J\" | REFMATRIX_ROOT='/Users/tholley/claude_tools/refmatrix/.refmatrix' rmx handoff remind; s=$?; if [ $s -eq 2 ]; then exit 1; fi; exit $s"
+            "command": "export RMX_INVOCATION_SOURCE=hook PATH=\"$HOME/bin:$HOME/.local/bin:$PATH\"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; J=$(cat); re='\"session_id\"[[:space:]]*:[[:space:]]*\"([A-Za-z0-9_-]+)\"'; if [[ $J =~ $re ]] && [ ! -e '/Users/tholley/claude_tools/refmatrix/.refmatrix/handoffs/'\"${BASH_REMATCH[1]}\".gate ] && [ ! -e '/Users/tholley/claude_tools/refmatrix/.refmatrix/agents/watch.alert' ]; then exit 0; fi; printf '%s' \"$J\" | REFMATRIX_ROOT='/Users/tholley/claude_tools/refmatrix/.refmatrix' rmx handoff remind; s=$?; if [ $s -eq 2 ]; then exit 1; fi; exit $s"
           }
         ]
       },

@@ -13,7 +13,10 @@ units decided):
 - `Step.begin` (D5-D8): for an envelope with an `agent_id` it reads the agent's counts, its
   limits (the class default of its launch row's `subagent_type`, then the brief's `limits:`
   lines) and, when any count is at its limit, returns the deny that is the call's WHOLE output.
-  Every tool but `SendMessage` is denied at a limit; the `ask` path is never used (an ask stalls
+  Every tool but `SendMessage` is denied at a limit, except at `lane_runs`: there only a
+  further lane start is denied, and polls, reads, kills, edits and commits pass (bug-488,
+  L590: the Nth run, counted when it starts, could otherwise never be watched or killed). The
+  `ask` path is never used (an ask stalls
   a background subagent until the user answers it, bug-396). A subagent's edit of its own brief
   is denied too (D7). The lead session (no `agent_id`) is never limited, but its `Agent` call
   is held when the brief it names has no `limits:` line (bug-467, L416, `hold_reason`).
@@ -71,6 +74,7 @@ KEYS = ("tool_calls", "commits", "lane_runs", "active_min")
 GAP_CAP_S = 600                 # the longest a foreground call can run (D2)
 NEAR = 0.8                      # the near-limit notice's fraction of a limit (L558)
 SEND_MESSAGE = "SendMessage"    # the one tool an agent keeps at a limit (D5)
+LANE_KEY = "lane_runs"          # at this limit only a further lane start is denied (bug-488)
 EDIT_TOOLS = ("Edit", "Write", "MultiEdit", "NotebookEdit")
 # D4: the review class; every other type, and an agent with no launch row, is build.
 REVIEW_TYPES = frozenset((
@@ -338,6 +342,19 @@ def _reason(name: str, limit: str, n: float, mx: int, brief: "str | None") -> st
             "your brief raises a limit.")
 
 
+def _lane_reason(name: str, n: float, mx: int, brief: "str | None") -> str:
+    """bug-488's reason (L590): at the lane limit only a further lane start is denied, so the
+    agent can still watch, poll, read and kill the run it has, fix and commit its work, and
+    report. Before it the Nth run could never be watched: every tool but SendMessage was
+    denied the moment that run was counted (full-0904, wd-6b, fix-pins)."""
+    head = f"{LANE_KEY} {fmt(n)}/{mx}"
+    return (f"[rmx limit] {name}: {head} ({brief or 'no brief'}). You are at your lane-run "
+            f"limit (L403, bug-488): this lane start is denied; polls, reads, kills, edits, "
+            f"commits and {SEND_MESSAGE} still pass. Finish with the runs you have. If the work "
+            f"needs another run, ask the lead for a raise: {RAISE_REQUEST}. Only an amendment "
+            "to your brief raises a limit.")
+
+
 def near_at(mx: int) -> float:
     """The count at which limit `mx` is near (L558): 80% of it, or one short of it when 80%
     would fall on the limit itself (a limit under 5: `lane_runs=3` warns at 2, not never), and
@@ -434,6 +451,7 @@ class Step:
         self.allowed = False         # the call is not at a limit and the step may count it
         self.notice: "str | None" = None   # L558's near-limit line, when one is due
         self._notice_rows: "list[dict]" = []
+        self._row: "dict | None" = None     # the call's count row, read once (`_read_row`)
 
     @classmethod
     def begin(cls, root: Path, env: dict) -> "Step":
@@ -469,11 +487,15 @@ class Step:
             st.allowed = True        # not enforced on this call (D9), but still counted
             return st
         t = tally(rows, st.now)
-        at = next((k for k in KEYS if t[k] >= res.limits[k]), None)
+        at = next((k for k in KEYS if t[k] >= res.limits[k] and k != LANE_KEY), None)
+        if at is None and t[LANE_KEY] >= res.limits[LANE_KEY] and st._read_row()["lane"]:
+            at = LANE_KEY            # bug-488 (L590): only a further lane start stops here
         if at is not None:
             if env.get("tool_name") == SEND_MESSAGE:
                 return st            # allowed, and not counted: the counts stay at the limit
-            st.deny = _reason(res.name, at, t[at], res.limits[at], res.brief)
+            st.deny = (_lane_reason(res.name, t[at], res.limits[at], res.brief)
+                       if at == LANE_KEY else _reason(res.name, at, t[at], res.limits[at],
+                                                      res.brief))
             first = stopped_state(rows)[0] is None
             row = ({"t": st.now, "stop": at, "n": round(t[at], 2), "max": res.limits[at]}
                    if first else {"t": st.now, "denied": True})
@@ -508,6 +530,19 @@ class Step:
             self.failures.append(f"agent limits: the row was not written to {p} "
                                  f"({type(e).__name__}: {e})")
 
+    def _read_row(self) -> dict:
+        """The call's `{t, commit, lane}` row, read once (`begin` asks whether it starts a lane
+        run, `count` writes it). A command that cannot be read is one failure and a plain
+        call."""
+        if self._row is None:
+            try:
+                self._row = count_row(self.env, self.now)
+            except Exception as e:      # noqa: BLE001 -- a parse that fails is counted
+                self.failures.append(f"agent limits: the call could not be read "
+                                     f"({type(e).__name__}: {e}); counted as a plain call")
+                self._row = {"t": self.now, "commit": False, "lane": False}
+        return self._row
+
     def notice_given(self) -> "list[str]":
         """Record that the near-limit notice was delivered (one row per limit it names), so it
         is not repeated at this limit value. Returns the failures to say: a row not written
@@ -525,13 +560,7 @@ class Step:
         if not (self.active and self.allowed):
             return []
         before = len(self.failures)
-        try:
-            row = count_row(self.env, self.now)
-        except Exception as e:      # noqa: BLE001 -- a parse that fails is counted, the call stays
-            self.failures.append(f"agent limits: the call could not be read "
-                                 f"({type(e).__name__}: {e}); counted as a plain call")
-            row = {"t": self.now, "commit": False, "lane": False}
-        self._append(row)
+        self._append(self._read_row())
         return self.failures[before:]
 
 

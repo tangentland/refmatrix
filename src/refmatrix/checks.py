@@ -858,7 +858,9 @@ def _plan_status(text: "str | None") -> "str | None":
 
 def builtin_pop_in_commit(env: _Env) -> "list[str]":
     """R113: a merge, a release, a commit that changes the version line or a plan's
-    `metadata.status` carries `workflow/plan-of-plans.md` (for a merge: the range changes it).
+    `metadata.status` carries `workflow/plan-of-plans.md` (for a merge: the range changes it),
+    and a merge or release changes every POP row its message names (L580 (3),
+    `_pop_rows_unchanged`).
     A project with no plan-of-plans on either side keeps none, and is not checked (packaged
     checks compile into every project, L304 (5); without this every merge of a project that
     has no POP would be stopped)."""
@@ -879,10 +881,48 @@ def builtin_pop_in_commit(env: _Env) -> "list[str]":
     # "In it": the files of the commit (a merge's: the branch's range), or the commit's own
     # change against its first parent: the lead often stages the POP row in the merge commit
     # itself (AC-9 replay: 58649a55 and others carried the POP only there).
-    if not why or POP_REL in env.files or env.old(POP_REL) != env.new(POP_REL):
+    if not why:
         return []
+    if POP_REL in env.files or env.old(POP_REL) != env.new(POP_REL):
+        return _pop_rows_unchanged(env)
     return [f"{POP_REL} is not in this {env.on}, and " + "; ".join(why)
-            + ": the plan-of-plans changes in the same commit (R113)"]
+            + ": the plan-of-plans changes in the same commit (R113)"] + _pop_rows_unchanged(env)
+
+
+# `POP row lc`, `POP rows wh, lc, 1`, `POP rows 6 and 29b`: the row ids a message names. A word
+# of the list that is no row of the plan-of-plans (`POP rows 36 and the plans table`) is prose.
+_POP_NAMED_RE = re.compile(
+    r"\bPOP rows? ([0-9A-Za-z](?:[\w-]*[0-9A-Za-z])?"
+    r"(?:(?:, and |, | and )[0-9A-Za-z](?:[\w-]*[0-9A-Za-z])?)*)")
+
+
+def _pop_row_cells(text: "str | None") -> "dict[str, list[dict[str, str]]]":
+    """{row id: its rows} of every plan-of-plans table whose header has a `#` column (the queue
+    and the plans table; an id in both is one row for this check)."""
+    out: "dict[str, list[dict[str, str]]]" = {}
+    for r in _table_rows(text or "", "#"):
+        out.setdefault(r.get("#", ""), []).append(r)
+    return out
+
+
+def _pop_rows_unchanged(env: _Env) -> "list[str]":
+    """L580 (3): a merge or a release commit that names `POP row <id>` changes that row, not
+    only the file. Rows are compared against the first parent (the trunk side of a merge: the
+    branch's change and the merge commit's own both show there). Tonight's miss (2026-12-07):
+    row 6 was named and left contradicting itself while another row of the file changed."""
+    if env.on not in ("merge", "release"):
+        return []
+    named: "list[str]" = []
+    for m in _POP_NAMED_RE.finditer(env.message):
+        for tok in re.split(r", and |, | and ", m.group(1)):
+            if tok not in named:
+                named.append(tok)
+    if not named:
+        return []
+    old, new = _pop_row_cells(env.old(POP_REL)), _pop_row_cells(env.new(POP_REL))
+    return [f"the {env.on} names POP row {rid}, and that row of {POP_REL} does not change in "
+            f"it: update the row the message names in the same commit (L580)"
+            for rid in named if (rid in old or rid in new) and old.get(rid) == new.get(rid)]
 
 
 def builtin_registry_row(env: _Env) -> "list[str]":

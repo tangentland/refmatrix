@@ -881,7 +881,8 @@ def _add_failure_report_entry(block: dict, refmatrix_root: Path) -> None:
 
 def _agent_ledger_cmd(refmatrix_root: Path, event: str) -> str:
     """`rmx handoff agent --event <event>` on THIS store, through the counted-failure wrapper:
-    no stdout of its own, exit 0 always, a failure ONE `hook_failures.jsonl` row of kind
+    no stdout of its own but a decision (the check's warning, the stop check's block), exit 0
+    always, a failure ONE `hook_failures.jsonl` row of kind
     `agents`, said at the next SessionStart (`instructions.failure_report`) by the report entry
     `_add_failure_report_entry` renders beside every counted producer, with the `instructions`
     option on or off (bsd-0900 B1)."""
@@ -903,7 +904,9 @@ def _add_agent_ledger_entries(block: dict, refmatrix_root: Path) -> None:
     - PostToolUse matcher `Agent`: the `launch` row (ids, transcript paths, brief, clone; never
       the prompt). It fires once per launch, after the tool returns: a background agent's
       `async_launched` / `teammate_spawned`, a foreground agent's `completed`.
-    - SubagentStop, no matcher: the `stop` row for the envelope's `agent_id`.
+    - SubagentStop, no matcher: the `stop` row for the envelope's `agent_id`; while a
+      background run the agent started still runs, instead a `{"decision": "block"}` that
+      refuses the stop ("poll the run inside your turn"; L580 (1), `agent_ledger.stop_check`).
 
     Always rendered, not behind an option: recall-state reads the ledger whatever hooks a
     project runs, and an append costs one `rmx` start per launch or stop. Counted whether or not
@@ -1023,8 +1026,13 @@ def _handoff_cmd(refmatrix_root: Path, sub: str, *, per_session: bool) -> str:
     hd = str(Path(refmatrix_root) / "handoffs")
     run = _baked_rmx(refmatrix_root, f"handoff {sub}")
     if per_session:
+        # A1 (chg-lc, L580 (2)): the reminder also goes to Python while the watch's STOP alert
+        # marker exists, so the alert is said at the next prompt; one more `test` in bash.
+        from refmatrix.handoff import WATCH_ALERT_REL
+        alert = (f" && [ ! -e '{Path(refmatrix_root) / WATCH_ALERT_REL}' ]"
+                 if sub == "remind" else "")
         return (HOOK_ENV + f"J=$(cat); re='{_ENVELOPE_SESSION_RE}'; "
-                f"if [[ $J =~ $re ]] && [ ! -e '{hd}/'\"${{BASH_REMATCH[1]}}\".gate ]; "
+                f"if [[ $J =~ $re ]] && [ ! -e '{hd}/'\"${{BASH_REMATCH[1]}}\".gate ]{alert}; "
                 f"then exit 0; fi; printf '%s' \"$J\" | {run}")
     return (HOOK_ENV + f"set -- '{hd}/'*.gate; if [ ! -e \"$1\" ]; then exit 0; fi; {run}")
 
