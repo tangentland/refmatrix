@@ -109,6 +109,10 @@ stderr; exit 1 with no reason; exit 0 missing a key; exit 0 with no JSON; and, w
 ## Mutation table {#mutants}
 
 Each mutant its own branch from `b75dff0b`, run on `tests/test_gmd_section_verb.py` only (mini).
+The lazy imports `frontmatter_doc_id`, `frontmatter_type_refusal` (`gmd_section.py:183`, path
+refs) and `collect_gmd_files`, `frontmatter_doc_id` (`:204`, the walk) name real functions
+(`ingest_gmd.py:423`, `:292`, `:2651`); R1's `path` case reaches line 183 and its `doc-id`,
+`project-id`, `stem` cases line 204, all passed in `green-354-v1`.
 
 | mutant | change in `gmd_section.py` | sha | killed by | log |
 |---|---|---|---|---|
@@ -117,8 +121,8 @@ Each mutant its own branch from `b75dff0b`, run on `tests/test_gmd_section_verb.
 | maxbytes | the verb's `max_bytes >= 0` check off | `e9c989c9` | `...[usage-before-the-toolkit]`: E `exit 1 ... no GMD toolkit` | `green-354-mut-maxbytes` |
 | nodoc | the no-match refusal says only "no such doc" | `15bb361d` | `test_read_refuses_what_it_cannot_address[no-doc]` | `green-354-mut-nodoc` |
 | exit2 | toolkit exit 2 mapped to a refusal | `9d6f6712` | `test_attr_get_and_set_by_ref[empty-value]` | `green-354-mut-exit2` |
-| exit1 | the `code == 1` branch off | `e1ba5090` | survived, 63 passed: **equivalent**, the catch-all `code != 0` branch raises the same stderr | `green-354-mut-exit1` |
-| exit1ok | exit 1 read as success (the catch-all narrowed too) | `0d5633cb` | not run: lane runs spent; asked the lead for one more | - |
+| exit1 | the `code == 1` branch off | `e1ba5090` | survived, 63 passed: **equivalent**. With the branch off, exit 1 falls to the catch-all `code != 0`, which raises the same `SectionError` carrying the toolkit's stderr; only the empty-stderr wording differs, and the gap test checks only that the toolkit is named, which both wordings do. The mutant did not change behaviour, so `exit1ok` below is the real pass-through mutant (lead A2) | `green-354-mut-exit1` |
+| exit1ok | exit 1 read as success: the `code == 1` branch off and the catch-all narrowed to codes other than 0 and 1, so stdout is parsed (spec mutants 6, 9) | `0d5633cb` | 16 tests, among them `test_read_refuses_what_it_cannot_address[unknown-anchor]` and `[no-anchor]`: E `the toolkit's reason "an empty anchor; ..." is not passed on: ... printed no JSON object on exit 0`; R6's 4 cases, R10 `held`, my `[refusal-on-stderr]` | `green-354-mut-exit1ok` |
 
 {#mutants-table}
 
@@ -154,9 +158,11 @@ SA-1 real:     python -m refmatrix.cli section read bug_registry#bug-548 (this c
                902bca5f54ec", 0.45 s; the four live calls in #live-check
 SA-10 power:   GREEN: RED's E lines are red-354's (#e-table); my test fails for its reason under
                its mutants: [missing-key] at 2f634578 E "missing-key: exit 0";
-               [usage-before-the-toolkit] at e9c989c9 E "exit 1 ... no GMD toolkit"
+               [usage-before-the-toolkit] at e9c989c9 E "exit 1 ... no GMD toolkit";
+               [refusal-on-stderr] at 0d5633cb
 SA-8 handoff:  the timeout and spent-budget paths untested -> spec issue 4, for the lead;
-               bug-614 second sighting -> reported to the lead; mutant exit1ok -> not run
+               bug-614 second sighting -> the lead bumped it (seen 2); bug-687 (the commit
+               check ran refmatrix's units in the gmd repo) -> logged by the lead
 ```
 
 {#self-audit-body}
