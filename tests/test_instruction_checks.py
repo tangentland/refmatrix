@@ -323,9 +323,9 @@ _TPL = "src/refmatrix/templates/skills/probe/SKILL.md"
 
 def _templates(version: str, body: str, *, rows: "tuple[str, ...]",
                behind: bool = False) -> dict:
-    """A packaged template at `version` with `body`, and VERSIONS.json holding `rows` (each the
-    template's own source_sha at that version; the earlier ones of `body one`). `behind`: the
-    template is at 1.1.0 while its table stops at 1.0.0 (already behind, committed so)."""
+    """A packaged template at `version` with `body`, and VERSIONS.json holding `rows`: the 1.0.0
+    row is always the sha of `body one` (the base), a later row the sha of `body` at it.
+    `behind`: the template is at 1.1.0 while its table stops at 1.0.0 (committed so)."""
     from refmatrix import instructions
 
     def text(v: str, b: str) -> str:
@@ -335,7 +335,7 @@ def _templates(version: str, body: str, *, rows: "tuple[str, ...]",
         version, body = "1.1.0", "body two"
     table = {"schema": 1, "about": "probe", "files": {"skills/probe/SKILL.md": [
         {"version": v, "sha": instructions.source_sha(
-            text(v, body if v == version else "body one"))} for v in rows]}}
+            text(v, "body one" if v == "1.0.0" else body))} for v in rows]}}
     return {_TPL: text(version, body),
             "src/refmatrix/templates/VERSIONS.json": json.dumps(table, indent=2) + "\n"}
 
