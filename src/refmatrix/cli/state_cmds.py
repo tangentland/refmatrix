@@ -714,7 +714,8 @@ def handoff_nudge():
 @handoff_grp.command("agent")
 @click.option("--event", "event", type=click.Choice(["launch", "stop", "check"]),
               required=True,
-              help="launch: the PostToolUse(Agent) row; stop: the SubagentStop row; check: "
+              help="launch: the PostToolUse(Agent) row; stop: the SubagentStop row (refused while "
+                   "a background run of the agent still runs, L580); check: "
                    "the PreToolUse(Agent) warning when no mod serves the agent's rmx tools.")
 def handoff_agent(event):
     """PostToolUse(Agent) / SubagentStop: one row of the subagent launch ledger,
@@ -722,6 +723,12 @@ def handoff_agent(event):
     restart (Q141, L367, 2026-11-30; `agent_ledger`). Prints nothing on stdout (hook text is
     paid in tokens). A row that cannot be written, or a ledger reap that failed, is one stderr
     line and exit 1, which the generated wrapper counts in `hook_failures.jsonl`.
+
+    `--event stop` first runs the stop check (L580 (1), bug-487 prevented;
+    `agent_ledger.stop_check`): while a background run the agent started is still running it
+    prints ONE `{"decision": "block", "reason": ...}` object (the stop is refused: "poll the
+    run inside your turn") and writes no stop row. A transcript it cannot read allows the stop,
+    one stderr line and exit 1, counted.
 
     `--event check` (PreToolUse `Agent`; 0930-B1, L525): when the definition of the type about
     to start lists an `mcp__rmx__` tool and `RMX_MOD_LIVE` is unset or stale, ONE JSON object
@@ -744,6 +751,20 @@ def handoff_agent(event):
                                                           "additionalContext": warning},
                                    "systemMessage": warning}))
         return
+    problems: "list[str]" = []
+    if event == "stop":
+        # L580 (1): a stop with a background run of the agent still running is refused, and
+        # writes no stop row (the agent did not stop).
+        reason, problems = agent_ledger.stop_check(d)
+        if reason:
+            click.echo(json.dumps({"decision": "block", "reason": reason}))
+            for p in problems:
+                click.echo(f"rmx handoff agent: {p}", err=True)
+            if problems:
+                raise SystemExit(1)
+            return
+    for p in problems:
+        click.echo(f"rmx handoff agent: {p}", err=True)
     try:
         _row, res = agent_ledger.record(root, d, event)
     except (OSError, ValueError) as e:
@@ -753,4 +774,6 @@ def handoff_agent(event):
     if res.reap_error:
         click.echo(f"rmx handoff agent: the {event} row was written; the ledger reap failed: "
                    f"{res.reap_error}", err=True)
+        raise SystemExit(1)
+    if problems:
         raise SystemExit(1)

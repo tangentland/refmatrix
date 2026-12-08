@@ -131,7 +131,8 @@ The generated PreToolUse dispatcher (`rmx rules fire --event PreToolUse`, render
 recorded `instructions` option lists PreToolUse, with `agent_id` in its prefilter) counts each
 subagent's tool calls, commits, lane runs and active minutes in
 `<store>/agents/limits/<agent_id>.jsonl`, and at a limit denies every tool but `SendMessage`
-until the lead writes a `limits:` line below `## Amendments` in the agent's brief (the class
+(at `lane_runs` only a further lane start: the agent can still poll, kill, edit and commit;
+bug-488) until the lead writes a `limits:` line below `## Amendments` in the agent's brief (the class
 default of its launch row, then the brief's first `limits:` line; the lead session is never
 limited; `<store>/agents/limits.off` is the lead's off switch). A failure of the step allows the
 call and is counted in `hook_failures.jsonl`. `scripts/utilization.py snapshot` shows the agents
