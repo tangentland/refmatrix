@@ -2089,3 +2089,56 @@ def test_every_report_counter_reaches_every_route(counter, monkeypatch):
         elif got and want is None and got[0] < 1:
             misses.append(f"rmx {route}: {counter} printed {got[0]}, the plant makes at least 1")
     assert not misses, f"{counter} does not reach every route:\n" + "\n".join(misses)
+
+
+# ---- 35.0's fix round, bsd-350 B2: the graph diff's owner is the store's owner -----------------
+#
+# WHY (bsd-350 `#b2`, BULLSHIT, 2026-12-08; the lead's ruling, green-350 A4 item 1). The write
+# contract's graph diff took a `rel:` line's owner as the nearest ANCHORED heading, while
+# `parse_gmd`, and so the store, owns it by its enclosing heading, an unanchored one included
+# (its auto `_hN` id). A replace that the contract called unchanged moved a store edge: bug-036's
+# mechanism (two readers of one owner) recurring. The diff now takes each edge's owner as the
+# store does, so such a replace is refused until the moved edge is named.
+
+B2_CASES = {
+    # bsd-350's probe: an unanchored `### Sub` inserted above the section's `rel:` moves the edge
+    # from `a` to the new heading's auto id.
+    "unanchored-inserted-above-rel": (
+        "## A {#a}\n\nPara a.\n\nrel: depends-on -> [[#b]]\n",
+        "## A {#a}\n\nPara a.\n\n### Sub\n\nrel: depends-on -> [[#b]]\n",
+        "#a"),
+    # an unanchored heading inserted before another unanchored heading that owns the `rel:`:
+    # the owner's auto id renumbers (`_h1` becomes `_h2`).
+    "auto-id-renumbers": (
+        "## A {#a}\n\nPara a.\n\n### Old\n\nrel: depends-on -> [[#b]]\n",
+        "## A {#a}\n\nPara a.\n\n### New\n\nNew.\n\n### Old\n\nrel: depends-on -> [[#b]]\n",
+        "#_h1"),
+}
+
+
+@pytest.mark.parametrize("case", sorted(B2_CASES))
+def test_section_set_refuses_a_stored_owner_move_under_an_unanchored_heading(tmp_path, case):
+    """bsd-350 B2 (35.0 fix round): through `gmd section set`, a replace that moves a `rel:`
+    line's STORED owner (its enclosing heading, an unanchored one's auto id included) is
+    refused, naming the edge as `#<owner> rel: <verb> -> <target>` with the store's old owner,
+    and the file is unchanged; it applies once `--drop-edge` names that edge."""
+    from refmatrix.ingest_gmd import parse_gmd
+    before_sec, after_sec, owner = B2_CASES[case]
+    text = doc(before_sec + "\n## B {#b}\n\nB.\n")
+    f = _sect(tmp_path / case, text)
+    owners = lambda p: sorted((n.id, v, t) for n in parse_gmd(p).nodes  # noqa: E731
+                              for _ln, v, t in n.rels)
+    staged = put(tmp_path / "staged" / "f.md", text.replace(before_sec, after_sec))
+    assert owners(f) != owners(staged), \
+        f"fixture: the edit does not move the stored owner: {owners(f)}"
+    assert (owner.lstrip("#"), "depends-on", "[[#b]]") in owners(f), owners(f)
+    before = f.read_bytes()
+    r = _apply(f"{f}#a", after_sec, tmp_path)
+    assert r.returncode == 1 and f.read_bytes() == before, (
+        f"a replace that moves the stored owner of `rel: depends-on -> [[#b]]` "
+        f"({owner}) was not refused (exit {r.returncode}):\n{out(r)}")
+    named = _drop_edge_form(out(r), owner.lstrip("#"))
+    assert named == f"{owner} rel: depends-on -> [[#b]]", named
+    r = _apply(f"{f}#a", after_sec, tmp_path, "--drop-edge", named)
+    assert r.returncode == 0, f"refused though the moved edge is named ({named}):\n{out(r)}"
+    assert f.read_text() == text.replace(before_sec, after_sec)
