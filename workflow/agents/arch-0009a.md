@@ -103,3 +103,12 @@ limits: tool_calls=500 commits=12 lane_runs=1 active_min=180
   after the shebang and encoding lines and, in Python, after the module docstring, before the
   first import, so the shebang, the docstring and tools that read a file's first lines are
   untouched.
+- **A10 (2026-12-07, the lead's review of `9a5578ec`; A2-A9 reached it after it finished):**
+  (1) `at` is the repo's HEAD when the item was written, never the curator's run time: S3 and
+  S7 have the curator write `at` and `fp` later, so a change between write and curation is
+  invisible. The write path stamps `at` (and a `code:` site's `literal`, computed by
+  `bug-site.py`, not by hand, L584), or the curator derives `at` from the item's write time
+  (`git rev-list -1 --before=<written> master`), and says which. (2) A7: state that a
+  non-Python `code:` site has the literal only. (3) A8 and A9 become S10 Q7, with A9's shape
+  and place. (4) Q1, Q2 and Q6 were answered by the lead (A2, A4, A5): mark them answered in
+  S10, so the user's open list is Q3, Q4, Q5, Q7.
