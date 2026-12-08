@@ -802,3 +802,48 @@ def test_concurrent_writes_through_the_verb(case, fx, monkeypatch):
         assert all(e is None and r["applied"] for r, e in out), out
         text = fx.a.read_text()
         assert "state: s1\n" in text and "next: n2\n" in text, "a key was lost"
+
+
+# ---- GREEN's gap test (green-354): the toolkit's answer, by exit code and stream ---------------
+#
+# RED's rows run the real toolkit, which always answers in shape; D3's mapping of an answer that
+# is NOT in shape (a tree's toolkit older or newer than the verb, spec risk 3) had no test. The
+# tree's `tools/gmd/section.py` is replaced by a small script that answers one way: a real file
+# the verb finds and runs as it runs the real one (a fake of the toolkit process, registered in
+# `workflow/test_mock_registry.md`).
+
+_STUB_ANSWERS = {
+    # exit 1 with a whole result on stdout and the reason on stderr: the reason, never stdout
+    "refusal-on-stderr": ('print(\'{"anchor": "one", "text": "STDOUT-IS-IGNORED"}\')\n'
+                          'sys.stderr.write("gmd section get: refused: REASON-ON-STDERR\\n")\n'
+                          "sys.exit(1)\n"),
+    # exit 1 and no reason: refused naming the toolkit, never a result
+    "exit-1-no-reason": 'print(\'{"anchor": "one"}\')\nsys.exit(1)\n',
+    # exit 0 and a JSON missing the keys the verb reads: refused naming the toolkit
+    "missing-key": 'print(\'{"anchor": "one", "text": "x"}\')\n',
+    # exit 0 and no JSON object
+    "not-json": 'print("plain text, not JSON")\n',
+}
+
+
+@pytest.mark.parametrize("case", [*_STUB_ANSWERS, "usage-before-the-toolkit"])
+def test_the_toolkits_answer_is_read_by_exit_code_and_stream(case, fx):
+    """D3 "Mapping the answer" (green-354's gap test; mutants 6, 9 and the key check): exit 1 is
+    a refusal carrying the toolkit's stderr, whatever stdout holds; exit 1 with no reason, an
+    exit-0 answer missing a key the verb reads, or no JSON at all is refused naming the toolkit
+    path, never returned as a result. The verb's own usage check (`max_bytes` >= 0) runs before
+    the toolkit is looked for: with no toolkit in the tree, a read with -1 is exit 2."""
+    tk = fx.proj / "tools" / "gmd" / "section.py"
+    if case == "usage-before-the-toolkit":
+        shutil.rmtree(tk.parent)
+        o = call("cli", "read", "adoc#one", max_bytes=-1)
+        assert o.rc == 2 and "max_bytes" in o.msg, f"exit {o.rc}\n{o.msg}"
+        return
+    tk.write_text("import sys\n" + _STUB_ANSWERS[case], encoding="utf-8")
+    o = call("cli", "read", "adoc#one")
+    assert o.rc == 1, f"{case}: exit {o.rc}\n{o.msg}"
+    assert "adoc#one" in o.msg, o.msg
+    if case == "refusal-on-stderr":
+        assert "REASON-ON-STDERR" in o.msg and "STDOUT-IS-IGNORED" not in o.msg, o.msg
+    else:
+        assert str(tk.resolve()) in o.msg or str(tk) in o.msg, f"{case}: toolkit not named\n{o.msg}"

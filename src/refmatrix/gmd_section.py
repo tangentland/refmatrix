@@ -309,7 +309,8 @@ def run(root: Path, ref: str, *, action: str, content=None, base=None, apply: bo
     t0 = time.monotonic()
     if action not in ACTIONS:
         raise SectionArgsError(f"action {action!r} is not one of {', '.join(ACTIONS)}")
-    if max_bytes is None or int(max_bytes) < 0:
+    # D3: max_bytes, key, values and unset are ignored by the actions that do not take them
+    if action in ("read", "replace") and (max_bytes is None or int(max_bytes) < 0):
         raise SectionArgsError(f"max_bytes must be 0 (whole) or more; got {max_bytes}")
     if action in WRITE_ACTIONS and not repo:
         raise SectionArgsError(f"{action} writes a file in a repository: `repo` names it (the "
@@ -334,7 +335,8 @@ def run(root: Path, ref: str, *, action: str, content=None, base=None, apply: bo
     from refmatrix.subproc import python_executable
     argv = [python_executable(), str(toolkit)] + _argv(
         action, target, key=key, values=values, unset=unset, apply=bool(apply), base=base,
-        drop_anchors=drop_anchors, drop_edges=drop_edges, max_bytes=int(max_bytes), lock=lock,
+        drop_anchors=drop_anchors, drop_edges=drop_edges,
+        max_bytes=int(max_bytes) if max_bytes is not None else 0, lock=lock,
         lint=lint) + ["--json"]
     out, err, code = _spawn(argv, rtop, content if action == "replace" else None,
                             time.monotonic() - t0, deadline_s, ref, toolkit, real, action)
@@ -347,7 +349,7 @@ def run(root: Path, ref: str, *, action: str, content=None, base=None, apply: bo
         raise SectionArgsError(f"{ref}: {err.strip() or f'the toolkit {toolkit} exited 2'}")
     if code != 0:
         raise SectionError(f"{ref}: the toolkit {toolkit} exited {code}: {err.strip()}")
-    res = _parse(out, action, toolkit)
+    res = _parse(out, action, toolkit, ref)
     res.update({"ref": ref, "doc_id": doc_id, "repo": str(top), "path": rel,
                 "toolkit": str(toolkit)})
     return res
@@ -377,15 +379,16 @@ def _spawn(argv, cwd: Path, stdin_text, spent: float, deadline_s: float, ref: st
     return out.decode("utf-8", "replace"), err.decode("utf-8", "replace"), p.returncode
 
 
-def _parse(out: str, action: str, toolkit: Path) -> dict:
+def _parse(out: str, action: str, toolkit: Path, ref: str) -> dict:
     """The toolkit's exit-0 stdout: exactly one JSON object holding the keys the verb reads."""
     try:
         res = json.loads(out)
     except ValueError as e:
-        raise SectionError(f"the toolkit {toolkit} printed no JSON object on exit 0 ({e}); "
+        raise SectionError(f"{ref}: the toolkit {toolkit} printed no JSON object on exit 0 ({e}); "
                            f"stdout began {out[:120]!r}") from None
     if not isinstance(res, dict):
-        raise SectionError(f"the toolkit {toolkit} printed a {type(res).__name__}, not an object")
+        raise SectionError(f"{ref}: the toolkit {toolkit} printed a {type(res).__name__}, not an "
+                           "object")
     want = list(_KEYS[action])
     if action == "replace":
         if res.get("changed"):
@@ -394,6 +397,6 @@ def _parse(out: str, action: str, toolkit: Path) -> dict:
             want.append("sha")
     missing = [k for k in want if k not in res]
     if missing:
-        raise SectionError(f"the toolkit {toolkit} answered without {', '.join(missing)}: it is "
-                           "older or newer than this verb (35.4 D3's interface)")
+        raise SectionError(f"{ref}: the toolkit {toolkit} answered without {', '.join(missing)}: "
+                           "it is older or newer than this verb (35.4 D3's interface)")
     return res
