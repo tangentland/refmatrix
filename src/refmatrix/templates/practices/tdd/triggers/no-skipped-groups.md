@@ -2,15 +2,16 @@
 gmd: "0.1"
 id: no-skipped-groups
 title: "practice/tdd, slot test-run: no test group is skipped or filtered away (R048)"
-tags: [instruction-unit, ask, practice-tdd, test-run]
+tags: [instruction-unit, deny, practice-tdd, test-run]
 metadata:
   node_type: unit
-  version: 1.0.2
+  version: 2.0.0
   practice: tdd
   slot: test-run
 unit:
-  # L351: ask in window 1; promoted to deny by an L-row after 7 days of no unapproved wrongful block
-  kind: ask
+  # L591 (the user, 2026-12-07, on window 1's review): promoted from window 1's `ask` (L351)
+  # to `deny`; its window-1 fires were all right fires (window1-review-2026-12-07#asks)
+  kind: deny
   bind:
     # A test run in command position (the same head as `test-output-to-file`), then, in the
     # same simple command, `--ignore` / `--ignore-glob` / `--deselect`, or a `-k` expression

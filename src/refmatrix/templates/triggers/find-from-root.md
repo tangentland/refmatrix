@@ -1,14 +1,15 @@
 ---
 gmd: "0.1"
 id: find-from-root
-title: "Template ask (window 1, L351): find, fd or bfs never searches from / (R021)"
-tags: [instruction-unit, ask, template, search]
+title: "Template deny (L591): find, fd or bfs never searches from / (R021)"
+tags: [instruction-unit, deny, template, search]
 metadata:
   node_type: unit
-  version: 1.0.1
+  version: 2.0.0
 unit:
-  # L351: ask in window 1; promoted to deny by an L-row after 7 days of no unapproved wrongful block
-  kind: ask
+  # L591 (the user, 2026-12-07, on window 1's review): promoted from window 1's `ask` (L351)
+  # to `deny`; its window-1 fires were all right fires (window1-review-2026-12-07#asks)
+  kind: deny
   bind:
     # `find` / `bfs` in command position whose roots (the arguments before the first
     # expression, after -H/-L/-P) include `/` itself. `/Volumes/x`, `.`, `src/` pass.

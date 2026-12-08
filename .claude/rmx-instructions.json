@@ -204,6 +204,11 @@
           },
           "prefilter": "git",
           "tool": "Bash",
+          "when": {
+            "ref-off-branch": {
+              "branch": "master"
+            }
+          },
           "where": "path:~/refmatrix"
         },
         {
@@ -213,6 +218,11 @@
           },
           "prefilter": "git",
           "tool": "Bash",
+          "when": {
+            "ref-off-branch": {
+              "branch": "master"
+            }
+          },
           "where": "path:/Users/tholley/refmatrix"
         }
       ],
@@ -225,9 +235,9 @@
       "id": "deploy-from-master",
       "kind": "ask",
       "priority": 60,
-      "sha": "24f0ac5e1bb13e1c23c5c0292c067e9ea56e4792ceb20995f00ceb624f8cfdaf",
+      "sha": "3aca12a78af7743b25bb4239474a1b415bd7188a758b4c40f9b741d93d3b17ee",
       "source": ".claude/triggers/deploy-from-master.md",
-      "text": "The deploy tree moves only to a committed `master` sha: by `git pull --ff-only origin master`\nand no other git verb that changes its refs or files.\n\nInstead: commit and merge on `master` in `~/claude_tools/refmatrix`, then\n`git -C ~/refmatrix pull --ff-only origin master` and `rmx daemon restart --relaunch`."
+      "text": "The deploy tree moves only to a committed `master` sha: by a fast-forward (`git pull --ff-only\norigin master`, or `merge --ff-only` / `pull --ff-only origin` of a ref on `master`) and no other\ngit verb that changes its refs or files.\n\nInstead: commit and merge on `master` in `~/claude_tools/refmatrix`, then\n`git -C ~/refmatrix pull --ff-only origin master` and `rmx daemon restart --relaunch`."
     },
     {
       "bind": [
@@ -407,9 +417,9 @@
         "brief:census-rules"
       ],
       "id": "find-from-root",
-      "kind": "ask",
+      "kind": "deny",
       "priority": 50,
-      "sha": "c0507028a47398b924f1b3fe62df16f44f948cf1115c113fc6dfd36cea0d85c8",
+      "sha": "0ca5c717f315373931423844aa44fc6c0fba3c769a5cc8acad694326550fcbe5",
       "source": "refmatrix/templates/triggers/find-from-root.md",
       "text": "Never search the filesystem from `/`: a `find /` walks every mount and can hang for an hour\non a stuck one.\n\nInstead: scope the search to the repo or a named directory, for example\n`find . -name <pattern>` or `find ~/github/<repo> -name <pattern>`."
     },
@@ -754,9 +764,9 @@
         "a:ch-builder"
       ],
       "id": "no-skipped-groups",
-      "kind": "ask",
+      "kind": "deny",
       "priority": 50,
-      "sha": "6b49f521dc6268224961b34b53860c3b6e147eb11ebdd71ec6fda1e4ab000b5c",
+      "sha": "c089fcbaf56cf474dc8e8c7981024aaccb6b76db402b3c837a2da6b3e60baa05",
       "source": "refmatrix/templates/practices/tdd/triggers/no-skipped-groups.md",
       "text": "Every test runs: a failing group is never left out with `--ignore`, `--deselect` or a `-k`\nexpression that holds `not`. A broken environment is fixed, not filtered.\n\nInstead: run the whole set, and fix what fails, or mark it `xfail(strict=True)` with its bug\nid and say so."
     },
@@ -1292,7 +1302,8 @@
           },
           "prefilter": "pytest",
           "tool": "Bash",
-          "unless": "^[^|]*(\\|\\s*tee\\s|(^|\\s)(&|1)?>>?\\s*(?!&|/dev/)[^\\s;&|])|--collect-only|--co(\\s|$)"
+          "unless": "^[^|]*(\\|\\s*tee\\s|(^|\\s)(&|1)?>>?\\s*(?!&|/dev/)[^\\s;&|])|--collect-only|--co(\\s|$)",
+          "where": "project"
         }
       ],
       "census": [
@@ -1306,7 +1317,7 @@
       "id": "test-output-to-file",
       "kind": "ask",
       "priority": 50,
-      "sha": "877ee42807389cc7e9addf0f516cec6fd77e388d8e44e658b84cf48f3c6d8139",
+      "sha": "44322c09a81d87c61a2997079ee2c7135202a45ef156f755931c65688b5f0a5f",
       "source": "refmatrix/templates/practices/tdd/triggers/test-output-to-file.md",
       "text": "A test run writes its whole output to a file: a streamed tally can be cut off, and the file is\nthe evidence the next reader checks.\n\nInstead: run the same command with `2>&1 | tee <log file>` on the end (the project's log\ndirectory is in its profile), then read the tally from the file."
     },

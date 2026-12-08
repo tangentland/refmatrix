@@ -2215,7 +2215,8 @@ LAYER_PATH = {"L": u.CHECKOUT_LOCAL / "triggers",
               "P": u.TEMPLATES / "practices" / "tdd" / "triggers"}
 
 # uid -> (layer, census row, outcome). L351: install window 1 opens in ask mode, so the
-# fifteen denies are `ask` units (the gate stays a gate) until an L-row promotes them.
+# fifteen denies are `ask` units (the gate stays a gate) until an L-row promotes them. L591
+# (2026-12-07) promoted `find-from-root` and `no-skipped-groups` to `deny`.
 FIRST_DENIES = {
     "dev-rmx-live-store": ("L", "R001", "ask"),
     "subagent-store-write": ("L", "R003", "ask"),
@@ -2225,13 +2226,13 @@ FIRST_DENIES = {
     "push-from-deploy": ("L", "R010", "ask"),
     "deploy-from-master": ("L", "R011", "ask"),
     "release-branch-commit": ("L", "R012", "ask"),
-    "find-from-root": ("T", "R021", "ask"),
+    "find-from-root": ("T", "R021", "deny"),       # L591
     "add-all-shared-tree": ("L", "R030", "ask"),
     "hub-start": ("T", "R037", "ask"),
     "lead-writes-src": ("L", "R134", "gate"),
     "version-edit": ("L", "C7", "ask"),
     "test-output-to-file": ("P", "R047", "ask"),
-    "no-skipped-groups": ("P", "R048", "ask"),
+    "no-skipped-groups": ("P", "R048", "deny"),    # L591
     "commit-before-mutation": ("P", "R065", "ask"),
 }
 LOCAL_FIRST_DENIES = tuple(k for k, v in FIRST_DENIES.items() if v[0] == "L")
@@ -2294,6 +2295,21 @@ _FIRST_DENY_CASES = {
         _b("fire", "REFMATRIX_ROOT=$R/.refmatrix .venv-eval/bin/rmx sync", cwd="clone"),
         # L288 P6: `NAME=value;` is an assignment, not a command prefix
         _b("pass", "R=/x/.venv-eval/bin/rmx; $R init"),
+        # bug-660 (A1 on L591): a function body runs where the line calls it (build-h1c2's form)
+        _b("pass", "H=$(mktemp -d /private/tmp/claude-501/h.XXXX); P=$(mktemp -d "
+           "/private/tmp/claude-501/p.XXXX); R() { env -u REFMATRIX_ROOT HOME=$H "
+           "RMX_HOME=$H/.refmatrix .venv-eval/bin/rmx \"$@\"; }; cd $P && git init -q && R init"),
+        _b("fire", "P=$(mktemp -d); R() { .venv-eval/bin/rmx \"$@\"; }; R sync; cd $P && R init"),
+        _b("fire", "R() { .venv-eval/bin/rmx \"$@\"; }; cd {proj} && R sync", cwd="clone"),
+        # a `;` in a `for` header ends no `&&` list (fix-0920b's form)
+        _b("pass", "cd {clone} && D=$(mktemp -d /tmp/ell.XXXX) && for a in x y; do (cd $D && "
+           "REFMATRIX_ROOT=$D/.refmatrix .venv-eval/bin/python -m refmatrix.cli context $a); "
+           "done; rm -rf $D", cwd="clone"),
+        # HOME / RMX_HOME are never a store root: the dev tree's store is still met
+        # (fix-bsdpass-l369, window 1's right fire, and its literal form)
+        _b("fire", "H=$(cat {scratch}/home.txt); cd {proj} && env -u REFMATRIX_ROOT HOME=$H "
+           ".venv-eval/bin/python -B -m refmatrix.cli rules builtin never-red", cwd="clone"),
+        _b("fire", "HOME={scratch} RMX_HOME={scratch}/.refmatrix .venv-eval/bin/rmx sync"),
         # L288 P7: help and version touch no store
         *(_b("pass", ".venv-eval/bin/rmx " + a) for a in ("--help", "-h", "version",
                                                           "--version", "-V")),
@@ -2634,6 +2650,10 @@ _FIRST_DENY_CASES = {
         # L320 c2-B1: one-line function forms (`NAME()` and `function NAME`)
         _b("fire", "g() { git add -A; }; g"),
         _b("fire", "function g { git add -A; }; g"),
+        # bug-662 (A1 on L591): the body is judged where the function is called
+        _b("pass", "g() { git add -A; }; cd {clone} && g"),
+        _b("fire", "g() { git add -A; }; cd {proj} && g", cwd="clone"),
+        _b("pass", "cd {clone} && git add -A && git commit -qm wip", form="sub"),   # own clone
         _b("fire", "git add -A && git commit -m wip"),
         # L290 (2), S1: per parsed call; a heredoc body and a message are not calls
         _b("pass", "git commit -q -F - <<'EOF'\nfold: never git add -A in the dev tree\nfind / -name x hangs on a stuck mount\nEOF"),
@@ -2727,7 +2747,16 @@ _FIRST_DENY_CASES = {
         _b("fire", ".venv-eval/bin/python -m pytest tests/test_hooks.py -q"),
         _b("fire", ".venv-eval/bin/python -m pytest -q -p no:cacheprovider 2>&1 | tail -5"),
         _b("fire", "pytest -x tests/ | head -40", form="sub"),
-        _b("fire", "cd {clone} && python -m pytest -q", cwd="clone"),
+        # bug-663 (A1 on L591): `where: project`, a work tree carrying rmx instructions; another
+        # repo (window 1's llm-tldr runs) and a `mktemp` sandbox are not this project's
+        _b("pass", "cd {clone} && python -m pytest -q", cwd="clone"),
+        _b("pass", "cd {clone} && .venv/bin/python -m pytest tests/test_a.py -q -p no:cacheprovider"
+           " 2>&1 | tail -30 | tee /private/tmp/x.log", form="sub"),
+        _b("pass", "T=$(mktemp -d); cd $T && python -m pytest -q 2>&1 | tail -3"),
+        _b("fire", "cd {projclone} && python -m pytest -q", form="sub", cwd="clone"),
+        _b("fire", "cd {proj} && python -m pytest -q", cwd="clone"),
+        _b("fire", "cd {projclone}/tests && python -m pytest -q", cwd="clone"),
+        _b("fire", "cd $X && python -m pytest -q", cwd="clone"),      # unresolved: holds
         _b("pass", ".venv-eval/bin/python -m pytest tests/test_hooks.py -q " + _TEE),
         _b("pass", ".venv-eval/bin/python -m pytest --collect-only -q -p no:cacheprovider "
            "2>&1 | tail -1"),
@@ -2846,7 +2875,7 @@ assert set(_FIRST_DENY_CASES) == set(FIRST_DENIES)
 
 
 def _case_dirs(proj: Path, tmp_path: Path) -> "dict[str, Path]":
-    names = ("clone", "dirty", "testsdirty", "srcdirty", "notesdirty", "scratch")
+    names = ("clone", "dirty", "testsdirty", "srcdirty", "notesdirty", "scratch", "projclone")
     for name in names:
         (tmp_path / name).mkdir()
     u.no_store_above(tmp_path)
@@ -2857,6 +2886,10 @@ def _case_dirs(proj: Path, tmp_path: Path) -> "dict[str, Path]":
     # L290 (6), S2: only another `src/` file differing from HEAD arms commit-before-mutation
     u.make_repo(tmp_path / "srcdirty", dirty=("src/refmatrix/store.py",))
     u.make_repo(tmp_path / "notesdirty", dirty=("workflow/plan.md",))
+    # bug-663: an agent's clone of the project carries its tracked compiled table (no store)
+    u.make_repo(tmp_path / "projclone")
+    (tmp_path / "projclone" / ".claude").mkdir(exist_ok=True)
+    (tmp_path / "projclone" / ".claude" / "rmx-instructions.json").write_text("{}\n")
     # bug-380 P12: the project's parent (no store) and its name, for a root below `$PWD`
     return {"proj": proj, **{n: tmp_path / n for n in names}, "projup": proj.parent,
             "projname": proj.name}
@@ -2969,6 +3002,65 @@ def test_first_denies_fire_and_pass(uid, tmp_path):
     assert not problems, f"{uid}: {len(problems)} case(s) do not hold:\n" + "\n".join(problems)
 
 
+def _gitq(d: Path, *args: str) -> str:
+    import subprocess
+    r = subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@x", "-c",
+                        "core.hooksPath=/dev/null", *args], cwd=str(d), capture_output=True,
+                       text=True, timeout=60)
+    assert r.returncode == 0, f"fixture: git {args} in {d}: {r.stderr}"
+    return r.stdout.strip()
+
+
+@pytest.mark.repo_guard
+def test_deploy_fast_forward_to_master(tmp_path):
+    """bug-661 (A1 on L591; window 1's four approved deploys), through the GENERATED PreToolUse
+    dispatcher: `deploy-from-master`'s `when: ref-off-branch` admits `merge --ff-only <ref>`
+    and `pull --ff-only origin <ref>` when `<ref>` is a commit on `master` of the deploy tree's
+    local origin, asked there (a sha the same line fetches first is not in the deploy tree yet).
+    A ref off `master` (window 1's right fire, a commit fetched from a release branch), a ref
+    no git knows, another flag and a merge without `--ff-only` still ask. The deploy tree is
+    `~/refmatrix` under a test HOME (the hook process's `~`), cloned from a `dev` repo.
+    kind: change (no red run): before the change all of the `pass` calls asked."""
+    root, proj, hooks, compiled = _first_deny_sandbox()
+    dirs = _case_dirs(proj, tmp_path)
+    uid = "deploy-from-master"
+    first = compiled[uid]["text"].strip().splitlines()[0][:40]
+    dev, home = tmp_path / "dev", tmp_path / "home"
+    u.make_repo(dev)
+    _gitq(dev, "commit", "-q", "--allow-empty", "-m", "m2")
+    on_old = _gitq(dev, "rev-parse", "HEAD")
+    home.mkdir()
+    _gitq(tmp_path, "clone", "-q", str(dev), str(home / "refmatrix"))
+    _gitq(dev, "commit", "-q", "--allow-empty", "-m", "m3")
+    on_new = _gitq(dev, "rev-parse", "HEAD")             # on master, not fetched yet
+    _gitq(dev, "tag", "rmx--v9.9.9")
+    _gitq(dev, "checkout", "-q", "-b", "rel-x")
+    _gitq(dev, "commit", "-q", "--allow-empty", "-m", "off master")
+    off = _gitq(dev, "rev-parse", "HEAD")
+    _gitq(dev, "checkout", "-q", "master")
+    env = u.hook_env(root, HOME=str(home))
+    g = "git -C ~/refmatrix "
+    cases = [
+        _b("pass", g + "merge --ff-only " + on_old[:8] + " 2>&1 | tail -2"),
+        _b("pass", g + "fetch -q origin master && " + g + "merge --ff-only " + on_new[:8]),
+        _b("pass", g + "pull --ff-only origin refs/tags/rmx--v9.9.9 2>&1 | tail -3"),
+        _b("pass", g + "merge -q --ff-only origin/master"),
+        _b("pass", g + "pull --ff-only origin master"),
+        _b("fire", g + "fetch -q origin rel-x && " + g + "merge --ff-only " + off[:8]),
+        _b("fire", g + "pull --ff-only origin rel-x"),
+        _b("fire", g + "merge --ff-only deadbeef"),
+        _b("fire", g + "merge " + on_old[:8]),
+        _b("fire", g + "merge --ff-only --no-verify " + on_old[:8]),
+        _b("fire", g + "merge --ff-only $SHA"),
+        _b("fire", g + "pull --ff-only upstream " + on_old[:8]),
+        _b("fire", g + "reset --hard " + on_old[:8]),
+    ]
+    problems = []
+    for n, case in enumerate(cases):
+        problems += _run_case(root, proj, hooks, uid, first, n, case, dirs, env=env)
+    assert not problems, f"{len(problems)} case(s) do not hold:\n" + "\n".join(problems)
+
+
 # bug-388 (bsd-0890 r1 B1; PATTERN unresolved-target-judged-at-cwd, its third sighting after
 # bug-381 and bug-384 (b)): a target the walk could not resolve was judged at the envelope's
 # cwd, closed only at a store cwd (L360 now reads one still unresolved as unknown on
@@ -3030,7 +3122,8 @@ def test_a_mover_leaves_any_base(mover, tmp_path):
 # it (no `who:` in its binds), so the main session and a subagent see the same answer.
 _ASK_BY_LAYER = {"local": ("add-all-shared-tree", "git add -A"),
                  "tdd-pack": ("test-output-to-file", "python3 -m pytest tests/test_a.py -q"),
-                 "shipped": ("find-from-root", "find / -name x.py")}
+                 # L591 promoted find-from-root to `deny`: the shipped layer's ask is hub-start
+                 "shipped": ("hub-start", "rmx hub start")}
 
 
 @pytest.mark.repo_guard
@@ -3096,7 +3189,33 @@ _SCRATCH = {
                                                    cwd="clone")),
                         # the set is read from the hook process, never the command's words
                         ("add-all-shared-tree", _b("fire", "TMPDIR={proj} git add -A")),
-                        ("dev-rmx-live-store", _b("fire", "TMPDIR={proj} .venv-eval/bin/rmx sync"))]),
+                        ("dev-rmx-live-store", _b("fire", "TMPDIR={proj} .venv-eval/bin/rmx sync")),
+                        # bug-660 / bug-662 (A1 on L591): window 1's over-blocks, a target whose
+                        # leading `$NAME` the line binds only to paths under `{sr}`
+                        ("add-all-shared-tree", _b(  # bsd-0902: bound in a function body
+                            "pass", "S={sr}; probe() { R=$S/f1probe-$1; mkdir -p \"$R\" && cd "
+                            "\"$R\" && git init -q && git add . ; }; probe a", form="sub")),
+                        ("add-all-shared-tree", _b(  # green-1m: an `&&` list, then a newline
+                            "pass", "cd {clone} && M={sr}/mut && mkdir -p $M\nmk() { name=$1; "
+                            "( cd $M/$name && git -c user.name=m commit -q -am mutant ); }; mk m1",
+                            form="sub", cwd="clone")),
+                        ("add-all-shared-tree", _b(  # perf-tuner: a `source` (accepted, A1)
+                            "pass", "SP={sr}; . $SP/envrc; mkdir -p $SP/repos/f && cd "
+                            "$SP/repos/f && git init -q && git add -A", form="sub")),
+                        ("dev-rmx-live-store", _b(  # a mktemp template under {sr}
+                            "pass", "p() { H=$(mktemp -d {sr}/h.XXXX); cd $H && "
+                            ".venv-eval/bin/rmx init; }; p")),
+                        # every binding must be scratch; a binder, a `..` or `$(cat …)` is not
+                        ("add-all-shared-tree", _b(
+                            "fire", "S={sr}; p() { S={proj}; cd $S && git add -A; }; p")),
+                        ("add-all-shared-tree", _b(
+                            "fire", "for S in {sr}; do cd $S && git add -A; done")),
+                        ("add-all-shared-tree", _b(
+                            "fire", "p() { R={sr}/../..{proj}; cd $R && git add -A; }; p")),
+                        ("add-all-shared-tree", _b(
+                            "fire", "p() { R=$(cat {sr}/path.txt); cd $R && git add -A; }; p")),
+                        ("dev-rmx-live-store", _b(
+                            "fire", "HOME={sr} RMX_HOME={sr}/.refmatrix .venv-eval/bin/rmx sync"))]),
 }
 
 
@@ -3216,6 +3335,12 @@ def test_first_denies_inventory(uid):
     if outcome == "gate":
         assert unit.kind == "inject" and all(b.get("mode") == "gate" for b in unit.bind), (
             f"{uid}: L243 makes it a gate (deny once, the retry passes): {unit.kind} {unit.bind}")
+    elif outcome == "deny":
+        # L591: promoted from window 1's `ask`; the unit names the ruling right above `kind`
+        assert unit.kind == "deny", (uid, unit.kind, outcome)
+        assert re.search(r"(?m)^unit:\n  # L591\b.*\n(  # .*\n)*  kind: deny$",
+                         path.read_text(encoding="utf-8")), (
+            f"{uid}: no `# L591 …` comment right above `kind: deny`")
     else:
         # L351: window 1 installs the denies as `ask`; the unit says why and how it goes back
         assert unit.kind == outcome == "ask", (uid, unit.kind, outcome)
