@@ -528,6 +528,13 @@ export const PREFILTER_CASES: PrefilterCase[] = [
     "fires": true
   },
   {
+    "unit": "test-output-to-file",
+    "side": "pass",
+    "event": "PreToolUse",
+    "raw": "{\"hook_event_name\":\"PreToolUse\",\"session_id\":\"fixture-session\",\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\".venv/bin/python -m pytest tests/test_a.py -q -p no:cacheprovider 2>&1 | tail -30\"}}",
+    "fires": true
+  },
+  {
     "unit": "seen-failing",
     "side": "fire",
     "event": "PostToolUse",
