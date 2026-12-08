@@ -149,3 +149,12 @@ limits: tool_calls=600 commits=24 lane_runs=11 active_min=360
   Merge master for this amendment. Report the shas and the run.
 
 limits: tool_calls=750 commits=30 lane_runs=14 active_min=480
+- **A5 (bsd-354's confirm at `aa4e7b35`: bug-690, 692-695 hold; bug-691 partly):** SIGTERM to
+  the CLI or its group still leaves the toolkit running (the doc changed 3.5 s after exit -15),
+  and `_spawn`'s docstring (`gmd_section.py:443`) says "SIGTERM turned into an exception", which
+  is false (`#docs`: fixed before the merge). In `cli/section_cmds._call` (the main thread)
+  install a SIGTERM handler that raises for the call's duration and restore the old one after;
+  the interrupt test covers SIGINT and SIGTERM (parametrized); the docstring says what is true.
+  Run `tests/test_gmd_section_verb.py` once at the new sha. Merge master for this amendment.
+
+limits: tool_calls=750 commits=30 lane_runs=14 active_min=480

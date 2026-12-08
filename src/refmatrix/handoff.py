@@ -856,6 +856,15 @@ def _remaining(deadline: "float | None", floor: float = 0.5) -> float:
     return max(floor, deadline - time.monotonic()) if deadline is not None else floor
 
 
+def bridge_memory_dir(memdir: Path, root: "Path | None") -> dict:
+    """THE memory bridge as the verbs reach it (task 26.5, Q317 = a): `cli._sync_memory_dir`
+    into `root`'s store (None: the CLI's own resolution). `handoff` is the census's one
+    taker of `_sync_memory_dir` (ADR 0006 L1: no new `refmatrix.cli` import outside it), so
+    `rmx memory organise` bridges through here; 29.3 slice h moves the bridge out of `cli`."""
+    from refmatrix.cli import _sync_memory_dir  # lazy: cli->handoff cycle
+    return _sync_memory_dir(Path(memdir), root=Path(root) if root is not None else None)
+
+
 def finalize_save_state(s, root: Path, result: dict, *, repo: Path,
                         lint: bool = True, sync: bool = True,
                         deadline: "float | None" = None) -> dict:
@@ -890,8 +899,10 @@ def finalize_save_state(s, root: Path, result: dict, *, repo: Path,
         if not memdir and target:
             memdir = Path(target).parent
         if memdir:
-            from refmatrix.cli import _sync_memory_dir  # lazy: cli->handoff cycle
-            out["sync"] = _sync_memory_dir(Path(memdir))
+            # `root` (task 26.5 AC-1, r2 m8): the store this save-state is FOR. Without it the
+            # bridge took `cli._root()`, so an MCP save-state for store B from a process whose
+            # store is A bridged A.
+            out["sync"] = bridge_memory_dir(Path(memdir), root)
             # bug-065: the bridge writes memory rows, and since the fix it
             # also EMBEDS them — an as-memory ingest implies memory vectors,
             # because a row without one is durable and invisible to recall,

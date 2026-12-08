@@ -1831,6 +1831,189 @@ def memory_index_command(memdir: Path, check_only: bool, check_reach: bool,
         click.get_current_context().exit(rc)
 
 
+@memory_grp.command("organise")
+@click.argument("memory_dir", type=str)
+@click.option("--apply", "do_apply", is_flag=True,
+              help="Back up the dir, then move its files into ADR-0005's type folders (git mv "
+                   "where tracked: staged, never committed), write the marker and the index, "
+                   "and bridge the memory dir's store.")
+@click.option("--rollback", "rollback", default=None, metavar="ARCHIVE",
+              help="Restore the dir from an archive an apply printed, per id: a file edited "
+                   "after the apply keeps its bytes, the archive copy is set aside.")
+@click.option("--check", "check", is_flag=True,
+              help="Change nothing; exit 1 on a file to move, a misfiled or mis-typed "
+                   "save-state, a duplicate id, a row to repair or a pending refresh.")
+@click.option("--only", "only", default=None, metavar="FOLDER",
+              help="Narrow the moves to those into one table folder.")
+@click.option("--store-from-memdir", "store_from_memdir", is_flag=True,
+              help="The default: the store is the memory dir's own (its slug), never the "
+                   "caller's. Named so callers can say it.")
+@click.option("--require-cwd-match", "require_cwd_match", is_flag=True,
+              help="Refuse (exit 2) when the caller's store is not the memory dir's.")
+@click.option("--prefer-archive", "prefer_archive", multiple=True, metavar="ID",
+              help="With --rollback: this id's archive copy wins over its edited current file "
+                   "(the current one is set aside). Repeatable.")
+@click.option("--json", "as_json", is_flag=True, help="Print the result as one JSON object.")
+def memory_organise_command(memory_dir: str, do_apply: bool, rollback: "str | None",
+                            check: bool, only: "str | None", store_from_memdir: bool,
+                            require_cwd_match: bool, prefer_archive: tuple, as_json: bool):
+    """Move a memory dir's files into ADR-0005's type folders (task 26.5).
+
+    MEMORY_DIR is `~/.claude/projects/<slug>/memory`, absolute, never its symlink target. With
+    no flag it previews and changes nothing. Exit: 0 done (or a clean check), 1 a check
+    finding or a failure after the backup (the rollback command is printed), 2 refused before
+    any change, 3 done in a git-tracked dir (staged; the commit command is printed), 4 the
+    apply refused by the index verdict."""
+    from refmatrix import verbs as _verbs
+    if sum((do_apply, rollback is not None, check)) > 1:
+        raise click.UsageError("--apply, --rollback and --check are separate runs")
+    if store_from_memdir and require_cwd_match:
+        raise click.UsageError("--store-from-memdir and --require-cwd-match are two modes; "
+                               "pass one")
+    action = ("apply" if do_apply else "rollback" if rollback is not None
+              else "check" if check else "preview")
+    ctx = click.get_current_context()
+    try:
+        res = _verbs.memory_organise(
+            _cli._root(), memory_dir=memory_dir, action=action, archive=rollback,
+            only=only, require_cwd_match=require_cwd_match,
+            prefer_archive=list(prefer_archive) or None)
+    except (_verbs.VerbArgsError, _verbs.OrganiseRefusedError) as e:
+        if as_json:
+            click.echo(json.dumps({"action": action, "memdir": memory_dir, "status": "refused",
+                                   "error": str(e), "exit": 2}))
+        click.echo(f"Error: {e}", err=True)
+        ctx.exit(2)
+        return
+    except _verbs.VerbError as e:
+        raise click.ClickException(str(e)) from e
+    if as_json:
+        click.echo(json.dumps(res, default=str))
+    else:
+        for line in _organise_lines(res):
+            click.echo(line)
+    code = int(res.get("exit") or 0)
+    if code:
+        ctx.exit(code)
+
+
+def _organise_lines(res: dict) -> list:
+    """The text rendering of `rmx_memory_organise`'s result, in the order the steps ran: the
+    survey, then (a write) `backup:` and its `rollback:` line, the rewrites, the moves, the
+    record, the marker, the index, `forced`, `bridge:` with its terms, the staging, and the
+    rollback line again as the last line."""
+    out: list = []
+    act = res.get("action") or "preview"
+    out.append(f"memory organise {act}: {res.get('memdir')} (resolved {res.get('resolved')})"
+               + (f"; a symlink to {res['symlink']}" if res.get("symlink") else ""))
+    part = res.get("partition")
+    out.append(f"store: {res.get('store')}" + (f" (partition {part})"
+                                               if part and part != res.get("store") else ""))
+    if res.get("git") is not None:
+        out.append(f"git: {res['git']}")
+    if res.get("marker") is not None:
+        mk = res["marker"]
+        out.append(f"marker: {mk if isinstance(mk, str) else 'keys ' + ', '.join(mk)}")
+    plan = res.get("plan")
+    if isinstance(plan, dict):
+        moves = plan.get("moves") or []
+        out.append(f"moves: {len(moves)}")
+        out += [f"  {m['from']} -> {m['to']}" for m in moves]
+        for key in ("by_prefix", "type_mismatch", "misfiled_savestates", "conflicts"):
+            items = plan.get(key) or []
+            out.append(f"{key}: {len(items)}" + (f" ({', '.join(items)})" if items else ""))
+        un = plan.get("unplaceable") or []
+        out.append(f"unplaceable: {len(un)}")
+        out += [f"  {u['path']}: {u['reason']}" for u in un]
+        dups = plan.get("duplicate_ids") or []
+        out.append(f"duplicate_ids: {len(dups)}")
+        out += [f"  {i}: {', '.join(ps)}" for i, ps in dups]
+        sk = plan.get("skipped") or []
+        if sk:
+            out.append(f"skipped by the walk: {len(sk)} ({', '.join(map(str, sk[:10]))}"
+                       f"{' ...' if len(sk) > 10 else ''})")
+        norm = plan.get("normalise") or []
+        out.append(f"save-state type rewrites: {len(norm)}")
+        out += [f"  {e['id']}: {e.get('from')} -> {e.get('to')}"
+                + (f" (cannot: {e['error']})" if e.get("error") else "") for e in norm]
+        rep = plan.get("mtype_repair")
+        out.append(f"mtype_repair: {rep if isinstance(rep, str) else len(rep or [])}"
+                   + (f" ({', '.join(rep)})" if isinstance(rep, list) and rep else ""))
+        out.append(f"preview moved_legacy: {plan.get('moved_legacy')}")
+        out.append(f"refresh_pending: {plan.get('refresh_pending')}")
+    refresh = res.get("refresh")
+    if act == "check" and isinstance(refresh, dict):
+        for t in ("moved", "stale_before", "moved_legacy"):
+            out.append(f"  {t}: {refresh.get(t)}")
+    pr = res.get("prose")
+    if isinstance(pr, dict):
+        out.append(f"prose_lines: {pr.get('prose_lines')} (prose_chars {pr.get('prose_chars')})")
+    idx = res.get("index")
+    if isinstance(idx, dict):
+        out.append(f"index: {idx.get('verdict')}"
+                   + (f" (rendered {idx['rendered']})" if idx.get("rendered") else ""))
+    if res.get("backup") and act == "apply":
+        out.append(f"backup: {res['backup']}")
+        out.append(f"rollback: {res.get('rollback_command')}")
+        for e in res.get("rewrites") or []:
+            out.append(f"rewrote {e['id']}: {e.get('from')} -> {e.get('to')}" if not e.get("error")
+                       else f"could not rewrite {e['id']} ({e['path']}): {e['error']}")
+        moved = res.get("moved") or []
+        out.append(f"moved: {len(moved)} file(s)")
+        out += [f"  {m['from']} -> {m['to']}" for m in moved]
+        for key in ("vanished", "appeared"):
+            if res.get(key):
+                out.append(f"{key} (skipped, never overwritten): {', '.join(res[key])}")
+        if res.get("record"):
+            out.append(f"record: {res['record']}")
+    rb = res.get("rollback") if isinstance(res.get("rollback"), dict) else None
+    if rb is not None:
+        out.append(f"rolled back from {res.get('backup')}: restored {len(rb.get('restored') or [])}, "
+                   f"kept current {len(rb.get('kept') or [])}")
+        out += list(rb.get("lines") or [])
+        if rb.get("only_now"):
+            out.append(f"new after the apply, kept: {', '.join(rb['only_now'])}")
+        for c in rb.get("conflicts") or []:
+            out.append(f"conflict, untouched: {c['id']} at {', '.join(c['paths'])}")
+    forced = res.get("forced")
+    if forced not in (None, 0):
+        out.append(f"forced: {forced}" + (f" ({res['forced_error']})"
+                                          if res.get("forced_error") else ""))
+    br = res.get("bridge")
+    if isinstance(br, str):
+        out.append(f"bridge: {br} (files organised, no bridge run)")
+    elif isinstance(br, dict):
+        if br.get("deferred"):
+            d = br["deferred"]
+            out.append(f"bridge: DEFERRED behind ingest job {d.get('job')}: {d.get('reason')}")
+            out.append(f"  `rmx memory organise {res.get('memdir')} --check` stays red until "
+                       f"a bridge has run")
+        elif br.get("error"):
+            out.append(f"bridge: FAILED: {br['error']}")
+            out.append(f"  re-run: rmx ingest-gmd --as-memory {res.get('memdir')}")
+        else:
+            out.append(f"bridge: {res.get('store')}")
+            for t in ("moved", "stale_before", "forced", "moved_legacy"):
+                out.append(f"  {t}: {br.get(t) or 0}")
+            if br.get("mtype_normalised"):
+                out.append(f"  mtype_normalised: {len(br['mtype_normalised'])}")
+    st = res.get("staged")
+    if isinstance(st, dict):
+        out.append(f"staged: {len(st.get('paths') or [])} path(s); {st.get('dirty_outside')} "
+                   f"dirty entr(ies) outside them"
+                   + (f", under the memory dir: {', '.join(st['dirty_under_memdir'])}"
+                      if st.get("dirty_under_memdir") else ""))
+        out.append(f"commit (yours to run): {st.get('commit_command')}")
+    for f in res.get("findings") or []:
+        out.append(f"finding: {f}")
+    if res.get("error"):
+        out.append(f"error: {res['error']}")
+    out.append(f"status: {res.get('status')} (exit {res.get('exit')})")
+    if res.get("rollback_command") and act == "apply":
+        out.append(f"rollback: {res['rollback_command']}")
+    return out
+
+
 @memory_grp.command("forget")
 @click.argument("name_or_id")
 @click.confirmation_option(prompt="Delete this memory and all its linkages?")

@@ -833,3 +833,52 @@ def test_apply_names_its_rollback_and_runs_alone(org, case):
         assert cp.returncode == 2, said(cp)
         assert MARKER in _out(cp), f"the refusal does not name the marker:\n{said(cp)}"
     _unchanged(org, mem, before, 0, case)
+
+
+# =============================================================================================
+# GREEN's own (green-265): AC-4 step 1 on a real state RED's set does not reach
+# =============================================================================================
+
+def test_a_backup_that_fails_rewrites_and_moves_nothing(monkeypatch):
+    """AC-4 step 1 ("a failed backup moves nothing: exit 1"), on a real state: a file under the
+    memory dir that the backup cannot read (mode 000; a dotfile, so the memory walk and the
+    plan never read it). No move is planned, so no staged copy is made (R7 covers a failed
+    stage); a save-state in `savestates/` still needs its type rewrite, so the apply is not a
+    no-op and reaches the backup. The backup fails: exit 1, no archive, the rewrite NOT made,
+    the dir byte-identical. File-only (the slug matches no store), so no daemon is needed.
+    Added by GREEN where RED's tests leave a gap (Q1 = a: a backup that fails after a stage
+    has no real state here, its archive name is never predictable; this pins the step itself).
+    """
+    from tests.memory_organise_support import make_org
+    o = make_org(monkeypatch, stores=("alpha",))
+    mem = o.projects / "-no-such-265-backup" / "memory"
+    gmd(mem, "feedback/feedback_keep.md", mtype="feedback")
+    gmd(mem, "savestates/savestate_t1.md", mtype="project", updated="2026-11-01")
+    (mem / MARKER).write_text('{"layout": 1}\n', encoding="utf-8")
+    secret = mem / ".unreadable-note"
+    secret.write_text("the backup cannot read this\n", encoding="utf-8")
+    os.chmod(secret, 0)
+    try:
+        before = {k: v for k, v in snapshot_nonsecret(mem, secret).items()}
+        cp = o.organise(mem, "--apply")
+        assert cp.returncode == 1, said(cp)
+        assert "backup" in _out(cp), f"the failure does not name the backup:\n{said(cp)}"
+        assert o.archives() == [], f"an archive was left: {o.archives()}"
+        after = snapshot_nonsecret(mem, secret)
+        assert after == before, f"the memory dir changed:\n{diff(before, after)}"
+        assert "  type: project" in (mem / "savestates" / "savestate_t1.md").read_text(), \
+            "the type rewrite ran before (or without) the backup"
+    finally:
+        os.chmod(secret, 0o600)
+        o.stop_all()
+
+
+def snapshot_nonsecret(mem: Path, secret: Path) -> dict:
+    """`snapshot` of the dir with the unreadable file stated by its mode, not read."""
+    st = secret.stat()
+    os.chmod(secret, 0o600)
+    try:
+        snap = snapshot(mem)
+    finally:
+        os.chmod(secret, st.st_mode & 0o7777)
+    return snap

@@ -53,6 +53,6 @@ unit:
 
 # The ch-bsd ledger's question cells are filled {#root}
 
-A commit that carries `workflow/bullshit/OPEN.md` or `CLOSED.md` passes `python3 scripts/bsd-tally.py`: every BULLSHIT-level row names its self-audit question, and every BULLSHIT and GATE row its prior, reach and class.
+A commit that carries `workflow/bullshit/OPEN.md`, `CLOSED.md` or a finding record (`workflow/bullshit/findings/<id>.md`, the records those two render as views) passes `python3 scripts/bsd-tally.py`, which reads the records: every BULLSHIT-level finding names its self-audit question, and every BULLSHIT and GATE finding its prior, reach and class.
 
-Fix: run `python3 scripts/bsd-tally.py`, fill each cell it names, and stage the file.
+Fix: run `python3 scripts/bsd-tally.py`, set each attribute it names on the record it names (`tools/gmd/gmd attr set workflow/bullshit/findings/<id>.md#<id> question=...`), render (`./scripts/lint-gmd.sh`), and stage the record and the views.

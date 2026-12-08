@@ -98,8 +98,9 @@ stayed green, fixed 2026-11-09):
 
 **Findings ledger columns.** Name the self-audit question per BULLSHIT (`SA-1`..`SA-10`, or
 `none: <proposal>`), and the **Prior knowledge:** line (`prior`, `reach`, `class`) per BULLSHIT
-(ch-bsd.md `#prior-knowledge`); the lead copies them into the `question`, `prior`, `reach` and
-`class` columns of `OPEN.md` / `CLOSED.md`, and `python3 scripts/bsd-tally.py` tallies them (exit 1 on an
+(ch-bsd.md `#prior-knowledge`); the lead writes them as the `question`, `prior`, `reach` and
+`class` attributes of the finding's record (`workflow/bullshit/findings/`), which `OPEN.md` /
+`CLOSED.md` render, and `python3 scripts/bsd-tally.py` tallies them (exit 1 on an
 empty cell, an out-of-set cell or a contradiction). The value sets of the prior-knowledge line are
 [[agent-brief-m7-prior-knowledge#labels]], verbatim.
 

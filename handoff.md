@@ -23,26 +23,14 @@ rel: depends-on -> [[plan-34-negation]]
 deployed, and `main` plus the tags `rmx--v0.92.0`, `rmx--v0.93.0`, `rmx--v0.93.1` pushed (the lead, on the
 user's word, L590). {#active-goal-body}
 
-- **Agents running** (one row each: name · type · branch · clone · base · artifact · brief):
-  - green-350 · ch-builder (GREEN of 35.0) · `green-350` · `/Volumes/littlebig/refmatrix-green-350`
-    (+ upstream clone `/Volumes/littlebig/gmd-green-350`, its `0b8b0dc` live in `~/claude_tools/gmd`) ·
-    base `e8897ecf`, verify green at `43b76c75` · its 61 mutants as queues (refs `g350-mut-<n>`), then
-    `workflow/implementation_summaries/green-350.md` · `workflow/agents/green-350.md` (A1, A2).
-  - red-331 · ch-builder (RED of fix round 331b, bsd-331's B1/B2 + S1, S3, M2) · `red-331b` ·
-    `/Volumes/littlebig/refmatrix-red-331` · base `8c40228d` · tests failing there +
-    `workflow/implementation_summaries/red-331b.md` · `workflow/agents/red-331.md` (A4, cumulative limits).
-- **Waiting, idle:** green-331 (A3: GREEN of 331b, starts on the lead's message naming red-331b's sha;
-  clone `/Volumes/littlebig/refmatrix-green-331`, head `8c40228d`); bsd-331 (pass 2 after green-331's
-  fix; clone `/Volumes/littlebig/refmatrix-bsd-331`, report `workflow/bullshit/bsd-331-8c40228d.md`);
-  green-332 parked until CF2 merges (clone `/Volumes/littlebig/refmatrix-green-332` at `9aca6315`).
-- **Merged today:** chg-lc (`a75291fe`), chg-w1 (`be7abd88`), arch-wh's three specs (`d93815b3`:
-  row wh, 36.9 with L593's memory migration, 36.10). Pending user decisions: (1) answered: L594, POP row gx (graph usefulness and use, an exploration); (2) answered: L595, no raw-log pull arm; (3) answered: L596, the memory migration on this project's dir only.
-- **Done (L590, L591):** the littlebig cull (153 archived and removed, archive
-  `/Volumes/littlebig/refmatrix-archive-2026-12-07`); window 1 judged ([[window1-review-2026-12-07]]): two
-  guards to `deny` and bug-660-663 in 0.94.0; the limits keep their defaults.
-- **0.94.0:** bug-488's fix in row lc (deny only a further lane start at the limit, L590); fix-cc first,
-  then the first wave (33.1, 33.2, 35.0, 35.3, 35.4, 6b's groups). Next Q is Q351; next L is L602; next
-  bug is bug-686 (bug-665 allocated to green-331, A2; bug-682, bug-683 to fix-g4, A1).
+- **Agents running** (2026-12-08, session 67d35b17; name · type · branch · clone · base · brief):
+  - bsd-353 · ch-bsd (35.3's pass) · `bsd-353` · `/Volumes/littlebig/refmatrix-bsd-353` · `790f379a` (green-353 `fa41ef57` + brief) · `workflow/agents/bsd-353.md` (next bug id bug-696).
+  - bsd-354 · ch-bsd (35.4's confirm of green-354 A4) · `bsd-354` · `/Volumes/littlebig/refmatrix-bsd-354` · green-354 `64b6af5d` · `workflow/agents/bsd-354.md`.
+  - red-265 · ch-builder (RED of 26.5) · `red-265` · `/Volumes/littlebig/refmatrix-red-265` · `15af98d5` · `workflow/agents/red-265.md`.
+  - red-342 · ch-builder (RED of 34.2) · `red-342` · `/Volumes/littlebig/refmatrix-red-342` · `15af98d5` · `workflow/agents/red-342.md`.
+- **Idle, on call:** green-354 (35.4 built, `64b6af5d`), green-353 (35.3 built, merge `green-353~1` = `56c5cb72` under L605), red-353, red-354.
+- **Next:** on bsd-354's GO merge 35.4 and correct 35.4 spec risk 3; on bsd-353's verdict merge 35.3 by L605 (one commit with the migration); then G11a (bug-469 seen 5, recurring; bug-685 folded); then 26.5's and 34.2's GREENs; CF2 after 26.5; 33.2's GREEN after CF2.
+- **Today:** 0.93.2 deployed and pushed (L603, L604); L602, L605 ruled; bug-614 fixed (claude on the mini), bug-686..695 logged. Next L is L606; next bug bug-696 (bsd-353); next Q is Q351.
 
 ## This session {#did}
 
