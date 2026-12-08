@@ -3466,6 +3466,75 @@ def rules_check(root: Path, on: typing.Literal["commit", "merge", "release", "au
     return out
 
 
+ACTION_DEFAULTS.update({
+    # task 35.4 D2: a replace is a dry run until asked (1s); an attr_set applies unless asked
+    # not to (35.0 D4.3: a computed replace that needs no base).
+    ("rmx_section", "replace"): {"apply": False},
+    ("rmx_section", "attr_set"): {"apply": True},
+})
+
+
+@verb("rmx_section",
+      "Read or edit ONE section of a GMD doc by ref `<doc-id>#<anchor>` (or `<path>.md#<anchor>`, "
+      "`<project>/<doc-id>#<anchor>`, `[[...]]`), through the GMD toolkit, without reading the "
+      "rest of the file. action=read (default) returns {text, sha, bytes, lines, children, "
+      "truncated}, text cut to max_bytes. action=replace swaps the section for `content` (its "
+      "anchor line first): a dry run (diff, graph, lint) until apply=true with `base`, 12+ hex "
+      "of the section's `sha` from a read or a dry run; the write is refused when the section "
+      "changed since, or when it drops an anchor or edge not named in drop_anchors / drop_edges. "
+      "action=attr_get returns the node's attributes {attrs, inline}; action=attr_set sets "
+      "`values` (KEY=VALUE) and removes `unset` keys, and applies unless apply=false; it returns "
+      "the section's new `sha`, the base for a following replace. A write (replace, attr_set) "
+      "needs `repo`, the git work tree whose doc it writes. The lean edit: read, then replace "
+      "apply=true base=<sha[:12]>. A repeated write is a no-op (changed: false). Every result "
+      "names ref, doc_id, repo, path and the toolkit that ran. No store read or write: the "
+      "daemon's watcher ingests the written file.",
+      descriptions={
+          "ref": "<doc-id>#<anchor>; a doc ending in .md or .gmd is a path in the tree",
+          "base": "12 or more hex characters of the section's sha (from a read or a dry run); "
+                  "apply=true needs it unless the content is unchanged",
+          "drop_anchors": "anchors the replace may drop (each as its id, e.g. `sub`)",
+          "drop_edges": "edges the replace may drop, in the form a refusal prints: "
+                        "`#<owner> rel: <verb> -> <target>`",
+          "values": "attr_set: KEY=VALUE entries",
+          "unset": "attr_set: keys to remove from the attribute block",
+          "key": "attr_get: one key to read",
+          "max_bytes": "bound on a read's text and a replace's diff, whole lines; 0 means whole",
+          "repo": "the git work tree whose doc is read or written (required for a write; a "
+                  "read defaults to the store's project)",
+          "apply": "replace: write (default false, a dry run); attr_set: default true",
+      },
+      writes={"replace", "attr_set"},
+      # ADR 0008: a replayed write is the toolkit's no-op (`changed: false`), checked before base
+      idempotent_by={"replace": "natural", "attr_set": "natural"},
+      timeouts={"*": SYNC_DEADLINE_S})
+def section(root: Path, ref: str, *,
+            action: typing.Literal["read", "replace", "attr_get", "attr_set"] = "read",
+            content: "str | None" = None, base: "str | None" = None,
+            apply: "bool | None" = None, drop_anchors: "list[str] | None" = None,
+            drop_edges: "list[str] | None" = None, key: "str | None" = None,
+            values: "list[str] | None" = None, unset: "list[str] | None" = None,
+            max_bytes: int = 16000, repo: "str | None" = None) -> dict:
+    """task 35.4 (plan-35, POP row 1s): the section verb. Thin: the mechanics (the tree, the ref's
+    doc-id walk, the scope, the toolkit and its budget, the answer's mapping) are
+    `refmatrix.gmd_section` (ADR 0006: an engine module behind a thin verb); the extent, the
+    write contract, the lock and every anchor-level refusal are the GMD toolkit's. No daemon
+    call, as `rmx_rules_check`: the CLI runs it in its own process on its cwd's tree, the mod
+    tool in the daemon's verb host on the tree `repo` names."""
+    from refmatrix import gmd_section
+    try:
+        return gmd_section.run(
+            root, ref, action=action, content=content, base=base,
+            apply=bool(action_default("rmx_section", action, "apply", apply)),
+            drop_anchors=drop_anchors, drop_edges=drop_edges, key=key, values=values,
+            unset=unset, max_bytes=max_bytes, repo=repo,
+            deadline_s=float(verb_timeout("rmx_section", action)))
+    except gmd_section.SectionArgsError as e:
+        raise VerbArgsError(str(e)) from None
+    except gmd_section.SectionError as e:
+        raise VerbError(str(e)) from None
+
+
 # ---- the hook paths the mod takes over (task 24.2a R3, R4, R6, R8) ---------------------------
 #
 # Engine verbs (`surface="engine"`, d6): the model never calls them and they are no MCP tools; the
@@ -5218,6 +5287,8 @@ CLI_MAP: dict[str, "tuple[str, ...] | None"] = {
     # bug-216 R14: the `denotes` derive (the op `denotes_link`).
     "rmx_derive_denotes": ("derive", "denotes"),
     "rmx_rules_check": ("rules", "check"),
+    # task 35.4 D2: the section verb's default action; its other actions are CLI_ACTIONS twins.
+    "rmx_section": ("section", "read"),
     # task 24.1 R5 (plan-24): the store's runtime identity.
     "rmx_store_identity": ("daemon", "identity"),
     # task 24.2a R10 (plan-24): the hook paths the mod takes over are twins of their engine verbs.
@@ -5336,6 +5407,10 @@ CLI_ACTIONS: dict[tuple[str, ...], tuple[str, str]] = {
     ("session", "recall"): ("rmx_session", "recall"),
     ("session", "show"): ("rmx_session", "show"),
     ("refine", "show"): ("rmx_refine", "show"),
+    # task 35.4 (Q1 = Q299 a): the section verb's write and attribute actions.
+    ("section", "replace"): ("rmx_section", "replace"),
+    ("section", "attr-get"): ("rmx_section", "attr_get"),
+    ("section", "attr-set"): ("rmx_section", "attr_set"),
 }
 
 # CLI-only BY DECISION. On 2026-10-06 the user accepted CLI-only commands for
