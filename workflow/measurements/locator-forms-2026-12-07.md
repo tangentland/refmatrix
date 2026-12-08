@@ -177,6 +177,19 @@ are reported apart and never pooled with the main sample's. The truth, the layer
 parameters and the scoring are the main sample's unchanged, with D1 ([[#deviations]]) reported
 beside the primary truth as in the main sample.
 
+### Adjudication of S (pre-registered after S ran, before any label) {#method-adjudication}
+
+S showed that the text truth calls a rewritten statement gone when its new text is less than
+0.6 like the old (`with d._store_lock:` → `with _daemon_bind(d):`), while L2 and L3 point at
+that rewrite; and that D1 sometimes pairs a different statement. So an answer scored "wrong"
+on S may be the successor. 40 S sites are drawn uniformly (`random.Random("meas-loc-adj")`);
+each gets the union of base lines proposed by the blame truth, D1, L1, L2 and L3, shuffled and
+lettered with their sources hidden in `adj-key.json` (`adjudicate.py packet`). The labeller
+(meas-loc) picks the candidate that is the old statement's **successor** (the statement doing
+the same job in the descendant of the enclosing scope, arguments or names possibly changed),
+or `none`, in `adj-labels.tsv`, before `adjudicate.py score` reads the key. One labeller, so
+the labels carry no agreement measure; they bound how much of S's "wrong" is a truth artifact.
+
 ### Not pre-registered, and so not claimed {#method-limits}
 
 The thresholds that a reader might want after seeing the curves (θ other than 0.3/0.5/0.7, a
