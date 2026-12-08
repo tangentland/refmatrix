@@ -218,3 +218,4 @@
 2026-12-08T14:36:03-0800 commit=47fd7f4f verdict=DIRTY findings=8 (1B/0G/7S/0M; 34.2 shared-code pass; 342-B1 holds the merge) report=bsd-342-47fd7f4f.md
 2026-12-08T15:31:37-0800 commit=52f2e69b verdict=CLEAN findings=0 (confirm; 342-B1 closed; S1 text residual fixed at merge) report=bsd-342-47fd7f4f.md#confirm
 2026-12-08T15:42:05-0800 commit=64aa31b4 verdict=CLEAN findings=2 (0B/0G/0S/2M; confirm of 634-B1..B3, GO) report=bsd-634-f44fe83c.md#confirm
+2026-12-08T15:44:30-0800 commit=d48720ad verdict=DIRTY findings=10 (1B/0G/2S/7M; 26.5 shared-code pass, L559; 265-B1 holds the merge) report=bsd-265-d48720ad.md
