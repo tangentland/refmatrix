@@ -149,7 +149,8 @@ class Rig:
 
     def counts(self, aid: str) -> "list[dict]":
         return [r for r in self.rows(aid)
-                if "stop" not in r and "denied" not in r and "notice" not in r]
+                if "stop" not in r and "denied" not in r and "notice" not in r
+                and "problem" not in r]
 
     def notices(self, aid: str) -> "list[dict]":
         return [r for r in self.rows(aid) if "notice" in r]
@@ -848,8 +849,8 @@ def test_a_limits_failure_allows_the_call_and_is_counted(case):
     """AC-8 `[fail-open-<case>]` (D9; mutant: a failure that denies): a fresh `agents/limits/`
     at mode 0555, `limits: commits=lots`, and a brief path that cannot be read each exit 0 with
     no deny and write ONE `hook_failures` row of kind `dispatcher`. In the `lots` case `commits`
-    keeps its default: the same agent at 30 commits is denied (and the call counts one more
-    failure)."""
+    keeps its default: the same agent at 30 commits is denied, and the bad line is not said
+    again (bug-548: said once per agent, not on every call)."""
     rig = Rig()
     aid = f"lim-fail-{case}"
     text = brief_text(first="limits: commits=lots" if case == "malformed-value" else None)
@@ -878,7 +879,57 @@ def test_a_limits_failure_allows_the_call_and_is_counted(case):
         before = len(rig.dispatcher_failures())
         r2 = rig.read(aid)
         assert_limit_deny(r2, limit="commits", n=30, mx=30, brief=brief)
-        assert len(rig.dispatcher_failures()) - before == 1
+        assert len(rig.dispatcher_failures()) - before == 0, (
+            "bug-548: the bad limits line is said again on a later call")
+
+
+# ---- bug-548: 0 is none allowed, and a bad limits line never stops the agent's rules ---------
+
+@pytest.mark.parametrize("case", ["lane-runs-zero", "lane-runs-malformed", "bad-then-amended"])
+def test_a_limits_line_of_zero_or_a_bad_value_keeps_the_rules_running(case):
+    """bug-548 (seen 3: perf-relform, leak-audit/arch-586/arch-130, arch-cf2a), through the
+    PreToolUse rules dispatch for an agent whose brief holds the line, with a context unit
+    installed (`sample-context`, an Edit of a migration). `lane-runs-zero`: `lane_runs=0` is none allowed:
+    the first lane start is denied (`lane_runs 0/0`), the Edit still gets the unit's context, and
+    nothing is counted as a failure. `lane-runs-malformed`: `lane_runs=x` is said once (one
+    dispatcher failure, naming the line), the Edit gets the unit's context, a second call says
+    nothing more, and `lane_runs` keeps its class default (a lane start passes). `zero-then-
+    amended`: the dispatch line's `lane_runs=x` and an amendment's `lane_runs=1`: the amendment
+    decides, no problem is said, the first lane start passes and the second is denied (1/1).
+    Before the fix, `lane_runs=0` was refused, fell to the default 12, and every call counted a
+    failure."""
+    rig = Rig(samples=("sample-context",))
+    aid = f"lim-548-{case}"
+    first = {"lane-runs-zero": "limits: lane_runs=0",
+             "lane-runs-malformed": "limits: lane_runs=x commits=5",
+             "bad-then-amended": "limits: lane_runs=x"}[case]
+    brief = rig.brief(aid, brief_text(first=first, amendments=(
+        ("limits: lane_runs=1",) if case == "bad-then-amended" else None)))
+    rig.launch(aid, f"{case}-agent", brief=brief)
+    edit = {"file_path": str(rig.proj / "migrations" / "0007_add.sql"),
+            "old_string": "a", "new_string": "b"}
+    before = len(rig.dispatcher_failures())
+    out = iu.hso(rig.call(aid, "Edit", edit))
+    ctx = str((out or {}).get("additionalContext") or "")
+    assert "SAMPLE-CONTEXT-TEXT" in ctx, (
+        f"{case}: the agent's rules did not run (no unit context on the Edit): {out}")
+    fails = rig.dispatcher_failures()[before:]
+    if case == "lane-runs-malformed":
+        assert len(fails) == 1 and "lane_runs=x" in str(fails[0].get("stderr")), fails
+        iu.assert_not_blocked(rig.read(aid), "a second call")
+        assert len(rig.dispatcher_failures()) - before == 1, "bug-548: the line is said twice"
+        iu.assert_not_blocked(rig.bash(aid, LANE_LOCAL), "lane_runs keeps its default")
+        return
+    assert fails == [], f"{case}: a failure was counted: {fails}"
+    if case == "lane-runs-zero":
+        iu.assert_denied(rig.bash(aid, LANE_LOCAL), "lane_runs 0/0", "lane start is denied")
+    else:
+        iu.assert_not_blocked(rig.bash(aid, LANE_LOCAL), "the amendment's one lane run")
+        iu.assert_denied(rig.bash(aid, LANE_MINI), "lane_runs 1/1")
+    out = iu.hso(rig.call(aid, "Edit", edit))
+    assert "SAMPLE-CONTEXT-TEXT" in str((out or {}).get("additionalContext") or ""), (
+        f"{case}: the rules stopped after the lane deny: {out}")
+    assert rig.dispatcher_failures()[before:] == [], "a failure was counted"
 
 
 # ---- AC-9: the off switch --------------------------------------------------------------------
