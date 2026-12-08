@@ -21,11 +21,13 @@ registries). The threshold to log is LOW — when in doubt, log it.
 - AFTER fixing any bug, failed test/build/lint, or user-reported problem: append a row to the
   registry with symptom (verbatim error), file(s), root cause, fix, tags, status, seen, and the
   three M8 columns (L272):
-  - `File(s)`: each site as `` `<sha>:<path>:<line>` (`<function>`) ``, the sha of the tree the
-    bug was seen in (the line stays valid for good; the function survives edits), and the root
+  - `File(s)`: each site as `` `<sha>:<path>:<line>` (`<qualname>`) ``, the sha of the tree the
+    bug was seen in (the line stays valid for good); the qualname is `Class.method`, `function`
+    or `<module>` for module-level code (it survives edits and links method, class and module,
+    L582), and the root
     cause names `introduced by <sha>` when known (`git log -S`, blame), else
     `introduced: unknown` (L578). Each site is followed by its line's exact text, trimmed, at
-    most 120 characters: `` `<sha>:<path>:<line>` (`<function>`) "<line text>" ``; a bug with
+    most 120 characters: `` `<sha>:<path>:<line>` (`<qualname>`) "<line text>" ``; a bug with
     siblings adds `pattern: /<regex>/ (<n> at <sha>)`, its match count at that sha, with any `|`
     written `\|` (L579). The line text re-finds the site (`git grep -F`) and dates it
     (`git log -S'<line text>' --reverse -- <path>` gives `introduced by`).
