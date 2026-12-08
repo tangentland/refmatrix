@@ -1639,6 +1639,8 @@ def memory_recall(root: Path, *, query: str | None = None, k: int = 10,
                                   cue=cue_req, **params)
         if sw_warn:                      # an unreadable switch marker, said on the answer too
             res.setdefault("warnings", []).extend(sw_warn)
+        if "edge_lines_removed" in res:  # task 34.2 D3: a push call's strip, counted on its row
+            t.extra["edge_lines_removed"] = int(res["edge_lines_removed"])
         if push:
             base_pack = dict(res)        # the packer's own result: the capture's blocks (31.5)
             held_view = recall_pack_holdout(root, uo_plan, list(res.get("memories") or []), res)
@@ -1854,14 +1856,49 @@ def _recall_pack_budget(channel: str, max_bytes: "int | None") -> int:
         raise VerbArgsError(str(e)) from e
 
 
-def _live_successors(root: Path, rows: "list[dict]", partition: str, warnings: "list[str]",
-                     left_s: "float | None") -> "tuple[list[dict], dict]":
-    """bug-325 (Q88 = a, L254): a hook recall's final rows with each superseded memory replaced
-    by its live successor(s), read from the verb-layer snapshot (never the writer), inside the
-    call's budget; a skip is said and counted (`supersede.live_rows`)."""
+def strip_push_rows(rows: "list[dict]") -> "tuple[list[dict], int]":
+    """Task 34.2 D2/D3 (2026-12-08): the rows with every memory body (`content`) less the lines
+    the GMD parser reads as `rel:` edges (`gmd_syntax.strip_edge_lines`), and how many lines
+    went. Every row, global ones included; a row whose body holds none is returned as it is."""
+    from refmatrix.gmd_syntax import strip_edge_lines
+    out: list[dict] = []
+    removed = 0
+    for r in rows:
+        body = r.get("content")
+        if isinstance(body, str) and body:
+            text, n = strip_edge_lines(body)
+            if n:
+                r = {**r, "content": text}
+                removed += n
+        out.append(r)
+    return out, removed
+
+
+def push_rows(read: "typing.Callable", rows: "list[dict]", warnings: "list[str]",
+              left_s: "float | None", *, project: bool,
+              merge: "typing.Callable[[list[dict]], list[dict]] | None" = None
+              ) -> "tuple[list[dict], dict | None, int]":
+    """THE row step of a push channel's recall (`supersede.HOOK_CHANNELS`), for the verb and the
+    CLI's replica fall-through alike. Returns `(rows, supersede stats or None, edge lines
+    removed)`.
+
+    1. bug-325 (Q88 = a, L254): with `project` rows, each superseded memory is replaced by its
+       live successor(s), read by `read(fn)` (the verb's snapshot, the CLI's replica), inside
+       the call's budget `left_s`; a skip is said and counted (`supersede.live_rows`). Global
+       rows are left as they are (the view reads the project store).
+    2. `merge` (the CLI fall-through's global leg, which comes after the supersede step there).
+    3. Task 34.2 D3: the strip, its own step on every row, global ones included, whether the
+       supersede step ran, was skipped or did not apply; the count is the call's
+       `edge_lines_removed`, 0 included. It is never inside `live_rows`, which a budget or a
+       failed read skips."""
     from refmatrix import supersede as supersede_mod
-    return supersede_mod.live_rows(lambda fn: snapshot_read(root, fn, partition=partition),
-                                   rows, warnings, left_s)
+    sup = None
+    if project and rows:
+        rows, sup = supersede_mod.live_rows(read, rows, warnings, left_s)
+    if merge is not None:
+        rows = merge(rows)
+    rows, removed = strip_push_rows(rows)
+    return rows, sup, removed
 
 
 def _live_turn(root: Path, session: "str | None") -> "int | None":
@@ -2198,10 +2235,11 @@ def _memory_recall_rows(root: Path, *, query: str | None = None, k: int = 10,
         rows = merge_scope(project_rows, grows, k, scope)
       from refmatrix import supersede as supersede_mod
       supersede_stats = None
-      if channel in supersede_mod.HOOK_CHANNELS and want_project and rows:
-        rows, supersede_stats = _live_successors(
-            root, rows, partition, warnings,
-            None if deadline is None else deadline - _time.monotonic())
+      edge_lines_removed = None
+      if channel in supersede_mod.HOOK_CHANNELS:
+        rows, supersede_stats, edge_lines_removed = push_rows(
+            lambda fn: snapshot_read(root, fn, partition=partition), rows, warnings,
+            None if deadline is None else deadline - _time.monotonic(), project=want_project)
       rows = attach_context(root, rows, degree, partition, warnings,
                             timeout=_left(120.0) if degree > 0 else 120.0)
     except VerbBusyError as e:
@@ -2214,6 +2252,8 @@ def _memory_recall_rows(root: Path, *, query: str | None = None, k: int = 10,
            "since_seconds": since_seconds, "warnings": warnings}
     if supersede_stats is not None:
         out["supersede"] = supersede_stats
+    if edge_lines_removed is not None:
+        out["edge_lines_removed"] = edge_lines_removed
     if pack:
         out.update(pack_recall(root, rows, mode=mode, query=query, k=k, max_bytes=max_bytes,
                                channel=channel, since=since if not widened else None,
@@ -3700,6 +3740,9 @@ def scan_prompt(root: Path, *, text: str, session: str | None, max_tokens: int =
             # (the generated command discards stderr, so a cycle is COUNTED here).
             sup = trace.get("supersede") or {}
             tlog.extra.update({f"supersede_{k}": int(v) for k, v in sup.items()})
+            if "edge_lines_removed" in trace:
+                # task 34.2 D3: the memory bodies' edge lines the strip removed, its own field
+                tlog.extra["edge_lines_removed"] = int(trace["edge_lines_removed"])
             # The item rows' partitions, read on the store that served them (R10).
             annotate_items(s, trace.get("retrieved") or [])
             annotate_items(s, trace.get("delivered") or [])
