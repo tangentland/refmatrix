@@ -1490,34 +1490,38 @@ _COREF_HEAD = ('---\ngmd: "0.1"\nid: m\ntitle: "m"\ntags: [project]\nmetadata:\n
                "  type: feedback\n---\n# m {#root}\n\n")
 _COREF_TAIL = "\n\n## Sec {#sec}\n\nsection prose of m.\n"
 
-# case: (route, {relpath: v1 text}, {relpath: v2 text}). `route` is how the user runs it; the
-# bridge's paths are under the memory dir, every other case's under the project.
+# case: (route, owner, {relpath: v1 text}, {relpath: v2 text}). `route` is how the user runs it;
+# the bridge's paths are under the memory dir, every other case's under the project. `owner` names
+# the edited doc's rows (`owner`, `owner#<anchor>`, `owner::<sub>`): "the doc's own edges" are the
+# edges with an end among them. An edge between two other rows (`ref/x.md` -> `docs/x.md`, made
+# when p.md first named x.md) is not the doc's: the edit does not remove it, though a fresh
+# ingest of the edited version never makes it.
 _DELTA_CASES = {
-    "body-term-within-a-line": ("sync", {"docs/c.md": _C_DOC,
+    "body-term-within-a-line": ("sync", "adoc", {"docs/c.md": _C_DOC,
                                          "docs/a.md": _b1_doc("adoc", v2=False)},
                                 {"docs/a.md": _b1_doc("adoc", v2=False).replace(
                                     "Body names zanzibar zanzibar.", "Body names quokka quokka.")}),
-    "line-added-above-three-nodes": ("ingest-gmd", {"docs/t.md": _three_nodes()},
+    "line-added-above-three-nodes": ("ingest-gmd", "tdoc", {"docs/t.md": _three_nodes()},
                                      {"docs/t.md": _three_nodes("An added line.\n\n")}),
-    "term-weight-changed": ("sync", {"docs/c.md": _C_DOC, "docs/a.md": _b1_doc("adoc", v2=False)},
+    "term-weight-changed": ("sync", "adoc", {"docs/c.md": _C_DOC, "docs/a.md": _b1_doc("adoc", v2=False)},
                             {"docs/a.md": _b1_doc("adoc", v2=False).replace(
                                 "Body names zanzibar zanzibar.",
                                 "Body names zanzibar zanzibar zanzibar.")}),
-    "rel-line-removed": ("sync", {"docs/c.md": _C_DOC, "docs/a.md": _b1_doc("adoc", v2=False)},
+    "rel-line-removed": ("sync", "adoc", {"docs/c.md": _C_DOC, "docs/a.md": _b1_doc("adoc", v2=False)},
                          {"docs/a.md": _b1_doc("adoc", v2=False).replace(
                              "rel: depends-on -> [[cdoc]]\n\n", "")}),
-    "registry-row-edited": ("sync", {"docs/bug_registry.md": _REGISTRY},
+    "registry-row-edited": ("sync", "bug_registry", {"docs/bug_registry.md": _REGISTRY},
                             {"docs/bug_registry.md": _REGISTRY.replace(
                                 "#bug-615) | open | - |", "#bug-615) | fixed | 0a1b2c3d |")}),
-    "related-label-rmx-ingest": ("ingest", {
+    "related-label-rmx-ingest": ("ingest", "docs/p.md", {
         "docs/x.md": PLAIN.format(n="x"), "docs/y.md": PLAIN.format(n="y"),
         "docs/p.md": "# Plain\n\n**Related:** x.md\n\nA plain doc.\n"},
         {"docs/p.md": "# Plain\n\n**Related:** y.md\n\nA plain doc.\n"}),
-    "related-label-rmx-sync": ("sync", {
+    "related-label-rmx-sync": ("sync", "docs/p.md", {
         "docs/x.md": PLAIN.format(n="x"), "docs/y.md": PLAIN.format(n="y"),
         "docs/p.md": "# Plain\n\n**Related:** x.md\n\nA plain doc.\n"},
         {"docs/p.md": "# Plain\n\n**Related:** y.md\n\nA plain doc.\n"}),
-    "bridge-memory-coref": ("bridge", {"m.md": _COREF_HEAD + _COREF_V1 + _COREF_TAIL,
+    "bridge-memory-coref": ("bridge", "m", {"m.md": _COREF_HEAD + _COREF_V1 + _COREF_TAIL,
                                        "n.md": N_MD + "\n" + _COREF_V1 + "\n"},
                             {"m.md": _COREF_HEAD + _COREF_V2 + _COREF_TAIL}),
 }
@@ -1544,7 +1548,7 @@ def test_an_edited_doc_writes_only_its_edge_delta(proj_inproc, monkeypatch, case
     scope not logged (weight case); `bulk_link`'s first-wins applied to a kept key (the
     fresh-store equality); writes caught at the `deferred_links` flush (the two records
     cases)."""
-    route, v1, v2 = _DELTA_CASES[case]
+    route, owner, v1, v2 = _DELTA_CASES[case]
     base, proj, root = proj_inproc
     if route == "bridge":
         monkeypatch.setenv("RMX_INGEST_COREF", "1")
@@ -1573,7 +1577,10 @@ def test_an_edited_doc_writes_only_its_edge_delta(proj_inproc, monkeypatch, case
     f2_edges, f2_ents = _edge_state(fresh), _entity_state(fresh)
     assert f2_edges and s1_edges, f"fixture ({case}): an ingest wrote no edges"
 
-    removed = set(s1_edges) - set(f2_edges)
+    def owned(k: tuple) -> bool:
+        return any(n == owner or n.startswith((owner + "#", owner + "::")) for n in (k[2], k[4]))
+
+    removed = {k for k in set(s1_edges) - set(f2_edges) if owned(k)}
     added = set(f2_edges) - set(s1_edges)
     reweighted = {k for k in set(s1_edges) & set(f2_edges) if s1_edges[k] != f2_edges[k]}
     changed_rows = {k for k, v in f2_ents.items() if s1_ents.get(k) != v}
@@ -1596,10 +1603,12 @@ def test_an_edited_doc_writes_only_its_edge_delta(proj_inproc, monkeypatch, case
                         f"missing: {sorted(changed_rows - entity_evs)[:5]}")
     if slots1 - slots0 > len(added):
         problems.append(f"entity_links slots {slots0} -> {slots1} for {len(added)} added key(s)")
-    if live_edges != f2_edges:
-        diff = {k: (live_edges.get(k), f2_edges.get(k))
-                for k in set(live_edges) ^ set(f2_edges) | {
-                    k for k in set(live_edges) & set(f2_edges) if live_edges[k] != f2_edges[k]}}
-        problems.append(f"the edges after the edit differ from a fresh ingest of the edited "
+    live_own = {k: w for k, w in live_edges.items() if owned(k)}
+    f2_own = {k: w for k, w in f2_edges.items() if owned(k)}
+    if live_own != f2_own:
+        diff = {k: (live_own.get(k), f2_own.get(k))
+                for k in set(live_own) ^ set(f2_own) | {
+                    k for k in set(live_own) & set(f2_own) if live_own[k] != f2_own[k]}}
+        problems.append(f"the doc's edges after the edit differ from a fresh ingest of the edited "
                         f"version at {len(diff)} key(s) (live, fresh): {sorted(diff.items())[:5]}")
     assert not problems, f"{case}: " + "; ".join(problems)

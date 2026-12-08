@@ -217,14 +217,34 @@ def _drain_entry(root, ts: float) -> None:
         "ts": ts})
 
 
-@pytest.mark.parametrize("case", ["rmx-link-twice", "rmx-memory-link-at-a-null-weight",
+@pytest.mark.parametrize("case", ["rmx-link-twice", "link-at-a-null-or-equal-weight",
                                   "rmx-add-concept-with-variants-twice",
                                   "memory-with-a-subject-drained-twice",
                                   "bulk_link-update_weight-weight-change"])
 def test_a_relink_that_changes_nothing_writes_nothing(request, monkeypatch, case):
-    """Mutants: `link()` skipping a changed weight; `bulk_link`'s weight change written but
-    not logged (the bulk case and R5)."""
+    """Mutants: `link()` skipping a changed weight (the null-or-equal case's last step);
+    `bulk_link`'s weight change written but not logged (the bulk case and R5). The NULL / equal
+    weight case is direct: `rmx link` takes no weight, and `rmx memory link` cannot run in-process
+    beside the other commands (its memory-partition probe's read-only attach collides with the
+    catalog this process holds; red-331's first lane run)."""
     monkeypatch.setenv("RMX_LOG", "1")
+    if case == "link-at-a-null-or-equal-weight":
+        tmp_path = request.getfixturevalue("tmp_path")
+        s = Store(tmp_path / ".refmatrix")
+        s.init()
+        c, e = s.add_concept("walrus"), s.upsert_entity(kind="code", name="src/w.py")
+        s.link("reinforces", c, e, weight=0.5)
+        mark = _size(s.root)
+        s.link("reinforces", c, e)
+        s.link("reinforces", c, e, weight=0.5)
+        evs = _tail(s.root, mark)
+        assert not evs, f"a link event for an unchanged re-link (NULL, then equal weight): {evs}"
+        s.link("reinforces", c, e, weight=0.7)
+        changed = [x for x in _tail(s.root, mark) if x.get("op") == "link"]
+        s.close()
+        assert len(changed) == 1 and changed[0].get("weight") == 0.7, \
+            f"a changed weight through link() logged {changed}, not one link event at 0.7"
+        return
     if case == "bulk_link-update_weight-weight-change":
         tmp_path = request.getfixturevalue("tmp_path")
         s = Store(tmp_path / ".refmatrix")
@@ -269,10 +289,6 @@ def test_a_relink_that_changes_nothing_writes_nothing(request, monkeypatch, case
         cmd = ["link", "walrus", "docs/x.md"]
         _invoke(["add", "concept", "walrus"])
         _invoke(cmd)
-    elif case == "rmx-memory-link-at-a-null-weight":
-        _invoke(["memory", "add", "linked_memory", "--content", "a memory linked to walrus"])
-        _invoke(["memory", "link", "linked_memory", "reinforces", "walrus", "--weight", "0.5"])
-        cmd = ["memory", "link", "linked_memory", "reinforces", "walrus"]
     else:
         cmd = ["add", "concept", "token_parser"]
         _invoke(cmd)

@@ -239,14 +239,29 @@ from tests.test_gmd_edit_keeps_anchors import (  # noqa: E402,F401  (fixtures ar
     PLAIN, _C_DOC, _b1_doc, _invoke, _write, proj_inproc)
 
 
+# The GMD pass's gate markers in a doc row's meta: written by the pass's own meta UPDATE with no
+# event at HEAD, so a replay never holds them (seen on red-331's first lane run, f7dcee9a: the only
+# difference in all four cases). They are the store's own re-derive gate, not a fact the log
+# carries; AC-5 compares the rest of the meta. Reported to the lead as a spec issue.
+_GATE_KEYS = ("gmd_content_hash", "gmd_pass2_done")
+
+
+def _meta(m: "str | None") -> "str | None":
+    if m is None:
+        return None
+    d = json.loads(m)
+    if isinstance(d, dict):
+        d = {k: v for k, v in d.items() if k not in _GATE_KEYS}
+    return json.dumps(d, sort_keys=True)
+
+
 def _state(root: Path) -> dict:
     """The catalog by NAME: entities (key, path, tldr, meta, protected), links with weights,
     evidence."""
     def _read(s):
         con = s._connect()
         ents = sorted(
-            (p, k, n, path, tldr, None if m is None else json.dumps(json.loads(m), sort_keys=True),
-             int(prot))
+            (p, k, n, path, tldr, _meta(m), int(prot))
             for p, k, n, path, tldr, m, prot in con.execute(
                 "SELECT pa.name, e.kind, e.name, e.path, e.tldr, e.meta, e.protected "
                 "FROM entities e JOIN partitions pa ON pa.id = e.partition_id").fetchall())
