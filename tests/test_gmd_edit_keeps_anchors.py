@@ -1400,3 +1400,215 @@ def test_pin_a_drifted_relational_row_is_deleted_and_logged(proj_inproc):
            and e.get("c") == "zanzibar" and e.get("e") == "adoc#sec"]
     assert len(hit) == 1, (f"the drifted row was deleted with {len(hit)} `unlink` event(s), not 1: "
                            "a replay would keep it")
+
+
+# =============================================================================================
+# Task 33.1 R3 (AC-4, bug-517): an edited doc writes only its edge delta. The expected events
+# come from two fresh stores' ingests of the two versions, never a fixed zero: `unlink` events
+# are exactly the keys the edit removed (each once), `link` events the keys it added plus those
+# whose weight changed, `entity` events the rows whose (path, tldr, meta) differ; `entity_links`
+# grows by at most the added keys' slots; the doc's edges and weights equal a fresh store's
+# ingest of the edited version.
+# =============================================================================================
+
+def _edge_state(root: Path) -> dict:
+    """{(linkage, concept kind, concept name, entity kind, entity name): weight}, by NAME."""
+    return {(lt, ck, cn, ek, en): (None if w is None else round(float(w), 6))
+            for lt, ck, cn, ek, en, w in _rows(root, (
+                "SELECT lt.name, c.kind, c.name, e.kind, e.name, el.weight FROM entity_links el "
+                "JOIN linkage_types lt ON lt.id = el.linkage_id "
+                "JOIN entities c ON c.id = el.concept_id JOIN entities e ON e.id = el.entity_id"))}
+
+
+def _entity_state(root: Path) -> dict:
+    """{(kind, name): (path, tldr, meta as parsed JSON text)}."""
+    return {(k, n): (p, t, None if m is None else json.dumps(json.loads(m), sort_keys=True))
+            for k, n, p, t, m in _rows(root, "SELECT kind, name, path, tldr, meta FROM entities")}
+
+
+def _link_slots(root: Path) -> int:
+    return _rows(root, "SELECT estimated_size FROM duckdb_tables() "
+                       "WHERE table_name = 'entity_links'")[0][0]
+
+
+def _events_after(root: Path, offset: int) -> list:
+    with open(root / "facts.log", "rb") as fh:
+        fh.seek(offset)
+        tail = fh.read().decode("utf-8")
+    return [json.loads(ln) for ln in tail.splitlines() if ln.strip()]
+
+
+def _edge_key(ev: dict) -> tuple:
+    return (ev.get("linkage"), ev.get("c_kind"), ev.get("c"), ev.get("e_kind"), ev.get("e"))
+
+
+def _three_nodes(extra: str = "") -> str:
+    return ('---\ngmd: "0.1"\nid: tdoc\ntitle: "T"\ntags: [t]\n---\n\n# T {#root}\n\n'
+            f"Root prose.\n\n{extra}## One {{#one}}\n\nwalrus prose.\n\n"
+            "## Two {#two}\n\nnarwhal prose.\n\n## Three {#three}\n\nquokka prose.\n")
+
+
+_C_DOC = ('---\ngmd: "0.1"\nid: cdoc\ntitle: "C"\ntags: [t]\n---\n\n# C {#root}\n\n'
+          "Body of c.\n")
+
+# A copy of two real `workflow/bug_registry.md` row blocks (bug-615 and bug-616, read at
+# 119ea8c9), frontmatter, table rows and detail sections as the registry holds them
+# (lesson spec-lessons#t-real-input). The edit is bug-615's status cell, as the lead edits it.
+_REGISTRY = (
+    '---\ngmd: "0.1"\nid: bug_registry\ntitle: "Bug Registry — known bugs, root causes, and '
+    'fixes"\ntags: [process, bugs, governance]\nmetadata:\n  node_type: registry\n---\n\n'
+    "# Bug Registry {#root}\n\n## Registry {#registry}\n\n"
+    "| ID | Opened | Release | Summary | Status | Fix | Seen | Family | Guard |\n"
+    "|----|----|----|----|----|----|----|----|----|\n"
+    "| bug-615 | 2026-12-07 | - | [arch-331's facts.log count (2026-12-07, 33.1 Q-c): a "
+    "concept's description is…](#bug-615) | open | - | 1 | graph-consistency | prose-only |\n"
+    "| bug-616 | 2026-12-07 | - | [arch-331's 33.1 Q-d (2026-12-07): a Lance vector delete "
+    "inside a transaction() that…](#bug-616) | open | - | 1 | graph-consistency | prose-only |\n"
+    "\n## Details {#details}\n\n### bug-615 {#bug-615}\n\n- **Opened:** 2026-12-07\n"
+    "- **Release:** -\n- **Symptom:** arch-331's facts.log count (2026-12-07, 33.1 Q-c): a "
+    "concept's description is last-writer-wins across the docs that define it, while the code "
+    "comment says first-wins; 4.4% of repeated concept events flip one\n"
+    "- **Files:** `src/refmatrix/store.py` (`_bulk_add_concepts`, the concept upsert)\n"
+    "- **Root cause:** the bulk path's conflict clause overwrites `tldr` on every upsert\n"
+    "- **Fix:** open: decide first-wins or a merge rule after 33.1's AC-6 measurement (L537)\n"
+    "- **Status:** open\n- **Tags:** concepts, ingest, 33.1\n"
+    "- **Prior:** `none` / n/a / novel\n"
+    "- **Seen:** 1 · family graph-consistency · guard prose-only\n\n"
+    "### bug-616 {#bug-616}\n\n- **Opened:** 2026-12-07\n- **Release:** -\n"
+    "- **Symptom:** arch-331's 33.1 Q-d (2026-12-07): a Lance vector delete inside a "
+    "`transaction()` that rolls back is not undone; the catalog keeps rows whose vectors are "
+    "gone\n- **Files:** `src/refmatrix/store.py` (the batched Lance drops "
+    "[[task-33.1-stop-no-op-writes#q-d]] names)\n"
+    "- **Root cause:** Lance deletes apply at once, outside DuckDB's transaction; bug-248's "
+    "fix in 33.1 covers only the facts.log event and the bitmap bits\n"
+    "- **Fix:** open: 33.1 GREEN's census lists each site; then defer the deletes to COMMIT or "
+    "re-add on rollback (Q-d (a), L537)\n- **Status:** open\n"
+    "- **Tags:** lance, transaction, rollback, 33.1\n- **Prior:** `none` / n/a / novel\n"
+    "- **Seen:** 1 · family graph-consistency · guard prose-only\n")
+
+_COREF_HEAD = ('---\ngmd: "0.1"\nid: m\ntitle: "m"\ntags: [project]\nmetadata:\n'
+               "  type: feedback\n---\n# m {#root}\n\n")
+_COREF_TAIL = "\n\n## Sec {#sec}\n\nsection prose of m.\n"
+
+# case: (route, owner, {relpath: v1 text}, {relpath: v2 text}). `route` is how the user runs it;
+# the bridge's paths are under the memory dir, every other case's under the project. `owner` names
+# the edited doc's rows (`owner`, `owner#<anchor>`, `owner::<sub>`): "the doc's own edges" are the
+# edges with an end among them. An edge between two other rows (`ref/x.md` -> `docs/x.md`, made
+# when p.md first named x.md) is not the doc's: the edit does not remove it, though a fresh
+# ingest of the edited version never makes it.
+_DELTA_CASES = {
+    "body-term-within-a-line": ("sync", "adoc", {"docs/c.md": _C_DOC,
+                                         "docs/a.md": _b1_doc("adoc", v2=False)},
+                                {"docs/a.md": _b1_doc("adoc", v2=False).replace(
+                                    "Body names zanzibar zanzibar.", "Body names quokka quokka.")}),
+    "line-added-above-three-nodes": ("ingest-gmd", "tdoc", {"docs/t.md": _three_nodes()},
+                                     {"docs/t.md": _three_nodes("An added line.\n\n")}),
+    "term-weight-changed": ("sync", "adoc", {"docs/c.md": _C_DOC, "docs/a.md": _b1_doc("adoc", v2=False)},
+                            {"docs/a.md": _b1_doc("adoc", v2=False).replace(
+                                "Body names zanzibar zanzibar.",
+                                "Body names zanzibar zanzibar zanzibar.")}),
+    "rel-line-removed": ("sync", "adoc", {"docs/c.md": _C_DOC, "docs/a.md": _b1_doc("adoc", v2=False)},
+                         {"docs/a.md": _b1_doc("adoc", v2=False).replace(
+                             "rel: depends-on -> [[cdoc]]\n\n", "")}),
+    "registry-row-edited": ("sync", "bug_registry", {"docs/bug_registry.md": _REGISTRY},
+                            {"docs/bug_registry.md": _REGISTRY.replace(
+                                "#bug-615) | open | - |", "#bug-615) | fixed | 0a1b2c3d |")}),
+    "related-label-rmx-ingest": ("ingest", "docs/p.md", {
+        "docs/x.md": PLAIN.format(n="x"), "docs/y.md": PLAIN.format(n="y"),
+        "docs/p.md": "# Plain\n\n**Related:** x.md\n\nA plain doc.\n"},
+        {"docs/p.md": "# Plain\n\n**Related:** y.md\n\nA plain doc.\n"}),
+    "related-label-rmx-sync": ("sync", "docs/p.md", {
+        "docs/x.md": PLAIN.format(n="x"), "docs/y.md": PLAIN.format(n="y"),
+        "docs/p.md": "# Plain\n\n**Related:** x.md\n\nA plain doc.\n"},
+        {"docs/p.md": "# Plain\n\n**Related:** y.md\n\nA plain doc.\n"}),
+    "bridge-memory-coref": ("bridge", "m", {"m.md": _COREF_HEAD + _COREF_V1 + _COREF_TAIL,
+                                       "n.md": N_MD + "\n" + _COREF_V1 + "\n"},
+                            {"m.md": _COREF_HEAD + _COREF_V2 + _COREF_TAIL}),
+}
+
+
+def _delta_run(route: str, proj: Path, files: "list[Path]") -> None:
+    if route == "sync":
+        _route_sync(proj, None, files)
+    elif route == "ingest":
+        _invoke(["ingest", proj])
+    elif route == "ingest-gmd":
+        _invoke(["ingest-gmd", proj / "docs"])
+    else:
+        _bridge(proj)
+
+
+@pytest.mark.parametrize("case", sorted(_DELTA_CASES))
+def test_an_edited_doc_writes_only_its_edge_delta(proj_inproc, monkeypatch, case):
+    """Through the commands users run: `rmx sync -f --semantic` (its batch's `deferred_links`),
+    `rmx ingest` (the records applier's outer `deferred_links`), `rmx ingest-gmd` and the
+    bridge (`RMX_INGEST_COREF=1`: the coref `bulk_link`). Every problem is listed in one
+    message, the first leading. Mutants: the scope unlinks nothing at exit (removed-term
+    cases); it unlinks a re-written key (an `unlink` of a kept key); a weight change inside the
+    scope not logged (weight case); `bulk_link`'s first-wins applied to a kept key (the
+    fresh-store equality); writes caught at the `deferred_links` flush (the two records
+    cases)."""
+    route, owner, v1, v2 = _DELTA_CASES[case]
+    base, proj, root = proj_inproc
+    if route == "bridge":
+        monkeypatch.setenv("RMX_INGEST_COREF", "1")
+    home = base / "memory" if route == "bridge" else proj
+    paths = {rel: _write(home / rel, text) for rel, text in v1.items()}
+    _delta_run(route, home, list(paths.values()))
+    s1_edges, s1_ents = _edge_state(root), _entity_state(root)
+    slots0 = _link_slots(root)
+    mark = (root / "facts.log").stat().st_size
+    for rel, text in v2.items():
+        _write(paths[rel], text)
+    _delta_run(route, home, [paths[rel] for rel in v2])
+    events = _events_after(root, mark)
+    live_edges, slots1 = _edge_state(root), _link_slots(root)
+
+    fresh = base / "fresh" / "proj" / ".refmatrix"
+    fresh.mkdir(parents=True)
+    fs = Store(fresh)
+    fs.init()
+    fs.close()
+    monkeypatch.setenv("REFMATRIX_ROOT", str(fresh))
+    try:
+        _delta_run(route, home, list(paths.values()))
+    finally:
+        monkeypatch.setenv("REFMATRIX_ROOT", str(root))
+    f2_edges, f2_ents = _edge_state(fresh), _entity_state(fresh)
+    assert f2_edges and s1_edges, f"fixture ({case}): an ingest wrote no edges"
+
+    def owned(k: tuple) -> bool:
+        return any(n == owner or n.startswith((owner + "#", owner + "::")) for n in (k[2], k[4]))
+
+    removed = {k for k in set(s1_edges) - set(f2_edges) if owned(k)}
+    added = set(f2_edges) - set(s1_edges)
+    reweighted = {k for k in set(s1_edges) & set(f2_edges) if s1_edges[k] != f2_edges[k]}
+    changed_rows = {k for k, v in f2_ents.items() if s1_ents.get(k) != v}
+    unlinks = [_edge_key(e) for e in events if e.get("op") == "unlink"]
+    links = {_edge_key(e) for e in events if e.get("op") == "link"}
+    entity_evs = {(e.get("kind"), e.get("name")) for e in events if e.get("op") == "entity"}
+    problems = []
+    if sorted(unlinks) != sorted(removed):
+        problems.append(f"{len(unlinks)} unlink events for an edit that removed {len(removed)} "
+                        f"link(s); of a kept key: {len(set(unlinks) - removed)}, missing: "
+                        f"{sorted(removed - set(unlinks))[:5]}")
+    if links != added | reweighted:
+        problems.append(f"{len(links)} link event keys for {len(added)} added and "
+                        f"{len(reweighted)} reweighted key(s); unchanged keys re-linked: "
+                        f"{len(links - added - reweighted)}, missing: "
+                        f"{sorted((added | reweighted) - links)[:5]}")
+    if entity_evs != changed_rows:
+        problems.append(f"{len(entity_evs)} entity events for {len(changed_rows)} changed "
+                        f"row(s); unchanged rows logged: {len(entity_evs - changed_rows)}, "
+                        f"missing: {sorted(changed_rows - entity_evs)[:5]}")
+    if slots1 - slots0 > len(added):
+        problems.append(f"entity_links slots {slots0} -> {slots1} for {len(added)} added key(s)")
+    live_own = {k: w for k, w in live_edges.items() if owned(k)}
+    f2_own = {k: w for k, w in f2_edges.items() if owned(k)}
+    if live_own != f2_own:
+        diff = {k: (live_own.get(k), f2_own.get(k))
+                for k in set(live_own) ^ set(f2_own) | {
+                    k for k in set(live_own) & set(f2_own) if live_own[k] != f2_own[k]}}
+        problems.append(f"the doc's edges after the edit differ from a fresh ingest of the edited "
+                        f"version at {len(diff)} key(s) (live, fresh): {sorted(diff.items())[:5]}")
+    assert not problems, f"{case}: " + "; ".join(problems)
