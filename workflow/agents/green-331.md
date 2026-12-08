@@ -83,3 +83,15 @@ limits: tool_calls=650 commits=25 lane_runs=12 active_min=360
   without `gmd:` is named by its path on both routes (the lenient parse ignores `id:` without a
   `gmd:` key), which reverses A2's id-naming on the ingest route; L329 (2)'s guard stands.
   red-331 changes M2's assertion (A5 in its brief) and sends its sha; merge it then.
+- **A6 (2026-12-08, the lead, on bsd-331 pass 2 `dbd31f24`: GO once P2-S1's text is fixed):**
+  fold two findings, both in files this task already changes (L599 (2)). (1) **bug-669, P2-S1:**
+  since `ec53cd18` a shutdown cancel no longer bounds a sync's markdown work (the batch at
+  `sync.py:446` runs after a cancel; `ingest_gmd_paths` takes no cancel check; 26 plain 34 KB
+  docs ran 5.28 s past the cancel). Pass the cancel into `ingest_gmd_paths`, checked per doc,
+  so a cancel stops between docs and the gathered-but-unstarted docs stay queued, counted and
+  said; restate `test_sync_files_cooperative_cancel`'s contract to that, and make the comment at
+  `sync.py:445` true. (2) **bug-670, P2-S2:** your `purge_path` test pins only the no-log side
+  of `if had:`; add the other case (a tracked file deleted and synced logs its `untrack`), so a
+  never-log mutant fails. Run those two tests and the cancel test once at your committed sha
+  (one lane start); then report. No further ch-bsd round (the narrowing rule): the lead reads
+  the diff and merges. The limits line above stands.
