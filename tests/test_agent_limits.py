@@ -909,26 +909,27 @@ def test_a_limits_line_of_zero_or_a_bad_value_keeps_the_rules_running(case):
     edit = {"file_path": str(rig.proj / "migrations" / "0007_add.sql"),
             "old_string": "a", "new_string": "b"}
     before = len(rig.dispatcher_failures())
-    out = iu.hso(rig.call(aid, "Edit", edit))
-    ctx = str((out or {}).get("additionalContext") or "")
-    assert "SAMPLE-CONTEXT-TEXT" in ctx, (
-        f"{case}: the agent's rules did not run (no unit context on the Edit): {out}")
-    fails = rig.dispatcher_failures()[before:]
+
+    def unit_runs(when: str) -> None:
+        # the unit's context is given once per context, so each case makes one such Edit
+        out = iu.hso(rig.call(aid, "Edit", edit))
+        assert "SAMPLE-CONTEXT-TEXT" in str((out or {}).get("additionalContext") or ""), (
+            f"{case}: the agent's rules did not run {when} (no unit context): {out}")
+
     if case == "lane-runs-malformed":
+        unit_runs("with the bad line")
+        fails = rig.dispatcher_failures()[before:]
         assert len(fails) == 1 and "lane_runs=x" in str(fails[0].get("stderr")), fails
         iu.assert_not_blocked(rig.read(aid), "a second call")
         assert len(rig.dispatcher_failures()) - before == 1, "bug-548: the line is said twice"
         iu.assert_not_blocked(rig.bash(aid, LANE_LOCAL), "lane_runs keeps its default")
         return
-    assert fails == [], f"{case}: a failure was counted: {fails}"
     if case == "lane-runs-zero":
         iu.assert_denied(rig.bash(aid, LANE_LOCAL), "lane_runs 0/0", "lane start is denied")
     else:
         iu.assert_not_blocked(rig.bash(aid, LANE_LOCAL), "the amendment's one lane run")
         iu.assert_denied(rig.bash(aid, LANE_MINI), "lane_runs 1/1")
-    out = iu.hso(rig.call(aid, "Edit", edit))
-    assert "SAMPLE-CONTEXT-TEXT" in str((out or {}).get("additionalContext") or ""), (
-        f"{case}: the rules stopped after the lane deny: {out}")
+    unit_runs("after the lane deny")
     assert rig.dispatcher_failures()[before:] == [], "a failure was counted"
 
 
