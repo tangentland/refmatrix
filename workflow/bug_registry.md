@@ -52,8 +52,8 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-099 | 2026-10-14 | - | [A SIGKILL of the daemon mid-drain of the grep learn queue loses the drained batch…](#bug-099) | open | - | 1 | other | - |
 | bug-100 | 2026-10-14 | - | [With two Claude sessions on one project, scan-prompt's STM enrichment…](#bug-100) | open | - | 1 | daemon-concurrency | - |
 | bug-102 | 2026-10-14 | - | [_GREP_VALUE_FLAGS treats --context as taking a space-separated value, but BSD grep 2.6.0…](#bug-102) | open | - | 1 | retrieval-ranking | - |
-| bug-103 | 2026-10-14 | - | [A background subagent's tool calls are recorded into the PARENT session's STM: during…](#bug-103) | recurring | - | 2 | memory-session | - |
-| bug-104 | 2026-10-14 | - | [STM focus admits truncated identifiers from the agent's own inline scripts as concepts:…](#bug-104) | open | - | 2 | memory-session | - |
+| bug-103 | 2026-10-14 | - | [A background subagent's tool calls are recorded into the PARENT session's STM: during…](#bug-103) | in fix (fix-g4 `84960a77`) | - | 2 | memory-session | - |
+| bug-104 | 2026-10-14 | - | [STM focus admits truncated identifiers from the agent's own inline scripts as concepts:…](#bug-104) | in fix (fix-g4 `84960a77`) | - | 2 | memory-session | - |
 | bug-106 | 2026-10-14 | - | [Grep-learn evidence is written with a plain INSERT and no key: two identical learns…](#bug-106) | open | - | 1 | graph-consistency | - |
 | bug-107 | 2026-10-14 | - | [Protected grep-learned rows are deleted outside plan-22's audited path: sync's GMD…](#bug-107) | open (scheduled →…) | - | 1 | graph-consistency | - |
 | bug-119 | 2026-10-15 | - | [A facts.log line that is not valid JSON is dropped without a count or a log line by both…](#bug-119) | open | - | 1 | silent-failure | - |
@@ -81,7 +81,7 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-222 | 2026-11-13 | - | [rmx grep rejects a pattern that begins with - even after --: printf 'an---n' / rmx grep…](#bug-222) | open | - | 1 | retrieval-ranking | - |
 | bug-223 | 2026-11-13 | - | [Store.content_rank's reinforcement boost (the RMX_BOOST_REINFORCE block, store.py…](#bug-223) | open | - | 1 | silent-failure | - |
 | bug-226 | 2026-11-13 | - | [A daemon-down rmx reingest prints rmx: warning: memory-partition probe failed (… Binder…](#bug-226) | open | `1919764` | 1 | daemon-concurrency | - |
-| bug-233 | 2026-11-14 | - | [The STM digest's git milestones carry the wrong diffstat and the wrong label. Session…](#bug-233) | recurring | - | 2 | memory-session | - |
+| bug-233 | 2026-11-14 | - | [The STM digest's git milestones carry the wrong diffstat and the wrong label. Session…](#bug-233) | in fix (fix-g4 `84960a77`) | - | 2 | memory-session | - |
 | bug-234 | 2026-11-14 | - | [rmx query returns an empty set, with no message, for a term whose concept does not…](#bug-234) | open | - | 1 | silent-failure | - |
 | bug-236 | 2026-11-14 | - | [PQL Difference(a, b, c) and Xor(a, b, c) silently drop every argument after the second…](#bug-236) | open | - | 1 | retrieval-ranking | - |
 | bug-237 | 2026-11-14 | - | [Query cost: every DSL NOT rebuilds the whole partition's id set (SELECT id FROM entities…](#bug-237) | open | - | 1 | budget-latency | - |
@@ -367,11 +367,11 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Symptom:** A background subagent's tool calls are recorded into the PARENT session's STM: during the 2026-10-14 decision-log ch-bsd review, its `sed -n 2418,2490p src/refmatrix/daemon.py` and `python3 - <<EOF … glob.glob(…)` calls appear in session db80475a's ring, and the scan-prompt composite's lead topic became `glob.glob, m.group, re.findi, re.searc …` (frozen: `workflow/review-output/stm-export-db80475a-20261014.jsonl`).
 - **Files:** the PostToolUse `rmx focus hook` path (`src/refmatrix/cli.py` `focus_hook`, `src/refmatrix/stm.py`)
 - **Root cause:** Subagent hook events carry the parent's session id, and nothing separates them by agent.
-- **Fix:** Planned: plan-19 task 19.0 (d5e) records them under the agent's own id or keeps them out of the parent's focus graph.
-- **Status:** recurring (reopened 2026-12-01: 28 events of the agent-team teammates red-242 and red-242a, tool calls, a commit and reason notes, landed in the lead's ring with no agent id; the agent_id fix covers subagents, not teammates)
+- **Fix:** fix-g4 (`84960a77`): the field is the envelope's `agent_id` (real payloads: the lead's ring of 2026-12-08 carries `origin: agent:agreen-350-796466370da30bbb` on green-350's `0b8b0dc` commit, and 1,980 of its first 2,791 lines, from 16 agents, so tagged), so the 2026-12-01 'teammates carry no agent id' reading no longer holds; the leak was the readers. Every reader of the lead's focus takes only its own lines (`stm.is_own_event`: `origin` absent or `parent`): `Stm.record` admits no agent line into the focus graph, `rebuild_focus` skips them, `handoff._focus_digest` reads `Stm.own_events()`, `verbs._focus_context` (milestones, dialogue, last_line) and `_focus_topics` skip them, and `events_n` uses the same predicate; `input` and `say` lines of an agent carry its `origin` too. The ring keeps every line (full provenance)
+- **Status:** in fix: branch fix-g4 at `84960a77`, `fixed` once the lead merges it (reopened 2026-12-01: 28 events of the agent-team teammates red-242 and red-242a landed in the lead's ring; seen again 2026-12-08: green-350's `0b8b0dc` and bsd-331's work in the lead's digest)
 - **Tags:** stm, subagent, focus, composite, plan-19
 - **Prior:** -
-- **Seen:** 2 · family memory-session · guard -
+- **Seen:** 2 · family memory-session · guard `tests/test_stm.py::test_an_agents_events_stay_out_of_the_leads_focus_and_digest` (teammate and subagent, shell and verb)
 
 ### bug-104 {#bug-104}
 
@@ -380,11 +380,11 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Symptom:** STM focus admits truncated identifiers from the agent's own inline scripts as concepts: 68 heredoc tool events in session db80475a contributed `r.get` (32), `re.searc` (21), `collections.Count` (18), `glob.glob` (16), `json.loads` (13), `s.repla` (10), `m.group` (10); they label and lead `rmx focus topics` clusters.
 - **Files:** `src/refmatrix/stm.py` (`_extract_refs`, `is_junk_ref`)
 - **Root cause:** Refs are extracted from the whole tool `detail`, heredoc/`-c` script bodies included, and the junk-shape filter does not cover dotted stdlib/local-variable heads.
-- **Fix:** Planned: plan-19 task 19.0 (d5e).
-- **Status:** open (seen twice: the second sighting is session 67d35b17's STM digest, 2026-12-08, whose top concepts were `s.repla`, `s.count`, `collections.Count`, `sys.path.inser` from the lead's inline scripts; L599: fix now)
+- **Fix:** fix-g4 (`84960a77`): a Bash call's refs are read from `stm_capture.command_ref_text(cmd)`, the command's words (`shell_calls.segments`, heredoc bodies skipped) less an interpreter's inline-script argument (`python* -c`, `node -e/-p`, `perl/ruby -e`, `osascript -e`; a shell's `-c` argument is read the same way, two levels deep); `stm._PATH_RE` ends at the word's end (`(?!\w)`), so no ref is ever a 1-5 letter cut of a longer name (`s.repla`, `sys.path.inser`). Withdraw considered: no (seen twice, it led the lead's focus topics)
+- **Status:** in fix: branch fix-g4 at `84960a77`, `fixed` once the lead merges it (seen twice: the second sighting is session 67d35b17's STM digest, 2026-12-08, whose top concepts were `s.repla`, `s.count`, `collections.Count`, `sys.path.inser` from the lead's inline scripts; L599: fix now)
 - **Tags:** stm, focus, extraction, stoplist, plan-19
 - **Prior:** -
-- **Seen:** 2 · family memory-session · guard -
+- **Seen:** 2 · family memory-session · guard `tests/test_stm_tool_detail.py::test_an_inline_scripts_body_is_not_a_ref_source` (7 cases)
 
 ### bug-106 {#bug-106}
 
@@ -744,11 +744,11 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Symptom:** The STM digest's git milestones carry the wrong diffstat and the wrong label. Session a9b75923's `rmx recall-state` (2026-11-14) shows `git commit: ef8b38c … [1 file changed, 20 insertions(+), 10 deletions(-)]`, the same stat on `dea70a0` and `4df863d`; the real stats are 3 files +7/-4, 1 file +4/-2 and 23 files +1888/-3. Test output and status lines are filed as milestones: `git checkout: 1 failed, 7 passed in 17.30s`, `git commit: M  workflow/implementation_summaries/…`, `git commit: exit 0` **Seen 2 (2026-11-24, 0.85.0 C1 live compaction):** the same junk milestones (`git commit: 1`, `git checkout: ?? .venv-eval`, `git commit: gmd lint: …`, wrong diffstats) fill ~70% of the C1 handoff file's milestone section; the file is 58,110 B, over the Read tool's 25k-token page, so the post-compaction pull takes two reads (the gate lifts on the first, per `#rr-read`)
 - **Files:** `src/refmatrix/cli.py` `focus_hook` (~2274), `_GIT_MILESTONE_RE` / `_git_milestone_subcmd` (~1994), `_git_diff_summary` (~2014)
 - **Root cause:** Read from the code, NOT reproduced: (1) the diffstat is `git show --stat HEAD` in the hook's `cwd`, not in the repo the command acted on (`git -C <path>`, `cd <clone> && git …`, a subagent's clone), so every such commit gets the session folder's HEAD stat; (2) the regex matches a git subcommand anywhere in a compound command and the label takes the first line of the WHOLE command's output. Subagent commits appearing in the parent's digest at all is bug-103
-- **Fix:** Proposed: resolve the repo from `-C` / the command's own `cd`, or skip the stat when it cannot be resolved; take the label from git's own output line, or only when git is the command's head; a test per shape (`git -C`, `cd X && git commit`, `pytest …; git checkout --`)
-- **Status:** recurring
+- **Fix:** fix-g4 (`84960a77`, test fix `f85aac0a`): (1) the milestone reader parses in the dispatcher's mode (`shell_calls.calls(..., dispatch=True)`), so `c=<clone>; git -C $c merge` resolves to the clone (the plain mode read `<cwd>/$c`, the cause of today's `merge (ref state unreadable: RuntimeError)` lines), an unresolved variable is `?cd $X`, and an `sh -c` argument's git calls are read; (2) a call whose move cannot be shown (repo unknown, ref state unreadable after or before, no PreToolUse record) is NO milestone: one `milestone-unreadable` row in the pointer-error log (in `STM_HOOK_REASONS`, so recall-state counts it) and one stderr line, and the call stays on the timeline as its tool event; (3) every git read of the capture goes through `stm_capture._git_read`, which raises: `_git_diff_summary`, `_git_commit_rationale` and `_git_added_comments` caught every exception and answered empty; a failed head, diff, rationale or comments read is counted the same way (a head that cannot be read leaves the label the subcommand alone). The label was already git's own line and the diffstat the acted-on repo's since bug-318; the tests now pin both for `-C`, `cd` and a variable
+- **Status:** in fix: branch fix-g4 at `84960a77`, `fixed` once the lead merges it (seen 2026-11-14, 2026-11-24, and 2026-12-08: `merge (ref state unreadable: RuntimeError)`, `commit (ref state unreadable: RuntimeError)` in session 67d35b17's digest)
 - **Tags:** stm, focus, milestone, git, digest
 - **Prior:** `none` / n/a / novel
-- **Seen:** 2 · family memory-session · guard -
+- **Seen:** 2 · family memory-session · guard `tests/test_stm_rationale_capture.py::test_the_milestone_is_the_acted_on_repos_line_and_diffstat`, `::test_an_unverifiable_git_call_is_counted_and_said_never_a_milestone`, the `pytest …; git checkout --` case of `::test_non_moving_or_quoted_git_is_not_a_milestone`
 
 ### bug-234 {#bug-234}
 
