@@ -255,6 +255,10 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-657 | 2026-12-07 | - | [full-0931 at 822fe07e (2026-12-07): progress stalled at ~70% from 15:30 to 16:05 inside…](#bug-657) | open | - | 1 | budget-latency | prose-only |
 | bug-658 | 2026-12-07 | - | [fix-pins (a teammate dispatched after 0.93.1's deploy), 2026-12-08T00:47:00Z:…](#bug-658) | open | - | 1 | generated-config | prose-only |
 | bug-659 | 2026-12-07 | - | [the lead, 2026-12-07, answering the user's question whether the call graph is in the…](#bug-659) | open | - | 1 | graph-consistency | prose-only |
+| bug-660 | 2026-12-07 | - | [window 1's review (the lead, 2026-12-07, ((window1-review-2026-12-07#asks))):…](#bug-660) | open | - | 1 | generated-config | prose-only |
+| bug-661 | 2026-12-07 | - | [window 1's review (((window1-review-2026-12-07#asks))): deploy-from-master asked on 4…](#bug-661) | open | - | 1 | generated-config | prose-only |
+| bug-662 | 2026-12-07 | - | [window 1's review (((window1-review-2026-12-07#asks))): add-all-shared-tree asked on git…](#bug-662) | open | - | 1 | generated-config | prose-only |
+| bug-663 | 2026-12-07 | - | [window 1's review (((window1-review-2026-12-07#asks))): test-output-to-file asked on 4…](#bug-663) | open | - | 1 | generated-config | prose-only |
 
 ## Details {#details}
 
@@ -3000,6 +3004,58 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Tags:** call-graph, tldr, derive, name-collision, context, pagerank, recall, supernode
 - **Prior:** `none` / n/a / novel
 - **Seen:** 1 · family graph-consistency · guard prose-only
+
+### bug-660 {#bug-660}
+
+- **Opened:** 2026-12-07
+- **Release:** -
+- **Symptom:** window 1's review (the lead, 2026-12-07, [[window1-review-2026-12-07#asks]]): `dev-rmx-live-store` asked on 2 commands that set a throwaway root and `cd` into it (`H=$(mktemp -d /private/tmp/...); ... HOME=$H RMX_HOME=$H/.refmatrix ... cd $P`; `REFMATRIX_ROOT=$D/.refmatrix ... cd $D`); the user approved both
+- **Files:** `d71dd5f4:.claude/triggers/dev-rmx-live-store.md:44` (`dev-rmx-live-store`) "prefilter: 'venv-eval/bin/rmx' ⏎ where: store"
+- **Root cause:** `where: store` resolves the store from the cwd and treats an unresolved `cd $VAR` as the live store (L360), and reads no root the command itself sets (`HOME`, `RMX_HOME`, `REFMATRIX_ROOT` assigned in the command); introduced: unknown
+- **Fix:** open: resolve a `cd $VAR` and a root assignment whose value is a literal or `mktemp` under a temp root, and treat that store as scratch (P11); test: the two commands as fixtures that must not fire, the dev-tree form that must
+- **Status:** open
+- **Tags:** window-1, over-block, where-store, scope
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family generated-config · guard prose-only
+
+### bug-661 {#bug-661}
+
+- **Opened:** 2026-12-07
+- **Release:** -
+- **Symptom:** window 1's review ([[window1-review-2026-12-07#asks]]): `deploy-from-master` asked on 4 deploys of `master` commits: `git -C ~/refmatrix merge --ff-only <sha>` (c3e00d42, 47119223, ed83e448) and `pull --ff-only origin refs/tags/rmx--v0.93.0`; the user approved all 4
+- **Files:** `d71dd5f4:.claude/triggers/deploy-from-master.md:25` (`deploy-from-master`) "where: 'path:~/refmatrix'"
+- **Root cause:** the exception admits only the literal `pull --ff-only origin master`; a fast-forward to a sha or a tag that is on `master` is the same deploy and asks; introduced: unknown
+- **Fix:** open: admit `merge --ff-only <ref>` and `pull --ff-only origin <ref>` when `<ref>` resolves to a commit on `master` (`git merge-base --is-ancestor`), else ask; test: the four commands, and a ref off `master` that must fire
+- **Status:** open
+- **Tags:** window-1, over-block, deploy
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family generated-config · guard prose-only
+
+### bug-662 {#bug-662}
+
+- **Opened:** 2026-12-07
+- **Release:** -
+- **Symptom:** window 1's review ([[window1-review-2026-12-07#asks]]): `add-all-shared-tree` asked on `git add .`/`-A` in throwaway repos reached by `cd $VAR` (a scratchpad probe repo; `$SP/repos/foreign`) and in an agent's own littlebig clone (green-1m); the user approved all 3
+- **Files:** `d71dd5f4:.claude/triggers/add-all-shared-tree.md:25` (`add-all-shared-tree`) "where: store"
+- **Root cause:** sibling of bug-660 by mechanism: `where: store` holds on an unresolved `cd` (L360), so a temp-root sandbox P11 means to pass asks when its path is in a variable, and an agent clone (no store, not the shared tree) asks too; introduced: unknown
+- **Fix:** open: the resolver bug-660 adds; an agent's littlebig clone is not the shared tree; test: the three commands as must-not-fire fixtures
+- **Status:** open
+- **Tags:** window-1, over-block, where-store, shared-tree
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family generated-config · guard prose-only
+
+### bug-663 {#bug-663}
+
+- **Opened:** 2026-12-07
+- **Release:** -
+- **Symptom:** window 1's review ([[window1-review-2026-12-07#asks]]): `test-output-to-file` asked on 4 pytest runs in another repo (`cd /Volumes/littlebig/llm-tldr-alias-fix && .venv/bin/python -m pytest ...`); the user approved all 4
+- **Files:** `d71dd5f4:src/refmatrix/templates/practices/tdd/triggers/test-output-to-file.md:43` (`test-output-to-file`) "prefilter: 'pytest'"
+- **Root cause:** the unit has no `where:`: a project's practice fires on a command run in any repo the session `cd`s into; introduced: unknown
+- **Fix:** open: scope the unit to the project tree (`where:` on the command's resolved cwd), an unresolved `cd` holding as today; test: the llm-tldr command must not fire, the same command in the project must
+- **Status:** open
+- **Tags:** window-1, over-block, scope, tdd
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family generated-config · guard prose-only
 
 ## Archived rows {#archived}
 

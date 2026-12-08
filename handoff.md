@@ -25,11 +25,12 @@ user's word, L590). {#active-goal-body}
 
 - **Agents running:** fix-cc-m (ch-builder) in `/Volumes/littlebig/refmatrix-fix-cc`, re-merging master
   `ebc60d5d` into `fix-cc` before the lead's merge (brief `workflow/agents/fix-cc.md` A1; POP row cc).
-- **Lead work in flight (L590):** the littlebig cull (keep `arch-242`, `295`, `fix-cc`); the window-1
-  review (judge the 19 asks) and the 7-day agent-limits review, results to the user.
+- **Done (L590, L591):** the littlebig cull (153 archived and removed, archive
+  `/Volumes/littlebig/refmatrix-archive-2026-12-07`); window 1 judged ([[window1-review-2026-12-07]]): two
+  guards to `deny` and bug-660-663 in 0.94.0; the limits keep their defaults.
 - **0.94.0:** bug-488's fix in row lc (deny only a further lane start at the limit, L590); fix-cc first,
-  then the first wave (33.1, 33.2, 35.0, 35.3, 35.4, 6b's groups). Next Q is Q346; next L is L591; next
-  bug is bug-660.
+  then the first wave (33.1, 33.2, 35.0, 35.3, 35.4, 6b's groups). Next Q is Q346; next L is L592; next
+  bug is bug-664.
 
 ## This session {#did}
 

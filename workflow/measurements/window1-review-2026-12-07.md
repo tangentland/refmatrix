@@ -28,19 +28,19 @@ allowed; an **over-block** when it did not. {#asks-rule}
 | `find-from-root` | 1 (`find /` from red-244) | 0 | - |
 | `no-skipped-groups` | 1 (bsd-0900's planted `-k` probe) | 0 | - |
 | `test-output-to-file` | 1 (the same probe) | 4 | pytest in another repo (`llm-tldr-alias-fix`): the rule is this repo's |
-| `deploy-from-master` | 1 (an ff-merge from `rel-0904`) | 4 | reads and `status` of `~/refmatrix`, a backup loop, a pull of a tag that is on `master` |
-| `add-all-shared-tree` | 1 (`git commit -am` in the dev tree) | 3 | throwaway repos in a scratchpad, an agent's own littlebig clone |
-| `dev-rmx-live-store` | 0 | 5 | a throwaway `HOME`/`RMX_HOME` set in the command, a clone's cwd, a read-only `install-hooks --check` |
+| `deploy-from-master` | 1 (an ff-merge of a sha fetched from `rel-0904`) | 4 | `merge --ff-only <sha>` of a `master` commit (3) and `pull --ff-only origin refs/tags/rmx--v0.93.0` (a tag on `master`): the exception admits only `pull --ff-only origin master` |
+| `add-all-shared-tree` | 1 (`git commit -am` in the dev tree) | 3 | throwaway repos reached by `cd $VAR` (a scratchpad repo, `$SP/repos/foreign`) and an agent's own littlebig clone: an unresolved `cd` holds (L360) |
+| `dev-rmx-live-store` | 1 (dev-venv `rmx` in the dev tree, only `HOME` swapped) | 2 (+2 unclear) | a throwaway root set in the command (`HOME=$H RMX_HOME=$H/.refmatrix`, `REFMATRIX_ROOT=$D/.refmatrix`) with `cd $VAR`; unclear: dev-venv `install-hooks --check` in the dev tree |
 | `subagent-store-write` | - | - | 1 row with no transcript (unjoined) |
 
 {#asks-table}
 
-5 right, 16 over-blocks. 8 of window 1's 15 units never fired in the 9 days: no evidence either
+6 right, 13 over-blocks, 2 unclear. 8 of window 1's 15 units never fired in the 9 days: no evidence either
 way. {#asks-sum}
 
 **Reading:** `find-from-root` and `no-skipped-groups` fired only rightly and can go to `deny`.
 The four over-blocking units each misread the command's scope (another repo, a throwaway
-environment, an agent's own clone, a read): a `deny` would have stopped 16 allowed actions, so
+environment, an agent's own clone, a read): a `deny` would have stopped 13 allowed actions, so
 they stay `ask` until their matchers see scope; each is a bug row. The 8 silent units stay
 `ask`. bug-396 (a background subagent cannot answer an ask) stands beside any promotion.
 {#asks-reading}
