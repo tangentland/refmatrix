@@ -479,6 +479,9 @@ _STORELESS_EXEMPT = {
     ("rmx_rules_check", None): "runs the compiled check units; writes the rules ledger file, no "
                                "store row",
     ("rmx_rules_fire", None): "the hook dispatcher; writes the rules ledger file, no store row",
+    # task 35.4 R12 (`#red-storeless`): the section verb's two write actions
+    **{("rmx_section", a): "writes a GMD file in the named repo through the GMD toolkit; no "
+                           "store row" for a in ("replace", "attr_set")},
     ("rmx_taxonomy", "add"): "the user-level ~/.refmatrix/taxonomy.json; `root` is unused",
     ("rmx_taxonomy", "remove"): "the user-level ~/.refmatrix/taxonomy.json; `root` is unused",
 }
