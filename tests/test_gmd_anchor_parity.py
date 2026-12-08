@@ -393,3 +393,129 @@ def test_cited_impression_anchors_resolve_in_the_graph(anchor):
     p = BSD / "IMPRESSION_ANCHORS.md"
     ids = {n.id for n in parse_gmd(p).nodes}
     assert anchor in ids, sorted(i for i in ids if i.startswith("imp-"))[:5]
+
+
+# ---------------------------------------------------------------- task 35.0 (GMD 0.2)
+#
+# A6, A11 and A16 of `task-35.0-gmd-0-2` `#red`: the parity gate widens from anchors to node
+# attributes (D2) and edge attributes (D2b), and gains the `[edge-attrs-unread]` check over every
+# doc in scope, whatever its version (`#d2-colon-rewrite`). The gate is run as `lint-gmd.sh`
+# runs it: the script's command line.
+
+REWRITE = REPO / "scripts" / "gmd-rewrite-colon-edge-attrs.py"
+
+
+def _head(version: str, doc_id: str) -> str:
+    return (f'---\ngmd: "{version}"\nid: {doc_id}\ntitle: "Fx"\ntags: [t]\n---\n\n'
+            "# Fx {#root}\n\n")
+
+
+def _parity_run(*targets) -> subprocess.CompletedProcess:
+    return subprocess.run([sys.executable, str(PARITY), *map(str, targets)],
+                          capture_output=True, text=True, cwd=REPO, timeout=600)
+
+
+def _tree(tmp_path: Path) -> Path:
+    (tmp_path / ".git").mkdir(parents=True, exist_ok=True)  # the docs' project root
+    return tmp_path
+
+
+def test_parity_gate_compares_attributes(tmp_path):
+    """A6 (D2 parity): the gate exits 0 on a 0.2 doc with block and inline attributes, and its
+    output counts the attribute sets compared (mutant 4: parity compares anchors only)."""
+    d = _tree(tmp_path)
+    (d / "a.md").write_text(_head("0.2", "attrs") + "## X {#x kind=store}\n\nstate: open\n"
+                            "next: merge\n\nProse.\n\n## Y {#y}\n\nowner: lead\n")
+    r = _parity_run(d)
+    o = r.stdout + r.stderr
+    m = re.search(r"attributes: (\d+) sets compared", o)
+    assert r.returncode == 0 and m and int(m.group(1)) >= 2, o
+
+
+A10_BODY_02 = ("## X {#x}\n\n"
+               'rel: related-to -> [[#y]] {items="bug-585, 34.1" since=2026-12-07}\n'
+               "rel: depends-on -> [[#y]] [[#z]] {k=v}\n"
+               "rel: supports -> [[#z]] {tags=[a, b]}\n\n"
+               "Prose.\n\n## Y {#y}\n\nY.\n\n## Z {#z}\n\nZ.\n")
+
+
+def test_parity_gate_compares_edge_attributes(tmp_path):
+    """A11 (D2b parity): the gate exits 0 on A10's 0.2 fixture and its summary counts
+    `edges: <n> attribute sets compared` (mutant 39: edges compared without their attributes)."""
+    d = _tree(tmp_path)
+    (d / "e.md").write_text(_head("0.2", "edges") + A10_BODY_02)
+    r = _parity_run(d)
+    o = r.stdout + r.stderr
+    m = re.search(r"edges: (\d+) attribute sets compared", o)
+    assert r.returncode == 0 and m and int(m.group(1)) >= 3, o
+
+
+COLON_S = ("## S {#s}\n\n"
+           'rel: derives-from -> [[ledger-rulings#rulings]] {ruling: "L130"}\n'
+           'rel: depends-on -> [[finished-bugs#bug-112]] {bug: "bug-112", gate: "fixed and '
+           'reachable from master"}\n'
+           'rel: implements -> [[ledger-rulings]] {rows: "L312, L313"}\n'
+           "rel: related-to -> [[ledger-rulings#rulings]] {row=L130}\n")
+COLON_P = ("## P {#p}\n\n"
+           'rel: related-to -> [[bug_registry]] {bug: "bug-186"}\n'
+           'rel: related-to -> [[bug_registry]] {bug: "bug-221"}\n')
+COLON_Q = ("## Q {#q}\n\n"
+           'rel: related-to -> [[bug_registry]] {bug: "bug-1", note: "a"}\n'
+           'rel: related-to -> [[bug_registry]] {bug: "bug-2", note: "b"}\n')
+REWRITTEN_S = ("## S {#s}\n\n"
+               "rel: derives-from -> [[ledger-rulings#rulings]] {row=L130}\n"
+               'rel: depends-on -> [[finished-bugs#bug-112]] {row=bug-112 gate="fixed and '
+               'reachable from master"}\n'
+               'rel: implements -> [[ledger-rulings]] {row="L312, L313"}\n'
+               "rel: related-to -> [[ledger-rulings#rulings]] {row=L130}\n")
+REWRITTEN_P = "## P {#p}\n\n" + 'rel: related-to -> [[bug_registry]] {row="bug-186, bug-221"}\n'
+_UNREAD = re.compile(r"\[edge-attrs-unread\]\s+(\S+?):(\d+):")
+
+
+def _unread(o: str) -> list:
+    return sorted((Path(m.group(1)).name, int(m.group(2))) for m in _UNREAD.finditer(o))
+
+
+def _colon_lines(p: Path) -> list:
+    return [(p.name, i + 1) for i, ln in enumerate(p.read_text().splitlines())
+            if ln.startswith("rel:") and ": \"" in ln]
+
+
+@pytest.mark.repo_guard
+def test_no_rel_line_carries_an_unread_attribute_tail(tmp_path):
+    """A16 (D2b `#d2-colon-rewrite`, L575): in 0.1 docs every colon-form tail is one
+    `[edge-attrs-unread]` error naming file and line (mutant 56), and `{row=L130}` is clean;
+    the rewrite script turns the copies into `row=` attributes, values verbatim and a list one
+    attribute (mutant 55); two row lines on one identity become one line, while a pair whose
+    `note` differs is left and named (mutant 59); the rewritten docs pass; the real scope has no
+    `[edge-attrs-unread]` line."""
+    d = _tree(tmp_path / "w")
+    s = d / "s.md"
+    s.write_text(_head("0.1", "cs") + COLON_S)
+    p = d / "p.md"
+    p.write_text(_head("0.1", "cp") + COLON_P)
+    q = d / "q.md"
+    q.write_text(_head("0.1", "cq") + COLON_Q)
+    want = sorted(_colon_lines(s) + _colon_lines(p) + _colon_lines(q))
+    assert len(want) == 7, want
+    r = _parity_run(d)
+    o = r.stdout + r.stderr
+    assert r.returncode == 1 and _unread(o) == want, f"want one line each for {want}:\n{o}"
+
+    assert REWRITE.is_file(), f"{REWRITE.relative_to(REPO)} does not exist"
+    w = subprocess.run([sys.executable, str(REWRITE), str(s), str(p), str(q)],
+                       capture_output=True, text=True, cwd=REPO, timeout=120)
+    wo = w.stdout + w.stderr
+    assert s.read_text() == _head("0.1", "cs") + REWRITTEN_S, s.read_text()
+    assert p.read_text() == _head("0.1", "cp") + REWRITTEN_P, p.read_text()
+    assert q.read_text() == _head("0.1", "cq") + COLON_Q, "a pair with differing notes was merged"
+    assert "q.md" in wo, f"the pair left unmerged is not named:\n{wo}"
+    r = _parity_run(s, p)
+    o = r.stdout + r.stderr
+    assert r.returncode == 0 and not _unread(o), o
+
+    r = _parity_run("CLAUDE.md", "docs/", "workflow/", "eval/", ".claude/PROJECT_PROFILE.md")
+    o = r.stdout + r.stderr
+    assert "gmd parity:" in o, f"the parity gate did not finish:\n{o[-2000:]}"
+    unread = [ln for ln in o.splitlines() if "[edge-attrs-unread]" in ln]
+    assert not unread, f"{len(unread)} rel: lines with an unread tail:\n" + "\n".join(unread[:20])

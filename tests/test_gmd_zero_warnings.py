@@ -82,6 +82,15 @@ WARN_FIXTURES = {
         "docs/two/shared.md": _doc("fixture-shared-two"),
         "docs/fixture-linker.md": _doc("fixture-linker", "See [[shared]].\n"),
     },
+    # task 35.0 (GMD 0.2), A4 and A12: a `gmd:` value the toolkit does not know, and a commit
+    # ref in a doc outside any git checkout (the test's tmp tree is not one).
+    "unknown-gmd-version": {
+        "docs/fixture-version.md": _doc("fixture-version").replace('gmd: "0.1"', 'gmd: "0.3"'),
+    },
+    "commit-unchecked": {
+        "docs/fixture-commit.md": _doc("fixture-commit", "Fixed by [[commit:0123abcd]].\n")
+        .replace('gmd: "0.1"', 'gmd: "0.2"'),
+    },
 }
 
 WARN_CLASSES = sorted(warn_classes(LINTER.read_text(encoding="utf-8")))
