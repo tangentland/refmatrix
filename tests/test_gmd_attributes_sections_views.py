@@ -1963,10 +1963,15 @@ PLANTS = {
                                   "## Two {#two}\n\nTwo.\n", doc_id="rdoc", version="0.1")},
                 {"docs/r.md": doc("## One {#one}\n\nOne, without two.\n", doc_id="rdoc",
                                   version="0.1")}],
+    # links_cleared counts only the links a re-derive removes from KEPT rows (33.1 `d10a0079`):
+    # the `rel:` line goes, both anchors stay.
+    "rel-dropped": [{"docs/k.md": doc("## One {#one}\n\nrel: depends-on -> [[#two]]\n\n"
+                                      "## Two {#two}\n\nTwo.\n", doc_id="kdoc", version="0.1")},
+                    {"docs/k.md": doc("## One {#one}\n\nOne, its rel: line dropped.\n\n"
+                                      "## Two {#two}\n\nTwo.\n", doc_id="kdoc", version="0.1")}],
     "commit": [{"docs/c.md": doc("## X {#x}\n\nFixed by [[commit:0123abcd]].\n", doc_id="cdoc")}],
     "unparseable": [{"docs/u.md": '---\ngmd: "0.1"\nid: [a, b]\ntitle: "u"\ntags: [t]\n---\n\n'
                                   "# U {#root}\n\nU.\n"}],
-    "gmd-ext": [{"docs/x.gmd": "# Plain\n\nA .gmd file with no frontmatter.\n"}],
     "ownership": "special",  # a memory x with unreadable metadata, see _plant_ownership
 }
 # counter -> (plant, expected count or None for "at least 1", or the printed value), or a dict
@@ -1978,11 +1983,12 @@ ROUTE_PLANTS = {
     "linkage_types_added": ("linkage", {"zz-relates"}),
     "pending_resolved": ("pending", 1),
     "anchors_removed": ("removed", 1), "anchors_removed_names": ("removed", ["rdoc#two"]),
-    "links_cleared": ("removed", None),
+    "links_cleared": ("rel-dropped", None),
     "commit_unresolved": ("commit", 1),
     "skipped_unparseable": {"sync": _SYNC_PRECHECK, "ingest": ("unparseable", 1)},
     "memory_ownership_refused": ("ownership", 1),
-    "skipped_non_gmd": {"sync": ("gmd-ext", 1), "ingest": _LENIENT},
+    # since `d69e0976` (331b B2) `rmx sync` runs ingest's lenient GMD pass too
+    "skipped_non_gmd": {"sync": _LENIENT, "ingest": _LENIENT},
 }
 ROUTES = ("sync", "ingest")
 

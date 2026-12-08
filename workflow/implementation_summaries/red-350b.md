@@ -49,10 +49,11 @@ There is one parametrized case per counter, plus `(derivation)`.
     `denotes_added`.
   - `linkage` gives `linkage_types_added`: a seed doc, then a new verb `zz-relates`.
   - `pending` gives `pending_resolved`.
-  - `removed` gives `anchors_removed`, `anchors_removed_names` and `links_cleared`.
+  - `removed` gives `anchors_removed` and `anchors_removed_names`.
+  - `rel-dropped` gives `links_cleared`: a `rel:` line dropped between two kept anchors
+    (A4; since 33.1's `d10a0079` `cleared` counts only links removed from kept rows).
   - `commit` gives `commit_unresolved`: a 0.2 doc outside any checkout.
   - `unparseable` gives `skipped_unparseable`.
-  - `gmd-ext` gives `skipped_non_gmd`: a `.gmd` file with no frontmatter.
   - `ownership` gives `memory_ownership_refused`, using `test_sync_fails_loudly`'s real trigger.
 - **Route exemptions** (`ROUTE_EXEMPT`, each with its reason):
   - Eight counters come only from the memory bridge's walk (`as_memory=True`):
@@ -62,7 +63,8 @@ There is one parametrized case per counter, plus `(derivation)`.
   - `doc_drop_failed` needs a store failure.
   - Nothing leaves a pending row without its source, so `pending_dropped` never fires on these
     routes.
-  - `skipped_non_gmd` is exempt on `rmx ingest`: its pass is lenient.
+  - `skipped_non_gmd` is exempt on both routes: their passes are lenient (`rmx sync`'s since
+    `d69e0976`, A4).
   - `skipped_unparseable` is exempt on `rmx sync`: sync's pre-check refuses the file before the
     pass.
   - An exempt counter is still checked in `as_dict()`.
@@ -156,7 +158,23 @@ empty), lane `red-350b2-bcdbaca1`: **2 failed** in 1.08 s. Both fixture checks p
 4. **`list[Path]` sample (the lead's A3).** Master's 33.1 added `IngestStats.cancelled_unstarted:
    list[Path]` after this branch's base, so `(derivation)` would fail on the census's own
    sample table at green-350's merge. `_sample` gains `list[Path]`. On master `report()` does
-   not print that field, so it is not a counter and needs no plant. No lane run (A3). {#spec-issues-list}
+   not print that field, so it is not a counter and needs no plant. No lane run (A3).
+5. **Two cases stale after master's 33.1 (the lead's A4), amended at `60e2102a`.**
+   - `skipped_non_gmd`: `d69e0976` made `rmx sync`'s GMD pass lenient, so it never counts a
+     non-GMD file. The sync leg takes ingest's `_LENIENT` exemption, and the unused `gmd-ext`
+     plant is gone.
+   - `links_cleared`: since `d10a0079` it counts only links removed from kept rows, and the
+     `removed` plant purges `## Two`. The new `rel-dropped` plant drops the `rel:` line and
+     keeps both anchors. A probe on `779d926a`'s code gave `links_cleared` 1 on both routes,
+     and the old plant 0.
+   - Seen failing on scratch merges of `60e2102a`:
+     - into green-350's `fa7a84c3` (pre-fix), merge `b6bec278`, lane `red-350b-a4-b6bec278`:
+       1 failed, 1 passed. `[links_cleared]` fails with `rmx sync (plant rel-dropped): no
+       "links_cleared: …"-shaped line`, and the same on `rmx ingest`.
+     - `[skipped_non_gmd]` passes there, because it has no route leg left (exempt on both). Only
+       its `as_dict()` leg runs, and `as_dict()` already carried that key before the fix.
+     - into `779d926a` (with the fix), merge `6c9f495d`, lane `red-350b-a4-6c9f495d`: 2 passed.
+       {#spec-issues-list}
 
 ## Self-audit {#self-audit}
 
