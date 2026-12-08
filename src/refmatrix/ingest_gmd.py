@@ -332,8 +332,13 @@ def _parse_attrs(raw: str) -> tuple[dict[str, str], list[str]]:
 def frontmatter_doc_id(fm: dict) -> "str | None":
     """The doc id a file's frontmatter gives it, or None (its path or stem names it): THE
     rule `parse_gmd` and `ingest.markdown_doc_name` share (bsd-331 M2), so every pass on every
-    route names one file's doc alike. A string `id:` names it, with or without a `gmd:` key
-    (the lenient parse has always read it so)."""
+    route names one file's doc alike. Only a GMD file (a `gmd:` key) is named by its string
+    `id:`; a plain file that carries `id:` is named by its path (the lead's A5, keeping L329
+    (2): two plain `README.md` with `id: readme` stay two docs). The lenient parse used to take
+    any `id:`, so `rmx ingest` named such a file by its id and `rmx sync` by its path: a twin
+    on every sync, tombstoned by the next ingest."""
+    if "gmd" not in fm:
+        return None
     doc_id = fm.get("id")
     return doc_id if isinstance(doc_id, str) and doc_id else None
 

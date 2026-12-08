@@ -412,7 +412,7 @@ _ADR_TWO = ('---\ngmd: "0.1"\nid: proj/0002-narwhal-index\ntitle: "ADR-0002: Nar
             'tags: [adr]\n---\n\n# ADR-0002: Narwhal index {#root}\n\n'
             "Builds on ADR-0001 for the narwhal index.\n")
 # `id:` frontmatter and no `gmd:` key, as the packaged practice stance carries: the lenient GMD
-# pass names it by its id, the markdown pass named it by its path.
+# pass named it by its id, the markdown pass by its path; since A5 both name it by its path.
 _LENIENT_ID = ("---\nid: practice-walrus-stance\ntitle: \"practice/walrus: the stance\"\n---\n\n"
                "# The walrus stance\n\nPractice: walrus-driven.\n")
 
@@ -423,8 +423,9 @@ def test_a_reingest_remakes_no_relpath_twin(proj_inproc, case):
     doc and a lenient doc with an `id:` by their relpath in one pass and by their id in the GMD
     pass, so each ingest (the ADR pass) or each edit (the markdown pass) made a relpath row that
     the next ingest's `purge_legacy_relpath_doc` tombstoned. The second ingest of an unchanged
-    tree appends nothing and leaves no relpath row; an ADR cross-reference lands on the live doc
-    row the GMD pass named."""
+    tree appends nothing; the ADR has no relpath row and its cross-reference lands on the live
+    doc row the GMD pass named; the `id:`-only doc (no `gmd:`) is ONE row, named by its path
+    (the lead's A5)."""
     base, proj, root = proj_inproc
     if case == "adr-doc":
         _write(proj / "docs" / "adr" / "0001-walrus-store.md", _ADR_ONE)
@@ -432,14 +433,20 @@ def test_a_reingest_remakes_no_relpath_twin(proj_inproc, case):
         rels = ["docs/adr/0001-walrus-store.md", "docs/adr/0002-narwhal-index.md"]
     else:
         _write(proj / "docs" / "stance.md", _LENIENT_ID)
-        rels = ["docs/stance.md"]
+        rels = []
     _invoke(["ingest", proj])
     mark = _log_size(root)
     _invoke(["ingest", proj])
     evs = _events_from(root, mark)
     twins = _with_store(root, lambda s: [r[0] for r in s._connect().execute(
         f"SELECT name FROM entities WHERE kind = 'doc' AND name IN "
-        f"({', '.join('?' for _ in rels)})", rels).fetchall()])
+        f"({', '.join('?' for _ in rels)})", rels).fetchall()]) if rels else []
+    if case == "lenient-id-doc":
+        docs = _with_store(root, lambda s: sorted(r[0] for r in s._connect().execute(
+            "SELECT name FROM entities WHERE kind = 'doc' AND name IN "
+            "('docs/stance.md', 'practice-walrus-stance')").fetchall()))
+        assert docs == ["docs/stance.md"], \
+            f"the `id:`-only doc is not one row named by its path: {docs}"
     assert not evs and not twins, \
         f"{case}: an unchanged re-ingest logged {len(evs)} event(s) " \
         f"{sorted({(e.get('op'), e.get('name') or e.get('e')) for e in evs})[:6]}; relpath " \
