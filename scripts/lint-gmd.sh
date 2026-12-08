@@ -43,8 +43,9 @@
 #
 # The gate's file set: every file this gate runs or imports, one `gate-file` line each, relative
 # to the checkout root. tests/gmd_gate_tree.py copies exactly this set into a test's throwaway
-# checkout (task 31.3 R6), and tests/test_gmd_gate_tree.py fails on a file the gate runs that is
-# not declared here, or on a declared Python file's undeclared sibling import.
+# checkout (task 31.3 R6). The guard that failed on an undeclared file or sibling import,
+# tests/test_gmd_gate_tree.py, was cut by 2c57b794 (test-fold-cull, 2026-11-30); today only a
+# declared file missing from a gate tree is caught (lint-gmd.sh exits 2 there). bsd-353, 2026-12-08.
 # gate-file: scripts/lint-gmd.sh
 # gate-file: scripts/gmd_memdir.py
 # gate-file: scripts/check-gmd-parity.py

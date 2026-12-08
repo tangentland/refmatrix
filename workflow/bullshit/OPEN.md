@@ -51,10 +51,10 @@ metadata:
 order: 10
 report: [[<the report's doc id>]]
 severity: <BULLSHIT | GATE | SKETCHY (handed off) | CLASS-FIX>
-question: <SA-n, none: <proposal> or unnamed; - for GATE and SKETCHY>
-prior: <doc-id#anchor or none; - for SKETCHY>
-reach: <brief, definition, read, injected, not-reached, n/a or unknown-transcript>
-class: <novel, retrieval-miss, salience-miss or check-gap>
+question: <SA-n, none: <proposal> or unnamed; - for GATE, SKETCHY and CLASS-FIX>
+prior: <doc-id#anchor or none; - for SKETCHY and CLASS-FIX>
+reach: <brief, definition, read, injected, not-reached, n/a or unknown-transcript; - for SKETCHY and CLASS-FIX>
+class: <novel, retrieval-miss, salience-miss or check-gap; - for SKETCHY and CLASS-FIX>
 finding: <one line>
 consequence: <one line>
 owner: <the owner and the next step>
@@ -89,7 +89,6 @@ rel: specified-by -> [[agent-brief-m7-prior-knowledge#labels]]
 | 0930-CF1 | [[2026-12-07-pattern-generated-config-ahead-of-runtime]] | CLASS-FIX | - | - | - | - | generated config (hooks, agent tool lists) names a capability the executing runtime (deployed `rmx`, the running session) lacks: bug-492, 0930-B1, green-0930w's open 1 | every call through the entry fails, or an agent runs with no rmx tool, until a deploy or restart | 0.94.0 (L525 Q248 deferred it from 0.93.0), with 6b's G14 (bug-492); POP row 6b | 2026-12-07 |
 | 680-B1 | [[bsd-680-fc495c90]] | BULLSHIT | SA-1 | 2026-12-07-pattern-generated-config-ahead-of-runtime#root | injected | check-gap | the `template-versions` unit is live at the merge (the leg reads the dev tree's table) while deployed 0.93.1 has no such builtin: `rules builtin` exits 1, so every commit reads `fail` (0930-CF1's mechanism) | every agent commit and lead merge gets a false fail and "fix it and amend" until 0.94.0 deploys | the lead: merge the check part (chg-lc's round after 680-B2) in the 0.94.0 deploy step (closes on that sha); CF2 takes the unknown-builtin exit (126/127) and a compile refusal of a unit whose builtin rmx lacks | 2026-12-08 |
 | 680-B2 | [[bsd-680-fc495c90]] | BULLSHIT | SA-10 | impression_bsd_ledger_2026_10_14#imp-remedy-guards-unpinned | injected | check-gap | `builtin_template_versions`' `.md` filter, removal guard and commit-not-work-tree reads survive together (mutant A, 4 passed); no merge state | a bump with its row only unstaged would pass the class guard with every test green; a template removal or an `__init__.py` edit would be stopped | fixed `d7b17d95` (bsd-350's `#confirm`: mutant a4's four gates each killed by its own state); closes when that sha reaches master in the deploy-step merge, with 680-B1 | 2026-12-08 |
-| 353-B1 | [[bsd-353-56c5cb72]] | BULLSHIT | SA-7 | task-35.3-records-and-views#d1-records | brief | check-gap | a record that does not parse as one (`gmd: "0.1"`, a note above its attributes, unreadable) drops from its view, `bsd-tally.py` and `open-findings`, and every gate exits 0 | an open BULLSHIT or a POP row is lost from every reader, and a release passes over it | green-353 (35.3 area), before L605's merge: bsd-tally's per-file count, the `lint-gmd.sh --check` step over every view source, `OPEN.md` `#rules`' record template; RED of the must-fail tests by red-353 (A4) | 2026-12-08 |
 
 <!-- gmd:view-end -->
 
