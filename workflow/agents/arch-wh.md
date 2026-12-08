@@ -105,3 +105,9 @@ limits: tool_calls=500 commits=12 lane_runs=1 active_min=240
   test on a real memory copy; the census of every rmx memory writer (save-state, `memory add`,
   organise, compile, the curator) writing 0.2; D3's `needs-0.2` stays. A3 (36.9) item 7
   becomes the migration's refusal.
+- **A5 (36.9 Q6, Q7; the lead):** Q6 (a): `migrate_memory.py` gains `--to 0.2`, one tool,
+  upstream first. Q7 (a): GMD renderers that write no memory-dir file stay 0.1 (L593 names
+  memory files). Record both in `#questions-lead` and commit; the lead then approves and merges
+  the three specs, sets their status, adds their POP lines and the "writes 0.2" clause to 36.3's
+  and 26.5's rows, fixes ADR 0009 S7's comma example, and runs the migration after 0.94.0's
+  deploy.
