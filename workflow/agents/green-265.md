@@ -92,3 +92,9 @@ self-audit. Report by SendMessage.
 limits: tool_calls=700 commits=25 lane_runs=10 active_min=420
 
 ## Amendments {#amendments}
+- **A1 (green-265's ask, 2026-12-08, L558): one run for the amended tests.** Merge red-265 at
+  `86174807` (A2 `03d1b807`, L606: R17's `[subdir-unresolvable]` pair; A3 `0f472636`, L607:
+  R8's cut-hook fixture), then run `tests/test_memory_organise.py` and
+  `tests/test_savestate_mtype.py` once at that sha. Merge master for this amendment.
+
+limits: tool_calls=700 commits=25 lane_runs=11 active_min=420
