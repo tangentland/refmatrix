@@ -120,3 +120,29 @@ limits: tool_calls=800 commits=25 lane_runs=12 active_min=420
   B1's for d1), anchors as mutant 7; (3) run your test at your committed sha and 7b against
   it (killed); (4) the summary's mutant table: 7 equivalent as built, 7b and its killer. The
   limits line above stands (4 lane starts left; this needs at most 2).
+- **A4 (2026-12-08, the lead): 35.0's fix round on bsd-350** (NO-GO until B1; report
+  `bsd-350-500ac0ef.md`, `3a9bc36e` on branch `bsd-350` in `/Volumes/littlebig/refmatrix-bsd-350`).
+  **B1 (BULLSHIT) is RED and GREEN in separate hands:** red-350 writes the tests on `red-350b`
+  (every `report()` counter carried on `rmx sync`, `rmx ingest` and `as_dict()`); start B1 only
+  from red-350's committed sha, which the lead sends you; merge `red-350b`, never change its
+  tests, and fix the class (every counter on both routes and in `as_dict`), not
+  `commit_unresolved` alone. **Start now, in files you already changed (L599 (2)), each with
+  your own test (L448: a ch-bsd changeset review of your tests follows):**
+  1. **bug-673 (S1's code half), the lead's ruling:** the graph diff computes each edge's owner
+     the way the store does (an anchored heading's id; for an unanchored heading the store's
+     auto id, numbered as `parse_gmd` numbers it), which is what spec D4 already claims ("that
+     is the store's owner"); the store's rule is not changed (G1 holds: 8 real edges in 2 docs
+     would move). Then re-judge your A3 test under that rule: if the A3 replace moves no stored
+     owner, it applies unnamed and you change your own test to say so (it is yours, not RED's);
+     add bsd-350's probe as a case (an unanchored `### Sub` added above a `rel:` moves its
+     stored owner: refused naming the edge); extend `check-gmd-parity.py` to compare owners,
+     with a planted owner drift that fails it.
+  2. **bug-674 (S2):** `check-attr-rebuild.py` keys on the partition too; run it on a copy of
+     the dev store's read snapshot (read-only, `.venv-eval`) and put the result in the summary
+     (the spec's live check, which SA-8 left unhanded).
+  3. **bug-675 (S3):** `_is_gmd` counts and says a file the bridge refuses.
+  4. **bug-676 (M1, M2):** `_write_candidate` refuses by name on `OSError` and loops on
+     `os.write`'s count.
+  The spec's D4 text (S1's text half) and D2c's A14 scope are the lead's, at the merge. Run
+  your tests once at your committed sha with RED's B1 tests when B1 lands; update the summary
+  (`#fix-round`). The limits line stands.
