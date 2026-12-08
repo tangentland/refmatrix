@@ -52,7 +52,7 @@ from refmatrix import daemon as dm
 from refmatrix import discovery
 from refmatrix.store import Store
 from tests.task21_1_support import rmx_env, run_rmx
-from tests.timing import HANG_GUARD_S
+from tests.timing import HANG_GUARD_S, wait_for
 
 RS = "session/recall-state"
 MARKER = ".memory-layout"
@@ -279,33 +279,51 @@ def links_dead(memdir: Path) -> list:
     return dead
 
 
+_ROWS_SQL = ("SELECT e.name, mc.mtype, mc.metadata FROM entities e "
+             "JOIN memory_content mc ON mc.entity_id = e.id WHERE e.kind = 'memory'")
+
+
+def _rows_of(con) -> dict:
+    out = {}
+    for n, m, meta in con.execute(_ROWS_SQL).fetchall():
+        md = json.loads(meta) if isinstance(meta, str) and meta else (meta or {})
+        out[n] = {"mtype": m, "source_path": md.get("source_path")}
+    return out
+
+
 def memory_rows(root: Path) -> dict:
-    """{name: {"mtype", "source_path"}} of every memory row in a THROWAWAY store: through its
-    daemon's `memory_iter` (the store's partition) when it answers, else read in-process."""
+    """{name: {"mtype", "source_path"}} of every memory row of a THROWAWAY store, every
+    partition, read in-process with NO daemon answering (`Org.rows` stops it first): the
+    daemon's read paths lag its writes by the snapshot debounce, so a read through them could
+    pass "no row in alpha" before the row lands."""
     root = Path(root)
-    if dm.ping(root, timeout=0.5, retries=0):
-        r = dm.call(root, "memory_iter", {"partition": discovery.store_name(root)},
-                    timeout=HANG_GUARD_S)
-        assert r.get("ok"), f"memory_iter on {root}: {r}"
-        rows = r["result"]["rows"]
-        return {x["name"]: {"mtype": x["mtype"],
-                            "source_path": (x.get("metadata") or {}).get("source_path")}
-                for x in rows}
+    assert not dm.ping(root, timeout=0.5, retries=0), f"memory_rows: a daemon serves {root}"
     if not any(root.glob("catalog*.duckdb")):
         return {}
     s = Store(root)
     try:
-        con = s._connect()
-        out = {}
-        for n, m, meta in con.execute(
-                "SELECT e.name, mc.mtype, mc.metadata FROM entities e "
-                "JOIN memory_content mc ON mc.entity_id = e.id WHERE e.kind = 'memory'"
-        ).fetchall():
-            md = json.loads(meta) if meta else {}
-            out[n] = {"mtype": m, "source_path": md.get("source_path")}
-        return out
+        return _rows_of(s._connect())
     finally:
         s.close()
+
+
+def snapshot_rows(root: Path) -> dict:
+    """The rows the verb layer reads (`verbs.snapshot_read`, the daemon's read snapshot)."""
+    from refmatrix import verbs
+    return verbs.snapshot_read(Path(root), lambda s: {"rows": _rows_of(s._connect())},
+                               partition=discovery.store_name(root))["rows"]
+
+
+def gmd_ids(memdir: Path) -> set:
+    """The ids the bridge stores from `memdir`: each walked file's frontmatter `id`, less the
+    ids two files claim (26.2 refuses both)."""
+    from refmatrix import memory_index, memory_layout
+    seen: dict = {}
+    for p in memory_layout.iter_memory_files(Path(memdir).resolve()):
+        mid = memory_index._frontmatter(p.read_text(encoding="utf-8", errors="replace")).get("id")
+        if mid:
+            seen[mid] = seen.get(mid, 0) + 1
+    return {m for m, n in seen.items() if n == 1}
 
 
 # ---- the sandbox: HOME, stores, daemons -------------------------------------------------------
@@ -385,15 +403,53 @@ class Org:
             f"rmx memory organise: no such command\n{said(cp)}"
         return cp
 
+    def rows(self, name: str) -> dict:
+        """`memory_rows` of store `name`, fresh: its daemon (when this test runs one) is
+        stopped for the read and started again after it."""
+        running = name in self.pids
+        if running:
+            self.stop(name)
+        try:
+            return memory_rows(self.roots[name])
+        finally:
+            if running:
+                self.start(name)
+
+    def settle(self, name: str, ok, what: str) -> dict:
+        """Wait until the store's read snapshot (what the verb reads, `snapshot_read`) shows a
+        fixture write: `ok(rows)` true. The snapshot trails a write by its debounce (250 ms)."""
+        root = self.roots[name]
+        last: dict = {}
+
+        def _seen():
+            from refmatrix import verbs
+            try:
+                last["rows"] = snapshot_rows(root)
+            except verbs.VerbBusyError as exc:       # "no read snapshot yet": not written yet
+                last["rows"] = {"<no snapshot>": str(exc)}
+                return False
+            return ok(last["rows"])
+        try:
+            wait_for(_seen, what=what)
+        except AssertionError:
+            raise AssertionError(f"fixture: {what}; the snapshot holds "
+                                 f"{sorted(last.get('rows') or {})}") from None
+        return last["rows"]
+
     def bridge(self, name: str, memdir: Path) -> str:
-        """The memory bridge of `memdir` into store `name` through the real CLI."""
+        """The memory bridge of `memdir` into store `name` through the real CLI, settled: the
+        read snapshot holds a row for every id the bridge stores."""
         cp = self.rmx("ingest-gmd", "--as-memory", str(memdir), caller=name)
         assert cp.returncode == 0, f"bridge into {name}:\n{said(cp)}"
+        want = gmd_ids(memdir)
+        if name in self.pids or name in self.held:
+            self.settle(name, lambda rows: want <= set(rows),
+                        f"the bridge of {memdir} reaches {name}'s read snapshot ({sorted(want)})")
         return cp.stdout + cp.stderr
 
     def seed_legacy(self, name: str, memdir: Path, rel_path: str) -> str:
         """A legacy `memory_sync_disk` row (26.2 r5 s1) whose `source_path` is `rel_path`'s
-        resolved path, through the daemon's `memory_add`."""
+        resolved path, through the daemon's `memory_add`, settled in the read snapshot."""
         mname = "legacy_" + Path(rel_path).stem
         src = str((Path(memdir).resolve() / rel_path))
         r = dm.call(self.roots[name], "memory_add", {
@@ -401,17 +457,20 @@ class Org:
             "metadata": {"source": "memory_sync_disk", "source_path": src},
             "partition": discovery.store_name(self.roots[name])}, timeout=HANG_GUARD_S)
         assert r.get("ok"), f"seed legacy row: {r}"
+        self.settle(name, lambda rows: (rows.get(mname) or {}).get("source_path") == src,
+                    f"legacy row {mname} on {src}")
         return mname
 
     def retype(self, name: str, row: str, mtype: str) -> None:
         """Re-type one row through the daemon's `memory_reclassify` (bug-213's sticky wrong row:
-        its file's hash is unchanged, so the next bridge skips it)."""
+        its file's hash is unchanged, so the next bridge skips it), settled in the snapshot."""
         r = dm.call(self.roots[name], "memory_reclassify", {
             "to_mtype": mtype, "names": [row],
             "partition": discovery.store_name(self.roots[name])}, timeout=HANG_GUARD_S)
-        assert r.get("ok"), f"memory_reclassify: {r}"
-        got = memory_rows(self.roots[name]).get(row, {}).get("mtype")
-        assert got == mtype, f"fixture: {row} re-typed to {got!r}, want {mtype!r}"
+        assert r.get("ok") and (r.get("result") or {}).get("changed") == 1, \
+            f"memory_reclassify of {row}: {r}"
+        self.settle(name, lambda rows: (rows.get(row) or {}).get("mtype") == mtype,
+                    f"{row} re-typed {mtype}")
 
     def env(self, caller: str = "alpha", **extra) -> dict:
         return rmx_env(self.roots[caller], **extra)

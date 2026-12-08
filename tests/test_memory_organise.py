@@ -42,7 +42,7 @@ from tests.held_writer import HeldWriterDaemon
 from tests.memory_organise_support import (  # noqa: F401  (`org` is a fixture)
     BY_PREFIX, CURATED_HOOK, DUPLICATE, IN_PLACE, MARKER, MISFILED, MOVES, PROSE_LINE, RS,
     S1_PHRASE, SIDECAR, STAY, TYPE_MISMATCH, UNPLACEABLE, as_json, count, diff, fill_memdir,
-    gmd, index_text, links_dead, memory_rows, moves_of, org, organised_memdir, rel, rels, said,
+    gmd, index_text, links_dead, moves_of, org, organised_memdir, rel, rels, said,
     snapshot)
 from tests.timing import HANG_GUARD_S, wait_for
 
@@ -96,7 +96,7 @@ def _mcp(name: str, args: dict) -> "tuple[dict, str]":
 
 def _rows_in_beta_not_alpha(org, mem: Path, what: str) -> None:
     top = mem.resolve()
-    rows_b, rows_a = memory_rows(org.roots["beta"]), memory_rows(org.roots["alpha"])
+    rows_b, rows_a = org.rows("beta"), org.rows("alpha")
     for src in ("feedback_alpha.md", "project_one.md", "savestate_s1.md"):
         name = Path(src).stem
         assert name in rows_b, f"{what}: no row {name} in the memdir's store beta: {sorted(rows_b)}"
@@ -136,7 +136,7 @@ def test_the_store_comes_from_the_memdir(org, mode):
         assert _names_root(out, org.roots["alpha"]) and _names_root(out, org.roots["beta"]), \
             f"the refusal does not name both roots:\n{said(cp)}"
         _unchanged(org, mem, before, 0, mode)
-        assert memory_rows(org.roots["beta"]) == {} and memory_rows(org.roots["alpha"]) == {}
+        assert org.rows("beta") == {} and org.rows("alpha") == {}
     else:
         project = "alpha" if mode == "explicit-other-project" else "beta"
         res, text = _mcp("rmx_memory_organise", {"memory_dir": str(mem), "action": "apply",
@@ -147,7 +147,7 @@ def test_the_store_comes_from_the_memdir(org, mode):
             assert _names_root(text, org.roots["alpha"]) and _names_root(text, org.roots["beta"]), \
                 f"the VerbArgsError does not name both stores: {text[:800]}"
             _unchanged(org, mem, before, 0, mode)
-            assert memory_rows(org.roots["beta"]) == {} and memory_rows(org.roots["alpha"]) == {}
+            assert org.rows("beta") == {} and org.rows("alpha") == {}
         else:
             assert res.get("isError") is not True, text[:800]
             body = json.loads(text)
@@ -183,7 +183,7 @@ def test_a_memdir_not_given_as_its_projects_path_is_refused(org, shape):
     assert cp.returncode == 2, said(cp)
     assert "~/.claude/projects/<slug>/memory" in _out(cp), f"no fix text:\n{said(cp)}"
     _unchanged(org, watched, before, 0, shape)
-    assert memory_rows(org.roots["beta"]) == {} and memory_rows(org.roots["alpha"]) == {}
+    assert org.rows("beta") == {} and org.rows("alpha") == {}
 
 
 @pytest.mark.parametrize("where", ["inside", "outside", "home-memdir"])
@@ -214,11 +214,11 @@ def test_an_unregistered_store_is_named_not_found_from_the_cwd(org, where):
     if where == "outside":
         assert res["store"] == "no store", res["store"]
         assert "no store" in str(res["bridge"]), res["bridge"]
-        assert memory_rows(gamma) == {}
+        assert org.rows("gamma") == {}
     else:
         assert "held (plan-27 Q4)" in str(res["bridge"]), res["bridge"]
         assert not list(org.rmx_home.glob("catalog*.duckdb")), "the global store was written"
-    assert memory_rows(org.roots["alpha"]) == {} and memory_rows(org.roots["beta"]) == {}
+    assert org.rows("alpha") == {} and org.rows("beta") == {}
 
 
 # =============================================================================================
@@ -235,7 +235,7 @@ def test_preview_changes_nothing_and_names_every_class(org):
     mem = fill_memdir(org.memdir("beta"))
     org.bridge("beta", mem)
     org.seed_legacy("beta", mem, "project_two.md")
-    before, rows_before = snapshot(mem), memory_rows(org.roots["beta"])
+    before, rows_before = snapshot(mem), org.rows("beta")
     cp = org.organise(mem)
     assert cp.returncode == 0, said(cp)
     for word in ("duplicate_ids", "misfiled_savestates", "unplaceable", "by_prefix",
@@ -246,7 +246,7 @@ def test_preview_changes_nothing_and_names_every_class(org):
     assert cp.returncode == 0, said(cp)
     res = as_json(cp)
     _unchanged(org, mem, before, 0, "preview")
-    assert memory_rows(org.roots["beta"]) == rows_before, "the preview wrote the store"
+    assert org.rows("beta") == rows_before, "the preview wrote the store"
     plan = res["plan"]
     assert moves_of(mem, plan["moves"]) == MOVES, plan["moves"]
     assert rels(mem, plan["by_prefix"]) == BY_PREFIX, plan["by_prefix"]
@@ -564,7 +564,7 @@ def test_apply_refuses_when_the_resolved_daemon_is_down(org):
     assert cp.returncode == 2, said(cp)
     assert "rmx daemon start" in _out(cp), said(cp)
     _unchanged(org, mem, before, 0, "daemon down")
-    assert memory_rows(org.roots["beta"]) == {}
+    assert org.rows("beta") == {}
 
 
 # =============================================================================================
@@ -735,7 +735,7 @@ def test_check_fails_on_each_finding_and_writes_nothing(org, case):
         (mem / "MEMORY.md").write_text(index_text([], prose=_prose_over(0.94)), encoding="utf-8")
         gmd(mem, "project_late.md", mtype="project")
         word = "refuse(prose-share)"
-    before, rows_before = snapshot(mem), memory_rows(org.roots["beta"])
+    before, rows_before = snapshot(mem), org.rows("beta")
     cp = org.organise(mem, "--check")
     assert cp.returncode == want, said(cp)
     out = _out(cp)
@@ -747,7 +747,7 @@ def test_check_fails_on_each_finding_and_writes_nothing(org, case):
         for w in ("type_mismatch", "by_prefix", "unplaceable"):
             assert w in out, f"--check does not report {w}:\n{said(cp)}"
     _unchanged(org, mem, before, 0, f"--check ({case})")
-    assert memory_rows(org.roots["beta"]) == rows_before, "--check wrote the store"
+    assert org.rows("beta") == rows_before, "--check wrote the store"
 
 
 # =============================================================================================
@@ -770,7 +770,7 @@ def test_apply_repairs_sticky_rows_once(org):
     ap = org.organise(mem, "--apply", "--json")
     assert ap.returncode == 0, said(ap)
     assert count(as_json(ap)["forced"]) == 1, as_json(ap)["forced"]
-    assert memory_rows(org.roots["beta"])["savestate_misfiled"]["mtype"] == "project"
+    assert org.rows("beta")["savestate_misfiled"]["mtype"] == "project"
     again = org.organise(mem, "--json")
     assert count(as_json(again)["plan"]["mtype_repair"]) == 0, said(again)
     ap2 = org.organise(mem, "--apply", "--json")

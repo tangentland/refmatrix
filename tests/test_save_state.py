@@ -342,7 +342,7 @@ def test_save_state_bridges_the_root_it_was_given(monkeypatch):
     beta, none in alpha. At base `finalize_save_state` passes no root, so the bridge takes
     `cli._root()` and the rows land in alpha."""
     from refmatrix import stm
-    from tests.memory_organise_support import gmd, make_org, memory_rows
+    from tests.memory_organise_support import gmd, make_org
     o = make_org(monkeypatch)
     try:
         o.start("alpha")
@@ -354,7 +354,7 @@ def test_save_state_bridges_the_root_it_was_given(monkeypatch):
         body = _mcp_save_state({"root": str(beta), "session": sess, "memory_dir": str(mem),
                                 "promote": False, "lint": False})
         mem_id = body["mem_id"]
-        rows_b, rows_a = memory_rows(beta), memory_rows(o.roots["alpha"])
+        rows_b, rows_a = o.rows("beta"), o.rows("alpha")
         assert not ({mem_id, "feedback_r4"} & set(rows_a)), \
             f"the bridge wrote the caller's store alpha: {sorted(rows_a)}"
         assert {mem_id, "feedback_r4"} <= set(rows_b), \
@@ -379,19 +379,13 @@ def test_save_state_prints_the_organise_line_on_stderr_only(monkeypatch, case):
     absence case first runs a control save in the marked dir that must print the line, so the
     absence is the case's and not a missing feature. At base there is no line."""
     import json
-    import os
-    import rmx_sandbox
+    import subprocess
     from refmatrix import stm
-    from tests.held_writer import HeldWriterDaemon, spool_dir
     from tests.memory_organise_support import MARKER, make_org, organised_memdir, said
     o = make_org(monkeypatch)
     try:
         beta, sess = o.roots["beta"], f"r16-265-{case}"
-        if case == "incomplete":
-            hd = HeldWriterDaemon(beta, flush_s=3600)
-            o.held["beta"] = hd
-            rmx_sandbox.register_spawn(hd.pid, beta, "26.5 RED R16: beta's held-writer daemon")
-        else:
+        if case != "incomplete":
             o.start("beta")
         stm.Stm(beta, sess).record("input", "save the session in a marked memory dir")
         mem = organised_memdir(o.memdir("beta"))
@@ -411,15 +405,17 @@ def test_save_state_prints_the_organise_line_on_stderr_only(monkeypatch, case):
             assert _has_organise_line(cp.stderr), f"no organise line on stderr\n{said(cp)}"
             assert not _has_organise_line(cp.stdout), f"an organise line on stdout\n{said(cp)}"
         elif case == "incomplete":
-            sp = spool_dir(beta)
-            sp.mkdir(parents=True, exist_ok=True)
-            os.chmod(sp, 0o500)
-            hd.hold()
-            try:
-                cp = save("--timeout", "3", RMX_BRIDGE_WAIT_S="0.5")
-            finally:
-                os.chmod(sp, 0o700)
-                hd.release()
+            # The memory bridge is REFUSED (a real state: beta's catalog is committed to git,
+            # as in `test_git_hooks_and_store_guard.py`'s `tracked_repo`; no daemon), so the
+            # save ends in `SaveStateIncompleteError` after the handoff file is written.
+            def git(*args):
+                subprocess.run(["git", "-C", str(beta.parent), "-c", "user.name=t", "-c",
+                                "user.email=t@t", "-c", "commit.gpgsign=false", *args],
+                               check=True, capture_output=True, timeout=60)
+            git("init", "-q", "--template=")
+            git("add", "-A")
+            git("commit", "-q", "-m", "the store committed")
+            cp = save("--no-promote")
             assert cp.returncode != 0 and "Error:" in cp.stderr, \
                 f"fixture: the save did not end incomplete\n{said(cp)}"
             assert _has_organise_line(cp.stderr), f"no organise line on stderr\n{said(cp)}"
