@@ -355,10 +355,12 @@ def test_a_replay_of_the_log_equals_the_catalog(proj_inproc, monkeypatch, case):
 # outermost `transaction()` events go to a spool (`facts.log.txn`), appended to facts.log at
 # COMMIT and removed at ROLLBACK; a mutated fragment is copied first and restored at ROLLBACK.
 #
-# The planted `.committed` spool follows the lead's answer on its layout (red-331 question 1,
-# pick (a)): its first line is a JSON header `{"log_size": <facts.log bytes before the
-# append>}`, then the event lines exactly as they are appended. A leftover plain spool holds
-# event lines only. "The writer's open" is `Store(root)._connect()` (not read-only).
+# The planted `.committed` spool follows the lead's answer A1 (red-331 question 1, choice (c),
+# folded into the spec): the log's size before the append is in the NAME,
+# `facts.log.txn.committed.<size>`, set by the one rename at COMMIT, and the spool's bytes are
+# exactly the event lines to append (what the recovery's prefix check compares). A leftover plain
+# `facts.log.txn` holds event lines only. "The writer's open" is `Store(root)._connect()` (the
+# non-read-only open).
 # =============================================================================================
 
 def _store_at(prefix: str) -> "tuple[Path, Store]":
@@ -412,9 +414,13 @@ def _no_rows(root: Path, monkeypatch, base: Path) -> list:
 
 
 def _plant_committed(root: Path, log_size: int, events: bytes) -> Path:
-    p = root / "facts.log.txn.committed"
-    p.write_bytes(json.dumps({"log_size": log_size}).encode() + b"\n" + events)
+    p = root / f"facts.log.txn.committed.{log_size}"
+    p.write_bytes(events)
     return p
+
+
+def _committed_spools(root: Path) -> list:
+    return sorted(q.name for q in root.glob("facts.log.txn.committed.*"))
 
 
 def _events_blob(*names: str) -> bytes:
@@ -497,8 +503,9 @@ def test_a_rolled_back_transaction_writes_no_event_and_no_bit(monkeypatch, capfd
                 f"the drain set aside an entry whose transaction committed (facts.log could " \
                 f"not be appended after COMMIT): {out}; logs {d.__dict__.get('_logs')}"
             assert not entry.exists(), "the applied entry's pending file was not removed"
-            assert (root / "facts.log.txn.committed").exists(), \
-                "no .committed spool was left for the next writer open"
+            assert len(_committed_spools(root)) == 1, \
+                f"no facts.log.txn.committed.<size> spool was left for the next writer open: " \
+                f"{sorted(q.name for q in root.iterdir())}"
             return
         if case == "committed-scope":
             mark = log.stat().st_size
@@ -531,8 +538,9 @@ def test_a_rolled_back_transaction_writes_no_event_and_no_bit(monkeypatch, capfd
                 f"the post-COMMIT failure is {raised!r}, not a LogBehindError(committed=True)"
             assert s.get_entity("code", "src/committed.py") is not None, \
                 "the committed row is not in the catalog"
-            assert (root / "facts.log.txn.committed").exists(), \
-                "no .committed spool was left for the next writer open"
+            assert len(_committed_spools(root)) == 1, \
+                f"no facts.log.txn.committed.<size> spool was left for the next writer open: " \
+                f"{sorted(q.name for q in root.iterdir())}"
             return
         if case in ("leftover-spool", "leftover-committed-spool-half-appended",
                     "committed-spool-tail-not-its-prefix",
@@ -545,17 +553,17 @@ def test_a_rolled_back_transaction_writes_no_event_and_no_bit(monkeypatch, capfd
                 (root / "facts.log.txn").write_bytes(evs)
                 want, gone = orig, root / "facts.log.txn"
             elif case == "leftover-committed-spool-half-appended":
-                _plant_committed(root, len(orig), evs)
+                gone = _plant_committed(root, len(orig), evs)
                 log.write_bytes(orig + evs[: len(evs) // 2])
-                want, gone = orig + evs, root / "facts.log.txn.committed"
+                want = orig + evs
             elif case == "committed-spool-tail-not-its-prefix":
-                _plant_committed(root, len(orig), evs)
+                gone = _plant_committed(root, len(orig), evs)
                 tail = _events_blob("src/rewritten.py")
                 log.write_bytes(orig + tail)
-                want, gone = orig + tail, root / "facts.log.txn.committed"
+                want = orig + tail
             else:
-                _plant_committed(root, len(orig) + 4096, evs)
-                want, gone = orig, root / "facts.log.txn.committed"
+                gone = _plant_committed(root, len(orig) + 4096, evs)
+                want = orig
             s2 = Store(root)
             s2._connect()
             s2.close()
