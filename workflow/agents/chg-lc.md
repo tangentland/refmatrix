@@ -86,3 +86,33 @@ limits: tool_calls=400 commits=15 lane_runs=5 active_min=220
   last lane start), then report: one ch-bsd changeset review then covers fix-680 and the guard.
 
 limits: tool_calls=480 commits=18 lane_runs=6 active_min=260
+
+### A4 (the lead, 2026-12-08): fold bsd-350's review of the check part {#a4}
+
+**Kind:** change (the check part's fix round), one agent, no red run; bsd-350 re-runs its mutant
+A on your new sha. **Where:** this clone, branch `fix-680`, from `fc495c90`. bug-680's part
+(`1d8cf7c6`) merged to master in `4e0ab94c`; do not merge master. **Read** the review,
+`/Users/tholley/claude_tools/refmatrix/workflow/bullshit/bsd-680-fc495c90.md` (read-only, on
+master): `#b2`, `#m1`, `#m2`, `#m3`. 680-B1 (the deploy skew) is the lead's: this part merges in
+the 0.94.0 deploy step, so nothing to do for it here.
+
+1. **680-B2:** extend `test_builtin` (the four template-versions states) with bsd-350's six
+   states: `row-unstaged` (bump staged, row only in the work tree: fails), `template-removed`
+   (passes), `non-template-changed` as two states (a `templates/skills/__init__.py` edit and a
+   `templates/notes.md`: each passes), `merge-bumped-without-row` / `merge-bumped-with-row` (a
+   branch merged into the trunk: fails / passes).
+2. **M1:** the builtin also judges every template whose rows differ between the commit's old and
+   new `VERSIONS.json`; a state for it (a commit dropping a template's last row: fails).
+3. **M2:** rejoin the split comment above `BUILTINS`, say the sixth check is bug-635's class
+   guard (L599), and add `template-versions` to `rules builtin`'s help text
+   (`cli/admin_cmds.py:438`).
+4. **M3:** one `template_versions.parse(text, where)` that `load` and the builtin both call.
+5. **Run** `tests/test_instruction_checks.py` and `tests/test_hooks.py::test_template_versions`
+   once on a lane at your committed sha (`scripts/lane-mini.sh`); tally from the log.
+6. **Summary:** an `#a4` section with the sha, the tally and SA-10 per new state (which of
+   mutant A's three gates it kills), and `kind: change` on a line of its own.
+
+Report the sha to the lead. The `lane_runs` line keeps one spare: the deployed limit hook
+(bug-488) denies every tool at the limit until 0.94.0 deploys.
+
+limits: tool_calls=480 commits=12 lane_runs=8 active_min=260
