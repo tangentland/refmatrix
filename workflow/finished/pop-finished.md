@@ -75,6 +75,8 @@ The user, 2026-11-15: "append finished items to a pop-finished.md doc before del
 - [[finished-work#plan-13-retired-2026-12-06]] — Plan retired: plan-13, the cross-partition sweep (L512)
 - [[finished-work#release-0920-deployed]] — Release 0.92.0 deployed (2026-12-06): its release-plan row, as it stood
 - [[finished-work#release-0930-deployed]] — Release 0.93.0 deployed (2026-12-07): its release-plan row, as it stood
+- [[finished-work#queue-finished-2026-12-07]] — Queue row finished on 2026-12-07: 6d (the bus wake, deployed in 0.93.0, live check passed)
+- [[finished-pop-rewrites#bug-groups-2026-12-01]] — The open bug groups table (L420, 2026-12-01), retired by row 6b's triage
 
 {#entries-list}
 

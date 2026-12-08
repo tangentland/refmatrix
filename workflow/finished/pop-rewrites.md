@@ -636,3 +636,32 @@ on the other except at the points named here. The `group` column gives each row'
     on everything merged, and its full suite runs outside both groups ([[orchestration#full-suite]]).
 - **Agents:** a clone belongs to one group, registered in `scripts/lane-groups.conf` when it is
   dispatched. Every agent follows [[agent-operating-rules]].
+
+## Bug groups table retired 2026-12-07 {#bug-groups-2026-12-01}
+
+[[plan-of-plans#bug-groups]] as it stood when row 6b's triage ([[6b-triage]], approved L576,
+trimmed by L577) became the placement of every open registry row. {#bug-groups-2026-12-01-lead}
+
+The open rows of [[bug_registry#registry]] by code area, as the 2026-12-01 triage kept them (L420); row 6b's triage places every open row again (L504).
+One line per code area. A group is a bucket, not a fix group: release
+most ~5 rows by mechanism, one owner per code area per release ([[process-v2#bugs]], L370). Rows
+a queue row already carries are named in `slot`; every other row is post-mod by the freeze rule
+([[plan-of-plans#freeze-rule]]) and is re-evaluated against the mod before it is built.
+
+| group | area | open | ids | slot / owner |
+|---|---|---|---|---|
+| A | Store & graph integrity | 21 | 106 107 123 124 151 152 153 154 219 220 221 251 263 265 266 350 372 373 386 423 460 | 31.2: 107 219 266; 31.6: 221 251 265 372 373 386; T2 26.5: 220; refine queue 151-154 is one fix group |
+| B | facts.log, replay, replica | 9 | 119 120 121 186 247 248 259 260 262 | 31.2: 247 259 260 262; 16.6: 120 |
+| C | Retrieval & query | 14 | 075 086 165 218 223 234 235 236 238 312 313 314 315 323 | PQL/DSL 234 235 236 238 and content terms 313 314 315 323 are fix groups; plan-22: 086 |
+| D | rmx grep | 5 | 102 167 180 222 281 | plan-16 16.1-16.5 (post-mod); T0.9 (c): 281 |
+| E | Memory, STM & save-state | 13 | 100 103 104 208 213 233 317 320 332 342 343 354 449 | 24.6 (capture in the engine): 103 332; T2 26.5: 208 213; 31.4: 343; route-only: 317; 24.2a's explicit session: 100 |
+| F | Daemon & hub | 11 | 099 136 194 203 207 210 226 286 322 426 485 | W1: 286; plan-23: 099 136 |
+| G | Budget & latency (verb-side) | 9 | 097 182 185 237 243 246 306 337 429 | 30.4: 243; 30.5: 246; plan-31's bulk GMD ingest: 185 |
+| H | CLI errors & env knobs | 10 | 096 125 188 201 232 250 321 355 459 463 | env knobs 188 459 are one fix group |
+| I | Generated config, practices, instruction units | 15 | 169 261 324 333 356 390 395 396 438 442 443 444 447 448 480 | **row 1 (window 1, before 2026-12-07): 390 396**; I1.b3: 333; H1.c: 438; H1.d: 442; 31.5: 261; agent-limits dispatch hold (a change): 480 |
+| J | Process tooling (checks, scripts, docs) | 20 | 346 371 385 397 399 402 439 445 446 450 451 453 454 455 458 465 468 469 484 486 | **row 3 (window 2): 399**; `seen-failing` 439 453 454 455 is one fix group (454 = open finding 0902-r1-B1) |
+| K | Test isolation & suite | 11 | 189 282 289 291 298 305 327 328 339 432 440 | T0.9: 282 289; T1: 291 305 |
+| L | Eval harnesses | 2 | 055 471 | **row 6 (24.0's harness HOME): 471** |
+| M | Hook text and capture noise | 1 | 483 | 483 (its state reap): post-mod |
+
+{#bug-groups-2026-12-01-body}
