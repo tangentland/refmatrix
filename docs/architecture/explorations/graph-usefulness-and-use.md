@@ -62,8 +62,8 @@ Measured 2026-12-08 on a read-only copy of the dev store's `catalog.read.duckdb`
   reach disjoint rows; a split block reads 19/46 at 4 KB post hoc (POP row 36). {#known-replay}
 - **Pull is not the target.** An agent pulling from raw logs with SQL and full-text search beats
   memory systems on question-answering benchmarks (Hatchery, 2026-12-02), but those benchmarks
-  ask first; rmx's job is the item that arrives unasked. A pull arm is at most a ceiling for
-  what is findable (`project_intuition_context_butler`). {#known-pull}
+  ask first; rmx's job is the item that arrives unasked, and no pull arm is run (L595,
+  `project_intuition_context_butler`). {#known-pull}
 
 ## Options touched on {#options}
 

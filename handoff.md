@@ -36,13 +36,12 @@ user's word, L590). {#active-goal-body}
   fix; clone `/Volumes/littlebig/refmatrix-bsd-331`, report `workflow/bullshit/bsd-331-8c40228d.md`);
   green-332 parked until CF2 merges (clone `/Volumes/littlebig/refmatrix-green-332` at `9aca6315`).
 - **Merged today:** chg-lc (`a75291fe`), chg-w1 (`be7abd88`), arch-wh's three specs (`d93815b3`:
-  row wh, 36.9 with L593's memory migration, 36.10). Pending user decisions: (1) answered: L594, POP row gx (graph usefulness and use, an exploration); (2) withdrawn by the user's intuition correction: a raw-log pull arm is at most a
-  ceiling baseline, never the target ([[project_intuition_context_butler]]).
+  row wh, 36.9 with L593's memory migration, 36.10). Pending user decisions: (1) answered: L594, POP row gx (graph usefulness and use, an exploration); (2) answered: L595, no raw-log pull arm; (3) answered: L596, the memory migration on this project's dir only.
 - **Done (L590, L591):** the littlebig cull (153 archived and removed, archive
   `/Volumes/littlebig/refmatrix-archive-2026-12-07`); window 1 judged ([[window1-review-2026-12-07]]): two
   guards to `deny` and bug-660-663 in 0.94.0; the limits keep their defaults.
 - **0.94.0:** bug-488's fix in row lc (deny only a further lane start at the limit, L590); fix-cc first,
-  then the first wave (33.1, 33.2, 35.0, 35.3, 35.4, 6b's groups). Next Q is Q348; next L is L595; next
+  then the first wave (33.1, 33.2, 35.0, 35.3, 35.4, 6b's groups). Next Q is Q350; next L is L597; next
   bug is bug-667 (bug-665 allocated to green-331, A2).
 
 ## This session {#did}
