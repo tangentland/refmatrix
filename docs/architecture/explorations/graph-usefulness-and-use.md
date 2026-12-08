@@ -171,7 +171,8 @@ sense, and the Penn tagger's tag for a word WordNet lacks. Per term:
    doc id), so `[[bsd-331-8c40228d#b-1]]` and every other report's `#b-1` are one concept `b_1`
    (264 links). At least 2,341 such concepts and 11,033 links; a lower bound, since an anchor
    name first met as a body word keeps the word's concept (`root`, `why`, `lead`). A structural
-   graph needs that first: a wikilink as an edge to the node it resolves to. {#opt-structural-today}
+   graph needs that first: a wikilink as an edge to the node it resolves to: bug-667, at the end of 0.94.x (L598).
+   {#opt-structural-today}
 
 rel: derives-from -> [[ledger-rulings#rulings]] {row="L597"}
 
