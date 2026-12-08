@@ -1985,12 +1985,16 @@ ROUTE_PLANTS = {
     "anchors_removed": ("removed", 1), "anchors_removed_names": ("removed", ["rdoc#two"]),
     "links_cleared": ("rel-dropped", None),
     "commit_unresolved": ("commit", 1),
-    "skipped_unparseable": {"sync": _SYNC_PRECHECK, "ingest": ("unparseable", 1)},
+    "skipped_unparseable": {"sync": _SYNC_PRECHECK, "ingest": ("unparseable", 1),
+                            "background": _SYNC_PRECHECK},
     "memory_ownership_refused": ("ownership", 1),
     # since `d69e0976` (331b B2) `rmx sync` runs ingest's lenient GMD pass too
-    "skipped_non_gmd": {"sync": _LENIENT, "ingest": _LENIENT},
+    "skipped_non_gmd": {"sync": _LENIENT, "ingest": _LENIENT, "background": _LENIENT},
 }
-ROUTES = ("sync", "ingest")
+# `background` (bsd-350 pass 2, the lead's A5 ruling): the daemon's watch flush and async flush
+# call `sync_files` with no terminal, so their surface is the `sync.log` line `_sync_paths`
+# writes; each nonzero counter is a ` <name>=<n>` token there (n = the count, a list's length).
+ROUTES = ("sync", "ingest", "background")
 
 
 def _sample(ann: str, n: int, tag: str):
@@ -2080,6 +2084,8 @@ def _count(v) -> int:
 def _route(route: str, proj: Path, files: "list[Path]") -> str:
     from click.testing import CliRunner
     from refmatrix import cli as cli_mod
+    if route == "background":
+        return _route_background(proj, files)
     if route == "sync":
         args = ["sync", "--project-root", str(proj), "--semantic"]
         for p in files:
@@ -2089,6 +2095,31 @@ def _route(route: str, proj: Path, files: "list[Path]") -> str:
     r = CliRunner().invoke(cli_mod.main, args)
     return f"[exit {r.exit_code}]\n{r.output}" + (f"\n{r.exception!r}" if r.exception and not
                                                  isinstance(r.exception, SystemExit) else "")
+
+
+def _route_background(proj: Path, files: "list[Path]") -> str:
+    """The background flushes' route: `sync_files`, the call `_sync_watch_batch` and the async
+    flush's `flush_queue` make, with `rmx sync`'s `--semantic` so the plant does what it does on
+    the sync route. Its only surface is the store's `sync.log`: returns the lines this call
+    appended."""
+    from refmatrix.store import Store
+    from refmatrix.sync import sync_files
+    root = proj / ".refmatrix"
+    log = root / "sync.log"
+    n0 = len(log.read_text().splitlines()) if log.exists() else 0
+    s = Store(root)
+    s.init()
+    try:
+        sync_files(s, [str(p.resolve()) for p in files], project_root=proj, semantic=True)
+    finally:
+        s.close()
+    return "\n".join(log.read_text().splitlines()[n0:] if log.exists() else [])
+
+
+def sync_log_count(lines: str, name: str) -> "int | None":
+    """The `<n>` of the ` <name>=<n>` token on the sync.log line(s); None when no line has it."""
+    m = re.search(rf"(?:^|\s){re.escape(name)}=(\d+)(?=\s|$)", lines, re.M)
+    return int(m.group(1)) if m else None
 
 
 def _plant(plant: str, route: str, proj: Path, root: Path) -> str:
@@ -2143,7 +2174,8 @@ def _counters_for_params() -> list:
 def test_every_report_counter_reaches_every_route(counter, monkeypatch):
     """bsd-350 B1's route census (35.0 fix round). For each counter `IngestStats.report()`
     prints: `as_dict()` carries it, and its planted count reaches `rmx sync`'s and `rmx ingest`'s
-    output in `report()`'s words, each on a throwaway store under a short root. The
+    output in `report()`'s words, and the background flushes' `sync.log` line as a
+    ` <name>=<n>` token (A5), each on a throwaway store under a short root. The
     `(derivation)` case proves the census sees a counter added later (a planted subclass field)
     and that every field has a sample; a table entry naming no report() counter fails too."""
     from refmatrix.ingest_gmd import IngestStats
@@ -2186,6 +2218,16 @@ def test_every_report_counter_reaches_every_route(counter, monkeypatch):
             o = _plant(plant, route, proj, root)
         finally:
             shutil.rmtree(base, ignore_errors=True)
+        if route == "background":
+            got = sync_log_count(o, counter)
+            n = _count(want) if want is not None else None
+            if got is None:
+                misses.append(f"background sync_files (plant {plant}): no ` {counter}=<n>` "
+                              f"token on the sync.log line(s):\n{o or '(no line)'}")
+            elif (n is not None and got != n) or (n is None and got < 1):
+                misses.append(f"background sync_files: sync.log says {counter}={got}, the "
+                              f"plant makes {n if n is not None else 'at least 1'}")
+            continue
         m = pat.search(_norm(o))
         if not m:
             misses.append(f"rmx {route} (plant {plant}): no {line!r}-shaped line for {counter}; "
