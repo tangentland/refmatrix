@@ -550,11 +550,13 @@ def test_an_adr_cross_reference_survives_a_sync_of_its_citer(proj_inproc, citer,
 
 @pytest.mark.parametrize("first", ["rmx-sync", "rmx-ingest"])
 def test_an_id_only_doc_gets_no_relpath_twin_and_no_tombstone_on_any_route(proj_inproc, first):
-    """bsd-331 M2: `rmx ingest` names `docs/stance.md` (`id:`, no `gmd:`) by its id; sync's
-    strict rule named it by its relpath, so each sync made a relpath row (an id, an `entity`
-    event, a slot) and the next ingest tombstoned it. Through `rmx sync`, `rmx ingest` and
-    `rmx sync` again (after an edit), in either order of the first two: no `docs/stance.md`
-    doc row at any step, and no `tombstone` in the log."""
+    """bsd-331 M2, as the lead ruled it (A5 (b), with L329 (2)'s guard): a plain `.md` with
+    `id:` and no `gmd:` is named by its PATH on both routes. At 8c40228d `rmx ingest` named
+    `docs/stance.md` by its id while sync named it by its relpath, so each sync re-made the
+    relpath row and the next ingest tombstoned it. Through `rmx sync`, `rmx ingest` and
+    `rmx sync` again (after an edit), in either order of the first two: after every step ONE
+    doc row `docs/stance.md`, no row named by the id (`practice-walrus-stance`, or one of its
+    anchors), and no `tombstone` in the log."""
     base, proj, root = proj_inproc
     p = _write(proj / "docs" / "stance.md", _LENIENT_ID)
     sync = ["sync", "--project-root", proj, "--semantic", "-f", p.resolve()]
@@ -567,11 +569,15 @@ def test_an_id_only_doc_gets_no_relpath_twin_and_no_tombstone_on_any_route(proj_
         if what.startswith("edit"):
             _write(p, _LENIENT_ID.replace("walrus-driven.", "walrus-driven, edited."))
         _invoke(args)
-        twins = _with_store(root, lambda s: s._connect().execute(
-            "SELECT count(*) FROM entities WHERE kind = 'doc' AND name = 'docs/stance.md'"
-        ).fetchone()[0])
-        if twins:
-            problems.append(f"a relpath twin docs/stance.md after {what}")
+        by_path, by_id = _with_store(root, lambda s: s._connect().execute(
+            "SELECT count(*) FILTER (WHERE name = 'docs/stance.md'), "
+            "count(*) FILTER (WHERE name = 'practice-walrus-stance' "
+            "OR name LIKE 'practice-walrus-stance#%') FROM entities WHERE kind = 'doc'"
+        ).fetchone())
+        if by_path != 1:
+            problems.append(f"{by_path} doc row(s) docs/stance.md after {what}, not 1")
+        if by_id:
+            problems.append(f"{by_id} id-named practice-walrus-stance row(s) after {what}")
     tombs = [e.get("name") for e in _events_from(root, 0) if e.get("op") == "tombstone"]
     if tombs:
         problems.append(f"tombstone event(s) for {tombs}")
