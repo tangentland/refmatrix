@@ -389,7 +389,8 @@ with 36.1, 36.8, 35.0 and row wh merged). {#red-lead}
 - **SA-8 handoff:** writing items' scopes (36.2 backfill, 36.3 classify), drift comparison and the
   `gone?` sweep (36.3), the action match at tool calls and process detection (36.4), the brief's
   task side (36.5), skill anchors as nodes (36.2), a process topic's `signals` (36.4), and
-  36.10's `# rel:` block (its own spec, `task-36.10-code-rel-block`). Nothing else.
+  36.10's `# rel:` block and its `blocks` action on this verb ([[task-36.10-code-rel-block#d4-drift]]).
+  Nothing else.
 - **SA-9 the number:** `section_fp` is compared with the toolkit's extent hash (T9), and the
   recorder's fp with the bridge's topic `fp` (T9, AC-9).
 - **SA-10 power:** every RED E line is a missing command, builtin, code or link.
