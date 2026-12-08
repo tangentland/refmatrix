@@ -1419,7 +1419,9 @@ def declared_kinds(texts: "list[str]") -> "set[str]":
 # claim (`no mutant survived`, `0 survivors`) is no survivor, and neither is prose ABOUT mutants
 # that names none: perf-cc's report failed its own merge on its F8 sentence, "a surviving mutant
 # that it records is reported twice" (bug-637).
-_SURVIVE_RE = re.compile(r"(?i)\bsurviv(?:ed|es|ing|ors?)\b")
+# bug-702 (with bug-685's anchor id): a survive word joined to a name by `-` or `_` is part of
+# the name (`changed-summary-added-survivor-row`, `{#fold2-survivors-body}`), never a record.
+_SURVIVE_RE = re.compile(r"(?i)(?<![\w-])surviv(?:ed|es|ing|ors?)(?![\w-])")
 _NO_SURVIVE_RE = re.compile(
     r"(?i)\b(?:no|none|zero|0)\s+(?:[\w-]+\s+){0,2}?surviv(?:ed|es|ing|ors?)\b")
 _MUTANT_ID_RE = re.compile(
@@ -1430,13 +1432,10 @@ _KILLED_BY_RE = re.compile(
     r"(?i)\bkilled\s+by\b[^|]*?`?(?P<file>[\w./-]+\.py)::(?P<test>test\w*)(?![A-Za-z0-9_])")
 
 
-# bug-685: a `{#...}` anchor id is a name, not a claim (`{#fold2-survivors-body}`)
-_ANCHOR_ID_RE = re.compile(r"\{#[^}\s]*\}")
-
-
 def recorded_survivors(text: str, only: "set[int] | None" = None) -> "list[str]":
     """bug-637: the lines of `text` that RECORD a surviving mutant: a mutation table's row, or
-    a line naming a mutant by its id, beside a (not negated) survive word outside an anchor id.
+    a line naming a mutant by its id, beside a (not negated) survive word that is not part of a
+    name (`_SURVIVE_RE`: an anchor id or a test id, bug-685, bug-702).
     `only`: the line numbers (1-based) to report, read in the whole text so a row keeps its
     table's header (bug-685: a changed summary's added lines)."""
     out: "list[str]" = []
@@ -1454,7 +1453,7 @@ def recorded_survivors(text: str, only: "set[int] | None" = None) -> "list[str]"
             continue                           # the separator row
         if only is not None and no not in only:
             continue
-        rest = _NO_SURVIVE_RE.sub(" ", _ANCHOR_ID_RE.sub(" ", ln))
+        rest = _NO_SURVIVE_RE.sub(" ", ln)
         if not _SURVIVE_RE.search(rest):
             continue
         in_mutation_table = row and header is not None and any(
