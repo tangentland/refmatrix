@@ -29,6 +29,7 @@ from refmatrix.store import Store
 from refmatrix.subproc import recv_frame, send_frame
 from tests.test_hooks_reproducible import _cmds
 import rmx_sandbox
+import ast
 import json
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
@@ -551,3 +552,177 @@ def test_a_cli_pool_write_past_its_deadline_still_runs(tmp_path, monkeypatch, op
         gate.set()
         cli.shutdown(wait=True)
         bg.shutdown(wait=True)
+
+
+# ---- bug-634: cli-pool reads never wait on the writer with no bound ----------------------------
+
+from tests.timing import HANG_GUARD_S  # noqa: E402
+
+
+def _held_writer_store() -> Path:
+    """The sandbox store, with one doc, so `stats` has rows to count."""
+    root = Path(os.environ["REFMATRIX_ROOT"])
+    st = Store(root)
+    st.init()
+    st.link("mentions", st.add_concept("bug634_probe"),
+            st.upsert_entity(kind="doc", name="bug634_doc.md"))
+    st.close()
+    return root
+
+
+def _timed_call(root: Path, op: str, args: dict, timeout: float) -> dict:
+    t0 = time.monotonic()
+    try:
+        resp = dm.call(root, op, args, timeout=timeout, retries=0)
+    except Exception as exc:  # the unbounded wait this test exists to catch
+        resp = {"ok": False, "error": f"no reply: {exc!r}"}
+    return {"op": op, "resp": resp, "s": time.monotonic() - t0}
+
+
+def test_stats_and_partition_list_answer_beside_a_held_writer_and_ping_survives():
+    """bug-634 (2026-12-08): `stats` (the hub's, `include_stale`) and `partition_list` waited on
+    the writer lock with no bound; behind a 5-minute `sync_since` on the live dev store they
+    filled the dispatcher pool ("20 of 20 workers still running"), ping went unanswered and the
+    hub watchdog killed the daemon. On a real daemon with its writer held and pools of 2 cli,
+    2 bg and 8 dispatcher workers, 14 such calls (more than both pools hold) each answer inside
+    their 8 s deadline from the read snapshot, saying `busy`; ping answers while they are in
+    flight; once the writer is free the next `stats` is whole. The read bound is the
+    test-sized knob (0.2 s); the real default is the next test's. Ping is asked as the
+    watchdog asks it (`WATCHDOG_PING_TIMEOUT_S`)."""
+    from refmatrix import hub as hub_mod
+    from tests.held_writer import HeldWriterDaemon
+    root = _held_writer_store()
+    stats_args = {"include_stale": True}
+    with HeldWriterDaemon(root, flush_s=3600, RMX_DAEMON_CLI_WORKERS=2,
+                          RMX_DAEMON_BG_WORKERS=2, RMX_DAEMON_READ_WRITER_WAIT_S=0.2) as hd:
+        assert dm.call(root, "snapshot", {"force": True}, timeout=300).get("ok")
+        before = dm.call(root, "stats", stats_args, timeout=60, retries=0)
+        assert before.get("ok") and "busy" not in before["result"], before
+        hd.hold()
+        try:
+            calls = [("stats", stats_args), ("partition_list", {})] * 7
+            with ThreadPoolExecutor(max_workers=len(calls) + 1) as ex:
+                futs = [ex.submit(_timed_call, root, op, a, 8.0) for op, a in calls]
+                time.sleep(0.2)               # the flood is in the daemon's pools
+                ping = ex.submit(dm.ping, root, timeout=hub_mod.WATCHDOG_PING_TIMEOUT_S)
+                got = [f.result(timeout=HANG_GUARD_S) for f in futs]
+                pinged = ping.result(timeout=HANG_GUARD_S)
+            assert hd.is_held(), "fixture: the hold ended before the replies"
+        finally:
+            hd.release()
+        after = dm.call(root, "stats", stats_args, timeout=60, retries=0)
+    bad = [g for g in got if not g["resp"].get("ok")]
+    assert not bad, f"{len(bad)} of {len(got)} reads did not answer beside the held writer: {bad}"
+    assert all("busy" in g["resp"]["result"] for g in got), got
+    assert pinged, "ping went unanswered while the reads were in flight"
+    for g in got:
+        res = g["resp"]["result"]
+        if g["op"] == "stats":
+            assert isinstance(res.get("stale_files"), list) and res.get("entities"), res
+        else:
+            assert res["daemon_partition"] in [r["name"] for r in res["rows"]], res
+    assert after.get("ok") and "busy" not in after["result"], after
+    assert after["result"]["entities"] == before["result"]["entities"], (after, before)
+    assert isinstance(after["result"].get("stale_files"), list), after
+
+
+def test_a_read_waits_for_the_writer_at_most_its_default_bound_or_half_its_deadline():
+    """bug-634, the real default: `READ_WRITER_WAIT_S` is 2 s, so a `stats` call with a 10 s
+    deadline beside a held writer answers `busy` from the snapshot after about 2 s; a call with
+    a 1 s deadline waits half of it (`_read_writer_wait_s`), leaving the rest for the snapshot
+    read, and still answers. The one test that sits out the default bound (rule 6)."""
+    from tests.held_writer import HeldWriterDaemon
+    assert dm.READ_WRITER_WAIT_S == 2.0
+    root = _held_writer_store()
+    with HeldWriterDaemon(root, flush_s=3600) as hd:
+        assert dm.call(root, "snapshot", {"force": True}, timeout=300).get("ok")
+        hd.hold()
+        try:
+            long = _timed_call(root, "stats", {"include_stale": True}, 10.0)
+            short = _timed_call(root, "stats", {"include_stale": True}, 1.0)
+            assert hd.is_held(), "fixture: the hold ended before the replies"
+        finally:
+            hd.release()
+    assert long["resp"].get("ok"), long
+    assert "past 2s" in long["resp"]["result"]["busy"], long
+    assert 1.8 <= long["s"] < 6.0, long
+    assert short["resp"].get("ok"), short
+    import re
+    waited = float(re.search(r"past ([0-9.]+)s", short["resp"]["result"]["busy"]).group(1))
+    assert 0.3 <= waited <= 0.5, short
+    assert short["s"] < 1.0, short
+
+
+# The cli-pool ops that may wait on the writer with no bound, each with its reason (bug-634's
+# census). Every other cli-pool op reaches the writer only through a bounded wait.
+_UNBOUNDED_WRITER_OK = {
+    "partition_add": "a write (CLI_WRITE_OPS): it waits for the writer by contract (bug-116)",
+    "partition_rename": "a write (CLI_WRITE_OPS): it waits for the writer by contract (bug-116)",
+    "stop": "a write (CLI_WRITE_OPS): the stop path bounds its own drain",
+    "snapshot": "it CHECKPOINTs the writer to copy it; a snapshot cannot answer for itself",
+}
+
+
+def _unbounded_writer_waits(tree, handlers: dict) -> list:
+    """Each `_daemon_bind(...)` with no `wait_s` (or `wait_s=None`), and each `_store_lock`
+    not handed to `_BoundedLock(...)`, reachable from `handlers` ({op: handler name}) through
+    module functions and `d.`/`self.` calls to `Daemon` methods in `tree`. A wait bounded by a
+    variable passes: `_read_with_fallback`'s `writer_wait_s` defaults to None (bug-633)."""
+    funcs = {n.name: n for n in tree.body if isinstance(n, ast.FunctionDef)}
+    meths = {m.name: m for c in tree.body if isinstance(c, ast.ClassDef) and c.name == "Daemon"
+             for m in c.body if isinstance(m, ast.FunctionDef)}
+    out: list = []
+
+    def walk(fn, seen, op):
+        if id(fn) in seen:
+            return
+        seen.add(id(fn))
+        handed = {id(a) for c in ast.walk(fn) if isinstance(c, ast.Call)
+                  and ast.unparse(c.func) == "_BoundedLock" for a in c.args}
+        for c in ast.walk(fn):
+            if isinstance(c, ast.Attribute) and c.attr == "_store_lock" and id(c) not in handed:
+                out.append(f"{op}: {fn.name}:{c.lineno} takes _store_lock with no bound")
+            if not isinstance(c, ast.Call):
+                continue
+            f = c.func
+            if isinstance(f, ast.Name) and f.id == "_daemon_bind":
+                w = next((k.value for k in c.keywords if k.arg == "wait_s"), None)
+                if w is None or (isinstance(w, ast.Constant) and w.value is None):
+                    out.append(f"{op}: {fn.name}:{c.lineno} _daemon_bind with no wait_s")
+            elif isinstance(f, ast.Name) and f.id in funcs:
+                walk(funcs[f.id], seen, op)
+            elif (isinstance(f, ast.Attribute) and isinstance(f.value, ast.Name)
+                  and f.value.id in ("d", "self") and f.attr in meths):
+                walk(meths[f.attr], seen, op)
+
+    for op, name in sorted(handlers.items()):
+        walk(funcs[name], set(), op)
+    return out
+
+
+def test_no_cli_pool_read_waits_on_the_writer_with_no_bound():
+    """bug-634's class guard: a cli-pool op outside `_UNBOUNDED_WRITER_OK` reaches the writer
+    only through a bounded wait (`_bounded_read`, `_daemon_bind(wait_s=...)`, `_BoundedLock`).
+    The planted op below takes the writer as `stats` did before the fix, and must be named."""
+    planted = ast.parse(
+        "class Daemon:\n"
+        "    def _locked(self):\n"
+        "        with self._store_lock:\n"
+        "            pass\n"
+        "def _op_planted(d, args):\n"
+        "    with _daemon_bind(d, args.get('partition')):\n"
+        "        return d._st().stats()\n"
+        "def _op_planted_method(d, args):\n"
+        "    d._locked()\n"
+        "def _op_planted_ok(d, args):\n"
+        "    with _daemon_bind(d, wait_s=_read_writer_wait_s()):\n"
+        "        return _BoundedLock(d._store_lock)\n")
+    hits = _unbounded_writer_waits(planted, {"p": "_op_planted", "m": "_op_planted_method",
+                                             "ok": "_op_planted_ok"})
+    assert [h.split(":")[0] for h in hits] == ["m", "p"], hits
+    assert set(_UNBOUNDED_WRITER_OK) - {"snapshot"} == set(dm.CLI_WRITE_OPS)
+    tree = ast.parse(Path(dm.__file__).read_text())
+    handlers = {op: dm.OPS[op].__name__ for op in dm.CLI_OPS - set(_UNBOUNDED_WRITER_OK)}
+    assert "stats" in handlers and "partition_list" in handlers
+    found = _unbounded_writer_waits(tree, handlers)
+    assert not found, "a cli-pool read waits on the writer with no bound:\n" + "\n".join(found)
