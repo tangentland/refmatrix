@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import difflib
 import json
+import os
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -37,6 +38,9 @@ for f in FILES:
     for q in P[f].scopes:
         if q != "<module>":
             QUAL_FILES.setdefault(q, []).append(f)
+
+
+SET = os.environ.get("MEASLOC_SET", "")
 
 
 def build_index(keep_names: bool) -> dict:
@@ -214,10 +218,10 @@ def answer(site):
 
 
 def main():
-    sites = [json.loads(l) for l in open("sites.jsonl")]
+    sites = [json.loads(l) for l in open(f"sites{SET}.jsonl")]
     with ThreadPoolExecutor(8) as ex:
         ans = list(ex.map(answer, sites))
-    with open("answers.jsonl", "w") as f:
+    with open(f"answers{SET}.jsonl", "w") as f:
         for a in ans:
             f.write(json.dumps(a) + "\n")
     print(f"answers for {len(ans)} sites", file=sys.stderr)

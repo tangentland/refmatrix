@@ -5,12 +5,16 @@ Prints run-output-refind.txt to stdout."""
 from __future__ import annotations
 
 import json
+import os
 import math
 
 from common import BASE, SHAS, THETA_SENS
 from layers import P, QUAL_FILES, change_bucket
 
 LAYERS = ["L1", "L2", "L3", "L4", "L5a", "L5b"]
+
+
+SET = os.environ.get("MEASLOC_SET", "")
 
 
 def wilson(k, n, z=1.96):
@@ -36,7 +40,7 @@ def tclass(t, mode):
     if t["class"] in ("survived", "changed"):
         return t["class"]
     if mode != "blame" and t.get(mode):
-        return "survived"
+        return "changed" if mode == "d1" else "survived"
     return "gone"
 
 
@@ -89,12 +93,12 @@ def table(rows, keyf, layers, title):
 
 
 def main():
-    sites = [json.loads(l) for l in open("sites.jsonl")]
-    truth = {t["sid"]: t for t in map(json.loads, open("truth.jsonl"))}
-    ans = {a["sid"]: a for a in map(json.loads, open("answers.jsonl"))}
+    sites = [json.loads(l) for l in open(f"sites{SET}.jsonl")]
+    truth = {t["sid"]: t for t in map(json.loads, open(f"truth{SET}.jsonl"))}
+    ans = {a["sid"]: a for a in map(json.loads, open(f"answers{SET}.jsonl"))}
     back = {v: k for k, v in SHAS.items()}
     print(f"# (A) re-find at {BASE[:8]}: {len(sites)} sites")
-    for mode in ("blame", "f1", "f2"):
+    for mode in ("blame", "d1", "f1", "f2"):
         rows = []
         for s in sites:
             sid = f"{s['sha']}:{s['path']}:{s['line']}"

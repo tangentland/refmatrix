@@ -165,6 +165,18 @@ and by truth class. Shares carry Wilson 95% intervals.
   names a function in `src` (rules 1-2), the share with a function by text or fix commit, and
   the share naming a `src` `.py` path that resolves.
 
+### Supplement S (pre-registered after the main run, before S ran) {#method-supplement}
+
+Added after the main sample's truth was seen: 458 of its 480 sites survive verbatim, so it
+cannot tell the layers apart where they differ (changed and moved lines). **S** draws only lines
+reverse blame does not carry to the base: at each of the four shas, eligible statements (the
+main rule) whose blame commit is not `66ddc916`, grouped by scope, 60 scopes drawn uniformly
+without replacement (`random.Random("meas-loc-S:<sha>")`, fewer when fewer exist), one line
+each, main-sample sites excluded (`sample_s.py`). S is conditioned on the truth, so its shares
+are reported apart and never pooled with the main sample's. The truth, the layers, their
+parameters and the scoring are the main sample's unchanged, with D1 ([[#deviations]]) reported
+beside the primary truth as in the main sample.
+
 ### Not pre-registered, and so not claimed {#method-limits}
 
 The thresholds that a reader might want after seeing the curves (θ other than 0.3/0.5/0.7, a
@@ -185,7 +197,15 @@ Pending the run. {#for-bug-site-body}
 
 ## Deviations {#deviations}
 
-None yet. {#deviations-body}
+- **D1 (after looking at the main sample's 18 gone sites): cross-file pairing.** The
+  pre-registered chain pairs a changed line only inside its own file's hunk. Six of the 18 gone
+  sites left `cli.py` in the package split (`d9a48a37`), where the move also rewrote the line
+  (`console.print(` → `_cli.console.print(`), and others moved to a new module (`graphread.py`,
+  `backend.py`); A1's check could not see this, since it takes only lines whose literal is
+  unchanged. D1: when the own-file step finds no descendant (file deleted, pure deletion or
+  unpaired), pair against the added lines of every file in the same commit's diff, ratio ≥ 0.6
+  and a unique maximum. Reported beside the primary truth (`truth = d1`), both numbers; D1 maps
+  13 of the 18. {#d1}
 
 ## Asks {#asks}
 

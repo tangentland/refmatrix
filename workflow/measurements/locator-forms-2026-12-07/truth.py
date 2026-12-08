@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import difflib
 import json
+import os
 import re
 import subprocess
 import sys
@@ -109,12 +110,47 @@ def diff_sections(x: str, n: str) -> dict:
     return secs
 
 
-def step(x: str, path: str, line: int):
+def old_line_text(x: str, path: str, line: int) -> str:
+    t = show(x, path)
+    ls = t.splitlines() if t else []
+    return ls[line - 1].strip() if 0 < line <= len(ls) else ""
+
+
+def cross_file(x: str, n: str, path: str, line: int):
+    """D1 (deviation, after looking): the line left its file in N (a split or a move that
+    blame -C did not follow); pair it with the most similar added line in ANY file of N's diff,
+    ratio >= PAIR_RATIO and a unique maximum."""
+    old = old_line_text(x, path, line)
+    if not old:
+        return None, "d1-empty"
+    best, ties = (0.0, None), 0
+    for secs in diff_sections(x, n).values():
+        for sec in secs:
+            for a, b, c, d, minus, plus in sec["hunks"]:
+                for j, s in enumerate(plus):
+                    r = difflib.SequenceMatcher(None, old, s.strip(), autojunk=False).ratio()
+                    if r > best[0]:
+                        best, ties = (r, (sec["new"], c + j)), 0
+                    elif r == best[0] and r > 0:
+                        ties += 1
+    if best[0] >= PAIR_RATIO and ties == 0:
+        return (n, best[1][0], best[1][1], best[0]), "d1-cross-file"
+    return None, "d1-none" if best[0] < PAIR_RATIO else "d1-tie"
+
+
+def step(x: str, path: str, line: int, d1: bool = False):
     """The line `path:line` at commit x is changed or removed by NEXT[x]: its descendant
     (n, new path, new line, ratio) or None (gone), with a reason."""
     n = NEXT.get(x)
     if n is None:
         return None, "no-next"
+    res, why = _step(x, n, path, line)
+    if res is None and d1 and why in ("file-deleted", "deleted", "unpaired", "no-diff-section"):
+        return cross_file(x, n, path, line)
+    return res, why
+
+
+def _step(x: str, n: str, path: str, line: int):
     secs = [s for s in diff_sections(x, n).get(path, []) if not s["copy"]]
     if not secs:
         return None, "no-diff-section"
@@ -137,7 +173,7 @@ def step(x: str, path: str, line: int):
     return None, "no-hunk"
 
 
-def chain(site: dict) -> dict:
+def chain(site: dict, d1: bool = False) -> dict:
     start, path, line, edits, trail = site["sha"], site["path"], site["line"], 0, []
     for _ in range(CHAIN_MAX):
         b = blame_rev(start, path)
@@ -147,7 +183,7 @@ def chain(site: dict) -> dict:
         if x == BASE:
             return {"class": "survived" if edits == 0 else "changed", "path": xp, "line": xl,
                     "edits": edits, "trail": trail}
-        nxt, why = step(x, xp, xl)
+        nxt, why = step(x, xp, xl, d1)
         trail.append([x[:10], xp, xl, why])
         if nxt is None:
             return {"class": "gone", "why": why, "last": x, "edits": edits, "trail": trail}
@@ -166,13 +202,24 @@ def base_counts() -> dict:
     return cnt
 
 
+SET = os.environ.get("MEASLOC_SET", "")  # "" = the main sample, "-s" = the supplement
+
+
 def main():
-    sites = [json.loads(l) for l in open("sites.jsonl")]
+    sites = [json.loads(l) for l in open(f"sites{SET}.jsonl")]
     with ThreadPoolExecutor(12) as ex:
         list(ex.map(lambda k: blame_rev(*k), sorted({(s["sha"], s["path"]) for s in sites})))
     with ThreadPoolExecutor(12) as ex:
         truths = list(ex.map(chain, sites))
+    with ThreadPoolExecutor(12) as ex:
+        alt = list(ex.map(lambda st: chain(st[0], True) if st[1]["class"] == "gone" else None,
+                          zip(sites, truths)))
+    for t, a in zip(truths, alt):
+        t["d1"] = ({"path": a["path"], "line": a["line"], "trail": a["trail"]}
+                   if a and a["class"] in ("survived", "changed") else None)
     bc = base_counts()
+    if SET:
+        return finish(sites, truths, bc, {})
 
     # ---- the pre-registered check of A1 on the cli split
     lo, cli = SHAS[1000], "src/refmatrix/cli.py"
@@ -216,7 +263,10 @@ def main():
               file=f)
         print(f"  F2 forward blame -C -C maps {f2_hits} of the {len(lost)} lost lines, "
               f"{f2_right} to the literal's line", file=f)
+    finish(sites, truths, bc, fwd)
 
+
+def finish(sites, truths, bc, fwd):
     # ---- fallbacks, applied to sites the chain calls gone (reported beside the primary)
     for s, t in zip(sites, truths):
         t["f1"] = t["f2"] = None
@@ -231,7 +281,7 @@ def main():
         if s["sha"] in fwd and (s["path"], s["line"]) in fwd[s["sha"]]:
             fp, fl = fwd[s["sha"]][(s["path"], s["line"])]
             t["f2"] = {"path": fp, "line": fl}
-    with open("truth.jsonl", "w") as f:
+    with open(f"truth{SET}.jsonl", "w") as f:
         for s, t in zip(sites, truths):
             t["sid"] = f"{s['sha']}:{s['path']}:{s['line']}"
             f.write(json.dumps(t) + "\n")
