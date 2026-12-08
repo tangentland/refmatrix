@@ -502,11 +502,13 @@ def _sync_stale(project_root, semantic, *, batch: int) -> None:
     root = _cli._root()
     if not daemon_mod.ping(root):
         raise click.ClickException(
-            "--stale needs the daemon (it serves the authoritative stale list "
-            "and holds the Store open); start it and retry.")
+            "--stale needs the daemon (it holds the Store open and serves the "
+            "stale list: the writer's, or its read snapshot's when the writer is "
+            "busy, said on a line); start it and retry.")
     r = daemon_mod.call(root, "stats", {"include_stale": True}, timeout=60.0)
     if not r.get("ok"):
         raise click.ClickException(f"stats failed: {r.get('error')}")
+    _cli._say_busy(r["result"])
     sf = r["result"].get("stale_files") or []
     paths = [e["path"] for e in sf if e.get("status") == "stale"]
     missing = sum(1 for e in sf if e.get("status") == "missing")
