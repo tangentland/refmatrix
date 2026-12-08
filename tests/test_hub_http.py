@@ -1036,7 +1036,8 @@ def test_an_empty_bus_wait_is_a_count_not_a_row(make_hub, case):
     when the window has passed (checked on each wait; RED's knob `RMX_BUS_WAIT_COUNT_WINDOW_S`,
     default 3600, Q3) and at the host's stop. `rmx cli-log --summary` reads a count row as its
     `count`, so the totals are what they were with one row per wait."""
-    window = "1" if case == "window-end" else "3600"
+    # host-stop runs at the knob's real default (unset: 3600 s; A1 Q3, CLAUDE.md test rule 6)
+    window = {"window-end": "1", "host-stop": None}.get(case, "3600")
     hp = make_hub(f"r332{case[:2]}", RMX_BUS_WAIT_COUNT_WINDOW_S=window)
     c = hub_client(hp.home)
     sess = f"S-r332-{case}"

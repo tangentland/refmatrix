@@ -30,7 +30,6 @@ import signal
 import subprocess
 import sys
 import tempfile
-import threading
 import time
 from pathlib import Path
 
@@ -38,7 +37,6 @@ import pytest
 
 from refmatrix import daemon as dm
 from refmatrix import discovery, jsonl_ledger
-from refmatrix.store import Store
 from tests import task21_1_support as h
 from tests import telemetry_retention_support as T
 
@@ -777,118 +775,146 @@ def test_a_launchd_log_is_capped_at_start(store, monkeypatch, who):
 
 # ==== R13 (AC-13): the rotate event runs each subscriber once, off the request thread ===========
 
-def _daemon_in_process(root: Path):
-    d = dm.Daemon(root)
-    d.store = Store(root)
-    d.store.init()
-    d._request_snapshot = lambda: None
-    d.log_fh = (root / "rmxd.log").open("a", encoding="utf-8")
-    return d
+# The daemon a test subscriber runs in: the shipped `Daemon(root).serve_forever()` on the main
+# thread of a child process (the `tests/http_unix_support.py` HostDaemon shape). Once the daemon
+# answers ping, a thread registers the test subscribers through `retention.on_rotate` (after the
+# start's own built-ins) and writes `registered`. Each subscriber appends one JSON line per call
+# to the record file: its tag, its thread's name, the segment, the reason, and the rows the
+# rollup held for that segment when it ran. `hold` waits for the gate file; `boom` raises.
+_R13_CHILD = r'''
+import json, sys, threading, time
+from pathlib import Path
+root, rec, gate, spec = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3]), sys.argv[4]
+from refmatrix import daemon as dm, retention
+
+def sub(tag, hold, boom):
+    def fn(r, cls, seg, reason):
+        name = Path(str(seg)).name
+        rp = Path(r) / f"{cls}.rollup.jsonl"
+        rolled = 0
+        if rp.exists():
+            for ln in rp.read_text(encoding="utf-8").splitlines():
+                x = json.loads(ln) if ln.strip() else {}
+                if Path(str(x.get("segment"))).name == name and "unreadable" not in x:
+                    rolled += int(x.get("rows") or 0)
+        with rec.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps({"tag": tag, "thread": threading.current_thread().name,
+                                 "seg": name, "reason": reason, "rolled": rolled}) + "\n")
+        while hold and not gate.exists():
+            time.sleep(0.05)
+        if boom:
+            raise RuntimeError(f"probe-{tag} subscriber raised")
+    return fn
+
+def register():
+    while not dm.ping(root, timeout=0.5, retries=0):
+        time.sleep(0.05)
+    for item in spec.split(","):
+        tag, _, mode = item.partition(":")
+        retention.on_rotate(f"probe-{tag}", sub(tag, mode == "hold", mode == "boom"))
+    (rec.parent / "registered").write_text("1")
+
+threading.Thread(target=register, daemon=True).start()
+dm.Daemon(root).serve_forever()
+'''
 
 
-def _stop_in_process(d) -> None:
-    ev = getattr(d, "_factslog_stop", None)
-    if ev is not None:
-        ev.set()
-    t = getattr(d, "_factslog_thread", None)
-    if t is not None:
-        t.join(timeout=15)
-        assert not t.is_alive(), "the tick thread did not stop"
-    d.store.close()
-    d.log_fh.close()
+def _r13_daemon(root: Path, tmp: Path, spec: str, env: dict) -> subprocess.Popen:
+    (tmp / "registered").unlink(missing_ok=True)
+    log = (tmp / f"child-{spec.replace(':', '-').replace(',', '_')}.log").open("wb")
+    p = subprocess.Popen([sys.executable, "-c", _R13_CHILD, str(root), str(tmp / "calls.jsonl"),
+                          str(tmp / "gate"), spec], env=h.rmx_env(root, **env),
+                         cwd=str(root.parent), stdout=log, stderr=subprocess.STDOUT)
+    assert T.poll(lambda: (tmp / "registered").exists() or p.poll() is not None, 30.0)
+    assert p.poll() is None, (tmp / log.name).read_text(errors="replace")[-2000:]
+    return p
+
+
+def _r13_stop(root: Path, p: subprocess.Popen) -> None:
+    try:
+        T.stop_daemon(root)
+        p.wait(timeout=30)
+    finally:
+        if p.poll() is None:
+            p.kill()
+            p.wait(timeout=30)
+
+
+def _r13_calls(tmp: Path) -> "list[dict]":
+    p = tmp / "calls.jsonl"
+    return [json.loads(ln) for ln in p.read_text().splitlines()] if p.exists() else []
+
+
+def _summary_lines(root: Path, seg: str) -> "list[str]":
+    return [ln for ln in (root / "rmxd.log").read_text(encoding="utf-8").splitlines()
+            if "summary" in ln and seg in ln]
 
 
 @pytest.mark.parametrize("case", ["gate-order-raise", "restart", "long-interval"])
 def test_the_rotate_event_runs_each_subscriber_once_off_the_request_thread(store, monkeypatch,
-                                                                            case):
-    """AC-13 (D2b). An in-process `Daemon` (its tick started by `_start_factslog_compact_tick`,
-    which installs the registry and its built-ins `rollup`, `limits`, `summary`; RED's pick
-    Q4) with test subscribers registered through `retention.on_rotate`. `gate-order-raise`:
-    the append that closes a segment returns while the first test subscriber is held on a
-    gate; subscribers run on the tick thread, after the built-ins, in registration order, each
-    once per segment; one that raises is one `rmxd.log` line and the next still runs; one
-    `summary` line per close. `restart`: a second `Daemon` on the root (a restart) runs only the
-    subscriber the first never ran, and writes no second `summary` line. `long-interval`: with
-    the tick interval an hour, the close's rollup is in place within seconds (closes drive the
-    work, not the interval)."""
-    retention = importlib.import_module("refmatrix.retention")
+                                                                            tmp_path, case):
+    """AC-13 (D2b). A real daemon (`Daemon.serve_forever`, which installs the registry and its
+    built-ins `rollup`, `limits`, `summary` at start; A1 Q4) with test subscribers registered
+    through `retention.on_rotate` after the start; the daemon's own append (its verb host's
+    `cli.log` row for an `rmx verb run`) closes a 4 KiB segment. `gate-order-raise`: the verb
+    call returns while the first test subscriber is held on a gate; subscribers run on the tick
+    thread (`rmxd-factslog`, no new thread), after the built-in rollup, in registration order,
+    each once per segment; one that raises is said in `rmxd.log` and the next still runs; one
+    `summary` line per close. `restart`: a second daemon on the root runs only the subscriber
+    the first never had, and writes no second `summary` line. `long-interval`: with the tick
+    interval an hour the close's work is done within seconds (closes drive it)."""
+    importlib.import_module("refmatrix.retention")
     root = store
-    T.knobs(monkeypatch, now=None, seg=4 * KIB, tick="3600" if case == "long-interval" else "0.5")
-    path = root / "cli.log"
-    T.fill(path, "cli.log", nbytes=4 * KIB - 300, start_ts=time.time() - 600)
-    calls: "list[tuple]" = []
-    gate = threading.Event()
-    d = _daemon_in_process(root)
+    env = T.knobs(monkeypatch, now=None, seg=4 * KIB,
+                  tick="3600" if case == "long-interval" else "0.5")
+    T.fill(root / "cli.log", "cli.log", nbytes=4 * KIB - 300, start_ts=time.time() - 600)
+    spec = {"gate-order-raise": "a:hold,b:boom,c", "restart": "a",
+            "long-interval": "a"}[case]
+    p = _r13_daemon(root, tmp_path, spec, env)
     try:
-        d._start_factslog_compact_tick()
-        tick_thread = d._factslog_thread
-
-        def sub(tag, *, hold=False, boom=False):
-            def fn(r, cls, seg, reason):
-                rolled = T.rolled_rows(Path(r), cls, Path(str(seg)).name)
-                calls.append((tag, threading.current_thread() is tick_thread, Path(str(seg)).name,
-                              reason, rolled))
-                if hold:
-                    gate.wait(20)
-                if boom:
-                    raise RuntimeError(f"{tag} subscriber raised")
-            return fn
-
-        retention.on_rotate("probe-a", sub("a", hold=case == "gate-order-raise"))
-        if case == "gate-order-raise":
-            retention.on_rotate("probe-b", sub("b", boom=True))
-            retention.on_rotate("probe-c", sub("c"))
-        box: dict = {}
-
-        def _append() -> None:            # a request thread's append
-            box["res"] = jsonl_ledger.append_line(
-                path, T.line("cli.log", time.time(), 9_000), rotate_at=retention.rotate_at(root))
-        req = threading.Thread(target=_append, name="r332-request")
-        req.start()
-        req.join(timeout=10)              # a hang guard: the gate is held for 20 s
-        assert not req.is_alive() and not gate.is_set(), (
-            "the closing append did not return while a subscriber was held on its gate")
-        res = box["res"]
-        assert res.closed, "the append that filled the segment closed nothing"
-        seg = Path(str(res.closed)).name
-        assert T.poll(lambda: calls, 5.0), "no subscriber ran within 5 s of the close"
-        assert calls[0][1], "the subscriber ran off the tick thread"
-        assert calls[0][4] > 0, "a test subscriber ran before the built-in rollup"
+        r = _verb(root, "rmx_context", {"ref": "retention_probe"}, **env)
+        assert r.returncode == 0, r.stdout + r.stderr
+        assert not (tmp_path / "gate").exists()      # the call returned with the gate shut
+        segs = T.poll(lambda: T.segments(root, "cli.log"), 5.0)
+        assert segs, "the daemon's own append filled the segment and closed nothing"
+        seg = segs[0].name
+        calls = T.poll(lambda: _r13_calls(tmp_path), 5.0)
+        assert calls, "no subscriber ran within 5 s of the close"
+        assert calls[0]["thread"] == "rmxd-factslog", (
+            f"a subscriber ran off the tick thread: {calls}")
+        assert calls[0]["rolled"] > 0, "a test subscriber ran before the built-in rollup"
+        assert calls[0]["seg"] == seg, calls
         if case == "gate-order-raise":
             time.sleep(0.5)
-            assert [c[0] for c in calls] == ["a"], f"a subscriber ran past the held one: {calls}"
-            gate.set()
-            assert T.poll(lambda: [c[0] for c in calls] == ["a", "b", "c"], 5.0), calls
+            assert [c["tag"] for c in _r13_calls(tmp_path)] == ["a"], (
+                f"a subscriber ran past the held one: {_r13_calls(tmp_path)}")
+            (tmp_path / "gate").write_text("open")
+            assert T.poll(lambda: [c["tag"] for c in _r13_calls(tmp_path)] == ["a", "b", "c"],
+                          5.0), _r13_calls(tmp_path)
             log = (root / "rmxd.log").read_text(encoding="utf-8")
             assert "probe-b" in log and "RuntimeError" in log, "the raising subscriber is unsaid"
-        if case == "long-interval":
-            assert T.rolled_rows(root, "cli.log", seg) > 0, "the close's rollup is not in place"
-            return
-        time.sleep(1.5)                                   # three ticks: nothing runs twice
-        assert len(calls) == len(set(c[0] for c in calls)), f"a subscriber ran twice: {calls}"
+        if case != "long-interval":
+            time.sleep(1.5)                          # three ticks: nothing runs twice
+            tags = [c["tag"] for c in _r13_calls(tmp_path)]
+            assert len(tags) == len(set(tags)), f"a subscriber ran twice: {tags}"
     finally:
-        gate.set()
-        _stop_in_process(d)
-    summary = [ln for ln in (root / "rmxd.log").read_text(encoding="utf-8").splitlines()
-               if "summary" in ln and seg in ln]
-    assert len(summary) == 1, f"want one summary line for {seg}: {summary}"
+        (tmp_path / "gate").write_text("open")
+        _r13_stop(root, p)
+    assert len(_summary_lines(root, seg)) == 1, (
+        f"want one summary line for {seg}: {_summary_lines(root, seg)}")
     if case != "restart":
         return
-    calls.clear()
-    d2 = _daemon_in_process(root)
+    (tmp_path / "calls.jsonl").unlink()
+    p = _r13_daemon(root, tmp_path, "a,d", env)
     try:
-        d2._start_factslog_compact_tick()
-        tick_thread = d2._factslog_thread
-        retention.on_rotate("probe-a", sub("a"))
-        retention.on_rotate("probe-d", sub("d"))
-        assert T.poll(lambda: calls, 5.0), "the restart ran no missing subscriber"
+        assert T.poll(lambda: _r13_calls(tmp_path), 5.0), "the restart ran no missing subscriber"
         time.sleep(1.5)
-        assert [c[0] for c in calls] == ["d"], f"after a restart only the missing one: {calls}"
+        assert [c["tag"] for c in _r13_calls(tmp_path)] == ["d"], (
+            f"after a restart only the missing one runs: {_r13_calls(tmp_path)}")
     finally:
-        _stop_in_process(d2)
-    summary = [ln for ln in (root / "rmxd.log").read_text(encoding="utf-8").splitlines()
-               if "summary" in ln and seg in ln]
-    assert len(summary) == 1, f"the restart wrote a second summary line: {summary}"
+        _r13_stop(root, p)
+    assert len(_summary_lines(root, seg)) == 1, (
+        f"the restart wrote a second summary line: {_summary_lines(root, seg)}")
 
 
 # ==== R14 (AC-14): a ledger that never fills is cut by age ======================================
