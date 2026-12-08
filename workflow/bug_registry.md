@@ -156,7 +156,7 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-484 | 2026-12-01 | - | [green-242a's summary (#open, 2026-12-01): tools/split_maps/cli.json still lists under…](#bug-484) | open | - | 1 | docs-process | prose-only |
 | bug-485 | 2026-12-01 | - | [green-242's census (task 24.2 GREEN, 2026-12-01): embed_start, ingest_path_start,…](#bug-485) | open | - | 1 | daemon-concurrency | prose-only |
 | bug-486 | 2026-12-01 | - | [merging green-242 (task 24.2, 2026-12-01): the commit hook's seen-failing named 5…](#bug-486) | open | - | 1 | docs-process | prose-only |
-| bug-488 | 2026-12-01 | - | [full-0904 (ch-runner, brief limits: … lane_runs=1) started the one full-suite run its…](#bug-488) | open | - | 4 | other | prose-only (seen again twice… |
+| bug-488 | 2026-12-01 | - | [full-0904 (ch-runner, brief limits: … lane_runs=1) started the one full-suite run its…](#bug-488) | open | chg-lc `2eb6b3b2` (0.94.0, row lc) | 4 | other | tests/test_agent_limits.py::test_at_the_lane_limit_only_a_further_lane_start_is_denied |
 | bug-492 | 2026-12-01 | - | [the session start after a /clear (2026-12-01) said rmx handoff: 70 compaction hook…](#bug-492) | recurring | - | 3 | generated-config | tests/test_hook_wiring.py::test_agent_c… |
 | bug-493 | 2026-12-02 | - | [red-2610's lane run red-2610-base-supersedes at 2afb9323 (master ac5c4b26 under it):…](#bug-493) | open | - | 1 | test-isolation | prose-only |
 | bug-495 | 2026-12-02 | - | [rmx rules check: gmd-lint fail (commit check, commit 6f9e79f): (dangling-doc)…](#bug-495) | open | `db820132` | 1 | docs-process | prose-only |
@@ -1719,11 +1719,11 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Symptom:** full-0904 (ch-runner, brief `limits: … lane_runs=1`) started the one full-suite run its brief allowed, in the background, and the next call was denied: `LIMIT lane_runs 1/1`; it could not poll the log and, told to stop the run (L431), could not kill it (`pkill -TERM -P 97441; kill -TERM 97441` denied). The lead killed it. Raised to `lane_runs=2`, the agent's next run (the change set) put it at 2/2 at once, the same lock
 - **Files:** `src/refmatrix/agent_limits.py` (the stop at a limit), `.claude/skills/brief/SKILL.md` (item 8), `workflow/agents/full-0904.md`
 - **Root cause:** the limit stops the agent when the count REACHES N (L403: at a limit every tool but SendMessage is denied), and a lane run is counted when it starts, so the Nth run can never be watched; a background run (the only way to wait past 10 min) is left unattended. The lead's brief gave a one-run runner `lane_runs=1`
-- **Fix:** open (a change): at the lane limit deny only a further lane start (polls, reads and kills of the running one pass), or stop at an attempt past N; until then the brief skill's item 8 says a runner's `lane_runs` is its runs + 1
+- **Fix:** chg-lc `2eb6b3b2` (L590, POP row lc): at the `lane_runs` limit `agent_limits.Step.begin` denies only a call that starts a lane run (`_lane_reason`: the limit, `n/max`, the brief, the raise request); polls, reads, kills, edits and commits pass and are counted, so a brief's `lane_runs` is the runs the agent needs. The brief skill's item 8 says so (2.3.2) and the lead memory `feedback_runner_lane_limit_plus_one` (the runs + 1 rule) retires with it (the lead's: a memory write)
 - **Status:** open
 - **Tags:** agent-limits, lane, runner, brief
 - **Prior:** `none` / n/a / novel
-- **Seen:** 4 · family other · guard prose-only (seen again twice 2026-12-07 by wd-6b: at `lane_runs` 1/1 and 2/2 every tool but SendMessage was denied, Edit included, so the agent could neither fix its test nor commit its summary; and 2026-12-07 by fix-pins at 2/2, the lead having briefed the runs it needed, not plus one, after A1 added a run)
+- **Seen:** 4 · family other · guard tests/test_agent_limits.py::test_at_the_lane_limit_only_a_further_lane_start_is_denied (was prose-only; seen again twice 2026-12-07 by wd-6b: at `lane_runs` 1/1 and 2/2 every tool but SendMessage was denied, Edit included, so the agent could neither fix its test nor commit its summary; and 2026-12-07 by fix-pins at 2/2, the lead having briefed the runs it needed, not plus one, after A1 added a run)
 
 ### bug-492 {#bug-492}
 
