@@ -239,7 +239,7 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-644 | 2026-12-07 | - | [bsd-0931 M2 (2026-12-07): the bug-208 guard SAVE_STATE_WRITERS names six functions and…](#bug-644) | open | - | 1 | memory-session | prose-only |
 | bug-645 | 2026-12-07 | - | [bsd-0931 B2 (2026-12-07): L559 changed the ch-bsd pass rules and named ORCHESTRATION,…](#bug-645) | open | - | 2 | docs-process | prose-only |
 | bug-647 | 2026-12-07 | - | [fix-642 open item 2 (2026-12-07): an uncomposed project whose agent definition carries a…](#bug-647) | open | - | 1 | generated-config | prose-only |
-| bug-648 | 2026-12-07 | - | [bsd-0931, seen not rated (2026-12-07): tests/conftest.py:449-451, the repo_guard…](#bug-648) | open | - | 1 | docs-process | prose-only |
+| bug-648 | 2026-12-07 | - | [bsd-0931, seen not rated (2026-12-07): tests/conftest.py:449-451, the repo_guard…](#bug-648) | fixed `0252af4f` | `0252af4f` | 1 | docs-process | prose-only |
 | bug-649 | 2026-12-07 | - | [red-0931's census (2026-12-07, Q3): scripts/merge-master.sh:62-68 finds the dev…](#bug-649) | open | - | 1 | test-isolation | prose-only |
 | bug-650 | 2026-12-07 | - | [green-0931's verify run green0931-verify (2026-12-07):…](#bug-650) | open | - | 2 | generated-config | tests/test_hooks.py::test_packaged_temp… |
 | bug-651 | 2026-12-07 | - | [green-0931 open item 3 (2026-12-07): scripts/check-generated.sh's install-hooks --check…](#bug-651) | open | - | 1 | generated-config | prose-only |
@@ -2799,8 +2799,8 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Symptom:** bsd-0931, seen not rated (2026-12-07): `tests/conftest.py:449-451`, the `repo_guard` marker's text, says the lanes "add every marked test to every run"; since process v2 a task run adds none unless `LANE_GUARDS=1` (lane-verify item 2)
 - **Files:** `tests/conftest.py`
 - **Root cause:** the marker text predates process v2's guard rule
-- **Fix:** open: the text states `LANE_GUARDS=1` and that release runs add the guards
-- **Status:** open
+- **Fix:** overtaken by L608 (0940-CF1): a task run now carries the guards; green-0940cf's marker text says the lanes add every marked test to every run that names a whole test file, a task run included, `LANE_GUARDS=0` the one opt-out (`0252af4f`, branch `green-0940cf`; the lead records it fixed on master after the merge)
+- **Status:** fixed `0252af4f`
 - **Tags:** tests, lanes, stale-text
 - **Prior:** `none` / n/a / novel
 - **Seen:** 1 · family docs-process · guard prose-only

@@ -50,8 +50,9 @@ code your branch changed is read from the clone's files.
   with its logs on disk. A longer run waits inside the turn (Monitor on its log until the tally
   line), never by ending it.
 - Run your task's own tests (as GREEN, RED's and yours) at your committed sha; no importer
-  sweep, no repo guards (`lane-verify`; verification is the release's full suite). A test you
-  write that reads the repo's tree carries `@pytest.mark.repo_guard`.
+  sweep. The lanes add the repo guards to the run (L608; `LANE_GUARDS=0` the one opt-out), so a
+  guard your change turns red fails your run (`lane-verify`; verification is the release's full
+  suite). A test you write that reads the repo's tree carries `@pytest.mark.repo_guard`.
 - Seen failing first, as RED only: commit the test alone, run it on a lane at that sha, quote the
   E line. A change or a bug fix has no red run (L413-L415): run the brief's test once at your
   committed sha, and declare `kind: bug fix` or `kind: change` in your summary.
