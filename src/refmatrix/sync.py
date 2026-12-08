@@ -338,7 +338,14 @@ def _sync_one(s: Store, ap: Path, project_root: Path, gmd_paths: list,
     existed_before = s.get_entity(kind, rel) is not None
     # purge before re-add: drops stale per-function entities and any
     # linkages (semantic mentions, etc.) tied to the previous version.
-    if existed_before:
+    # EXCEPT an edited plain markdown doc (task 33.1 A2, bug-353's keep path): its row is
+    # kept in place, as `rmx ingest` keeps it, and the markdown semantic pass below replaces
+    # its record's previous output through `clear_record_output`'s `replacing_links` scope,
+    # which writes only the difference. Purged, every edge was unlinked and re-made and the
+    # row re-inserted, an `unlink` per link and an `entity` event per edit. An ADR doc keeps
+    # the purge: `_ingest_adr_semantics` does not replace its previous output.
+    keep_in_place = kind == "doc" and ext == ".md" and _is_adr_file(ap) is None
+    if existed_before and not keep_in_place:
         s.purge_path(str(ap))
     s.upsert_entity(kind=kind, name=rel, path=str(ap))
     s.mark_tracked(str(ap), ap.stat().st_mtime)

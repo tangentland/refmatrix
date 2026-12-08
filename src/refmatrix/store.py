@@ -275,6 +275,131 @@ _ENTITY_UPSERT_CONFLICT = (
     "canonical_name = COALESCE(entities.canonical_name, excluded.canonical_name)")
 
 
+class _ReplaceScope:
+    """One open `Store.replacing_links(keys)` scope (task 33.1 D3, bug-517): the keys a
+    re-derive would have cleared, and the weight each re-written key would carry on a row that
+    did not exist. `cleared` is set at exit: the `unlink` events its one `unlink_many` logged
+    (the meaning `links_cleared` keeps)."""
+
+    __slots__ = ("keys", "written", "cleared")
+
+    def __init__(self, keys: "set[tuple[str, int, int]]"):
+        self.keys = keys
+        self.written: "dict[tuple[str, int, int], float | None]" = {}
+        self.cleared = 0
+
+    def record(self, key: "tuple[str, int, int]", weight: "float | None", rule: str) -> None:
+        """The write sequence's weight on a fresh row: the first write inserts its weight; a
+        later one applies its mode's rule (`last`: last non-NULL, as `link()` and
+        `bulk_link(update_weight=True)`; `first`: first wins, as `bulk_link`'s default and
+        `link_many`)."""
+        if key not in self.written:
+            self.written[key] = weight
+        elif rule == "last" and weight is not None:
+            self.written[key] = weight
+
+
+_CONTENT_COLS = ("path", "tldr", "meta", "canonical_name")
+# A key absent from a keyed read (task 33.1 D3): not the same as a stored NULL weight.
+_MISSING = object()
+_UPDATE_TYPES = {"id": "int64", "path": "string", "tldr": "string", "meta": "string",
+                 "protected": "int64", "canonical_name": "string", "updated_at": "float64"}
+
+
+def _classify_entity_rows(con, pid: int, rows: "list[tuple]") -> "tuple[list, list, list]":
+    """Sort upsert payload rows `(partition_id, kind, name, path, tldr, meta_json, created_at,
+    updated_at, protected, canonical_name)` against the stored rows of the bound partition by
+    `_ENTITY_UPSERT_CONFLICT`'s own rules, which stay the definition (task 33.1 D1, bug-515):
+
+    - unchanged: every non-NULL input of path / tldr / meta (its `json.dumps` text) equals the
+      stored value, `protected` does not rise and `canonical_name` does not fill a NULL;
+    - changed: anything else on a stored key, with the set of columns that change;
+    - new: no stored row under `(partition_id, kind, name)`.
+
+    One keyed read for the whole batch (a point read for one row). Returns `(new, changed,
+    unchanged)`: `new` the payload rows; `changed` `(row, cols, id, has_concepts_row)`;
+    `unchanged` `(row, id, has_concepts_row)`. A conflict clause that rewrites an indexed
+    column deletes and re-inserts the row and draws a sequence id even when every value is
+    equal (17.0 M row slots for 211,244 live rows), so the upserts write only `new` and
+    `changed`, and `changed` only its own columns."""
+    if not rows:
+        return [], [], []
+    cols = ("SELECT e.kind, e.name, e.id, e.path, e.tldr, e.meta, e.protected, "
+            "e.canonical_name, c.id IS NOT NULL FROM entities e "
+            "LEFT JOIN concepts c ON c.id = e.id ")
+    if len(rows) == 1:
+        got = con.execute(cols + "WHERE e.partition_id = ? AND e.kind = ? AND e.name = ?",
+                          (pid, rows[0][1], rows[0][2])).fetchall()
+    else:
+        import pyarrow as pa
+        ktbl = pa.table({
+            "kind": pa.array([r[1] for r in rows], type=pa.string()),
+            "name": pa.array([r[2] for r in rows], type=pa.string()),
+        })
+        con._duck.register("_rmx_classify_keys", ktbl)
+        try:
+            got = con._duck.execute(
+                cols + "JOIN _rmx_classify_keys k ON e.kind = k.kind AND e.name = k.name "
+                "WHERE e.partition_id = ?", [pid]).fetchall()
+        finally:
+            con._duck.unregister("_rmx_classify_keys")
+    stored = {(r[0], r[1]): tuple(r)[2:] for r in got}
+    new: list = []
+    changed: list = []
+    unchanged: list = []
+    for r in rows:
+        st = stored.get((r[1], r[2]))
+        if st is None:
+            new.append(r)
+            continue
+        eid, path, tldr, meta, prot, canon, has_c = st
+        diff = set()
+        for col, val, cur in (("path", r[3], path), ("tldr", r[4], tldr), ("meta", r[5], meta)):
+            if val is not None and val != cur:
+                diff.add(col)
+        if int(r[8] or 0) > int(prot or 0):
+            diff.add("protected")
+        if canon is None and r[9] is not None:
+            diff.add("canonical_name")
+        if diff:
+            changed.append((r, frozenset(diff), int(eid), bool(has_c)))
+        else:
+            unchanged.append((r, int(eid), bool(has_c)))
+    return new, changed, unchanged
+
+
+def _write_changed_entities(con, changed: "list") -> None:
+    """One UPDATE per changed-column set, setting only those columns (task 33.1 D1), plus
+    `updated_at` when a content column changes (path, tldr, meta or a first canonical_name:
+    today's rule), so a `tldr` or `meta` change touches no indexed column."""
+    groups: "dict[frozenset, list]" = {}
+    for r, diff, eid, _c in changed:
+        groups.setdefault(diff, []).append((r, eid))
+    idx = {"path": 3, "tldr": 4, "meta": 5, "protected": 8, "canonical_name": 9}
+    for diff, items in groups.items():
+        names = sorted(diff)
+        if diff & set(_CONTENT_COLS):
+            names.append("updated_at")
+            idx_u = 7
+        else:
+            idx_u = None
+        payload = [(eid, *[(r[idx_u] if n == "updated_at" else r[idx[n]]) for n in names])
+                   for r, eid in items]
+        if len(payload) == 1:
+            con.execute(
+                f"UPDATE entities SET {', '.join(f'{n} = ?' for n in names)} WHERE id = ?",
+                (*payload[0][1:], payload[0][0]))
+            continue
+        bulk_write(
+            con,
+            f"UPDATE entities SET {', '.join(f'{n} = v.{n}' for n in names)} "
+            "FROM {view} v WHERE entities.id = v.id",
+            ["id", *names], payload,
+            types={k: _UPDATE_TYPES[k] for k in ("id", *names)},
+            view="_rmx_entity_changes",
+        )
+
+
 def _collapse_entity_payload(payload: "list[tuple]") -> "tuple[list[tuple], list[tuple]]":
     """Collapse `bulk_upsert_entity` payload rows sharing a (partition, kind,
     name) key into the ONE row whose upsert leaves what the row-by-row
@@ -531,6 +656,120 @@ def _json_obj(text: "str | None") -> "dict | None":
 
 def _log_enabled() -> bool:
     return os.environ.get("RMX_LOG", "1") not in ("0", "false", "False")
+
+
+# ---- the transaction's event spool (task 33.1 D4, bug-248) --------------------------------
+#
+# Inside the outermost `Store.transaction()` the events go to `facts.log.txn` beside the log,
+# never to facts.log: a ROLLBACK removes the spool, so a replay never brings back rows the
+# catalog did not commit (bug-248: the C2 hook-writes drain retried a rolled-back entry each
+# tick and logged its `memory_content` each time). At COMMIT the spool is renamed
+# `facts.log.txn.committed.<size>` (`<size>` = the log's size before the append: the one rename
+# commits it, and the spool's bytes stay exactly the lines appended; red-331 A1), appended to
+# facts.log and removed. A writer's open recovers what a crash left (`_recover_log_spools`).
+TXN_SPOOL_NAME = LOG_FILENAME + ".txn"
+TXN_COMMITTED_PREFIX = TXN_SPOOL_NAME + ".committed."
+TXN_REFUSED_PREFIX = TXN_SPOOL_NAME + ".refused-"
+# Spool paths a live Store of THIS process is writing or publishing: a second writer Store
+# opened on the same root (`link_canon`'s same-process connection) must not take them for a
+# crash's leftovers.
+_ACTIVE_SPOOLS: "set[str]" = set()
+
+
+class LogBehindError(OSError):
+    """A transaction COMMITTED, and appending its events to facts.log then failed (task 33.1
+    D4). `committed` is always True: the caller must not retry or reject what it applied. The
+    events wait in `facts.log.txn.committed.<size>` for the next writer open, which appends
+    them; until then the log is behind the catalog."""
+
+    committed = True
+
+    def __init__(self, spool: "Path", cause: BaseException):
+        super().__init__(f"facts.log append failed after COMMIT ({cause!r}); the events wait "
+                         f"in {spool.name} for the next writer open")
+        self.spool = spool
+        self.cause = cause
+
+
+def _spool_say(msg: str) -> None:
+    import sys
+    print(f"[rmx] {msg}", file=sys.stderr)
+
+
+def _refuse_spool(spool: "Path", why: str) -> "Path":
+    dest = spool.with_name(f"{TXN_REFUSED_PREFIX}{time.time_ns()}")
+    spool.rename(dest)
+    _spool_say(f"{spool.name} refused ({why}): nothing cut or appended; kept as {dest.name} "
+               f"for the lead (the catalog holds its rows; the next compact-log writes their "
+               f"events)")
+    return dest
+
+
+def _recover_log_spools(root: "Path") -> "dict[str, int]":
+    """At a writer's open: remove a leftover plain spool (its transaction never committed) and
+    recover each leftover `.committed.<size>` one so every committed event is in the log once
+    (task 33.1 D4 point 1). The log at the recorded size: the spool is appended whole. Larger:
+    the bytes past the size are compared with the spool's first bytes BEFORE anything is cut;
+    a prefix (a partial append of this spool) is cut back and the spool appended whole; not a
+    prefix, or a log smaller than the size, refuses it (renamed `.refused-<ts>`, said on
+    stderr and in `rmx daemon status`). Each recovery is one stderr line."""
+    out = {"removed": 0, "appended": 0, "refused": 0}
+    log = Path(root) / LOG_FILENAME
+    try:
+        names = [p for p in Path(root).iterdir() if p.name.startswith(TXN_SPOOL_NAME)]
+    except FileNotFoundError:
+        return out
+    committed: "list[tuple[int, Path]]" = []
+    for p in names:
+        if str(p) in _ACTIVE_SPOOLS or p.name.startswith(TXN_REFUSED_PREFIX):
+            continue
+        if p.name.startswith(TXN_COMMITTED_PREFIX):
+            tail = p.name[len(TXN_COMMITTED_PREFIX):]
+            if not tail.isdigit():
+                _refuse_spool(p, "its name holds no log size")
+                out["refused"] += 1
+                continue
+            committed.append((int(tail), p))
+            continue
+        if p.name == TXN_SPOOL_NAME or p.name.startswith(TXN_SPOOL_NAME + "-"):
+            p.unlink()
+            _spool_say(f"{p.name} removed at the writer's open: its transaction never "
+                       f"committed")
+            out["removed"] += 1
+    for size, p in sorted(committed):
+        data = p.read_bytes()
+        cur = log.stat().st_size if log.exists() else 0
+        if cur < size:
+            _refuse_spool(p, f"facts.log is {cur} bytes, smaller than the recorded {size}")
+            out["refused"] += 1
+            continue
+        if cur > size:
+            with open(log, "rb") as fh:
+                fh.seek(size)
+                tail = fh.read()
+            if not data.startswith(tail):
+                _refuse_spool(p, f"the {cur - size} bytes past {size} are not its prefix")
+                out["refused"] += 1
+                continue
+            with open(log, "r+b") as fh:
+                fh.truncate(size)
+        with open(log, "ab") as fh:
+            fh.write(data)
+        p.unlink()
+        _spool_say(f"{p.name} appended at the writer's open ({len(data)} bytes"
+                   + (f", a partial append of {cur - size} cut first" if cur > size else "")
+                   + ")")
+        out["appended"] += 1
+    return out
+
+
+def refused_log_spools(root: "Path") -> "list[str]":
+    """Names of the refused spools under `root`, for `rmx daemon status` (task 33.1 D4)."""
+    try:
+        return sorted(p.name for p in Path(root).iterdir()
+                      if p.name.startswith(TXN_REFUSED_PREFIX))
+    except FileNotFoundError:
+        return []
 
 # A single .refmatrix/ root can host multiple named partitions so several agents
 # can write to a shared store without colliding on (kind, name). Each entity
@@ -1248,6 +1487,14 @@ class Store:
         # replaying events through link()/upsert_entity() doesn't duplicate
         # them back into the log.
         self._replay_mode = False
+        # The outermost `transaction()`'s own state (task 33.1 D4, bug-248): the spool its
+        # events go to (None outside a scope), and the fragments it may have to restore,
+        # keyed by (binding, linkage) -> (a copy or None for "first loaded inside: evict",
+        # the dirty flag at first access). None outside a scope.
+        self._txn_spool: "Path | None" = None
+        self._txn_frag_saved: "dict[tuple, tuple] | None" = None
+        # Open `replacing_links` scopes, innermost last (task 33.1 D3).
+        self._replace_scopes: "list[_ReplaceScope]" = []
 
     def _fragment_binding(self) -> tuple:
         """The cache key for the current partition binding (bug-105)."""
@@ -1369,8 +1616,15 @@ class Store:
             return
         rec = {"ts": time.time(), "op": op, **fields}
         line = json.dumps(rec, sort_keys=True, ensure_ascii=False)
-        with self.log_path.open("a", encoding="utf-8") as f:
-            f.write(line + "\n")
+        self._append_log_text(line + "\n")
+
+    def _append_log_text(self, text: str) -> None:
+        """The one writer of event lines: facts.log outside a `transaction()`, its spool
+        inside one (task 33.1 D4). A spool write that fails raises inside the scope, so the
+        transaction rolls back and nothing is half logged."""
+        target = self._txn_spool if self._txn_spool is not None else self.log_path
+        with target.open("a", encoding="utf-8") as f:
+            f.write(text)
 
     def _log_events(self, records: "list[dict]") -> None:
         """Append MANY events in one open/write/close.
@@ -1388,8 +1642,7 @@ class Store:
             json.dumps({"ts": now, **rec}, sort_keys=True, ensure_ascii=False)
             for rec in records
         ]
-        with self.log_path.open("a", encoding="utf-8") as f:
-            f.write("\n".join(lines) + "\n")
+        self._append_log_text("\n".join(lines) + "\n")
 
     def _names_of(self, eids: "Iterable[int]") -> "dict[int, tuple[str, str]]":
         """(kind, name) for many entity ids in one query — the batch form of
@@ -1479,6 +1732,9 @@ class Store:
                 self.resolve_bound_id_readonly()
                 return self._conn
             con = self._backend.connect(self.db_path)
+            # A writer's open recovers the event spools a crash left (task 33.1 D4): a plain
+            # spool is removed, a `.committed.<size>` one appended once or refused.
+            _recover_log_spools(self.root)
             # The schema is created up-front by the native DDL
             # (refmatrix.duckdb_catalog): every table, index and column is
             # present from the start. Post-DDL `entities` columns
@@ -2213,41 +2469,41 @@ class Store:
         # `pending_embeddings` (vectors_updated_at < updated_at) re-stales every
         # row each cycle (the ~2709-vector re-embed tax), and replica-merge /
         # concept-timeline both read updated_at as "last real write".
-        cur = con.execute(
-            """
-            INSERT INTO entities(partition_id, kind, name, path, tldr, meta,
-                                 created_at, updated_at, protected,
-                                 canonical_name)
-            VALUES (?,?,?,?,?,?,?,?,?,?)
-            ON CONFLICT(partition_id, kind, name) DO UPDATE SET
-                path = COALESCE(excluded.path, entities.path),
-                tldr = COALESCE(excluded.tldr, entities.tldr),
-                meta = COALESCE(excluded.meta, entities.meta),
-                updated_at = CASE WHEN
-                    (excluded.path IS NOT NULL AND (entities.path IS NULL OR entities.path <> excluded.path))
-                 OR (excluded.tldr IS NOT NULL AND (entities.tldr IS NULL OR entities.tldr <> excluded.tldr))
-                 OR (excluded.meta IS NOT NULL AND (entities.meta IS NULL OR entities.meta <> excluded.meta))
-                 OR (entities.canonical_name IS NULL AND excluded.canonical_name IS NOT NULL)
-                THEN excluded.updated_at ELSE entities.updated_at END,
-                protected = GREATEST(entities.protected, excluded.protected),
-                canonical_name = COALESCE(entities.canonical_name,
-                                          excluded.canonical_name)
-            RETURNING id
-            """,
-            (pid, kind, name, path, tldr, meta_json, now, now, prot, canon),
-        )
-        eid = cur.fetchone()[0]
-        if kind == "concept":
+        # The probe first (task 33.1 D1, bug-515): an unchanged row writes no statement, draws
+        # no sequence id and logs nothing; a changed one updates only its own columns; only a
+        # new key reaches the INSERT, whose conflict clause stays as the guard.
+        row = (pid, kind, name, path, tldr, meta_json, now, now, prot, canon)
+        new, changed, unchanged = _classify_entity_rows(con, pid, [row])
+        if unchanged:
+            _r, eid, has_c = unchanged[0]
+            rose = False
+        elif changed:
+            _r, diff, eid, has_c = changed[0]
+            _write_changed_entities(con, changed)
+            rose = "protected" in diff
+        else:
+            cur = con.execute(
+                f"INSERT INTO entities({_ENTITY_UPSERT_COLS}) VALUES (?,?,?,?,?,?,?,?,?,?) "
+                f"{_ENTITY_UPSERT_CONFLICT} RETURNING id",
+                row,
+            )
+            eid = cur.fetchone()[0]
+            has_c = False
+            rose = bool(protected)
+        if kind == "concept" and not has_c:
             con.execute(
                 "INSERT OR IGNORE INTO concepts(id, description) VALUES (?, ?)",
                 (eid, (meta or {}).get("description")),
             )
+            self._maybe_commit(con)
+        if unchanged:
+            return eid
         self._maybe_commit(con)
         self._log_event(
             "entity",
             kind=kind, name=name, path=path, tldr=tldr, meta=meta,
         )
-        if protected:
+        if rose:
             self._log_event("protect", kind=kind, name=name, value=1)
         return eid
 
@@ -2260,8 +2516,9 @@ class Store:
 
         Each input row is `(kind, name, path, tldr, meta)`. Same on-conflict
         semantics as `upsert_entity` (path/tldr/meta COALESCE, protected
-        ratchets up only). Logging emits one entity event per row so the
-        fact log remains replayable.
+        ratchets up only). Logging emits one entity event per input row of a
+        new or changed key, so the fact log remains replayable; an unchanged
+        key writes and logs nothing (task 33.1 D1).
 
         Intended for the file-walk + metadata passes where N is in the
         thousands -- one set-based write (`backend.bulk_write`: an Arrow
@@ -2298,16 +2555,24 @@ class Store:
         touch_rows: list[tuple] = []
         if has_dups:
             write_rows, touch_rows = _collapse_entity_payload(payload)
-        bulk_write(
-            con,
-            f"INSERT INTO entities({_ENTITY_UPSERT_COLS}) "
-            f"SELECT {_ENTITY_UPSERT_COLS} FROM {{view}} "
-            f"{_ENTITY_UPSERT_CONFLICT}",
-            _ENTITY_UPSERT_COLS.split(", "),
-            write_rows,
-            types=_ENTITY_UPSERT_TYPES,
-            view="_rmx_bulk_entities",
-        )
+        # The probe first (task 33.1 D1, bug-515): one keyed read sorts the batch into new,
+        # changed and unchanged rows (the id read that ran after the write, moved before it).
+        # Only new rows reach the INSERT (its conflict clause stays as the guard); a changed
+        # row's UPDATE sets only its own columns; an unchanged row writes and logs nothing.
+        new, changed, unchanged = _classify_entity_rows(con, pid, write_rows)
+        if new:
+            bulk_write(
+                con,
+                f"INSERT INTO entities({_ENTITY_UPSERT_COLS}) "
+                f"SELECT {_ENTITY_UPSERT_COLS} FROM {{view}} "
+                f"{_ENTITY_UPSERT_CONFLICT}",
+                _ENTITY_UPSERT_COLS.split(", "),
+                new,
+                types=_ENTITY_UPSERT_TYPES,
+                view="_rmx_bulk_entities",
+            )
+        if changed:
+            _write_changed_entities(con, changed)
         if touch_rows:
             bulk_write(
                 con,
@@ -2320,36 +2585,41 @@ class Store:
                        "name": "string", "updated_at": "float64"},
                 view="_rmx_bulk_entity_touch",
             )
-        # Look up the ids keyed by (kind, name): register the keys as an Arrow
-        # table and JOIN, one scan of `entities` regardless of batch size. The
-        # old `(kind, name) IN (...)` list forced callers to chunk, and each
-        # chunk's IN-list scanned the table -- O(chunks) scans, pathological
-        # when re-ingesting into a large existing store.
+        id_by_key = {(r[1], r[2]): eid for r, _d, eid, _c in changed}
+        id_by_key.update({(r[1], r[2]): eid for r, eid, _c in unchanged})
+        needs_concept = {(r[1], r[2]) for r, _d, _e, has_c in changed if not has_c}
+        needs_concept.update((r[1], r[2]) for r, _e, has_c in unchanged if not has_c)
+        if new:
+            # The new rows' ids: one keyed read of just those keys.
+            import pyarrow as pa
+            ktbl = pa.table({
+                "kind": pa.array([r[1] for r in new], type=pa.string()),
+                "name": pa.array([r[2] for r in new], type=pa.string()),
+            })
+            con._duck.register("_rmx_id_keys", ktbl)
+            try:
+                id_rows = con._duck.execute(
+                    "SELECT e.kind, e.name, e.id FROM entities e "
+                    "JOIN _rmx_id_keys k "
+                    "ON e.kind = k.kind AND e.name = k.name "
+                    "WHERE e.partition_id = ?",
+                    [pid],
+                ).fetchall()
+            finally:
+                con._duck.unregister("_rmx_id_keys")
+            id_by_key.update({(r[0], r[1]): r[2] for r in id_rows})
+            needs_concept.update((r[1], r[2]) for r in new)
         keys = [(kind, name) for (kind, name, *_rest) in rows]
-        import pyarrow as pa
-        ktbl = pa.table({
-            "kind": pa.array([k for (k, _n) in keys], type=pa.string()),
-            "name": pa.array([n for (_k, n) in keys], type=pa.string()),
-        })
-        con._duck.register("_rmx_id_keys", ktbl)
-        try:
-            id_rows = con._duck.execute(
-                "SELECT e.kind, e.name, e.id FROM entities e "
-                "JOIN _rmx_id_keys k "
-                "ON e.kind = k.kind AND e.name = k.name "
-                "WHERE e.partition_id = ?",
-                [pid],
-            ).fetchall()
-        finally:
-            con._duck.unregister("_rmx_id_keys")
-        id_by_key = {(r[0], r[1]): r[2] for r in id_rows}
         ids: list[int] = [id_by_key[(k, n)] for (k, n) in keys]
-        # Concepts need a row in the concepts table; insert any missing.
-        concept_payload = [
-            (ids[i], (rows[i][4] or {}).get("description"))
-            for i in range(len(rows))
-            if rows[i][0] == "concept"
-        ]
+        # Concepts need a row in the concepts table: a new concept row, or a stored one
+        # missing it (no statement for the rest: a `DO NOTHING` per row is not free).
+        concept_payload = []
+        seen_c: set = set()
+        for i in range(len(rows)):
+            key = (rows[i][0], rows[i][1])
+            if rows[i][0] == "concept" and key in needs_concept and key not in seen_c:
+                seen_c.add(key)
+                concept_payload.append((ids[i], (rows[i][4] or {}).get("description")))
         if concept_payload:
             bulk_write(
                 con,
@@ -2360,12 +2630,15 @@ class Store:
                 types={"id": "int64", "description": "string"},
                 view="_rmx_bulk_concepts",
             )
-        self._maybe_commit(con)
+        wrote = {(r[1], r[2]) for r in new} | {(r[1], r[2]) for r, *_x in changed}
+        if wrote or touch_rows or concept_payload:
+            self._maybe_commit(con)
         for (kind, name, path, tldr, meta) in rows:
-            self._log_event(
-                "entity",
-                kind=kind, name=name, path=path, tldr=tldr, meta=meta,
-            )
+            if (kind, name) in wrote:
+                self._log_event(
+                    "entity",
+                    kind=kind, name=name, path=path, tldr=tldr, meta=meta,
+                )
         return ids
 
     def add_concept(
@@ -4436,6 +4709,8 @@ class Store:
         (partition_id, linkage); it is lazy-loaded by SELECT.
         """
         linkage = _canonical_verb(linkage)
+        if self._txn_frag_saved is not None:
+            self._txn_keep_fragment(linkage)
         if linkage in self._fragments:
             return self._fragments[linkage]
         self._connect()  # ensures partition_id is resolved
@@ -4768,7 +5043,14 @@ class Store:
         single biggest win on bulk sync paths.
 
         Re-entry safe: nested `with s.transaction():` blocks share the
-        outermost transaction. Rolls back on exception."""
+        outermost transaction. Rolls back on exception.
+
+        The outermost scope also owns what the catalog's ROLLBACK cannot reach (task 33.1 D4,
+        bug-248): its events go to the spool `facts.log.txn` (appended to facts.log after
+        COMMIT, removed on ROLLBACK), and each cached fragment it touches is copied at first
+        access (restored, with its dirty flag, on ROLLBACK; a fragment first loaded inside is
+        evicted). Nested scopes share both, as they share the transaction. A facts.log append
+        that fails after COMMIT raises `LogBehindError` after the fragment flush."""
         from contextlib import contextmanager
 
         @contextmanager
@@ -4779,14 +5061,25 @@ class Store:
             con = self._connect()
             con.execute("BEGIN TRANSACTION")
             self._in_transaction = True
+            self._txn_begin_side_state()
             try:
                 yield
-            except Exception:
-                con.execute("ROLLBACK")
-                self._in_transaction = False
+            except BaseException:
+                try:
+                    con.execute("ROLLBACK")
+                finally:
+                    self._in_transaction = False
+                    self._txn_discard_side_state()
                 raise
-            con.execute("COMMIT")
+            try:
+                con.execute("COMMIT")
+            except BaseException:
+                self._in_transaction = False
+                self._txn_discard_side_state()
+                raise
             self._in_transaction = False
+            self._txn_frag_saved = None
+            behind = self._txn_publish_spool()
             # Persist any dirty bitmap fragments alongside the relational
             # commit. Without this, fragments only flushed in Store.close()
             # and a daemon SIGKILL between ingests left the relational
@@ -4802,7 +5095,84 @@ class Store:
                     import sys
                     print(f"[rmx] fragment flush failed: {exc!r}",
                           file=sys.stderr)
+            if behind is not None:
+                raise behind
         return _scope()
+
+    def _txn_begin_side_state(self) -> None:
+        """Open the outermost scope's spool and fragment copies (task 33.1 D4). A spool left by
+        an earlier scope of this Store that could not be published stays for the next writer
+        open; this one takes a fresh name when the plain one is in use in this process."""
+        spool = self.root / TXN_SPOOL_NAME
+        n = 0
+        while str(spool) in _ACTIVE_SPOOLS or spool.exists():
+            n += 1
+            spool = self.root / f"{TXN_SPOOL_NAME}-{os.getpid()}-{n}"
+        _ACTIVE_SPOOLS.add(str(spool))
+        self._txn_spool = spool
+        self._txn_frag_saved = {}
+
+    def _txn_discard_side_state(self) -> None:
+        """ROLLBACK's half (task 33.1 D4): the spool removed, every kept fragment copy and
+        dirty flag restored, every fragment first loaded inside the scope evicted."""
+        spool, self._txn_spool = self._txn_spool, None
+        saved, self._txn_frag_saved = self._txn_frag_saved, None
+        if spool is not None:
+            _ACTIVE_SPOOLS.discard(str(spool))
+            spool.unlink(missing_ok=True)
+        for (binding, linkage), (copy, was_dirty) in (saved or {}).items():
+            cache = self._fragment_cache.setdefault(binding, {})
+            dirty = self._dirty_by_binding.setdefault(binding, set())
+            if copy is None:
+                cache.pop(linkage, None)
+            else:
+                cache[linkage] = copy
+            if was_dirty:
+                dirty.add(linkage)
+            else:
+                dirty.discard(linkage)
+
+    def _txn_keep_fragment(self, linkage: str) -> None:
+        """At a fragment's first access inside the outermost scope, keep what a ROLLBACK
+        restores (task 33.1 D4 point 2): a copy of the cached fragment and its dirty flag, or
+        an evict marker when it is not cached yet (it is about to be loaded inside the scope).
+        A copy, not a reload: a fragment can carry bits dirty from before the scope."""
+        saved = self._txn_frag_saved
+        assert saved is not None
+        binding = self._fragment_binding()
+        key = (binding, linkage)
+        if key in saved:
+            return
+        cache = self._fragment_cache.get(binding, {})
+        frag = cache.get(linkage)
+        was_dirty = linkage in self._dirty_by_binding.get(binding, ())
+        saved[key] = (frag.copy() if frag is not None else None, was_dirty)
+
+    def _txn_publish_spool(self) -> "LogBehindError | None":
+        """COMMIT's half (task 33.1 D4 point 1): rename the spool `.committed.<size>`, append
+        it to facts.log, remove it. A failed append returns `LogBehindError` (raised by the
+        caller after the fragment flush) and leaves the `.committed` spool for the next writer
+        open."""
+        spool, self._txn_spool = self._txn_spool, None
+        if spool is None:
+            return None
+        _ACTIVE_SPOOLS.discard(str(spool))
+        if not spool.exists():
+            return None
+        log = self.log_path
+        size = log.stat().st_size if log.exists() else 0
+        committed = spool.with_name(f"{TXN_COMMITTED_PREFIX}{size}")
+        spool.rename(committed)
+        try:
+            data = committed.read_bytes()
+            with open(log, "ab") as fh:
+                fh.write(data)
+        except OSError as exc:
+            _spool_say(f"facts.log append failed after COMMIT ({exc!r}); the log is behind "
+                       f"until the next writer open appends {committed.name}")
+            return LogBehindError(committed, exc)
+        committed.unlink()
+        return None
 
     def deferred_links(self):
         """Context manager that buffers `link()` / `weighted_link()` calls
@@ -4850,6 +5220,151 @@ class Store:
                     self._maybe_commit(con)
         return _scope()
 
+    def replacing_links(self, keys: "Iterable[tuple[str, int, int]]"):
+        """Scope a re-derive's rewrite of `keys` (task 33.1 D3, bug-517): the `(linkage,
+        concept_id, entity_id)` set its clear site selects. Inside it nothing in `keys` is
+        removed, and a link write (`link`, `weighted_link`, `link_many`, `bulk_link` in both
+        modes) whose key is in `keys` is judged at the call and not written: the scope records
+        the weight the write sequence would leave on a fresh row (`_ReplaceScope.record`). A
+        protect write still pins both ends at once. At exit (normal or exception) a recorded
+        key whose weight differs from the stored one is updated (the non-indexed `weight`
+        only) and logged as one `link` event; the keys never written are removed by one
+        `unlink_many`, whose count is the scope's `cleared`. The result equals
+        clear-and-rewrite for the doc's own edges; a doc that drops one link logs one `unlink`,
+        not one per edge it had (59,552 same-weight re-links in 80 MB of the dev log).
+
+        Judged at the call, never at a `deferred_links` flush: the records applier and
+        `rmx sync` hold an outer buffer, so a record's re-writes would still be buffered when
+        its scope exits. Opened per doc or per record, never across two; nesting is allowed
+        (the innermost scope holding a key takes it)."""
+        from contextlib import contextmanager
+
+        @contextmanager
+        def _scope():
+            sc = _ReplaceScope({(_canonical_verb(ln), int(c), int(e)) for ln, c, e in keys})
+            self._replace_scopes.append(sc)
+            try:
+                yield sc
+            except BaseException as exc:
+                self._replace_scopes.remove(sc)
+                try:
+                    self._close_replace_scope(sc)
+                except Exception as exit_exc:  # noqa: BLE001 -- carried on the raised error
+                    exc.add_note(f"replacing_links exit also failed: {exit_exc!r}")
+                raise
+            self._replace_scopes.remove(sc)
+            self._close_replace_scope(sc)
+        return _scope()
+
+    def _scope_for(self, key: "tuple[str, int, int]") -> "_ReplaceScope | None":
+        """The innermost open `replacing_links` scope holding `key`, or None."""
+        for sc in reversed(self._replace_scopes):
+            if key in sc.keys:
+                return sc
+        return None
+
+    def _close_replace_scope(self, sc: "_ReplaceScope") -> None:
+        """A `replacing_links` scope's exit (task 33.1 D3 point 2): write the difference."""
+        written = sc.written
+        if written:
+            con = self._connect()
+            lids = {ln: self.get_linkage_id(ln) for ln, _c, _e in written}
+            stored = self._stored_weights(
+                [(e, lids[ln], c) for ln, c, e in written])
+            changes: list = []      # (key, weight, stored or _MISSING)
+            for (ln, c, e), w in written.items():
+                frag = self._load_fragment(ln)
+                bit = self._pack(c, e)
+                if bit not in frag:
+                    frag.add(bit)
+                    self._dirty_fragments.add(ln)
+                cur = stored.get((e, lids[ln], c), _MISSING)
+                if cur is _MISSING or cur != w:
+                    changes.append(((ln, c, e), w, cur))
+            upd = [(e, lids[ln], c, w) for (ln, c, e), w, cur in changes if cur is not _MISSING]
+            ins = [(e, lids[ln], c, w) for (ln, c, e), w, cur in changes if cur is _MISSING]
+            cols = ["entity_id", "linkage_id", "concept_id", "weight"]
+            types = {"entity_id": "int64", "linkage_id": "int64", "concept_id": "int64",
+                     "weight": "float64"}
+            if upd:
+                bulk_write(
+                    con,
+                    "UPDATE entity_links SET weight = v.weight FROM {view} v "
+                    "WHERE entity_links.entity_id = v.entity_id "
+                    "AND entity_links.linkage_id = v.linkage_id "
+                    "AND entity_links.concept_id = v.concept_id",
+                    cols, upd, types=types, view="_rmx_replace_weights")
+            if ins:
+                bulk_write(
+                    con,
+                    "INSERT INTO entity_links(entity_id, linkage_id, concept_id, weight) "
+                    "SELECT entity_id, linkage_id, concept_id, weight FROM {view} "
+                    "ON CONFLICT(entity_id, linkage_id, concept_id) DO NOTHING",
+                    cols, ins, types=types, view="_rmx_replace_inserts")
+            if changes:
+                self._maybe_commit(con)
+            if changes and _log_enabled() and not self._replay_mode:
+                names = self._names_of([k[1] for k, _w, _s in changes]
+                                       + [k[2] for k, _w, _s in changes])
+                events = []
+                for (ln, c, e), w, cur in changes:
+                    cn, en = names.get(c), names.get(e)
+                    if not (cn and en):
+                        continue
+                    if w is None and cur is not _MISSING and cur is not None:
+                        # A replayed NULL-weight `link` keeps the stored weight: the reset
+                        # replays as the clear-and-rewrite it is.
+                        events.append({"op": "unlink",
+                                       **edge_fields(ln, cn[0], cn[1], en[0], en[1])})
+                    events.append(edge_event("link", ln, cn[0], cn[1], en[0], en[1], weight=w))
+                self._log_events(events)
+        gone = [k for k in sc.keys if k not in written]
+        sc.cleared = self.unlink_many(gone) if gone else 0
+
+    def _stored_weights(self, keys: "list[tuple[int, int, int]]") -> "dict[tuple, Any]":
+        """`{(entity_id, linkage_id, concept_id): weight}` of the stored `entity_links` rows
+        among `keys`, in one keyed read (task 33.1 D3, D3b)."""
+        if not keys:
+            return {}
+        con = self._connect()
+        import pyarrow as pa
+        uniq = list(dict.fromkeys(keys))
+        ktbl = pa.table({
+            "entity_id": pa.array([k[0] for k in uniq], type=pa.int64()),
+            "linkage_id": pa.array([k[1] for k in uniq], type=pa.int64()),
+            "concept_id": pa.array([k[2] for k in uniq], type=pa.int64()),
+        })
+        con._duck.register("_rmx_weight_keys", ktbl)
+        try:
+            got = con._duck.execute(
+                "SELECT el.entity_id, el.linkage_id, el.concept_id, el.weight "
+                "FROM entity_links el JOIN _rmx_weight_keys k "
+                "ON el.entity_id = k.entity_id AND el.linkage_id = k.linkage_id "
+                "AND el.concept_id = k.concept_id").fetchall()
+        finally:
+            con._duck.unregister("_rmx_weight_keys")
+        return {(int(r[0]), int(r[1]), int(r[2])): r[3] for r in got}
+
+    def _pin_ends(self, concept_id: int, entity_id: int) -> None:
+        """Pin both ends of a `protect=True` link: written and logged (`protect`) only for an
+        end whose flag rises (task 33.1 D3b); an end already pinned writes nothing."""
+        con = self._connect()
+        low = [int(r[0]) for r in con.execute(
+            "SELECT id FROM entities WHERE id IN (?, ?) AND COALESCE(protected, 0) = 0",
+            (concept_id, entity_id)).fetchall()]
+        if not low:
+            return
+        con.execute(
+            f"UPDATE entities SET protected = 1 WHERE id IN ({', '.join('?' for _ in low)})",
+            low)
+        self._maybe_commit(con)
+        if _log_enabled() and not self._replay_mode:
+            for i in (concept_id, entity_id):
+                if i in low:
+                    n = self._name_of(i)
+                    if n:
+                        self._log_event("protect", kind=n[0], name=n[1], value=1)
+
     def link(
         self,
         linkage: str,
@@ -4858,48 +5373,70 @@ class Store:
         weight: float | None = None,
         protect: bool = False,
     ) -> bool:
+        """Set the (linkage, concept, entity) edge. A re-link that changes nothing writes
+        nothing (task 33.1 D3b): an existing key at a NULL or equal weight runs no statement
+        and logs no event (one point read of the stored weight when the bit is present and the
+        weight is not NULL); `protect=True` pins and logs only an end whose flag rises. Inside
+        a `replacing_links` scope a key it holds is recorded there, not written."""
         linkage = _canonical_verb(linkage)
+        scope = self._scope_for((linkage, int(concept_id), int(entity_id))) \
+            if self._replace_scopes else None
         if self._link_buffer is not None:
-            self._link_buffer.append((linkage, concept_id, entity_id, weight))
+            if scope is not None:
+                # The buffer flushes through `bulk_link`'s first-wins mode.
+                scope.record((linkage, int(concept_id), int(entity_id)), weight, "first")
+            else:
+                self._link_buffer.append((linkage, concept_id, entity_id, weight))
             if protect:
                 pbuf = self._link_protect_buffer
                 assert pbuf is not None  # set together with _link_buffer
                 pbuf.append((concept_id, entity_id))
             # Optimistic return: extractors don't check this.
             return True
+        if scope is not None:
+            scope.record((linkage, int(concept_id), int(entity_id)), weight, "last")
+            if protect:
+                self._pin_ends(concept_id, entity_id)
+            return False
         lid = self.get_linkage_id(linkage)
         frag = self._load_fragment(linkage)
         bit = self._pack(concept_id, entity_id)
         already = bit in frag
+        con = self._connect()
+        write = True
+        if already:
+            if weight is None:
+                write = False
+            else:
+                row = con.execute(
+                    "SELECT weight FROM entity_links "
+                    "WHERE entity_id=? AND linkage_id=? AND concept_id=?",
+                    (entity_id, lid, concept_id)).fetchone()
+                write = row is None or row[0] != weight
         if not already:
             frag.add(bit)
             self._dirty_fragments.add(linkage)
-        # maintain forward index + (re)set weight
-        con = self._connect()
-        con.execute(
-            "INSERT INTO entity_links(entity_id, linkage_id, concept_id, weight) "
-            "VALUES (?,?,?,?) "
-            "ON CONFLICT(entity_id, linkage_id, concept_id) DO UPDATE SET weight = "
-            "  CASE WHEN excluded.weight IS NULL THEN entity_links.weight ELSE excluded.weight END",
-            (entity_id, lid, concept_id, weight),
-        )
-        if protect:
+        if write:
+            # maintain forward index + (re)set weight
             con.execute(
-                "UPDATE entities SET protected = 1 WHERE id IN (?, ?)",
-                (concept_id, entity_id),
+                "INSERT INTO entity_links(entity_id, linkage_id, concept_id, weight) "
+                "VALUES (?,?,?,?) "
+                "ON CONFLICT(entity_id, linkage_id, concept_id) DO UPDATE SET weight = "
+                "  CASE WHEN excluded.weight IS NULL THEN entity_links.weight "
+                "  ELSE excluded.weight END",
+                (entity_id, lid, concept_id, weight),
             )
-        self._maybe_commit(con)
-        if _log_enabled() and not self._replay_mode:
-            cn = self._name_of(concept_id)
-            en = self._name_of(entity_id)
-            if cn and en:
-                self._log_event(
-                    "link",
-                    **edge_fields(linkage, cn[0], cn[1], en[0], en[1], weight=weight),
-                )
-                if protect:
-                    self._log_event("protect", kind=cn[0], name=cn[1], value=1)
-                    self._log_event("protect", kind=en[0], name=en[1], value=1)
+            self._maybe_commit(con)
+            if _log_enabled() and not self._replay_mode:
+                cn = self._name_of(concept_id)
+                en = self._name_of(entity_id)
+                if cn and en:
+                    self._log_event(
+                        "link",
+                        **edge_fields(linkage, cn[0], cn[1], en[0], en[1], weight=weight),
+                    )
+        if protect:
+            self._pin_ends(concept_id, entity_id)
         return not already
 
     def unlink(self, linkage: str, concept_id: int, entity_id: int) -> bool:
@@ -5062,7 +5599,8 @@ class Store:
 
         Default weight policy is FIRST-WINS: on conflict the existing row is
         left alone. That suits the ingest-time path where the common case is
-        fresh links and re-links carry no weight.
+        fresh links; a re-derive's re-links go through a `replacing_links`
+        scope, which records their weights instead (task 33.1 D3).
 
         `update_weight=True` switches to LAST-NON-NULL-WINS, matching `link()`
         exactly (`ON CONFLICT ... DO UPDATE`, NULL weights leaving the stored
@@ -5079,6 +5617,21 @@ class Store:
         """
         if not items:
             return 0
+        if self._replace_scopes:
+            # Judged at the call (task 33.1 D3): a key an open `replacing_links` scope holds
+            # is recorded there under this mode's rule and never written here.
+            rule = "last" if update_weight else "first"
+            rest = []
+            for it in items:
+                key = (_canonical_verb(it[0]), int(it[1]), int(it[2]))
+                sc = self._scope_for(key)
+                if sc is not None:
+                    sc.record(key, it[3], rule)
+                else:
+                    rest.append(it)
+            items = rest
+            if not items:
+                return 0
         if update_weight:
             deduped: dict[tuple[str, int, int], tuple[str, int, int, float | None]] = {}
             for it in items:
@@ -5095,6 +5648,7 @@ class Store:
         # log + the return value.
         added_total = 0
         newly_added_for_log: list[tuple[str, int, int, float | None]] = []
+        present: list[tuple[str, int, int, float | None]] = []
         for linkage, concept_id, entity_id, weight in items:
             frag = self._load_fragment(linkage)
             bit = self._pack(concept_id, entity_id)
@@ -5105,6 +5659,23 @@ class Store:
                 newly_added_for_log.append(
                     (linkage, concept_id, entity_id, weight)
                 )
+            elif update_weight and weight is not None:
+                present.append((linkage, concept_id, entity_id, weight))
+
+        if update_weight:
+            # A present key is written only when its weight changes, and then LOGGED (task
+            # 33.1 D3b): the log used to hold only new bits, so a replay disagreed with the
+            # catalog on every reweighted edge. A present key at a NULL or equal weight is
+            # left out of the statement.
+            stored = self._stored_weights(
+                [(it[2], linkage_ids[it[0]], it[1]) for it in present])
+            reweighted = [it for it in present
+                          if stored.get((it[2], linkage_ids[it[0]], it[1]), _MISSING) != it[3]]
+            new_keys = {(it[0], it[1], it[2]) for it in newly_added_for_log}
+            items = [it for it in items if (it[0], it[1], it[2]) in new_keys] + reweighted
+            newly_added_for_log = newly_added_for_log + reweighted
+            if not items:
+                return added_total
 
         con = self._connect()
         # One set-based write through `bulk_write` (bug-178): an Arrow batch,
@@ -5147,9 +5718,23 @@ class Store:
         return added_total
 
     def link_many(self, linkage: str, concept_id: int, entity_ids: Iterable[int]) -> int:
+        ids = list(entity_ids)
+        if self._replace_scopes:
+            # Judged at the call (task 33.1 D3): first-wins, NULL weight, as the INSERT below.
+            canon = _canonical_verb(linkage)
+            rest = []
+            for eid in ids:
+                key = (canon, int(concept_id), int(eid))
+                sc = self._scope_for(key)
+                if sc is not None:
+                    sc.record(key, None, "first")
+                else:
+                    rest.append(eid)
+            ids = rest
+            if not ids:
+                return 0
         lid = self.get_linkage_id(linkage)
         frag = self._load_fragment(linkage)
-        ids = list(entity_ids)
         before = len(frag)
         # Track which bits are actually new so the log doesn't repeat already-set
         # links (link_many is hot in ingest).
@@ -7427,8 +8012,17 @@ class Store:
         return len(ids)
 
     def mark_tracked(self, abs_path: str, mtime: float) -> None:
+        """Track `abs_path` at `mtime`: written and logged (`track`) when the path is new or
+        its stored mtime differs; an equal mtime writes nothing (task 33.1 D2): `last_synced`
+        stays, and `stats --stale` reads `mtime > last_synced`, which an unchanged mtime never
+        meets."""
         now = time.time()
         con = self._connect()
+        cur = con.execute(
+            "SELECT mtime FROM tracked_files WHERE partition_id = ? AND path = ?",
+            (self._partition_id, abs_path)).fetchone()
+        if cur is not None and cur[0] == mtime:
+            return
         con.execute(
             "INSERT INTO tracked_files(partition_id, path, mtime, last_synced) "
             "VALUES (?,?,?,?) "
