@@ -103,8 +103,8 @@ run, L413-L415). Fix `84960a77`; a test-only fix `f85aac0a`. {#lead}
   3 failed, 122 passed. The 3 were the new acted-on-repo test: its fixture `_repo` leaves
   `msg.txt` untracked and my `git add -A` committed it, so the refs read `['msg.txt',
   'other_only.txt']` (the code right, the test wrong). Fixed in `f85aac0a`.
-- `workflow/review-output/fix-g4-r2.log` at the final sha: the same three files; tally in the
-  report to the lead.
+- `workflow/review-output/fix-g4-r2.log` at `846eb267` (mini lane, the same three files): 125
+  passed in 47.23s, exit 0. The commit after it changes this summary only.
 
 {#tests-body}
 
