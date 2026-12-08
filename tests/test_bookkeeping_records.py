@@ -941,3 +941,104 @@ def test_pop_in_commit_reads_the_sources_lint_renders(tmp_path, case):
         assert not _covers(f, sources), f"{f} is read by no view and covered by {sources}"
     if case == "fixture":
         assert sorted(sources) == ["workflow/pop/queue/", "workflow/rows/a.md"], sources
+
+
+# ---- 353-B1 (A4): a record that does not parse is refused, never dropped ----------------------
+
+def _plant_gmd_01(root: Path) -> Path:
+    p = root / "workflow" / "bullshit" / "findings" / "i1g-early-b1.md"
+    p.write_text(p.read_text(encoding="utf-8").replace('gmd: "0.2"', 'gmd: "0.1"', 1))
+    return p
+
+
+def _plant_note(p: Path) -> Path:
+    """A note paragraph between the record's heading and its attributes."""
+    text = p.read_text(encoding="utf-8")
+    head = re.search(r"^# .*\{#[^}]+\}\n\n", text, re.M)
+    assert head, f"fixture: no record heading in {p}"
+    p.write_text(text[:head.end()] + "A note on this row.\n\n" + text[head.end():])
+    return p
+
+
+def _plant_unreadable(root: Path) -> Path:
+    p = root / "workflow" / "bullshit" / "findings" / "i1g-early-b1.md"
+    p.chmod(0)
+    return p
+
+
+def _plant_control(root: Path) -> Path:
+    return _put(root / "workflow" / "bullshit" / "findings" / "x9-r1-b1.md",
+                _finding("x9-r1-B1", "SA-1"))
+
+
+# case -> (plant, the file the gates must name, does bsd-tally judge it)
+B1_CASES = {
+    "control-a-new-record-that-parses": (_plant_control, None, True),
+    "finding-at-gmd-0.1": (_plant_gmd_01, "findings/i1g-early-b1.md", True),
+    "finding-note-above-attributes": (
+        lambda root: _plant_note(root / "workflow/bullshit/findings/i1g-early-b1.md"),
+        "findings/i1g-early-b1.md", True),
+    "finding-unreadable": (_plant_unreadable, "findings/i1g-early-b1.md", True),
+    "pop-row-note-above-attributes": (
+        lambda root: _plant_note(root / "workflow/pop/queue/6c.md"), "pop/queue/6c.md", False),
+}
+
+
+def _b1_tree() -> Path:
+    """A gate tree (the one helper: the dev interpreter, the ledger doc) holding the gate's
+    scope docs, `scripts/bsd-tally.py` and the toolkit, and R1's fixture migrated in it by
+    `scripts/records-migrate.py`."""
+    root = gmd_gate_tree.build("r353b", venv=True, ledger=True).resolve()
+    for rel, i in (("CLAUDE.md", "claude"), (".claude/PROJECT_PROFILE.md", "project-profile"),
+                   ("docs/d.md", "d"), ("eval/e.md", "e")):
+        _put(root / rel, _ZERO_ONE.format(i=i))
+    docs = _docs(_tables())
+    for rel, text in {**docs, **_stubs(docs.values())}.items():
+        _put(root / rel, text)
+    shutil.copytree(REPO / "tools" / "gmd", root / "tools" / "gmd", dirs_exist_ok=True)
+    shutil.copy2(REPO / "scripts" / "bsd-tally.py", root / "scripts" / "bsd-tally.py")
+    r = _migrate(root)
+    assert r.returncode == 0, f"fixture: records-migrate.py: exit {r.returncode}\n{_out(r)}"
+    return root
+
+
+@pytest.mark.parametrize("case", list(B1_CASES))
+def test_a_record_that_does_not_parse_is_refused(case):
+    """353-B1 (bsd-353 `#b1`, A4; SA-7). D1: one record per file. On a migrated tree, a record
+    file that yields no record (a finding at `gmd: "0.1"`, a note paragraph between a record's
+    heading and its attributes, an unreadable finding, a POP queue row with such a note) and
+    whose views are then rendered by hand is not dropped in silence: `scripts/bsd-tally.py`
+    exits 1 naming the finding's file, and `scripts/lint-gmd.sh --check` exits 1 naming the
+    record's file. The control, a new finding record that parses, passes both. HEAD
+    (`56c5cb72`): both exit 0 and the row is gone from its view (the control passes there)."""
+    plant, names, tallied = B1_CASES[case]
+    root = _b1_tree()
+    planted = None
+    try:
+        planted = plant(root)
+        if names and case != "finding-unreadable":
+            lint = _load_lint()
+            lint._DOC_CACHE.clear()
+            assert lint.doc_records(planted) == [], f"fixture: {planted.name} still parses"
+        docs = [root / d for d in ("workflow/bullshit/OPEN.md", "workflow/bullshit/CLOSED.md",
+                                   "workflow/plan-of-plans.md")]
+        r = _gmd("view", "render", *docs)
+        assert r.returncode == 0, f"fixture: the hand render: {_out(r)}"
+        if tallied:
+            t = _run([sys.executable, root / "scripts" / "bsd-tally.py"], cwd=root)
+            want = 0 if names is None else 1
+            assert t.returncode == want, (
+                f"{case}: bsd-tally.py exit {t.returncode}, want {want}\n{_out(t)[-2000:]}")
+            if names:
+                assert names in _out(t), f"{case}: bsd-tally does not name {names}:\n{_out(t)}"
+        g = _run(["bash", root / "scripts" / "lint-gmd.sh", "--check"], cwd=root,
+                 env=gmd_gate_tree.gate_env(dev_python=True))
+        want = 0 if names is None else 1
+        assert g.returncode == want, (
+            f"{case}: lint-gmd.sh --check exit {g.returncode}, want {want}\n{_out(g)[-3000:]}")
+        if names:
+            assert names in _out(g), f"{case}: the gate does not name {names}:\n{_out(g)[-3000:]}"
+    finally:
+        if planted is not None and planted.exists():
+            planted.chmod(stat.S_IRUSR | stat.S_IWUSR)
+        shutil.rmtree(root, ignore_errors=True)
