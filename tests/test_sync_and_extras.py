@@ -200,6 +200,88 @@ def test_sync_enqueues_when_daemon_down_on_managed_store(tmp_path, monkeypatch):
     assert str(f.resolve()) in queued
 
 
+# bug-677 (bsd-350, 2026-12-08): the edit enqueue takes only the store's own paths. The cases:
+# where the edited file lives, and whether the session's store owns it.
+_ENQUEUE_CASES = [("project", True), ("own-memory-dir", True), ("sibling-clone", False),
+                  ("private-tmp", False), ("other-project", False), ("other-memory-dir", False)]
+
+
+@pytest.mark.parametrize("entry", ["cli", "hook"])
+@pytest.mark.parametrize("where, owned", _ENQUEUE_CASES, ids=[w for w, _ in _ENQUEUE_CASES])
+def test_edit_enqueue_takes_only_the_stores_own_paths(entry, where, owned):
+    """bug-677: `rmx sync --enqueue-only -f <path>`, run as the PostToolUse edit hook runs it
+    (`cli`: the command from the project dir with no `REFMATRIX_ROOT`; `hook`: the GENERATED
+    `Edit|Write|...` entry under `/bin/bash -c`, the envelope on stdin), enqueues a path in the
+    store's project tree or its project's memory dir, and refuses a path in a sibling clone, under
+    `/private/tmp`, in another project's tree (its own `.refmatrix`) or another project's memory
+    dir: not on `dirty.queue`, ONE `hook` row of `hook_failures.jsonl` naming it (the verb's;
+    `_counted` adds none, the command exits 0), and the SessionStart report says it. Before the
+    fix every path was queued and the next flush indexed it (809 clone and 44 `/private/tmp`
+    entities in the dev store)."""
+    import shutil
+    import tempfile
+    from refmatrix import discovery, instructions, jsonl_ledger
+    from tests import task21_1_support as h
+    root = Path(os.environ["REFMATRIX_ROOT"])
+    proj = root.parent
+    outside = Path(tempfile.mkdtemp(prefix="r677-", dir="/private/tmp"))
+    projects = Path.home() / ".claude" / "projects"
+    files = {
+        "project": proj / "src677.py",
+        "own-memory-dir": projects / discovery.projects_slug(proj) / "memory" / "m677.md",
+        "sibling-clone": proj.parent / f"{proj.name}-clone677" / "src" / "x.py",
+        "private-tmp": outside / "scratchpad" / "probe.py",
+        "other-project": outside / "other" / "src" / "x.py",
+        "other-memory-dir": projects / "-Users-someone-other677" / "memory" / "m677.md",
+    }
+    (outside / "other" / ".refmatrix").mkdir(parents=True)
+    target = files[where]
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text("# bug-677\n", encoding="utf-8")
+    # As Claude Code runs the hook: cwd = the project, no `REFMATRIX_ROOT` (the store is found
+    # from the cwd), the sandbox `HOME`.
+    child_env = h.clean_env(HOME=os.environ["HOME"], REFMATRIX_ROOT=None)
+    try:
+        if entry == "cli":
+            r = subprocess.run([h.rmx_bin(), "sync", "--enqueue-only", "-f", str(target)],
+                               cwd=str(proj), env=child_env, capture_output=True, text=True,
+                               timeout=120)
+        else:
+            cmds = [c for _ev, m, c in h.hook_entries(root, "PostToolUse")
+                    if "--enqueue-only" in c and m and "Write" in m]
+            assert len(cmds) == 1, f"fixture: the edit enqueue entry: {cmds}"
+            env = {"session_id": "s677", "hook_event_name": "PostToolUse", "tool_name": "Write",
+                   "tool_input": {"file_path": str(target)}}
+            # The entry backgrounds its work (`( ... ) & disown`) but keeps the pipes, so the
+            # run returns when the enqueue has finished.
+            r = subprocess.run(["/bin/bash", "-c", cmds[0]], input=json.dumps(env),
+                               cwd=str(proj), env=child_env, capture_output=True, text=True,
+                               timeout=120)
+        assert r.returncode == 0, (r.stdout, r.stderr)
+        q = root / "dirty.queue"
+        queued = {str(Path(x).resolve()) for x in
+                  (q.read_text().splitlines() if q.exists() else []) if x}
+        rows, _bad = jsonl_ledger.read(root / instructions.HOOK_FAILURES_REL)
+        hook_rows = [x for x in rows if x.get("kind") == "hook"]
+        if owned:
+            assert str(target.resolve()) in queued, f"{where}: not enqueued: {queued} {r.stderr}"
+            assert hook_rows == [], f"{where}: a refusal row for an owned path: {hook_rows}"
+            return
+        assert str(target.resolve()) not in queued, f"{where}: enqueued into the store: {queued}"
+        assert len(hook_rows) == 1, f"{where}: one row expected: {hook_rows}"
+        row = hook_rows[0]
+        assert row["hook"] == "sync enqueue" and str(target) in row["stderr"], row
+        if entry == "cli":
+            assert str(target) in r.stderr, f"{where}: the refusal is not said: {r.stderr}"
+        lines, problems = instructions.failure_report(root)
+        said = [ln for ln in lines if ln.startswith("rmx hooks: 1 hook command failure ")]
+        assert len(said) == 1 and str(target) in said[0], (lines, problems)
+    finally:
+        shutil.rmtree(outside, ignore_errors=True)
+        if not str(target).startswith(str(proj) + os.sep):
+            shutil.rmtree(target.parent.parent, ignore_errors=True)
+
+
 def test_sync_since_via_real_git(tmp_path):
     if subprocess.run(["git", "--version"], capture_output=True).returncode != 0:
         pytest.skip("git not available")

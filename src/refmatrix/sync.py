@@ -98,6 +98,57 @@ def enqueue(root: Path, paths: list[str]) -> None:
             f.write(p + "\n")
 
 
+# The `hook` the refused paths' ledger rows name: the edit enqueue's own `_counted` label
+# (`hooks._claude_hook_block`), so SessionStart says both under one name.
+ENQUEUE_HOOK = "sync enqueue"
+
+
+def enqueue_owned(root: Path, paths: "list[str]", *, base: "Path | None" = None) -> dict:
+    """Append to the dirty queue only the paths the store at `root` owns
+    (`discovery.store_owns_path`: its project tree and its project's memory dir); refuse the rest
+    and record each as a `hook` row of `<root>/hook_failures.jsonl`, said at the next SessionStart
+    (`instructions.failure_report`). A relative path is read against `base` (default the
+    project dir, `root.parent`, as the daemon's flush reads it). Returns `{enqueued, refused,
+    recorded}`: the refused paths as given and the ledger rows written. With no store dir, nothing
+    is enqueued or recorded.
+
+    bug-677 (bsd-350, 2026-12-08; L599, first sight): `enqueue` took any path, so the edit hook
+    and the mod's edit observe, which both call the `rmx_sync` verb's `enqueue`, put every path a
+    teammate or subagent of the lead's session edited (its littlebig clone, its scratchpad under
+    `/private/tmp`) into the dev store's queue, and the next flush indexed it: 809 entities at
+    clone paths, 44 under `/private/tmp`. The check sits HERE, the one function the verb and the
+    daemon's `enqueue` op share, not in the hook text (0930-CF1's class: a check in generated
+    config alone misses the mod). `enqueue` itself stays raw: `flush_queue` re-enqueues what it
+    drained, and the stale re-sync enqueues the store's own tracked paths.
+
+    The rows go through `hook_reports.record` (one row per refused path, at most three a call,
+    the rest counted as `more`; the same path again within `RMX_HOOK_REPORT_EVERY_S` is said
+    once), so a teammate editing one clone file all session adds a row an hour, not one an edit.
+    An `OSError` writing a row is RAISED, after the owned paths are enqueued."""
+    from refmatrix import discovery, hook_reports
+    root = Path(root)
+    if not root.is_dir():
+        return {"enqueued": 0, "refused": [], "recorded": 0}
+    base = Path(base) if base is not None else root.parent
+    kept: "list[str]" = []
+    refused: "list[str]" = []
+    for p in paths:
+        ap = Path(p)
+        if not ap.is_absolute():
+            ap = base / ap
+        (kept if discovery.store_owns_path(root, ap) else refused).append(str(p))
+    if kept:
+        enqueue(root, kept)
+    recorded = 0
+    if refused:
+        proj = root.resolve().parent
+        recorded = hook_reports.record(
+            root, ENQUEUE_HOOK,
+            [f"{p}: not enqueued, outside the store's project {proj}" for p in refused],
+            exit=0, event="PostToolUse", kind="hook")
+    return {"enqueued": len(kept), "refused": refused, "recorded": recorded}
+
+
 def drain_queue(root: Path) -> list[str]:
     q = root / QUEUE_FILE
     if not q.exists():

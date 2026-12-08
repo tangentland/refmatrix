@@ -4093,12 +4093,14 @@ def _process_identity() -> dict:
 
 
 def _op_enqueue(d: Daemon, args: dict) -> dict:
+    """Append `paths` to the dirty queue: only those the store owns (`sync.enqueue_owned`,
+    bug-677, the check the `rmx_sync` verb's `enqueue` shares); the rest are refused, recorded
+    and named in `refused`."""
     from refmatrix import sync as syncmod
     paths = args.get("paths") or []
     if not paths:
         return {"enqueued": 0}
-    syncmod.enqueue(d.root, [str(p) for p in paths])
-    return {"enqueued": len(paths)}
+    return syncmod.enqueue_owned(d.root, [str(p) for p in paths])
 
 
 def _op_flush_queue(d: Daemon, args: dict) -> dict:

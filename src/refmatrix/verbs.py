@@ -3752,7 +3752,10 @@ def sync(root: Path, action: typing.Literal["flush", "enqueue"], *,
     time out as `VerbBusyError` (the caller retries later), never an in-process flush.
     `enqueue` appends `files` to `dirty.queue` and opens no catalog; with no store directory
     there is nothing to enqueue against and it is a no-op (a hook fires on edits outside any
-    indexed project). `handoff=True` (task 24.6 AC-12, q5; it was the undeclared
+    indexed project). Only the paths the store owns are appended (`sync.enqueue_owned`, bug-677:
+    its project tree and its project's memory dir); each other path is refused, recorded in the
+    store's `hook_failures.jsonl` (said at the next SessionStart) and named in the answer's
+    `refused`. `handoff=True` (task 24.6 AC-12, q5; it was the undeclared
     `async_handoff`, which `Verb.run` dropped for a mod caller) dials `flush_queue_async`, which
     acks and flushes on a daemon thread: the CLI twin's `--async` and the mod's Stop flush; it
     answers `queued` and any recorded `sync_errors`. `**internal` (never in the schema):
@@ -3763,8 +3766,7 @@ def sync(root: Path, action: typing.Literal["flush", "enqueue"], *,
             raise VerbArgsError("sync enqueue requires files")
         if not Path(root).is_dir():
             return {"enqueued": 0, "skipped": f"no store at {root}"}
-        syncmod.enqueue(Path(root), [str(p) for p in files])
-        return {"enqueued": len(files)}
+        return syncmod.enqueue_owned(Path(root), [str(p) for p in files])
     if action != "flush":
         raise VerbArgsError(f"unknown sync action {action!r}")
     handoff = bool(handoff)
