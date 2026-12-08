@@ -130,6 +130,16 @@ class _RmxGroup(click.Group):
             raise click.ClickException(str(exc)) from exc
 
 
+def _say_busy(result, *, where: "str | None" = None) -> None:
+    """Print a daemon reply's `busy` line on stderr (bug-634, bsd-634 S1): a read the daemon
+    answered from its read snapshot because the writer was busy past its bound says so, and
+    a renderer that dropped it let a lagging answer read as the writer's. Stderr, as every
+    `# rmx:` note: stdout stays the answer (a pipe, `--json`)."""
+    busy = result.get("busy") if isinstance(result, dict) else None
+    if busy:
+        click.echo(f"# rmx: {where + ': ' if where else ''}{busy}", err=True)
+
+
 def _root() -> Path:
     """Resolve the active store root.
 
@@ -1228,6 +1238,7 @@ def _grep_stdin_addendum(pattern: str, total: int) -> None:
         }, timeout=3.0, retries=0)
         if resp.get("ok"):
             rows = (resp.get("result") or {}).get("rows") or []
+            _say_busy(resp.get("result"))
     except Exception:
         return
     if not rows:
@@ -1968,6 +1979,7 @@ def _derive_status_for(root: Path, partition: str) -> dict:
         resp = daemon_mod.call(root, "derive_status", {"partition": partition},
                                timeout=10.0, retries=0)
         if resp.get("ok"):
+            _say_busy(resp["result"])
             return resp["result"]
     s = _reader_store() or _store()
     with s.with_partition(partition):

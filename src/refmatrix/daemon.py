@@ -4348,7 +4348,8 @@ def _daemon_bind(d: Daemon, partition: "str | None" = None, *,
     elif lock.acquire(timeout=max(0.0, float(wait_s))):
         cm = _Acquired(lock)
     else:
-        raise WriterBusy("the writer is busy; a non-blocking read does not wait")
+        raise WriterBusy(f"the writer is busy past {max(0.0, float(wait_s)):.3g}s; "
+                         f"this call does not wait longer")
     with cm:
         st = d._st()
         with st.with_partition(partition or st.home_partition):
@@ -4404,16 +4405,20 @@ def _bounded_read(d: Daemon, partition: "str | None", fn, *, op: str):
 class _BoundedLock:
     """`lock`, acquired with at most `_read_writer_wait_s()` of waiting, read when it is taken
     (bug-634): for a read that hands the writer lock to code that takes it itself, after work
-    of its own (`recall.ann_search` embeds first). Past the bound, `WriterBusy`."""
+    of its own (`recall.ann_search` reranks after it). Past the bound, `WriterBusy`; the caller
+    reads `entered` to tell that from a `WriterBusy` raised after the lock was taken."""
 
     def __init__(self, lock) -> None:
         self._lock = lock
+        self.entered = False        # the lock was taken: a later WriterBusy is not this wait's
+        self.waited = 0.0           # the bound the last acquire waited
 
     def __enter__(self):
-        wait = _read_writer_wait_s()
-        if not self._lock.acquire(timeout=wait):
-            raise WriterBusy(f"the writer is busy past {wait:.3g}s; this read does not wait "
-                             f"longer")
+        self.waited = _read_writer_wait_s()
+        if not self._lock.acquire(timeout=self.waited):
+            raise WriterBusy(f"the writer is busy past {self.waited:.3g}s; this read does "
+                             f"not wait longer")
+        self.entered = True
         return self._lock
 
     def __exit__(self, *exc) -> None:
@@ -5036,12 +5041,13 @@ def _store_health(d: Daemon, probe: "Store | None" = None) -> dict:
         # hot gate, even though `rmx daemon status` showed it (ch-bsd plan-12
         # r2 #m-3, r3 follow-up).
         #
-        # On a READ store, per partition. This runs on `ping` (every hub
-        # watchdog tick, lock-free cli pool), and `with_partition` on the
-        # WRITER without the lock re-bound the partition under whatever write
-        # held the lock: an ingest's rows and stamps landed in the partition
-        # the loop was visiting (bug-098). `writer_wait_s=0`: ping never waits
-        # on the lock either; a busy writer is "unavailable".
+        # On a READ store, per partition. This runs on `stats` with
+        # `include_health` (the hub's alert tick, every project; it ran on `ping`
+        # when bug-098 was found), and `with_partition` on the WRITER without the
+        # lock re-bound the partition under whatever write held the lock: an
+        # ingest's rows and stamps landed in the partition the loop was visiting
+        # (bug-098). `writer_wait_s=0`: it never waits on the lock either; a busy
+        # writer is "unavailable".
         own_name = d._st().home_partition
         names = _read_with_fallback(
             d, None, lambda rs: [r[0] for r in rs._connect().execute(
@@ -5793,7 +5799,10 @@ def _op_query(d: Daemon, args: dict) -> dict:
     current answer ("never the lock-free replica, which a daemon refreshes on a
     debounce", tests/test_gmd_edit_keeps_anchors.py `_query_names`); the
     snapshot answered it stale right after a sync. That caller is a person at a
-    prompt, not the MCP verb (`verbs.query` never sets `explain`)."""
+    prompt, not the MCP verb (`verbs.query` never sets `explain`). Its wait for
+    the writer is bounded (`_read_writer_wait_s()`, bug-634): a writer busy past
+    it refuses with `WriterBusy` (`ok: false`, the CLI's "daemon query failed:
+    the writer is busy ..."), never a snapshot answer (bsd-634 B1)."""
     from refmatrix.query import QueryEngine
     expr = args["expr"]
     is_pql = bool(args.get("pql", False))
@@ -5868,11 +5877,11 @@ def _op_query(d: Daemon, args: dict) -> dict:
         return out
 
     if explain:
-        # Read through `_bounded_read` (bug-634): a busy writer explains the read snapshot.
-        res, busy = _bounded_read(d, _q_part, _run, op="query")
-        if busy:
-            res["busy"] = busy
-        return res
+        # The writer's own answer or none (bug-498's contract, above): the wait is bounded
+        # (bug-634) and a writer busy past it is `WriterBusy`, `ok: false` to the caller, never
+        # a snapshot answer (bsd-634 B1).
+        with _daemon_bind(d, _q_part, wait_s=_read_writer_wait_s()) as st:
+            return _run(st)
     return _read_with_fallback(d, _q_part, _run, private=True, writer_wait_s=0)
 
 
@@ -7549,11 +7558,34 @@ def _op_ann_search(d: Daemon, args: dict) -> dict:
     # holds for the writer in place when the lock is freed; a writer swapped inside a yield
     # would come back bound to the job's partition, so no swap runs during a cooperative
     # ingest (`_writer_swap_refusal`, 0930-B2) and a new writer opens bound to home. The lock
-    # is handed bounded (`_BoundedLock`, bug-634): a held writer answers busy, never a wait.
-    return ann_search(d._st, emb, query=query, vector=args.get("vector"),
-                      k=int(args.get("k") or 20), kinds=args.get("kinds"),
-                      partition=args.get("partition"), rerank=rerank,
-                      lock=_BoundedLock(d._store_lock), log=d._log)
+    # is handed bounded (`_BoundedLock`, bug-634); past the bound the same search runs on the
+    # read snapshot (private, never the writer) with `busy` on the reply, as every other
+    # moved read answers (bug-703). The query is embedded once, here, for both legs.
+    vector = args.get("vector")
+    if vector is None and query:
+        vector = emb.embed_texts([query])[0]
+    common = dict(query=query, vector=vector, k=int(args.get("k") or 20),
+                  kinds=args.get("kinds"), partition=args.get("partition"), rerank=rerank,
+                  log=d._log)
+    lock = _BoundedLock(d._store_lock)
+    try:
+        return ann_search(d._st, emb, lock=lock, **common)
+    except WriterBusy:
+        if lock.entered:
+            raise
+    busy = (f"the writer was busy past {lock.waited:.3g}s; ann_search answered from the read "
+            f"snapshot, which lags the writer")
+    try:
+        out = _read_with_fallback(d, args.get("partition"),
+                                  lambda rs: ann_search(rs, emb, lock=None, **common),
+                                  private=True, writer=False)
+    except LookupError as exc:
+        raise WriterBusy(f"the writer is busy past {lock.waited:.3g}s and the read snapshot "
+                         f"cannot answer ann_search: {exc}") from None
+    # `warnings` too: the verb's dense hits and `rmx search-dense` print the reply's warnings.
+    out["busy"] = busy
+    out.setdefault("warnings", []).append(busy)
+    return out
 
 
 # The precomputed-query stand-in lives in recall.py now (task 3.7): the `graph_recall`

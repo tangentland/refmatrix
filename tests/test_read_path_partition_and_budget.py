@@ -26,6 +26,7 @@ from pathlib import Path
 import pytest
 
 from refmatrix.store import Store
+from tests.task3_7_helpers import HashEmbedder
 
 
 def _daemon(tmp_path):
@@ -264,6 +265,15 @@ LIVE_COPY_MS = {
     # 0910-B1: every verb read the verb host sends (`verbs.snapshot_read`) runs an `fn` of the
     # verb's own; its cost is the verb's, not a bound.
     "snapshot_read": "private",
+    # bug-634 (634-B2): these read the writer when its lock comes free within the read bound
+    # and the read snapshot past it (`_bounded_read`; `ann_search` since bug-703), always
+    # private; the probe below holds the writer so it sees that leg.
+    "ann_search": "private",
+    "derive_history": "private",
+    "derive_status": "private",
+    "grep_indexed": "private",
+    "partition_audit": "private",
+    "partition_list": "private",
     "describe": 10,
     "memory_brief": 651,
     "memory_facets": 2,
@@ -283,6 +293,10 @@ LONG_MS = 250
 # daemon.py's source as of this file's import (the census reads it; see `_daemon_read_census`).
 _DAEMON_SRC = Path(importlib.util.find_spec("refmatrix.daemon").origin).read_text(
     encoding="utf-8")
+# A writer lock that is always held (bug-634): an op given it as `_store_lock` finds the writer
+# busy and reads its snapshot leg; the probe sets the read bound to 0, so nothing waits.
+_HELD_WRITER = threading.Lock()
+_HELD_WRITER.acquire()
 # How each op that must be private runs on the test daemon below: its args, and the daemon
 # attributes its non-read steps need (the reranker is off; the model call is skipped).
 PRIVATE_OP_RUN = {
@@ -297,6 +311,15 @@ PRIVATE_OP_RUN = {
     "memory_index_graph": ({"partition": "pa"}, {}),
     "top_concepts": ({"partition": "pa", "n": 5}, {}),
     "snapshot_read": ({"partition": "pa", "fn": lambda store: {"n": 1}}, {}),
+    # bug-634: the writer held (`_HELD_WRITER`), so each runs its snapshot leg.
+    "ann_search": ({"partition": "pa", "query": "alpha_only", "k": 5},
+                   {"_store_lock": _HELD_WRITER, "_embedder": lambda: HashEmbedder(),
+                    "_maybe_rerank": lambda args: False}),
+    "derive_history": ({"partition": "pa"}, {"_store_lock": _HELD_WRITER}),
+    "derive_status": ({"partition": "pa"}, {"_store_lock": _HELD_WRITER}),
+    "grep_indexed": ({"pattern": "alpha_only"}, {"_store_lock": _HELD_WRITER}),
+    "partition_audit": ({}, {"_store_lock": _HELD_WRITER}),
+    "partition_list": ({}, {"_store_lock": _HELD_WRITER}),
 }
 
 
@@ -418,6 +441,8 @@ def test_a_long_read_op_holds_no_mirror_lock(tmp_path, monkeypatch, op):
     args, attrs = PRIVATE_OP_RUN[op]
     for k, v in attrs.items():
         setattr(d, k, v)
+    # bug-634's read bound, test-sized: an op beside `_HELD_WRITER` takes its snapshot leg at once.
+    monkeypatch.setattr(dm, "READ_WRITER_WAIT_S", 0.0)
     free = _observe_mirror(monkeypatch, d)
     dm._read_with_fallback(d, "pa", lambda st: None)
     assert free == [False], "the probe cannot see a held mirror lock"
