@@ -447,8 +447,10 @@ def pytest_configure(config):
     config.addinivalue_line(
         "markers",
         "repo_guard: a test that reads the repo's own tree (bug-417). scripts/lane-local.sh and "
-        "lane-mini.sh add every marked test to every run (scripts/repo-guards.py), so no verify "
-        "set omits it; tests/test_repo_guards.py fails a tree reader without the mark.")
+        "lane-mini.sh add every marked test to every run that names a whole test file, a task "
+        "run included (scripts/repo-guards.py; L608: LANE_GUARDS=0 is the one opt-out), so no "
+        "verify set or task run omits it; tests/test_repo_guards.py fails a tree reader without "
+        "the mark.")
     for t in _tiering.TIERS:
         config.addinivalue_line(
             "markers", f"tier_{t}: run tier {t!r}, set on every item by tests/tiering.py::tier_of "

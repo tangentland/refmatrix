@@ -5,9 +5,9 @@ title: "lane-verify: run a task's own tests in an isolated lane on a committed s
 tags: [instruction-unit, skill, lane, verify, tests, local]
 metadata:
   node_type: skill
-  version: 2.1.0
+  version: 3.0.0
 name: lane-verify
-description: "Run tests the way this repo does: an isolated lane slot (scripts/lane-mini.sh or scripts/lane-local.sh) on a committed sha; a task runs its own tests, no importer sweep and no repo guards (LANE_GUARDS=1 opts in); re-run only a test that is wrong, insufficient, broken or regressed; verification is the release's full suite; tallies read from the log, failures compared by E line."
+description: "Run tests the way this repo does: an isolated lane slot (scripts/lane-mini.sh or scripts/lane-local.sh) on a committed sha; a task runs its own tests with the repo guards the lanes add (LANE_GUARDS=0 the one opt-out), no importer sweep; re-run only a test that is wrong, insufficient, broken or regressed; verification is the release's full suite; tallies read from the log, failures compared by E line."
 unit:
   kind: skill
   bind:
@@ -58,11 +58,10 @@ names this repo's lanes.
    <files...>` (the Mac mini, preferred) or `scripts/lane-local.sh ...` (this machine). Each
    slot is its own macOS user; the log lands in `workflow/review-output/<log-name>.log`.
 2. **A task runs its own tests, never a branch full suite:** the tests it added or changed
-   (for GREEN, RED's and its own), at its committed sha. No importer sweep. The lanes add no
-   repo guard to a task run (log line 2: `repo guards added: 0 (a task run: LANE_GUARDS=1 adds
-   them)`); `LANE_GUARDS=1` opts in, for a release's verify-set run, and then every test marked
-   `repo_guard` joins a run that names a whole test file (`scripts/repo-guards.py`). A new test
-   that lists the repo's tree, or reads a file of it outside `src/` and code, still carries the
+   (for GREEN, RED's and its own), at its committed sha. No importer sweep. The lanes add
+   every test marked `repo_guard` to a run that names a whole test file, a task run included
+   (L608; `scripts/repo-guards.py`, log line 2), so a guard the change turns red fails its own
+   run; `LANE_GUARDS=0` is the one opt-out. A test that reads the repo's tree carries the
    mark; `tests/test_repo_guards.py` fails one that does not.
 3. **No re-runs:** a test already run is run again only when it is judged wrong, insufficient
    or broken, or a regression appears. A test that fails and needs a code change is re-run after
