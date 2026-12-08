@@ -15,7 +15,10 @@ that changes state updates this file in the same commit. A plan or task file's
 `metadata.status` **follows** the row here: where the two differ, this file is right and the
 file is corrected. This file holds **current state only**. A finished
 plan, task, ruling, decision or question is appended whole to [[pop-finished]] and deleted here
-or from its ledger ([[#ledgers]]) in the same commit. The lead keeps it current.
+or from its ledger ([[#ledgers]]) in the same commit; a finished queue, plan or standalone row is
+its record, moved whole by `git mv` to `workflow/finished/pop/<kind>/` (its id kept, so links
+resolve) with one line in [[pop-finished]], and never appended (Q306, task 35.3). The lead keeps
+it current.
 
 **Ledgers, each in its own file** (2026-11-26): rulings `L<n>` →
 [[ledger-rulings]] (`workflow/ledgers/rulings.md`); plan decisions `plan-N D<n>` →
@@ -38,11 +41,44 @@ their row in [[ledger-questions]]. Review documents are evidence; none of them h
 **A state cell holds the current state only** (plan-35 rule 1, L523): where the item stands, the
 next step, and the refs that step needs (a sha, a brief, a spec), in about 400 characters. A
 writer overwrites the cell, never appends to it; what was done, by whom and at which earlier sha
-lives in git and the ledgers. {#rule-current-state}
+lives in git and the ledgers. **A row is a record** (task 35.3, L546): the queue, plans and
+standalone tables below are generated views over one record file per row under
+`workflow/pop/queue/`, `workflow/pop/plans/` and `workflow/pop/standalone/` (id `pop/<kind>/<row>`,
+its one heading's anchor the row id); a row's state is its record's `state` attribute. A view
+region is never edited by hand: the next render overwrites it. To change a cell, set the
+attribute and render: `tools/gmd/gmd attr set workflow/pop/queue/6.md#6 state="…"`, then
+`./scripts/lint-gmd.sh` (by hand it renders every stale view, then checks) or
+`tools/gmd/gmd view render workflow/plan-of-plans.md`; commit the record and the POP together.
+Rows sort by `order`, a gapped integer no view shows: a reshuffle is one `order` edit into a gap
+(`grep -H '^order:' workflow/pop/queue/*.md` lists them); when a gap runs out, renumber the few
+records around it. A new row is a new record written from this template, with an `order` in the
+gap it goes to, then a render: {#rule-current-state}
 
-**One home per fact** (plan-35 rule 2, L523): a work item's state lives in its row here.
-`handoff.md`, [[release-plan]] and memories link to the row (`[[plan-of-plans#queue]] row 6c`),
-never restate it. {#rule-one-home}
+```markdown
+---
+gmd: "0.2"
+id: pop/queue/<row>
+title: "POP row <row>: <the bold lead of item>"
+tags: [pop-row]
+metadata:
+  node_type: pop-row
+---
+
+# <the bold lead of item> {#<row>}
+
+order: <a gapped integer>
+item: **<the bold lead>** (<why, the ruling>)
+state: <where it stands; **next:** the next step>
+release: <the release it clears in>
+refs: <the refs that step needs>
+```
+
+{#rule-record-template}
+
+**One home per fact** (plan-35 rule 2, L523): a work item's state lives in its row here, which
+is its record. `handoff.md`, [[release-plan]] and memories link to the row by its record's full
+id (`[[pop/queue/<row>]]`; `[[plan-of-plans#queue]] row 6c` still resolves), never by a stem
+alone (`7` and `35` are both queue and plan rows), and never restate it. {#rule-one-home}
 
 rel: implements -> [[plan-35-lean-bookkeeping#rules]]
 

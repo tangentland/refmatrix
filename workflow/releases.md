@@ -15,7 +15,7 @@ rel: part-of -> [[plan-of-plans]]
 rel: depends-on -> [[orchestration#release]]
 rel: depends-on -> [[ledger-rulings]]
 
-Moved out of [[plan-of-plans#queue]] on 2026-11-26 (the user, 2026-11-26: "move the releases out as well"). The queue rows in [[plan-of-plans]] name the release each task ships in; this file holds the order, what each release holds, its gate and its state. A release that ships moves to [[pop-finished]] and is deleted here, in one commit. {#moved}
+Moved out of [[plan-of-plans#queue]] on 2026-11-26 (the user, 2026-11-26: "move the releases out as well"). The queue rows in [[plan-of-plans]] name the release each task ships in; this file holds the order, what each release holds, its gate and its state. Each release is a record (task 35.3, L546), `workflow/pop/releases/<version>.md` (id `pop/releases/<version>`), and the two release tables below are views over them: a queued release has a `state`, a proposed one a `theme` and no `state`. A release's cells change by `tools/gmd/gmd attr set workflow/pop/releases/<v>.md#<v> …` and a render (`./scripts/lint-gmd.sh` by hand); a proposed release becomes the next one when it gets a `state` (it leaves the proposed view and joins the queued one). A release that ships has its record moved whole by `git mv` to `workflow/finished/pop/releases/` (its id kept) with one line in [[pop-finished]], in one commit; a view region is never edited by hand. {#moved}
 
 ## Releases {#queue-releases}
 

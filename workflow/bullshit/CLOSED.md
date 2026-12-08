@@ -12,7 +12,10 @@ metadata:
 
 Rows move here from [[bsd-open-findings]] only with evidence. Not imported anywhere: a history,
 read on demand. The `outcome` column is F5's precision measure: `upheld` (fixed) or `overruled`
-(ruled not a defect). {#purpose}
+(ruled not a defect). Since task 35.3 (L546) the table below is a generated view: its rows are
+the finding records (`workflow/bullshit/findings/<id>.md`) that have an `outcome`, in `closed`
+order; a finding is closed by `gmd attr set` of `outcome`, `evidence` and `closed` on its record
+and a render, and nothing is appended here by hand. {#purpose}
 
 rel: implements -> [[refmatrix/ch-bsd-assessment-2026-11-23#f5]]
 

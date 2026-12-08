@@ -331,6 +331,10 @@
       {
         "sha": "608aedf651c49cd5808c49b43d56544e6e0101059a4ea2a00e23a2055ab7a94a",
         "version": "1.1.0"
+      },
+      {
+        "sha": "d2e1085f28fbc9879f07c6785209cd1a23237c7197d2355d33c3842624175c26",
+        "version": "1.2.0"
       }
     ],
     "checks/registry-row.md": [
