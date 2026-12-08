@@ -537,7 +537,7 @@ runs on the lane slots, group B (rule 9). E is the error at master `54dc52da`.
 {#red-table}
 
 The 26.1 r4 case (a no-sidecar dir with a cut index hook: no `…`-ended sidecar value after the
-moves) is R8's second fixture. {#inherit-moved-derived-265}
+moves) is R8's second fixture: its hook is a prefix of the derived hook plus `…` on a line too short for the whole (L607; a `…`-ended hook that is not such a prefix is the user's edit, kept by 26.1 r3 `#s-1`). {#inherit-moved-derived-265}
 
 **Mutants GREEN kills:** the store from `_root()` (R1, R4); `.resolve()` before the lookup (R2);
 the caller's root as a candidate (R3); render after the moves (R6); overwrite on conflict (R9);
