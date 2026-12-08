@@ -2043,7 +2043,8 @@ def test_every_report_counter_reaches_every_route(counter, monkeypatch):
     if counter == "(derivation)":
         assert not unknown, f"IngestStats fields with no sample for the census: {unknown}"
         planted = dataclasses.make_dataclass(
-            "Planted", [("zz_planted", int, dataclasses.field(default=0))], bases=(IngestStats,),
+            "Planted", [("zz_planted", "int", dataclasses.field(default=0))],
+            bases=(IngestStats,),
             namespace={"report": lambda self: IngestStats.report(self) + (
                 f"\nzz_planted: {self.zz_planted}" if self.zz_planted else "")})
         assert "zz_planted" in report_counters(planted)[0], "the derivation misses a new counter"
