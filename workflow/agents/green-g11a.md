@@ -80,3 +80,14 @@ self-audit; the Fix and Status cells of bug-454, bug-469, bug-685 and bug-700 on
 limits: tool_calls=400 commits=15 lane_runs=10 active_min=240
 
 ## Amendments {#amendments}
+- **A1 (green-g11a's report, 2026-12-08): bug-702 folded, and the E-line pick.** (1) Your pick
+  (a) stands: E-line entries keep reading a changed summary whole (it errs open, nothing seen;
+  bug-700's row stays the kind only). (2) bug-702 (master `e749767c`, your sighting): a survive
+  word joined to a name by `-` or `_` (a test id, an anchor id) is part of the name, never a
+  survivor record. Write its case beside your bug-700 cases (RED's test id
+  `test_builtin[seen-failing/changed-summary-added-survivor-row]` in a mutation-table row,
+  killed elsewhere), see it fail at your sha before the fix, fix `_SURVIVE_RE` or its caller,
+  run `tests/test_instruction_checks.py` once with `LANE_GUARDS=1` at the fix sha, and one
+  mutant (the old pattern back). Add the bug-702 cells and a `#a1` note to your summary.
+
+limits: tool_calls=480 commits=20 lane_runs=13 active_min=300
