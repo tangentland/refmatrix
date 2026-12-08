@@ -2596,12 +2596,16 @@ def _focus_context(s, *, top: int) -> dict:
     intent `dialogue` (input / say / reason events, newest last, with their
     1-based line in the full log), git `milestones`, `last_line` (ref → last
     line that mentioned it) and `events_total` — so an MCP caller gets what
-    the CLI shows (ch-bsd plan-3 r2 #s-3)."""
+    the CLI shows (ch-bsd plan-3 r2 #s-3). The session's own lines only (bug-103):
+    a subagent's or teammate's line keeps its number in the full log and is skipped."""
+    from refmatrix import stm as stm_mod
     events = s.all_events()
     last_line: dict[str, int] = {}
     dialogue: list[dict] = []
     milestones: list[dict] = []
     for i, e in enumerate(events, 1):
+        if not stm_mod.is_own_event(e):
+            continue
         for r in (e.get("refs") or []):
             last_line[r] = i
         k = e.get("kind")
@@ -2631,6 +2635,8 @@ def _focus_topics(root: Path, s, *, top: int) -> dict:
         first: dict[str, int] = {}
         last: dict[str, int] = {}
         for i, e in enumerate(s.all_events(), 1):
+            if not stm_mod.is_own_event(e):
+                continue                    # bug-103: an agent's line is not the lead's topic
             for r in (e.get("refs") or []):
                 first.setdefault(r, i)
                 last[r] = i

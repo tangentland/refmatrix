@@ -668,6 +668,110 @@ def test_a_subagents_call_carries_origin_agent_on_both_transports(transport):
         rmx_sandbox.remove_tree(root.parent)
 
 
+def _agent_line(transport, root, repo, session, kind, agent_id, text):
+    """An agent's `input` (UserPromptSubmit) or `say` (Stop) line, as `transport` reports it:
+    the shell hook reads the prompt from the envelope and the answer from the transcript."""
+    import json
+
+    from tests import task21_1_support as h
+    if transport == "verb":
+        arg = {"prompt": text} if kind == "input" else {"text": text}
+        _observe(root, event=kind, session=session, agent_id=agent_id, **arg)
+        return
+    env = {"session_id": session, "agent_id": agent_id, "cwd": str(repo)}
+    if kind == "input":
+        env.update(hook_event_name="UserPromptSubmit", prompt=text)
+    else:
+        tp = root.parent / f"transcript-{agent_id}.jsonl"
+        tp.write_text(json.dumps({"type": "assistant", "message": {
+            "role": "assistant", "content": [{"type": "text", "text": text}]}}) + "\n")
+        env.update(hook_event_name="Stop", transcript_path=str(tp))
+    r = h.run_rmx(["focus", "hook", "--event", kind], root=root, cwd=repo,
+                  input=json.dumps(env), RMX_INVOCATION_SOURCE="hook")
+    assert r.returncode == 0, r.stderr[-800:]
+
+
+# bug-103: the field is the envelope's `agent_id`, read from real payloads (the lead's ring of
+# 2026-12-08: green-350's commit `0b8b0dc` in its gmd clone is `origin: agent:agreen-350-
+# 796466370da30bbb`; a subagent's id is `a` + 16 hex). The lead's digest still listed it.
+@pytest.mark.parametrize("transport", ["shell", "verb"])
+@pytest.mark.parametrize("agent_id", ["agreen-350-796466370da30bbb", "a2f0c41d9e8b7a6c5"],
+                         ids=["teammate", "subagent"])
+@pytest.mark.parametrize("agent_line", ["input", "say"])
+def test_an_agents_events_stay_out_of_the_leads_focus_and_digest(transport, agent_id,
+                                                                 agent_line):
+    """bug-103: a teammate's or subagent's Reads (one of the lead's own files among them), its
+    commit in its own clone and its `input` or `say` line are recorded under that agent
+    (`origin: agent:<id>`), and the lead's focus graph, its rebuild, its digest (`rmx focus
+    summarize`), `rmx focus context`'s milestones and dialogue, and `rmx focus topics` (its
+    members and its line range) take none of them; the lead's own calls are in all of them.
+    A1 (bsd-g4-68628c1e #b2): topics, and the `input` / `say` tags, were unpinned."""
+    import rmx_sandbox
+
+    from refmatrix import verbs
+    root = _obs_store()
+    try:
+        repo = _repo_in(root)
+        clone = root.parent / "clone"
+        clone.mkdir()
+        _obs_git(clone, "init", "-q")
+        (clone / "base.txt").write_text("b\n")
+        _obs_git(clone, "add", "-A")
+        _obs_git(clone, "commit", "-q", "-m", "first")
+        sid = f"sess-b103-{transport}"
+        lead_file, lead_two = "src/lead_file.py", "src/lead_two.py"   # relative: an absolute
+        # tmp path is junk to rebuild
+        _drive(transport, root, repo, sid, tool="Read",
+               ti={"file_path": "src/agent_only.py"}, tuid="toolu_ag1",
+               agent_id=agent_id)
+        _drive(transport, root, repo, sid, tool="Read", ti={"file_path": lead_file},
+               tuid="toolu_ag0", agent_id=agent_id)       # the agent reads a lead file first
+
+        def commit():
+            (clone / "agent_change.py").write_text("x = 1\n")
+            _obs_git(clone, "add", "-A")
+            _obs_git(clone, "commit", "-q", "-m", "agent work in its clone")
+        _drive(transport, root, repo, sid, tool="Bash",
+               ti={"command": f"cd {clone} && git add -A && git commit -q -m 'agent work'"},
+               tuid="toolu_ag2", agent_id=agent_id, between=commit)
+        _drive(transport, root, repo, sid, tool="Bash",
+               ti={"command": f"cat {lead_file} {lead_two}"}, tuid="toolu_lead")
+        _drive(transport, root, repo, sid, tool="Read", ti={"file_path": lead_two},
+               tuid="toolu_ag3", agent_id=agent_id)       # ... and another one last
+        agent_text = f"agent {agent_line} names src/agent_{agent_line}.py"
+        _agent_line(transport, root, repo, sid, agent_line, agent_id, agent_text)
+
+        s = Stm(root, sid)
+        events = s.all_events()
+        mine = [e for e in events if e.get("origin") == f"agent:{agent_id}"]
+        assert sorted(e["kind"] for e in mine) == sorted(
+            ["git", "tool", "tool", "tool", agent_line]), events
+        agent_names = ("src/agent_only.py", "agent_change.py", f"src/agent_{agent_line}.py")
+
+        def names():
+            return {n["name"] for n in Stm(root, sid).focus_graph(top=60)["nodes"]}
+        for when in ("recorded", "rebuilt"):
+            if when == "rebuilt":
+                s.rebuild_focus()
+            got = names()
+            assert {lead_file, lead_two} <= got and not got & set(agent_names), (when, got)
+        digest = verbs.VERBS["rmx_focus"].run(root, {"action": "summarize",
+                                                     "session": sid})["digest"]
+        assert "agent work" not in digest and "agent_" not in digest, digest
+        assert "lead_file.py" in digest, digest
+        ctx = verbs.VERBS["rmx_focus"].run(root, {"action": "context", "session": sid})
+        assert ctx["milestones"] == [], ctx["milestones"]
+        assert not [d for d in ctx["dialogue"] if "agent" in d["terse"]], ctx["dialogue"]
+        topics = verbs.VERBS["rmx_focus"].run(root, {"action": "topics",
+                                                     "session": sid})["topics"]
+        lead_line = 1 + next(i for i, e in enumerate(events)
+                             if e.get("tool_use_id") == "toolu_lead")
+        assert [(sorted(t["members"]), t["first_line"], t["last_line"]) for t in topics] == [
+            (sorted([lead_file, lead_two]), lead_line, lead_line)], topics
+    finally:
+        rmx_sandbox.remove_tree(root.parent)
+
+
 def _age_parked(root, session, seconds=1000.0):
     """A call parked `seconds` ago (a hang the next prompt finds): the in-flight sidecar's own
     clock, which is the state a real hang leaves."""

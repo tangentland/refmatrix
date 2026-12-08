@@ -568,10 +568,11 @@ def _verbs_late():
 
 def _focus_digest(s) -> str:
     """Condense a session's STM — topics, milestones, intent arc, touched
-    files — into a compact markdown digest."""
+    files — into a compact markdown digest. The session's own lines only (bug-103,
+    2026-12-08): a teammate's commit in its clone was a milestone of the lead's digest."""
     from refmatrix import stm as stm_mod
     g = s.focus_graph(top=60)
-    events = s.all_events()
+    events = s.own_events()
     weight = {n["name"]: n["weight"] for n in g["nodes"]}
     clean = {"nodes": [n for n in g["nodes"]
                        if n["name"].lower() not in _SS_FOCUS_NOISE],
@@ -993,8 +994,9 @@ def session_pointer_anomalies(root: Path, *, window_s: float = 86400.0) -> list[
     task 21.1 D6, round-7 #s-2: D3 made the log one file for every project, and an unscoped
     reader in project X counted project Y's rows). Up to three clauses, kept apart:
     (1) session-pointer failures — count per reason, and what each purpose did with the miss;
-    (2) STM hook failures (`sweep-failed`, `composite-failed`, `enrichment-unresolved`) — no
-        session wording, they are not session misses;
+    (2) STM hook failures (`stm.STM_HOOK_REASONS`: `sweep-failed`, `composite-failed`,
+        `enrichment-unresolved`, `milestone-unreadable`) — no session wording, they are not
+        session misses;
     (3) rows of this store dropped by the log's halving.
     Unreadable lines (r3 #m-2) and rows with no `root` (a writer defect) are counted apart,
     never attributed to this store silently. The path comes from `stm.errors_log_path()`, and
