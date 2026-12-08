@@ -181,3 +181,105 @@ def test_protect_lww(tmp_path, log_on):
     ).fetchone()
     s2.close()
     assert row["protected"] == 0
+
+
+# =============================================================================================
+# Task 33.1 R8 (AC-8, D3b): outside a `replacing_links` scope, a re-link of an existing edge at
+# an equal or NULL weight writes no statement and no event; a weight change through
+# `bulk_link(update_weight=True)` writes one `link` event with the new weight, and a replay then
+# holds it. Through `rmx link`, `rmx memory link`, `rmx add concept` and the daemon's hook-writes
+# drain (`link_part_of`), beside the direct `bulk_link` case.
+# =============================================================================================
+
+from tests.test_gmd_edit_keeps_anchors import (  # noqa: E402,F401  (fixtures are used by name)
+    PLAIN, _invoke, _write, proj_inproc)
+
+
+def _size(root) -> int:
+    p = root / "facts.log"
+    return p.stat().st_size if p.exists() else 0
+
+
+def _tail(root, offset: int) -> list:
+    with open(root / "facts.log", "rb") as fh:
+        fh.seek(offset)
+        return [json.loads(x) for x in fh.read().decode("utf-8").splitlines() if x.strip()]
+
+
+def _drain_entry(root, ts: float) -> None:
+    from refmatrix import discovery, hook_writes
+    part = discovery.resolve_partition(root, cwd=root.parent)
+    hook_writes.enqueue(root, {
+        "op": "memory_add", "partition": part, "name": "digest_with_subject",
+        "args": {"name": "digest_with_subject", "content": "a digest filed under a subject",
+                 "mtype": "session/digest", "updated_at": ts},
+        "subject": "walrus topics", "subjects": ["walrus topics"], "origin": "stop-hook",
+        "ts": ts})
+
+
+@pytest.mark.parametrize("case", ["rmx-link-twice", "rmx-memory-link-at-a-null-weight",
+                                  "rmx-add-concept-with-variants-twice",
+                                  "memory-with-a-subject-drained-twice",
+                                  "bulk_link-update_weight-weight-change"])
+def test_a_relink_that_changes_nothing_writes_nothing(request, monkeypatch, case):
+    """Mutants: `link()` skipping a changed weight; `bulk_link`'s weight change written but
+    not logged (the bulk case and R5)."""
+    monkeypatch.setenv("RMX_LOG", "1")
+    if case == "bulk_link-update_weight-weight-change":
+        tmp_path = request.getfixturevalue("tmp_path")
+        s = Store(tmp_path / ".refmatrix")
+        s.init()
+        c, e = s.add_concept("walrus"), s.upsert_entity(kind="code", name="src/w.py")
+        s.link("mentions", c, e, weight=0.5)
+        mark = _size(s.root)
+        s.bulk_link([("mentions", c, e, 0.9)], update_weight=True)
+        links = [x for x in _tail(s.root, mark) if x.get("op") == "link"]
+        assert len(links) == 1 and links[0].get("weight") == 0.9 \
+            and (links[0].get("c"), links[0].get("e")) == ("walrus", "src/w.py"), \
+            f"a weight change through bulk_link(update_weight=True) logged {links}, not one " \
+            f"link event with weight 0.9"
+        s.close()
+        s2 = Store(tmp_path / ".refmatrix")
+        s2.init()
+        s2.rebuild_index_from_log()
+        w = s2._connect().execute(
+            "SELECT weight FROM entity_links el JOIN entities c ON c.id = el.concept_id "
+            "WHERE c.name = 'walrus'").fetchone()
+        s2.close()
+        assert w is not None and abs(w[0] - 0.9) < 1e-9, f"the replay holds weight {w}, not 0.9"
+        return
+    base, proj, root = request.getfixturevalue("proj_inproc")
+    if case == "memory-with-a-subject-drained-twice":
+        from tests.test_rebuild_from_log import _drain_daemon
+        d = _drain_daemon(root)
+        _drain_entry(root, 1_800_000_000.0)
+        first = d._drain_hook_writes()
+        assert first.get("applied") == 1, f"fixture: first drain {first}"
+        mark = _size(root)
+        _drain_entry(root, 1_800_000_100.0)
+        d._drain_hook_writes()
+        d.store.close()
+        relinks = [x for x in _tail(root, mark) if x.get("op") in ("link", "protect")]
+        assert not relinks, f"a link event for an unchanged re-link: the drain's " \
+                            f"link_part_of re-filed an existing part-of edge: {relinks}"
+        return
+    x = _write(proj / "docs" / "x.md", PLAIN.format(n="x"))
+    _invoke(["sync", "--project-root", proj, "-f", x.resolve()])
+    if case == "rmx-link-twice":
+        cmd = ["link", "walrus", "docs/x.md"]
+        _invoke(["add", "concept", "walrus"])
+        _invoke(cmd)
+    elif case == "rmx-memory-link-at-a-null-weight":
+        _invoke(["memory", "add", "linked_memory", "--content", "a memory linked to walrus"])
+        _invoke(["memory", "link", "linked_memory", "reinforces", "walrus", "--weight", "0.5"])
+        cmd = ["memory", "link", "linked_memory", "reinforces", "walrus"]
+    else:
+        cmd = ["add", "concept", "token_parser"]
+        _invoke(cmd)
+    mark = _size(root)
+    _invoke(cmd)
+    evs = _tail(root, mark)
+    links = [e for e in evs if e.get("op") in ("link", "protect")]
+    assert not links, f"a link event for an unchanged re-link ({case}): {links}"
+    assert not evs, f"{case}: an unchanged re-link logged {len(evs)} event(s): " \
+                    f"{sorted({e.get('op') for e in evs})}"

@@ -108,3 +108,297 @@ def test_bulk_upsert_noop_does_not_bump_updated_at(tmp_path, monkeypatch):
     assert _updated_at(s, ids[0]) == 3000.0
     assert _updated_at(s, ids[1]) == u_before[ids[1]]
     s.close()
+
+
+# =============================================================================================
+# Task 33.1 (stop no-op writes, bug-515, bug-517): R1, R2, R4, R6. An unchanged write appends
+# nothing to facts.log and adds no row slot; a changed one writes only what changed. Row slots are
+# `duckdb_tables().estimated_size`, the measure bug-515 was found by (an ON CONFLICT DO UPDATE on
+# an indexed column deletes and re-inserts the row even when every value is equal).
+# =============================================================================================
+
+import json  # noqa: E402
+import os  # noqa: E402
+from pathlib import Path  # noqa: E402
+
+import pytest  # noqa: E402
+
+from tests.test_bridge_move_safety import _with_store  # noqa: E402
+from tests.test_gmd_edit_keeps_anchors import (  # noqa: E402,F401  (fixtures are used by name)
+    B_MD, PLAIN, _a, _invoke, _write, memdir, proj_daemon, proj_inproc)
+
+_SLOT_TABLES = ("entities", "entity_links", "concepts", "tracked_files", "linkage_evidence")
+
+
+def _slots_of(con, table: str) -> int:
+    return con.execute("SELECT estimated_size FROM duckdb_tables() WHERE table_name = ?",
+                       (table,)).fetchone()[0]
+
+
+def _seq_of(con) -> "int | None":
+    row = con.execute("SELECT last_value FROM duckdb_sequences() "
+                      "WHERE sequence_name = 'seq_entities_id'").fetchone()
+    return None if row is None else row[0]
+
+
+def _log_size(root: Path) -> int:
+    p = Path(root) / "facts.log"
+    return p.stat().st_size if p.exists() else 0
+
+
+def _events_from(root: Path, offset: int) -> list:
+    p = Path(root) / "facts.log"
+    if not p.exists():
+        return []
+    with open(p, "rb") as fh:
+        fh.seek(offset)
+        tail = fh.read().decode("utf-8")
+    return [json.loads(ln) for ln in tail.splitlines() if ln.strip()]
+
+
+def _footprint(root: Path, *, catalog: bool = True) -> dict:
+    """facts.log bytes, the row slots of AC-1's tables and the entity sequence, read on the
+    throwaway store (the catalog part only when no daemon holds it)."""
+    out = {"facts.log bytes": _log_size(root)}
+    if catalog:
+        def _read(s):
+            con = s._connect()
+            got = {f"{t} slots": _slots_of(con, t) for t in _SLOT_TABLES}
+            got["seq_entities_id"] = _seq_of(con)
+            return got
+        out.update(_with_store(root, _read))
+    return out
+
+
+def _tree(proj: Path) -> None:
+    """Code, plain markdown and GMD (AC-1)."""
+    _write(proj / "src" / "mod.py", "def walrus(depth):\n    return depth + 1\n")
+    _write(proj / "docs" / "p1.md", PLAIN.format(n=1))
+    _write(proj / "docs" / "a.md", _a(keep=True))
+    _write(proj / "docs" / "b.md", B_MD)
+
+
+def _diff(before: dict, after: dict) -> list:
+    return [f"{k} grew by {after[k] - before[k]}" if k == "facts.log bytes"
+            else f"{k} {before[k]} -> {after[k]}"
+            for k in before if after.get(k) != before[k]]
+
+
+@pytest.mark.parametrize("case", ["ingest", "ingest-gmd", "bridge", "daemon-ingest_path"])
+def test_an_unchanged_reingest_writes_nothing(request, case):
+    """R1, AC-1: the same tree ingested twice appends 0 bytes to facts.log, adds 0 row slots to
+    entities / entity_links / concepts / tracked_files / linkage_evidence and leaves
+    seq_entities_id where it was. Through what users call: `rmx ingest`, `rmx ingest-gmd`, the
+    memory bridge (`ingest-gmd --as-memory`) and the daemon's `ingest_path` op on a real sandbox
+    daemon (facts.log bytes only there: the daemon holds the catalog). At HEAD `ingest-gmd` and
+    the bridge already write nothing: guards."""
+    if case == "bridge":
+        base, root, d = request.getfixturevalue("memdir")
+        run = lambda: _invoke(["ingest-gmd", "--as-memory", d])  # noqa: E731
+    elif case == "daemon-ingest_path":
+        from refmatrix import daemon as dm
+        from refmatrix.verbs import payload_ingest
+        base, proj, root = request.getfixturevalue("proj_daemon")
+        _tree(proj)
+
+        def run():
+            r = dm.call(root, "ingest_path", payload_ingest(str(proj)), timeout=120)
+            assert r.get("ok"), f"ingest_path op failed: {r}"
+    else:
+        base, proj, root = request.getfixturevalue("proj_inproc")
+        _tree(proj)
+        args = ["ingest", proj] if case == "ingest" else ["ingest-gmd", proj / "docs"]
+        run = lambda: _invoke(args)  # noqa: E731
+    catalog = case != "daemon-ingest_path"
+    run()
+    before = _footprint(root, catalog=catalog)
+    assert before["facts.log bytes"] > 0, f"fixture ({case}): the first ingest logged nothing"
+    run()
+    after = _footprint(root, catalog=catalog)
+    grew = _diff(before, after)
+    assert not grew, f"{case}: facts.log grew by " \
+        f"{after['facts.log bytes'] - before['facts.log bytes']} bytes on an unchanged " \
+        f"re-ingest; all: {grew}"
+
+
+# ---- R2, R4: the entity upsert, direct (beside R1's commands, SA-2) ------------------------------
+
+@pytest.fixture
+def log_store(tmp_path, monkeypatch):
+    monkeypatch.setenv("RMX_LOG", "1")
+    s = Store(tmp_path / ".refmatrix")
+    s.init()
+    yield s
+    s.close()
+
+
+def _st(s: Store) -> dict:
+    con = s._connect()
+    return {"entities": _slots_of(con, "entities"), "concepts": _slots_of(con, "concepts"),
+            "seq": _seq_of(con), "log": _log_size(s.root)}
+
+
+def _ops(events: list, *ops: str) -> list:
+    return [e for e in events if e.get("op") in ops]
+
+
+@pytest.mark.parametrize("case", ["single", "bulk", "concept-with-variants",
+                                  "protect-on-a-protected-row", "replayed-event",
+                                  "other-partition-new-row"])
+def test_an_unchanged_upsert_writes_no_row_and_no_event(log_store, case):
+    """R2, AC-2: an unchanged upsert returns the stored id and writes no statement (no row
+    slot), no event and no sequence draw, in `upsert_entity`, `bulk_upsert_entity`,
+    `add_concept` (its variants' rows and `same_as` links too) and through replay
+    (`apply_log_delta` of an event equal to the stored row). A key held in another partition
+    is not a match: there the upsert is a new row (guard; mutant: the probe keyed without
+    `partition_id`)."""
+    s = log_store
+    meta = {"k": 1}
+    if case == "single":
+        first = s.upsert_entity("code", "a.py", path="/a.py", tldr="alpha", meta=meta)
+        again = lambda: s.upsert_entity("code", "a.py", path="/a.py", tldr="alpha", meta=meta)  # noqa: E731
+    elif case == "bulk":
+        rows = [("code", "one.py", "/one.py", "tldr one", meta),
+                ("code", "two.py", "/two.py", "tldr two", None)]
+        first = s.bulk_upsert_entity(rows)
+        again = lambda: s.bulk_upsert_entity(rows)  # noqa: E731
+    elif case == "concept-with-variants":
+        first = s.add_concept("token_parser", description="parses tokens")
+        again = lambda: s.add_concept("token_parser", description="parses tokens")  # noqa: E731
+    elif case == "protect-on-a-protected-row":
+        first = s.upsert_entity("code", "p.py", path="/p.py", tldr="pinned", protected=True)
+        again = lambda: s.upsert_entity("code", "p.py", path="/p.py", tldr="pinned",  # noqa: E731
+                                        protected=True)
+    elif case == "replayed-event":
+        first = s.upsert_entity("code", "r.py", path="/r.py", tldr="replayed", meta=meta)
+        line = json.dumps({"ts": 1.0, "op": "entity", "kind": "code", "name": "r.py",
+                           "path": "/r.py", "tldr": "replayed", "meta": meta}, sort_keys=True)
+
+        def again():
+            off = _log_size(s.root)
+            with open(s.log_path, "a", encoding="utf-8") as fh:
+                fh.write(line + "\n")
+            s.apply_log_delta(off)
+            return first
+    else:  # other-partition-new-row
+        first = s.upsert_entity("code", "o.py", path="/o.py", tldr="other")
+        before = _st(s)
+        with s.with_partition("elsewhere"):
+            new = s.upsert_entity("code", "o.py", path="/o.py", tldr="other")
+        after = _st(s)
+        evs = _ops(_events_from(s.root, before["log"]), "entity")
+        assert new != first, "an upsert in another partition returned the first partition's id"
+        assert after["entities"] == before["entities"] + 1 and len(evs) == 1, \
+            f"other partition: slots {before['entities']} -> {after['entities']}, " \
+            f"{len(evs)} entity events; a key in another partition is a new row"
+        return
+    if case == "replayed-event":
+        before = _st(s)
+        before["log"] += len(line) + 1  # the planted event itself is the test's, not a write
+    else:
+        before = _st(s)
+    got = again()
+    after = _st(s)
+    assert got == first, f"{case}: the unchanged upsert returned {got}, not the stored {first}"
+    assert after["entities"] == before["entities"], \
+        f"entities slots {before['entities']} -> {after['entities']} on an unchanged upsert ({case})"
+    assert after["concepts"] == before["concepts"], \
+        f"concepts slots {before['concepts']} -> {after['concepts']} on an unchanged upsert ({case})"
+    evs = _events_from(s.root, before["log"])
+    assert not evs, f"{case}: an unchanged upsert logged {len(evs)} event(s): " \
+                    f"{sorted({e.get('op') for e in evs})}"
+    assert after["seq"] == before["seq"], \
+        f"{case}: seq_entities_id {before['seq']} -> {after['seq']} on an unchanged upsert"
+
+
+def _row(s: Store, name: str) -> tuple:
+    return tuple(s._connect().execute(
+        "SELECT path, tldr, meta, protected, updated_at FROM entities WHERE name = ?",
+        (name,)).fetchone())
+
+
+@pytest.mark.parametrize("case", ["tldr-only", "meta-only", "path", "protect-rise"])
+def test_a_changed_upsert_writes_only_what_changed(log_store, monkeypatch, case):
+    """R4, AC-3: a changed upsert writes ONE `entity` event; a `tldr` or `meta` change adds 0
+    row slots (it touches no indexed column); a `protected` rise writes one `protect` event;
+    `updated_at` moves exactly as today (path / tldr / meta change: to now; a protect rise
+    alone: not). Mutant: the probe compares `path` only (tldr-only case)."""
+    s = log_store
+    clock = _clock(monkeypatch)
+    kw = {"path": "/a.py", "tldr": "alpha", "meta": {"k": 1}}
+    s.upsert_entity("code", "a.py", **kw)
+    for i in range(3):
+        s.upsert_entity("code", f"pad{i}.py", path=f"/pad{i}.py")
+    clock["t"] = 2000.0
+    new = dict(kw)
+    protected = False
+    if case == "tldr-only":
+        new["tldr"] = "alpha changed"
+    elif case == "meta-only":
+        new["meta"] = {"k": 2}
+    elif case == "path":
+        new["path"] = "/moved/a.py"
+    else:
+        protected = True
+    before = _st(s)
+    s.upsert_entity("code", "a.py", protected=protected, **new)
+    after = _st(s)
+    path, tldr, meta, prot, updated = _row(s, "a.py")
+    assert (path, tldr, json.loads(meta), prot) == (new["path"], new["tldr"], new["meta"],
+                                                    1 if protected else 0), \
+        f"{case}: the stored row is not the new values: {(path, tldr, meta, prot)}"
+    if case in ("tldr-only", "meta-only"):
+        assert after["entities"] == before["entities"], \
+            f"entities slots {before['entities']} -> {after['entities']} on a " \
+            f"{case.replace('-only', '')}-only change"
+    evs = _events_from(s.root, before["log"])
+    assert len(_ops(evs, "entity")) == 1, \
+        f"{case}: {len(_ops(evs, 'entity'))} entity events for one changed upsert"
+    assert len(_ops(evs, "protect")) == (1 if protected else 0), \
+        f"{case}: {len(_ops(evs, 'protect'))} protect events"
+    want_updated = 1000.0 if case == "protect-rise" else 2000.0
+    assert updated == want_updated, f"{case}: updated_at {updated}, today's rule gives " \
+                                    f"{want_updated}"
+
+
+# ---- R6: mark_tracked through `rmx sync -f` -----------------------------------------------------
+
+def _tracks(root: Path, offset: int, path: "str | None" = None) -> list:
+    return [e for e in _events_from(root, offset)
+            if e.get("op") == "track" and (path is None or e.get("path") == path)]
+
+
+@pytest.mark.parametrize("case", ["same-mtime", "new-mtime", "new-path"])
+def test_mark_tracked_writes_only_a_changed_mtime(proj_inproc, case):
+    """R6, D2: `rmx sync -f` of an unchanged file (and `mark_tracked` with the stored mtime)
+    writes and logs no `track`; a new mtime and a new path log one each, with the new mtime.
+    Mutant: `mark_tracked` skipping a changed mtime (new-mtime case)."""
+    base, proj, root = proj_inproc
+    p = _write(proj / "docs" / "p.md", PLAIN.format(n="p"))
+    m = _write(proj / "src" / "m.py", "def narwhal():\n    return 1\n")
+
+    def sync(*files: Path) -> None:
+        args = ["sync", "--project-root", proj, "--semantic"]
+        for f in files:
+            args += ["-f", f.resolve()]
+        _invoke(args)
+    sync(p, m)
+    mark = _log_size(root)
+    if case == "same-mtime":
+        sync(p, m)
+        key, mt = str(p.resolve()), p.stat().st_mtime
+        _with_store(root, lambda s: s.mark_tracked(key, mt))
+        got = _tracks(root, mark)
+        assert not got, f"track event for an unchanged mtime: {got}"
+    elif case == "new-mtime":
+        _write(p, PLAIN.format(n="p"))
+        sync(p)
+        got = _tracks(root, mark, str(p.resolve()))
+        assert len(got) == 1 and got[0].get("mtime") == p.stat().st_mtime, \
+            f"a changed mtime logged {got}, not one track event with the new mtime"
+    else:
+        q = _write(proj / "docs" / "q.md", PLAIN.format(n="q"))
+        sync(q)
+        got = _tracks(root, mark, str(q.resolve()))
+        assert len(got) == 1 and got[0].get("mtime") == q.stat().st_mtime, \
+            f"a new path logged {got}, not one track event"
