@@ -1,0 +1,91 @@
+---
+gmd: "0.1"
+id: agent-brief-green-350
+title: "Brief: green-350 (ch-builder, GREEN of 35.0): GMD 0.2's toolkit change"
+tags: [agent-brief, green, 0.94.0]
+metadata:
+  node_type: brief
+  created: 2026-12-08
+---
+
+# green-350: GREEN of 35.0 {#root}
+
+rel: implements -> [[plan-of-plans#queue]]
+
+You are green-350, `ch-builder`. **Kind of work: GREEN of a feature's first build** (35.0, GMD
+0.2): you make red-350's tests and its upstream gate cases pass, and never change them. Named
+teammates get no preloaded skills (bug-642): read `.claude/skills/dispatch-red-green/SKILL.md`,
+`self-audit`, `lane-verify`, `mutation-loop` and `ch-builder-local` first. {#lead}
+
+## Where {#where}
+
+- **Refmatrix:** clone `/Volumes/littlebig/refmatrix-green-350`, branch `green-350`: master with
+  red-350 `4f848664` merged (the dispatch names the sha). `scripts/lane-mini.sh`, else
+  `lane-local.sh`; never slot 7.
+- **Upstream GMD:** clone `/Volumes/littlebig/gmd-green-350`, branch `green-350` at red-350's
+  `f0f0cbb` (upstream `main` `a541248` plus RED's 27 gate cases). You commit the toolkit half
+  there. You never write in `~/claude_tools/gmd` (L342): the lead fast-forwards it.
+
+## Read {#read}
+
+- The spec `workflow/plans/plan-35-lean-bookkeeping-tasks/task-35.0-gmd-0-2.md`: D1-D7, `#files`
+  (the slice order A, B, C and every file), `#red-settled`, `#mutants`, `#risks` 4 and 10.
+- red-350's notes `workflow/implementation_summaries/red-350.md`: `#e-table` and `#spec-issues`
+  (items 4-7 fix formats the spec leaves open; the tests hold them).
+- red-350's brief's amendments A1-A3 (`workflow/agents/red-350.md` on master).
+
+## The upstream-first order (spec D6, risk 4) {#upstream-order}
+
+1. Build the toolkit half in the gmd clone (`lint.py`, `section.py`, `gmd`, `SPEC.md`,
+   `PRIMER.md`), one commit per slice, A then B then C, then D7. Run
+   `python3 scripts/test-lint-gates.py` there: every case passes, RED's 27 included.
+2. Mirror it into the refmatrix clone (`tools/gmd/`, `docs/gmd/`; `audit.py` re-vendored from
+   upstream, which it lags by the bug-179 fix), write `tools/gmd/UPSTREAM` pinned to that
+   upstream sha, and commit.
+3. SendMessage the lead (`team-lead`) the upstream sha and the gate tally. The lead reads the
+   upstream diff, runs the gate test, fast-forwards `~/claude_tools/gmd` and runs
+   `scripts/lane-gmd-sync.sh all`, then replies. **Your lane runs wait for that reply**: before
+   it, a lane's upstream lacks your pin and A7 exits 2. Before it you may iterate in your clone
+   with `GMD_UPSTREAM=/Volumes/littlebig/gmd-green-350`; that is not the run that counts.
+4. A later upstream fix repeats steps 1-3 (the lead fast-forwards again).
+
+## Tests {#tests}
+
+- Every RED test passes on a lane at your committed sha: the five refmatrix files the notes'
+  `#files` names. G1 stays green. Run them once; re-run only a test that is wrong, insufficient,
+  broken or regressed.
+- Also run, once, the existing tests that import what you change: `ingest_gmd`'s parity and
+  bridge tests, `test_instruction_units.py`, `test_gmd_*.py`, and
+  `RMX_DEV_PYTHON=<dev tree>/.venv-eval/bin/python ./scripts/lint-gmd.sh` (zero errors, zero
+  warnings, the 24 rewritten docs included).
+- Mutate per `mutation-loop` on the sites `#mutants` names, each killed by the test it names.
+
+## Artifact {#artifact}
+
+Branch commits in both clones; `workflow/implementation_summaries/green-350.md` (`kind: feature`):
+per AC the change and its test, the tallies and log names, the upstream sha and its gate tally,
+the rewrite script's counts (lines rewritten, merged, left), the mutation table, self-audit.
+Report by SendMessage.
+
+## Hard rules {#hard-rules}
+
+- Read-only against every live store. `check-attr-rebuild.py` and `check-gmd-parity.py` run on
+  test stores and fixtures only, never on the dev tree's `.refmatrix/`.
+- No filesystem search from `/`; never export `REFMATRIX_ROOT`; never edit a RED test or a RED
+  gate case; `store.py`, `daemon.py`, `verbs.py`, `cli/` and the hooks are not changed (`#files`).
+- Token-conservative: scripts do the work, tallies on screen, full logs to files, targeted reads,
+  memory recall at `--k 5`, no subagents, the report written once. Poll anything you run in the
+  background inside your turn (bug-487).
+- **Orient first:** a recall on GMD attributes, sections and the vendored toolkit (`--k 5`); a
+  registry search on Families `graph-consistency` and `generated-config`; name what you found.
+- **Ask (L562)** where the spec is silent or wrong, with the options and your pick; go on with
+  what the answer does not change. **Time box:** as the limits say. Near a limit, ask the lead
+  with the shas done, what is left, the amount and why (L558).
+
+limits: tool_calls=700 commits=25 lane_runs=5 active_min=360
+
+The limits exceed green-331's on purpose: three slices plus D7, 71 RED tests and 27 gate cases,
+the mutant list, a 24-doc rewrite, and a wait for the lead's fast-forward (feedback: limits yield
+to correctness).
+
+## Amendments {#amendments}
