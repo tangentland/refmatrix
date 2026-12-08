@@ -23,6 +23,8 @@ GREEN's gap test `5c7eb77c`; master `874c16e6` (amendment A1, L605) merged at `6
 red-353 `446af650` (A3, R6's fixture) merged at `edddd6da`; this summary; then the migration
 alone, the last commit (`#d5-timing`). The final verify ran at `746b9fff`, the same migration on
 `edddd6da`: the branch tip's tree differs from it only by this summary. No RED test was changed.
+A2 (bsd-353's HOLD, `#fold-a2`): master `72ba2ec4` merged at `5be4fe80`, the fix `158fb3cd`,
+red-353b `8cd09aae` merged at `31363567`, this summary updated, the migration re-applied last.
 {#lead}
 
 ## Orient {#orient}
@@ -182,6 +184,48 @@ check-only: the render step parses the whole scope. {#spec-issues-body}
   free for part of it); re-run in the background with a bounded wait. Not a product bug.
   {#bugs-body}
 
+## Fold A2: bsd-353's 353-B1, S1, S2 {#fold-a2}
+
+rel: evidence-for -> [[bsd-353-56c5cb72#b1]]
+
+- **353-B1** (`158fb3cd`). A file in a view's `from` directory that yields no record was dropped
+  uncounted by the renderer and every reader. `scripts/bsd-tally.py` now lists every `*.md`
+  each view's `from` names (`lint.view_from`) and refuses one that cannot be read, has no `gmd:`,
+  is not 0.2, or yields other than exactly one record, naming `findings/<id>.md`. A new fourth
+  step of `scripts/lint-gmd.sh`, `scripts/check-view-sources.py` (a declared gate file, python3,
+  both modes, after the render), refuses the same for every view source in the scope, the
+  POP's included, naming the repo-relative path. `OPEN.md` gains `#finding-record-template`, a
+  fenced 0.2 record with the attributes directly under the heading. Census: the record readers
+  are the renderer (35.0's, not changed), `view_records` (bsd-tally), `view_sources`
+  (pop-drift, which reads text and needs no record) and `checks.py` (reads records as text):
+  the tally and the gate are the two that judge, and both now refuse.
+- **S1**: `.claude/checks/release-row-shipped.md`'s statement and fix line,
+  `scripts/checks/release-row-shipped.sh`'s message and header comment (the "interim" line
+  gone) describe the record's `git mv` to `workflow/finished/pop/releases/`, the render and the
+  `pop-finished` `#entries` line; `.claude/rmx-instructions.json` regenerated (render_artifacts,
+  throwaway HOME; `check_artifacts` True).
+- **S2**: the POP's `#status-lifecycle` `completed` item describes the record move (Q306).
+- **Tests:** red-353b's `test_a_record_that_does_not_parse_is_refused` (5 cases) and RED's four
+  files at `5398a359` (the migration on `31363567`; the tip's tree differs from it by this
+  summary only): `green-353-a2v-5398a359` (mini): **517 passed, 1 xfailed**, exit 0 (the five B1
+  cases among them).
+- **Mutants** (each on `5398a359`, its killing test alone): `b1a` (bsd-tally skips the source
+  check) killed, `g353-mut-b1a` (3 failed: `finding-at-gmd-0.1`, `finding-note-above-attributes`,
+  `finding-unreadable`, `E AssertionError: finding-at-gmd-0.1: bsd-tally.py exit 0, want 1`);
+  `b1b` (`check-view-sources.py` exits 0 on a problem) killed, `g353-mut-b1b` (3 failed:
+  `finding-at-gmd-0.1`, `finding-note-above-attributes`, `pop-row-note-above-attributes`,
+  `E AssertionError: finding-at-gmd-0.1: lint-gmd.sh --check exit 0, want 1`).
+- **SA-1:** on a migrated scratch clone, the open BULLSHIT `680-b1.md` at `gmd: "0.1"`, with a
+  note above its attributes and unreadable, and `pop/queue/35.md` with a note: `bsd-tally.py`
+  exit 1 naming `findings/680-b1.md` (the three finding cases), `lint-gmd.sh --check` exit 1
+  with `view sources: workflow/bullshit/findings/680-b1.md: …` (or `workflow/pop/queue/35.md`);
+  untouched, `view sources: 4 view doc(s), 267 source file(s), 0 not exactly one record`.
+- **The migration at this sha:** 24/26/9/2+7/18/181 = 267 records (353-B1's open row joined
+  OPEN.md), the same five `moved:` lines.
+- A lane named `tests/test_gmd_gate_tree.py`, which no longer exists (`lint-gmd.sh`'s comment
+  still names it; the gate-file census is in `test_instruction_checks.py`): exit 4, no tests
+  ran (`green-353-a2-5398a359`); re-run without it. {#fold-a2-body}
+
 ## Self-audit {#self-audit}
 
 ```
@@ -193,7 +237,8 @@ SA-10 power:   RED's E lines at 4d79ab3b / 1d2b4d10 (red-353 #tests-table); GREE
                fails on mut353-16h: E AssertionError: --head: pop-in-commit failed on a merge
                whose own change moves a record (g353-mut-16h)
 SA-8 handoff:  none open: R6's fixture -> red-353 A3 (fixed, 446af650); ask 2 -> L605;
-               mutants: 20 of 20 killed (#mutation)
+               mutants: 20 of 20 killed (#mutation), b1a and b1b killed (#fold-a2);
+               bsd-353's M1, M2 -> bug-696, bug-697 (the lead's)
 ```
 
 {#self-audit-body}
