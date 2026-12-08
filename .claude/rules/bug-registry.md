@@ -21,6 +21,10 @@ registries). The threshold to log is LOW — when in doubt, log it.
 - AFTER fixing any bug, failed test/build/lint, or user-reported problem: append a row to the
   registry with symptom (verbatim error), file(s), root cause, fix, tags, status, seen, and the
   three M8 columns (L272):
+  - `File(s)`: each site as `` `<sha>:<path>:<line>` (`<function>`) ``, the sha of the tree the
+    bug was seen in (the line stays valid for good; the function survives edits), and the root
+    cause names `introduced by <sha>` when known (`git log -S`, blame), else
+    `introduced: unknown` (L578).
   - `Family`: one of `test-isolation`, `graph-consistency`, `daemon-concurrency`,
     `silent-failure`, `generated-config`, `budget-latency`, `retrieval-ranking`,
     `memory-session`, `docs-process`, `other`.

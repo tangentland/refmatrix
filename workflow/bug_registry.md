@@ -3384,7 +3384,7 @@ rel: catalogs -> [[finished-bugs]]
 
 ## New rows {#new}
 
-Append a new bug here as one row (the 11 columns below); the next `scripts/bug-registry-tidy.py` run moves it into the index and [[#details]]. {#new-body}
+Append a new bug here as one row (the 11 columns below); the next `scripts/bug-registry-tidy.py` run moves it into the index and [[#details]]. File(s) names each site as `` `<sha>:<path>:<line>` (`<function>`) `` at the sha the bug was seen in, and Root cause says `introduced by <sha>` or `introduced: unknown` (L578). {#new-body}
 
 | ID | Symptom / error | File(s) | Root cause | Fix | Tags | Status | Seen | Family | Prior | Guard |
 |----|----|----|----|----|----|----|----|----|----|----|
