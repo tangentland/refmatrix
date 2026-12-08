@@ -3,8 +3,10 @@
 # commit or merge that touches workflow/releases.md or workflow/plan-of-plans.md leaves no row
 # for a shipped release in releases.md's `#queue-releases` table. bsd-0931 B3: the release plan
 # kept 0.93.0 as "cut, next the deploy" after it deployed, the one-home rule broken a second
-# time (feedback_bookkeeping_current_state_one_home). The interim check until 35.3's generated
-# views make the table a view.
+# time (feedback_bookkeeping_current_state_one_home). Since task 35.3 the table is a generated
+# view over the release records (workflow/pop/releases/<version>.md); the check reads the
+# rendered region, whose `**X.Y.Z**` cells are the records' `release` attribute verbatim, and a
+# shipped release's record leaves the view by `git mv` to workflow/finished/pop/releases/.
 #
 # A row is a `| **X.Y.Z** |` line of the table under the heading that carries
 # `{#queue-releases}`, up to the next heading of the same or a higher level (a version in
@@ -43,5 +45,5 @@ for V in $VERSIONS; do
   fi
 done
 [ -z "$SHIPPED" ] && exit 0
-echo "release-row-shipped: shipped release row(s) $SHIPPED: a release that ships moves to pop-finished and is deleted here, in one commit" >&2
+echo "release-row-shipped: shipped release row(s) $SHIPPED: a shipped release's record moves by git mv to workflow/finished/pop/releases/, with a render and its pop-finished #entries line, in one commit" >&2
 exit 1

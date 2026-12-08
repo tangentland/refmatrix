@@ -397,7 +397,7 @@ daemon's `ingest_gmd` op, which takes an explicit `marker_roots` before deriving
 one `Error:` line naming the target. It resolves no store: an explicit `--as-memory` call writes
 the store it wrote before ([[refmatrix/adr-0005-memory-dir-layout#store-resolution]]).
 `ingest_gmd.py` is not edited. Rows a pre-fix ingest mis-typed are AC-2's `mtype_repair`,
-repaired by AC-4 step 7 (R-264b). R17, R18. {#d8-body}
+repaired by AC-4 step 7 (R-264b). R17, R18. **L606 (the lead, 2026-12-08, green-265's ask):** "None" refuses a FILE target only; a directory `memdir_of` cannot place is its own memdir, as before (an unmarked directory outside `~/.claude/projects` cannot be told from a top-level memdir), and R17's `[subdir x unresolvable]` cases assert that. {#d8-body}
 
 ### AC-8. Backup, lock and safety on the user's own dir {#d10-live-safe}
 
@@ -537,7 +537,7 @@ runs on the lane slots, group B (rule 9). E is the error at master `54dc52da`.
 {#red-table}
 
 The 26.1 r4 case (a no-sidecar dir with a cut index hook: no `…`-ended sidecar value after the
-moves) is R8's second fixture. {#inherit-moved-derived-265}
+moves) is R8's second fixture: its hook is a prefix of the derived hook plus `…` on a line too short for the whole (L607; a `…`-ended hook that is not such a prefix is the user's edit, kept by 26.1 r3 `#s-1`). {#inherit-moved-derived-265}
 
 **Mutants GREEN kills:** the store from `_root()` (R1, R4); `.resolve()` before the lookup (R2);
 the caller's root as a candidate (R3); render after the moves (R6); overwrite on conflict (R9);
