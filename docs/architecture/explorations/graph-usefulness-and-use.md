@@ -55,7 +55,9 @@ Measured 2026-12-08 on a read-only copy of the dev store's `catalog.read.duckdb`
 The 231 heaviest concepts hold 30.1% of all links (1,732 to 11,427 links each); all are bare
 words but `kind/function` (a type facet), and only 6 are in `terms.STOPWORDS`. Cutting 30% of
 concepts by count instead (52,362 terms) would remove 94.7% of links, the whole term index.
-Grouped by the lead, by hand: {#top-30-lead}
+The top 500 with link counts and shares are in
+`workflow/measurements/graph-top500-terms-2026-12-08.tsv` (they hold 38.7%: top 100 17.5%,
+top 300 31.0%). Grouped by the lead, by hand: {#top-30-lead}
 
 - **Filler (~40):** only, one, every, each, never, first, second, two, three, four, same, own,
   under, both, does, nothing, still, through, now, against, none, over, why, other, already,
