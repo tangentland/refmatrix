@@ -5540,6 +5540,19 @@ rel: part-of -> [[bug_registry]]
 - **Prior:** `none` / n/a / novel
 - **Seen:** 1 · family budget-latency · guard `tests/test_recall_hook_budget.py::test_mod_prompt_recall_answers_rows_under_a_held_writer` (the mod's request on a real held-writer daemon, a 3 s budget), `tests/test_hook_install_and_promote.py::test_recall_hook_modes_carry_their_budget_and_the_generator_says_so`
 
+### bug-630 {#bug-630}
+
+- **Opened:** 2026-12-07
+- **Release:** -
+- **Symptom:** arch-295b, 2026-12-07: the `fixed-is-reachable` check flagged its merge of master into its branch (`d5215241`) with "bug-605..623 newly fixed off master", though the merged `workflow/bug_registry.md` is byte-identical to master's `8985f393`; seen again on its next master merge (`dc9d6734`, bug-208)
+- **Files:** the rules check `fixed-is-reachable`
+- **Root cause:** confirmed by perf-cc F4: `_Env.old` is the first parent only (`checks.py:573-578`, used at :740-746), so a merge of master into a branch reads master's newly fixed rows as new
+- **Fix:** `215cd81f` (fix-cc): `builtin_fixed_is_reachable` reads the row in every parent (`_Env.parents` / `olds`: a made commit's parents, or HEAD and the MERGE_HEAD tips while it is made); a row is newly fixed only when it differs from that row in all of them; seen again 2026-12-07 on arch-350's merge of master `1bce5669` (bug-642's `fixed` row, recorded on master)
+- **Status:** fixed (`215cd81f`)
+- **Tags:** rules-check, false-positive, merge
+- **Prior:** `none` / n/a / novel
+- **Seen:** 3 · family docs-process · guard tests/test_instruction_checks.py::test_merge_being_made[master-into-branch-fixed-by-master], [fixed-in-merge-commit-off-history]; tests/test_instruction_dispatch.py::test_post_leg_fixed_on_task_branch[master-merged-into-branch]
+
 ### bug-635 {#bug-635}
 
 - **Opened:** 2026-12-07
@@ -5552,6 +5565,84 @@ rel: part-of -> [[bug_registry]]
 - **Tags:** templates, versions, lead
 - **Prior:** `test_hooks#test_template_versions` / injected / salience-miss
 - **Seen:** 1 · family generated-config · guard `tests/test_hooks.py::test_template_versions`
+
+### bug-636 {#bug-636}
+
+- **Opened:** 2026-12-07
+- **Release:** -
+- **Symptom:** perf-cc F5 (2026-12-07): `checks.hook_context` (`checks.py:183-204`) lacks the PostToolUse leg's demotion of a merge of master into a branch (`instructions.py:2816-2822`); on a staged merge of `8985f393`, seen-failing fails on master's tests
+- **Files:** `src/refmatrix/checks.py`, `src/refmatrix/instructions.py`
+- **Root cause:** the commit-msg path builds its context without the merge-of-master rule the PostToolUse path applies
+- **Fix:** `215cd81f` (fix-cc): `checks.check_context` is the one builder (`rules_check` and the PostToolUse leg); `demote_off_trunk` applies to a merge read from the repository (`--on auto` or `--head`) on a branch other than master
+- **Status:** fixed (`215cd81f`)
+- **Tags:** rules-check, merge, latent
+- **Prior:** `bug_registry#bug-630` / read / salience-miss
+- **Seen:** 1 · family generated-config · guard tests/test_instruction_checks.py::test_merge_being_made[master-into-branch], [branch-into-master]
+
+### bug-637 {#bug-637}
+
+- **Opened:** 2026-12-07
+- **Release:** -
+- **Symptom:** perf-cc F8 (2026-12-07): seen-failing reads an added implementation summary twice (`checks.py:599-603` and :810), so a surviving mutant is reported twice; 25 of the last 60 merges into master carried the double report. Also, its mutant rule reads prose that describes a mutant as a recorded one: it failed the merge of perf-cc's report on its own F8 sentence
+- **Files:** `src/refmatrix/checks.py`
+- **Root cause:** two readers of the same added file in one check; the mutant pattern matches any line naming a mutant beside `survive*`
+- **Fix:** `215cd81f` (fix-cc): `source_texts(*also)` reads each path once (the added `.md` files and the range's summaries); `recorded_survivors`: a mutation table's row (a `mutant`/`mutation` column) or a line naming a mutant by its id (`M7`, `mutant <id>`) beside a survive word; seen-failing 1.4.0
+- **Status:** fixed (`215cd81f`)
+- **Tags:** rules-check, seen-failing, duplicate, false-positive
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family other · guard tests/test_instruction_checks.py::test_builtin[seen-failing/mutant-survived-in-summary-file] (reported once), [seen-failing/mutant-prose-names-no-mutant], [seen-failing/mutation-table-row-without-an-id]
+
+### bug-638 {#bug-638}
+
+- **Opened:** 2026-12-07
+- **Release:** -
+- **Symptom:** perf-cc F10 (2026-12-07, not measured: the live daemon is off-limits): `rmx_rules_fire` is `writes=True`, so on the mod path a 3 s commit check holds one of the daemon's 4 write-lane workers (`verbs_host.py:66-67`)
+- **Files:** `src/refmatrix/verbs_host.py`, the rules-fire verb
+- **Root cause:** a read-mostly check registered as a write verb takes the write lane
+- **Fix:** `215cd81f` (fix-cc): in the verb host (`httpsock.in_host()`) `_post_checks` judges in a child process (`_judge_in_child` / `leg_child_main`, the budget left handed over, a child that fails said as a failure); `Verb.lane` (joins the schema entry only when set) and `rmx_rules_fire` declares `lane="read"` (it writes ledger and once files, no store row)
+- **Status:** fixed (`215cd81f`)
+- **Tags:** mod, daemon, lanes, rules-check
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family daemon-concurrency · guard tests/test_instruction_dispatch.py::test_rules_fire_on_the_mod_path_judges_in_a_child_off_the_write_lane
+
+### bug-639 {#bug-639}
+
+- **Opened:** 2026-12-07
+- **Release:** -
+- **Symptom:** perf-cc F11 (2026-12-07): `instructions.decide` recomputes `hook_temp_roots()` for every unit (`instructions.py:1746`, reached from :2731): 80 calls and 1,138 lstat calls per commit check, 0.002 s quiet and 15.7 s when 4 CPU-bound threads share the GIL; every PreToolUse decision pays 39 of 40 calls needlessly
+- **Files:** `src/refmatrix/instructions.py`
+- **Root cause:** a per-fire value computed per unit
+- **Fix:** `215cd81f` (fix-cc): `fire` reads `hook_temp_roots()` once and passes `temp_roots` to every `_decide_each` / `decide` (budget sim K=4: 24-28 s → 8.7 s before the checks)
+- **Status:** fixed (`215cd81f`)
+- **Tags:** instructions, dispatcher, budget, gil
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family budget-latency · guard tests/test_instruction_dispatch.py::test_fire_reads_the_temp_roots_once
+
+### bug-640 {#bug-640}
+
+- **Opened:** 2026-12-07
+- **Release:** -
+- **Symptom:** perf-cc F13 (2026-12-07): a check the dispatcher's budget cuts is reported wrongly in seven ways: "after X s" is time since the checks started, not the budget; checks still start once the budget is gone and are killed by timing; the header counts `could not run` as a break (arch-265's clean lint read as "breaks 1 check"); the next step says "fix it and amend" with nothing to fix and no command judges HEAD; the once marker is written whatever the outcome, so HEAD is not judged again; the ledger cause is only `could not run` (budget, missing script and timeout look alike, 8 live rows today); the kept output shows a killed step's partial text unlabelled
+- **Files:** `src/refmatrix/checks.py:376-414`, :469, :520-521; `src/refmatrix/instructions.py:2824`, :2839-2840
+- **Root cause:** the budget-cut path was written as a failure path, not as "not judged"
+- **Fix:** `215cd81f` (fix-cc): outcome `not judged` (cause `budget`) for a check the budget stopped or never started; no check starts once the budget is gone; the window, the time used before the checks and each check's own seconds named; the header counts only `fail` as a break; next step `rmx rules check --on auto --head` (new `--head`, verb arg `head`); the once marker only when `rep.finished`; ledger cause `<class> <s>s`, the class `fail`, `cannot-start`, `timeout` or `budget`, or `budget not-started`; a cut check's output marked partial
+- **Status:** fixed (`215cd81f`)
+- **Tags:** rules-check, dispatcher, reporting
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family silent-failure · guard tests/test_instruction_dispatch.py::test_post_leg_budget_reports_what_did_not_run[cut-mid-run], [spent-before-start]; tests/test_instruction_checks.py::test_rules_check_seconds_and_head (`--head`)
+
+### bug-641 {#bug-641}
+
+- **Opened:** 2026-12-07
+- **Release:** -
+- **Symptom:** perf-cc F14 (2026-12-07): the commit-check leg applies the dispatcher's own project's checks to a commit in any repo (`instructions.py:2781`), while `rmx rules check` loads the target repo's own table (`verbs.py:3397`); a commit in a non-refmatrix repo got "breaks 4 check(s)", each script check failing with exit 127, and the live ledger shows the same four failing together on 2026-12-03 14:58 (agent tldr-fix)
+- **Files:** `src/refmatrix/instructions.py`, `src/refmatrix/verbs.py`
+- **Root cause:** two loaders of the check table, one keyed on the wrong repo
+- **Fix:** `215cd81f` (fix-cc): `_judge_commits` loads `checks.load_checks(repo)` per repository; the dispatcher's table only says the leg exists; a repository with no table is not judged
+- **Status:** fixed (`215cd81f`)
+- **Tags:** rules-check, cross-project, dispatcher
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family generated-config · guard tests/test_instruction_dispatch.py::test_post_leg_judges_a_repo_by_its_own_table
 
 ### bug-642 {#bug-642}
 

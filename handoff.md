@@ -23,14 +23,13 @@ rel: depends-on -> [[plan-34-negation]]
 deployed, and `main` plus the tags `rmx--v0.92.0`, `rmx--v0.93.0`, `rmx--v0.93.1` pushed (the lead, on the
 user's word, L590). {#active-goal-body}
 
-- **Agents running:** fix-cc-m (ch-builder) in `/Volumes/littlebig/refmatrix-fix-cc`, re-merging master
-  `ebc60d5d` into `fix-cc` before the lead's merge (brief `workflow/agents/fix-cc.md` A1; POP row cc).
+- **Agents running:** none. fix-cc merged 2026-12-08 (POP row cc).
 - **Done (L590, L591):** the littlebig cull (153 archived and removed, archive
   `/Volumes/littlebig/refmatrix-archive-2026-12-07`); window 1 judged ([[window1-review-2026-12-07]]): two
   guards to `deny` and bug-660-663 in 0.94.0; the limits keep their defaults.
 - **0.94.0:** bug-488's fix in row lc (deny only a further lane start at the limit, L590); fix-cc first,
   then the first wave (33.1, 33.2, 35.0, 35.3, 35.4, 6b's groups). Next Q is Q346; next L is L592; next
-  bug is bug-664.
+  bug is bug-665.
 
 ## This session {#did}
 
