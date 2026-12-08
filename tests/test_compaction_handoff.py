@@ -1848,8 +1848,8 @@ def test_recall_state_says_an_agent_is_idle_on_a_queued_completion_and_to_rearm_
 
 
 # A stand-in for `scripts/utilization.py` (a process boundary: the watch samples `ps`, `vm_stat`
-# and git for up to 2 h). It records its argv, holds until the test releases it, and exits 3 (a
-# STOP alert). Registered in workflow/test_mock_registry.md (chg-lc).
+# and git for up to 2 h). It records its argv, holds until the test releases it, prints an
+# `ALERTS:` line and exits 3 (a STOP alert). Registered in workflow/test_mock_registry.md (chg-lc).
 _FAKE_WATCH = """#!/usr/bin/env python3
 import pathlib, sys, time
 d = pathlib.Path(__file__).resolve().parent
@@ -1858,6 +1858,7 @@ with open(d / "argv.txt", "a") as f:
 end = time.time() + 60
 while not (d / "release").exists() and time.time() < end:
     time.sleep(0.05)
+print("ALERTS: agent probe-agent stopped at a run limit (fake)", flush=True)
 sys.exit(3)
 """
 
@@ -1866,10 +1867,11 @@ sys.exit(3)
 def test_the_post_compaction_hook_arms_the_watch_itself(fx, agent_open):
     """L580 (2): the SessionStart(compact|clear) recall-state entry STARTS the project's
     `scripts/utilization.py watch --interval 300 --until 7200` (detached, `--store` this store)
-    when the agents section lists an open agent, and says so (pid, output file) instead of
-    telling the lead to re-arm it. A second clear while it runs keeps the one watch ("already
-    running", the same pid, no second start). Its output file ends in `utilization watch exit 3`
-    when it ends on a STOP alert. With no open agent nothing starts."""
+    when the agents section lists an open agent, and says so ("watch started, pid N, log L")
+    instead of telling the lead to re-arm it. A second clear while it runs keeps the one watch
+    ("watch running", the same pid, no second start). A1: when it ends on a STOP alert (exit 3)
+    the lead's generated UserPromptSubmit entries say the alert's `ALERTS:` text at the next
+    prompt, once: the prompt after says nothing of it. With no open agent nothing starts."""
     import os as _os
     scripts = fx.proj / "scripts"
     scripts.mkdir(parents=True, exist_ok=True)
@@ -1892,7 +1894,7 @@ def test_the_post_compaction_hook_arms_the_watch_itself(fx, agent_open):
         sec = agents_section(p.read_text(encoding="utf-8"))
         assert rec.exists(), f"L580 (2): no watch record at {rec}; section: {sec!r}"
         pid = json.loads(rec.read_text(encoding="utf-8"))["pid"]
-        assert f"the watch is armed by this hook (L580): pid {pid}" in sec, sec
+        assert f"watch started, pid {pid}, log `{fx.root / 'agents' / 'watch.out'}`" in sec, sec
         assert "re-arm the watch now" not in sec, f"the lead is still told to arm it: {sec!r}"
         deadline = time.time() + 20
         while not (scripts / "argv.txt").exists() and time.time() < deadline:
@@ -1903,7 +1905,7 @@ def test_the_post_compaction_hook_arms_the_watch_itself(fx, agent_open):
         p2, _ = start_with(fx, "clear", CLEAR_SESSION,
                            goal_transcript(fx, [], name="fresh2.jsonl"))
         sec2 = agents_section(p2.read_text(encoding="utf-8"))
-        assert f"the watch is already running (L580): pid {pid}" in sec2, sec2
+        assert f"watch running, pid {pid}, log" in sec2, sec2
         assert len((scripts / "argv.txt").read_text().splitlines()) == 1, "a second watch started"
         (scripts / "release").write_text("go\n")
         out = fx.root / "agents" / "watch.out"
@@ -1912,6 +1914,16 @@ def test_the_post_compaction_hook_arms_the_watch_itself(fx, agent_open):
                 and time.time() < deadline:
             time.sleep(0.05)
         assert out.read_text().splitlines()[-1] == "utilization watch exit 3", out.read_text()
+        alert = fx.root / "agents" / "watch.alert"
+        deadline = time.time() + 10
+        while not alert.exists() and time.time() < deadline:
+            time.sleep(0.05)
+        said = prompt(fx, CLEAR_SESSION)
+        assert ("rmx watch STOP alert (L580): agent probe-agent stopped at a run limit (fake)"
+                in said), f"A1: the STOP alert is not said at the next prompt: {said[-800:]!r}"
+        assert not alert.exists(), "A1: the alert is not marked said"
+        again = prompt(fx, CLEAR_SESSION)
+        assert "STOP alert" not in again, f"A1: the alert is said twice: {again[-800:]!r}"
     finally:
         (scripts / "release").write_text("go\n")
         if pid:

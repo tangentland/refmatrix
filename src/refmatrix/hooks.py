@@ -1026,8 +1026,13 @@ def _handoff_cmd(refmatrix_root: Path, sub: str, *, per_session: bool) -> str:
     hd = str(Path(refmatrix_root) / "handoffs")
     run = _baked_rmx(refmatrix_root, f"handoff {sub}")
     if per_session:
+        # A1 (chg-lc, L580 (2)): the reminder also goes to Python while the watch's STOP alert
+        # marker exists, so the alert is said at the next prompt; one more `test` in bash.
+        from refmatrix.handoff import WATCH_ALERT_REL
+        alert = (f" && [ ! -e '{Path(refmatrix_root) / WATCH_ALERT_REL}' ]"
+                 if sub == "remind" else "")
         return (HOOK_ENV + f"J=$(cat); re='{_ENVELOPE_SESSION_RE}'; "
-                f"if [[ $J =~ $re ]] && [ ! -e '{hd}/'\"${{BASH_REMATCH[1]}}\".gate ]; "
+                f"if [[ $J =~ $re ]] && [ ! -e '{hd}/'\"${{BASH_REMATCH[1]}}\".gate ]{alert}; "
                 f"then exit 0; fi; printf '%s' \"$J\" | {run}")
     return (HOOK_ENV + f"set -- '{hd}/'*.gate; if [ ! -e \"$1\" ]; then exit 0; fi; {run}")
 

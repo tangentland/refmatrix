@@ -1927,6 +1927,13 @@ WATCH_LOG_REL = "agents/watch.jsonl"
 WATCH_SCRIPT_REL = "scripts/utilization.py"
 WATCH_ARGS = ("watch", "--interval", "300", "--until", "7200")
 WATCH_EXIT_LINE = "utilization watch exit "   # the wrapper's last line in the output file
+# A1 (chg-lc): the watch's wrapper creates this marker when the watch exits 3 (a STOP alert); the
+# lead's per-prompt remind entry tests it in bash, says the alert once, and removes it.
+WATCH_ALERT_REL = "agents/watch.alert"
+WATCH_OUT_KEEP_BYTES = 1024 * 1024   # a new watch starts a fresh output file past this
+WATCH_ALERT_TAIL_BYTES = 64 * 1024   # the output tail read for the alert's `ALERTS:` line
+_WATCH_SH = ('a=$1; shift; "$@"; s=$?; echo "' + WATCH_EXIT_LINE + '$s"; '
+             'if [ "$s" -eq 3 ]; then : > "$a"; fi')
 
 
 def _watch_alive(pid) -> bool:
@@ -1949,7 +1956,8 @@ def arm_watch(root: Path) -> dict:
     (L580 (2)). Returns `{"state": "started"|"running", "pid", "since", "out"}`, `{"state":
     "no-script"}` in a project without the script, or `{"state": "failed", "error"}`. The
     watch's output, then a last line `utilization watch exit <code>` (3 is a STOP alert), go
-    to `<store>/agents/watch.out`; its samples to `watch.jsonl`."""
+    to `<store>/agents/watch.out`; its samples to `watch.jsonl`. On exit 3 the wrapper creates
+    `watch.alert`, which the lead's remind entry says once (`watch_alert_line`)."""
     root = Path(root)
     script = root.parent / WATCH_SCRIPT_REL
     if not script.is_file():
@@ -1966,10 +1974,13 @@ def arm_watch(root: Path) -> dict:
             return {"state": "running", "pid": rec["pid"], "since": rec.get("since"),
                     "out": str(out)}
         rec_path.parent.mkdir(parents=True, exist_ok=True)
-        argv = ["/bin/sh", "-c", f'"$@"; echo "{WATCH_EXIT_LINE}$?"', "sh", sys.executable,
+        argv = ["/bin/sh", "-c", _WATCH_SH, "sh", str(root / WATCH_ALERT_REL), sys.executable,
                 str(script), *WATCH_ARGS, "--store", str(root),
                 "--log", str(root / WATCH_LOG_REL)]
-        with open(out, "ab") as fo:
+        # append (an alert not yet said keeps its `ALERTS:` line), fresh past the cap
+        fresh = (not (root / WATCH_ALERT_REL).exists() and out.exists()
+                 and out.stat().st_size > WATCH_OUT_KEEP_BYTES)
+        with open(out, "wb" if fresh else "ab") as fo:
             p = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=fo,
                                  stderr=subprocess.STDOUT, cwd=str(root.parent),
                                  start_new_session=True)
@@ -1988,14 +1999,49 @@ def watch_line(watch: "dict | None") -> str:
     (no watch state: a plain recall-state; no script; a start that failed, with its cause)."""
     st = (watch or {}).get("state")
     if st in ("started", "running"):
-        did = "armed by this hook" if st == "started" else "already running"
-        return (f"- the watch is {did} (L580): pid {watch.get('pid')} since "
-                f"{watch.get('since') or '?'}, output `{watch.get('out')}` (a last line "
-                f"`{WATCH_EXIT_LINE}3` is a STOP alert: act on it; the next compaction or "
-                "clear re-arms it)")
+        did = "started" if st == "started" else "running"
+        return (f"- watch {did}, pid {watch.get('pid')}, log `{watch.get('out')}` (L580: "
+                f"since {watch.get('since') or '?'}; a STOP alert is said at your next prompt)")
     if st == "failed":
         return REARM_WATCH_LINE + f" (the hook could not start it: {watch.get('error')})"
     return REARM_WATCH_LINE
+
+
+def watch_alert_line(root: Path) -> "tuple[str, str | None]":
+    """A1 (chg-lc, L580 (2)): (the one line saying a STOP alert of the hook's watch, a problem
+    to count). '' while `watch.alert` is absent. The alert is the last `ALERTS:` line of the
+    watch's output before its exit-3 line; the marker is removed once the line is built, so the
+    alert is said once (hook text is paid in tokens). A marker that cannot be removed is the
+    problem (the line is still said; it would be said again)."""
+    root = Path(root)
+    marker, out = root / WATCH_ALERT_REL, root / WATCH_OUT_REL
+    if not marker.exists():
+        return "", None
+    alerts = None
+    try:
+        with open(out, "rb") as f:
+            size = f.seek(0, 2)
+            f.seek(max(0, size - WATCH_ALERT_TAIL_BYTES))
+            lines = f.read().decode("utf-8", "replace").splitlines()
+    except OSError as e:
+        lines, alerts = [], f"(its log {out} cannot be read: {type(e).__name__}: {e})"
+    ends = [i for i, ln in enumerate(lines) if ln == WATCH_EXIT_LINE + "3"]
+    for ln in reversed(lines[:ends[-1]] if ends else lines):
+        if ln.startswith("ALERTS: "):
+            alerts = ln[len("ALERTS: "):]
+            break
+    from refmatrix import hook_budget
+    line = _clip(f"rmx watch STOP alert (L580): {alerts or f'(no ALERTS line in {out})'}. Act on "
+                 f"it; the watch has ended: re-arm it in the background (`{WATCH_SCRIPT_REL} "
+                 f"{' '.join(WATCH_ARGS)}`), or the next compaction or clear does. Log `{out}`.",
+                 hook_budget.resolve("handoff_remind", None) - 1)
+    try:
+        marker.unlink()
+    except FileNotFoundError:
+        pass                            # another prompt's hook said it first
+    except OSError as e:
+        return line, f"the watch alert marker {marker} was not removed ({type(e).__name__}: {e})"
+    return line, None
 
 
 def _activity_text(act: dict) -> str:
