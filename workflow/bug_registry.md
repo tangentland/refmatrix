@@ -2721,7 +2721,7 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Symptom:** fix-626 (2026-12-07): `_read_with_fallback(private=True)` still waits on the writer lock with no bound in two branches: when the snapshot lacks the partition (the debounce window after a partition is created, `:6105`), and when no read store opens (`:6126`: `_open_read_store` returns None with no snapshot or slot file, or on a failed connect); a read in either can hang behind a long write (the second branch added by bsd-0931 S1)
 - **Files:** `src/refmatrix/daemon.py` (`_read_with_fallback`)
 - **Root cause:** the fallback to the writer has no wait bound; bug-626's fix moved the prompt recall onto the snapshot path, leaving this edge
-- **Fix:** open: bound the writer wait in the fallback and answer busy past it
+- **Fix:** open: bound the writer wait in the fallback and answer busy past it. The ops that reach these branches (red-634, 2026-12-08, the class guard's allow-list over `CLI_OPS` and `INPROC_OPS` at `f44fe83c`): the 12 `_read_with_fallback` readers fix-634's census names, and `snapshot_read` (an `INPROC_OPS` op that CHECKPOINTs the writer to copy it); each is allow-listed by name in `tests/test_daemon_liveness.py::test_no_cli_pool_read_waits_on_the_writer_with_no_bound` until this row's fix
 - **Status:** open
 - **Tags:** daemon, snapshot, writer-lock, budget
 - **Prior:** `none` / n/a / novel
