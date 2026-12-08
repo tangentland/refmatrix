@@ -105,7 +105,7 @@ test. `__pycache__` was cleared after the batch.
 | M2 | the strip only when the supersede step ran (inside `live_rows`) | `c93b5505` | R2 [skipped-daemon, skipped-replica] | `green-342-m2` | killed: `edge line delivered on session_start: 'rel: related-to -> [[feedback_every_dispatch_states_its_limits]]' (b325_fenced_note, skipped-daemon)` |
 | M3 | global rows skipped by the strip | `2f585704` | R2 [global] | `green-342-m3` | killed: `edge line delivered on session_start: 'rel: related-to -> [[b325_plain_new]]' (b325_global_rule, global)` |
 | M4 | the strip without the fence rule | `727caa4b` | R5 [fenced, crlf], R1 [anchor] | `green-342-m4` | killed: `AssertionError: ('fenced', …`, `the fenced example was not delivered whole` |
-| M5 | `amended_by` attached to rows and entries, not printed | `68ede382` | R3 | `green-342-m5`, `green-342-m5-files` (both files whole: 89 passed) | **survives, equivalent** |
+| M5 | `amended_by` attached to rows and entries, not printed | `68ede382` | R3; since A1, bug-706's `[json]` case | `green-342-m5`, `green-342-m5-files` (both files whole: 89 passed) | survived R3; **not equivalent** (bsd-342 S6, [[#a1]]): red-342's A2 `[json]` case kills it |
 
 M5 is equivalent on every delivered surface. Nothing renders the key any more, and recall
 events and capture hits were never built from it: `telemetry.recall_item` and the delivered
@@ -113,7 +113,9 @@ event copy only `superseded` and `superseded_by`. The mod delivers the result's 
 (`mod/src/context.ts`, `textOf`). The spec's note that "the recall-event and capture carry no
 `amended_by`" describes a key they never had, so R3 cannot see an attached but unread key. A
 test on a dict key that nothing reads would test the implementation, not the behaviour, so no
-test was added. The lead decides. {#mutants-body}
+test was added. The lead decides. **Withdrawn at A1:** this was wrong. `rmx memory recall
+--session-start --json` prints the row's keys, so `amended_by` reaches that output (bsd-342 S6,
+bug-706). {#mutants-body}
 
 ## Spec issues {#spec-issues}
 
@@ -159,3 +161,21 @@ SA-8 handoff:  test_deferrals_clean failure (handoff.py:1982, chg-lc 8540473f) -
 ```
 
 {#self-audit-body}
+
+## A1 (bsd-342's pass) {#a1}
+
+The brief's amendment A1 ([[bsd-342-47fd7f4f]]): master `cf9254c6` merged at `a34ce6a1`; texts
+at `cb5d473f`; red-342's A2 tests `396dd049` merged at `a0a17f3d`. No src change beyond the one
+comment line; no RED test changed. {#a1-lead}
+
+| item | cell |
+|---|---|
+| 342-B1 | the derive-set fix (`df9df0f4`, `store._DERIVE_PASS_MODULES`) is pinned by red-342's `test_derive_pass_identity.py::test_editing_gmd_syntax_makes_the_gmd_passes_stale` [gmd, sessions]; passes at `a0a17f3d` |
+| S3 | `docs/SYSTEM.md` `#push-bodies-body`: `edge_lines_removed` counts the lines removed from the rows handed to the packer, delivered or not, an upper bound (as `#d3-count`) |
+| S4 | `docs/SYSTEM.md` `#push-bodies-kept`: doc and code entry text, a memory's node-concept tldrs and the STM topic composite keep their `rel:` lines |
+| bug-705 | red-342's `test_prompt_recall_push_row_counts_the_edge_lines_it_strips` [hook, mod] pins the prompt_recall hook's row and the mod push's own row; passes at `a0a17f3d` |
+| bug-706 | M5 is not equivalent (above); red-342's `[json]` case of `test_session_start_hook_delivers_the_live_successors_and_no_amendment_line` pins it; passes at `a0a17f3d` |
+| bug-707 | `supersede.py` module docstring item 3 cites `plan-34-negation#g6` (no task spec yet) |
+
+Run: `green-342-a1` at `a0a17f3d`, `tests/test_derive_pass_identity.py` and
+`tests/test_verbs_memory_recall.py`: 41 passed. GMD lint: 0 errors, 0 warnings. {#a1-body}
