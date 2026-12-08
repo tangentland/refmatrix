@@ -48,3 +48,8 @@ red run; run the named tests once at your committed sha. Read
 limits: tool_calls=300 commits=10 lane_runs=2 active_min=150
 
 ## Amendments {#amendments}
+- **A2 (2026-12-08, the lead, on chg-w1's raise request: its first run passed `-n 4`, which the
+  lane cannot run, so no test ran):** a raise: the verify run of the two files, one more if it
+  shows a failure, and headroom to commit and report (bug-488's deployed rule locks at N).
+
+limits: tool_calls=330 commits=12 lane_runs=4 active_min=180
