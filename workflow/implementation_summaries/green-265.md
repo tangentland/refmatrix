@@ -126,11 +126,13 @@ lane against its killing test node only.
 | m4 verdict | `verbs._organise_apply` | the index verdict ignored | R6 | `AssertionError: exit 1` | `green-265-mut-m4-verdict.log` (`b52cbe2c`) |
 | m5 archive | `memory_organise.read_archive` | another dir's archive accepted | R14 `[another-memdirs-archive]` | `AssertionError: exit 0` | `green-265-mut-m5-archive.log` (`b5b440cf`) |
 | m6 store | `verbs._memory_organise` | the store is the caller's root | R1 `[default]` | `assert PosixPath('.../alpha/.refmatrix') == PosixPath('.../beta/.refmatrix')` | `green-265-mut-m6-store.log` (`33b8b181`) |
+| m8 refuse-dirs (A2, L606) | `cli/ingest_cmds._memdirs_of_targets` | every unplaceable directory refused | R17 `[subdir-unresolvable-inproc]`, `[-daemon]` | `AssertionError: an unplaceable directory was refused, not bridged as its own memdir (L606): exit 1` (2 failed) | `green-265-mut-m8-refuse-dirs.log` (`b1bff5c9`, from `8850618c`) |
 | m7 record | `memory_organise.rollback` | compared with the archive copy, not the record | R13 `[flat]` | `AssertionError: the re-typed, unedited save-state did not get its archive bytes back` | `green-265-mut-m7-record.log` (`f256d07f`) |
 
 {#mutants-table}
 
-Every mutant failed its killing test (1 failed each), so there are no survivors. The compiled
+Every mutant failed its killing test (1 failed each; m8 failed 2, its two nodes), so there
+are no survivors. m8 was lane run 12, granted in the brief's A2 (`c33b2236`). The compiled
 caches were cleared after the batch. {#mutants-note}
 
 ## Census of sites {#census}
@@ -176,8 +178,7 @@ SA-10 power:   RED's tests were seen failing at 7ecf78bc (red-265.md #tests). GR
 SA-8 handoff:  a backup that fails after a successful stage -> ch-bsd's probe (#own-test);
                R9's "target appears" -> ch-bsd's probe (spec #risks, Q2 = a); R17 and R8
                conflicts -> L606, L607 (#spec-issues); mutant m8 ("refuse every unplaceable
-               directory", A2) built at b1bff5c9, run pending the lead's grant of a 12th
-               lane run; bug-624 and bug-213 close at the merge (the lead writes the
+               directory", A2) killed at b1bff5c9 (#mutants); bug-624 and bug-213 close at the merge (the lead writes the
                registry status with the merge sha).
 ```
 
