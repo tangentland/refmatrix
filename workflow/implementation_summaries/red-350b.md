@@ -1,7 +1,7 @@
 ---
 gmd: "0.1"
 id: task-350b-red-notes
-title: "35.0 fix round RED notes (bsd-350 B1): the route census of IngestStats.report()'s counters"
+title: "35.0 fix round RED notes (bsd-350 B1, B2): the route census, and the stored owner in the graph diff"
 tags: [task, feature, red, gmd, plan-35, silent-failure]
 metadata:
   node_type: summary
@@ -15,8 +15,8 @@ rel: implements -> [[agent-brief-red-350]]
 rel: related-to -> [[task-350-red-notes]]
 
 Branch `red-350b`, made from green-350's head `fcd433c8`; `src/`, `scripts/` and `tools/` are
-`500ac0ef`'s (`git diff --stat 500ac0ef f5b30335 -- src scripts tools` is empty). Test head
-`b18dba31`. No `src/` change. The finding is bsd-350 `#b1` (report `bsd-350-500ac0ef.md`,
+`500ac0ef`'s (`git diff --stat 500ac0ef f5b30335 -- src scripts tools` is empty). Test heads:
+`b18dba31` (B1) and `bcdbaca1` (B2, the lead's A2). No `src/` change. The finding is bsd-350 `#b1` (report `bsd-350-500ac0ef.md`,
 `3a9bc36e` on branch `bsd-350`). {#summary}
 
 ## Orient {#orient}
@@ -107,6 +107,34 @@ case's E line.
 | `(derivation)` | passes by design at `b18dba31` (at `f5b30335`: the fixture error above) |
 
 {#e-table-body}
+
+## B2: the stored owner in the graph diff {#b2}
+
+bsd-350 B2 (its `#correction`, raised from S1's code half; the lead's ruling, green-350 A4 item
+1): the graph diff takes a `rel:` line's owner as the store does, an unanchored heading's auto
+id included. The test is
+`test_section_set_refuses_a_stored_owner_move_under_an_unanchored_heading`, in the same file and
+parametrized, through `gmd section set` on a throwaway doc. {#b2-lead}
+
+- `unanchored-inserted-above-rel`: bsd-350's probe, `### Sub` inserted above `## A`'s `rel:`.
+  The stored owner moves from `a` to `_h1`.
+- `auto-id-renumbers`: `### New` inserted before the unanchored `### Old` that owns the `rel:`.
+  Its auto id moves from `_h1` to `_h2`.
+- In each case a fixture check through `parse_gmd` first proves that the stored owner moves.
+- Asserted: refused with exit 1 and the file unchanged. The refusal names
+  `#<old store owner> rel: depends-on -> [[#b]]` (`#a`, `#_h1`), and the replace applies once
+  `--drop-edge` gives that form.
+- The parity gate's owner comparison is GREEN's own guard (A2), not tested here.
+
+Run at `bcdbaca1` (code `500ac0ef`; `git diff --stat 500ac0ef bcdbaca1 -- src scripts tools` is
+empty), lane `red-350b2-bcdbaca1`: **2 failed** in 1.08 s. Both fixture checks passed.
+
+| case | E at base |
+|---|---|
+| `auto-id-renumbers` | `a replace that moves the stored owner of rel: depends-on -> [[#b]] (#_h1) was not refused (exit 0)` |
+| `unanchored-inserted-above-rel` | `… (#a) was not refused (exit 0)` |
+
+{#b2-e-table}
 
 ## Spec issues {#spec-issues}
 
