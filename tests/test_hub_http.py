@@ -1015,3 +1015,75 @@ def test_6d_bus_wait_verb_and_mod_surface():
     tools = {t["name"]: t for t in modgen._read_const(ts, "TOOLS")}
     assert tools.get("bus_wait", {}).get("isDeferred") is True, sorted(tools)
     assert modgen._read_const(ts, "ROUTES")["rmx_bus_wait"]["tier"] == "hub"
+
+
+# ============================================================== task 33.2 R11 (AC-11, D9) ===
+
+def _wait_rows(home: Path, sess: str) -> "list[dict]":
+    log = home / "cli.log"
+    if not log.exists():
+        return []
+    rows = [json.loads(ln) for ln in log.read_text().splitlines() if ln.strip()]
+    return [r for r in rows if r.get("session") == sess and r.get("cmd") == "verb rmx_bus_wait"]
+
+
+@pytest.mark.parametrize("case", ["empty-then-delivery", "window-end", "host-stop"])
+def test_an_empty_bus_wait_is_a_count_not_a_row(make_hub, case):
+    """Task 33.2 R11 (AC-11, D9, bug-609: one hub `cli.log` row per 20 s wake wait, ~4,100 a
+    day per idle session). A wait answered 2xx with no delivery writes no row; the host counts
+    it per session and writes ONE row `{cmd: "verb rmx_bus_wait", outcome: "empty", count,
+    first_ts, last_ts, session}` when the session's next wait delivers (before that wait's row),
+    when the window has passed (checked on each wait; RED's knob `RMX_BUS_WAIT_COUNT_WINDOW_S`,
+    default 3600, Q3) and at the host's stop. `rmx cli-log --summary` reads a count row as its
+    `count`, so the totals are what they were with one row per wait."""
+    window = "1" if case == "window-end" else "3600"
+    hp = make_hub(f"r332{case[:2]}", RMX_BUS_WAIT_COUNT_WINDOW_S=window)
+    c = hub_client(hp.home)
+    sess = f"S-r332-{case}"
+
+    def wait_empty() -> None:
+        got = _ok(c.verb("rmx_bus_wait", {"timeout_s": 0, "consume": True}, session=sess))
+        assert not got.get("messages"), got
+
+    if case == "empty-then-delivery":
+        for _ in range(20):
+            wait_empty()
+        _pub(c, f"session:{sess}", session="T-r332-other", body="the delivery")
+        got = _ok(c.verb("rmx_bus_wait", {"timeout_s": 0, "consume": True}, session=sess))
+        assert got.get("messages"), got
+        wait_for(lambda: _wait_rows(hp.home, sess), what="the wait rows in the hub's cli.log")
+        time.sleep(0.5)
+        rows = _wait_rows(hp.home, sess)
+        assert len(rows) == 2, f"{len(rows)} cli.log rows for 20 empty waits and one delivery"
+        assert (rows[0].get("outcome"), rows[0].get("count")) == ("empty", 20), rows[0]
+        assert rows[0].get("first_ts") and rows[0].get("last_ts"), rows[0]
+        assert rows[1].get("outcome") == "ok" and "count" not in rows[1], rows[1]
+        waits = sum(r.get("count", 1) for r in rows)
+        assert waits == 21, f"the rows say {waits} waits for 21"
+        all_rows = [json.loads(ln) for ln in (hp.home / "cli.log").read_text().splitlines()
+                    if ln.strip()]
+        p = run_rmx(["cli-log", "--summary", "--json"], root=hp.home,
+                    REFMATRIX_NO_TELEMETRY="1")
+        assert p.returncode == 0, p.stdout + p.stderr
+        want = sum(r.get("count", 1) if r.get("outcome") == "empty" and "count" in r else 1
+                   for r in all_rows if r.get("phase") != "start")
+        assert json.loads(p.stdout)["total"] == want, (
+            f"rmx cli-log --summary counts {json.loads(p.stdout)['total']} calls; the rows say "
+            f"{want} (a count row read as one call)")
+        return
+    n = 3 if case == "window-end" else 5
+    for _ in range(n):
+        wait_empty()
+    if case == "window-end":
+        time.sleep(1.3)
+        wait_empty()                     # the window has passed: the open count is flushed
+        time.sleep(0.5)
+        rows = _wait_rows(hp.home, sess)
+        assert len(rows) == 1, f"{len(rows)} cli.log rows for {n + 1} empty waits across a window"
+        assert (rows[0].get("outcome"), rows[0].get("count")) == ("empty", n), rows[0]
+    hp.terminate()
+    rows = _wait_rows(hp.home, sess)
+    want = [n, 1] if case == "window-end" else [n]
+    assert [r.get("count") for r in rows] == want, (
+        f"{len(rows)} cli.log rows for {n + (case == 'window-end')} empty waits at the host's "
+        f"stop: {rows}")

@@ -17,6 +17,7 @@ prints is read by nobody. The reporter records it to `<store>/hook_failures.json
 from __future__ import annotations
 
 import contextlib
+import json
 import os
 import re
 import uuid
@@ -281,3 +282,164 @@ def test_a_repeated_report_is_one_row_per_hour(every_s, rows_wanted):
         f"calls, got {len(rows)}: {rows}")
     for row in rows:
         assert row.get("hook") == "scan-prompt" and "injection capture" in str(row["stderr"]), row
+
+
+# ---- task 33.2 R7 (AC-8): the failure report says each row once across a rotation --------------
+#
+# Spec `workflow/plans/plan-33-consolidation-and-gc-tasks/task-33.2-telemetry-retention.md` D6
+# and its shared schema with CF2 (`#d6-cf2`): `said_total` in `.hook_failures.reported.json` is
+# the one authority for "new", counted over the class's lifetime (the rollup plus the raw rows),
+# all kinds together; the legacy `rows` and per-kind keys stay written over the live file. The
+# rows here are written as `hooks._counted` writes them (click's `Error: No such command ...` as
+# literal `stderr`); nothing CF2 adds is imported, so the cases collect before and after CF2.
+
+from tests import telemetry_retention_support as T  # noqa: E402
+
+# A line of the report that says rows (`... N <noun> since <ts> ...`), any kind.
+_SAID_LINE_RE = re.compile(r"^rmx [^:]+:.*?(-?\d+) [a-z -]*?(?:failures?|times?|reports?|"
+                           r"\(s\)).* since .*$", re.M)
+_HF = "hook_failures.jsonl"
+
+
+def _hf_rows(root: Path, stamps, *, kind="dispatcher", first=0, stderr=None) -> int:
+    with (root / _HF).open("a", encoding="utf-8") as fh:
+        for k, ts in enumerate(stamps):
+            row = T.hook_row(ts, first + k, kind=kind,
+                             stderr=stderr or f"Error: boom {first + k}")
+            fh.write(json.dumps(row) + "\n")
+    return first + len(stamps)
+
+
+def _state(root: Path) -> dict:
+    return json.loads((root / ".hook_failures.reported.json").read_text(encoding="utf-8"))
+
+
+def _write_state(root: Path, state: dict) -> None:
+    (root / ".hook_failures.reported.json").write_text(json.dumps(state) + "\n",
+                                                       encoding="utf-8")
+
+
+def _said_counts(out: str) -> "list[int]":
+    return [int(m) for m in _SAID_LINE_RE.findall(out)]
+
+
+def _live_rows(root: Path) -> int:
+    p = root / _HF
+    return len([ln for ln in p.read_text(encoding="utf-8").splitlines() if ln.strip()]) \
+        if p.exists() else 0
+
+
+def _close_and_roll(root: Path, monkeypatch, *, now: float, seg: int) -> "tuple[Path, dict]":
+    """A daemon on the sandbox store closes the class's live file at `seg` bytes (the tick: no
+    daemon process writes this class) and rolls the segment up."""
+    env = T.knobs(monkeypatch, now=now, seg=seg)
+    T.start_daemon(root)
+    T.wait_retention(root, _HF, **env)
+    segp = root / f"{_HF}.000001"
+    assert T.poll(lambda: T.rolled_rows(root, _HF, segp.name), 5.0), (
+        f"the closed {_HF} segment was not rolled up: {T.segments(root, _HF)}")
+    return segp, env
+
+
+_R7_CASES = ["said-then-archived", "archived-unsaid", "pre-33.2-state", "usage-error-0.93",
+             "clamp", "legacy-rows"]
+
+
+@pytest.fixture
+def _r7_store():
+    root = Path(os.environ["REFMATRIX_ROOT"])
+    yield root
+    T.stop_daemon(root)
+
+
+@pytest.mark.parametrize("case", _R7_CASES)
+def test_the_failure_report_says_each_row_once_across_a_rotation(_r7_store, monkeypatch,
+                                                                 tmp_path, case):
+    """AC-8 (D6, bug-333), through the generated SessionStart entry. `said-then-archived`: rows
+    said, their segment closed, rolled, offered and archived, one new row: said once, nothing
+    again; `said_total` = the lifetime total. `archived-unsaid`: rows never said whose segment
+    was archived are said as a count (`N of them in a segment removed before this report`).
+    `pre-33.2-state`: a state with no `said_total` starts from `_said_rows` once, then keeps
+    `said_total`. `usage-error-0.93`: a 0.93 state that said 112 usage-error rows under
+    `handoff` and `agents`; their segment closed and rolled; two SessionStarts say nothing and
+    print no negative count, whatever `_failure_kind` reads them as, and the rollup key carries
+    `usage_error: true`. `clamp`: `said_total` above the class total: nothing said, the one
+    clamp line, reset. `legacy-rows`: the legacy `rows` equals the live file's rows."""
+    root = _r7_store
+    seg = 16 * T.KIB
+    if case in ("said-then-archived", "archived-unsaid"):
+        n = 0
+        while (root / _HF).stat().st_size < seg + 2 * T.KIB if (root / _HF).exists() else True:
+            n = _hf_rows(root, [T.DAY0 - 2 * T.DAY + 60 * n], first=n)
+        if case == "said-then-archived":
+            out = T.session_start(root, "s1")
+            assert _said_counts(out) == [n], f"the first report did not say the {n} rows: {out!r}"
+        segp, env = _close_and_roll(root, monkeypatch, now=T.NOW61, seg=seg)
+        assert T.poll(lambda: segp.name in T.offers(root, **env)[0], 5.0), "not offered"
+        r = T.rmx(root, "telemetry", "retention", "--archive", str(tmp_path / "a"), **env)
+        assert r.returncode == 0 and not segp.exists(), r.stdout + r.stderr
+        _hf_rows(root, [T.NOW61 - 60], first=n)
+        out = T.session_start(root, "s2")
+        if case == "said-then-archived":
+            assert _said_counts(out) == [1], f"rows said again across the archive: {out!r}"
+        else:
+            assert _said_counts(out) == [n + 1], out
+            assert f"{n} of them in a segment removed before this report" in out, (
+                f"the removed unsaid rows are not said as a count: {out!r}")
+        st = _state(root)
+        assert st.get("said_total") == n + 1, f"said_total is not the lifetime total: {st}"
+        assert st.get("rows") == _live_rows(root), f"the legacy rows is not the live file's: {st}"
+        return
+    if case == "pre-33.2-state":
+        _hf_rows(root, [T.NOW61 - 3600 + k for k in range(5)])
+        _write_state(root, {"agents": 0, "capture": 0, "dispatcher": 5, "handoff": 0, "hook": 0,
+                            "report": 0, "rows": 5, "unreadable": 0})
+        _hf_rows(root, [T.NOW61 - 60, T.NOW61 - 30], first=5)
+        out = T.session_start(root, "p1")
+        assert _said_counts(out) == [2], out
+        assert _state(root).get("said_total") == 7, (
+            f"no said_total in the report state after the first 33.2 report: {_state(root)}")
+        _hf_rows(root, [T.NOW61 - 10], first=7)
+        out = T.session_start(root, "p2")
+        assert _said_counts(out) == [1] and _state(root).get("said_total") == 8, out
+        return
+    if case == "usage-error-0.93":
+        _hf_rows(root, [T.DAY0 + k for k in range(70)], kind="handoff",
+                 stderr="Error: No such command 'handoff'.")
+        _hf_rows(root, [T.DAY0 + 100 + k for k in range(42)], kind="agents", first=70,
+                 stderr="Error: No such command 'agent'.")
+        _write_state(root, {"agents": 42, "capture": 0, "dispatcher": 0, "handoff": 70, "hook": 0,
+                            "report": 0, "rows": 112, "unreadable": 0})
+        segp, _env = _close_and_roll(root, monkeypatch, now=T.DAY0 + T.DAY, seg=seg)
+        keys = [r.get("key") for r in T.rollup(root, _HF) if T.seg_name(r) == segp.name
+                and "unreadable" not in r]
+        assert keys and all(isinstance(k, dict) and k.get("usage_error") is True for k in keys), (
+            f"the rollup key does not carry usage_error: true: {keys}")
+        for tag in ("u1", "u2"):
+            out = T.session_start(root, tag)
+            assert not _said_counts(out), f"{tag}: usage-error rows said again: {out!r}"
+            assert not re.search(r"(?m)^rmx .*-\d", out), f"{tag}: a negative count: {out!r}"
+        return
+    if case == "clamp":
+        _hf_rows(root, [T.NOW61 - 3600 + k for k in range(3)])
+        _write_state(root, {"agents": 0, "capture": 0, "dispatcher": 3, "handoff": 0, "hook": 0,
+                            "report": 0, "rows": 3, "said_total": 500, "unreadable": 0})
+        out = T.session_start(root, "c1")
+        assert ("rmx rules: failure report state said 500 rows, the class holds 3; reset, "
+                "nothing said") in out, f"no clamp line: {out!r}"
+        assert not _said_counts(out), out
+        assert _state(root).get("said_total") == 3, _state(root)
+        _hf_rows(root, [T.NOW61 - 10], first=3)
+        assert _said_counts(T.session_start(root, "c2")) == [1]
+        return
+    # legacy-rows
+    n = 0
+    while (root / _HF).stat().st_size < seg + 2 * T.KIB if (root / _HF).exists() else True:
+        n = _hf_rows(root, [T.DAY0 + 60 * n], first=n)
+    _close_and_roll(root, monkeypatch, now=T.DAY0 + T.DAY, seg=seg)
+    _hf_rows(root, [T.DAY0 + T.DAY - 60, T.DAY0 + T.DAY - 30], first=n)
+    out = T.session_start(root, "l1")
+    assert _said_counts(out) == [n + 2], out
+    st = _state(root)
+    assert st.get("rows") == _live_rows(root) == 2, f"the legacy rows is not the live file's: {st}"
+    assert st.get("said_total") == n + 2, st
