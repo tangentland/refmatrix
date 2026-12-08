@@ -246,7 +246,9 @@ def test_unknown_gmd_version_warns(tmp_path, version, warns):
     f = put(tmp_path / "f.md", doc("Body.\n", version=version))
     r = lint("--strict", f)
     if warns:
-        assert r.returncode == 1 and "unknown-gmd-version" in codes(out(r)), out(r)
+        assert r.returncode == 1 and "unknown-gmd-version" in codes(out(r)), (
+            f'gmd: "{version}": want the warning and --strict exit 1, got exit {r.returncode}:\n'
+            f"{out(r)}")
         assert [i["sev"] for i in issues(out(r)) if i["code"] == "unknown-gmd-version"] == \
             ["warn"], out(r)
     else:
@@ -675,7 +677,8 @@ def test_record_schema_is_enforced_per_kind(tmp_path):
     found = issues(out(r))
     sa = " ".join(i["msg"] for i in found if i["code"] == "schema-attr")
     se = " ".join(i["msg"] for i in found if i["code"] == "schema-edge")
-    assert r.returncode == 1 and "release" in sa and "note" in sa, out(r)
+    assert r.returncode == 1 and "release" in sa and "note" in sa, (
+        f"want schema-attr naming release and note, exit 1; got exit {r.returncode}:\n{out(r)}")
     assert "refs" in se and "ships-in" not in se, out(r)
     for name, kw in (("v01", {"version": "0.1"}), ("undeclared", {"kind": "other-kind"})):
         r = lint(_schema_tree(tmp_path / name, SCHEMA_OK, **kw))

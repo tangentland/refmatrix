@@ -416,7 +416,7 @@ def _parity_run(*targets) -> subprocess.CompletedProcess:
 
 
 def _tree(tmp_path: Path) -> Path:
-    (tmp_path / ".git").mkdir(exist_ok=True)  # the docs' project root for the scope check
+    (tmp_path / ".git").mkdir(parents=True, exist_ok=True)  # the docs' project root
     return tmp_path
 
 
