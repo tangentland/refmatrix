@@ -224,7 +224,7 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-607 | 2026-12-07 | - | [bsd-0930b plan-24-S4 (2026-12-07): task-24.0's R4 AFTER run (once 24.6 deploys) is not…](#bug-607) | open | - | 1 | docs-process | prose-only |
 | bug-608 | 2026-12-07 | - | [bsd-0930b 6d-M1 (2026-12-07): the wake's echo filter reads only the origin columns,…](#bug-608) | open | - | 1 | other | prose-only |
 | bug-609 | 2026-12-07 | - | [bsd-0930b 6d-M2 (2026-12-07): the wake writes one hub cli.log row per wait, about 4,100…](#bug-609) | open | - | 1 | budget-latency | prose-only |
-| bug-614 | 2026-12-07 | - | [fix-605's mini run (2026-12-07): tests/test_mod_gates.py fails 8 tests on the mini lane…](#bug-614) | open | - | 1 | test-isolation | prose-only |
+| bug-614 | 2026-12-07 | - | [fix-605's mini run (2026-12-07): tests/test_mod_gates.py fails 8 tests on the mini lane…](#bug-614) | open | - | 2 | test-isolation | prose-only |
 | bug-615 | 2026-12-07 | - | [arch-331's facts.log count (2026-12-07, 33.1 Q-c): a concept's description is…](#bug-615) | open | - | 1 | graph-consistency | prose-only |
 | bug-616 | 2026-12-07 | - | [arch-331's 33.1 Q-d (2026-12-07): a Lance vector delete inside a transaction() that…](#bug-616) | open | - | 1 | graph-consistency | prose-only |
 | bug-624 | 2026-12-07 | - | [arch-cf1b's no-noise walk for CF2 (2026-12-07, at 72228fa5): rmx memory organise named…](#bug-624) | open | - | 1 | generated-config | prose-only (CF2 R10 when merged) |
@@ -2604,11 +2604,11 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Symptom:** fix-605's mini run (2026-12-07): `tests/test_mod_gates.py` fails 8 tests on the mini lane with "the `claude` binary is not on PATH" (106 passed, 8 failed; the local lane passes all 17)
 - **Files:** the mini's `rmxtest` lane environment; `scripts/lane-mini.sh`
 - **Root cause:** the mini lane was brought to parity before `test_mod_gates` ran `claude plugin test mod` (24.7)
-- **Fix:** open: install `claude` for the mini's lane users, or the lane routes `test_mod_gates` to lane-local
+- **Fix:** open: install `claude` for the mini's lane users, or the lane routes `test_mod_gates` to lane-local; the mini has neither `claude` nor `node` (checked 2026-12-08), so the install is the user's decision
 - **Status:** open
 - **Tags:** lanes, mini, mod
 - **Prior:** `reference_mac_mini_env_2026_11_29` / read / check-gap
-- **Seen:** 1 · family test-isolation · guard prose-only
+- **Seen:** 2 (green-354, 2026-12-08: the mini lane `green-354-v1` at `b75dff0b`, the same 8 tests and message; L599: fixed now) · family test-isolation · guard prose-only
 
 ### bug-615 {#bug-615}
 

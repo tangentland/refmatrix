@@ -110,3 +110,8 @@ limits: tool_calls=500 commits=20 lane_runs=5 active_min=300
   count. Merge master for this amendment.
 
 limits: tool_calls=500 commits=20 lane_runs=8 active_min=300
+- **A2 (green-354's ask at `b75dff0b`, L558):** one more lane run for the real pass-through
+  mutant ("exit 1 read as success", `0d5633cb` on `mut354-exit1ok`); report mutant exit1 as
+  equivalent, with the reason. bug-614's second sighting is the lead's to bump (done).
+
+limits: tool_calls=500 commits=20 lane_runs=9 active_min=300
