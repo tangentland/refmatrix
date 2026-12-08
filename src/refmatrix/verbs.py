@@ -4623,8 +4623,10 @@ def graph(root: Path, action: typing.Literal["neighbors", "co_occur", "top", "de
     if action == "stats":
         if not stale:
             return snapshot_read(root, lambda s: s.stats(), partition=part)
-        # The replica's tracked_files is never refreshed, so --stale is the writer's
-        # (r3 S1): the daemon's stats op, one attempt; no daemon ⇒ in-process (C4a).
+        # The replica's tracked_files is never refreshed, so --stale is the daemon's
+        # (r3 S1): the writer's, or its read snapshot's when the writer is busy past the
+        # read bound, with `busy` on the reply (bug-634); one attempt; no daemon ⇒
+        # in-process (C4a).
         try:
             return _call(root, "stats", {"include_stale": True, "partition": part},
                          timeout=float(ad("timeout", timeout)), retries=0)

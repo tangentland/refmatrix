@@ -221,9 +221,10 @@ def partition_audit(as_json: bool, fleet: bool):
                         "skipped": entry.get("reason", "unknown")})
     for root in roots:
         if daemon_mod.ping(root):
-            # A daemon busy with an ingest holds `_store_lock` and this op waits
-            # on it. One unreachable store must not kill the fan-out — it is an
-            # error ROW, and the remaining stores are still audited.
+            # A daemon busy with an ingest past the read bound answers from its
+            # snapshot (bug-634, said on a line). One unreachable store must not
+            # kill the fan-out — it is an error ROW, and the remaining stores are
+            # still audited.
             try:
                 resp = daemon_mod.call(root, "partition_audit", {},
                                        timeout=30.0, retries=0)
@@ -237,6 +238,7 @@ def partition_audit(as_json: bool, fleet: bool):
                                 "store": discovery.store_name(root),
                                 "error": resp.get("error", "daemon error")})
                 continue
+            _cli._say_busy(resp["result"], where=str(root))
             results.append(resp["result"])
             continue
         # Daemon down: read the catalog directly. This is a READ, and the
@@ -309,6 +311,7 @@ def partition_list():
         resp = daemon_mod.call(root, "partition_list", {})
         if not resp.get("ok"):
             raise click.ClickException(resp.get("error", "daemon error"))
+        _cli._say_busy(resp["result"])
         rows = resp["result"]["rows"]
     else:
         s = _cli._store()
@@ -567,6 +570,7 @@ def _derive_history_rows(pass_name, limit):
                                    {"pass_name": pass_name, "limit": limit},
                                    timeout=5.0, retries=0)
             if resp.get("ok"):
+                _cli._say_busy(resp["result"])
                 return resp["result"]["rows"]
             # An older daemon has no such op. Not an error for a read: fall
             # through to the replica, which is lock-free.
@@ -767,6 +771,7 @@ def derive_status_cmd(as_json):
                                    timeout=5.0, retries=0)
             if resp.get("ok"):
                 st = resp["result"]
+                _cli._say_busy(st)
         except Exception as exc:    # noqa: BLE001 — named, then degraded
             _say_degraded_read(exc, op="derive_status", root=root)
     if st is None:

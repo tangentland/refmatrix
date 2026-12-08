@@ -77,6 +77,37 @@ HEARTBEAT_INTERVAL_S = env_float("RMX_HEARTBEAT_S", 5.0, logger=__name__)
 # Older than this, a heartbeat no longer means "working" — shared by the
 # hub watchdog and the daemon's own adoption/reap decisions (one number).
 HEARTBEAT_STALE_S = env_float("RMX_HUB_HEARTBEAT_STALE_S", 60.0, logger=__name__)
+# bug-634 (2026-12-08): the longest a cli-pool READ waits for the writer lock before it answers
+# from the read snapshot (`_bounded_read`) or says the writer is busy. With no bound, `stats`
+# calls (the hub's, `include_stale`) queued behind a 5-minute `sync_since` on the live dev store
+# until the dispatcher pool read "20 of 20 workers still running", ping went unanswered, and
+# the hub watchdog SIGTERMed the daemon (13:29:58). A caller's own deadline shortens it
+# (`_read_writer_wait_s`).
+READ_WRITER_WAIT_S = env_float("RMX_DAEMON_READ_WRITER_WAIT_S", 2.0, logger=__name__)
+
+
+class WriterBusy(LookupError):
+    """A bounded wait for the writer lock expired (`_daemon_bind(wait_s=...)`). A
+    `LookupError`, as the bounded wait always raised, so a caller that says "unavailable" for
+    any lookup failure still does; `_bounded_read` tells it apart from a lookup that failed
+    inside the hold."""
+
+
+# The deadline of the cli-pool op running on this thread (monotonic), set by the dispatcher
+# from the caller's `deadline_s` (bug-634): a read must not keep a worker past the moment its
+# caller stops waiting.
+_OP_DEADLINE = threading.local()
+
+
+def _read_writer_wait_s() -> float:
+    """How long the read running on this thread may wait for the writer: `READ_WRITER_WAIT_S`,
+    or half of what its caller's deadline has left when that is less (the other half answers
+    from the snapshot), never below 0 (bug-634)."""
+    wait = READ_WRITER_WAIT_S
+    exp = getattr(_OP_DEADLINE, "expires", None)
+    if exp is not None:
+        wait = min(wait, (exp - time.monotonic()) / 2)
+    return max(0.0, wait)
 
 
 class _WaitExpired(Exception):
@@ -3763,7 +3794,12 @@ class Daemon:
                     raise DeadlineExceeded(
                         f"deadline exceeded: {_op} waited past its caller's "
                         f"{float(deadline_s):g}s budget in the cli queue; not run")
-                return _h(d, a)
+                # bug-634: the op's writer waits read the caller's deadline from here.
+                _OP_DEADLINE.expires = _exp
+                try:
+                    return _h(d, a)
+                finally:
+                    _OP_DEADLINE.expires = None
         try:
             with self._inflight_lock:
                 self._inflight_seq += 1
@@ -4312,7 +4348,8 @@ def _daemon_bind(d: Daemon, partition: "str | None" = None, *,
     elif lock.acquire(timeout=max(0.0, float(wait_s))):
         cm = _Acquired(lock)
     else:
-        raise LookupError("the writer is busy; a non-blocking read does not wait")
+        raise WriterBusy(f"the writer is busy past {max(0.0, float(wait_s)):.3g}s; "
+                         f"this call does not wait longer")
     with cm:
         st = d._st()
         with st.with_partition(partition or st.home_partition):
@@ -4326,6 +4363,62 @@ class _Acquired:
         self._lock = lock
 
     def __enter__(self):
+        return self._lock
+
+    def __exit__(self, *exc) -> None:
+        self._lock.release()
+
+
+def _bounded_read(d: Daemon, partition: "str | None", fn, *, op: str):
+    """THE way a cli-pool READ reaches the writer (bug-634, 2026-12-08): `fn(store)` on the
+    writer when its lock comes free within `_read_writer_wait_s()`, else on the read snapshot
+    (a private snapshot-file Store, never the writer, `_read_with_fallback(writer=False)`).
+    Returns `(result, busy)`: `busy` is None from the writer, else the sentence the op puts on
+    its reply so a caller can tell a lagging answer from a whole one. When the snapshot cannot
+    answer either (none is open, or it lacks `partition`), raises `WriterBusy`, which the
+    dispatcher answers as `ok: false`.
+
+    Why: `stats` and `partition_list` took the writer with no bound. Behind a long write they
+    kept their cli worker, and the dispatcher thread waiting on it, after the caller had gone;
+    on 2026-12-08 the hub's `stats` calls filled the dispatcher pool and the watchdog killed
+    the live dev daemon. bug-626 moved `memory_recall` to the snapshot path for the same
+    reason. `fn` runs on whichever store answers, so it must read only through the store it is
+    given."""
+    wait = _read_writer_wait_s()
+    entered = False
+    try:
+        with _daemon_bind(d, partition, wait_s=wait) as st:
+            entered = True
+            return fn(st), None
+    except WriterBusy:
+        if entered:
+            raise
+    busy = (f"the writer was busy past {wait:.3g}s; {op} answered from the read snapshot, "
+            f"which lags the writer")
+    try:
+        return _read_with_fallback(d, partition, fn, private=True, writer=False), busy
+    except LookupError as exc:
+        raise WriterBusy(f"the writer is busy past {wait:.3g}s and the read snapshot cannot "
+                         f"answer {op}: {exc}") from None
+
+
+class _BoundedLock:
+    """`lock`, acquired with at most `_read_writer_wait_s()` of waiting, read when it is taken
+    (bug-634): for a read that hands the writer lock to code that takes it itself, after work
+    of its own (`recall.ann_search` reranks after it). Past the bound, `WriterBusy`; the caller
+    reads `entered` to tell that from a `WriterBusy` raised after the lock was taken."""
+
+    def __init__(self, lock) -> None:
+        self._lock = lock
+        self.entered = False        # the lock was taken: a later WriterBusy is not this wait's
+        self.waited = 0.0           # the bound the last acquire waited
+
+    def __enter__(self):
+        self.waited = _read_writer_wait_s()
+        if not self._lock.acquire(timeout=self.waited):
+            raise WriterBusy(f"the writer is busy past {self.waited:.3g}s; this read does "
+                             f"not wait longer")
+        self.entered = True
         return self._lock
 
     def __exit__(self, *exc) -> None:
@@ -4841,25 +4934,37 @@ def _op_sync_since(d: Daemon, args: dict) -> dict:
 
 def _op_stats(d: Daemon, args: dict) -> dict:
     """Catalog counts (+ `stale_files` with `include_stale`). Honours `partition` (task
-    3.7 C7: the `rmx_graph` stats action forwards the CLI's `-p`)."""
-    with _daemon_bind(d, args.get("partition")):
-        out = d._st().stats()
-        # Task 21.1 R7: reads this daemon dropped at their caller's deadline (bug-116's
-        # counter), so the R7 usage report (R7) can reconcile them with the client-side
-        # `skipped_budget` rows.
-        out["expired_reads"] = int(getattr(d, "_expired_reads", 0) or 0)
-        # `--stale` needs the writer's tracked_files (mtime > last_synced),
-        # which the replica/snapshot never refreshes — so serve it from the
-        # daemon (the writer) instead of forcing the user to stop the daemon.
+    3.7 C7: the `rmx_graph` stats action forwards the CLI's `-p`).
+
+    Read through `_bounded_read` (bug-634): from the writer when its lock comes free within
+    the read bound, else from the read snapshot with `busy` on the reply. `--stale` wants the
+    writer's tracked_files (mtime > last_synced), fresher than the CLI's replica, which is
+    never refreshed; the daemon's snapshot is a copy of the writer's catalog, so a busy answer
+    lags it by the snapshot debounce, or by the write still holding the lock."""
+    def _read(st) -> dict:
+        got = st.stats()
         if args.get("include_stale"):
-            out["stale_files"] = d._st().stale_files()
+            got["stale_files"] = st.stale_files()
         if args.get("include_health"):
-            out["health"] = _store_health(d)
-        return out
+            got["health"] = _store_health(d, st)
+        return got
+
+    out, busy = _bounded_read(d, args.get("partition"), _read, op="stats")
+    # Task 21.1 R7: reads this daemon dropped at their caller's deadline (bug-116's
+    # counter), so the R7 usage report (R7) can reconcile them with the client-side
+    # `skipped_budget` rows.
+    out["expired_reads"] = int(getattr(d, "_expired_reads", 0) or 0)
+    if busy:
+        out["busy"] = busy
+    return out
 
 
-def _store_health(d: Daemon) -> dict:
+def _store_health(d: Daemon, probe: "Store | None" = None) -> dict:
     """Facts a monitor needs that `daemon_up` + `stale_files` cannot express.
+
+    `probe`: the store the memory-read check reads (the one `stats` is reading: the writer
+    under its lock, or the read snapshot when the writer is busy, bug-634); None = the
+    writer.
 
     Written after a store ran for six days reporting `daemon_up: true,
     stale_files: 0` while EVERY memory read raised (1013 logged failures) and
@@ -4895,7 +5000,7 @@ def _store_health(d: Daemon) -> dict:
     # 1. Does a memory read actually work? A corrupt row, a bad index or a
     #    damaged zonemap surfaces here and nowhere else.
     try:
-        d._st().recent_memories(limit=1)
+        (probe if probe is not None else d._st()).recent_memories(limit=1)
         h["memory_read_ok"] = True
     except Exception as exc:
         h["memory_read_ok"] = False
@@ -4936,12 +5041,13 @@ def _store_health(d: Daemon) -> dict:
         # hot gate, even though `rmx daemon status` showed it (ch-bsd plan-12
         # r2 #m-3, r3 follow-up).
         #
-        # On a READ store, per partition. This runs on `ping` (every hub
-        # watchdog tick, lock-free cli pool), and `with_partition` on the
-        # WRITER without the lock re-bound the partition under whatever write
-        # held the lock: an ingest's rows and stamps landed in the partition
-        # the loop was visiting (bug-098). `writer_wait_s=0`: ping never waits
-        # on the lock either; a busy writer is "unavailable".
+        # On a READ store, per partition. This runs on `stats` with
+        # `include_health` (the hub's alert tick, every project; it ran on `ping`
+        # when bug-098 was found), and `with_partition` on the WRITER without the
+        # lock re-bound the partition under whatever write held the lock: an
+        # ingest's rows and stamps landed in the partition the loop was visiting
+        # (bug-098). `writer_wait_s=0`: it never waits on the lock either; a busy
+        # writer is "unavailable".
         own_name = d._st().home_partition
         names = _read_with_fallback(
             d, None, lambda rs: [r[0] for r in rs._connect().execute(
@@ -5198,8 +5304,8 @@ def _op_partition_audit(d: Daemon, args: dict) -> dict:
     from refmatrix import discovery
     from refmatrix.partitions import audit as _audit
 
-    with _daemon_bind(d):
-        s = d._st()
+    # Read through `_bounded_read` (bug-634): a busy writer answers from the read snapshot.
+    def _facts(s) -> tuple:
         conn = s._connect()
         parts = [
             {"id": r["id"], "name": r["name"], "kind": r["kind"]}
@@ -5221,7 +5327,10 @@ def _op_partition_audit(d: Daemon, args: dict) -> dict:
                     row["kind"]] = row["n"]
             else:
                 counts[name][row["kind"]] = row["n"]
-        active = s.home_partition
+        return parts, counts
+
+    (parts, counts), busy = _bounded_read(d, None, _facts, op="partition_audit")
+    active = d._st().home_partition
 
     vec_dir = Path(d.root) / "vectors"
     try:
@@ -5255,6 +5364,8 @@ def _op_partition_audit(d: Daemon, args: dict) -> dict:
     )
     out["sessions_available"] = sessions_available
     out["root"] = str(d.root)
+    if busy:
+        out["busy"] = busy
     return out
 
 
@@ -5296,14 +5407,10 @@ def _op_partition_drop(d: Daemon, args: dict) -> dict:
 def _op_partition_list(d: Daemon, args: dict) -> dict:
     """List all partitions in the catalog. Routed through the daemon so
     `rmx partition list` doesn't try to grab the catalog lock the daemon
-    already holds."""
-    with _daemon_bind(d):
-        rows = d._st()._connect().execute(
-            "SELECT id, name, kind, root_path, created_at "
-            "FROM partitions ORDER BY id"
-        ).fetchall()
-    return {
-        "rows": [
+    already holds. Read through `_bounded_read` (bug-634): a busy writer answers from the
+    read snapshot, with `busy` on the reply."""
+    def _read(st) -> list:
+        return [
             {
                 "id": r["id"],
                 "name": r["name"],
@@ -5311,10 +5418,17 @@ def _op_partition_list(d: Daemon, args: dict) -> dict:
                 "root_path": r["root_path"],
                 "created_at": r["created_at"],
             }
-            for r in rows
-        ],
-        "daemon_partition": d._st().home_partition,
-    }
+            for r in st._connect().execute(
+                "SELECT id, name, kind, root_path, created_at "
+                "FROM partitions ORDER BY id"
+            ).fetchall()
+        ]
+
+    rows, busy = _bounded_read(d, None, _read, op="partition_list")
+    out = {"rows": rows, "daemon_partition": d._st().home_partition}
+    if busy:
+        out["busy"] = busy
+    return out
 
 
 def _op_grep_indexed(d: Daemon, args: dict) -> dict:
@@ -5328,8 +5442,8 @@ def _op_grep_indexed(d: Daemon, args: dict) -> dict:
     drifted; bug-067's fix would otherwise have had to be written three times.
     """
     stats: dict = {}
-    with _daemon_bind(d):
-        rows = d._st().grep_evidence(
+    # Read through `_bounded_read` (bug-634): a busy writer answers from the read snapshot.
+    rows, busy = _bounded_read(d, None, lambda s: s.grep_evidence(
             args["pattern"],
             regex=bool(args.get("regex", False)),
             linkage=args.get("linkage"),
@@ -5340,11 +5454,14 @@ def _op_grep_indexed(d: Daemon, args: dict) -> dict:
             ignore_case=bool(args.get("ignore_case", False)),
             verify_stats=stats,
             word=bool(args.get("word", False)),
-        )
+        ), op="grep_indexed")
     # `capped` and `unreadable` travel with the rows so the CLI can say a cap
     # bit or rows were dropped on the RPC path too (ch-bsd r3 #b-1 / #s-6).
-    return {"rows": rows, "capped": bool(stats.get("capped")),
-            "unreadable": int(stats.get("unreadable", 0))}
+    out = {"rows": rows, "capped": bool(stats.get("capped")),
+           "unreadable": int(stats.get("unreadable", 0))}
+    if busy:
+        out["busy"] = busy
+    return out
 
 
 def _learn_grep_hits(store, pattern: str, hits: list, project_root: Path) -> dict:
@@ -5479,8 +5596,9 @@ def _op_derive_status(d: Daemon, args: dict) -> dict:
         # the product and which has no `tracked_files` for the unstamped rule
         # to fire on. Asking only the default partition left the memory corpus
         # with no derive-freshness signal at all (ch-bsd plan-12 #m-3).
-        with _daemon_bind(d):
-            s = d._st()
+        # Read through `_bounded_read` (bug-634); `with_partition` rebinds whichever store
+        # answers, the writer under its lock or this op's private snapshot store.
+        def _all(s) -> dict:
             names = [r[0] for r in s._connect().execute(
                 "SELECT name FROM partitions ORDER BY name").fetchall()]
             out = {"partitions": {}}
@@ -5498,9 +5616,14 @@ def _op_derive_status(d: Daemon, args: dict) -> dict:
             out["stale"] = bool(stale)
             out["stale_partitions"] = sorted(stale)
             return out
-    part = args.get("partition") or d._st().home_partition
-    with _daemon_bind(d, part):
-        return d._st().derive_status()
+
+        res, busy = _bounded_read(d, None, _all, op="derive_status")
+    else:
+        part = args.get("partition") or d._st().home_partition
+        res, busy = _bounded_read(d, part, lambda s: s.derive_status(), op="derive_status")
+    if busy:
+        res["busy"] = busy
+    return res
 
 
 def _stamp_pass(store, pass_name: str, *, duration_s: "float | None" = None) -> None:
@@ -5571,8 +5694,10 @@ def _op_derive_history(d: Daemon, args: dict) -> dict:
     pass_name = args.get("pass_name") or None
     limit = int(args.get("limit") or 20)
     part = args.get("partition") or d._st().home_partition
-    with _daemon_bind(d, part):
-        return {"rows": d._st().derive_history(pass_name=pass_name, limit=limit)}
+    rows, busy = _bounded_read(
+        d, part, lambda s: s.derive_history(pass_name=pass_name, limit=limit),
+        op="derive_history")
+    return {"rows": rows, **({"busy": busy} if busy else {})}
 
 
 def _op_clear_tracked_stamps(d: Daemon, args: dict) -> dict:
@@ -5674,7 +5799,10 @@ def _op_query(d: Daemon, args: dict) -> dict:
     current answer ("never the lock-free replica, which a daemon refreshes on a
     debounce", tests/test_gmd_edit_keeps_anchors.py `_query_names`); the
     snapshot answered it stale right after a sync. That caller is a person at a
-    prompt, not the MCP verb (`verbs.query` never sets `explain`)."""
+    prompt, not the MCP verb (`verbs.query` never sets `explain`). Its wait for
+    the writer is bounded (`_read_writer_wait_s()`, bug-634): a writer busy past
+    it refuses with `WriterBusy` (`ok: false`, the CLI's "daemon query failed:
+    the writer is busy ..."), never a snapshot answer (bsd-634 B1)."""
     from refmatrix.query import QueryEngine
     expr = args["expr"]
     is_pql = bool(args.get("pql", False))
@@ -5749,8 +5877,11 @@ def _op_query(d: Daemon, args: dict) -> dict:
         return out
 
     if explain:
-        with _daemon_bind(d, _q_part):
-            return _run(d._st())
+        # The writer's own answer or none (bug-498's contract, above): the wait is bounded
+        # (bug-634) and a writer busy past it is `WriterBusy`, `ok: false` to the caller, never
+        # a snapshot answer (bsd-634 B1).
+        with _daemon_bind(d, _q_part, wait_s=_read_writer_wait_s()) as st:
+            return _run(st)
     return _read_with_fallback(d, _q_part, _run, private=True, writer_wait_s=0)
 
 
@@ -5934,7 +6065,9 @@ def _op_context(d: Daemon, args: dict) -> dict:
                 hits.append({"file": path, "line": ln})
         if hits:
             try:
-                with _daemon_bind(d):
+                # A best-effort write on a read's cli worker: bounded like a read's writer
+                # wait (bug-634); a busy writer is `WriterBusy`, logged as skipped below.
+                with _daemon_bind(d, wait_s=_read_writer_wait_s()):
                     _learn_grep_hits(d._st(), ref, hits, d._st().root.parent)
                 d._request_snapshot()
             except Exception as exc:  # learning is best-effort; never fail a read
@@ -6743,20 +6876,24 @@ def _op_replica_audit(d: Daemon, args: dict) -> dict:
                 "error": f"missing slot file: a_exists={a_path.exists()} "
                          f"b_exists={b_path.exists()}"}
     # Hold the store lock so the refresh thread can't swap slots or
-    # close the reader file out from under our ATTACH mid-audit.
-    with _daemon_bind(d):
-        writer_slot = d._writer_slot_from_store() or d._active_slot or "A"
-        reader_slot = "B" if writer_slot == "A" else "A"
-        reader_path = d._replica_file(reader_slot)
-        try:
-            report = rm.audit_via_writer(
-                d.store._connect()._duck,
-                writer_slot=writer_slot,
-                reader_path=reader_path,
-                reader_slot=reader_slot,
-            )
-        except Exception as exc:
-            return {"enabled": True, "ok": False, "error": f"audit: {exc!r}"}
+    # close the reader file out from under our ATTACH mid-audit. The audit needs the WRITER's
+    # connection, so a busy writer is answered as such, never waited on with no bound (bug-634).
+    try:
+        with _daemon_bind(d, wait_s=_read_writer_wait_s()):
+            writer_slot = d._writer_slot_from_store() or d._active_slot or "A"
+            reader_slot = "B" if writer_slot == "A" else "A"
+            reader_path = d._replica_file(reader_slot)
+            try:
+                report = rm.audit_via_writer(
+                    d.store._connect()._duck,
+                    writer_slot=writer_slot,
+                    reader_path=reader_path,
+                    reader_slot=reader_slot,
+                )
+            except Exception as exc:
+                return {"enabled": True, "ok": False, "error": f"audit: {exc!r}"}
+    except WriterBusy as exc:   # raised only by the bounded acquire: the body catches its own
+        return {"enabled": True, "ok": False, "error": f"busy: {exc}"}
     report["enabled"] = True
     report["ok"] = True
     return report
@@ -7420,11 +7557,35 @@ def _op_ann_search(d: Daemon, args: dict) -> dict:
     # (`_daemon_bind` unbinds before it releases, the yield installs home first, R3). That
     # holds for the writer in place when the lock is freed; a writer swapped inside a yield
     # would come back bound to the job's partition, so no swap runs during a cooperative
-    # ingest (`_writer_swap_refusal`, 0930-B2) and a new writer opens bound to home.
-    return ann_search(d._st, emb, query=query, vector=args.get("vector"),
-                      k=int(args.get("k") or 20), kinds=args.get("kinds"),
-                      partition=args.get("partition"), rerank=rerank,
-                      lock=d._store_lock, log=d._log)
+    # ingest (`_writer_swap_refusal`, 0930-B2) and a new writer opens bound to home. The lock
+    # is handed bounded (`_BoundedLock`, bug-634); past the bound the same search runs on the
+    # read snapshot (private, never the writer) with `busy` on the reply, as every other
+    # moved read answers (bug-703). The query is embedded once, here, for both legs.
+    vector = args.get("vector")
+    if vector is None and query:
+        vector = emb.embed_texts([query])[0]
+    common = dict(query=query, vector=vector, k=int(args.get("k") or 20),
+                  kinds=args.get("kinds"), partition=args.get("partition"), rerank=rerank,
+                  log=d._log)
+    lock = _BoundedLock(d._store_lock)
+    try:
+        return ann_search(d._st, emb, lock=lock, **common)
+    except WriterBusy:
+        if lock.entered:
+            raise
+    busy = (f"the writer was busy past {lock.waited:.3g}s; ann_search answered from the read "
+            f"snapshot, which lags the writer")
+    try:
+        out = _read_with_fallback(d, args.get("partition"),
+                                  lambda rs: ann_search(rs, emb, lock=None, **common),
+                                  private=True, writer=False)
+    except LookupError as exc:
+        raise WriterBusy(f"the writer is busy past {lock.waited:.3g}s and the read snapshot "
+                         f"cannot answer ann_search: {exc}") from None
+    # `warnings` too: the verb's dense hits and `rmx search-dense` print the reply's warnings.
+    out["busy"] = busy
+    out.setdefault("warnings", []).append(busy)
+    return out
 
 
 # The precomputed-query stand-in lives in recall.py now (task 3.7): the `graph_recall`

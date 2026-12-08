@@ -635,6 +635,7 @@ def daemon_status():
                     f"[yellow][UNVERIFIED][/]", soft_wrap=True)
                 resp = None
             result = (resp or {}).get("result") or {}
+            _cli._say_busy(result)
             parts = result.get("partitions")
             if parts:
                 # Per partition: the memory partition is the product, and it
