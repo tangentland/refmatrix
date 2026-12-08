@@ -1,0 +1,978 @@
+# mini-lane slot=rmxtest2 sha=7719b8671413b9918c4d1bf6630a05bb755c95dc host=mini.local macOS 15.3.2 py=Python 3.14.10 venv=.venv-lane start=2026-12-08 13:49:12 load={ 2.76 2.62 2.34 } nofile=65536
+# mini-lane repo guards added: 0 (a task run: LANE_GUARDS=1 adds them)
+pyc-guard: recompiled 52 timestamp pyc(s) under /Users/rmxtest2/lane/runs/red-265-r5.YuCy/src/refmatrix as checked-hash (bug-037)
+.......................FFFFFFFFFF..FFF                                   [100%]
+=================================== FAILURES ===================================
+_ test_ingest_gmd_as_memory_judges_a_target_against_its_memdir[file-misfiled-project-stem-inproc] _
+
+request = <FixtureRequest for <Function test_ingest_gmd_as_memory_judges_a_target_against_its_memdir[file-misfiled-project-stem-inproc]>>
+leg = 'inproc', shape = 'misfiled-project-stem', target = 'file'
+
+    @pytest.mark.timeout(600)
+    @pytest.mark.parametrize("leg", ["inproc", "daemon"])
+    @pytest.mark.parametrize("shape", ["misfiled-project-stem", "savestates-file", "unresolvable"])
+    @pytest.mark.parametrize("target", ["file", "subdir"])
+    def test_ingest_gmd_as_memory_judges_a_target_against_its_memdir(request, leg, shape, target):
+        """R17 (bug-213). `rmx ingest-gmd --as-memory <file|subdir>` of an organised memdir judges
+        26.4's save-state rule against the memdir (`memory_layout.memdir_of`, the nearest marker),
+        never the target's own folder: `feedback/savestate_mis0812.md` (a `project` file) is stored
+        `project`; `savestates/handoff_0812.md` (a `project` file, a save-state by its folder) is
+        stored `session/recall-state`; a FILE under no memdir is one `Error:` line naming it. The
+        caller's store is the one written, as before, daemon up and down. E at base: the misfiled
+        stem stored `session/recall-state`, the folder's save-state stored `project`, and the
+        unresolvable file ingested.
+    
+        A2 (L606): a DIRECTORY `memdir_of` cannot place (unmarked, outside `~/.claude/projects`) is
+        its own memdir, as before: it cannot be told from a top-level memdir, and refusing it would
+        break every ad-hoc bridge. So `[subdir-unresolvable-*]` asserts the dir is bridged as its own
+        memdir (its top-level `savestate_loose0812.md`, a `project` file, is stored
+        `session/recall-state`; `stray_note` stays `project`) into the caller's store. Those two
+        cases pass at base: they are guards against the mutant "refuse every unplaceable
+        directory"."""
+        base, root = request.getfixturevalue(leg)
+        memdir = base / "memory"
+        memdir.mkdir()
+        organise(memdir)
+        note(memdir, "feedback/feedback_keep.md", mtype="feedback")
+        if shape == "misfiled-project-stem":
+            p = savestate(memdir, "feedback/savestate_mis0812.md", mtype="project",
+                          created="2026-08-12", updated="2026-08-12", mtime=at(2026, 8, 12))
+            want = "project"
+        elif shape == "savestates-file":
+            p = savestate(memdir, "savestates/handoff_0812.md", mtype="project",
+                          created="2026-08-12", updated="2026-08-12", mtime=at(2026, 8, 12))
+            want = RS
+        else:
+            p = note(base / "loose", "sub/stray_note.md", mtype="project")
+            want = None if target == "file" else "project"
+            if target == "subdir":
+                own = savestate(base / "loose", "sub/savestate_loose0812.md", mtype="project",
+                                created="2026-08-12", updated="2026-08-12", mtime=at(2026, 8, 12))
+        tgt = p if target == "file" else p.parent
+        r = _invoke(["ingest-gmd", "--as-memory", str(tgt)], ok=False)
+        out = r.output
+        if shape == "unresolvable" and target == "subdir":
+            assert r.exit_code == 0, \
+                f"an unplaceable directory was refused, not bridged as its own memdir (L606): " \
+                f"exit {r.exit_code}\n{out}\n{r.exception!r}"
+            if leg == "daemon":
+                dm.stop_daemon(root)
+            got = _mtypes(root)
+            assert got.get(p.stem) == "project" and got.get(own.stem) == RS, \
+                f"the dir was not bridged as its own memdir into the caller's store: {got}"
+            return
+        if want is None:
+            errors = [ln for ln in out.splitlines() if ln.startswith("Error:")]
+            assert r.exit_code != 0 and len(errors) == 1 and str(tgt) in errors[0], \
+                f"an unresolvable target was not refused with one Error line naming it: " \
+                f"exit {r.exit_code}\n{out}"
+            return
+        assert r.exit_code == 0, f"exit {r.exit_code}\n{out}\n{r.exception!r}"
+        if leg == "daemon":
+            dm.stop_daemon(root)
+        got = _mtypes(root)
+        assert p.stem in got, f"the caller's store holds no row {p.stem}: {sorted(got)}"
+>       assert got[p.stem] == want, \
+            f"{p.relative_to(memdir)} given as a {target} target stored {got[p.stem]!r}, want {want!r}"
+E       AssertionError: feedback/savestate_mis0812.md given as a file target stored 'session/recall-state', want 'project'
+E       assert 'session/recall-state' == 'project'
+E         
+E         - project
+E         + session/recall-state
+
+tests/test_savestate_mtype.py:731: AssertionError
+_ test_ingest_gmd_as_memory_judges_a_target_against_its_memdir[file-misfiled-project-stem-daemon] _
+
+request = <FixtureRequest for <Function test_ingest_gmd_as_memory_judges_a_target_against_its_memdir[file-misfiled-project-stem-daemon]>>
+leg = 'daemon', shape = 'misfiled-project-stem', target = 'file'
+
+    @pytest.mark.timeout(600)
+    @pytest.mark.parametrize("leg", ["inproc", "daemon"])
+    @pytest.mark.parametrize("shape", ["misfiled-project-stem", "savestates-file", "unresolvable"])
+    @pytest.mark.parametrize("target", ["file", "subdir"])
+    def test_ingest_gmd_as_memory_judges_a_target_against_its_memdir(request, leg, shape, target):
+        """R17 (bug-213). `rmx ingest-gmd --as-memory <file|subdir>` of an organised memdir judges
+        26.4's save-state rule against the memdir (`memory_layout.memdir_of`, the nearest marker),
+        never the target's own folder: `feedback/savestate_mis0812.md` (a `project` file) is stored
+        `project`; `savestates/handoff_0812.md` (a `project` file, a save-state by its folder) is
+        stored `session/recall-state`; a FILE under no memdir is one `Error:` line naming it. The
+        caller's store is the one written, as before, daemon up and down. E at base: the misfiled
+        stem stored `session/recall-state`, the folder's save-state stored `project`, and the
+        unresolvable file ingested.
+    
+        A2 (L606): a DIRECTORY `memdir_of` cannot place (unmarked, outside `~/.claude/projects`) is
+        its own memdir, as before: it cannot be told from a top-level memdir, and refusing it would
+        break every ad-hoc bridge. So `[subdir-unresolvable-*]` asserts the dir is bridged as its own
+        memdir (its top-level `savestate_loose0812.md`, a `project` file, is stored
+        `session/recall-state`; `stray_note` stays `project`) into the caller's store. Those two
+        cases pass at base: they are guards against the mutant "refuse every unplaceable
+        directory"."""
+        base, root = request.getfixturevalue(leg)
+        memdir = base / "memory"
+        memdir.mkdir()
+        organise(memdir)
+        note(memdir, "feedback/feedback_keep.md", mtype="feedback")
+        if shape == "misfiled-project-stem":
+            p = savestate(memdir, "feedback/savestate_mis0812.md", mtype="project",
+                          created="2026-08-12", updated="2026-08-12", mtime=at(2026, 8, 12))
+            want = "project"
+        elif shape == "savestates-file":
+            p = savestate(memdir, "savestates/handoff_0812.md", mtype="project",
+                          created="2026-08-12", updated="2026-08-12", mtime=at(2026, 8, 12))
+            want = RS
+        else:
+            p = note(base / "loose", "sub/stray_note.md", mtype="project")
+            want = None if target == "file" else "project"
+            if target == "subdir":
+                own = savestate(base / "loose", "sub/savestate_loose0812.md", mtype="project",
+                                created="2026-08-12", updated="2026-08-12", mtime=at(2026, 8, 12))
+        tgt = p if target == "file" else p.parent
+        r = _invoke(["ingest-gmd", "--as-memory", str(tgt)], ok=False)
+        out = r.output
+        if shape == "unresolvable" and target == "subdir":
+            assert r.exit_code == 0, \
+                f"an unplaceable directory was refused, not bridged as its own memdir (L606): " \
+                f"exit {r.exit_code}\n{out}\n{r.exception!r}"
+            if leg == "daemon":
+                dm.stop_daemon(root)
+            got = _mtypes(root)
+            assert got.get(p.stem) == "project" and got.get(own.stem) == RS, \
+                f"the dir was not bridged as its own memdir into the caller's store: {got}"
+            return
+        if want is None:
+            errors = [ln for ln in out.splitlines() if ln.startswith("Error:")]
+            assert r.exit_code != 0 and len(errors) == 1 and str(tgt) in errors[0], \
+                f"an unresolvable target was not refused with one Error line naming it: " \
+                f"exit {r.exit_code}\n{out}"
+            return
+        assert r.exit_code == 0, f"exit {r.exit_code}\n{out}\n{r.exception!r}"
+        if leg == "daemon":
+            dm.stop_daemon(root)
+        got = _mtypes(root)
+        assert p.stem in got, f"the caller's store holds no row {p.stem}: {sorted(got)}"
+>       assert got[p.stem] == want, \
+            f"{p.relative_to(memdir)} given as a {target} target stored {got[p.stem]!r}, want {want!r}"
+E       AssertionError: feedback/savestate_mis0812.md given as a file target stored 'session/recall-state', want 'project'
+E       assert 'session/recall-state' == 'project'
+E         
+E         - project
+E         + session/recall-state
+
+tests/test_savestate_mtype.py:731: AssertionError
+_ test_ingest_gmd_as_memory_judges_a_target_against_its_memdir[file-savestates-file-inproc] _
+
+request = <FixtureRequest for <Function test_ingest_gmd_as_memory_judges_a_target_against_its_memdir[file-savestates-file-inproc]>>
+leg = 'inproc', shape = 'savestates-file', target = 'file'
+
+    @pytest.mark.timeout(600)
+    @pytest.mark.parametrize("leg", ["inproc", "daemon"])
+    @pytest.mark.parametrize("shape", ["misfiled-project-stem", "savestates-file", "unresolvable"])
+    @pytest.mark.parametrize("target", ["file", "subdir"])
+    def test_ingest_gmd_as_memory_judges_a_target_against_its_memdir(request, leg, shape, target):
+        """R17 (bug-213). `rmx ingest-gmd --as-memory <file|subdir>` of an organised memdir judges
+        26.4's save-state rule against the memdir (`memory_layout.memdir_of`, the nearest marker),
+        never the target's own folder: `feedback/savestate_mis0812.md` (a `project` file) is stored
+        `project`; `savestates/handoff_0812.md` (a `project` file, a save-state by its folder) is
+        stored `session/recall-state`; a FILE under no memdir is one `Error:` line naming it. The
+        caller's store is the one written, as before, daemon up and down. E at base: the misfiled
+        stem stored `session/recall-state`, the folder's save-state stored `project`, and the
+        unresolvable file ingested.
+    
+        A2 (L606): a DIRECTORY `memdir_of` cannot place (unmarked, outside `~/.claude/projects`) is
+        its own memdir, as before: it cannot be told from a top-level memdir, and refusing it would
+        break every ad-hoc bridge. So `[subdir-unresolvable-*]` asserts the dir is bridged as its own
+        memdir (its top-level `savestate_loose0812.md`, a `project` file, is stored
+        `session/recall-state`; `stray_note` stays `project`) into the caller's store. Those two
+        cases pass at base: they are guards against the mutant "refuse every unplaceable
+        directory"."""
+        base, root = request.getfixturevalue(leg)
+        memdir = base / "memory"
+        memdir.mkdir()
+        organise(memdir)
+        note(memdir, "feedback/feedback_keep.md", mtype="feedback")
+        if shape == "misfiled-project-stem":
+            p = savestate(memdir, "feedback/savestate_mis0812.md", mtype="project",
+                          created="2026-08-12", updated="2026-08-12", mtime=at(2026, 8, 12))
+            want = "project"
+        elif shape == "savestates-file":
+            p = savestate(memdir, "savestates/handoff_0812.md", mtype="project",
+                          created="2026-08-12", updated="2026-08-12", mtime=at(2026, 8, 12))
+            want = RS
+        else:
+            p = note(base / "loose", "sub/stray_note.md", mtype="project")
+            want = None if target == "file" else "project"
+            if target == "subdir":
+                own = savestate(base / "loose", "sub/savestate_loose0812.md", mtype="project",
+                                created="2026-08-12", updated="2026-08-12", mtime=at(2026, 8, 12))
+        tgt = p if target == "file" else p.parent
+        r = _invoke(["ingest-gmd", "--as-memory", str(tgt)], ok=False)
+        out = r.output
+        if shape == "unresolvable" and target == "subdir":
+            assert r.exit_code == 0, \
+                f"an unplaceable directory was refused, not bridged as its own memdir (L606): " \
+                f"exit {r.exit_code}\n{out}\n{r.exception!r}"
+            if leg == "daemon":
+                dm.stop_daemon(root)
+            got = _mtypes(root)
+            assert got.get(p.stem) == "project" and got.get(own.stem) == RS, \
+                f"the dir was not bridged as its own memdir into the caller's store: {got}"
+            return
+        if want is None:
+            errors = [ln for ln in out.splitlines() if ln.startswith("Error:")]
+            assert r.exit_code != 0 and len(errors) == 1 and str(tgt) in errors[0], \
+                f"an unresolvable target was not refused with one Error line naming it: " \
+                f"exit {r.exit_code}\n{out}"
+            return
+        assert r.exit_code == 0, f"exit {r.exit_code}\n{out}\n{r.exception!r}"
+        if leg == "daemon":
+            dm.stop_daemon(root)
+        got = _mtypes(root)
+        assert p.stem in got, f"the caller's store holds no row {p.stem}: {sorted(got)}"
+>       assert got[p.stem] == want, \
+            f"{p.relative_to(memdir)} given as a {target} target stored {got[p.stem]!r}, want {want!r}"
+E       AssertionError: savestates/handoff_0812.md given as a file target stored 'project', want 'session/recall-state'
+E       assert 'project' == 'session/recall-state'
+E         
+E         - session/recall-state
+E         + project
+
+tests/test_savestate_mtype.py:731: AssertionError
+_ test_ingest_gmd_as_memory_judges_a_target_against_its_memdir[file-savestates-file-daemon] _
+
+request = <FixtureRequest for <Function test_ingest_gmd_as_memory_judges_a_target_against_its_memdir[file-savestates-file-daemon]>>
+leg = 'daemon', shape = 'savestates-file', target = 'file'
+
+    @pytest.mark.timeout(600)
+    @pytest.mark.parametrize("leg", ["inproc", "daemon"])
+    @pytest.mark.parametrize("shape", ["misfiled-project-stem", "savestates-file", "unresolvable"])
+    @pytest.mark.parametrize("target", ["file", "subdir"])
+    def test_ingest_gmd_as_memory_judges_a_target_against_its_memdir(request, leg, shape, target):
+        """R17 (bug-213). `rmx ingest-gmd --as-memory <file|subdir>` of an organised memdir judges
+        26.4's save-state rule against the memdir (`memory_layout.memdir_of`, the nearest marker),
+        never the target's own folder: `feedback/savestate_mis0812.md` (a `project` file) is stored
+        `project`; `savestates/handoff_0812.md` (a `project` file, a save-state by its folder) is
+        stored `session/recall-state`; a FILE under no memdir is one `Error:` line naming it. The
+        caller's store is the one written, as before, daemon up and down. E at base: the misfiled
+        stem stored `session/recall-state`, the folder's save-state stored `project`, and the
+        unresolvable file ingested.
+    
+        A2 (L606): a DIRECTORY `memdir_of` cannot place (unmarked, outside `~/.claude/projects`) is
+        its own memdir, as before: it cannot be told from a top-level memdir, and refusing it would
+        break every ad-hoc bridge. So `[subdir-unresolvable-*]` asserts the dir is bridged as its own
+        memdir (its top-level `savestate_loose0812.md`, a `project` file, is stored
+        `session/recall-state`; `stray_note` stays `project`) into the caller's store. Those two
+        cases pass at base: they are guards against the mutant "refuse every unplaceable
+        directory"."""
+        base, root = request.getfixturevalue(leg)
+        memdir = base / "memory"
+        memdir.mkdir()
+        organise(memdir)
+        note(memdir, "feedback/feedback_keep.md", mtype="feedback")
+        if shape == "misfiled-project-stem":
+            p = savestate(memdir, "feedback/savestate_mis0812.md", mtype="project",
+                          created="2026-08-12", updated="2026-08-12", mtime=at(2026, 8, 12))
+            want = "project"
+        elif shape == "savestates-file":
+            p = savestate(memdir, "savestates/handoff_0812.md", mtype="project",
+                          created="2026-08-12", updated="2026-08-12", mtime=at(2026, 8, 12))
+            want = RS
+        else:
+            p = note(base / "loose", "sub/stray_note.md", mtype="project")
+            want = None if target == "file" else "project"
+            if target == "subdir":
+                own = savestate(base / "loose", "sub/savestate_loose0812.md", mtype="project",
+                                created="2026-08-12", updated="2026-08-12", mtime=at(2026, 8, 12))
+        tgt = p if target == "file" else p.parent
+        r = _invoke(["ingest-gmd", "--as-memory", str(tgt)], ok=False)
+        out = r.output
+        if shape == "unresolvable" and target == "subdir":
+            assert r.exit_code == 0, \
+                f"an unplaceable directory was refused, not bridged as its own memdir (L606): " \
+                f"exit {r.exit_code}\n{out}\n{r.exception!r}"
+            if leg == "daemon":
+                dm.stop_daemon(root)
+            got = _mtypes(root)
+            assert got.get(p.stem) == "project" and got.get(own.stem) == RS, \
+                f"the dir was not bridged as its own memdir into the caller's store: {got}"
+            return
+        if want is None:
+            errors = [ln for ln in out.splitlines() if ln.startswith("Error:")]
+            assert r.exit_code != 0 and len(errors) == 1 and str(tgt) in errors[0], \
+                f"an unresolvable target was not refused with one Error line naming it: " \
+                f"exit {r.exit_code}\n{out}"
+            return
+        assert r.exit_code == 0, f"exit {r.exit_code}\n{out}\n{r.exception!r}"
+        if leg == "daemon":
+            dm.stop_daemon(root)
+        got = _mtypes(root)
+        assert p.stem in got, f"the caller's store holds no row {p.stem}: {sorted(got)}"
+>       assert got[p.stem] == want, \
+            f"{p.relative_to(memdir)} given as a {target} target stored {got[p.stem]!r}, want {want!r}"
+E       AssertionError: savestates/handoff_0812.md given as a file target stored 'project', want 'session/recall-state'
+E       assert 'project' == 'session/recall-state'
+E         
+E         - session/recall-state
+E         + project
+
+tests/test_savestate_mtype.py:731: AssertionError
+_ test_ingest_gmd_as_memory_judges_a_target_against_its_memdir[file-unresolvable-inproc] _
+
+request = <FixtureRequest for <Function test_ingest_gmd_as_memory_judges_a_target_against_its_memdir[file-unresolvable-inproc]>>
+leg = 'inproc', shape = 'unresolvable', target = 'file'
+
+    @pytest.mark.timeout(600)
+    @pytest.mark.parametrize("leg", ["inproc", "daemon"])
+    @pytest.mark.parametrize("shape", ["misfiled-project-stem", "savestates-file", "unresolvable"])
+    @pytest.mark.parametrize("target", ["file", "subdir"])
+    def test_ingest_gmd_as_memory_judges_a_target_against_its_memdir(request, leg, shape, target):
+        """R17 (bug-213). `rmx ingest-gmd --as-memory <file|subdir>` of an organised memdir judges
+        26.4's save-state rule against the memdir (`memory_layout.memdir_of`, the nearest marker),
+        never the target's own folder: `feedback/savestate_mis0812.md` (a `project` file) is stored
+        `project`; `savestates/handoff_0812.md` (a `project` file, a save-state by its folder) is
+        stored `session/recall-state`; a FILE under no memdir is one `Error:` line naming it. The
+        caller's store is the one written, as before, daemon up and down. E at base: the misfiled
+        stem stored `session/recall-state`, the folder's save-state stored `project`, and the
+        unresolvable file ingested.
+    
+        A2 (L606): a DIRECTORY `memdir_of` cannot place (unmarked, outside `~/.claude/projects`) is
+        its own memdir, as before: it cannot be told from a top-level memdir, and refusing it would
+        break every ad-hoc bridge. So `[subdir-unresolvable-*]` asserts the dir is bridged as its own
+        memdir (its top-level `savestate_loose0812.md`, a `project` file, is stored
+        `session/recall-state`; `stray_note` stays `project`) into the caller's store. Those two
+        cases pass at base: they are guards against the mutant "refuse every unplaceable
+        directory"."""
+        base, root = request.getfixturevalue(leg)
+        memdir = base / "memory"
+        memdir.mkdir()
+        organise(memdir)
+        note(memdir, "feedback/feedback_keep.md", mtype="feedback")
+        if shape == "misfiled-project-stem":
+            p = savestate(memdir, "feedback/savestate_mis0812.md", mtype="project",
+                          created="2026-08-12", updated="2026-08-12", mtime=at(2026, 8, 12))
+            want = "project"
+        elif shape == "savestates-file":
+            p = savestate(memdir, "savestates/handoff_0812.md", mtype="project",
+                          created="2026-08-12", updated="2026-08-12", mtime=at(2026, 8, 12))
+            want = RS
+        else:
+            p = note(base / "loose", "sub/stray_note.md", mtype="project")
+            want = None if target == "file" else "project"
+            if target == "subdir":
+                own = savestate(base / "loose", "sub/savestate_loose0812.md", mtype="project",
+                                created="2026-08-12", updated="2026-08-12", mtime=at(2026, 8, 12))
+        tgt = p if target == "file" else p.parent
+        r = _invoke(["ingest-gmd", "--as-memory", str(tgt)], ok=False)
+        out = r.output
+        if shape == "unresolvable" and target == "subdir":
+            assert r.exit_code == 0, \
+                f"an unplaceable directory was refused, not bridged as its own memdir (L606): " \
+                f"exit {r.exit_code}\n{out}\n{r.exception!r}"
+            if leg == "daemon":
+                dm.stop_daemon(root)
+            got = _mtypes(root)
+            assert got.get(p.stem) == "project" and got.get(own.stem) == RS, \
+                f"the dir was not bridged as its own memdir into the caller's store: {got}"
+            return
+        if want is None:
+            errors = [ln for ln in out.splitlines() if ln.startswith("Error:")]
+>           assert r.exit_code != 0 and len(errors) == 1 and str(tgt) in errors[0], \
+                f"an unresolvable target was not refused with one Error line naming it: " \
+                f"exit {r.exit_code}\n{out}"
+E           AssertionError: an unresolvable target was not refused with one Error line naming it: exit 0
+E             ingested 1 doc(s), 1 node(s), 0 rel: edge(s), 8 mention(s)
+E             skipped_non_gmd: 0
+E             skipped_unparseable: 0
+E             new linkage types: lead, part-of
+E             denotes links added: 3
+E             memory embed: 1 row(s) now reachable by recall in proj
+E             
+E           assert (0 != 0)
+E            +  where 0 = <Result okay>.exit_code
+
+tests/test_savestate_mtype.py:722: AssertionError
+_ test_ingest_gmd_as_memory_judges_a_target_against_its_memdir[file-unresolvable-daemon] _
+
+request = <FixtureRequest for <Function test_ingest_gmd_as_memory_judges_a_target_against_its_memdir[file-unresolvable-daemon]>>
+leg = 'daemon', shape = 'unresolvable', target = 'file'
+
+    @pytest.mark.timeout(600)
+    @pytest.mark.parametrize("leg", ["inproc", "daemon"])
+    @pytest.mark.parametrize("shape", ["misfiled-project-stem", "savestates-file", "unresolvable"])
+    @pytest.mark.parametrize("target", ["file", "subdir"])
+    def test_ingest_gmd_as_memory_judges_a_target_against_its_memdir(request, leg, shape, target):
+        """R17 (bug-213). `rmx ingest-gmd --as-memory <file|subdir>` of an organised memdir judges
+        26.4's save-state rule against the memdir (`memory_layout.memdir_of`, the nearest marker),
+        never the target's own folder: `feedback/savestate_mis0812.md` (a `project` file) is stored
+        `project`; `savestates/handoff_0812.md` (a `project` file, a save-state by its folder) is
+        stored `session/recall-state`; a FILE under no memdir is one `Error:` line naming it. The
+        caller's store is the one written, as before, daemon up and down. E at base: the misfiled
+        stem stored `session/recall-state`, the folder's save-state stored `project`, and the
+        unresolvable file ingested.
+    
+        A2 (L606): a DIRECTORY `memdir_of` cannot place (unmarked, outside `~/.claude/projects`) is
+        its own memdir, as before: it cannot be told from a top-level memdir, and refusing it would
+        break every ad-hoc bridge. So `[subdir-unresolvable-*]` asserts the dir is bridged as its own
+        memdir (its top-level `savestate_loose0812.md`, a `project` file, is stored
+        `session/recall-state`; `stray_note` stays `project`) into the caller's store. Those two
+        cases pass at base: they are guards against the mutant "refuse every unplaceable
+        directory"."""
+        base, root = request.getfixturevalue(leg)
+        memdir = base / "memory"
+        memdir.mkdir()
+        organise(memdir)
+        note(memdir, "feedback/feedback_keep.md", mtype="feedback")
+        if shape == "misfiled-project-stem":
+            p = savestate(memdir, "feedback/savestate_mis0812.md", mtype="project",
+                          created="2026-08-12", updated="2026-08-12", mtime=at(2026, 8, 12))
+            want = "project"
+        elif shape == "savestates-file":
+            p = savestate(memdir, "savestates/handoff_0812.md", mtype="project",
+                          created="2026-08-12", updated="2026-08-12", mtime=at(2026, 8, 12))
+            want = RS
+        else:
+            p = note(base / "loose", "sub/stray_note.md", mtype="project")
+            want = None if target == "file" else "project"
+            if target == "subdir":
+                own = savestate(base / "loose", "sub/savestate_loose0812.md", mtype="project",
+                                created="2026-08-12", updated="2026-08-12", mtime=at(2026, 8, 12))
+        tgt = p if target == "file" else p.parent
+        r = _invoke(["ingest-gmd", "--as-memory", str(tgt)], ok=False)
+        out = r.output
+        if shape == "unresolvable" and target == "subdir":
+            assert r.exit_code == 0, \
+                f"an unplaceable directory was refused, not bridged as its own memdir (L606): " \
+                f"exit {r.exit_code}\n{out}\n{r.exception!r}"
+            if leg == "daemon":
+                dm.stop_daemon(root)
+            got = _mtypes(root)
+            assert got.get(p.stem) == "project" and got.get(own.stem) == RS, \
+                f"the dir was not bridged as its own memdir into the caller's store: {got}"
+            return
+        if want is None:
+            errors = [ln for ln in out.splitlines() if ln.startswith("Error:")]
+>           assert r.exit_code != 0 and len(errors) == 1 and str(tgt) in errors[0], \
+                f"an unresolvable target was not refused with one Error line naming it: " \
+                f"exit {r.exit_code}\n{out}"
+E           AssertionError: an unresolvable target was not refused with one Error line naming it: exit 0
+E             ingested 1 doc(s), 1 node(s), 0 rel: edge(s), 8 mention(s)
+E             skipped_non_gmd: 0
+E             skipped_unparseable: 0
+E             new linkage types: lead, part-of
+E             denotes links added: 3
+E             memory embed: 1 row(s) now reachable by recall in proj
+E             
+E           assert (0 != 0)
+E            +  where 0 = <Result okay>.exit_code
+
+tests/test_savestate_mtype.py:722: AssertionError
+_ test_ingest_gmd_as_memory_judges_a_target_against_its_memdir[subdir-misfiled-project-stem-inproc] _
+
+request = <FixtureRequest for <Function test_ingest_gmd_as_memory_judges_a_target_against_its_memdir[subdir-misfiled-project-stem-inproc]>>
+leg = 'inproc', shape = 'misfiled-project-stem', target = 'subdir'
+
+    @pytest.mark.timeout(600)
+    @pytest.mark.parametrize("leg", ["inproc", "daemon"])
+    @pytest.mark.parametrize("shape", ["misfiled-project-stem", "savestates-file", "unresolvable"])
+    @pytest.mark.parametrize("target", ["file", "subdir"])
+    def test_ingest_gmd_as_memory_judges_a_target_against_its_memdir(request, leg, shape, target):
+        """R17 (bug-213). `rmx ingest-gmd --as-memory <file|subdir>` of an organised memdir judges
+        26.4's save-state rule against the memdir (`memory_layout.memdir_of`, the nearest marker),
+        never the target's own folder: `feedback/savestate_mis0812.md` (a `project` file) is stored
+        `project`; `savestates/handoff_0812.md` (a `project` file, a save-state by its folder) is
+        stored `session/recall-state`; a FILE under no memdir is one `Error:` line naming it. The
+        caller's store is the one written, as before, daemon up and down. E at base: the misfiled
+        stem stored `session/recall-state`, the folder's save-state stored `project`, and the
+        unresolvable file ingested.
+    
+        A2 (L606): a DIRECTORY `memdir_of` cannot place (unmarked, outside `~/.claude/projects`) is
+        its own memdir, as before: it cannot be told from a top-level memdir, and refusing it would
+        break every ad-hoc bridge. So `[subdir-unresolvable-*]` asserts the dir is bridged as its own
+        memdir (its top-level `savestate_loose0812.md`, a `project` file, is stored
+        `session/recall-state`; `stray_note` stays `project`) into the caller's store. Those two
+        cases pass at base: they are guards against the mutant "refuse every unplaceable
+        directory"."""
+        base, root = request.getfixturevalue(leg)
+        memdir = base / "memory"
+        memdir.mkdir()
+        organise(memdir)
+        note(memdir, "feedback/feedback_keep.md", mtype="feedback")
+        if shape == "misfiled-project-stem":
+            p = savestate(memdir, "feedback/savestate_mis0812.md", mtype="project",
+                          created="2026-08-12", updated="2026-08-12", mtime=at(2026, 8, 12))
+            want = "project"
+        elif shape == "savestates-file":
+            p = savestate(memdir, "savestates/handoff_0812.md", mtype="project",
+                          created="2026-08-12", updated="2026-08-12", mtime=at(2026, 8, 12))
+            want = RS
+        else:
+            p = note(base / "loose", "sub/stray_note.md", mtype="project")
+            want = None if target == "file" else "project"
+            if target == "subdir":
+                own = savestate(base / "loose", "sub/savestate_loose0812.md", mtype="project",
+                                created="2026-08-12", updated="2026-08-12", mtime=at(2026, 8, 12))
+        tgt = p if target == "file" else p.parent
+        r = _invoke(["ingest-gmd", "--as-memory", str(tgt)], ok=False)
+        out = r.output
+        if shape == "unresolvable" and target == "subdir":
+            assert r.exit_code == 0, \
+                f"an unplaceable directory was refused, not bridged as its own memdir (L606): " \
+                f"exit {r.exit_code}\n{out}\n{r.exception!r}"
+            if leg == "daemon":
+                dm.stop_daemon(root)
+            got = _mtypes(root)
+            assert got.get(p.stem) == "project" and got.get(own.stem) == RS, \
+                f"the dir was not bridged as its own memdir into the caller's store: {got}"
+            return
+        if want is None:
+            errors = [ln for ln in out.splitlines() if ln.startswith("Error:")]
+            assert r.exit_code != 0 and len(errors) == 1 and str(tgt) in errors[0], \
+                f"an unresolvable target was not refused with one Error line naming it: " \
+                f"exit {r.exit_code}\n{out}"
+            return
+        assert r.exit_code == 0, f"exit {r.exit_code}\n{out}\n{r.exception!r}"
+        if leg == "daemon":
+            dm.stop_daemon(root)
+        got = _mtypes(root)
+        assert p.stem in got, f"the caller's store holds no row {p.stem}: {sorted(got)}"
+>       assert got[p.stem] == want, \
+            f"{p.relative_to(memdir)} given as a {target} target stored {got[p.stem]!r}, want {want!r}"
+E       AssertionError: feedback/savestate_mis0812.md given as a subdir target stored 'session/recall-state', want 'project'
+E       assert 'session/recall-state' == 'project'
+E         
+E         - project
+E         + session/recall-state
+
+tests/test_savestate_mtype.py:731: AssertionError
+_ test_ingest_gmd_as_memory_judges_a_target_against_its_memdir[subdir-misfiled-project-stem-daemon] _
+
+request = <FixtureRequest for <Function test_ingest_gmd_as_memory_judges_a_target_against_its_memdir[subdir-misfiled-project-stem-daemon]>>
+leg = 'daemon', shape = 'misfiled-project-stem', target = 'subdir'
+
+    @pytest.mark.timeout(600)
+    @pytest.mark.parametrize("leg", ["inproc", "daemon"])
+    @pytest.mark.parametrize("shape", ["misfiled-project-stem", "savestates-file", "unresolvable"])
+    @pytest.mark.parametrize("target", ["file", "subdir"])
+    def test_ingest_gmd_as_memory_judges_a_target_against_its_memdir(request, leg, shape, target):
+        """R17 (bug-213). `rmx ingest-gmd --as-memory <file|subdir>` of an organised memdir judges
+        26.4's save-state rule against the memdir (`memory_layout.memdir_of`, the nearest marker),
+        never the target's own folder: `feedback/savestate_mis0812.md` (a `project` file) is stored
+        `project`; `savestates/handoff_0812.md` (a `project` file, a save-state by its folder) is
+        stored `session/recall-state`; a FILE under no memdir is one `Error:` line naming it. The
+        caller's store is the one written, as before, daemon up and down. E at base: the misfiled
+        stem stored `session/recall-state`, the folder's save-state stored `project`, and the
+        unresolvable file ingested.
+    
+        A2 (L606): a DIRECTORY `memdir_of` cannot place (unmarked, outside `~/.claude/projects`) is
+        its own memdir, as before: it cannot be told from a top-level memdir, and refusing it would
+        break every ad-hoc bridge. So `[subdir-unresolvable-*]` asserts the dir is bridged as its own
+        memdir (its top-level `savestate_loose0812.md`, a `project` file, is stored
+        `session/recall-state`; `stray_note` stays `project`) into the caller's store. Those two
+        cases pass at base: they are guards against the mutant "refuse every unplaceable
+        directory"."""
+        base, root = request.getfixturevalue(leg)
+        memdir = base / "memory"
+        memdir.mkdir()
+        organise(memdir)
+        note(memdir, "feedback/feedback_keep.md", mtype="feedback")
+        if shape == "misfiled-project-stem":
+            p = savestate(memdir, "feedback/savestate_mis0812.md", mtype="project",
+                          created="2026-08-12", updated="2026-08-12", mtime=at(2026, 8, 12))
+            want = "project"
+        elif shape == "savestates-file":
+            p = savestate(memdir, "savestates/handoff_0812.md", mtype="project",
+                          created="2026-08-12", updated="2026-08-12", mtime=at(2026, 8, 12))
+            want = RS
+        else:
+            p = note(base / "loose", "sub/stray_note.md", mtype="project")
+            want = None if target == "file" else "project"
+            if target == "subdir":
+                own = savestate(base / "loose", "sub/savestate_loose0812.md", mtype="project",
+                                created="2026-08-12", updated="2026-08-12", mtime=at(2026, 8, 12))
+        tgt = p if target == "file" else p.parent
+        r = _invoke(["ingest-gmd", "--as-memory", str(tgt)], ok=False)
+        out = r.output
+        if shape == "unresolvable" and target == "subdir":
+            assert r.exit_code == 0, \
+                f"an unplaceable directory was refused, not bridged as its own memdir (L606): " \
+                f"exit {r.exit_code}\n{out}\n{r.exception!r}"
+            if leg == "daemon":
+                dm.stop_daemon(root)
+            got = _mtypes(root)
+            assert got.get(p.stem) == "project" and got.get(own.stem) == RS, \
+                f"the dir was not bridged as its own memdir into the caller's store: {got}"
+            return
+        if want is None:
+            errors = [ln for ln in out.splitlines() if ln.startswith("Error:")]
+            assert r.exit_code != 0 and len(errors) == 1 and str(tgt) in errors[0], \
+                f"an unresolvable target was not refused with one Error line naming it: " \
+                f"exit {r.exit_code}\n{out}"
+            return
+        assert r.exit_code == 0, f"exit {r.exit_code}\n{out}\n{r.exception!r}"
+        if leg == "daemon":
+            dm.stop_daemon(root)
+        got = _mtypes(root)
+        assert p.stem in got, f"the caller's store holds no row {p.stem}: {sorted(got)}"
+>       assert got[p.stem] == want, \
+            f"{p.relative_to(memdir)} given as a {target} target stored {got[p.stem]!r}, want {want!r}"
+E       AssertionError: feedback/savestate_mis0812.md given as a subdir target stored 'session/recall-state', want 'project'
+E       assert 'session/recall-state' == 'project'
+E         
+E         - project
+E         + session/recall-state
+
+tests/test_savestate_mtype.py:731: AssertionError
+_ test_ingest_gmd_as_memory_judges_a_target_against_its_memdir[subdir-savestates-file-inproc] _
+
+request = <FixtureRequest for <Function test_ingest_gmd_as_memory_judges_a_target_against_its_memdir[subdir-savestates-file-inproc]>>
+leg = 'inproc', shape = 'savestates-file', target = 'subdir'
+
+    @pytest.mark.timeout(600)
+    @pytest.mark.parametrize("leg", ["inproc", "daemon"])
+    @pytest.mark.parametrize("shape", ["misfiled-project-stem", "savestates-file", "unresolvable"])
+    @pytest.mark.parametrize("target", ["file", "subdir"])
+    def test_ingest_gmd_as_memory_judges_a_target_against_its_memdir(request, leg, shape, target):
+        """R17 (bug-213). `rmx ingest-gmd --as-memory <file|subdir>` of an organised memdir judges
+        26.4's save-state rule against the memdir (`memory_layout.memdir_of`, the nearest marker),
+        never the target's own folder: `feedback/savestate_mis0812.md` (a `project` file) is stored
+        `project`; `savestates/handoff_0812.md` (a `project` file, a save-state by its folder) is
+        stored `session/recall-state`; a FILE under no memdir is one `Error:` line naming it. The
+        caller's store is the one written, as before, daemon up and down. E at base: the misfiled
+        stem stored `session/recall-state`, the folder's save-state stored `project`, and the
+        unresolvable file ingested.
+    
+        A2 (L606): a DIRECTORY `memdir_of` cannot place (unmarked, outside `~/.claude/projects`) is
+        its own memdir, as before: it cannot be told from a top-level memdir, and refusing it would
+        break every ad-hoc bridge. So `[subdir-unresolvable-*]` asserts the dir is bridged as its own
+        memdir (its top-level `savestate_loose0812.md`, a `project` file, is stored
+        `session/recall-state`; `stray_note` stays `project`) into the caller's store. Those two
+        cases pass at base: they are guards against the mutant "refuse every unplaceable
+        directory"."""
+        base, root = request.getfixturevalue(leg)
+        memdir = base / "memory"
+        memdir.mkdir()
+        organise(memdir)
+        note(memdir, "feedback/feedback_keep.md", mtype="feedback")
+        if shape == "misfiled-project-stem":
+            p = savestate(memdir, "feedback/savestate_mis0812.md", mtype="project",
+                          created="2026-08-12", updated="2026-08-12", mtime=at(2026, 8, 12))
+            want = "project"
+        elif shape == "savestates-file":
+            p = savestate(memdir, "savestates/handoff_0812.md", mtype="project",
+                          created="2026-08-12", updated="2026-08-12", mtime=at(2026, 8, 12))
+            want = RS
+        else:
+            p = note(base / "loose", "sub/stray_note.md", mtype="project")
+            want = None if target == "file" else "project"
+            if target == "subdir":
+                own = savestate(base / "loose", "sub/savestate_loose0812.md", mtype="project",
+                                created="2026-08-12", updated="2026-08-12", mtime=at(2026, 8, 12))
+        tgt = p if target == "file" else p.parent
+        r = _invoke(["ingest-gmd", "--as-memory", str(tgt)], ok=False)
+        out = r.output
+        if shape == "unresolvable" and target == "subdir":
+            assert r.exit_code == 0, \
+                f"an unplaceable directory was refused, not bridged as its own memdir (L606): " \
+                f"exit {r.exit_code}\n{out}\n{r.exception!r}"
+            if leg == "daemon":
+                dm.stop_daemon(root)
+            got = _mtypes(root)
+            assert got.get(p.stem) == "project" and got.get(own.stem) == RS, \
+                f"the dir was not bridged as its own memdir into the caller's store: {got}"
+            return
+        if want is None:
+            errors = [ln for ln in out.splitlines() if ln.startswith("Error:")]
+            assert r.exit_code != 0 and len(errors) == 1 and str(tgt) in errors[0], \
+                f"an unresolvable target was not refused with one Error line naming it: " \
+                f"exit {r.exit_code}\n{out}"
+            return
+        assert r.exit_code == 0, f"exit {r.exit_code}\n{out}\n{r.exception!r}"
+        if leg == "daemon":
+            dm.stop_daemon(root)
+        got = _mtypes(root)
+        assert p.stem in got, f"the caller's store holds no row {p.stem}: {sorted(got)}"
+>       assert got[p.stem] == want, \
+            f"{p.relative_to(memdir)} given as a {target} target stored {got[p.stem]!r}, want {want!r}"
+E       AssertionError: savestates/handoff_0812.md given as a subdir target stored 'project', want 'session/recall-state'
+E       assert 'project' == 'session/recall-state'
+E         
+E         - session/recall-state
+E         + project
+
+tests/test_savestate_mtype.py:731: AssertionError
+_ test_ingest_gmd_as_memory_judges_a_target_against_its_memdir[subdir-savestates-file-daemon] _
+
+request = <FixtureRequest for <Function test_ingest_gmd_as_memory_judges_a_target_against_its_memdir[subdir-savestates-file-daemon]>>
+leg = 'daemon', shape = 'savestates-file', target = 'subdir'
+
+    @pytest.mark.timeout(600)
+    @pytest.mark.parametrize("leg", ["inproc", "daemon"])
+    @pytest.mark.parametrize("shape", ["misfiled-project-stem", "savestates-file", "unresolvable"])
+    @pytest.mark.parametrize("target", ["file", "subdir"])
+    def test_ingest_gmd_as_memory_judges_a_target_against_its_memdir(request, leg, shape, target):
+        """R17 (bug-213). `rmx ingest-gmd --as-memory <file|subdir>` of an organised memdir judges
+        26.4's save-state rule against the memdir (`memory_layout.memdir_of`, the nearest marker),
+        never the target's own folder: `feedback/savestate_mis0812.md` (a `project` file) is stored
+        `project`; `savestates/handoff_0812.md` (a `project` file, a save-state by its folder) is
+        stored `session/recall-state`; a FILE under no memdir is one `Error:` line naming it. The
+        caller's store is the one written, as before, daemon up and down. E at base: the misfiled
+        stem stored `session/recall-state`, the folder's save-state stored `project`, and the
+        unresolvable file ingested.
+    
+        A2 (L606): a DIRECTORY `memdir_of` cannot place (unmarked, outside `~/.claude/projects`) is
+        its own memdir, as before: it cannot be told from a top-level memdir, and refusing it would
+        break every ad-hoc bridge. So `[subdir-unresolvable-*]` asserts the dir is bridged as its own
+        memdir (its top-level `savestate_loose0812.md`, a `project` file, is stored
+        `session/recall-state`; `stray_note` stays `project`) into the caller's store. Those two
+        cases pass at base: they are guards against the mutant "refuse every unplaceable
+        directory"."""
+        base, root = request.getfixturevalue(leg)
+        memdir = base / "memory"
+        memdir.mkdir()
+        organise(memdir)
+        note(memdir, "feedback/feedback_keep.md", mtype="feedback")
+        if shape == "misfiled-project-stem":
+            p = savestate(memdir, "feedback/savestate_mis0812.md", mtype="project",
+                          created="2026-08-12", updated="2026-08-12", mtime=at(2026, 8, 12))
+            want = "project"
+        elif shape == "savestates-file":
+            p = savestate(memdir, "savestates/handoff_0812.md", mtype="project",
+                          created="2026-08-12", updated="2026-08-12", mtime=at(2026, 8, 12))
+            want = RS
+        else:
+            p = note(base / "loose", "sub/stray_note.md", mtype="project")
+            want = None if target == "file" else "project"
+            if target == "subdir":
+                own = savestate(base / "loose", "sub/savestate_loose0812.md", mtype="project",
+                                created="2026-08-12", updated="2026-08-12", mtime=at(2026, 8, 12))
+        tgt = p if target == "file" else p.parent
+        r = _invoke(["ingest-gmd", "--as-memory", str(tgt)], ok=False)
+        out = r.output
+        if shape == "unresolvable" and target == "subdir":
+            assert r.exit_code == 0, \
+                f"an unplaceable directory was refused, not bridged as its own memdir (L606): " \
+                f"exit {r.exit_code}\n{out}\n{r.exception!r}"
+            if leg == "daemon":
+                dm.stop_daemon(root)
+            got = _mtypes(root)
+            assert got.get(p.stem) == "project" and got.get(own.stem) == RS, \
+                f"the dir was not bridged as its own memdir into the caller's store: {got}"
+            return
+        if want is None:
+            errors = [ln for ln in out.splitlines() if ln.startswith("Error:")]
+            assert r.exit_code != 0 and len(errors) == 1 and str(tgt) in errors[0], \
+                f"an unresolvable target was not refused with one Error line naming it: " \
+                f"exit {r.exit_code}\n{out}"
+            return
+        assert r.exit_code == 0, f"exit {r.exit_code}\n{out}\n{r.exception!r}"
+        if leg == "daemon":
+            dm.stop_daemon(root)
+        got = _mtypes(root)
+        assert p.stem in got, f"the caller's store holds no row {p.stem}: {sorted(got)}"
+>       assert got[p.stem] == want, \
+            f"{p.relative_to(memdir)} given as a {target} target stored {got[p.stem]!r}, want {want!r}"
+E       AssertionError: savestates/handoff_0812.md given as a subdir target stored 'project', want 'session/recall-state'
+E       assert 'project' == 'session/recall-state'
+E         
+E         - session/recall-state
+E         + project
+
+tests/test_savestate_mtype.py:731: AssertionError
+_____ test_apply_prints_each_savestate_rewrite_it_could_not_make[symlink] ______
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x10e4c1390>
+shape = 'symlink'
+
+    @pytest.mark.timeout(600)
+    @pytest.mark.parametrize("shape", ["symlink", "no-frontmatter", "no-type-line"])
+    def test_apply_prints_each_savestate_rewrite_it_could_not_make(monkeypatch, shape):
+        """R19 (AC-4 step 2, R-264d). `rmx memory organise --apply` runs 26.4's rewrite after the
+        backup and carries every per-file `error` entry in `normalise_errors`: a symlinked
+        save-state and one with no frontmatter are named there, never skipped silently; one with
+        metadata but no `type:` line gains its line and carries no error. The memdir's slug matches
+        no store, so the apply is file-only (`no store`) and needs no daemon. E at base: no such
+        command."""
+        from tests.memory_organise_support import as_json, make_org
+        o = make_org(monkeypatch, stores=("alpha",))
+        try:
+            mem = o.projects / "-no-such-265-project" / "memory"
+            note(mem, "feedback_keep.md", mtype="feedback")
+            if shape == "symlink":
+                real = savestate(o.base / "elsewhere", "savestate_real.md", mtype="project",
+                                 created="2026-08-12", updated="2026-08-12", mtime=at(2026, 8, 12))
+                name = "savestate_link"
+                (mem / f"{name}.md").symlink_to(real)
+            elif shape == "no-frontmatter":
+                name = "savestate_bare"
+                (mem / f"{name}.md").write_text("# A bare save-state\n\nNo frontmatter.\n",
+                                                encoding="utf-8")
+            else:
+                name = "savestate_notype"
+                savestate(mem, f"{name}.md", mtype=None, created="2026-08-12",
+                          updated="2026-08-12", mtime=at(2026, 8, 12))
+>           cp = o.organise(mem, "--apply", "--json")
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_savestate_mtype.py:762: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = Org(base=PosixPath('/private/tmp/rmx-y5rota69/t/o265-hoqj9y_z'), home=PosixPath('/private/tmp/rmx-y5rota69/t/o265-hoqj...efmatrix'), roots={'alpha': PosixPath('/private/tmp/rmx-y5rota69/t/o265-hoqj9y_z/alpha/.refmatrix')}, pids={}, held={})
+memdir = PosixPath('/private/tmp/rmx-y5rota69/t/o265-hoqj9y_z/h/.claude/projects/-no-such-265-project/memory')
+args = ('--apply', '--json'), kw = {}
+cp = CompletedProcess(args=['/Users/rmxtest2/.venv-lane/bin/rmx', 'memory', 'organise', '/private/tmp/rmx-y5rota69/t/o265-h..."Usage: rmx memory [OPTIONS] COMMAND [ARGS]...\nTry 'rmx memory -h' for help.\n\nError: No such command 'organise'.\n")
+
+    def organise(self, memdir, *args, **kw) -> subprocess.CompletedProcess:
+        """`rmx memory organise MEMDIR ...`. The command must exist before any exit code is
+        read: click's own usage error is exit 2, the code the verb's refusals use too."""
+        cp = self.rmx("memory", "organise", str(memdir), *args, **kw)
+>       assert "No such command 'organise'" not in cp.stderr, \
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            f"rmx memory organise: no such command\n{said(cp)}"
+E       AssertionError: rmx memory organise: no such command
+E       exit 2
+E       --- stdout ---
+E       
+E       --- stderr ---
+E       Usage: rmx memory [OPTIONS] COMMAND [ARGS]...
+E       Try 'rmx memory -h' for help.
+E       
+E       Error: No such command 'organise'.
+
+tests/memory_organise_support.py:402: AssertionError
+__ test_apply_prints_each_savestate_rewrite_it_could_not_make[no-frontmatter] __
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x10e42f4d0>
+shape = 'no-frontmatter'
+
+    @pytest.mark.timeout(600)
+    @pytest.mark.parametrize("shape", ["symlink", "no-frontmatter", "no-type-line"])
+    def test_apply_prints_each_savestate_rewrite_it_could_not_make(monkeypatch, shape):
+        """R19 (AC-4 step 2, R-264d). `rmx memory organise --apply` runs 26.4's rewrite after the
+        backup and carries every per-file `error` entry in `normalise_errors`: a symlinked
+        save-state and one with no frontmatter are named there, never skipped silently; one with
+        metadata but no `type:` line gains its line and carries no error. The memdir's slug matches
+        no store, so the apply is file-only (`no store`) and needs no daemon. E at base: no such
+        command."""
+        from tests.memory_organise_support import as_json, make_org
+        o = make_org(monkeypatch, stores=("alpha",))
+        try:
+            mem = o.projects / "-no-such-265-project" / "memory"
+            note(mem, "feedback_keep.md", mtype="feedback")
+            if shape == "symlink":
+                real = savestate(o.base / "elsewhere", "savestate_real.md", mtype="project",
+                                 created="2026-08-12", updated="2026-08-12", mtime=at(2026, 8, 12))
+                name = "savestate_link"
+                (mem / f"{name}.md").symlink_to(real)
+            elif shape == "no-frontmatter":
+                name = "savestate_bare"
+                (mem / f"{name}.md").write_text("# A bare save-state\n\nNo frontmatter.\n",
+                                                encoding="utf-8")
+            else:
+                name = "savestate_notype"
+                savestate(mem, f"{name}.md", mtype=None, created="2026-08-12",
+                          updated="2026-08-12", mtime=at(2026, 8, 12))
+>           cp = o.organise(mem, "--apply", "--json")
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_savestate_mtype.py:762: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = Org(base=PosixPath('/private/tmp/rmx-y5rota69/t/o265-ov_n7_e1'), home=PosixPath('/private/tmp/rmx-y5rota69/t/o265-ov_n...efmatrix'), roots={'alpha': PosixPath('/private/tmp/rmx-y5rota69/t/o265-ov_n7_e1/alpha/.refmatrix')}, pids={}, held={})
+memdir = PosixPath('/private/tmp/rmx-y5rota69/t/o265-ov_n7_e1/h/.claude/projects/-no-such-265-project/memory')
+args = ('--apply', '--json'), kw = {}
+cp = CompletedProcess(args=['/Users/rmxtest2/.venv-lane/bin/rmx', 'memory', 'organise', '/private/tmp/rmx-y5rota69/t/o265-o..."Usage: rmx memory [OPTIONS] COMMAND [ARGS]...\nTry 'rmx memory -h' for help.\n\nError: No such command 'organise'.\n")
+
+    def organise(self, memdir, *args, **kw) -> subprocess.CompletedProcess:
+        """`rmx memory organise MEMDIR ...`. The command must exist before any exit code is
+        read: click's own usage error is exit 2, the code the verb's refusals use too."""
+        cp = self.rmx("memory", "organise", str(memdir), *args, **kw)
+>       assert "No such command 'organise'" not in cp.stderr, \
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            f"rmx memory organise: no such command\n{said(cp)}"
+E       AssertionError: rmx memory organise: no such command
+E       exit 2
+E       --- stdout ---
+E       
+E       --- stderr ---
+E       Usage: rmx memory [OPTIONS] COMMAND [ARGS]...
+E       Try 'rmx memory -h' for help.
+E       
+E       Error: No such command 'organise'.
+
+tests/memory_organise_support.py:402: AssertionError
+___ test_apply_prints_each_savestate_rewrite_it_could_not_make[no-type-line] ___
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x10e42fc40>
+shape = 'no-type-line'
+
+    @pytest.mark.timeout(600)
+    @pytest.mark.parametrize("shape", ["symlink", "no-frontmatter", "no-type-line"])
+    def test_apply_prints_each_savestate_rewrite_it_could_not_make(monkeypatch, shape):
+        """R19 (AC-4 step 2, R-264d). `rmx memory organise --apply` runs 26.4's rewrite after the
+        backup and carries every per-file `error` entry in `normalise_errors`: a symlinked
+        save-state and one with no frontmatter are named there, never skipped silently; one with
+        metadata but no `type:` line gains its line and carries no error. The memdir's slug matches
+        no store, so the apply is file-only (`no store`) and needs no daemon. E at base: no such
+        command."""
+        from tests.memory_organise_support import as_json, make_org
+        o = make_org(monkeypatch, stores=("alpha",))
+        try:
+            mem = o.projects / "-no-such-265-project" / "memory"
+            note(mem, "feedback_keep.md", mtype="feedback")
+            if shape == "symlink":
+                real = savestate(o.base / "elsewhere", "savestate_real.md", mtype="project",
+                                 created="2026-08-12", updated="2026-08-12", mtime=at(2026, 8, 12))
+                name = "savestate_link"
+                (mem / f"{name}.md").symlink_to(real)
+            elif shape == "no-frontmatter":
+                name = "savestate_bare"
+                (mem / f"{name}.md").write_text("# A bare save-state\n\nNo frontmatter.\n",
+                                                encoding="utf-8")
+            else:
+                name = "savestate_notype"
+                savestate(mem, f"{name}.md", mtype=None, created="2026-08-12",
+                          updated="2026-08-12", mtime=at(2026, 8, 12))
+>           cp = o.organise(mem, "--apply", "--json")
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_savestate_mtype.py:762: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = Org(base=PosixPath('/private/tmp/rmx-y5rota69/t/o265-20bmjp7g'), home=PosixPath('/private/tmp/rmx-y5rota69/t/o265-20bm...efmatrix'), roots={'alpha': PosixPath('/private/tmp/rmx-y5rota69/t/o265-20bmjp7g/alpha/.refmatrix')}, pids={}, held={})
+memdir = PosixPath('/private/tmp/rmx-y5rota69/t/o265-20bmjp7g/h/.claude/projects/-no-such-265-project/memory')
+args = ('--apply', '--json'), kw = {}
+cp = CompletedProcess(args=['/Users/rmxtest2/.venv-lane/bin/rmx', 'memory', 'organise', '/private/tmp/rmx-y5rota69/t/o265-2..."Usage: rmx memory [OPTIONS] COMMAND [ARGS]...\nTry 'rmx memory -h' for help.\n\nError: No such command 'organise'.\n")
+
+    def organise(self, memdir, *args, **kw) -> subprocess.CompletedProcess:
+        """`rmx memory organise MEMDIR ...`. The command must exist before any exit code is
+        read: click's own usage error is exit 2, the code the verb's refusals use too."""
+        cp = self.rmx("memory", "organise", str(memdir), *args, **kw)
+>       assert "No such command 'organise'" not in cp.stderr, \
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            f"rmx memory organise: no such command\n{said(cp)}"
+E       AssertionError: rmx memory organise: no such command
+E       exit 2
+E       --- stdout ---
+E       
+E       --- stderr ---
+E       Usage: rmx memory [OPTIONS] COMMAND [ARGS]...
+E       Try 'rmx memory -h' for help.
+E       
+E       Error: No such command 'organise'.
+
+tests/memory_organise_support.py:402: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_savestate_mtype.py::test_ingest_gmd_as_memory_judges_a_target_against_its_memdir[file-misfiled-project-stem-inproc]
+FAILED tests/test_savestate_mtype.py::test_ingest_gmd_as_memory_judges_a_target_against_its_memdir[file-misfiled-project-stem-daemon]
+FAILED tests/test_savestate_mtype.py::test_ingest_gmd_as_memory_judges_a_target_against_its_memdir[file-savestates-file-inproc]
+FAILED tests/test_savestate_mtype.py::test_ingest_gmd_as_memory_judges_a_target_against_its_memdir[file-savestates-file-daemon]
+FAILED tests/test_savestate_mtype.py::test_ingest_gmd_as_memory_judges_a_target_against_its_memdir[file-unresolvable-inproc]
+FAILED tests/test_savestate_mtype.py::test_ingest_gmd_as_memory_judges_a_target_against_its_memdir[file-unresolvable-daemon]
+FAILED tests/test_savestate_mtype.py::test_ingest_gmd_as_memory_judges_a_target_against_its_memdir[subdir-misfiled-project-stem-inproc]
+FAILED tests/test_savestate_mtype.py::test_ingest_gmd_as_memory_judges_a_target_against_its_memdir[subdir-misfiled-project-stem-daemon]
+FAILED tests/test_savestate_mtype.py::test_ingest_gmd_as_memory_judges_a_target_against_its_memdir[subdir-savestates-file-inproc]
+FAILED tests/test_savestate_mtype.py::test_ingest_gmd_as_memory_judges_a_target_against_its_memdir[subdir-savestates-file-daemon]
+FAILED tests/test_savestate_mtype.py::test_apply_prints_each_savestate_rewrite_it_could_not_make[symlink]
+FAILED tests/test_savestate_mtype.py::test_apply_prints_each_savestate_rewrite_it_could_not_make[no-frontmatter]
+FAILED tests/test_savestate_mtype.py::test_apply_prints_each_savestate_rewrite_it_could_not_make[no-type-line]
+13 failed, 25 passed in 192.68s (0:03:12)
+exit 1
