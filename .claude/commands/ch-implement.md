@@ -7,7 +7,7 @@ model: inherit
 enabled: true
 metadata:
   version: 2.0.1
-  installed_from: "0.90.2+7ea80c46fafc"
+  installed_from: "0.93.1+7d2d8d475be4"
 ---
 
 # /ch-implement — Execute the plan {#root}

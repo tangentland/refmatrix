@@ -6,7 +6,7 @@ tags: [instruction-unit, skill, bsd-pass, ch-bsd, review]
 metadata:
   node_type: skill
   version: 4.1.2
-  installed_from: "0.90.2+0981e85672b5"
+  installed_from: "0.93.1+7c705f4b810c"
 name: bsd-pass
 description: "Run or act on a ch-bsd pass: at a release, a plan's completion and a shared-code feature's merge; each iteration narrows; code rated by consequence; a repeated instruction breach is BULLSHIT; an independent recurrence raises one level; misleading docs fixed before the release; what each level earns."
 unit:

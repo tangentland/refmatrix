@@ -7,7 +7,7 @@ model: inherit
 enabled: true
 metadata:
   version: 2.0.1
-  installed_from: "0.90.2+8cd2557d31b3"
+  installed_from: "0.93.1+5155e6a4e83f"
 ---
 
 # Four-Phase Agent Review

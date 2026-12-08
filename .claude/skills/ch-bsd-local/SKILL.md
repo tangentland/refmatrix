@@ -103,6 +103,12 @@ stayed green, fixed 2026-11-09):
 empty cell, an out-of-set cell or a contradiction). The value sets of the prior-knowledge line are
 [[agent-brief-m7-prior-knowledge#labels]], verbatim.
 
+**Sites (L578).** Quote each BULLSHIT and GATE site as `` `<sha>:<path>:<line>` (`<function>`) ``
+at the sha of the tree you read (the range's head), and name `introduced by <sha>` when you can
+find it (`git log -S`, blame), else `introduced: unknown`; the lead copies both into the bug row.
+Follow each site with its line's exact text (`"<line text>"`, at most 120 characters), and for a
+finding with siblings `pattern: /<regex>/ (<n> at <sha>)`, the census you ran (L579).
+
 ## One pass, and close the loop (L165, L166)
 
 The one-pass rules, the severity table and the self-audit question you name per BULLSHIT live in

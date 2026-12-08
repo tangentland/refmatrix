@@ -6,7 +6,7 @@ tags: [instruction-unit, skill, brief, dispatch]
 metadata:
   node_type: skill
   version: 2.3.1
-  installed_from: "0.90.2+b62c90eccc32"
+  installed_from: "0.93.1+ab723578880a"
 name: brief
 description: "Write an agent brief: a fixed template plus the task's delta, as long as the task needs and concise; the kind of work, the clone, branch, base sha, what to read, the artifact, the hard rules, the orient-first step, and every ruling the agent needs."
 unit:
