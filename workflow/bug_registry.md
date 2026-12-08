@@ -254,6 +254,7 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-653 | 2026-12-07 | - | [the lead's merge of wd-6b (bf890713, 2026-12-07): seen-failing failed on…](#bug-653) | open | - | 1 | other | prose-only |
 | bug-657 | 2026-12-07 | - | [full-0931 at 822fe07e (2026-12-07): progress stalled at ~70% from 15:30 to 16:05 inside…](#bug-657) | open | - | 1 | budget-latency | prose-only |
 | bug-658 | 2026-12-07 | - | [fix-pins (a teammate dispatched after 0.93.1's deploy), 2026-12-08T00:47:00Z:…](#bug-658) | open | - | 1 | generated-config | prose-only |
+| bug-659 | 2026-12-07 | - | [the lead, 2026-12-07, answering the user's question whether the call graph is in the…](#bug-659) | open | - | 1 | graph-consistency | prose-only |
 
 ## Details {#details}
 
@@ -2986,6 +2987,19 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Tags:** mod, tools, reload, subagent
 - **Prior:** `none` / n/a / novel
 - **Seen:** 1 · family generated-config · guard prose-only
+
+### bug-659 {#bug-659}
+
+- **Opened:** 2026-12-07
+- **Release:** -
+- **Symptom:** the lead, 2026-12-07, answering the user's question whether the call graph is in the concept graph: `rmx context daemon_status` lists `tests/test_mcp_write.py::_root` and `tests/sandbox_site/rmx_sandbox.py::read_pid` under CALLS (same-named functions in other files); on a copy of the live store's read snapshot `called_by` holds 85,894 edges against 29,473 `calls`, and 1,225 of the 5,539 called concepts are defined by more than one entity (`_root` 8, `__init__` 61)
+- **Files:** `6eed8fd6:src/refmatrix/ingest.py:1165` (`_ingest_tldr`) "link_plan.append(("calls", to_func, (from_file, from_func)))"; `6eed8fd6:src/refmatrix/store.py:5032` (`Store.derive_called_by`) "AND def_callee.concept_id = calls.concept_id"; `6eed8fd6:src/refmatrix/ingest.py:934` (`_ingest_tldr_metadata`) "unit_links.append(("calls", callee, qname))"; pattern: /\("calls", [a-z_]+, / (6 at 6eed8fd6)
+- **Root cause:** a call edge links the caller entity to a concept named by the callee's bare function name: `_ingest_tldr` drops the `to_file` tldr gives on every edge, and the metadata and semantic passes have only the bare name; `derive_called_by` then joins that concept to every entity that `defines` it, so one call to a `_root` becomes a `called_by` on all 8, and `rmx context` and PageRank (which counts every typed edge but `mentions`) read the fan-out as real calls. Sibling of bug-327 by mechanism (functions keyed by bare name). Introduced by 48b1f088 (bare-name `calls`, 2026-04-26; the tldr link plan's current text 213ccac8) and 4eb62a12 (`derive_called_by`, 2026-06-11)
+- **Fix:** open: link a call to the entity tldr names (`to_file`, `to_func`), not to the bare name; `derive_called_by` emits an edge only where the call's target resolves to one entity and counts the ambiguous ones it leaves; the pattern's other sites take the same rule; `rmx reingest --force` re-derives the stores. Test: two `_root` in two files and one call, through `rmx context`: CALLS and CALLED BY name only the called one
+- **Status:** open
+- **Tags:** call-graph, tldr, derive, name-collision, context, pagerank
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family graph-consistency · guard prose-only
 
 ## Archived rows {#archived}
 
