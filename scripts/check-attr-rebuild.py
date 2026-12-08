@@ -14,23 +14,30 @@ Parser parity (`check-gmd-parity.py`) cannot answer this: it never opens a store
    daemon; a store with no snapshot is an error, never a fallback to the writer slot.
 2. Builds a throwaway store under a short `mkdtemp()` root from the files, through the production
    bridge `ingest_gmd_paths` (memory dirs `as_memory=True, lenient=True`). No embedding runs.
-3. Scope: the PATHs given (files or directories), else every GMD file that exists on disk and
-   that the snapshot's `tracked_files` table lists or a GMD doc entity (kind `doc`, meta
-   `gmd_version`) of the store names by its path; each `--memory-dir` is added. A file whose
-   mtime is newer than the store's last write of it is stale in the store: skipped, counted and
-   printed, never compared. The last write is its `tracked_files.last_synced`, else the newest
-   `updated_at` of the store's entities at that path. Both sources matter: `clear_tracked_stamps`
+3. Scope, per partition (spec D2c step 4, bsd-350 S2, bug-674): the PATHs given (files or
+   directories), else every GMD file that exists on disk and that the snapshot's
+   `tracked_files` table lists or a GMD doc entity (kind `doc`, meta `gmd_version`) of the store
+   names by its path; each `--memory-dir` is added. A file is in scope once per partition that
+   holds it, and a file no partition holds is rebuilt under `not-in-store`. A file whose
+   mtime is newer than a partition's last write of it is stale in that partition: skipped there,
+   counted and printed, never compared. The last write is its `tracked_files.last_synced` in
+   that partition, else the newest `updated_at` of that partition's entities at that path. A
+   file the bridge refuses (`parse_gmd` raises: a refused frontmatter, not UTF-8) is named,
+   counted and exits 1: its store nodes would otherwise leave the comparison unseen (bsd-350
+   S3, bug-675). Both sources matter: `clear_tracked_stamps`
    (the reingest op) deletes the tracked rows, and the store's entities still name the files
    (green-350, A14: a scope read from `tracked_files` alone went empty after the clear). A file
    the store names that is gone from disk is reported, named and counted, never skipped: the
    store then holds nodes no rebuild from the files can give, so it exits 1 (the lead, A2).
-4. Compares every GMD node entity (meta `gmd_node`) of the scope, by file and name
+4. Rebuilds each partition's files into a partition of that name in the throwaway store and
+   compares every GMD node entity (meta `gmd_node`) of the scope, by partition, file and name
    (`<doc id>#<anchor>`), on its whole meta as parsed JSON (key order is not a difference). The
    doc-level entity (the bare doc id: the bridge's bookkeeping `gmd_content_hash`,
    `gmd_pass2_done`) is not compared.
-5. One line per difference, `[rebuild-parity] <name>: rebuild {...} store {...}`, naming a key or
-   node only the store has `store-only` and one only the rebuild has `rebuild-only`; the summary
-   `rebuild-parity: <n> nodes compared, <s> stale files skipped`. Any difference exits 1; a run
+5. One line per difference, `[rebuild-parity] <name> in <partition> at <path>: rebuild {...}
+   store {...}`, naming a key or node only the store has `store-only` and one only the rebuild
+   has `rebuild-only`; the summary `rebuild-parity: <n> nodes compared, <s> stale files
+   skipped` (stale counts a file once per partition it is stale in). Any difference exits 1; a run
    that compared no node says `compared none` and exits 1, so an empty scope never reads clean.
 
 It runs in the suite on throwaway stores (A14) and in the release-deploy live check on a copy of
@@ -94,12 +101,17 @@ def _meta(raw) -> dict:
     return json.loads(raw) if isinstance(raw, str) else dict(raw)
 
 
-def _is_gmd(path: Path) -> bool:
+UNSTORED = "not-in-store"
+
+
+def _is_gmd(path: Path) -> "bool | str":
+    """True for a GMD doc, False for a file the bridge reads as no GMD doc, or the refusal's
+    text for a file the bridge refuses (the caller names and counts it and exits 1)."""
     from refmatrix.ingest_gmd import parse_gmd
     try:
         return parse_gmd(path) is not None
-    except Exception:  # noqa: BLE001 -- a file the bridge refuses is not in scope; said below
-        return False
+    except Exception as e:  # noqa: BLE001 -- returned, named and counted by the caller
+        return f"{type(e).__name__}: {e}"
 
 
 def _expand(p: Path) -> list[Path]:
@@ -113,21 +125,26 @@ def _snapshot_rows(copy: Path):
     import duckdb
     con = duckdb.connect(str(copy), read_only=True)
     try:
-        tracked = con.execute("SELECT path, last_synced FROM tracked_files").fetchall()
+        tracked = con.execute(
+            "SELECT p.name, t.path, t.last_synced FROM tracked_files t "
+            "JOIN partitions p ON p.id = t.partition_id").fetchall()
         written = con.execute(
-            "SELECT path, max(updated_at), max(CASE WHEN kind = 'doc' AND meta LIKE "
-            "'%gmd_version%' THEN 1 ELSE 0 END) FROM entities WHERE path IS NOT NULL "
-            "GROUP BY path").fetchall()
+            "SELECT p.name, e.path, max(e.updated_at), max(CASE WHEN e.kind = 'doc' AND e.meta "
+            "LIKE '%gmd_version%' THEN 1 ELSE 0 END) FROM entities e "
+            "JOIN partitions p ON p.id = e.partition_id WHERE e.path IS NOT NULL "
+            "GROUP BY p.name, e.path").fetchall()
         nodes = con.execute(
-            "SELECT name, path, meta FROM entities WHERE kind = 'concept' AND meta IS NOT NULL "
-            "AND meta LIKE '%gmd_node%'").fetchall()
+            "SELECT p.name, e.name, e.path, e.meta FROM entities e "
+            "JOIN partitions p ON p.id = e.partition_id WHERE e.kind = 'concept' "
+            "AND e.meta IS NOT NULL AND e.meta LIKE '%gmd_node%'").fetchall()
     finally:
         con.close()
     return tracked, written, nodes
 
 
-def _rebuild(files: list[Path], mem_files: list[Path]) -> dict:
-    """(resolved path, name) -> meta, for every GMD node a fresh bridge writes."""
+def _rebuild(groups: "dict[str, tuple[list[Path], list[Path]]]") -> dict:
+    """(partition, resolved path, name) -> meta, for every GMD node a fresh bridge writes, each
+    partition's (files, memory files) ingested into a partition of that name."""
     from refmatrix.ingest_gmd import ingest_gmd_paths
     from refmatrix.store import Store
     base = Path(tempfile.mkdtemp(prefix="rmxrb-"))
@@ -135,22 +152,25 @@ def _rebuild(files: list[Path], mem_files: list[Path]) -> dict:
         s = Store(base / ".refmatrix")
         s.init()
         try:
-            if files:
-                ingest_gmd_paths(s, files)
-            if mem_files:
-                ingest_gmd_paths(s, mem_files, as_memory=True, lenient=True)
+            for part, (files, mem_files) in sorted(groups.items()):
+                with s.with_partition(part):
+                    if files:
+                        ingest_gmd_paths(s, files)
+                    if mem_files:
+                        ingest_gmd_paths(s, mem_files, as_memory=True, lenient=True)
             rows = s._connect().execute(
-                "SELECT name, path, meta FROM entities WHERE kind = 'concept' "
-                "AND meta IS NOT NULL AND meta LIKE '%gmd_node%'").fetchall()
+                "SELECT p.name, e.name, e.path, e.meta FROM entities e "
+                "JOIN partitions p ON p.id = e.partition_id WHERE e.kind = 'concept' "
+                "AND e.meta IS NOT NULL AND e.meta LIKE '%gmd_node%'").fetchall()
         finally:
             s.close()
     finally:
         shutil.rmtree(base, ignore_errors=True)
     out: dict = {}
-    for name, path, meta in rows:
+    for part, name, path, meta in rows:
         m = _meta(meta)
         if m.get("gmd_node") is True and path:
-            out[(str(Path(path).resolve()), name)] = m
+            out[(part, str(Path(path).resolve()), name)] = m
     return out
 
 
@@ -169,45 +189,65 @@ def main(argv: list[str]) -> int:
         tracked, written, store_nodes = _snapshot_rows(copy)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
-    synced = {str(Path(p).resolve()): ls for p, ls in tracked if p}
-    last_write = {str(Path(p).resolve()): ts for p, ts, _g in written if p}
-    gmd_docs = {str(Path(p).resolve()) for p, _ts, g in written if p and g}
+    synced = {(part, str(Path(p).resolve())): ls for part, p, ls in tracked if p}
+    last_write = {(part, str(Path(p).resolve())): ts for part, p, ts, _g in written if p}
+    gmd_docs = {(part, str(Path(p).resolve())) for part, p, _ts, g in written if p and g}
+    held: dict[str, set[str]] = {}
+    for part, p in set(synced) | set(last_write):
+        held.setdefault(p, set()).add(part)
     if paths:
         candidates = [f for p in paths for f in _expand(p)]
     else:
-        named = [Path(p) for p in sorted(set(synced) | gmd_docs) if Path(p).suffix in _GMD_EXT]
-        candidates = [p for p in named if p.is_file()]
-        gone = [p for p in named if not p.exists()]
+        named = sorted({p for _part, p in set(synced) | gmd_docs if Path(p).suffix in _GMD_EXT})
+        candidates = [Path(p) for p in named if Path(p).is_file()]
+        gone = [Path(p) for p in named if not Path(p).exists()]
     mem_files = [f for d in mem_dirs for f in _expand(d)]
-    stale: list[Path] = []
-    files: list[Path] = []
-    for f in candidates:
-        if not _is_gmd(f):
+    mem_set = {str(f) for f in mem_files}
+    stale: list[tuple[str, Path]] = []
+    refused: list[tuple[Path, str]] = []
+    groups: dict[str, tuple[list[Path], list[Path]]] = {}
+    scope: set[tuple[str, str]] = set()
+    seen: set[str] = set()
+    for f in candidates + mem_files:
+        if str(f) in seen:
             continue
-        ls = synced.get(str(f), last_write.get(str(f)))
-        if ls is not None and f.stat().st_mtime > float(ls):
-            stale.append(f)
-            continue
-        files.append(f)
+        seen.add(str(f))
+        if str(f) not in mem_set:
+            g = _is_gmd(f)
+            if isinstance(g, str):
+                refused.append((f, g))
+                continue
+            if not g:
+                continue
+        for part in sorted(held.get(str(f)) or {UNSTORED}):
+            ls = synced.get((part, str(f)), last_write.get((part, str(f))))
+            if ls is not None and f.stat().st_mtime > float(ls):
+                stale.append((part, f))
+                continue
+            scope.add((part, str(f)))
+            groups.setdefault(part, ([], []))[1 if str(f) in mem_set else 0].append(f)
     for f in gone:
-        print(f"check-attr-rebuild: the store names a file that is gone from disk: {f}")
-    for f in stale:
-        print(f"check-attr-rebuild: stale in the store (edited after its last sync), skipped: "
-              f"{f}")
-    rebuilt = _rebuild(files, mem_files)
-    scope = {str(f) for f in files} | {str(f) for f in mem_files}
+        print(f"check-attr-rebuild: the store names a file that is gone from disk: {f} "
+              f"(in {', '.join(sorted(held.get(str(f)) or {'?'}))})")
+    for f, why in refused:
+        print(f"check-attr-rebuild: the bridge refuses a file in scope, so its store nodes "
+              f"cannot be compared: {f}: {why}")
+    for part, f in stale:
+        print(f"check-attr-rebuild: stale in the store (edited after its last sync), skipped "
+              f"in {part}: {f}")
+    rebuilt = _rebuild(groups)
     stored: dict = {}
-    for name, path, meta in store_nodes:
+    for part, name, path, meta in store_nodes:
         m = _meta(meta)
         if m.get("gmd_node") is not True or not path:
             continue
-        key = (str(Path(path).resolve()), name)
-        if key[0] in scope:
+        key = (part, str(Path(path).resolve()), name)
+        if key[:2] in scope:
             stored.setdefault(key, []).append(m)
     diffs = 0
     compared = 0
     for key in sorted(set(rebuilt) | set(stored)):
-        name = key[1]
+        name = f"{key[2]} in {key[0]} at {key[1]}"
         r = rebuilt.get(key)
         for s in stored.get(key) or [None]:
             compared += 1
@@ -238,14 +278,15 @@ def main(argv: list[str]) -> int:
                       f"{json.dumps(sd, sort_keys=True)} ({'; '.join(notes)})")
                 diffs += 1
     if compared == 0:
-        print(f"rebuild-parity: compared none ({len(files) + len(mem_files)} GMD file(s) in "
-              f"scope, {len(stale)} stale files skipped, {len(gone)} files gone): an empty "
-              "scope is not clean")
+        print(f"rebuild-parity: compared none ({len(scope)} GMD file(s) in scope, "
+              f"{len(stale)} stale files skipped, {len(gone)} files gone, {len(refused)} files "
+              "refused): an empty scope is not clean")
         return 1
     print(f"rebuild-parity: {compared} nodes compared, {len(stale)} stale files skipped"
           + (f", {len(gone)} files gone" if gone else "")
+          + (f", {len(refused)} files refused" if refused else "")
           + (f", {diffs} difference(s)" if diffs else ""))
-    return 1 if diffs or gone else 0
+    return 1 if diffs or gone or refused else 0
 
 
 if __name__ == "__main__":

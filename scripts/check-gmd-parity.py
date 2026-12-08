@@ -108,6 +108,7 @@ def _project_root(f: Path) -> Path:
 
 
 def _load_lint():
+    """The lint `--lint <path>` names (a planted drift's copy, in a test), else the mirror's."""
     if not LINT_PATH.is_file():
         raise FileNotFoundError(f"gmd lint not found at {LINT_PATH}")
     name = "_gmd_parity_lint"
@@ -155,6 +156,8 @@ class AttrReport:
         self.edge_sets = 0
         self.attr_splits: list[tuple[Path, str, dict, dict]] = []
         self.edge_splits: list[tuple[Path, int, dict, dict]] = []
+        self.owner_sets = 0
+        self.owner_splits: list[tuple[Path, int, str, str]] = []
         self.unread: list[tuple[Path, int, str]] = []
 
     def compare(self, f: Path, lint, ldoc, idoc) -> None:
@@ -182,9 +185,23 @@ class AttrReport:
             la, ia = dict(ldoc.rel_attrs.get(ln) or {}), dict(ing_edges.get(ln) or {})
             if la != ia:
                 self.edge_splits.append((f, ln, la, ia))
+        # Owners (bug-673): the section contract's graph diff keys edges on
+        # `lint.store_owners`, the twin of parse_gmd's owner walk; a twin that drifts lets a
+        # write move a stored edge unnamed. Every `rel:` line either side owns is compared.
+        ing_owner: dict[int, str] = {}
+        for n in idoc.nodes:
+            for ln, _v, _t in n.rels:
+                ing_owner[ln] = "" if n.id == "__root__" else n.id
+        lint_owner = dict(getattr(ldoc, "store_owner", {}) or {})
+        for ln in sorted(set(lint_owner) | set(ing_owner)):
+            self.owner_sets += 1
+            lo, io = lint_owner.get(ln, "<none>"), ing_owner.get(ln, "<none>")
+            if lo != io:
+                self.owner_splits.append((f, ln, lo or "__root__", io or "__root__"))
 
     def problems(self) -> int:
-        return len(self.attr_splits) + len(self.edge_splits) + len(self.unread)
+        return (len(self.attr_splits) + len(self.edge_splits) + len(self.owner_splits)
+                + len(self.unread))
 
 
 def scan(paths, memory_dirs=(), exclusions: "list[Exclusion] | None" = None,
@@ -281,6 +298,7 @@ def find_divergences(paths, memory_dirs=()) -> list[Divergence]:
 
 
 def _parse_argv(argv: list[str]) -> tuple[list[str], list[str]]:
+    global LINT_PATH
     paths: list[str] = []
     mem: list[str] = []
     it = iter(argv)
@@ -290,17 +308,24 @@ def _parse_argv(argv: list[str]) -> tuple[list[str], list[str]]:
                 mem.append(next(it))
             except StopIteration:
                 raise SystemExit("check-gmd-parity: --memory-dir needs a path")
+        elif a == "--lint":
+            try:
+                LINT_PATH = Path(next(it)).resolve()
+            except StopIteration:
+                raise SystemExit("check-gmd-parity: --lint needs a path")
         else:
             paths.append(a)
     return paths, mem
 
 
 def main(argv: list[str]) -> int:
-    """`check-gmd-parity.py <path>... [--memory-dir <dir>]...`; 0 = parity, 1 = divergence or
-    parse failure, 2 = usage."""
+    """`check-gmd-parity.py <path>... [--memory-dir <dir>]... [--lint <lint.py>]`; 0 = parity,
+    1 = divergence or parse failure, 2 = usage. `--lint` compares another lint.py against this
+    tree's ingester (default: the mirror, `tools/gmd/lint.py`)."""
     paths, mem = _parse_argv(argv)
     if not paths and not mem:
-        print("usage: check-gmd-parity.py <path>... [--memory-dir <dir>]...", file=sys.stderr)
+        print("usage: check-gmd-parity.py <path>... [--memory-dir <dir>]... [--lint <lint.py>]",
+              file=sys.stderr)
         return 2
     exclusions: list[Exclusion] = []
     frontmatter: list[FrontmatterSplit] = []
@@ -325,6 +350,9 @@ def main(argv: list[str]) -> int:
         print(f"error: [attr-parity] {p}#{anchor}: lint {la} ingester {ia}")
     for p, ln, la, ia in attrs.edge_splits:
         print(f"error: [edge-parity] {p}:{ln}: lint {la} ingester {ia}")
+    for p, ln, lo, io in attrs.owner_splits:
+        print(f"error: [owner-parity] {p}:{ln}: the rel: line's owner is lint #{lo} "
+              f"(lint.store_owners, the graph diff's) and ingester #{io} (the store's)")
     for p, ln, tail in attrs.unread:
         print(f"error: [edge-attrs-unread] {p}:{ln}: {{{tail}}} does not parse as k=v pairs, "
               f"so no parser reads it (scripts/gmd-rewrite-colon-edge-attrs.py rewrites it)")
@@ -338,6 +366,8 @@ def main(argv: list[str]) -> int:
           f"{len(attrs.attr_splits)} split(s); "
           f"edges: {attrs.edge_sets} attribute sets compared"
           f"{'' if attrs.edge_sets else none}, {len(attrs.edge_splits)} split(s); "
+          f"owners: {attrs.owner_sets} rel: lines compared"
+          f"{'' if attrs.owner_sets else none}, {len(attrs.owner_splits)} split(s); "
           f"{len(attrs.unread)} unread edge tail(s)",
           file=sys.stderr if n else sys.stdout)
     return 1 if n else 0

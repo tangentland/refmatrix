@@ -450,6 +450,41 @@ def test_parity_gate_compares_edge_attributes(tmp_path):
     assert r.returncode == 0 and m and int(m.group(1)) >= 3, o
 
 
+OWNER_BODY = "## A {#a}\n\nA.\n\n### Sub\n\nrel: depends-on -> [[#a]]\n\n## B {#b}\n\nB.\n"
+
+
+@pytest.mark.parametrize("planted", [False, True])
+def test_parity_gate_compares_edge_owners(tmp_path, planted):
+    """bug-673 (A4): the gate compares each `rel:` line's owner in `lint.store_owners` (the
+    section contract's graph diff keys on it) with the ingester's. A `rel:` under an unanchored
+    `### Sub` is owned by `_h1` on both sides: exit 0, `owners: <n> rel: lines compared`. The
+    planted drift is a copy of the mirror's lint whose walk keeps the last ANCHORED heading
+    (D2b's rule, the bug bsd-350 S1 found): exit 1, `[owner-parity] <file>:<line>: ... lint #a
+    ... ingester #_h1`."""
+    d = _tree(tmp_path / "t")
+    (d / "o.md").write_text(_head("0.2", "owners") + OWNER_BODY)
+    extra = []
+    if planted:
+        src = (REPO / "tools" / "gmd" / "lint.py").read_text(encoding="utf-8")
+        seam = "            current = nid\n            continue"
+        assert src.count(seam) == 1, "the planted drift's seam is gone from store_owners"
+        bad = tmp_path / "lint_drift.py"
+        bad.write_text(src.replace(seam, "            current = nid if idm else current\n"
+                                         "            continue"), encoding="utf-8")
+        extra = ["--lint", str(bad)]
+    r = _parity_run(d, *extra)
+    o = r.stdout + r.stderr
+    m = re.search(r"owners: (\d+) rel: lines compared", o)
+    assert m and int(m.group(1)) >= 1, o
+    splits = re.findall(r"\[owner-parity\] \S+:(\d+): .*lint #(\S+) .*ingester #(\S+) ", o)
+    if planted:
+        assert r.returncode == 1 and len(splits) == 1 and splits[0][1:] == ("a", "_h1"), o
+        text = (d / "o.md").read_text().split("\n")
+        assert text[int(splits[0][0]) - 1] == "rel: depends-on -> [[#a]]", o
+    else:
+        assert r.returncode == 0 and not splits, o
+
+
 COLON_S = ("## S {#s}\n\n"
            'rel: derives-from -> [[ledger-rulings#rulings]] {ruling: "L130"}\n'
            'rel: depends-on -> [[finished-bugs#bug-112]] {bug: "bug-112", gate: "fixed and '

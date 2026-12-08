@@ -830,6 +830,43 @@ def test_a_rebuild_names_a_store_file_gone_from_disk(daemon_proj):
     assert r.returncode == 1 and len(named) == 1 and "1 files gone" in out(r), out(r)
 
 
+def test_a_rebuild_compares_each_partition_on_its_own(daemon_proj):
+    """bug-674 (A4, bsd-350 S2; spec D2c step 4, "by name within its partition"): a file the
+    store holds in two partitions is compared within each. Its copy in `p2`, written before an
+    edit only the project partition synced, is stale there: skipped, printed naming `p2`; the
+    project partition's copy compares clean, so the check exits 0. Keyed by path and name
+    alone, the stale copy was compared against the edited file's rebuild."""
+    from click.testing import CliRunner
+    from refmatrix import cli as cli_mod
+    base, proj, root = daemon_proj
+    f = put(proj / "docs" / "two.md", doc("## P1 {#p1}\n\nstate: open\n", doc_id="twodoc"))
+    _sync(proj, f)
+    r = CliRunner().invoke(cli_mod.main, ["-p", "p2", "ingest-gmd", str(f.resolve())])
+    assert r.exit_code == 0, f"rmx -p p2 ingest-gmd: exit {r.exit_code}\n{r.output}"
+    f.write_text(f.read_text().replace("state: open", "state: closed"))
+    _sync(proj, f)
+    _snapshot(root)
+    r = _rebuild(root)
+    stale = [ln for ln in out(r).splitlines() if "stale in the store" in ln and "two.md" in ln]
+    assert r.returncode == 0 and len(stale) == 1 and "in p2:" in stale[0], out(r)
+    m = re.search(r"rebuild-parity: (\d+) nodes compared, 1 stale files skipped", out(r))
+    assert m and int(m.group(1)) >= 1, out(r)
+
+
+def test_a_rebuild_names_a_file_the_bridge_refuses(daemon_proj):
+    """bug-675 (A4, bsd-350 S3): a file in scope that the bridge refuses (a list `id:`) is named
+    with the refusal, counted (`1 files refused`) and exits 1, never dropped from the scope
+    unseen: its store nodes could not be compared."""
+    base, proj, root = daemon_proj
+    keep = put(proj / "docs" / "keep.md", doc("## K1 {#k1}\n\nstate: open\n", doc_id="keepdoc"))
+    _sync(proj, keep)
+    bad = put(proj / "docs" / "bad.md", doc("## B1 {#b1}\n\nB.\n", doc_id="[x, y]"))
+    _snapshot(root)
+    r = _rebuild(root, keep, bad)
+    named = [ln for ln in out(r).splitlines() if "bridge refuses" in ln and "bad.md" in ln]
+    assert r.returncode == 1 and len(named) == 1 and "1 files refused" in out(r), out(r)
+
+
 # =============================================================================================
 # Slice B: sections
 # =============================================================================================
@@ -989,22 +1026,86 @@ def test_section_set_refuses_an_unnamed_graph_drop(tmp_path):
     assert "fence" in out(r).lower(), out(r)
 
 
-def test_section_set_refuses_an_owner_change_past_the_span(tmp_path):
-    """B3, GREEN's case (the lead's A3, mutant 7b): a `rel:` under an unanchored heading after
-    the span takes its owner from the span, so a replace of #a that ends in a new anchored
-    heading moves that edge's owner from #a to #new. It is refused naming
-    `#a rel: depends-on -> [[#root]]`, file unchanged, and applies once `--drop-edge` names it."""
-    text = doc("## A {#a}\n\nText.\n\n## Plain heading\n\nrel: depends-on -> [[#root]]\n")
-    old = "## A {#a}\n\nText.\n"
-    new = old + "\n### New {#new}\n\nNew.\n"
+_PLAIN = doc("## A {#a}\n\nText.\n\n## Plain heading\n\nrel: depends-on -> [[#root]]\n")
+_IN_A = doc("## A {#a}\n\nText.\n\nrel: depends-on -> [[#root]]\n\n## B {#b}\n\nB.\n")
+STORE_OWNER_CASES = {
+    # A3 re-judged under A4 (bug-673): the edge's stored owner is `_h1` (## Plain heading)
+    # before and after, so the replace moves nothing and applies unnamed.
+    "anchored-heading-added": (_PLAIN, "## A {#a}\n\nText.\n",
+                               "\n### New {#new}\n\nNew.\n", None),
+    # bsd-350's S1 probe: an unanchored `### Sub` above the `rel:` moves it from #a to `_h1`.
+    "unanchored-above-rel": (_IN_A, "Text.\n\nrel:", "Text.\n\n### Sub\n\nrel:", "a"),
+    # an unanchored heading in the span renumbers the one past it: the stored edge moves from
+    # `_h1` to `_h2` outside the span (mutant 7b).
+    "renumbered-past-span": (_PLAIN, "## A {#a}\n\nText.\n", "\n### Sub\n\nSub.\n", "_h1"),
+}
+
+
+@pytest.mark.parametrize("case", sorted(STORE_OWNER_CASES))
+def test_section_set_keys_edges_on_the_store_owner(tmp_path, case):
+    """B3, GREEN's cases (the lead's A3 and A4, bug-673, mutant 7b): the graph diff owns each
+    `rel:` the way the store does, an unanchored heading as its auto id `_h<n>`. A replace that
+    moves no stored owner applies unnamed; one that moves a stored edge is refused naming
+    `#<stored owner> rel: depends-on -> [[#root]]`, file unchanged, and applies once
+    `--drop-edge` names it."""
+    text, old, add, owner = STORE_OWNER_CASES[case]
     f = _sect(tmp_path, text, "t.md")
+    span = section_json(f"{f}#a")["text"]
+    new = span.replace(old, old + add) if old.startswith("## ") else span.replace(old, add)
+    want = text.replace(span, new)
+    assert new != span and want != text, "fixture: the replace changes nothing"
     before = f.read_bytes()
     r = _apply(f"{f}#a", new, tmp_path)
+    if owner is None:
+        assert r.returncode == 0 and f.read_text() == want, f"refused:\n{out(r)}"
+        return
     assert r.returncode == 1 and f.read_bytes() == before, f"not refused:\n{out(r)}"
-    edge = _drop_edge_form(out(r), "a")
-    assert edge == "#a rel: depends-on -> [[#root]]", out(r)
+    edge = _drop_edge_form(out(r), owner)
+    assert edge == f"#{owner} rel: depends-on -> [[#root]]", out(r)
     r = _apply(f"{f}#a", new, tmp_path, "--drop-edge", edge)
-    assert r.returncode == 0 and f.read_text() == text.replace(old, new), out(r)
+    assert r.returncode == 0 and f.read_text() == want, out(r)
+
+
+# The kernel cuts a regular-file write at RLIMIT_FSIZE (EFBIG past it, SIGXFSZ ignored), set in
+# the child only, as bug-208's test does: an OS write fault with nothing patched.
+_FSIZE_EXEC = """
+import os, resource, signal, sys
+signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+lim = int(sys.argv[1])
+resource.setrlimit(resource.RLIMIT_FSIZE, (lim, lim))
+os.execv(sys.argv[2], sys.argv[2:])
+"""
+
+
+@pytest.mark.parametrize("fault", ["short-write", "read-only-dir"])
+def test_a_candidate_write_is_whole_or_a_named_refusal(tmp_path, fault):
+    """bug-676 (A4, bsd-350 M1, M2; D4 step 7, "an `OSError` at any step is a refusal that
+    names it"): `section set --apply` whose candidate write the kernel cuts 10 bytes short (in
+    the doc's trailing prose, where no gate looks) is refused naming the write, and one into a
+    directory it cannot write is refused by name, not a traceback; the file is unchanged either
+    way. With one unlooped `os.write` the cut candidate was installed."""
+    text = SECT + "\n" + "Closing prose. " * 30 + "\n"
+    f = _sect(tmp_path / fault, text)
+    span = section_json(f"{f}#one")
+    new = span["text"].replace("Sub body.", "Sub body, edited.")
+    c = tmp_path / "content.txt"
+    c.write_text(new)
+    args = ["section", "set", f"{f}#one", "--content-file", c, "--apply",
+            "--base", span["sha"][:12]]
+    before = f.read_bytes()
+    if fault == "short-write":
+        limit = len(before) + len(new.encode()) - len(span["text"].encode()) - 10
+        r = run([sys.executable, "-c", _FSIZE_EXEC, limit, "/bin/bash", GMD, *args])
+    else:
+        f.parent.chmod(0o500)
+        try:
+            r = gmd(*args)
+        finally:
+            f.parent.chmod(0o700)
+    o = out(r)
+    assert r.returncode == 1 and "refused" in o and "cannot write the candidate" in o, o
+    assert "Traceback" not in o and f.read_bytes() == before, o
+    assert not list(f.parent.glob(f".{f.name}.*.tmp")), "a candidate was left behind"
 
 
 def _b4_tree(tmp: Path, text: str = SECT) -> Path:

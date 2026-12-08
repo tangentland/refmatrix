@@ -497,8 +497,11 @@ def _norm_edge_form(s: str) -> str:
 
 
 def graph_diff(d0, d1) -> dict:
-    """Authored anchors, `rel:` edges as a multiset of (owner, verb, target) with the owner the
-    nearest anchored heading (D2b identity), and `[[...]]` mentions, B0 against B1."""
+    """Authored anchors, `rel:` edges as a multiset of (owner, verb, target), and `[[...]]`
+    mentions, B0 against B1. The owner is the one the store gives the edge (`lint.store_owners`:
+    the enclosing heading, an unanchored one as `_h<n>`), not D2b's nearest anchored heading:
+    with D2b's, an unanchored heading added above a `rel:` moved the stored edge while the diff
+    saw no change (bsd-350 S1, bug-673, the lead's ruling)."""
     from collections import Counter
     a0, a1 = set(d0.node_ids), set(d1.node_ids)
 
@@ -506,7 +509,7 @@ def graph_diff(d0, d1) -> dict:
         c = Counter()
         attrs: dict = {}
         for ln, owner, verb, target in d.edges:
-            key = (owner, verb, target.strip())
+            key = (d.store_owner.get(ln, owner), verb, target.strip())
             c[key] += 1
             attrs.setdefault(key, dict(d.rel_attrs.get(ln) or {}))
         return c, attrs
@@ -594,13 +597,25 @@ def _candidate(real: Path) -> Path:
 
 
 def _write_candidate(cand: Path, data: bytes, mode: int) -> None:
-    fd = os.open(str(cand), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    """Write B1 to the candidate. `os.write` may write less than asked (a signal, a full disk),
+    so it loops on the count: one unlooped call left a truncated candidate that the gates miss
+    when the cut falls in trailing prose (bsd-350 M2, bug-676). An `OSError` here is the refusal
+    that names it (D4 step 7), not a traceback (bsd-350 M1, bug-676)."""
     try:
-        os.write(fd, data)
-        os.fsync(fd)
-    finally:
-        os.close(fd)
-    os.chmod(str(cand), mode)
+        fd = os.open(str(cand), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        try:
+            view, off = memoryview(data), 0
+            while off < len(view):
+                n = os.write(fd, view[off:])
+                if n <= 0:
+                    raise OSError(f"os.write wrote {n} of {len(view) - off} bytes")
+                off += n
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+        os.chmod(str(cand), mode)
+    except OSError as e:
+        raise Refused(f"cannot write the candidate {cand}: {type(e).__name__}: {e}")
 
 
 def contract(t0: Text, b1: bytes, *, drop_anchors=(), drop_edges=(), own_drops=(),
@@ -1005,7 +1020,7 @@ def cmd_edge_set(argv: list[str], *, rm: bool = False) -> int:
             if ln is None:
                 raise Refused(f"#{anchor} owns no edge rel: {verb} -> {target}")
             out_lines = lines[:ln - 1] + lines[ln:]
-            own = (_edge_form(anchor, verb, target),)
+            own = (_edge_form(t0.doc.store_owner.get(ln, anchor), verb, target),)
             edge = {"verb": verb, "target": target, "attrs": dict(t0.doc.rel_attrs.get(ln) or {}),
                     "line": ln}
         elif ln is not None:

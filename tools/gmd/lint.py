@@ -216,6 +216,10 @@ class Doc:
     # owner, the nearest anchored heading above it ("" = the doc root), D2b.
     rel_attrs: dict[int, dict[str, str]] = field(default_factory=dict)
     rel_owner: dict[int, str] = field(default_factory=dict)
+    # rel: line -> the owner the STORE gives it ("" = the doc root): the enclosing heading,
+    # an unanchored one included under its auto id `_hN` (`store_owners`). The graph diff
+    # keys edges on it (bug-673); D2b's identity above stays the nearest anchored heading.
+    store_owner: dict[int, str] = field(default_factory=dict)
     # One per target: (line, owner, verb, target as written).
     edges: list[tuple[int, str, str, str]] = field(default_factory=list)
     # (line, the ref as written, without the brackets): `[[commit:...]]` in a 0.2 doc.
@@ -791,8 +795,55 @@ def parse_doc(path: Path) -> tuple[Doc, list[Issue]]:
             f"code fence opened at line {fence_opened_at} is never closed — "
             f"every heading, anchor and rel: edge after it is invisible",
         ))
+    doc.store_owner = store_owners(lines, body_start, set(attr_line_at))
 
     return doc, issues
+
+
+def store_owners(lines: list[str], body_start: int, attr_lines: "set[int]") -> dict[int, str]:
+    """Each `rel:` line (1-based) -> the node the refmatrix bridge stores its edges under:
+    `parse_gmd`'s owner walk, line for line. The owner is the enclosing heading, anchored or
+    not; an unanchored heading is `_h<n>` (n counts unanchored headings and id collisions, a
+    colliding id becomes `<id>_<n>`), and a body anchor claims its id first. The section
+    contract's graph diff keys on it, so a write that moves a stored edge (an unanchored
+    heading added above a `rel:`) is a drop to name (bsd-350 S1, bug-673).
+    `refmatrix.ingest_gmd.parse_gmd` is this walk's twin; `check-gmd-parity.py` compares
+    them (`[owner-parity]`)."""
+    out: dict[int, str] = {}
+    seen = {"__root__"}
+    current, in_code, auto = "", False, 0
+    for idx in range(body_start, len(lines)):
+        line = lines[idx]
+        line_no = idx + 1
+        if CODE_FENCE_RE.match(line.strip()):
+            in_code = not in_code
+            continue
+        if in_code:
+            continue
+        scan = strip_inline_code(line)
+        hm = HEADING_RE.match(line)
+        if hm:
+            idm = ID_RE.search(scan, hm.start(2))
+            if idm:
+                nid = idm.group(1)
+            else:
+                auto += 1
+                nid = f"_h{auto}"
+            if nid in seen:
+                auto += 1
+                nid = f"{nid}_{auto}"
+            seen.add(nid)
+            current = nid
+            continue
+        if line.startswith("rel:") and REL_RE.match(line):
+            out[line_no] = current
+            continue
+        if line.startswith("rel:") or line_no in attr_lines or not line.strip():
+            continue
+        bm = ID_RE.search(scan)
+        if bm:
+            seen.add(bm.group(1))
+    return out
 
 
 def _split_ref(ref: str) -> tuple[str | None, str]:

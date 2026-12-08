@@ -319,7 +319,10 @@ what it was asked to change. A replace of section S with content C:
 3. **Splice.** B1 is the bytes before S, then C, then the bytes after S.
 4. **Gates on B1:** fences balanced; no id twice and no line with two ids; the target, located
    again, spans exactly C; and the **graph diff** of B0 and B1 (authored anchors; `rel:` edges as
-   a multiset of `(owner, verb, target)`, the owner being the nearest anchored heading): every
+   a multiset of `(owner, verb, target)`, the owner being the one a store gives the edge: its
+   enclosing heading, an unanchored one as `_h<n>`, n counting the unanchored headings and id
+   collisions in doc order, `lint.store_owners`; so an unanchored heading added above a `rel:`
+   moves the edge and must be named, unlike §5's identity, which skips unanchored headings): every
    dropped anchor and edge must be named (`--drop-anchor ID`, `--drop-edge '#<owner> rel: <verb>
    -> <target>'`), naming a kept item is refused, dropped or added mentions are reported, and a
    changed edge attribute is reported (`rels.changed`), never refused.
