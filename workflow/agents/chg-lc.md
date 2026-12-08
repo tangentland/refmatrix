@@ -49,3 +49,7 @@ run; the brief names the tests; run them once at your committed sha. Read
 limits: tool_calls=300 commits=10 lane_runs=2 active_min=150
 
 ## Amendments {#amendments}
+- **A2 (2026-12-08, the lead, on the watch's alert: chg-lc stopped at lane_runs 2/2, bug-488's shape):**
+  a raise: one more lane run if item 3's run needs a fix, and headroom to commit and report.
+
+limits: tool_calls=330 commits=12 lane_runs=4 active_min=180
