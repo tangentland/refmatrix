@@ -192,7 +192,7 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-538 | 2026-12-03 | - | [green-0910b1 (0910-B1's GREEN) read it: daemon._read_with_fallback closes the snapshot…](#bug-538) | open | - | 1 | silent-failure | prose-only |
 | bug-541 | 2026-12-04 | 0.91.0 | [after fseventsd was restarted (L473, Q219), rmx stats --stale listed…](#bug-541) | open | - | 1 | graph-consistency | prose-only |
 | bug-543 | 2026-12-04 | 0.91.0 | [draft-2610: the store holds four legacy feedback rows beside the proper ids…](#bug-543) | open | - | 1 | memory-session | prose-only |
-| bug-548 | 2026-12-04 | - | [SessionStart: "rmx rules: dispatcher failed 11 times ... rules fire PreToolUse:…](#bug-548) | recurring | `99fd314d` | 2 | other | prose-only |
+| bug-548 | 2026-12-04 | - | [SessionStart: "rmx rules: dispatcher failed 11 times ... rules fire PreToolUse:…](#bug-548) | recurring | `99fd314d` | 3 | other | prose-only |
 | bug-552 | 2026-12-07 | - | [estimate_tokens (chars / 4) estimates 11,111 tokens for the five prose renderings that…](#bug-552) | open | - | 1 | budget-latency | prose-only |
 | bug-553 | 2026-12-04 | - | [rmx verb run rmx_context --session s --json with the daemon absent exits 4…](#bug-553) | open | - | 1 | other | prose-only |
 | bug-554 | 2026-12-05 | - | [rmx graphify-warm <path> runs graphify <path>; graphify 0.7.16's main() answers error:…](#bug-554) | open | - | 1 | other | prose-only |
@@ -2192,7 +2192,7 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Status:** recurring
 - **Tags:** agent-limits, rules, brief, fail-open
 - **Prior:** `none` / n/a / novel
-- **Seen:** 2 · family other · guard prose-only
+- **Seen:** 3 (the lead, 2026-12-08: arch-cf2a's dispatch line `lane_runs=0`; an amendment's `lane_runs=1` below `## Amendments` did not clear it, since the dispatch line's 0 stays a problem: the dispatch line had to change) · family other · guard prose-only
 
 ### bug-552 {#bug-552}
 
