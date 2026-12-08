@@ -673,10 +673,18 @@ def test_ingest_gmd_as_memory_judges_a_target_against_its_memdir(request, leg, s
     26.4's save-state rule against the memdir (`memory_layout.memdir_of`, the nearest marker),
     never the target's own folder: `feedback/savestate_mis0812.md` (a `project` file) is stored
     `project`; `savestates/handoff_0812.md` (a `project` file, a save-state by its folder) is
-    stored `session/recall-state`; a target under no memdir is one `Error:` line naming it. The
+    stored `session/recall-state`; a FILE under no memdir is one `Error:` line naming it. The
     caller's store is the one written, as before, daemon up and down. E at base: the misfiled
     stem stored `session/recall-state`, the folder's save-state stored `project`, and the
-    unresolvable target ingested."""
+    unresolvable file ingested.
+
+    A2 (L606): a DIRECTORY `memdir_of` cannot place (unmarked, outside `~/.claude/projects`) is
+    its own memdir, as before: it cannot be told from a top-level memdir, and refusing it would
+    break every ad-hoc bridge. So `[subdir-unresolvable-*]` asserts the dir is bridged as its own
+    memdir (its top-level `savestate_loose0812.md`, a `project` file, is stored
+    `session/recall-state`; `stray_note` stays `project`) into the caller's store. Those two
+    cases pass at base: they are guards against the mutant "refuse every unplaceable
+    directory"."""
     base, root = request.getfixturevalue(leg)
     memdir = base / "memory"
     memdir.mkdir()
@@ -692,10 +700,23 @@ def test_ingest_gmd_as_memory_judges_a_target_against_its_memdir(request, leg, s
         want = RS
     else:
         p = note(base / "loose", "sub/stray_note.md", mtype="project")
-        want = None
+        want = None if target == "file" else "project"
+        if target == "subdir":
+            own = savestate(base / "loose", "sub/savestate_loose0812.md", mtype="project",
+                            created="2026-08-12", updated="2026-08-12", mtime=at(2026, 8, 12))
     tgt = p if target == "file" else p.parent
     r = _invoke(["ingest-gmd", "--as-memory", str(tgt)], ok=False)
     out = r.output
+    if shape == "unresolvable" and target == "subdir":
+        assert r.exit_code == 0, \
+            f"an unplaceable directory was refused, not bridged as its own memdir (L606): " \
+            f"exit {r.exit_code}\n{out}\n{r.exception!r}"
+        if leg == "daemon":
+            dm.stop_daemon(root)
+        got = _mtypes(root)
+        assert got.get(p.stem) == "project" and got.get(own.stem) == RS, \
+            f"the dir was not bridged as its own memdir into the caller's store: {got}"
+        return
     if want is None:
         errors = [ln for ln in out.splitlines() if ln.startswith("Error:")]
         assert r.exit_code != 0 and len(errors) == 1 and str(tgt) in errors[0], \
