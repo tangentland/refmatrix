@@ -439,11 +439,15 @@ def _spawn(argv, cwd: Path, stdin_text, spent: float, deadline_s: float, ref: st
            toolkit: Path, real: Path, writes: bool, *,
            unsets: bool = False) -> "tuple[str, str, int]":
     """Run the toolkit in its own session, bounded by what is left of the deadline. On a timeout
-    its process group is killed and the error says what may be left. On ANY other way out of the
-    wait (KeyboardInterrupt from a Ctrl-C, SIGTERM turned into an exception, a broken pipe) the
-    group is killed and reaped too before the exception goes on (bug-691, bsd-354 S2: the own
-    session that lets a timeout kill the group also keeps the toolkit out of the terminal's
-    foreground group, so a Ctrl-C left it running and the write landed after "Aborted!")."""
+    its process group is killed and the error says what may be left. On ANY exception out of the
+    wait (a KeyboardInterrupt from a Ctrl-C, a broken pipe) the group is killed and reaped too
+    before the exception goes on (bug-691, bsd-354 S2: the own session that lets a timeout kill
+    the group also keeps the toolkit out of the terminal's foreground group, so a Ctrl-C left it
+    running and the write landed after "Aborted!"). A signal reaches this only as an exception:
+    Python raises one for SIGINT by default, and for SIGTERM only where the caller installs a
+    handler that raises (the CLI does, `cli/section_cmds._call`). Under the default SIGTERM
+    action the process dies at once and the toolkit outlives it; a verb host that is sent SIGTERM
+    is not covered here."""
     left = deadline_s - spent
     p = subprocess.Popen(argv, cwd=str(cwd), start_new_session=True,
                          stdin=subprocess.PIPE if stdin_text is not None else subprocess.DEVNULL,

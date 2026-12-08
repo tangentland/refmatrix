@@ -978,11 +978,12 @@ _LANDS_LATE = ("import os, time\n"
                "print('{}')\n")
 
 
-def test_an_interrupted_write_kills_the_toolkit(fx):
-    """bug-691 (bsd-354 S2): a Ctrl-C to `rmx section replace --apply` kills the toolkit's
-    process group before the CLI exits, so a write cannot land after "Aborted!". The CLI runs as
-    a process of its own (SIGINT reaches only it: the toolkit is in its own session); the
-    stand-in toolkit writes the doc 3 s after it starts."""
+@pytest.mark.parametrize("signame", ["SIGINT", "SIGTERM"])
+def test_an_interrupted_write_kills_the_toolkit(signame, fx):
+    """bug-691 (bsd-354 S2, A5): a Ctrl-C (SIGINT) or a `kill` / `timeout` (SIGTERM) to `rmx
+    section replace --apply` kills the toolkit's process group before the CLI exits, so a write
+    cannot land after it. The CLI runs as a process of its own (the signal reaches only it: the
+    toolkit is in its own session); the stand-in toolkit writes the doc 3 s after it starts."""
     import signal as _signal
     (fx.proj / "tools" / "gmd" / "section.py").write_text(_LANDS_LATE, encoding="utf-8")
     before = snap(fx.a)
@@ -998,7 +999,7 @@ def test_an_interrupted_write_kills_the_toolkit(fx):
             assert p.poll() is None, f"the CLI exited first: {p.stderr.read()}"
             assert time.monotonic() < deadline, "the toolkit never started"
             time.sleep(0.05)
-        p.send_signal(_signal.SIGINT)
+        p.send_signal(getattr(_signal, signame))
         p.wait(timeout=20)
     finally:
         if p.poll() is None:

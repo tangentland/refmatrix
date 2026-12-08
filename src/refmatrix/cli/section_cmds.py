@@ -10,7 +10,10 @@ Exit codes (D4): 0 done or no change, 1 refused (the reason on stderr), 2 a usag
 """
 from __future__ import annotations
 
+import contextlib
 import json
+import signal
+import threading
 from pathlib import Path
 
 import click
@@ -32,19 +35,48 @@ def _tree() -> Path:
         raise SystemExit(1) from None
 
 
+class Terminated(Exception):
+    """SIGTERM arrived during a section call (bug-691, A5)."""
+
+
+@contextlib.contextmanager
+def _sigterm_raises():
+    """For the call's duration, SIGTERM raises `Terminated` instead of ending the process at once,
+    so the wait on the toolkit sees an exception and kills the toolkit's process group before the
+    CLI exits (bug-691, bsd-354's re-check of A4: `kill`, `timeout` and a harness send SIGTERM,
+    and the default action left the toolkit, in its own session, to write 3.5 s later). The old
+    handler is restored after. Only the main thread can set a handler; elsewhere (an embedding
+    caller's worker thread) the call runs as before."""
+    if threading.current_thread() is not threading.main_thread():
+        yield
+        return
+    def _raise(signum, _frame):
+        raise Terminated(f"terminated by signal {signum}")
+    old = signal.signal(signal.SIGTERM, _raise)
+    try:
+        yield
+    finally:
+        signal.signal(signal.SIGTERM, old)
+
+
 def _call(ref: str, **kw) -> dict:
     """The verb, in this process, on the cwd's tree. A `VerbArgsError` exits 2, a `VerbError` 1,
     each with its whole reason on stderr."""
     top = _tree()
     v = _verbs()
     try:
-        res = v.section(top / ".refmatrix", ref, repo=str(top), **kw)
+        with _sigterm_raises():
+            res = v.section(top / ".refmatrix", ref, repo=str(top), **kw)
     except v.VerbArgsError as e:
         click.echo(f"Error: {e}", err=True)
         raise SystemExit(2) from None
     except v.VerbError as e:
         click.echo(f"Error: {e}", err=True)
         raise SystemExit(1) from None
+    except Terminated:
+        click.echo(f"Error: {ref}: terminated (SIGTERM); the toolkit was stopped before it "
+                   "finished", err=True)
+        raise SystemExit(143) from None
     # the toolkit's stderr on exit 0, less its own human lines (bsd-354 M2)
     for w in res.get("warnings") or ():
         click.echo(f"rmx section: toolkit warning: {w}", err=True)
