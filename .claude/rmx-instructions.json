@@ -1296,6 +1296,39 @@
     {
       "bind": [
         {
+          "event": "PostToolUse",
+          "match": {
+            "command": "git +(-C +\\S+ +)?commit( |$)"
+          },
+          "prefilter": " commit",
+          "tool": "Bash"
+        },
+        {
+          "event": "PostToolUse",
+          "match": {
+            "command": "git +(-C +\\S+ +)?merge( |$)"
+          },
+          "prefilter": " merge",
+          "tool": "Bash",
+          "unless": "git +(-C +\\S+ +)?merge +--(abort|quit)"
+        }
+      ],
+      "census": [
+        "bug-635",
+        "bug-680"
+      ],
+      "id": "template-versions",
+      "kind": "check",
+      "on": "commit",
+      "priority": 20,
+      "run": "rmx rules builtin template-versions",
+      "sha": "b9e7aec954430025fc604214daaecf18ed999d79d650d25ca54b5fad52a36d6e",
+      "source": ".claude/checks/template-versions.md",
+      "text": "A commit or merge that changes a packaged template under `src/refmatrix/templates/` leaves its `metadata.version` and body equal to its last row in `src/refmatrix/templates/VERSIONS.json`: a bump has its row, a body edit has its bump (L241). bug-635 and bug-680 each bumped a template with no row, and only the suite saw it (L599: the class guard at the second sighting).\n\nFix: run `scripts/template-versions.py --append` (after bumping `metadata.version` for a body edit) and stage `VERSIONS.json` with the template."
+    },
+    {
+      "bind": [
+        {
           "event": "PreToolUse",
           "match": {
             "command": "^([A-Za-z_][A-Za-z0-9_]*=[^\\s;&|]*\\s+)*(([^\\s=;&|]*/)?(env|time|nice|timeout|caffeinate|lockf)\\s+([^\\s;&|]+\\s+)*?)?([^\\s=;&|]*/)?(pytest|python[0-9.]*(\\s+-\\S+)*?\\s+-m\\s+pytest)(?!(\\s+[^\\s;&|]+)*?\\s+(--help|--version)(?=\\s|$)|(\\s+[^\\s;&|]+)*?\\s+(-h|-V)(?=(\\s+[0-9]*(&>>?|>>?|<)(&[0-9]+|&-|\\s*[^\\s;&|<>]+))*(\\s*$|\\s+\\|)))(?=\\s|$|[;&|)])"

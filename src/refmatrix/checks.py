@@ -53,6 +53,7 @@ STDERR_TAIL_LINES = 5
 GIT_CALL_TIMEOUT_S = 20.0
 POP_REL = "workflow/plan-of-plans.md"
 REGISTRY_REL = "workflow/bug_registry.md"
+TEMPLATES_REL = "src/refmatrix/templates"
 OPEN_REL = "workflow/bullshit/OPEN.md"
 PYPROJECT_REL = "pyproject.toml"
 TRUNK = "master"
@@ -1357,6 +1358,39 @@ def builtin_seen_failing(env: _Env) -> "list[str]":
 
 
 # Process v2 (`process-v2#changes` item 1, 2026-11-30) retired handoff-ac (bug-410),
+def builtin_template_versions(env: _Env) -> "list[str]":
+    """bug-680 (L599: bug-635's class guard, at its second sighting): a commit or merge that
+    changes a packaged template (`src/refmatrix/templates/<agents|commands|...>/*.md`) leaves
+    its version and body equal to its last `VERSIONS.json` row, judged by
+    `template_versions.problems`, the function `scripts/template-versions.py` refuses with (one
+    judge, never a copy): a bump with no row, a body edit with no bump, a lowered version. Each
+    problem names the template, its version and the command that appends the row. Only the
+    templates the commit (a merge: its range) changes are judged, at the commit judged, so an
+    untouched template never stops an unrelated commit. bug-635 (`4e9c7247`) and bug-680's
+    half (`2eb6b3b2`) each bumped a template with no row, and only the test saw it."""
+    from refmatrix import instructions, template_versions as tv
+    pre = TEMPLATES_REL + "/"
+    changed = [f for f in env.files if f.startswith(pre) and f.endswith(".md")
+               and f[len(pre):].split("/", 1)[0] in tv._TOP]
+    files = {}
+    for f in sorted(changed):
+        text = env.new(f)
+        if text is not None:            # a template the commit removes has nothing to judge
+            files[f[len(pre):]] = text
+    if not files:
+        return []
+    rel = pre + instructions.VERSIONS_REL
+    raw = env.new(rel)
+    try:
+        table = json.loads(raw) if raw is not None else {"files": {}}
+    except ValueError as e:
+        raise CheckError(f"{rel} at this commit is not JSON: {e}") from e
+    if not (isinstance(table, dict) and isinstance(table.get("files"), dict)):
+        raise CheckError(f"{rel} at this commit is not a VERSIONS table (no `files` map)")
+    bad, _rows = tv.problems(files, table, appending=False)
+    return [f"{pre}{b} (bug-635, L599)" for b in bad]
+
+
 # never-red (R058) and self-audit-section (R144): their units and builtins are gone. The kept
 # checks are the plan's #bookkeeping list.
 BUILTINS = {
@@ -1365,6 +1399,7 @@ BUILTINS = {
     "fixed-is-reachable": builtin_fixed_is_reachable,
     "open-findings": builtin_open_findings,
     "seen-failing": builtin_seen_failing,
+    "template-versions": builtin_template_versions,
 }
 
 

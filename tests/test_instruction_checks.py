@@ -318,6 +318,28 @@ _REGISTRY_SPLIT = _REGISTRY.replace(
     "| bug-001 |")
 _PLAN = "---\ngmd: \"0.1\"\nid: plan-x\ntitle: \"X\"\ntags: [plan]\nmetadata:\n  status: {s}\n---\n\n# X {{#root}}\n"
 _POP = "# POP {{#root}}\n\nrow {n}\n"
+_TPL = "src/refmatrix/templates/skills/probe/SKILL.md"
+
+
+def _templates(version: str, body: str, *, rows: "tuple[str, ...]",
+               behind: bool = False) -> dict:
+    """A packaged template at `version` with `body`, and VERSIONS.json holding `rows` (each the
+    template's own source_sha at that version; the earlier ones of `body one`). `behind`: the
+    template is at 1.1.0 while its table stops at 1.0.0 (already behind, committed so)."""
+    from refmatrix import instructions
+
+    def text(v: str, b: str) -> str:
+        return (f'---\ngmd: "0.1"\nid: probe\ntitle: "probe"\ntags: [skill]\nmetadata:\n'
+                f"  node_type: skill\n  version: {v}\n---\n\n# probe {{#root}}\n\n{b}\n")
+    if behind:
+        version, body = "1.1.0", "body two"
+    table = {"schema": 1, "about": "probe", "files": {"skills/probe/SKILL.md": [
+        {"version": v, "sha": instructions.source_sha(
+            text(v, body if v == version else "body one"))} for v in rows]}}
+    return {_TPL: text(version, body),
+            "src/refmatrix/templates/VERSIONS.json": json.dumps(table, indent=2) + "\n"}
+
+
 _POP_TABLE = ("# POP {{#root}}\n\n| # | item | state |\n|---|---|---|\n| a | the a work | {a} |\n"
               "| lc | the lc work | ruled |\n")
 _PYPROJECT = '[project]\nname = "x"\nversion = "{v}"\n'
@@ -416,6 +438,12 @@ _AC7 = {
     "pop-in-commit/merge-names-row-changed": False,
     "pop-in-commit/merge-names-rows-one-unchanged": True,
     "pop-in-commit/merge-names-row-and-prose": False,
+    # bug-680 (L599, bug-635's class guard): a changed packaged template keeps its VERSIONS row
+    "template-versions/bumped-without-row": True,
+    "template-versions/bumped-with-row": False,
+    "template-versions/body-edited-without-bump": True,
+    # a template already behind its table, and the commit does not touch it: not judged
+    "template-versions/template-unchanged": False,
     "pop-in-commit/no-pop-in-project": False,         # the no-POP skip
     "registry-row/no-registry-in-project": False,     # the no-file skip
     "open-findings/no-open-md-in-project": False,     # the no-file skip
@@ -513,15 +541,22 @@ def test_builtin(cs):
     E line (a table row may name it by its short name when the row or its section names the
     file: process-v2-texts). L314 item 3, GREEN's own branches: a POP staged in the merge commit
     itself passes; a project with no POP, no registry or no OPEN.md passes the check that reads
-    it. The row reader: a row after a comment between registry rows is judged too. Process v2
+    it. The row reader: a row after a comment between registry rows is judged too. bug-680
+    (L599): a commit changing a packaged template with no VERSIONS row for its version, or its
+    body with no bump, stops naming the template, version and `--append`; with its row it
+    passes; a template already behind that the commit does not touch is not judged. Process v2
     retired handoff-ac, never-red and self-audit-section ([[#test_retired_checks_are_gone]]).
     HEAD: no hook, nothing is checked."""
     check_id, state = cs.split("/")
     fails = _AC7[cs]
     root, proj = iu.sandbox()
-    if check_id == "fixed-is-reachable":
-        _copy_local_check(proj, "fixed-is-reachable")
-    env = iu.checks_repo(root, proj, _base_files(without=_NO_FILE.get(cs)))
+    if check_id in ("fixed-is-reachable", "template-versions"):
+        _copy_local_check(proj, check_id)
+    base = _base_files(without=_NO_FILE.get(cs))
+    if check_id == "template-versions":
+        base.update(_templates("1.0.0", "body one", rows=("1.0.0",),
+                               behind=state == "template-unchanged"))
+    env = iu.checks_repo(root, proj, base)
     hook = iu.commit_msg_hook(proj)
     assert hook.is_file(), "D3: no generated commit-msg hook (the packaged checks are compiled)"
     if check_id == "pop-in-commit":
@@ -557,6 +592,12 @@ def test_builtin(cs):
     elif check_id == "registry-row":
         bug = "bug-001" if state == "known-bug" else "bug-777"
         argv = _commit(proj, env, {"a.txt": "a\n"}, f"i1e: fix {bug}")
+    elif check_id == "template-versions":
+        files = {"bumped-without-row": _templates("1.1.0", "body two", rows=("1.0.0",)),
+                 "bumped-with-row": _templates("1.1.0", "body two", rows=("1.0.0", "1.1.0")),
+                 "body-edited-without-bump": _templates("1.0.0", "body two", rows=("1.0.0",)),
+                 "template-unchanged": {"a.txt": "a\n"}}[state]
+        argv = _commit(proj, env, files, "i1e: a template change")
     elif check_id == "fixed-is-reachable":
         iu.git_ok(proj, "checkout", "-q", "-b", "elsewhere", env=env)
         iu.write_files(proj, {"e.txt": "e\n"})
@@ -679,6 +720,11 @@ def test_builtin(cs):
             # bug-637: the added summary is read once, so its survivor is reported once
             n = out.count("a surviving mutant is recorded")
             assert n == 1, f"bug-637: the survivor is reported {n} times:\n{out[-2000:]}"
+        if check_id == "template-versions":
+            # the template, its version and the command that appends the row are named
+            want = (f"{_TPL}: version 1.1.0 has no row" if state == "bumped-without-row"
+                    else f"{_TPL}: its body changed with no version bump (still 1.0.0")
+            assert want in out and "scripts/template-versions.py --append" in out, out[-2000:]
         if state.startswith("merge-names-"):
             # L580 (3): stopped for the named row (lc), not for the file or for row a
             assert "names POP row lc" in out and "names POP row a," not in out, out[-2000:]

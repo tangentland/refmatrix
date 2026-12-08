@@ -5551,7 +5551,7 @@ rel: part-of -> [[bug_registry]]
 - **Status:** fixed (`57927495`)
 - **Tags:** templates, versions, lead
 - **Prior:** `test_hooks#test_template_versions` / injected / salience-miss
-- **Seen:** 1 · family generated-config · guard `tests/test_hooks.py::test_template_versions`
+- **Seen:** 2 · family generated-config · guard `tests/test_hooks.py::test_template_versions`; class guard (bug-680, L599, its second sighting): the commit check `.claude/checks/template-versions.md` (`checks.builtin_template_versions`, judged by `template_versions.problems`), test `tests/test_instruction_checks.py::test_builtin` `template-versions/*`
 
 ### bug-636 {#bug-636}
 
