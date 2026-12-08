@@ -107,3 +107,22 @@ list and the live check (feedback: limits yield to correctness).
   amendment.
 
 limits: tool_calls=700 commits=25 lane_runs=25 active_min=420
+- **A2 (bsd-353's report [[bsd-353-56c5cb72]]: 1 BULLSHIT, 2 SKETCHY docs, 2 MEH; HOLD on
+  353-B1):** after red-353's `red-353b` lands (the lead sends its sha), merge it and fix, on
+  your code commits (the migration stays your last commit: re-apply it on top):
+  - **353-B1:** `bsd-tally.py` counts every `*.md` in each view's `from` directory; a file that
+    cannot be read or yields anything but exactly one record (D1) is an error naming it. The
+    gate (`lint-gmd.sh --check`, a repo step, not the upstream toolkit) refuses the same for
+    every view source, the POP's included. `OPEN.md` `#rules` gets a fenced finding-record
+    template (`gmd: "0.2"`, attributes directly under the heading), as the POP's
+    `#rule-record-template`.
+  - **S1 (`#docs`, before the merge):** `release-row-shipped`'s unit text, fix line and script
+    message describe the record move (`git mv` to `workflow/finished/pop/releases/`, a render,
+    a `pop-finished` `#entries` line); the stale "interim" comment goes; recompile what the
+    unit's change requires.
+  - **S2 (`#docs`):** the POP's `#status-lifecycle` describes the record move, as its lead
+    paragraph does.
+  - M1 and M2 are bug-696 and bug-697: not yours now.
+  Run red-353b's tests and RED's four files once at your final code sha. bsd-353 then confirms.
+
+limits: tool_calls=850 commits=32 lane_runs=29 active_min=540
