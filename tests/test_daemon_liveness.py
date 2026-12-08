@@ -673,11 +673,62 @@ _UNBOUNDED_WRITER_OK.update({
     for op in _BUG_633_OPS})
 
 
+# Helpers the census models at their call sites instead of walking into: their bodies hold the
+# lock for their callers, so whether a call waits with a bound is read from its arguments.
+_MODELLED_WAITS = {"_daemon_bind", "_read_with_fallback"}
+
+
+def _assigned(fn) -> dict:
+    """{name: [value, ...]} for every binding of a plain name in `fn` (None for a binding
+    whose value cannot be read: a tuple target, `+=`, a loop or `with ... as` target)."""
+    out: dict = {}
+    for n in ast.walk(fn):
+        if isinstance(n, ast.Assign):
+            for t in n.targets:
+                for nm in ast.walk(t):
+                    if isinstance(nm, ast.Name):
+                        out.setdefault(nm.id, []).append(
+                            n.value if isinstance(t, ast.Name) else None)
+        elif isinstance(n, (ast.AnnAssign, ast.NamedExpr)) and isinstance(n.target, ast.Name):
+            out.setdefault(n.target.id, []).append(n.value)
+        elif isinstance(n, ast.AugAssign) and isinstance(n.target, ast.Name):
+            out.setdefault(n.target.id, []).append(None)
+        elif isinstance(n, (ast.For, ast.AsyncFor, ast.comprehension)):
+            for nm in ast.walk(n.target):
+                if isinstance(nm, ast.Name):
+                    out.setdefault(nm.id, []).append(None)
+        elif isinstance(n, (ast.With, ast.AsyncWith)):
+            for item in n.items:
+                for nm in ast.walk(item.optional_vars) if item.optional_vars else ():
+                    if isinstance(nm, ast.Name):
+                        out.setdefault(nm.id, []).append(None)
+    return out
+
+
+def _is_bound(expr, assigned: dict) -> bool:
+    """A writer wait that bounds: a number, a `_read_writer_wait_s()` call, or a name every
+    binding of which in the function is one of those. None, a parameter, `args.get(...)` or an
+    expression that may be None does not (bsd-634 B3)."""
+    if isinstance(expr, ast.Constant):
+        return isinstance(expr.value, (int, float)) and not isinstance(expr.value, bool)
+    if isinstance(expr, ast.Call):
+        return ast.unparse(expr.func) == "_read_writer_wait_s"
+    if isinstance(expr, ast.Name):
+        vals = assigned.get(expr.id)
+        return bool(vals) and all(v is not None and _is_bound(v, {}) for v in vals)
+    return False
+
+
 def _unbounded_writer_waits(tree, handlers: dict) -> list:
-    """Each `_daemon_bind(...)` with no `wait_s` (or `wait_s=None`), and each `_store_lock`
-    not handed to `_BoundedLock(...)`, reachable from `handlers` ({op: handler name}) through
-    module functions and `d.`/`self.` calls to `Daemon` methods in `tree`. A wait bounded by a
-    variable passes: `_read_with_fallback`'s `writer_wait_s` defaults to None (bug-633)."""
+    """Each wait on the writer with no bound reachable from `handlers` ({op: handler name})
+    in `tree`: a `_daemon_bind(...)` whose `wait_s` is missing or not a bound; a
+    `_read_with_fallback(...)` that may reach the writer (no `writer=False`) with no bounded
+    `writer_wait_s` (its default branch is None, bug-633); and `_store_lock`, by attribute or
+    by name (`getattr`), not handed to `_BoundedLock(...)`. Reach: every module function and
+    every `d.`/`self.` `Daemon` method an op names, called or not (an alias such as
+    `f = d._snapshot_catalog` reaches it too), except the two helpers modelled above.
+    bsd-634 B3 (2026-12-08): f44fe83c's walker passed any non-constant `wait_s`, walked
+    calls only, and was given `CLI_OPS` alone."""
     funcs = {n.name: n for n in tree.body if isinstance(n, ast.FunctionDef)}
     meths = {m.name: m for c in tree.body if isinstance(c, ast.ClassDef) and c.name == "Daemon"
              for m in c.body if isinstance(m, ast.FunctionDef)}
@@ -687,23 +738,36 @@ def _unbounded_writer_waits(tree, handlers: dict) -> list:
         if id(fn) in seen:
             return
         seen.add(id(fn))
-        handed = {id(a) for c in ast.walk(fn) if isinstance(c, ast.Call)
-                  and ast.unparse(c.func) == "_BoundedLock" for a in c.args}
+        handed = {id(x) for c in ast.walk(fn) if isinstance(c, ast.Call)
+                  and ast.unparse(c.func) == "_BoundedLock" for a in c.args for x in ast.walk(a)}
+        assigned = _assigned(fn)
         for c in ast.walk(fn):
-            if isinstance(c, ast.Attribute) and c.attr == "_store_lock" and id(c) not in handed:
-                out.append(f"{op}: {fn.name}:{c.lineno} takes _store_lock with no bound")
-            if not isinstance(c, ast.Call):
+            if id(c) in handed:
                 continue
-            f = c.func
-            if isinstance(f, ast.Name) and f.id == "_daemon_bind":
+            if isinstance(c, ast.Attribute) and c.attr == "_store_lock":
+                out.append(f"{op}: {fn.name}:{c.lineno} takes _store_lock with no bound")
+            elif isinstance(c, ast.Constant) and c.value == "_store_lock":
+                out.append(f"{op}: {fn.name}:{c.lineno} takes _store_lock by name with no bound")
+            elif (isinstance(c, ast.Call) and isinstance(c.func, ast.Name)
+                  and c.func.id == "_daemon_bind"):
                 w = next((k.value for k in c.keywords if k.arg == "wait_s"), None)
-                if w is None or (isinstance(w, ast.Constant) and w.value is None):
-                    out.append(f"{op}: {fn.name}:{c.lineno} _daemon_bind with no wait_s")
-            elif isinstance(f, ast.Name) and f.id in funcs:
-                walk(funcs[f.id], seen, op)
-            elif (isinstance(f, ast.Attribute) and isinstance(f.value, ast.Name)
-                  and f.value.id in ("d", "self") and f.attr in meths):
-                walk(meths[f.attr], seen, op)
+                if w is None or not _is_bound(w, assigned):
+                    out.append(f"{op}: {fn.name}:{c.lineno} _daemon_bind with no bounded wait_s")
+            elif (isinstance(c, ast.Call) and isinstance(c.func, ast.Name)
+                  and c.func.id == "_read_with_fallback"):
+                kw = {k.arg: k.value for k in c.keywords}
+                writer = kw.get("writer")
+                if isinstance(writer, ast.Constant) and writer.value is False:
+                    continue
+                w = kw.get("writer_wait_s")
+                if w is None or not _is_bound(w, assigned):
+                    out.append(f"{op}: {fn.name}:{c.lineno} _read_with_fallback may reach the "
+                               f"writer with no bounded writer_wait_s")
+            elif isinstance(c, ast.Name) and c.id in funcs and c.id not in _MODELLED_WAITS:
+                walk(funcs[c.id], seen, op)
+            elif (isinstance(c, ast.Attribute) and isinstance(c.value, ast.Name)
+                  and c.value.id in ("d", "self") and c.attr in meths):
+                walk(meths[c.attr], seen, op)
 
     for op, name in sorted(handlers.items()):
         walk(funcs[name], set(), op)
