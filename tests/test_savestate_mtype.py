@@ -657,3 +657,99 @@ def test_every_production_memory_bridge_call_names_its_marker_roots():
                 bare.append(f"{f.name}:{node.lineno}")
     assert len(calls) >= 3, f"expected the CLI, daemon and sessions callers, found {calls}"
     assert not bare, f"as-memory ingest_gmd_paths calls with no marker_roots: {bare}"
+
+
+# =============================================================================================
+# Task 26.5 (`rmx memory organise`) R17 (AC-7, bug-213) and R19 (AC-4 step 2)
+# `workflow/plans/plan-26-memory-organisation-tasks/task-26.5-memory-organise-verb.md` `#red`
+# =============================================================================================
+
+@pytest.mark.timeout(600)
+@pytest.mark.parametrize("leg", ["inproc", "daemon"])
+@pytest.mark.parametrize("shape", ["misfiled-project-stem", "savestates-file", "unresolvable"])
+@pytest.mark.parametrize("target", ["file", "subdir"])
+def test_ingest_gmd_as_memory_judges_a_target_against_its_memdir(request, leg, shape, target):
+    """R17 (bug-213). `rmx ingest-gmd --as-memory <file|subdir>` of an organised memdir judges
+    26.4's save-state rule against the memdir (`memory_layout.memdir_of`, the nearest marker),
+    never the target's own folder: `feedback/savestate_mis0812.md` (a `project` file) is stored
+    `project`; `savestates/handoff_0812.md` (a `project` file, a save-state by its folder) is
+    stored `session/recall-state`; a target under no memdir is one `Error:` line naming it. The
+    caller's store is the one written, as before, daemon up and down. E at base: the misfiled
+    stem stored `session/recall-state`, the folder's save-state stored `project`, and the
+    unresolvable target ingested."""
+    base, root = request.getfixturevalue(leg)
+    memdir = base / "memory"
+    memdir.mkdir()
+    organise(memdir)
+    note(memdir, "feedback/feedback_keep.md", mtype="feedback")
+    if shape == "misfiled-project-stem":
+        p = savestate(memdir, "feedback/savestate_mis0812.md", mtype="project",
+                      created="2026-08-12", updated="2026-08-12", mtime=at(2026, 8, 12))
+        want = "project"
+    elif shape == "savestates-file":
+        p = savestate(memdir, "savestates/handoff_0812.md", mtype="project",
+                      created="2026-08-12", updated="2026-08-12", mtime=at(2026, 8, 12))
+        want = RS
+    else:
+        p = note(base / "loose", "sub/stray_note.md", mtype="project")
+        want = None
+    tgt = p if target == "file" else p.parent
+    r = _invoke(["ingest-gmd", "--as-memory", str(tgt)], ok=False)
+    out = r.output
+    if want is None:
+        errors = [ln for ln in out.splitlines() if ln.startswith("Error:")]
+        assert r.exit_code != 0 and len(errors) == 1 and str(tgt) in errors[0], \
+            f"an unresolvable target was not refused with one Error line naming it: " \
+            f"exit {r.exit_code}\n{out}"
+        return
+    assert r.exit_code == 0, f"exit {r.exit_code}\n{out}\n{r.exception!r}"
+    if leg == "daemon":
+        dm.stop_daemon(root)
+    got = _mtypes(root)
+    assert p.stem in got, f"the caller's store holds no row {p.stem}: {sorted(got)}"
+    assert got[p.stem] == want, \
+        f"{p.relative_to(memdir)} given as a {target} target stored {got[p.stem]!r}, want {want!r}"
+
+
+@pytest.mark.timeout(600)
+@pytest.mark.parametrize("shape", ["symlink", "no-frontmatter", "no-type-line"])
+def test_apply_prints_each_savestate_rewrite_it_could_not_make(monkeypatch, shape):
+    """R19 (AC-4 step 2, R-264d). `rmx memory organise --apply` runs 26.4's rewrite after the
+    backup and carries every per-file `error` entry in `normalise_errors`: a symlinked
+    save-state and one with no frontmatter are named there, never skipped silently; one with
+    metadata but no `type:` line gains its line and carries no error. The memdir's slug matches
+    no store, so the apply is file-only (`no store`) and needs no daemon. E at base: no such
+    command."""
+    from tests.memory_organise_support import as_json, make_org
+    o = make_org(monkeypatch, stores=("alpha",))
+    try:
+        mem = o.projects / "-no-such-265-project" / "memory"
+        note(mem, "feedback_keep.md", mtype="feedback")
+        if shape == "symlink":
+            real = savestate(o.base / "elsewhere", "savestate_real.md", mtype="project",
+                             created="2026-08-12", updated="2026-08-12", mtime=at(2026, 8, 12))
+            name = "savestate_link"
+            (mem / f"{name}.md").symlink_to(real)
+        elif shape == "no-frontmatter":
+            name = "savestate_bare"
+            (mem / f"{name}.md").write_text("# A bare save-state\n\nNo frontmatter.\n",
+                                            encoding="utf-8")
+        else:
+            name = "savestate_notype"
+            savestate(mem, f"{name}.md", mtype=None, created="2026-08-12",
+                      updated="2026-08-12", mtime=at(2026, 8, 12))
+        cp = o.organise(mem, "--apply", "--json")
+        assert cp.returncode == 0, f"exit {cp.returncode}\n{cp.stdout}\n{cp.stderr}"
+        res = as_json(cp)
+        errs = [e for e in res["normalise_errors"]
+                if e.get("id") == name or Path(str(e.get("path"))).stem == name]
+        if shape == "no-type-line":
+            assert not [e for e in errs if e.get("error")], f"an error for {name}: {errs}"
+            text = (mem / "savestates" / f"{name}.md").read_text(encoding="utf-8")
+            assert f"  type: {RS}\n" in text, f"{name} did not gain its type line:\n{text}"
+        else:
+            assert errs and all(e.get("error") for e in errs), \
+                f"{name} is not named with its error in normalise_errors: " \
+                f"{res['normalise_errors']}"
+    finally:
+        o.stop_all()

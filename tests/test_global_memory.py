@@ -481,6 +481,10 @@ _STORELESS_EXEMPT = {
     ("rmx_rules_fire", None): "the hook dispatcher; writes the rules ledger file, no store row",
     ("rmx_taxonomy", "add"): "the user-level ~/.refmatrix/taxonomy.json; `root` is unused",
     ("rmx_taxonomy", "remove"): "the user-level ~/.refmatrix/taxonomy.json; `root` is unused",
+    # Task 26.5 `#d1-storeless`: the two write actions of `rmx memory organise`.
+    **{("rmx_memory_organise", a): "its store comes from the memory dir, never the caller's "
+                                   "directory; a memory dir with no store is organised "
+                                   "file-only" for a in ("apply", "rollback")},
 }
 
 

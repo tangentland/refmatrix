@@ -2,6 +2,8 @@
 stable-id GMD memory). Unit-level checks on the pure helpers + render."""
 from __future__ import annotations
 
+import pytest
+
 from refmatrix import cli, handoff
 
 
@@ -315,3 +317,136 @@ def test_save_state_on_a_held_writer_queues_the_promote_and_exits_0():
                           and f"Session summary — {sess}" in p.stdout)(
             run_rmx(["memory", "get", name], root=root)), timeout=30.0,
             what=f"`rmx memory get {name}` to show the digest")
+
+
+# ---- task 26.5 (`rmx memory organise`): the bridge's root, and the organise line ----
+# `workflow/plans/plan-26-memory-organisation-tasks/task-26.5-memory-organise-verb.md` `#red`
+# R4, R16, on `tests/memory_organise_support.py`'s sandbox (a per-test HOME, throwaway stores,
+# real daemons registered with `register_spawn`, the real CLI and MCP dispatcher).
+
+
+def _mcp_save_state(args: dict) -> dict:
+    import json
+    from refmatrix import mcp as mcp_mod
+    rep = mcp_mod.handle_message({"jsonrpc": "2.0", "id": 265, "method": "tools/call",
+                                  "params": {"name": "rmx_save_state", "arguments": args}})
+    res = rep.get("result") or {}
+    text = " ".join(c.get("text", "") for c in res.get("content", []))
+    assert res and res.get("isError") is not True, f"MCP rmx_save_state failed: {rep}"
+    return json.loads(text)
+
+
+def test_save_state_bridges_the_root_it_was_given(monkeypatch):
+    """R4 (r2 m8, AC-1 `#d2-bridge`). MCP `rmx_save_state` with `root=beta`, from a process whose
+    store is alpha (`REFMATRIX_ROOT`): the save-state's row and the memdir's other memory land in
+    beta, none in alpha. At base `finalize_save_state` passes no root, so the bridge takes
+    `cli._root()` and the rows land in alpha."""
+    from refmatrix import stm
+    from tests.memory_organise_support import gmd, make_org, memory_rows
+    o = make_org(monkeypatch)
+    try:
+        o.start("alpha")
+        o.start("beta")
+        beta, sess = o.roots["beta"], "r4-265-bridge-root"
+        stm.Stm(beta, sess).record("input", "save the session into beta")
+        mem = o.memdir("beta")
+        gmd(mem, "feedback_r4.md", mtype="feedback")
+        body = _mcp_save_state({"root": str(beta), "session": sess, "memory_dir": str(mem),
+                                "promote": False, "lint": False})
+        mem_id = body["mem_id"]
+        rows_b, rows_a = memory_rows(beta), memory_rows(o.roots["alpha"])
+        assert not ({mem_id, "feedback_r4"} & set(rows_a)), \
+            f"the bridge wrote the caller's store alpha: {sorted(rows_a)}"
+        assert {mem_id, "feedback_r4"} <= set(rows_b), \
+            f"the bridge did not write the given root beta: {sorted(rows_b)}"
+    finally:
+        o.stop_all()
+
+
+def _has_organise_line(stream: str) -> bool:
+    return any(ln.startswith("organise:") for ln in stream.splitlines())
+
+
+
+@pytest.mark.timeout(900)
+@pytest.mark.parametrize("case", ["plain", "incomplete", "precompact", "no-sync", "flat-dir",
+                                  "mcp-verb"])
+def test_save_state_prints_the_organise_line_on_stderr_only(monkeypatch, case):
+    """R16 (AC-6 `#d7-body`, Q318). In a marked dir, `rmx save-state` prints the check's
+    one-line `organise:` summary on stderr, never stdout, also when it ends in
+    `SaveStateIncompleteError`; never on `--precompact` (its stdout becomes summary text), not
+    under `--no-sync`, not in a flat dir; the MCP verb's result carries `organise`. Each
+    absence case first runs a control save in the marked dir that must print the line, so the
+    absence is the case's and not a missing feature. At base there is no line."""
+    import json
+    import os
+    import rmx_sandbox
+    from refmatrix import stm
+    from tests.held_writer import HeldWriterDaemon, spool_dir
+    from tests.memory_organise_support import MARKER, make_org, organised_memdir, said
+    o = make_org(monkeypatch)
+    try:
+        beta, sess = o.roots["beta"], f"r16-265-{case}"
+        if case == "incomplete":
+            hd = HeldWriterDaemon(beta, flush_s=3600)
+            o.held["beta"] = hd
+            rmx_sandbox.register_spawn(hd.pid, beta, "26.5 RED R16: beta's held-writer daemon")
+        else:
+            o.start("beta")
+        stm.Stm(beta, sess).record("input", "save the session in a marked memory dir")
+        mem = organised_memdir(o.memdir("beta"))
+        o.bridge("beta", mem)
+
+        def save(*extra, **env):
+            return o.rmx("save-state", "-s", sess, "--memory-dir", str(mem), "--no-lint",
+                         *extra, caller="beta", **env)
+
+        if case in ("precompact", "no-sync", "flat-dir"):
+            ctl = save("--no-promote")
+            assert ctl.returncode == 0 and _has_organise_line(ctl.stderr), \
+                f"control: a plain save in a marked dir printed no organise line\n{said(ctl)}"
+        if case == "plain":
+            cp = save("--no-promote")
+            assert cp.returncode == 0, said(cp)
+            assert _has_organise_line(cp.stderr), f"no organise line on stderr\n{said(cp)}"
+            assert not _has_organise_line(cp.stdout), f"an organise line on stdout\n{said(cp)}"
+        elif case == "incomplete":
+            sp = spool_dir(beta)
+            sp.mkdir(parents=True, exist_ok=True)
+            os.chmod(sp, 0o500)
+            hd.hold()
+            try:
+                cp = save("--timeout", "3", RMX_BRIDGE_WAIT_S="0.5")
+            finally:
+                os.chmod(sp, 0o700)
+                hd.release()
+            assert cp.returncode != 0 and "Error:" in cp.stderr, \
+                f"fixture: the save did not end incomplete\n{said(cp)}"
+            assert _has_organise_line(cp.stderr), f"no organise line on stderr\n{said(cp)}"
+            assert not _has_organise_line(cp.stdout), f"an organise line on stdout\n{said(cp)}"
+        elif case == "precompact":
+            env = json.dumps({"session_id": sess, "hook_event_name": "PreCompact",
+                              "trigger": "manual"})
+            cp = o.rmx("save-state", "--precompact", "--memory-dir", str(mem), caller="beta",
+                       input=env)
+            assert not _has_organise_line(cp.stdout) and not _has_organise_line(cp.stderr), \
+                f"--precompact printed an organise line\n{said(cp)}"
+        elif case == "no-sync":
+            cp = save("--no-promote", "--no-sync")
+            assert cp.returncode == 0, said(cp)
+            assert not _has_organise_line(cp.stdout + cp.stderr), \
+                f"--no-sync printed an organise line\n{said(cp)}"
+        elif case == "flat-dir":
+            (mem / MARKER).unlink()
+            cp = save("--no-promote")
+            assert cp.returncode == 0, said(cp)
+            assert not _has_organise_line(cp.stdout + cp.stderr), \
+                f"a flat dir printed an organise line\n{said(cp)}"
+        else:
+            body = _mcp_save_state({"root": str(beta), "session": sess,
+                                    "memory_dir": str(mem), "promote": False, "lint": False})
+            line = body.get("organise")
+            assert isinstance(line, str) and line.strip(), \
+                f"the verb's result carries no organise line: {sorted(body)}"
+    finally:
+        o.stop_all()
