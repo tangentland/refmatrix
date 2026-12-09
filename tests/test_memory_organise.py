@@ -937,8 +937,12 @@ def test_rollback_keeps_a_write_made_during_the_apply(org):
     first 15 moves are tracked (`git mv`, a process each), so the window between the first move
     and the last is wide. E at d48720ad: the writer's bytes are restored over."""
     org.start("beta")
-    mem = fill_memdir(org.memdir("beta"))
+    # A flat dir of top-level files only (the probe's live shape: every file at the top), so the
+    # last move is a top-level file: 120 feedback memories and three save-states.
+    mem = org.memdir("beta")
     _many(mem, 120)
+    for i, day in enumerate(("2026-11-01", "2026-11-02", "2026-11-03")):
+        gmd(mem, f"savestate_b1_{i}.md", mtype=RS, updated=day)
     pre = org.organise(mem, "--json")
     assert pre.returncode == 0, said(pre)
     moves = as_json(pre)["plan"]["moves"]
