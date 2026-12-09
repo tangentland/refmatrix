@@ -129,19 +129,22 @@ The full generated list is the README hooks table (`scripts/gen-cli-tree.py`).
 
 The generated PreToolUse dispatcher (`rmx rules fire --event PreToolUse`, rendered whenever the
 recorded `instructions` option lists PreToolUse, with `agent_id` in its prefilter) counts each
-subagent's tool calls, commits, lane runs and active minutes in
-`<store>/agents/limits/<agent_id>.jsonl`, and at a limit denies every tool but `SendMessage`
-(at `lane_runs` only a further lane start: the agent can still poll, kill, edit and commit;
-bug-488) until the lead writes a `limits:` line below `## Amendments` in the agent's brief (the class
+subagent's tool calls and active minutes in `<store>/agents/limits/<agent_id>.jsonl`, and at a
+limit denies every tool but `SendMessage` until the lead writes a `limits:` line below
+`## Amendments` in the agent's brief (the class
 default of its launch row, then the brief's first `limits:` line; the lead session is never
 limited; `<store>/agents/limits.off` is the lead's off switch). A failure of the step allows the
 call and is counted in `hook_failures.jsonl`. `scripts/utilization.py snapshot` shows the agents
 near or at a limit and `watch` exits on a new stop. L403; `src/refmatrix/agent_limits.py`.
+There is no `lane_runs` or `commits` limit (L610 cut 2, 2026-12-08): the watch's slot and run
+lines are the check on lane load. A brief's `lane_runs=` or `commits=` key is accepted and
+ignored, and the agent is told so once; each call's commit and lane start are still counted in
+its row, as the flow report's measures.
 
 Every dispatch states its limits (bug-467, L416). The main session's `Agent` call whose prompt
 names a brief (the first `workflow/agents/<x>.md`, the launch row's rule) that has no column-0
 `limits:` line outside a code fence is denied, the reason naming the brief and the line to add
-(`limits: tool_calls=N commits=N lane_runs=N active_min=N`); a brief that cannot be read is denied
+(`limits: tool_calls=N active_min=N`); a brief that cannot be read is denied
 too, and a prompt that names no brief passes (the class defaults apply). `limits.off` turns the
 hold off. The sidecar's PreToolUse line carries `agent_id` and `workflow/agents/` beside the
 units' literals, so the lead's brief-naming call reaches the step.

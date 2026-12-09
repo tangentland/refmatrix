@@ -3259,7 +3259,8 @@ def fire(root: Path, event: str, raw: str, *, started: float) -> FireResult:
     final outcome was a deny or a gate (a gated call and its retry count once).
 
     L558: a call that brings a count to 80% of its limit carries the step's near-limit line
-    (`agent_limits.near_notice`) first in its context, when the units' outcome is a context or
+    (`agent_limits.near_notice`; L610's once-said line for a retired `lane_runs=` / `commits=`
+    key rides the same way) first in its context, when the units' outcome is a context or
     nothing; the units are packed under the cap less the line's bytes, so both fit. Under a
     deny, an ask or a gate the line is not shown and stays armed for the next call."""
     res = FireResult()

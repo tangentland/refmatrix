@@ -396,13 +396,13 @@ def agent_limits_state(store: Path) -> dict:
 
 
 def limit_line(a: dict) -> str:
-    """D10's line: `limit <name>: calls a/b commits c/d lanes e/f active g/h min[, stopped
-    <limit> since <ts>, denied k]`."""
+    """D10's line: `limit <name>: calls a/b active g/h min[, stopped <limit> since <ts>, denied
+    k]`. No commits or lanes: L610 cut 2 retired those two limits, and the watch's own slot and
+    run lines are the check on lane load."""
     from refmatrix.agent_limits import fmt
     c, lm = a["counts"], a["limits"]
     line = (f"limit {a['name']}: calls {fmt(c['tool_calls'])}/{lm['tool_calls']} "
-            f"commits {fmt(c['commits'])}/{lm['commits']} lanes {fmt(c['lane_runs'])}/"
-            f"{lm['lane_runs']} active {fmt(c['active_min'])}/{lm['active_min']} min")
+            f"active {fmt(c['active_min'])}/{lm['active_min']} min")
     if a["stopped"]:
         from refmatrix.agent_ledger import iso
         line += f", stopped {a['stopped']} since {iso(a['since'])}, denied {a['denied']}"
@@ -422,7 +422,8 @@ def limit_stop_alerts(lim: dict, state: dict) -> list[str]:
         for t, lim_ in a["stops"]:
             if (a["file"], t, lim_) not in state["limit_baseline"]:
                 state["limit_baseline"].add((a["file"], t, lim_))
-                c, mx = a["counts"].get(lim_), a["limits"].get(lim_)
+                # a stop row of a retired limit (L610 cut 2) predates the deploy: no count
+                c, mx = a["counts"].get(lim_, "-"), a["limits"].get(lim_, "-")
                 out.append(f"agent {a['name']} stopped at its {lim_} run limit "
                            f"({c}/{mx}): it was denied every tool but SendMessage (L403)")
     return out
