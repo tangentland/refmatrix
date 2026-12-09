@@ -19,8 +19,12 @@ rel: depends-on -> [[red-332]]
 kind: feature
 
 Branch `green-332`. Master `9c4e1e4e` merged first (`f45abc1f`; the one conflict, two additive
-row sets in `workflow/test_mock_registry.md`, kept both). The code head is `c1abda03`; the
-branch head `a12711cd` adds the parity guard's seed and this summary. No RED test was
+row sets in `workflow/test_mock_registry.md`, kept both). The fixed-is-reachable commit check
+tripped on that merge: it read the registry rows master brought in as newly fixed on a branch.
+That is bug-469 (fixed on master `a3f9edca`; the deployed 0.93.2 check has it until 0.94.0
+deploys), and the commit is left as it is (the lead). The code head is `c1abda03`; `a12711cd`
+adds the parity guard's seed; red-332's two test corrections are merged at `044dbf11`, the
+sha of the run of record. No RED test was
 changed. I added one test of my own for the CF2 rollback that no RED case covers. {#lead}
 
 ## Orient {#orient}
@@ -60,12 +64,15 @@ window-before-raw line) has no RED case; it is run for real in SA-1. {#per-ac-bo
 
 ## Decisions beyond the spec {#decisions}
 
-- **The first run's split begins before the socket binds** (`retention.begin_splits` in
+- **The first run's split begins before the socket binds** (accepted by the lead as D2's
+  first run's split; covered by R1 `first-run-split`) (`retention.begin_splits` in
   `_start_factslog_compact_tick`): `rmx daemon start`'s launcher appends its own `cli.log` row
   as soon as the socket answers, before the first tick; a split on the tick alone carried it
   into the segments (R1 `first-run-split`, `g332-a-eb7a87fc`: 229,729 bytes for 229,458). The
   rename is O(1) under the lock; the split itself stays on the tick thread (SA-4).
-- **A bare `Daemon(root).serve_forever()` loads the verb host** (`_start_http` uses
+- **A bare `Daemon(root).serve_forever()` loads the verb host** (accepted by the lead: a
+  daemon binds its verb socket whoever started it; covered by R13, all three cases; the daemon
+  change makes this a shared-code merge, ch-bsd's review, L559) (`_start_http` uses
   `httpsock.load_host()`, the hub's rule since 24.3 R1): R13 runs a bare daemon and the CLI
   entry was the only importer of `verbs_host`.
 - **`hook_failures.jsonl` first in a full run**, so SessionStart's lifetime count reads the
@@ -106,8 +113,20 @@ window-before-raw line) has no RED case; it is run for real in SA-1. {#per-ac-bo
 
 ## Spec issues {#spec-issues}
 
-spec issues: two RED cases conflict with the spec on a real daemon; both are with the lead
-(L562), unedited:
+spec issues: two RED cases conflicted with the spec on a real daemon. I asked the lead (L562)
+and left them unedited; the lead ruled (a) on both, and red-332 corrected each (merged at
+`044dbf11`, both pass in `g332-final-a-044dbf11` / `g332-final-b-044dbf11`):
+
+- R7 `usage-error-0.93`: red-332 `22a15e41`, the case's segment `8 * T.KIB`. Its E line at
+  RED's base: `AssertionError: no retention run in daemon status after the tick
+  (hook_failures.jsonl, 12s): Usage: rmx daemon status [OPTIONS]` (`red-332-e-22a15e41`).
+- R4 `rolled-not-offered`: red-332 `f78b7389`, the case on `hook_failures.jsonl` (no
+  live-clock row in the segment; assertions unchanged). Its E line at RED's base:
+  `AssertionError: no retention run in daemon status after the tick (hook_failures.jsonl,
+  12s): Usage: rmx daemon status [OPTIONS]` (`red-332-f-f78b7389`). D2's "newest row's day"
+  stands (the lead).
+
+What I reported, for the record:
 
 - `test_hook_reports.py::test_the_failure_report_says_each_row_once_across_a_rotation[usage-error-0.93]`:
   its 112 rows are 15,780 bytes, under the case's 16 KiB segment, and 1 day old, so no close
@@ -132,7 +151,10 @@ spec issues: two RED cases conflict with the spec on a real daemon; both are wit
 | **`g332-final-a-c1abda03`** | `c1abda03` | `test_hook_reports.py`, `test_daemon_learn_guard.py`, `test_ingest_progress.py`, `test_telemetry_outcomes.py` + 145 repo guards (by the diff) | 1031 passed, 1 xfailed, 2 failed: `usage-error-0.93`; `test_verb_parity.py::test_internal_cli_is_exactly_the_seeded_set_and_quotes_the_decision` (the seed, fixed `a12711cd`) |
 | **`g332-final-b-c1abda03`** | `c1abda03` | `test_telemetry_retention.py` | 48 passed, 1 failed (`rolled-not-offered`) |
 | **`g332-final-c-c1abda03`** | `c1abda03` | `test_hook_wiring.py`, `test_hub_http.py` | 159 passed |
-| **`g332-final-d-a12711cd`** | `a12711cd` | `test_verb_parity.py` + 144 repo guards (by the diff) | 979 passed, 1 xfailed |
+| `g332-final-d-a12711cd` | `a12711cd` | `test_verb_parity.py` + 144 repo guards (by the diff) | 979 passed, 1 xfailed |
+| **`g332-final-a-044dbf11`** (run of record) | `044dbf11` (red-332's fixes merged) | `test_hook_reports.py`, `test_daemon_learn_guard.py`, `test_ingest_progress.py`, `test_telemetry_outcomes.py` + 145 repo guards (by the diff) | 1033 passed, 1 xfailed |
+| **`g332-final-b-044dbf11`** (run of record) | `044dbf11` | `test_telemetry_retention.py` | 49 passed |
+| **`g332-final-c-044dbf11`** (run of record) | `044dbf11` | `test_hook_wiring.py`, `test_hub_http.py` | 159 passed |
 
 {#runs-body}
 
@@ -174,7 +196,7 @@ failing tests beyond the two cases that already fail at the base ([[#spec-issues
 | m23b | `jsonl_ledger.py` | a reader that reads both | R6 split | killed: R6 [split-some-segments] | `g332-mut-m23b-a4e5967a` |
 | m24 | `hooks.py` | the wrapper re-quoting its `printf` through `sh -c` | R5 quote | killed: R5 [quote-bytes] | `g332-mut-m24-82f845d8` |
 | m25 | `telemetry.py` | the writers serialized sorted (`append`'s way) | R5 bytes | killed: R5 [python-writer-bytes] | `g332-mut-m25-9c9d5c0d` |
-| m26 | `retention.py` | the rollup key without `usage_error` | R7 0.93 (key assertion) | **survived**: its only killer is R7 [usage-error-0.93], which cannot close a segment ([[#spec-issues]]); on the verify set: see [[#m26]] | `g332-mut-m26-965456e9` |
+| m26 | `retention.py` | the rollup key without `usage_error` | R7 0.93 (key assertion) | survived before red-332's R7 fix ([[#m26]]); **killed** at `044dbf11`: R7 [usage-error-0.93], E `the rollup key does not carry usage_error: true` | `g332-mut-m26-28fef0a3` |
 | m27 | `instructions.py` | "new" as a per-kind count minus said | R7 0.93 | killed: R7 [said-then-archived], [legacy-rows] | `g332-mut-m27-2c7d10c7` |
 | m28 | `instructions.py` | the position reset to 0 on a shorter live file | R7 said-then-archived | killed: R7 [said-then-archived], [clamp] | `g332-mut-m28-5efbd2e6` |
 | m29 | `instructions.py` | no clamp | R7 clamp | killed: R7 [clamp] | `g332-mut-m29-6f489a34` |
@@ -184,8 +206,9 @@ failing tests beyond the two cases that already fail at the base ([[#spec-issues
 **m26 on the verify set** (`g332-mut-m26-verify-8863216b`, rebuilt on `c1abda03`, the seven
 files): 2 failed, 260 passed; the two failures are the two cases that fail at the base. Its
 named killer is R7 `usage-error-0.93`'s key assertion (`usage_error: true` in the rollup key),
-which is never reached while that case cannot close a segment; once the case is amended
-([[#spec-issues]]) it kills m26. No test of mine duplicates that assertion. {#m26}
+which was never reached while that case could not close a segment. Rebuilt on `044dbf11`
+(red-332's fix merged), it is killed by that assertion (`g332-mut-m26-28fef0a3`: 1 failed, 15
+passed). All 32 mutants are killed. {#m26}
 
 The spec's "render changed without the regenerated `.claude/settings.json` -> R17" is not run
 here: `test_repo_hooks_in_sync` skips outside the dev tree (the lead's merge gate runs it).
@@ -212,6 +235,7 @@ SA-10 power:   tests/test_telemetry_retention.py::test_a_segment_whose_rollup_ca
                handoff: 4 compaction hook failures since ... rmx hook reports: 3 reports ...
                rmx hooks: 6 hook command failures ..." (assert not [4, 3, 6, 4]); RED's tests'
                E lines at their sha are in [[red-332#tests]]
-SA-8 handoff:  the two RED cases above -> the lead (L562 questions 1 and 2, sent 2026-12-08);
-               nothing deferred to a row
+SA-8 handoff:  the two RED cases -> the lead (L562 questions 1 and 2), ruled (a), fixed by
+               red-332 (22a15e41, f78b7389), merged at 044dbf11 and passing in the run of
+               record; nothing deferred to a row
 ```
