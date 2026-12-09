@@ -131,7 +131,7 @@ CF2 creates re-says rows ([[#s1]]).**
   .claude/commands/stash-pop.md:19', 'planted-edit at .claude/commands/detour.md:29']`.
 
 GREEN's 25 mutant logs (its clone, `green-cf2-mut-m1..m25`) were read: each failed on its
-killing node (m15 survived R1 and is killed by GREEN's own test, as its summary says).
+killing node (m15 survived R1; killed by tests/test_capabilities.py::test_a_served_option_form_is_no_miss E AssertionError: a served `=` value or cluster is read as a miss (1)).
 
 ### Q4. 680-B1's part that CF2 takes {#q4}
 
