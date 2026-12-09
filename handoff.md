@@ -22,14 +22,13 @@ rel: depends-on -> [[plan-34-negation]]
 deployed, and `main` plus the tags `rmx--v0.92.0`, `rmx--v0.93.0`, `rmx--v0.93.1` pushed (the lead, on the
 user's word, L590). {#active-goal-body}
 
-- **Agents running** (2026-12-09, session 67d35b17; name · type · branch · clone · base · brief, amendments in the clone's brief, L610):
-  - green-332 · ch-builder (GREEN of 33.2, telemetry retention) · `green-332` · `/Volumes/littlebig/refmatrix-green-332` · `9aca6315` + master `f45abc1f` · clone brief at `1de98cc7`; built at `455294a0`, mutant queue running; merges red-332 `59326274` (R7 `22a15e41`, R4 `f78b7389`) before its final guarded run.
-  - fix-667 · ch-builder (bug-667, additive: node edges added, concept links kept, bare-anchor concepts marked noise; L598, L622) · `fix-667` · `/Volumes/littlebig/refmatrix-fix-667` · `7f565a58` · `workflow/agents/fix-667.md` + its Ruling (`1ef0a9fa`).
-  - fix-261 · ch-builder (bug-261: every `.refmatrix/` gets a `.gitignore` of `*`) · `fix-261` · `/Volumes/littlebig/refmatrix-fix-261` · `7f565a58` · `workflow/agents/fix-261.md`.
-- **Idle, done today:** arch-365 (36.5's spec, approved), meas-struct (structure blocks, B = 6 KB), red-332, fix-541 (merged), chg-guards (merged), green-cf2 and bsd-cf2 (CF2 merged).
-- **0.94.0, narrowed by L622 (ship this week; usage 83% of the week on 2026-12-09):** state in [[plan-of-plans#queue]] rows 6b and 1o and the releases row. Next: merge green-332, fix-667 and fix-261; one ch-bsd release pass over the merges with no pass of their own (33.2's L559 pass folded in); the go / no-go list; the cut, the full suite on `rmxtest7`; the deploy with fix-677 and fix-680 merged in its step, the cleanup, `rmx ingest` and the GMD re-derive.
-- **Rulings this session:** L617-L622. Next L is L623; next bug bug-724.
-- **Not this release:** plan-36 work waits for the deploy (L621, L622); `~/bin/claude-local` runs Claude Code on the local LM Studio model ([[reference_claude_local_launcher]]).
+- **Agents running** (2026-12-09, session 67d35b17; name · type · branch · clone · base · artifact · brief):
+  - mrg-0940 · ch-builder (kind: change: merge master into the two branches held for 0.94.0's deploy step) · `fix-677-m` (from fix-677 `75c93ab3`) and `fix-680-m` (from chg-lc's fix-680 `1a91dbe0`) · `/Volumes/littlebig/refmatrix-mrg-0940` · master `40aaf588` · two merge shas, one run each, summary `workflow/implementation_summaries/mrg-0940.md` · `workflow/agents/mrg-0940.md`. If this session restarts before it reports, re-dispatch a fresh ch-builder from that brief, told to resume from the clone's branches as they stand.
+- **Idle, done today:** green-332, fix-667, fix-261, fix-541, txt-0940, bsd-0940, full-0940, fix-0940a, fix-0940b, fix-0940c (all merged or reported).
+- **0.94.0 is deployed** (L624, `~/refmatrix` at `f5b2afb5`); the deploy step's rest is in the 0.94.0 release row ([[releases]]) and POP row 6b ([[plan-of-plans#queue]]): fix-677 and fix-680 merged after mrg-0940, a second pull and relaunch, the clone-row cleanup (fix-677's summary `#cleanup`), `rmx reingest --force --no-sessions` on this store, never `rmx vacuum` (bug-724), 35.0's rebuild check, then `claude plugin tag mod` at the deployed sha.
+- **Restart this session** once mrg-0940 has reported: its mod kept 0.93.2's verb hashes, so every rule fails open (bug-737, [[reference_restart_sessions_after_deploy]]).
+- **Rulings this session:** L617-L624. Next L is L625; next bug bug-739.
+- **Not this release:** plan-36 work and 0.95.0's fix groups start after the deploy step (L621, L622); `~/bin/claude-local` runs Claude Code on the local LM Studio model ([[reference_claude_local_launcher]]).
 
 ## This session {#did}
 
