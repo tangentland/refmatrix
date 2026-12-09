@@ -107,3 +107,31 @@ limits: tool_calls=440 commits=17 lane_runs=7 active_min=280
   once, in your final message (L610).
 
 limits: tool_calls=520 commits=40 lane_runs=40 active_min=360
+- **A4 (2026-12-08, the lead; clone-only): L610's process texts, on `fix-719` after A3** (the
+  user: "do all of them"; ruling L610 on master, `workflow/ledgers/rulings.md`; proposal
+  `workflow/plans/overhead-cuts-2026-12-08.md`). First merge master (`d7abc65a` or later) into
+  `fix-719`: A1 and A2 are merged there. A change, one agent; same summary file, a section
+  `#l610`, `kind: change`. Census each rule with `rmx-master grep` before editing, and change
+  every place that states it, packaged templates included (each with its version and
+  `templates/VERSIONS.json` row), then regenerate what `install-hooks` renders:
+  1. **Cut 1, one-agent BULLSHIT rounds:** a ch-bsd BULLSHIT round is one agent, the area owner,
+     writing the test from ch-bsd's probe and fixing it; RED and GREEN stay for a feature's first
+     build and a class fix; ch-bsd's confirm stays for shared code. Sites include the practice
+     stance (`src/refmatrix/templates/practices/tdd/stance.md`, rendered into CLAUDE.md),
+     CLAUDE.md `#task-completion-workflow` and `#before-commit`, `dispatch-red-green`,
+     `bsd-pass`, PROJECT_PROFILE `#agents`, process-v2, ORCHESTRATION and the overlays.
+  2. **Cut 3, amendments in the clone only**, in the brief skill and ORCHESTRATION.
+  3. **Cut 4, report once:** an agent reports in its final message; SendMessage only to ask or
+     to say it is blocked. Sites include the ch-* overlays and any brief template.
+  4. **Cut 5, the POP at merges and releases only:** ORCHESTRATION and any text that has the lead
+     record a dispatch in the POP (the save-state command's step 1a, if rmx renders it).
+  5. **Cut 6, MEH stays in the report:** `bsd-pass` ("SKETCHY and MEH become bug rows"),
+     CLAUDE.md item 4, process-v2; a MEH gets a registry row only at a second sighting.
+  6. **Cut 7, fold at release:** `scripts/checks/impressions-cap.sh` and its unit text: cap 80,
+     folded once per release (a `release-deploy` checklist step); the ch-bsd overlay and
+     template lines that say 50; `tests/test_gmd_anchor_parity.py` if it pins 50.
+  Cut 2 (the limits) is chg-lc's code; leave the brief skill's limits item to it. Run the tests
+  that read these texts once, as your final run (guards on, L609), in the background. Report
+  once, in your final message.
+
+limits: tool_calls=700 commits=40 lane_runs=40 active_min=480
