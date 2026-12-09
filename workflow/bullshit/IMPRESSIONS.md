@@ -9,8 +9,6 @@ tags: [bsd, impressions]
 Window: the newest run bullets; this whole file is capped at 50 lines (`wc -l`). Fold the oldest bullets VERBATIM, ids unchanged, into one new `impression_bsd_ledger_*` memory, add one pointer line per folded id to [[bsd-impression-anchors]], and rewrite each `bsd-impressions#<id>` citation of a folded id to `bsd-impression-anchors#<id>`. Never delete an id.
 rel: related-to -> [[bsd-impression-anchors]]
 
-- 2026-11-15 (plan-31 31b r1): "Taken whole by reference" has to be checked against the source's ACs, mutations and census record, not its prose. The prose came across; the ACs did not. {#imp-whole-by-reference-check-the-acs}
-- 2026-11-15 (plan-31 31b r1): A producer census is not hypothetical when the store already holds 15,898 evidence-less edges on the verb. Find the writer (`link_part_of`) before you accept "one shipped entry". {#imp-census-find-the-writer}
 - 2026-11-15 (plan-31 31b r1): When a probe copies a store to compare replicas, keep the project directory's name, or the partition re-scope fakes the result. {#imp-replica-probe-keeps-dir-name}
 - 2026-11-15 (plan-31 31b r2): A fix that removes a broad purge also removes everything that purge was silently cleaning up. List what the purge deleted before accepting its replacement. {#imp-dropped-purge-drops-its-cleanup}
 - 2026-11-15 (plan-31 31b r2): A freshness gate keyed on a stamp that every incremental pass refreshes proves nothing about a full re-derive. Ask which writer is the only one that sets the thing the gate reads. {#imp-gate-on-the-only-writer}
@@ -48,3 +46,5 @@ rel: related-to -> [[bsd-impression-anchors]]
 - 2026-12-08 (34.2 pass): GREEN'S RIGHT FIX BEYOND THE SPEC (gmd_syntax.py in the derive sets) WAS MUTATION-INVISIBLE, 182 tests passing without it: the second sighting of imp-unpinned-defensive-guard. Mutate every spec issue a builder fixes in src/. {#imp-beyond-spec-fix-unpinned-again}
 - 2026-12-08 (26.5 pass): A RECORD OF "WHAT I WROTE" READ BACK FROM DISK AFTER THE LAST WRITE ALSO RECORDS EVERY CONCURRENT WRITE AS YOURS: the rollback then restores over it with no aside. Hash what the step wrote (the manifest's sha for a move), never the disk afterwards. {#imp-record-what-you-wrote}
 - 2026-12-08 (26.5 pass): A ROLLBACK THAT STAGES "WHAT IT TOUCHED" IN A PARTLY TRACKED REPO ADDS EVERY UNTRACKED FILE: invert the apply's staged set instead (409 `A` on the live layout). {#imp-rollback-stages-the-inverse}
+- 2026-12-08 (G11a pass): A REMEDY'S PASS CONTROLS MUST BE REAL ROWS: every control named an exception class, so a reader too narrow for the project's own E column passed review. Copy three real notes rows into the controls. {#imp-controls-from-real-rows}
+- 2026-12-08 (G11a pass): A MERGE-SHAPE FIX NEEDS BRANCH-INTO-BRANCH: master-into-branch and branch-into-master were tested; RED↔GREEN after a master merge is the shape that broke. {#imp-branch-into-branch}
