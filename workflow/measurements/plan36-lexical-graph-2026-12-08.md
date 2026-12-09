@@ -47,7 +47,12 @@ Every other arm fails the rule:
 
 The lexical graph does give the bridge the structural graph lacked: 62% to 75% of pool items
 have a lexical edge to a code function. But PPR through it ranks priors no better than BM25
-does. {#answer}
+does.
+
+**The file-to-file code graph (the lead's correction) passes nothing either** ([[#file]]).
+L-file reaches 5 and 7, H-file 5 and 9, and G2-file equals G2. G2f-file, with registry
+Files-cell paths joined to files, reaches 0 and 3, and B0 beats it at 2 KB (p = 0.031).
+{#answer}
 
 ## Pre-registration {#prereg}
 
@@ -290,6 +295,57 @@ undirected edge counts once each way) and 1,016 nodes that have no text. {#graph
 
 {#graphs-list}
 
+## The file-level code graph {#file}
+
+Pre-registered in [[#prereg-file]]. Script `filegraph.py`, output `run-output-filegraph.txt`,
+run 2026-12-08 in 284 s. B0 and S equal `arms.py`'s. {#file-lead}
+
+| arm | 1 KB | 2 KB | 4 KB | p against B0, 2 KB / 4 KB | its function-level twin, 2 / 4 KB |
+|---|---|---|---|---|---|
+| L-file | 4 | 5 [0.05, 0.23] | 7 [0.08, 0.28] | 1.000 (5:6) / 1.000 (6:7) | L 4 / 6 (p 1.0, 1.0) |
+| H-file | 3 | 5 [0.05, 0.23] | 9 [0.11, 0.33] | 1.000 (5:6) / 1.000 (6:5) | H 7 / 9 (p 0.625, 1.0) |
+| G2-file | 2 | 3 | 4 | 0.375 / 0.289 (B0 ahead) | G2 3 / 4: the same rows |
+| G2f-file | 0 | **0** | 3 | **0.031 (0:6, B0 ahead)** / 0.227 (3:8) | G2f 3 / 4 |
+| L-file-split (sensitivity) | 4 | 6 | 7 | 1.000 / 1.000 | |
+| H-file-split (sensitivity) | 3 | 6 | 13 | 1.000 / 0.302 (10:5) | |
+| H-file-w1 (sensitivity) | 4 | 6 | 8 | 1.000 / 1.000 | |
+
+{#file-table}
+
+- **No file-level arm passes.** The one significant result runs the wrong way: B0 beats
+  G2f-file at 2 KB (6 rows to 0, p = 0.031). Against S, G2-file and G2f-file lose (p 0.039 and
+  0.023; 0.001 and 0.021), and L-file and H-file are not separable from it (p ≥ 0.21).
+- **G2-file equals G2.** The code side still reaches no lesson without an edge from a lesson
+  to a file.
+- **G2f-file supplies that edge, and the edge crowds out the rest.** Files-cell paths join 100
+  to 383 registry rows to `src` files per cut, and the 1-hop scope grows from a median 3 to 72
+  items (2 hops: 245). Walk counts then rank the registry rows that name the cue's files ahead
+  of everything else. 16 priors come into scope at 2 hops (G2: 7), but the block holds
+  registry rows that are not priors, and reaches 0 and 3 of 46.
+- **File nodes make L narrow, and cut the bridge.** A file's vector is its identifiers only,
+  so only 2% to 3% of pool items have a lexical edge to a file (37 of 1,432 at the last cut),
+  against 62% to 75% when function nodes carried their source text. L-file's 2-hop ceiling is a
+  median 19 pool items (8 priors), H-file's 40 (9 priors), against 711 and 849 at function
+  level. Reach barely moves: L-file 5 and 7 against L's 4 and 6.
+
+{#file-list}
+
+| file graph at the last cut (`62a30d04`) | |
+|---|---|
+| `src` files | 121 (72 at the first cut) |
+| directed edges by kind | calls only 1,820; both 477; imports only 123 |
+| undirected pairs | 1,941 |
+| degree median / p99 / max | 29 / 94 / 104 |
+| top hubs | `pagerank.py` 104, `jsonl_ledger.py` 96, `verbs.py` 89, `daemon.py` 87, `store.py` 84, `instructions.py` 76, `cli/__init__.py` 75 |
+
+{#file-graph-table}
+
+The top hub is an artefact of resolving calls by name. `pagerank.py` defines `get`, `items` and
+`values` on its adjacency view, so every file that calls `dict.get` or `.items()` gains an
+edge to it. A file graph built by name needs a stoplist of builtin method names or type
+resolution before it can be trusted as a scope. H-file's hubs are the GMD ones (`bug_registry`
+762, the ch-bsd reports' `#findings` sections, `ledger-rulings#rulings`). {#file-hub-note}
+
 ## Verdict under the rule {#verdict}
 
 - **SP meets the rule at 4 KB** (19 against 8 of 46, p = 0.0074), and no other arm does (R1u,
@@ -301,6 +357,10 @@ undirected edge counts once each way) and 1,016 nodes that have no text. {#graph
   confirmation.
 - **The lexical graph is not a better scope or order** than plain BM25 (R1u beats L at 4 KB,
   p = 0.039), and joining it to the structural graph (H) does not change that.
+- **The file-to-file code graph changes nothing** ([[#file]]). L-file reaches 5 and 7, H-file 5
+  and 9, G2-file the same rows as G2 (3 and 4). G2f-file reaches 0 and 3, and B0 beats it at
+  2 KB (p = 0.031). None passes, and with them 14 tests stand under the rule. SP's 0.0074
+  remains the only pass.
 
 {#verdict-list}
 

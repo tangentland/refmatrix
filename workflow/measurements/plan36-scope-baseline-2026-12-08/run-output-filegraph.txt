@@ -1,0 +1,219 @@
+in-pool rows: 46; B0 and S equal arms.py's for every author and budget: yes
+
+== reach per arm (Wilson 95%); -split, -w1 and -h3 are outside the rule
+  B0           1K 4/46 [0.03,0.20]; 2K 6/46 [0.06,0.26]; 4K 8/46 [0.09,0.31]; retrieval 3/4/5, salience 1/2/3; prior rank median 349, in scope 46
+  S            1K 4/46 [0.03,0.20]; 2K 11/46 [0.14,0.38]; 4K 13/46 [0.17,0.43]; retrieval 3/9/11, salience 1/2/2; prior rank median 134, in scope 42
+  L-file       1K 4/46 [0.03,0.20]; 2K 5/46 [0.05,0.23]; 4K 7/46 [0.08,0.28]; retrieval 1/2/4, salience 3/3/3; prior rank median 334, in scope 46
+  H-file       1K 3/46 [0.02,0.18]; 2K 5/46 [0.05,0.23]; 4K 9/46 [0.11,0.33]; retrieval 1/2/5, salience 2/3/4; prior rank median 132, in scope 46
+  G2-file      1K 2/46 [0.01,0.15]; 2K 3/46 [0.02,0.18]; 4K 4/46 [0.03,0.20]; retrieval 0/0/1, salience 2/3/3; prior rank median -, in scope 7
+  G2f-file     1K 0/46 [0.00,0.08]; 2K 0/46 [0.00,0.08]; 4K 3/46 [0.02,0.18]; retrieval 0/0/3, salience 0/0/0; prior rank median -, in scope 16
+  G2-file-h3   1K 2/46 [0.01,0.15]; 2K 3/46 [0.02,0.18]; 4K 3/46 [0.02,0.18]; retrieval 0/0/0, salience 2/3/3; prior rank median -, in scope 17
+  G2f-file-h3  1K 0/46 [0.00,0.08]; 2K 0/46 [0.00,0.08]; 4K 0/46 [0.00,0.08]; retrieval 0/0/0, salience 0/0/0; prior rank median -, in scope 23
+  L-file-split 1K 4/46 [0.03,0.20]; 2K 6/46 [0.06,0.26]; 4K 7/46 [0.08,0.28]; retrieval 1/3/4, salience 3/3/3; prior rank median 326, in scope 46
+  H-file-split 1K 3/46 [0.02,0.18]; 2K 6/46 [0.06,0.26]; 4K 13/46 [0.17,0.43]; retrieval 1/2/8, salience 2/4/5; prior rank median 195, in scope 46
+  H-file-w1    1K 4/46 [0.03,0.20]; 2K 6/46 [0.06,0.26]; 4K 8/46 [0.09,0.31]; retrieval 2/3/5, salience 2/3/3; prior rank median 127, in scope 46
+
+== pairs: both / first only / second only; exact McNemar two-sided p
+  B0 vs L-file 1K: both 0, B0 only 4, L-file only 4; p = 1.0000
+  B0 vs L-file 2K: both 0, B0 only 6, L-file only 5; p = 1.0000
+    B0 only: ['315-r1-S4', 'bug-224', 'bug-278', 'bug-564', 't03-r1-S3', 't06-r1-b-2']; L-file only: ['0902-r1-B1', '0904-B2', 'bug-199', 'bug-254', 'bug-634']
+  B0 vs L-file 4K: both 1, B0 only 7, L-file only 6; p = 1.0000
+    B0 only: ['315-r1-S4', 'bug-224', 'bug-278', 'bug-564', 'cah-r1-s-2', 't03-r1-S3', 't06-r1-b-2']; L-file only: ['0902-r1-B1', '0904-B2', 'bug-198', 'bug-199', 'bug-254', 'bug-634']
+  B0 vs H-file 1K: both 0, B0 only 4, H-file only 3; p = 1.0000
+  B0 vs H-file 2K: both 0, B0 only 6, H-file only 5; p = 1.0000
+    B0 only: ['315-r1-S4', 'bug-224', 'bug-278', 'bug-564', 't03-r1-S3', 't06-r1-b-2']; H-file only: ['0902-r1-B1', '0904-B2', 'bug-199', 'bug-254', 'bug-634']
+  B0 vs H-file 4K: both 3, B0 only 5, H-file only 6; p = 1.0000
+    B0 only: ['315-r1-S4', 'bug-564', 'cah-r1-s-2', 't03-r1-B1', 't06-r1-b-2']; H-file only: ['0902-r1-B1', '0904-B2', 'bug-199', 'bug-208', 'bug-254', 'bug-634']
+  B0 vs G2-file 1K: both 1, B0 only 3, G2-file only 1; p = 0.6250
+  B0 vs G2-file 2K: both 2, B0 only 4, G2-file only 1; p = 0.3750
+    B0 only: ['315-r1-S4', 'bug-224', 'bug-278', 'bug-564']; G2-file only: ['t06-r1-b-1']
+  B0 vs G2-file 4K: both 2, B0 only 6, G2-file only 2; p = 0.2891
+    B0 only: ['315-r1-S4', 'bug-224', 'bug-278', 'bug-564', 'cah-r1-s-2', 't03-r1-B1']; G2-file only: ['31a-spec-r1-B2', 't06-r1-b-1']
+  B0 vs G2f-file 1K: both 0, B0 only 4, G2f-file only 0; p = 0.1250
+  B0 vs G2f-file 2K: both 0, B0 only 6, G2f-file only 0; p = 0.0312
+    B0 only: ['315-r1-S4', 'bug-224', 'bug-278', 'bug-564', 't03-r1-S3', 't06-r1-b-2']; G2f-file only: []
+  B0 vs G2f-file 4K: both 0, B0 only 8, G2f-file only 3; p = 0.2266
+    B0 only: ['315-r1-S4', 'bug-224', 'bug-278', 'bug-564', 'cah-r1-s-2', 't03-r1-B1', 't03-r1-S3', 't06-r1-b-2']; G2f-file only: ['bug-199', 'cah-r1-b-1', 'cah-r1-b-2']
+  B0 vs L-file-split 1K: both 0, B0 only 4, L-file-split only 4; p = 1.0000
+  B0 vs L-file-split 2K: both 0, B0 only 6, L-file-split only 6; p = 1.0000
+    B0 only: ['315-r1-S4', 'bug-224', 'bug-278', 'bug-564', 't03-r1-S3', 't06-r1-b-2']; L-file-split only: ['0902-r1-B1', '0904-B2', 'bug-198', 'bug-199', 'bug-254', 'bug-634']
+  B0 vs L-file-split 4K: both 0, B0 only 8, L-file-split only 7; p = 1.0000
+    B0 only: ['315-r1-S4', 'bug-224', 'bug-278', 'bug-564', 'cah-r1-s-2', 't03-r1-B1', 't03-r1-S3', 't06-r1-b-2']; L-file-split only: ['0902-r1-B1', '0904-B2', '311r6-r1-B2', 'bug-198', 'bug-199', 'bug-254', 'bug-634']
+  B0 vs H-file-split 1K: both 0, B0 only 4, H-file-split only 3; p = 1.0000
+  B0 vs H-file-split 2K: both 1, B0 only 5, H-file-split only 5; p = 1.0000
+    B0 only: ['315-r1-S4', 'bug-224', 'bug-278', 'bug-564', 't06-r1-b-2']; H-file-split only: ['0902-r1-B1', '0904-B2', 'bug-199', 'bug-254', 'bug-634']
+  B0 vs H-file-split 4K: both 3, B0 only 5, H-file-split only 10; p = 0.3018
+    B0 only: ['315-r1-S4', 'bug-564', 'cah-r1-s-2', 't03-r1-B1', 't06-r1-b-2']; H-file-split only: ['0902-r1-B1', '0904-B2', '311-r1-B1', '311r6-r1-B2', '31b-spec-r1-B2', 'bug-198', 'bug-199', 'bug-254', 'bug-634', 't02-r1-B2']
+  B0 vs H-file-w1 1K: both 0, B0 only 4, H-file-w1 only 4; p = 1.0000
+  B0 vs H-file-w1 2K: both 0, B0 only 6, H-file-w1 only 6; p = 1.0000
+    B0 only: ['315-r1-S4', 'bug-224', 'bug-278', 'bug-564', 't03-r1-S3', 't06-r1-b-2']; H-file-w1 only: ['0902-r1-B1', '0904-B2', 'bug-199', 'bug-208', 'bug-254', 'bug-634']
+  B0 vs H-file-w1 4K: both 2, B0 only 6, H-file-w1 only 6; p = 1.0000
+    B0 only: ['315-r1-S4', 'bug-564', 'cah-r1-s-2', 't03-r1-B1', 't03-r1-S3', 't06-r1-b-2']; H-file-w1 only: ['0902-r1-B1', '0904-B2', 'bug-199', 'bug-208', 'bug-254', 'bug-634']
+  B0 vs G2-file-h3 1K: both 1, B0 only 3, G2-file-h3 only 1; p = 0.6250
+  B0 vs G2-file-h3 2K: both 2, B0 only 4, G2-file-h3 only 1; p = 0.3750
+    B0 only: ['315-r1-S4', 'bug-224', 'bug-278', 'bug-564']; G2-file-h3 only: ['t06-r1-b-1']
+  B0 vs G2-file-h3 4K: both 2, B0 only 6, G2-file-h3 only 1; p = 0.1250
+    B0 only: ['315-r1-S4', 'bug-224', 'bug-278', 'bug-564', 'cah-r1-s-2', 't03-r1-B1']; G2-file-h3 only: ['t06-r1-b-1']
+  B0 vs G2f-file-h3 1K: both 0, B0 only 4, G2f-file-h3 only 0; p = 0.1250
+  B0 vs G2f-file-h3 2K: both 0, B0 only 6, G2f-file-h3 only 0; p = 0.0312
+    B0 only: ['315-r1-S4', 'bug-224', 'bug-278', 'bug-564', 't03-r1-S3', 't06-r1-b-2']; G2f-file-h3 only: []
+  B0 vs G2f-file-h3 4K: both 0, B0 only 8, G2f-file-h3 only 0; p = 0.0078
+    B0 only: ['315-r1-S4', 'bug-224', 'bug-278', 'bug-564', 'cah-r1-s-2', 't03-r1-B1', 't03-r1-S3', 't06-r1-b-2']; G2f-file-h3 only: []
+  L vs L-file 1K: both 3, L only 0, L-file only 1; p = 1.0000
+  L vs L-file 2K: both 3, L only 1, L-file only 2; p = 1.0000
+    L only: ['h1c2-r1-B1']; L-file only: ['bug-254', 'bug-634']
+  L vs L-file 4K: both 4, L only 2, L-file only 3; p = 1.0000
+    L only: ['b318-r1-B1', 'h1c2-r1-B1']; L-file only: ['bug-198', 'bug-254', 't03-r1-B1']
+  H vs H-file 1K: both 2, H only 3, H-file only 1; p = 0.6250
+  H vs H-file 2K: both 4, H only 3, H-file only 1; p = 0.6250
+    H only: ['315-r1-S4', 'bug-224', 'bug-278']; H-file only: ['bug-254']
+  H vs H-file 4K: both 6, H only 3, H-file only 3; p = 1.0000
+    H only: ['311-r1-B1', '315-r1-S4', 'h1c2-r1-B1']; H-file only: ['bug-208', 'bug-254', 't03-r1-S3']
+  G2 vs G2-file 1K: both 2, G2 only 0, G2-file only 0; p = 1.0000
+  G2 vs G2-file 2K: both 3, G2 only 0, G2-file only 0; p = 1.0000
+  G2 vs G2-file 4K: both 4, G2 only 0, G2-file only 0; p = 1.0000
+  G2 vs G2f-file 1K: both 0, G2 only 2, G2f-file only 0; p = 0.5000
+  G2 vs G2f-file 2K: both 0, G2 only 3, G2f-file only 0; p = 0.2500
+    G2 only: ['t03-r1-S3', 't06-r1-b-1', 't06-r1-b-2']; G2f-file only: []
+  G2 vs G2f-file 4K: both 0, G2 only 4, G2f-file only 3; p = 1.0000
+    G2 only: ['31a-spec-r1-B2', 't03-r1-S3', 't06-r1-b-1', 't06-r1-b-2']; G2f-file only: ['bug-199', 'cah-r1-b-1', 'cah-r1-b-2']
+  G2-file vs G2f-file 1K: both 0, G2-file only 2, G2f-file only 0; p = 0.5000
+  G2-file vs G2f-file 2K: both 0, G2-file only 3, G2f-file only 0; p = 0.2500
+    G2-file only: ['t03-r1-S3', 't06-r1-b-1', 't06-r1-b-2']; G2f-file only: []
+  G2-file vs G2f-file 4K: both 0, G2-file only 4, G2f-file only 3; p = 1.0000
+    G2-file only: ['31a-spec-r1-B2', 't03-r1-S3', 't06-r1-b-1', 't06-r1-b-2']; G2f-file only: ['bug-199', 'cah-r1-b-1', 'cah-r1-b-2']
+  S vs L-file 1K: both 0, S only 4, L-file only 4; p = 1.0000
+  S vs L-file 2K: both 0, S only 11, L-file only 5; p = 0.2101
+    S only: ['0930-B3', '315-r1-S4', '31a-spec-r1-B2', '31b-spec-r1-B2', 'bug-198', 'bug-224', 'bug-278', 'bug-564', 't02-r1-B2', 't03-r1-B1', 't03-r1-S3']; L-file only: ['0902-r1-B1', '0904-B2', 'bug-199', 'bug-254', 'bug-634']
+  S vs L-file 4K: both 2, S only 11, L-file only 5; p = 0.2101
+    S only: ['0910-B1', '0930-B3', '315-r1-S4', '31a-spec-r1-B2', '31b-spec-r1-B2', 'bug-200', 'bug-224', 'bug-278', 'bug-564', 't02-r1-B2', 't03-r1-S3']; L-file only: ['0902-r1-B1', '0904-B2', 'bug-199', 'bug-254', 'bug-634']
+  S vs H-file 1K: both 0, S only 4, H-file only 3; p = 1.0000
+  S vs H-file 2K: both 0, S only 11, H-file only 5; p = 0.2101
+    S only: ['0930-B3', '315-r1-S4', '31a-spec-r1-B2', '31b-spec-r1-B2', 'bug-198', 'bug-224', 'bug-278', 'bug-564', 't02-r1-B2', 't03-r1-B1', 't03-r1-S3']; H-file only: ['0902-r1-B1', '0904-B2', 'bug-199', 'bug-254', 'bug-634']
+  S vs H-file 4K: both 3, S only 10, H-file only 6; p = 0.4545
+    S only: ['0910-B1', '0930-B3', '315-r1-S4', '31a-spec-r1-B2', '31b-spec-r1-B2', 'bug-198', 'bug-200', 'bug-564', 't02-r1-B2', 't03-r1-B1']; H-file only: ['0902-r1-B1', '0904-B2', 'bug-199', 'bug-208', 'bug-254', 'bug-634']
+  S vs G2-file 1K: both 1, S only 3, G2-file only 1; p = 0.6250
+  S vs G2-file 2K: both 1, S only 10, G2-file only 2; p = 0.0386
+    S only: ['0930-B3', '315-r1-S4', '31a-spec-r1-B2', '31b-spec-r1-B2', 'bug-198', 'bug-224', 'bug-278', 'bug-564', 't02-r1-B2', 't03-r1-B1']; G2-file only: ['t06-r1-b-1', 't06-r1-b-2']
+  S vs G2-file 4K: both 2, S only 11, G2-file only 2; p = 0.0225
+    S only: ['0910-B1', '0930-B3', '315-r1-S4', '31b-spec-r1-B2', 'bug-198', 'bug-200', 'bug-224', 'bug-278', 'bug-564', 't02-r1-B2', 't03-r1-B1']; G2-file only: ['t06-r1-b-1', 't06-r1-b-2']
+  S vs G2f-file 1K: both 0, S only 4, G2f-file only 0; p = 0.1250
+  S vs G2f-file 2K: both 0, S only 11, G2f-file only 0; p = 0.0010
+    S only: ['0930-B3', '315-r1-S4', '31a-spec-r1-B2', '31b-spec-r1-B2', 'bug-198', 'bug-224', 'bug-278', 'bug-564', 't02-r1-B2', 't03-r1-B1', 't03-r1-S3']; G2f-file only: []
+  S vs G2f-file 4K: both 0, S only 13, G2f-file only 3; p = 0.0213
+    S only: ['0910-B1', '0930-B3', '315-r1-S4', '31a-spec-r1-B2', '31b-spec-r1-B2', 'bug-198', 'bug-200', 'bug-224', 'bug-278', 'bug-564', 't02-r1-B2', 't03-r1-B1', 't03-r1-S3']; G2f-file only: ['bug-199', 'cah-r1-b-1', 'cah-r1-b-2']
+
+== reached rows at 2K / 4K
+  L-file 2K: ['0902-r1-B1', '0904-B2', 'bug-199', 'bug-254', 'bug-634']
+  L-file 4K: ['0902-r1-B1', '0904-B2', 'bug-198', 'bug-199', 'bug-254', 'bug-634', 't03-r1-B1']
+  H-file 2K: ['0902-r1-B1', '0904-B2', 'bug-199', 'bug-254', 'bug-634']
+  H-file 4K: ['0902-r1-B1', '0904-B2', 'bug-199', 'bug-208', 'bug-224', 'bug-254', 'bug-278', 'bug-634', 't03-r1-S3']
+  G2-file 2K: ['t03-r1-S3', 't06-r1-b-1', 't06-r1-b-2']
+  G2-file 4K: ['31a-spec-r1-B2', 't03-r1-S3', 't06-r1-b-1', 't06-r1-b-2']
+  G2f-file 2K: []
+  G2f-file 4K: ['bug-199', 'cah-r1-b-1', 'cah-r1-b-2']
+  G2-file-h3 2K: ['t03-r1-S3', 't06-r1-b-1', 't06-r1-b-2']
+  G2-file-h3 4K: ['t03-r1-S3', 't06-r1-b-1', 't06-r1-b-2']
+  G2f-file-h3 2K: []
+  G2f-file-h3 4K: []
+  L-file-split 2K: ['0902-r1-B1', '0904-B2', 'bug-198', 'bug-199', 'bug-254', 'bug-634']
+  L-file-split 4K: ['0902-r1-B1', '0904-B2', '311r6-r1-B2', 'bug-198', 'bug-199', 'bug-254', 'bug-634']
+  H-file-split 2K: ['0902-r1-B1', '0904-B2', 'bug-199', 'bug-254', 'bug-634', 't03-r1-S3']
+  H-file-split 4K: ['0902-r1-B1', '0904-B2', '311-r1-B1', '311r6-r1-B2', '31b-spec-r1-B2', 'bug-198', 'bug-199', 'bug-224', 'bug-254', 'bug-278', 'bug-634', 't02-r1-B2', 't03-r1-S3']
+  H-file-w1 2K: ['0902-r1-B1', '0904-B2', 'bug-199', 'bug-208', 'bug-254', 'bug-634']
+  H-file-w1 4K: ['0902-r1-B1', '0904-B2', 'bug-199', 'bug-208', 'bug-224', 'bug-254', 'bug-278', 'bug-634']
+
+== ceiling, scope and seeds (40 author blocks; pool median 1236)
+  L-file: pool items within 2 hops of the seeds, median 19 (max 78); rows whose prior is within 2 hops: 8/46
+  H-file: pool items within 2 hops of the seeds, median 40 (max 101); rows whose prior is within 2 hops: 9/46
+  G2-file scope: 1 hop 3 / 10; 2 hop 29 / 371; 3 hop 304 / 598
+  G2f-file scope: 1 hop 72 / 212; 2 hop 245 / 375; 3 hop 413 / 598
+  file seeds median 5 (max 20); blocks with no file seed 2
+
+== per cut: src files, file-graph edges by kind (directed pairs), undirected pairs, Files-cell rows; degree L-file, H-file (in+out), file graph [median, p99, max]; bridge (pool items with a lexical edge to a file)
+  2026-10-20 8824ae2f files 72, kinds {'both': 235, 'calls': 536, 'imports': 45}, pairs 642, cell rows 100; deg L [10, 33, 123], H [23, 93, 247], F [14, 59, 61]; bridge 20 of 831
+  2026-11-10 26d36f40 files 72, kinds {'both': 235, 'calls': 536, 'imports': 45}, pairs 642, cell rows 114; deg L [10, 34, 184], H [23, 93, 375], F [14, 59, 61]; bridge 20 of 929
+  2026-11-10 4a36200f files 75, kinds {'both': 266, 'calls': 584, 'imports': 46}, pairs 704, cell rows 146; deg L [10, 34, 203], H [23, 95, 413], F [14, 62, 64]; bridge 23 of 1001
+  2026-11-10 e0086d59 files 75, kinds {'both': 261, 'calls': 582, 'imports': 47}, pairs 703, cell rows 142; deg L [10, 33, 193], H [23, 93, 393], F [15, 62, 64]; bridge 23 of 983
+  2026-11-10 144bb6bc files 75, kinds {'both': 261, 'calls': 581, 'imports': 47}, pairs 702, cell rows 142; deg L [10, 34, 185], H [23, 94, 377], F [15, 62, 64]; bridge 24 of 978
+  2026-11-11 d1013600 files 75, kinds {'both': 268, 'calls': 591, 'imports': 48}, pairs 711, cell rows 157; deg L [10, 34, 204], H [23, 95, 415], F [14, 62, 64]; bridge 26 of 1063
+  2026-11-13 758bca15 files 75, kinds {'both': 268, 'calls': 591, 'imports': 48}, pairs 711, cell rows 160; deg L [10, 34, 207], H [23, 95, 421], F [14, 62, 64]; bridge 26 of 1083
+  2026-11-15 f3a508f1 files 78, kinds {'both': 282, 'calls': 682, 'imports': 51}, pairs 802, cell rows 187; deg L [10, 36, 260], H [23, 97, 527], F [15, 65, 68]; bridge 27 of 1232
+  2026-11-15 c4b44d0a files 78, kinds {'both': 282, 'calls': 682, 'imports': 51}, pairs 802, cell rows 188; deg L [10, 35, 259], H [23, 99, 525], F [15, 65, 68]; bridge 25 of 1236
+  2026-11-15 0ea7edc9 files 78, kinds {'both': 282, 'calls': 682, 'imports': 51}, pairs 802, cell rows 198; deg L [10, 36, 258], H [23, 100, 523], F [15, 65, 68]; bridge 25 of 1251
+  2026-11-15 81e2fe43 files 78, kinds {'both': 282, 'calls': 682, 'imports': 51}, pairs 802, cell rows 200; deg L [10, 35, 259], H [23, 101, 525], F [15, 65, 68]; bridge 26 of 1268
+  2026-11-15 606c0c83 files 78, kinds {'both': 282, 'calls': 682, 'imports': 51}, pairs 802, cell rows 194; deg L [10, 36, 258], H [23, 99, 523], F [15, 65, 68]; bridge 25 of 1246
+  2026-11-15 35cc08b7 files 78, kinds {'both': 282, 'calls': 682, 'imports': 51}, pairs 802, cell rows 199; deg L [10, 36, 259], H [23, 102, 525], F [15, 65, 68]; bridge 26 of 1266
+  2026-11-24 33825985 files 76, kinds {'both': 279, 'calls': 625, 'imports': 51}, pairs 750, cell rows 213; deg L [10, 35, 258], H [23, 100, 523], F [15, 63, 66]; bridge 25 of 1335
+  2026-11-24 a7b1d9bd files 76, kinds {'both': 279, 'calls': 625, 'imports': 51}, pairs 750, cell rows 213; deg L [10, 35, 258], H [23, 99, 523], F [15, 63, 66]; bridge 25 of 1336
+  2026-11-24 e4913e51 files 76, kinds {'both': 279, 'calls': 625, 'imports': 51}, pairs 750, cell rows 216; deg L [10, 35, 258], H [23, 99, 523], F [15, 63, 66]; bridge 26 of 1339
+  2026-11-24 774d3a54 files 76, kinds {'both': 279, 'calls': 625, 'imports': 51}, pairs 750, cell rows 217; deg L [10, 36, 258], H [23, 100, 523], F [15, 63, 66]; bridge 27 of 1343
+  2026-11-24 cd95974d files 76, kinds {'both': 281, 'calls': 642, 'imports': 51}, pairs 765, cell rows 227; deg L [10, 37, 258], H [23, 102, 523], F [15, 63, 66]; bridge 26 of 1355
+  2026-11-27 478b6ecb files 86, kinds {'both': 303, 'calls': 838, 'imports': 51}, pairs 934, cell rows 240; deg L [10, 37, 270], H [23, 103, 547], F [17, 68, 71]; bridge 27 of 1082
+  2026-11-27 0564f63e files 86, kinds {'both': 303, 'calls': 838, 'imports': 51}, pairs 934, cell rows 240; deg L [10, 36, 270], H [23, 103, 547], F [17, 68, 71]; bridge 27 of 1082
+  2026-11-27 6ace2566 files 86, kinds {'both': 303, 'calls': 838, 'imports': 51}, pairs 934, cell rows 240; deg L [10, 37, 270], H [23, 101, 547], F [17, 68, 71]; bridge 27 of 1082
+  2026-11-29 aacd28d3 files 90, kinds {'both': 328, 'calls': 1003, 'imports': 57}, pairs 1079, cell rows 249; deg L [10, 37, 277], H [23, 105, 561], F [20, 72, 75]; bridge 25 of 1101
+  2026-11-29 edad6f0a files 90, kinds {'both': 328, 'calls': 1003, 'imports': 57}, pairs 1079, cell rows 249; deg L [10, 37, 277], H [23, 103, 561], F [20, 72, 75]; bridge 25 of 1102
+  2026-11-29 e210834d files 90, kinds {'both': 328, 'calls': 1020, 'imports': 57}, pairs 1095, cell rows 256; deg L [10, 38, 277], H [23, 106, 561], F [20, 72, 75]; bridge 25 of 1110
+  2026-11-29 1dbcd069 files 87, kinds {'both': 313, 'calls': 895, 'imports': 52}, pairs 984, cell rows 247; deg L [10, 37, 269], H [23, 102, 545], F [18, 69, 72]; bridge 25 of 1095
+  2026-11-30 87cd6504 files 91, kinds {'both': 334, 'calls': 1046, 'imports': 58}, pairs 1119, cell rows 274; deg L [10, 36, 280], H [23, 103, 567], F [20, 73, 77]; bridge 27 of 1158
+  2026-11-30 fb058a8e files 110, kinds {'calls': 1446, 'both': 434, 'imports': 96}, pairs 1602, cell rows 265; deg L [10, 37, 281], H [23, 104, 569], F [24, 85, 95]; bridge 30 of 1193
+  2026-12-01 17e754ef files 113, kinds {'calls': 1520, 'both': 443, 'imports': 101}, pairs 1671, cell rows 292; deg L [10, 37, 281], H [23, 107, 602], F [25, 88, 98]; bridge 34 of 1242
+  2026-12-03 9069ec18 files 118, kinds {'calls': 1683, 'both': 464, 'imports': 111}, pairs 1817, cell rows 326; deg L [10, 37, 281], H [23, 106, 646], F [27, 92, 102]; bridge 39 of 1308
+  2026-12-03 dc9d690d files 118, kinds {'calls': 1683, 'both': 464, 'imports': 111}, pairs 1817, cell rows 331; deg L [10, 38, 281], H [23, 106, 651], F [27, 92, 102]; bridge 38 of 1313
+  2026-12-06 360e3ff4 files 119, kinds {'calls': 1741, 'both': 470, 'imports': 114}, pairs 1868, cell rows 350; deg L [10, 38, 281], H [23, 107, 683], F [27, 93, 103]; bridge 39 of 1351
+  2026-12-06 a8325fe4 files 121, kinds {'calls': 1797, 'both': 474, 'imports': 121}, pairs 1918, cell rows 359; deg L [10, 38, 281], H [23, 107, 698], F [27, 94, 104]; bridge 38 of 1366
+  2026-12-07 02cab87f files 121, kinds {'calls': 1798, 'both': 475, 'imports': 121}, pairs 1920, cell rows 362; deg L [10, 38, 281], H [23, 106, 713], F [27, 94, 104]; bridge 38 of 1390
+  2026-12-07 62a30d04 files 121, kinds {'calls': 1820, 'both': 477, 'imports': 123}, pairs 1941, cell rows 383; deg L [10, 38, 280], H [22, 108, 762], F [29, 94, 104]; bridge 37 of 1432
+  top hubs at 2026-12-07: file graph [('src/refmatrix/pagerank.py', 104), ('src/refmatrix/jsonl_ledger.py', 96), ('src/refmatrix/verbs.py', 89), ('src/refmatrix/daemon.py', 87), ('src/refmatrix/store.py', 84), ('src/refmatrix/instructions.py', 76), ('src/refmatrix/cli/__init__.py', 75), ('src/refmatrix/modelsrv.py', 70), ('src/refmatrix/watch.py', 68), ('src/refmatrix/__init__.py', 66)]
+    L-file [('g:bsd-impression-anchors#imp-i-did-it-too', 280), ('g:bsd-task-26.3-r1-savestate-subfolder#findings', 272), ('g:bsd-plan19-21-spec-rereview-r6-0e77da3#findings', 272), ('g:bsd-bug216-r2-25ceacd#findings', 271), ('g:bsd-bug111-r2-129366b#findings', 270), ('g:bsd-plan26-27-spec-review-r5-3ded49e#findings', 270), ('g:bsd-plan3-verbs-parity-r7-e0b7df6#findings', 179), ('g:6b-triage#prepass-rows', 162), ('g:bsd-311r6-c-b780f4a4#verdict-line', 142), ('g:bsd-i1d-r1-cea912ae#verdict-line', 138)]
+    H-file [('g:bug_registry', 762), ('g:bsd-impression-anchors#imp-i-did-it-too', 567), ('g:bsd-plan19-21-spec-rereview-r6-0e77da3#findings', 545), ('g:bsd-task-26.3-r1-savestate-subfolder#findings', 545), ('g:bsd-bug216-r2-25ceacd#findings', 543), ('g:bsd-bug111-r2-129366b#findings', 541), ('g:bsd-plan26-27-spec-review-r5-3ded49e#findings', 541), ('g:ledger-rulings#rulings', 540), ('g:plan-review-2026-11-13#lead', 485), ('g:finished-bugs', 432)]
+  bridge share over cuts 2%-3%
+
+== per row: class | B0 | S | L-file | H-file | G2-file | G2f-file (1/2/4K) | prior rank L-file / H-file / G2f-file
+  31a-spec-r1-B1 | sal | 000 | 000 | 000 | 000 | 000 | 000 | 334 / 553 / None
+  31a-spec-r1-B2 | ret | 000 | 011 | 000 | 000 | 001 | 000 | 232 / 72 / 217
+  31b-spec-r1-B1 | ret | 000 | 000 | 000 | 000 | 000 | 000 | 717 / 762 / None
+  31b-spec-r1-B2 | ret | 000 | 011 | 000 | 000 | 000 | 000 | 101 / 42 / None
+  t02-r1-B1 | ret | 000 | 000 | 000 | 000 | 000 | 000 | 1066 / 260 / None
+  t02-r1-B2 | ret | 000 | 011 | 000 | 000 | 000 | 000 | 253 / 55 / None
+  t03-r1-B1 | ret | 001 | 011 | 001 | 000 | 000 | 000 | 28 / 82 / None
+  t06-r1-b-1 | sal | 000 | 000 | 000 | 000 | 111 | 000 | 273 / 101 / 214
+  t06-r1-b-2 | sal | 011 | 000 | 000 | 000 | 011 | 000 | 1290 / 78 / 228
+  294a-r1-b-1 | ret | 000 | 000 | 000 | 000 | 000 | 000 | 1065 / 1134 / None
+  cah-r1-b-1 | ret | 000 | 000 | 000 | 000 | 000 | 001 | 629 / 81 / 17
+  cah-r1-b-2 | ret | 000 | 000 | 000 | 000 | 000 | 001 | 629 / 81 / 17
+  t02-r1-S3 | sal | 000 | 000 | 000 | 000 | 000 | 000 | 779 / 725 / 72
+  315-r1-S4 | ret | 111 | 111 | 000 | 000 | 000 | 000 | 192 / 39 / None
+  294a-r1-s-1 | ret | 000 | 000 | 000 | 000 | 000 | 000 | 659 / 1098 / None
+  cah-r1-s-2 | sal | 001 | 000 | 000 | 000 | 000 | 000 | 253 / 132 / None
+  t08-r1-S2 | ret | 000 | 000 | 000 | 000 | 000 | 000 | 569 / 664 / None
+  t03-r1-S3 | sal | 111 | 111 | 000 | 001 | 111 | 000 | 47 / 27 / 53
+  b318-r1-B1 | ret | 000 | 000 | 000 | 000 | 000 | 000 | 43 / 42 / 30
+  311r6-r1-B2 | ret | 000 | 000 | 000 | 000 | 000 | 000 | 83 / 50 / None
+  i1e-r1-B2 | sal | 000 | 000 | 000 | 000 | 000 | 000 | 501 / 734 / None
+  311-r1-B1 | sal | 000 | 000 | 000 | 000 | 000 | 000 | 117 / 41 / None
+  h1c2-r1-B1 | sal | 000 | 000 | 000 | 000 | 000 | 000 | 206 / 439 / 105
+  267e-B6 | ret | 000 | 000 | 000 | 000 | 000 | 000 | 613 / 308 / None
+  267-B5 | sal | 000 | 000 | 000 | 000 | 000 | 000 | 613 / 308 / None
+  0904-B2 | sal | 000 | 000 | 111 | 011 | 000 | 000 | 6 / 7 / 165
+  0910-B1 | ret | 000 | 001 | 000 | 000 | 000 | 000 | 438 / 371 / None
+  0930-B3 | sal | 000 | 011 | 000 | 000 | 000 | 000 | 1012 / 790 / None
+  0902-r1-B1 | sal | 000 | 000 | 111 | 111 | 000 | 000 | 2 / 1 / 51
+  bug-286 | ret | 000 | 000 | 000 | 000 | 000 | 000 | 596 / 664 / None
+  bug-278 | ret | 111 | 111 | 000 | 001 | 000 | 000 | 271 / 26 / None
+  bug-171 | sal | 000 | 000 | 000 | 000 | 000 | 000 | 406 / 294 / None
+  bug-285 | sal | 000 | 000 | 000 | 000 | 000 | 000 | 224 / 932 / None
+  bug-254 | ret | 000 | 000 | 011 | 011 | 000 | 000 | 10 / 10 / None
+  bug-208 | ret | 000 | 000 | 000 | 001 | 000 | 000 | 70 / 21 / 138
+  bug-199 | ret | 000 | 000 | 111 | 111 | 000 | 001 | 4 / 3 / 27
+  bug-253 | ret | 000 | 000 | 000 | 000 | 000 | 000 | 769 / 819 / 204
+  bug-198 | ret | 000 | 011 | 001 | 000 | 000 | 000 | 17 / 42 / None
+  bug-200 | ret | 000 | 001 | 000 | 000 | 000 | 000 | 966 / 239 / None
+  bug-224 | ret | 111 | 111 | 000 | 001 | 000 | 000 | 890 / 15 / None
+  bug-563 | ret | 000 | 000 | 000 | 000 | 000 | 000 | 1068 / 1243 / 48
+  bug-564 | ret | 011 | 011 | 000 | 000 | 000 | 000 | 962 / 262 / None
+  bug-565 | ret | 000 | 000 | 000 | 000 | 000 | 000 | 97 / 130 / 42
+  bug-575 | sal | 000 | 000 | 000 | 000 | 000 | 000 | 130 / 259 / None
+  bug-634 | sal | 000 | 000 | 111 | 111 | 000 | 000 | 1 / 1 / None
+  bug-649 | ret | 000 | 000 | 000 | 000 | 000 | 000 | 417 / 440 / None
