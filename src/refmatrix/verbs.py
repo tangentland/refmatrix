@@ -6022,6 +6022,10 @@ _INTERNAL_DECISION = ('user, 2026-10-06 (deferral row 47): "I\'m okay with inter
                       'harness/testing cli only commands"')
 INTERNAL_CLI: dict[tuple[str, ...], str] = {
     ("derive", "log"): f"derive-pass history for the operator — {_INTERNAL_DECISION}",
+    # Task 33.2 D3: the user's answer to the telemetry archive offer (archive or delete the
+    # offered segments); no agent deletes telemetry, subagents are read-only on live stores
+    ("telemetry", "retention"): (f"the user's answer to the telemetry archive offer (task 33.2 "
+                                 f"D3) — {_INTERNAL_DECISION}"),
     ("derive", "diff"): f"derive-pass impact diff — {_INTERNAL_DECISION}",
     ("derive", "status"): f"derive-pass state — {_INTERNAL_DECISION}",
     ("derive", "unstamp"): f"derive-pass repair switch — {_INTERNAL_DECISION}",
@@ -6177,10 +6181,6 @@ LEGACY_UNPAIRED: dict[tuple[str, ...], tuple[str, str]] = {
               ("audit-same-as",), ("queue",), ("queue", "clear")),
     **_legacy("maintenance", "catalog export and import",
               ("export",), ("import",), ("dump-log",)),
-    **_legacy("maintenance", "the user's answer to the telemetry archive offer (task 33.2 D3): "
-              "archive or delete offered segments; no agent deletes telemetry (subagents are "
-              "read-only on live stores)",
-              ("telemetry", "retention")),
     # -- harness: telemetry, logs, eval conditions and debugging.
     **_legacy("harness", "telemetry, log and debug inspection",
               ("telemetry",), ("cli-log",), ("log",), ("cctree",),

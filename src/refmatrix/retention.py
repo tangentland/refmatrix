@@ -1,7 +1,7 @@
 """Telemetry retention (task 33.2, plan-33 POP row 1o; spec
 `workflow/plans/plan-33-consolidation-and-gc-tasks/task-33.2-telemetry-retention.md`).
 
-Why. `cli.log` (66 MiB), `query.log` and `recall-events.jsonl` (156 MiB, 12.7 MiB a day) were
+Why. `cli.log` (66 MiB), `query.log` and the recall event log (156 MiB, 12.7 MiB a day) were
 bare appends never reaped, and `hook_failures.jsonl` grew under a persistent failure (bug-333).
 The rule (L450, L454, L537, Q289): the four ledgers rotate at 10 MiB; each class keeps 60 days
 or 128 MiB, whichever comes first; a segment past either is rolled up (kept forever) and then
@@ -23,7 +23,7 @@ The pieces, each the one home of its rule:
 - **The tick** (`tick`, D2 point 2): the backstop. A full run (the first tick of a daemon, then
   daily) finishes or starts a split, closes a class no daemon append closed, cuts a live file's
   rows past the keep time into a segment, rolls a grown segment's tail (point 7) and runs the
-  limits; every tick dispatches any event not yet done (a crash between a close and its
+  limits; every tick dispatches any event still undone (a crash between a close and its
   subscribers).
 - **The rollup** (`roll_segment`, D2 point 4, D4): one row per (segment, day, key) appended to
   `<class>.rollup.jsonl`, each carrying the byte range it covers (`from_byte`, `to_byte`), so a
@@ -33,8 +33,8 @@ The pieces, each the one home of its rule:
   retention`.
 - **Lifetime counts** (`class_units`): the rollup for what it covers, raw rows for the rest.
 
-Engine module (ADR 0006 L1): stdlib and `jsonl_ledger` at load; `telemetry` and `instructions`
-are imported inside the functions that need them (no import cycle at load).
+Engine module (ADR 0006 L1): stdlib, `jsonl_ledger`, and the ledgers' names from `telemetry`
+and `instructions` at load (each imports this module only inside a function, so no cycle).
 """
 from __future__ import annotations
 
@@ -46,12 +46,15 @@ import shutil
 import threading
 import time
 from pathlib import Path
-from typing import Any, Callable, Optional
+from typing import Any, Callable
 
 from refmatrix import jsonl_ledger
 
-CLASSES = ("cli.log", "query.log", "recall-events.jsonl", "hook_failures.jsonl")
-HOOK_FAILURES = "hook_failures.jsonl"
+# The names are their writers' (`telemetry`, `instructions`): one spelling each (task 21.1 AC-9)
+from refmatrix.instructions import HOOK_FAILURES_REL as HOOK_FAILURES  # noqa: E402
+from refmatrix.telemetry import CLI_LOG_NAME, EVENTS_NAME, LOG_NAME  # noqa: E402
+
+CLASSES = (CLI_LOG_NAME, LOG_NAME, EVENTS_NAME, HOOK_FAILURES)
 STATE_NAME = "telemetry-retention.json"
 
 SEGMENT_ENV = "RMX_TELEMETRY_SEGMENT_BYTES"
@@ -259,7 +262,7 @@ def _cls_state(st: dict, cls: str) -> dict:
 
 def row_day(cls: str, row: dict) -> "str | None":
     """A row's day (D2 point 3): its `ts` prefix for `cli.log` and `query.log` (local) and
-    `recall-events.jsonl` (UTC), the epoch's local day for `hook_failures.jsonl`."""
+    the recall event log (UTC), the epoch's local day for `hook_failures.jsonl`."""
     ts = row.get("ts")
     if cls == HOOK_FAILURES:
         if isinstance(ts, (int, float)) and not isinstance(ts, bool):
@@ -302,7 +305,7 @@ def row_key(cls: str, row: dict) -> "tuple[dict, dict | None]":
                  "invocation": row.get("invocation"), "outcome": row.get("outcome")},
                 {"latency_ms": lat if isinstance(lat, int) else 0,
                  "zero_rows": 1 if row.get("cardinality") == 0 else 0})
-    if cls == "recall-events.jsonl":
+    if cls == EVENTS_NAME:
         return ({"channel": row.get("channel"), "invocation": row.get("invocation"),
                  "stage": row.get("stage"), "scope": row.get("scope"),
                  "kind": row.get("kind")}, None)
@@ -444,7 +447,7 @@ def _sub_summary(root: Path, cls: str, seg: Path, reason: str) -> None:
                     or (cls == HOOK_FAILURES)))
     rate = f"{(100.0 * errs / n):.1f}%" if n else "n/a"
     extra = ""
-    if cls == "recall-events.jsonl":
+    if cls == EVENTS_NAME:
         prompts = sum(int(r.get("rows") or 0) for r in rows if isinstance(r.get("key"), dict)
                       and r["key"].get("stage") == "delivered")
         try:
@@ -476,7 +479,7 @@ def _record_close(root: Path, cls: str, seg: Path, reason: str) -> None:
 
 
 def dispatch(root: Path, cls: str, seg: Path, reason: str) -> "dict[str, str]":
-    """Run every registered subscriber not yet done for `seg`, in registration order, on THIS
+    """Run every registered subscriber that has not run for `seg`, in registration order, on THIS
     thread (the tick's). Each is recorded done (with its outcome) as it finishes, so a restart
     runs only what is missing; a raising one is one log line and a count in status, and the
     next one runs. Returns {subscriber: "ok" | "failed"} for the ones run now."""
@@ -823,8 +826,8 @@ def begin_splits(root: Path) -> "list[str]":
 
 def tick(root: Path, *, full: bool, catch_up: bool = True) -> None:
     """The daemon tick's retention step: a full run when due (else any split in flight is
-    finished), then the queued events and (`catch_up`, the interval tick's) every event not yet
-    done. A wake (a close, the daemon's start) passes `catch_up=False`: it runs only what
+    finished), then the queued events and (`catch_up`, the interval tick's) every event still
+    undone. A wake (a close, the daemon's start) passes `catch_up=False`: it runs only what
     raised it, and the backstop stays the interval's. Raises only for a state it cannot read
     (the caller logs it)."""
     root = Path(root)
@@ -1247,7 +1250,7 @@ def oldest_raw_day(root: Path, cls: str) -> "str | None":
 
 def lifetime_line(root: Path, classes=("query.log", "cli.log"),
                   since: "str | None" = None) -> "list[str]":
-    """D4: `rmx telemetry`'s and `--agent-usage`'s line of lifetime totals (the rollup plus
+    """D4: `rmx telemetry`'s line of lifetime totals (and its usage report's) (the rollup plus
     the raw rows it does not cover), and a line when the window starts before the oldest raw
     row on disk (older rows are counted only in the rollup)."""
     root = Path(root)

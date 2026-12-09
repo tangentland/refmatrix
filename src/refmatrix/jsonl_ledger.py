@@ -207,7 +207,7 @@ def read(path: Path) -> "tuple[list[dict], int]":
 
 # ---- task 33.2: segments, the class and its split (D1, D2, D5) ----------------------------------
 #
-# A telemetry ledger (`cli.log`, `query.log`, `recall-events.jsonl`, `hook_failures.jsonl`) is a
+# A telemetry ledger (the four `retention.CLASSES`) is a
 # CLASS: its closed segments `<name>.<seq>` (6 digits, increasing) and the live file `<name>`.
 # Only the store's daemon closes a segment (it passes `rotate_at`); every other writer only
 # appends. The daemon's tick splits a live file over twice the segment size through

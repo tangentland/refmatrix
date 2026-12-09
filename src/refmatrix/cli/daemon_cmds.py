@@ -1036,7 +1036,8 @@ def telemetry(ctx, since, top_queried, zero_results, as_context, window, agent_u
                 root, since=since, until=until, include_internal=include_internal,
                 by_session=by_session, expired_reads=_expired_reads(root)):
             click.echo(line)
-        _say_lifetime(root, ("query.log", "cli.log", "recall-events.jsonl"), since)
+        from refmatrix.telemetry import CLI_LOG_NAME, EVENTS_NAME, LOG_NAME
+        _say_lifetime(root, (LOG_NAME, CLI_LOG_NAME, EVENTS_NAME), since)
         return
 
     if as_context:
@@ -1213,9 +1214,8 @@ def _say_lifetime(root: Path, classes, since) -> None:
               help="Remove the offered segments after a yes (their rows stay in the rollup).")
 @click.option("--yes", is_flag=True, help="With --delete: no prompt.")
 @click.option("--class", "classes", multiple=True,
-              type=click.Choice(["cli.log", "query.log", "recall-events.jsonl",
-                                 "hook_failures.jsonl"]),
-              help="Only this class (repeatable).")
+              help="Only this class (repeatable): cli.log, query.log, the recall event log, "
+                   "hook_failures.jsonl.")
 def telemetry_retention(archive_dir, do_delete, yes, classes):
     """List the telemetry segments offered for archiving, or answer the offer (task 33.2 D3).
 
@@ -1230,6 +1230,10 @@ def telemetry_retention(archive_dir, do_delete, yes, classes):
     if archive_dir is not None and do_delete:
         raise click.UsageError("--archive and --delete are two answers; give one")
     root = _cli._root()
+    bad = [c for c in classes if c not in retention.CLASSES]
+    if bad:
+        raise click.BadParameter(f"{', '.join(bad)}: not a telemetry class "
+                                 f"({', '.join(retention.CLASSES)})", param_hint="--class")
     cls = tuple(classes) or retention.CLASSES
     try:
         for line in retention.listing(root, cls):
