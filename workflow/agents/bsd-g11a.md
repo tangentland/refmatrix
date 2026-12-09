@@ -59,3 +59,15 @@ and `ch-bsd-local` first. {#lead}
 limits: tool_calls=300 commits=6 lane_runs=4 active_min=180
 
 ## Amendments {#amendments}
+- **A1 (2026-12-08, the lead; clone-only, L610): pass 2 (the confirm) of G11a's round.** Fetch
+  green-g11a's head `9b8048fb` (`/Volumes/littlebig/refmatrix-green-g11a`, branch `green-g11a`)
+  and merge it into `bsd-g11a`. Per bsd-pass `#confirm`: check g11a-B1 and g11a-B2's fixes
+  (`a3f9edca`, `e9b6bc81`, `22400fb0`) and the code each touched, by probe; whether
+  0902-r1-B1 now closes (its six description-cell plants and the AC-id forms); S1 and S2. Read
+  green-g11a's summary `#a2` (the replay table, the 9 mutants): in particular the four new
+  35.4 stops it names (bug-691..693's tests named beside a description only) and the widened
+  `renamed`/`xfail` rule. Append `#confirm` to your report, its INDEX and last_run lines; any
+  new MEH stays in the report (L610). Report once, in your final message, with each finding's
+  level and the closing evidence (sha per OPEN row).
+
+limits: tool_calls=500 commits=40 lane_runs=40 active_min=300
