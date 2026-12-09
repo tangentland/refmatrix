@@ -223,3 +223,4 @@
 2026-12-08T17:40:10-0800 commit=9b8048fb verdict=DIRTY findings=5 (1B/0G/2S/3M; confirm of G11a A2: g11a-B1 open to the user, g11a-B2 and 0902-r1-B1 closed a3f9edca) report=bsd-g11a-92b08e4b.md#confirm
 2026-12-08T19:22:23-0800 commit=c1610b90 verdict=DIRTY findings=5 (0B/0G/1S/4M; confirm of 265-B1, S1, S2, M7, GO) report=bsd-265-d48720ad.md#confirm
 2026-12-08T21:48:04-0800 commit=e93951db verdict=DIRTY findings=8 (1B/0G/3S/4M; CF2 shared-code pass, NO-GO: cf2-B1 holds the merge; 0930-CF1 closes on the merge after B1's confirm) report=bsd-cf2-e93951db.md
+2026-12-08T23:02:21-0800 commit=32418aae verdict=DIRTY findings=3 (0B/0G/2S/1M; confirm of cf2-B1, GO; 0930-CF1 closes on CF2's merge) report=bsd-cf2-e93951db.md#confirm

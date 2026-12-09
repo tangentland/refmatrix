@@ -327,3 +327,106 @@ every site and fail on one it cannot read, not floor a list of known names."
 NO-GO: 8 findings (1 BULLSHIT, 0 GATE, 3 SKETCHY, 4 MEH). B1 holds the merge (small: one call
 form and R8's enumeration, then one confirm by probe). S2 and S3 are folded at the merge. After
 B1's confirm, CF2 merges and 0930-CF1 closes on its merge sha.
+
+## Confirm: pass 2 over e93951db..32418aae {#confirm}
+
+Written 2026-12-08T23:02-0800 by bsd-cf2 under brief A1 (`242117ee`). green-cf2 `32418aae`
+merged into `bsd-cf2` at `8a002639` (clean). Narrow (`bsd-pass` `#confirm`): cf2-B1 and the code
+its fix touched (`hooks._claude_hook_block`'s edit enqueue, its new guard), bug-593, and a glance
+at S1-S3. Probes in throwaway HOMEs and projects under the scratchpad (the config regenerated
+with the merged code, `/bin/sh` = bash 3.2 and `/bin/bash`); one lane run (`bsd-cf2-c-mut-mc2`,
+mini, `LANE_GUARDS=0`). GREEN's logs read in its clone: `green-cf2-a1-red`, `-mut-mc`,
+`-final3`, `-final4`. {#confirm-lead}
+
+**Verdict: GO.** cf2-B1 holds as fixed, and the fix also removes bug-593's cause. Two SKETCHY
+texts and one MEH in the touched code, none holding the merge. **0930-CF1 closes on CF2's merge
+sha.** {#confirm-verdict}
+
+### cf2-B1: holds {#confirm-b1}
+
+- **The call is read.** In a project regenerated with the merged code, `rmx_calls` gives the
+  enqueue entry `('sync', '--enqueue-only', '-f', '$p')`; the rmx-managed entries with no
+  visible call are the 5 that run scripts, each on the guard's exempt list; `--check` with a CF2
+  runtime: `234 of 234 rmx call(s) served` (233 + the enqueue).
+- **The guard fails its plant.** `test_every_rmx_managed_entry_names_a_call_the_judge_reads`,
+  committed alone at `17f4f2c8` (`green-cf2-a1-red`): `[render]` and `[planted-python]` both
+  failed, the enqueue named beside the plant.
+- **mc is killed.** Rebuilt on the merged head as `1363fcae` (`--enqueue-onlyX`):
+  `bsd-cf2-c-mut-mc2`, 4 failed, 14 passed: R8 (`test_every_rendered_rmx_call_is_in_its_own_manifest`),
+  R7 (`a served install fails or says a miss (1): [… has no option or value `rmx sync
+  --enqueue-onlyX` (PostToolUse) …]`) and GREEN's two served-install tests. GREEN's own
+  `green-cf2-mut-mc` (`801628c7`) agrees: R8 failed.
+
+### The touched code {#confirm-code}
+
+Run through the generated entry as Claude Code runs it (`<shell> -c`, the envelope on stdin,
+cwd the project), waiting for the backgrounded list:
+
+| case | result |
+|---|---|
+| Edit, `a b.txt` (a space), `/bin/sh` and `/bin/bash` | `dirty.queue`: `…/p4/a b.txt`; no row |
+| MultiEdit, `m one.txt` + an edit with `m two.txt` | both queued; no row |
+| a Write envelope of 3 MB | queued in 0.21 s; no row |
+| `tool_input` with no path | nothing queued; no row |
+| not JSON | one row, `exit 1`, `json.decoder.JSONDecodeError: …` (pipefail keeps python's status) |
+| a stub `rmx` failing `a-three` (exit 3) then `b-two` (exit 2) | one row, **`exit 2`**, stderr `Error: stub fails two` |
+
+`J=$(cat)` is read before the backgrounded list, so the list has the envelope.
+
+### bug-593: its cause is gone {#confirm-bug593}
+
+The same `space` envelope through the entry rendered at `e93951db` (python reading stdin inside
+`( … ) & disown`): one row, `exit 1`, `json.decoder.JSONDecodeError: Expecting value: line 1
+column 1 (char 0)`, nothing queued: bug-593's exact row. Through the merged entry: queued, no
+row. A copy of the live `hook_failures.jsonl`: 50 `sync enqueue` rows, all that error, from
+2026-12-06 16:25:53 to 18:39:57. The registry row is `withdrawn: never reproduced` with a
+guessed cause; it is now reproduced: the lead reopens it as fixed by the merge (cause: an
+asynchronous list without job control reads `/dev/null`; the first `) & disown` in `hooks.py`
+is `653476fc`). The one other backgrounded entry (the SessionStart primer) reads no envelope, and
+the generated `post-rewrite` reads its stdin before it backgrounds.
+
+### SKETCHY C-S1: the loop keeps the last failing status, and two comments say the worst {#confirm-s1}
+
+`8a002639:src/refmatrix/hooks.py:408` (`_claude_hook_block`) `"rmx sync --enqueue-only -f \"$p\" || s=$?; done; exit $s; }")`,
+introduced by `81efefb7`. The comments at lines 390 ("exits with the worst `rmx sync` status,
+as before") and 414, and green-cf2's summary ("the worst status kept"), say worst; the old code
+was `max(rc)`. The stub probe recorded `exit 2` after a 3. The row is counted either way and the
+report says its stderr, not its exit, so only the row's `exit` field is affected. Fix in the
+merge or as a one-line fold: `|| { r=$?; [ "$r" -gt "$s" ] && s=$r; }`, or the comments say
+"last". Misleading text (`#docs`).
+
+### SKETCHY C-S2: S1's new text names usage-error rows; a rollback re-says rows of every kind {#confirm-s2}
+
+ADR 0007 `#amend-15` ("a rollback across CF2 and the roll-forward after it still say usage-error
+rows again") and spec D4b ("say usage-error rows again") name the wrong rows. The older reader
+falls back to `dispatcher + capture` and says every row past it: on the live copy that was 239
+rows (`dispatcher failed 179 times`, 4 handoff, 6 report, 50 hook), almost none of them usage
+errors. The cause clause is right. Text: "say again every row past the `dispatcher` and
+`capture` counts", before the merge (33.2's GREEN tests from it).
+
+### MEH C-M1: the new guard counts an entry, not its calls {#confirm-m1}
+
+`_blind_entries` passes an entry that yields at least one need, so an entry with one visible
+call and one python-wrapped call passes; and an entry is exempt when its command contains an
+exempt name anywhere. No such entry exists today. (The census bsd-cf2 asked for has the same
+shape.)
+
+### S2, S3: folded {#confirm-folds}
+
+S2: R10 carries `repo_guard("code", "process")`; `scripts/repo-guards.py` over the merged
+`tests/`: 0 unmarked, 0 label gaps. S3: `#q-a` names no `--allow-skew`; `#amend-680b1` says the
+PATTERN names 680-B1. GREEN's run of record: `green-cf2-final3` at `86cf7a20` (1234 passed, 1
+xfailed, 2 failed in `test_docs_generated.py` on the stale README table) and
+`green-cf2-final4` at `2f1bfd8d` (README regenerated: that file plus 144 guards, 979 passed, 1
+xfailed); `86cf7a20..32418aae` changes only README and the summary.
+
+### For the lead to persist {#confirm-persist}
+
+- cf2-B1: `outcome: upheld`, `evidence: fixed 81efefb7` (the guard `17f4f2c8`; bsd-cf2's
+  confirm `#confirm-b1`), closed when reachable from master.
+- 0930-CF1: closes on CF2's merge sha.
+- bug-593: reopened and fixed by the merge (cause above).
+- C-S1 and C-S2: text or one line at the merge; otherwise bug rows (C-S1 green-cf2, C-S2 the
+  text's author). C-M1 stays here (L610).
+
+**Confirm: GO, 3 findings (0 BULLSHIT, 0 GATE, 2 SKETCHY, 1 MEH).** {#confirm-tally}
