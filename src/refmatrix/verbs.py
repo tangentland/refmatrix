@@ -6177,6 +6177,10 @@ LEGACY_UNPAIRED: dict[tuple[str, ...], tuple[str, str]] = {
               ("audit-same-as",), ("queue",), ("queue", "clear")),
     **_legacy("maintenance", "catalog export and import",
               ("export",), ("import",), ("dump-log",)),
+    **_legacy("maintenance", "the user's answer to the telemetry archive offer (task 33.2 D3): "
+              "archive or delete offered segments; no agent deletes telemetry (subagents are "
+              "read-only on live stores)",
+              ("telemetry", "retention")),
     # -- harness: telemetry, logs, eval conditions and debugging.
     **_legacy("harness", "telemetry, log and debug inspection",
               ("telemetry",), ("cli-log",), ("log",), ("cctree",),
