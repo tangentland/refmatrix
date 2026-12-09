@@ -24,7 +24,8 @@ work at the level of a plan's features, not of every change (the user, L385). {#
 ```
 plan ─▶ feature spec + RED tests ─▶ GREEN ─▶ tests clean ─▶ lead reads ─▶ merge ──────────┐
 registry row ─▶ triage ─┬▶ bug fix (one agent, no red run) ──▶ lead reads ─▶ merge ──────────┤
-                        └▶ major finding or class fix ─▶ RED and GREEN (above)             │
+                        └▶ class fix ─▶ RED and GREEN (above)                                │
+ch-bsd BULLSHIT ─▶ area owner: probe test, seen failing, fix ─▶ lead reads ─▶ merge ─────────┤
 change (one agent, no red run) ──────────────────────────────▶ lead reads ─▶ merge ──────────┤
    plan complete ─▶ ch-bsd over the plan's range (narrowing) ◀───────────────────────────────┤
    release ─▶ ch-bsd over the merged range ─▶ user go/no-go (pull-ins) ─▶ cut + full suite ◀─┘
@@ -34,15 +35,17 @@ change (one agent, no red run) ────────────────�
 
 | kind | what it is | spec | tests | hands | review |
 |---|---|---|---|---|---|
-| **Feature** | functionality a plan defines (its first build) | complete and concise, no page limit (L550): ACs + the RED test list | RED writes them, seen failing at a commit without the fix | RED and GREEN: two `ch-builder` instances (L392) | the lead reads the diff; ch-bsd at the plan's completion or the release |
+| **Feature** | functionality a plan defines (its first build) | complete and concise, no page limit (L550): ACs + the RED test list | RED writes them, seen failing at a commit without the fix: at about 8 RED rows or fewer the architect, with the spec in the same run (L613) | RED and GREEN in separate hands: the architect or a `ch-builder` RED, a `ch-builder` GREEN (L392, L613) | the lead reads the diff; ch-bsd at the plan's completion or the release |
 | **Change** | anything else small: one area, no new contract | none | the lead's brief names any test; no red run (L413, L414) | one agent | the lead reads the diff and the test output |
 | **Bug fix** | one registry row | none | the lead's brief names any test; the row's symptom is the seen-failing evidence; no red run (L413) | one agent | the lead reads the diff and the test output |
-| **Bug-fix group** | adjacent bugs fixed together (one mechanism or area) | the rows and their tests | the lead's brief names them; RED and GREEN only when the group holds a major finding or a class fix (L415) | one agent, or RED and GREEN under that condition | as the kind it runs as; the release pass covers it |
+| **Bug-fix group** | adjacent bugs fixed together (one mechanism or area) | the rows and their tests | the lead's brief names them; RED and GREEN only when the group holds a class fix (L415, L610) | one agent, or RED and GREEN under that condition | as the kind it runs as; the release pass covers it |
 
-**The dividing line (L415).** RED and GREEN in separate hands for **initial development** (a
-feature's first build, with its spec), a **major ch-bsd finding** (BULLSHIT or GATE) and a
-**pattern-driven action** (a PATTERN file's class fix, a CLASS-FIX row). **The efficient path**
-for every later bug and small change, SKETCHY and MEH bug rows included: one agent, the lead's
+**The dividing line (L415, amended by L610 and L613).** RED and GREEN in separate hands for
+**initial development** (a feature's first build, with its spec) and a **pattern-driven action**
+(a PATTERN file's class fix, a CLASS-FIX row). RED is the architect's, with the spec in the same
+run, for a spec of about 8 RED rows or fewer; a larger feature and a class fix take a RED agent;
+GREEN is always its own agent, and the lead writes no tests (L613). **The efficient path**
+for every later bug and small change, SKETCHY bug rows included: one agent, the lead's
 brief names any test, no red run, the agent runs it once at its committed sha, and the lead
 reviews the diff and the output before the merge. The `seen-failing` check reads the summary's
 declared kind (`kind: bug fix` or `kind: change` needs no E line; a feature does).
@@ -62,7 +65,8 @@ code. RED and GREEN stay for a feature's first build and a class fix. {#kinds-bo
 
 ## Testing {#testing}
 
-- **RED** (a feature's first build, a major finding, a class fix): seen failing at a commit
+- **RED** (a feature's first build, a class fix; by its architect at about 8 RED rows or fewer,
+  L613; and the one agent on a major ch-bsd finding, L610): seen failing at a commit
   holding the test, not the fix; the E line goes in the summary. **No red run** for a bug fix or
   a change (L413, L414): the registry symptom is its evidence, and the lead reviews the output.
 - **GREEN, or the single agent:** runs RED's tests and any it added, at its committed sha on a
@@ -85,7 +89,7 @@ code. RED and GREEN stay for a feature's first build and a class fix. {#kinds-bo
 - **Each iteration narrows:** pass 1 is the range; pass 2 checks pass 1's BULLSHIT fixes and the
   code each fix touched (L559: a fix that breaks its neighbour was invisible); a
   BULLSHIT left after pass 2 goes to the user. A feature that changes shared code (the daemon,
-  the store, hooks, the mod) also gets a ch-bsd pass over its own commits when it merges (L559). SKETCHY and MEH become bug rows, which the bug path
+  the store, hooks, the mod) also gets a ch-bsd pass over its own commits when it merges (L559). SKETCHY becomes a bug row, which the bug path
   triages into fixes and groups. L610: a MEH stays in the report and gets a row only at a second
   sighting; pass 2 runs on shared code only.
 - Severity is the `bsd-pass` skill's (code by consequence; a repeated instruction breach is
@@ -173,3 +177,10 @@ they show where the process is getting fat.
    not at a dispatch (cut 5); a MEH stays in the report until a second sighting (cut 6); the
    impressions window is capped at 80 lines and folded once per release (cut 7). Cut 2 (the run
    limits) is chg-lc's code.
+9. L612 (2026-12-08): an agent gets at most 4 rounds; each `- **A<n> …` amendment that gives it
+   new work is one, a `Raise`, `Ruling` or `Correction` is none, and past round 4 a fresh agent
+   takes the work (ORCHESTRATION `#rounds`, the `brief` skill `#amendments`). L613 (2026-12-08):
+   a feature of about 8 RED rows or fewer has its RED written by its architect, with the spec in
+   the same run; a larger feature and a class fix keep a RED agent; the lead writes no tests
+   (the stance, `dispatch-red-green`, `brief`, `ch-architect`, `ch-builder`, `CLAUDE.md`,
+   `PROJECT_PROFILE.md` `#agents`, ORCHESTRATION `#task`).

@@ -135,8 +135,8 @@ session's. Never `general-purpose` for rmx work (the packaged `general-purpose.m
 consumers until the mod build-out retires it).
 
 - `ch-bsd`: effort `xhigh`.
-- `ch-builder` (a change, a bug fix and a major ch-bsd finding as one agent, L413-L415, L610, and RED and GREEN of a feature's first build or a class fix as two instances with opposite briefs, L392): effort `high`, on Sonnet 5.5 (`model: sonnet`, L405).
-- `ch-architect`: on Opus 5.5 (`model: opus`, L389), effort `xhigh`, task specs and ADRs (the lead writes plans, L391).
+- `ch-builder` (a change, a bug fix and a major ch-bsd finding as one agent, L413-L415, L610, GREEN of a feature's first build or a class fix, and RED of a larger feature (more than about 8 RED rows) or a class fix, as two instances with opposite briefs, L392, L613): effort `high`, on Sonnet 5.5 (`model: sonnet`, L405).
+- `ch-architect`: on Opus 5.5 (`model: opus`, L389), effort `xhigh`, task specs and ADRs, and with the spec the RED tests of a feature of about 8 RED rows or fewer, seen failing on a lane and committed with it (L613; the lead writes plans, L391, and no tests).
 - `ch-runner` (lane suites, E-line comparison): effort `medium`, on Sonnet 5.5 (`model: sonnet`, L405).
 - A read-only lookup: effort `low` to `medium`.
 - `general-purpose`: Never, for rmx work.

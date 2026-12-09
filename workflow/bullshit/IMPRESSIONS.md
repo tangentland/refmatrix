@@ -6,7 +6,7 @@ tags: [bsd, impressions]
 ---
 # ch-bsd impressions {#root}
 
-Window: the newest run bullets; this whole file is capped at 50 lines (`wc -l`). Fold the oldest bullets VERBATIM, ids unchanged, into one new `impression_bsd_ledger_*` memory, add one pointer line per folded id to [[bsd-impression-anchors]], and rewrite each `bsd-impressions#<id>` citation of a folded id to `bsd-impression-anchors#<id>`. Never delete an id.
+Window: the newest run bullets; this whole file is capped at 80 lines (`wc -l`) between releases, and folded once per release, in the release commit (L610). Fold the oldest bullets VERBATIM, ids unchanged, into one new `impression_bsd_ledger_*` memory, add one pointer line per folded id to [[bsd-impression-anchors]], and rewrite each `bsd-impressions#<id>` citation of a folded id to `bsd-impression-anchors#<id>`. Never delete an id.
 rel: related-to -> [[bsd-impression-anchors]]
 
 - 2026-11-15 (plan-31 31b r1): When a probe copies a store to compare replicas, keep the project directory's name, or the partition re-scope fakes the result. {#imp-replica-probe-keeps-dir-name}

@@ -565,12 +565,15 @@ def test_no_packaged_file_names_a_retired_agent(plant):
 # finding and a class fix, RED's tests come with the spec, GREEN never changes them and runs them
 # before it reports, and every later bug fix or small change is one agent with no red run (the
 # brief names any test, the lead reviews). L610 (cut 1): a major ch-bsd finding is one agent, the
-# area's owner, its test written from ch-bsd's probe and seen failing before the fix.
+# area's owner, its test written from ch-bsd's probe and seen failing before the fix. L613
+# (chg-texts, stance 4.1.0): a feature of about 8 RED rows or fewer has its RED written by its
+# architect, with the spec.
 
-_SPLIT_CLAUSES = ("A feature's first build and a pattern's class fix "
+_SPLIT_CLAUSES = ("A feature's first build and a class fix "
                   "have RED and GREEN in separate hands",
                   "A major ch-bsd finding is one agent",
-                  "with the spec", "never changes them", "runs them before it reports",
+                  "with the spec", "by its architect at 8 RED rows or fewer",
+                  "never changes them", "runs them before it reports",
                   "A later bug fix or small change is one agent with no red run",
                   "the brief names any test")
 

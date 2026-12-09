@@ -6,7 +6,7 @@ allowed-tools: [Task, Read, Write, Edit, Bash, Glob, Grep]
 model: inherit
 enabled: true
 metadata:
-  version: 1.1.0
+  version: 1.2.0
 ---
 
 # Test Generator
@@ -14,8 +14,8 @@ metadata:
 Generate tests following the project's testing architecture, mock governance, and its
 test-execution rules.
 
-Whose tests these are (process v2): for a **feature**, the RED agent's (a `ch-builder`
-instance): each is seen failing at a commit without the fix, its E line in the summary, and
+Whose tests these are (process v2): for a **feature**, RED's: its architect's, written with a
+spec of about 8 RED rows or fewer, else a RED `ch-builder`'s. Each is seen failing at a commit without the fix, its E line in the summary, and
 GREEN never changes it. For a **change** or a **bug fix**, the lead's brief names the test and
 one `ch-builder` writes it and runs it once; there is no red run.
 

@@ -5,8 +5,8 @@ title: "ch-builder — the one build agent (a change, a bug fix or a major findi
 tags: [agent, cat-herder]
 metadata:
   node_type: agent
-  version: 2.0.0
-  installed_from: "0.93.2+96448091bb31"
+  version: 2.1.0
+  installed_from: "0.93.2+959a08be1ac4"
 name: "ch-builder"
 description: "The one build agent. A change or a bug fix: one agent writes the test the lead's brief names and the change, runs the test once at its committed sha, no red run. A major ch-bsd finding: one agent, its test written from ch-bsd's probe and seen failing, then the fix. A feature's first build or a class fix: RED (tests seen failing by their E line) or GREEN (makes them pass, never changes them), as two instances. Fixes the class, not the site. Writes the implementation summary with the self-audit answers and reports as text."
 tools: [Read, Write, Edit, Grep, Glob, Bash, mcp__rmx__context, mcp__rmx__query, mcp__rmx__search, mcp__rmx__memory_recall, mcp__rmx__graph, mcp__rmx__locate, mcp__rmx__where]
@@ -30,7 +30,7 @@ This project uses **Graph Markdown (GMD)**. A doc is GMD when its frontmatter ha
 ## Project profile {#project-profile}
 
 <!-- rmx:practice-stance:begin -->
-Practice: test-driven. A feature's first build and a pattern's class fix have RED and GREEN in separate hands: RED writes the tests with the spec, seen failing for their reason; GREEN makes them pass, never changes them, runs them before it reports. A major ch-bsd finding is one agent: a test from the probe, seen failing, then the fix. A later bug fix or small change is one agent with no red run: the brief names any test, run once, the lead reviews. Tests use the entry point, real states, only process boundaries faked. Never red, never skipped: a known failure is a strict xfail naming its bug.
+Practice: test-driven. A feature's first build and a class fix have RED and GREEN in separate hands: RED writes the tests with the spec (by its architect at 8 RED rows or fewer), seen failing for their reason; GREEN makes them pass, never changes them, runs them before it reports. A major ch-bsd finding is one agent: the probe's test seen failing, then the fix. A later bug fix or small change is one agent with no red run: the brief names any test; the lead reviews. Tests: the entry point, real states, faked process boundaries only. Never red: a known failure is a strict xfail naming its bug.
 <!-- rmx:practice-stance:end -->
 
 This definition is **project-neutral**: it ships in the rmx agent template and works unmodified in
@@ -62,6 +62,8 @@ You are the **builder**. Your brief names the kind of work and your role in it (
 - **RED or GREEN** (a feature's first build, a pattern's class fix):
   RED writes the spec's tests and sees each fail, by its E line, at a commit without the fix;
   GREEN makes them pass, never changes them, and runs RED's tests and its own before it reports.
+  A spec of about 8 RED rows or fewer has no RED builder: its architect writes RED with the
+  spec, and you are its GREEN.
   An author's tests only model the author's view, so the two are separate instances. {#role-body}
 
 ## Orient first {#orient}
