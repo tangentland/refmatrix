@@ -278,8 +278,9 @@ def build_context(
         from refmatrix import helix
         bundle.helix_note = helix.annotate(s.root, e.name,
                                            sink=bundle.helix_pending)
-    except Exception:
+    except Exception as exc:  # noqa: BLE001 -- the read stands; the failure is said (bug-603)
         bundle.helix_note = None
+        _helix_failed("annotation", s.root, exc)
 
     # Attach the memory body to the bundle regardless of degree — at
     # degree=0 it's the only payload; at degree>=1 it sits above the
@@ -1122,8 +1123,8 @@ def _helix_neighbor_sweep(s: Store, bundle: ContextBundle,
             if (len(bundle.helix_neighbor_notes) >= _HELIX_NEIGHBOR_NOTES
                     or len(seen) > _HELIX_NEIGHBOR_SCAN):
                 break
-    except Exception:
-        pass
+    except Exception as exc:  # noqa: BLE001 -- the read stands; the failure is said (bug-603)
+        _helix_failed("neighbor annotation", s.root, exc)
 
 
 def content_only_bundle(
@@ -1665,13 +1666,27 @@ def _render_entry(e: ContextEntry) -> str:
     return line
 
 
+def _helix_failed(what: str, root, exc: BaseException) -> None:
+    """A helix step that raised past helix's own drop handling (a bug, not a ring read): the
+    read surface stands, and the failure is said on stderr once per kind (bug-603), through
+    `helix.note_drop` when helix imports, else directly."""
+    try:
+        from refmatrix import helix
+    except Exception:  # noqa: BLE001 -- said below without helix's counter
+        import sys
+        print(f"# rmx helix: {what} failed {root}: {type(exc).__name__}: {exc}",
+              file=sys.stderr)
+        return
+    helix.note_drop(f"{what} failed", root, exc)
+
+
 def _helix_flush(b: ContextBundle) -> None:
     if b.helix_pending and b.store_root:
         try:
             from refmatrix import helix
             helix.flush(Path(b.store_root), b.helix_pending)
-        except Exception:
-            pass
+        except Exception as exc:  # noqa: BLE001 -- said (bug-603)
+            _helix_failed("readership flush", b.store_root, exc)
 
 
 def render_text(b: ContextBundle) -> str:
