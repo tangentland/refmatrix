@@ -87,3 +87,11 @@ limits: tool_calls=450 active_min=240
   replay's HUB_PREFIX did). Report its reach on the 89 rows at 1, 2 and 4 KB beside SP's 32 at
   4 KB, with the paired McNemar SP-36.1 vs SP; descriptive, not a gate. If 36.1's spec is not at
   that path, find it with `scripts/rmx-master context "36.1 code areas"`.
+- **A2 (2026-12-08, the lead, the user's L619: "the start context block may need to be bigger -
+  we should measure at 4k and 8k"):** before `#prereg` is committed, add 8 KB to the lesson-block
+  arms on the 89 rows: SP (gist and relational), SP-36.1 and B0 at 8 KB as well as 1, 2 and
+  4 KB (the split at 8 KB is 4 KB strength + 4 KB BM25). Pre-register one more test per arm:
+  8 KB against 4 KB of the same arm, paired exact McNemar, in the Holm family; 36.5 takes 8 KB
+  if SP (or SP-36.1, the arm 36.5 builds) at 8 KB reaches more priors than at 4 KB at p < 0.05.
+  Report the mean bytes each block actually fills per row at each budget. The structure blocks
+  are event-time, not the start block: they stay at 1, 2 and 4 KB.
