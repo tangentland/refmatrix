@@ -55,3 +55,13 @@ rel: derives-from -> [[plan36-replay-2026-12-07]]
 limits: tool_calls=900 active_min=420
 
 ## Amendments {#amendments}
+
+- **Ruling (ask: the brief's candidates give about 20 rows; the lead, 2026-12-08):** widen to
+  (3) ch-bsd findings labelled `check-gap` or `pending (M7)` whose defect a subagent authored,
+  and (4) forward registry rows (2026-11-26 on) a subagent authored that their writer labelled
+  `check-gap`. Relabel each by the M8 rubric on its own evidence, never to reach a count: keep
+  it only when the rubric gives `retrieval-miss` or `salience-miss` with a pool prior at the
+  cut; a row the rubric keeps as `check-gap` stays out. Mark the source `BSD-RL` or `FWD-RL`,
+  list every relabel as unsure with its rubric rule (R3, R5, R7) and why, and say in the doc
+  how many relabels kept and how many stayed `check-gap`. The analysis will run on all rows and
+  again without the RL rows.
