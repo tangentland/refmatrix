@@ -1,0 +1,110 @@
+# mini-lane slot=rmxtest2 sha=22a15e410e66db56c5cb1799dd616e5490053744 host=mini.local macOS 15.3.2 py=Python 3.14.10 venv=.venv-lane start=2026-12-08 23:21:59 load={ 1.66 1.38 1.44 } nofile=65536
+# mini-lane repo guards added: 0 (a task run: LANE_GUARDS=1 adds them)
+pyc-guard: recompiled 52 timestamp pyc(s) under /Users/rmxtest2/lane/runs/red-332-e-22a15e41.L3Cw/src/refmatrix as checked-hash (bug-037)
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_ test_the_failure_report_says_each_row_once_across_a_rotation[usage-error-0.93] _
+
+_r7_store = PosixPath('/private/tmp/rmx-u7h3x4rb/r/1/.refmatrix')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x103852d70>
+tmp_path = PosixPath('/private/var/folders/y1/977x7pn16ss7pwvwr3785p980000gt/T/pytest-of-rmxtest2/pytest-375/test_the_failure_report_says_e0')
+case = 'usage-error-0.93'
+
+    @pytest.mark.parametrize("case", _R7_CASES)
+    def test_the_failure_report_says_each_row_once_across_a_rotation(_r7_store, monkeypatch,
+                                                                     tmp_path, case):
+        """AC-8 (D6, bug-333), through the generated SessionStart entry. `said-then-archived`: rows
+        said, their segment closed, rolled, offered and archived, one new row: said once, nothing
+        again; `said_total` = the lifetime total. `archived-unsaid`: rows never said whose segment
+        was archived are said as a count (`N of them in a segment removed before this report`).
+        `pre-33.2-state`: a state with no `said_total` starts from `_said_rows` once, then keeps
+        `said_total`. `usage-error-0.93`: a 0.93 state that said 112 usage-error rows under
+        `handoff` and `agents`; their segment closed and rolled; two SessionStarts say nothing and
+        print no negative count, whatever `_failure_kind` reads them as, and the rollup key carries
+        `usage_error: true`. `clamp`: `said_total` above the class total: nothing said, the one
+        clamp line, reset. `legacy-rows`: the legacy `rows` equals the live file's rows."""
+        root = _r7_store
+        seg = 16 * T.KIB
+        if case in ("said-then-archived", "archived-unsaid"):
+            n = 0
+            while (root / _HF).stat().st_size < seg + 2 * T.KIB if (root / _HF).exists() else True:
+                n = _hf_rows(root, [T.DAY0 - 2 * T.DAY + 60 * n], first=n)
+            if case == "said-then-archived":
+                out = T.session_start(root, "s1")
+                assert _said_counts(out) == [n], f"the first report did not say the {n} rows: {out!r}"
+            segp, env = _close_and_roll(root, monkeypatch, now=T.NOW61, seg=seg)
+            assert T.poll(lambda: segp.name in T.offers(root, **env)[0], 5.0), "not offered"
+            r = T.rmx(root, "telemetry", "retention", "--archive", str(tmp_path / "a"), **env)
+            assert r.returncode == 0 and not segp.exists(), r.stdout + r.stderr
+            _hf_rows(root, [T.NOW61 - 60], first=n)
+            out = T.session_start(root, "s2")
+            if case == "said-then-archived":
+                assert _said_counts(out) == [1], f"rows said again across the archive: {out!r}"
+            else:
+                assert _said_counts(out) == [n + 1], out
+                assert f"{n} of them in a segment removed before this report" in out, (
+                    f"the removed unsaid rows are not said as a count: {out!r}")
+            st = _state(root)
+            assert st.get("said_total") == n + 1, f"said_total is not the lifetime total: {st}"
+            assert st.get("rows") == _live_rows(root), f"the legacy rows is not the live file's: {st}"
+            return
+        if case == "pre-33.2-state":
+            _hf_rows(root, [T.NOW61 - 3600 + k for k in range(5)])
+            _write_state(root, {"agents": 0, "capture": 0, "dispatcher": 5, "handoff": 0, "hook": 0,
+                                "report": 0, "rows": 5, "unreadable": 0})
+            _hf_rows(root, [T.NOW61 - 60, T.NOW61 - 30], first=5)
+            out = T.session_start(root, "p1")
+            assert _said_counts(out) == [2], out
+            assert _state(root).get("said_total") == 7, (
+                f"no said_total in the report state after the first 33.2 report: {_state(root)}")
+            _hf_rows(root, [T.NOW61 - 10], first=7)
+            out = T.session_start(root, "p2")
+            assert _said_counts(out) == [1] and _state(root).get("said_total") == 8, out
+            return
+        if case == "usage-error-0.93":
+            _hf_rows(root, [T.DAY0 + k for k in range(70)], kind="handoff",
+                     stderr="Error: No such command 'handoff'.")
+            _hf_rows(root, [T.DAY0 + 100 + k for k in range(42)], kind="agents", first=70,
+                     stderr="Error: No such command 'agent'.")
+            _write_state(root, {"agents": 42, "capture": 0, "dispatcher": 0, "handoff": 70, "hook": 0,
+                                "report": 0, "rows": 112, "unreadable": 0})
+            # 112 rows are 15,780 B: an 8 KiB segment is crossed (the lead's correction)
+>           segp, _env = _close_and_roll(root, monkeypatch, now=T.DAY0 + T.DAY, seg=8 * T.KIB)
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_hook_reports.py:414: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_hook_reports.py:337: in _close_and_roll
+    T.wait_retention(root, _HF, **env)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-u7h3x4rb/r/1/.refmatrix')
+cls = 'hook_failures.jsonl', since = None, timeout = 12.0
+env = {'RMX_FACTSLOG_COMPACT_INTERVAL_S': '0.5', 'RMX_RETENTION_NOW': '1788375600', 'RMX_TELEMETRY_CLASS_MAX_BYTES': '8388608', 'RMX_TELEMETRY_KEEP_DAYS': '60', ...}
+deadline = 2027002.653720333
+raw = "Usage: rmx daemon status [OPTIONS]\nTry 'rmx daemon status -h' for help.\n\nError: No such option: --json\n"
+st = None, c = None
+
+    def wait_retention(root: Path, cls: str, *, since: "object" = None,
+                       timeout: float = TICK_WAIT_S, **env) -> dict:
+        """The class's `retention` block of `rmx daemon status --json` once its `last_tick` is set
+        (and differs from `since`). Fails with `NO_RUN` naming the last status seen."""
+        deadline = time.monotonic() + timeout
+        raw = ""
+        while True:
+            st, raw = status(root, **env)
+            c = retention_of(st, cls)
+            if c is not None and c.get("last_tick") not in (None, "never", since):
+                return c
+            if time.monotonic() >= deadline:
+>               raise AssertionError(f"{NO_RUN} ({cls}, {timeout:g}s): {raw[-600:]}")
+E               AssertionError: no retention run in daemon status after the tick (hook_failures.jsonl, 12s): Usage: rmx daemon status [OPTIONS]
+E               Try 'rmx daemon status -h' for help.
+E               
+E               Error: No such option: --json
+
+tests/telemetry_retention_support.py:273: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_hook_reports.py::test_the_failure_report_says_each_row_once_across_a_rotation[usage-error-0.93]
+1 failed in 15.65s
+exit 1
