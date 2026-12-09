@@ -253,7 +253,7 @@ rel: implements -> [[task-compaction-as-handoff#rr-claude-md]]
 
 ## Agent and Skill Workflow {#agent-skill-workflow}
 
-Agents: `@ch-builder` (the one build agent: a change, a bug fix, and both RED and GREEN of a
+Agents: `@ch-builder` (the one build agent: a change, a bug fix, a ch-bsd BULLSHIT, and both RED and GREEN of a
 feature as two instances with opposite briefs, L392), `@ch-runner` (lane suites and E-line
 comparison), `@ch-architect` (task specs and ADRs), `@ch-alignment`, `@ch-code-reviewer`,
 `@ch-security-auditor`, `@ch-doc-writer`, `@ch-bsd` (release, plan-completion and shared-code-feature passes,
@@ -276,22 +276,27 @@ Continuous Implementation Mode. **The procedure is [[process-v2]]**
 Bookkeeping as much as the work needs and no more. In short:
 
 1. **The lead orchestrates** — agents work in their own `/Volumes/littlebig/<project>-<worker>`
-   clones, read-only against every live store.
+   clones, read-only against every live store. An agent reports once, in its final message
+   (SendMessage only to ask or to say it is blocked); an amendment is committed once, to the
+   brief in the agent's clone; an agent gets at most 4 rounds, then a fresh agent takes the
+   work (L610, L612; the `brief` skill `#amendments`).
 2. **Four kinds of work (L413-L415).** *Initial development*: a *feature* (functionality a plan
    defines, its first build) gets a spec with its RED test list (as long as the work needs, and concise, L550); RED and GREEN are
-   separate agents and GREEN never modifies RED's tests; a major ch-bsd finding (BULLSHIT or
-   GATE) and a pattern's class fix run the same way. *Every later bug fix and small change*
+   separate agents and GREEN never modifies RED's tests; a pattern's class fix runs the same
+   way. A *ch-bsd BULLSHIT* is one agent, the area's owner: the test from ch-bsd's probe, seen
+   failing, then the fix (L610). *Every later bug fix and small change*
    (*change*: small, no new contract; *bug fix*: one registry row) is **one agent with no red
    run**: no spec, the lead's brief names any test, the agent runs it once, and the lead reviews
    the diff and the output. A *bug-fix group* (adjacent rows, one code area, ~5 rows) takes
-   RED and GREEN only when it holds a major finding or a class fix.
+   RED and GREEN only when it holds a class fix.
 3. **Testing:** GREEN, or the single agent, runs its task's tests (RED's and its own) at its
    committed sha before reporting done. Nothing is re-run unless a test is wrong, insufficient or
    broken, or a regression appears. Verification is the release's full suite.
 4. **ch-bsd at a release and at a plan's completion** (L387), and on a feature that changes shared
    code (daemon, store, hooks, mod) when it merges (L559): each iteration narrows (pass 2 checks
-   pass 1's BULLSHIT fixes and the code each fix touched); SKETCHY and MEH become bug rows; one
-   owner per code area (L370). Severity is the `bsd-pass` skill's.
+   pass 1's BULLSHIT fixes that change shared code and the code each touched); SKETCHY becomes
+   a bug row, MEH stays in its report until a second sighting (L610); one owner per code area
+   (L370). Severity is the `bsd-pass` skill's.
 5. **Merge `--no-ff`** once the lead has read the diff. **Release:** once its scope is merged, the
    release pass over the merged range, then **the user's go / no-go** on one list (L388, L401:
    before the cut, so pull-ins can land); then the cut, the full suite on merged `master` and the
@@ -316,8 +321,8 @@ After each plan: triage `docs/architecture/todo.md`, graduate mocks in
 ### Before Commit (ALL required) {#before-commit}
 
 - [ ] `src/` fully concrete; no new silent failure on a memory path
-- [ ] The task's tests pass (log captured); a feature's new test was seen failing before its fix
-      (a bug fix or change declares its kind instead, L413-L415)
+- [ ] The task's tests pass (log captured); a feature's or a ch-bsd BULLSHIT's new test was seen
+      failing before its fix (a bug fix or change declares its kind instead, L413-L415, L610)
 - [ ] A release or a plan's completion: its ch-bsd pass has no open BULLSHIT and no
       unfixed misleading-documentation finding (`bsd-pass` `#docs`)
 - [ ] GMD lint exit 0: zero errors and zero warnings (`./scripts/lint-gmd.sh`, memory files via

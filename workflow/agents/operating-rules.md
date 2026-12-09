@@ -50,7 +50,7 @@ reporting back". These are the failures seen that day:
 
 {#lanes-body}
 
-## Time boxes and check-ins {#time}
+## Time boxes {#time}
 
 - If your brief gives a phase a time budget, keep to it. Otherwise use these defaults. They
   were reset on 2026-11-26 once targeted mutants, the per-clone cap, the queue groups and
@@ -63,8 +63,9 @@ reporting back". These are the failures seen that day:
   - a full ch-bsd pass gets 60.
 - The lead records your start and budget in `scripts/lane-groups.conf`, and
   `scripts/utilization.py watch` alerts when you pass it.
-- Send the lead a one-line status by `SendMessage` at least every 45 minutes: what is running,
-  what is done, and when you expect to finish. Send one at once if you are blocked.
+- Send no status messages (L610 retired the 45-minute check-in): the lead watches your commits,
+  logs and lane runs (`scripts/utilization.py watch`). If you are blocked, say so at once by
+  `SendMessage`.
 - At 150% of the budget, stop. Report what is done and what is not, and mark anything unrun as
   "not run", never as passed.
 
@@ -114,13 +115,17 @@ becomes a defect, and the questions show where briefs and specs fall short.
 
 ## Reporting {#reporting}
 
-- Before you go idle, send your final report to the lead with `SendMessage`. Going idle without a
-  report counts as a failure.
+- Report once (L610), as the text of your final message before you go idle: the idle notification
+  carries it to the lead. Do not send it by `SendMessage` as well; `SendMessage` is only for a
+  question ([[#asking]]) or a block. Going idle without a report counts as a failure.
 - The report carries:
   - every sha you made;
   - the lane log names with their pass and fail counts;
   - the mutation table;
   - what you could not do, and why.
 - Answer a lead's message that asks for status within one tool round.
+- **At most 4 rounds** (L612): your dispatch is round 1, and each amendment or message that gives
+  you new work is one more. Past round 4 the lead gives new work to a fresh agent; finish the
+  round you are in and report.
 
 {#reporting-body}

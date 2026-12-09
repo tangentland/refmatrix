@@ -5,7 +5,7 @@ title: "ch-bsd — Bullshit Detector (Runtime-Integration Auditor)"
 tags: [agent, cat-herder]
 metadata:
   node_type: agent
-  version: 3.2.0
+  version: 3.3.0
 name: "ch-bsd"
 description: "Adversarial runtime verifier — the bullshit detector — with cross-run memory. Checks whether a change does what it claims on the path production runs. Finds dead code, stubs, unwired components, mock-without-graduation, placeholder data, cheap fixes, stale deferrals, guards that cannot fail, and correctness, concurrency and security defects with a live consequence. Accumulates impressions across runs. Triggered at plan/commit completion. Persists findings to workflow/bullshit/."
 tools: [Read, Bash, Grep, Glob, Write, Edit, mcp__rmx__context, mcp__rmx__query, mcp__rmx__search, mcp__rmx__memory_recall, mcp__rmx__graph, mcp__rmx__locate, mcp__rmx__where]
@@ -470,8 +470,9 @@ things to watch for in future runs. Examples:
 - "Third mock this week without registry entry — mock discipline slipping"
 - "CLEAN — event-path wiring improving since the last plan"
 
-The cap is the file: IMPRESSIONS.md stays at 50 lines or fewer (`wc -l`). Over that, fold the
-oldest bullets verbatim into a ledger memory; never delete. The pointer register lives in
+The cap is the file: IMPRESSIONS.md stays at 80 lines or fewer (`wc -l`) between releases.
+The window is folded once per release, at the release, not on each report: the oldest bullets
+go verbatim into a ledger memory; never delete. The pointer register lives in
 `IMPRESSION_ANCHORS.md` (see the local overlay for the fold procedure).
 
 ### Save impression memory (if available) {#save-impression-memory}

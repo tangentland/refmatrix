@@ -89,9 +89,10 @@ and every waiting plan task is placed by [[6b-triage]], applied at the user's ap
 6b); what each release holds is [[release-plan]]'s. No limit on rows in flight (L543 lifts
 L352's). One process path ([[process-v2]], ORCHESTRATION `#task`). {#queue-l355}
 
-Each row holds its state, the release it clears in (`release`, L399; ✓ = deployed), its agent
-and clone while in flight and its merge sha when merged; the rest is in commit messages and
-summaries (L358). The queue head before 2026-12-07 (the L355 cut, the freeze line's order, the
+Each row holds its state, the release it clears in (`release`, L399; ✓ = deployed) and its
+merge sha when merged; the rest is in commit messages and summaries (L358). A row changes at
+merges and releases, never at a dispatch: who runs what is in the launch ledger and ListAgents
+(L610). The queue head before 2026-12-07 (the L355 cut, the freeze line's order, the
 tracks and the two groups' run orders) is [[finished-pop-rewrites#queue-head-2026-12-07]]. {#queue-l355-list}
 
 **Lanes.** {#lanes}

@@ -24,7 +24,8 @@ work at the level of a plan's features, not of every change (the user, L385). {#
 ```
 plan ─▶ feature spec + RED tests ─▶ GREEN ─▶ tests clean ─▶ lead reads ─▶ merge ──────────┐
 registry row ─▶ triage ─┬▶ bug fix (one agent, no red run) ──▶ lead reads ─▶ merge ──────────┤
-                        └▶ major finding or class fix ─▶ RED and GREEN (above)             │
+                        └▶ class fix ─▶ RED and GREEN (above)                                │
+ch-bsd BULLSHIT ─▶ area owner: probe test, seen failing, fix ─▶ lead reads ─▶ merge ─────────┤
 change (one agent, no red run) ──────────────────────────────▶ lead reads ─▶ merge ──────────┤
    plan complete ─▶ ch-bsd over the plan's range (narrowing) ◀───────────────────────────────┤
    release ─▶ ch-bsd over the merged range ─▶ user go/no-go (pull-ins) ─▶ cut + full suite ◀─┘
@@ -37,12 +38,14 @@ change (one agent, no red run) ────────────────�
 | **Feature** | functionality a plan defines (its first build) | complete and concise, no page limit (L550): ACs + the RED test list | RED writes them, seen failing at a commit without the fix | RED and GREEN: two `ch-builder` instances (L392) | the lead reads the diff; ch-bsd at the plan's completion or the release |
 | **Change** | anything else small: one area, no new contract | none | the lead's brief names any test; no red run (L413, L414) | one agent | the lead reads the diff and the test output |
 | **Bug fix** | one registry row | none | the lead's brief names any test; the row's symptom is the seen-failing evidence; no red run (L413) | one agent | the lead reads the diff and the test output |
-| **Bug-fix group** | adjacent bugs fixed together (one mechanism or area) | the rows and their tests | the lead's brief names them; RED and GREEN only when the group holds a major finding or a class fix (L415) | one agent, or RED and GREEN under that condition | as the kind it runs as; the release pass covers it |
+| **Bug-fix group** | adjacent bugs fixed together (one mechanism or area) | the rows and their tests | the lead's brief names them; RED and GREEN only when the group holds a class fix (L415, L610) | one agent, or RED and GREEN under that condition | as the kind it runs as; the release pass covers it |
 
-**The dividing line (L415).** RED and GREEN in separate hands for **initial development** (a
-feature's first build, with its spec), a **major ch-bsd finding** (BULLSHIT or GATE) and a
-**pattern-driven action** (a PATTERN file's class fix, a CLASS-FIX row). **The efficient path**
-for every later bug and small change, SKETCHY and MEH bug rows included: one agent, the lead's
+**The dividing line (L415, amended by L610).** RED and GREEN in separate hands for **initial
+development** (a feature's first build, with its spec) and a **pattern-driven action** (a PATTERN
+file's class fix, a CLASS-FIX row). **A ch-bsd BULLSHIT** is one agent, the area's owner: the
+test from ch-bsd's probe, seen failing at a commit without the fix (its E line in the summary,
+no `kind:` declared), then the fix, run once. **The efficient path**
+for every later bug and small change, SKETCHY bug rows included: one agent, the lead's
 brief names any test, no red run, the agent runs it once at its committed sha, and the lead
 reviews the diff and the output before the merge. The `seen-failing` check reads the summary's
 declared kind (`kind: bug fix` or `kind: change` needs no E line; a feature does). {#kinds-body}
@@ -59,7 +62,8 @@ declared kind (`kind: bug fix` or `kind: change` needs no E line; a feature does
 
 ## Testing {#testing}
 
-- **RED** (a feature's first build, a major finding, a class fix): seen failing at a commit
+- **RED** (a feature's first build, a class fix; and the one agent on a ch-bsd BULLSHIT, L610):
+  seen failing at a commit
   holding the test, not the fix; the E line goes in the summary. **No red run** for a bug fix or
   a change (L413, L414): the registry symptom is its evidence, and the lead reviews the output.
 - **GREEN, or the single agent:** runs RED's tests and any it added, at its committed sha on a
@@ -78,11 +82,15 @@ declared kind (`kind: bug fix` or `kind: change` needs no E line; a feature does
 - ch-bsd reviews **at a release** (over the release range, before the cut, L401: the user's go
   / no-go reads its findings, then the cut and the full suite) and **at a plan's completion** (over the plan's range, once its features have merged), and when a feature that changes shared code merges (its own commits,
   L559); never on a spec (L387). Features and groups merge on clean tests and the lead's read.
-- **Each iteration narrows:** pass 1 is the range; pass 2 checks pass 1's BULLSHIT fixes and the
-  code each fix touched (L559: a fix that breaks its neighbour was invisible); a
+- **Each iteration narrows:** pass 1 is the range; each BULLSHIT is fixed by one agent, the
+  area's owner (L610); pass 2 checks pass 1's BULLSHIT fixes that change shared code and the
+  code each fix touched (L559: a fix that breaks its neighbour was invisible; L610: the lead
+  reads any other fix); a
   BULLSHIT left after pass 2 goes to the user. A feature that changes shared code (the daemon,
-  the store, hooks, the mod) also gets a ch-bsd pass over its own commits when it merges (L559). SKETCHY and MEH become bug rows, which the bug path
-  triages into fixes and groups.
+  the store, hooks, the mod) also gets a ch-bsd pass over its own commits when it merges (L559).
+  SKETCHY becomes a bug row, which the bug path triages into fixes and groups; a MEH stays in
+  its report, a row only at a second sighting (L610; the search before logging covers
+  `workflow/bullshit/`).
 - Severity is the `bsd-pass` skill's (code by consequence; a repeated instruction breach is
   BULLSHIT; a re-find never escalates).
 
@@ -162,3 +170,15 @@ they show where the process is getting fat.
    follows, `ch-test-engineer`, `ch-implementer` and `ch-gap-master` leave the packaged set
    (`ch-builder` is the one build agent), and the practice stance, `dispatch-red-green`,
    `ch-builder` and the `seen-failing` check say it.
+8. L610 (2026-12-08, the user: "do all of them", [[overhead-cuts-2026-12-08]]) amends items 1, 4
+   and 7, `#flow`, `#kinds`, `#testing` and `#review`: a ch-bsd BULLSHIT is one agent, the
+   area's owner (its test from ch-bsd's probe, seen failing, then the fix), with ch-bsd's confirm
+   only for a fix that changes shared code; RED and GREEN stay for a feature's first build and a
+   class fix. An amendment is committed once, to the brief in the agent's clone; an agent
+   reports once, in its final message; the POP changes at merges and releases, never at a
+   dispatch; a MEH stays in its report; the impressions window is folded once per release, its
+   cap 80 lines. L612 (2026-12-08): an agent gets at most 4 rounds, then a fresh agent from the
+   brief lineage. The texts: the practice stance, `CLAUDE.md`, `PROJECT_PROFILE.md` `#agents`,
+   `ORCHESTRATION.md`, the `brief`, `bsd-pass`, `dispatch-red-green` and `release-deploy`
+   skills, `ch-builder` and `ch-bsd`, the save-state command, the overlays, the operating rules
+   and the `impressions-cap` check.
