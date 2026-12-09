@@ -163,6 +163,51 @@ spec issues:
 
 {#spec-issues-body}
 
+## A4: the GREEN of bsd-265's round {#a4}
+
+The lead's A4 (`997955a9`; [[bsd-265-d48720ad]], 265-B1 holds the merge). red-265 `bc39dba7`
+is merged at `f584169`, then master `d7abc65a` at `f42198c` (its post-commit
+`fixed-is-reachable` note names master's own rows (bug-096 .. bug-719) that the merge
+brought in: they are not this branch's). No RED test was changed: `git diff bc39dba7 HEAD --
+tests/memory_organise_support.py tests/test_save_state.py tests/test_savestate_mtype.py` is
+empty, and `tests/test_memory_organise.py` gains one hunk, after RED's last test. {#a4-lead}
+
+| finding | the change | RED's test |
+|---|---|---|
+| 265-B1 | the record holds what the apply wrote: `normalise_savestate_types` returns the sha of the bytes it writes, `backup` returns its manifest, and `_organise_apply`'s ids take the rewrite's sha, else the manifest's sha of the moved file, never `_file_sha(resolved / now)` | `test_rollback_keeps_a_write_made_during_the_apply` |
+| 265-S1 | the record carries `git.added` (the paths the apply's staging put in the index untracked); the rollback takes them out first (`Git.unstage`, `git rm --cached`), stages only paths the index holds, and its commit names only paths git knows (`Git.known`: the index or HEAD); a summary with no path prints no commit command (an empty pathspec would commit the whole index) | `test_rollback_stages_only_what_git_tracked` |
+| 265-S2 | the CLI sets a progress sink (`memory_organise.progress_to`) and the apply prints `backup:` and `rollback:` to stderr the moment the archive exists; a record of what the apply WILL write (planned moves with the manifest's sha, planned rewrites with the preview's sha) is written before any write, so the printed rollback of a stopped run restores byte-identical | `test_an_interrupted_apply_names_its_rollback` |
+| 265-M7 | `restore_mtimes`: every file whose bytes equal the archive's gets the archive's mtime back, as the rollback's last step, after its own bridge (which regenerates an organised dir's index) | `test_rollback_restores_the_archive_mtime_of_an_unchanged_file` |
+| hint census | 26.5's hints print through `memory_organise.ORGANISE_LINES` (`caller-store`, `daemon-down`, `deferred-check`), registered in `_HINT_TABLES`; the lock line names no route (its backticks dropped); GREEN's `test_every_organise_hint_works` plants each class and follows its route as printed | `test_hint_census_ratchet[ratchet]` |
+
+{#a4-table}
+
+**Runs.** `green-265-a4-r1` (`2a1c5649`, `LANE_GUARDS=0`, local slot rmxtest5, with the
+census node): 3 failed, 90 passed. S2's rollback kept the rewritten `savestate_s2.md` (no
+record existed yet when the run stopped); M7's `.memory_hooks.json` got a new mtime from the
+rollback's own bridge after the restore; `test_every_organise_hint_works[caller-store]`
+failed on the line's route (see [[#a4-open]]). `green-265-a4-r2` (`88bbd8fb`,
+`LANE_GUARDS=0`, rmxtest5): 1 failed, 88 passed; the one is `[caller-store]`. {#a4-runs}
+
+**Census of sites.** B1's mechanism (a record read back from disk after the writes): the ids
+(fixed) and `index_shas` after the bridge. The index files are left as they are: they are
+derived, the bridge's own regeneration is the write they record, and a rollback that misreads
+one restores the archive's index beside the archive's memory files, so no memory content is
+lost. S1: `Git.stage` has two callers. The apply's stays as AC-4 step 8 says (the bsd pass
+read it as right); the rollback's is fixed. S2: every failure after the backup now follows a
+stderr line; before the backup nothing has been written. M7: `_restore` and `_move` already
+kept mtimes; the equal-bytes files were the gap, now covered for every archive file. {#a4-census}
+
+**Open.** {#a4-open}
+
+- `[caller-store]`: the spec (`#fresh-candidates`) and the line say `rmx daemon start` in the
+  store's dir "registers it". Nothing on that path registers a root, and `discover_roots(
+  include_caller=False)` reads only launchd plists, the registry and the global store. So the
+  printed route leaves the store unresolved. Asked the lead (L562), recommending (a): name
+  `rmx daemon launchctl install`.
+- M7 with a deferred bridge: when the rollback's bridge defers, the index regeneration runs
+  later, after `restore_mtimes`, and moves the sidecars' mtimes again (bytes equal).
+
 ## Self-audit {#self-audit}
 
 ```
