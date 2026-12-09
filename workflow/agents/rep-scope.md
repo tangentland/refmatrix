@@ -131,3 +131,34 @@ limits: tool_calls=600 active_min=270
   doc (containment), so a doc reaches its nodes. Keep the verb on each edge and report edge
   counts by verb. The code side stays tldr's call graph, and G2f's `Files` sites join a registry
   row's node to the functions it names.
+
+- **A2 (the lead, 2026-12-08): the lexical arms, a follow-up gate.** The user: "do it", on
+  five arms after the gate (term counts as weights: BM25 unscoped, the split block, a lexical
+  kNN graph, and its union with the structural graph). A new doc,
+  `workflow/measurements/plan36-lexical-graph-2026-12-08.md`, its `#prereg` committed before any
+  arm runs; same 46 rows, cuts, cue (one hop), fill and budgets (1, 2, 4 KB); B0 as the control.
+  - **R1u, BM25 unscoped:** `ranking.py`'s BM25 over the whole pool at the cut, the cue as the
+    query, its item texts and tokens as A5 defined them.
+  - **SP, the split block:** half the budget by strength, half by R1u, duplicates dropped and
+    the room refilled from the same half (1+1 KB at 2 KB, 2+2 KB at 4 KB; at 1 KB, 512+512 B).
+    A5 read 19 of 46 at 4 KB post hoc; this is its pre-registered run.
+  - **L, the lexical kNN graph:** nodes are the pool items, the GMD nodes (as G2 parsed them)
+    and the code functions at the cut; each node's vector is TF-IDF over A5's tokens plus
+    identifier tokens (a whole `snake_case` or `CamelCase` name kept, and its parts), length
+    normalised; each node keeps its top 8 neighbours by cosine (an edge kept if either end
+    chose it), weight the cosine. The cue is a seed node with the same vector, joined to its
+    top 8; the functions in the cue's named `src` files are seeds too. Rank pool items by
+    personalised PageRank from the seeds (damping 0.85, 50 iterations, the repo's `ppr.py` if
+    it fits), ties by strength.
+  - **H, structural and lexical:** G2's edges (weight 1.0) together with L's (their cosine),
+    the same seeds and PPR.
+  - **Fixed before running:** k = 8, damping 0.85, the token rules above. No tuning after
+    looking; a parameter changed for a reason is reported with both runs.
+  - **Rule:** an arm measurably improves the block only if it holds more priors than B0 with
+    paired exact McNemar p < 0.05 at 2 or 4 KB. Also report each arm against S (the scoped
+    headline) and SP against R1u.
+  - **For L and H also report:** node degree (median, p99, max, top hubs), how many pool items
+    lie within 2 hops of the seeds (the ceiling), and how many lessons have a lexical edge to a
+    code function (the bridge the structural graph lacked).
+
+limits: tool_calls=1100 active_min=520
