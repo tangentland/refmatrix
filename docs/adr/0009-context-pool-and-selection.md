@@ -12,7 +12,8 @@ metadata:
 
 **Status:** Accepted (the user, 2026-12-07, L576, Q337; written by ch-architect arch-360 as
 Proposed, reviewed whole by the lead, L557) · **Date:** 2026-12-07 · **Implementation:** plan 36, tasks 36.1 to 36.8 ·
-**Amendment** [[#amend-scope]] (typed scopes and their fingerprints, L581, L582, L584, L585): Accepted (the user, 2026-12-07, L589)
+**Amendment** [[#amend-scope]] (typed scopes and their fingerprints, L581, L582, L584, L585): Accepted (the user, 2026-12-07, L589) ·
+**Amendment** [[#amend-split]] (the agent-start lesson block is the split block, L616, L617): Proposed
 
 Every piece of context an agent may need (a feedback rule, an impression lesson, a spec lesson,
 a registry lesson, a class fix, a ruling, a unit, a fact) is one **item**: an entity of the
@@ -957,3 +958,61 @@ Each with its options and the pick. Q1, Q2 and Q6 were answered by the lead (A2,
      and shell first; a file type with no comment syntax the ingest knows takes no block.
 
 **Answered by the user, 2026-12-07 (L588):** Q3 (b), Q4 (a), Q5 (a), Q7 (a), each the pick above. The user accepted the amendment the same day (L589). {#amend-scope-answers}
+
+## Amendment 2026-12-08: the agent-start lesson block is the split block {#amend-split}
+
+**Status:** Proposed (ch-architect arch-365, 2026-12-08, on L616 and L617; the lead or the user
+accepts). It amends [[#select]] (its source, its scope legs and its rank, for `SubagentStart`
+only), [[#select-replay]], [[#select-pack]], [[#once-row]], [[#implementation]] and
+[[#amend-scope-tasks]]. {#amend-split-lead}
+
+rel: derives-from -> [[ledger-rulings#rulings]] {row="L614, L615, L616, L617, L619"}
+rel: derives-from -> [[plan36-confirm-2026-12-08#decision-list]]
+rel: derives-from -> [[agent-brief-arch-365#amendments]]
+rel: specifies -> [[task-agent-start-context#d9]]
+rel: amends -> [[refmatrix/adr-0007-instruction-architecture#amend-8]]
+rel: amends -> [[refmatrix/adr-0007-instruction-architecture#cap]]
+
+- **The decision** {#amend-split-decision}: for `SubagentStart`, the lessons step of
+  [[#select-pack]] is the split block ([[task-agent-start-context#d9]]): half the bytes by the
+  scoped strength order (36.1's areas, with `process`, `gmd-docs` and the `shared` files as no
+  area; tier, strength, overlap, id), half by BM25 of the item against the cue text over the
+  whole pool, deduplicated, B in all (4,096 or 8,192 B, the knob
+  `hook_budget.AGENT_START_BLOCK_BYTES`, set by meas-struct's pre-registered test, L619), one
+  header line, lines `- <gist> (<id>)`. No mode
+  weight (the mode is recorded, [[#modes-contract]] 6), no push threshold, no held set, no kind
+  label. Built by 36.5 on the agent-start pack, before `select` exists.
+- **Why:** the user's L616, on the 89-row confirmation: the split block beat the unscoped
+  block, 32 against 17 of 89 at 4 KB (p = 0.0059), and scoping alone, typed scopes and the graph
+  orders did not ([[plan36-confirm-2026-12-08#answer-list]]; L614, L615). [[#select-rank]]'s
+  relevance-first order and its two scope legs were never measured above that bar.
+- **What it amends:**
+  - [[#select-source]]: the agent-start block reads the items' home files, not the replica, until
+    36.4; neither path calls the daemon. When 36.4 moves it to the replica, a rebuild from the
+    homes reproduces its items first (L570).
+  - [[#select]]'s scope legs and [[#select-rank]]: for `SubagentStart` there is no graph leg, the
+    relevance half is unscoped, and the strength half is strength-ordered within its tier, by
+    measurement. Other events keep [[#select]] as written until their own replay.
+  - [[#select-replay]]: the bar for any change to the agent-start block (its halves, dedupe,
+    orders, fill or cue) is the split block's reach on the confirmation's rows at the shipped B
+    (32 of 89 at 4 KB with the replay's areas), in a pre-registered replay.
+  - [[#select-pack]]: at `SubagentStart` the pack is units, then lessons, then knowledge (the
+    primer's top); the ladder cuts knowledge first, then lessons from the block's end.
+  - [[#once-row]]: schema 2 adds `counts` (an object, on the `selected` row only) and `name` (the
+    Agent call's `tool_input.name`, an id) to the keys it lists.
+  - ADR 0007 [[refmatrix/adr-0007-instruction-architecture#amend-8]]'s "the brief's recall is
+    made by the parent" now reads "the brief's split block": the parent builds what needs the
+    prompt, bounded, and SubagentStart reads files only.
+  - ADR 0007 [[refmatrix/adr-0007-instruction-architecture#cap]]'s proposed `agent_start` of
+    9,000 B is the SubagentStart command's whole budget, `HOOK_COMMAND_BUDGET_BYTES`: the
+    command has no other channel, and an 8 KB block must fit beside the units.
+  - [[#implementation]]'s 36.5 row and [[#amend-scope-tasks]]'s: 36.5 builds the agent-start
+    pack with this block in 0.95.0 or later (L617), measured live after it ships. The
+    `SubagentStart` typed-scope task side is not 36.5's while the scope work stays stopped (L614,
+    L616); it is 36.4's if the scope gate re-opens.
+- **What 36.4 keeps** is [[task-agent-start-context#d12]]: the block byte for byte, the rows, no
+  daemon on the path, the mode recorded only, the delivered items held for later channels.
+- **Consequences:** two read sources for one pool until 36.4 (the homes for `SubagentStart`, the
+  replica for the rest), bounded by 36.4's parity step; the block's weak held-out evidence (13
+  against 9 on the 43 new rows) is checked by the live measure
+  ([[task-agent-start-context#d11]]), not assumed.
