@@ -60,4 +60,4 @@ A bug fix or a change has no red run: the merge message, a summary the branch ad
 
 A recorded surviving mutant holds the merge: a mutation-table row, or a line naming a mutant's id (`M7`, `mutant <sha>`) beside `survived`/`survivor`, in the message, a file the branch adds or a line it adds to a summary, fails unless it says `killed by <file>::<test> E <error>`. No kind exempts it.
 
-Fix: run the new test at the base and copy its E line into the summary: one line, or a table row (the node id, or the short name where the row or section names the file) with the E line under an E column or after the name. An AC id, a description or `pass` is no error.
+Fix: run the new test at the base and copy its E line into the summary, each one, never by reference (`the same`): one line, or a table row (the node id, or the short name where the row or section names the file). An AC id, a description or `pass` is no error.
