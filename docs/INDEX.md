@@ -96,6 +96,7 @@ reports — see `CLAUDE.md#planning-task-docs` for the split.)
 |-----|------|
 | [[refmatrix/grep-learning-replay]] | Does funnelling grep through rmx teach the graph anything? Two-arm replay: index share 18.5% -> 31.7% (SUPERSEDED by bug-074; re-measured by task-16.4), and the defect the instrument found first |
 | [[refmatrix/grep-canonical-breadth]] | bug-070: how wide should the canonical grep match be? Four arms — the obvious fix (plain equality) destroyed the bridge; the trailing-segment anchor costs nothing |
+| [[refmatrix/context-samples]] | What a session starts with: the whole first request rebuilt from the transcript (`scripts/session-context.py`); a startup is 96,693 input tokens, a compaction 98,518; `PRIMER.md` is sent twice at startup |
 
 ## External reviews {#external-reviews}
 
