@@ -1205,6 +1205,9 @@ _HINT_TABLES = {
     # bug-680: the check report's closing next step (bug-640's `--head`) prints through its table
     "checks.py:NEXT_STEP_LINES": (
         "test_instruction_dispatch.py::test_every_next_step_hint_works"),
+    # CF2 (0930-CF1, task-cf2 D2): every capability miss prints through its table
+    "capabilities.py:CAPABILITY_LINES": (
+        "test_hook_wiring.py::test_every_capability_hint_works"),
 }
 _UNTABLED_HINTS = {
     "brief.py": ("render_gmd",),

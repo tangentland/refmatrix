@@ -181,7 +181,18 @@ def test_hook_event(case, tmp_path, no_check_pp):
 
 _AC3 = {"not-found": "i1e-no-such-command-zz --flag",
         "not-executable": "./scripts/i1e-noexec.sh",
-        "times-out": "sleep 45"}
+        "times-out": "sleep 45",
+        # CF2 R12 (task-cf2 `#builtins`, 680-B1's case 1): the dev tree's own local unit's run
+        # (`.claude/checks/fixed-is-reachable.md`), on a hook runtime without that builtin
+        "builtin-skew": "rmx rules builtin fixed-is-reachable"}
+
+
+def _check_failed_cause(root: Path, uid: str) -> str:
+    """The cause of `uid`'s newest `check_failed` row in the store's instruction ledger."""
+    rows = [r for r in iu.ledger_rows(iu.ledger_path(root))[0]
+            if r.get("outcome") == "check_failed" and r.get("unit") == uid]
+    assert rows, f"no check_failed row for {uid}"
+    return str(rows[-1].get("cause") or "")
 
 
 @pytest.mark.parametrize("case", list(_AC3))
@@ -190,7 +201,15 @@ def test_unrunnable_check_fails(case, no_check_pp):
     that outlives the test-sized timeout (`RMX_CHECK_TIMEOUT_S=2`) each fail as `could not run`,
     named, and the commit is stopped (M4: cannot-start counts as passed; M5: no timeout). The
     timed-out commit returns well inside the 45 s the command asks for. HEAD: no hook, the
-    commit is made."""
+    commit is made.
+
+    CF2 R12 (`#builtins`): `builtin-skew` runs the commit-msg hook on the older runtime
+    (`iu.older_rmx` at `$HOME/bin/rmx`, the hook PATH's first) without `fixed-is-reachable`: the
+    check could not run (`exit 127`, click's `Invalid value for` line), never `fail`; its
+    `check_failed` cause starts `skew`; the next step names `rmx install-hooks --check`, never
+    "fix, stage the fix". `not-found`'s cause starts `cannot-start` (a 127 is not every skew).
+    HEAD: "D2: no line names i1e-unrunnable-builtin-skew as `could not run`" (it reads `fail`,
+    exit 1, `no builtin check 'fixed-is-reachable'`)."""
     root, proj = iu.sandbox()
     uid = f"i1e-unrunnable-{case}"
     iu.install_check(proj, uid, "commit", _AC3[case], f"I1E-UNRUNNABLE {case}.")
@@ -198,6 +217,9 @@ def test_unrunnable_check_fails(case, no_check_pp):
                                        "scripts/i1e-noexec.sh": "#!/bin/sh\nexit 0\n"},
                          PYTHONPATH=no_check_pp, **{iu.CHECK_TIMEOUT_ENV: "2"})
     os.chmod(proj / "scripts" / "i1e-noexec.sh", 0o644)
+    if case == "builtin-skew":
+        older = iu.older_rmx(iu.short_home("cf2r12"), builtins=("fixed-is-reachable",))
+        env = dict(env, HOME=str(older.parent.parent))
     before = iu.head(proj, env)
     iu.write_files(proj, {"a.txt": "a2\n"})
     iu.git_ok(proj, "add", "a.txt", env=env)
@@ -214,6 +236,18 @@ def test_unrunnable_check_fails(case, no_check_pp):
         assert [ln for ln in named if re.search(r"after 2(\.0)?\s*s", ln)
                 and iu.CHECK_TIMEOUT_ENV in ln], (
             f"the timeout line does not name the 2 s knob:\n{out[-1500:]}")
+    if case == "not-found":
+        cause = _check_failed_cause(root, uid)
+        assert cause.startswith("cannot-start"), f"a missing command's cause is {cause!r}"
+    if case == "builtin-skew":
+        assert [ln for ln in named if "exit 127" in ln and "Invalid value for" in ln], (
+            f"the line does not name `exit 127` and click's usage error:\n{out[-1500:]}")
+        failed = [ln for ln in out.splitlines() if uid in ln and re.search(r"\bfail\b", ln)]
+        assert not failed, f"a skew reads as `fail`: {failed}"
+        cause = _check_failed_cause(root, uid)
+        assert cause.startswith("skew"), f"the ledger cause is {cause!r}, not `skew`"
+        assert "rmx install-hooks --check" in out and "fix, stage the fix" not in out, (
+            f"the next step of a skew is not `rmx install-hooks --check`:\n{out[-1500:]}")
 
 
 # ---- AC-6: the command sees the right files -------------------------------------------------

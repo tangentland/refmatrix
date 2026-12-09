@@ -990,6 +990,147 @@ OLD_RMX_LAST_LINE = "Error: No such command 'rules'."
 SLEEPING_GIT_SHIM = "#!/bin/sh\nexec sleep 30\n"
 
 
+# ---- CF2 (0930-CF1): an older deployed `rmx`, the runtime a generated config runs on -------
+#
+# task-cf2-generated-config-ahead-of-runtime `#red`: the older runtime is a REAL click runtime at
+# `$HOME/bin/rmx` (first on `hooks.HOOK_ENV`'s PATH and the commit-msg hook's): a dev-interpreter
+# script that imports this checkout's `refmatrix` (the child's PYTHONPATH), removes what the
+# older release lacks, then runs `cli.main`. A builtin is popped from `checks.BUILTINS` BEFORE the
+# CLI is imported, so master's run-time lookup and CF2's `click.Choice` both lack it. One helper
+# serves every CF2 row: a fake of the deployed binary, a process boundary
+# (workflow/test_mock_registry.md). A drop that names nothing the CLI has fails the runtime loudly
+# (KeyError / StopIteration), except an option form, which a release before the option simply
+# lacks (`version --cli` before CF2: the drop is a no-op at a base without it).
+
+OLDER_RMX_SCRIPT = '''#!{python}
+# CF2 RED: an older deployed rmx (tests/instruction_units_support.py `older_rmx`).
+import json
+import sys
+
+DROP = json.loads({drop!r})
+from refmatrix import checks
+for _name in DROP["builtins"]:
+    del checks.BUILTINS[_name]
+import click
+from refmatrix.cli import main
+
+
+def _cmd(path):
+    c = main
+    for part in path.split():
+        c = c.commands[part]
+    return c
+
+
+for _path in DROP["commands"]:
+    *_parent, _last = _path.split()
+    del _cmd(" ".join(_parent)).commands[_last]
+for _path, _form in DROP["options"]:
+    _c = _cmd(_path)
+    for _p in _c.params:
+        for _forms in (_p.opts, getattr(_p, "secondary_opts", [])):
+            if _form in _forms:
+                _forms.remove(_form)
+    _c.params = [_p for _p in _c.params
+                 if not isinstance(_p, click.Option) or _p.opts or _p.secondary_opts]
+for _path, _opt, _value in DROP["choices"]:
+    _p = next(_p for _p in _cmd(_path).params if _opt in _p.opts)
+    _kept = [_c for _c in _p.type.choices if _c != _value]
+    assert len(_kept) < len(_p.type.choices), (_path, _opt, _value)
+    _p.type = click.Choice(_kept, case_sensitive=_p.type.case_sensitive)
+sys.exit(main())
+'''
+
+
+def older_rmx(home: Path, *, commands=(), options=(), choices=(), builtins=()) -> Path:
+    """Write the older runtime at `<home>/bin/rmx` (mode 0755) and return its path.
+    `commands`: command paths it lacks (`"handoff nudge"`); `options`: (command path, option
+    form) pairs (`("save-state", "-m")`); `choices`: (command path, option, value) triples
+    (`("handoff agent", "--event", "check")`); `builtins`: `rules builtin` names."""
+    drop = json.dumps({"commands": list(commands), "options": [list(x) for x in options],
+                       "choices": [list(x) for x in choices], "builtins": list(builtins)})
+    b = Path(home) / "bin"
+    b.mkdir(parents=True, exist_ok=True)
+    p = b / "rmx"
+    p.write_text(OLDER_RMX_SCRIPT.format(python=sys.executable, drop=drop), encoding="utf-8")
+    os.chmod(p, 0o755)
+    return p
+
+
+def short_home(prefix: str) -> Path:
+    """A fresh HOME under the sandbox's short root (resolved, so a printed path compares)."""
+    import rmx_sandbox
+    return Path(rmx_sandbox.short_root(prefix)).resolve()
+
+
+def cf2_env(root: Path, home: Path, **over) -> dict:
+    """The env of a child `rmx`, and of the generated commands it runs, in the HOME `home`: its
+    own Claude config dir (the user settings `rmx mod enable` writes), `upgrade.deploy_root`'s
+    default (`<home>/refmatrix`), and no plugin dirs inherited from the runner. `over` as
+    `hook_env` (None drops a key)."""
+    base = {"HOME": str(home), "CLAUDE_CONFIG_DIR": str(Path(home) / ".claude"),
+            "RMX_DEPLOY_ROOT": None, "CLAUDE_CODE_PLUGIN_DIRS": None}
+    base.update(over)
+    return hook_env(root, **base)
+
+
+def cf2_rmx(root: Path, home: Path, *args: str, timeout: float = 240,
+            **over) -> subprocess.CompletedProcess:
+    """The dev `rmx` (`h.rmx_bin()`, the checker) in the sandbox project, HOME `home`."""
+    return subprocess.run([h.rmx_bin(), *map(str, args)], env=cf2_env(root, home, **over),
+                          cwd=str(Path(root).parent), capture_output=True, text=True,
+                          timeout=timeout)
+
+
+def cf2_apply(root: Path, home: Path, *extra: str, git: bool = False,
+              **over) -> subprocess.CompletedProcess:
+    """`APPLY_ARGS` (no user-level writes, no briefing) in HOME `home`, `--no-git` unless
+    `git`."""
+    args = list(APPLY_ARGS) + list(extra)
+    if not git:
+        args.insert(1, "--no-git")
+    return cf2_rmx(root, home, *args, **over)
+
+
+def deploy_tree(home: Path) -> Path:
+    """A deploy tree at `<home>/refmatrix` (`upgrade.deploy_root`'s default) whose mod
+    `rmx mod enable` adds, as `test_mod_operator.py`'s fixture builds it; returns its mod dir."""
+    deploy = Path(home) / "refmatrix"
+    (deploy / "mod" / ".claude-plugin").mkdir(parents=True)
+    (deploy / "pyproject.toml").write_text(
+        '[project]\nname = "refmatrix"\nversion = "9.8.7"\n', encoding="utf-8")
+    (deploy / "mod" / ".claude-plugin" / "plugin.json").write_text(
+        json.dumps({"name": "rmx", "version": "9.8.7"}) + "\n", encoding="utf-8")
+    return deploy / "mod"
+
+
+_REAL_SCHEMA: "list[str]" = []
+
+
+def real_verb_schema() -> dict:
+    """This release's `mod/src/generated/verb-schema.json`, rendered by `modgen.render()` (the
+    generator's own output, not a read of the checked-in copy)."""
+    if not _REAL_SCHEMA:
+        from refmatrix import modgen
+        _REAL_SCHEMA.append(modgen.render()[modgen.GEN + "verb-schema.json"])
+    return json.loads(_REAL_SCHEMA[0])
+
+
+def cf2_mod_home(home: Path, *, drop_verbs=(), schema: "dict | None" = None) -> Path:
+    """`deploy_tree(home)` plus its `src/generated/verb-schema.json`: the real schema without
+    the verbs named in `drop_verbs` (an older mod), or `schema` as given. Returns the mod dir."""
+    mod = deploy_tree(home)
+    if schema is None:
+        schema = real_verb_schema()
+        names = {v["name"] for v in schema["verbs"]}
+        assert set(drop_verbs) <= names, f"fixture: no such verb {set(drop_verbs) - names}"
+        schema["verbs"] = [v for v in schema["verbs"] if v["name"] not in set(drop_verbs)]
+    gen = mod / "src" / "generated"
+    gen.mkdir(parents=True)
+    (gen / "verb-schema.json").write_text(json.dumps(schema, indent=1) + "\n", encoding="utf-8")
+    return mod
+
+
 # ---- AC-10: a fixture's repo / store state, built with real git -----------------------------
 
 _GIT_DROP = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY",
