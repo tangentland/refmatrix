@@ -706,7 +706,8 @@ def handoff_nudge():
     /save-state now with no commit and no deploy, as JSON `additionalContext`; then nothing
     until the next PreCompact. The generated command answers most calls in bash first (a
     subagent, the `.nudged` marker, a `.point` that is off, usage below the point); a failure
-    (`nudge-off` for an unknown window, once per session; a missing or garbage transcript) is
+    (`nudge-off` for an unknown window, once per session; a garbage transcript, or a missing
+    one after the session's first read: before it the file is not written yet, bug-599) is
     one stderr line and exit 1, which the generated wrapper counts."""
     from refmatrix import handoff as _handoff
     root = _cli._root()

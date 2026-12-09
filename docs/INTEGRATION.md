@@ -218,7 +218,9 @@ the user, 2026-11-14). No hook can suppress the compaction summary or trigger `/
   (the save-state command's "Triggered run" paragraph). `.refmatrix/handoffs/<session>.point`
   records the rule used and `.nudged` the crossing; the lead's PreCompact removes both. A bash
   fast path answers most calls with no Python start. An unknown model is `nudge-off`: no line,
-  one counted row per session. A missing or garbage transcript: no line, one counted row.
+  one counted row per session. A garbage transcript, or a missing one after the session's
+  first read (`.point` written): no line, one counted row. Missing before it is no rows yet
+  (a fresh session's first prompt comes before Claude Code writes the file, bug-599).
 - **SessionStart `compact|clear|resume`** runs `rmx recall-state --handoff --max-bytes N
   --focus-top 15`: the WHOLE report (a full one measured 45,870 B, over the ~10 KB hook cap)
   goes to `.refmatrix/handoffs/<session>.txt` and only a pointer is injected (path, bytes,
