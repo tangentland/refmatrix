@@ -174,3 +174,10 @@ limits: tool_calls=1100 active_min=520
   lesson's lexical edge lands on the file. Report G2-file beside G2 (function level, as run),
   and if your A2 `#prereg` is already committed, add this as a dated addendum before L or H
   runs.
+
+- **Raise (the lead, 2026-12-08):** rep-scope asked at commits 8/10 for the file-graph
+  addendum, its results and two spares. The deployed 0.93.2 hook still counts commits (L610
+  cut 2 lands at 0.94.0's deploy). G2f-file (registry `Files` paths as row → file edges) is
+  rep-scope's addition: report it labelled as such, outside the rule's family.
+
+limits: tool_calls=1100 commits=14 active_min=520
