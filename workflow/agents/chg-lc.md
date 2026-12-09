@@ -112,3 +112,16 @@ limits: tool_calls=480 commits=19 lane_runs=13 active_min=260
   the default (L609), in the background (bug-719). Status stays `open` on the branch. Report.
 
 limits: tool_calls=560 commits=24 lane_runs=15 active_min=320
+- **A8 (2026-12-08, the lead; clone-only; L610 cut 2): no `lane_runs` or `commits` limit.** A
+  change, one agent, summary `workflow/implementation_summaries/chg-l610-limits.md`
+  (`kind: change`), new branch `chg-l610-limits` from master (`ffa97476` or later). The limits
+  hook enforces `tool_calls` and `active_min` only; a `lane_runs=` or `commits=` key in a brief
+  is accepted and ignored with one said line (old briefs keep parsing). Census every reader and
+  text first (`agent_limits.py`, the dispatcher, `utilization.py`'s limit lines and alerts, the
+  brief skill's item 8 and its packaged template with its version, the ch-* overlays, the
+  `limits:` line rule): each follows. Tests through the PreToolUse dispatch (a lane start and a
+  commit past any old count are allowed; `tool_calls` and `active_min` still stop) and through
+  `utilization.py snapshot`. Earlier runs `LANE_GUARDS=0`, the final run the default (L609), in
+  the background. Report once, in your final message.
+
+limits: tool_calls=700 commits=40 lane_runs=40 active_min=420
