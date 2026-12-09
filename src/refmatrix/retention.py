@@ -1230,3 +1230,40 @@ def cap_launchd_logs(base: "Path | str", stem: str) -> "list[str]":
             out.append(f"{p.name} over the {LAUNCHD_LOG_MAX_BYTES} byte cap and NOT rotated: "
                        f"{type(e).__name__}: {e}")
     return out
+
+
+def oldest_raw_day(root: Path, cls: str) -> "str | None":
+    """The day of the oldest row still on disk in the class (its first file's first row)."""
+    for p in jsonl_ledger.class_files(Path(root) / cls):
+        try:
+            with open(p, "rb") as fh:
+                for ln in fh:
+                    row = jsonl_ledger._parse(ln) if ln.strip() else None
+                    if row is not None:
+                        return row_day(cls, row)
+        except FileNotFoundError:
+            continue
+    return None
+
+
+def lifetime_line(root: Path, classes=("query.log", "cli.log"),
+                  since: "str | None" = None) -> "list[str]":
+    """D4: `rmx telemetry`'s and `--agent-usage`'s line of lifetime totals (the rollup plus
+    the raw rows it does not cover), and a line when the window starts before the oldest raw
+    row on disk (older rows are counted only in the rollup)."""
+    root = Path(root)
+    parts, olds = [], []
+    for cls in classes:
+        n = lifetime_rows(root, cls)
+        old = oldest_raw_day(root, cls)
+        parts.append(f"{cls} {n}")
+        if old:
+            olds.append((cls, old))
+    out = [f"lifetime rows (rollup + raw): {', '.join(parts)}"
+           + (f"; oldest raw row: {', '.join(f'{c} {d}' for c, d in olds)}" if olds else "")]
+    if since:
+        early = [f"{c} {d}" for c, d in olds if since[:10] < d]
+        if early:
+            out.append(f"the window starts ({since}) before the oldest raw row on disk "
+                       f"({', '.join(early)}): older rows are counted in the rollup only")
+    return out

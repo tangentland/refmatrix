@@ -1036,6 +1036,7 @@ def telemetry(ctx, since, top_queried, zero_results, as_context, window, agent_u
                 root, since=since, until=until, include_internal=include_internal,
                 by_session=by_session, expired_reads=_expired_reads(root)):
             click.echo(line)
+        _say_lifetime(root, ("query.log", "cli.log", "recall-events.jsonl"), since)
         return
 
     if as_context:
@@ -1138,6 +1139,7 @@ def telemetry(ctx, since, top_queried, zero_results, as_context, window, agent_u
         return
 
     _cli.console.print(f"[bold]total queries:[/] {out['total']}")
+    _say_lifetime(_cli._root(), ("query.log", "cli.log"), since)
     _cli.console.print(
         f"[bold]latency p50/p95/p99:[/] "
         f"{out['latency_p50_ms']}ms / {out['latency_p95_ms']}ms / {out['latency_p99_ms']}ms"
@@ -1190,6 +1192,17 @@ def _expired_reads(root: Path) -> str:
     return str(int(n)) if isinstance(n, int) else "unavailable (daemon predates the counter)"
 
 
+
+
+def _say_lifetime(root: Path, classes, since) -> None:
+    """Task 33.2 D4: one line of lifetime totals from the rollup (plus the raw rows it does not
+    cover), and one when the window starts before the oldest raw row on disk."""
+    from refmatrix import retention
+    try:
+        for line in retention.lifetime_line(root, classes, since):
+            click.echo(line)
+    except (OSError, ValueError) as e:
+        click.echo(f"lifetime rows: unreadable ({type(e).__name__}: {e})", err=True)
 
 
 @telemetry.command("retention")

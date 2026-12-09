@@ -937,12 +937,12 @@ def summarize_all(roots, since: str | None = None) -> dict:
 
 
 def read_query_log(root: Path, since: str | None = None) -> list[dict]:
-    """Read .refmatrix/query.log by root (no Store needed). Oldest first."""
-    p = root / LOG_NAME
-    if not p.exists():
-        return []
+    """Read .refmatrix/query.log by root (no Store needed). Oldest first. Task 33.2 D5: the
+    class (segments, then the live file), each row once."""
+    from refmatrix import jsonl_ledger
+    text = jsonl_ledger.read_class_bytes(root / LOG_NAME).decode("utf-8", "replace")
     out: list[dict] = []
-    for line in p.read_text().splitlines():
+    for line in text.splitlines():
         line = line.strip()
         if not line:
             continue
