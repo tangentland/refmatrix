@@ -22,13 +22,12 @@ rel: depends-on -> [[plan-34-negation]]
 deployed, and `main` plus the tags `rmx--v0.92.0`, `rmx--v0.93.0`, `rmx--v0.93.1` pushed (the lead, on the
 user's word, L590). {#active-goal-body}
 
-- **Agents running** (2026-12-09, session 67d35b17; name · type · branch · clone · base · artifact · brief):
-  - mrg-0940 · ch-builder (kind: change: merge master into the two branches held for 0.94.0's deploy step) · `fix-677-m` (from fix-677 `75c93ab3`) and `fix-680-m` (from chg-lc's fix-680 `1a91dbe0`) · `/Volumes/littlebig/refmatrix-mrg-0940` · master `40aaf588` · two merge shas, one run each, summary `workflow/implementation_summaries/mrg-0940.md` · `workflow/agents/mrg-0940.md`. If this session restarts before it reports, re-dispatch a fresh ch-builder from that brief, told to resume from the clone's branches as they stand.
-- **Idle, done today:** green-332, fix-667, fix-261, fix-541, txt-0940, bsd-0940, full-0940, fix-0940a, fix-0940b, fix-0940c (all merged or reported).
-- **0.94.0 is deployed** (L624, `~/refmatrix` at `f5b2afb5`); the deploy step's rest is in the 0.94.0 release row ([[releases]]) and POP row 6b ([[plan-of-plans#queue]]): fix-677 and fix-680 merged after mrg-0940, a second pull and relaunch, the clone-row cleanup (fix-677's summary `#cleanup`), `rmx reingest --force --no-sessions` on this store, never `rmx vacuum` (bug-724), 35.0's rebuild check, then `claude plugin tag mod` at the deployed sha.
-- **Restart this session** once mrg-0940 has reported: its mod kept 0.93.2's verb hashes, so every rule fails open (bug-737, [[reference_restart_sessions_after_deploy]]).
-- **Rulings this session:** L617-L624. Next L is L625; next bug bug-739.
-- **Not this release:** plan-36 work and 0.95.0's fix groups start after the deploy step (L621, L622); `~/bin/claude-local` runs Claude Code on the local LM Studio model ([[reference_claude_local_launcher]]).
+- **Agents running:** none (2026-12-09, session 67d35b17). The background job is the lead's `rmx reingest --force --no-sessions` on this store, started 11:00; if the session ended before it finished, rerun it.
+- **Idle, done today:** green-332, fix-667, fix-261, fix-541, txt-0940, bsd-0940, full-0940, fix-0940a, fix-0940b, fix-0940c, mrg-0940 (all merged or reported).
+- **0.94.0 is deployed** (L624, `~/refmatrix` at `5f84891b`, fix-677 and fix-680 included); the deploy step's rest is in the 0.94.0 release row ([[releases]]) and POP row 6b ([[plan-of-plans#queue]]): the re-derive, 35.0's rebuild check, `claude plugin tag mod` at `5f84891b`.
+- **Restart this session** (and every other session on the mod): it kept 0.93.2's verb hashes, so every rule fails open (bug-737, [[reference_restart_sessions_after_deploy]]).
+- **Rulings this session:** L617-L624. Next L is L625; next bug bug-740 (bug-739: the littlebig cull orphaned bsd-350's worktrees).
+- **Not this release:** plan-36 work and 0.95.0's fix groups start after the deploy step (L621, L622); `~/bin/claude-local`, `claude-qwen` and `claude-8888` run Claude Code on a local model ([[reference_local_model_launchers]]).
 
 ## This session {#did}
 
