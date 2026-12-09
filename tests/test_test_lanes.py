@@ -572,7 +572,8 @@ def test_a_busy_mini_falls_back_to_a_local_slot(tmp_path, slots, falls_back):
     assert r.returncode == 0, (r.stdout + r.stderr)[-3000:]
     assert [u for u, _ in slots_.slot_calls()] == ["rmxtest1"], slots_.calls()
     log = (_review(tree) / "mini-fallback.log").read_text().splitlines()
-    assert log[0].startswith("# local-lane slot=rmxtest1 ") and log[0].endswith(_FALLBACK_HEAD), \
+    # the fake sudo runs the slot as the test's own user, so `whoami` on the head line is not the slot
+    assert log[0].startswith("# local-lane slot=") and log[0].endswith(_FALLBACK_HEAD), \
         f"head line: {log[0]!r}"
     assert log[1] == _GUARDS_LINE_OPT_OUT, log[1]
     assert log[-1] == "exit 0" and any("1 passed" in ln for ln in log), log[-5:]
