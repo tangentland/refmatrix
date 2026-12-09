@@ -61,3 +61,17 @@ first. {#lead}
 limits: tool_calls=700 commits=60 lane_runs=60 active_min=420
 
 ## Amendments {#amendments}
+
+### A1 (the lead, 2026-12-08): L613, before your final run {#a1}
+
+Round 2. The user ruled L613 (`2975e040` on master; merge master into `chg-texts` first): a
+feature whose spec has about 8 RED rows or fewer gets no RED agent. Its architect writes the
+tests in the same run as the spec, sees each fail on a lane for its E line, and commits spec
+and tests together; GREEN stays a separate agent and never changes them. A larger feature and a
+class fix keep a separate RED agent. The lead writes no tests. Census it with `rmx-master grep`
+like the cuts above and change every place that says who writes RED: the practice stance
+(`stance.md` and its rendered CLAUDE.md region), CLAUDE.md `#task-completion-workflow` item 2,
+`dispatch-red-green`, the brief skill's item 1, PROJECT_PROFILE `#agents` (ch-architect gains a
+small feature's RED; ch-builder's RED is for the rest), `workflow/plans/process-v2.md`,
+`workflow/ORCHESTRATION.md`, the ch-architect and ch-builder overlays and their packaged
+templates (each with its version and VERSIONS row). Then your one final run covers both rounds.
