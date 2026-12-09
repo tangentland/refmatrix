@@ -741,26 +741,6 @@ def apply_limits(root: Path, cls: str) -> "list[str]":
     return added
 
 
-def _supplements(root: Path, cls: str) -> int:
-    """D2 point 7: every segment the rollup names that grew past its rolled size has its new
-    tail rolled once."""
-    rows = read_rollup(root, cls)
-    cov = coverage(rows)
-    n = 0
-    for _s, p in jsonl_ledger.segments(Path(root) / cls):
-        c = cov.get(p.name)
-        if c is None:
-            continue
-        try:
-            size = p.stat().st_size
-        except FileNotFoundError:
-            continue
-        if size > c:
-            got, _from = roll_segment(root, cls, p)
-            n += got
-    return n
-
-
 def full_run(root: Path) -> "dict[str, dict]":
     """One run of the tick's daily step over the four classes, each on its own: a failure in
     one is one log line, recorded in status, and the next class runs (plan `#counted`)."""
@@ -792,7 +772,9 @@ def full_run(root: Path) -> "dict[str, dict]":
                     closed.append((p, "age"))
             for p, reason in closed:
                 dispatch(root, cls, p, reason)
-            _supplements(root, cls)
+            # D2 point 7 rides on point 4's "rollup first": `apply_limits` rolls every segment's
+            # bytes past its rolled size before it judges, so a grown segment's late tail is
+            # rolled once here (a supplement keyed by its first byte, `roll_segment`)
             out["offered"] = apply_limits(root, cls)
             out["closed"] = [p.name for p, _r in closed]
         except Exception as e:  # noqa: BLE001 -- said and recorded; the next class runs
