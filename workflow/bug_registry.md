@@ -2162,11 +2162,11 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Symptom:** after `fseventsd` was restarted (L473, Q219), `rmx stats --stale` listed `docs/adr/0007-instruction-architecture.md` and `docs/adr/0008-two-tier-verb-host.md` (on-disk mtime 2026-12-03 22:37 and 23:11, `last_synced` 2026-12-03 01:58: edits the starved watcher never saw). `rmx sync -f <path>` (relative or absolute) printed `synced +1 ~0 -0 (touched=1)` on each of three runs (`sync.log`: `paths=1 +1 ~0 -0 touched=1`), and `rmx stats --stale` still listed both files 5 s later.
 - **Files:** `src/refmatrix/cli/` (sync, stats), `src/refmatrix/store.py` (tracked rows)
 - **Root cause:** not measured: either `sync -f` re-adds instead of updating the tracked row (`+1`, never `~1`) without moving `last_synced`, or `stats --stale` reads a snapshot the sync has not reached.
-- **Fix:** open: measure which first (read the `tracked` row before and after one `sync -f` on a store copy).
+- **Fix:** open: measure which first (read the `tracked` row before and after one `sync -f` on a store copy). Second sighting (the lead, 2026-12-08 23:25, deployed 0.93.2, watcher live): `rmx stats --stale` lists 16 dev-tree files, `docs/adr/0007-instruction-architecture.md` at `last_synced` 2026-12-02 18:38, yet its `#amend-16` (added `42a5e3aa`, 2026-12-07) resolves in `rmx context`: the content is indexed and only the stamp lags, so the staleness report misleads, not recall
 - **Status:** open
 - **Tags:** sync, stats, stale, watcher, fsevents
 - **Prior:** `none` / n/a / novel
-- **Seen:** 1 · family graph-consistency · guard prose-only
+- **Seen:** 2 · family graph-consistency · guard prose-only
 
 ### bug-543 {#bug-543}
 
