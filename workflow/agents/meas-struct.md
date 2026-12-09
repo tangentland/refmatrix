@@ -95,3 +95,11 @@ limits: tool_calls=450 active_min=240
   if SP (or SP-36.1, the arm 36.5 builds) at 8 KB reaches more priors than at 4 KB at p < 0.05.
   Report the mean bytes each block actually fills per row at each budget. The structure blocks
   are event-time, not the start block: they stay at 1, 2 and 4 KB.
+- **A3 (2026-12-08, the lead, the user's L620: "we should then consider 4k, 6k, and 8k start
+  blocks"; your last round under L612):** add 6 KB to the start-block arms (SP gist and
+  relational, SP-36.1, B0) on the 89 rows, as a dated addendum to `#prereg` committed before
+  the 6 KB arm runs; it says which lesson-block results you had already seen when it was added.
+  The B rule becomes, fixed by the lead and the user, not by the data: paired exact McNemar 6 vs
+  4 and 8 vs 6 (and 8 vs 4, reported) in the Holm family; **B is the smallest of 4, 6 and 8 KB
+  that no larger budget beats at p < 0.05**, decided on SP-36.1, SP beside it. Report the mean
+  bytes filled per row at each budget.
