@@ -790,8 +790,9 @@ class Handler:
                                      last_ts=w["last_ts"])
 
     def flush_wait_counts(self) -> None:
-        """The host's stop: every open count is written (a hard kill loses at most one
-        window's count)."""
+        """The host's stop: every open count is written. A session's window is checked only on
+        that session's next wait, so an ended session's count stays open until here, and a hard
+        kill loses every ended session's count since the host started (bug-727)."""
         with self._waits_lock:
             sessions = list(self._waits)
         for sess in sessions:
@@ -803,8 +804,9 @@ class Handler:
         if name in HUB_WAIT_VERBS:
             # Task 33.2 D9 (bug-609; Q292 = a): an empty wait is a count, not a row. The count
             # is written when the session's next wait delivers (before that wait's row), when
-            # its window has passed (checked on each wait) and at the host's stop. Amends 24.2
-            # R9's "one row per call" for this one verb.
+            # its window has passed (checked only on the same session's next wait: an ended
+            # session's count waits for the host's stop, bug-727) and at the host's stop.
+            # Amends 24.2 R9's "one row per call" for this one verb.
             sess = (body or {}).get("session") if isinstance(body, dict) else None
             now_m = time.monotonic()
             with self._waits_lock:
