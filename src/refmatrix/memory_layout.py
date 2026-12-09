@@ -67,7 +67,16 @@ class MemoryLayoutError(ValueError):
 
     Raised, never defaulted: reading an unreadable `.memory-layout` as "not
     organised" would re-enable the pre-ADR renderer over an organised dir
-    (ADR-0005 #marker-encoding, pinned 2026-11-09)."""
+    (ADR-0005 #marker-encoding, pinned 2026-11-09).
+
+    `memdir` is the dir whose marker could not be read, when the error is a marker's
+    (`is_organised`), else None. The bridge places a target at that dir and lets its own marker
+    read report the error (bug-733: 26.5's resolver refused the whole bridge instead, against
+    26.2/26.6's rule that an unreadable marker never fails the ingest)."""
+
+    def __init__(self, *args, memdir: "Path | None" = None) -> None:
+        super().__init__(*args)
+        self.memdir = memdir
 
 
 def folder_for_type(mtype: str) -> str:
@@ -556,12 +565,12 @@ def is_organised(memdir) -> bool:
         raise MemoryLayoutError(
             f"{marker}: the {MARKER_NAME} marker is unreadable "
             f"({type(exc).__name__}: {exc}); fix or move it aside -- it is never "
-            f"read as 'not organised'") from exc
+            f"read as 'not organised'", memdir=Path(memdir)) from exc
     layout = data.get("layout") if isinstance(data, dict) else None
     # `type(...) is int`: JSON `true` is a bool, and `True == 1` in Python.
     if not isinstance(data, dict) or type(layout) is not int or layout != LAYOUT_VERSION:
         raise MemoryLayoutError(
             f"{marker}: the {MARKER_NAME} marker names layout {layout!r}, not "
             f"{LAYOUT_VERSION} (expected a JSON object with \"layout\": "
-            f"{LAYOUT_VERSION}); this rmx does not read that layout")
+            f"{LAYOUT_VERSION}); this rmx does not read that layout", memdir=Path(memdir))
     return True

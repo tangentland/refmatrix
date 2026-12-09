@@ -1025,13 +1025,24 @@ def test_s1_unreadable_marker_refreshes_the_move_and_names_the_marker(inproc):
 # m-3: a marker in an ANCESTOR of the memdir is not the memdir's marker
 # =============================================================================================
 
-def test_m3_ancestor_marker_does_not_turn_on_the_path_aware_gate(inproc):
+def test_m3_ancestor_marker_does_not_turn_on_the_path_aware_gate(inproc, monkeypatch):
     """ADR-0005 #marker: the marker is `<memdir>/.memory-layout`. One in `projects/` (an
     ancestor shared by every memdir below it) leaves this un-marked memdir on HEAD's hash-only
-    rule: a moved unchanged file is skipped and its row keeps the old path."""
+    rule: a moved unchanged file is skipped and its row keeps the old path.
+
+    The memdir is `<HOME>/.claude/projects/<slug>/memory` under a HOME of the test's own
+    (bug-733, the lead's ruling on fix-0940b): under 26.5 AC-7 (`#d8-resolver`) the nearest
+    ancestor holding a marker IS the memdir, so a `projects/` outside HOME would place this dir
+    as its subdir. The real shared ancestor is `~/.claude/projects/`, which AC-7's first step
+    (the projects shape on the as-given path) places before any marker is read."""
     base, root = inproc
-    memdir = _memdir(base, marker=False, name="projects/slug/memory")
-    (base / "projects" / ".memory-layout").write_text('{"layout": 1}\n', encoding="utf-8")
+    home = base / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    assert Path.home() == home, f"Path.home() did not follow HOME: {Path.home()}"
+    memdir = _memdir(home, marker=False, name=".claude/projects/slug/memory")
+    projects = home / ".claude" / "projects"
+    (projects / ".memory-layout").write_text('{"layout": 1}\n', encoding="utf-8")
     _bridge(memdir)
     old, new = _move(memdir)
     out = _bridge(memdir)
