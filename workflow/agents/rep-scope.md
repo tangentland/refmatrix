@@ -1,0 +1,80 @@
+---
+gmd: "0.1"
+id: agent-brief-rep-scope
+title: "Brief: rep-scope (ch-architect, a measurement): does scoping beat an unscoped block on plan-36's 46-row replay, and do stale marks matter?"
+tags: [agent-brief, measurement, plan-36, scope, drift]
+metadata:
+  node_type: brief
+  created: 2026-12-08
+---
+
+# rep-scope: baseline vs scoped vs scoped + stale-marked {#root}
+
+You are rep-scope, `ch-architect`. **Kind of work:** a measurement; no `src/` change, no tests.
+The user, 2026-12-08: "Measure: they have a replay harness (36.5, 46 items). Run: baseline
+injection vs. scoped injection vs. scoped+stale-marked injection. If scoping doesn't measurably
+improve the 46-item block, the whole effort is speculative." It gates the proposal
+[[read-time-drift-2026-12-08]] and plan-36's scope work (36.9, 36.10). {#lead}
+
+rel: derives-from -> [[plan36-replay-2026-12-07]]
+
+- **Where:** this clone, branch `rep-scope` from master `8c312971`. Output: the doc
+  `workflow/measurements/plan36-scope-baseline-2026-12-08.md` (GMD) and its scripts and outputs
+  in `workflow/measurements/plan36-scope-baseline-2026-12-08/`; commit only ids, ranks, counts
+  and bytes, as the original did.
+- **Read first:** [[plan36-replay-2026-12-07]] whole (`#method`, `#block`, `#reach`,
+  `#ranking`, `#deviations`) and its committed harness (`replay.py`, `ranking.py`,
+  `a5_report.py`, `rows.tsv`, `prior_gists.tsv`). Its inputs were never committed: rebuild them
+  the same way (a copy of the memory dir without save-states, the lead's Agent-call prompts at
+  each cut from the session transcripts, a copy of `.refmatrix/catalog.read.duckdb` opened
+  `read_only=True` under `.venv-eval`), all in your scratchpad, read-only against the originals.
+- **Pre-register first:** commit the doc's `#prereg` section (the arms, stale rule, metrics and
+  decision rule below, and anything you add) before any arm runs.
+
+## The arms {#arms}
+
+Same 46 in-pool rows, the authors' cuts, the cue with one hop, the final strength rule, the
+headline's fill, budgets 1, 2 and 4 KB.
+
+- **B0, unscoped:** every pool item at the cut, by strength then id; no area filter, no tiers.
+- **B1, production:** what an agent start is injected today (the I1.g pack), run through the
+  production code on a throwaway store built from the pool copy at each cut. If that cannot be
+  done in the time box, say why and leave it out; do not substitute a bespoke path.
+- **S, scoped:** the published headline (coarse glob areas, one hop, area-free tier). It must
+  reproduce 11 and 13 of 46 at 2 and 4 KB; report any difference before anything else.
+- **S+M, scoped and stale-marked:** S, with each stale item's line carrying `[drift <type>
+  <at>]` (24 B) inside the same budget, so marks cost room.
+- **S+D, scoped and stale-demoted:** S, with stale items after fresh ones within each tier.
+
+**Stale at the cut** (a proxy: no item has `at` or `fp` yet): an item that names a code path
+absent at the cut's commit, or a `path::qualname` or `sha:path:line` site whose symbol or
+locator text no longer resolves there. An item naming no code is never stale. Report the pool's
+stale count at each cut.
+
+## Metrics and the decision rule {#rule}
+
+- Reach (the row's prior is in the block) per arm and budget, Wilson 95%; the rows each pair of
+  arms reach in common.
+- Paired exact McNemar, S against B0 (and against B1 if run), at 2 and 4 KB.
+- For S+M and S+D: the share of block items that are stale, and the bytes the marks take.
+- **Decision (pre-registered):** scoping measurably improves the block only if S holds more
+  priors than B0 with McNemar p < 0.05 at 2 KB or at 4 KB (and against B1 if run). Otherwise the
+  doc says plainly that this harness does not support scoping. Stale marking matters only if
+  S+D beats S, or the stale share of S's blocks is 5% or more; else it is moot on this data.
+- Say what the 46 rows can and cannot show (n, correlated authors, reach is not use), as the
+  original's `#deviations` does.
+
+## Rules {#rules}
+
+- **Hard rules:** read-only against every live store and the memory dir (copies only); no
+  filesystem search from `/`; never export `REFMATRIX_ROOT`. Token-conservative: targeted
+  reads, `scripts/rmx-master` lookups, no subagents.
+- **Orient first:** a memory recall on plan-36's replay and scoping; a context lookup on
+  `replay.py`. Name what you found.
+- **Ask (L562)** where the harness and this brief disagree. Report once, in your final message:
+  the reach table, the McNemar results, the verdict under the rule, the stale shares, and what
+  you could not run.
+
+limits: tool_calls=450 active_min=200
+
+## Amendments {#amendments}
