@@ -88,3 +88,14 @@ limits: tool_calls=300 commits=10 lane_runs=5 active_min=180
   records `fixed` at the merge). Report.
 
 limits: tool_calls=380 commits=14 lane_runs=6 active_min=240
+- **A2 (2026-12-08, the lead): fold L609 into fix-719** (the user: "guards only on the final
+  pre-merge run"; amends L608). The lanes' default stays guards on; the texts you are already
+  changing say: the run whose sha the lead merges (GREEN's last run, a one-agent fix's run of
+  record) takes the default; every earlier run (RED's seen-failing runs, runs before the last,
+  mutant runs) passes `LANE_GUARDS=0`. Same files and census as A1 (lane-verify item 2 and
+  `#foreground`, the ch-builder and ch-runner overlays and regenerated skills, CLAUDE.md rule
+  9, process-v2's L608 line gains L609, the brief template if it names guards); log line 2's
+  opt-out note can name L609. The tests that pin these texts move with them. Same summary,
+  `kind: change`, citing L609. Report.
+
+limits: tool_calls=440 commits=17 lane_runs=7 active_min=280
