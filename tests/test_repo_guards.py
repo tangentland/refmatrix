@@ -278,17 +278,21 @@ _ALL5 = [_G + "test_both_guard", _G + "test_code_guard", _G + "test_docs_guard",
     ("tests/test_h.py", None, ["tests/test_h.py::test_ledger_guard"]),
     ("tests/support.py", None, ["tests/test_h.py::test_ledger_guard"]),
     ("tests/test_other.py", None, []),
+    ("src/refmatrix/templates/skills/x/SKILL.md", None,
+     [_G + "test_both_guard", _G + "test_code_guard", _G + "test_unseen_process_guard"]),
     ("docs/a.md", "--all", _ALL5),
     ("docs/a.md", "no-master", _ALL5),
     ("docs/a.md", "on-master", _ALL5),
 ], ids=["code-only", "docs-only", "ledger-only", "its-own-file", "a-module-it-imports",
-        "another-test-file", "all", "no-merge-base", "a-run-of-master"])
+        "another-test-file", "template-text-only", "all", "no-merge-base", "a-run-of-master"])
 def test_a_run_takes_the_guards_its_branch_diff_can_turn_red(tmp_path, change, mode, want):
     """chg-guards (L609's cost: a guarded run 14-19 min): `scripts/repo-guards.py` adds a guard
     when the branch's diff (`git merge-base master <sha>`..<sha>) touches what it reads, by its
     labels: a code-only diff gets the `code` guards, a text-only diff the `process` guards whose
     seen reads it touches (and those whose reads the census cannot see); a change to a guard's
-    own file or a tests/ module it imports adds it, another test file adds none. `--all`
+    own file or a tests/ module it imports adds it, another test file adds none. bug-722: a
+    template text under src/ is read by the code that renders it, so a template-only diff adds
+    the `code` guards too (`e831b2ad`: only the process guard with no seen read). `--all`
     (`LANE_GUARDS=all`), a branch with no merge base with master and a run of master itself
     (no change against it: the lead's run after a merge) add every guard. Line 2
     names the diff base, the count and why. `2db3faf3`: every marked guard, whatever the diff."""
@@ -299,6 +303,7 @@ def test_a_run_takes_the_guards_its_branch_diff_can_turn_red(tmp_path, change, m
                       "tests/support.py": "X = 1\n", "tests/test_other.py": "def test_o(): pass\n",
                       "tests/test_plain.py": "def test_plain():\n    pass\n",
                       "src/refmatrix/x.py": "X = 1\n", "docs/a.md": "a\n",
+                      "src/refmatrix/templates/skills/x/SKILL.md": "skill\n",
                       "workflow/ledger.md": "l\n"}.items():
         (repo / rel).parent.mkdir(parents=True, exist_ok=True)
         (repo / rel).write_text(text)
@@ -326,8 +331,9 @@ def test_a_run_takes_the_guards_its_branch_diff_can_turn_red(tmp_path, change, m
     kind, why, *nodes = r.stdout.splitlines()
     assert kind == "file" and sorted(nodes) == want, (why, nodes)
     tail = f"{len(want)} of 5 marked guards, 0 already named"
-    assert why == {None: f"# diff {base[:8]}..{sha[:8]}: 1 paths changed "
-                         f"({'+'.join(sorted(_rg().areas((change, ''))))}); {tail}",
+    hit = "code+process" if change.startswith("src/") else "+".join(sorted(_rg().areas((change,
+                                                                                         ""))))
+    assert why == {None: f"# diff {base[:8]}..{sha[:8]}: 1 paths changed ({hit}); {tail}",
                    "--all": f"# LANE_GUARDS=all: every guard, {tail}",
                    "no-master": f"# no merge base with master at {sha[:8]}: every guard, {tail}",
                    "on-master": f"# no change against master at {sha[:8]} (a run of master): "
