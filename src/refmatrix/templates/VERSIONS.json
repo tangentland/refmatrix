@@ -39,6 +39,10 @@
       {
         "sha": "daabb118935c7232aeaae1cced8a3948ff291788213dfded8dd0df0ec42f0f95",
         "version": "1.2.0"
+      },
+      {
+        "sha": "e23c6c1e7f00e28ca6f28dfa3cf8c57db70d4b67fe0680f53b5521b29d59c378",
+        "version": "1.3.0"
       }
     ],
     "agents/ch-bsd.md": [
@@ -115,6 +119,10 @@
       {
         "sha": "96448091bb3133a10bde82be1266d414c014be2d8b50f94fda90e15101059753",
         "version": "2.0.0"
+      },
+      {
+        "sha": "08fefdd1e02d1f753cbee9ceccd2ea7805e33724cd4ef73273c4e6a8c602be1f",
+        "version": "2.1.0"
       }
     ],
     "agents/ch-code-reviewer.md": [
@@ -419,6 +427,10 @@
       {
         "sha": "7d2d8d475be4251747b1a3bd9f18b1a8a820864aef54170b1cb8bc25b858203a",
         "version": "2.0.1"
+      },
+      {
+        "sha": "c20f46479a918f5f3000cb2a80a7c9c922e686aba1025ae2a6866a81df74d6eb",
+        "version": "2.1.0"
       }
     ],
     "commands/ch-plan.md": [
@@ -453,6 +465,10 @@
       {
         "sha": "d6e99c004b4df0934f71e7424999dcab6deaf038ccd7cad5a6ef6fd57fd63897",
         "version": "1.2.0"
+      },
+      {
+        "sha": "6450603658fa682edfaa6098230a2ec5d86a8f630fc47f4040439570a0901c17",
+        "version": "1.3.0"
       }
     ],
     "commands/ch-tasks.md": [
@@ -463,6 +479,10 @@
       {
         "sha": "3115a5aa3e21ffa36923bd1e1c36c74e6ceafc686c068683f046232a9f815307",
         "version": "1.1.0"
+      },
+      {
+        "sha": "b2179abcdc396d3b813cca370bdc4b4e4d81893c24908983378165d68a52ebd8",
+        "version": "1.2.0"
       }
     ],
     "commands/ch-test-gen.md": [
@@ -473,6 +493,10 @@
       {
         "sha": "060dcef14129e4af4afd4cc4e30e050ddb7fd09c0f1229efee6d716fba6a0548",
         "version": "1.1.0"
+      },
+      {
+        "sha": "afd96ea5395a5a58d70dd1496860d52c3c81d8e3ce875ed16b800f4266b7f316",
+        "version": "1.2.0"
       }
     ],
     "commands/commit-state.md": [
@@ -539,6 +563,10 @@
       {
         "sha": "e50b10333be42ce1a7712ed3b5d6e3f415e39db73347aa46bedc8abd09ad0d61",
         "version": "2.0.0"
+      },
+      {
+        "sha": "9127377453e66521b212ed7fb908ca5a77ff0226f09dcdbaf5f8a7e5f3a187bc",
+        "version": "2.0.1"
       }
     ],
     "commands/stash-list.md": [
@@ -649,6 +677,10 @@
       {
         "sha": "25c8c5755626c191503e808f42a7a71d10a2a09ab9a888773cfe02f858a8e7fe",
         "version": "3.0.0"
+      },
+      {
+        "sha": "3030e52d7d2b8bf9c20b8ab3d5172942ee7ac233e394444c0d69373edf63095a",
+        "version": "3.1.0"
       }
     ],
     "practices/tdd/skills/mutation-loop/SKILL.md": [
@@ -681,6 +713,10 @@
       {
         "sha": "083d4f3eddbf38b0486773465808b32f5d39404ed747c1e7200d5942ad561d4a",
         "version": "4.0.0"
+      },
+      {
+        "sha": "b11fbacda9b8392f9c727cbfb9c0bc33b440429edc1f045fe760c7c196db2c93",
+        "version": "4.1.0"
       }
     ],
     "practices/tdd/triggers/commit-before-mutation.md": [
@@ -823,6 +859,10 @@
       {
         "sha": "c4a8872fec9cd7b727dea59614cf91d3b27d7092a371e88eae43215b17df3c13",
         "version": "3.0.0"
+      },
+      {
+        "sha": "88b256b17a69d0a53766aa196fadb8deaff4a3fe3adfee46d51c014411f6921f",
+        "version": "3.1.0"
       }
     ],
     "skills/bsd-pass/SKILL.md": [
@@ -865,6 +905,10 @@
       {
         "sha": "138cd82d89ef334966579c486d069926b917f713cd12393b1c5fca8b34397435",
         "version": "5.0.0"
+      },
+      {
+        "sha": "9817ed0f480cb08ed133c5dcb00d0d3e07bd3991c128837f7ae0b948b3025cc9",
+        "version": "5.0.1"
       }
     ],
     "skills/ch-bsd-node/SKILL.md": [

@@ -26,13 +26,13 @@ rel: depends-on -> [[plan-of-plans#ledgers]]
 ## 1. Roles {#roles}
 
 - **The lead** (the main session) dispatches, decides, merges, releases, deploys and does every
-  write to a live store (announced, backed up first). It writes no `src/` or tests beyond a
+  write to a live store (announced, backed up first). It writes no tests (L613), and no `src/` beyond a
   one-line literal or config change, which it may make itself on a task branch. {#roles-lead}
 - **Agents** work in their own clone, `/Volumes/littlebig/<project>-<worker>`, and are
   **read-only against every live store**: lookups via `scripts/rmx-master` read verbs or the
   read-only MCP tools; tests on throwaway stores under a short `mkdtemp()` root; never export
   `REFMATRIX_ROOT`. Agents allocate no registry ids. {#roles-agents}
-- **Plans, specs, ADRs.** The lead writes plans (L391). `ch-architect` writes task specs and ADRs, on
+- **Plans, specs, ADRs.** The lead writes plans (L391). `ch-architect` writes task specs and ADRs, and a spec's RED tests at about 8 RED rows or fewer (L613), on
   Opus 5.5 (`model: opus`, L389) at effort `xhigh` (L390). Every agent definition states its effort.
   {#roles-models}
 - **Briefs:** what a brief names is the `brief` skill (`.claude/skills/brief/SKILL.md`
@@ -68,8 +68,11 @@ its path. {#task-one-path}
 major ch-bsd finding is one agent, L610, `#task-finding`):
 
 1. **Spec** (ch-architect on Opus 5.5, `#planning`): the ACs and the RED test list, as long as the work needs and concise (L550).
-2. **RED** (a `ch-builder` with the RED brief, L392): the listed tests, committed without the fix and seen failing at
-   that sha by their E lines; the spec is approved with them (L377).
+2. **RED**: the listed tests, committed without the fix and seen failing at that sha by their E
+   lines; the spec is approved with them (L377). A spec of about 8 RED rows or fewer: its
+   architect writes and runs them in the spec's run and commits spec and tests together (L613).
+   A larger feature or a class fix: a `ch-builder` with the RED brief (L392). The lead writes no
+   tests.
 3. **GREEN** (a second `ch-builder`, the GREEN brief; RED's test files are read-only): makes them pass and
    never modifies RED's tests; before reporting done it runs RED's tests and any it added, at its
    committed sha on a lane. Nothing else is run.
@@ -175,11 +178,20 @@ did not.
   sources are silent or disagree ([[agent-operating-rules#asking]]). The lead answers in its next
   turn (keep turns short while agents run: a long turn holds their messages), from the rulings,
   the plan and the work in flight; a question only the user can settle becomes a `Q<n>`. Each
-  question and answer goes under the brief's `## Amendments` as `A<n> (ask: <kind>; <anchor>)`,
-  committed in the agent's clone only (L610: one commit; master gets it at the merge), and a
+  question and answer goes under the brief's `## Amendments` as `Ruling (ask: <kind>; <anchor>)`
+  (no round, L612; an answer that gives new work is an `A<n>`), committed in the agent's clone
+  only (L610: one commit; master gets it at the merge), and a
   spec answer is folded into the spec. The agent reports once, in its final message; it uses
   `SendMessage` only to ask or to say it is blocked (L610). The asks per brief and per spec, by kind, are the
   measure of where briefs and specs fall short. {#asks}
+- **At most 4 rounds per agent** (L612). The dispatch is round 1; each amendment that gives the
+  agent new work, `- **A<n> …`, is one more. A limits raise, a ruling on its current work and a
+  correction are labelled `Raise`, `Ruling` and `Correction` and are no round. Before every new
+  assignment the lead counts the `A<n>` amendments; past round 4 the work goes to a fresh agent
+  of the same type, briefed from the old brief's lineage and its summary, and L370's owner rule
+  names the fresh agent. chg-rounds' hook counts exactly these labels and denies every tool but
+  `SendMessage` at a 5th round. The rule's packaged home is the `brief` skill `#amendments`.
+  {#rounds}
 - **Watch long runs, automatically** (the user, 2026-11-26: "we need a way to produce these
   utilization signals automatically. we should have seen all of this overhead sooner"). While any
   agent runs, the lead keeps `scripts/utilization.py watch --interval 300 --until <s>` running in

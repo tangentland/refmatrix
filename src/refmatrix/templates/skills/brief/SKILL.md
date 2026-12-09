@@ -5,7 +5,7 @@ title: "brief: what a dispatch brief names before an agent starts"
 tags: [instruction-unit, skill, brief, dispatch]
 metadata:
   node_type: skill
-  version: 3.0.0
+  version: 3.1.0
 name: brief
 description: "Write an agent brief: a fixed template plus the task's delta, as long as the task needs and concise; the kind of work, the clone, branch, base sha, what to read, the artifact, the hard rules, the orient-first step, and every ruling the agent needs."
 unit:
@@ -47,8 +47,9 @@ delivers the checklist below at the first Agent call of a context.
 Before dispatching, the brief names:
 
 1. **The kind of work:** a feature (a plan's functionality, with its spec: RED and GREEN in
-   separate hands), a ch-bsd finding (one agent), a change or a bug fix (one agent, no spec), or
-   a bug-fix group (run as a feature).
+   separate hands; at about 8 RED rows or fewer the architect writes RED with the spec), a
+   ch-bsd finding (one agent), a change or a bug fix (one agent, no spec), or a bug-fix group
+   (run as a feature).
 2. **Where:** the agent's own clone and branch, and the base sha it starts from; amendments go
    to the clone only.
 3. **What to read:** the spec or the registry row, the files, and the notes of the agent before
@@ -62,19 +63,35 @@ Before dispatching, the brief names:
    on the area, named in the report.
 7. **Every ruling it needs,** sent with the brief; it asks the lead where its sources are
    silent or disagree.
-8. **A time box and the run limits,** and that it reports when done or blocked. The limits
-   are one column-0 line, `limits: tool_calls=N active_min=N`, both keys stated (never the
-   class default); commits and lane runs have no limit (such a key is ignored). Near a limit the agent is told once and asks for a raise it expects to need:
-   the shas done, what is left, the amount and why. At a limit the hook denies all but
-   SendMessage and the agent reports with that request; it cannot edit its brief. The lead
-   judges whether it is effective and grants a raise only on a request: a `limits:` line below
-   `## Amendments` saying why.
+8. **A time box and the run limits:** one column-0 line, `limits: tool_calls=N active_min=N`,
+   both keys stated (never the class default); commits and lane runs have no limit (such a key
+   is ignored). A raise is [[#amendments]]'s.
 9. **The agent type and effort by role,** from the project's agent table (its profile or the
    brief overlay); never a general-purpose agent where a role fits.
+10. **At most 4 rounds** per agent, each amendment labelled ([[#amendments]]).
 
 The fixed part is the template; write only the delta: the task, its files, its rulings.
 
 If this call was held, retry it.
+
+## Amendments, raises and rounds {#amendments}
+
+- **Where:** an amendment is committed once, to the brief in the agent's clone, under
+  `## Amendments` (L610); master gets it with the merge.
+- **The label decides the round** (L612). Work for the agent is `- **A<n> …` (A1, A2, …) and
+  counts as a round; the dispatch is round 1. A limits raise is labelled `Raise`, a ruling on
+  its current work `Ruling`, a correction `Correction`: none of these is a round. Count the
+  `A<n>` amendments before every new assignment: past round 4 the work goes to a fresh agent of
+  the same type, briefed from the old brief's lineage and its summary. The round hook
+  (chg-rounds) counts exactly these labels and, at a 5th round, denies every tool but
+  SendMessage.
+- **A raise.** Near a limit the agent is told once and asks for a raise it expects to need: the
+  shas done, what is left, the amount and why. At a limit the hook denies all but SendMessage
+  and the agent reports with that request; it cannot edit its brief. The lead judges whether it
+  is effective and grants a raise only on a request: a `Raise` amendment saying why, with its
+  `limits:` line at column 0.
+
+{#amendments-body}
 
 ## Why {#why}
 

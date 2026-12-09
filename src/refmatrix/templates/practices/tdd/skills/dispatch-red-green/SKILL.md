@@ -1,11 +1,11 @@
 ---
 gmd: "0.1"
 id: dispatch-red-green
-title: "dispatch-red-green: classify the work, then RED and GREEN in separate hands for initial development or a class fix; one agent for a major finding and for the rest"
+title: "dispatch-red-green: classify the work, then RED and GREEN in separate hands for initial development or a class fix (a small feature's RED by its architect); one agent for a major finding and for the rest; at most 4 rounds per agent"
 tags: [instruction-unit, skill, practice-tdd, dispatch, red, green]
 metadata:
   node_type: skill
-  version: 3.0.0
+  version: 3.1.0
   practice: tdd
   slot: dispatch
 name: dispatch-red-green
@@ -49,22 +49,27 @@ Before dispatching build work:
    feature's first build, with its spec) and a pattern-driven action (a pattern's class fix).
    **A major ch-bsd finding** (BULLSHIT or GATE) is **one agent**, the area's owner: it writes
    the test from ch-bsd's probe, sees it fail, fixes the code and runs it once ([[#finding]]).
-   **The efficient path** for every later bug and small change, SKETCHY and MEH rows included:
-   one agent, **no red run**.
+   **The efficient path** for every later bug and small change, SKETCHY rows included: one
+   agent, **no red run**.
 3. **The efficient path:** the registry symptom (or the strict xfail, or the failing log) is the
    seen-failing evidence. Your brief names any test the work needs; the agent writes and fixes
    it, runs it **once** at its committed sha, and reports. You review the diff and the test
    output before the merge. The summary declares `kind: bug fix` or `kind: change`, which is
    what the `seen-failing` check reads.
-4. **RED and GREEN:** two agents, in separate hands, even when the work is urgent (an
-   author's tests only model the author's view). The RED agent writes the tests with the spec
-   and each is seen failing at a commit without the fix; the GREEN agent makes them pass,
-   starting only from RED's committed tests and notes, never from its own. A bug-fix group
-   follows the line too: it takes RED and GREEN only when it holds a class fix.
+4. **RED and GREEN:** separate hands, even when the work is urgent (an author's tests only
+   model the author's view). RED writes the tests with the spec, each seen failing at a commit
+   without the fix: for a spec of about 8 RED rows or fewer its architect, in the spec's run
+   (L613); for a larger feature or a class fix a RED agent. GREEN is always its own agent,
+   starting only from RED's committed tests and notes. The lead writes no tests. A bug-fix
+   group takes RED and GREEN only when it holds a class fix.
+5. **At most 4 rounds per agent** (L612; `brief` `#amendments`).
 
 Then retry the call.
 
 ## For RED {#red}
+
+RED is a separate RED agent, or, for a spec of about 8 RED rows or fewer, the architect who
+writes the spec, in the same run: it commits spec and tests together (L613).
 
 - Every new test is seen failing first at base, for the reason it names: its E line, not an
   import or fixture error. A RED test that passes at HEAD is not a RED test.

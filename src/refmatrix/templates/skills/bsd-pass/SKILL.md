@@ -5,7 +5,7 @@ title: "bsd-pass: when ch-bsd runs, its severity levels, repeated breaches, patt
 tags: [instruction-unit, skill, bsd-pass, ch-bsd, review]
 metadata:
   node_type: skill
-  version: 5.0.0
+  version: 5.0.1
 name: bsd-pass
 description: "Run or act on a ch-bsd pass: at a release, a plan's completion and a shared-code feature's merge; each iteration narrows; code rated by consequence; a repeated instruction breach is BULLSHIT; an independent recurrence raises one level; misleading docs fixed before the release; what each level earns."
 unit:
@@ -107,7 +107,9 @@ file name.
 
 - **A sighting counts once per defect.** Re-finding an item on record (an `OPEN.md` row, a bug
   row, an earlier finding of the same task) never escalates: report it "already on record" under
-  its id. Same defect = same record id and same anchored symbol (`module::function`).
+  its id. Same defect = same record id and same anchored symbol (`module::function`). A MEH's
+  record is its report in `workflow/bullshit/` (L610), so search the reports as well as the
+  registry.
 - **An independent recurrence** (the mechanism in other code, or back after its recorded fix
   merged) raises the finding **one level** (MEH → SKETCHY, SKETCHY → BULLSHIT), never more, and
   names every earlier sighting. The task that trips it fixes only its own site.
@@ -146,7 +148,9 @@ and the code the fix touched ([[#confirm]]).
 
 ## The confirm, for ch-bsd {#confirm}
 
-Pass 2, the confirm, checks **the first pass's BULLSHIT rows and the code each fix touched**:
+Pass 2, the confirm, runs when a BULLSHIT's fix changes shared code (the daemon, the store,
+hooks, the mod; L610); the lead reads the diff and test output of any other fix. It checks
+**the first pass's BULLSHIT rows and the code each fix touched**:
 each row holds on the path production runs, its fix does what the row asked, and the
 fix broke nothing in the code it touched (the changed functions, their callers and the texts
 that state them). A defect there is rated by [[#severity]], as in pass 1: a fix that breaks its

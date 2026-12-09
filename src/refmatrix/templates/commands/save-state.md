@@ -4,7 +4,7 @@ argument-hint: "[optional one-line headline for this session]"
 allowed-tools: [Bash, Read, Write, Edit, Grep, Glob]
 model: inherit
 metadata:
-  version: 2.0.0
+  version: 2.0.1
 ---
 
 # Save State
@@ -35,8 +35,8 @@ Do all of this, in this order:
    - every state change this session has its row or cell: a merge, release, deploy, ruling,
      answered or new question, bug row (a dispatch is not one: who runs what is in the launch
      ledger and the agent list);
-   - every row marked running, in flight or dispatched is checked against the agents and
-     branches as they actually are (an agent that finished without reporting still finished);
+   - every row whose work merged or ended this session is checked against the branches as
+     they actually are (an agent that finished without reporting still finished);
    - finished rows move where the index's own rules say.
 
    **A state cell holds the current state only:** where the item stands, the next step, and the

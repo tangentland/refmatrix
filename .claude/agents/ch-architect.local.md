@@ -54,6 +54,16 @@ change, one line each: the real path to run, the entry point the tests use, the 
 every call's bound, busy vs down, how each guard is reached, the loud failure, and where any
 deferred item lands (an AC in that spec, or a registry row). No fold tables, no revision history.
 
+## RED with a small spec (L613)
+
+A spec of about 8 RED rows or fewer is yours to RED, in the spec's run (the neutral definition's
+`#red-with-spec`). Before your first lane run, read and follow `workflow/agents/operating-rules.md`
+([[agent-operating-rules]]). Commit the tests without the fix and run them on a lane at that sha
+with `LANE_GUARDS=0` (`lane-verify`): each must fail by the E line its row names, not by an import
+or fixture error. Commit spec and tests together, and put the notes table (test node, AC, E line,
+sha) in the spec or a notes file the GREEN brief names. More than about 8 rows, or a class fix:
+the lead dispatches a RED `ch-builder` instead. The lead writes no tests.
+
 ## Acceptance criteria name tests that follow the discipline
 
 Each AC names the existing test file it extends (CLAUDE.md #test-discipline rule 1), the entry

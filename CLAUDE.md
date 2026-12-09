@@ -277,11 +277,15 @@ Continuous Implementation Mode. **The procedure is [[process-v2]]**
 Bookkeeping as much as the work needs and no more. In short:
 
 1. **The lead orchestrates** — agents work in their own `/Volumes/littlebig/<project>-<worker>`
-   clones, read-only against every live store.
+   clones, read-only against every live store. An agent reports once, in its final message; an
+   amendment is committed once, to the brief in the agent's clone (L610); an agent gets at most
+   4 rounds, each `A<n>` amendment one (`Raise`, `Ruling`, `Correction` are none), then a fresh
+   agent takes the work (L612; the `brief` skill `#amendments`). The lead writes no tests (L613).
 2. **Four kinds of work (L413-L415).** *Initial development*: a *feature* (functionality a plan
    defines, its first build) gets a spec with its RED test list (as long as the work needs, and concise, L550); RED and GREEN are
-   separate agents and GREEN never modifies RED's tests; a pattern's class fix runs the same
-   way. A major ch-bsd finding (BULLSHIT or GATE) is **one agent**, the area's owner: the test
+   separate hands and GREEN never modifies RED's tests. At about 8 RED rows or fewer the
+   architect writes and runs RED with the spec, in the same run (L613); a larger feature and a
+   pattern's class fix take a RED agent. A major ch-bsd finding (BULLSHIT or GATE) is **one agent**, the area's owner: the test
    from ch-bsd's probe, seen failing, then the fix (L610). *Every later bug fix and small change*
    (*change*: small, no new contract; *bug fix*: one registry row) is **one agent with no red
    run**: no spec, the lead's brief names any test, the agent runs it once, and the lead reviews
