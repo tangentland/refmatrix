@@ -145,6 +145,30 @@ and the file-marked `test_verb_parity.py`. Checked with `select` at `e831b2ad`:
 
 {#ruling-body}
 
+## A1 and bug-722 {#a1}
+
+- **A1:** guard selection by import closure was measured, and the result is do not build. It
+  changes no selection on 23 merged branches and saves 0 min. The one miss in 30 days of guard
+  failures is bug-701's master drift, which every diff rule misses. See
+  [[guard-import-selection-2026-12-08]].
+- **bug-722 (the lead's Correction):** a template-only diff added no guard that renders the
+  templates. `changed_areas` now counts a changed path under `src/` for code too.
+  - The new case is `test_a_run_takes_the_guards_its_branch_diff_can_turn_red[template-text-only]`.
+    It failed first at `e67f82b0` (`chg-guards-722-red`, `LANE_GUARDS=0`) with
+    `E AssertionError: ('# diff 359962b9..7eaa1728: 1 paths changed (process); 1 of 5 marked
+    guards, 0 already named', ['tests/test_g.py::test_unseen_process_guard'])`.
+  - Fixed in `2363f6f6`. On master's guards, `select` on a diff of
+    `src/refmatrix/templates/skills/brief/SKILL.md` now adds 141 guards, the three
+    `test_bug170_*` and `test_this_checkouts_agents_reach_their_overlays` among them (39
+    before).
+  - The run of record is [[#a1-run]].
+
+{#a1-body}
+
+## bug-722 run {#a1-run}
+
+Pending; filled in by the commit that records it. {#a1-run-body}
+
 ## Tests and runs {#tests}
 
 - `chg-guards-dev1` at `3521a623`, `LANE_GUARDS=0`, `test_repo_guards.py` and
