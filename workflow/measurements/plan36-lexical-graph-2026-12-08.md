@@ -28,8 +28,9 @@ committed (`96a076de`) before any arm ran. {#question}
 46 against B0's 8, with 13 rows to 2 and McNemar p = 0.0074. At 2 KB it is no better (7 against
 6). Three things qualify the pass:
 
-- **The tests are uncorrected.** Ten tests stand under the rule; with Bonferroni or Holm, 0.0074
-  is above the 0.005 bar.
+- **The tests are uncorrected.** Thirteen tests stand under the rule (ten before the
+  file-level addendum). With Bonferroni or Holm, 0.0074 is above the bar (0.005 for ten tests,
+  0.0038 for thirteen).
 - **It is not a fresh test.** The split was found post hoc by A5 on these same 46 rows, so this
   run confirms its arithmetic (the 19 is exactly the union of S's and R1u's 2 KB hits), not that
   it holds on new rows.
@@ -50,7 +51,8 @@ have a lexical edge to a code function. But PPR through it ranks priors no bette
 does.
 
 **The file-to-file code graph (the lead's correction) passes nothing either** ([[#file]]).
-L-file reaches 5 and 7, H-file 5 and 9, and G2-file equals G2. G2f-file, with registry
+L-file reaches 5 and 7, H-file 5 and 9, and G2-file equals G2. G2f-file (rep-scope's addition,
+reported outside the rule's tests by the lead's ruling), with registry
 Files-cell paths joined to files, reaches 0 and 3, and B0 beats it at 2 KB (p = 0.031).
 {#answer}
 
@@ -305,7 +307,7 @@ run 2026-12-08 in 284 s. B0 and S equal `arms.py`'s. {#file-lead}
 | L-file | 4 | 5 [0.05, 0.23] | 7 [0.08, 0.28] | 1.000 (5:6) / 1.000 (6:7) | L 4 / 6 (p 1.0, 1.0) |
 | H-file | 3 | 5 [0.05, 0.23] | 9 [0.11, 0.33] | 1.000 (5:6) / 1.000 (6:5) | H 7 / 9 (p 0.625, 1.0) |
 | G2-file | 2 | 3 | 4 | 0.375 / 0.289 (B0 ahead) | G2 3 / 4: the same rows |
-| G2f-file | 0 | **0** | 3 | **0.031 (0:6, B0 ahead)** / 0.227 (3:8) | G2f 3 / 4 |
+| G2f-file (rep-scope's addition, outside the rule) | 0 | **0** | 3 | **0.031 (0:6, B0 ahead)** / 0.227 (3:8) | G2f 3 / 4 |
 | L-file-split (sensitivity) | 4 | 6 | 7 | 1.000 / 1.000 | |
 | H-file-split (sensitivity) | 3 | 6 | 13 | 1.000 / 0.302 (10:5) | |
 | H-file-w1 (sensitivity) | 4 | 6 | 8 | 1.000 / 1.000 | |
@@ -350,7 +352,8 @@ resolution before it can be trusted as a scope. H-file's hubs are the GMD ones (
 
 - **SP meets the rule at 4 KB** (19 against 8 of 46, p = 0.0074), and no other arm does (R1u,
   SPu, L and H all have p ≥ 0.109 against B0 at 2 and 4 KB). Read with its qualifications: the
-  p-value does not survive a correction for the ten tests (Bonferroni bar 0.005); the split was
+  p-value does not survive a correction for the tests (Bonferroni bar 0.005 for ten, 0.0038 for
+  thirteen); the split was
   found on these same rows; its 13 extra rows rest on 10 priors; and it is not significantly
   better than S or R1u alone. As a gate, SP is the one arrangement worth replaying on rows the
   split was not found on. On this harness it is a pass by the letter, not an independent
@@ -358,9 +361,9 @@ resolution before it can be trusted as a scope. H-file's hubs are the GMD ones (
 - **The lexical graph is not a better scope or order** than plain BM25 (R1u beats L at 4 KB,
   p = 0.039), and joining it to the structural graph (H) does not change that.
 - **The file-to-file code graph changes nothing** ([[#file]]). L-file reaches 5 and 7, H-file 5
-  and 9, G2-file the same rows as G2 (3 and 4). G2f-file reaches 0 and 3, and B0 beats it at
-  2 KB (p = 0.031). None passes, and with them 14 tests stand under the rule. SP's 0.0074
-  remains the only pass.
+  and 9, G2-file the same rows as G2 (3 and 4). None passes, and with them 13 tests stand
+  under the rule. SP's 0.0074 remains the only pass. G2f-file, rep-scope's addition, is outside
+  the rule's tests: it reaches 0 and 3, and B0 beats it at 2 KB (p = 0.031).
 
 {#verdict-list}
 
@@ -372,7 +375,8 @@ resolution before it can be trusted as a scope. H-file's hubs are the GMD ones (
 - **n and independence.** 46 rows and 40 author blocks. Shared priors (`registry_row_deferral`
   for three rows, one reference memory for the two `cah-r1-b` rows) make the effective n
   smaller than the McNemar test assumes.
-- **Multiplicity.** Ten tests under the rule, uncorrected as pre-registered.
+- **Multiplicity.** Ten tests under the rule before the file-level addendum, and 13 after it
+  (G2f-file is outside them), uncorrected as pre-registered.
 - **Reach is not use**, as in [[plan36-replay-2026-12-07#deviations-list]].
 - **Today's data in H.** G2's call graph and every memory body are today's. The lexical graph's
   functions and GMD nodes are read at each cut.
@@ -389,5 +393,15 @@ resolution before it can be trusted as a scope. H-file's hubs are the GMD ones (
 - **`fn:<module>`** in H's hubs is the store's module-level code concept, carried in with G2's
   call graph. It is not a function named in the cut's tree.
 - No parameter was changed after the run.
+- **G2f-file left the rule's tests by the lead's ruling** (2026-12-08). The ruling came in reply
+  to rep-scope's raise request, which named the arm, and reached rep-scope after the arm had
+  run. The addendum ([[#prereg-file-list]]) held it to the rule, and the
+  lead ruled that rep-scope's addition be reported outside the family of tests the correction
+  set. The tests under the rule are therefore 13, not the addendum's 14. Its numbers are
+  unchanged.
+- **The file-level arms followed the function-level ones.** The lead's file-to-file
+  corrections were on the branch before `96a076de` but were read after L and H ran, so L, H and
+  G2 stand as run at function level, and the file-level arms ran under the dated addendum
+  (`f9e96c46`), each beside its function-level twin.
 
 {#deviations-list}
