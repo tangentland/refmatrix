@@ -966,7 +966,7 @@ arch-365 as Proposed, on L616, L617 and L619). It amends [[#select]] (its source
 only), [[#select-replay]], [[#select-pack]], [[#once-row]], [[#implementation]] and
 [[#amend-scope-tasks]]. {#amend-split-lead}
 
-rel: derives-from -> [[ledger-rulings#rulings]] {row="L614, L615, L616, L617, L619"}
+rel: derives-from -> [[ledger-rulings#rulings]] {row="L614, L615, L616, L617, L619, L620"}
 rel: derives-from -> [[plan36-confirm-2026-12-08#decision-list]]
 rel: derives-from -> [[agent-brief-arch-365#amendments]]
 rel: specifies -> [[task-agent-start-context#d9]]
@@ -977,8 +977,8 @@ rel: amends -> [[refmatrix/adr-0007-instruction-architecture#cap]]
   [[#select-pack]] is the split block ([[task-agent-start-context#d9]]): half the bytes by the
   scoped strength order (36.1's areas, with `process`, `gmd-docs` and the `shared` files as no
   area; tier, strength, overlap, id), half by BM25 of the item against the cue text over the
-  whole pool, deduplicated, B in all (4,096 or 8,192 B, the knob
-  `hook_budget.AGENT_START_BLOCK_BYTES`, set by meas-struct's pre-registered test, L619), one
+  whole pool, deduplicated, B in all (4,096, 6,144 or 8,192 B, the knob
+  `hook_budget.AGENT_START_BLOCK_BYTES`, set by meas-struct's pre-registered rule, L619, L620), one
   header line, lines `- <gist> (<id>)`. No mode
   weight (the mode is recorded, [[#modes-contract]] 6), no push threshold, no held set, no kind
   label. Built by 36.5 on the agent-start pack, before `select` exists.
@@ -996,8 +996,10 @@ rel: amends -> [[refmatrix/adr-0007-instruction-architecture#cap]]
   - [[#select-replay]]: the bar for any change to the agent-start block (its halves, dedupe,
     orders, fill or cue) is the split block's reach on the confirmation's rows at the shipped B
     (32 of 89 at 4 KB with the replay's areas), in a pre-registered replay.
-  - [[#select-pack]]: at `SubagentStart` the pack is units, then lessons, then knowledge (the
-    primer's top); the ladder cuts knowledge first, then lessons from the block's end.
+  - [[#select-pack]]: at `SubagentStart` the pack is units, then lessons; the knowledge (the
+    primer's top) comes at the agent's first tool call, a PreToolUse `context` once per
+    `agent_id`, held where the agent's loaded instructions already hold it (L620, probe P12,
+    [[task-agent-start-context#d14]]); the ladder cuts lessons from the block's end.
   - [[#once-row]]: schema 2 adds `counts` (an object, on the `selected` row only) and `name` (the
     Agent call's `tool_input.name`, an id) to the keys it lists.
   - ADR 0007 [[refmatrix/adr-0007-instruction-architecture#amend-8]]'s "the brief's recall is
