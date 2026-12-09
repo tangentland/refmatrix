@@ -1024,6 +1024,56 @@ def test_snapshot_prints_a_limit_line_per_agent_near_or_at_a_limit():
     assert "limits off" in off.stdout, off.stdout[-800:]
 
 
+# The process table of bug-397's sighting: each slot user keeps idle macOS per-user agents for
+# days, a lane run is `lane-local.sh` -> `sudo -u rmxtest<N>` -> `bash -c` -> `lockf` -> python.
+_SLOT_PS = "\n".join([
+    "    1     0 root      0.0   1024 14-00:00:00 0:10.00 /sbin/launchd",
+    "  500     1 rmxtest1  0.0   2048 14-02:03:04 0:01.00 /usr/sbin/distnoted agent",
+    "  501     1 rmxtest1  0.1   2048 14-02:03:04 0:01.00 /usr/sbin/cfprefsd agent",
+    "  502     1 rmxtest1  0.0   2048 3-02:03:04 0:01.00 /usr/libexec/lsd",
+    "  503     1 rmxtest1  0.0   2048 3-02:03:04 0:01.00 /usr/libexec/trustd --agent",
+    "  600     1 tholley   0.1   4096 05:00 0:00.10 /bin/bash scripts/lane-local.sh "
+    "/Volumes/x/repo abc1234 g9 tests/test_x.py",
+    "  601   600 root      0.0   2048 05:00 0:00.01 sudo -n -H -u rmxtest2 bash -c cd /tmp",
+    "  602   601 rmxtest2  0.0   2048 05:00 0:00.01 bash -c cd /tmp",
+    "  603   602 rmxtest2  0.0   2048 05:00 0:00.01 /usr/bin/lockf /tmp/slot2.lock env",
+    "  604   603 rmxtest2 90.0  99999 04:59 1:00.00 /x/.venv-eval/bin/python -m "
+    + "py" + "test tests/test_x.py",
+    "  605     1 rmxtest2  0.0   2048 14-02:03:04 0:01.00 /usr/sbin/distnoted agent",
+    "  700     1 tholley   0.1   4096 00:05 0:00.10 /bin/bash scripts/lane-local.sh "
+    "/Volumes/x/repo def5678 g9b tests/test_y.py",
+    "  701   700 root      0.0   2048 00:05 0:00.01 sudo -n -H -u rmxtest3 bash -c cd /tmp",
+    "  702   701 rmxtest3  0.0   2048 00:05 0:00.01 bash -c cd /tmp",
+    "  800     1 rmxtest5  2.0  65536 01:00:00 0:30.00 /x/bin/python -m refmatrix daemon serve",
+    "  900     1 rmxtest6  0.0   2048 9-00:00:00 0:01.00 /usr/libexec/secd",
+    "  901     1 rmxtest6  0.0   2048 9-00:00:00 0:01.00 /usr/libexec/containermanagerd",
+    "  902     1 rmxtest7  0.0   2048 9-00:00:00 0:01.00 /usr/sbin/distnoted agent",
+]) + "\n"
+
+
+def test_snapshot_reads_a_slot_busy_only_for_lane_work(tmp_path):
+    """bug-397: `utilization.py snapshot` read every slot busy, always, because each slot user
+    keeps idle macOS per-user agents (`distnoted`, `cfprefsd`, `lsd`, `trustd`, `secd`,
+    `containermanagerd`). A slot is busy only for a process that descends from a lane script
+    (slot 3: the lane's `bash -c`, no python yet) or is a python / rmx process (slot 2's test,
+    slot 5's lone daemon); slots 1, 6 and 7 with only agents are idle. `ps` is faked (a process
+    boundary, mock registry): a test cannot start processes as another slot user."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    (tmp_path / "ps.txt").write_text(_SLOT_PS, encoding="utf-8")
+    fake = bin_dir / "ps"
+    fake.write_text(f"#!/bin/sh\nexec cat '{tmp_path / 'ps.txt'}'\n", encoding="utf-8")
+    fake.chmod(0o755)
+    store = tmp_path / "store"
+    store.mkdir()
+    r = util("snapshot", "--json", "--store", store,
+             PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+    assert r.returncode == 0, (r.returncode, r.stderr[-800:])
+    slots = json.loads(r.stdout)["slots"]
+    assert slots == {"1": "idle", "2": "busy", "3": "busy", "4": "idle", "5": "busy",
+                     "6": "idle", "7": "idle"}, slots
+
+
 def _start_watch(rig: Rig, tmp: Path, *args, name: str = "watch", until: int = 10, **extra):
     empty = tmp / "groups.conf"
     empty.write_text("", encoding="utf-8")
