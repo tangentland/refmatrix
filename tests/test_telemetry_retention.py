@@ -981,3 +981,27 @@ def test_a_late_unlocked_row_in_a_closed_segment_is_counted(store, monkeypatch, 
         assert T.rolled_rows(root, cls, seg.name) == n + 1, (
             f"run {k}: {T.rolled_rows(root, cls, seg.name)} rows rolled for {n + 1} in the "
             "grown segment (the late row lost or rolled twice)")
+
+
+# ==== green-332 (AC-2, D2 point 4): nothing is offered that is not rolled up ======================
+
+def test_a_segment_whose_rollup_cannot_be_written_is_not_offered(store, monkeypatch):
+    """AC-2's "every offered segment is in the rollup first", on the failure path (green-332;
+    RED's R2 runs only rollups that succeed). The rollup's lock path is a directory, so no
+    rollup row can be appended (a real state on disk, no patch); with the class over its byte
+    limit nothing is offered, and the failure is said in status. An offer made before (or
+    without) the rollup would leave an offered segment whose rows the rollup never counted."""
+    root = store
+    layout, cmax, _want, _bad = _R2["size"]
+    env = T.knobs(monkeypatch, class_max=cmax)
+    _build(root, layout)
+    (root / ".cli.log.rollup.jsonl.lock").mkdir()
+    T.start_daemon(root)
+    c = T.wait_retention(root, "cli.log", **env)
+    listing, r = T.offers(root, **env)
+    offered = [p.name for p in T.segments(root, "cli.log") if p.name in listing]
+    assert not offered, (f"offered with no rollup row for them: {offered} "
+                         f"(rollup rows: {len(T.rollup(root, 'cli.log'))})")
+    assert (c.get("offered") or {}).get("count") == 0, c
+    assert c.get("subscriber_failures") or c.get("last_error"), (
+        f"the rollup that could not be written is not said in status: {c}")
