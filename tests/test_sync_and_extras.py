@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -703,3 +704,73 @@ def test_sync_files_no_cancel_completes_full_batch(tmp_path):
     s.close()
     assert report["cancelled"] is False
     assert report["added"] == 4
+
+
+# --- the stale report after a sync (bug-541) --------------------------------
+
+_GMD_DOC = '---\ngmd: "0.1"\nid: {id}\ntitle: "{title}"\ntags: [t]\n---\n\n# {title} {{#root}}\n\n{body}\n'
+
+
+@pytest.mark.parametrize("route", ["sync -f", "flush-queue"])
+@pytest.mark.parametrize("doc", ["gmd-md", "gmd-ext", "superseded-adr", "refused"])
+def test_stats_stale_lists_an_edited_doc_until_its_sync(tmp_path, monkeypatch, route, doc):
+    """`rmx stats --stale` lists an edited doc until a sync takes it, then no longer (bug-541):
+    `rmx sync -f` re-indexed ADR 0007 (its new `#amend-16` resolved) and left its
+    `last_synced` at 2026-12-02, because a GMD doc was stamped only by its semantic pass's
+    record and no record was built for it. On master the same holds for a `.gmd` file (no
+    semantic pass) and an ADR whose status weighs 0 (`_build_adr_record` returns None).
+
+    Through the CLI, both routes that take a path (`sync -f`, and `sync --flush-queue`, the
+    queue flush; the watcher's flush calls the same `sync_files`), daemon absent so both run
+    in-process. The doc is tracked first (the row an earlier sync left, as ADR 0007's was),
+    then edited. A doc whose sync is refused (a list `id`, `frontmatter_refusal`) stays
+    listed: the report names what is really behind."""
+    from click.testing import CliRunner
+    from refmatrix.cli import main as cli_main
+
+    proj = tmp_path / "p"
+    (proj / "docs" / "adr").mkdir(parents=True)
+    path = {"gmd-md": proj / "docs" / "guide.md", "gmd-ext": proj / "docs" / "note.gmd",
+            "superseded-adr": proj / "docs" / "adr" / "0003-old.md",
+            "refused": proj / "docs" / "bad.md"}[doc].resolve()
+    body = "**Status:** Superseded by ADR-0004\n\nOld." if doc == "superseded-adr" else "Text."
+    path.write_text(_GMD_DOC.format(id=f"d-{doc}", title=f"Doc {doc}", body=body))
+    root = proj / ".refmatrix"
+    s = Store(root)
+    s.init()
+    s.close()
+    monkeypatch.setenv("REFMATRIX_ROOT", str(root))
+    monkeypatch.chdir(proj)
+    env = {"COLUMNS": "1000"}
+
+    def sync() -> "object":
+        if route == "sync -f":
+            return CliRunner().invoke(cli_main, ["sync", "-f", str(path)], env=env)
+        enqueue(root, [str(path)])
+        return CliRunner().invoke(cli_main, ["sync", "--flush-queue"], env=env)
+
+    def stale_listing() -> str:
+        r = CliRunner().invoke(cli_main, ["stats", "--stale"], env=env)
+        assert r.exit_code == 0, r.output
+        return r.output
+
+    first = sync()
+    assert first.exit_code == 0, first.output
+    s = Store(root)
+    s.mark_tracked(str(path), path.stat().st_mtime)   # a no-op where the sync stamped it
+    s.close()
+    time.sleep(0.05)
+    text = path.read_text() + "\nEdited.\n"
+    if doc == "refused":
+        text = text.replace(f"id: d-{doc}", "id: [a, b]")
+    path.write_text(text)
+    assert path.name in stale_listing()
+
+    second = sync()
+    listing = stale_listing()
+    if doc == "refused":
+        assert second.exit_code != 0 or "refused" in second.output, second.output
+        assert path.name in listing, listing
+    else:
+        assert second.exit_code == 0, second.output
+        assert "no stale files" in listing, listing
