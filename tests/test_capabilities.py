@@ -506,3 +506,79 @@ def test_a_served_option_form_is_no_miss():
     noise = [ln for ln in out.splitlines() if _NOISE_RE.search(ln)]
     assert rc == 0 and not noise, (f"a served `=` value or cluster is read as a miss ({rc}): "
                                    f"{noise}\n{out[-3000:]}")
+
+
+# ---- green-cf2 A1 (bsd-cf2 B1): every rmx-managed entry names a call the judge reads -------------
+#
+# R8 checks a floor of known names, so an entry whose `rmx` call the judge cannot read (the edit
+# enqueue's `subprocess.run(['rmx', ...])` inside `python3 -c`) passed it: bsd-cf2's mutant `mc`
+# renamed that call's flag and all of this file stayed green. This enumerates instead: every
+# rmx-managed settings entry under every `_CENSUS_OPTIONS` setting (enforce on), every generated
+# git hook and every search script yields at least one need, or is named below with its reason.
+
+# An entry or script that calls no `rmx` itself: the text it runs -> why it needs no call.
+_NO_RMX_CALL = {
+    ".claude/hooks/enforce-test-to-file.sh": "the project's own script (task-cf2 #census-out)",
+    ".claude/hooks/enforce-rmx-grep.sh": "the project's own script (task-cf2 #census-out)",
+    ".claude/hooks/adr-gate.sh": "the project's own script (task-cf2 #census-out)",
+    "p20-0/compile_guardrails.py": "the project's own script (task-cf2 #census-out)",
+    "grep-tool-teach.sh": "runs a search script, walked as its own artifact (its `\"$RMX\" grep`)",
+    "grep-rewrite-guard.sh": "runs a search script that rewrites a command and calls no rmx",
+    "rmxgrep-rewrite.py": "a python3 rewriter: prints a command, calls no rmx",
+}
+_PLANTED_PY = ("python3 -c \"import subprocess,sys;"
+               "sys.exit(subprocess.run(['rmx','planted-py','--now']).returncode)\"")
+
+
+def _blind_entries(block: dict, scripts: "dict[str, str]") -> "list[str]":
+    """Each rmx-managed entry of `block` and each script of `scripts` that yields no need and is
+    not named in `_NO_RMX_CALL`."""
+    from refmatrix import capabilities, hooks
+    out = []
+    for ev, entries in (block.get("hooks") or {}).items():
+        for e in entries:
+            for hk in e.get("hooks", []):
+                c = hk.get("command") or ""
+                if not hooks._is_rmx_hook(c) or any(k in c for k in _NO_RMX_CALL):
+                    continue
+                if not capabilities.settings_needs({"hooks": {ev: [{"hooks": [hk]}]}}):
+                    out.append(f"{ev}/{e.get('matcher') or ''}: ...{c[-200:]}")
+    for name, text in scripts.items():
+        if any(name.endswith(k) for k in _NO_RMX_CALL):
+            continue
+        if not capabilities.render_needs({"hooks": {}}, {name: text}):
+            out.append(name)
+    return out
+
+
+@pytest.mark.parametrize("case", ["render", "planted-python"])
+def test_every_rmx_managed_entry_names_a_call_the_judge_reads(case):
+    """green-cf2 A1 (bsd-cf2 `#b1`; PATTERN `#class-fix`: every generated entry that names a
+    runtime capability is checked). `render`: under every `_CENSUS_OPTIONS` setting with the
+    enforcement entries on, every rmx-managed settings entry, generated git hook and search
+    script yields at least one need for the judge (`capabilities.render_needs`), or is named
+    in `_NO_RMX_CALL` with its reason. `planted-python`: an entry that calls `rmx` from a
+    `python3 -c` string is the one entry named. HEAD: the PostToolUse edit enqueue
+    (`subprocess.run(['rmx','sync','--enqueue-only','-f',p])` in `python3 -c`) is named."""
+    from refmatrix import hooks, search_hooks
+    from tests.test_hook_wiring import _CENSUS_OPTIONS
+    _root, proj = iu.sandbox()
+    scripts = {f".git/hooks/{n}": s for n, s in hooks.GENERATED_GIT_HOOKS.items()}
+    scripts.update({f"~/.claude/hooks/{n}": s for n, s in search_hooks.render_scripts().items()})
+    if case == "planted-python":
+        block = hooks.render_managed(proj, dict(_render_flags(_CENSUS_OPTIONS["all"]),
+                                                enforce=True))
+        block["hooks"].setdefault("PostToolUse", []).append(
+            {"matcher": "Edit", "hooks": [{"type": "command",
+                                           "command": hooks.HOOK_ENV + _PLANTED_PY}]})
+        blind = _blind_entries(block, scripts)
+        assert len(blind) == 1 and "planted-py" in blind[0], (
+            f"the planted python-wrapped call is not the one blind entry: {blind}")
+        return
+    blind = {}
+    for name, kw in _CENSUS_OPTIONS.items():
+        b = _blind_entries(hooks.render_managed(proj, dict(_render_flags(kw), enforce=True)),
+                           scripts)
+        if b:
+            blind[name] = b
+    assert not blind, f"rmx-managed entries whose rmx call the judge cannot read: {blind}"
