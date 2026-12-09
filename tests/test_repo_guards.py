@@ -45,7 +45,7 @@ def _tests_tree() -> "dict[str, str]":
             if not {"fixtures", "sandbox_site", "__pycache__"} & set(p.parts)}
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code")
 def test_every_repo_wide_scanner_carries_the_repo_guard_mark():
     """The census over this checkout's tests/: no test that lists the repo's tree is unmarked.
     `fbc1ad46`: 64 scanners and none marked, `test_plan7_10_remedy_r4`'s guard among them."""

@@ -98,23 +98,34 @@ SHA=$(git -C "$REPO" rev-parse --verify "$REF^{commit}") || { echo "mini-lane: b
 GIT_SSH_COMMAND="ssh -o BatchMode=yes -o ForwardX11=no" \
   git -C "$REPO" push -q -f rmxtest@mini:/Users/Shared/rmx-lane/refmatrix.git "$SHA:refs/lane/$NAME" </dev/null 2>&1 \
   | grep -v 'X11\|cargo' >&2
-# bug-417 (2026-11-30): every test marked `repo_guard` at $SHA joins a run that names a whole
-# test file, as on the local lane (scripts/repo-guards.py; a run that cannot list them does not
+# bug-417 (2026-11-30): the tests marked `repo_guard` at $SHA (which ones: below) join a run
+# that names a whole test file, as on the local lane (scripts/repo-guards.py; a run that cannot list them does not
 # run); a run of node ids only gets none (amendment 3), and so does a file run that -k, -m,
 # --deselect or --ignore narrows (`filtered`; bsd-0900's confirm S1). Log line 2 says which.
 # L608 (0940-CF1, 2026-12-08; amends process v2's opt-in): a task run carries the guards by
-# default, as on the local lane; LANE_GUARDS=0 is the one opt-out (any other value, or none,
-# runs them), and line 2 says so.
+# default, as on the local lane. chg-guards (2026-12-08): by default only the guards the
+# branch's diff can turn red (repo-guards.py, by labels; line 2 says which); LANE_GUARDS=all
+# every guard (the nightly), LANE_GUARDS=0 none; any other value is refused.
+case "${LANE_GUARDS:-}" in
+  ""|0|all) ;;
+  *) echo "mini-lane: LANE_GUARDS='${LANE_GUARDS:-}' is not a mode (unset: by the branch's diff; all: every guard; 0: none) — DID NOT RUN" >&2; exit 2;;
+esac
 NGUARD=0; GUARD_NOTE=" (LANE_GUARDS=0: the run opted out)"; KIND=
 if [ "${LANE_GUARDS:-}" != 0 ]; then
-  GUARDS=$(python3 "$(cd "$(dirname "$0")" && pwd)/repo-guards.py" "$REPO" "$SHA" "${_kept[@]}") \
+  _MODE=; [ "${LANE_GUARDS:-}" = all ] && _MODE=--all
+  GUARDS=$(python3 "$(cd "$(dirname "$0")" && pwd)/repo-guards.py" $_MODE "$REPO" "$SHA" "${_kept[@]}") \
     || { echo "mini-lane: the repo-wide guards at $SHA could not be listed (scripts/repo-guards.py) — DID NOT RUN" >&2; exit 2; }
-  GUARD_NOTE=" by scripts/repo-guards.py"
-  for _g in $GUARDS; do
-    if [ -z "$KIND" ]; then KIND=$_g; continue; fi
+  KIND=$(printf '%s\n' "$GUARDS" | sed -n 1p)
+  # line 2 is the why; it lands in the slot's heredoc, so only plain characters pass
+  WHY=$(printf '%s\n' "$GUARDS" | sed -n 2p | sed 's/^# //' | tr -cd 'A-Za-z0-9 .,:;()=+/_-')
+  while IFS= read -r _g; do
+    case "$_g" in ""|"#"*) continue;; esac
     _kept+=("$_g"); NGUARD=$((NGUARD+1))
-  done
-  case "$KIND" in node-only|filtered) GUARD_NOTE=" ($KIND run: not a verify run)";; esac
+  done < <(printf '%s\n' "$GUARDS" | sed -n '3,$p')
+  case "$KIND" in
+    node-only|filtered) GUARD_NOTE=" ($KIND run: not a verify run)";;
+    *) GUARD_NOTE=" by scripts/repo-guards.py ($WHY)";;
+  esac
 fi
 ARGS=$(printf '%q ' "${_kept[@]}")
 WAIT=${MINI_LANE_WAIT_S:-120}; waited=0

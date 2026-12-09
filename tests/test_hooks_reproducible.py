@@ -349,7 +349,7 @@ _CLASS_CASES += ["stale-same-version"]
 _SIDECAR = Path(".claude") / "rmx-instructions.prefilter"
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code", "process")
 @pytest.mark.parametrize("case", _CLASS_CASES)
 def test_check_classes(case, _overlay, request, tmp_path, monkeypatch):
     """AC-4 (task-I1.b1 #d5 #d6). After `--apply`, `--check` exits 0 and lists the local
@@ -1310,7 +1310,7 @@ def _package_sources() -> "dict[str, str]":
             for p in sorted(src.rglob("*.py"))}
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code")
 @pytest.mark.parametrize("case", ["ratchet", "plant-new", "plant-gone", "plant-table-gone"])
 def test_hint_census_ratchet(case):
     """AC-40 (bug-414). `ratchet`: every hint-printing scope of the package is a class table

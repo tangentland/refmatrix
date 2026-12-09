@@ -516,7 +516,7 @@ def _colon_lines(p: Path) -> list:
             if ln.startswith("rel:") and ": \"" in ln]
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code")
 def test_no_rel_line_carries_an_unread_attribute_tail(tmp_path):
     """A16 (D2b `#d2-colon-rewrite`, L575): in 0.1 docs every colon-form tail is one
     `[edge-attrs-unread]` error naming file and line (mutant 56), and `{row=L130}` is clean;
@@ -647,7 +647,7 @@ def _push_census(sources: "dict[str, str]") -> "list[str]":
     return out
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code")
 def test_every_push_step_strips_through_the_one_definition():
     """Task 34.2 RED's census (D3 `#d3-one-def`, `#d3-step`; SA-3): run over `src/`, with a
     planted module that runs a push step without the strip, which must be named."""

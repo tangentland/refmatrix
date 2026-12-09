@@ -596,7 +596,7 @@ def test_a_local_run_refuses_fallback_knobs_it_did_not_get_from_the_mini(tmp_pat
     assert slots_.slot_calls() == [], slots_.calls()
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code")
 def test_the_mini_lane_waits_briefly_by_default():
     """bug-720: `lane-mini.sh`'s default `MINI_LANE_WAIT_S` is short (at most 300 s) so a busy
     mini falls back to a local slot before an agent's Bash call or patience runs out; the
@@ -623,7 +623,7 @@ def _lanes_without_guards(scripts: "dict[str, str]") -> "list[str]":
                   if n.startswith("lane-") and "m pytest" in t and "repo-guards.py" not in t)
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code")
 def test_every_verify_lane_adds_the_marked_repo_guards():
     """bug-417: both verify lanes take the guard list from the one helper; a lane script that
     runs pytest without it is named (planted: lane-mini.sh with the call removed).
@@ -664,7 +664,7 @@ def _lanes_keeping_the_opt_in(scripts: "dict[str, str]") -> "list[str]":
     return bad
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code")
 def test_every_verify_lane_runs_the_repo_guards_by_default():
     """L608 (0940-CF1): `scripts/lane-mini.sh` makes the same default as `lane-local.sh`, whose
     behaviour `test_a_slot_run_carries_every_marked_repo_guard` and

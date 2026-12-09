@@ -24,8 +24,8 @@ from pathlib import Path
 
 import pytest
 
-# bug-417: a repo-wide guard; every lane run carries the file (scripts/repo-guards.py)
-pytestmark = pytest.mark.repo_guard
+# bug-417: a repo-wide guard; scripts/repo-guards.py adds it to a run by its labels
+pytestmark = pytest.mark.repo_guard("code")
 from click.testing import CliRunner
 
 import refmatrix.mcp as mcp

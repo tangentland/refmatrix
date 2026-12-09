@@ -239,7 +239,7 @@ def _src_files() -> list[Path]:
     return sorted(SRC_PKG.rglob("*.py"))
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code")
 def test_ac9_no_recall_log_format_other_than_recall_events_jsonl():
     """AC-9 (R8): every `*.jsonl` name written under src/refmatrix/ that carries recall items
     (named for recall / events / delivery / retrieval / use) is `recall-events.jsonl`; and the
@@ -2774,7 +2774,7 @@ def _offending_literals(path: Path, allowed_funcs: set[str]) -> list[str]:
     return bad
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code", "process")
 def test_ac7_every_reader_imports_row_provenance_and_owns_no_predicate():
     """AC-7 (mutations: each reader given its own copy of the predicate; the `malformed` rule
     moved out of row_provenance into a reader). Every reader module imports/calls
@@ -3883,7 +3883,7 @@ def _src_modules():
     return sorted(SRC_PKG.rglob("*.py"))
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code")
 def test_ac4b_xii_a_every_errors_write_sits_in_the_allow_listed_stm_functions():
     """AC-4b (xii)(a) (round-8 #nm-2; round-9 #m9-2). RED at HEAD: the halving's `write_text`
     and the append's `open("a")` sit in `record_pointer_error`, outside any `_errors_locked`.
@@ -3931,7 +3931,7 @@ def callers_of(name: str, files) -> set:
     return out
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code")
 def test_ac4b_xii_b_liveness_and_identity_have_one_accessor_each():
     """AC-4b (xii)(b) (round-9 #m9-1; round-10 #m10-2). Callers of `_proc_start(` ==
     {owner_alive, liveness_available, proc_identity}; callers of `_proc_info(` ==
@@ -4019,7 +4019,7 @@ KEPT_PROMPT_READS: set = set()
 KEPT_STDIN_PARSES: set = {("verb_cmds.py", "verb_run")}
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code")
 def test_ac4b_xii_c_one_hook_envelope_reader():
     """AC-4b (xii)(c) (round-8 #nm-4; round-9 #s9-4). RED at HEAD: `cli.focus_hook`,
     `cli._resolve_query` and `scan.read_stdin_prompt` parse their own envelopes; scan.py holds
