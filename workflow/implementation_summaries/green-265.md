@@ -166,11 +166,13 @@ spec issues:
 ## A4: the GREEN of bsd-265's round {#a4}
 
 The lead's A4 (`997955a9`; [[bsd-265-d48720ad]], 265-B1 holds the merge). red-265 `bc39dba7`
-is merged at `f584169`, then master `d7abc65a` at `f42198c` (its post-commit
+is merged at `f584169`, then master `d7abc65a` at `f42198c`, then red-265 `36504134` (its
+`#a4` notes only; the lead's correction) at `65887c5` (its post-commit
 `fixed-is-reachable` note names master's own rows (bug-096 .. bug-719) that the merge
 brought in: they are not this branch's). No RED test was changed: `git diff bc39dba7 HEAD --
 tests/memory_organise_support.py tests/test_save_state.py tests/test_savestate_mtype.py` is
-empty, and `tests/test_memory_organise.py` gains one hunk, after RED's last test. {#a4-lead}
+empty, and `git diff 36504134 HEAD -- tests/test_memory_organise.py` is one hunk, after
+RED's last test. {#a4-lead}
 
 | finding | the change | RED's test |
 |---|---|---|
@@ -200,15 +202,24 @@ read it as right); the rollback's is fixed. S2: every failure after the backup n
 stderr line; before the backup nothing has been written. M7: `_restore` and `_move` already
 kept mtimes; the equal-bytes files were the gap, now covered for every archive file. {#a4-census}
 
-**Open.** {#a4-open}
+**The caller-store route (L562, the lead's ruling (a), 2026-12-08).** The spec
+(`#fresh-candidates`) and the line said `rmx daemon start` in the store's dir "registers it";
+nothing on that path registers a root, and `discover_roots(include_caller=False)` reads only
+launchd plists, the registry and the global store, so r1-r3 failed
+`test_every_organise_hint_works[caller-store]` on the line's own route (the re-run was refused
+with the same line). The line now names `rmx daemon launchctl install` in the dir (launchd
+then supervises the store and runs its `rmx daemon start`, still named in prose, so R3's
+"rmx daemon start" holds), and `#fresh-candidates` says so. The case follows that route as
+printed with a fake `launchctl` first on PATH (launchd, a registered process boundary:
+`workflow/test_mock_registry.md`) and `RMX_BIN` set to a binary answering the deployed
+identity; `launchctl.install` and discovery's plist reading run for real under the sandbox
+HOME. The apply run again resolves gamma and, with no daemon up, is refused by the
+`daemon-down` line naming gamma's dir. {#a4-caller-store}
 
-- `[caller-store]`: the spec (`#fresh-candidates`) and the line say `rmx daemon start` in the
-  store's dir "registers it". Nothing on that path registers a root, and `discover_roots(
-  include_caller=False)` reads only launchd plists, the registry and the global store. So the
-  printed route leaves the store unresolved. Asked the lead (L562), recommending (a): name
-  `rmx daemon launchctl install`.
-- M7 with a deferred bridge: when the rollback's bridge defers, the index regeneration runs
-  later, after `restore_mtimes`, and moves the sidecars' mtimes again (bytes equal).
+**MEH (recorded here only, L610).** When the rollback's bridge defers, the index
+regeneration runs later, after `restore_mtimes`, and moves the sidecars' mtimes again (bytes
+equal). The master merge's `fixed-is-reachable` note is g11a-B2's mechanism, fixed on G11a's
+branch. {#a4-open}
 
 ## Self-audit {#self-audit}
 

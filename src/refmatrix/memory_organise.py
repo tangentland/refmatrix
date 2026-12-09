@@ -61,10 +61,13 @@ INDEX_FILES = ("MEMORY.md", memory_index.HOOKS_SIDECAR, memory_index.SCORES_SIDE
 # table, and `tests/test_memory_organise.py::test_every_organise_hint_works` plants each class
 # and follows its route as printed. `dir` is shell-quoted (`#d1-printed`).
 ORGANISE_LINES = {
-    # AC-1 `#fresh-candidates`: only the caller's own root matches the memdir's slug
+    # AC-1 `#fresh-candidates`: only the caller's own root matches the memdir's slug. Launchd
+    # supervision is what makes it a candidate: `rmx daemon start` registers nothing (L-ruling
+    # on green-265's L562 question, 2026-12-08)
     "caller-store": ("the memory dir {memdir} matches only the caller's store {caller}, which "
-                     "is neither supervised nor registered; run `rmx daemon start` in {dir} "
-                     "(that registers it), then run this again. Nothing was changed"),
+                     "is neither supervised nor registered; run `rmx daemon launchctl install` "
+                     "in {dir} (launchd then supervises it and runs its rmx daemon start), "
+                     "then run this again. Nothing was changed"),
     # AC-1 `#d2-daemon`: the apply or the rollback will bridge, and the store's daemon is down
     "daemon-down": ("{error}: the {run} bridges into that store and never writes it "
                     "in-process; run `rmx daemon start` in {dir}, then run this again. "

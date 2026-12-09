@@ -1113,6 +1113,42 @@ def _follow_daemon_start(org, name: str, m: "re.Match", cls: str) -> None:
     org.pids[name] = pid
 
 
+_FAKE_LAUNCHCTL = r'''
+import os, plistlib, sys
+state = os.path.join(os.path.dirname(os.path.abspath(sys.argv[0])), "loaded")
+os.makedirs(state, exist_ok=True)
+verb, args = sys.argv[1], sys.argv[2:]
+if verb in ("bootstrap", "load"):
+    plist = args[-1]
+    label = os.path.basename(plist)[:-len(".plist")]
+    open(os.path.join(state, label), "w").write(plist)
+elif verb == "bootout":
+    p = os.path.join(state, args[-1].rsplit("/", 1)[-1])
+    if os.path.exists(p):
+        os.unlink(p)
+elif verb == "print":
+    p = os.path.join(state, args[-1].rsplit("/", 1)[-1])
+    if not os.path.exists(p):
+        sys.exit(113)
+    env = plistlib.loads(open(open(p).read(), "rb").read()).get("EnvironmentVariables") or {}
+    print("environment = {")
+    for k, v in env.items():
+        print(f"\t{k} => {v}")
+    print("}")
+'''
+
+
+def _fake_launchctl(base: Path) -> Path:
+    """A `launchctl` (the launchd process boundary) holding loaded labels as files: bootstrap
+    and load record the plist, print answers with its environment, bootout forgets it."""
+    d = base / "fake-launchd"
+    d.mkdir(exist_ok=True)
+    b = d / "launchctl"
+    b.write_text(f"#!{sys.executable}\n" + _FAKE_LAUNCHCTL)
+    b.chmod(0o755)
+    return d
+
+
 @pytest.mark.parametrize("cls", sorted(__import__(
     "refmatrix.memory_organise", fromlist=["ORGANISE_LINES"]).ORGANISE_LINES))
 def test_every_organise_hint_works(org, cls):
@@ -1127,8 +1163,11 @@ def test_every_organise_hint_works(org, cls):
     - `deferred-check`: R11's deferred bridge (a real ingest job parked at its first yield):
       the printed `--check`, run as printed, is red (exit 1) until a bridge has run, green
       after one.
-    - `caller-store`: gamma is neither supervised nor registered and the caller stands in it;
-      its line's route, run as printed, makes gamma's memdir resolve to gamma."""
+    - `caller-store`: gamma is neither supervised nor registered and the caller stands in it.
+      Its `rmx daemon launchctl install`, run as printed in gamma's dir against a fake
+      `launchctl` (launchd, the process boundary), supervises it: the apply run again
+      resolves gamma and, with no daemon up, is refused by the `daemon-down` line naming
+      gamma's dir; nothing changes."""
     from refmatrix import memory_organise as mo
     if cls == "daemon-down":
         org.start("beta")
@@ -1187,15 +1226,33 @@ def test_every_organise_hint_works(org, cls):
         assert green.returncode == 0, f"the printed check is red after a bridge:\n{said(green)}"
         return
     if cls == "caller-store":
+        from tests.fake_rmx import identity_binary
         gamma = org.add_store("gamma", register=False)
         mem = fill_memdir(org.memdir("gamma"))
+        before = snapshot(mem)
         cp = org.organise(mem, "--apply", caller="gamma")
         assert cp.returncode == 2, said(cp)
         m = _table_line(cls, _out(cp))
         assert Path(m.group("caller")) == gamma, m.group(0)
-        _follow_daemon_start(org, "gamma", m, cls)
-        again = org.organise(mem, "--apply", "--json", caller="gamma")
-        assert again.returncode == 0, said(again)
-        assert as_json(again)["store"] == str(gamma), as_json(again)["store"]
+        routes = re.findall(r"`(rmx [^`]+)`", m.group(0))
+        assert routes == ["rmx daemon launchctl install"], routes
+        where = Path(shlex.split(m.group("dir"))[0])
+        assert where == gamma.parent, (where, gamma.parent)
+        # launchd is the process boundary: a fake `launchctl` first on PATH, and the plist
+        # rendered against a binary that answers the deployed identity (`RMX_BIN`)
+        fake = _fake_launchctl(org.base)
+        ident = identity_binary(org.base, dev_tree=False)
+        inst = subprocess.run(["/bin/bash", "-c", routes[0]], cwd=str(where),
+                              env=org.env("gamma", RMX_BIN=str(ident),
+                                          PATH=f"{fake}{os.pathsep}{os.environ['PATH']}"),
+                              capture_output=True, text=True, timeout=HANG_GUARD_S)
+        assert inst.returncode == 0, f"`{routes[0]}` in {where}:\n{said(inst)}"
+        again = org.organise(mem, "--apply", caller="gamma")
+        assert again.returncode == 2, said(again)
+        assert "matches only the caller's store" not in _out(again), \
+            f"the store still resolves only from the caller:\n{said(again)}"
+        down = _table_line("daemon-down", _out(again))
+        assert Path(shlex.split(down.group("dir"))[0]) == gamma.parent, down.group(0)
+        _unchanged(org, mem, before, 0, cls)
         return
     pytest.fail(f"ORGANISE_LINES class {cls!r} has no plant here: add one")
