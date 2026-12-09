@@ -5327,19 +5327,38 @@ class Store:
                 protects = self._link_protect_buffer
                 self._link_buffer = None
                 self._link_protect_buffer = None
-                if items:
-                    self.bulk_link(items)
-                if protects:
-                    con = self._connect()
-                    ids = sorted({i for pair in protects for i in pair})
-                    placeholders = ",".join("?" * len(ids))
-                    con.execute(
-                        f"UPDATE entities SET protected = 1 "
-                        f"WHERE id IN ({placeholders})",
-                        ids,
-                    )
-                    self._maybe_commit(con)
+                self._write_buffered_links(items, protects)
         return _scope()
+
+    def flush_deferred_links(self) -> int:
+        """Write what an open `deferred_links()` scope has buffered so far, now, and keep the
+        scope open; returns the links written (0 outside a scope). For a caller that reads its
+        own writes mid-scope: `rmx sync` and the background flushes hold one scope around the
+        whole GMD pass, so `judge_bare_anchor_noise` read `entity_links` before the pass's
+        wikilink `mentions` and `denotes` were in it, and marked nothing on those routes
+        (bug-734, fix-0940c, 2026-12-09). Same write as the scope's exit, same transaction."""
+        if self._link_buffer is None:
+            return 0
+        items, protects = self._link_buffer, self._link_protect_buffer
+        self._link_buffer, self._link_protect_buffer = [], []
+        self._write_buffered_links(items, protects)
+        return len(items)
+
+    def _write_buffered_links(self, items, protects) -> None:
+        """THE write of a `deferred_links()` buffer: one `bulk_link`, then the protect pins. The
+        scope's exit and `flush_deferred_links` both call it."""
+        if items:
+            self.bulk_link(items)
+        if protects:
+            con = self._connect()
+            ids = sorted({i for pair in protects for i in pair})
+            placeholders = ",".join("?" * len(ids))
+            con.execute(
+                f"UPDATE entities SET protected = 1 "
+                f"WHERE id IN ({placeholders})",
+                ids,
+            )
+            self._maybe_commit(con)
 
     def replacing_links(self, keys: "Iterable[tuple[str, int, int]]"):
         """Scope a re-derive's rewrite of `keys` (task 33.1 D3, bug-517): the `(linkage,

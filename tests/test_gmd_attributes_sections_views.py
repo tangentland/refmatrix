@@ -1973,6 +1973,18 @@ PLANTS = {
     "unparseable": [{"docs/u.md": '---\ngmd: "0.1"\nid: [a, b]\ntitle: "u"\ntags: [t]\n---\n\n'
                                   "# U {#root}\n\nU.\n"}],
     "ownership": "special",  # a memory x with unreadable metadata, see _plant_ownership
+    # fix-667's counters (bug-734): one prose wikilink that resolves (`[[wb#q-r]]`, a node edge)
+    # to a bare anchor no other producer links, so its concept `q_r` is marked noise...
+    "wikilink": [{"docs/wb.md": doc("## Other {#q-r}\n\nanother section\n", doc_id="wb",
+                                    version="0.1"),
+                  "docs/wa.md": doc("## Uses {#uses}\n\nsee [[wb#q-r]].\n", doc_id="wa",
+                                    version="0.1")}],
+    # ...then a body term names `q_r`, another producer, so the next ingest unmarks it.
+    "noise-unmark": [{"docs/wb.md": doc("## Other {#q-r}\n\nanother section\n", doc_id="wb",
+                                        version="0.1"),
+                      "docs/wa.md": doc("## Uses {#uses}\n\nsee [[wb#q-r]].\n", doc_id="wa",
+                                        version="0.1")},
+                     {"docs/wc.md": doc("prose that says q_r\n", doc_id="wc", version="0.1")}],
 }
 # counter -> (plant, expected count or None for "at least 1", or the printed value), or a dict
 # of route -> that or an exemption reason.
@@ -1996,6 +2008,9 @@ ROUTE_PLANTS = {
     "memory_ownership_refused": ("ownership", 1),
     # since `d69e0976` (331b B2) `rmx sync` runs ingest's lenient GMD pass too
     "skipped_non_gmd": {"sync": _LENIENT, "ingest": _LENIENT, "background": _LENIENT},
+    "wikilink_edges": ("wikilink", 1),
+    "anchor_noise_marked": ("wikilink", 1),
+    "anchor_noise_unmarked": ("noise-unmark", 1),
 }
 # `background` (bsd-350 pass 2, the lead's A5 ruling): the daemon's watch flush and async flush
 # call `sync_files` with no terminal, so their surface is the `sync.log` line `_sync_paths`
