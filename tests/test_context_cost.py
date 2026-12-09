@@ -841,7 +841,11 @@ def _hook_failures_are_counted() -> None:
     dispatcher failure). Text: one line naming hook failures (`hook failures:` or
     `hook_failures`) followed by the count 4.
     `7b6c8bef`: the view does not read the file. `9d46ac76`: the `agents` row counts as a
-    dispatcher failure."""
+    dispatcher failure.
+    CF2 (task-cf2 D4b `#failure-schema`, Q-d = Q297 (a)): the second row's stderr is click's
+    usage-error line (`No such command`), read as `skew` at read time by the one split
+    (`instructions._failure_kind`), so dispatcher is 1 and skew 1, and the text line names
+    every kind of the split (bug-732)."""
     root, _proj = iu.sandbox()
     rows = [{"ts": 1764140000, "hook": "rules fire PreToolUse", "kind": "dispatcher", "exit": 1,
              "stderr": "Error: compiled table unreadable"},
@@ -860,12 +864,15 @@ def _hook_failures_are_counted() -> None:
     hf = view.get("hook_failures")
     assert isinstance(hf, dict), (
         f"S4: the instructions view does not report hook_failures: {view}")
-    assert (hf.get("rows"), hf.get("dispatcher"), hf.get("capture"), hf.get("agents")) == (
-        4, 2, 1, 1), f"S4: hook_failures' count or its split is wrong: {hf}"
+    assert (hf.get("rows"), hf.get("dispatcher"), hf.get("capture"), hf.get("agents"),
+            hf.get("skew")) == (4, 1, 1, 1, 1), (
+        f"S4: hook_failures' count or its split is wrong: {hf}")
     lines = [ln for ln in t.stdout.splitlines() if re.search(r"hook[ _]failures:? 4\b", ln)]
     assert len(lines) == 1, (
         "S4: want one text line naming hook failures with the count 4; got "
         f"{[ln for ln in t.stdout.splitlines() if 'failure' in ln]}")
+    assert "skew 1" in lines[0] and "dispatcher 1" in lines[0], (
+        f"bug-732: the text line does not name the skew row: {lines[0]}")
 
 
 @pytest.mark.parametrize("fmt", ["text", "json", "unreadable-import", "hook-failures"])

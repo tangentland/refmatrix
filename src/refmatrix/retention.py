@@ -1041,11 +1041,13 @@ class Unit:
 
     def __init__(self, name: str, *, path: "Path | None" = None, start: int = 0,
                  rolled: int = 0, counts: "dict[tuple, int] | None" = None,
-                 first_day: "str | None" = None, unreadable: int = 0) -> None:
+                 first_day: "str | None" = None, unreadable: int = 0,
+                 rollup_rows: "list[dict] | None" = None) -> None:
         self.name = name
         self.path = path
         self.start = start
         self.rolled = rolled            # rows the rollup covers in [0, start)
+        self.rollup_rows = rollup_rows or []  # the segment's rollup rows (bug-732's reader)
         self.counts = counts or {}      # removed segment: {(kind, usage_error): rows}
         self.first_day = first_day
         self.unreadable = unreadable
@@ -1171,13 +1173,13 @@ def class_units(root: Path, cls: str) -> "list[Unit]":
             if c:
                 counts, bad = _key_counts(rows)
                 units.append(Unit(name, path=path, start=c, rolled=sum(counts.values()),
-                                  counts=counts, unreadable=bad))
+                                  counts=counts, unreadable=bad, rollup_rows=rows))
             else:
                 units.append(Unit(name, path=path))
         else:
             counts, bad = _key_counts(rows)
             units.append(Unit(name, counts=counts, first_day=_segment_first_day(rows, name),
-                              unreadable=bad))
+                              unreadable=bad, rollup_rows=rows))
     if rot.exists() and not rot_added:
         units.append(Unit(rot.name, path=rot))
     if live.exists():
@@ -1185,9 +1187,19 @@ def class_units(root: Path, cls: str) -> "list[Unit]":
     return units
 
 
-def lifetime_rows(root: Path, cls: str) -> int:
-    """D2 point 4's lifetime count: the rollup's rows plus the raw rows it does not cover."""
-    return sum(u.count()[0] for u in class_units(root, cls))
+def lifetime_split(root: Path, cls: str) -> "tuple[int, dict[str, int]]":
+    """D2 point 4's lifetime count (the rollup's rows plus the raw rows it does not cover) as
+    (rows, {arm: rows}): the rows of task U1's hold-out arm are kept out of `rows` and counted
+    by arm. Which rows those are is telemetry's rule (`telemetry.hold_out_counts`, the one the
+    usage report's fold uses); this module holds none (bug-732). Only the events class has
+    such rows."""
+    from refmatrix import telemetry
+    units = class_units(root, cls)
+    total = sum(u.count()[0] for u in units)
+    if cls != EVENTS_NAME:
+        return total, {}
+    arms = telemetry.hold_out_counts(units)
+    return total - sum(arms.values()), arms
 
 
 # ---- the launchd logs (D8, bug-524's cap; Q290 = a) ----------------------------------------------
@@ -1254,15 +1266,24 @@ def lifetime_line(root: Path, classes=("query.log", "cli.log"),
     the raw rows it does not cover), and a line when the window starts before the oldest raw
     row on disk (older rows are counted only in the rollup)."""
     root = Path(root)
-    parts, olds = [], []
+    parts, olds, held = [], [], []
     for cls in classes:
-        n = lifetime_rows(root, cls)
+        n, arms = lifetime_split(root, cls)
         old = oldest_raw_day(root, cls)
         parts.append(f"{cls} {n}")
+        held.extend((a, f"{cls} {arms[a]}") for a in ("held_out", "held_used") if arms.get(a))
         if old:
             olds.append((cls, old))
     out = [f"lifetime rows (rollup + raw): {', '.join(parts)}"
            + (f"; oldest raw row: {', '.join(f'{c} {d}' for c, d in olds)}" if olds else "")]
+    # Task U1 AC-8 and L291 (4) B4 (bug-732): the hold-out arm's rows are said on their own
+    # lines, as the usage report's fold says them, so they move no line printed without them.
+    for arm, what in (("held_out", "held_out rows"),
+                      ("held_used", "used events of held_out rows")):
+        got = [p for a, p in held if a == arm]
+        if got:
+            out.append(f"lifetime {what} (task U1 hold-out arm, not counted above): "
+                       f"{', '.join(got)}")
     if since:
         early = [f"{c} {d}" for c, d in olds if since[:10] < d]
         if early:

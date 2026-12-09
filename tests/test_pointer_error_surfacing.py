@@ -17,6 +17,7 @@ signature (the missing behaviour, named), never a TypeError from a positional mi
 """
 from __future__ import annotations
 
+import hashlib
 import inspect
 import json
 import os
@@ -533,16 +534,28 @@ def _no_error_rows_for(root: Path, before: int) -> list:
     return new + (h.jsonl(legacy) if legacy.exists() else [])
 
 
+def _scan_prompts(root: Path) -> list:
+    """The prompt each query.log `scan` row was given, as task 33.2 AC-12 (D10, Q287 = a)
+    keeps it: the body is null and the row holds the prompt's `body_sha256` and `body_len`
+    (bug-732: these tests read the body 33.2 removed by design)."""
+    return [(q.get("body"), q.get("body_sha256"), q.get("body_len"))
+            for q in h.query_rows(root) if q.get("kind") == "scan"]
+
+
+def _as_scanned(text: str) -> tuple:
+    return (None, hashlib.sha256(text.encode("utf-8")).hexdigest(), len(text))
+
+
 def test_ac4b_xiii_brace_prose_to_scan_prompt_is_not_an_error(X):
     """AC-4b (xiii) prose leg on scan-prompt: `printf 'fix the {braces' | rmx scan-prompt` adds
     no `envelope-*` row to `_errors.jsonl` (round 13 #b2), and the prompt it uses (its
-    query.log `scan` row body) is the text.
+    query.log `scan` row, by its hash and length since 33.2 AC-12) is the text.
     GREEN regression guard, not counted as RED (no envelope reader records anything today)."""
     before = len(err_rows())
     r = rmx(["scan-prompt"], X, input="fix the {braces")
     assert _no_error_rows_for(X, before) == [], r.stderr
-    bodies = [q.get("body") for q in h.query_rows(X) if q.get("kind") == "scan"]
-    assert bodies == ["fix the {braces"], (bodies, r.stderr[-1000:])
+    prompts = _scan_prompts(X)
+    assert prompts == [_as_scanned("fix the {braces")], (prompts, r.stderr[-1000:])
 
 
 def test_ac4b_xiii_brace_prose_to_memory_recall_is_not_an_error(X):
@@ -570,11 +583,12 @@ def test_ac4b_xiii_brace_prose_to_stdin_json_records_envelope_unreadable(X):
 
 def test_ac4b_xiii_text_key_envelope_on_scan_prompt(X):
     """AC-4b (xiii), D9 `HOOK_PROMPT_KEYS`: envelope {"text": "abc"} yields the prompt `abc` on
-    the scan-prompt path (its query.log `scan` row body). At HEAD `_resolve_query` reads only
-    `prompt` from a `{`-prefixed stdin, so the prompt is empty."""
+    the scan-prompt path (its query.log `scan` row, by its hash and length since 33.2 AC-12).
+    At HEAD `_resolve_query` reads only `prompt` from a `{`-prefixed stdin, so the prompt is
+    empty."""
     r = rmx(["scan-prompt"], X, input=json.dumps({"text": "abc"}))
-    bodies = [q.get("body") for q in h.query_rows(X) if q.get("kind") == "scan"]
-    assert bodies == ["abc"], (bodies, r.stderr[-1000:])
+    prompts = _scan_prompts(X)
+    assert prompts == [_as_scanned("abc")], (prompts, r.stderr[-1000:])
 
 
 def test_ac4b_xiii_text_key_envelope_on_the_recall_path(X):

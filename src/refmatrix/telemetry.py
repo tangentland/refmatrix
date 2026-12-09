@@ -1985,6 +1985,49 @@ def _held_ref_key(ev: dict, qid) -> tuple:
     return (qid, ev.get("name"), ev.get("kind"), ev.get("scope") or "project")
 
 
+def hold_out_arm(rows: "list") -> "typing.Callable[[object], str | None]":
+    """THE rule for which recall-event rows belong to task U1's hold-out arm, shared by
+    `--agent-usage`'s fold and its lifetime line (bug-732: the lifetime line, added by 33.2 D4,
+    counted every row, so held_out rows moved a line AC-8 says they never move). Returns a
+    function of one row: `"held_out"` for a `held_out` row (AC-8: a withheld item reached no
+    payload), `"held_used"` for a `used` event whose `ref_query_id` names a `held_out` row among
+    `rows` (L291 (4) B4: the agent fetched a withheld item), else None."""
+    refs = {_held_ref_key(ev, ev.get("query_id")) for ev in rows
+            if isinstance(ev, dict) and ev.get("stage") == "held_out"}
+
+    def arm(ev: object) -> "str | None":
+        if not isinstance(ev, dict):
+            return None
+        if ev.get("stage") == "held_out":
+            return "held_out"
+        if ev.get("stage") == "used" and _held_ref_key(ev, ev.get("ref_query_id")) in refs:
+            return "held_used"
+        return None
+    return arm
+
+
+def hold_out_counts(units: "list") -> "dict[str, int]":
+    """The hold-out arm's rows of the recall-events class, `{"held_out": n, "held_used": m}`
+    (zero arms left out), over `retention.class_units`' units: the lifetime line of
+    `--agent-usage` (33.2 D4) keeps them out of its count and says them on their own lines
+    (U1 AC-8, L291 (4) B4; bug-732). Raw rows go through `hold_out_arm` whole; rolled rows by
+    their D4 key's `stage`. A rolled `used` event of a withheld item cannot be told apart (the
+    key carries no `ref_query_id`), so it stays in the count, as a removed segment is in no
+    fold either."""
+    arms: "dict[str, int]" = {}
+    rolled = sum(int(r.get("rows") or 0) for u in units for r in u.rollup_rows
+                 if isinstance(r.get("key"), dict) and r["key"].get("stage") == "held_out")
+    if rolled:
+        arms["held_out"] = rolled
+    raw = [r for u in units for r in u.tail()[0]]
+    arm_of = hold_out_arm(raw)
+    for r in raw:
+        a = arm_of(r)
+        if a:
+            arms[a] = arms.get(a, 0) + 1
+    return arms
+
+
 def delivered_in_session(session: "str | None", *, root: Path,
                          global_root: "Path | None" = None,
                          exclude_query_id: "str | None" = None,
@@ -2381,20 +2424,19 @@ def agent_usage_report(root: Path, *, since: "str | None" = None,
     held_used = 0
     # Task U1 L291 (4) B4: a `used` event pointing (`ref_query_id`) at a `held_out` row is the
     # agent fetching a withheld item; like the held_out row it reached no payload's count, so it
-    # is kept out of the fold and said on its own line.
-    held_refs = {_held_ref_key(ev, ev.get("query_id")) for ev in erows
-                 if isinstance(ev, dict) and ev.get("stage") == "held_out"}
+    # is kept out of the fold and said on its own line (`hold_out_arm`, the one rule).
+    arm_of = hold_out_arm(erows)
     for ev in erows:
         cls = row_provenance(ev, reader_root=root, source="events")
         ecount[cls] += 1
         if cls == "attributed" and _in_window(ev.get("ts"), since, until):
-            if ev.get("stage") == "held_out":
+            arm = arm_of(ev)
+            if arm == "held_out":
                 # Task U1 AC-8: a withheld item reached no payload. Its rows are counted on
                 # their own line, never folded into the counts this report printed before U1.
                 held_out += 1
                 continue
-            if (ev.get("stage") == "used"
-                    and _held_ref_key(ev, ev.get("ref_query_id")) in held_refs):
+            if arm == "held_used":
                 held_used += 1
                 continue
             folded[(ev.get("channel"), ev.get("stage"))] += 1
@@ -3081,11 +3123,12 @@ def instructions_lines(view: dict) -> "list[str]":
         if hf.get("error"):
             out.append(f"  hook_failures: unreadable: {hf['error']}")
         else:
+            # bug-732: every kind the view splits by (`FAILURE_KINDS`), so a kind a later task
+            # adds (CF2's `skew`, 24.6's `hook`) is printed and the split sums to the count.
+            from refmatrix.instructions import FAILURE_KINDS
             tail = (f", last {hf['last']}: {hf['last_cause']}" if hf.get("last") else "")
-            out.append(f"  hook_failures: {hf.get('rows', 0)} (dispatcher "
-                       f"{hf.get('dispatcher', 0)}, capture {hf.get('capture', 0)}, agents "
-                       f"{hf.get('agents', 0)}, handoff {hf.get('handoff', 0)}, report "
-                       f"{hf.get('report', 0)}), "
+            split = ", ".join(f"{k} {hf.get(k, 0)}" for k in FAILURE_KINDS)
+            out.append(f"  hook_failures: {hf.get('rows', 0)} ({split}), "
                        f"{hf.get('unreadable_lines', 0)} unreadable line(s){tail}")
     for n in view.get("notes") or []:
         out.append(f"  note: {n}")
