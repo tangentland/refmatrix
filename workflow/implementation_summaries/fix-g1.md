@@ -55,6 +55,10 @@ step(s) failed: 3/5 sessions (no Claude Code project dir for …)`.
 - `fix-g1-7220124b` (mini; `test_reingest.py`, `test_session_cli.py`,
   `test_session_raw_link.py`, `test_derive_coverage.py`): 49 passed. {#test-body}
 
+The guarded run (green-350, reported by message; L608): `fix-g1-guards-7220124b` (mini, `LANE_GUARDS=1`,
+142 guards) at `7220124b`: 1 failed, 969 passed, 1 xfailed in 1,003 s; the one failure is
+bug-701's guard (`handoff.py:1982`), red at this branch's base and fixed on master by `8896a0d0`. {#test-guarded}
+
 ## Self-audit {#self-audit}
 
 ```
