@@ -1,11 +1,11 @@
 ---
 gmd: "0.1"
 id: plan36-lexical-graph-2026-12-08
-title: "Plan 36's lexical follow-up gate on 36.5's 46-row replay: BM25 unscoped, the split block, a lexical kNN graph and its union with the structural graph, against B0 (pre-registered)"
+title: "Plan 36's lexical follow-up gate on 36.5's 46-row replay: the split block reaches 19 of 46 at 4 KB against B0's 8 (p = 0.0074, uncorrected, on the rows it was found on); BM25, the lexical kNN graph and its union with the structural graph do not pass"
 tags: [measurement, context, plan-36, injection, lexical, graph, replay]
 metadata:
   node_type: measurement
-  status: pre-registered
+  status: provisional
   created: 2026-12-08
 ---
 
@@ -21,8 +21,33 @@ relevance and strength order reach different priors
 ([[plan36-replay-2026-12-07#ranking-readings]]), and the structural graph had no bridge from a
 lesson to code ([[plan36-scope-baseline-2026-12-08#graph-narrow-list]]). Does any of these
 beat B0: BM25 over the whole pool, the split block, a lexical kNN graph ranked by personalised
-PageRank, or that graph joined with the structural one? Results are not yet written: this file
-holds the pre-registration, committed before any arm ran. {#question}
+PageRank, or that graph joined with the structural one? The pre-registration ([[#prereg]]) was
+committed (`96a076de`) before any arm ran. {#question}
+
+**Answer. One arm meets the rule as written: SP, the split block, at 4 KB.** It reaches 19 of
+46 against B0's 8, with 13 rows to 2 and McNemar p = 0.0074. At 2 KB it is no better (7 against
+6). Three things qualify the pass:
+
+- **The tests are uncorrected.** Ten tests stand under the rule; with Bonferroni or Holm, 0.0074
+  is above the 0.005 bar.
+- **It is not a fresh test.** The split was found post hoc by A5 on these same 46 rows, so this
+  run confirms its arithmetic (the 19 is exactly the union of S's and R1u's 2 KB hits), not that
+  it holds on new rows.
+- **Neither half is beaten.** SP is not significantly better than S (8 to 2, p = 0.109) or
+  R1u (11 to 5, p = 0.210) alone.
+
+Every other arm fails the rule:
+
+- **R1u (BM25 over the whole pool)** reaches 8 and 13. It shares no reached row with B0
+  (p = 0.79, 0.38).
+- **SPu (the split with B0's unscoped half)** reaches 7 and 14 (p = 0.109 at 4 KB).
+- **L (the lexical kNN graph)** reaches 4 and 6, below B0. R1u beats it at 4 KB (8 to 1,
+  p = 0.039).
+- **H (L plus G2's structural edges)** reaches 7 and 9 (p = 1.0).
+
+The lexical graph does give the bridge the structural graph lacked: 62% to 75% of pool items
+have a lexical edge to a code function. But PPR through it ranks priors no better than BM25
+does. {#answer}
 
 ## Pre-registration {#prereg}
 
@@ -127,3 +152,137 @@ graph at the last cut (`62a30d04`) to check that exact kNN fits the time box. At
 are 35,781 lexical nodes and a 41,734-token vocabulary, the kNN takes 21 s, and 1,031 of the
 1,432 pool items have a lexical edge to a function. No order was computed and no reach was
 seen. {#prereg-known-body}
+
+## Reproduction {#repro}
+
+`lexical.py`'s B0 and S equal `arms.py`'s for every author and budget. **R1aU reproduces A5's
+R1a: 8 and 13 of 46** at 2 and 4 KB, with the same rows as A5. R1u, the same BM25 over the whole
+pool, reaches the same rows at every budget: on these rows, A5's U removed no prior BM25 would
+have reached. Output `plan36-scope-baseline-2026-12-08/run-output-lexical.txt`, run 2026-12-08
+in 610 s over 34 cuts. {#repro-body}
+
+## Results {#results}
+
+### Reach per arm {#reach}
+
+The 46 in-pool rows, 40 author blocks. Wilson 95% intervals. p is the paired exact McNemar
+against B0 (rows the arm reaches alone : rows B0 reaches alone). {#reach-note}
+
+| arm | 1 KB | 2 KB | 4 KB | retrieval 29, 1 / 2 / 4 KB | salience 17 | p against B0, 2 KB / 4 KB |
+|---|---|---|---|---|---|---|
+| B0 unscoped strength | 4 | 6 [0.06, 0.26] | 8 [0.09, 0.31] | 3 / 4 / 5 | 1 / 2 / 3 | - |
+| S scoped strength | 4 | 11 [0.14, 0.38] | 13 [0.17, 0.43] | 3 / 9 / 11 | 1 / 2 / 2 | 0.125 / 0.180 |
+| R1u BM25, whole pool | 3 | 8 [0.09, 0.31] | 13 [0.17, 0.43] | 1 / 5 / 7 | 2 / 3 / 6 | 0.791 (8:6) / 0.383 (13:8) |
+| **SP** split, S half + R1u half | 6 | 7 [0.08, 0.28] | **19 [0.28, 0.56]** | 3 / 4 / 14 | 3 / 3 / 5 | 1.000 (3:2) / **0.0074 (13:2)** |
+| SPu split, B0 half + R1u half | 4 | 7 [0.08, 0.28] | 14 [0.19, 0.45] | 2 / 4 / 9 | 2 / 3 / 5 | 1.000 (3:2) / 0.109 (8:2) |
+| L lexical kNN, PPR | 3 | 4 [0.03, 0.20] | 6 [0.06, 0.26] | 1 / 1 / 2 | 2 / 3 / 4 | 0.754 (4:6) / 0.791 (6:8) |
+| H lexical + structural, PPR | 5 | 7 [0.08, 0.28] | 9 [0.11, 0.33] | 3 / 4 / 4 | 2 / 3 / 5 | 1.000 (4:3) / 1.000 (6:5) |
+| L-split (sensitivity) | 4 | 7 | 11 | 1 / 3 / 6 | 3 / 4 / 5 | 1.000 / 0.648 |
+| H-split (sensitivity) | 4 | 8 | 12 | 1 / 4 / 8 | 3 / 4 / 4 | 0.727 / 0.388 |
+| H-g2seeds (sensitivity) | 6 | 7 | 9 | 3 / 4 / 4 | 3 / 3 / 5 | 1.000 / 1.000 |
+
+{#reach-table}
+
+- **SP at 4 KB reaches 13 rows B0 misses** (`0930-B3`, `311-r1-B1`, `31a-spec-r1-B2`,
+  `31b-spec-r1-B2`, `t02-r1-B2`, `b318-r1-B1`, `cah-r1-b-1`, `cah-r1-b-2`, bug-198, bug-199,
+  bug-254, bug-634, `h1c2-r1-B1`). These 13 rows rest on 10 distinct priors: the three
+  `registry_row_deferral` rows share one, and the two `cah-r1-b` rows (one author) share
+  `reference_claude_code_mod_probe_facts`. B0 reaches 2 rows SP misses (`cah-r1-s-2`,
+  `t06-r1-b-2`).
+- **The split works at 4 KB and not at 2 KB.** At 2 KB each half holds 1 KB, about 7 lines, and
+  SP reaches 7. S alone reaches 11 at 2 KB. At 4 KB each half holds what S and R1u each hold at
+  2 KB, and their hit sets are disjoint, so SP reaches their union, 11 + 8 = 19.
+- **The scoped half matters.** SP (S's half) reaches 19 at 4 KB and SPu (B0's half) 14. That
+  pair was not pre-registered.
+- **R1u reaches registry rows and salience misses** (6 of 17 at 4 KB), and B0 reaches
+  cross-cutting lessons: at 2 and 4 KB they share no row.
+
+{#reach-list}
+
+### Against S, against R1u, and L against H {#pairs}
+
+| pair | 2 KB: first only : second only, p | 4 KB |
+|---|---|---|
+| S vs R1u | 11 : 8, 0.648 | 13 : 13, 1.000 |
+| S vs SP | 7 : 3, 0.344 | 2 : 8, 0.109 |
+| S vs SPu | 7 : 3, 0.344 | 8 : 9, 1.000 |
+| S vs L | 11 : 4, 0.119 | 13 : 6, 0.167 |
+| S vs H | 8 : 4, 0.388 | 10 : 6, 0.455 |
+| R1u vs SP | 5 : 4, 1.000 | 5 : 11, 0.210 |
+| R1u vs SPu | 5 : 4, 1.000 | 5 : 6, 1.000 |
+| L vs H | 1 : 4, 0.375 | 1 : 4, 0.375 |
+| R1u vs L | 6 : 2, 0.289 | **8 : 1, 0.039** |
+
+{#pairs-table}
+
+No rule arm is significantly better than S. Plain BM25 beats the lexical graph at 4 KB.
+{#pairs-body}
+
+### L and H: degree, ceiling, bridge {#graphs}
+
+34 cuts. At the last cut (`62a30d04`) L has 35,781 nodes (1,432 pool items, 10,669 functions,
+the rest GMD nodes) and 202,185 lexical edges. H adds 126,229 directed structural entries (an
+undirected edge counts once each way) and 1,016 nodes that have no text. {#graphs-lead}
+
+| measure | L | H |
+|---|---|---|
+| degree median / p99 / max | 10 / 30-37 / 97-272 over the cuts | 21-23 / 90-104 / about 1,945 (in plus out) |
+| top hubs, last cut | ch-bsd reports' `#findings` sections (about 270 each: six reports and `bsd-impression-anchors#imp-i-did-it-too`), `6b-triage#prepass-rows` 171, `fn:grep` 146 | `fn:store` 1,944, `fn:root` 1,414, `bug_registry` 766, `fn:main` 754, `fn:<module>` 674, then the same report sections |
+| pool items within 2 hops of the seeds (median / max of 1,236) | 711 / 1,072 | 849 / 1,143 |
+| rows whose prior is within 2 hops | 32 of 46 | 36 of 46 |
+| pool items with a lexical edge to a function | 609 to 1,031 per cut (median 802; 62% to 75% of the pool) | (as L) |
+
+{#graphs-table}
+
+- **The bridge exists, but does not lead to priors.** Most lessons sit next to a function in
+  the lexical graph, because identifiers in a lesson's text match the function's name and body.
+  PPR from the cue and a median 583 function seeds spreads over a median 711 pool items within
+  2 hops, and the walk ranks priors at a median 341 (L) and 206 (H), against BM25's 103.
+- **Function seeds dilute the cue.** With the restart split half to the cue (L-split, outside
+  the rule), L rises from 4 and 6 to 7 and 11. It is still not significant against B0.
+- **L reaches two rows that no strength or BM25 arm reaches at 2 KB:** `0902-r1-B1` (bug-418)
+  and `0904-B2` (bug-080). H keeps both.
+
+{#graphs-list}
+
+## Verdict under the rule {#verdict}
+
+- **SP meets the rule at 4 KB** (19 against 8 of 46, p = 0.0074), and no other arm does (R1u,
+  SPu, L and H all have p ≥ 0.109 against B0 at 2 and 4 KB). Read with its qualifications: the
+  p-value does not survive a correction for the ten tests (Bonferroni bar 0.005); the split was
+  found on these same rows; its 13 extra rows rest on 10 priors; and it is not significantly
+  better than S or R1u alone. As a gate, SP is the one arrangement worth replaying on rows the
+  split was not found on. On this harness it is a pass by the letter, not an independent
+  confirmation.
+- **The lexical graph is not a better scope or order** than plain BM25 (R1u beats L at 4 KB,
+  p = 0.039), and joining it to the structural graph (H) does not change that.
+
+{#verdict-list}
+
+## What this can and cannot show {#limits}
+
+- **Same rows, same hypothesis.** A5 found the split on these 46 rows, so SP's pass shows the
+  reading was computed right and holds as a pre-registered run. It cannot show the split
+  generalises. Rows written after 2026-12-07, or another project's rows, would.
+- **n and independence.** 46 rows and 40 author blocks. Shared priors (`registry_row_deferral`
+  for three rows, one reference memory for the two `cah-r1-b` rows) make the effective n
+  smaller than the McNemar test assumes.
+- **Multiplicity.** Ten tests under the rule, uncorrected as pre-registered.
+- **Reach is not use**, as in [[plan36-replay-2026-12-07#deviations-list]].
+- **Today's data in H.** G2's call graph and every memory body are today's. The lexical graph's
+  functions and GMD nodes are read at each cut.
+
+{#limits-list}
+
+## Deviations {#deviations}
+
+- **One sizing run before the pre-registration** built L's graph at the last cut, and is
+  disclosed in [[#prereg-known]]. It printed node counts, the kNN time and the bridge count at
+  that cut, and no reach or rank.
+- **H's degree counts in- plus out-edges**, so a symmetric edge counts twice. That roughly
+  doubles H's numbers against L's single count.
+- **`fn:<module>`** in H's hubs is the store's module-level code concept, carried in with G2's
+  call graph. It is not a function named in the cut's tree.
+- No parameter was changed after the run.
+
+{#deviations-list}
