@@ -167,7 +167,18 @@ and the file-marked `test_verb_parity.py`. Checked with `select` at `e831b2ad`:
 
 ## bug-722 run {#a1-run}
 
-Pending; filled in by the commit that records it. {#a1-run-body}
+- **`chg-guards-722-final` at `218e4fbb`**, with the default guards. Line 2: `140 by
+  scripts/repo-guards.py (diff 2db3faf3..218e4fbb: 57 paths changed (code+process); 144 of 144
+  marked guards, 4 already named)`. Tally: **1 failed, 1044 passed, 1 xfailed in 1071 s**.
+  - The one failure was my new expectation, not the fix: `[code-only]` E `AssertionError: #
+    diff ...: 1 paths changed (code); ...`. The test expected `code+process` for any `src/`
+    path, but a src module reads `code`.
+  - Corrected in `12b18c3e`, a one-line test change.
+- **`chg-guards-722-final2` at `12b18c3e`**, the fix surface: `tests/test_repo_guards.py` with
+  `LANE_GUARDS=0`: **33 passed**, `exit 0`. The 140 guards passed at `218e4fbb`, and the only
+  change since is that test line.
+
+{#a1-run-body}
 
 ## Tests and runs {#tests}
 
