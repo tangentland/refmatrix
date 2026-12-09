@@ -443,3 +443,29 @@ def test_the_failure_report_says_each_row_once_across_a_rotation(_r7_store, monk
     st = _state(root)
     assert st.get("rows") == _live_rows(root) == 2, f"the legacy rows is not the live file's: {st}"
     assert st.get("said_total") == n + 2, st
+
+
+# ---- green-332 (task 33.2 D6; bsd-cf2 S1 and C-S2): a rollback across CF2, then the roll-forward --
+
+def test_a_rollback_across_cf2_and_the_roll_forward_say_nothing_again(_r7_store):
+    """bsd-cf2 S1 / C-S2 (ADR 0007 `#amend-15`, task-cf2 D4b: "the code fix is 33.2's GREEN's").
+    0.94 said every row and kept `said_total` beside the legacy keys; a rollback to 0.93 rewrote
+    the legacy keys under its own split (the usage-error rows under their written kind) and
+    carried CF2's `skew` count and `said_total` as found. With no row added since, the
+    roll-forward's report says nothing. Before D6 the stored per-kind counts no longer summed to
+    `rows`, so `_said_rows` fell back to `dispatcher + capture` and said every row past them
+    again (239 rows on a copy of the live log). Through the generated SessionStart entry."""
+    root = _r7_store
+    n = 0
+    for kind in ["dispatcher"] * 5 + ["handoff"] * 4 + ["hook"] * 6 + ["report"] * 3:
+        n = _hf_rows(root, [T.NOW61 - 3600 + n], kind=kind, first=n)
+    n = _hf_rows(root, [T.NOW61 - 1800 + j for j in range(4)], kind="agents", first=n,
+                 stderr="Error: No such command 'agent'.")
+    _write_state(root, {"agents": 4, "capture": 0, "dispatcher": 5, "handoff": 4, "hook": 6,
+                        "report": 3, "rows": n, "skew": 4, "said_total": n, "unreadable": 0})
+    out = T.session_start(root, "rf")
+    assert not _said_counts(out), f"the roll-forward said rows again: {out!r}"
+    assert _state(root).get("said_total") == n, _state(root)
+    _hf_rows(root, [T.NOW61 - 60], first=n)
+    out = T.session_start(root, "rf2")
+    assert _said_counts(out) == [1], f"the next row is not said once: {out!r}"
