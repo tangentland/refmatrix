@@ -1468,6 +1468,7 @@ def _grep_run(s, root, daemon_mod, pattern, effective_pattern, regex,
         if not resp.get("ok"):
             raise click.ClickException(resp.get("error", "daemon error"))
         result = resp["result"]
+        _cli._say_busy(result)
         rows = result["rows"]
         stats = {"capped": bool(result.get("capped")),
                  "unreadable": int(result.get("unreadable", 0))}

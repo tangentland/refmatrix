@@ -499,7 +499,7 @@ After merging red-i1c's `8ed09594` at `702760fd` (tests only), `tests/test_instr
 
 ## Integration with master `d14c2be7` (L312, L313) {#integration}
 
-rel: implements -> [[ledger-rulings]] {rows: "L312, L313"}
+rel: implements -> [[ledger-rulings]] {row="L312, L313"}
 
 - Merge `360e7b2f`: `tests/test_instruction_dispatch.py`'s one conflict was resolved
   mechanically. Both sides' new tests are kept whole, each closed by the shared else-tail.
@@ -524,7 +524,7 @@ rel: implements -> [[ledger-rulings]] {rows: "L312, L313"}
 
 ## Fold 4 (L320: bsd-i1c c2-B1, c2-S1, c2-M1, c2-M2) {#fold4}
 
-rel: implements -> [[ledger-rulings]] {rows: "L320"}
+rel: implements -> [[ledger-rulings]] {row=L320}
 
 Build `72aeda24`. red-i1c's cases are at `36763d9c` and `1a75b2a2`, merged as `0eb7a12b` and
 `a3dc8eca`.

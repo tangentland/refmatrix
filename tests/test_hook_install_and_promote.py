@@ -690,7 +690,7 @@ def test_recall_hook_modes_are_bounded_and_degrade_to_empty(pingonly, monkeypatc
         assert "warning" in (r.stderr or "") and "busy" in (r.stderr or ""), (argv, r.stderr)
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code")
 def test_recall_hook_modes_carry_their_budget_and_the_generator_says_so(tmp_path):
     """L554 (bug-626, 2026-12-07): the per-prompt recall's budget is 10 s (it was 5 s), the
     session-start pack's 10 s, and the shell entry and the mod's `HOOK_ARGS` row carry the

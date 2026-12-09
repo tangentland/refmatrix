@@ -1,7 +1,23 @@
-"""Agent run limits: the PreToolUse dispatcher counts each subagent's tool calls, commits, lane
-runs and active minutes, and denies further work at a limit until an amendment to its brief
-raises it (task 1m, POP row 1m, L403, 2026-11-30; spec `workflow/plans/task-1m-agent-run-limits
-.md`, evidence `workflow/measurements/1m-agent-limits-evidence.md`).
+"""Agent run limits: the PreToolUse dispatcher counts each subagent's tool calls and active
+minutes, and denies further work at a limit until an amendment to its brief raises it (task 1m,
+POP row 1m, L403, 2026-11-30; spec `workflow/plans/task-1m-agent-run-limits.md`, evidence
+`workflow/measurements/1m-agent-limits-evidence.md`).
+
+L610 cut 2 (the user, 2026-12-08, `workflow/plans/overhead-cuts-2026-12-08.md` `#cut-limits`):
+there is no `lane_runs` or `commits` limit. Every raise that day was on one of the two, and the
+utilization watch is the check on lane load. A brief's `lane_runs=` or `commits=` key is
+accepted and ignored (old briefs keep parsing), and the agent is told so once (`RETIRED_KEYS`,
+`retired_notice`). A call's commit and lane start are still counted in its row: they are the
+flow report's and the limits review's measures, not limits.
+
+L612 (the user, 2026-12-08: "we should cap agents to 3-4 rounds total so they don't cycle
+indefinitely burning context"): an agent gets at most `MAX_ROUNDS` rounds. Its rounds are 1 (the
+dispatch) plus each work amendment of its brief, a column-0 line `- **A<n>` below
+`## Amendments` outside a code fence (`count_rounds`); a `Raise`, `Ruling` or `Correction`
+entry is no round. Past the cap every tool but `SendMessage` is denied, as at any limit, with
+one reason line (`_rounds_reason`): report what is done and stop; the lead gives new work to a
+fresh agent from the brief. No `limits:` line raises it. Why: a resumed agent carries its whole
+transcript into every turn (green-0940cf reached six rounds, chg-lc nine).
 
 Why. L403: "we need guards in place to stop agents from looping uncontrolled - limits on number of
 commits, time, etc". The churn behind it built up over fold rounds (two runs of 10 rounds, no
@@ -13,10 +29,7 @@ units decided):
 - `Step.begin` (D5-D8): for an envelope with an `agent_id` it reads the agent's counts, its
   limits (the class default of its launch row's `subagent_type`, then the brief's `limits:`
   lines) and, when any count is at its limit, returns the deny that is the call's WHOLE output.
-  Every tool but `SendMessage` is denied at a limit, except at `lane_runs`: there only a
-  further lane start is denied, and polls, reads, kills, edits and commits pass (bug-488,
-  L590: the Nth run, counted when it starts, could otherwise never be watched or killed). The
-  `ask` path is never used (an ask stalls
+  Every tool but `SendMessage` is denied at a limit. The `ask` path is never used (an ask stalls
   a background subagent until the user answers it, bug-396). A subagent's edit of its own brief
   is denied too (D7). The lead session (no `agent_id`) is never limited, but its `Agent` call
   is held when the brief it names has no `limits:` line (bug-467, L416, `hold_reason`).
@@ -26,16 +39,18 @@ units decided):
 
 State is the file's rows, never a latch: a raise (a `limits:` line below `## Amendments`) frees
 the agent on its next call. Rows are `{t, commit, lane}` (a counted call), `{t, stop, n, max}`
-(the first deny after the last counted call; `stop` is the limit's name), `{t, denied}` (each
-later denied call) and `{t, notice, n, max}` (the near-limit notice for limit `notice` at `max`
-was delivered).
+(the first deny after the last counted call, or the first naming another limit; `stop` is the
+limit's name, `rounds` for L612's cap), `{t, denied}` (each
+later denied call), `{t, notice, n, max}` (the near-limit notice for limit `notice` at `max`
+was delivered; `{t, notice: "retired", keys}` is L610's line, said once) and `{t, problem}` (a
+bad `limits:` line of the brief, said once: bug-548).
 
 Asking for a raise (L558, the user, 2026-12-07: "make agents ask you to up there allocations,
 this will allow you to make a call on if they are being effective"). An agent used to learn of a
 limit only when it was denied, and twice in one session (after-240, fix-626) it then could not
 commit finished work. So the step warns before the deny and asks for the request the lead
 judges: when a count first reaches 80% of its limit (`near_at`) the allowed call carries one
-context line (`near_notice`: the four counts against their limits and "send the lead a raise
+context line (`near_notice`: the counts against their limits and "send the lead a raise
 request now: the shas done, what is left, the amount you need and why; the lead decides"), and
 the deny at the limit (`_reason`) asks for the same request. The notice is given once per limit
 and level: its row names the limit's value, so a raise re-arms it and the agent hears again at
@@ -70,23 +85,27 @@ from refmatrix import agent_ledger, jsonl_ledger
 
 LIMITS_DIR_REL = "agents/limits"
 OFF_REL = "agents/limits.off"
-KEYS = ("tool_calls", "commits", "lane_runs", "active_min")
+KEYS = ("tool_calls", "active_min")      # the limits the hook enforces (L610 cut 2)
+RETIRED_KEYS = ("commits", "lane_runs")  # accepted in a brief, ignored, said once (L610 cut 2)
+RETIRED_NOTICE = "retired"               # the `notice` value of that line's row
 GAP_CAP_S = 600                 # the longest a foreground call can run (D2)
 NEAR = 0.8                      # the near-limit notice's fraction of a limit (L558)
 SEND_MESSAGE = "SendMessage"    # the one tool an agent keeps at a limit (D5)
-LANE_KEY = "lane_runs"          # at this limit only a further lane start is denied (bug-488)
+ROUNDS = "rounds"               # L612's cap: the `stop` name of its rows
+MAX_ROUNDS = 4                  # L612: the dispatch plus at most 3 work amendments
 EDIT_TOOLS = ("Edit", "Write", "MultiEdit", "NotebookEdit")
 # D4: the review class; every other type, and an agent with no launch row, is build.
 REVIEW_TYPES = frozenset((
     "ch-bsd", "ch-architect", "ch-runner", "ch-code-reviewer", "ch-alignment",
     "ch-security-auditor", "ch-performance-tuner", "ch-work-summary", "Explore", "Plan"))
 DEFAULTS = {
-    "build": {"tool_calls": 400, "commits": 30, "lane_runs": 12, "active_min": 180},
-    "review": {"tool_calls": 300, "commits": 10, "lane_runs": 6, "active_min": 120},
+    "build": {"tool_calls": 400, "active_min": 180},
+    "review": {"tool_calls": 300, "active_min": 120},
 }
 _AMENDMENTS_RE = re.compile(r"^##\s+Amendments\b")
-_LIMIT_VALUE_RE = re.compile(r"^[1-9][0-9]*$")
+_LIMIT_VALUE_RE = re.compile(r"^(?:0|[1-9][0-9]*)$")   # 0 = none allowed (bug-548)
 _FENCE_RE = re.compile(r"^(```|~~~)")
+_ROUND_RE = re.compile(r"^- \*\*A[0-9]")   # a work amendment (L612); Raise etc. not
 _LANE_SCRIPTS = ("lane-local.sh", "lane-mini.sh")
 _TIMEOUT_OPT_ARG = ("-k", "-s", "--kill-after", "--signal")
 _REDIRECT_RE = re.compile(r"^(?:\d*[<>]|&>)")
@@ -121,15 +140,23 @@ def fmt(x: float) -> str:
 # ---- the brief's `limits:` lines (D4) ---------------------------------------------------------
 
 
-def parse_brief_limits(text: str) -> "tuple[dict[str, int], list[str]]":
-    """({key: value}, problems) of a brief's `limits:` lines. A line is one column-0 line
+def parse_brief_limits(text: str) -> "tuple[dict[str, int], list[str], list[str]]":
+    """({key: value}, problems, retired) of a brief's `limits:` lines. A line is one column-0 line
     `limits: key=N …` outside a code fence. The first anywhere in the brief is the dispatch's;
     a later one counts only below `## Amendments {#amendments}` (the last line wins per key); a
-    later one anywhere else is ignored and is a problem. A key whose value is not a positive
+    later one anywhere else is ignored and is a problem. N is a non-negative integer: 0 means
+    none allowed (bug-548: `lane_runs=0` was refused as "not a positive integer", the key fell to
+    its class default, and the agent ran with 12 lane runs). A key whose value is not such an
     integer, an unknown key and a word that is no `key=value` are problems; the key keeps what it
-    had (the class default, or the dispatch's value)."""
+    had (the class default, or the dispatch's value). A later valid line for the same key drops
+    that key's earlier problems: the limit in force is the later line's, so the bad value no
+    longer decides anything (bug-548's third sighting: an amendment's `lane_runs=1` left the
+    dispatch line's `lane_runs=0` reported on every call). `retired` lists, once each, the
+    `RETIRED_KEYS` the lines name, whatever their value: no limit, no problem (L610 cut 2)."""
     out: "dict[str, int]" = {}
     problems: "list[str]" = []
+    key_problems: "dict[str, list[str]]" = {}
+    retired: "list[str]" = []
     lines = text.splitlines()
     amend = next((i for i, ln in enumerate(lines) if _AMENDMENTS_RE.match(ln)), None)
     fence = False
@@ -147,14 +174,39 @@ def parse_brief_limits(text: str) -> "tuple[dict[str, int], list[str]]":
         seen_first = True
         for word in ln[len("limits:"):].split():
             key, eq, val = word.partition("=")
-            if not eq or key not in KEYS:
+            if eq and key in RETIRED_KEYS:
+                if key not in retired:
+                    retired.append(key)
+            elif not eq or key not in KEYS:
                 problems.append(f"line {i + 1}: `{word}` is not one of "
                                 f"{', '.join(k + '=N' for k in KEYS)}")
             elif not _LIMIT_VALUE_RE.match(val):
-                problems.append(f"line {i + 1}: `{word}` is not a positive integer")
+                key_problems.setdefault(key, []).append(
+                    f"line {i + 1}: `{word}` is not a whole number (0 = none allowed); {key} "
+                    "keeps its earlier value")
             else:
                 out[key] = int(val)
-    return out, problems
+                key_problems.pop(key, None)     # the later valid line decides the key
+    return out, problems + [p for ps in key_problems.values() for p in ps], retired
+
+
+def count_rounds(text: str) -> int:
+    """L612: the brief's rounds, 1 (the dispatch) plus each work amendment: a column-0 line
+    `- **A<n>` (any `n`) below the first `## Amendments` heading, outside a code fence. Any other
+    amendment label (`Raise`, `Ruling`, `Correction`) is no round: it changes no work. A brief
+    with no `## Amendments` is round 1."""
+    lines = text.splitlines()
+    amend = next((i for i, ln in enumerate(lines) if _AMENDMENTS_RE.match(ln)), None)
+    if amend is None:
+        return 1
+    fence = False
+    rounds = 1
+    for i, ln in enumerate(lines):
+        if _FENCE_RE.match(ln):
+            fence = not fence
+        elif not fence and i > amend and _ROUND_RE.match(ln):
+            rounds += 1
+    return rounds
 
 
 def has_limits_line(text: str) -> bool:
@@ -216,12 +268,13 @@ def count_row(env: dict, t: float) -> dict:
 
 
 def _is_count(r: dict) -> bool:
-    return "stop" not in r and "denied" not in r and "notice" not in r \
+    return "stop" not in r and "denied" not in r and "notice" not in r and "problem" not in r \
         and isinstance(r.get("t"), (int, float)) and not isinstance(r.get("t"), bool)
 
 
 def tally(rows: "list[dict]", now: "float | None" = None) -> dict:
-    """`{tool_calls, commits, lane_runs, active_min, last_t}` of an agent's rows. Active
+    """`{tool_calls, commits, lane_runs, active_min, last_t}` of an agent's rows (`commits` and
+    `lane_runs` are measures since L610 cut 2, not limits). Active
     minutes: the capped gaps between consecutive counted calls, plus, with `now`, the capped gap
     from the last one to `now` (the call being judged)."""
     counted = [r for r in rows if _is_count(r)]
@@ -258,8 +311,10 @@ def stopped_state(rows: "list[dict]") -> "tuple[dict | None, int]":
 
 @dataclass
 class Resolved:
-    """An agent's limits: `limits` (all four keys), `name`, `brief` (as the launch row stored it,
-    or None), `cls`, `brief_path`, and `failures` (what could not be read: the call is allowed)."""
+    """An agent's limits: `limits` (every `KEYS` key), `name`, `brief` (as the launch row stored
+    it, or None), `cls`, `brief_path`, `failures` (what could not be read: the call is allowed)
+    `retired` (the `RETIRED_KEYS` its brief names, L610 cut 2) and `rounds` (L612; 1 when the
+    brief cannot be read)."""
     agent_id: str
     name: str
     cls: str = "build"
@@ -267,6 +322,9 @@ class Resolved:
     brief_path: "Path | None" = None
     limits: "dict[str, int]" = field(default_factory=dict)
     failures: "list[str]" = field(default_factory=list)
+    problems: "list[str]" = field(default_factory=list)   # the brief's limits lines (bug-548)
+    retired: "list[str]" = field(default_factory=list)    # L610 cut 2
+    rounds: int = 1                                       # L612 (`count_rounds`)
     degraded: bool = False
 
 
@@ -317,9 +375,10 @@ def resolve(root: Path, agent_id: str) -> Resolved:
                                 "this call")
             res.degraded = True
         else:
-            found, problems = parse_brief_limits(text)
+            found, problems, res.retired = parse_brief_limits(text)
             res.limits.update(found)
-            res.failures += [f"{res.brief_path}: {p}" for p in problems]
+            res.problems = [f"{res.brief_path}: {p}" for p in problems]
+            res.rounds = count_rounds(text)
     return res
 
 
@@ -342,22 +401,29 @@ def _reason(name: str, limit: str, n: float, mx: int, brief: "str | None") -> st
             "your brief raises a limit.")
 
 
-def _lane_reason(name: str, n: float, mx: int, brief: "str | None") -> str:
-    """bug-488's reason (L590): at the lane limit only a further lane start is denied, so the
-    agent can still watch, poll, read and kill the run it has, fix and commit its work, and
-    report. Before it the Nth run could never be watched: every tool but SendMessage was
-    denied the moment that run was counted (full-0904, wd-6b, fix-pins)."""
-    head = f"{LANE_KEY} {fmt(n)}/{mx}"
-    return (f"[rmx limit] {name}: {head} ({brief or 'no brief'}). You are at your lane-run "
-            f"limit (L403, bug-488): this lane start is denied; polls, reads, kills, edits, "
-            f"commits and {SEND_MESSAGE} still pass. Finish with the runs you have. If the work "
-            f"needs another run, ask the lead for a raise: {RAISE_REQUEST}. Only an amendment "
-            "to your brief raises a limit.")
+def _rounds_reason(name: str, rounds: int, brief: "str | None") -> str:
+    """L612's one reason line: the round count, the cap, and what to do. No raise request: no
+    `limits:` line raises the cap."""
+    head = f"{ROUNDS} {rounds}/{MAX_ROUNDS}"
+    return (f"[rmx limit] {name}: {head} ({brief or 'no brief'}). L612 caps an agent at "
+            f"{MAX_ROUNDS} rounds (the dispatch and each `- **A<n>` amendment; a Raise, Ruling or "
+            f"Correction is no round): every tool except {SEND_MESSAGE} is denied. Report what is "
+            f"done and stop, the first line \"LIMIT {head}\"; the lead gives new work to a fresh "
+            "agent from your brief.")
+
+
+def retired_notice(name: str, keys: "list[str]", brief: "str | None") -> str:
+    """L610 cut 2's one line, said once per agent: the retired keys its brief names are no
+    limits, so it neither rations its lane runs nor asks for a raise of them."""
+    named = ", ".join(f"{k}=" for k in keys)
+    verb = "is" if len(keys) == 1 else "are"
+    return (f"[rmx limit] {name}: {named} in your brief ({brief or 'no brief'}) {verb} no run "
+            f"limit any more (L610); ignored. Your limits are {', '.join(KEYS)}.")
 
 
 def near_at(mx: int) -> float:
     """The count at which limit `mx` is near (L558): 80% of it, or one short of it when 80%
-    would fall on the limit itself (a limit under 5: `lane_runs=3` warns at 2, not never), and
+    would fall on the limit itself (a limit under 5: `tool_calls=3` warns at 2, not never), and
     never below 1 (a limit of 1 has no warning before its deny)."""
     return max(1.0, min(NEAR * mx, mx - 1.0))
 
@@ -483,21 +549,33 @@ class Step:
             return st
         if bad:
             st.failures.append(f"agent limits: {bad} unreadable line(s) in {path}")
+        # bug-548: a bad limits line is said ONCE per agent (a `{t, problem}` row), not on every
+        # call: 276 counted failures in 3 h made the SessionStart report read as rules that never
+        # ran. The line's other keys, the agent's other limits and every unit keep running.
+        said = {r.get("problem") for r in rows if "problem" in r}
+        for p in res.problems:
+            if p not in said:
+                st.failures.append(p)
+                st._append({"t": st.now, "problem": p})
         if res.degraded:
             st.allowed = True        # not enforced on this call (D9), but still counted
             return st
         t = tally(rows, st.now)
-        at = next((k for k in KEYS if t[k] >= res.limits[k] and k != LANE_KEY), None)
-        if at is None and t[LANE_KEY] >= res.limits[LANE_KEY] and st._read_row()["lane"]:
-            at = LANE_KEY            # bug-488 (L590): only a further lane start stops here
+        if res.rounds > MAX_ROUNDS:      # L612: first, since no raise lifts it
+            at, n, mx = ROUNDS, float(res.rounds), MAX_ROUNDS
+        else:
+            at = next((k for k in KEYS if t[k] >= res.limits[k]), None)
+            n, mx = (t[at], res.limits[at]) if at is not None else (0.0, 0)
         if at is not None:
             if env.get("tool_name") == SEND_MESSAGE:
                 return st            # allowed, and not counted: the counts stay at the limit
-            st.deny = (_lane_reason(res.name, t[at], res.limits[at], res.brief)
-                       if at == LANE_KEY else _reason(res.name, at, t[at], res.limits[at],
-                                                      res.brief))
-            first = stopped_state(rows)[0] is None
-            row = ({"t": st.now, "stop": at, "n": round(t[at], 2), "max": res.limits[at]}
+            st.deny = (_rounds_reason(res.name, res.rounds, res.brief) if at == ROUNDS
+                       else _reason(res.name, at, n, mx, res.brief))
+            # a stop row per limit reached: an agent stopped at tool_calls and then given an A<n>
+            # is stopped again, at rounds, and the watch must see that stop (L612)
+            prev = stopped_state(rows)[0]
+            first = prev is None or prev.get("stop") != at
+            row = ({"t": st.now, "stop": at, "n": round(n, 2), "max": mx}
                    if first else {"t": st.now, "denied": True})
             st._append(row)
             return st
@@ -508,11 +586,18 @@ class Step:
             st.deny = _own_brief_reason(res, t)
             st.allowed = False
             return st
+        lines: "list[str]" = []
+        if res.retired and not any(r.get("notice") == RETIRED_NOTICE for r in rows):
+            lines.append(retired_notice(res.name, res.retired, res.brief))   # L610 cut 2
+            st._notice_rows.append({"t": st.now, "notice": RETIRED_NOTICE,
+                                    "keys": list(res.retired)})
         keys = near_keys(rows, t, res.limits)
         if keys:
-            st.notice = near_notice(res.name, keys, t, res.limits, res.brief)
-            st._notice_rows = [{"t": st.now, "notice": k, "n": round(t[k], 2),
-                                "max": res.limits[k]} for k in keys]
+            lines.append(near_notice(res.name, keys, t, res.limits, res.brief))
+            st._notice_rows += [{"t": st.now, "notice": k, "n": round(t[k], 2),
+                                 "max": res.limits[k]} for k in keys]
+        if lines:
+            st.notice = "\n".join(lines)
         return st
 
     def _append(self, row: dict) -> None:
@@ -531,9 +616,8 @@ class Step:
                                  f"({type(e).__name__}: {e})")
 
     def _read_row(self) -> dict:
-        """The call's `{t, commit, lane}` row, read once (`begin` asks whether it starts a lane
-        run, `count` writes it). A command that cannot be read is one failure and a plain
-        call."""
+        """The call's `{t, commit, lane}` row, read once, when `count` writes it. A command that
+        cannot be read is one failure and a plain call."""
         if self._row is None:
             try:
                 self._row = count_row(self.env, self.now)

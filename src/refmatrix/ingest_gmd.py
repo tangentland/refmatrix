@@ -22,10 +22,11 @@ import json
 import os
 import re
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import Callable, Iterable
 
+from refmatrix.gmd_syntax import _CODE_FENCE_RE, _REL_RE
 from refmatrix.memory_layout import SAVESTATE_MTYPE
 from refmatrix.store import MemoryOwnershipError, Store
 
@@ -163,9 +164,9 @@ def prestage_hashes(store: Store, paths: list[Path], *,
 _ID_RE = re.compile(r"\{#([a-z0-9][a-z0-9._/-]*)([^}]*)\}")
 _WIKILINK_RE = re.compile(r"\[\[([^\[\]]+)\]\]")
 _HEADING_RE = re.compile(r"^(#{1,6})\s+(.*)$")
-_REL_RE = re.compile(
-    r"^rel:\s+([a-z][a-z0-9-]*)\s*->\s*(\S+(?:\s+\S+)*?)(?:\s*\{([^}]*)\})?\s*$"
-)
+# The edge-line patterns live in `gmd_syntax` (task 34.2 D3): the push channels' strip reads
+# them there, so the parser and the strip read one definition of an edge line.
+
 # Inline code is matched as CommonMark backtick RUNS — an opening run of N
 # backticks, not adjacent to another, closes at the next run of exactly N. The
 # old single-run pattern read a double-backtick span as two empty spans and
@@ -173,7 +174,6 @@ _REL_RE = re.compile(
 # tools/gmd/lint.py and slice.py, so the three parsers agree (bug-179 R3b,
 # 2026-11-09). Masking keeps the line length, so column offsets stay valid.
 _INLINE_CODE_RE = re.compile(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)")
-_CODE_FENCE_RE = re.compile(r"^(```|~~~)")
 _FRONTMATTER_DELIM = "---"
 _TITLE_TOKEN_RE = re.compile(r"[A-Za-z][A-Za-z0-9_-]{2,}")
 _BODY_TOKEN_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]{2,}")
@@ -186,6 +186,12 @@ _BODY_STOPWORDS = {
     "wasn't", "isn't", "doesn't", "didn't",
 }
 _ATTR_LIST_RE = re.compile(r'([a-zA-Z_][\w-]*)=("[^"]*"|\[[^\]]*\]|\S+)')
+# GMD 0.2 (task 35.0 D2): an attribute line, the exact pattern of `tools/gmd/lint.py`'s
+# `ATTR_LINE_RE` (parity: `scripts/check-gmd-parity.py` compares the two parsers' attributes).
+_ATTR_LINE_RE = re.compile(r"^([a-z][a-z0-9_-]*): [ \t]*(\S.*?)[ \t]*$")
+# `[[commit:<sha>]]` (D2b `#d2-edges-commit`), read in 0.2 docs only.
+_COMMIT_PREFIX = "commit:"
+_COMMIT_SHA_RE = re.compile(r"^[0-9a-f]{8,64}$")
 
 # Verbs from spec §8 with their rmx linkage direction conventions.
 # rmx `link(linkage, concept_id, entity_id)` packs (a, b) where the bitmap
@@ -211,6 +217,10 @@ class GmdNode:
     refs: list[tuple[int, str]] = field(default_factory=list)
     aliases: list[str] = field(default_factory=list)
     attrs: dict[str, str] = field(default_factory=dict)
+    # GMD 0.2 (task 35.0 D2b): a `rel:` line's number -> its edge attributes, for a tail that
+    # parses whole under `_ATTR_LIST_RE` (a dict keyed by line, not a fourth `rels` field: two
+    # readers unpack the `(line, verb, target)` triple). Plan 36's 36.8 stores them.
+    rel_attrs: dict[int, dict[str, str]] = field(default_factory=dict)
 
 
 @dataclass
@@ -309,6 +319,87 @@ def frontmatter_refusal(path: Path) -> "str | None":
         return f"{type(e).__name__}: {e}"
     why = frontmatter_type_refusal(_parse_frontmatter(lines)[0])
     return f"{GmdFrontmatterError.__name__}: {why}" if why else None
+
+
+def _edge_attrs(tail: "str | None") -> dict[str, str]:
+    """A `rel:` line's `{...}` tail as edge attributes (D2b): `_ATTR_LIST_RE` pairs, quotes
+    stripped, but only when the tail parses WHOLE (nothing but pairs and whitespace); the colon
+    form `{k: "v"}` and any other unparsed tail carry none. Lint's `edge_attrs` reads the same."""
+    if not tail:
+        return {}
+    out: dict[str, str] = {}
+    pos = 0
+    for m in _ATTR_LIST_RE.finditer(tail):
+        if tail[pos:m.start()].strip():
+            return {}
+        out[m.group(1)] = m.group(2).strip().strip('"')
+        pos = m.end()
+    if tail[pos:].strip():
+        return {}
+    return out
+
+
+def _heading_anchor(line: str) -> "str | None":
+    hm = _HEADING_RE.match(line)
+    if not hm:
+        return None
+    scan = _INLINE_CODE_RE.sub(lambda m: " " * len(m.group(0)), line)
+    m = _ID_RE.search(scan, hm.start(2))
+    return m.group(1) if m else None
+
+
+def attr_blocks(lines: list[str], body_start: int) -> dict:
+    """The attribute blocks of a 0.2 doc (task 35.0 D2), keyed by heading line (1-based):
+    (the heading's anchor or None, [(line, key, value)], the run-on line or None).
+
+    The twin of `tools/gmd/lint.py`'s `attr_blocks`: a candidate run starts at the first
+    non-blank line after a heading and runs while each line is an attribute line or a `rel:`
+    line (a blank line, a heading, a fence or EOF ends it); a run with at least one attribute
+    line is the block, and a line of another shape ends it (lint's `attr-block-run-on`); a run
+    of `rel:` lines only is not a block. Parity is checked, never assumed."""
+    out: dict = {}
+    in_code = False
+    pending = None
+    i, n = body_start, len(lines)
+    while i < n:
+        line = lines[i]
+        if _CODE_FENCE_RE.match(line.strip()):
+            in_code = not in_code
+            pending = None
+            i += 1
+            continue
+        if in_code:
+            i += 1
+            continue
+        if _HEADING_RE.match(line):
+            pending = (i + 1, _heading_anchor(line))
+            i += 1
+            continue
+        if pending is None or not line.strip():
+            i += 1
+            continue
+        head, pending = pending, None
+        found: list[tuple[int, str, str]] = []
+        runon = None
+        j = i
+        while j < n:
+            ln = lines[j]
+            if not ln.strip() or _HEADING_RE.match(ln) or _CODE_FENCE_RE.match(ln.strip()):
+                break
+            if ln.startswith("rel:"):
+                j += 1
+                continue
+            am = _ATTR_LINE_RE.match(ln)
+            if am and am.group(1) != "rel":
+                found.append((j + 1, am.group(1), am.group(2)))
+                j += 1
+                continue
+            runon = j + 1
+            break
+        if found:
+            out[head[0]] = (head[1], found, runon)
+        i = j
+    return out
 
 
 def _parse_attrs(raw: str) -> tuple[dict[str, str], list[str]]:
@@ -423,6 +514,12 @@ def parse_gmd(path: Path, *, lenient: bool = False,
     current = root
     in_code = False
     auto = 0
+    # GMD 0.2 (task 35.0 D1, D2): attribute blocks are read in 0.2 docs only, so every 0.1
+    # doc's graph is unchanged by construction (guard G1). Their lines stay in `body_lines`
+    # (the node's tldr shows them, their links are harvested) and register no anchor.
+    v02 = str(fm.get("gmd")) == "0.2"
+    blocks = attr_blocks(lines, body_start) if v02 else {}
+    attr_lines = {ln for _h, (_a, found, _r) in blocks.items() for ln, _k, _v in found}
 
     for idx in range(body_start, len(lines)):
         line = lines[idx]
@@ -463,6 +560,12 @@ def parse_gmd(path: Path, *, lenient: bool = False,
             if nid in by_id:
                 auto += 1
                 nid = f"{nid}_{auto}"
+            elif idm and line_no in blocks:
+                # inline pairs in written order, then the block's (D2 order); a block under
+                # an unanchored heading has no owner (lint's `attr-no-anchor`)
+                node_attrs = dict(node_attrs)
+                for _ln, _k, _v in blocks[line_no][1]:
+                    node_attrs[_k] = _v
             while stack and stack[-1].level >= level:
                 stack.pop()
             parent = stack[-1] if stack else root
@@ -481,7 +584,14 @@ def parse_gmd(path: Path, *, lenient: bool = False,
         if rm:
             verb = rm.group(1)
             target = rm.group(2).strip()
-            current.rels.append((line_no, verb, target))
+            # One edge per target (task 35.0 D2b): `rel: v -> [[a]] [[b]] {k=v}` is two edges
+            # with the same attributes, keyed by the line in `rel_attrs`.
+            targets = [w.group(0) for w in _WIKILINK_RE.finditer(target)] or [target]
+            for tgt in targets:
+                current.rels.append((line_no, verb, tgt))
+            e_attrs = _edge_attrs(rm.group(3))
+            if e_attrs:
+                current.rel_attrs[line_no] = e_attrs
             current.body_lines.append(line)
             continue
 
@@ -492,7 +602,7 @@ def parse_gmd(path: Path, *, lenient: bool = False,
         # fall through to the anchor scan below and register its id, while lint
         # keys the same rule on the bare prefix (bug-179 R2/d8, 2026-11-09).
         # Its wikilinks are still harvested below, as before.
-        is_rel_line = line.startswith("rel:")
+        is_rel_line = line.startswith("rel:") or line_no in attr_lines
 
         # A `{#id}` on a paragraph or list item is a NODE, not decoration.
         # GMD's primer says an anchor is "a stable node id for any heading,
@@ -532,6 +642,82 @@ def parse_gmd(path: Path, *, lenient: bool = False,
         gmd_version=str(fm.get("gmd", "lenient")),
         imports=imports, nodes=nodes, tags=tags,
     )
+
+
+# ---- commit refs (task 35.0 D2b, L575) -------------------------------------
+
+def _repo_root(path: Path) -> "Path | None":
+    """Nearest ancestor holding a `.git` entry (lint's walk)."""
+    start = path.resolve().parent
+    for p in [start, *start.parents]:
+        if (p / ".git").exists():
+            return p
+    return None
+
+
+def _git_full_shas(root: Path, shas: list[str]) -> dict[str, "str | None"]:
+    """One `git cat-file --batch-check` (5 s bound) for `<sha>^{commit}` of each sha: the full
+    commit sha, or None when git answers missing or ambiguous or cannot run. The caller counts
+    every None (`commit refs unresolved`)."""
+    import subprocess
+    out: dict[str, "str | None"] = {s: None for s in shas}
+    try:
+        p = subprocess.run(["git", "--git-dir", str(root / ".git"), "cat-file", "--batch-check"],
+                           input="".join(f"{s}^{{commit}}\n" for s in shas),
+                           capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.TimeoutExpired):
+        return out
+    if p.returncode != 0:
+        return out
+    for sha, ln in zip(shas, p.stdout.splitlines()):
+        parts = ln.split()
+        if len(parts) >= 2 and parts[1] == "commit" and parts[0].startswith(sha):
+            out[sha] = parts[0]
+    return out
+
+
+def _resolve_commit_refs(docs) -> dict:
+    """`(repo root, written sha) -> full sha | None` for every well-formed commit ref of the
+    batch's 0.2 docs, with one batch-check per repository."""
+    by_root: dict = {}
+    for doc in docs:
+        if doc.gmd_version != "0.2":
+            continue
+        root = _repo_root(doc.path)
+        if root is None:
+            continue
+        for node in doc.nodes:
+            refs = [r for _l, _v, t in node.rels for r in _WIKILINK_RE.findall(t)]
+            refs += [r for _l, r in node.refs]
+            for r in refs:
+                r = r.strip()
+                if r.startswith(_COMMIT_PREFIX) and _COMMIT_SHA_RE.match(r[len(_COMMIT_PREFIX):]):
+                    by_root.setdefault(root, set()).add(r[len(_COMMIT_PREFIX):])
+    full: dict = {}
+    for root, shas in by_root.items():
+        for sha, f in _git_full_shas(root, sorted(shas)).items():
+            full[(root, sha)] = f
+    return full
+
+
+def _commit_node(store: Store, doc, ref: str, commit_full: dict, stats) -> int:
+    """The concept `commit/<full sha>` a commit ref links to, created here (L575): the written
+    prefix is its alias, a variant concept linked `same_as` (as `add_concept` makes), so two
+    prefixes of one commit are one node. A ref git cannot resolve links to
+    `commit/<written form>` and is counted."""
+    written = ref[len(_COMMIT_PREFIX):]
+    root = _repo_root(doc.path)
+    full = commit_full.get((root, written)) if root is not None else None
+    if full is None:
+        stats.commit_unresolved += 1
+        return store.add_concept(f"commit/{written}", description=f"commit {written}")
+    cid = store.add_concept(f"commit/{full}", description=f"commit {full}")
+    if written != full:
+        vid = store.upsert_entity(kind="concept", name=f"commit/{written}",
+                                  meta={"description": f"alias of 'commit/{full}'"})
+        if vid != cid:
+            store.link("same_as", vid, cid)
+    return cid
 
 
 # ---- ref resolution -------------------------------------------------------
@@ -928,7 +1114,20 @@ class IngestStats:
     pending_recorded: int = 0
     pending_resolved: int = 0
     pending_dropped: int = 0
+    # task 35.0 (D2b `#d2-edges-commit`, L575): `[[commit:<sha>]]` refs (0.2 docs) that git
+    # could not resolve, linked to `commit/<written form>`; counted and printed, never silent.
+    commit_unresolved: int = 0
     denotes_added: int = 0
+    # bug-667 (L598): resolved prose wikilinks linked to the node they resolve to,
+    # `mentions(target, source)`; printed by `report()`, carried by `as_dict()`.
+    wikilink_edges: int = 0
+    # bug-667: bare-anchor concepts (`b_1`, `why`) this ingest marked noise because no
+    # producer but a wikilink links them, and those it unmarked because one now does
+    # (`judge_bare_anchor_noise`). Only the concepts this GMD ingest touched are judged, and
+    # a NULL-weight `mentions` from SQL body refs, pseudo type refs or a learned grep hit
+    # counts as a wikilink, not as another producer (bug-728).
+    anchor_noise_marked: int = 0
+    anchor_noise_unmarked: int = 0
     # Task 31.1 R6 (#r6-removed-how, bug-206 / bug-264, 2026-11-27): the rows a
     # re-derived file's new text no longer names -- the anchors an edit deleted
     # and the `doc` row (with its anchors) a changed `id:` left behind --
@@ -953,7 +1152,37 @@ class IngestStats:
 
     def as_dict(self) -> dict:
         """The counters, structurally — for the daemon result and the
-        bridge's callers (ch-bsd plan-5 #m-7: no report scraping)."""
+        bridge's callers (ch-bsd plan-5 #m-7: no report scraping).
+
+        EVERY field, so a counter added later cannot be left out (bsd-350 B1, 2026-12-08:
+        `commit_unresolved` and `linkage_types_added` were counted, printed by `report()` and
+        missing here, bug-258's mechanism again). The keys below keep the shapes their
+        consumers read (`unresolved` is a count); any other field goes in as plain JSON."""
+        out = self._shaped()
+        for f in fields(self):
+            if f.name not in out:
+                out[f.name] = _plain(getattr(self, f.name))
+        return out
+
+    def log_tokens(self, skip: "tuple[str, ...]" = ()) -> str:
+        """Every nonzero field as ` <name>=<n>` (n a container's length), for a log line on a
+        route that prints no report (bsd-350 B1 pass 2, the lead's ruling after A5): the
+        daemon's watch flush and the edit hook's async flush write only `_sync_paths`'
+        `sync.log` line, so a counter left off it reached no surface. Every field, so a counter
+        added later is on the line too; `skip` names fields the line already carries."""
+        out = []
+        for f in fields(self):
+            if f.name in skip:
+                continue
+            v = getattr(self, f.name)
+            n = len(v) if isinstance(v, (list, tuple, set, frozenset, dict)) else v
+            if isinstance(n, bool):
+                n = int(n)
+            if isinstance(n, int) and n:
+                out.append(f" {f.name}={n}")
+        return "".join(out)
+
+    def _shaped(self) -> dict:
         return {"docs": self.docs, "nodes": self.nodes, "rels": self.rels,
                 "mentions": self.mentions, "unresolved": len(self.unresolved),
                 "skipped_non_gmd": self.skipped_non_gmd,
@@ -1040,6 +1269,10 @@ class IngestStats:
                 "new linkage types: "
                 + ", ".join(sorted(self.linkage_types_added))
             )
+        if self.commit_unresolved:
+            lines.append(f"commit refs unresolved: {self.commit_unresolved} (outside a git "
+                         f"checkout, or git answered missing or ambiguous: linked to "
+                         f"commit/<written form>)")
         if self.pending_resolved:
             lines.append(f"pending refs resolved: {self.pending_resolved} "
                          f"(their target was ingested)")
@@ -1048,6 +1281,11 @@ class IngestStats:
                          f"(their source entity is gone)")
         if self.denotes_added:
             lines.append(f"denotes links added: {self.denotes_added}")
+        if self.wikilink_edges:
+            lines.append(f"wikilink edges: {self.wikilink_edges}")
+        if self.anchor_noise_marked or self.anchor_noise_unmarked:
+            lines.append(f"bare-anchor concepts marked noise: {self.anchor_noise_marked}, "
+                         f"unmarked: {self.anchor_noise_unmarked}")
         lines.extend(anchors_removed_lines(self.anchors_removed, self.anchors_removed_names))
         if self.links_cleared:
             lines.append(f"links_cleared: {self.links_cleared} (the previous version's GMD "
@@ -1067,6 +1305,17 @@ class IngestStats:
             if len(self.unresolved) > 10:
                 lines.append(f"  ... and {len(self.unresolved) - 10} more")
         return "\n".join(lines)
+
+
+def _plain(v):
+    """A stats field as plain JSON: a set sorted, a path a string, containers element-wise."""
+    if isinstance(v, (set, frozenset)):
+        return sorted(_plain(x) for x in v)
+    if isinstance(v, (list, tuple)):
+        return [_plain(x) for x in v]
+    if isinstance(v, Path):
+        return str(v)
+    return v
 
 
 def _doc_authority(doc) -> float:
@@ -1597,6 +1846,65 @@ def plan_memory_refresh(store: Store, paths: list[Path], *,
     return stats
 
 
+def judge_bare_anchor_noise(store: Store, bare: "Iterable[int]",
+                            touched: "Iterable[int]" = ()) -> "tuple[int, int]":
+    """Re-judge the noise flag of the bare-anchor concepts one GMD ingest touched; return
+    `(marked, unmarked)`.
+
+    bug-667, the rulings of 2026-12-09 (the user and the lead): the fix is additive, so the
+    concept a prose wikilink mints for a BARE anchor (`b_1`, `root`, `why`) and its `mentions`
+    stay, and such a concept is noise -- the reversible flag default queries, the primer and
+    scan-prompt skip and `--full` still shows -- exactly while no other producer links it.
+    Another producer is any link on the concept end but a NULL-weight `mentions` (a wikilink's
+    own write; body terms, titles, tags and aliases carry a weight) and `same_as` (its spelling
+    variants): a concept that is also a body or title term (`plans`, `test_mock_registry`) or a
+    doc-id concept (`denotes`) is not noise. The weight test is not exact: the NULL-weight
+    `mentions` that `ingest.py` writes for SQL body refs and pseudo type refs, and the daemon
+    for a learned grep hit, are read as wikilinks too, not as another producer (bug-728).
+    Judged, only here (inside a GMD ingest): `bare` (the concepts this ingest minted or linked
+    for a bare anchor) and every concept of `touched` (the concept ends of the links this ingest
+    wrote and of the links it replaced) that a wikilink still cites (a NULL-weight `mentions`).
+    A concept one of those ingests touches is unmarked when it then has another producer's link
+    and marked when it has none; a marked concept that code or another producer links later
+    stays marked until a later GMD ingest touches it (bug-728). Which producer minted a concept
+    is not on record (its meta description is overwritten by the next producer's), so the
+    wikilink's own link is the test. Not judged: a
+    protected row, and a namespaced name (`commit/...`, `query/...`, `phrase/...`: an anchor
+    never holds a `/`; `prune-noise` owns the namespaced flags). `rmx unnoise` reverses a mark
+    until the concept's next re-judge; a re-judge also reverts a hand `rmx noise` on a cited
+    word that another producer links.
+
+    It reads the links this ingest wrote, so it flushes a caller's `deferred_links()` buffer
+    first: `rmx sync` and the background flushes hold one around the whole pass, and before
+    bug-734 (fix-0940c) the judge saw none of the pass's wikilink `mentions` or `denotes` there,
+    so nothing was marked on those routes."""
+    store.flush_deferred_links()
+    con = store._connect()
+    chunk = 450
+    ids = sorted({int(c) for c in (*bare, *touched) if c is not None})
+    mark: list[int] = []
+    unmark: list[int] = []
+    for i in range(0, len(ids), chunk):
+        part = ids[i:i + chunk]
+        for eid, noise, other in con.execute(
+                f"SELECT e.id, e.noise, EXISTS ("
+                f"  SELECT 1 FROM entity_links el JOIN linkage_types lt ON lt.id = el.linkage_id "
+                f"  WHERE el.concept_id = e.id AND lt.name <> 'same_as' "
+                f"  AND NOT (lt.name = 'mentions' AND el.weight IS NULL)) "
+                f"FROM entities e WHERE e.id IN ({','.join('?' * len(part))}) "
+                f"AND e.kind = 'concept' AND e.protected = 0 AND e.name NOT LIKE '%/%' "
+                f"AND EXISTS (SELECT 1 FROM entity_links el JOIN linkage_types lt "
+                f"  ON lt.id = el.linkage_id WHERE el.concept_id = e.id "
+                f"  AND lt.name = 'mentions' AND el.weight IS NULL)", part).fetchall():
+            if other and noise:
+                unmark.append(int(eid))
+            elif not other and not noise:
+                mark.append(int(eid))
+    marked = store.set_entity_flag(mark, "noise", True) if mark else 0
+    unmarked = store.set_entity_flag(unmark, "noise", False) if unmark else 0
+    return marked, unmarked
+
+
 def ingest_gmd_paths(
     store: Store, paths: list[Path], verbose: bool = False,
     yield_lock: Callable[[], None] | None = None,
@@ -1961,12 +2269,14 @@ def ingest_gmd_paths(
                 f"{node.title}\n\n"
                 + "\n".join(node.body_lines[:8]).strip()
             )[:500]
+            # The attributes first, the structural keys after them (task 35.0 D2): an
+            # attribute named `line` or `level` used to overwrite the store's own key.
             meta = {
+                **node.attrs,
                 "doc": doc.doc_id, "anchor": node.id,
                 "level": node.level, "line": node.line,
                 "gmd_node": True,
                 **({"aliases": node.aliases} if node.aliases else {}),
-                **node.attrs,
             }
             eid = store.upsert_entity(
                 kind="concept", name=name,
@@ -2018,6 +2328,10 @@ def ingest_gmd_paths(
     # memory (bug-216 R7(b)); pass 2 adds the concept names it mints.
     batch_names: set[str] = set()
     denotes_names: set[str] = set()
+    # The concepts pass 2 mints for a BARE anchor, and the concept ends of the links it writes
+    # and replaces: re-judged for noise at the end (bug-667, `judge_bare_anchor_noise`).
+    bare_anchor_cids: set[int] = set()
+    touched_cids: set[int] = set()
     for doc in docs:
         batch_names.add(doc.doc_id)
         denotes_names.add(doc.doc_id)
@@ -2045,6 +2359,10 @@ def ingest_gmd_paths(
     # Bulk concept creation (mirrors add_concept, batched). Lazy import to
     # avoid a circular import with refmatrix.ingest (which calls this module).
     from refmatrix.ingest import _bulk_add_concepts
+
+    # `[[commit:<sha>]]` refs of the 0.2 docs (task 35.0 D2b): resolved to full shas with one
+    # `git cat-file --batch-check` per repository, as lint resolves them.
+    commit_full = _resolve_commit_refs(docs)
 
     pass2_processed = 0
     for doc in docs:
@@ -2230,12 +2548,27 @@ def ingest_gmd_paths(
                             link_batch.append(("lead", cid, src_eid, 1.0))
 
                 # rel: edges
+                _v02 = doc.gmd_version == "0.2"
                 for line_no, verb, target in node.rels:
                     _ensure_linkage(store, verb, stats)
                     resolved = False
                     _weight = _authority if _authority != 1.0 else None
                     for wm in _WIKILINK_RE.finditer(target):
                         ref = wm.group(1).strip()
+                        if _v02 and ref.startswith(_COMMIT_PREFIX):
+                            # a commit is a node, never a pending doc ref (L575)
+                            cid = _commit_node(store, doc, ref, commit_full, stats)
+                            store.link(verb, src_eid, cid, weight=_weight)
+                            store.add_evidence(verb, src_eid, cid, file=str(doc.path),
+                                               line=line_no, detail=f"rel: {verb} -> {ref}")
+                            if node.id == "root" and doc_eid != src_eid:
+                                store.link(verb, doc_eid, cid, weight=_weight)
+                                store.add_evidence(verb, doc_eid, cid, file=str(doc.path),
+                                                   line=line_no,
+                                                   detail=f"rel: {verb} -> {ref} (root-mirror)")
+                            stats.rels += 1
+                            resolved = True
+                            continue
                         target_doc, target_name = _target_name(doc.doc_id, ref)
                         target_eid = _resolve_ref(store, eid_by_name, target_doc, target_name)
                         if target_eid is None:
@@ -2283,17 +2616,32 @@ def ingest_gmd_paths(
                     if not resolved and not target.startswith(("http://", "https://")):
                         stats.unresolved.append((doc.path, line_no, target))
 
-                # plain wikilinks → mentions linkage on resolved targets
+                # Plain (prose) wikilinks. The source node MENTIONS the node the link
+                # resolves to: `mentions(target, source)`, the shape of every mention
+                # (concept = what is mentioned, entity = who mentions it) with the
+                # resolved node as the concept. bug-667 (L598, 2026-12-09): the link
+                # only minted a path-less concept named by the BARE anchor (or doc id)
+                # and dropped `target_eid`, so every doc's `#b-1` / `#root` was one
+                # concept and the target's identity was lost. The ruling of
+                # 2026-12-09 keeps the fix additive: that concept and its link stay
+                # (no reader loses a result), the node edge is added beside them. An
+                # unresolved link is counted and named in `stats.unresolved` (the
+                # report's `unresolved refs:` line). `mentions` on a kept row is in
+                # `_GMD_INTO_ROW`, so an edit that drops the link drops both edges.
                 for line_no, ref in node.refs:
+                    if _v02 and ref.startswith(_COMMIT_PREFIX):
+                        cid = _commit_node(store, doc, ref, commit_full, stats)
+                        store.link("mentions", cid, src_eid)
+                        stats.mentions += 1
+                        continue
                     target_doc, target_name = _target_name(doc.doc_id, ref)
                     anchor = _split_ref(ref)[1]
                     target_eid = _resolve_ref(store, eid_by_name, target_doc, target_name)
                     if target_eid is None:
                         stats.unresolved.append((doc.path, line_no, ref))
                         continue
-                    # represent "node X mentions node Y" by indexing the target's
-                    # anchor-id as a concept and linking to source
                     concept_name = anchor or target_doc or ""
+                    cid = None
                     if concept_name:
                         cid = store.add_concept(
                             concept_name,
@@ -2301,9 +2649,16 @@ def ingest_gmd_paths(
                         )
                         store.link("mentions", cid, src_eid)
                         stats.mentions += 1
+                        if anchor:
+                            bare_anchor_cids.add(cid)
                         # the production producer of a same-named path-less
                         # concept: it denotes the doc it names (bug-216 R7(b))
                         denotes_names.add(concept_name)
+                    # The node edge; none to itself, and none twice when the bare
+                    # name resolved to that same concept (no doc of that id).
+                    if target_eid not in (src_eid, cid):
+                        store.link("mentions", target_eid, src_eid)
+                        stats.wikilink_edges += 1
 
                 _node_tick()
 
@@ -2313,6 +2668,8 @@ def ingest_gmd_paths(
             # stored weight untouched when the incoming one is NULL.
             if link_batch:
                 store.bulk_link(link_batch, update_weight=True)
+            touched_cids.update(k[1] for k in _rscope.keys)
+            touched_cids.update(row[1] for row in link_batch)
         stats.links_cleared += _rscope.cleared
 
         # Mark file fully ingested for resume. The hash was captured at
@@ -2348,6 +2705,10 @@ def ingest_gmd_paths(
     # ingest loudly -- these are the graph's edges, not a best-effort extra.
     resolve_pending_refs(store, batch_names, eid_by_name, stats)
     stats.denotes_added += store.link_denotes(denotes_names)["added"]
+    # After `link_denotes`: a bare anchor that names a doc is a doc-id concept, never noise.
+    _m, _u = judge_bare_anchor_noise(store, bare_anchor_cids, touched_cids)
+    stats.anchor_noise_marked += _m
+    stats.anchor_noise_unmarked += _u
 
     # Which code derived this partition's GMD graph (bug-039). The GMD passes
     # changed under a store that kept reading green — the body-anchor fix

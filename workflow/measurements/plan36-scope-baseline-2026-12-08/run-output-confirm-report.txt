@@ -1,0 +1,97 @@
+rows read 116; joined 110; in pool 89 (original 46, new 43); no-RL 67; strict 59
+  new rows not in pool: []
+  in-pool classes: retrieval 46, salience 43
+
+== the 46 original rows under the combined inputs (against the published B0 6/8, S 11/13, R1u 8/13, SP 7/19, G1 8/12)
+  B0      2 / 5 / 8
+  S       4 / 11 / 13
+  R1u     3 / 8 / 13
+  SP      6 / 7 / 19
+  SPu     4 / 5 / 13
+  G1      5 / 8 / 12
+  L       3 / 4 / 6
+  H       5 / 7 / 9
+  L-file  4 / 5 / 7
+  H-file  3 / 5 / 9
+
+== PRIMARY: SP vs B0 at 4 KB, all in-pool rows
+  SP 32/89, B0 17/89; SP only 21, B0 only 6; p = 0.00592 -> PASS
+    SP only: ['0930-B3', '311-r1-B1', '31a-spec-r1-B2', '31a-spec-r1-B3', '31b-spec-r1-B2', 'b318-r1-B1', 'bug-198', 'bug-199', 'bug-254', 'bug-413', 'bug-497', 'bug-577', 'bug-634', 'bug-644', 'bug-647', 'cah-r1-b-1', 'cah-r1-b-2', 'h1c2-r1-B1', 's1-r1-b-2', 't02-r1-B2', 't04-r1-B1']
+    B0 only: ['0930-B2', '267e-B2', '267e-B3', '311r6-c-B1', 'cah-r1-s-2', 't06-r1-b-2']
+
+== SECONDARY family, Holm at 0.05 (pass = rejected and the first arm ahead)
+  SP vs B0 2K: 15 vs 11; first only 7, second only 3; p = 0.34375, Holm bar 0.0167 -> not rejected
+  S vs B0 2K: 20 vs 11; first only 12, second only 3; p = 0.03516, Holm bar 0.0083 -> not rejected
+  S vs B0 4K: 24 vs 17; first only 13, second only 6; p = 0.16707, Holm bar 0.0125 -> not rejected
+  R1u vs B0 2K: 12 vs 11; first only 12, second only 11; p = 1.00000, Holm bar 0.0500 -> not rejected
+  R1u vs B0 4K: 20 vs 17; first only 19, second only 16; p = 0.73588, Holm bar 0.0250 -> not rejected
+  SP vs S 4K: 32 vs 24; first only 12, second only 4; p = 0.07681, Holm bar 0.0100 -> not rejected
+  SP vs R1u 4K: 32 vs 20; first only 18, second only 6; p = 0.02266, Holm bar 0.0071 -> not rejected
+
+== ROBUSTNESS: the primary test on subsets
+  all (n=89): SP 32, B0 17; SP only 21, B0 only 6; p = 0.00592
+  no RL rows (n=67): SP 26, B0 11; SP only 17, B0 only 2; p = 0.00073
+  strict 59 (n=59): SP 21, B0 9; SP only 14, B0 only 2; p = 0.00418
+  new rows only (n=43): SP 13, B0 9; SP only 8, B0 only 4; p = 0.38770
+  original 46 (n=46): SP 19, B0 8; SP only 13, B0 only 2; p = 0.00739
+
+== DECISION (pre-registered)
+  split block SP: primary passes; on the new rows SP 13 vs B0 9 -> GOES FORWARD
+  scoping S: NOT SUPPORTED (S vs B0 under Holm)
+
+== DESCRIPTIVE reach, all in-pool rows (Wilson 95%), and new rows alone
+  B0      1K 5/89 [0.02,0.12]; 2K 11/89 [0.07,0.21]; 4K 17/89 [0.12,0.28]; new rows 3/6/9 of 43
+  S       1K 9/89 [0.05,0.18]; 2K 20/89 [0.15,0.32]; 4K 24/89 [0.19,0.37]; new rows 5/9/11 of 43
+  R1u     1K 6/89 [0.03,0.14]; 2K 12/89 [0.08,0.22]; 4K 20/89 [0.15,0.32]; new rows 3/4/7 of 43
+  SP      1K 11/89 [0.07,0.21]; 2K 15/89 [0.10,0.26]; 4K 32/89 [0.27,0.46]; new rows 5/8/13 of 43
+  SPu     1K 7/89 [0.04,0.15]; 2K 11/89 [0.07,0.21]; 4K 23/89 [0.18,0.36]; new rows 3/6/10 of 43
+  G1      1K 6/89 [0.03,0.14]; 2K 15/89 [0.10,0.26]; 4K 25/89 [0.20,0.38]; new rows 1/7/13 of 43
+  L       1K 5/89 [0.02,0.12]; 2K 8/89 [0.05,0.17]; 4K 11/89 [0.07,0.21]; new rows 2/4/5 of 43
+  H       1K 6/89 [0.03,0.14]; 2K 12/89 [0.08,0.22]; 4K 15/89 [0.10,0.26]; new rows 1/5/6 of 43
+  L-file  1K 7/89 [0.04,0.15]; 2K 9/89 [0.05,0.18]; 4K 12/89 [0.08,0.22]; new rows 3/4/5 of 43
+  H-file  1K 7/89 [0.04,0.15]; 2K 11/89 [0.07,0.21]; 4K 17/89 [0.12,0.28]; new rows 4/6/8 of 43
+
+== per new row: source | class | B0 | S | R1u | SP (1/2/4K)
+  0904-B1 | BSD-RL | ret | 000 | 000 | 000 | 000
+  0920-B3 | BSD-RL | ret | 000 | 000 | 000 | 000
+  0930-B2 | BSD-RL | sal | 001 | 000 | 000 | 000
+  267e-B2 | BSD-RL | sal | 011 | 000 | 000 | 000
+  267e-B3 | BSD-RL | ret | 001 | 000 | 000 | 000
+  311r6-c-B1 | BSD-RL | sal | 111 | 000 | 000 | 000
+  311r6-c-B2 | BSD-RL | sal | 000 | 000 | 000 | 000
+  311r6-r1-B1 | BSD-RL | sal | 000 | 000 | 000 | 000
+  315-r1-S2 | M7-ADJ | ret | 011 | 111 | 000 | 011
+  315-r1-S3 | M7-ADJ | sal | 111 | 111 | 000 | 111
+  31a-spec-r1-B3 | M7-ADJ | sal | 000 | 011 | 000 | 001
+  331-B1 | CLOSED | ret | 011 | 111 | 000 | 011
+  331-B2 | BSD-RL | ret | 000 | 000 | 000 | 000
+  342-B1 | CLOSED | sal | 000 | 000 | 000 | 000
+  350-B2 | CLOSED | sal | 000 | 000 | 001 | 000
+  634-B1 | BSD-RL | ret | 000 | 000 | 000 | 000
+  634-B2 | CLOSED | ret | 000 | 000 | 000 | 000
+  634-B3 | CLOSED | ret | 000 | 000 | 000 | 000
+  680-B2 | BSD-RL | sal | 000 | 000 | 000 | 000
+  bug-338 | FWD | ret | 000 | 000 | 000 | 000
+  bug-412 | FWD-RL | sal | 111 | 111 | 000 | 111
+  bug-413 | FWD-RL | sal | 000 | 011 | 000 | 001
+  bug-496 | FWD | sal | 000 | 000 | 000 | 000
+  bug-497 | FWD | sal | 000 | 000 | 011 | 001
+  bug-546 | FWD | sal | 000 | 000 | 000 | 000
+  bug-577 | FWD-RL | sal | 000 | 000 | 111 | 011
+  bug-601 | FWD-RL | sal | 000 | 000 | 000 | 000
+  bug-619 | FWD-RL | ret | 001 | 011 | 001 | 001
+  bug-644 | FWD-RL | ret | 000 | 000 | 111 | 111
+  bug-646 | FWD-RL | ret | 000 | 000 | 000 | 000
+  bug-647 | FWD-RL | sal | 000 | 000 | 111 | 111
+  bug-669 | FWD | ret | 000 | 000 | 000 | 000
+  bug-670 | FWD | sal | 000 | 000 | 000 | 000
+  bug-679 | FWD | sal | 000 | 001 | 000 | 000
+  bug-680 | FWD | ret | 000 | 000 | 000 | 000
+  c2-r1-g-1 | M7-ADJ | ret | 000 | 000 | 000 | 000
+  cah-cl-s-3 | M7-ADJ | sal | 000 | 000 | 000 | 000
+  g11a-B2 | BSD-RL | sal | 000 | 000 | 000 | 000
+  g4-B1 | BSD-RL | sal | 000 | 000 | 000 | 000
+  g4-B2 | BSD-RL | sal | 000 | 001 | 000 | 000
+  i1b1-r1-b-1 | M7-ADJ | ret | 000 | 000 | 000 | 000
+  s1-r1-b-2 | M7-ADJ | sal | 000 | 011 | 000 | 001
+  t04-r1-B1 | M7-ADJ | sal | 000 | 111 | 001 | 111

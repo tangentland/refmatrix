@@ -239,6 +239,25 @@ index, so the next equivalent query lands at the `rmx query` step instead.
 | **Architect / design lead**   | `rmx query "specifies:X AND NOT defines:X"` to find unimplemented ADRs / plans / specs. `rmx neighbors` to audit cross-references between design docs. |
 | **Maintainer**                | `rmx vacuum` + `rmx prune-noise` + `rmx compact` weekly. `rmx telemetry` to find slow queries. |
 
+### Pushed memory bodies {#push-bodies}
+
+The hook channels that push memories (`scan_prompt`, `prompt_recall`, `session_start`;
+`supersede.HOOK_CHANNELS`) deliver a superseded memory's live successor, and every memory body
+without the lines the GMD parser reads as `rel:` edges (column 0, outside a fence;
+`gmd_syntax.strip_edge_lines`, the parser's own patterns). An amended memory carries no
+`amended by:` line. The capture records the stripped body. The call's `query.log` row counts
+the removed lines (`edge_lines_removed`, 0 included): the lines removed from the rows handed to
+the packer, delivered or not (a hook-only hit, a prompt_recall pointer list), so it is an upper
+bound on the delivered lines, not a count of them. A pull (`rmx context`, `rmx memory get`, an
+interactive or MCP recall with no channel) keeps every line. {#push-bodies-body}
+
+Three pushed sources are not memory bodies and keep their `rel:` lines (Q322 = a: the strip
+covers memory bodies only): a doc or code entry's text in a scan-prompt bundle; a memory's
+node-concept tldr (`X#root` or a section node: its title and first body lines); and the STM
+topic composite scan-prompt appends. {#push-bodies-kept}
+
+rel: implements -> [[task-34.2-push-token-quick-win#d2-what]]
+
 ## What refmatrix is not {#what-refmatrix-is-not}
 
 - **Not a vector store first.** Retrieval is symbolic first: the scoring stack
@@ -272,7 +291,10 @@ my-project/
 │   ├── rmxd.sock                # daemon Unix socket (when running)
 │   ├── rmxd.pid                 # daemon pidfile
 │   ├── dirty.queue              # pending paths from PostToolUse hook
-│   ├── query.log                # JSONL telemetry
+│   ├── query.log                # JSONL telemetry (also cli.log, recall-events.jsonl,
+│   │                            #   hook_failures.jsonl); closed segments `<name>.000001`…
+│   ├── <ledger>.rollup.jsonl    # per (segment, day, key) counts, kept forever
+│   ├── telemetry-retention.json # closes, offers, subscriber records (the daemon's)
 │   ├── facts.log                # JSONL write events: the replay / replication log
 │   ├── facts.log.txn            # a transaction's events until its COMMIT (transient)
 │   ├── PRIMER.md                # auto-generated symbol primer
@@ -292,6 +314,31 @@ and the `link`s of those it added or reweighted (task 33.1). Events written insi
 a ROLLBACK removes them. A writer's open recovers a spool a crash left: a plain one is
 removed, a `facts.log.txn.committed.<size>` one appended once, and one that no longer matches
 the log is kept as `facts.log.txn.refused-<ts>` and named by `rmx daemon status`. {#facts-log}
+
+### Telemetry retention {#telemetry-retention}
+
+The four telemetry ledgers, `cli.log`, `query.log`, `recall-events.jsonl` and
+`hook_failures.jsonl`, are appended under each ledger's lock (`retention.append`; the bash
+counted-failure wrapper takes the same lock with `lockf`). Each is a class: closed segments
+`<name>.<6-digit seq>` and the live file, read in that order by every reader
+(`jsonl_ledger.class_files`). Only the store's daemon closes a segment, when its own append
+leaves the live file at 10 MiB (`RMX_TELEMETRY_SEGMENT_BYTES`); its tick is the backstop: it
+closes a class only CLI and hook processes write, splits a live file over twice the size,
+seals a live file's rows past 60 days (`RMX_TELEMETRY_KEEP_DAYS`) into a segment, and rolls a
+segment's late tail. A close raises the rotate event, whose subscribers run on the tick thread:
+`rollup` (one row per segment, day and key in `<name>.rollup.jsonl`, kept forever), `limits`
+and `summary` (one `rmxd.log` line per segment). A segment past 60 days, or past the class's
+128 MiB (`RMX_TELEMETRY_CLASS_MAX_BYTES`), oldest first, is offered: nothing is deleted
+unasked. SessionStart prints one line per newly offered segment; the answer is
+`rmx telemetry retention --archive DIR` (moved, checked by size and sha256) or `--delete`
+(after a yes). Lifetime counts are the rollup plus the rows it does not cover, so the
+SessionStart failure report says each `hook_failures` row once across rotations
+(`said_total`). `rmx daemon status` (and `--json`'s `retention`) shows each class's last tick,
+last close and offers. `rmxd.log` rotates at 32 MiB to `rmxd.log.1`
+(`RMX_DAEMON_LOG_MAX_BYTES`), and the launchd logs at 4 MiB to `.1` at start. Task 33.2.
+{#telemetry-retention-body}
+
+rel: specified-by -> [[task-33.2-telemetry-retention]]
 
 ## Where to go next {#where-to-go-next}
 

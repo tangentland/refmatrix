@@ -369,7 +369,7 @@ rel: derives-from -> [[ledger-rulings#rulings]] {row="L599"}
 | G5 | 538, 603 (swallowed errors on memory read paths) | |
 | G8 | 548 (seen 2), 493 (a red guard test, rule 8); 488 fixed (row lc) | |
 | G9 | 397 (seen 2) | 590 |
-| G11a | 469 (seen 2), 454 (a gate that cannot fail; OPEN 0902-r1-B1) | 453, 455 |
+| G11a | 469 (seen 3, recurring), 454 (a gate that cannot fail; OPEN 0902-r1-B1) | 453, 455, 685 (seen-failing reads a changed summary whole, L602; folded: same function) |
 | G11b | 596 (seen 2) | 486 |
 | G12 | (dissolves) | 402, 440 |
 | G14 | 448, 592, 599 (seen 2-3) | |

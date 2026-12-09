@@ -6,8 +6,8 @@ allowed-tools: [Task, Read, Write, Edit, Grep, Glob, Bash]
 model: inherit
 enabled: true
 metadata:
-  version: 2.0.1
-  installed_from: "0.93.1+7d2d8d475be4"
+  version: 2.1.0
+  installed_from: "0.93.2+c20f46479a91"
 ---
 
 # /ch-implement — Execute the plan {#root}
@@ -27,11 +27,14 @@ Runs the tasks to working code. Last in the SDD chain; hands off to the review g
 
    Dispatch each task to `ch-builder` by its kind (process v2; the `dispatch-red-green` skill
    has the line, the lead's brief names the kind):
-   - **Initial development** (a feature's first build), a **major `ch-bsd` finding** (BULLSHIT
-     or GATE) and a **pattern's class fix**: RED and GREEN as two `ch-builder` instances in
-     separate hands. RED writes the spec's tests and sees each fail at a commit without the fix
-     (its E line); GREEN starts from RED's committed tests, makes them pass, never modifies
-     them, and runs RED's tests and its own at its committed sha before it reports.
+   - **Initial development** (a feature's first build) and a **pattern's class fix**: RED and
+     GREEN in separate hands. RED writes the spec's tests and sees each fail at a commit without
+     the fix (its E line): for a spec of about 8 RED rows or fewer its architect, in the spec's
+     run; otherwise a RED `ch-builder`. GREEN, always its own `ch-builder`, starts from RED's
+     committed tests, makes them pass, never modifies them, and runs RED's tests and its own at
+     its committed sha before it reports. The lead writes no tests.
+   - **A major `ch-bsd` finding**: one `ch-builder`, the area's owner: the test from ch-bsd's
+     probe, seen failing at a commit without the fix, then the fix, run once.
    - **Every later bug fix and small change**: one `ch-builder`, no red run. The lead's brief
      names any test; the agent fixes, runs it once at its committed sha and declares
      `kind: bug fix` or `kind: change` in its summary; the lead reviews the diff and the test

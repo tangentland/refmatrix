@@ -73,6 +73,9 @@ def apply(root: Path, site: str, *more, **extra):
 
 
 def check(root: Path, site: str, **extra):
+    # CF2 (task-cf2 `#risks`): a composed project's agents list `mcp__rmx__` tools, so its
+    # sessions have the mod (`iu.mod_config_dir`), or the runtime leg fails with `mod-off`
+    extra.setdefault("CLAUDE_CONFIG_DIR", iu.mod_config_dir())
     return run(root, site, "install-hooks", "--check", **extra)
 
 

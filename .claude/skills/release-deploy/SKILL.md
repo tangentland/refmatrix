@@ -53,20 +53,21 @@ shipped: it names this workstation's deploy tree. {#lead}
    `src/refmatrix/__init__.py`. A shared path is **major** (`0.N.0`); a fix in a few modules is
    **minor** (`0.N.x`); when unsure, major. Never bump on a task branch. Then `modgen --write`
    ([[#mod-release]]).
-2. **Step 1b, the findings ledger** (L217), in the same commit: walk every row of
-   `workflow/bullshit/OPEN.md`. A row whose fix sha is reachable from `master`
-   (`git merge-base --is-ancestor <sha> master`), or that an L-row ruled, moves to
-   `CLOSED.md` with that evidence and its outcome (upheld / overruled). An open BULLSHIT or GATE
-   row on code this release ships holds the release unless an L-row rules it, and so does every
-   open `CLASS-FIX` row (a pattern's class fix, due before the next release, L382).
+2. **Step 1b, the findings ledger** (L217), in the same commit: walk each row of
+   `OPEN.md`'s view. A row whose fix sha is reachable from `master`
+   (`git merge-base --is-ancestor <sha> master`), or that an L-row ruled, is closed on its
+   record (`gmd attr set` outcome, evidence, closed), shown in `CLOSED.md`. An open
+   BULLSHIT or GATE row on code this release ships holds the release unless an L-row rules it,
+   and so does every open `CLASS-FIX` row (a pattern's class fix, due before the next release,
+   L382). Fold `IMPRESSIONS.md` once (L610, the ch-bsd overlay's procedure).
 3. **The commit body** states the counts (closed this release, still open) and the lines of
-   `python3 scripts/bsd-tally.py` (it exits 1 on an unfilled or contradictory cell).
+   `python3 scripts/bsd-tally.py`.
 4. **The flow report** (a measure, not a guard; L384) in the same body: the (overhead + tests) :
    code ratio by L384's definition, and per task the agents, lane runs, review passes and wall
    time (launch ledger, lane logs).
 5. **The gate on merged `master`:** the full suite, once (the `rmxtest7` slot). Compare failures
-   by E line with the previous release's log. A fix after it is re-tested by targeted runs only
-   (the failed tests and the touched files' tests), never a second full suite (L404).
+   by E line with the previous release's log. A fix after it is re-tested by targeted runs only,
+   never a second full suite (L404).
 6. **A second, short go / no-go** only on what the suite found that item 0's list did not
    (L401); otherwise item 0's go stands. No go, no deploy.
 7. **Tag:** `claude plugin tag mod`; the user pushes the tag and `main`.

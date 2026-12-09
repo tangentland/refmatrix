@@ -1,6 +1,8 @@
 """Ingest emits per-pass progress so the blocking daemon ingest isn't opaque."""
 from __future__ import annotations
 
+from pathlib import Path
+
 from refmatrix.ingest import ingest_path
 from refmatrix.store import Store
 
@@ -52,3 +54,42 @@ def test_ingest_path_progress_cb_is_optional_and_isolated(tmp_path):
     # a broken sink is swallowed — ingest still completes
     assert ingest_path(s, tmp_path, source="tree", progress_cb=_boom) >= 0
     s.close()
+
+
+def test_a_repeated_skip_is_logged_once_per_change(tmp_path):
+    """Task 33.2 R9 (AC-9, D7, bug-518): an ingest of unchanged GMD docs wrote one
+    `ingest-progress pass1-skip` / `pass2-skip` line per logged file to `rmxd.log`. A re-ingest
+    of 20 unchanged GMD docs through the daemon's op writes ONE skip summary line naming the
+    skipped count."""
+    import tempfile
+    from refmatrix import daemon as dm
+    base = Path(tempfile.mkdtemp(prefix="r332g-"))
+    root = base / "proj" / ".refmatrix"
+    root.parent.mkdir()
+    docs = base / "proj" / "docs"
+    docs.mkdir()
+    for k in range(20):
+        (docs / f"n{k}.md").write_text(
+            f'---\ngmd: "0.1"\nid: probe-note-{k}\ntitle: "Probe note {k}"\ntags: [probe]\n---\n\n'
+            f"# Probe note {k} {{#root}}\n\nbody of note {k}\n", encoding="utf-8")
+    Store(root).init()
+    d = dm.Daemon(root)
+    d.store = Store(root)
+    d.store.init()
+    d._request_snapshot = lambda: None
+    d.log_fh = (root / "rmxd.log").open("a", encoding="utf-8")
+    try:
+        dm._op_ingest_gmd(d, {"targets": [str(docs)]})
+        mark = (root / "rmxd.log").stat().st_size
+        dm._op_ingest_gmd(d, {"targets": [str(docs)]})
+        d.log_fh.flush()
+        text = (root / "rmxd.log").read_bytes()[mark:].decode("utf-8")
+        skips = [ln for ln in text.splitlines() if "skip" in ln and "ingest" in ln]
+        assert len(skips) == 1, (f"{len(skips)} skip lines for one ingest run of 20 unchanged "
+                                 f"docs: {skips}")
+        assert "20" in skips[0], f"the skip summary does not name the 20 skipped: {skips[0]}"
+    finally:
+        d.log_fh.close()
+        d.store.close()
+        import shutil
+        shutil.rmtree(base, ignore_errors=True)

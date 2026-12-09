@@ -151,7 +151,7 @@ def test_check_fails_with_a_unified_diff_for_a_stale_file(tmp_path, modgen):
     assert "// hand edit" in text, "the diff does not show the stale line"
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code")
 def test_the_committed_tree_equals_a_fresh_render(modgen):
     """R1, d2: every generated file is committed and equals the render (the file-level half of
     `--check`, reading bytes, so a missing file names itself)."""
@@ -564,7 +564,7 @@ def normalise(msg: str) -> str:
     return re.sub(r" over \S+ (failed|aborted)", r" over <socket> \1", msg)
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code")
 def test_the_probe_record_holds_every_table_rejection_taken_from_a_probe():
     """R5, AC-3: `eval/mod_probe/fetch_rejections.json` exists with the Claude Code version, and
     every `ts.rejection` marked `from_probe` equals a probe record (name and message) after the
@@ -735,7 +735,7 @@ def fresh_copy(tmp_path: Path) -> Path:
     return mod
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code")
 def test_render_holds_the_manifest_and_version_ts_at_the_release(modgen):
     """R7, d6, AC-1, q3: `render()` holds `.claude-plugin/plugin.json` (the committed manifest with
     `version` = `pyproject.toml`'s, every other key as committed), `src/version.ts` (the
@@ -786,7 +786,7 @@ def _at_version(mod: Path, case: str, version: str) -> str:
     return "marketplace.json"
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code")
 @pytest.mark.parametrize("case", ["plugin.json", "version.ts", "version.ts-format",
                                   "marketplace.json"])
 def test_check_fails_naming_a_version_file_at_another_version(tmp_path, case):
@@ -801,7 +801,7 @@ def test_check_fails_naming_a_version_file_at_another_version(tmp_path, case):
     assert name in c.stdout + c.stderr, f"--check did not name {name}: {out_of(c)}"
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code")
 def test_a_release_bump_changes_exactly_the_version_files(modgen):
     """R7, AC-1, q3: `render(release=X)` differs from `render()` in exactly the three version
     files (`plugin.json`, `version.ts`, the marketplace), each holding X; `render()` is

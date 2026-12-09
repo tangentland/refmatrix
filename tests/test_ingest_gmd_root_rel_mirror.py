@@ -14,7 +14,8 @@ memory entity to the resolved target, so the memory graph traverses
 naturally without requiring degree>=2 BFS.
 
 These tests run against an in-process Store + `ingest_gmd_paths` —
-no daemon, no socket.
+no daemon, no socket. The prose-wikilink edge (bug-667) runs the CLI
+in-process (CliRunner) on a throwaway store.
 """
 from __future__ import annotations
 
@@ -388,3 +389,100 @@ body
     for linkage, entries in bundle.groups.items():
         ids = [en.entity.id for en in entries]
         assert len(ids) == len(set(ids)), f"duplicate rows under '{linkage}'"
+
+
+# ---- bug-667 (L598, 2026-12-09): a prose wikilink is an edge to the node it resolves to ----
+#
+# A prose `[[doc#anchor]]` was stored only as `mentions` from a concept named by the BARE anchor
+# (or the doc id), so every doc's `#b-1` was one concept and the target was lost. The fix is
+# additive (the ruling of 2026-12-09): the source node also mentions the resolved node,
+# `mentions(target, source)`; the anchor-name concept and its link stay, and a bare-anchor
+# concept no other producer links is marked noise; a doc-id concept is not. Through the CLI users
+# run (`rmx ingest-gmd`, `rmx neighbors`, `rmx describe`) on a throwaway store, in-process.
+
+_A_DOC = ('---\ngmd: "0.1"\nid: a\ntitle: "a"\ntags: [t]\n---\n# a {{#root}}\n\nintro\n\n'
+          '## Uses {{#uses}}\n\n{links}\n')
+_B_DOC = ('---\ngmd: "0.1"\nid: b\ntitle: "b"\ntags: [t]\n---\n# b {#root}\n\nbody of b\n\n'
+          '## X {#x}\n\nthe x section\n\n## Other {#q-r}\n\nanother section\n')
+_C_DOC = ('---\ngmd: "0.1"\nid: c\ntitle: "c"\ntags: [t]\n---\n# c {#root}\n\n'
+          'prose that says q_r\n')
+
+
+def test_a_prose_wikilink_mentions_the_node_it_resolves_to(tmp_path, monkeypatch):
+    """`[[b#x]]` and `[[b]]` in `a#uses`: `b#x` (the anchor node) and `b` (the doc) are each
+    mentioned by `a#uses`; the concepts `x` and `b` keep their `mentions` of `a#uses`; `x` (a
+    bare anchor, no other producer) reads as noise, `b` (a doc id) does not; the unresolved
+    `[[ghost#nope]]` is counted and named. Re-judged: `q_r` (from `[[b#q-r]]`) is unmarked once
+    doc `c` says `q_r` in prose, and marked again when `c` stops. A re-ingest after `[[b#x]]`
+    is removed drops its edges and keeps the doc's."""
+    import json
+    from click.testing import CliRunner
+    from refmatrix import cli as cli_mod
+
+    root = tmp_path / "p" / ".refmatrix"
+    root.parent.mkdir()
+    s = Store(root)
+    s.init()
+    s.close()
+    monkeypatch.setenv("REFMATRIX_ROOT", str(root))
+    monkeypatch.delenv("RMX_PARTITION", raising=False)
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    (docs / "b.md").write_text(_B_DOC, encoding="utf-8")
+    a_md = docs / "a.md"
+    a_md.write_text(_A_DOC.format(
+        links="see [[b#x]] and [[b]] and [[b#q-r]] and [[ghost#nope]]."), encoding="utf-8")
+
+    def rmx(*args) -> str:
+        r = CliRunner().invoke(cli_mod.main, [str(a) for a in args])
+        assert r.exit_code == 0, f"rmx {' '.join(map(str, args))}: exit {r.exit_code}\n" \
+                                 f"{r.output}\n{r.exception!r}"
+        return r.output
+
+    def described(ref, kind: "str | None" = None) -> dict:
+        got = json.loads(rmx("describe", ref, "--format", "json", "--no-vectors"))
+        if "ambiguous" in got:  # `b` names the doc and the doc-id concept
+            ids = [c["id"] for c in got["ambiguous"] if c["kind"] == kind]
+            assert len(ids) == 1, got
+            got = json.loads(rmx("describe", ids[0], "--format", "json", "--no-vectors"))
+        return got
+
+    def mentioned_by_uses() -> dict:
+        return {(e["concept"], e["concept_id"]) for e in
+                described("a#uses")["links_out"]["shown"] if e["linkage"] == "mentions"}
+
+    out = rmx("ingest-gmd", str(docs))
+    assert "unresolved refs: 1" in out and "ghost#nope" in out, out
+    assert "wikilink edges: 3" in out, out
+
+    b_doc = described("b", "doc")["entity"]
+    assert b_doc["kind"] == "doc", b_doc
+    bx_id = described("b#x")["entity"]["id"]
+    got = mentioned_by_uses()
+    ids = {i for _n, i in got}
+    assert {b_doc["id"], bx_id} <= ids, got
+    by_name = {n: i for n, i in got if i not in (b_doc["id"], bx_id)}
+    assert {"x", "b", "q_r"} <= set(by_name), f"the anchor-name concepts lost their link: {got}"
+    assert described(by_name["x"])["entity"]["noise"] in (1, True), "bare anchor `x` not noise"
+    assert described(by_name["b"])["entity"]["noise"] in (0, False), "doc-id concept `b` noise"
+
+    def qr_noise() -> bool:
+        return bool(described(by_name["q_r"])["entity"]["noise"])
+
+    assert qr_noise(), "bare anchor `q-r` not noise"
+    c_md = docs / "c.md"
+    c_md.write_text(_C_DOC, encoding="utf-8")
+    assert "unmarked: 1" in rmx("ingest-gmd", str(docs))
+    assert not qr_noise(), "`q_r` kept its mark after another producer linked it"
+    c_md.write_text(_C_DOC.replace("says q_r", "says nothing"), encoding="utf-8")
+    rmx("ingest-gmd", str(docs))
+    assert qr_noise(), "`q_r` not marked again when its last other producer went"
+
+    nb = rmx("neighbors", "b#x", "--linkage", "mentions")
+    assert "a#uses" in nb and "cardinality=1" in nb, nb
+
+    a_md.write_text(_A_DOC.format(links="see [[b]] only."), encoding="utf-8")
+    rmx("ingest-gmd", str(docs))
+    ids = {i for _n, i in mentioned_by_uses()}
+    assert b_doc["id"] in ids and by_name["b"] in ids, ids
+    assert bx_id not in ids and by_name["x"] not in ids, ids

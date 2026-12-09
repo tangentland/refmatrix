@@ -381,10 +381,15 @@ def _claude_hook_block(refmatrix_root: Path, primer: bool = True,
     Uses python -c instead of jq so the hook works on a fresh box without
     extra deps.
     """
-    # PostToolUse: read tool_input JSON from stdin, extract file_path(s),
-    # enqueue them. Single-line python so it stays one shell command.
+    # PostToolUse: read tool_input JSON from stdin, extract file_path(s), enqueue them.
+    # Single-line python prints the paths NUL-terminated; the shell calls `rmx` for each.
+    # green-cf2 A1 (bsd-cf2 B1, 2026-12-08): the call used to be `subprocess.run(['rmx', ...])`
+    # inside the python string, which `shell_calls.rmx_calls` cannot see, so CF2's runtime check
+    # never judged it. The `rmx` call is now a shell word; `pipefail` keeps python's own
+    # failure (an envelope that is not JSON) a non-zero status, and the loop exits with the
+    # worst `rmx sync` status, as before.
     enqueue_py = (
-        "import json,sys,subprocess;"
+        "import json,sys;"
         "d=json.load(sys.stdin);"
         "ti=d.get('tool_input') or {};"
         "paths=set();"
@@ -392,26 +397,29 @@ def _claude_hook_block(refmatrix_root: Path, primer: bool = True,
         "paths.add(fp) if isinstance(fp,str) else None;"
         "[paths.add(e.get('file_path')) for e in (ti.get('edits') or []) "
         "if isinstance(e,dict) and isinstance(e.get('file_path'),str)];"
-        "rc=[subprocess.run(['rmx','sync','--enqueue-only','-f',p]).returncode "
-        "for p in sorted(paths) if p];"
-        "sys.exit(max(rc,default=0))"
+        "sys.stdout.write(''.join(p+chr(0) for p in sorted(paths) if p))"
     )
+    # green-cf2 A1 (bug-593's root cause, reproduced 2026-12-08): an asynchronous list in a
+    # shell without job control reads /dev/null, not the hook's stdin, so the backgrounded
+    # python read no envelope and every enqueue failed with `JSONDecodeError` (50 rows in the
+    # dev store; the mod's enqueue hid it while it was live). The envelope is read first.
+    enqueue_body = (f"set -o pipefail; printf '%s' \"$J\" | python3 -c \"{enqueue_py}\" | "
+                    "{ s=0; while IFS= read -r -d '' p; do "
+                    "rmx sync --enqueue-only -f \"$p\" || s=$?; done; exit $s; }")
     # Run enqueue in a backgrounded subshell so the PostToolUse hook never
     # blocks the agent's next tool call. The queue write is fast (text-file
     # append, no DuckDB lock), but a slow Python startup can still chew
     # 50-100ms per Edit/Write; multiplied by burst hooks it adds up.
     # Task 24.6 R8: counted, not masked (`( ... 2>/dev/null || true )` hid every failure): the
     # script exits with the worst `rmx sync` status, and `_counted` records a non-zero one.
-    # bug-593 (recurring, 2026-12-08, fix-677): `<&0` hands the subshell the hook's stdin. Without
-    # it, bash gives an asynchronous list stdin = /dev/null (POSIX, job control off under
-    # `bash -c`), so `json.load(sys.stdin)` read nothing and raised JSONDecodeError on every
-    # edit: the dev store's ledger held 50 such `sync enqueue` rows, and no edit was enqueued
-    # by the hook whenever the mod was not live.
+    # bug-593 (recurring, 2026-12-08): fix-677 and green-cf2 A1 found the same root cause; the
+    # merge (mrg-0940) keeps green-cf2's `J=$(cat)` above, which reads the envelope before the
+    # backgrounded list, and drops fix-677's `<&0` (the subshell's stdin is spent by then).
     enqueue_cmd = (
         HOOK_ENV
-        + "( " + _counted(f"python3 -c \"{enqueue_py}\"", refmatrix_root,
+        + "J=$(cat); ( " + _counted(enqueue_body, refmatrix_root,
                           hook="sync enqueue", kind=HOOK_KIND, event="PostToolUse")
-        + " ) <&0 & disown"
+        + " ) & disown"
     )
     # The four STM capture commands, from ONE rendering site (`_capture_cmd`; task-I1.b3 #d9):
     # masked as before while the `instructions` option is off, counted when it is on.
@@ -997,8 +1005,16 @@ def _counted(body: str, refmatrix_root: Path, *, hook: str, kind: str,
             "esac; "
             "B='\\'; Q='\"'; L=${L//\"$B\"/\"$B$B\"}; "
             "L=${L//\"$Q\"/\"$B$Q\"}; L=${L//$'\\t'/ }; L=${L//[[:cntrl:]]/}; "
-            f"if [ -d '{root}' ]; then printf '{row}' \"$(/bin/date +%s)\" \"$s\" \"$L\" "
-            f">> '{root}/{HOOK_FAILURES_REL}'; "
+            # Task 33.2 D1: the append under the ledger's lock (`jsonl_ledger.locked`'s lock
+            # file, the flock(2) lock `lockf`'s fd form takes on fd 9, held until the group's
+            # `}`), so it never lands in a segment the daemon is closing. A timeout or a missing
+            # `lockf` (exit 127) takes the `||` branch: one stderr line, and the row is still
+            # appended, unlocked (the tick counts a late row, D2 point 7). The `printf` and its
+            # arguments are today's, so the row's bytes are too.
+            f"if [ -d '{root}' ]; then {{ /usr/bin/lockf -s -t 2 9 || printf 'rmx {hook}: "
+            "hook_failures lock not taken in 2 s; row appended unlocked\\n' >&2; "
+            f"printf '{row}' \"$(/bin/date +%s)\" \"$s\" \"$L\" "
+            f">> '{root}/{HOOK_FAILURES_REL}'; }} 9>> '{root}/.{HOOK_FAILURES_REL}.lock'; "
             f"else printf 'rmx {hook}: failed (exit %s); no store at {root} counts it\\n' "
             "\"$s\" >&2; fi; "
             "fi; exit 0")
@@ -1409,6 +1425,13 @@ def install(
             force=force,
             # bsd-0900 r1 B2 (bug-406): the marked hooks the render drops, with the rest
             orphans=git_hook_orphans(project_root, want_msg) if git else None)
+    if apply and scope == "project":
+        # bug-261: an existing store dir that lacks its own `.gitignore` gets one; a differing
+        # one is left and said (`rmx init` reaches here too, after it made the file)
+        from refmatrix.store import ensure_store_gitignore
+        _gi_state, _gi_line = ensure_store_gitignore(refmatrix_root)
+        if _gi_line:
+            out.append(_gi_line)
     if git:
         out.extend(_install_git_hooks(project_root, apply=apply, force=force,
                                       commit_msg=want_msg))
@@ -2178,25 +2201,42 @@ def check_sidecar(project_root: Path, compiled: bytes) -> "tuple[bool, list[str]
 
 class CheckReport(NamedTuple):
     """`check_all`'s answer: each leg's verdict, so a failure names the leg that drifted
-    (bsd-i1b1 r1 #m-1: a git-hook-only drift was headed `hooks drift …/settings.json`)."""
+    (bsd-i1b1 r1 #m-1: a git-hook-only drift was headed `hooks drift …/settings.json`).
+    `runtime_ok` is CF2's third leg (task-cf2 D3): the installed config against the runtime
+    that executes it."""
     settings_ok: bool
     artifacts_ok: bool
     text: str
+    runtime_ok: bool = True
 
     @property
     def ok(self) -> bool:
-        return self.settings_ok and self.artifacts_ok
+        return self.settings_ok and self.artifacts_ok and self.runtime_ok
 
 
-def check_all(project_root: Path) -> CheckReport:
-    """Does every installed instruction artifact equal its render? `check` (the settings hook
-    block) and `check_artifacts` (rules, skills, agents, commands, the two user-level
-    commands, the compiled file, the refmatrix git hooks, the local units' fixtures),
-    ADR-0007 #installed-equals-generated, task-I1.b1 #d5. Both legs always run, so one report
-    names every drifted file. `rmx install-hooks --check` runs this."""
+def check_all(project_root: Path, *, own_manifest=None) -> CheckReport:
+    """Does every installed instruction artifact equal its render, and does the runtime that
+    executes it serve what it names? `check` (the settings hook block), `check_artifacts`
+    (rules, skills, agents, commands, the two user-level commands, the compiled file, the
+    refmatrix git hooks, the local units' fixtures), ADR-0007 #installed-equals-generated,
+    task-I1.b1 #d5, and CF2's runtime leg (`capabilities.runtime_leg`, task-cf2 D3: the hook
+    PATH's `rmx` and the session's mod; `own_manifest` answers a runtime that is this process).
+    Every leg always runs, so one report names every drifted file and every miss. `rmx
+    install-hooks --check` runs this; `test_repo_hooks_in_sync` pins `check` alone."""
+    from refmatrix import capabilities
     ok_s, text_s = check(project_root)
     ok_a, text_a = check_artifacts(project_root)
-    return CheckReport(ok_s, ok_a, "\n".join(t for t in (text_s, text_a) if t))
+    leg = capabilities.runtime_leg(Path(project_root), own=own_manifest)
+    # A file the artifact leg already failed as unreadable (a git hook at mode 000) is named
+    # there once; the runtime leg does not name it a second time (one line per file).
+    said = {ln.split()[1].rstrip(":") for ln in text_a.splitlines()
+            if not ok_a and ln.startswith("  unreadable ") and len(ln.split()) > 1}
+    problems = [ln for ln in leg.problems
+                if len(ln.split()) < 2 or ln.split()[1] not in said]
+    text_r = "\n".join(["runtime:"] + [f"  {ln}" for ln in leg.lines] + problems
+                       + [f"  {leg.summary}"])
+    return CheckReport(ok_s, ok_a, "\n".join(t for t in (text_s, text_a, text_r) if t),
+                       not leg.lines and not problems)
 
 
 def _compiled_rel() -> str:

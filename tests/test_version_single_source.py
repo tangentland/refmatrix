@@ -30,7 +30,7 @@ def _pyproject_version() -> str:
     raise AssertionError("pyproject.toml has no top-level version")
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code")
 def test_pyproject_and_dunder_version_agree():
     assert refmatrix.__version__ == _pyproject_version(), (
         f"__version__={refmatrix.__version__} but pyproject says "

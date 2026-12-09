@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 from pathlib import Path
 import click
 
@@ -57,13 +58,23 @@ def upgrade(from_dev, ref, check, no_restart):
 @click.option("--json", "as_json", is_flag=True,
               help="The identity as one JSON line (what `launchctl.binary_identity` "
                    "asks a binary before rendering a plist against it).")
-def version_cmd(verbose: bool, as_json: bool):
+@click.option("--cli", "with_cli", is_flag=True,
+              help="With --json: the command tree this runtime serves (every command path, its "
+                   "options, choices and choice arguments), as one JSON line: what the "
+                   "install-hooks check asks the hook runtime (CF2).")
+def version_cmd(verbose: bool, as_json: bool, with_cli: bool):
     """Print the installed version; with -v, the runtime identity.
 
     `rmx --version` is click's eager option and says only the number. The
     number lied on 2026-09-14: the deploy venv imported the dev tree. `-v`
     shows the import path and shouts `[DEV TREE]` when the venv belongs to
-    one tree and the code comes from another."""
+    one tree and the code comes from another. `--json --cli` prints the
+    manifest (`cli_manifest`) a generated config is checked against."""
+    if with_cli:
+        if not as_json:
+            raise click.UsageError("--cli prints the manifest as JSON: pass --json with it")
+        click.echo(json.dumps(_cli.cli_manifest(), sort_keys=True))
+        return
     from refmatrix import upgrade as _up
     ident = _up.runtime_identity()
     if as_json:
@@ -187,20 +198,24 @@ def install_hooks(git, claude, briefing, agent_env, search, apply, force, scope,
     if check_only:
         # The report is printed in both cases: a clean check still lists the local files
         # (task-I1.b1 #d5), and agent/command drift is printed without failing (#agents-leg).
-        rep = hooks_mod.check_all(project_root)
+        rep = hooks_mod.check_all(project_root, own_manifest=_cli.cli_manifest)
         settings = project_root / '.claude' / 'settings.json'
-        if rep.ok:
+        if rep.settings_ok and rep.artifacts_ok:
             _cli.console.print(f"[green]hooks in sync[/] {settings}")
-            if rep.text:
-                click.echo(rep.text)
-            return
         # Name the leg that drifted (bsd-i1b1 r1 #m-1): settings.json only when it did.
         if not rep.settings_ok:
             _cli.console.print(f"[red]hooks drift[/] {settings}")
         if not rep.artifacts_ok:
             _cli.console.print("[red]instruction artifacts out of sync[/] (below)")
-        click.echo(rep.text)
-        raise SystemExit(1)
+        if not rep.runtime_ok:
+            # CF2 (task-cf2 D3): the third leg, the runtime that executes the config
+            _cli.console.print("[red]runtime: the config names what its runtime does not "
+                               "serve[/] (below)")
+        if rep.text:
+            click.echo(rep.text)
+        if not rep.ok:
+            raise SystemExit(1)
+        return
     try:
         plan = hooks_mod.install(
             project_root=project_root, refmatrix_root=root,
@@ -233,6 +248,8 @@ def install_hooks(git, claude, briefing, agent_env, search, apply, force, scope,
         # soft_wrap: a plan line is one line whatever the terminal width (a detection line's
         # stack and cause stay together in a captured log)
         _cli.console.print(line, soft_wrap=True)
+    if apply and scope == "project":
+        _cli.say_runtime_misses(project_root)
 
 
 @_cli.main.group("rules")
@@ -323,13 +340,28 @@ def rules_fire(event):
     root = _cli._root()
     raw = _cli._hook_stdin_text(f"rules fire {event}")
     if event == "SessionStart":
+        # CF2 (task-cf2 D4): the hook runtime is this process; it judges the project's
+        # installed config against its own manifest, said once per change with the calls
+        # rejected since (the `skew` rows)
+        from refmatrix import capabilities
+        runtime = sys.argv[0] if sys.argv and Path(sys.argv[0]).name == "rmx" else "rmx"
+        reporter = capabilities.session_reporter(root.parent, manifest=_cli.cli_manifest(),
+                                                 runtime=str(Path(runtime).absolute())
+                                                 if "/" in runtime else runtime)
         try:
-            lines, problems = instructions.failure_report(root)
+            lines, problems = instructions.failure_report(root, capability=reporter)
         except (OSError, ValueError) as e:
             raise click.ClickException(" ".join(f"rules fire SessionStart: the failure report "
                                                 f"could not be read: {type(e).__name__}: "
                                                 f"{e}".split())) from None
         lines, problems = list(lines), list(problems)
+        # Task 33.2 D3: one line when telemetry segments were offered since it last said (the
+        # said set in `telemetry-retention.json`); file reads only, no daemon
+        from refmatrix import retention
+        try:
+            lines += retention.offer_line(root)
+        except (OSError, ValueError) as e:
+            problems.append(f"the telemetry offer could not be read: {type(e).__name__}: {e}")
         # task-H1.c3 D14 (AC-22): `practice: none` on startup and resume, read from the
         # compiled file; an envelope or a table it cannot read is a counted problem
         try:
@@ -427,17 +459,37 @@ def _rules_verbs():
     return _verbs
 
 
+class _BuiltinName(click.Choice):
+    """`rules builtin`'s NAME: one of `checks.BUILTINS`, read when the CLI is imported (CF2
+    `#builtins`, 680-B1's case 1). An unknown name keeps click's usage line (`Error: Invalid
+    value for '{a|b|…}': 'x' is not one of …`) and exits 127, sh's "not found", which is true:
+    this runtime has no such builtin. The check runner reads 126/127 as `could not run`, never
+    `fail` (its `_CANNOT_START`), and its cause as `skew` by that usage line."""
+
+    def convert(self, value, param, ctx):
+        try:
+            return super().convert(value, param, ctx)
+        except click.BadParameter as e:
+            e.exit_code = 127
+            raise
+
+
+def _builtin_names() -> "list[str]":
+    from refmatrix import checks
+    return sorted(checks.BUILTINS)
+
+
 @rules_grp.command("builtin")
-@click.argument("name")
+@click.argument("name", type=_BuiltinName(_builtin_names()))
 def rules_builtin(name):
     """One packaged check's logic over git state and files (hook plumbing; task-I1.e #d5).
 
     A check unit's `run:` calls this (`rmx rules builtin pop-in-commit`); it reads the state
     the runner describes in RMX_CHECK_ON / _FILES / _RANGE / _MESSAGE / _COMMIT, from the
     current repository. Each problem is one stderr line and the exit is 1; a state it cannot
-    read is one stderr line and exit 1 too. No daemon call, no store. Names: pop-in-commit,
-    registry-row, fixed-is-reachable, open-findings, seen-failing (process v2 retired
-    handoff-ac, never-red and self-audit-section)."""
+    read is one stderr line and exit 1 too. No daemon call, no store. NAME is one of the
+    choices `--help` lists; an unknown one exits 127 (CF2: a check unit naming a builtin this
+    runtime lacks could not run, it did not fail)."""
     from refmatrix import checks
     try:
         problems = checks.run_builtin(name, _cli._cwd())

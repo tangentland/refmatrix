@@ -1021,15 +1021,8 @@ _AGENT_CHECK_PLANTS = {"no-mod": (_DEF_MCP_LIST, "unset")}
 
 
 def _deploy_tree(home: Path) -> Path:
-    """A deploy tree at `<home>/refmatrix` (`upgrade.deploy_root`'s default) whose mod
-    `rmx mod enable` adds, as `test_mod_operator.py`'s fixture builds it; returns its mod dir."""
-    deploy = home / "refmatrix"
-    (deploy / "mod" / ".claude-plugin").mkdir(parents=True)
-    (deploy / "pyproject.toml").write_text(
-        '[project]\nname = "refmatrix"\nversion = "9.8.7"\n', encoding="utf-8")
-    (deploy / "mod" / ".claude-plugin" / "plugin.json").write_text(
-        json.dumps({"name": "rmx", "version": "9.8.7"}) + "\n", encoding="utf-8")
-    return deploy / "mod"
+    """`iu.deploy_tree` (moved there for CF2's tests, which share it)."""
+    return iu.deploy_tree(home)
 
 
 @pytest.mark.parametrize("cls", ["no-mod"])
@@ -1086,6 +1079,103 @@ def test_every_agent_check_hint_works(cls):
         f"[{cls}] after the routes the user settings do not name the deploy mod: {settings}")
     after = _check(RMX_MOD_LIVE=_marker("fresh"), CLAUDE_CODE_PLUGIN_DIRS=dirs)
     assert after == "", f"[{cls}] the restarted session still got the warning: {after[:600]!r}"
+
+
+# ---- CF2 R3 (0930-CF1; spec task-cf2 D2, D5): the capability line is a class table -------------
+#
+# `capabilities.CAPABILITY_LINES` is the one table every miss prints through (bug-619's rule,
+# registered in test_hooks_reproducible.py `_HINT_TABLES`). Each class is planted in a sandbox
+# project applied in its own HOME, `rmx install-hooks --check` prints the table's line, and every
+# backticked `rmx` route of the class's line is run as printed: `rmx install-hooks --check` is
+# the diagnostic, so it exits 1 and names the same miss again; `rmx mod enable` exits 0 and the
+# agent leg of the next `--check` is clean (D5: the real twin of the faked session restart).
+# The older runtimes are `iu.older_rmx` (workflow/test_mock_registry.md, CF2's row).
+
+_DEF_UNSERVED = "[Read, Bash, mcp__rmx__context, mcp__rmx__focus_note]"
+# class: a word the printed line holds because of the plant (a field's value, or the route)
+_CAPABILITY_PLANTS = {
+    "cli-command": "handoff nudge",       # the hook runtime lacks the command
+    "cli-option": "handoff agent",        # ... the choice `handoff agent --event check`
+    "tool-unserved": "focus_note",        # the mod's schema lacks `rmx_focus_note`
+    "mod-off": "rmx mod enable",          # agents list mcp__rmx__ tools, no settings scope loads
+    "runtime-unknown": "not on the hook PATH",   # no rmx on HOOK_ENV's PATH
+}
+
+
+def capability_rx(fmt: str) -> str:
+    """A regex of one `CAPABILITY_LINES` entry: its literal text, each field any text."""
+    import string
+    rx = ""
+    for lit, field, _spec, _conv in string.Formatter().parse(fmt):
+        rx += re.escape(lit) + ("" if field is None else "(.+?)")
+    return rx + "$"
+
+
+def capability_hits(fmt: str, text: str, token: str) -> "list[str]":
+    """Every printed instance of the table line `fmt` in `text` that holds `token`."""
+    return [m.group(0) for m in re.finditer(capability_rx(fmt), text, re.M)
+            if token in m.group(0)]
+
+
+@pytest.mark.parametrize("cls", list(_CAPABILITY_PLANTS))
+def test_every_capability_hint_works(cls):
+    """CF2 R3 (D2 `CAPABILITY_LINES`, D5): each class of the capability table planted, printed
+    by `rmx install-hooks --check`, and its routes followed as printed. The plants: an older
+    hook runtime without `handoff nudge` (cli-command) or without `--event check`
+    (cli-option); an agent listing `mcp__rmx__focus_note` with the deploy mod enabled and its
+    schema without that verb (tool-unserved); an agent listing mod tools and no settings scope
+    naming the mod (mod-off); no `rmx` on the hook PATH (runtime-unknown).
+    HEAD: `ModuleNotFoundError: No module named 'refmatrix.capabilities'`."""
+    from refmatrix import capabilities
+
+    assert set(_CAPABILITY_PLANTS) == set(capabilities.CAPABILITY_LINES), (
+        f"a capability class with no plant, or a plant with no class: "
+        f"{sorted(set(_CAPABILITY_PLANTS) ^ set(capabilities.CAPABILITY_LINES))}")
+    fmt = capabilities.CAPABILITY_LINES[cls]
+    token = _CAPABILITY_PLANTS[cls]
+    root, proj = iu.sandbox()
+    home = iu.short_home("cf2r3")
+    r = iu.cf2_apply(root, home)
+    assert r.returncode == 0, iu.out_of(r)[-1500:]
+    extra = {}
+    if cls == "cli-command":
+        iu.older_rmx(home, commands=("handoff nudge",))
+    elif cls == "cli-option":
+        iu.older_rmx(home, choices=(("handoff agent", "--event", "check"),))
+    elif cls in ("tool-unserved", "mod-off"):
+        iu.cf2_mod_home(home, drop_verbs=("rmx_focus_note",) if cls == "tool-unserved" else ())
+        if cls == "tool-unserved":
+            en = iu.cf2_rmx(root, home, "mod", "enable")
+            assert en.returncode == 0, iu.out_of(en)[-800:]
+        d = proj / ".claude" / "agents"
+        d.mkdir(parents=True, exist_ok=True)
+        (d / f"{AGENT_CHECK_TYPE}.md").write_text(
+            _agent_def(_DEF_UNSERVED if cls == "tool-unserved" else _DEF_MCP_LIST),
+            encoding="utf-8")
+    else:
+        extra = {"PATH": "/usr/bin:/bin"}
+    r = iu.cf2_rmx(root, home, "install-hooks", "--check", **extra)
+    out = iu.out_of(r)
+    hits = capability_hits(fmt, out, token)
+    assert hits, (f"[{cls}] `install-hooks --check` does not print the table's line holding "
+                  f"{token!r} (exit {r.returncode}):\n{out[-2500:]}")
+    routes = re.findall(r"`(rmx [^`{}]+)`", fmt)
+    assert routes, f"[{cls}] the table's line names no rmx route: {fmt!r}"
+    for route in routes:
+        rr = iu.cf2_rmx(root, home, *route.split()[1:], **extra)
+        rout = iu.out_of(rr)
+        if route == "rmx install-hooks --check":
+            assert rr.returncode == 1 and capability_hits(fmt, rout, token), (
+                f"[{cls}] `{route}` as printed does not exit 1 naming the same miss "
+                f"(exit {rr.returncode}):\n{rout[-2500:]}")
+        elif route == "rmx mod enable":
+            assert rr.returncode == 0, f"[{cls}] `{route}` exited {rr.returncode}: {rout[-800:]}"
+            after = iu.out_of(iu.cf2_rmx(root, home, "install-hooks", "--check", **extra))
+            left = [ln for c in ("mod-off", "tool-unserved")
+                    for ln in capability_hits(capabilities.CAPABILITY_LINES[c], after, "")]
+            assert not left, f"[{cls}] after `{route}` the agent leg still says: {left}"
+        else:
+            raise AssertionError(f"[{cls}] a route this test does not follow: `{route}`")
 
 
 # ---- bsd-0900 B1 (bug-403): every counted producer is said at SessionStart ----------------------
@@ -1321,10 +1411,13 @@ _SAID_ONCE_CASES = {
     "rollback-to-0.89.1": ([("dispatcher", None)] + [("agents", "launch")] * 4,
                            {"agents": 2, "capture": 0, "dispatcher": 5, "rows": 3,
                             "unreadable": 0}, {}),
-    # the file was cut below the count said: the report counts from its start
+    # the class holds fewer rows than the state says were said (a state copied from another
+    # store, a hand edit, a rollback). Task 33.2 D6 point 4 (the clamp, shared with CF2): nothing
+    # is said again and `said_total` is reset; the old "file was cut: count from its start"
+    # reset said rows again after every rotation (bug-333), so it goes (RED red-332, Q1 = a)
     "cut": ([("agents", "stop")] * 2,
             {"agents": 5, "capture": 0, "dispatcher": 0, "rows": 5, "unreadable": 0},
-            {"agents": 2}),
+            {}),
     # CF1 (bug-528, L458 Q206 = a): rows of EVERY kind this release knows, and the state this
     # release's report keeps (`rows` is their sum): nothing is said again. `_said_rows` left out
     # `handoff`, so on the live file (258 rows, 70 `handoff`) each SessionStart said 175 rows
@@ -1338,9 +1431,12 @@ _SAID_ONCE_CASES = {
 
 
 def _failure_row(kind: str, event: "str | None", ts: int) -> dict:
+    """A row of `kind`. Its cause is not one of click's usage-error lines: since CF2 (task-cf2
+    D4, Q-d) a usage-error row reads `skew` at report time and is said in the capability line,
+    not under its written kind, which these cases count (CF2 R4 holds the skew rows)."""
     hook = {"agents": f"handoff agent {event}", "report": "scan-prompt"}.get(kind, "rules fire x")
     row = {"ts": ts, "hook": hook, "kind": kind, "exit": 2,
-           "stderr": "Error: No such command 'agent'."}
+           "stderr": "Error: the ledger row could not be written."}
     if event:
         row["event"] = event
     return row
@@ -1383,6 +1479,159 @@ def test_a_failure_row_is_said_once_across_releases(case):
         fh.write(json.dumps(_failure_row(new_kind, new_event, 1764149999)) + "\n")
     out2, _res = iu.session_report(root, hooks, proj, "saidonce01")
     assert _said(out2) == {new_kind: 1}, f"{case}: one new row, said {out2!r}"
+
+
+# ---- CF2 R4 (D4, D4b): the hook runtime says a missing capability once, with its calls ---------
+#
+# At SessionStart the hook runtime itself runs the generated report entry, so it checks the
+# project's installed config against its own manifest and says each miss ONCE per change, with
+# the calls rejected since (one counted line, never a failure of the hook's own kind). A row is
+# `skew` when its stderr is one of click's usage-error lines (`instructions.USAGE_ERROR_RE`, read
+# at report time); our own exit 2 (`focus_cmds`' `SystemExit(2)`) is not.
+
+_REJECTED_RE = re.compile(r"(\d+) call(?:s|\(s\))? rejected")
+# click 8.3's UsageError family, as `_counted` stores the last stderr line (D4's list)
+_USAGE_FORMS = (
+    ("handoff", "handoff nudge", "UserPromptSubmit", "Error: No such command 'nudge'."),
+    ("hook", "scan-prompt", None, "Error: No such option: --composite-every"),
+    ("agents", "handoff agent check", "check",
+     "Error: Invalid value for '--event': 'check' is not one of 'launch', 'stop'."),
+    ("capture", "capture tool-pre", "tool-pre", "Error: Missing option '--event'."),
+    ("dispatcher", "rules fire SessionStart", None, "Error: Missing argument 'NAME'."),
+    ("handoff", "precompact-bridge", "PreCompact", "Error: Missing parameter: name"),
+    ("hook", "curator status", None, "Error: Got unexpected extra argument (planted)"),
+)
+# our own exit 2: the session resolver's refusal (`focus_cmds._resolve_stm_session_source`)
+_OWN_EXIT_2 = ("capture", "capture input", "input",
+               "rmx: no session to write to: CLAUDE_CODE_SESSION_ID is unset")
+_R4_CASES = ["counted-nudge", "masked", "forms", "state-0.93"]
+
+
+def _rejected(line: str) -> "int | None":
+    m = _REJECTED_RE.search(line)
+    return int(m.group(1)) if m else None
+
+
+def _row(kind: str, hook: str, event: "str | None", stderr: str, ts: int) -> dict:
+    """A `hook_failures.jsonl` row as `hooks._counted` writes it."""
+    row = {"ts": ts, "hook": hook, "kind": kind, "exit": 2, "stderr": stderr}
+    if event:
+        row["event"] = event
+    return row
+
+
+@pytest.mark.parametrize("case", _R4_CASES)
+def test_session_start_says_a_missing_command_once_with_its_calls(case):
+    """CF2 R4 (D4; D4b's position rule). `counted-nudge`: the older hook runtime lacks
+    `handoff nudge`; the generated UserPromptSubmit entry runs 3 times (3 counted rows), then the
+    generated SessionStart entry on the same runtime says ONE line naming `handoff nudge` with
+    3 calls rejected, and no `rmx handoff: 3 compaction hook failures`; a second SessionStart
+    says nothing; one more call is said with 1. `masked`: the option-off render's capture
+    `tool-pre` is masked and the runtime lacks the `tool-pre` choice: no row, and the line is
+    still said, with no call counted. `forms`: one row of each usage-error form (as `_counted`
+    writes them, kinds mixed) and one `SystemExit(2)` row: the forms are said as calls rejected,
+    7, the `SystemExit(2)` row as its own kind. `state-0.93`: a 0.93 report state that already
+    said 112 usage-error rows under `handoff` and `agents`: nothing is said again, and the
+    stored counts are rewritten under the new kinds (`skew` 112, sum = `rows`).
+    HEAD: `rmx handoff: 3 compaction hook failures` is said and no capability line."""
+    from refmatrix import instructions
+    root, proj = iu.sandbox()
+    home = iu.short_home("cf2r4")
+    r = iu.cf2_apply(root, home)
+    assert r.returncode == 0, iu.out_of(r)[-1500:]
+    hooks = iu.settings_hooks(proj)
+    env = iu.cf2_env(root, home)
+    sess = "cf2r4" + re.sub(r"[^a-z0-9]", "", case)
+    fails = root / instructions.HOOK_FAILURES_REL
+
+    def report() -> str:
+        out, _res = iu.session_report(root, hooks, proj, sess, env=env)
+        return out
+
+    if case == "counted-nudge":
+        iu.older_rmx(home, commands=("handoff nudge",))
+        cmd = iu.the_command(hooks, "UserPromptSubmit", "handoff nudge")
+        env_in = iu.envelope(proj, "UserPromptSubmit", sess, prompt="cf2 r4")
+
+        def call() -> None:
+            rr = iu.run_entry(cmd, root, env_in, env=env)
+            assert rr.returncode == 0, (rr.returncode, rr.stderr.decode()[-600:])
+
+        for _ in range(3):
+            call()
+        rows = iu.failure_rows(root)
+        assert len(rows) == 3 and all("No such command" in str(x.get("stderr")) for x in rows), (
+            f"fixture: the older runtime did not reject 3 counted calls: {rows}")
+        out1 = report()
+        named = [ln for ln in out1.splitlines() if "handoff nudge" in ln]
+        assert len(named) == 1 and _rejected(named[0]) == 3, (
+            f"want ONE line naming `handoff nudge` with 3 calls rejected: {out1!r}")
+        assert not HANDOFF_FAILED_RE.search(out1), (
+            f"the rejected calls were said as compaction hook failures: {out1!r}")
+        out2 = report()
+        assert "handoff nudge" not in out2 and not _REJECTED_RE.search(out2) \
+            and _said(out2) == {}, f"the second SessionStart said it again: {out2!r}"
+        call()
+        out3 = report()
+        named = [ln for ln in out3.splitlines() if "handoff nudge" in ln]
+        assert len(named) == 1 and _rejected(named[0]) == 1, (
+            f"one more rejected call is not said once with 1: {out3!r}")
+        return
+    if case == "masked":
+        iu.older_rmx(home, choices=(("focus hook", "--event", "tool-pre"),))
+        cmd = iu.the_command(hooks, "PreToolUse", "focus hook --event tool-pre")
+        assert "2>/dev/null || true" in cmd, f"fixture: the capture is not masked: {cmd}"
+        rr = iu.run_entry(cmd, root, iu.bash_env(proj, sess, "ls"), env=env)
+        assert rr.returncode == 0 and iu.failure_rows(root) == [], (
+            f"fixture: a masked call wrote a row: {iu.failure_rows(root)}")
+        out1 = report()
+        named = [ln for ln in out1.splitlines() if "tool-pre" in ln]
+        assert len(named) == 1 and _rejected(named[0]) in (None, 0), (
+            f"want ONE line naming the masked `focus hook --event tool-pre`, no call counted: "
+            f"{out1!r}")
+        out2 = report()
+        assert "tool-pre" not in out2, f"the second SessionStart said it again: {out2!r}"
+        return
+    if case == "forms":
+        rows = [_row(*f, 1764200000 + i) for i, f in enumerate(_USAGE_FORMS)]
+        rows.append(_row(*_OWN_EXIT_2, 1764200100))
+        fails.write_text("".join(json.dumps(x) + "\n" for x in rows), encoding="utf-8")
+        out1 = report()
+        rej = [ln for ln in out1.splitlines() if _REJECTED_RE.search(ln)]
+        assert len(rej) == 1 and _rejected(rej[0]) == len(_USAGE_FORMS), (
+            f"want ONE line saying {len(_USAGE_FORMS)} calls rejected as usage errors: "
+            f"{out1!r}")
+        assert _said(out1) == {"capture": 1}, (
+            f"a usage-error row said under its kind, or the SystemExit(2) row not said as its "
+            f"own: {out1!r}")
+        return
+    # state-0.93: bug-492's live shape, the rows a 0.93 report already said
+    rows = ([_row("handoff", "handoff nudge", "UserPromptSubmit",
+                  "Error: No such command 'nudge'.", 1764100000 + i) for i in range(70)]
+            + [_row("agents", "handoff agent check", "check",
+                    "Error: Invalid value for '--event': 'check' is not one of 'launch', "
+                    "'stop'.", 1764100100 + i) for i in range(42)])
+    fails.write_text("".join(json.dumps(x) + "\n" for x in rows), encoding="utf-8")
+    state = {"agents": 42, "capture": 0, "dispatcher": 0, "handoff": 70, "hook": 0,
+             "report": 0, "rows": 112, "unreadable": 0}
+    (root / instructions.FAILURES_REPORTED_REL).write_text(json.dumps(state) + "\n",
+                                                           encoding="utf-8")
+    out1 = report()
+    assert not _REJECTED_RE.search(out1) and _said(out1) == {}, (
+        f"rows a 0.93 report said were said again: {out1!r}")
+    st = json.loads((root / instructions.FAILURES_REPORTED_REL).read_text(encoding="utf-8"))
+    counts = {k: st.get(k) for k in instructions.FAILURE_KINDS}
+    assert st.get("skew") == 112 and st.get("handoff") == 0 and st.get("agents") == 0 \
+        and st.get("rows") == 112 \
+        and sum(v for v in counts.values() if isinstance(v, int)) == 112, (
+            f"the stored counts are not rewritten under the new kinds: {st}")
+    with fails.open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps(_row("agents", "handoff agent check", "check",
+                                 "Error: No such option: --event", 1764109999)) + "\n")
+    out2 = report()
+    rej = [ln for ln in out2.splitlines() if _REJECTED_RE.search(ln)]
+    assert len(rej) == 1 and _rejected(rej[0]) == 1 and _said(out2) == {}, (
+        f"one new usage-error row is not said once as 1 call rejected: {out2!r}")
 
 
 # ---- task-H1.c3 AC-22 (#d14): `practice: none` at SessionStart ------------------------------
@@ -1768,3 +2017,88 @@ def test_curator_status_is_reported():
             if ln.strip()] if (root / "hook_failures.jsonl").exists() else []
     got = [x for x in rows if x.get("kind") == "report" and "curator" in str(x.get("hook"))]
     assert got, f"no `report` row for `curator status` in hook_failures.jsonl: {rows}"
+
+
+# ---- task 33.2 R15 (AC-15): the SessionStart entry's cost ---------------------------------------
+
+def test_the_session_start_entry_stays_within_its_cost(monkeypatch):
+    """AC-15 (spec `task-33.2-telemetry-retention.md` D3 "SessionStart cost"). On a store with
+    three offered `cli.log` segments, a 10 MiB `hook_failures` segment and a `hook_failures`
+    rollup of 1,000 rows, the median of 10 runs of the generated `rules fire --event
+    SessionStart` command gains at most 300 B of stdout and 20 ms of wall time over the same
+    store without 33.2's files (the segments, the rollups, `telemetry-retention.json`: what a
+    release before 33.2 reads). The offers are made by a real daemon's tick at day 0 + 61;
+    the two configurations run interleaved, each settled by one run first (its report state
+    kept apart). CF2's capability check joins the same entry: whichever of 33.2 and CF2 merges
+    second runs this with both and writes the figure into both specs."""
+    import statistics
+    from tests import telemetry_retention_support as T
+    root, _proj = iu.sandbox()
+    big = 10 * 1024 * T.KIB
+    T.knobs(monkeypatch, seg=big, class_max=128 * 1024 * T.KIB)
+    nxt = 0
+    for seq in (1, 2, 3):
+        nxt = T.fill(root / f"cli.log.{seq:06d}", "cli.log", nbytes=64 * T.KIB,
+                     start_ts=T.DAY0 - (5 - seq) * T.DAY, first=nxt)
+    T.fill(root / "cli.log", "cli.log", nbytes=8 * T.KIB, start_ts=T.NOW61 - 3600, first=nxt)
+    hf = "hook_failures.jsonl"
+    rows = [json.dumps(T.hook_row(T.NOW61 - 5 * T.DAY + k, k)) + "\n"
+            for k in range(big // 120)]
+    seg11 = root / f"{hf}.000011"
+    with seg11.open("w", encoding="utf-8") as fh:
+        while seg11.stat().st_size < big:
+            fh.write("".join(rows[:2000]))
+            fh.flush()
+    with (root / f"{hf}.rollup.jsonl").open("w", encoding="utf-8") as fh:
+        for k in range(1000):
+            fh.write(json.dumps({"segment": f"{hf}.{1 + k // 100:06d}",
+                                 "day": time.strftime("%Y-%m-%d",
+                                                      time.localtime(T.DAY0 + (k % 100) * 3600)),
+                                 "class": hf, "key": {"kind": "dispatcher", "hook": f"h{k % 7}",
+                                                      "usage_error": False},
+                                 "rows": 3, "sum": None}) + "\n")
+    T.write_rows(root / hf, hf, [T.NOW61 - 600 + k for k in range(20)], first=10**6)
+    T.start_daemon(root)
+    try:
+        T.poll(lambda: (root / "telemetry-retention.json").exists(), T.TICK_WAIT_S)
+        time.sleep(1.0)
+    finally:
+        T.stop_daemon(root)
+
+    import re as _re
+    aside = root.parent / "pre-33.2-aside"
+    aside.mkdir()
+    pat = _re.compile(r".*\.\d{6}$|.*\.rollup\.jsonl$|^telemetry-retention\.json$")
+    state = ".hook_failures.reported.json"
+    keep = {"full": root.parent / "state-full.json", "pre": root.parent / "state-pre.json"}
+
+    def config(which: str) -> None:
+        src, dst = (aside, root) if which == "full" else (root, aside)
+        for p in list(src.iterdir()):
+            if pat.match(p.name):
+                p.rename(dst / p.name)
+        other = "pre" if which == "full" else "full"
+        if (root / state).exists():
+            (root / state).rename(keep[other])
+        if keep[which].exists():
+            keep[which].rename(root / state)
+
+    config("full")
+    full_out = T.session_start(root, "cost0")
+    assert T.OFFER_LINE_RE.search(full_out), (
+        f"no offer line on a store with three offered segments: {full_out!r}")
+    config("pre")
+    T.session_start(root, "cost1")
+    sizes = {"full": [], "pre": []}
+    walls = {"full": [], "pre": []}
+    for k in range(10):
+        for which in ("pre", "full"):
+            config(which)
+            t0 = time.monotonic()
+            out = T.session_start(root, f"cost{which}{k}")
+            walls[which].append(time.monotonic() - t0)
+            sizes[which].append(len(out.encode()))
+    gain_b = statistics.median(sizes["full"]) - statistics.median(sizes["pre"])
+    gain_ms = 1000 * (statistics.median(walls["full"]) - statistics.median(walls["pre"]))
+    assert gain_b <= 300, f"the SessionStart entry gained {gain_b} B of stdout (cap 300 B)"
+    assert gain_ms <= 20, f"the SessionStart entry gained {gain_ms:.1f} ms (cap 20 ms)"

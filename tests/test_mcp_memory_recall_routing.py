@@ -191,7 +191,7 @@ def test_root_decodes_projects_slug_to_project_store(tmp_path, monkeypatch):
     root = proj / ".refmatrix"
     root.mkdir(parents=True)
     slug = str(proj.resolve()).replace("/", "-").replace("_", "-")
-    monkeypatch.setattr("refmatrix.discovery.discover_roots", lambda: [root])
+    monkeypatch.setattr("refmatrix.discovery.discover_roots", lambda **_kw: [root])
     # cwd standing inside ~/.claude/projects/<slug>/memory
     cwd = Path.home() / ".claude" / "projects" / slug / "memory"
     monkeypatch.setattr(cli.Path, "cwd", staticmethod(lambda: cwd))
@@ -202,7 +202,7 @@ def test_root_decodes_projects_slug_to_project_store(tmp_path, monkeypatch):
 def test_root_from_projects_slug_no_match_returns_none(tmp_path, monkeypatch):
     import refmatrix.cli as cli
     from pathlib import Path
-    monkeypatch.setattr("refmatrix.discovery.discover_roots", lambda: [])
+    monkeypatch.setattr("refmatrix.discovery.discover_roots", lambda **_kw: [])
     cwd = Path.home() / ".claude" / "projects" / "-nonexistent-proj" / "memory"
     assert cli._root_from_projects_slug(cwd) is None
     # a cwd outside ~/.claude/projects → None (not a projects-slug dir)

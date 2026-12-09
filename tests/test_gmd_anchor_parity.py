@@ -393,3 +393,273 @@ def test_cited_impression_anchors_resolve_in_the_graph(anchor):
     p = BSD / "IMPRESSION_ANCHORS.md"
     ids = {n.id for n in parse_gmd(p).nodes}
     assert anchor in ids, sorted(i for i in ids if i.startswith("imp-"))[:5]
+
+
+# ---------------------------------------------------------------- task 35.0 (GMD 0.2)
+#
+# A6, A11 and A16 of `task-35.0-gmd-0-2` `#red`: the parity gate widens from anchors to node
+# attributes (D2) and edge attributes (D2b), and gains the `[edge-attrs-unread]` check over every
+# doc in scope, whatever its version (`#d2-colon-rewrite`). The gate is run as `lint-gmd.sh`
+# runs it: the script's command line.
+
+REWRITE = REPO / "scripts" / "gmd-rewrite-colon-edge-attrs.py"
+
+
+def _head(version: str, doc_id: str) -> str:
+    return (f'---\ngmd: "{version}"\nid: {doc_id}\ntitle: "Fx"\ntags: [t]\n---\n\n'
+            "# Fx {#root}\n\n")
+
+
+def _parity_run(*targets) -> subprocess.CompletedProcess:
+    return subprocess.run([sys.executable, str(PARITY), *map(str, targets)],
+                          capture_output=True, text=True, cwd=REPO, timeout=600)
+
+
+def _tree(tmp_path: Path) -> Path:
+    (tmp_path / ".git").mkdir(parents=True, exist_ok=True)  # the docs' project root
+    return tmp_path
+
+
+def test_parity_gate_compares_attributes(tmp_path):
+    """A6 (D2 parity): the gate exits 0 on a 0.2 doc with block and inline attributes, and its
+    output counts the attribute sets compared (mutant 4: parity compares anchors only)."""
+    d = _tree(tmp_path)
+    (d / "a.md").write_text(_head("0.2", "attrs") + "## X {#x kind=store}\n\nstate: open\n"
+                            "next: merge\n\nProse.\n\n## Y {#y}\n\nowner: lead\n")
+    r = _parity_run(d)
+    o = r.stdout + r.stderr
+    m = re.search(r"attributes: (\d+) sets compared", o)
+    assert r.returncode == 0 and m and int(m.group(1)) >= 2, o
+
+
+A10_BODY_02 = ("## X {#x}\n\n"
+               'rel: related-to -> [[#y]] {items="bug-585, 34.1" since=2026-12-07}\n'
+               "rel: depends-on -> [[#y]] [[#z]] {k=v}\n"
+               "rel: supports -> [[#z]] {tags=[a, b]}\n\n"
+               "Prose.\n\n## Y {#y}\n\nY.\n\n## Z {#z}\n\nZ.\n")
+
+
+def test_parity_gate_compares_edge_attributes(tmp_path):
+    """A11 (D2b parity): the gate exits 0 on A10's 0.2 fixture and its summary counts
+    `edges: <n> attribute sets compared` (mutant 39: edges compared without their attributes)."""
+    d = _tree(tmp_path)
+    (d / "e.md").write_text(_head("0.2", "edges") + A10_BODY_02)
+    r = _parity_run(d)
+    o = r.stdout + r.stderr
+    m = re.search(r"edges: (\d+) attribute sets compared", o)
+    assert r.returncode == 0 and m and int(m.group(1)) >= 3, o
+
+
+OWNER_BODY = "## A {#a}\n\nA.\n\n### Sub\n\nrel: depends-on -> [[#a]]\n\n## B {#b}\n\nB.\n"
+
+
+@pytest.mark.parametrize("planted", [False, True])
+def test_parity_gate_compares_edge_owners(tmp_path, planted):
+    """bug-673 (A4): the gate compares each `rel:` line's owner in `lint.store_owners` (the
+    section contract's graph diff keys on it) with the ingester's. A `rel:` under an unanchored
+    `### Sub` is owned by `_h1` on both sides: exit 0, `owners: <n> rel: lines compared`. The
+    planted drift is a copy of the mirror's lint whose walk keeps the last ANCHORED heading
+    (D2b's rule, the bug bsd-350 S1 found): exit 1, `[owner-parity] <file>:<line>: ... lint #a
+    ... ingester #_h1`."""
+    d = _tree(tmp_path / "t")
+    (d / "o.md").write_text(_head("0.2", "owners") + OWNER_BODY)
+    extra = []
+    if planted:
+        src = (REPO / "tools" / "gmd" / "lint.py").read_text(encoding="utf-8")
+        seam = "            current = nid\n            continue"
+        assert src.count(seam) == 1, "the planted drift's seam is gone from store_owners"
+        bad = tmp_path / "lint_drift.py"
+        bad.write_text(src.replace(seam, "            current = nid if idm else current\n"
+                                         "            continue"), encoding="utf-8")
+        extra = ["--lint", str(bad)]
+    r = _parity_run(d, *extra)
+    o = r.stdout + r.stderr
+    m = re.search(r"owners: (\d+) rel: lines compared", o)
+    assert m and int(m.group(1)) >= 1, o
+    splits = re.findall(r"\[owner-parity\] \S+:(\d+): .*lint #(\S+) .*ingester #(\S+) ", o)
+    if planted:
+        assert r.returncode == 1 and len(splits) == 1 and splits[0][1:] == ("a", "_h1"), o
+        text = (d / "o.md").read_text().split("\n")
+        assert text[int(splits[0][0]) - 1] == "rel: depends-on -> [[#a]]", o
+    else:
+        assert r.returncode == 0 and not splits, o
+
+
+COLON_S = ("## S {#s}\n\n"
+           'rel: derives-from -> [[ledger-rulings#rulings]] {ruling: "L130"}\n'
+           'rel: depends-on -> [[finished-bugs#bug-112]] {bug: "bug-112", gate: "fixed and '
+           'reachable from master"}\n'
+           'rel: implements -> [[ledger-rulings]] {rows: "L312, L313"}\n'
+           "rel: related-to -> [[ledger-rulings#rulings]] {row=L130}\n")
+COLON_P = ("## P {#p}\n\n"
+           'rel: related-to -> [[bug_registry]] {bug: "bug-186"}\n'
+           'rel: related-to -> [[bug_registry]] {bug: "bug-221"}\n')
+COLON_Q = ("## Q {#q}\n\n"
+           'rel: related-to -> [[bug_registry]] {bug: "bug-1", note: "a"}\n'
+           'rel: related-to -> [[bug_registry]] {bug: "bug-2", note: "b"}\n')
+REWRITTEN_S = ("## S {#s}\n\n"
+               "rel: derives-from -> [[ledger-rulings#rulings]] {row=L130}\n"
+               'rel: depends-on -> [[finished-bugs#bug-112]] {row=bug-112 gate="fixed and '
+               'reachable from master"}\n'
+               'rel: implements -> [[ledger-rulings]] {row="L312, L313"}\n'
+               "rel: related-to -> [[ledger-rulings#rulings]] {row=L130}\n")
+REWRITTEN_P = "## P {#p}\n\n" + 'rel: related-to -> [[bug_registry]] {row="bug-186, bug-221"}\n'
+_UNREAD = re.compile(r"\[edge-attrs-unread\]\s+(\S+?):(\d+):")
+
+
+def _unread(o: str) -> list:
+    return sorted((Path(m.group(1)).name, int(m.group(2))) for m in _UNREAD.finditer(o))
+
+
+def _colon_lines(p: Path) -> list:
+    return [(p.name, i + 1) for i, ln in enumerate(p.read_text().splitlines())
+            if ln.startswith("rel:") and ": \"" in ln]
+
+
+@pytest.mark.repo_guard("code")
+def test_no_rel_line_carries_an_unread_attribute_tail(tmp_path):
+    """A16 (D2b `#d2-colon-rewrite`, L575): in 0.1 docs every colon-form tail is one
+    `[edge-attrs-unread]` error naming file and line (mutant 56), and `{row=L130}` is clean;
+    the rewrite script turns the copies into `row=` attributes, values verbatim and a list one
+    attribute (mutant 55); two row lines on one identity become one line, while a pair whose
+    `note` differs is left and named (mutant 59); the rewritten docs pass; the real scope has no
+    `[edge-attrs-unread]` line."""
+    d = _tree(tmp_path / "w")
+    s = d / "s.md"
+    s.write_text(_head("0.1", "cs") + COLON_S)
+    p = d / "p.md"
+    p.write_text(_head("0.1", "cp") + COLON_P)
+    q = d / "q.md"
+    q.write_text(_head("0.1", "cq") + COLON_Q)
+    want = sorted(_colon_lines(s) + _colon_lines(p) + _colon_lines(q))
+    assert len(want) == 7, want
+    r = _parity_run(d)
+    o = r.stdout + r.stderr
+    assert r.returncode == 1 and _unread(o) == want, f"want one line each for {want}:\n{o}"
+
+    assert REWRITE.is_file(), f"{REWRITE.relative_to(REPO)} does not exist"
+    w = subprocess.run([sys.executable, str(REWRITE), str(s), str(p), str(q)],
+                       capture_output=True, text=True, cwd=REPO, timeout=120)
+    wo = w.stdout + w.stderr
+    assert s.read_text() == _head("0.1", "cs") + REWRITTEN_S, s.read_text()
+    assert p.read_text() == _head("0.1", "cp") + REWRITTEN_P, p.read_text()
+    assert q.read_text() == _head("0.1", "cq") + COLON_Q, "a pair with differing notes was merged"
+    assert "q.md" in wo, f"the pair left unmerged is not named:\n{wo}"
+    r = _parity_run(s, p)
+    o = r.stdout + r.stderr
+    assert r.returncode == 0 and not _unread(o), o
+
+    r = _parity_run("CLAUDE.md", "docs/", "workflow/", "eval/", ".claude/PROJECT_PROFILE.md")
+    o = r.stdout + r.stderr
+    assert "gmd parity:" in o, f"the parity gate did not finish:\n{o[-2000:]}"
+    unread = [ln for ln in o.splitlines() if "[edge-attrs-unread]" in ln]
+    assert not unread, f"{len(unread)} rel: lines with an unread tail:\n" + "\n".join(unread[:20])
+
+
+# ------------------------------------------------- task 34.2 (push token quick win)
+#
+# R5 of `task-34.2-push-token-quick-win` `#red` (AC-5): the push channels drop a memory body's
+# typed-edge lines through ONE function, `gmd_syntax.strip_edge_lines(text) -> (text, removed)`,
+# that reads an edge line by the parser's own patterns (D3 `#d3-one-def`). It removes exactly
+# the lines `parse_gmd` reads as edges (column 0, the edge shape, outside a fence) and nothing
+# else: an indented, fenced or mid-line `rel:`, a malformed `rel:` line, an attribute-shaped
+# line and an inline `{#id k=v}` pair stay. A run of blank lines the removal leaves is one blank
+# line (D2 `#d2-rel`); every other byte stays, line ends included (CRLF). The bodies hold no
+# blank run of their own, so the expected text reads one way. Parity is against the parser as
+# 35.0 leaves it: in a 0.2 doc a `rel:` inside an attribute block is still its heading's edge.
+
+_STRIP_CASES = {
+    "col0": ("0.1", "Text.\n\nrel: depends-on -> [[a]]\n\nMore text.\n"),
+    "attrs": ("0.1", "Text.\n\nrel: supersedes -> [[old]] {confidence=high}\n"
+                     "rel: related-to -> [[b]] [[c]]\n\nMore.\n"),
+    "indented": ("0.1", "Text.\n\n  rel: depends-on -> [[a]]\n\nrel: related-to -> [[b]]\n\n"
+                        "More.\n"),
+    "fenced": ("0.1", "Text.\n\n```\nrel: depends-on -> [[a]]\n```\n\nrel: related-to -> [[b]]"
+                      "\n\n~~~\nrel: solves -> [[c]]\n~~~\n\nEnd.\n"),
+    "midline": ("0.1", "See rel: depends-on -> [[a]] here.\n\nrel: related-to -> [[b]]\n\n"
+                       "rel: not an edge\n\nEnd.\n"),
+    "crlf": ("0.1", "Text.\r\n\r\nrel: depends-on -> [[a]]\r\n\r\n```\r\nrel: solves -> [[c]]"
+                    "\r\n```\r\n\r\nMore text.\r\n"),
+    "attributes-0.1": ("0.1", "## Sec {#sec}\nstatus: open\nowner: lead\n\n"
+                              "A paragraph {#para k=v}\n\nrel: depends-on -> [[a]]\n\nEnd.\n"),
+    "attributes-0.2": ("0.2", "## Sec {#sec}\nstatus: open\nrel: depends-on -> [[a]]\n"
+                              "owner: lead\n\nA paragraph {#para k=v}\n\n"
+                              "rel: related-to -> [[b]]\n\nEnd.\n"),
+}
+
+
+def _parser_edge_lines(tmp_path: Path, version: str, body: str) -> "list[int]":
+    """0-based indices of `body`'s lines that `parse_gmd` reads as edges (one per line)."""
+    head = _head(version, "strip")
+    p = tmp_path / "strip.md"
+    p.write_bytes((head + body).encode("utf-8"))
+    doc = parse_gmd(p)
+    off = head.count("\n")
+    return sorted({ln - 1 - off for n in doc.nodes for ln, _v, _t in n.rels})
+
+
+def _without_lines(body: str, drop: "list[int]") -> str:
+    """`body` less the lines `drop`, each blank run that leaves folded to one blank line."""
+    out: "list[str]" = []
+    for i, ln in enumerate(body.splitlines(keepends=True)):
+        if i in drop:
+            continue
+        if not ln.strip() and out and not out[-1].strip():
+            continue
+        out.append(ln)
+    return "".join(out)
+
+
+@pytest.mark.parametrize("case", list(_STRIP_CASES))
+def test_strip_removes_exactly_the_parsers_edge_lines(tmp_path, case):
+    """AC-5 (R5): the lines removed are the parser's edge lines, their count is `removed`, and
+    the rest of the body is byte-equal (blank runs the removal leaves folded to one)."""
+    version, body = _STRIP_CASES[case]
+    edges = _parser_edge_lines(tmp_path, version, body)
+    assert edges, f"{case}: fixture: the parser reads no edge in the body"
+    from refmatrix.gmd_syntax import strip_edge_lines
+    text, removed = strip_edge_lines(body)
+    assert text == _without_lines(body, edges), (case, text)
+    assert isinstance(removed, int) and removed == len(edges), (case, removed, edges)
+
+
+_PUSH_STEP = re.compile(r"\b(?:live_rows|apply_to_rows|apply_to_bundle)\(")
+
+
+def _push_census(sources: "dict[str, str]") -> "list[str]":
+    """D3's one definition and one step, over `{repo-relative path: source}`: the edge-line
+    patterns (`_REL_RE`, `_CODE_FENCE_RE`) are compiled only in `gmd_syntax.py`, which alone
+    defines `strip_edge_lines`; every module that runs a supersede push step (`live_rows`,
+    `apply_to_rows`, `apply_to_bundle`; `supersede.py` defines them) also calls
+    `strip_edge_lines`, so a new push path cannot hand the packer unstripped rows unseen."""
+    out = []
+    for rel, text in sorted(sources.items()):
+        for pat in ("_REL_RE = re.compile", "_CODE_FENCE_RE = re.compile"):
+            if pat in text and not rel.endswith("/gmd_syntax.py"):
+                out.append(f"{rel}: {pat} outside gmd_syntax.py")
+        if (not rel.endswith("/supersede.py") and _PUSH_STEP.search(text)
+                and "strip_edge_lines(" not in text):
+            out.append(f"{rel}: a supersede push step and no strip_edge_lines call")
+    defined = [rel for rel, t in sorted(sources.items())
+               if re.search(r"^def strip_edge_lines\(", t, re.M)]
+    if defined != ["src/refmatrix/gmd_syntax.py"]:
+        out.append(f"strip_edge_lines defined in {defined}, not once in gmd_syntax.py")
+    return out
+
+
+@pytest.mark.repo_guard("code")
+def test_every_push_step_strips_through_the_one_definition():
+    """Task 34.2 RED's census (D3 `#d3-one-def`, `#d3-step`; SA-3): run over `src/`, with a
+    planted module that runs a push step without the strip, which must be named."""
+    clean = {"src/refmatrix/gmd_syntax.py": "_REL_RE = re.compile(r'x')\n"
+                                            "def strip_edge_lines(text):\n    pass\n",
+             "src/refmatrix/scan.py": "supersede_mod.apply_to_bundle(v, s, b)\n"
+                                      "strip_edge_lines(b.anchor_body)\n"}
+    assert _push_census(clean) == [], _push_census(clean)
+    planted = {**clean, "src/refmatrix/planted.py": "rows = supersede.live_rows(read, rows)\n"}
+    assert _push_census(planted) == [
+        "src/refmatrix/planted.py: a supersede push step and no strip_edge_lines call"]
+    src = {str(p.relative_to(REPO)): p.read_text(encoding="utf-8")
+           for p in sorted((REPO / "src" / "refmatrix").rglob("*.py"))}
+    got = _push_census(src)
+    assert not got, "push census:\n" + "\n".join(got)

@@ -136,9 +136,13 @@ TEMPLATE_PKG = "refmatrix.templates"
 _INSTEAD_RE = re.compile(r"(?m)^[ \t]*Instead:")
 # task-H1.c3 D12: a local unit's typed edge to a practice unit, `rel: supersedes|amends ->
 # [[practice-<name>#<unit>]]`, at column 0 of its body. Any supersede or amend edge of a unit is
-# read (a target that is not a practice unit is refused, AC-34 (d)).
+# read (a target that is not a practice unit is refused, AC-34 (d)). SPEC §5 allows an attribute
+# tail `{...}` after the target; the pattern ended at `]]`, so an attributed edge was not read and
+# its line stayed in the served text (bug-652, task 35.0 A15): the optional tail is part of the
+# line now, and dropped with it.
 PRACTICE_EDGE_RE = re.compile(
-    r"(?m)^rel:[ \t]*(supersedes|amends)[ \t]*->[ \t]*\[\[([^\]#\s]+)#([^\]\s]+)\]\][ \t]*$")
+    r"(?m)^rel:[ \t]*(supersedes|amends)[ \t]*->[ \t]*\[\[([^\]#\s]+)#([^\]\s]+)\]\]"
+    r"(?:[ \t]*\{[^}\n]*\})?[ \t]*$")
 _UNIT_LINE_RE = re.compile(r"(?m)^unit:")
 _HEADING_RE = re.compile(r"^(#{1,6})[ \t]")
 _WHO_RE = re.compile(r"^(any|main|subagent|agent:[A-Za-z0-9_.:-]+)$")
@@ -1069,6 +1073,34 @@ def _check_probes(u: Unit) -> None:
                             "`fallback: post`")
 
 
+# CF2 `#builtins` (680-B1's case 2): a word holding one of these is a placeholder (D3b), and a
+# builtin named by one is not judged.
+_PLACEHOLDER_MARKS = ("<", ">", "{", "}", "[", "]", "$", "\u2026", "...")
+
+
+def _check_builtins(u: Unit) -> None:
+    """A unit's `run:` may call only builtins this rmx has: each bare `rmx rules builtin <name>`
+    (`shell_calls.rmx_calls`) names a key of the compiling process's `checks.BUILTINS`. The
+    compile judges itself, the code that writes the table (the hook runtime is `--check`'s and
+    D4's to judge, Q-a): no runtime this rmx knows of can run a unit whose builtin it lacks.
+    680-B1: the dev tree's table named `template-versions`, which deployed 0.93.1 lacked, and
+    every commit read `fail`."""
+    run = u.spec.get("run")
+    if not isinstance(run, str):
+        return
+    from refmatrix import __version__, checks, shell_calls
+    for words in shell_calls.rmx_calls(run):
+        if len(words) < 3 or list(words[:2]) != ["rules", "builtin"]:
+            continue
+        name = words[2]
+        if any(m in name for m in _PLACEHOLDER_MARKS) or name in checks.BUILTINS:
+            continue
+        raise UnitError(u.where, "unknown builtin",
+                        # the refused call, quoted, not a route (H1.c3 AC-40's census)
+                        f"'rmx rules builtin {name}': this rmx ({__version__}) has no such "
+                        f"builtin; it has {', '.join(sorted(checks.BUILTINS))}")
+
+
 def _entry(u: Unit, text: str) -> dict:
     e = {"id": u.id, "kind": u.kind, "bind": u.bind, "priority": u.priority,
          "census": list(u.spec.get("census") or []), "text": text,
@@ -1121,6 +1153,7 @@ def compile_layers(layers: Layers) -> bytes:
             text = _resolve_text(u, skills)
             _check_text(u, text)
             _check_probes(u)
+            _check_builtins(u)
         except UnitError as e:
             errors.append(e)
             continue
@@ -3080,8 +3113,8 @@ def _judge_commits(root: Path, env: dict, targets: "list[str | None]", deadline:
 def _check_header(rep, short: str, repo: Path) -> str:
     """bug-640: the header says what the commit BREAKS (a check that ran and failed) apart from
     what did not judge it (`could not run`, `not judged`): arch-265's commit read "breaks 1
-    check" while its lint printed 0 errors. The closing line (checks.NEXT_MADE /
-    NEXT_UNJUDGED) says what to do; the header does not repeat it."""
+    check" while its lint printed 0 errors. The closing line (checks.NEXT_STEP_LINES'
+    `made` / `unjudged`) says what to do; the header does not repeat it."""
     cnr = [r for r in rep.failed if r.outcome == "could not run"]
     parts = []
     if rep.broken:
@@ -3255,7 +3288,8 @@ def fire(root: Path, event: str, raw: str, *, started: float) -> FireResult:
     final outcome was a deny or a gate (a gated call and its retry count once).
 
     L558: a call that brings a count to 80% of its limit carries the step's near-limit line
-    (`agent_limits.near_notice`) first in its context, when the units' outcome is a context or
+    (`agent_limits.near_notice`; L610's once-said line for a retired `lane_runs=` / `commits=`
+    key rides the same way) first in its context, when the units' outcome is a context or
     nothing; the units are packed under the cap less the line's bytes, so both fit. Under a
     deny, an ask or a gate the line is not shown and stays armed for the next call."""
     res = FireResult()
@@ -3420,7 +3454,12 @@ def _row_cause(r: dict) -> str:
 # kind (a newer release's) is said as the dispatcher's, never dropped; a rendered producer of a
 # kind not here fails `tests/test_hook_wiring.py::
 # test_every_counted_producer_is_reported_at_session_start` (bsd-0900 B1).
-FAILURE_KINDS = ("dispatcher", "capture", "agents", "handoff", "report", "hook")
+FAILURE_KINDS = ("dispatcher", "capture", "agents", "handoff", "report", "hook", "skew")
+# CF2 (0930-CF1, task-cf2 D4, D4b): `skew` is no producer's kind. A row of any kind whose stderr
+# is one of click's usage-error lines is read as `skew` at report time (`failure_kind`, Q-d): the
+# hook runtime rejected a call the generated config names (bug-492's 112 `No such command`
+# rows). It is said only inside the capability line (`capabilities.session_reporter`), never as
+# a failure of the hook's own kind, and it is in `_said_rows`' sum like every kind (bug-528).
 # CF1 (0904-CF1, L458, spec D3): the `report` kind is the prompt hook commands' stderr lines
 # (`hook_reports.record`, `hook_reports.REPORTED`), said as `rmx hook reports: N report(s) ...`.
 # It is no `_counted` producer's kind: a REPORTED command records it from inside the command.
@@ -3435,9 +3474,44 @@ FAILURE_KINDS = ("dispatcher", "capture", "agents", "handoff", "report", "hook")
 PRECOMPACT_BRIDGE_HOOK = "precompact-bridge"
 
 
+# CF2 (task-cf2 D4, D4b): the `Error: ` lines of click's UsageError family, as `_counted` stores
+# a row's last stderr line and as a check's stderr tail holds them: `No such command`, `No such
+# option`, `Invalid value for`, `Missing option` / `Missing argument` / `Missing parameter`,
+# `Got unexpected extra argument(s)`, and BadOptionUsage's `Option '…' requires an argument` /
+# `does not take a value`. click 8.3 says `No such option: --x`, 8.4 (the deploy venv's,
+# green-cf2's probe 2026-12-08) `No such option '--x'.`: both. Our own exit 2 (`focus_cmds`' `SystemExit(2)`) prints none of them.
+# The check ledger reads the same regex (`checks.run_checks`' `skew` cause).
+USAGE_ERROR_RE = re.compile(
+    r"(?m)^Error: (?:No such command '|No such option(?:: | ')|Invalid value for |"
+    r"Missing (?:option|argument|parameter)\b|Got unexpected extra arguments? \(|"
+    r"Option '[^']*' (?:requires an argument|does not take a value))")
+
+
+def failure_kind(kind: "object", usage_error: bool) -> str:
+    """THE rule for a row's kind (D4b, shared with 33.2): `skew` when its stderr is a usage
+    error, else the written kind; an absent or unknown kind reads `dispatcher`, as before."""
+    if usage_error:
+        return "skew"
+    return kind if isinstance(kind, str) and kind in FAILURE_KINDS else "dispatcher"
+
+
 def _failure_kind(row: dict) -> str:
-    k = row.get("kind")
-    return k if k in FAILURE_KINDS else "dispatcher"
+    return failure_kind(row.get("kind"),
+                        bool(USAGE_ERROR_RE.search(str(row.get("stderr") or ""))))
+
+
+# CF2's key in the report state (D4b): `{"runtime": "<version>", "misses": [sorted names]}`, what
+# the capability line last said. No count and no position, so 33.2's rotation never resets it.
+CAPABILITY_SAID_KEY = "capability_said"
+
+
+def usage_error_line(rows: "list[dict]", version: str) -> str:
+    """D4's line for new `skew` rows when the config names no miss: the calls the hook runtime
+    rejected as usage errors, since the first, the last's hook and cause, newest."""
+    n, last = len(rows), rows[-1]
+    return (f"rmx hooks: {n} call{'' if n == 1 else 's'} rejected as usage errors by the hook "
+            f"runtime (rmx {version}) since {_row_ts(rows[0])} (last: {last.get('hook') or '?'}: "
+            f"{_row_cause(last)}), newest {_row_ts(last)}")
 
 
 def _said_rows(state: dict) -> int:
@@ -3465,7 +3539,7 @@ def _said_rows(state: dict) -> int:
     return known
 
 
-def failure_report(root: Path) -> "tuple[list[str], list[str]]":
+def failure_report(root: Path, capability=None) -> "tuple[list[str], list[str]]":
     """(lines for stdout, problems) of the SessionStart report over `<store>/hook_failures.jsonl`
     (D8, D9): `rmx rules: dispatcher failed N time(s) since <ts> (last: <cause>)` for the
     dispatcher's rows and `rmx focus hook: N capture failure(s) since <ts> (last: <event>:
@@ -3488,12 +3562,28 @@ def failure_report(root: Path) -> "tuple[list[str], list[str]]":
     failed N times"; read per kind, the next report reset the dispatcher count (said > rows)
     and said the same rows again as agent-ledger failures.
 
-    Every line ends `, newest <ts>`, the newest row it counts (bug-473, 2026-12-01)."""
-    from refmatrix import jsonl_ledger
+    Every line ends `, newest <ts>`, the newest row it counts (bug-473, 2026-12-01).
+
+    CF2 (task-cf2 D4): `skew` rows (usage errors, `_failure_kind`) are said by `capability`,
+    `(new skew rows, the state's capability_said) -> (lines, capability_said, problems)`
+    (`capabilities.session_reporter`, which judges the config against the hook runtime), never
+    as a failure of their written kind; without it they are one usage-error line. Rows said
+    before CF2 under another kind stay said: the position (`_said_rows`) is not by kind."""
+    from refmatrix import jsonl_ledger, retention
     root = Path(root)
     if not root.is_dir():
         return [], []
-    rows, bad = jsonl_ledger.read(root / HOOK_FAILURES_REL)
+    # Task 33.2 D6 (bug-333): "new" is one count over the class's LIFETIME, all kinds together
+    # (`said_total`), never a position in the live file: rotation cuts the live file at every
+    # close, and the old position (reset to 0 when the file was shorter) said the whole new
+    # live file again after each one. The legacy `rows` and per-kind keys stay written over the
+    # live file alone, which is all a release before 33.2 reads (a rollback re-says at most
+    # once).
+    live_rows, live_bad = jsonl_ledger.read(root / HOOK_FAILURES_REL)
+    units = retention.class_units(root, HOOK_FAILURES_REL)
+    unit_counts = [u.count() for u in units]
+    total = sum(n for n, _b in unit_counts)
+    total_bad = sum(b for _n, b in unit_counts)
     sp = root / FAILURES_REPORTED_REL
     try:
         state = json.loads(sp.read_text(encoding="utf-8"))
@@ -3503,55 +3593,128 @@ def failure_report(root: Path) -> "tuple[list[str], list[str]]":
         state = {}
     except (OSError, ValueError):
         state = {}
-    said = _said_rows(state)
-    if said > len(rows):
-        said = 0                      # the file was cut: count from its start
+    st_total = state.get("said_total")
+    said = (st_total if isinstance(st_total, int) and not isinstance(st_total, bool)
+            and st_total >= 0 else _said_rows(state))     # D6 point 5: the first 33.2 report
     lines: "list[str]" = []
-    new_state = dict(state, rows=len(rows))
+    problems: "list[str]" = []
+    if total < said:
+        # D6 point 4, the clamp (shared with CF2's D4b): a state copied from another store, a
+        # hand edit, or a rollback that kept `said_total` from a newer class
+        lines.append(f"rmx rules: failure report state said {said} rows, the class holds "
+                     f"{total}; reset, nothing said")
+        said = total
+    # The newest (total - said) rows in class order: read raw while their file is on disk;
+    # a removed segment's rows exist only as its rollup counts (D6 point 2).
+    need = total - said
+    picked: "list[tuple[str, object]]" = []
+    for u, (n, _b) in zip(reversed(units), reversed(unit_counts)):
+        if need <= 0:
+            break
+        take = min(need, n)
+        if u.path is None:
+            left, part = take, {}
+            for ck in sorted(u.counts, key=lambda c: (str(c[0]), c[1])):
+                got = min(left, u.counts[ck])
+                if got:
+                    part[ck] = got
+                    left -= got
+            picked.append(("removed", (u, part)))
+        else:
+            picked.append(("raw", u.newest(take)))
+        need -= take
+    picked.reverse()
+    new_rows: "list[dict]" = []
+    removed: "dict[str, list]" = {}            # kind -> [rows, oldest first day]
+    for what, val in picked:
+        if what == "raw":
+            new_rows += val  # type: ignore[operator]
+        else:
+            u, part = val  # type: ignore[misc]
+            for (k, ue), c in part.items():
+                kind = failure_kind(k, ue)
+                cur = removed.setdefault(kind, [0, None])
+                cur[0] += c
+                if u.first_day and (cur[1] is None or u.first_day < cur[1]):
+                    cur[1] = u.first_day
+    new_state = dict(state, rows=len(live_rows))
+    live_kinds = [_failure_kind(r) for r in live_rows]
+    kinds = [_failure_kind(r) for r in new_rows]
     for kind in FAILURE_KINDS:
-        new_state[kind] = sum(1 for r in rows if _failure_kind(r) == kind)
-        new = [r for r in rows[said:] if _failure_kind(r) == kind]
-        if not new:
+        new_state[kind] = sum(1 for k in live_kinds if k == kind)
+        new = [r for r, k in zip(new_rows, kinds) if k == kind]
+        gone, gone_day = removed.get(kind, [0, None])
+        if kind == "skew":
+            if capability is not None:
+                cl, key, cp = capability(new, state.get(CAPABILITY_SAID_KEY))
+                lines += cl
+                problems += cp
+                new_state[CAPABILITY_SAID_KEY] = key
+            elif new:
+                from refmatrix import __version__
+                lines.append(usage_error_line(new, __version__))
+            if gone:
+                lines.append(f"rmx hooks: {gone} call{'' if gone == 1 else 's'} rejected as "
+                             f"usage errors since {gone_day or '?'}, in a segment removed "
+                             f"before this report")
             continue
-        n = len(new)
+        if not new and not gone:
+            continue
+        n = len(new) + gone
+        last = new[-1] if new else {}
         # bug-473 (2026-12-01): `since` names the first row; without the newest row's time a
         # line of rows from before a fix reads as a live failure. Every line ends with it.
-        newest = f", newest {_row_ts(new[-1])}"
+        newest = f", newest {_row_ts(new[-1])}" if new else ""
+        since = (gone_day or "?") if gone else _row_ts(new[0])
+        if gone:
+            since += f", {gone} of them in a segment removed before this report"
+        cause = _row_cause(last) if new else "the rows' causes left with the segment"
         if kind == "dispatcher":
             lines.append(f"rmx rules: dispatcher failed {n} time{'' if n == 1 else 's'} since "
-                         f"{_row_ts(new[0])} (last: {_row_cause(new[-1])}){newest}")
+                         f"{since} (last: {cause}){newest}")
         elif kind == "agents":
             lines.append(f"rmx handoff agent: {n} agent-ledger failure{'' if n == 1 else 's'} "
-                         f"since {_row_ts(new[0])} (last: {new[-1].get('event') or '?'}: "
-                         f"{_row_cause(new[-1])}){newest}")
-        elif kind == "handoff":
-            last = new[-1]
-            cause = ("the memory ingest job was not started; the post-compaction pointer "
-                     "names why" if last.get("hook") == PRECOMPACT_BRIDGE_HOOK
-                     else _row_cause(last))
-            lines.append(f"rmx handoff: {n} compaction hook failure{'' if n == 1 else 's'} "
-                         f"since {_row_ts(new[0])} (last: {last.get('event') or '?'}: "
+                         f"since {since} (last: {last.get('event') or '?'}: "
                          f"{cause}){newest}")
+        elif kind == "handoff":
+            hcause = ("the memory ingest job was not started; the post-compaction pointer "
+                      "names why" if last.get("hook") == PRECOMPACT_BRIDGE_HOOK else cause)
+            lines.append(f"rmx handoff: {n} compaction hook failure{'' if n == 1 else 's'} "
+                         f"since {since} (last: {last.get('event') or '?'}: "
+                         f"{hcause}){newest}")
         elif kind == "hook":
-            last = new[-1]
             lines.append(f"rmx hooks: {n} hook command failure{'' if n == 1 else 's'} since "
-                         f"{_row_ts(new[0])} (last: {last.get('event') or '?'}: "
-                         f"{last.get('hook') or '?'}: {_row_cause(last)}){newest}")
+                         f"{since} (last: {last.get('event') or '?'}: "
+                         f"{last.get('hook') or '?'}: {cause}){newest}")
         elif kind == "report":
-            last = new[-1]
             lines.append(f"rmx hook reports: {n} report{'' if n == 1 else 's'} since "
-                         f"{_row_ts(new[0])} (last: {last.get('hook') or '?'}: "
-                         f"{_row_cause(last)}){newest}")
+                         f"{since} (last: {last.get('hook') or '?'}: "
+                         f"{cause}){newest}")
         else:
             lines.append(f"rmx focus hook: {n} capture failure{'' if n == 1 else 's'} since "
-                         f"{_row_ts(new[0])} (last: {new[-1].get('event') or '?'}: "
-                         f"{_row_cause(new[-1])}){newest}")
-    said_bad = state.get("unreadable") if isinstance(state.get("unreadable"), int) else 0
-    new_state["unreadable"] = bad
-    if bad > said_bad:
-        lines.append(f"rmx rules: {bad - said_bad} unreadable line(s) in "
+                         f"{since} (last: {last.get('event') or '?'}: "
+                         f"{cause}){newest}")
+    # D6 point 3: `lifetime` ({kind: rows} over the whole class under today's rule) is for
+    # display only, never subtracted
+    lifetime: "dict[str, int]" = {}
+    for u in units:
+        if u.path is None or u.start:
+            for (k, ue), c in u.counts.items():
+                kk = failure_kind(k, ue)
+                lifetime[kk] = lifetime.get(kk, 0) + c
+        for r in u.tail()[0]:
+            kk = _failure_kind(r)
+            lifetime[kk] = lifetime.get(kk, 0) + 1
+    new_state["said_total"] = total
+    new_state["lifetime"] = lifetime
+    st_bad = state.get("unreadable_total")
+    said_bad = (st_bad if isinstance(st_bad, int) else
+                state.get("unreadable") if isinstance(state.get("unreadable"), int) else 0)
+    new_state["unreadable"] = live_bad
+    new_state["unreadable_total"] = total_bad
+    if total_bad > said_bad:
+        lines.append(f"rmx rules: {total_bad - said_bad} unreadable line(s) in "
                      f"{root / HOOK_FAILURES_REL}")
-    problems: "list[str]" = []
     if new_state != state:
         tmp = sp.with_name(f"{sp.name}.{os.getpid()}.tmp")
         try:

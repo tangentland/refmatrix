@@ -1720,3 +1720,174 @@ def test_a_plain_docs_lenient_anchor_drops_an_edited_away_term_on_sync(proj_inpr
     assert not stale, f"after the edit's rmx sync, zoo.md's anchors keep {stale}"
     touched = [t for a in kept for t in _events_naming(_events_after(root, mark), a)]
     assert not touched, f"the unchanged anchor(s) {kept} logged {touched}"
+
+
+# =============================================================================================
+# 35.0's fix round, bsd-350 pass 2 (350-B1 narrowed; the lead's A5): the background flushes and
+# the daemon legs. The watch flush (`_sync_watch_batch`) and the async flush
+# (`_op_flush_queue_async`) run `sync_files` with no terminal and dropped `gmd_report` and
+# `gmd_stats`: their surface is the `sync.log` line `_sync_paths` writes, which said
+# `paths=1 +1 ~0 -0 touched=1 semantic=False` for a doc with an unresolved commit ref. The
+# ruling: each nonzero counter is a ` <name>=<n>` token on that line. The pins below hold the
+# daemon legs green-350's B1 fix built (D1 the op's `gmd_report`, D2 its per-op reset, R1 the
+# refused sync's error, X6 the foreground watcher), each killed by bsd-350's survivor bundle.
+# =============================================================================================
+
+def _commit_doc(n: int = 0) -> str:
+    """A 0.2 doc citing a commit no git answers for: the pass counts `commit_unresolved` 1."""
+    return ('---\ngmd: "0.2"\nid: cdoc\ntitle: "C"\ntags: [t]\n---\n\n# C {#root}\n\n'
+            f"Fixed in [[commit:deadbeefcafe]], revision {n}.\n")
+
+
+def _sync_log(root: Path) -> list:
+    p = root / "sync.log"
+    return p.read_text().splitlines() if p.exists() else []
+
+
+def _token(line: str, name: str) -> "int | None":
+    m = re.search(rf"(?:^|\s){re.escape(name)}=(\d+)(?=\s|$)", line)
+    return int(m.group(1)) if m else None
+
+
+def _one_line(text: str) -> str:
+    return " ".join(text.split())
+
+
+@pytest.mark.timeout(300)
+def test_a5_a_watch_flush_writes_the_counters_on_its_sync_log_line(proj_watched):
+    """A real watching daemon flushes a 0.2 doc citing `[[commit:deadbeefcafe]]`; the
+    `sync.log` line of that flush carries ` commit_unresolved=1` (the A5 ruling). The poll
+    re-writes the doc (each write a fresh fs event: the first can land before the observer is
+    scheduled)."""
+    base, proj, root = proj_watched
+    c = proj / "docs" / "c.md"
+    _spawn_watching(root, proj)
+    seen, n0 = len(_log_lines(root)), len(_sync_log(root))
+    deadline = time.monotonic() + 120.0
+    n = 0
+    while time.monotonic() < deadline:
+        if any("watch flush" in ln for ln in _log_lines(root)[seen:]):
+            break
+        n += 1
+        _write(c, _commit_doc(n))
+        for _ in range(15):
+            time.sleep(0.2)
+            if any("watch flush" in ln for ln in _log_lines(root)[seen:]):
+                break
+    flushed = [ln for ln in _log_lines(root)[seen:] if "watch flush" in ln]
+    assert flushed and not any("failed" in ln for ln in flushed), \
+        f"fixture: no clean watch flush in 120 s: {flushed or _log_lines(root)[-10:]}"
+    new = _sync_log(root)[n0:]
+    assert new, f"fixture: the watch flush wrote no sync.log line: {flushed}"
+    assert any(_token(ln, "commit_unresolved") == 1 for ln in new), \
+        f"the watch flush's sync.log line does not carry commit_unresolved=1:\n" + "\n".join(new)
+
+
+@pytest.mark.timeout(240)
+def test_a5_an_async_flush_writes_the_counters_on_its_sync_log_line(proj_daemon):
+    """The same doc, queued and flushed by the daemon's `flush_queue_async` op (what the Edit,
+    Stop and SessionStart hooks dial): the flush's `sync.log` line carries
+    ` commit_unresolved=1`."""
+    from refmatrix.sync import enqueue
+    base, proj, root = proj_daemon
+    c = _write(proj / "docs" / "c.md", _commit_doc())
+    n0 = len(_sync_log(root))
+    enqueue(root, [str(c.resolve())])
+    resp = dm.call(root, "flush_queue_async", {"project_root": str(proj), "semantic": False},
+                   timeout=30.0, retries=0)
+    assert resp.get("ok") and resp["result"].get("queued"), \
+        f"fixture: the async flush was not queued: {resp}"
+    deadline = time.monotonic() + 60.0
+    mine: list = []
+    while time.monotonic() < deadline:
+        mine = [ln for ln in _sync_log(root)[n0:] if " paths=1 " in f" {ln} "]
+        if mine:
+            break
+        time.sleep(0.3)
+    assert mine, ("fixture: no sync.log line for the one queued path in 60 s; rmxd.log tail:\n"
+                  + "\n".join(_log_lines(root)[-10:]))
+    assert _token(mine[0], "commit_unresolved") == 1, \
+        f"the async flush's sync.log line does not carry commit_unresolved=1:\n{mine[0]}"
+
+
+@pytest.mark.timeout(300)
+def test_a5_pin_daemon_up_ingest_prints_this_ops_report_once(proj_daemon):
+    """D1, D2: `rmx ingest <proj>` with the daemon up prints the GMD pass's report from the
+    `ingest_path` op's `gmd_report`, and the op resets the report list per op, so the second
+    ingest (after an edit) prints exactly one report, with its own commit_unresolved line.
+    Mutants (f84d4c3e): MUT-D1 the op drops `gmd_report`; MUT-D2 the per-op reset goes."""
+    base, proj, root = proj_daemon
+    c = _write(proj / "docs" / "c.md", _commit_doc(1))
+    first = _invoke(["ingest", proj])
+    _write(c, _commit_doc(2))
+    second = _one_line(_invoke(["ingest", proj]))
+    assert dm.ping(root), "fixture: the daemon went down; this is the daemon leg"
+    heads = re.findall(r"ingested \d+ doc\(s\), \d+ node\(s\)", second)
+    commits = re.findall(r"commit refs unresolved: 1 ", second)
+    assert len(heads) == 1 and len(commits) == 1, (
+        f"the second daemon-up `rmx ingest` printed {len(heads)} report(s) and {len(commits)} "
+        f"commit_unresolved line(s), want 1 and 1:\nfirst:\n{first}\nsecond:\n{second}")
+
+
+@pytest.mark.timeout(240)
+def test_a5_pin_a_refused_daemon_sync_error_carries_the_report(proj_daemon):
+    """R1: a daemon-up `rmx sync -f` with one refused GMD file (a list title) and one healthy
+    0.2 doc fails (exit 1) and its error still carries the pass's report: on the daemon route
+    the raise replaces the result, so the error is the only surface. Mutant (f84d4c3e): MUT-R1
+    `raise_if_refused` drops the report from `SyncRefusedError`."""
+    base, proj, root = proj_daemon
+    c = _write(proj / "docs" / "c.md", _commit_doc())
+    bad = _write(proj / "docs" / "bad.md", '---\ngmd: "0.1"\nid: bad\ntitle: [x, y]\ntags: [t]\n'
+                                            "---\n\n# Bad {#root}\n\nBad.\n")
+    r = CliRunner().invoke(cli_mod.main, ["sync", "--project-root", str(proj), "-f",
+                                          str(c.resolve()), "-f", str(bad.resolve())])
+    text = _one_line(r.output)
+    assert dm.ping(root), "fixture: the daemon went down; this is the daemon leg"
+    assert r.exit_code == 1 and "refused" in text, \
+        f"fixture: the sync was not refused (exit {r.exit_code}):\n{r.output}"
+    assert "commit refs unresolved: 1 " in text, \
+        f"the refused daemon sync's error does not carry the GMD report:\n{r.output}"
+
+
+@pytest.mark.timeout(240)
+def test_a5_pin_foreground_watch_prints_the_report(proj_inproc):
+    """X6: `rmx watch <proj>` (no daemon) prints the GMD pass's report for a batch, so a 0.2
+    doc's unresolved commit ref reaches the terminal. Run as a child, the way a user runs it.
+    Mutant (f84d4c3e): MUT-X6 the watcher's `_say_gmd_report(report)` goes."""
+    import signal
+    import subprocess
+    import sys
+    from tests.test_sync_fails_loudly import _cli_env
+    base, proj, root = proj_inproc
+    c = proj / "docs" / "c.md"
+    env = _cli_env(root)
+    log = base / "watch.out"
+    with log.open("w") as fh:
+        p = subprocess.Popen([sys.executable, "-m", "refmatrix.cli", "watch", "--debounce",
+                              "100", str(proj)], stdout=fh, stderr=subprocess.STDOUT,
+                             cwd=str(proj), env=env)
+    rmx_sandbox.register_spawn(p.pid, root, "35.0 A5 X6 foreground rmx watch")
+    try:
+        deadline = time.monotonic() + 120.0
+        n = 0
+        while time.monotonic() < deadline:
+            text = log.read_text(errors="replace")
+            if "synced" in text:
+                break
+            if "watching" in text:
+                n += 1
+                _write(c, _commit_doc(n))
+            time.sleep(1.5)
+        time.sleep(0.5)  # the batch's report lines follow its `synced` line
+        text = log.read_text(errors="replace")
+        assert "synced" in text, f"fixture: the watcher synced no batch in 120 s:\n{text}"
+    finally:
+        p.send_signal(signal.SIGTERM)
+        try:
+            p.wait(timeout=20)
+        except subprocess.TimeoutExpired:
+            p.kill()
+            p.wait(timeout=10)
+    text = log.read_text(errors="replace")
+    assert "commit refs unresolved: 1 " in _one_line(text), \
+        f"the foreground watcher's batch does not print the GMD report:\n{text}"

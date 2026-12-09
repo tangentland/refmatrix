@@ -9,11 +9,10 @@ metadata:
 
 # Session Handoff for refmatrix {#root}
 
-Date: 2026-12-07 (session 5228aee2, after its compaction; a full save before the user restarts
-the session to load the 0.93.1 mod). The previous handoff is archived as
-[[handoff-030-2809b002-0910-deployed]].
+Date: 2026-12-09 (session 67d35b17, after a compaction; a full save by `/save-state`). The
+previous handoff is archived as [[handoff-031-5228aee2-0931-deployed]].
 
-rel: supersedes -> [[handoff-030-2809b002-0910-deployed]]
+rel: supersedes -> [[handoff-031-5228aee2-0931-deployed]]
 rel: depends-on -> [[plan-of-plans#queue]]
 rel: depends-on -> [[plan-34-negation]]
 
@@ -23,56 +22,40 @@ rel: depends-on -> [[plan-34-negation]]
 deployed, and `main` plus the tags `rmx--v0.92.0`, `rmx--v0.93.0`, `rmx--v0.93.1` pushed (the lead, on the
 user's word, L590). {#active-goal-body}
 
-- **Agents running** (one row each: name · type · branch · clone · base · artifact · brief):
-  - green-350 · ch-builder (GREEN of 35.0) · `green-350` · `/Volumes/littlebig/refmatrix-green-350`
-    (+ upstream clone `/Volumes/littlebig/gmd-green-350`, its `0b8b0dc` live in `~/claude_tools/gmd`) ·
-    base `e8897ecf`, verify green at `43b76c75` · its 61 mutants as queues (refs `g350-mut-<n>`), then
-    `workflow/implementation_summaries/green-350.md` · `workflow/agents/green-350.md` (A1, A2).
-  - red-331 · ch-builder (RED of fix round 331b, bsd-331's B1/B2 + S1, S3, M2) · `red-331b` ·
-    `/Volumes/littlebig/refmatrix-red-331` · base `8c40228d` · tests failing there +
-    `workflow/implementation_summaries/red-331b.md` · `workflow/agents/red-331.md` (A4, cumulative limits).
-- **Waiting, idle:** green-331 (A3: GREEN of 331b, starts on the lead's message naming red-331b's sha;
-  clone `/Volumes/littlebig/refmatrix-green-331`, head `8c40228d`); bsd-331 (pass 2 after green-331's
-  fix; clone `/Volumes/littlebig/refmatrix-bsd-331`, report `workflow/bullshit/bsd-331-8c40228d.md`);
-  green-332 parked until CF2 merges (clone `/Volumes/littlebig/refmatrix-green-332` at `9aca6315`).
-- **Merged today:** chg-lc (`a75291fe`), chg-w1 (`be7abd88`), arch-wh's three specs (`d93815b3`:
-  row wh, 36.9 with L593's memory migration, 36.10). Pending user decisions: (1) answered: L594, POP row gx (graph usefulness and use, an exploration); (2) answered: L595, no raw-log pull arm; (3) answered: L596, the memory migration on this project's dir only.
-- **Done (L590, L591):** the littlebig cull (153 archived and removed, archive
-  `/Volumes/littlebig/refmatrix-archive-2026-12-07`); window 1 judged ([[window1-review-2026-12-07]]): two
-  guards to `deny` and bug-660-663 in 0.94.0; the limits keep their defaults.
-- **0.94.0:** bug-488's fix in row lc (deny only a further lane start at the limit, L590); fix-cc first,
-  then the first wave (33.1, 33.2, 35.0, 35.3, 35.4, 6b's groups). Next Q is Q351; next L is L601; next
-  bug is bug-678 (bug-665 allocated to green-331, A2).
+- **Agents running** (2026-12-09, session 67d35b17; name · type · branch · clone · base · brief, amendments in the clone's brief, L610):
+  - green-332 · ch-builder (GREEN of 33.2, telemetry retention) · `green-332` · `/Volumes/littlebig/refmatrix-green-332` · `9aca6315` + master `f45abc1f` · clone brief at `1de98cc7`; built at `455294a0`, mutant queue running; merges red-332 `59326274` (R7 `22a15e41`, R4 `f78b7389`) before its final guarded run.
+  - fix-667 · ch-builder (bug-667, additive: node edges added, concept links kept, bare-anchor concepts marked noise; L598, L622) · `fix-667` · `/Volumes/littlebig/refmatrix-fix-667` · `7f565a58` · `workflow/agents/fix-667.md` + its Ruling (`1ef0a9fa`).
+  - fix-261 · ch-builder (bug-261: every `.refmatrix/` gets a `.gitignore` of `*`) · `fix-261` · `/Volumes/littlebig/refmatrix-fix-261` · `7f565a58` · `workflow/agents/fix-261.md`.
+- **Idle, done today:** arch-365 (36.5's spec, approved), meas-struct (structure blocks, B = 6 KB), red-332, fix-541 (merged), chg-guards (merged), green-cf2 and bsd-cf2 (CF2 merged).
+- **0.94.0, narrowed by L622 (ship this week; usage 83% of the week on 2026-12-09):** state in [[plan-of-plans#queue]] rows 6b and 1o and the releases row. Next: merge green-332, fix-667 and fix-261; one ch-bsd release pass over the merges with no pass of their own (33.2's L559 pass folded in); the go / no-go list; the cut, the full suite on `rmxtest7`; the deploy with fix-677 and fix-680 merged in its step, the cleanup, `rmx ingest` and the GMD re-derive.
+- **Rulings this session:** L617-L622. Next L is L623; next bug bug-724.
+- **Not this release:** plan-36 work waits for the deploy (L621, L622); `~/bin/claude-local` runs Claude Code on the local LM Studio model ([[reference_claude_local_launcher]]).
 
 ## This session {#did}
 
-- 0.93.1: full-0931 (8 failed: 2 known, 6 the release's own drift: bug-654, 655, 656), the
-  user's GO (Q340, L581), the deploy (daemon, hub, 7 stores, the fleet's hooks; live recall 2.25 s
-  where 0.93.0 timed out at 5 s), the tag, fix-pins merged.
-- rep-365's A5 ranking round merged (no single order clears 11/13 of 46; strength and BM25
-  reach disjoint rows; split block 19/46 post hoc); the POP brought current (`7ca90500`).
-- Rulings L578-L585: a bug's site as `<sha>:<path>:<line> (<qualname>)` with an uncapped unique
-  locator (L578, L579, L582, L583), layered locators measured first (L584), lessons become
-  checks at the action in 0.94.0 (L580), every memory and lesson carries a typed scope from a
-  closed list with `applies-when` and write-time fingerprints (L581, L582, L585).
-- bug-657 (a 35-minute embed-worker stall in one test), bug-658 (a teammate's mod tool call
-  found no handler right after the deploy; reproduce or withdraw); bug-488 seen 4. {#did-body}
+- Merged: CF2 (0930-CF1's class fix, `69b348ef`, bug-593 fixed) and bsd-cf2's report
+  (`c45a7adf`; cf2-B1 and 0930-CF1 closed), 36.5's spec (approved, re-approved under L620:
+  `9b75c133`, `e8d7cc76`), meas-struct's structure replay (`0923d3af`), chg-guards (bug-722,
+  `f39797e8`, `7b81d73c`), fix-541 (bug-541, `cf5446f1`).
+- Rulings L617-L622: 36.5 is the agent-start pack (L617); bug-541 fixed now, bug-677's fix
+  merges at the deploy (L618); the start block measured at 4, 6 and 8 KB and the primer at the
+  first tool call (L619, L620; B = 6 KB); bets, not verdicts, 36.9 and 36.10 back (L621);
+  0.94.0 narrowed to ship this week (L622).
+- meas-struct: neither structure block nor the relational form passes; SP-36.1 reaches 28, 32,
+  37 of 89 at 4, 6, 8 KB against the unscoped block's 17, 27, 36.
+- `~/bin/claude-local` written and tested (the local LM Studio model only). {#did-body}
 
 ## Loose ends {#loose-ends}
 
-- **0.94.0 can start now** (0.93.1 is deployed): fix-cc merges first (POP row cc); then the
-  builds of 35.0, 35.3, 35.4, 33.1, 33.2, CF2, 26.5, 34.2, L580's checks (row lc) and
-  `scripts/bug-site.py` (row wh), and the lead applies 6b's table to the fix groups.
-- This session still runs the 0.93.0 mod (`rmx mod status`); the restart loads 0.93.1 and its
-  10 s prompt-recall budget.
-- The nightly suite's next run (02:00) is the first comparable baseline (POP row nt).
-- `MEMORY.md` near its 24,000-char cap; the curator queue holds ~250 undrained changes.
+- 0.94.0's remaining steps are in [[plan-of-plans#queue]] row 6b's next and the releases row.
+- bug-723 (the enqueue loop keeps the last exit status) waits for a second sighting (L599).
+- The deploy runs the GMD re-derive for bug-667 (its command from fix-667) after `rmx ingest`.
 
 ## Resume {#resume}
 
-1. `rmx recall-state`; read this file and [[plan-of-plans#queue]] rows 6, 36, wh and lc.
-2. Take each row's **Next** in order.
+1. `rmx recall-state`; read this file and [[plan-of-plans#queue]] rows 6b, 1o and 36.
+2. Wait for green-332, fix-667 and fix-261; read each diff and merge; then the release pass.
 3. The user pushes (commits ahead of `origin/main`; `git log origin/main..master`), and the tag
-   after `claude plugin tag mod`.
+   after `claude plugin tag mod` at the release.
 
 {#resume-body}

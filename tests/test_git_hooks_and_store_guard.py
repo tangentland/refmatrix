@@ -1740,7 +1740,7 @@ def test_every_in_process_writer_still_writes_an_untracked_catalog(writable_stor
 
 # ---- folded from test_bug212_r4_red.py: bug-212 r4 RED: ch-bsd r2 (`workflow/bullshit/2026-11-13-1556-bug212-r2-r3-67f55cb.md`, DI 
 
-# bug-417: a repo-wide guard; every lane run carries the file (scripts/repo-guards.py)
+# bug-417: a repo-wide guard; scripts/repo-guards.py adds it to a run by its labels
 
 
 SRC = Path(__file__).resolve().parents[1] / "src" / "refmatrix"
@@ -1809,7 +1809,7 @@ CLI_WRITERS = {
 }
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code")
 @pytest.mark.timeout(300)
 @pytest.mark.parametrize("writer", list(CLI_WRITERS))
 def test_every_cli_writer_outside_store_rw_refuses_a_git_tracked_catalog(tracked_repo, writer):
@@ -1826,7 +1826,7 @@ def test_every_cli_writer_outside_store_rw_refuses_a_git_tracked_catalog(tracked
     _assert_refused_cli(repo, layout, f"`rmx {' '.join(argv)}`", r, before)
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code")
 @pytest.mark.timeout(300)
 def test_the_mcp_memory_add_fallback_refuses_a_git_tracked_catalog(tracked_repo):
     """b-1: MCP `rmx_memory_add` with no daemon falls back to `mcp._t_memory_add`'s own
@@ -1880,7 +1880,7 @@ print(json.dumps(handoff._promote_digest(root, s), default=str))
 """
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code")
 @pytest.mark.timeout(300)
 def test_the_save_state_promote_fallback_refuses_a_git_tracked_catalog(tracked_repo):
     """b-1: `handoff._promote_digest` (save-state's STM promote) with no daemon opens
@@ -2152,7 +2152,7 @@ def _calls_in(module: str, qualname: str) -> set[str]:
     return calls
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code")
 def test_the_census_scanner_sees_the_known_openers():
     """The scanner is proven to FIND opens before its silence means anything (a gate over a
     clean corpus cannot tell you it stopped checking): one known site from EACH family --
@@ -2220,7 +2220,7 @@ def not_a_catalog(root):
 """
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code")
 def test_the_census_scanner_finds_every_family_in_a_synthetic_module():
     """Y6 (ch-bsd r4 m-1, L95): the alias logic was unpinned -- `_store_aliases` returning
     `{"Store"}` left every census test green, because the one aliased site in src/ had been
@@ -2275,7 +2275,7 @@ def write_bytes_elsewhere_ok(root):
 """
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code")
 def test_the_census_scanner_finds_the_copy_family_on_the_destination():
     """m-3 (ch-bsd r5, L98, 2026-11-14): `shutil.copy` / `copy2` / `copyfile` / `copyfileobj`
     and `Path.write_bytes` ONTO a writer-catalog path replace its bytes as surely as a rename,
@@ -2294,7 +2294,7 @@ def test_the_census_scanner_finds_the_copy_family_on_the_destination():
     assert not false, f"the scanner flagged copies that write no writer catalog: {false}"
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code")
 def test_the_census_sees_the_daemons_slot_copies():
     """m-3: the real copies onto writer slots -- the daemon's replica merge
     (`_shutil.copy2(d._replica_file("A"), slot_path)`) and its rotation bootstrap
@@ -2306,7 +2306,7 @@ def test_the_census_sees_the_daemons_slot_copies():
         assert must in seen, f"the census does not see {must}"
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code")
 def test_no_read_write_store_open_outside_the_allowlist():
     """b-1 bypass guard (L72, L95): every in-process way a writer catalog is opened read-write
     or replaced -- any family -- is allowed only in a checked opener, a library opener whose
@@ -2320,7 +2320,7 @@ def test_no_read_write_store_open_outside_the_allowlist():
         "allowlist WITH a reason:\n  " + "\n  ".join(stray))
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code")
 def test_the_allowlist_names_no_site_that_no_longer_opens():
     """The allowlist cannot outlive its sites: an entry the census no longer sees is a
     standing hole for the next one, so it fails until removed."""
@@ -2336,7 +2336,7 @@ def _library_callers() -> set[str]:
     return out
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code")
 def test_every_checked_opener_calls_the_one_store_level_check():
     """L72 + L95: ONE store-level check -- a function in store.py that asks
     `git_tracked_catalogs` and refuses -- called by every checked opener and by every caller
@@ -2358,7 +2358,7 @@ def test_every_checked_opener_calls_the_one_store_level_check():
                          f"{sorted(checks)} (directly or via one wrapper): {missing}")
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code")
 def test_daemon_only_sites_are_called_only_from_the_daemon():
     """`replica_merge:merge_slots` is allowed unchecked as daemon-only; that reason is held
     here, not asserted in a comment: every caller lives in daemon.py."""
@@ -2420,7 +2420,7 @@ def _run_bounded(argv: list[str], *, cwd: Path, env: dict,
     return subprocess.CompletedProcess(argv, p.returncode, out, err)
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code")
 @pytest.mark.timeout(180)
 @pytest.mark.parametrize("mode", ["all", "ls-files"], ids=["rev-parse-hangs", "ls-files-hangs"])
 def test_a_hanging_git_raises_the_check_error_within_the_timeout(tracked_repo, mode):
@@ -2450,7 +2450,7 @@ def test_a_hanging_git_raises_the_check_error_within_the_timeout(tracked_repo, m
     # the whole assertion. HANG_BOUND_S keeps its own name as the four kill bounds' value (L141).
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code")
 @pytest.mark.timeout(180)
 def test_an_in_process_writer_with_a_hanging_git_fails_loudly(tracked_repo):
     """m-3, end to end: `rmx sync --files <f>`, no daemon, `git` hanging. One `Error:` line
@@ -2479,7 +2479,7 @@ def test_an_in_process_writer_with_a_hanging_git_fails_loudly(tracked_repo):
 # m-4: `rev-parse` failure inside a repository is unknown (fail closed); the env strip is pinned
 # =============================================================================================
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code")
 def test_a_foreign_git_dir_in_the_env_does_not_hide_a_tracked_catalog(tracked_repo,
                                                                       monkeypatch):
     """m-4 / X3 (GUARD at 67f55cb -- both calls are stripped there; the mutation X3, which kept
@@ -2495,7 +2495,7 @@ def test_a_foreign_git_dir_in_the_env_does_not_hide_a_tracked_catalog(tracked_re
         f"[{layout}] with GIT_DIR=/nonexistent in the env the check answered {got}, not {want}"
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code")
 @pytest.mark.timeout(300)
 def test_a_writer_with_a_foreign_git_dir_in_the_env_still_refuses(tracked_repo):
     """m-4 / X3 end to end (GUARD at 67f55cb): `rmx sync --files <f>` with `GIT_DIR=/nonexistent`
@@ -2514,7 +2514,7 @@ def _corrupt_head(repo: Repo) -> None:
     assert rp.returncode != 0, f"fixture: rev-parse still works on a corrupt HEAD: {rp.stdout}"
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code")
 def test_a_failing_rev_parse_inside_a_repository_raises(tracked_repo):
     """m-4 (L72): a corrupted `.git/HEAD` in a repo that tracks the catalog makes `rev-parse`
     fail. A `.git` exists above the store, so the answer is UNKNOWN: `TrackedCatalogCheckError`,
@@ -2526,7 +2526,7 @@ def test_a_failing_rev_parse_inside_a_repository_raises(tracked_repo):
         pytest.fail(f"[{layout}] git_tracked_catalogs returned {got!r} with a corrupt .git/HEAD")
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code")
 @pytest.mark.timeout(300)
 def test_an_in_process_writer_in_a_repository_with_a_corrupt_head_refuses(tracked_repo):
     """m-4 end to end: `rmx sync --files <f>`, no daemon, corrupt `.git/HEAD`, catalog tracked.
@@ -2550,7 +2550,7 @@ def test_an_in_process_writer_in_a_repository_with_a_corrupt_head_refuses(tracke
 # L82 (2026-11-13): the save-state promote refusal is loud; `sync.changed_since` cannot hang
 # =============================================================================================
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code")
 @pytest.mark.timeout(300)
 @pytest.mark.parametrize("commit", [False, True], ids=["plain", "commit"])
 def test_save_state_whose_promote_is_refused_says_so_on_stderr_and_exits_non_zero(tracked_repo,
@@ -2641,7 +2641,7 @@ def ignored_store_repo():
         shutil.rmtree(base, ignore_errors=True)
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code")
 @pytest.mark.timeout(180)
 def test_changed_since_with_a_hanging_git_diff_raises_within_the_bound(ignored_store_repo):
     """L82: `sync.changed_since` (what the post-commit hook's `rmx sync --since` runs) with
@@ -2666,7 +2666,7 @@ def test_changed_since_with_a_hanging_git_diff_raises_within_the_bound(ignored_s
     assert "time" in out["msg"].lower(), f"the error does not say git timed out: {out['msg']!r}"
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code")
 @pytest.mark.timeout(180)
 def test_sync_since_with_a_hanging_git_diff_fails_loudly(ignored_store_repo):
     """L82, end to end -- the post-commit path: `rmx sync --since HEAD~1`, no daemon, an
@@ -3278,3 +3278,96 @@ def test_memory_sync_disk_deferred_behind_a_running_job_warns_on_stderr(live, mo
         f"expected ONE stderr `warning: memory bridge deferred:` line naming job {jid}\n{text}"
     assert r.exit_code == 0, f"a deferred sync-disk exited {r.exit_code}\n{text}"
     assert not _errors(r.stderr), f"a deferred sync-disk printed an `Error:` line\n{text}"
+
+
+# =============================================================================================
+# bug-261: a store dir ignores itself (`.refmatrix/.gitignore` holding `*`)
+# =============================================================================================
+# A fleet repo whose own `.gitignore` lacks `.refmatrix/` (atlftpd) left the live store untracked
+# and NOT ignored, so `git add -A` / `rmx save-state --commit` would commit the catalogs and STM
+# rings. These repos carry NO ignore rule of their own: the store dir's file is the only one.
+
+def _bare_repo(prefix: str) -> tuple[Path, Path]:
+    """A git repo `proj` with a README and no `.gitignore` anywhere, under a short root."""
+    base = Path(rmx_sandbox.short_root(prefix)).resolve()
+    proj = base / "proj"
+    proj.mkdir()
+    r = subprocess.run(["git", "-C", str(proj), "init", "-q", "--template=", "-b", "main"],
+                       env=_base_env(), capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stderr
+    (proj / "README.md").write_text("r\n", encoding="utf-8")
+    return base, proj
+
+
+def _untracked(proj: Path) -> list[str]:
+    r = subprocess.run(["git", "-C", str(proj), "status", "--porcelain", "--untracked-files=all"],
+                       env=_base_env(), capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stderr
+    return [ln[3:] for ln in r.stdout.splitlines()]
+
+
+def test_rmx_init_makes_a_store_dir_git_never_adds(monkeypatch):
+    """bug-261: `rmx init` in a repo with no ignore rule writes `.refmatrix/.gitignore` (`*`), so
+    `git status` lists nothing under `.refmatrix/` (README.md shows: no blanket rule hides it)."""
+    base, proj = _bare_repo("b261i-")
+    monkeypatch.delenv("REFMATRIX_ROOT", raising=False)
+    try:
+        r = CliRunner().invoke(cli_mod.main, ["init", "--path", str(proj), "--no-hooks",
+                                              "--no-agents"])
+        text = f"exit {r.exit_code}\n{r.output}"
+        assert r.exit_code == 0, text
+        assert (proj / ".refmatrix" / "catalog.duckdb").exists() or \
+            any((proj / ".refmatrix").glob("catalog*.duckdb")), f"no store made\n{text}"
+        listed = _untracked(proj)
+        assert "README.md" in listed, f"fixture: git lists nothing at all: {listed}"
+        leaked = [p for p in listed if p.startswith(".refmatrix")]
+        assert not leaked, f"git would add the store's files: {leaked}\n{text}"
+        assert "store gitignore: wrote" in text, text
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
+
+
+@pytest.mark.timeout(300)
+@pytest.mark.parametrize("state", ["absent", "differs"])
+@pytest.mark.parametrize("entry", ["daemon start", "install-hooks --apply"])
+def test_an_existing_store_dir_gets_its_gitignore_and_a_differing_one_is_kept(
+        entry, state, monkeypatch):
+    """bug-261: a store made before the fix (no `.gitignore` in it) gets one at the next daemon
+    start or `install-hooks --apply`; a `.gitignore` there with other rules is left as it is,
+    and the entry says so (the daemon's log, the install plan)."""
+    base, proj = _bare_repo("b261e-")
+    store = proj / ".refmatrix"
+    other = "catalog*.duckdb\n"
+    monkeypatch.delenv("REFMATRIX_ROOT", raising=False)
+    monkeypatch.setenv("PYTHONPATH", absolute_pythonpath(os.environ.get("PYTHONPATH")))
+    try:
+        s = Store(store)
+        s.init()
+        s.close()
+        gi = store / ".gitignore"
+        assert not gi.exists(), "fixture: Store.init wrote the file; the test proves nothing"
+        if state == "differs":
+            gi.write_text(other, encoding="utf-8")
+        if entry == "daemon start":
+            assert len(str(dm.socket_path(store))) < 100, dm.socket_path(store)
+            pid = dm.spawn_daemon_subprocess(store, watch_root=[])
+            assert pid and dm.ping(store), "fixture: the daemon did not come up"
+            assert dm.stop_daemon(store), "the daemon did not stop"
+            said = (store / dm.LOG_NAME).read_text(encoding="utf-8")
+        else:
+            monkeypatch.chdir(proj)
+            r = CliRunner().invoke(cli_mod.main, ["install-hooks", "--apply", "--no-git",
+                                                  "--no-claude", "--no-briefing"])
+            said = f"exit {r.exit_code}\n{r.output}"
+            assert r.exit_code == 0, said
+        if state == "absent":
+            assert gi.read_text(encoding="utf-8") == store_mod.STORE_IGNORE_BODY, said
+            leaked = [p for p in _untracked(proj) if p.startswith(".refmatrix")]
+            assert not leaked, f"[{entry}] git would add the store's files: {leaked}"
+            assert f"store gitignore: wrote {gi}" in said, f"[{entry}] not said:\n{said}"
+        else:
+            assert gi.read_text(encoding="utf-8") == other, f"[{entry}] the user's file changed"
+            assert f"store gitignore: {gi} differs" in said, f"[{entry}] not said:\n{said}"
+    finally:
+        dm.stop_daemon(store)
+        shutil.rmtree(base, ignore_errors=True)

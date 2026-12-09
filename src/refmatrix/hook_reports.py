@@ -15,15 +15,15 @@ command is recorded too.
 Engine module (ADR 0006 L1, L2): stdlib, `envknob`, `instructions` constants and
 `telemetry.invocation_source`; no `verbs`, no `cli`.
 
-bug-333 (D4): the writer never rewrites the file: one `O_APPEND` write per row, the wrapper's own
-discipline (`hooks._counted`). The rate limit bounds it. The reap and the lock stay plan-33
-33.2's, which moves both writers onto `jsonl_ledger` together.
+bug-333 (D4): the writer never rewrites the file. Task 33.2 D1 moved both writers onto the
+ledger's lock together: this one through `retention.append` (`jsonl_ledger.append_line`), the
+wrapper (`hooks._counted`) through `lockf` on the same lock file. Its rows roll into segments
+under 33.2's retention; the rate limit bounds it.
 """
 from __future__ import annotations
 
 import functools
 import json
-import os
 import re
 import sys
 import time
@@ -68,15 +68,11 @@ def _every_s() -> float:
 
 def _recent_keys(path: Path, now: float, every_s: float,
                  kind: str = KIND) -> "set[tuple[str, str]]":
-    """(hook, key) of the `kind` rows in the file's last `TAIL_BYTES` written within
-    `every_s` of `now`. A missing file has none; an unreadable one RAISES (the caller says it)."""
-    try:
-        with open(path, "rb") as fh:
-            size = fh.seek(0, os.SEEK_END)
-            fh.seek(max(0, size - TAIL_BYTES))
-            raw = fh.read()
-    except FileNotFoundError:
-        return set()
+    """(hook, key) of the `kind` rows in the class's last `TAIL_BYTES` written within
+    `every_s` of `now` (task 33.2 D5: the tail spans a rotation into the newest segment). A
+    missing file has none; an unreadable one RAISES (the caller says it)."""
+    from refmatrix import jsonl_ledger
+    raw, _capped = jsonl_ledger.tail_class_bytes(path, TAIL_BYTES)
     out: "set[tuple[str, str]]" = set()
     for ln in raw.decode("utf-8", "replace").splitlines():
         try:
@@ -131,12 +127,8 @@ def record(root: "Path | str", command: str, lines: "list[str]", *, exit: int,
         if left > 0 and i == MAX_ROWS_PER_CALL - 1:
             row["more"] = left
         out.append(json.dumps(row, ensure_ascii=False) + "\n")
-    fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o644)
-    try:
-        for r in out:
-            os.write(fd, r.encode("utf-8"))   # one O_APPEND write per row
-    finally:
-        os.close(fd)
+    from refmatrix import retention
+    retention.append(path, "".join(out))   # task 33.2 D1: one write under the ledger's lock
     return len(out)
 
 

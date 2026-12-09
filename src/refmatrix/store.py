@@ -58,6 +58,62 @@ _CONCEPT_WORD_SPLIT_RE = re.compile(r"[\s_\-]+")
 WRITER_CATALOG_FILES: tuple[str, ...] = (
     "catalog.A.duckdb", "catalog.B.duckdb", "catalog.duckdb", "catalog.db")
 
+# bug-261 (2026-11-15, fixed 2026-12-09): a fleet repo whose own `.gitignore` lacks `.refmatrix/`
+# (atlftpd; three more only on unmerged branches) leaves the live store untracked and NOT ignored,
+# so a `git add -A` or `rmx save-state --commit` would commit the catalogs, the logs and the STM
+# rings, which echo prompts. The repo's ignore rules cannot be relied on, so the store dir ignores
+# itself: `rmx init` writes the file, and every daemon start and `install-hooks --apply` adds it
+# to a store dir that lacks one. A file git already tracks stays tracked (git ignores only
+# untracked files). Only a dir named `.refmatrix` gets one: `REFMATRIX_ROOT` may name any dir, a
+# project's own top among them, where `*` would hide the whole project from git.
+STORE_IGNORE_NAME = ".gitignore"
+STORE_IGNORE_BODY = ("# written by refmatrix (bug-261): this store's catalogs, logs and STM rings"
+                     " (prompt text) are never added to git\n*\n")
+
+
+def ensure_store_gitignore(root: "Path | str") -> tuple[str, str]:
+    """Make the store dir `root` ignore itself; returns `(state, line)`.
+
+    `state` is `written` (the file made now), `present` (a file whose rules are exactly `*`),
+    `differs` (a file with other rules: left as it is, the line says so), `failed` (it could
+    not be read or written: the line says why) or `skipped` (not a `.refmatrix` dir, or no dir
+    yet). `line` is empty for `present` and `skipped`; the caller prints or logs any other."""
+    root = Path(root)
+    if root.name != ".refmatrix" or not root.is_dir():
+        return "skipped", ""
+    g = root / STORE_IGNORE_NAME
+    for _ in range(2):           # a second pass reads a file a concurrent start made first
+        try:
+            text = g.read_text(encoding="utf-8")
+        except FileNotFoundError:
+            text = None
+        except (OSError, UnicodeDecodeError) as e:
+            return "failed", (f"store gitignore: cannot read {g} ({type(e).__name__}: {e}); "
+                              f"git may add this store's files (bug-261)")
+        if text is not None:
+            rules = [s for s in (ln.strip() for ln in text.splitlines())
+                     if s and not s.startswith("#")]
+            if rules == ["*"]:
+                return "present", ""
+            return "differs", (f"store gitignore: {g} differs from refmatrix's (`*`), left as "
+                               f"it is; git may add this store's files (bug-261)")
+        try:
+            fd = os.open(str(g), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
+        except FileExistsError:
+            continue
+        except OSError as e:
+            return "failed", (f"store gitignore: cannot create {g} ({type(e).__name__}: {e}); "
+                              f"git may add this store's files (bug-261)")
+        try:
+            os.write(fd, STORE_IGNORE_BODY.encode("utf-8"))
+        except OSError as e:
+            return "failed", (f"store gitignore: cannot write {g} ({type(e).__name__}: {e}); "
+                              f"git may add this store's files (bug-261)")
+        finally:
+            os.close(fd)
+        return "written", f"store gitignore: wrote {g} (`*`): git never adds this store's files"
+    return "failed", f"store gitignore: {g} appeared and vanished twice; not checked (bug-261)"
+
 # The last release that carries the catalog conversion command the legacy-catalog refusal
 # names as its fix: `refmatrix.__version__` at task S1's base (1fadfb61), the release before
 # S1 deleted the command with the second backend.
@@ -972,13 +1028,14 @@ _DERIVE_PASS_MODULES: "dict[str, tuple]" = {
     "ingest": ("ingest.py",),
     # The Python/markdown semantic passes — same module, same extractor family.
     "semantic": ("ingest.py",),
-    # GMD: frontmatter, anchors and `rel:` edges.
-    "gmd": ("ingest_gmd.py",),
+    # GMD: frontmatter, anchors and `rel:` edges. `gmd_syntax.py` holds the parser's edge-line
+    # patterns since task 34.2 D3 (2026-12-08): an edit there changes the edges the pass reads.
+    "gmd": ("ingest_gmd.py", "gmd_syntax.py"),
     # Claude Code session JSONLs -> GMD cards -> the sessions partition
     # (task 15.4). Two modules because the pass is two stages: the card is
     # written by `session_ingest.py` and indexed by `ingest_gmd.py`, and a
     # change to either one changes what the sessions graph contains.
-    "sessions": ("session_ingest.py", "ingest_gmd.py"),
+    "sessions": ("session_ingest.py", "ingest_gmd.py", "gmd_syntax.py"),
     # Dense vectors. `embedder.py` decides WHICH TEXT a row is embedded from —
     # the defect that made code retrieval search filenames lived there
     # (`project_dense_was_searching_filenames`) — and `vectors.py` writes the
@@ -2478,16 +2535,19 @@ class Store:
         # invalidated catalog) does not skip the connection close that
         # actually releases the file lock. Without this, a failed
         # rotation/refresh leaves the slot file locked for the rest of
-        # the process's lifetime.
+        # the process's lifetime. Each failed step is recorded in
+        # `close_errors` (bug-538), never raised: a caller that must say
+        # it (the daemon's read path, `_close_read_store`) reads it.
+        self.close_errors: list[str] = []
         try:
             self.flush_fragments()
-        except Exception:
-            pass
+        except Exception as exc:  # noqa: BLE001 -- recorded in close_errors
+            self.close_errors.append(f"flush_fragments: {type(exc).__name__}: {exc}")
         if self._conn is not None:
             try:
                 self._conn.close()
-            except Exception:
-                pass
+            except Exception as exc:  # noqa: BLE001 -- recorded in close_errors
+                self.close_errors.append(f"connection close: {type(exc).__name__}: {exc}")
             self._conn = None
 
     # ---- entities / concepts ----------------------------------------------
@@ -5267,19 +5327,38 @@ class Store:
                 protects = self._link_protect_buffer
                 self._link_buffer = None
                 self._link_protect_buffer = None
-                if items:
-                    self.bulk_link(items)
-                if protects:
-                    con = self._connect()
-                    ids = sorted({i for pair in protects for i in pair})
-                    placeholders = ",".join("?" * len(ids))
-                    con.execute(
-                        f"UPDATE entities SET protected = 1 "
-                        f"WHERE id IN ({placeholders})",
-                        ids,
-                    )
-                    self._maybe_commit(con)
+                self._write_buffered_links(items, protects)
         return _scope()
+
+    def flush_deferred_links(self) -> int:
+        """Write what an open `deferred_links()` scope has buffered so far, now, and keep the
+        scope open; returns the links written (0 outside a scope). For a caller that reads its
+        own writes mid-scope: `rmx sync` and the background flushes hold one scope around the
+        whole GMD pass, so `judge_bare_anchor_noise` read `entity_links` before the pass's
+        wikilink `mentions` and `denotes` were in it, and marked nothing on those routes
+        (bug-734, fix-0940c, 2026-12-09). Same write as the scope's exit, same transaction."""
+        if self._link_buffer is None:
+            return 0
+        items, protects = self._link_buffer, self._link_protect_buffer
+        self._link_buffer, self._link_protect_buffer = [], []
+        self._write_buffered_links(items, protects)
+        return len(items)
+
+    def _write_buffered_links(self, items, protects) -> None:
+        """THE write of a `deferred_links()` buffer: one `bulk_link`, then the protect pins. The
+        scope's exit and `flush_deferred_links` both call it."""
+        if items:
+            self.bulk_link(items)
+        if protects:
+            con = self._connect()
+            ids = sorted({i for pair in protects for i in pair})
+            placeholders = ",".join("?" * len(ids))
+            con.execute(
+                f"UPDATE entities SET protected = 1 "
+                f"WHERE id IN ({placeholders})",
+                ids,
+            )
+            self._maybe_commit(con)
 
     def replacing_links(self, keys: "Iterable[tuple[str, int, int]]"):
         """Scope a re-derive's rewrite of `keys` (task 33.1 D3, bug-517): the `(linkage,
@@ -8642,7 +8721,34 @@ class Store:
                 "gmd_hashes_skipped": gmd_skipped,
                 "partition": self._partition_name}
 
-    def _clear_gmd_content_hashes(self, con) -> tuple[int, int]:
+    def clear_memory_gmd_hashes(self, names: "list[str]") -> dict:
+        """Clear the GMD content hash of the NAMED memory rows of the active partition, so the
+        next bridge re-ingests exactly those files (task 26.5 AC-4 step 7, AC-5, Q315 = a).
+
+        WHY a scoped clear: a row bug-213 stored with the wrong type keeps it, since its file's
+        hash is unchanged and the bridge skips it; a file a flat rollback moved back keeps its
+        folder `source_path` for the same reason (the hash-only gate of an unmarked dir). The
+        partition-wide clear (`rmx reingest --force`) would re-derive every file. Returns
+        `{"cleared", "skipped", "missing"}`: `missing` names the names with no memory row."""
+        con = self._connect()
+        want = sorted({str(n) for n in names or ()})
+        ids: list[int] = []
+        found: set = set()
+        if want:
+            marks = ",".join("?" for _ in want)
+            for eid, name in con.execute(
+                    f"SELECT id, name FROM entities WHERE partition_id=? AND kind='memory' "
+                    f"AND name IN ({marks})", (self._partition_id, *want)).fetchall():
+                ids.append(int(eid))
+                found.add(str(name))
+        cleared, skipped = (self._clear_gmd_content_hashes(con, ids=ids) if ids else (0, 0))
+        self._maybe_commit(con)
+        return {"cleared": cleared, "skipped": skipped,
+                "missing": [n for n in want if n not in found],
+                "partition": self._partition_name}
+
+    def _clear_gmd_content_hashes(self, con, *, ids: "list[int] | None" = None
+                                  ) -> tuple[int, int]:
         """Strip `gmd_content_hash` / `gmd_pass2_done` from doc+memory meta in
         the active partition.
 
@@ -8658,13 +8764,28 @@ class Store:
         rows keep their hash, so the next ingest skips them again — an
         uncounted `continue` on a memory path hid that. The LIKE prefilter
         selects only rows whose text names the stamp, so an unstamped row is
-        never counted."""
-        rows = con.execute(
-            "SELECT id, meta FROM entities "
-            "WHERE partition_id=? AND kind IN ('doc','memory') "
-            "AND meta IS NOT NULL AND meta LIKE '%gmd_content_hash%'",
-            (self._partition_id,),
-        ).fetchall()
+        never counted.
+
+        `ids` (task 26.5, Q315): the named-rows form, memory rows with those ids only; the
+        same `(cleared, skipped)` return. None is the partition-wide clear."""
+        if ids is None:
+            rows = con.execute(
+                "SELECT id, meta FROM entities "
+                "WHERE partition_id=? AND kind IN ('doc','memory') "
+                "AND meta IS NOT NULL AND meta LIKE '%gmd_content_hash%'",
+                (self._partition_id,),
+            ).fetchall()
+        else:
+            want = sorted({int(i) for i in ids})
+            if not want:
+                return 0, 0
+            marks = ",".join("?" for _ in want)
+            rows = con.execute(
+                f"SELECT id, meta FROM entities "
+                f"WHERE partition_id=? AND kind='memory' AND id IN ({marks}) "
+                f"AND meta IS NOT NULL AND meta LIKE '%gmd_content_hash%'",
+                (self._partition_id, *want),
+            ).fetchall()
         payload: list[tuple[str, int]] = []
         skipped = 0
         for eid, raw in rows:

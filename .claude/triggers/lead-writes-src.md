@@ -72,8 +72,9 @@ unit:
 
 # The lead does not write src or tests {#root}
 
-The lead dispatches, decides and merges; it writes no `src/` or tests beyond a one-line
-literal. This edit is held once: if it is that literal, retry it; otherwise hand it off.
+The lead dispatches, decides and merges; it writes no tests (L613) and no `src/` beyond a
+one-line literal. This edit is held once: if it is that `src/` literal, retry it; otherwise hand
+it off.
 
 Instead: dispatch the change to an agent in its own littlebig clone (RED and GREEN in
 separate hands), or retry this exact call if it is a one-line literal.

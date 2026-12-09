@@ -571,13 +571,26 @@ def render_memory_compile_warning(status: "dict | None", *,
 
 
 @daemon.command("status")
-def daemon_status():
+@click.option("--json", "as_json", is_flag=True,
+              help="One JSON object: root, pid, running, retention per telemetry class.")
+def daemon_status(as_json):
     """Report whether the daemon is running for the active store, plus its
     launchd supervision state (one view over both the process and
     supervision layers)."""
     import sys as _sys
     from refmatrix import daemon as daemon_mod
+    from refmatrix import retention as _retention
     root = _cli._root()
+    if as_json:
+        # Task 33.2 D3 (red-332 A1): `retention[<class>]` = {last_tick (null before any run),
+        # last_close, offered {count, bytes}, subscriber_failures, last_error}; file reads and
+        # one ping, so it answers with the daemon up, busy or down
+        pid = daemon_mod.read_pid(root)
+        click.echo(json.dumps({"root": str(root), "pid": pid,
+                               "running": bool(pid and daemon_mod.ping(root)),
+                               "retention": _retention.status(root)}, indent=1,
+                              sort_keys=True))
+        return
     pending = daemon_mod.read_repair_marker(root)
     if pending:
         # Written by a read surface that hit index drift (plan-4 4.1); boot
@@ -635,6 +648,7 @@ def daemon_status():
                     f"[yellow][UNVERIFIED][/]", soft_wrap=True)
                 resp = None
             result = (resp or {}).get("result") or {}
+            _cli._say_busy(result)
             parts = result.get("partitions")
             if parts:
                 # Per partition: the memory partition is the product, and it
@@ -698,6 +712,10 @@ def daemon_status():
     except Exception as e:  # noqa: BLE001 — diagnostic line, must not raise
         _cli.console.print(f"hook_writes: [dim]unknown ({rich_escape(str(e))})[/]  "
                       f"[yellow][UNVERIFIED][/]")
+
+    # Task 33.2 D3: one line per telemetry class (last tick, last close, offers, failures)
+    for line in _retention.status_lines(root):
+        _cli.console.print(rich_escape(line), soft_wrap=True)
 
     # Supervision layer — best-effort; never let it break process status.
     if _sys.platform != "darwin":
@@ -950,7 +968,7 @@ def fingerprint_cmd(as_json: bool, corpus_encoding: str):
         raise SystemExit(1)
 
 
-@_cli.main.command()
+@_cli.main.group(invoke_without_command=True)
 @click.option("--since", default=None, help="Filter to records on or after ISO timestamp prefix.")
 @click.option("--top-queried", is_flag=True, help="Just show top-queried concept names.")
 @click.option("--zero-results", is_flag=True, help="Just show queries that returned 0.")
@@ -983,9 +1001,15 @@ def fingerprint_cmd(as_json: bool, corpus_encoding: str):
                    "channel, kind and arm, the log's bytes and 7-day growth, and the instruction "
                    "units' deliveries. Read-only: writes nothing.")
 @click.option("--format", "fmt", type=click.Choice(["text", "json"]), default="text")
-def telemetry(since, top_queried, zero_results, as_context, window, agent_usage, until,
+@click.pass_context
+def telemetry(ctx, since, top_queried, zero_results, as_context, window, agent_usage, until,
               by_session, include_internal, use_report, fmt):
-    """Summarize the query telemetry log."""
+    """Summarize the query telemetry log.
+
+    A click group since task 33.2 D3 (`invoke_without_command`, so every `rmx telemetry
+    [options]` call runs as before); `rmx telemetry retention` answers the archive offer."""
+    if ctx.invoked_subcommand is not None:
+        return
     from refmatrix.telemetry import (
         summarize, summarize_context, top_queried_concepts,
         zero_result_queries,
@@ -1012,6 +1036,8 @@ def telemetry(since, top_queried, zero_results, as_context, window, agent_usage,
                 root, since=since, until=until, include_internal=include_internal,
                 by_session=by_session, expired_reads=_expired_reads(root)):
             click.echo(line)
+        from refmatrix.telemetry import CLI_LOG_NAME, EVENTS_NAME, LOG_NAME
+        _say_lifetime(root, (LOG_NAME, CLI_LOG_NAME, EVENTS_NAME), since)
         return
 
     if as_context:
@@ -1114,6 +1140,7 @@ def telemetry(since, top_queried, zero_results, as_context, window, agent_usage,
         return
 
     _cli.console.print(f"[bold]total queries:[/] {out['total']}")
+    _say_lifetime(_cli._root(), ("query.log", "cli.log"), since)
     _cli.console.print(
         f"[bold]latency p50/p95/p99:[/] "
         f"{out['latency_p50_ms']}ms / {out['latency_p95_ms']}ms / {out['latency_p99_ms']}ms"
@@ -1165,6 +1192,79 @@ def _expired_reads(root: Path) -> str:
     n = (resp.get("result") or {}).get("expired_reads")
     return str(int(n)) if isinstance(n, int) else "unavailable (daemon predates the counter)"
 
+
+
+
+def _say_lifetime(root: Path, classes, since) -> None:
+    """Task 33.2 D4: one line of lifetime totals from the rollup (plus the raw rows it does not
+    cover), and one when the window starts before the oldest raw row on disk."""
+    from refmatrix import retention
+    try:
+        for line in retention.lifetime_line(root, classes, since):
+            click.echo(line)
+    except (OSError, ValueError) as e:
+        click.echo(f"lifetime rows: unreadable ({type(e).__name__}: {e})", err=True)
+
+
+@telemetry.command("retention")
+@click.option("--archive", "archive_dir", type=click.Path(file_okay=False, path_type=Path),
+              default=None, help="Move each offered segment to DIR/<store-name>/<class>/, "
+                                 "checked by size and sha256, then remove it from the store.")
+@click.option("--delete", "do_delete", is_flag=True,
+              help="Remove the offered segments after a yes (their rows stay in the rollup).")
+@click.option("--yes", is_flag=True, help="With --delete: no prompt.")
+@click.option("--class", "classes", multiple=True,
+              help="Only this class (repeatable): cli.log, query.log, the recall event log, "
+                   "hook_failures.jsonl.")
+def telemetry_retention(archive_dir, do_delete, yes, classes):
+    """List the telemetry segments offered for archiving, or answer the offer (task 33.2 D3).
+
+    The store's daemon rolls each closed segment up (kept forever) and offers a segment past
+    60 days or past its class's 128 MiB; nothing is deleted unasked. `--archive DIR` moves the
+    offered segments out; `--delete` removes them after a yes. Both act only on offered segments
+    (never the live file or an unoffered segment), roll a segment's rows up first, print one
+    line per segment and exit 1 naming any segment left. A CLI admin command, not a verb: no
+    agent deletes telemetry."""
+    import sys as _sys
+    from refmatrix import discovery, retention
+    if archive_dir is not None and do_delete:
+        raise click.UsageError("--archive and --delete are two answers; give one")
+    root = _cli._root()
+    bad = [c for c in classes if c not in retention.CLASSES]
+    if bad:
+        raise click.BadParameter(f"{', '.join(bad)}: not a telemetry class "
+                                 f"({', '.join(retention.CLASSES)})", param_hint="--class")
+    cls = tuple(classes) or retention.CLASSES
+    try:
+        for line in retention.listing(root, cls):
+            click.echo(line)
+        targets = retention.answer_targets(root, cls)
+    except (OSError, ValueError) as e:
+        raise click.ClickException(f"telemetry retention: {type(e).__name__}: {e}") from None
+    if archive_dir is None and not do_delete:
+        return
+    if not targets:
+        return
+    if archive_dir is not None:
+        lines, left = retention.archive(root, archive_dir, targets,
+                                        discovery.store_name(root))
+    else:
+        if not yes:
+            if not _sys.stdin.isatty():
+                raise click.ClickException(
+                    f"--delete with no terminal and no --yes reads no answer: kept "
+                    f"{len(targets)} segment(s): {', '.join(o['segment'] for o in targets)}")
+            if not click.confirm(f"remove {len(targets)} segment(s) listed above?",
+                                 default=False):
+                raise click.ClickException(
+                    f"answered no: kept {len(targets)} segment(s): "
+                    f"{', '.join(o['segment'] for o in targets)}")
+        lines, left = retention.delete(root, targets)
+    for line in lines:
+        click.echo(line)
+    if left:
+        raise click.ClickException(f"{len(left)} segment(s) left in the store: "
+                                   f"{', '.join(left)}")
 
 @_cli.main.group("queue", invoke_without_command=True)
 @click.pass_context
@@ -1252,6 +1352,7 @@ def watch(path, semantic, debounce):
             f"+{report['added']} ~{report['updated']} -{report['purged']}"
         )
         _cli._say_memory_anchors_kept(report)
+        _cli._say_gmd_report(report)             # bsd-350 B1: every counter, every route
         _cli._say_anchors_removed(report)        # L305 / L325 (3): every route
         # Paths refused per path (a memory's unreadable row, 26.2; a refused GMD file, task
         # 31.1 R2): named on the terminal through the one accessor. The foreground watcher
@@ -1396,13 +1497,11 @@ def _read_log_tail(path: Path, n: int, pattern: str | None,
     """Last `n` lines of `path`, optionally filtered by substring `pattern`,
     reading at most the trailing `cap` bytes so a multi-GB log is never loaded
     whole. The filter therefore applies to the recent window, not the whole
-    file (use `--path` + your own tools for a full scan)."""
-    size = path.stat().st_size
-    with open(path, "rb") as f:
-        if size > cap:
-            f.seek(size - cap)
-            f.readline()  # drop the partial first line
-        raw = f.read()
+    file (use `--path` + your own tools for a full scan). Task 33.2 D5: a telemetry ledger's
+    window is its class's (the newest segment continues it past a rotation); `rmxd.log`'s
+    window does not include `rmxd.log.1`."""
+    from refmatrix import jsonl_ledger
+    raw, _capped = jsonl_ledger.tail_class_bytes(path, cap)
     lines = raw.decode("utf-8", "replace").splitlines()
     if pattern:
         lines = [ln for ln in lines if pattern in ln]
@@ -1454,14 +1553,16 @@ def log_cmd(name: "str | None", pattern: "str | None", tail: int,
     if show_path:
         _cli.console.print(str(p))
         return
-    if not p.exists():
+    from refmatrix import jsonl_ledger
+    if not jsonl_ledger.class_files(p):
         _cli.console.print(f"[yellow]{p} does not exist yet[/]")
         return
 
     if follow:
         import shlex
         import subprocess
-        cmd = f"tail -n {max(tail, 0)} -f {shlex.quote(str(p))}"
+        # -F, not -f: the file is reopened after a rotation (task 33.2 D2, D7)
+        cmd = f"tail -n {max(tail, 0)} -F {shlex.quote(str(p))}"
         if pattern:
             cmd += f" | grep --line-buffered -F -- {shlex.quote(pattern)}"
         try:

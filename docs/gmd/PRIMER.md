@@ -36,6 +36,15 @@ The verb is kebab-case. Standard vocabulary: `supersedes`, `amends`, `implements
 `.gmd/config.yml` `extra_verbs`; an undeclared verb fails this repository's gate
 (`./scripts/lint-gmd.sh` runs the linter with `--strict`).
 
+## GMD 0.2: records {#v02}
+
+A doc that declares `gmd: "0.2"` may hold records. A record is an anchored heading followed by an
+attribute block of `key: value` lines (its intrinsic fields) and `rel:` lines (its relations, with
+qualifiers as edge attributes `{k=v}`). A commit is `[[commit:<sha>]]`. One field or one edge is
+read and written with `gmd attr get|set` and `gmd edge get|set|rm`, one section with
+`gmd section get|set`, and an index table is a generated view (`gmd view render`) that lint
+checks against its records. A `"0.1"` doc reads exactly as before.
+
 ## Read GMD as a graph {#interpret}
 
 - Anchors are node ids — stable addresses. Don't rename casually.

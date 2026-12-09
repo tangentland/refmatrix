@@ -129,19 +129,27 @@ The full generated list is the README hooks table (`scripts/gen-cli-tree.py`).
 
 The generated PreToolUse dispatcher (`rmx rules fire --event PreToolUse`, rendered whenever the
 recorded `instructions` option lists PreToolUse, with `agent_id` in its prefilter) counts each
-subagent's tool calls, commits, lane runs and active minutes in
-`<store>/agents/limits/<agent_id>.jsonl`, and at a limit denies every tool but `SendMessage`
-(at `lane_runs` only a further lane start: the agent can still poll, kill, edit and commit;
-bug-488) until the lead writes a `limits:` line below `## Amendments` in the agent's brief (the class
+subagent's tool calls and active minutes in `<store>/agents/limits/<agent_id>.jsonl`, and at a
+limit denies every tool but `SendMessage` until the lead writes a `limits:` line below
+`## Amendments` in the agent's brief (the class
 default of its launch row, then the brief's first `limits:` line; the lead session is never
 limited; `<store>/agents/limits.off` is the lead's off switch). A failure of the step allows the
 call and is counted in `hook_failures.jsonl`. `scripts/utilization.py snapshot` shows the agents
 near or at a limit and `watch` exits on a new stop. L403; `src/refmatrix/agent_limits.py`.
+There is no `lane_runs` or `commits` limit (L610 cut 2, 2026-12-08): the watch's slot and run
+lines are the check on lane load. A brief's `lane_runs=` or `commits=` key is accepted and
+ignored, and the agent is told so once; each call's commit and lane start are still counted in
+its row, as the flow report's measures. An agent gets at most 4 rounds (L612, 2026-12-08): its
+rounds are 1 (the dispatch) plus each column-0 `- **A<n>` entry below `## Amendments`, outside a
+code fence (a `Raise`, `Ruling` or `Correction` entry is no round). At a 5th round every tool but
+`SendMessage` is denied with one reason line (report what is done and stop; the lead gives new
+work to a fresh agent from the brief), a `rounds` stop row is written, and no `limits:` line
+lifts it; the snapshot's limit line shows `rounds r/4`.
 
 Every dispatch states its limits (bug-467, L416). The main session's `Agent` call whose prompt
 names a brief (the first `workflow/agents/<x>.md`, the launch row's rule) that has no column-0
 `limits:` line outside a code fence is denied, the reason naming the brief and the line to add
-(`limits: tool_calls=N commits=N lane_runs=N active_min=N`); a brief that cannot be read is denied
+(`limits: tool_calls=N active_min=N`); a brief that cannot be read is denied
 too, and a prompt that names no brief passes (the class defaults apply). `limits.off` turns the
 hold off. The sidecar's PreToolUse line carries `agent_id` and `workflow/agents/` beside the
 units' literals, so the lead's brief-naming call reaches the step.
@@ -210,7 +218,9 @@ the user, 2026-11-14). No hook can suppress the compaction summary or trigger `/
   (the save-state command's "Triggered run" paragraph). `.refmatrix/handoffs/<session>.point`
   records the rule used and `.nudged` the crossing; the lead's PreCompact removes both. A bash
   fast path answers most calls with no Python start. An unknown model is `nudge-off`: no line,
-  one counted row per session. A missing or garbage transcript: no line, one counted row.
+  one counted row per session. A garbage transcript, or a missing one after the session's
+  first read (`.point` written): no line, one counted row. Missing before it is no rows yet
+  (a fresh session's first prompt comes before Claude Code writes the file, bug-599).
 - **SessionStart `compact|clear|resume`** runs `rmx recall-state --handoff --max-bytes N
   --focus-top 15`: the WHOLE report (a full one measured 45,870 B, over the ~10 KB hook cap)
   goes to `.refmatrix/handoffs/<session>.txt` and only a pointer is injected (path, bytes,

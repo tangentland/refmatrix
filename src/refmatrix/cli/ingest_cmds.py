@@ -28,22 +28,42 @@ def _stream_ingest_progress(root: Path):
     log_path = root / "rmxd.log"
     stop = threading.Event()
 
+    from refmatrix.jsonl_ledger import path_moved
+
+    def _say(line: str) -> None:
+        if "ingest-progress " in line:
+            msg = line.split("ingest-progress ", 1)[1]
+            msg = msg.split(" job=", 1)[0].strip()
+            _cli.console.print(f"[dim]  ⋯ {msg}[/]")
+
     def _tail():
         try:
             f = log_path.open("r")
         except OSError:
             return
-        with f:
+        try:
             f.seek(0, 2)  # only NEW lines from here
             while not stop.is_set():
                 line = f.readline()
-                if not line:
-                    _t.sleep(0.2)
+                if line:
+                    _say(line)
                     continue
-                if "ingest-progress " in line:
-                    msg = line.split("ingest-progress ", 1)[1]
-                    msg = msg.split(" job=", 1)[0].strip()
-                    _cli.console.print(f"[dim]  ⋯ {msg}[/]")
+                if path_moved(f, log_path):
+                    # task 33.2 D7: the daemon rotated rmxd.log at its cap (renamed to .1);
+                    # the old file (no longer written) is read to its end, then the new one
+                    # from its start
+                    for rest in f:
+                        _say(rest)
+                    f.close()
+                    f = log_path.open("r")
+                    continue
+                _t.sleep(0.2)
+            for line in f:            # the lines written before the stop, once
+                _say(line)
+        except OSError:
+            return
+        finally:
+            f.close()
 
     t = threading.Thread(target=_tail, daemon=True)
     t.start()
@@ -82,6 +102,7 @@ def _ingest(writer: "Store | _DaemonWriter", path, *,
         writer.gmd_memory_ownership_refused = []
         writer.gmd_files_skipped = []        # this ingest's (task 31.1 R2)
         writer.gmd_files_covered = 0
+        writer.gmd_reports = []              # the pass's report() text (bsd-350 B1)
         n = _ip(writer, Path(path), source=source, semantic=semantic)
         failed = getattr(writer, "gmd_pass_failures", 0) - failed0
         removed = list(getattr(writer, "gmd_anchors_removed", []))
@@ -92,8 +113,11 @@ def _ingest(writer: "Store | _DaemonWriter", path, *,
                    list(getattr(writer, "gmd_memory_ownership_refused", [])),
                # the same fields the daemon's op returns (task 31.1 R2 `#r2-ingest`)
                "gmd_files_skipped": list(getattr(writer, "gmd_files_skipped", [])),
-               "gmd_files_covered": int(getattr(writer, "gmd_files_covered", 0))}
-    # Before a failure verdict: what the GMD pass removed is said either way.
+               "gmd_files_covered": int(getattr(writer, "gmd_files_covered", 0)),
+               "gmd_report": "\n".join(getattr(writer, "gmd_reports", []))}
+    # Before a failure verdict: the GMD pass's report (every counter, bsd-350 B1) and what it
+    # removed are said either way.
+    _cli._say_gmd_report(res)
     _cli._say_anchors_removed(res)
     from refmatrix.ingest import gmd_pass_failure_message
     why = gmd_pass_failure_message(res, path)
@@ -177,6 +201,11 @@ def init(path: Path | None, hooks: bool, memory_hooks: bool, agents: bool,
         except _verbs.VerbError as exc:
             raise click.ClickException(str(exc)) from exc
         _cli.console.print(f"[green]initialized[/] {store_root} (partition={out['partition']})")
+    # bug-261: the store dir ignores itself, whatever the repo's own .gitignore says
+    from refmatrix.store import ensure_store_gitignore
+    _gi_state, _gi_line = ensure_store_gitignore(store_root)
+    if _gi_line:
+        _cli.console.print(_gi_line, soft_wrap=True, markup=False)
 
     # task-H1.c D1/D3 (AC-10): `rmx init` and `install-hooks --apply --roster all` are one
     # engine. In a project with no flags file init records the roster (`all`, or `none` under
@@ -231,6 +260,8 @@ def init(path: Path | None, hooks: bool, memory_hooks: bool, agents: bool,
         raise click.ClickException(" ".join(str(exc).split())) from exc
     for line in plan:
         _cli.console.print(line, soft_wrap=True)
+    # CF2 (task-cf2 D3, Q-a): what init wrote is said against its runtime, never refused
+    _cli.say_runtime_misses(project_root)
 
 
 @_cli.main.command()
@@ -498,11 +529,13 @@ def _sync_stale(project_root, semantic, *, batch: int) -> None:
     root = _cli._root()
     if not daemon_mod.ping(root):
         raise click.ClickException(
-            "--stale needs the daemon (it serves the authoritative stale list "
-            "and holds the Store open); start it and retry.")
+            "--stale needs the daemon (it holds the Store open and serves the "
+            "stale list: the writer's, or its read snapshot's when the writer is "
+            "busy, said on a line); start it and retry.")
     r = daemon_mod.call(root, "stats", {"include_stale": True}, timeout=60.0)
     if not r.get("ok"):
         raise click.ClickException(f"stats failed: {r.get('error')}")
+    _cli._say_busy(r["result"])
     sf = r["result"].get("stale_files") or []
     paths = [e["path"] for e in sf if e.get("status") == "stale"]
     missing = sum(1 for e in sf if e.get("status") == "missing")
@@ -523,13 +556,15 @@ def _sync_stale(project_root, semantic, *, batch: int) -> None:
         remaining = paths[i:]
         try:
             syncmod.enqueue(root, remaining)
-        except Exception:
-            pass
-        _cli.console.print(
-            f"[yellow]daemon stopped at {done}/{total}[/] ({why}) — enqueued "
-            f"{len(remaining)} remaining to dirty.queue "
-            f"(recover with `rmx sync --flush-queue`; if it keeps dying on "
-            f"embed, drain in a lean process per the jetsam recipe)")
+            queued = (f"enqueued {len(remaining)} remaining to dirty.queue (recover with "
+                      f"`rmx sync --flush-queue`; if it keeps dying on embed, drain in a lean "
+                      f"process per the jetsam recipe)")
+        except Exception as exc:  # noqa: BLE001 -- named in the error below
+            queued = (f"and enqueueing the {len(remaining)} remaining FAILED "
+                      f"({type(exc).__name__}: {exc}); re-run `rmx sync --stale`")
+        # A stopped batch is a failed run (bug-096's census, fix-g1): it exited 0 with a yellow
+        # line, so a loop read the store as synced.
+        raise click.ClickException(f"sync --stale stopped at {done}/{total} ({why}); {queued}")
 
     for i in range(0, total, batch):
         chunk = paths[i:i + batch]
@@ -539,10 +574,8 @@ def _sync_stale(project_root, semantic, *, batch: int) -> None:
                 "files": chunk}, timeout=600.0)
         except (ConnectionError, OSError) as e:
             _bail(i, type(e).__name__)
-            return
         if not resp.get("ok"):
             _bail(i, resp.get("error") or "op failed")
-            return
         res = resp["result"]
         added += res.get("added", 0); updated += res.get("updated", 0)
         purged += res.get("purged", 0); done += len(chunk)
@@ -684,6 +717,7 @@ def sync(files, since, flush_queue, invalidate, project_root, semantic,
                 f"-{r['purged']} (touched={r['touched']}) [daemon]"
             )
             _cli._say_memory_anchors_kept(r)
+            _cli._say_gmd_report(r)
             _cli._say_anchors_removed(r)
             _cli._say_vector_delete_failures(r, "sync")
         return
@@ -810,6 +844,7 @@ def _sync_in_process(s, proot: Path, *, files, since, flush_queue, invalidate,
         f"-{report['purged']} (touched={report['touched']})"
     )
     _cli._say_memory_anchors_kept(report)
+    _cli._say_gmd_report(report)
     _cli._say_anchors_removed(report)
     # After the batch: the healthy paths are synced, and every refused one is
     # named on stderr with exit 1 (the `sync` command's boundary turns this
@@ -1006,6 +1041,9 @@ def ingest_gmd(targets: tuple[Path, ...], verbose: bool,
     )
 
     resolved = [Path(t).resolve() for t in targets]
+    # Task 26.5 AC-7 (bug-213): each target judged against ITS memdir, found from the as-given
+    # form before anything resolves it. Refused, one `Error:` line, before a store is touched.
+    marker_roots = _memdirs_of_targets(targets) if as_memory else None
     if is_global and not as_memory:
         raise click.UsageError("--global goes with --as-memory: the global store takes memory "
                                "only")
@@ -1074,7 +1112,8 @@ def ingest_gmd(targets: tuple[Path, ...], verbose: bool,
         try:
             job = start_bridge_job(root, resolved, budget_s=budget, verbose=verbose,
                                    as_memory=as_memory, memory_mtype=memory_mtype,
-                                   partition_of=_ingest_partition)
+                                   partition_of=_ingest_partition,
+                                   marker_roots=marker_roots)
         except BridgeStartRefused as e:
             raise click.ClickException(f"{e} — catch-up skipped; retry shortly, or run "
                                        f"without --detach") from e
@@ -1108,6 +1147,7 @@ def ingest_gmd(targets: tuple[Path, ...], verbose: bool,
     rep, st = _cli._ingest_gmd_sync(
         resolved, as_memory=as_memory, memory_mtype=memory_mtype,
         verbose=verbose, partition=ingest_partition, with_stats=True,
+        marker_roots=marker_roots,
     )
     click.echo(rep)
     # A non-memory file the removal step refused per path (ruling L322; L325
@@ -1119,6 +1159,40 @@ def ingest_gmd(targets: tuple[Path, ...], verbose: bool,
         raise click.ClickException(f"ingest-gmd failed: {refusal_summary(refused)}")
 
 
+def _memdirs_of_targets(targets) -> "list[Path]":
+    """The memdir each `--as-memory` target belongs to (task 26.5 AC-7, bug-213), resolved,
+    for the bridge's `marker_roots`: `memory_layout.memdir_of` on the target as given.
+
+    A FILE target that no memdir holds is refused with one `Error:` line naming it: judged
+    against its own folder, a `savestate_*` file anywhere would be stored as a save-state. A
+    DIR target that no memdir holds is its own memdir, as before the fix: an ad-hoc dir
+    bridged by hand names its memdir by being the target. A malformed marker met on the way
+    places the target at the marker's dir, never read as "not a memdir": the bridge's own marker
+    read (`ingest_gmd._OrganisedDirs`) names it in `marker_errors` and takes the path-aware gate,
+    and the memories are saved (26.2/26.6; bug-733: refusing here failed the whole bridge)."""
+    from refmatrix import memory_layout as _ml
+    out: list[Path] = []
+    for t in targets:
+        given = Path(t)
+        try:
+            ref = _ml.memdir_of(given)
+        except _ml.MemoryLayoutError as exc:
+            if exc.memdir is None:
+                raise click.ClickException(f"{t}: {exc}") from exc
+            out.append(Path(exc.memdir).resolve())
+            continue
+        if ref is not None:
+            out.append(ref.memdir.resolve())
+        elif given.is_dir():
+            out.append(given.resolve())
+        else:
+            raise click.ClickException(
+                f"{t}: no memory dir holds this file (no ~/.claude/projects/<slug>/memory "
+                f"path, no .memory-layout above it, no projects symlink to it); target its "
+                f"memory dir instead")
+    return out
+
+
 class BridgeStartRefused(Exception):
     """A detached ingest job that was not started: no daemon, a daemon busy past the budget, an
     ingest already active, or a start op that failed. The message is the one cause line."""
@@ -1127,7 +1201,8 @@ class BridgeStartRefused(Exception):
 def start_bridge_job(root: Path, targets: "list[Path]", *, budget_s: float,
                      verbose: bool = False, as_memory: bool = True,
                      memory_mtype: str = "curated",
-                     partition_of: "Callable[..., str] | None" = None) -> dict:
+                     partition_of: "Callable[..., str] | None" = None,
+                     marker_roots: "list[Path] | None" = None) -> dict:
     """THE start of a detached ingest job on the store's daemon: `ingest-gmd --detach` /
     `--progress` and PreCompact's memory bridge (task 1k D1, L396 (3)) call this one function.
     Returns the start op's reply (`job_id`, `files_total`, `skipped_paths`; or `report` when
@@ -1181,6 +1256,8 @@ def start_bridge_job(root: Path, targets: "list[Path]", *, budget_s: float,
         partition = _cli._resolve_partition()
     op_args = {"targets": [str(p) for p in targets], "verbose": verbose,
                "as_memory": as_memory, "memory_mtype": memory_mtype, "partition": partition}
+    if marker_roots:
+        op_args["marker_roots"] = [str(p) for p in marker_roots]
     # The start op runs on the bg pool; a saturated pool or a held writer used to stall it
     # 60 s x 3 behind the "one cheap probe" and end in a blank traceback (bsd-plan2-r4 #s-1).
     try:

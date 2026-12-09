@@ -611,15 +611,26 @@ def create_app(hub) -> FastAPI:
         root = req.get("root")
         from refmatrix.hub import hub_log_path
         path = (Path(root) / "rmxd.log") if root and root != "hub" else hub_log_path()
+        from refmatrix.jsonl_ledger import path_moved
         try:
-            with path.open() as f:
+            f = path.open()
+            try:
                 f.seek(0, 2)  # tail
                 while True:
                     line = f.readline()
                     if line:
                         await ws.send_json({"line": line.rstrip()})
+                    elif path_moved(f, path):
+                        # task 33.2 D7: rmxd.log rotated (renamed to .1): the old file's last
+                        # lines, then the new file
+                        for rest in f:
+                            await ws.send_json({"line": rest.rstrip()})
+                        f.close()
+                        f = path.open()
                     else:
                         await asyncio.sleep(0.5)
+            finally:
+                f.close()
         except (WebSocketDisconnect, FileNotFoundError, OSError):
             pass
         finally:

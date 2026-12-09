@@ -31,9 +31,65 @@ def git_milestone_calls(cmd: str, cwd: str = "") -> "list[tuple[str, str]]":
     """(verb, repo dir) for EVERY ref-moving git verb `cmd` runs as a command, in order. The
     repo is where that call runs: `cwd`, moved by the `cd`/`pushd` before it in the same chain
     or subshell (a `( ... )` restores it), then by each `-C <path>` of the call (`~` expanded,
-    relative to the directory so far): `shell_calls.calls`, filtered to the milestone verbs."""
-    return [(c.git_verb, c.repo) for c in _shell_calls.calls(cmd, cwd)
+    relative to the directory so far): `shell_calls.calls`, filtered to the milestone verbs.
+
+    Read in the dispatcher's mode (bug-233, 2026-12-08): a variable the line set earlier
+    (`c=/clone; git -C $c merge …`) resolves, an unresolved one is `?cd $X` (unknown, never
+    `<cwd>/$X`, bug-381), and the calls of an `sh -c` argument or of a heredoc fed to a shell
+    are read too. The plain mode took `git -C $c` for `<cwd>/$c`, a directory that does not
+    exist, and filed `merge (ref state unreadable: RuntimeError)` for the lead's clone work."""
+    return [(c.git_verb, c.repo) for c in _shell_calls.calls(cmd, cwd, dispatch=True)
             if c.git_verb in GIT_MILESTONE_VERBS]
+
+
+# bug-104 (2026-12-08): an interpreter's inline script is code, not a command line. Its
+# `s.replace`, `collections.Counter` and `sys.path.insert` led the lead's focus topics. Each
+# entry: the interpreter's name (`python3.14`, `.venv/bin/python` read by basename) and the
+# flag whose next word is the script. A shell's `-c` argument IS a command line: it is read
+# for refs the same way, one level down.
+_SCRIPT_FLAGS = (
+    (_re_mod.compile(r"^python[\d.]*$"), _re_mod.compile(r"^-[A-Za-z]*c$")),
+    (_re_mod.compile(r"^(node|deno|bun)$"), _re_mod.compile(r"^(-e|-p|--eval|--print)$")),
+    (_re_mod.compile(r"^(perl|ruby)$"), _re_mod.compile(r"^-[A-Za-z]*[eE]$")),
+    (_re_mod.compile(r"^osascript$"), _re_mod.compile(r"^-e$")),
+)
+
+
+def command_ref_text(cmd: str, _depth: int = 0) -> str:
+    """The words of a Bash command line that refs are read from: every simple command's
+    words (`shell_calls.segments`, which skips heredoc bodies), less the script argument of an
+    interpreter (`_SCRIPT_FLAGS`); a shell's `-c` argument is read the same way, at most two
+    levels down. `python3 - <<EOF … EOF` keeps `python3 -`; `python3 -c '…' out.txt` keeps
+    `out.txt`; `cat > f.py <<'EOF'` keeps `f.py`."""
+    out: "list[str]" = []
+    for seg in _shell_calls.segments(cmd):
+        if seg in (_shell_calls.OPEN, _shell_calls.CLOSE, _shell_calls.PIPE):
+            continue
+        words = list(seg)
+        head = _shell_calls.strip_prefix(list(words))
+        out.extend(words[:len(words) - len(head)])       # `X=/a/b cmd`: X's path counts
+        if not head:
+            continue
+        name = head[0].rsplit("/", 1)[-1]
+        shell = name in _shell_calls.SHELLS
+        flag = next((f for n, f in _SCRIPT_FLAGS if n.match(name)), None)
+        out.append(head[0])
+        k = 1
+        while k < len(head):
+            w = head[k]
+            if shell and _shell_calls._SHELL_C_RE.match(w) and k + 1 < len(head):
+                out.append(w)
+                if _depth < 2:
+                    out.append(command_ref_text(head[k + 1], _depth + 1))
+                k += 2
+                continue
+            if flag is not None and flag.match(w) and k + 1 < len(head):
+                out.append(w)
+                k += 2                                    # the script: not a ref source
+                continue
+            out.append(w)
+            k += 1
+    return " ".join(out)
 
 
 def _last_assistant_text(transcript_path: str) -> str:
@@ -71,44 +127,47 @@ def _last_assistant_text(transcript_path: str) -> str:
 _CONTENT_VERBS = ("commit", "merge", "cherry-pick", "revert")
 
 
+def _git_read(repo: str, *args: str) -> str:
+    """THE git read of the milestone capture (bug-233, 2026-12-08): `git -C <repo> <args>`'s
+    stdout. RAISES on a non-zero exit (`RuntimeError`), a timeout or a missing git: four
+    readers here (`_git_diff_summary`, `_git_commit_rationale`, `_git_added_comments`, and
+    the two below) used to catch every exception and answer empty, so a failed read looked
+    like a commit that changed nothing. `observe` counts and prints each failure."""
+    import subprocess
+    r = subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True, timeout=5)
+    if r.returncode:
+        raise RuntimeError(f"git {args[0]} exit {r.returncode} in {repo}")
+    return r.stdout
+
+
 def _git_ref_sig(repo: str) -> str:
     """HEAD plus every ref, as one string: it changes iff a commit, merge, reset, checkout,
     tag, pull or push moved something. RAISES when the state cannot be read (git missing, a
     timeout, not a repo): the caller records that, it never means "nothing moved"."""
     import hashlib
-    import subprocess
-    h = subprocess.run(["git", "-C", repo, "rev-parse", "HEAD"], capture_output=True,
-                       text=True, timeout=5)
-    refs = subprocess.run(["git", "-C", repo, "for-each-ref"], capture_output=True,
-                          text=True, timeout=5)
-    if h.returncode or refs.returncode or not h.stdout.strip():
-        raise RuntimeError(f"git exit {h.returncode}/{refs.returncode} in {repo}")
-    return f"{h.stdout.strip()}:{hashlib.sha1(refs.stdout.encode()).hexdigest()[:12]}"
+    head = _git_read(repo, "rev-parse", "HEAD").strip()
+    refs = _git_read(repo, "for-each-ref")
+    if not head:
+        raise RuntimeError(f"git rev-parse HEAD printed nothing in {repo}")
+    return f"{head}:{hashlib.sha1(refs.encode()).hexdigest()[:12]}"
 
 
 def _git_head_line(repo: str) -> str:
     """`<short-sha> <subject>` of HEAD, read from git, never from a command's output.
     RAISES when it cannot be read."""
-    import subprocess
-    r = subprocess.run(["git", "-C", repo, "log", "-1", "--format=%h %s", "HEAD"],
-                       capture_output=True, text=True, timeout=5)
-    if r.returncode or not r.stdout.strip():
-        raise RuntimeError(f"git log exit {r.returncode} in {repo}")
-    return r.stdout.strip()
+    line = _git_read(repo, "log", "-1", "--format=%h %s", "HEAD").strip()
+    if not line:
+        raise RuntimeError(f"git log printed nothing in {repo}")
+    return line
 
 
 def _git_diff_summary(repo: str) -> "tuple[str, list[str]]":
-    """(diffstat summary, changed files) for the just-created HEAD commit.
-    Captured right after a milestone so the event carries WHAT changed; the
-    changed files become refs so they enter the focus graph as real signal."""
-    import subprocess
-    try:
-        r = subprocess.run(
-            ["git", "-C", repo, "show", "--stat", "--format=", "HEAD"],
-            capture_output=True, text=True, timeout=5)
-    except Exception:
-        return "", []
-    lines = [ln for ln in r.stdout.splitlines() if ln.strip()]
+    """(diffstat summary, changed files) for the just-created HEAD commit, in the repo the
+    call acted on. Captured right after a milestone so the event carries WHAT changed; the
+    changed files become refs so they enter the focus graph as real signal. RAISES when git
+    cannot be read (`_git_read`)."""
+    lines = [ln for ln in _git_read(repo, "show", "--stat", "--format=", "HEAD").splitlines()
+             if ln.strip()]
     summary = lines[-1].strip() if lines and "changed" in lines[-1] else ""
     files = [ln.split("|")[0].strip() for ln in lines if "|" in ln]
     return summary, files[:10]
@@ -133,15 +192,9 @@ def _git_commit_rationale(repo: str) -> str:
     The densest rationale an agent produces, and structurally mandatory — it
     gets written to finish the task, not because someone asked for memory.
     `_git_diff_summary`'s sibling event kept only the subject (the first line
-    of `git commit` output), discarding exactly the part that says WHY."""
-    import subprocess
-    try:
-        r = subprocess.run(
-            ["git", "-C", repo, "log", "-1", "--format=%B", "HEAD"],
-            capture_output=True, text=True, timeout=5)
-    except Exception:
-        return ""
-    parts = (r.stdout or "").split("\n", 1)
+    of `git commit` output), discarding exactly the part that says WHY. RAISES
+    when git cannot be read (`_git_read`)."""
+    parts = _git_read(repo, "log", "-1", "--format=%B", "HEAD").split("\n", 1)
     body = parts[1].strip() if len(parts) > 1 else ""
     # Drop trailers (Co-Authored-By, Signed-off-by, …) — provenance, not why.
     keep = [ln for ln in body.splitlines()
@@ -154,19 +207,13 @@ def _git_added_comments(repo: str, limit: int = 12) -> "tuple[list[str], list[st
 
     Where the LOCAL why lives: a comment sits next to the code it explains, and
     in this codebase writing one is near-mandatory by style. Mined from the
-    diff rather than requested, so it costs no new discipline."""
-    import subprocess
-    try:
-        r = subprocess.run(
-            ["git", "-C", repo, "show", "--unified=0", "--no-color",
-             "--format=", "HEAD"],
-            capture_output=True, text=True, timeout=5)
-    except Exception:
-        return [], []
+    diff rather than requested, so it costs no new discipline. RAISES when git
+    cannot be read (`_git_read`)."""
+    diff = _git_read(repo, "show", "--unified=0", "--no-color", "--format=", "HEAD")
     out: list[str] = []
     files: list[str] = []
     cur = ""
-    for ln in (r.stdout or "").splitlines():
+    for ln in diff.splitlines():
         if ln.startswith("+++ b/"):
             cur = ln[6:].strip()
             continue
@@ -247,7 +294,8 @@ def tool_event_fields(tool_name: "str | None", tool_input: "dict | None", *,
     cmd = ti.get("command")
     if not refs and isinstance(cmd, str):
         from refmatrix import stm as _stm_mod
-        refs = [m for m in _stm_mod._PATH_RE.findall(cmd)
+        # bug-104: from the command line, never from an inline script's body
+        refs = [m for m in _stm_mod._PATH_RE.findall(command_ref_text(cmd))
                 if ("/" in m or "." in m)][:8]
     if isinstance(cmd, str) and cmd.strip():
         detail = cmd.strip()
@@ -330,6 +378,9 @@ def observe(root: Path, event: str, session: str, *, tool: "str | None" = None,
     if event not in OBSERVE_EVENTS:
         raise ValueError(f"observe: unknown event {event!r} (one of {', '.join(OBSERVE_EVENTS)})")
     s = stm_mod.Stm(root, session)
+    # bug-103: an input or say line of a subagent or teammate names it too (tool lines carry
+    # `origin` from the builder), so the lead's focus readers skip it (`stm.is_own_event`)
+    agent_origin = {"origin": f"agent:{agent_id}"} if agent_id else {}
     d = {"tool_name": tool, "tool_input": input, "tool_use_id": tool_use_id, "cwd": cwd,
          "tool_response": result}
     fields = (tool_event_fields(tool, input, cwd=cwd, tool_use_id=tool_use_id,
@@ -352,7 +403,7 @@ def observe(root: Path, event: str, session: str, *, tool: "str | None" = None,
                 try:
                     sig[prepo] = _git_ref_sig(prepo)
                 except Exception as e:  # noqa: BLE001 -- the post hook records it, visibly
-                    sig[prepo] = f"!{type(e).__name__}"
+                    sig[prepo] = f"!{type(e).__name__}: {e}"
             sig = sig or None
         s.inflight_begin(_tool_call_key(d), terse=terse, refs=refs, detail=detail, sig=sig,
                          call=call_extra(fields))
@@ -373,7 +424,8 @@ def observe(root: Path, event: str, session: str, *, tool: "str | None" = None,
                                                 session=session):
                 stm_mod.say_unrecorded("sweep-failed", who="rmx focus hook")
         if prompt and not stm_mod.is_ambient_text(prompt):
-            s.record("input", prompt[:300], extra={"prompt_sha": stm_mod.prompt_sha(prompt)})
+            s.record("input", prompt[:300], extra={"prompt_sha": stm_mod.prompt_sha(prompt),
+                                                   **agent_origin})
             return {"recorded": True, "event": event}
         return {"recorded": False, "event": event}
     if event == "say":
@@ -381,7 +433,7 @@ def observe(root: Path, event: str, session: str, *, tool: "str | None" = None,
         # without admitting prose tokens into the focus graph.
         body = text if text is not None else _last_assistant_text(transcript_path or "")
         if body:
-            s.record("say", body[:300], refs=[])
+            s.record("say", body[:300], refs=[], extra=agent_origin or None)
             return {"recorded": True, "event": event}
         return {"recorded": False, "event": event}
     # event == "tool"
@@ -393,9 +445,12 @@ def observe(root: Path, event: str, session: str, *, tool: "str | None" = None,
     cmd = (input or {}).get("command")
     # Git milestones (bug-318): EVERY ref-moving git call the command ran, each judged in the
     # repo it ran in; recorded as `<verb> <short-sha> <subject>` read from git, never from the
-    # output. Nothing is guessed (L221: STM capture is a memory path): a state that cannot be
-    # read, before or after, is recorded as such; only a read that shows no movement drops the
-    # event.
+    # output. A milestone is a ref move git showed (bug-233, 2026-12-08): a repo that did not
+    # resolve, or a ref state that could not be read before or after, is NO milestone (the
+    # digest's `merge (ref state unreadable: RuntimeError)` lines said nothing); it is counted
+    # in the pointer-error log (`milestone-unreadable`) and said on stderr, and the call's own
+    # tool event is recorded below, so nothing drops silently (L221: STM capture is a memory
+    # path). Only a read that shows no movement drops the event without a word.
     calls = (git_milestone_calls(cmd, cwd or str(Path(root).parent))
              if isinstance(cmd, str) else [])
     per_repo: "dict[str, str]" = {}
@@ -406,65 +461,82 @@ def observe(root: Path, event: str, session: str, *, tool: "str | None" = None,
     parked_sig = parked.get("sig")
     if not isinstance(parked_sig, dict):   # parked by an older build: a str
         parked_sig = {}
+    unread: "list[dict]" = []
+
+    def _unreadable(sub: str, repo: str, step: str, error: str) -> None:
+        unread.append({"verb": sub, "repo": repo, "step": step, "error": error})
+
     n = 0
     for repo, sub in per_repo.items():
         if repo.startswith("?"):
-            s.record("git", f"{sub} (repo unknown: {repo[1:]})"[:300], refs=[], detail=detail,
-                     extra=own)
-            n += 1
+            _unreadable(sub, repo, "repo", f"repo unknown: {repo[1:]}")
             continue
         before = parked_sig.get(repo)
         try:
             after = _git_ref_sig(repo)
-        except Exception as e:  # noqa: BLE001
-            s.record("git", f"{sub} (ref state unreadable: {type(e).__name__})"[:300],
-                     refs=[], detail=detail, extra=own)
-            n += 1
+        except Exception as e:  # noqa: BLE001 -- counted and said below
+            _unreadable(sub, repo, "ref-after", f"{type(e).__name__}: {e}")
             continue
         if before is None:
-            s.record("git", f"{sub} (ref state before unknown: no PreToolUse record)"[:300],
-                     refs=[], detail=detail, extra=own)
-            n += 1
+            _unreadable(sub, repo, "ref-before", "no PreToolUse record")
             continue
         if before.startswith("!"):
-            s.record("git", f"{sub} (ref state before unreadable: {before[1:]})"[:300],
-                     refs=[], detail=detail, extra=own)
-            n += 1
+            _unreadable(sub, repo, "ref-before", before[1:])
             continue
         if after == before:
             continue
         try:
             terse = f"{sub} {_git_head_line(repo)}"
-        except Exception as e:  # noqa: BLE001
-            terse = f"{sub} (head unreadable: {type(e).__name__})"
+        except Exception as e:  # noqa: BLE001 -- the label is the subcommand alone
+            terse = sub
+            _unreadable(sub, repo, "head", f"{type(e).__name__}: {e}")
         diff_refs: list[str] = []
         if sub in ("commit", "merge", "cherry-pick", "revert"):
-            diff_refs = _git_diff_summary(repo)[1]
+            try:
+                diff_refs = _git_diff_summary(repo)[1]
+            except Exception as e:  # noqa: BLE001
+                _unreadable(sub, repo, "diff", f"{type(e).__name__}: {e}")
         s.record("git", terse[:300], refs=diff_refs, detail=detail, extra=own)
         n += 1
         # Harvest the WHY from the two channels that are already mandatory, rather than asking
         # the agent to volunteer it (a `focus note` the agent must remember to call is,
         # empirically, not called). A merge is skipped: its body is generated, not authored.
         if sub in ("commit", "cherry-pick", "revert"):
-            body = _git_commit_rationale(repo)
+            try:
+                body = _git_commit_rationale(repo)
+            except Exception as e:  # noqa: BLE001
+                body = ""
+                _unreadable(sub, repo, "rationale", f"{type(e).__name__}: {e}")
             if body:
                 head = body.splitlines()[0].strip()
                 s.record("reason", f"why {sub}: {head}"[:300], refs=diff_refs, detail=body,
                          extra=own)
                 n += 1
-            comments, cfiles = _git_added_comments(repo)
+            try:
+                comments, cfiles = _git_added_comments(repo)
+            except Exception as e:  # noqa: BLE001
+                comments, cfiles = [], []
+                _unreadable(sub, repo, "comments", f"{type(e).__name__}: {e}")
             if comments:
                 s.record("reason", f"comments added ({len(comments)}): {comments[0]}"[:300],
                          refs=cfiles or diff_refs, detail="\n".join(comments), extra=own)
                 n += 1
+    for u in unread:
+        print(f"rmx focus hook: git {u['verb']} in {u['repo']}: {u['step']} unreadable "
+              f"({u['error']}); no milestone recorded for it", file=sys.stderr)
+        if not stm_mod.record_pointer_error("milestone-unreadable", root=root, owner=owner_pid,
+                                            session=session, **u):
+            stm_mod.say_unrecorded("milestone-unreadable", who="rmx focus hook")
     if n:
-        return {"recorded": True, "event": event, "events": n, "refs": refs}
+        return {"recorded": True, "event": event, "events": n, "refs": refs,
+                "unreadable": len(unread)}
     refused = refusal_text(result)
     s.record("tool", terse, refs=refs, detail=detail,
              extra={**(own or {}), **({"refused": refused} if refused is not None else {})})
     # `refs`: the paths the builder read off the call, which the mod enqueues for an edit (24.6
     # R2, q10: one Python rule, so the TS side extracts nothing)
-    return {"recorded": True, "event": event, "events": 1, "refs": refs}
+    return {"recorded": True, "event": event, "events": 1, "refs": refs,
+            "unreadable": len(unread)}
 
 
 def refusal_text(result: "dict | str | None") -> "str | None":

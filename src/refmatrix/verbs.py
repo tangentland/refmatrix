@@ -1601,6 +1601,17 @@ def memory_recall(root: Path, *, query: str | None = None, k: int = 10,
                 "warnings": []}
     t_call = _time.time()
     inv = tel.invocation_source()
+    # L600 (2026-12-08): `rmx switch prompt-recall off` pauses the prompt recall's push (the
+    # mod's `prompt.submit` lands here; the shell hook's `--stdin-json` form asks the same gate
+    # in `cli.memory_cmds`). A pull (no UserPromptSubmit caller, or an explicit call) still
+    # answers. Paused: no memories, nothing written (no query row, no events, no capture).
+    sw_warn: list = []
+    if trigger == "prompt" and push_caller() is not None and inv in ("hook", "mod"):
+        from refmatrix import switches as _sw
+        paused, sw_warn = _sw.paused_push(root, "prompt-recall")
+        if paused:
+            return {"memories": [], "mode": "paused", "widened": False, "since_seconds": None,
+                    "text": "", "warnings": sw_warn}
     ev_channel = tel.recall_channel(session_start=bool(session_start), stdin_json=False,
                                     recent=bool(recent or session_start), invocation=inv,
                                     trigger=trigger)
@@ -1626,6 +1637,10 @@ def memory_recall(root: Path, *, query: str | None = None, k: int = 10,
         res = _memory_recall_rows(root, trace=trace, embedder_policy=policy,
                                   channel=channel or (ev_channel if push else None),
                                   cue=cue_req, **params)
+        if sw_warn:                      # an unreadable switch marker, said on the answer too
+            res.setdefault("warnings", []).extend(sw_warn)
+        if "edge_lines_removed" in res:  # task 34.2 D3: a push call's strip, counted on its row
+            t.extra["edge_lines_removed"] = int(res["edge_lines_removed"])
         if push:
             base_pack = dict(res)        # the packer's own result: the capture's blocks (31.5)
             held_view = recall_pack_holdout(root, uo_plan, list(res.get("memories") or []), res)
@@ -1841,14 +1856,49 @@ def _recall_pack_budget(channel: str, max_bytes: "int | None") -> int:
         raise VerbArgsError(str(e)) from e
 
 
-def _live_successors(root: Path, rows: "list[dict]", partition: str, warnings: "list[str]",
-                     left_s: "float | None") -> "tuple[list[dict], dict]":
-    """bug-325 (Q88 = a, L254): a hook recall's final rows with each superseded memory replaced
-    by its live successor(s), read from the verb-layer snapshot (never the writer), inside the
-    call's budget; a skip is said and counted (`supersede.live_rows`)."""
+def strip_push_rows(rows: "list[dict]") -> "tuple[list[dict], int]":
+    """Task 34.2 D2/D3 (2026-12-08): the rows with every memory body (`content`) less the lines
+    the GMD parser reads as `rel:` edges (`gmd_syntax.strip_edge_lines`), and how many lines
+    went. Every row, global ones included; a row whose body holds none is returned as it is."""
+    from refmatrix.gmd_syntax import strip_edge_lines
+    out: list[dict] = []
+    removed = 0
+    for r in rows:
+        body = r.get("content")
+        if isinstance(body, str) and body:
+            text, n = strip_edge_lines(body)
+            if n:
+                r = {**r, "content": text}
+                removed += n
+        out.append(r)
+    return out, removed
+
+
+def push_rows(read: "typing.Callable", rows: "list[dict]", warnings: "list[str]",
+              left_s: "float | None", *, project: bool,
+              merge: "typing.Callable[[list[dict]], list[dict]] | None" = None
+              ) -> "tuple[list[dict], dict | None, int]":
+    """THE row step of a push channel's recall (`supersede.HOOK_CHANNELS`), for the verb and the
+    CLI's replica fall-through alike. Returns `(rows, supersede stats or None, edge lines
+    removed)`.
+
+    1. bug-325 (Q88 = a, L254): with `project` rows, each superseded memory is replaced by its
+       live successor(s), read by `read(fn)` (the verb's snapshot, the CLI's replica), inside
+       the call's budget `left_s`; a skip is said and counted (`supersede.live_rows`). Global
+       rows are left as they are (the view reads the project store).
+    2. `merge` (the CLI fall-through's global leg, which comes after the supersede step there).
+    3. Task 34.2 D3: the strip, its own step on every row, global ones included, whether the
+       supersede step ran, was skipped or did not apply; the count is the call's
+       `edge_lines_removed`, 0 included. It is never inside `live_rows`, which a budget or a
+       failed read skips."""
     from refmatrix import supersede as supersede_mod
-    return supersede_mod.live_rows(lambda fn: snapshot_read(root, fn, partition=partition),
-                                   rows, warnings, left_s)
+    sup = None
+    if project and rows:
+        rows, sup = supersede_mod.live_rows(read, rows, warnings, left_s)
+    if merge is not None:
+        rows = merge(rows)
+    rows, removed = strip_push_rows(rows)
+    return rows, sup, removed
 
 
 def _live_turn(root: Path, session: "str | None") -> "int | None":
@@ -2185,10 +2235,11 @@ def _memory_recall_rows(root: Path, *, query: str | None = None, k: int = 10,
         rows = merge_scope(project_rows, grows, k, scope)
       from refmatrix import supersede as supersede_mod
       supersede_stats = None
-      if channel in supersede_mod.HOOK_CHANNELS and want_project and rows:
-        rows, supersede_stats = _live_successors(
-            root, rows, partition, warnings,
-            None if deadline is None else deadline - _time.monotonic())
+      edge_lines_removed = None
+      if channel in supersede_mod.HOOK_CHANNELS:
+        rows, supersede_stats, edge_lines_removed = push_rows(
+            lambda fn: snapshot_read(root, fn, partition=partition), rows, warnings,
+            None if deadline is None else deadline - _time.monotonic(), project=want_project)
       rows = attach_context(root, rows, degree, partition, warnings,
                             timeout=_left(120.0) if degree > 0 else 120.0)
     except VerbBusyError as e:
@@ -2201,6 +2252,8 @@ def _memory_recall_rows(root: Path, *, query: str | None = None, k: int = 10,
            "since_seconds": since_seconds, "warnings": warnings}
     if supersede_stats is not None:
         out["supersede"] = supersede_stats
+    if edge_lines_removed is not None:
+        out["edge_lines_removed"] = edge_lines_removed
     if pack:
         out.update(pack_recall(root, rows, mode=mode, query=query, k=k, max_bytes=max_bytes,
                                channel=channel, since=since if not widened else None,
@@ -2320,6 +2373,13 @@ def save_state(root: Path, *, message: str | None = None,
     # but nothing embedded is durable and unreachable by recall, which is the
     # half that matters — so the count rides back to every caller, CLI and MCP.
     res["embed"] = fin.get("embed")
+    # Task 26.5 AC-6 (Q318): in a marked dir, the organise check's one line (never on a dry
+    # run, never under `sync=False`: `--no-sync` and the PreCompact save pass it). Computed
+    # before the incomplete raise below, so a save that ends incomplete still says it.
+    if sync:
+        line = organise_save_line(root, memdir)
+        if line is not None:
+            res["organise"] = line
     res.pop("doc", None)
     # The handoff is written; a promote or bridge that failed after it is the CALL's error
     # (bug-212 r5, L95): one message, raised here for every adapter, with the result attached.
@@ -2332,6 +2392,548 @@ def save_state(root: Path, *, message: str | None = None,
         raise SaveStateIncompleteError(
             f"save-state wrote {res['target']} but " + "; and ".join(failed), res)
     return res
+
+
+# ---- `rmx memory organise` (task 26.5) -------------------------------------------------------
+# The verb half (`#d1-surface`): it resolves the memdir's store, makes every daemon call and
+# sequences the steps; `memory_organise` does the file work. The bounds are `#bounds`', named
+# here so no body carries a literal (R13): the hash-clear op and the read-snapshot request.
+ORGANISE_CLEAR_S = 30.0
+ORGANISE_SNAPSHOT_S = 10.0
+ORGANISE_ACTIONS = ("preview", "apply", "rollback", "check")
+ORGANISE_HELD = "held (plan-27 Q4)"
+
+
+class OrganiseRefusedError(VerbError):
+    """`rmx memory organise` refused because the state needs a fix first (the daemon, the
+    lock, the marker, `--require-cwd-match`): exit 2 on the CLI, a `VerbError` naming the fix
+    on MCP and the mod."""
+
+
+def _organise_refusal(exc: Exception) -> VerbError:
+    """An engine refusal as the verb raises it: the call is wrong (`kind="args"`) ->
+    `VerbArgsError`; the state needs a fix -> `OrganiseRefusedError`. Both are exit 2 on the
+    CLI (`#exit-codes`)."""
+    if getattr(exc, "kind", "fix") == "args":
+        return VerbArgsError(str(exc))
+    return OrganiseRefusedError(str(exc))
+
+
+def _organise_store(given: Path) -> dict:
+    """AC-1 `#fresh-candidates`: the memdir's store from its slug, matched against the
+    supervised roots, the registry and the global store, never the caller's root (P3). The
+    home dir's memdir resolves to the global store and is `held` (plan-27 Q4). When only the
+    caller's root would match, the call is refused naming it and `rmx daemon start`, which
+    registers it; a slug that matches nothing is `no store` (files organised, no bridge)."""
+    from refmatrix import discovery, memory_organise as mo
+    found = discovery.root_from_projects_slug(given, include_caller=False)
+    if found is not None:
+        return {"mode": "held" if discovery.is_global_root(found) else "store", "root": found}
+    caller = discovery.root_from_projects_slug(given)
+    if caller is not None:
+        raise OrganiseRefusedError(mo.ORGANISE_LINES["caller-store"].format(
+            memdir=given, caller=caller, dir=mo.quote(caller.parent)))
+    return {"mode": "no store", "root": None}
+
+
+def _organise_read(root: Path, fn: "Callable[[Any], dict]", partition: str) -> dict:
+    """`snapshot_read` for the organise verb. A daemon that has not written its first read
+    snapshot is asked for one (the `snapshot` op) before the read: a fresh store under a live
+    daemon has none, and its absence says nothing about the rows."""
+    from refmatrix import discovery
+    snap = Path(root) / "catalog.read.duckdb"
+    if not snap.exists() and discovery.daemon_status(root, retries=0).get("up"):
+        _call(root, "snapshot", {"force": True}, timeout=ORGANISE_SNAPSHOT_S, retries=0)
+    return snapshot_read(root, fn, partition=partition)
+
+
+def _organise_mtype_repair(root: Path, partition: str, resolved: Path, plan: dict) -> list:
+    """AC-2's `mtype_repair` (R-264b): the memory rows of files the plan leaves in place whose
+    stored mtype disagrees with ADR-0005 #authority for their file, by name."""
+    from refmatrix import memory_organise as mo
+    dup = {i for i, _ps in plan["duplicate_ids"]}
+    want = {}
+    for f in mo.unmoved_facts(plan):
+        auth = mo.authority_mtype(resolved, f)
+        if auth is not None and f["id"] not in dup:
+            want[f["id"]] = auth
+    if not want:
+        return []
+
+    def _rows(s) -> dict:
+        return {"rows": {str(n): str(m) for n, m in s._connect().execute(
+            "SELECT e.name, mc.mtype FROM entities e JOIN memory_content mc "
+            "ON mc.entity_id = e.id WHERE e.partition_id = ? AND e.kind = 'memory'",
+            (s._partition_id,)).fetchall()}}
+    rows = _organise_read(root, _rows, partition)["rows"]
+    return sorted(i for i, a in want.items() if i in rows and rows[i] != a)
+
+
+def _organise_refresh(root: Path, partition: str, resolved: Path,
+                      copy: "Path | None") -> dict:
+    """AC-2 `#rev-round-5`: what the bridge will refresh, by the bridge's own classifier
+    (`plan_memory_refresh`, 26.2 AC-1b) over the staged copy with a path map from the memdir
+    to the copy, or over the dir as it is (`copy` None: the check, AC-6)."""
+    from refmatrix import memory_layout
+    from refmatrix.ingest_gmd import plan_memory_refresh
+    target = (copy.resolve() if copy is not None else resolved)
+    paths = list(memory_layout.iter_memory_files(target))
+    path_map = [(str(resolved), str(target))] if copy is not None else None
+
+    def _plan(s) -> dict:
+        st = plan_memory_refresh(s, paths, path_map=path_map)
+        return {"moved": st.moved, "stale_before": st.stale_before, "forced": st.forced,
+                "moved_legacy": st.moved_legacy, "refresh_pending": st.refresh_pending}
+    out = _organise_read(root, _plan, partition)
+    out.pop("source", None)
+    return out
+
+
+def _organise_survey(store: dict, partition: "str | None", resolved: Path, plan: dict, *,
+                     slug: str, marker: "dict | None", stage: bool, keep_rendered: bool,
+                     staged_projection: bool) -> dict:
+    """The read-only half every action shares: 26.4's rewrite list, `mtype_repair`, the
+    staged index verdict (AC-3) and the refresh projection (AC-2). With no store, or the
+    global store held, the store reads are `n/a`."""
+    from refmatrix import memory_layout, memory_organise as mo
+    normalise = memory_layout.normalise_savestate_types(resolved, apply=False)
+    live = store["mode"] == "store"
+    repair = (_organise_mtype_repair(store["root"], partition, resolved, plan) if live
+              else [])
+    proj = None
+    if live and staged_projection:
+        proj = (lambda copy: _organise_refresh(store["root"], partition, resolved, copy))
+    st = (mo.stage(resolved, plan, slug, marker=marker, keep_rendered=keep_rendered,
+                   on_copy=proj) if stage else
+          {"verdict": "not staged", "rendered": None, "said": "", "projection": None})
+    refresh = st.get("projection")
+    if live and refresh is None:
+        refresh = _organise_refresh(store["root"], partition, resolved, None)
+    return {"normalise": normalise, "mtype_repair": repair if live else "n/a",
+            "index": {"verdict": st["verdict"], "rendered": st["rendered"]},
+            "index_said": st.get("said") or "",
+            "refresh": refresh if live else None}
+
+
+def _organise_bridge(given: Path, store: dict, partition: "str | None",
+                     force: "list[str]") -> dict:
+    """AC-4 step 7 / AC-5: the hash clear of `force` (Q315, `forced`), then the bridge
+    through `handoff` into the resolved store. `no store` and `held` skip both, said."""
+    from refmatrix import handoff
+    if store["mode"] == "no store":
+        return {"forced": 0, "bridge": "no store"}
+    if store["mode"] == "held":
+        return {"forced": 0, "bridge": ORGANISE_HELD}
+    forced: "int | str" = 0
+    forced_error = None
+    if force:
+        try:
+            r = _call(store["root"], "memory_clear_hashes",
+                      {"names": list(force), "partition": partition},
+                      timeout=ORGANISE_CLEAR_S, retries=0, write=True)
+            forced = int(r.get("cleared") or 0)
+        except VerbError as e:
+            forced, forced_error = "not run", str(e)
+    sync = handoff.bridge_memory_dir(given, store["root"])
+    if sync.get("error"):
+        bridge: "dict | str" = {"error": sync["error"]}
+    elif sync.get("deferred"):
+        bridge = {"deferred": sync["deferred"]}
+    else:
+        bridge = {k: sync.get(k) for k in ("moved", "stale_before", "forced", "moved_legacy",
+                                           "skipped_unchanged", "duplicate_ids",
+                                           "mtype_normalised", "embed", "partition",
+                                           "skipped")}
+    return {"forced": forced, "forced_error": forced_error, "bridge": bridge}
+
+
+def _organise_exit(git_top, bridge) -> int:
+    if isinstance(bridge, dict) and bridge.get("error"):
+        return 1
+    return 3 if git_top is not None else 0
+
+
+@verb("rmx_memory_organise",
+      "Move a memory dir's files into ADR-0005's type folders: preview (default, writes "
+      "nothing), apply (backup, then moves; git mv where tracked, staged never committed), "
+      "rollback <archive> (per id, from the apply's record), check (exit 1 on a finding). "
+      "The store is the memory dir's own, never the caller's.",
+      writes={"apply", "rollback"},
+      timeouts={"preview": 20.0, "check": 20.0, "apply": 600.0, "rollback": 600.0},
+      idempotent_by={"apply": "natural", "rollback": "natural"},
+      aliases={"root": "explicit_root"},
+      descriptions={
+          "memory_dir": "the memory dir as ~/.claude/projects/<slug>/memory (absolute, never "
+                        "its symlink target)",
+          "action": "preview | apply | rollback | check",
+          "archive": "the archive a rollback restores (rollback only)",
+          "only": "narrow the moves to those into one table folder",
+          "require_cwd_match": "refuse when the caller's store is not the memory dir's",
+          "prefer_archive": "rollback: ids whose archive copy wins over an edited current one",
+          "project": "transport: a store named here must be the memory dir's own",
+          "explicit_root": "transport `root`: it must be the memory dir's own store"})
+def memory_organise(root: Path, *, memory_dir: str,
+                    action: typing.Literal["preview", "apply", "rollback", "check"] = "preview",
+                    archive: str | None = None, only: str | None = None,
+                    require_cwd_match: bool = False,
+                    prefer_archive: list[str] | None = None,
+                    project: str | None = None, explicit_root: str | None = None) -> dict:
+    """THE `rmx memory organise` (task 26.5): the CLI renders this result, MCP returns it.
+
+    The store is the memory dir's (AC-1): its slug against the supervised roots, the registry
+    and the global store, never the caller's root, the cwd or the transport's default root; an
+    explicit `project` / `root` naming another store is a `VerbArgsError` naming both. Exit
+    codes (`#exit-codes`): 0 done (untracked) or a clean check; 1 a check finding, or a
+    failure after the backup; 2 refused before any change (raised: `VerbArgsError` /
+    `OrganiseRefusedError`); 3 done in a git-tracked dir, staged for the user's commit; 4
+    apply refused by the index verdict."""
+    from refmatrix import memory_layout, memory_organise as mo
+    if action not in ORGANISE_ACTIONS:
+        raise VerbArgsError(f"action {action!r} is not one of {', '.join(ORGANISE_ACTIONS)}")
+    if action == "rollback" and not archive:
+        raise VerbArgsError("action=rollback needs `archive` (the archive to restore)")
+    if action != "rollback" and archive:
+        raise VerbArgsError(f"`archive` goes with action=rollback only, not {action}; "
+                                f"nothing ran")
+    if prefer_archive and action != "rollback":
+        raise VerbArgsError("`prefer_archive` goes with action=rollback only")
+    if only is not None and only not in memory_layout.FOLDERS:
+        raise VerbArgsError(f"--only {only!r} is not a table folder "
+                                f"({', '.join(sorted(memory_layout.FOLDERS))})")
+    try:
+        return _memory_organise(root, memory_dir=memory_dir, action=action, archive=archive,
+                                only=only, require_cwd_match=require_cwd_match,
+                                prefer_archive=prefer_archive, project=project,
+                                explicit_root=explicit_root)
+    except mo.OrganiseRefused as e:
+        raise _organise_refusal(e) from e
+
+
+def _memory_organise(root: Path, *, memory_dir: str, action: str, archive: "str | None",
+                     only: "str | None", require_cwd_match: bool,
+                     prefer_archive: "list[str] | None", project: "str | None",
+                     explicit_root: "str | None") -> dict:
+    import os as _os
+    from refmatrix import discovery, memory_organise as mo
+    given = mo.check_memdir_path(memory_dir)
+    resolved = given.resolve()
+    slug = mo.slug_of(given)
+    store = _organise_store(given)
+    if project is not None or explicit_root is not None:
+        named = Path(root)
+        if store["mode"] != "store" or named.resolve() != Path(store["root"]).resolve():
+            raise VerbArgsError(
+                f"the call names the store {named} (project {project!r}), but the memory dir "
+                f"{given} belongs to {store['root'] or store['mode']}; its store comes from the "
+                f"memory dir, never the caller. Nothing ran")
+    if require_cwd_match:
+        cur = discovery.store_for_cwd(Path(_os.getcwd()))
+        if cur is None or store["root"] is None or \
+                Path(cur).resolve() != Path(store["root"]).resolve():
+            raise OrganiseRefusedError(
+                f"--require-cwd-match: the caller's store is {cur or 'none'}, the memory dir "
+                f"{given} belongs to {store['root'] or store['mode']}; nothing was changed")
+    live = store["mode"] == "store"
+    partition = memory_partition(store["root"]) if live else None
+    res: dict = {"action": action, "memdir": str(memory_dir), "resolved": str(resolved),
+                 "symlink": str(resolved) if given.is_symlink() else None,
+                 "store": str(store["root"]) if live else store["mode"],
+                 "partition": partition if live else store["mode"],
+                 "backup": None, "record": None, "rollback_command": None, "moved": [],
+                 "vanished": [], "appeared": [], "normalise_errors": [], "forced": 0,
+                 "bridge": None, "staged": None, "status": None, "exit": 0}
+    if action in ("preview", "check"):
+        return _organise_read_only(res, given, resolved, slug, store, partition, only=only,
+                                   check=action == "check")
+    with mo.Lock(slug):
+        if action == "apply":
+            return _organise_apply(res, given, resolved, slug, store, partition, only=only)
+        return _organise_rollback(res, given, resolved, slug, store, partition,
+                                  archive=str(archive), prefer=set(prefer_archive or ()))
+
+
+def _organise_common(res: dict, resolved: Path, plan: dict, survey: dict,
+                     marker: "dict | None") -> None:
+    from refmatrix import memory_organise as mo
+    git = mo.Git(resolved)
+    res.update(plan=mo.public_plan(plan), prose=mo.prose(resolved), git=git.describe(),
+               marker=sorted(marker) if marker is not None else "absent",
+               index=survey["index"])
+    res["plan"]["normalise"] = survey["normalise"]
+    res["plan"]["mtype_repair"] = survey["mtype_repair"]
+    refresh = survey["refresh"]
+    res["plan"]["moved_legacy"] = refresh["moved_legacy"] if refresh else "n/a"
+    res["plan"]["refresh_pending"] = refresh["refresh_pending"] if refresh else "n/a"
+    res["refresh"] = refresh
+    res["_git"] = git
+
+
+def _organise_read_only(res: dict, given: Path, resolved: Path, slug: str, store: dict,
+                        partition: "str | None", *, only: "str | None", check: bool) -> dict:
+    """AC-2 (preview) and AC-6 (check): nothing in the memdir is written. The preview keeps
+    the rendered index under the backups dir for review; the check keeps nothing."""
+    from refmatrix import memory_organise as mo
+    marker, _raw = mo.read_marker(resolved)
+    plan = mo.plan(resolved, only=only)
+    survey = _organise_survey(store, partition, resolved, plan, slug=slug, marker=marker,
+                              stage=True, keep_rendered=not check,
+                              staged_projection=not check)
+    _organise_common(res, resolved, plan, survey, marker)
+    res.pop("_git")
+    if check:
+        repair = survey["mtype_repair"] if isinstance(survey["mtype_repair"], list) else []
+        findings = mo.check_findings(plan, survey["normalise"], repair, survey["refresh"],
+                                     survey["index"]["verdict"])
+        res["findings"] = findings
+        res["status"] = "findings" if findings else "clean"
+        res["exit"] = 1 if findings else 0
+    else:
+        res["status"] = "preview"
+    return res
+
+
+def _organise_apply(res: dict, given: Path, resolved: Path, slug: str, store: dict,
+                    partition: "str | None", *, only: "str | None") -> dict:
+    """AC-4, under AC-8's lock: the marker check, the plan, the daemon check and the verdict
+    before any change; then backup, rewrites, moves, record, marker, index, bridge, staging,
+    each only after the one before succeeded."""
+    from refmatrix import memory_layout, memory_organise as mo
+    marker, marker_bytes = mo.read_marker(resolved)
+    plan = mo.plan(resolved, only=only)
+    if store["mode"] == "store":
+        try:
+            require_daemon(store["root"])
+        except VerbAbsentError as e:
+            raise OrganiseRefusedError(mo.ORGANISE_LINES["daemon-down"].format(
+                error=e, run="apply", dir=mo.quote(Path(store["root"]).parent))) from e
+        except VerbBusyError:
+            pass                       # busy is not absent: the bridge may defer (SA-5)
+    survey = _organise_survey(store, partition, resolved, plan, slug=slug, marker=marker,
+                              stage=False, keep_rendered=False, staged_projection=False)
+    repair = survey["mtype_repair"] if isinstance(survey["mtype_repair"], list) else []
+    if not plan["moves"] and not survey["normalise"] and not repair and \
+            marker is not None and "organised" in marker:
+        _organise_common(res, resolved, plan, survey, marker)
+        res.pop("_git")
+        res.update(status="no-op", exit=0)
+        return res
+    try:
+        verdict = mo.stage(resolved, plan, slug, marker=marker, keep_rendered=False,
+                           on_copy=(lambda copy: _organise_refresh(
+                               store["root"], partition, resolved, copy))
+                           if store["mode"] == "store" else None)
+    except mo.OrganiseFailed as e:
+        _organise_common(res, resolved, plan, survey, marker)
+        res.pop("_git")
+        res.update(status="failed", error=str(e), exit=1)
+        return res
+    survey["index"] = {"verdict": verdict["verdict"], "rendered": verdict["rendered"]}
+    if verdict.get("projection") is not None:
+        survey["refresh"] = verdict["projection"]
+    _organise_common(res, resolved, plan, survey, marker)
+    git = res.pop("_git")
+    if verdict["verdict"] not in ("ok", "not staged"):
+        res.update(status="refused", exit=4,
+                   error=f"index: {verdict['verdict']}: {verdict['said'].strip()}")
+        return res
+    try:
+        arc, backed = mo.backup(given, resolved, slug, marker_bytes)
+    except mo.OrganiseFailed as e:
+        res.update(status="failed", error=str(e), exit=1)
+        return res
+    res["backup"] = str(arc)
+    res["rollback_command"] = mo.rollback_command(given, arc)
+    # Before the first write (265-S2): an interrupt from here on has named both.
+    mo.announce(f"backup: {arc}", f"rollback: {res['rollback_command']}")
+
+    def _fail(what: str, e: Exception) -> dict:
+        res.update(status="failed", exit=1,
+                   error=f"{what}: {type(e).__name__}: {e}; roll back with: "
+                         f"{res['rollback_command']}")
+        return res
+
+    def _ids(moved_to: dict, written: dict) -> dict:
+        # The record is what the apply wrote (265-B1, `#d6-record`): the rewrite's own sha,
+        # else the backup's sha of the bytes the move moved. Never the disk read after the
+        # moves: a save-state or an agent writing during the run would be recorded as the
+        # apply's, and a rollback would restore over it with no aside.
+        ids: dict = {}
+        for f in plan["facts"]:
+            if f["rel"] in moved_to or str(f["path"]) in written:
+                ids[f["id"]] = {"path": moved_to.get(f["rel"], f["rel"]),
+                                "sha256": written.get(str(f["path"]))
+                                or (backed.get(f["rel"]) or {}).get("sha256")}
+        return ids
+    # The record of what the apply WILL write, before any write (265-S2): a run stopped
+    # part-way (an interrupt, a kill) rolls back byte-identical from it.
+    planned = {e["path"]: e["sha256"] for e in survey["normalise"]
+               if e.get("sha256") and not e.get("error")}
+    try:
+        mo.write_record(arc, given, resolved,
+                        _ids({m["from"]: m["to"] for m in plan["moves"]}, planned), {})
+    except (OSError, mo.OrganiseFailed) as e:
+        return _fail("the apply's record could not be written", e)
+    try:
+        rewrites = memory_layout.normalise_savestate_types(resolved, apply=True)
+    except OSError as e:
+        return _fail("the save-state type rewrites failed", e)
+    res["rewrites"] = rewrites
+    res["normalise_errors"] = [e for e in rewrites if e.get("error")]
+    try:
+        mv = mo.apply_moves(resolved, plan, git)
+    except mo.OrganiseFailed as e:
+        res["moved"] = getattr(e, "moved", [])
+        return _fail("a move failed", e)
+    res.update(moved=mv["moved"], vanished=mv["vanished"], appeared=mv["appeared"])
+    new_of = {m["from"]: m["to"] for m in mv["moved"]}
+    wrote = {e["path"]: e["sha256"] for e in rewrites if e.get("sha256")}
+    ids = _ids(new_of, wrote)
+    try:
+        res["record"] = str(mo.write_record(arc, given, resolved, ids, {}))
+        mk = mo.write_marker(resolved, marker, arc)
+        res["marker_written"] = mk
+        res["index_said"] = mo.write_index(resolved)
+    except (OSError, mo.OrganiseFailed) as e:
+        return _fail("the record, the marker or the index write failed", e)
+    br = _organise_bridge(given, store, partition, repair)
+    res.update(forced=br["forced"], bridge=br["bridge"])
+    if br.get("forced_error"):
+        res["forced_error"] = br["forced_error"]
+    extra: list = []
+    git_state = None
+    if git.top is not None:
+        extra = [r for r in ("MEMORY.md", memory_layout.MARKER_NAME)
+                 if (resolved / r).exists()]
+        extra += [ids[f["id"]]["path"] for f in plan["facts"]
+                  if str(f["path"]) in wrote and f["id"] in ids]
+        # What this staging adds to the index, for the rollback to take out (265-S1).
+        git_state = {"added": sorted(r for r in set(extra) if r not in git.tracked)}
+    try:
+        mo.write_record(arc, given, resolved, ids, mo.index_shas(resolved),
+                        git_state=git_state)
+    except (OSError, mo.OrganiseFailed) as e:
+        return _fail("the record's index sums could not be written", e)
+    if git.top is not None:
+        try:
+            git.stage(extra, what="stage the index, the marker and the rewritten files")
+            moved_tracked = [x for m in mv["moved"] for x in (m["from"], m["to"])
+                             if m["to"] in git.tracked]
+            res["staged"] = git.summary(moved_tracked + extra,
+                                        f"memory: organise {given.parent.name} into the "
+                                        f"ADR-0005 type folders")
+        except mo.OrganiseFailed as e:
+            return _fail("staging in the owning repo failed", e)
+    res["exit"] = _organise_exit(git.top, res["bridge"])
+    res["status"] = ("bridge failed" if res["exit"] == 1 else
+                     "staged" if res["exit"] == 3 else "applied")
+    return res
+
+
+def _organise_rollback(res: dict, given: Path, resolved: Path, slug: str, store: dict,
+                       partition: "str | None", *, archive: str, prefer: set) -> dict:
+    """AC-5, under AC-8's lock: the archive is checked (this dir's, readable) and the daemon
+    (when a bridge will run) before any change; then the per-id restore, the forced re-bridge
+    of every file it moved, and the staging of a tracked dir."""
+    from refmatrix import memory_organise as mo
+    arch = mo.read_archive(archive, given, resolved)
+    if store["mode"] == "store":
+        try:
+            require_daemon(store["root"])
+        except VerbAbsentError as e:
+            raise OrganiseRefusedError(mo.ORGANISE_LINES["daemon-down"].format(
+                error=e, run="rollback", dir=mo.quote(Path(store["root"]).parent))) from e
+        except VerbBusyError:
+            pass
+    git = mo.Git(resolved)
+    res["git"] = git.describe()
+    res["backup"] = archive
+    try:
+        rb = mo.rollback(given, resolved, archive, arch, slug, git, prefer_archive=prefer)
+    except (OSError, mo.OrganiseFailed) as e:
+        res.update(status="failed", exit=1,
+                   error=f"the rollback failed part-way: {type(e).__name__}: {e}")
+        return res
+    res["rollback"] = {k: v for k, v in rb.items() if k != "touched"}
+    br = _organise_bridge(given, store, partition, rb["moved_ids"])
+    res.update(forced=br["forced"], bridge=br["bridge"])
+    if br.get("forced_error"):
+        res["forced_error"] = br["forced_error"]
+    try:
+        # After the bridge, the last writer this run starts (265-M7).
+        res["rollback"]["mtimes_restored"] = len(mo.restore_mtimes(resolved, arch["manifest"]))
+    except OSError as e:
+        res.update(status="failed", exit=1,
+                   error=f"restoring the archive's mtimes failed: {type(e).__name__}: {e}")
+        return res
+    if git.top is not None:
+        try:
+            # The inverse of the apply's staging (265-S1, the lead's reading of AC-5): only
+            # paths the index holds are staged (the apply's additions left it in the
+            # rollback), and the commit names only paths git knows.
+            ours = set(rb["touched"]) | set(rb["unstaged"])
+            git.stage(sorted(r for r in ours if r in git.tracked),
+                      what="stage the rollback's files")
+            known = git.known()
+            res["staged"] = git.summary(sorted(r for r in ours if r in known),
+                                        f"memory: roll back the organise of "
+                                        f"{given.parent.name}")
+        except mo.OrganiseFailed as e:
+            res.update(status="failed", exit=1, error=f"staging in the owning repo failed: {e}")
+            return res
+    res["exit"] = _organise_exit(git.top, res["bridge"])
+    res["status"] = ("bridge failed" if res["exit"] == 1 else
+                     "staged" if res["exit"] == 3 else "rolled back")
+    return res
+
+
+def organise_save_line(root: Path, memdir: Path) -> "str | None":
+    """AC-6 `#d7-body` (Q318): save-state's one-line organise summary, from the check without
+    its index verdict (no copy is staged on a save), or None in a flat dir. A check that fails
+    or passes its declared bound reads `organise: not checked (<reason>)`; it never fails the
+    save, and save-state never moves a file (plan Q2)."""
+    import threading
+    from refmatrix import memory_layout, memory_organise as mo
+    try:
+        if not memory_layout.is_organised(memdir):
+            return None
+    except memory_layout.MemoryLayoutError as e:
+        return f"organise: not checked ({e})"
+    bound = verb_timeout("rmx_memory_organise", "check")
+    box: dict = {}
+
+    def _run() -> None:
+        try:
+            resolved = Path(memdir).resolve()
+            plan = mo.plan(resolved)
+            partition = memory_partition(root)
+            survey = _organise_survey({"mode": "store", "root": root}, partition, resolved,
+                                      plan, slug="save-state", marker=None, stage=False,
+                                      keep_rendered=False, staged_projection=False)
+            repair = survey["mtype_repair"] if isinstance(survey["mtype_repair"], list) else []
+            box["findings"] = mo.check_findings(plan, survey["normalise"], repair,
+                                                survey["refresh"], "not staged")
+            box["reported"] = {k: len(plan[k]) for k in ("type_mismatch", "by_prefix",
+                                                          "unplaceable") if plan[k]}
+        except Exception as e:  # noqa: BLE001 — said on the line, never fails the save
+            box["error"] = f"{type(e).__name__}: {e}"
+    t = threading.Thread(target=_run, name="organise-save-line", daemon=True)
+    t.start()
+    t.join(bound)
+    if t.is_alive():
+        return f"organise: not checked (the check passed its {bound:g}s bound)"
+    if "error" in box:
+        return f"organise: not checked ({box['error']})"
+    cmd = f"rmx memory organise {_shlex_quote(str(memdir))} --check"
+    if not box["findings"]:
+        rep = ", ".join(f"{k} {n}" for k, n in box["reported"].items())
+        return "organise: clean" + (f" (reported: {rep})" if rep else "")
+    return (f"organise: {len(box['findings'])} finding(s): "
+            + "; ".join(f.split(':')[0] for f in box["findings"]) + f" -- run `{cmd}`")
+
+
+def _shlex_quote(s: str) -> str:
+    import shlex
+    return shlex.quote(s)
 
 
 # Per-action defaults (task 3.7 C6, spec review r1 S1). A dispatcher param whose default
@@ -2583,12 +3185,16 @@ def _focus_context(s, *, top: int) -> dict:
     intent `dialogue` (input / say / reason events, newest last, with their
     1-based line in the full log), git `milestones`, `last_line` (ref → last
     line that mentioned it) and `events_total` — so an MCP caller gets what
-    the CLI shows (ch-bsd plan-3 r2 #s-3)."""
+    the CLI shows (ch-bsd plan-3 r2 #s-3). The session's own lines only (bug-103):
+    a subagent's or teammate's line keeps its number in the full log and is skipped."""
+    from refmatrix import stm as stm_mod
     events = s.all_events()
     last_line: dict[str, int] = {}
     dialogue: list[dict] = []
     milestones: list[dict] = []
     for i, e in enumerate(events, 1):
+        if not stm_mod.is_own_event(e):
+            continue
         for r in (e.get("refs") or []):
             last_line[r] = i
         k = e.get("kind")
@@ -2618,6 +3224,8 @@ def _focus_topics(root: Path, s, *, top: int) -> dict:
         first: dict[str, int] = {}
         last: dict[str, int] = {}
         for i, e in enumerate(s.all_events(), 1):
+            if not stm_mod.is_own_event(e):
+                continue                    # bug-103: an agent's line is not the lead's topic
             for r in (e.get("refs") or []):
                 first.setdefault(r, i)
                 last[r] = i
@@ -3447,6 +4055,80 @@ def rules_check(root: Path, on: typing.Literal["commit", "merge", "release", "au
     return out
 
 
+ACTION_DEFAULTS.update({
+    # task 35.4 D2: a replace is a dry run until asked (1s); an attr_set applies unless asked
+    # not to (35.0 D4.3: a computed replace that needs no base).
+    ("rmx_section", "replace"): {"apply": False},
+    ("rmx_section", "attr_set"): {"apply": True},
+})
+
+
+@verb("rmx_section",
+      "Read or edit ONE section of a GMD doc by ref `<doc-id>#<anchor>` (or `<path>.md#<anchor>`, "
+      "`<project>/<doc-id>#<anchor>`, `[[...]]`), through the GMD toolkit, without reading the "
+      "rest of the file. action=read (default) returns {text, sha, bytes, lines, children, "
+      "truncated}, text cut to max_bytes. action=replace swaps the section for `content` (its "
+      "anchor line first): a dry run (diff, graph, lint) until apply=true with `base`, 12+ hex "
+      "of the section's `sha` from a read or a dry run; the write is refused when the section "
+      "changed since, or when it drops an anchor or edge not named in drop_anchors / drop_edges. "
+      "action=attr_get returns the node's attributes {attrs, inline}; action=attr_set sets "
+      "`values` (KEY=VALUE) and removes `unset` keys, and applies unless apply=false; it returns "
+      "the section's new `sha`, the base for a following replace. A write (replace, attr_set) "
+      "needs `repo`, the git work tree whose doc it writes. The lean edit: read, then replace "
+      "apply=true base=<sha[:12]>. A repeated write is a no-op (changed: false), except an "
+      "attr_set that unsets a key: its replay is refused naming the key, which says the first "
+      "call landed. Every result "
+      "names ref, doc_id, repo, path and the toolkit that ran. No store read or write: the "
+      "daemon's watcher ingests the written file.",
+      descriptions={
+          "ref": "<doc-id>#<anchor>; a doc ending in .md or .gmd is a path in the tree",
+          "base": "12 or more hex characters of the section's sha (from a read or a dry run); "
+                  "apply=true needs it unless the content is unchanged",
+          "drop_anchors": "anchors the replace may drop (each as its id, e.g. `sub`)",
+          "drop_edges": "edges the replace may drop, in the form a refusal prints: "
+                        "`#<owner> rel: <verb> -> <target>`",
+          "values": "attr_set: KEY=VALUE entries",
+          "unset": "attr_set: keys to remove from the attribute block",
+          "key": "attr_get: one key to read",
+          "max_bytes": "bound on a read's text and a replace's diff, whole lines; 0 means whole",
+          "repo": "the git work tree whose doc is read or written (required for a write; a "
+                  "read defaults to the store's project)",
+          "apply": "replace: write (default false, a dry run); attr_set: default true",
+      },
+      writes={"replace", "attr_set"},
+      # ADR 0008: a replayed write is the toolkit's no-op (`changed: false`), checked before base.
+      # One exception, stated in the description and the timeout text (bug-693, the lead's ruling
+      # (b) on bsd-354 S4): a replayed `unset` is refused naming the key (35.0 B6 keeps refusing
+      # an absent key, which catches a mistyped one), and that refusal says the first call landed.
+      idempotent_by={"replace": "natural", "attr_set": "natural"},
+      timeouts={"*": SYNC_DEADLINE_S})
+def section(root: Path, ref: str, *,
+            action: typing.Literal["read", "replace", "attr_get", "attr_set"] = "read",
+            content: "str | None" = None, base: "str | None" = None,
+            apply: "bool | None" = None, drop_anchors: "list[str] | None" = None,
+            drop_edges: "list[str] | None" = None, key: "str | None" = None,
+            values: "list[str] | None" = None, unset: "list[str] | None" = None,
+            max_bytes: int = 16000, repo: "str | None" = None) -> dict:
+    """task 35.4 (plan-35, POP row 1s): the section verb. Thin: the mechanics (the tree, the ref's
+    doc-id walk, the scope, the toolkit and its budget, the answer's mapping) are
+    `refmatrix.gmd_section` (ADR 0006: an engine module behind a thin verb); the extent, the
+    write contract, the lock and every anchor-level refusal are the GMD toolkit's. No daemon
+    call, as `rmx_rules_check`: the CLI runs it in its own process on its cwd's tree, the mod
+    tool in the daemon's verb host on the tree `repo` names."""
+    from refmatrix import gmd_section
+    try:
+        return gmd_section.run(
+            root, ref, action=action, content=content, base=base,
+            apply=bool(action_default("rmx_section", action, "apply", apply)),
+            drop_anchors=drop_anchors, drop_edges=drop_edges, key=key, values=values,
+            unset=unset, max_bytes=max_bytes, repo=repo,
+            deadline_s=gmd_section.deadline(float(verb_timeout("rmx_section", action))))
+    except gmd_section.SectionArgsError as e:
+        raise VerbArgsError(str(e)) from None
+    except gmd_section.SectionError as e:
+        raise VerbError(str(e)) from None
+
+
 # ---- the hook paths the mod takes over (task 24.2a R3, R4, R6, R8) ---------------------------
 #
 # Engine verbs (`surface="engine"`, d6): the model never calls them and they are no MCP tools; the
@@ -3548,20 +4230,13 @@ def scan_prompt(root: Path, *, text: str, session: str | None, max_tokens: int =
     # injection. The INVOCATION decides, not the push alone: the CLI marks every text render a
     # push (24.2a), and an explicit `rmx scan-prompt` still answers. Paused: no text, nothing
     # written (no query row, no events, no capture record, no hold-out).
+    # The gate and its unreadable-marker report are `switches.paused_push`'s (L600: one gate
+    # for every switchable point).
     switch_warnings: list = []
     if push_caller() is not None and _tel.invocation_source() in ("hook", "mod"):
         from refmatrix import switches as _sw
-        sw = _sw.state(root, "scan-prompt")
-        if sw.marker_error:
-            # An unreadable marker is not an answer (the walk fell through it), but it is SAID
-            # where the hook keeps it (bsd-0904 B2, L426): the generated command discards
-            # stderr, so the report goes to `switches.hook_reports_log()` (which `rmx switch
-            # scan-prompt` prints) as well as stderr, and on the call's warnings.
-            text = (f"marker UNREADABLE ({sw.marker_error}); "
-                    f"the switch reads {'ON' if sw.on else 'OFF'} (rule: {sw.rule})")
-            _sw.say_hook_report("scan-prompt", text)
-            switch_warnings.append(f"switch scan-prompt: {text}")
-        if not sw.on:
+        paused, switch_warnings = _sw.paused_push(root, "scan-prompt")
+        if paused:
             return {"text": "", "blocks": [], "warnings": switch_warnings}
     composite_root = root if composite else None
     # Task 31.5 S0 (release A, 2026-11-15): the injection capture's switch and mode, read ONCE
@@ -3614,6 +4289,9 @@ def scan_prompt(root: Path, *, text: str, session: str | None, max_tokens: int =
             # (the generated command discards stderr, so a cycle is COUNTED here).
             sup = trace.get("supersede") or {}
             tlog.extra.update({f"supersede_{k}": int(v) for k, v in sup.items()})
+            if "edge_lines_removed" in trace:
+                # task 34.2 D3: the memory bodies' edge lines the strip removed, its own field
+                tlog.extra["edge_lines_removed"] = int(trace["edge_lines_removed"])
             # The item rows' partitions, read on the store that served them (R10).
             annotate_items(s, trace.get("retrieved") or [])
             annotate_items(s, trace.get("delivered") or [])
@@ -4177,6 +4855,21 @@ def curator(root: Path, action: typing.Literal["status", "drain"] = "status", *,
     try:
         if action == "status":
             out = gmd_curator.read_spool(root, max_entries=max_entries)
+            if not internal.get("drains") and _curator_hook_call():
+                # L600 (2026-12-08): `rmx switch curator off` pauses the line a hook or the
+                # mod's push says; the queue is read and kept, nothing is drained, and the line
+                # is not marked said (it is said once the switch is on again). An explicit
+                # `rmx curator status` (and any `--drain`) still answers.
+                from refmatrix import switches as _sw
+                paused, sw_warn = _sw.paused_push(root, "curator")
+                # The gate said an unreadable marker on stderr (the shell hook's surface, which
+                # `rmx curator status` would print a second time from `warnings`); a caller's
+                # (the mod's) host stderr reaches no transcript, so it gets it on `warnings`.
+                if sw_warn and CALLER.get() is not None:
+                    out["warnings"] = list(out.get("warnings") or []) + sw_warn
+                if paused:
+                    out["text"], out["shown"], out["paused"] = "", [], True
+                    return out
             out["text"], out["shown"] = _curator_line(root, out, limit=limit,
                                                       max_bytes=max_bytes)
             session = None if internal.get("drains") else _curator_hook_session()
@@ -4199,20 +4892,32 @@ def curator(root: Path, action: typing.Literal["status", "drain"] = "status", *,
     raise VerbArgsError(f"unknown curator action {action!r}")
 
 
+def _curator_hook_call() -> bool:
+    """True when a hook or the mod asks for the curator line (L600's `curator` switch): a
+    caller standing for a hook event (the mod's push), or the shell hook
+    (`RMX_INVOCATION_SOURCE=hook`, which HOOK_ENV exports). An agent's or an operator's
+    explicit `rmx curator status` is no hook call. The predicate `_curator_hook_session`
+    narrows to the calls that also name a session."""
+    from refmatrix import telemetry as _tel
+    c = CALLER.get()
+    if c is not None and c.hook_event:
+        return True
+    return _tel.invocation_source() == "hook"
+
+
 def _curator_hook_session() -> "str | None":
     """The session whose hook asks for the curator line, or None when the call is no hook's
     (task 24.6 A1 (4); bug-476, bsd-0904 B1). The mod's push names it on its caller
     (`hook_event` set, `session` the request's); the shell hook (`RMX_INVOCATION_SOURCE=hook`,
     which HOOK_ENV exports) reads `CLAUDE_CODE_SESSION_ID`, which Claude Code sets in every child
     of a session. An agent's explicit `rmx curator status` (or a mod call with no hook event) is
-    no hook call: it always gets the line."""
+    no hook call: it always gets the line. Which call is a hook's is `_curator_hook_call`."""
     import os
-    from refmatrix import telemetry as _tel
+    if not _curator_hook_call():
+        return None
     c = CALLER.get()
     if c is not None and c.hook_event:
         return (c.session or "").strip() or None
-    if _tel.invocation_source() != "hook":
-        return None
     return os.environ.get("CLAUDE_CODE_SESSION_ID", "").strip() or None
 
 
@@ -4469,8 +5174,10 @@ def graph(root: Path, action: typing.Literal["neighbors", "co_occur", "top", "de
     if action == "stats":
         if not stale:
             return snapshot_read(root, lambda s: s.stats(), partition=part)
-        # The replica's tracked_files is never refreshed, so --stale is the writer's
-        # (r3 S1): the daemon's stats op, one attempt; no daemon ⇒ in-process (C4a).
+        # The replica's tracked_files is never refreshed, so --stale is the daemon's
+        # (r3 S1): the writer's, or its read snapshot's when the writer is busy past the
+        # read bound, with `busy` on the reply (bug-634); one attempt; no daemon ⇒
+        # in-process (C4a).
         try:
             return _call(root, "stats", {"include_stale": True, "partition": part},
                          timeout=float(ad("timeout", timeout)), retries=0)
@@ -5178,9 +5885,13 @@ CLI_MAP: dict[str, "tuple[str, ...] | None"] = {
     "rmx_refine": ("refine", "list"),
     # task 26.6 R-D (19.4 R1's op half): `memory compile` left LEGACY_UNPAIRED.
     "rmx_memory_compile": ("memory", "compile"),
+    # task 26.5: the one mover of a memory dir's files (the save-state command's route).
+    "rmx_memory_organise": ("memory", "organise"),
     # bug-216 R14: the `denotes` derive (the op `denotes_link`).
     "rmx_derive_denotes": ("derive", "denotes"),
     "rmx_rules_check": ("rules", "check"),
+    # task 35.4 D2: the section verb's default action; its other actions are CLI_ACTIONS twins.
+    "rmx_section": ("section", "read"),
     # task 24.1 R5 (plan-24): the store's runtime identity.
     "rmx_store_identity": ("daemon", "identity"),
     # task 24.2a R10 (plan-24): the hook paths the mod takes over are twins of their engine verbs.
@@ -5299,6 +6010,10 @@ CLI_ACTIONS: dict[tuple[str, ...], tuple[str, str]] = {
     ("session", "recall"): ("rmx_session", "recall"),
     ("session", "show"): ("rmx_session", "show"),
     ("refine", "show"): ("rmx_refine", "show"),
+    # task 35.4 (Q1 = Q299 a): the section verb's write and attribute actions.
+    ("section", "replace"): ("rmx_section", "replace"),
+    ("section", "attr-get"): ("rmx_section", "attr_get"),
+    ("section", "attr-set"): ("rmx_section", "attr_set"),
 }
 
 # CLI-only BY DECISION. On 2026-10-06 the user accepted CLI-only commands for
@@ -5309,6 +6024,10 @@ _INTERNAL_DECISION = ('user, 2026-10-06 (deferral row 47): "I\'m okay with inter
                       'harness/testing cli only commands"')
 INTERNAL_CLI: dict[tuple[str, ...], str] = {
     ("derive", "log"): f"derive-pass history for the operator — {_INTERNAL_DECISION}",
+    # Task 33.2 D3: the user's answer to the telemetry archive offer (archive or delete the
+    # offered segments); no agent deletes telemetry, subagents are read-only on live stores
+    ("telemetry", "retention"): (f"the user's answer to the telemetry archive offer (task 33.2 "
+                                 f"D3) — {_INTERNAL_DECISION}"),
     ("derive", "diff"): f"derive-pass impact diff — {_INTERNAL_DECISION}",
     ("derive", "status"): f"derive-pass state — {_INTERNAL_DECISION}",
     ("derive", "unstamp"): f"derive-pass repair switch — {_INTERNAL_DECISION}",
@@ -5319,7 +6038,8 @@ INTERNAL_CLI: dict[tuple[str, ...], str] = {
                           f"prints (task 26.7) — {_INTERNAL_DECISION}"),
     # L423 (1), 2026-12-01: an operator command, not an agent verb: it pauses an injection
     # point for a comparison (POP row 7); its logic is `refmatrix.switches`.
-    ("switch",): (f"the injection-point switch (scan-prompt pause, L423) — "
+    ("switch",): (f"the injection-point switch (scan-prompt pause L423; prompt-recall and "
+                  f"curator pauses L600) — "
                   f"{_INTERNAL_DECISION}"),
     # task 24.7 d9 (q1, L500): an operator command, not an agent verb: it writes the user's
     # Claude Code settings (CLAUDE_CODE_PLUGIN_DIRS) to load the deploy tree's mod, so only the

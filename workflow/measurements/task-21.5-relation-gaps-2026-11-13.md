@@ -1,7 +1,7 @@
 ---
 gmd: "0.1"
 id: measurement-task-21.5-relation-gaps-2026-11-13
-title: "Relation gaps for relevance matching (2026-11-13): code-structure 2-hop and GMD-provenance combos beat chance; GMD rel: gap = bare doc-id targets bound to a same-named concept (bug-216)"
+title: "Relation gaps for relevance matching (2026-11-13): code-structure 2-hop beats chance (the GMD-provenance combos reading withdrawn: bsd-m3, 2026-12-08); GMD rel: gap = bare doc-id targets bound to a same-named concept (bug-216)"
 tags: [measurement, plan-21, task-21.5, graph, linkages, gmd, relevance]
 metadata:
   node_type: measurement
@@ -50,8 +50,10 @@ cliquedb has almost no calls/defines links; none of its metapaths beat chance. {
 **Combos beating their singles (refmatrix):** derives-from< + related-to< 54.5% (6/11);
 derives-from< + derives-from> 37.5% (6/16, control 0/13); derives-from< + part-of> 22.2% (8/36,
 control 0/24); lead>.called_by< + lead>.defines< 3.3% (13/395, control 0/53);
-mentions>.called_by< + mentions>.defines< 2.7% (38/1,396, control 0.8%). The GMD-provenance
-combos are strongest but rest on 6-8 touches. No cliquedb combo beats its singles. {#combos}
+mentions>.called_by< + mentions>.defines< 2.7% (38/1,396, control 0.8%). ~~The GMD-provenance
+combos are strongest but rest on 6-8 touches.~~ (Struck, bsd-m3, 2026-12-08: largely co-citation,
+withdrawn by [[#gmd-gap-correction]]; [[bsd-m3-g32-confirm-0d49675c#m3-s3]].) No cliquedb combo beats its singles.
+{#combos}
 
 ## Candidate missing relations {#candidates}
 
@@ -73,7 +75,8 @@ Files not already reachable by the ≤ 2-hop graph.
 > is real. Edges are stored `rel: X verb -> Y` as `entity_links(entity_id = Y, concept_id = X)`, but this probe
 > already walked both directions, so direction is not the cause. The cause: a bare doc-id target binds a
 > path-less CONCEPT with the doc's name instead of the doc (`ingest_gmd._resolve_target_eid` tries concept
-> first): 67.4% of 5,431 `rel:` evidence rows land path-less, ≥ 1,909 of them on a doc that IS ingested.
+> first): 67.4% of 5,431 `rel:` evidence rows (evidence lines that start `rel:`; not bug-219's 36,121
+> `linkage_evidence` rows, orphans included: bsd-m3, 2026-12-08, [[bsd-m3-g32-confirm-0d49675c#m3-m5]]) land path-less, ≥ 1,909 of them on a doc that IS ingested.
 > Consequence for this measurement: the 2-hop GMD-provenance combos below (derives-from< + related-to< /
 > part-of>) largely measure CO-CITATION of the same id, not item → cited doc; their "strongest precision"
 > reading and the "highest leverage, cheap" derive line in [[#shortlist]] are withdrawn until bug-216 is
@@ -84,8 +87,9 @@ refmatrix: 3,376 cross-file `rel:` lines resolve; 2,257 (66.9%) have no `entity_
 any entity of the source file to the target file (top verbs: contradicts 542, derives-from 434,
 depends-on 262, related-to 258, amends 152, evidence-for 124, part-of 123, specifies 107).
 cliquedb: 2,213 of 2,740 (80.8%) unlinked (depends-on 676, related-to 583, derives-from 443,
-amends 250, implements 102). The strongest combos above ride derives-from / related-to / part-of,
-so this is the clearest derivable gap. Logged as bug-216 (suspected) for the bridge check.
+amends 250, implements 102). ~~The strongest combos above ride derives-from / related-to / part-of,
+so this is the clearest derivable gap.~~ (Struck, bsd-m3, 2026-12-08: withdrawn by
+[[#gmd-gap-correction]]; [[bsd-m3-g32-confirm-0d49675c#m3-s3]].) Logged as bug-216 (suspected) for the bridge check.
 
 ## Misses {#misses}
 
@@ -103,10 +107,12 @@ vs 2/20 (Fisher one-sided p 0.006); mentions>.lead< 4/5 vs 28/135 (p 0.010); men
 ## Shortlist (provisional) {#shortlist}
 
 - **Add to relevance scoring:** code-structure 2-hop (mentions> / lead> then defines< / called_by<;
-  2-3× chance; refmatrix only); GMD-provenance combos on derives-from with related-to / part-of
-  (strongest precision, small support).
-- **Derive:** the missing GMD `rel:` edges (67-81% never reach `entity_links`; highest leverage,
-  cheap); memory body / source paths (3.4-4.1×, cheap); doc cites path (1.4×, refmatrix only).
+  2-3× chance; refmatrix only); ~~GMD-provenance combos on derives-from with related-to / part-of
+  (strongest precision, small support)~~ (struck, bsd-m3, 2026-12-08: withdrawn by
+  [[#gmd-gap-correction]]; [[bsd-m3-g32-confirm-0d49675c#m3-s3]]).
+- **Derive:** ~~the missing GMD `rel:` edges (67-81% never reach `entity_links`; highest leverage,
+  cheap);~~ (struck, bsd-m3, 2026-12-08: withdrawn by [[#gmd-gap-correction]]; the gap was the
+  bug-216 binding, not missing edges; [[bsd-m3-g32-confirm-0d49675c#m3-s3]]) memory body / source paths (3.4-4.1×, cheap); doc cites path (1.4×, refmatrix only).
 - **Not worth it as relevance relations:** git co-change, session co-touch (control higher),
   test ↔ code.
 

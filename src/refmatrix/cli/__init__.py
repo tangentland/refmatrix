@@ -130,6 +130,16 @@ class _RmxGroup(click.Group):
             raise click.ClickException(str(exc)) from exc
 
 
+def _say_busy(result, *, where: "str | None" = None) -> None:
+    """Print a daemon reply's `busy` line on stderr (bug-634, bsd-634 S1): a read the daemon
+    answered from its read snapshot because the writer was busy past its bound says so, and
+    a renderer that dropped it let a lagging answer read as the writer's. Stderr, as every
+    `# rmx:` note: stdout stays the answer (a pipe, `--json`)."""
+    busy = result.get("busy") if isinstance(result, dict) else None
+    if busy:
+        click.echo(f"# rmx: {where + ': ' if where else ''}{busy}", err=True)
+
+
 def _root() -> Path:
     """Resolve the active store root.
 
@@ -255,11 +265,11 @@ def _resolve_partition() -> str:
     return _discovery.resolve_partition(_root(), override=_partition_override)
 
 
-def _active_slot_path() -> Path | None:
+def _active_slot_path(root: "Path | None" = None) -> Path | None:
     """Resolve `<root>/catalog.<active>.duckdb` per the `active` marker, or
     None if no rotation has bootstrapped. Reading the marker is cheap and
-    avoids opening a stale legacy `catalog.duckdb`."""
-    root = _root()
+    avoids opening a stale legacy `catalog.duckdb`. `root` defaults to `_root()`."""
+    root = root if root is not None else _root()
     marker = root / "active"
     if not marker.exists():
         return None
@@ -286,7 +296,7 @@ def _refuse_tracked_catalog_open(root: Path, target: Path) -> None:
         raise click.ClickException(str(exc)) from exc
 
 
-def _store_rw() -> Store:
+def _store_rw(root: "Path | None" = None) -> Store:
     """Open the active rotation-slot catalog read-write (direct). The legacy
     `catalog.duckdb` is no longer touched by the daemon post-0.3.8: that file
     is FROZEN at bootstrap, and any code opening it from there sees stale data.
@@ -308,9 +318,18 @@ def _store_rw() -> Store:
     in-process writer routes through one of them (an AST census test holds the
     line). `Store(...)` above it only resolves paths; nothing has touched the
     catalog when the refusal raises. A read with no reader file falls here too,
-    which is why the line says "open", not "write"."""
-    s = Store(_root(), partition=_resolve_partition())
-    slot_path = _active_slot_path()
+    which is why the line says "open", not "write".
+
+    `root` (task 26.5 AC-1, r2 m8): the store a caller NAMED (the memory bridge of a save-state
+    or an organise for another store); its partition is that store's own resolution, never
+    the cwd's. None keeps `_root()`."""
+    if root is None:
+        s = Store(_root(), partition=_resolve_partition())
+    else:
+        from refmatrix import discovery as _discovery
+        s = Store(root, partition=_discovery.resolve_partition(
+            root, override=_partition_override))
+    slot_path = _active_slot_path(s.root)
     if slot_path is not None:
         s.db_path = slot_path
     if not s.db_path.exists():
@@ -577,6 +596,24 @@ def _inproc_daemon(root: Path, store):
         yield d
     finally:
         d._close_workers()
+
+
+def _say_gmd_report(result) -> None:
+    """Put the GMD pass's whole `IngestStats.report()` on the caller's terminal: `rmx sync` and
+    `rmx ingest`, daemon or in-process leg, read it from the result's `gmd_report` (bsd-350
+    B1, 2026-12-08). The routes used to copy chosen counters, so `commit_unresolved` and 13
+    other counters reached neither; `report()` is now the one text, and a counter it prints
+    reaches both routes (`test_every_report_counter_reaches_every_route`)."""
+    if not isinstance(result, dict):
+        return
+    # `_say_anchors_removed` prints the anchors_removed lines on every route (the foreground
+    # watcher too); the report holds the same lines, so they are left to it, never twice.
+    from refmatrix.ingest_gmd import anchors_removed_lines
+    names = list(result.get("anchors_removed_names") or [])
+    said = set(anchors_removed_lines(int(result.get("anchors_removed") or len(names)), names))
+    for line in str(result.get("gmd_report") or "").splitlines():
+        if line not in said:
+            console.print(line, markup=False, highlight=False, soft_wrap=True)
 
 
 def _say_anchors_removed(result) -> None:
@@ -1210,6 +1247,7 @@ def _grep_stdin_addendum(pattern: str, total: int) -> None:
         }, timeout=3.0, retries=0)
         if resp.get("ok"):
             rows = (resp.get("result") or {}).get("rows") or []
+            _say_busy(resp.get("result"))
     except Exception:
         return
     if not rows:
@@ -1317,6 +1355,15 @@ def reingest(ctx, semantic, do_sessions, do_embed, rebuild, force, memory_dir):
             msg = e.format_message()
             console.print(f"[red]  {label} failed:[/] {msg}")
             results.append((label, False, msg))
+        except (SystemExit, click.exceptions.Exit) as e:
+            # A pass that ends in an exit code (`raise SystemExit(1)`, `ctx.exit(n)`) failed
+            # with it; exit 0 is a pass that finished early.
+            code = getattr(e, "exit_code", getattr(e, "code", 0))
+            if code in (0, None):
+                results.append((label, True, ""))
+            else:
+                console.print(f"[red]  {label} failed:[/] exit {code}")
+                results.append((label, False, f"exit {code}"))
         except Exception as e:  # noqa: BLE001 — orchestrator continues past one bad pass
             console.print(f"[red]  {label} error:[/] {e}")
             results.append((label, False, str(e)))
@@ -1427,6 +1474,16 @@ def reingest(ctx, semantic, do_sessions, do_embed, rebuild, force, memory_dir):
             # the renderer that ate `[[wikilinks]]` (ch-bsd plans 7-10 r3).
             console.print(f"  [yellow]{rich_escape(line)}[/]")
 
+    # A failed step fails the command (bug-096): it printed the ✗ lines and exited 0, so a
+    # fleet loop read every store as done. After the coverage lines, so the run still says
+    # everything it knows; each failed step is named on stderr.
+    failed = [(label, detail) for label, good, detail in results if not good]
+    if failed:
+        raise click.ClickException(
+            f"reingest: {len(failed)} of {len(results)} step(s) failed: " + "; ".join(
+                f"{label}" + (f" ({' '.join(str(detail).split())})" if detail else "")
+                for label, detail in failed))
+
 
 # ---- incremental sync -----------------------------------------------------
 
@@ -1520,19 +1577,26 @@ def _resolve_query_env(
 
 def _ingest_gmd_sync(resolved: list[Path], *, as_memory: bool,
                      memory_mtype: str = "curated", verbose: bool = False,
-                     partition: str | None = None, with_stats: bool = False):
+                     partition: str | None = None, with_stats: bool = False,
+                     root: "Path | None" = None,
+                     marker_roots: "list[Path] | None" = None):
     """Run `ingest-gmd` synchronously over `resolved` and return the report
     string. Daemon-up: one `ingest_gmd` RPC (honors `partition` so
     `--as-memory` rows land in the caller's memory partition, not the
     daemon's bound one). Daemon-down: in-process with the same partition
     routing. Shared by the `ingest-gmd` command and the save-state memory
-    bridge (`_sync_memory_dir`)."""
+    bridge (`_sync_memory_dir`).
+
+    `root` (task 26.5 AC-1): the store to write, when the caller named one; None keeps
+    `_root()`, so every caller from before the keyword is unchanged. `marker_roots` (AC-7,
+    bug-213): the memdirs the targets belong to (`memory_layout.memdir_of`), so a file or
+    subdir target is judged against its memdir; None keeps the targets."""
     from refmatrix import daemon as daemon_mod
     from refmatrix import verbs as _verbs
     from refmatrix.ingest_gmd import (collect_gmd_files, ingest_gmd_paths,
                                       render_memory_skip_line)
 
-    root = _root()
+    root = root if root is not None else _root()
     partition = partition or _resolve_partition()
     # up → the daemon op; busy → refuse (a second writer on the live slot is
     # the 2026-09-14 ART corruption, ch-bsd plan-5 #b-1); absent → in-process.
@@ -1551,6 +1615,7 @@ def _ingest_gmd_sync(resolved: list[Path], *, as_memory: bool,
             "as_memory": as_memory,
             "memory_mtype": memory_mtype,
             "partition": partition,
+            **({"marker_roots": [str(p) for p in marker_roots]} if marker_roots else {}),
         }, timeout=24 * 3600.0)
         if not resp.get("ok"):
             raise click.ClickException(resp.get("error", "daemon error"))
@@ -1571,11 +1636,12 @@ def _ingest_gmd_sync(resolved: list[Path], *, as_memory: bool,
         # (ch-bsd plan-5 #m-7).
         st["embed"] = resp["result"].get("embed")
         return rep, st
-    s = _store_rw()
+    s = _store_rw(root)
     try:
         return _ingest_gmd_in_process(s, root, resolved, as_memory=as_memory,
                                       memory_mtype=memory_mtype, verbose=verbose,
-                                      partition=partition, with_stats=with_stats)
+                                      partition=partition, with_stats=with_stats,
+                                      marker_roots=marker_roots)
     finally:
         # Release the catalog when the in-process ingest is done (task 26.2,
         # 2026-11-10). The daemon-down bridge also runs inside long-lived
@@ -1590,7 +1656,7 @@ def _ingest_gmd_sync(resolved: list[Path], *, as_memory: bool,
 
 def _ingest_gmd_in_process(s: Store, root: Path, resolved: list[Path], *, as_memory: bool,
                            memory_mtype: str, verbose: bool, partition: str,
-                           with_stats: bool):
+                           with_stats: bool, marker_roots: "list[Path] | None" = None):
     """The daemon-down body of `_ingest_gmd_sync` (the caller owns and closes `s`)."""
     from refmatrix.ingest_gmd import (collect_gmd_files, ingest_gmd_paths,
                                       render_ignored_line, render_memory_skip_line)
@@ -1619,7 +1685,7 @@ def _ingest_gmd_in_process(s: Store, root: Path, resolved: list[Path], *, as_mem
         stats = ingest_gmd_paths(
             s, files, verbose=verbose,
             as_memory=as_memory, memory_mtype_default=memory_mtype,
-            marker_roots=resolved,
+            marker_roots=marker_roots or resolved,
         )
     rep = stats.report()
     emb = None
@@ -1659,7 +1725,7 @@ def _ingest_gmd_in_process(s: Store, root: Path, resolved: list[Path], *, as_mem
     return rep, st
 
 
-def _sync_memory_dir(memdir: Path) -> dict:
+def _sync_memory_dir(memdir: Path, root: "Path | None" = None) -> dict:
     """The memory bridge: ingest the curated-memory dir (`~/.claude/projects/
     <slug>/memory/`) into the store as kind=memory rows, synchronously.
 
@@ -1675,7 +1741,12 @@ def _sync_memory_dir(memdir: Path) -> dict:
     reported "no memories in window" on a store that was simply behind
     disk. save-state now runs the bridge itself; the SessionStart hook
     runs it again, detached, as catch-up for files written outside
-    save-state."""
+    save-state.
+
+    `root` (task 26.5 AC-1, r2 m8, Q317): the store to bridge into. An MCP save-state for
+    store B from a process whose store is A passed none, so the bridge wrote A; save-state and
+    `rmx memory organise` now pass theirs, and the partition is that store's memory partition.
+    None keeps `_root()` for every caller from before the keyword."""
     out: dict = {"memdir": str(memdir), "report": None, "error": None,
                  "skipped_non_gmd": 0, "skipped_unparseable": [], "skipped_index": [],
                  # what the memory walk did not take (ch-bsd 26.1 r2 #m-2)
@@ -1698,14 +1769,16 @@ def _sync_memory_dir(memdir: Path) -> dict:
     if not memdir.is_dir():
         out["error"] = f"memory dir not found: {memdir}"
         return out
-    if not _partition_override and not os.environ.get("RMX_PARTITION"):
-        partition = _memory_partition_default()
-    else:
-        partition = _resolve_partition()
+    try:
+        partition = _bridge_partition(root)
+    except Exception as e:  # noqa: BLE001 — reported, not hidden
+        out["error"] = f"memory partition of {root or _root()}: {type(e).__name__}: {e}"
+        return out
     out["partition"] = partition
     try:
         rep, stats = _ingest_gmd_sync(
             [memdir.resolve()], as_memory=True, partition=partition, with_stats=True,
+            root=root,
         )
         out["report"] = rep
         _bridge_stats(out, stats)
@@ -1713,10 +1786,21 @@ def _sync_memory_dir(memdir: Path) -> dict:
         if "ingest already active" not in str(e):
             out["error"] = f"{type(e).__name__}: {e}"
         else:
-            _bridge_wait_for_active_job(memdir, partition, str(e), out)
+            _bridge_wait_for_active_job(memdir, partition, str(e), out, root=root)
     except Exception as e:  # noqa: BLE001 — reported, not hidden
         out["error"] = f"{type(e).__name__}: {e}"
     return out
+
+
+def _bridge_partition(root: "Path | None") -> str:
+    """The memory bridge's partition: an explicit `-p` / `RMX_PARTITION` wins; else the memory
+    partition of the bridged store (`root` when the caller named one, task 26.5 AC-1)."""
+    if not _partition_override and not os.environ.get("RMX_PARTITION"):
+        return _memory_partition_default(root=root)
+    if root is None:
+        return _resolve_partition()
+    from refmatrix import discovery as _discovery
+    return _discovery.resolve_partition(root, override=_partition_override)
 
 
 def _bridge_stats(out: dict, stats: dict) -> None:
@@ -1752,7 +1836,8 @@ def _bridge_stats(out: dict, stats: dict) -> None:
                                for i, f, t in (stats.get("mtype_normalised") or [])]
 
 
-def _bridge_wait_for_active_job(memdir: Path, partition: str, err: str, out: dict) -> None:
+def _bridge_wait_for_active_job(memdir: Path, partition: str, err: str, out: dict, *,
+                                root: "Path | None" = None) -> None:
     """Two bridge runs overlapped (save-state's sync + the SessionStart
     catch-up, or a hook firing under a manual `ingest-gmd`): the daemon's
     single-active-ingest guard refused the second one. Instead of printing
@@ -1763,7 +1848,7 @@ def _bridge_wait_for_active_job(memdir: Path, partition: str, err: str, out: dic
     import re as _re
     import time as _time
     from refmatrix import daemon as daemon_mod
-    root = _root()
+    root = root if root is not None else _root()
     m = _re.search(r"job ([0-9a-f]+)", err)
     jid = m.group(1) if m else None
     out["waited"] = True
@@ -1832,7 +1917,7 @@ def _bridge_wait_for_active_job(memdir: Path, partition: str, err: str, out: dic
     # The other job did not cover our dir: now the slot is free, run ours.
     try:
         rep, stats = _ingest_gmd_sync([memdir.resolve()], as_memory=True,
-                                      partition=partition, with_stats=True)
+                                      partition=partition, with_stats=True, root=root)
         out["report"] = rep
         _bridge_stats(out, stats)
     except Exception as e:  # noqa: BLE001
@@ -1950,6 +2035,7 @@ def _derive_status_for(root: Path, partition: str) -> dict:
         resp = daemon_mod.call(root, "derive_status", {"partition": partition},
                                timeout=10.0, retries=0)
         if resp.get("ok"):
+            _say_busy(resp["result"])
             return resp["result"]
     s = _reader_store() or _store()
     with s.with_partition(partition):
@@ -2000,7 +2086,7 @@ from refmatrix.recall import (RERANK_DOC_CHARS, RERANK_MIN_S,  # noqa: E402,F401
 MEMORY_PARTITION_PREFIX = _store_mod.MEMORY_PARTITION_PREFIX
 
 
-def _memory_partition_default(*, timeout: float = 10.0) -> str:
+def _memory_partition_default(*, timeout: float = 10.0, root: "Path | None" = None) -> str:
     """Resolve the memory partition for the active CLI invocation.
 
     Post-0.5.0 default: project partition (`default_partition_name`),
@@ -2024,13 +2110,17 @@ def _memory_partition_default(*, timeout: float = 10.0) -> str:
     replica, then the daemon, then (no daemon) the shared closed-after
     detector `verbs.legacy_memory_partition_exists`. A probe that fails
     keeps the CLI's long-standing behaviour: warn, and use the project
-    partition for THIS command only (nothing is cached)."""
+    partition for THIS command only (nothing is cached).
+
+    `root` (task 26.5 AC-1): the store a caller named (the memory bridge of a save-state or an
+    organise for another store); None is the active CLI invocation's `_root()`."""
     from refmatrix import verbs as _verbs
     from refmatrix.store import default_partition_name
-    try:
-        root = _root()
-    except Exception:
-        return f"{MEMORY_PARTITION_PREFIX}default"
+    if root is None:
+        try:
+            root = _root()
+        except Exception:
+            return f"{MEMORY_PARTITION_PREFIX}default"
     try:
         return _verbs.memory_partition(root, timeout=timeout)
     except _verbs.VerbError as e:
@@ -2341,6 +2431,71 @@ def cli_entry() -> None:
             pass
 
 
+# ---- CF2 (0930-CF1, task-cf2 D2, D3): the runtime manifest and the apply-time miss lines ----
+# In the core so `version`, `install-hooks`, `rules fire` (admin_cmds) and `init` (ingest_cmds)
+# read them late as `_cli.<name>` (ADR 0006: a member never imports a sibling).
+
+def cli_manifest() -> dict:
+    """What this runtime's command tree serves (CF2, 0930-CF1, task-cf2 D2): `{version,
+    import_path, commands: {"<path>": {"options": {"<form>": {"value": bool, "choices": [..] |
+    None}}, "args": [[..] | None, ...], "passthrough": bool}}}`, one entry per command path of
+    `cli.main` (the root is `""`; groups and hidden commands included).
+
+    `options` holds every `opts` and `secondary_opts` form of each `click.Option`, the help
+    option's included (read through a context, so an inherited `help_option_names` counts);
+    `args` the choices of each `click.Choice` argument in order, None for any other, ending at
+    a `nargs=-1` argument; `passthrough` is true when the command's context settings set
+    `ignore_unknown_options` or `allow_extra_args` (`rmx grep`, `cctree`). Built by walking the
+    live tree, so a runtime that dropped a command, an option or a choice answers without it:
+    `capabilities` reads it as data and never imports the CLI (ADR 0006)."""
+    import refmatrix
+
+    commands: "dict[str, dict]" = {}
+
+    def walk(cmd: click.Command, path: "list[str]", parent: "click.Context | None") -> None:
+        ctx = click.Context(cmd, info_name=path[-1] if path else "rmx", parent=parent,
+                            **(cmd.context_settings or {}))
+        options: "dict[str, dict]" = {}
+        args: list = []
+        args_open = True
+        for p in cmd.get_params(ctx):
+            choices = (sorted(str(c) for c in p.type.choices)
+                       if isinstance(p.type, click.Choice) else None)
+            if isinstance(p, click.Option):
+                takes = not (p.is_flag or p.count)
+                for form in list(p.opts) + list(p.secondary_opts):
+                    options[form] = {"value": takes, "choices": choices}
+            elif isinstance(p, click.Argument) and args_open:
+                if p.nargs == -1:
+                    args_open = False
+                    continue
+                args.extend([choices] * max(int(p.nargs), 1))
+        st = cmd.context_settings or {}
+        commands[" ".join(path)] = {
+            "options": options, "args": args,
+            "passthrough": bool(st.get("ignore_unknown_options") or st.get("allow_extra_args"))}
+        if isinstance(cmd, click.Group):
+            for name, sub in sorted(cmd.commands.items()):
+                walk(sub, path + [name], ctx)
+
+    walk(main, [], None)
+    return {"version": refmatrix.__version__,
+            "import_path": str(Path(refmatrix.__file__).resolve().parent),
+            "commands": commands}
+
+
+def say_runtime_misses(project_root: Path) -> None:
+    """CF2 (task-cf2 D3, Q-a): after an `--apply` (or `rmx init`) wrote the config, say each
+    capability its runtime lacks (the hook PATH's `rmx`, the session's mod, the bodies it
+    wrote), and a runtime that cannot say, then exit 0 as before: the write stands, and a
+    deploy that has them closes the window (D4 says it once to the sessions in it)."""
+    from rich.markup import escape
+    from refmatrix import capabilities
+    leg = capabilities.runtime_leg(project_root, own=cli_manifest)
+    for line in leg.lines + leg.problems:
+        console.print(escape(line), soft_wrap=True)
+
+
 # ---- members: generated by tools/split_module.py from tools/split_maps/cli.json ----
 from refmatrix.cli import learn_cmds  # noqa: E402,F401
 from refmatrix.cli import removal_cmds  # noqa: E402,F401
@@ -2361,6 +2516,7 @@ from refmatrix.cli import grep_cmds  # noqa: E402,F401
 from refmatrix.cli import memory_cmds  # noqa: E402,F401
 from refmatrix.cli import verb_cmds  # noqa: E402,F401
 from refmatrix.cli import mod_cmds  # noqa: E402,F401
+from refmatrix.cli import section_cmds  # noqa: E402,F401
 from refmatrix.cli.vectors_cmds import (  # noqa: E402,F401
     _degraded_embed_line, _embed_batch_verdict, embed_cmd,
 )

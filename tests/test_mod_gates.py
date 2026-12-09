@@ -60,7 +60,7 @@ def copy_mod(tmp_path: Path) -> Path:
 
 # ---- AC-5, R7 ---------------------------------------------------------------------------------
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code")
 def test_the_plugin_is_named_rmx_and_has_a_hooks_module():
     """d10, AC-5: `mod/.claude-plugin/plugin.json` names the plugin `rmx` (the tools' server
     segment, `mcp__rmx__<verb>`, L364) and `mod/hooks/hooks.json` names a module that exists."""
@@ -193,7 +193,7 @@ def test_check_generated_script_runs_modgen_check_and_install_hooks_check():
 
 # ---- task 24.5 R5, R14: the manifest's state contract and the mod-only knobs -------------------
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code")
 def test_the_manifest_declares_types_and_user_config():
     """task 24.5 R5, R14 (d6, d14): `plugin.json` names its type contract (`types`, a `.d.ts`
     under the plugin that declares `PluginState`'s `rmx` entry with `focus` and `health`: the
@@ -238,7 +238,7 @@ def mod_version_problems(pyproject: str, manifest: dict, version_ts: str) -> lis
             if release is None or v != release]
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code")
 def test_the_mod_version_is_the_release_version():
     """24.5 R7: `MOD_VERSION` and `plugin.json`'s `version` equal `pyproject.toml`'s, so a release
     bump that misses one is a failure here and not a `vX≠vY` on every status line. The guard plants
@@ -272,7 +272,7 @@ def returned_allows(src_dir: Path) -> "list[str]":
     return out
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code")
 def test_no_mod_source_builds_an_allow_decision_and_a_planted_one_is_flagged(tmp_path):
     """24.6 AC-5 ("no code path returns `allow`"), a guard on a stated rule (ADR 0007
     `#dispatcher-allow`). Green at HEAD by design (the mod has no `tool.check` hook). Its must-fail
@@ -328,7 +328,7 @@ def validate_json(root: Path) -> "tuple[subprocess.CompletedProcess, dict]":
         raise AssertionError(f"claude plugin validate --json printed no JSON: {tail(r)}")
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code")
 def test_the_marketplace_validates_and_names_rmx(tmp_path):
     """R1, AC-1: `claude plugin validate --json <repo root>` exits 0 on the root's marketplace and
     its report read the `rmx` entry's plugin from `mod/`. The planted case: a copy whose entry
@@ -348,7 +348,7 @@ def test_the_marketplace_validates_and_names_rmx(tmp_path):
         f"a marketplace entry naming ./nope passed the check: {json.dumps(bad_report)[:800]}")
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code", "process")
 def test_the_marketplace_entry_is_rmx_from_mod_at_the_release_version():
     """d1, L500 q3: marketplace `tangentland`, one entry `rmx` whose source `./mod` holds a
     `plugin.json` named `rmx`, and whose `version` is the release (`pyproject.toml`'s; modgen
@@ -391,7 +391,7 @@ def tag_copy(tmp_path: Path, version: "str | None" = None) -> Path:
     return root
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code")
 def test_claude_plugin_tag_names_rmx_v_the_release_and_reads_the_marketplace_entry(tmp_path):
     """L500 q4, R5: a release is tagged `rmx--v<version>` by `claude plugin tag`, which checks that
     `plugin.json` and the enclosing marketplace entry agree. `--dry-run` on a committed copy names
@@ -437,7 +437,7 @@ def direct_client_importers(src_dir: Path) -> "list[str]":
     return out
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code")
 def test_every_mod_request_goes_through_the_copy_wrapper(tmp_path):
     """task 24.7 d8, q5: no mod source file but copy.ts imports the generated `callVerb`, so
     every request carries the copy's id. The planted case: a module importing it directly is

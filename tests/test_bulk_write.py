@@ -709,7 +709,7 @@ def _executemany_sites(planted: "dict[str, str] | None" = None) -> "list[tuple[s
     return out
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code")
 def test_ac5_executemany_only_in_the_helper():
     stray = sorted(f"{where} ({fn})" for fn, where in _executemany_sites() if fn not in ALLOWED)
     assert not stray, (
@@ -717,7 +717,7 @@ def test_ac5_executemany_only_in_the_helper():
         f"through the one helper (bug-178 R1/R3):\n  " + "\n  ".join(stray))
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code")
 @pytest.mark.parametrize("case", ["exempt", "plant-duckdb-import", "plant-store-import"])
 def test_ac5_a_no_duckdb_module_is_skipped_only_while_it_reaches_no_duckdb(case):
     """bug-617: the bus's `executemany` (`Bus._apply_acks`, on `bus.db`) is outside bug-178's rule;
