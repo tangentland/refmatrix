@@ -181,3 +181,26 @@ limits: tool_calls=1100 active_min=520
   rep-scope's addition: report it labelled as such, outside the rule's family.
 
 limits: tool_calls=1100 commits=14 active_min=520
+
+- **A3 (the lead, 2026-12-08): the confirmation run on 89 rows, your last round (L612).** L615:
+  lbl-ext's rows are on master (`6ba0e5f4`, [[plan36-rows-ext-2026-12-08]]); merge master into
+  your branch first. Drop 680-B1, 0930-B1 and bug-681 (the lead's `#lead-check`): 43 new rows,
+  89 in all. Re-extract the Agent calls so the nine authors first dispatched 2026-12-08 resolve
+  (your `extract_prompts.py`). A new doc, `workflow/measurements/plan36-confirm-2026-12-08.md`,
+  its `#prereg` committed before any arm runs on a new row.
+  - **Primary, one test:** SP against B0 at 4 KB on all 89 rows, paired exact McNemar,
+    p < 0.05.
+  - **Secondary, one family, Holm at 0.05:** SP against B0 at 2 KB; S against B0 at 2 and 4 KB;
+    R1u against B0 at 2 and 4 KB; SP against S and against R1u at 4 KB.
+  - **Robustness, reported beside the primary:** the primary test without the `BSD-RL` and
+    `FWD-RL` rows; on the strict 59 (no RL, no `M7-ADJ`); and on the 43 new rows alone.
+  - **Descriptive only, outside every test:** reach at 1, 2 and 4 KB for B0, S, R1u, SP, SPu,
+    G1, L, H, L-file and H-file on all 89.
+  - **Decision:** the split block goes forward only if the primary passes and SP reaches more
+    than B0 on the 43 new rows. Scoping (S) is supported only if S against B0 passes under Holm.
+    Say both plainly.
+  - The name-matched call graph's builtin-method hub (`pagerank.py`'s `get`, `items`, `values`)
+    goes in the doc's limits; fix nothing in it now. Report once, then stop: this is your last
+    round.
+
+limits: tool_calls=1500 commits=24 active_min=760
