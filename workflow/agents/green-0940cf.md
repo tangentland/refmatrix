@@ -135,3 +135,27 @@ limits: tool_calls=520 commits=40 lane_runs=40 active_min=360
   once, in your final message.
 
 limits: tool_calls=700 commits=40 lane_runs=40 active_min=480
+- **A5 (2026-12-08, the lead; clone-only; the user: "add changes for the tests"): split the repo
+  guards and run them by what changed**, on `fix-719` after A4. A change, one agent (test
+  tooling and marks, no `src/` contract); summary section `#a5`, `kind: change`.
+  1. **Two labels for the one `repo_guard` mark:** `guard_code` (the guard reads `src/` or
+     `tests/`) and `guard_process` (it reads `workflow/`, `.claude/`, `docs/`, CLAUDE.md,
+     PROJECT_PROFILE or the template texts); a guard reading both carries both. Relabel all 143
+     (`scripts/repo-guards.py . HEAD <a file>` lists them). `tests/test_repo_guards.py`'s census
+     fails a tree reader whose label does not cover what it reads (`scanner_nodes`), with a
+     planted case each way.
+  2. **Run by path overlap:** `scripts/repo-guards.py` adds a guard to a final run only when the
+     branch's diff (`git merge-base master <sha>`..`<sha>`) touches a path under what the guard
+     reads: a code-only diff gets the code guards it can break, a text-only diff the process
+     guards. `LANE_GUARDS=all` adds every guard (nightly and release); `LANE_GUARDS=0` adds none
+     (L609's earlier runs). Log line 2 names the diff base and how many were added and why.
+  3. **Nightly, every guard on master:** the mini's nightly (the `rmxtest3` canary,
+     `MINI_LANE_SLOTS`) runs with `LANE_GUARDS=all`, so drift no diff touched shows within a day.
+  4. Texts follow: lane-verify item 2, CLAUDE.md rule 9, the conftest marker text,
+     operating-rules `#lanes`. The release's full suite is unchanged.
+  Tests through the lane scripts and `repo-guards.py` on throwaway repos: a code-only diff adds
+  only code guards, a process-only diff only process guards, `all` adds every one, `0` none.
+  Report the before/after guard count for three real recent branches (fix-g1, fix-719, red-cf2).
+  Report once, in your final message.
+
+limits: tool_calls=900 commits=60 lane_runs=60 active_min=600
