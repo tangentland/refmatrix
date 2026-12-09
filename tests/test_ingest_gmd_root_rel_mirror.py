@@ -403,15 +403,18 @@ body
 _A_DOC = ('---\ngmd: "0.1"\nid: a\ntitle: "a"\ntags: [t]\n---\n# a {{#root}}\n\nintro\n\n'
           '## Uses {{#uses}}\n\n{links}\n')
 _B_DOC = ('---\ngmd: "0.1"\nid: b\ntitle: "b"\ntags: [t]\n---\n# b {#root}\n\nbody of b\n\n'
-          '## X {#x}\n\nthe x section\n')
+          '## X {#x}\n\nthe x section\n\n## Other {#q-r}\n\nanother section\n')
+_C_DOC = ('---\ngmd: "0.1"\nid: c\ntitle: "c"\ntags: [t]\n---\n# c {#root}\n\n'
+          'prose that says q_r\n')
 
 
 def test_a_prose_wikilink_mentions_the_node_it_resolves_to(tmp_path, monkeypatch):
     """`[[b#x]]` and `[[b]]` in `a#uses`: `b#x` (the anchor node) and `b` (the doc) are each
     mentioned by `a#uses`; the concepts `x` and `b` keep their `mentions` of `a#uses`; `x` (a
     bare anchor, no other producer) reads as noise, `b` (a doc id) does not; the unresolved
-    `[[ghost#nope]]` is counted and named; a re-ingest after `[[b#x]]` is removed drops its
-    edges and keeps the doc's."""
+    `[[ghost#nope]]` is counted and named. Re-judged: `q_r` (from `[[b#q-r]]`) is unmarked once
+    doc `c` says `q_r` in prose, and marked again when `c` stops. A re-ingest after `[[b#x]]`
+    is removed drops its edges and keeps the doc's."""
     import json
     from click.testing import CliRunner
     from refmatrix import cli as cli_mod
@@ -427,8 +430,8 @@ def test_a_prose_wikilink_mentions_the_node_it_resolves_to(tmp_path, monkeypatch
     docs.mkdir()
     (docs / "b.md").write_text(_B_DOC, encoding="utf-8")
     a_md = docs / "a.md"
-    a_md.write_text(_A_DOC.format(links="see [[b#x]] and [[b]] and [[ghost#nope]]."),
-                    encoding="utf-8")
+    a_md.write_text(_A_DOC.format(
+        links="see [[b#x]] and [[b]] and [[b#q-r]] and [[ghost#nope]]."), encoding="utf-8")
 
     def rmx(*args) -> str:
         r = CliRunner().invoke(cli_mod.main, [str(a) for a in args])
@@ -445,7 +448,7 @@ def test_a_prose_wikilink_mentions_the_node_it_resolves_to(tmp_path, monkeypatch
 
     out = rmx("ingest-gmd", str(docs))
     assert "unresolved refs: 1" in out and "ghost#nope" in out, out
-    assert "wikilink edges: 2" in out, out
+    assert "wikilink edges: 3" in out, out
 
     b_doc = described("b")["entity"]
     assert b_doc["kind"] == "doc", b_doc
@@ -454,9 +457,21 @@ def test_a_prose_wikilink_mentions_the_node_it_resolves_to(tmp_path, monkeypatch
     ids = {i for _n, i in got}
     assert {b_doc["id"], bx_id} <= ids, got
     by_name = {n: i for n, i in got if i not in (b_doc["id"], bx_id)}
-    assert {"x", "b"} <= set(by_name), f"the anchor-name concepts lost their link: {got}"
+    assert {"x", "b", "q_r"} <= set(by_name), f"the anchor-name concepts lost their link: {got}"
     assert described(by_name["x"])["entity"]["noise"] in (1, True), "bare anchor `x` not noise"
     assert described(by_name["b"])["entity"]["noise"] in (0, False), "doc-id concept `b` noise"
+
+    def qr_noise() -> bool:
+        return bool(described(by_name["q_r"])["entity"]["noise"])
+
+    assert qr_noise(), "bare anchor `q-r` not noise"
+    c_md = docs / "c.md"
+    c_md.write_text(_C_DOC, encoding="utf-8")
+    assert "unmarked: 1" in rmx("ingest-gmd", str(docs))
+    assert not qr_noise(), "`q_r` kept its mark after another producer linked it"
+    c_md.write_text(_C_DOC.replace("says q_r", "says nothing"), encoding="utf-8")
+    rmx("ingest-gmd", str(docs))
+    assert qr_noise(), "`q_r` not marked again when its last other producer went"
 
     nb = rmx("neighbors", "b#x", "--linkage", "mentions")
     assert "a#uses" in nb and "cardinality=1" in nb, nb
