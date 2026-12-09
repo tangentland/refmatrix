@@ -385,10 +385,14 @@ def agent_limits_state(store: Path) -> dict:
         out["problems"] += [f"{res.name}: {x}" for x in res.failures + res.problems]
         t = agent_limits.tally(rows)
         stop, denied = agent_limits.stopped_state(rows)
-        near = any(t[k] >= LIMIT_NEAR * res.limits[k] for k in agent_limits.KEYS)
+        # L612: an agent on its last round is near its cap (the lead gives it no more work)
+        near = (any(t[k] >= LIMIT_NEAR * res.limits[k] for k in agent_limits.KEYS)
+                or res.rounds >= agent_limits.MAX_ROUNDS)
         out["agents"].append({
             "id": aid, "file": f.stem, "name": res.name,
-            "counts": {k: t[k] for k in agent_limits.KEYS}, "limits": res.limits,
+            "counts": {**{k: t[k] for k in agent_limits.KEYS},
+                       agent_limits.ROUNDS: res.rounds},
+            "limits": {**res.limits, agent_limits.ROUNDS: agent_limits.MAX_ROUNDS},
             "near": near, "stopped": stop["stop"] if stop else None,
             "since": stop["t"] if stop else None, "denied": denied,
             "stops": [(r["t"], r["stop"]) for r in rows if "stop" in r]})
@@ -396,13 +400,14 @@ def agent_limits_state(store: Path) -> dict:
 
 
 def limit_line(a: dict) -> str:
-    """D10's line: `limit <name>: calls a/b active g/h min[, stopped <limit> since <ts>, denied
-    k]`. No commits or lanes: L610 cut 2 retired those two limits, and the watch's own slot and
-    run lines are the check on lane load."""
+    """D10's line: `limit <name>: calls a/b active g/h min rounds r/4[, stopped <limit> since
+    <ts>, denied k]` (`rounds`: L612's cap). No commits or lanes: L610 cut 2 retired those two
+    limits, and the watch's own slot and run lines are the check on lane load."""
     from refmatrix.agent_limits import fmt
     c, lm = a["counts"], a["limits"]
     line = (f"limit {a['name']}: calls {fmt(c['tool_calls'])}/{lm['tool_calls']} "
-            f"active {fmt(c['active_min'])}/{lm['active_min']} min")
+            f"active {fmt(c['active_min'])}/{lm['active_min']} min "
+            f"rounds {c['rounds']}/{lm['rounds']}")
     if a["stopped"]:
         from refmatrix.agent_ledger import iso
         line += f", stopped {a['stopped']} since {iso(a['since'])}, denied {a['denied']}"
@@ -424,8 +429,9 @@ def limit_stop_alerts(lim: dict, state: dict) -> list[str]:
                 state["limit_baseline"].add((a["file"], t, lim_))
                 # a stop row of a retired limit (L610 cut 2) predates the deploy: no count
                 c, mx = a["counts"].get(lim_, "-"), a["limits"].get(lim_, "-")
+                rule = "L612" if lim_ == "rounds" else "L403"
                 out.append(f"agent {a['name']} stopped at its {lim_} run limit "
-                           f"({c}/{mx}): it was denied every tool but SendMessage (L403)")
+                           f"({c}/{mx}): it was denied every tool but SendMessage ({rule})")
     return out
 
 

@@ -1,7 +1,9 @@
 """Task 1m (POP row 1m, L403): agent run limits. The PreToolUse dispatcher counts each
 subagent's calls and active minutes, and denies further work at a limit until an amendment to
 the brief raises it. L610 cut 2 (2026-12-08): no `lane_runs` or `commits` limit; a brief's
-retired key is ignored and said once, and a call's commit and lane start stay in its row. Spec: `workflow/plans/task-1m-agent-run-limits.md`
+retired key is ignored and said once, and a call's commit and lane start stay in its row. L612
+(2026-12-08): past 4 rounds (the dispatch and each `- **A<n>` amendment) every tool but
+`SendMessage` is denied. Spec: `workflow/plans/task-1m-agent-run-limits.md`
 (`#acceptance`); evidence: `workflow/measurements/1m-agent-limits-evidence.md`.
 
 Every case fires the GENERATED PreToolUse dispatcher command (`iu.dispatch_hooks`,
@@ -437,6 +439,76 @@ def test_at_a_limit_every_call_but_sendmessage_is_denied(limit, line):
     assert len(rig.counts(aid)) == before, "a denied call was counted"
     iu.assert_nothing(rig.call(aid, "SendMessage", {"to": "main", "message": "LIMIT"}, at=at),
                       "SendMessage at a limit")
+
+
+# L612 (the user, 2026-12-08): an agent gets at most 4 rounds, the dispatch plus each `- **A<n>`
+# work amendment; a Raise, Ruling or Correction entry is no round. Entries as the briefs write them.
+def _a(n: int) -> str:
+    return f"- **A{n} (2026-12-08, the lead; new work):** fold item {n}. Run its test once."
+
+
+_RAISE = ("- **Raise (2026-12-08, the lead, on the agent's request):** tool_calls 300 -> 400.",
+          "", "limits: tool_calls=400", "")
+_NOT_ROUNDS = (*_RAISE, "- **Ruling (2026-12-08, the lead):** L612 applies.",
+               "- **Correction (2026-12-08, the lead):** the test is in tests/x.py.")
+_FENCED_A9 = ("```markdown", "- **A9 (an example entry, not an amendment)**", "```")
+_ROUND_CASES = [
+    # (case, amendments, rounds when denied or None when allowed)
+    ("three-a", (_a(1), _a(2), _a(3)), None),
+    ("four-a", (_a(1), _a(2), _a(3), _a(4)), 5),
+    ("raises-not-rounds", (_a(1), *_NOT_ROUNDS, _a(2), _a(3)), None),
+    ("fenced-a9", (_a(1), _a(2), *_FENCED_A9, _a(3)), None),
+    ("six-a-and-a-raise", (_a(1), _a(2), *_RAISE, _a(3), _a(4), _a(5), _a(6)), 7),
+]
+
+
+@pytest.mark.parametrize("case,amendments,rounds", _ROUND_CASES,
+                         ids=[c[0] for c in _ROUND_CASES])
+def test_past_four_rounds_every_call_but_sendmessage_is_denied(case, amendments, rounds):
+    """L612 through the PreToolUse dispatch: the dispatch plus 3 `- **A<n>` entries is 4 rounds
+    and an Edit and a Bash call pass; a 4th `A<n>` is round 5 and denies both, with one reason
+    line (the round count, L612's cap, "report what is done and stop", a fresh agent from the
+    brief), one `rounds` stop row then a `denied` row, and `SendMessage` still passes. A Raise,
+    Ruling or Correction entry and a fenced `- **A9` are no round. `utilization.py snapshot`
+    names the stop: `rounds n/4, stopped rounds`. Plants: count every `- **` entry as a round
+    (`raises-not-rounds` denied), deny at 4 rounds (`three-a` denied)."""
+    rig = Rig()
+    aid = f"lim-rounds-{case}"
+    name = f"rounds-{case}"
+    brief = rig.brief(name, brief_text(first="limits: tool_calls=400 active_min=180",
+                                       amendments=amendments))
+    rig.launch(aid, name, brief=brief)
+    edit = {"file_path": str(rig.proj / "README.md"), "old_string": "a", "new_string": "b"}
+    calls = (("Edit", edit), ("Bash", {"command": "git status --short"}))
+    if rounds is None:
+        for tool, ti in calls:
+            iu.assert_not_blocked(rig.call(aid, tool, ti), f"{case}: {tool} at 4 rounds or fewer")
+        assert rig.stops(aid) == [] and len(rig.counts(aid)) == 2, rig.rows(aid)
+        return
+    for i, (tool, ti) in enumerate(calls):
+        out = iu.assert_denied(rig.call(aid, tool, ti), "SendMessage", str(brief))
+        reason = str(out.get("permissionDecisionReason"))
+        assert "\n" not in reason.strip(), f"the reason is not one line: {reason!r}"
+        for want in (f"[rmx limit] {name}: rounds {rounds}/4", "L612", "4 rounds",
+                     "Report what is done and stop",
+                     "the lead gives new work to a fresh agent from your brief"):
+            assert want in reason, f"{case}: {tool}'s reason lacks {want!r}: {reason!r}"
+        assert "raise request" not in reason and "the amount you need" not in reason, (
+            f"no raise lifts the round cap, so the reason asks for none: {reason!r}")
+        stops = rig.stops(aid)
+        assert len(stops) == 1 and stops[0]["stop"] == "rounds", rig.rows(aid)
+        assert stops[0]["n"] == rounds and stops[0]["max"] == 4, stops[0]
+        assert len(rig.denied(aid)) == i, f"one denied row per later deny: {rig.rows(aid)}"
+    assert rig.counts(aid) == [], f"a denied call was counted: {rig.rows(aid)}"
+    iu.assert_nothing(rig.call(aid, "SendMessage", {"to": "main", "message": "LIMIT rounds"}),
+                      "SendMessage past the round cap")
+    r = util("snapshot", "--store", rig.root)
+    assert r.returncode == 0, (r.returncode, r.stderr[-800:])
+    pat = (rf"limit {name}: calls 0/400 active 0/180 min rounds {rounds}/4, stopped rounds "
+           r"since \S+, denied 1")
+    lines = [ln.strip() for ln in r.stdout.splitlines() if ln.strip().startswith("limit ")]
+    assert any(re.fullmatch(pat, ln) for ln in lines), (
+        f"the snapshot does not name the rounds stop /{pat}/: {lines}\n{r.stdout[-1200:]}")
 
 
 # L610 cut 2: the calls a lane_runs or commits limit used to stop (bug-488's lane deny, the
@@ -1003,7 +1075,7 @@ def _seed_stop(rig: Rig, aid: str, *, limit: str, n: int, mx: int, t: float,
 def test_snapshot_prints_a_limit_line_per_agent_near_or_at_a_limit():
     """AC-10 `[lead-sees]` (D10): `scripts/utilization.py snapshot --store <store>` prints one
     line per agent that reached 80% of any limit or is stopped, `limit <name>: calls a/b active
-    g/h min[, stopped <limit> since <ts>, denied k]`; an agent below 80% gets none; `limits off`
+    g/h min rounds r/4[, stopped <limit> since <ts>, denied k]`; an agent below 80% gets none; `limits off`
     appears when the off switch exists. L610 cut 2: no line counts commits or lanes, and an
     agent whose old brief names `commits=1 lane_runs=1` and is past both gets no line and no
     problem."""
@@ -1026,12 +1098,12 @@ def test_snapshot_prints_a_limit_line_per_agent_near_or_at_a_limit():
     lines = [ln.strip() for ln in r.stdout.splitlines() if ln.strip().startswith("limit ")]
     num = r"\d+(?:\.\d+)?"
     pat = (r"limit snap-stopped: calls 3/3 active " + num
-           + r"/180 min, stopped tool_calls since \S+, denied 2")
+           + r"/180 min rounds 1/4, stopped tool_calls since \S+, denied 2")
     assert any(re.fullmatch(pat, ln) for ln in lines), (
         f"no stopped-agent limit line matching /{pat}/ in {lines}\n{r.stdout[-1500:]}")
     near = [ln for ln in lines if ln.startswith("limit snap-near:")]
     assert len(near) == 1 and re.fullmatch(
-        r"limit snap-near: calls 320/400 active " + num + r"/180 min", near[0]), (
+        r"limit snap-near: calls 320/400 active " + num + r"/180 min rounds 1/4", near[0]), (
         f"the 80% agent's line: {near}")
     assert not [ln for ln in lines if "snap-quiet" in ln], "an agent below 80% got a line"
     assert not [ln for ln in lines if "snap-old" in ln], "a retired limit gave a line"

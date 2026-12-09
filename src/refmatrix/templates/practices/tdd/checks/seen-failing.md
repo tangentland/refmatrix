@@ -5,7 +5,7 @@ title: "Every new test was seen failing"
 tags: [instruction-unit, check, task-I1.e]
 metadata:
   node_type: check
-  version: 1.4.0
+  version: 1.4.1
 unit:
   kind: check
   on: merge
@@ -54,10 +54,10 @@ unit:
 
 # Every new test was seen failing {#root}
 
-Each test the merged branch adds is named, with its E line, in the merge message or a summary the branch adds: `<file>::<test> E <error>` on one line (a renamed or strict-xfail test: with its reason). A test never seen failing may not be able to fail.
+Each test the merged branch adds is named, with its E line, in the merge message or a summary the branch adds: `<file>::<test> E <error>` on one line (a renamed or strict-xfail test: its reason).
 
-A bug fix or a change has no red run (the registry symptom is its evidence): a summary or merge message that declares `kind: bug fix` or `kind: change` on a line of its own needs no E line; a feature (and a group, or no declaration) does.
+A bug fix or a change has no red run: the merge message, a summary the branch adds or a line it adds to one, declaring `kind: bug fix` or `kind: change` on its own line needs no E line; a feature, a group or no declaration does.
 
-A recorded surviving mutant holds the merge (bug-574, bug-637): a mutation table's row, or a line naming a mutant's id (`M7`, `mutant <sha>`) beside `survived`/`survives`/`survivor`, in the message or a summary or notes file the branch adds or changes, fails unless it says `killed by <file>::<test> E <error>`. No kind exempts it.
+A recorded surviving mutant holds the merge: a mutation-table row, or a line naming a mutant's id (`M7`, `mutant <sha>`) beside `survived`/`survivor`, in the message, a file the branch adds or a line it adds to a summary, fails unless it says `killed by <file>::<test> E <error>`. No kind exempts it.
 
-Fix: run the new test at the base and copy its E line into the summary (one line, or a table row with the node id or its short name where the row or section names the file).
+Fix: run the new test at the base and copy its E line into the summary, each one, never by reference (`the same`): one line, or a table row (the node id, or the short name where the row or section names the file). An AC id, a description or `pass` is no error.

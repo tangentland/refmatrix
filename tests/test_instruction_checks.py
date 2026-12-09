@@ -443,11 +443,159 @@ _AC7 = {
     # Task 35.3 R4 (D4): a commit carrying only a findings record runs question-cell, and the
     # stop names the record (`findings/<id>.md`), which a reader of the rendered region cannot.
     "question-cell/finding-record-without-question": True,
+    # G11a, bug-454 (0902-r1-B1): a table row naming the test whose only other cell is not an
+    # error (an AC id, a description) gives no E line, in the full node-id form (`_error_text`)
+    # and the short-name form (`_table_error` for both) alike. bsd-0902's `f1probe.log` rows.
+    "seen-failing/test-named-short-in-table-row-ac-cell": True,
+    "seen-failing/test-named-in-table-row-ac-cell": True,
+    "seen-failing/test-named-in-table-row-description-cell": True,
+    "seen-failing/test-named-short-in-table-row-description-cell": True,
+    # ... and its controls: an `E …` cell beside the AC id, and a cell naming an exception with
+    # no `E ` that is NOT the row's last cell (the AC id follows it), in both forms.
+    "seen-failing/test-named-in-table-row-ac-and-e-cell": False,
+    "seen-failing/test-named-in-table-row-exception-cell-before-ac": False,
+    "seen-failing/test-named-short-in-table-row-exception-cell-before-ac": False,
+    # G11a, bug-685: the survivor scan reads what the range adds, not a changed summary whole
+    # (the 35.0 merge, 98cc2bc7: a one-line `rel:` rewrite of an old summary brought its
+    # resolved survivor rows in), and a survive word inside an anchor id is no survivor. The
+    # control: a survivor row the range adds to a changed summary's mutation table still stops.
+    "seen-failing/changed-summary-old-resolved-survivor": False,
+    "seen-failing/added-line-survive-word-in-anchor-id": False,
+    "seen-failing/changed-summary-added-survivor-row": True,
+    # G11a, bug-469: fixed-is-reachable judges the rows the branch wrote. An agent's merge of
+    # the dev tree's master (`origin/master`; the clone's own `master` ref is stale) brings a
+    # row master fixed: passes. The lead's merge of a task branch that wrote a fixed row whose
+    # sha is off the history stops; one whose sha is the branch's own fix (reachable once
+    # merged) passes. A plain commit writing such a row: `sha-not-ancestor` above.
+    "fixed-is-reachable/master-into-branch-stale-local-master": False,
+    "fixed-is-reachable/branch-into-master-sha-off-history": True,
+    "fixed-is-reachable/branch-into-master-sha-on-branch": False,
+    # G11a, bug-700 (green-g11a's cases): a kind counts only from a summary the range adds or
+    # from the lines it adds. A merge that rewrites one line of an old `kind: bug fix` summary
+    # and adds a test it names nowhere stops; a changed summary whose ADDED line declares the
+    # kind is the efficient path and passes.
+    "seen-failing/changed-old-bug-fix-summary-new-test-unnamed": True,
+    "seen-failing/changed-summary-added-kind-line": False,
+    # G11a A1, bug-702 (green-g11a's case): a survive word joined to a name by `-` or `_` (a
+    # test id, an anchor id) is part of the name: a mutation-table row naming RED's test id,
+    # its mutant killed, records no survivor (green-g11a's own summary draft was stopped).
+    "seen-failing/mutation-row-test-id-with-survive-word": False,
+    # G11a A1, bsd-g11a B1: a row's error is read by its column (L314 (3)). The project's own
+    # notes rows, copied with only the test renamed, pass: an E column with no `E ` prefix and
+    # no class name (red-331.md:39, red-331b.md:38, red-354.md:61), and a mutation row whose
+    # name cell carries `killed by …::test E …` or `` `test`: E `…` `` (green-342.md:108,
+    # green-331.md:272, green-354.md:122).
+    "seen-failing/real-red-331-e-column": False,
+    "seen-failing/real-red-331b-e-lane-column": False,
+    "seen-failing/real-red-354-e-column": False,
+    "seen-failing/real-green-342-killed-by-in-name-cell": False,
+    "seen-failing/real-green-331-e-in-name-cell": False,
+    "seen-failing/real-green-354-e-in-name-cell": False,
+    # G11a A1, bsd-g11a S1: the prose branch's non-E forms name no E line for the test.
+    "seen-failing/prose-its-e-line-is-elsewhere": True,
+    "seen-failing/prose-e-before-the-node": True,
+    "seen-failing/table-row-not-an-xfail": True,
+    "seen-failing/prose-not-renamed": True,
+    # G11a A1, bsd-g11a S2: bare or emphasised `pass` names no error (red-331.md:54's row,
+    # accepted by 33.1's merge), in an E column and after `E`.
+    "seen-failing/real-red-331-e-column-emphasised-pass": True,
+    "seen-failing/prose-e-bare-pass": True,
+    "seen-failing/prose-e-emphasised-pass": True,
+    # G11a A1, bsd-g11a B2: off the trunk no row is the branch's. RED into GREEN and GREEN into
+    # RED after either side merged the dev tree's master (`origin/master`), and a clone whose
+    # origin is another clone merging dev master through FETCH_HEAD, pass (S1-S3b) ...
+    "fixed-is-reachable/red-into-green-after-green-merged-master": False,
+    "fixed-is-reachable/green-into-red-after-green-merged-master": False,
+    "fixed-is-reachable/red-into-green-after-red-merged-master": False,
+    "fixed-is-reachable/green-into-red-after-red-merged-master": False,
+    "fixed-is-reachable/clone-of-clone-merges-dev-master-through-fetch-head": False,
+    # ... and the stops stay (S4 is `branch-into-master-sha-off-history`): a bad row in one
+    # branch of the lead's octopus merge (S5), RED's bad row carried through GREEN into the
+    # lead's merge (S6).
+    "fixed-is-reachable/octopus-one-branch-sha-off-history": True,
+    "fixed-is-reachable/red-through-green-sha-off-history": True,
+    # G11a A2 (green-g11a's case, a gap in RED's): a renamed test named with its reason passes
+    # in the form 33.1's merge message used (079865ea: "renamed: restated by A6 …"), so S1's
+    # narrowing of `renamed` / `xfail` to a reason keeps the real form.
+    "seen-failing/real-331-merge-renamed-with-reason": False,
+    # G11a A3 (green-g11a, L611; bsd-g11a #confirm-b1): two more real E shapes pass. green-353's
+    # mutation row gives the E inside its result cell after the log (`killed, `log`: `E …``),
+    # and plan 24's RED notes give pytest-shaped text under `exact at base` (24.5, 24.6).
+    "seen-failing/real-green-353-e-inside-result-cell": False,
+    "seen-failing/real-red-24-5-exact-at-base": False,
+    "seen-failing/real-red-24-6-exact-at-base": False,
+    # ... a notes row that gives its E line by reference (`the same`, plan 24.6) stops: notes
+    # copy each E line (L611) ...
+    "seen-failing/real-red-24-6-e-by-reference": True,
+    # ... and only a strict xfail exempts (bsd-g11a C-S1)
+    "seen-failing/xfail-not-strict": True,
+    "seen-failing/xfail-reason-only": True,
+    "seen-failing/xfail-strict-true": False,
 }
+# G11a A1, bsd-g11a #open-0902: 0902-r1-B1's description plants, cells that name a failure but
+# give no error, in a table with no E column, in the node-id and the short-name form: each stops.
+_DESCRIPTIONS = {"fails-a-row": "the check fails a row with no E cell",
+                 "asserts": "asserts the stop names the row",
+                 "must-fail": "must fail",
+                 "failing-state": "the failing state of AC-3",
+                 "raises": "raises ValueError on a bad row"}
+_AC7.update({f"seen-failing/description-{k}-{form}": True
+             for k in _DESCRIPTIONS for form in ("node", "short")})
 # States whose project keeps no such file (the builtin's no-file skip, GREEN's decision).
 _NO_FILE = {"pop-in-commit/no-pop-in-project": "workflow/plan-of-plans.md",
             "registry-row/no-registry-in-project": "workflow/bug_registry.md",
             "open-findings/no-open-md-in-project": "workflow/bullshit/OPEN.md"}
+
+# bug-685: an old summary on master before the branch, shaped as task-I1.c-first-denies.md's
+# mutation table (`V5_RESULT` is the V5 row's result cell, `REL_ATTR` the `rel:` attribute the
+# 35.0 merge rewrote from the 0.1 form to the 0.2 form).
+_OLD_SUMMARY_REL = "workflow/implementation_summaries/task-old.md"
+_OLD_SUMMARY = """# task-old {#root}
+
+## Mutants {#mutants}
+
+| mutant | sha | result |
+|---|---|---|
+| V5 no unmask inside double quotes | `0d55a19c` | V5_RESULT |
+| W1 the fresh-dir branch removed | `be796646` | killed |
+
+- 19 mutants were run: 16 killed, 3 survived.
+
+## The survivors, killed {#fold2-survivors}
+
+V5 was killed by red-old `c3a099bb`, re-applied on the fold's head.
+
+rel: related-to -> [[task-old#mutants]] REL_ATTR
+"""
+_V5_SURVIVED = "**survived** (203 passed): no case"
+
+
+def _old_summary(v5: str = "killed", rel_attr: str = '{rows: "L320"}') -> str:
+    return _OLD_SUMMARY.replace("V5_RESULT", v5).replace("REL_ATTR", rel_attr)
+
+
+# state -> (the old summary on master, the same file on the branch)
+_OLD_SUMMARY_STATES = {
+    "seen-failing/changed-summary-old-resolved-survivor": (
+        _old_summary(_V5_SURVIVED), _old_summary(_V5_SURVIVED, "{row=L320}")),
+    "seen-failing/added-line-survive-word-in-anchor-id": (
+        _old_summary(), _old_summary().replace(
+            "re-applied on the fold's head.\n",
+            "re-applied on the fold's head.\n\nM3 and M5 are now killed by the fold-2 tests. "
+            "{#fold2-survivors-body}\n")),
+    "seen-failing/changed-summary-added-survivor-row": (
+        _old_summary(), _old_summary().replace(
+            "| `be796646` | killed |\n",
+            "| `be796646` | killed |\n| the cap compared with < instead of <= | `abcdef12` | survived: no "
+            "case |\n")),
+}
+# bug-700 (green-g11a): the old summary declares `kind: bug fix` on master; the branch rewrites
+# its `rel:` attribute only, or adds a `kind: bug fix` line of its own to it.
+_OLD_SUMMARY_STATES["seen-failing/changed-old-bug-fix-summary-new-test-unnamed"] = (
+    "kind: bug fix\n\n" + _old_summary(),
+    "kind: bug fix\n\n" + _old_summary(rel_attr="{row=L320}"))
+_OLD_SUMMARY_STATES["seen-failing/changed-summary-added-kind-line"] = (
+    _old_summary(), "kind: bug fix\n\n" + _old_summary())
 
 
 # A shell line that sources a repo-relative file (`. ./scripts/x.sh`, `source scripts/x.sh`):
@@ -631,7 +779,14 @@ def test_builtin(cs):
     E line (a table row may name it by its short name when the row or its section names the
     file: process-v2-texts). L314 item 3, GREEN's own branches: a POP staged in the merge commit
     itself passes; a project with no POP, no registry or no OPEN.md passes the check that reads
-    it. The row reader: a row after a comment between registry rows is judged too. Process v2
+    it. The row reader: a row after a comment between registry rows is judged too. G11a: a
+    table row whose only other cell is an AC id or a description names no error (bug-454); the
+    survivor scan reads what the range adds to a changed summary, never an anchor id (bug-685);
+    fixed-is-reachable judges the rows the branch wrote, through real merges both ways
+    (bug-469). G11a A1 (bsd-g11a): a row's error is read by its column, so the project's own
+    notes rows pass and description cells naming a failure stop (B1, #open-0902); the prose
+    forms with no E line and a bare or emphasised `pass` stop (S1, S2); off the trunk no row
+    is the branch's (B2: RED/GREEN merges after a master merge, a clone of a clone). Process v2
     retired handoff-ac, never-red and self-audit-section ([[#test_retired_checks_are_gone]]).
     HEAD: no hook, nothing is checked."""
     check_id, state = cs.split("/")
@@ -640,6 +795,8 @@ def test_builtin(cs):
     if check_id == "fixed-is-reachable":
         _copy_local_check(proj, "fixed-is-reachable")
     base = _base_files(without=_NO_FILE.get(cs))
+    if cs in _OLD_SUMMARY_STATES:
+        base[_OLD_SUMMARY_REL] = _OLD_SUMMARY_STATES[cs][0]
     if cs in _RECORD_STATES:
         base.update(_pop_record_files(_RECORD_STATES[cs]))
     elif state.startswith("records-"):
@@ -726,11 +883,113 @@ def test_builtin(cs):
             status="open", fix="none yet")})
         iu.git_ok(proj, "add", "workflow/bug_registry.md", env=env)
         iu.git_ok(proj, "commit", "-q", "-m", "registry: bug-001 open", env=env)
-        sha = off if state.startswith("sha-not-ancestor") else iu.head(proj, env)
-        if state == "sha-ancestor-on-task-branch":
+        def fixed_row(s: str) -> dict:
+            return {"workflow/bug_registry.md": reg.format(status=f"fixed `{s[:8]}`",
+                                                           fix=f"`{s[:8]}`")}
+
+        def fixture_commit(files: dict, msg: str) -> str:
+            iu.write_files(proj, files)
+            iu.git_ok(proj, "add", *files, env=env)
+            iu.git_ok(proj, "commit", "-q", "-m", msg, env=env)      # hooks off
+            return iu.head(proj, env)
+
+        if state == "master-into-branch-stale-local-master":
+            # bug-469, the clone layout: the dev tree's master (`origin/master` here) gained a
+            # fix and the row recording it; the clone's own `master` ref never moved.
             iu.git_ok(proj, "checkout", "-q", "-b", "task-x", env=env)
-        argv = _commit(proj, env, {"workflow/bug_registry.md": reg.format(
-            status=f"fixed `{sha[:8]}`", fix=f"`{sha[:8]}`")}, "registry: bug-001 fixed")
+            fixture_commit({"t.txt": "t\n"}, "task work")
+            iu.git_ok(proj, "checkout", "-q", "--detach", "master", env=env)
+            fix = fixture_commit({"fix.txt": "fix\n"}, "the fix, on the dev tree's master")
+            fixture_commit(fixed_row(fix), "registry: bug-001 fixed")
+            iu.git_ok(proj, "update-ref", "refs/remotes/origin/master", "HEAD", env=env)
+            iu.git_ok(proj, "checkout", "-q", "task-x", env=env)
+            argv = ["git", "merge", "--no-ff", "-m",
+                    "Merge origin/master into task-x\n\n" + _SELF_AUDIT, "origin/master"]
+        elif state.startswith("branch-into-master-"):
+            # bug-469, the lead's merge: the task branch wrote the fixed row (and its POP row);
+            # off-history names `elsewhere`'s unmerged commit, on-branch the branch's own fix.
+            iu.git_ok(proj, "checkout", "-q", "-b", "task-x", env=env)
+            sha = (fixture_commit({"fix.txt": "fix\n"}, "the fix")
+                   if state.endswith("sha-on-branch") else off)
+            fixture_commit({**fixed_row(sha), "workflow/plan-of-plans.md": _POP.format(n=9)},
+                           "registry: bug-001 fixed")
+            iu.git_ok(proj, "checkout", "-q", "master", env=env)
+            fixture_commit({"trunk.txt": "t\n"}, "trunk work")
+            argv = ["git", "merge", "--no-ff", "-m", "merge task-x\n\n" + _SELF_AUDIT, "task-x"]
+        elif "-merged-master" in state:
+            # bsd-g11a B2 (S3, S3b): RED's branch, GREEN's branch off it; the dev tree's master
+            # (`origin/master`; the clone's `master` stale) fixes bug-001; one side merges it,
+            # the other works on; then one side merges the other, off the trunk.
+            into, other = state.split("-after-")[0].split("-into-")[::-1]
+            merged = "green" if "after-green-" in state else "red"
+            iu.git_ok(proj, "checkout", "-q", "-b", "red", env=env)
+            fixture_commit({"r1.txt": "red\n"}, "RED's tests")
+            iu.git_ok(proj, "checkout", "-q", "-b", "green", env=env)
+            fixture_commit({"g1.txt": "green\n"}, "GREEN's fix")
+            iu.git_ok(proj, "checkout", "-q", "--detach", "master", env=env)
+            fix = fixture_commit({"fix.txt": "fix\n"}, "the fix, on the dev tree's master")
+            fixture_commit(fixed_row(fix), "registry: bug-001 fixed")
+            iu.git_ok(proj, "update-ref", "refs/remotes/origin/master", "HEAD", env=env)
+            iu.git_ok(proj, "checkout", "-q", merged, env=env)
+            iu.git_ok(proj, "merge", "--no-ff", "-q", "-m", f"Merge origin/master into {merged}",
+                      "origin/master", env=env)
+            iu.git_ok(proj, "checkout", "-q", "red" if merged == "green" else "green", env=env)
+            fixture_commit({"more.txt": "more\n"}, "more work")
+            iu.git_ok(proj, "checkout", "-q", into, env=env)
+            argv = ["git", "merge", "--no-ff", "-m",
+                    f"Merge {other} into {into}\n\n" + _SELF_AUDIT, other]
+        elif state == "clone-of-clone-merges-dev-master-through-fetch-head":
+            # bsd-g11a B2 (S2): this clone's origin is another clone, whose master is as stale
+            # as this one's; dev master's fix and row arrive only through FETCH_HEAD.
+            iu.git_ok(proj, "update-ref", "refs/remotes/origin/master", "master", env=env)
+            iu.git_ok(proj, "checkout", "-q", "-b", "task-x", env=env)
+            fixture_commit({"t.txt": "t\n"}, "task work")
+            dev = Path(tempfile.mkdtemp(prefix="dev", dir=str(proj.parent)))
+            iu.git_ok(proj, "clone", "-q", str(proj), str(dev / "d"), env=env)
+            dev = dev / "d"
+            iu.git_ok(dev, "checkout", "-q", "master", env=env)
+            iu.write_files(dev, {"fix.txt": "fix\n"})
+            iu.git_ok(dev, "add", "fix.txt", env=env)
+            iu.git_ok(dev, "commit", "-q", "-m", "the fix, on dev master", env=env)
+            fix = iu.head(dev, env)
+            iu.write_files(dev, fixed_row(fix))
+            iu.git_ok(dev, "add", "workflow/bug_registry.md", env=env)
+            iu.git_ok(dev, "commit", "-q", "-m", "registry: bug-001 fixed", env=env)
+            iu.git_ok(proj, "fetch", "-q", str(dev), "master", env=env)
+            argv = ["git", "merge", "--no-ff", "-m",
+                    "Merge dev master into task-x\n\n" + _SELF_AUDIT, "FETCH_HEAD"]
+        elif state == "octopus-one-branch-sha-off-history":
+            # bsd-g11a B2 (S5): the lead merges two branches at once; task-y wrote the bad row
+            iu.git_ok(proj, "checkout", "-q", "-b", "task-x", env=env)
+            fixture_commit({"t.txt": "t\n"}, "task-x work")
+            iu.git_ok(proj, "checkout", "-q", "-b", "task-y", "master", env=env)
+            fixture_commit({**fixed_row(off), "workflow/plan-of-plans.md": _POP.format(n=9)},
+                           "registry: bug-001 fixed")
+            iu.git_ok(proj, "checkout", "-q", "master", env=env)
+            fixture_commit({"trunk.txt": "t\n"}, "trunk work")
+            argv = ["git", "merge", "--no-ff", "-m", "merge task-x and task-y\n\n" + _SELF_AUDIT,
+                    "task-x", "task-y"]
+        elif state == "red-through-green-sha-off-history":
+            # bsd-g11a B2 (S6): RED writes the bad row after GREEN branched; GREEN merges RED;
+            # the lead merges GREEN
+            iu.git_ok(proj, "checkout", "-q", "-b", "red", env=env)
+            fixture_commit({"r1.txt": "red\n"}, "RED's tests")
+            iu.git_ok(proj, "checkout", "-q", "-b", "green", env=env)
+            fixture_commit({"g1.txt": "green\n"}, "GREEN's fix")
+            iu.git_ok(proj, "checkout", "-q", "red", env=env)
+            fixture_commit(fixed_row(off), "registry: bug-001 fixed")
+            iu.git_ok(proj, "checkout", "-q", "green", env=env)
+            iu.git_ok(proj, "merge", "--no-ff", "-q", "-m", "Merge red into green", "red",
+                      env=env)
+            fixture_commit({"workflow/plan-of-plans.md": _POP.format(n=9)}, "POP row")
+            iu.git_ok(proj, "checkout", "-q", "master", env=env)
+            fixture_commit({"trunk.txt": "t\n"}, "trunk work")
+            argv = ["git", "merge", "--no-ff", "-m", "merge green\n\n" + _SELF_AUDIT, "green"]
+        else:
+            sha = off if state.startswith("sha-not-ancestor") else iu.head(proj, env)
+            if state == "sha-ancestor-on-task-branch":
+                iu.git_ok(proj, "checkout", "-q", "-b", "task-x", env=env)
+            argv = _commit(proj, env, fixed_row(sha), "registry: bug-001 fixed")
     elif check_id == "open-findings":
         msg = "release 0.2.0" + ("\n\nx1-r1-B1 ruled L12"
                                  if state.endswith("release-rules-the-row") else "")
@@ -827,8 +1086,147 @@ def test_builtin(cs):
                  "mutation-table-row-without-an-id": (
                      "kind: bug fix\n| mutation | result |\n|---|---|\n"
                      "| the cap compared with < instead of <= | survived the old tests |\n"),
-                 }[state]
+                 # G11a, bug-454: the row's only other cell is an AC id or a description
+                 "test-named-short-in-table-row-ac-cell": (
+                     "## Seen failing: tests/test_alpha.py\n\n| test | AC |\n|---|---|\n"
+                     "| test_alpha_one | AC-3 |\n\n## Next\n"),
+                 "test-named-in-table-row-ac-cell": (
+                     "| test | AC |\n|---|---|\n"
+                     "| tests/test_alpha.py::test_alpha_one | AC-3 |\n"),
+                 "test-named-in-table-row-description-cell": (
+                     "| test | what it checks |\n|---|---|\n"
+                     "| tests/test_alpha.py::test_alpha_one | the parser refuses a bad row |\n"),
+                 "test-named-short-in-table-row-description-cell": (
+                     "## Seen failing: tests/test_alpha.py\n\n| test | what it checks |\n"
+                     "|---|---|\n| test_alpha_one | the parser refuses a bad row |\n\n## Next\n"),
+                 "test-named-in-table-row-ac-and-e-cell": (
+                     "| test | AC | E line |\n|---|---|---|\n"
+                     "| tests/test_alpha.py::test_alpha_one | AC-3 | E AssertionError: alpha "
+                     "missing |\n"),
+                 "test-named-in-table-row-exception-cell-before-ac": (
+                     "| test | E line | AC |\n|---|---|---|\n"
+                     "| tests/test_alpha.py::test_alpha_one | ValueError: bad row | AC-3 |\n"),
+                 "test-named-short-in-table-row-exception-cell-before-ac": (
+                     "## Seen failing: tests/test_alpha.py\n\n| test | E line | AC |\n"
+                     "|---|---|---|\n| test_alpha_one | ValueError: bad row | AC-3 |\n\n"
+                     "## Next\n"),
+                 # G11a, bug-685: the change is in the old summary (`_OLD_SUMMARY_STATES`)
+                 "changed-summary-old-resolved-survivor": "kind: change\n",
+                 "added-line-survive-word-in-anchor-id": "kind: change\n",
+                 "changed-summary-added-survivor-row": "kind: change\n",
+                 # G11a, bug-700 (green-g11a): the kind is in the old summary, not the message
+                 "changed-old-bug-fix-summary-new-test-unnamed": "",
+                 "changed-summary-added-kind-line": "",
+                 # G11a A1, bug-702 (green-g11a): the draft's m4 row
+                 "mutation-row-test-id-with-survive-word": (
+                     "kind: bug fix\n| mutant | sha | killing test | result |\n|---|---|---|---|\n"
+                     "| m4 | `7105e2bc` | `test_builtin[seen-failing/changed-summary-added-"
+                     "survivor-row]` | killed |\n"),
+                 # G11a A1, bsd-g11a B1: real notes rows, verbatim but for the test's name and
+                 # file (`test_alpha_one`, `tests/test_alpha.py`)
+                 "real-red-331-e-column": (
+                     "| # | test (file) | case | E at the RED sha (log) |\n|---|---|---|---|\n"
+                     "| R1 | `test_alpha_one` (`tests/test_alpha.py`) | ingest | `ingest: facts.log "
+                     "grew by 306 bytes on an unchanged re-ingest; all: [..., 'entities slots 28 "
+                     "-> 29', 'seq_entities_id 34 -> 35']` (f7dcee9a) |\n"),
+                 "real-red-331b-e-lane-column": (
+                     "| case | test (file) [params] | E (lane `red-331b-7373d2d1`) |\n|---|---|---|\n"
+                     "| B1 | `test_alpha_one` (`tests/test_alpha.py`) [gmd-citer, plain-citer] x "
+                     "[first rmx-sync, first rmx-ingest] | first-ingest legs: `the rmx sync of "
+                     "the edited citer left 0 related-to(adr/0001) link(s) and 0 evidence row(s), "
+                     "not (1, 1) (its ADR cross-ref was unlinked)`; first-sync legs: `after the "
+                     "first rmx-sync the citer ... has 0 related-to(adr/0001) link(s) and 0 "
+                     "evidence row(s)` (sync's builder finds no GMD ADR at all) |\n"),
+                 "real-red-354-e-column": (
+                     "| row | test (`tests/test_alpha.py`) | cases | E at the RED sha |\n"
+                     "|---|---|---|---|\n"
+                     "| R4 | `test_alpha_one` | tree, home, neither | `No such command 'section'` "
+                     "|\n"),
+                 "real-green-342-killed-by-in-name-cell": (
+                     "| # | mutant | sha | killing test | log | result |\n|---|---|---|---|---|---|\n"
+                     "| M5 | `amended_by` attached to rows and entries, not printed | `68ede382` | "
+                     "R3; since A1, bug-706's `[json]` case | `green-342-m5`, `green-342-m5-files` "
+                     "(both files whole: 89 passed) | passed R3 at `68ede382`; **not equivalent** "
+                     "(bsd-342 S6, [[#a1]]): killed by tests/test_alpha.py::test_alpha_one E "
+                     "AssertionError: amended_by printed: ['b325_amend_note'] (the `[json]` case, "
+                     "red-342 A2, on `fa7cd1fe`) |\n"),
+                 "real-green-331-e-in-name-cell": (
+                     "## Mutants (tests/test_alpha.py)\n\n"
+                     "| id | mutation | killing test: failed cases |\n|---|---|---|\n"
+                     "| u1 | `purge_path` logs `untrack` unconditionally (the code at `0bf2d179`; "
+                     "commit `274b1a8b`) | `test_alpha_one`: E `a sync of an untracked "
+                     "unsupported file logged [('untrack', .../notes/scratch.xyz), ...]` (its "
+                     "seen-failing run) |\n\n## Next\n"),
+                 "real-green-354-e-in-name-cell": (
+                     "## Mutation table (tests/test_alpha.py)\n\n"
+                     "| mutant | change in `gmd_section.py` | sha | killed by | log |\n"
+                     "|---|---|---|---|---|\n"
+                     "| keys | the toolkit key check off | `2f634578` | `test_alpha_one[missing-key]`"
+                     ": E `missing-key: exit 0` | `green-354-mut-keys` |\n\n## Next\n"),
+                 # bsd-g11a S1: the forms `q1.log` passed at base and at head
+                 "prose-its-e-line-is-elsewhere": (
+                     "- tests/test_alpha.py::test_alpha_one: its E line is in #cases\n"),
+                 "prose-e-before-the-node": (
+                     "- E lines: see tests/test_alpha.py::test_alpha_one and AC-3\n"),
+                 "table-row-not-an-xfail": (
+                     "| test | AC | note |\n|---|---|---|\n"
+                     "| tests/test_alpha.py::test_alpha_one | AC-3 | not an xfail |\n"),
+                 "prose-not-renamed": "- tests/test_alpha.py::test_alpha_one (AC-3, not renamed)\n",
+                 # bsd-g11a S2: red-331.md:54 (33.1's merge accepted it), and `pass` after `E`
+                 "real-red-331-e-column-emphasised-pass": (
+                     "| # | test (file) | case | E at the RED sha (log) |\n|---|---|---|---|\n"
+                     "| R5 | `test_alpha_one` (`tests/test_alpha.py`) | after-unchanged-reingest, "
+                     "after-edits, compact-log-then-edit | *pass* at 825664a2 (guards) |\n"),
+                 "prose-e-bare-pass": (
+                     "- tests/test_alpha.py::test_alpha_one E pass at 825664a2 (guards)\n"),
+                 "prose-e-emphasised-pass": (
+                     "- tests/test_alpha.py::test_alpha_one E *pass* at 825664a2 (guards)\n"),
+                 # G11a A3 (green-g11a): real rows, verbatim but for the test's name and file
+                 "real-green-353-e-inside-result-cell": (
+                     "| # | mutation | killing test | result |\n|---|---|---|---|\n"
+                     "| 1 | `_covered`: any `workflow/*.md` counts as the POP | "
+                     "`test_alpha.py::test_alpha_one` (G1) | killed, `g353-mut-1`: `E "
+                     "AssertionError: M10: pop-in-commit/plan-status-with-unread-md was let "
+                     "through (exit 0)` |\n"),
+                 "real-red-24-5-exact-at-base": (
+                     "| # | node | predicted | exact at base |\n|---|---|---|---|\n"
+                     "| 42 | `tests/test_alpha.py::test_alpha_one` | `KeyError: 'types'` | "
+                     "`KeyError: 'types'` |\n"),
+                 "real-red-24-6-exact-at-base": (
+                     "## tests/test_alpha.py\n\n| # | node | predicted | exact at base |\n"
+                     "|---|---|---|---|\n"
+                     "| 36 | `::test_alpha_one` | `AssertionError: stm.call_log_get: 0 callers in "
+                     "src/, expected 1` | `AssertionError: stm.call_log_get: 0 callers in src/, "
+                     "expected 1: []` |\n\n## Next\n"),
+                 "real-red-24-6-e-by-reference": (
+                     "## tests/test_alpha.py\n\n| # | node | predicted | exact at base |\n"
+                     "|---|---|---|---|\n"
+                     "| 34 | `::test_alpha_one` | the same | the same |\n\n## Next\n"),
+                 "xfail-not-strict": (
+                     "- tests/test_alpha.py::test_alpha_one xfail(strict=False, "
+                     "reason=\"bug-001\")\n"),
+                 "xfail-reason-only": (
+                     "- tests/test_alpha.py::test_alpha_one xfail(reason=\"bug-001\")\n"),
+                 "xfail-strict-true": (
+                     "- tests/test_alpha.py::test_alpha_one xfail(strict=True, reason=\"bug-001\")\n"),
+                 # G11a A2 (green-g11a): 079865ea's message line, the test renamed
+                 "real-331-merge-renamed-with-reason": (
+                     "tests/test_alpha.py::test_alpha_one renamed: restated by A6 (bug-669) into "
+                     "the cases [in-the-walk, in-the-markdown-batch] through flush_queue\n"),
+                 }.get(state)
+        if named is None:
+            # bsd-g11a #open-0902: a description cell in a table with no E column
+            m = re.fullmatch(r"description-(.+)-(node|short)", state)
+            assert m, f"no notes text for {cs}"
+            desc = _DESCRIPTIONS[m.group(1)]
+            named = (f"| test | what it checks |\n|---|---|\n"
+                     f"| tests/test_alpha.py::test_alpha_one | {desc} |\n"
+                     if m.group(2) == "node" else
+                     f"## Seen failing: tests/test_alpha.py\n\n| test | what it checks |\n"
+                     f"|---|---|\n| test_alpha_one | {desc} |\n\n## Next\n")
         files = {"tests/test_alpha.py": _TEST_FILE}
+        if cs in _OLD_SUMMARY_STATES:
+            files[_OLD_SUMMARY_REL] = _OLD_SUMMARY_STATES[cs][1]
         if state == "mutant-survived-in-summary-file":
             files["workflow/implementation_summaries/fix-x-notes.md"] = _M7_LINE
         if state == "test-named-e-none-with-mutant-and-log":
@@ -846,6 +1244,10 @@ def test_builtin(cs):
             # bug-637: the added summary is read once, so its survivor is reported once
             n = out.count("a surviving mutant is recorded")
             assert n == 1, f"bug-637: the survivor is reported {n} times:\n{out[-2000:]}"
+        if state == "changed-summary-added-survivor-row":
+            # bug-685's control: the stop names the row the range added (read in its table)
+            assert "the cap compared with <" in out, (
+                f"{cs}: the added survivor row is not named:\n{out[-2000:]}")
         if state.startswith("merge-names-"):
             # L580 (3): stopped for the named row (lc), not for the file or for row a
             assert "names POP row lc" in out and "names POP row a," not in out, out[-2000:]
