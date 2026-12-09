@@ -1096,7 +1096,8 @@ def _check_builtins(u: Unit) -> None:
         if any(m in name for m in _PLACEHOLDER_MARKS) or name in checks.BUILTINS:
             continue
         raise UnitError(u.where, "unknown builtin",
-                        f"`rmx rules builtin {name}`: this rmx ({__version__}) has no such "
+                        # the refused call, quoted, not a route (H1.c3 AC-40's census)
+                        f"'rmx rules builtin {name}': this rmx ({__version__}) has no such "
                         f"builtin; it has {', '.join(sorted(checks.BUILTINS))}")
 
 

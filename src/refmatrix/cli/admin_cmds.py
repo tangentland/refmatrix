@@ -109,8 +109,8 @@ def cli_manifest() -> dict:
                    "asks a binary before rendering a plist against it).")
 @click.option("--cli", "with_cli", is_flag=True,
               help="With --json: the command tree this runtime serves (every command path, its "
-                   "options, choices and choice arguments), as one JSON line: what `rmx "
-                   "install-hooks --check` asks the hook runtime (CF2).")
+                   "options, choices and choice arguments), as one JSON line: what the "
+                   "install-hooks check asks the hook runtime (CF2).")
 def version_cmd(verbose: bool, as_json: bool, with_cli: bool):
     """Print the installed version; with -v, the runtime identity.
 

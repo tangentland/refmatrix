@@ -1467,7 +1467,12 @@ def test_retired_checks_are_gone(uid):
     """Process v2 (`process-v2#changes` item 1, L386) retired three commit checks. None has a
     unit file in the package, a compiled entry in this checkout's table or a builtin: `rmx rules
     builtin <id>` (the unit's own `run:`) is refused naming the kept builtins. HEAD: the unit file
-    exists and the builtin runs."""
+    exists and the builtin runs.
+
+    CF2 `#builtins` (680-B1's case 1): the refusal is click's usage line for the `Choice` NAME
+    (`Invalid value for '{…}': '<id>' is not one of …`, exit 127), moved from master's
+    `no builtin check '<id>'` (`ClickException`, exit 1) as the spec says; `returncode != 0`
+    holds at 127."""
     p = REPO / _RETIRED[uid] / f"{uid}.md"
     assert not p.exists(), f"{p.relative_to(REPO)} is a retired check and still ships"
     table = json.loads((REPO / ".claude" / "rmx-instructions.json").read_text(encoding="utf-8"))
@@ -1476,7 +1481,8 @@ def test_retired_checks_are_gone(uid):
     iu.checks_repo(root, proj, {"a.txt": "a\n"})
     r = iu.rmx(root, "rules", "builtin", uid)
     out = iu.out_of(r)
-    assert r.returncode != 0 and f"no builtin check {uid!r}" in out, (r.returncode, out[-1500:])
+    assert r.returncode != 0 and "Invalid value for" in out and f"{uid!r} is not one of" in out, (
+        r.returncode, out[-1500:])
     assert "seen-failing" in out, f"the refusal does not name the kept builtins:\n{out[-1500:]}"
 
 
