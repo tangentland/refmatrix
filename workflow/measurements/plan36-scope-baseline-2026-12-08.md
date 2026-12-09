@@ -143,6 +143,67 @@ those 11 share 8 cross-cutting lessons each in the top 24 of its candidates by s
 ([[plan36-replay-2026-12-07#reach-notes]]). B0's reach, the stale rule's counts and every
 other number above were not computed. {#prereg-known-body}
 
+### Addendum A1 (2026-12-08): the graph arms {#prereg-a1}
+
+rel: implements -> [[agent-brief-rep-scope#amendments]]
+
+The lead's A1 and its two corrections reached this clone while the arms above were being
+pre-registered and run, and rep-scope read them only after. This addendum is written after B0,
+S, S+M and S+D ran, so their results ([[#reach]]) were known: B0 reached 6 and 8, S 11 and 13.
+No graph arm has run. The common rules of [[#prereg-common]] hold for every arm below, and each
+is held to [[#prereg-rule]] against B0. {#prereg-a1-lead}
+
+- **G1, the mentions walk, as published:** A1's walk ([[plan36-replay-2026-12-07#graph]]). It
+  is read from a copy of the dev store's read snapshot (taken 2026-12-08, opened read-only,
+  partition 4, `mentions` links to each cue module's concept), not from one `rmx-master query`
+  per module, and is written as `graph_map.tsv` with `graph_pull.sh`'s name filter. `replay.py`,
+  unchanged, computes it. **It must reproduce 5, 8 and 12 of 46**, and any difference is
+  reported first.
+- **G1s:** G1 plus symbol seeds, the cue's function names in A5's sense: a one-hop cue
+  identifier, lowercased with leading underscores stripped, at least 4 characters, that some
+  code entity `defines` in the store copy. A lesson is in scope when it mentions a module or a
+  function seed. Strength order, as G1.
+- **G2, the structural graph.** Nodes are a doc (`doc`), an anchored node (`doc#anchor`), and a
+  function (its canonical name).
+  - **GMD edges** are read with `tools/gmd/lint.py`'s `parse_doc` from every GMD doc in the
+    cut's tree and every memory-copy file in the pool at the cut. Each `rel:` line is an edge
+    from its owner as the parser gives it (`rel_owner`) to its target node, with its verb. Each
+    other `[[wikilink]]` is an edge from its enclosing node to its target: the block's inline
+    `{#id}` when the list item, paragraph or table row has one, else the nearest anchored
+    heading. An owner that is the doc root or its H1 anchor is the doc. Frontmatter `imports`
+    are doc-to-doc edges. **Containment** runs from a doc to each of its nodes, one way. A
+    registry table row `| bug-N |` is the node `doc#bug-N`.
+  - **Code edges** come from the store copy: `calls` and `called_by` between functions (tldr's
+    call graph, today's). Out: `mentions`, `lead`, `co-occurs`, `denotes`, every `keyword/`
+    concept, every dense or text-derived linkage, and the lesson → module edges derived from
+    text.
+  - **Seeds:** the brief's doc node (`workflow/agents/<name>.md` at the cut), and the specs,
+    plans and ADRs it links. Those are the docs under `workflow/plans/`,
+    `workflow/finished/plans/` or `docs/adr/` that the brief's GMD edges reach, or that the
+    prompt or brief names by path or task id (the original's hop), or by a wikilink in the
+    prompt. Code seeds are the functions that the store copy says are defined in the one-hop
+    cue's named `src/` files.
+  - **Walk:** every edge both ways, except containment (doc to node only). An item is in scope
+    when any of its nodes (a memory or PATTERN doc's own nodes included) is within 2 hops of a
+    seed (3 reported).
+  - **Order:** path score, then strength, then id. Path score is the sum over L = 1..H of
+    0.5^(L-1) × the number of walks of length L from the seeds to the item's nodes.
+- **G2f:** G2 plus the registry `Files` sites at the cut, `` `<sha>:<path>:<line>` `` with
+  `` (`<qualname>`) ``, as row-to-function edges: the qualname's last part, or, with no
+  qualname, the innermost `def` holding that line in the file at that sha. Reported with the
+  number of rows that carry such a site at each cut.
+- **A sensitivity, outside the rule:** G2 and G2f with no containment out of the original's hub
+  files (`replay.HUB_FILES`: plan-of-plans, handoff, the registries, CLAUDE.md and the rest).
+- **Report:** edge counts by type and verb, the structural graph at this clone's HEAD (with
+  the memory copy) against the store copy's linkage counts; the ceiling (pool items, and the
+  46 priors, with any path to the seeds at any length); reach at 1, 2 and 4 KB with Wilson
+  95%; exact McNemar of each graph arm against B0, of G2 and G2f against G1, and of G2f
+  against G2; node degree (median, 99th percentile, max, the top 10 hubs) for the mentions
+  graph G1 walks and for the structural graph; each author block's scope size at 1, 2 and
+  3 hops (median, max), in pool items.
+
+{#prereg-a1-list}
+
 ## Reproduction {#repro}
 
 `replay.py`, unchanged, on the rebuilt inputs (`run-output-replay-repro.txt`): the headline is
