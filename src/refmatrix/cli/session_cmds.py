@@ -138,6 +138,11 @@ def session_ingest_cmd(targets, all_projects, force, verbose, no_index):
     another indexer holding `session_ingest.indexer_lock` exits 0 with one
     counted line naming it; the next tick catches up."""
     from refmatrix.session_ingest import indexer_lock, indexer_lock_path
+    from refmatrix import retention
+
+    # Task 33.2 D8 (bug-524's cap): the indexer's launchd logs, first thing at start
+    for line in retention.cap_launchd_logs(_cli._root(), "session-indexer"):
+        click.echo(f"session ingest: launchd log: {line}", err=True)
 
     # bug-584 (L516): session cards are memory rows; indexing them from a store-less dir is
     # refused (`--no-index` writes no row, so it keeps the plain root).

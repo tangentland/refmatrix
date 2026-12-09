@@ -36,6 +36,7 @@ Use the `log_query` context manager:
 from __future__ import annotations
 
 import functools
+import hashlib
 import io
 import json
 import os
@@ -415,10 +416,12 @@ def log_cli_invocation(
 
 def _append_cli_row(root: Path, record: dict) -> None:
     """THE cli.log append: the shell rows (`log_cli_invocation`) and the verb host's `mod`
-    rows (`log_mod_verb`, task 24.2 R9) are one table written one way."""
+    rows (`log_mod_verb`, task 24.2 R9) are one table written one way. Task 33.2 D1: under the
+    ledger's lock (`retention.append`), the row's bytes as before (`json.dumps(record)`); the
+    store's daemon closes a full segment. The failure policy is unchanged (6b's G6)."""
+    from refmatrix import retention
     try:
-        with (root / CLI_LOG_NAME).open("a") as f:
-            f.write(json.dumps(record) + "\n")
+        retention.append(root / CLI_LOG_NAME, json.dumps(record) + "\n")
     except OSError:
         pass
 
@@ -464,6 +467,20 @@ def log_mod_verb(root: Path, *, verb: str, session: "str | None", hook_event: "s
     _append_cli_row(root, record)
 
 
+def log_wait_count(root: Path, *, verb: str, session: "str | None", count: int,
+                   first_ts: str, last_ts: str) -> None:
+    """Task 33.2 D9 (bug-609): ONE `cli.log` row for `count` empty `rmx_bus_wait` waits of a
+    session, `{cmd, outcome: "empty", count, first_ts, last_ts, session}` beside the mod rows'
+    `ts`, `invocation`, `source` and `status`. Every reader that counts calls counts it as
+    `count` (`retention.row_count`)."""
+    if _disabled() or not root.is_dir():
+        return
+    _append_cli_row(root, {
+        "ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "invocation": "mod", "source": "mod",
+        "cmd": f"verb {verb}", "session": session, "status": 200, "outcome": "empty",
+        "count": int(count), "first_ts": first_ts, "last_ts": last_ts, "pid": os.getpid()})
+
+
 def log_cli_intent(
     root: Path,
     *,
@@ -493,10 +510,9 @@ def log_cli_intent(
         "pid": pid,
         "source": invocation_source(),
     }
+    from refmatrix import retention
     try:
-        with (root / CLI_LOG_NAME).open("a") as f:
-            f.write(json.dumps(record) + "\n")
-            f.flush()
+        retention.append(root / CLI_LOG_NAME, json.dumps(record) + "\n")
     except OSError:
         pass
 
@@ -688,9 +704,17 @@ class log_query:
         elif self.answered_by is not None:
             record["answered_by"] = self.answered_by
         record.update(self.extra)
+        if self.kind == "scan" and isinstance(record.get("body"), str):
+            # Task 33.2 D10 (Q287 = a): a `scan` row's body was the raw UserPromptSubmit prompt
+            # (5.8 MiB of prompt text kept); it is written as null with its hash and length.
+            # Every other kind keeps its body (two `rmx telemetry` reports read it).
+            raw = record["body"]
+            record["body"] = None
+            record["body_sha256"] = hashlib.sha256(raw.encode("utf-8", "replace")).hexdigest()
+            record["body_len"] = len(raw)
+        from refmatrix import retention
         try:
-            with (log_dir / LOG_NAME).open("a") as f:
-                f.write(json.dumps(record) + "\n")
+            retention.append(log_dir / LOG_NAME, json.dumps(record) + "\n")
         except OSError:
             pass
 
@@ -700,11 +724,11 @@ class log_query:
 
 def read_log(store: Store, since: str | None = None) -> list[dict]:
     """Read the JSONL log, oldest first. `since` filters by ISO timestamp prefix."""
-    p = store.root / LOG_NAME
-    if not p.exists():
-        return []
+    from refmatrix import jsonl_ledger
+    # Task 33.2 D5: the class (segments, then the live file), each row once
+    text = jsonl_ledger.read_class_bytes(store.root / LOG_NAME).decode("utf-8", "replace")
     out: list[dict] = []
-    for line in p.read_text().splitlines():
+    for line in text.splitlines():
         line = line.strip()
         if not line:
             continue
@@ -780,11 +804,11 @@ def summarize(store: Store, since: str | None = None) -> dict:
 
 def read_cli_log(root: Path, since: str | None = None) -> list[dict]:
     """Read .refmatrix/cli.log JSONL, oldest first. `since` filters by ISO ts prefix."""
-    p = root / CLI_LOG_NAME
-    if not p.exists():
-        return []
+    from refmatrix import jsonl_ledger
+    # Task 33.2 D5: the class (segments, then the live file), each row once
+    text = jsonl_ledger.read_class_bytes(root / CLI_LOG_NAME).decode("utf-8", "replace")
     out: list[dict] = []
-    for line in p.read_text().splitlines():
+    for line in text.splitlines():
         line = line.strip()
         if not line:
             continue
@@ -819,20 +843,24 @@ def _aggregate_cli_rows(rows: list[dict]) -> dict:
     latencies: list[int] = []
     total = 0
 
+    from refmatrix.retention import row_count
     for r in rows:
         if r.get("phase") == "start":
             continue
-        total += 1
+        # Task 33.2 D9: an empty-wait count row stands for `count` calls (bug-609), so the
+        # totals are what they were with one row per wait
+        n = row_count(r)
+        total += n
         argv = r.get("argv") or []
-        sub_counter[_subcommand_of(argv)] += 1
-        argv_counter[" ".join(argv) if argv else "<no-args>"] += 1
-        cwd_counter[r.get("cwd") or "?"] += 1
-        source_counter[r.get("source") or "unknown"] += 1
+        sub_counter[_subcommand_of(argv)] += n
+        argv_counter[" ".join(argv) if argv else "<no-args>"] += n
+        cwd_counter[r.get("cwd") or "?"] += n
+        source_counter[r.get("source") or "unknown"] += n
         code = r.get("exit_code", 0)
         if isinstance(code, int):
-            exit_counter[code] += 1
+            exit_counter[code] += n
         outcome = _outcome_of(r)
-        outcome_counter[outcome] += 1
+        outcome_counter[outcome] += n
         if outcome == "error":
             errors.append({"argv": argv,
                            "error": r.get("error") or f"exit {code}",
@@ -909,12 +937,12 @@ def summarize_all(roots, since: str | None = None) -> dict:
 
 
 def read_query_log(root: Path, since: str | None = None) -> list[dict]:
-    """Read .refmatrix/query.log by root (no Store needed). Oldest first."""
-    p = root / LOG_NAME
-    if not p.exists():
-        return []
+    """Read .refmatrix/query.log by root (no Store needed). Oldest first. Task 33.2 D5: the
+    class (segments, then the live file), each row once."""
+    from refmatrix import jsonl_ledger
+    text = jsonl_ledger.read_class_bytes(root / LOG_NAME).decode("utf-8", "replace")
     out: list[dict] = []
-    for line in p.read_text().splitlines():
+    for line in text.splitlines():
         line = line.strip()
         if not line:
             continue
@@ -1153,13 +1181,14 @@ def summarize_context(root: Path, *, since: "str | None" = None,
     rows = read_cli_log(root, since=since)
     counted: list[dict] = []
     uncounted = 0
+    from refmatrix.retention import row_count
     for r in rows:
         if r.get("phase") == "start":
             continue                 # intent records carry no output
         if isinstance(r.get("out_bytes"), int):
             counted.append(r)
         else:
-            uncounted += 1
+            uncounted += row_count(r)    # task 33.2 D9: a count row is `count` calls
 
     groups = _command_groups()
 
@@ -1663,23 +1692,17 @@ def emit_recall_events(events: "list[dict]", *, root: Path,
                   file=sys.stderr)
             _miss({"stage": st} for _ln, st in lines)
             continue
+        # Task 33.2 D1: one write of the call's events under the ledger's lock
+        # (`retention.append`), each row's bytes as before; the store's daemon closes a full
+        # segment. A failed append is said and counted, as before.
+        from refmatrix import retention
         try:
-            fd = os.open(str(dest), os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o644)
+            retention.append(dest, b"".join(line for line, _st in lines))
         except OSError as e:
             print(f"rmx: recall-event append failed: {e}", file=sys.stderr)
             _miss({"stage": st} for _ln, st in lines)
             continue
-        done = 0
-        try:
-            for line, _st in lines:
-                os.write(fd, line)
-                done += 1
-        except OSError as e:
-            print(f"rmx: recall-event append failed: {e}", file=sys.stderr)
-            _miss({"stage": st} for _ln, st in lines[done:])
-        finally:
-            os.close(fd)
-        written += done
+        written += len(lines)
     return written
 
 
@@ -1981,21 +2004,61 @@ def delivered_in_session(session: "str | None", *, root: Path,
         return found
     groot = Path(global_root) if global_root is not None else _global_root_default()
     seen_paths = set()
+    from refmatrix import jsonl_ledger
     for base in (Path(root), groot):
         p = base / EVENTS_NAME
         try:
             key_path = p.resolve()
         except OSError:
             key_path = p
-        if key_path in seen_paths or not p.is_file():
+        if key_path in seen_paths:
+            continue
+        # Task 33.2 D5: the class, newest file first; the 4 MB backward cap continues into the
+        # newest segment (a close cuts the live file, never the session's deliveries)
+        try:
+            files = jsonl_ledger.class_files(p)
+        except (OSError, ValueError) as e:
+            print(f"rmx: delivered-set read failed for {p}: {e}", file=sys.stderr)
+            continue
+        if not files:
             continue
         seen_paths.add(key_path)
+        lines: "list[bytes]" = []
+        left = DELIVERED_CAP_BYTES
+        capped = False
         try:
-            lines, nread, capped = _lines_backwards(p, DELIVERED_CAP_BYTES)
+            for f in reversed(files):
+                if left <= 0:
+                    capped = True
+                    break
+                got, nread, cut = _lines_backwards(f, left)
+                lines += got
+                left -= nread
+                found.bytes_read += nread
+                if cut:
+                    capped = True
+                    break
+        except FileNotFoundError:
+            # a segment archived or a split finished between the listing and the read: the
+            # class is listed again, once (D5)
+            lines, left, capped = [], DELIVERED_CAP_BYTES, False
+            try:
+                for f in reversed(jsonl_ledger.class_files(p)):
+                    if left <= 0:
+                        capped = True
+                        break
+                    got, nread, cut = _lines_backwards(f, left)
+                    lines += got
+                    left -= nread
+                    if cut:
+                        capped = True
+                        break
+            except OSError as e:
+                print(f"rmx: delivered-set read failed for {p}: {e}", file=sys.stderr)
+                continue
         except OSError as e:
             print(f"rmx: delivered-set read failed for {p}: {e}", file=sys.stderr)
             continue
-        found.bytes_read += nread
         found.cap_hits += int(capped)
         for ln in lines:
             try:
@@ -2123,9 +2186,11 @@ def is_test_artifact_row(row: dict, *, reader_root: "Path | None" = None,
 def _read_jsonl_counted(path: Path) -> "tuple[list[dict], int]":
     """Every parseable object row of a JSONL file, plus the count of lines that
     did not parse — counted and printed by the report, never skipped silently."""
-    if not path.exists():
-        return [], 0
-    return _parse_jsonl_counted(path.read_text(encoding="utf-8", errors="replace"))
+    from refmatrix import jsonl_ledger
+    # Task 33.2 D5: a telemetry ledger is read as its class (segments, then the live file); a
+    # file with no segments reads as itself
+    data = jsonl_ledger.read_class_bytes(path)
+    return _parse_jsonl_counted(data.decode("utf-8", errors="replace"))
 
 
 def _parse_jsonl_counted(text: str) -> "tuple[list[dict], int]":
@@ -2982,7 +3047,7 @@ def hook_failures_view(root: Path) -> dict:
     from refmatrix import instructions, jsonl_ledger
     p = Path(root) / instructions.HOOK_FAILURES_REL
     try:
-        rows, bad = jsonl_ledger.read(p)
+        rows, bad = jsonl_ledger.read_class(p)     # task 33.2 D5: the class
     except OSError as e:
         return {"error": f"{p}: {type(e).__name__}: {e}"}
     counts = {k: 0 for k in instructions.FAILURE_KINDS}

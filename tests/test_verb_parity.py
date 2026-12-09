@@ -732,6 +732,9 @@ import click
 
 _INTERNAL_SEED = {
     ("derive", "log"), ("derive", "diff"), ("derive", "status"), ("derive", "unstamp"),
+    # task 33.2 D3: `rmx telemetry retention`, the user's answer to the telemetry archive offer
+    # (no agent deletes telemetry; the spec puts it in the CLI-only set)
+    ("telemetry", "retention"),
     # task 26.7 AC-B5: `rmx memory index`, the memory index's operator command over files.
     ("memory", "index"),
     ("learn",), ("learn", "on"), ("learn", "off"), ("learn", "status"),

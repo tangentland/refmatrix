@@ -1411,10 +1411,13 @@ _SAID_ONCE_CASES = {
     "rollback-to-0.89.1": ([("dispatcher", None)] + [("agents", "launch")] * 4,
                            {"agents": 2, "capture": 0, "dispatcher": 5, "rows": 3,
                             "unreadable": 0}, {}),
-    # the file was cut below the count said: the report counts from its start
+    # the class holds fewer rows than the state says were said (a state copied from another
+    # store, a hand edit, a rollback). Task 33.2 D6 point 4 (the clamp, shared with CF2): nothing
+    # is said again and `said_total` is reset; the old "file was cut: count from its start"
+    # reset said rows again after every rotation (bug-333), so it goes (RED red-332, Q1 = a)
     "cut": ([("agents", "stop")] * 2,
             {"agents": 5, "capture": 0, "dispatcher": 0, "rows": 5, "unreadable": 0},
-            {"agents": 2}),
+            {}),
     # CF1 (bug-528, L458 Q206 = a): rows of EVERY kind this release knows, and the state this
     # release's report keeps (`rows` is their sum): nothing is said again. `_said_rows` left out
     # `handoff`, so on the live file (258 rows, 70 `handoff`) each SessionStart said 175 rows
@@ -2014,3 +2017,88 @@ def test_curator_status_is_reported():
             if ln.strip()] if (root / "hook_failures.jsonl").exists() else []
     got = [x for x in rows if x.get("kind") == "report" and "curator" in str(x.get("hook"))]
     assert got, f"no `report` row for `curator status` in hook_failures.jsonl: {rows}"
+
+
+# ---- task 33.2 R15 (AC-15): the SessionStart entry's cost ---------------------------------------
+
+def test_the_session_start_entry_stays_within_its_cost(monkeypatch):
+    """AC-15 (spec `task-33.2-telemetry-retention.md` D3 "SessionStart cost"). On a store with
+    three offered `cli.log` segments, a 10 MiB `hook_failures` segment and a `hook_failures`
+    rollup of 1,000 rows, the median of 10 runs of the generated `rules fire --event
+    SessionStart` command gains at most 300 B of stdout and 20 ms of wall time over the same
+    store without 33.2's files (the segments, the rollups, `telemetry-retention.json`: what a
+    release before 33.2 reads). The offers are made by a real daemon's tick at day 0 + 61;
+    the two configurations run interleaved, each settled by one run first (its report state
+    kept apart). CF2's capability check joins the same entry: whichever of 33.2 and CF2 merges
+    second runs this with both and writes the figure into both specs."""
+    import statistics
+    from tests import telemetry_retention_support as T
+    root, _proj = iu.sandbox()
+    big = 10 * 1024 * T.KIB
+    T.knobs(monkeypatch, seg=big, class_max=128 * 1024 * T.KIB)
+    nxt = 0
+    for seq in (1, 2, 3):
+        nxt = T.fill(root / f"cli.log.{seq:06d}", "cli.log", nbytes=64 * T.KIB,
+                     start_ts=T.DAY0 - (5 - seq) * T.DAY, first=nxt)
+    T.fill(root / "cli.log", "cli.log", nbytes=8 * T.KIB, start_ts=T.NOW61 - 3600, first=nxt)
+    hf = "hook_failures.jsonl"
+    rows = [json.dumps(T.hook_row(T.NOW61 - 5 * T.DAY + k, k)) + "\n"
+            for k in range(big // 120)]
+    seg11 = root / f"{hf}.000011"
+    with seg11.open("w", encoding="utf-8") as fh:
+        while seg11.stat().st_size < big:
+            fh.write("".join(rows[:2000]))
+            fh.flush()
+    with (root / f"{hf}.rollup.jsonl").open("w", encoding="utf-8") as fh:
+        for k in range(1000):
+            fh.write(json.dumps({"segment": f"{hf}.{1 + k // 100:06d}",
+                                 "day": time.strftime("%Y-%m-%d",
+                                                      time.localtime(T.DAY0 + (k % 100) * 3600)),
+                                 "class": hf, "key": {"kind": "dispatcher", "hook": f"h{k % 7}",
+                                                      "usage_error": False},
+                                 "rows": 3, "sum": None}) + "\n")
+    T.write_rows(root / hf, hf, [T.NOW61 - 600 + k for k in range(20)], first=10**6)
+    T.start_daemon(root)
+    try:
+        T.poll(lambda: (root / "telemetry-retention.json").exists(), T.TICK_WAIT_S)
+        time.sleep(1.0)
+    finally:
+        T.stop_daemon(root)
+
+    import re as _re
+    aside = root.parent / "pre-33.2-aside"
+    aside.mkdir()
+    pat = _re.compile(r".*\.\d{6}$|.*\.rollup\.jsonl$|^telemetry-retention\.json$")
+    state = ".hook_failures.reported.json"
+    keep = {"full": root.parent / "state-full.json", "pre": root.parent / "state-pre.json"}
+
+    def config(which: str) -> None:
+        src, dst = (aside, root) if which == "full" else (root, aside)
+        for p in list(src.iterdir()):
+            if pat.match(p.name):
+                p.rename(dst / p.name)
+        other = "pre" if which == "full" else "full"
+        if (root / state).exists():
+            (root / state).rename(keep[other])
+        if keep[which].exists():
+            keep[which].rename(root / state)
+
+    config("full")
+    full_out = T.session_start(root, "cost0")
+    assert T.OFFER_LINE_RE.search(full_out), (
+        f"no offer line on a store with three offered segments: {full_out!r}")
+    config("pre")
+    T.session_start(root, "cost1")
+    sizes = {"full": [], "pre": []}
+    walls = {"full": [], "pre": []}
+    for k in range(10):
+        for which in ("pre", "full"):
+            config(which)
+            t0 = time.monotonic()
+            out = T.session_start(root, f"cost{which}{k}")
+            walls[which].append(time.monotonic() - t0)
+            sizes[which].append(len(out.encode()))
+    gain_b = statistics.median(sizes["full"]) - statistics.median(sizes["pre"])
+    gain_ms = 1000 * (statistics.median(walls["full"]) - statistics.median(walls["pre"]))
+    assert gain_b <= 300, f"the SessionStart entry gained {gain_b} B of stdout (cap 300 B)"
+    assert gain_ms <= 20, f"the SessionStart entry gained {gain_ms:.1f} ms (cap 20 ms)"

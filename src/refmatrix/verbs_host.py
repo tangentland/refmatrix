@@ -137,7 +137,9 @@ class VerbHost:
         lanes = {name: httpsock.Lane(name, _knob(env, default), reject_when_full=reject)
                  for name, env, default, reject in LANE_KNOBS}
         handler = Handler(daemon, lanes)
-        return httpsock.HttpServer(path, handler.route, lanes, daemon._log, json_default=str)
+        srv = httpsock.HttpServer(path, handler.route, lanes, daemon._log, json_default=str)
+        srv.on_stop = handler.flush_wait_counts          # task 33.2 D9
+        return srv
 
     def serve_hub(self, hub: Any, path: Path) -> httpsock.HttpServer:
         """The HTTP server for the HUB on `path` (task 24.3 R1, R7): one `hub-verb` lane, apart
@@ -151,8 +153,10 @@ class VerbHost:
                                       reject_when_full=True, thread_prefix="hub-wait"),
         }
         handler = HubHandler(hub, lanes)
-        return httpsock.HttpServer(path, handler.route, lanes, handler.note,
-                                   json_default=str)
+        srv = httpsock.HttpServer(path, handler.route, lanes, handler.note,
+                                  json_default=str)
+        srv.on_stop = handler.flush_wait_counts          # task 33.2 D9
+        return srv
 
     def prune_markers(self, root: Path) -> int:
         return prune_pending(Path(root))
@@ -489,6 +493,9 @@ class Handler:
         self._none_done: "dict[str, Any]" = {}
         self._none_prior_pending: "set[str]" = set()
         self._load_pending()
+        # task 33.2 D9 (bug-609): the open empty-wait count per session
+        self._waits: "dict[object, dict]" = {}
+        self._waits_lock = threading.Lock()
 
     # ---- markers --------------------------------------------------------------------------
     def _load_pending(self) -> None:
@@ -764,9 +771,58 @@ class Handler:
         return {"status": "running"}
 
     # ---- telemetry (R9) -------------------------------------------------------------------
+    def _empty_wait(self, name: "str | None", resp: "httpsock.Response | None") -> bool:
+        """An `rmx_bus_wait` answered 2xx with no delivery and not `stopping` (D9)."""
+        if name not in HUB_WAIT_VERBS or resp is None or not 200 <= resp.status < 300:
+            return False
+        b = resp.body if isinstance(resp.body, dict) else {}
+        res = b.get("result") if isinstance(b.get("result"), dict) else None
+        return res is not None and not res.get("messages") and not res.get("stopping")
+
+    def _flush_wait(self, session: object) -> None:
+        """Write the session's open empty-wait count as ONE `cli.log` row (D9)."""
+        from refmatrix import telemetry
+        with self._waits_lock:
+            w = self._waits.pop(session, None)
+        if w:
+            telemetry.log_wait_count(self.root, verb=w["verb"], session=w["session"],
+                                     count=w["count"], first_ts=w["first_ts"],
+                                     last_ts=w["last_ts"])
+
+    def flush_wait_counts(self) -> None:
+        """The host's stop: every open count is written (a hard kill loses at most one
+        window's count)."""
+        with self._waits_lock:
+            sessions = list(self._waits)
+        for sess in sessions:
+            self._flush_wait(sess)
+
     def _row(self, req: httpsock.Request, name: "str | None", body: "dict | None",
              resp: "httpsock.Response | None", *, t_start: float) -> None:
         from refmatrix import telemetry
+        if name in HUB_WAIT_VERBS:
+            # Task 33.2 D9 (bug-609; Q292 = a): an empty wait is a count, not a row. The count
+            # is written when the session's next wait delivers (before that wait's row), when
+            # its window has passed (checked on each wait) and at the host's stop. Amends 24.2
+            # R9's "one row per call" for this one verb.
+            sess = (body or {}).get("session") if isinstance(body, dict) else None
+            now_m = time.monotonic()
+            with self._waits_lock:
+                w = self._waits.get(sess)
+                stale = w is not None and now_m - w["t0"] >= _wait_window_s()
+            if stale:
+                self._flush_wait(sess)
+            if self._empty_wait(name, resp):
+                ts = time.strftime("%Y-%m-%dT%H:%M:%S")
+                with self._waits_lock:
+                    w = self._waits.get(sess)
+                    if w is None:
+                        w = self._waits[sess] = {"verb": name, "session": sess, "count": 0,
+                                                 "first_ts": ts, "t0": now_m}
+                    w["count"] += 1
+                    w["last_ts"] = ts
+                return
+            self._flush_wait(sess)
         c = (body or {}).get("caller") if isinstance(body, dict) else None
         c = c if isinstance(c, dict) else {}
         t_end = time.monotonic()
@@ -783,6 +839,21 @@ class Handler:
             mod_version=req.headers.get("x-rmx-mod-version"),
             mod_provenance=req.headers.get("x-rmx-mod-provenance"),
             hook_events=HOOK_EVENTS)
+
+
+# Task 33.2 D9 (Q292 = a): an open empty-wait count is written at most this long after its first
+# wait (the knob is a test's; one case runs at the default).
+WAIT_COUNT_WINDOW_ENV = "RMX_BUS_WAIT_COUNT_WINDOW_S"
+WAIT_COUNT_WINDOW_S = 3600.0
+
+
+def _wait_window_s() -> float:
+    raw = os.environ.get(WAIT_COUNT_WINDOW_ENV)
+    try:
+        v = float(raw) if raw and raw.strip() else WAIT_COUNT_WINDOW_S
+    except ValueError:
+        v = WAIT_COUNT_WINDOW_S
+    return v if v > 0 else WAIT_COUNT_WINDOW_S
 
 
 def map_for(call: Call, exc: BaseException, deadline: float) -> "tuple[int, str]":

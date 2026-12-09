@@ -369,17 +369,11 @@ def _tail_text(log: Path) -> "str | None":
     mid-file start lands in is dropped, by design: it is not a parse failure); None when there is
     no log. bug-570: the served-copy lookup wants the newest rows, and a dev store's log is
     75 MB (0.86 s, 750 MB RSS read whole)."""
-    try:
-        with open(log, "rb") as f:
-            size = f.seek(0, os.SEEK_END)
-            start = max(0, size - LOG_TAIL_BYTES)
-            f.seek(start)
-            data = f.read()
-    except FileNotFoundError:
+    from refmatrix import jsonl_ledger
+    if not jsonl_ledger.class_files(log):
         return None
-    if start > 0:
-        nl = data.find(b"\n")
-        data = data[nl + 1:] if nl >= 0 else b""
+    # task 33.2 D5: the class's tail, spanning a rotation into the newest segment
+    data, _capped = jsonl_ledger.tail_class_bytes(log, LOG_TAIL_BYTES)
     return data.decode("utf-8", errors="replace")
 
 

@@ -355,6 +355,13 @@ def rules_fire(event):
                                                 f"could not be read: {type(e).__name__}: "
                                                 f"{e}".split())) from None
         lines, problems = list(lines), list(problems)
+        # Task 33.2 D3: one line when telemetry segments were offered since it last said (the
+        # said set in `telemetry-retention.json`); file reads only, no daemon
+        from refmatrix import retention
+        try:
+            lines += retention.offer_line(root)
+        except (OSError, ValueError) as e:
+            problems.append(f"the telemetry offer could not be read: {type(e).__name__}: {e}")
         # task-H1.c3 D14 (AC-22): `practice: none` on startup and resume, read from the
         # compiled file; an envelope or a table it cannot read is a counted problem
         try:

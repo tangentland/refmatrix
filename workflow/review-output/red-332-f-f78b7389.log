@@ -1,0 +1,82 @@
+# mini-lane slot=rmxtest2 sha=f78b738940d1a8df12ecbae10ff76ca87c55b909 host=mini.local macOS 15.3.2 py=Python 3.14.10 venv=.venv-lane start=2026-12-08 23:54:33 load={ 2.29 2.52 2.25 } nofile=65536
+# mini-lane repo guards added: 0 (a task run: LANE_GUARDS=1 adds them)
+pyc-guard: recompiled 52 timestamp pyc(s) under /Users/rmxtest2/lane/runs/red-332-f-f78b7389.Imsx/src/refmatrix as checked-hash (bug-037)
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_ test_an_interrupted_rotation_or_answer_counts_each_row_once[rolled-not-offered] _
+
+store = PosixPath('/private/tmp/rmx-p_bqax93/r/1/.refmatrix')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x10625ce90>
+tmp_path = PosixPath('/private/var/folders/y1/977x7pn16ss7pwvwr3785p980000gt/T/pytest-of-rmxtest2/pytest-378/test_an_interrupted_rotation_o0')
+case = 'rolled-not-offered'
+
+    @pytest.mark.parametrize("case", ["half-split", "rolled-not-offered", "archived-not-removed"])
+    def test_an_interrupted_rotation_or_answer_counts_each_row_once(store, monkeypatch, tmp_path,
+                                                                     case):
+        """AC-5 (D2 points 2(c) and 4, D3). Each crash point, left on disk as the crash leaves it:
+        `half-split`: `cli.log.rotating` with its `.seq` (first number 1) and the first segment
+        written; the next run finishes the split with the same names, each row once.
+        `rolled-not-offered`: a segment closed and rolled up while inside the limits, offered by a
+        later run (day 0 + 62) without being rolled again. `archived-not-removed`: the archive's
+        copy written, the store's not yet removed; the rerun of `--archive` removes it and the
+        rows stay counted once."""
+        root = store
+        if case == "half-split":
+            T.knobs(monkeypatch, now=T.DAY0 + DAY)
+            rot = root / "cli.log.rotating"
+            T.fill(rot, "cli.log", nbytes=3 * SEG + SEG // 2, start_ts=T.DAY0)
+            data = rot.read_bytes()
+            (root / "cli.log.rotating.seq").write_text("1\n", encoding="utf-8")
+            _seg_file(root, "cli.log", 1).write_bytes(_greedy_chunks(data, SEG)[0])
+            live_first = T.write_rows(root / "cli.log", "cli.log", [T.DAY0 + 3600] * 5, first=50_000)
+            T.start_daemon(root)
+            T.wait_retention(root, "cli.log")
+            assert not rot.exists() and not (root / "cli.log.rotating.seq").exists(), (
+                "the interrupted split was not finished")
+            segs = T.segments(root, "cli.log")
+            assert b"".join(p.read_bytes() for p in segs) == data, (
+                "the finished split is not the .rotating rows, each once, in order: "
+                f"{[p.name for p in segs]}")
+            assert T.probes(root / "cli.log")[:5] == list(range(50_000, live_first))
+            return
+        if case == "rolled-not-offered":
+            cls = "hook_failures.jsonl"       # no CLI process appends a live-clock row to it
+            env = T.knobs(monkeypatch, now=T.DAY0 + DAY)
+            nxt = T.fill(root / cls, cls, nbytes=70 * KIB, start_ts=T.DAY0)
+            T.start_daemon(root)
+>           c = T.wait_retention(root, cls, **env)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_telemetry_retention.py:418: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-p_bqax93/r/1/.refmatrix')
+cls = 'hook_failures.jsonl', since = None, timeout = 12.0
+env = {'RMX_FACTSLOG_COMPACT_INTERVAL_S': '0.5', 'RMX_RETENTION_NOW': '1788375600', 'RMX_TELEMETRY_CLASS_MAX_BYTES': '8388608', 'RMX_TELEMETRY_KEEP_DAYS': '60', ...}
+deadline = 2028956.639634541
+raw = "Usage: rmx daemon status [OPTIONS]\nTry 'rmx daemon status -h' for help.\n\nError: No such option: --json\n"
+st = None, c = None
+
+    def wait_retention(root: Path, cls: str, *, since: "object" = None,
+                       timeout: float = TICK_WAIT_S, **env) -> dict:
+        """The class's `retention` block of `rmx daemon status --json` once its `last_tick` is set
+        (and differs from `since`). Fails with `NO_RUN` naming the last status seen."""
+        deadline = time.monotonic() + timeout
+        raw = ""
+        while True:
+            st, raw = status(root, **env)
+            c = retention_of(st, cls)
+            if c is not None and c.get("last_tick") not in (None, "never", since):
+                return c
+            if time.monotonic() >= deadline:
+>               raise AssertionError(f"{NO_RUN} ({cls}, {timeout:g}s): {raw[-600:]}")
+E               AssertionError: no retention run in daemon status after the tick (hook_failures.jsonl, 12s): Usage: rmx daemon status [OPTIONS]
+E               Try 'rmx daemon status -h' for help.
+E               
+E               Error: No such option: --json
+
+tests/telemetry_retention_support.py:273: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_telemetry_retention.py::test_an_interrupted_rotation_or_answer_counts_each_row_once[rolled-not-offered]
+1 failed in 15.95s
+exit 1

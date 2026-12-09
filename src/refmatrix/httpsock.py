@@ -320,7 +320,15 @@ class HttpServer:
 
     def stop(self, timeout_s: float = 2.0) -> None:
         """Stop the selector, close every open connection and the listener, and unlink the
-        socket file. The lanes are drained by the caller's bounded path (R10)."""
+        socket file. The lanes are drained by the caller's bounded path (R10). `on_stop` (set
+        by the verb host: task 33.2 D9's open empty-wait counts) runs first; a failure in it is
+        one log line, and the stop goes on."""
+        cb = getattr(self, "on_stop", None)
+        if cb is not None:
+            try:
+                cb()
+            except Exception as exc:  # noqa: BLE001 -- logged; the stop goes on
+                self.log(f"http server on_stop failed: {exc!r}")
         self._stop.set()
         if self._thread is not None:
             self._thread.join(timeout=timeout_s)

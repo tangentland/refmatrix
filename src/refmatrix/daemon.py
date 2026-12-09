@@ -44,6 +44,9 @@ SOCKET_NAME = "rmxd.sock"
 HTTP_SOCKET_NAME = "rmxd-http.sock"
 PID_NAME = "rmxd.pid"
 LOG_NAME = "rmxd.log"
+# Task 33.2 D7 (bug-518): `rmxd.log` rotates at this size with one old file (`rmxd.log.1`).
+DAEMON_LOG_MAX_ENV = "RMX_DAEMON_LOG_MAX_BYTES"
+DAEMON_LOG_MAX_BYTES = 32 * 1024 * 1024
 # task 24.1 (plan-24): the store runtime identity, one atomic JSON file beside the socket.
 IDENTITY_NAME = "identity.json"
 # Written by a READ surface that hit DuckDB index drift (plan-4 task 4.1):
@@ -1033,10 +1036,38 @@ class Daemon:
                           key=lambda e: e["at"])
 
     def _log(self, msg: str) -> None:
+        """One line in `rmxd.log`. Task 33.2 D7 (bug-518): over `RMX_DAEMON_LOG_MAX_BYTES`
+        (32 MiB) the file is closed, renamed to `rmxd.log.1` (replacing the old one) and
+        reopened; the size is the handle's position, no stat. Lines from several threads are
+        serialized so a rotation never races a write."""
         if self.log_fh is None:
             return
-        self.log_fh.write(f"{time.strftime('%Y-%m-%dT%H:%M:%S')} {msg}\n")
-        self.log_fh.flush()
+        lock = self.__dict__.get("_log_lock")
+        if lock is None:
+            lock = self.__dict__.setdefault("_log_lock", threading.Lock())
+        with lock:
+            fh = self.log_fh
+            if fh is None:
+                return
+            fh.write(f"{time.strftime('%Y-%m-%dT%H:%M:%S')} {msg}\n")
+            fh.flush()
+            try:
+                cap = int(os.environ.get(DAEMON_LOG_MAX_ENV) or DAEMON_LOG_MAX_BYTES)
+            except ValueError:
+                cap = DAEMON_LOG_MAX_BYTES
+            if cap <= 0 or fh.tell() < cap:
+                return
+            path = Path(getattr(fh, "name", "") or (self.root / LOG_NAME))
+            try:
+                fh.close()
+                os.replace(path, path.with_name(path.name + ".1"))
+            except OSError as exc:
+                self.log_fh = path.open("a", encoding="utf-8")
+                self.log_fh.write(f"{time.strftime('%Y-%m-%dT%H:%M:%S')} rmxd.log rotation "
+                                  f"failed: {exc!r}; appending past the cap\n")
+                self.log_fh.flush()
+                return
+            self.log_fh = path.open("a", encoding="utf-8")
 
     def _embedder(self):
         """Lazy-cached embedder through THE seam, `recall.shared_embedder` (task 3.7
@@ -1685,6 +1716,12 @@ class Daemon:
             raise
         self._install_writer_store(st, slot)
 
+    def _cap_launchd_logs(self) -> None:
+        """Task 33.2 D8: the daemon's launchd logs, checked again on the tick."""
+        from refmatrix import retention
+        for line in retention.cap_launchd_logs(self.root, "daemon"):
+            self._log(f"launchd log: {line}")
+
     def _attach_backend_log(self) -> None:
         """Route the `refmatrix.backend` logger (open_duckdb's stale-holder
         warnings) into rmxd.log (ch-bsd r1 m-2); it had no handler here."""
@@ -1918,7 +1955,10 @@ class Daemon:
         self._http_socket_bytes: "int | None" = None
         self._http_error: "str | None" = None
         path = self.root / HTTP_SOCKET_NAME
-        host = httpsock.registered_host()
+        # The registered host, importing it when none is (`httpsock.load_host`, the hub's rule
+        # since task 24.3 R1): a daemon run bare, `Daemon(root).serve_forever()` in a test or an
+        # embedding process, served no verbs and said so only in rmxd.log (task 33.2 R13 runs one)
+        host = httpsock.load_host()
         if os.environ.get("RMX_DAEMON_HTTP", "1").strip() == "0":
             self._http_error = "disabled by RMX_DAEMON_HTTP=0"
         elif self.memory_only:
@@ -2333,6 +2373,10 @@ class Daemon:
             factslog_stop = getattr(self, "_factslog_stop", None)
             if factslog_stop is not None:
                 factslog_stop.set()
+                # task 33.2 D2b: the tick waits on the rotate event's wake, not on the stop
+                wake = getattr(self, "_retention_wake", None)
+                if wake is not None:
+                    wake.set()
             replica_stop = getattr(self, "_replica_stop", None)
             if replica_stop is not None:
                 replica_stop.set()
@@ -2598,12 +2642,16 @@ class Daemon:
             # (CLAUDE.md#no-silent-failures) rather than looking like an empty
             # queue.
             pending = _lq.pending_lines(self.root)
-            if pending:
+            # Task 33.2 D7 (bug-518): the line is written when the state or the queue depth
+            # changes, not on every tick (it was half of rmxd.log's 93% repeated lines)
+            if pending and self.__dict__.get("_learn_skip_said") != pending:
                 self._log(f"learn drain: skipped (learning-disabled); "
                           f"{pending} record(s) left queued")
+            self.__dict__["_learn_skip_said"] = pending
             return {"applied": 0, "patterns": 0,
                     "skipped": "learning-disabled", "pending": pending}
 
+        self.__dict__.pop("_learn_skip_said", None)    # learning on: a later skip is said
         batch = _lq.drain(self.root)
         if not batch.entries and not batch.dropped_malformed \
                 and not batch.dropped_overflow:
@@ -2867,30 +2915,68 @@ class Daemon:
         interval_s = float(
             os.environ.get("RMX_FACTSLOG_COMPACT_INTERVAL_S", "1800") or "1800"
         )
-        if interval_s <= 0 or self._factslog_threshold() <= 0:
+        if interval_s <= 0:
             return
+        compact = self._factslog_threshold() > 0
         import threading as _t
         self._factslog_stop = _t.Event()
+        # Task 33.2 D2b: the telemetry rotate event wakes this thread (no new thread, plan
+        # `#scheduler`); the subscribers run here, never on a request thread or under a lock.
+        from refmatrix import retention
+        wake = self._retention_wake = _t.Event()
+        retention.install(self.root, log=self._log, wake=wake)
+        last_full: "list[float | None]" = [None]
+        # D2 point 2 (c), the first run's split: the live file over twice the segment size is
+        # renamed to `<class>.rotating` now, before the socket binds, so every row appended
+        # from here on (the launcher's own `cli.log` row among them) lands in the fresh live
+        # file; the split itself runs on the tick thread at once (the wake below)
+        try:
+            for cls in retention.begin_splits(self.root):
+                self._log(f"telemetry split begun: {cls} renamed to {cls}.rotating")
+        except Exception as exc:  # noqa: BLE001 -- said; the tick retries the split
+            self._log(f"telemetry split could not begin: {type(exc).__name__}: {exc}")
+        wake.set()
+
+        def _retention(full_due: bool) -> None:
+            full = full_due and (last_full[0] is None
+                                 or time.monotonic() - last_full[0] >= retention.FULL_EVERY_S)
+            try:
+                if full:
+                    last_full[0] = time.monotonic()
+                    self._cap_launchd_logs()
+                retention.tick(self.root, full=full, catch_up=full_due)
+            except Exception as exc:  # noqa: BLE001 -- said; the next tick retries
+                self._log(f"telemetry retention failed: {type(exc).__name__}: {exc}")
 
         def _runner():
             stop = self._factslog_stop
             assert stop is not None  # set just above, before the thread starts
+            deadline = time.monotonic() + interval_s
             while not stop.is_set():
-                if stop.wait(interval_s):
+                woke = wake.wait(max(0.0, deadline - time.monotonic()))
+                if stop.is_set():
                     return
+                if woke:
+                    wake.clear()
+                    if time.monotonic() < deadline:
+                        _retention(False)          # a close's events, at once (D2b)
+                        continue
+                deadline = time.monotonic() + interval_s
                 if self.store is None:
                     continue
-                try:
-                    r = self._compact_factslog_if_needed()
-                    if r.get("compacted"):
-                        self._log(
-                            f"periodic facts.log compaction: "
-                            f"{r['old_size']} -> {r['new_size']} bytes"
-                        )
-                except Exception as exc:
-                    self._log(f"periodic facts.log compaction failed: {exc!r}")
-                    self._fast_exit_if_invalidated(exc, "facts.log compaction")
+                if compact:
+                    try:
+                        r = self._compact_factslog_if_needed()
+                        if r.get("compacted"):
+                            self._log(
+                                f"periodic facts.log compaction: "
+                                f"{r['old_size']} -> {r['new_size']} bytes"
+                            )
+                    except Exception as exc:
+                        self._log(f"periodic facts.log compaction failed: {exc!r}")
+                        self._fast_exit_if_invalidated(exc, "facts.log compaction")
                 self._prune_idempotency()
+                _retention(True)
 
         self._factslog_thread = _t.Thread(
             target=_runner, name="rmxd-factslog", daemon=True,
@@ -4604,6 +4690,7 @@ def _run_ingest_gmd_body(d: Daemon, job_id: str, files: list, args: dict, *,
     log_every = max(1, yield_every)
     t0 = time.monotonic()
     yield_counter = [0]
+    skipped: "dict[str, int]" = {}
 
     def _progress(phase: str, i: int, n: int, p: Path) -> None:
         with d._ingest_jobs_lock:
@@ -4616,6 +4703,11 @@ def _run_ingest_gmd_body(d: Daemon, job_id: str, files: list, args: dict, *,
                 "path": str(p), "ts": time.time(),
             })
             job["next_seq"] += 1
+        if phase.endswith("-skip"):
+            # Task 33.2 D7 (bug-518): an unchanged file is counted, and the run says one skip
+            # summary line after it (a re-ingest of N unchanged docs wrote ~2N lines)
+            skipped[phase] = skipped.get(phase, 0) + 1
+            return
         if i == 1 or i == n or i % log_every == 0:
             elapsed = time.monotonic() - t0
             eta = (elapsed / max(i, 1)) * max(n - i, 0)
@@ -4662,6 +4754,10 @@ def _run_ingest_gmd_body(d: Daemon, job_id: str, files: list, args: dict, *,
     # one caller the first fix covered. Rows written without vectors are
     # durable and invisible to recall, which is the only way the next session
     # reaches them.
+    if skipped:
+        d._log(f"ingest-progress skip summary: {max(skipped.values())} unchanged file(s) "
+               f"skipped ({', '.join(f'{k} {v}' for k, v in sorted(skipped.items()))}) "
+               f"job={job_id}")
     emb = None
     report = stats.report()
     if args.get("as_memory"):
@@ -8590,6 +8686,12 @@ def serve_foreground(root: Path, *, partition: str | None = None,
     # daemon. `is_supervised_start` reads launchd's own XPC_SERVICE_NAME as
     # well as the plist's RMX_SUPERVISED, so the gate does not depend on a
     # plist re-render (r2 #b-1: two of eight stores ran the old plist).
+    # Task 33.2 D8 (bug-524): the launchd logs are capped first thing, before the supervised
+    # start's adoption and the unsupervised "already running" refusal, so a relaunch loop's
+    # lines land in a fresh file
+    from refmatrix import retention as _retention
+    for _line in _retention.cap_launchd_logs(root, "daemon"):
+        print(f"rmx daemon: launchd log: {_line}", file=sys.stderr)
     if supervised is None:
         supervised = is_supervised_start()
     if supervised:

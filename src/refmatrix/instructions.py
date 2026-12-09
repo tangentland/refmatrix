@@ -3569,11 +3569,21 @@ def failure_report(root: Path, capability=None) -> "tuple[list[str], list[str]]"
     (`capabilities.session_reporter`, which judges the config against the hook runtime), never
     as a failure of their written kind; without it they are one usage-error line. Rows said
     before CF2 under another kind stay said: the position (`_said_rows`) is not by kind."""
-    from refmatrix import jsonl_ledger
+    from refmatrix import jsonl_ledger, retention
     root = Path(root)
     if not root.is_dir():
         return [], []
-    rows, bad = jsonl_ledger.read(root / HOOK_FAILURES_REL)
+    # Task 33.2 D6 (bug-333): "new" is one count over the class's LIFETIME, all kinds together
+    # (`said_total`), never a position in the live file: rotation cuts the live file at every
+    # close, and the old position (reset to 0 when the file was shorter) said the whole new
+    # live file again after each one. The legacy `rows` and per-kind keys stay written over the
+    # live file alone, which is all a release before 33.2 reads (a rollback re-says at most
+    # once).
+    live_rows, live_bad = jsonl_ledger.read(root / HOOK_FAILURES_REL)
+    units = retention.class_units(root, HOOK_FAILURES_REL)
+    unit_counts = [u.count() for u in units]
+    total = sum(n for n, _b in unit_counts)
+    total_bad = sum(b for _n, b in unit_counts)
     sp = root / FAILURES_REPORTED_REL
     try:
         state = json.loads(sp.read_text(encoding="utf-8"))
@@ -3583,16 +3593,57 @@ def failure_report(root: Path, capability=None) -> "tuple[list[str], list[str]]"
         state = {}
     except (OSError, ValueError):
         state = {}
-    said = _said_rows(state)
-    if said > len(rows):
-        said = 0                      # the file was cut: count from its start
+    st_total = state.get("said_total")
+    said = (st_total if isinstance(st_total, int) and not isinstance(st_total, bool)
+            and st_total >= 0 else _said_rows(state))     # D6 point 5: the first 33.2 report
     lines: "list[str]" = []
-    new_state = dict(state, rows=len(rows))
-    kinds = [_failure_kind(r) for r in rows]
     problems: "list[str]" = []
+    if total < said:
+        # D6 point 4, the clamp (shared with CF2's D4b): a state copied from another store, a
+        # hand edit, or a rollback that kept `said_total` from a newer class
+        lines.append(f"rmx rules: failure report state said {said} rows, the class holds "
+                     f"{total}; reset, nothing said")
+        said = total
+    # The newest (total - said) rows in class order: read raw while their file is on disk;
+    # a removed segment's rows exist only as its rollup counts (D6 point 2).
+    need = total - said
+    picked: "list[tuple[str, object]]" = []
+    for u, (n, _b) in zip(reversed(units), reversed(unit_counts)):
+        if need <= 0:
+            break
+        take = min(need, n)
+        if u.path is None:
+            left, part = take, {}
+            for ck in sorted(u.counts, key=lambda c: (str(c[0]), c[1])):
+                got = min(left, u.counts[ck])
+                if got:
+                    part[ck] = got
+                    left -= got
+            picked.append(("removed", (u, part)))
+        else:
+            picked.append(("raw", u.newest(take)))
+        need -= take
+    picked.reverse()
+    new_rows: "list[dict]" = []
+    removed: "dict[str, list]" = {}            # kind -> [rows, oldest first day]
+    for what, val in picked:
+        if what == "raw":
+            new_rows += val  # type: ignore[operator]
+        else:
+            u, part = val  # type: ignore[misc]
+            for (k, ue), c in part.items():
+                kind = failure_kind(k, ue)
+                cur = removed.setdefault(kind, [0, None])
+                cur[0] += c
+                if u.first_day and (cur[1] is None or u.first_day < cur[1]):
+                    cur[1] = u.first_day
+    new_state = dict(state, rows=len(live_rows))
+    live_kinds = [_failure_kind(r) for r in live_rows]
+    kinds = [_failure_kind(r) for r in new_rows]
     for kind in FAILURE_KINDS:
-        new_state[kind] = sum(1 for k in kinds if k == kind)
-        new = [r for r, k in zip(rows[said:], kinds[said:]) if k == kind]
+        new_state[kind] = sum(1 for k in live_kinds if k == kind)
+        new = [r for r, k in zip(new_rows, kinds) if k == kind]
+        gone, gone_day = removed.get(kind, [0, None])
         if kind == "skew":
             if capability is not None:
                 cl, key, cp = capability(new, state.get(CAPABILITY_SAID_KEY))
@@ -3602,46 +3653,67 @@ def failure_report(root: Path, capability=None) -> "tuple[list[str], list[str]]"
             elif new:
                 from refmatrix import __version__
                 lines.append(usage_error_line(new, __version__))
+            if gone:
+                lines.append(f"rmx hooks: {gone} call{'' if gone == 1 else 's'} rejected as "
+                             f"usage errors since {gone_day or '?'}, in a segment removed "
+                             f"before this report")
             continue
-        if not new:
+        if not new and not gone:
             continue
-        n = len(new)
+        n = len(new) + gone
+        last = new[-1] if new else {}
         # bug-473 (2026-12-01): `since` names the first row; without the newest row's time a
         # line of rows from before a fix reads as a live failure. Every line ends with it.
-        newest = f", newest {_row_ts(new[-1])}"
+        newest = f", newest {_row_ts(new[-1])}" if new else ""
+        since = (gone_day or "?") if gone else _row_ts(new[0])
+        if gone:
+            since += f", {gone} of them in a segment removed before this report"
+        cause = _row_cause(last) if new else "the rows' causes left with the segment"
         if kind == "dispatcher":
             lines.append(f"rmx rules: dispatcher failed {n} time{'' if n == 1 else 's'} since "
-                         f"{_row_ts(new[0])} (last: {_row_cause(new[-1])}){newest}")
+                         f"{since} (last: {cause}){newest}")
         elif kind == "agents":
             lines.append(f"rmx handoff agent: {n} agent-ledger failure{'' if n == 1 else 's'} "
-                         f"since {_row_ts(new[0])} (last: {new[-1].get('event') or '?'}: "
-                         f"{_row_cause(new[-1])}){newest}")
-        elif kind == "handoff":
-            last = new[-1]
-            cause = ("the memory ingest job was not started; the post-compaction pointer "
-                     "names why" if last.get("hook") == PRECOMPACT_BRIDGE_HOOK
-                     else _row_cause(last))
-            lines.append(f"rmx handoff: {n} compaction hook failure{'' if n == 1 else 's'} "
-                         f"since {_row_ts(new[0])} (last: {last.get('event') or '?'}: "
+                         f"since {since} (last: {last.get('event') or '?'}: "
                          f"{cause}){newest}")
+        elif kind == "handoff":
+            hcause = ("the memory ingest job was not started; the post-compaction pointer "
+                      "names why" if last.get("hook") == PRECOMPACT_BRIDGE_HOOK else cause)
+            lines.append(f"rmx handoff: {n} compaction hook failure{'' if n == 1 else 's'} "
+                         f"since {since} (last: {last.get('event') or '?'}: "
+                         f"{hcause}){newest}")
         elif kind == "hook":
-            last = new[-1]
             lines.append(f"rmx hooks: {n} hook command failure{'' if n == 1 else 's'} since "
-                         f"{_row_ts(new[0])} (last: {last.get('event') or '?'}: "
-                         f"{last.get('hook') or '?'}: {_row_cause(last)}){newest}")
+                         f"{since} (last: {last.get('event') or '?'}: "
+                         f"{last.get('hook') or '?'}: {cause}){newest}")
         elif kind == "report":
-            last = new[-1]
             lines.append(f"rmx hook reports: {n} report{'' if n == 1 else 's'} since "
-                         f"{_row_ts(new[0])} (last: {last.get('hook') or '?'}: "
-                         f"{_row_cause(last)}){newest}")
+                         f"{since} (last: {last.get('hook') or '?'}: "
+                         f"{cause}){newest}")
         else:
             lines.append(f"rmx focus hook: {n} capture failure{'' if n == 1 else 's'} since "
-                         f"{_row_ts(new[0])} (last: {new[-1].get('event') or '?'}: "
-                         f"{_row_cause(new[-1])}){newest}")
-    said_bad = state.get("unreadable") if isinstance(state.get("unreadable"), int) else 0
-    new_state["unreadable"] = bad
-    if bad > said_bad:
-        lines.append(f"rmx rules: {bad - said_bad} unreadable line(s) in "
+                         f"{since} (last: {last.get('event') or '?'}: "
+                         f"{cause}){newest}")
+    # D6 point 3: `lifetime` ({kind: rows} over the whole class under today's rule) is for
+    # display only, never subtracted
+    lifetime: "dict[str, int]" = {}
+    for u in units:
+        if u.path is None or u.start:
+            for (k, ue), c in u.counts.items():
+                kk = failure_kind(k, ue)
+                lifetime[kk] = lifetime.get(kk, 0) + c
+        for r in u.tail()[0]:
+            kk = _failure_kind(r)
+            lifetime[kk] = lifetime.get(kk, 0) + 1
+    new_state["said_total"] = total
+    new_state["lifetime"] = lifetime
+    st_bad = state.get("unreadable_total")
+    said_bad = (st_bad if isinstance(st_bad, int) else
+                state.get("unreadable") if isinstance(state.get("unreadable"), int) else 0)
+    new_state["unreadable"] = live_bad
+    new_state["unreadable_total"] = total_bad
+    if total_bad > said_bad:
+        lines.append(f"rmx rules: {total_bad - said_bad} unreadable line(s) in "
                      f"{root / HOOK_FAILURES_REL}")
     if new_state != state:
         tmp = sp.with_name(f"{sp.name}.{os.getpid()}.tmp")

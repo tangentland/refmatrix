@@ -1,0 +1,921 @@
+# mini-lane slot=rmxtest1 sha=304392679d675a0cdb0877c3e972c4c5b6103557 host=mini.local macOS 15.3.2 py=Python 3.14.10 venv=.venv-lane start=2026-12-08 00:29:21 load={ 2.41 2.74 2.20 } nofile=65536
+# mini-lane repo guards added: 0 (a task run: LANE_GUARDS=1 adds them)
+pyc-guard: recompiled 52 timestamp pyc(s) under /Users/rmxtest1/lane/runs/red-332-b-30439267.oBHL/src/refmatrix as checked-hash (bug-037)
+FFFFFFF..F..FFFFFF.                                                      [100%]
+=================================== FAILURES ===================================
+_ test_the_failure_report_says_each_row_once_across_a_rotation[said-then-archived] _
+
+_r7_store = PosixPath('/private/tmp/rmx-_lgpa1uc/r/1/.refmatrix')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x106bb2650>
+tmp_path = PosixPath('/private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/pytest-of-rmxtest1/pytest-681/test_the_failure_report_says_e0')
+case = 'said-then-archived'
+
+    @pytest.mark.parametrize("case", _R7_CASES)
+    def test_the_failure_report_says_each_row_once_across_a_rotation(_r7_store, monkeypatch,
+                                                                     tmp_path, case):
+        """AC-8 (D6, bug-333), through the generated SessionStart entry. `said-then-archived`: rows
+        said, their segment closed, rolled, offered and archived, one new row: said once, nothing
+        again; `said_total` = the lifetime total. `archived-unsaid`: rows never said whose segment
+        was archived are said as a count (`N of them in a segment removed before this report`).
+        `pre-33.2-state`: a state with no `said_total` starts from `_said_rows` once, then keeps
+        `said_total`. `usage-error-0.93`: a 0.93 state that said 112 usage-error rows under
+        `handoff` and `agents`; their segment closed and rolled; two SessionStarts say nothing and
+        print no negative count, whatever `_failure_kind` reads them as, and the rollup key carries
+        `usage_error: true`. `clamp`: `said_total` above the class total: nothing said, the one
+        clamp line, reset. `legacy-rows`: the legacy `rows` equals the live file's rows."""
+        root = _r7_store
+        seg = 16 * T.KIB
+        if case in ("said-then-archived", "archived-unsaid"):
+            n = 0
+            while (root / _HF).stat().st_size < seg + 2 * T.KIB if (root / _HF).exists() else True:
+                n = _hf_rows(root, [T.DAY0 - 2 * T.DAY + 60 * n], first=n)
+            if case == "said-then-archived":
+                out = T.session_start(root, "s1")
+                assert _said_counts(out) == [n], f"the first report did not say the {n} rows: {out!r}"
+>           segp, env = _close_and_roll(root, monkeypatch, now=T.NOW61, seg=seg)
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_hook_reports.py:377: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_hook_reports.py:337: in _close_and_roll
+    T.wait_retention(root, _HF, **env)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-_lgpa1uc/r/1/.refmatrix')
+cls = 'hook_failures.jsonl', since = None, timeout = 12.0
+env = {'RMX_FACTSLOG_COMPACT_INTERVAL_S': '0.5', 'RMX_RETENTION_NOW': '1793559600', 'RMX_TELEMETRY_CLASS_MAX_BYTES': '8388608', 'RMX_TELEMETRY_KEEP_DAYS': '60', ...}
+deadline = 1944645.330359625
+raw = "Usage: rmx daemon status [OPTIONS]\nTry 'rmx daemon status -h' for help.\n\nError: No such option: --json\n"
+st = None, c = None
+
+    def wait_retention(root: Path, cls: str, *, since: "object" = None,
+                       timeout: float = TICK_WAIT_S, **env) -> dict:
+        """The class's `retention` block of `rmx daemon status --json` once its `last_tick` is set
+        (and differs from `since`). Fails with `NO_RUN` naming the last status seen."""
+        deadline = time.monotonic() + timeout
+        raw = ""
+        while True:
+            st, raw = status(root, **env)
+            c = retention_of(st, cls)
+            if c is not None and c.get("last_tick") not in (None, "never", since):
+                return c
+            if time.monotonic() >= deadline:
+>               raise AssertionError(f"{NO_RUN} ({cls}, {timeout:g}s): {raw[-600:]}")
+E               AssertionError: no retention run in daemon status after the tick (hook_failures.jsonl, 12s): Usage: rmx daemon status [OPTIONS]
+E               Try 'rmx daemon status -h' for help.
+E               
+E               Error: No such option: --json
+
+tests/telemetry_retention_support.py:273: AssertionError
+_ test_the_failure_report_says_each_row_once_across_a_rotation[archived-unsaid] _
+
+_r7_store = PosixPath('/private/tmp/rmx-_lgpa1uc/r/2/.refmatrix')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x105c403e0>
+tmp_path = PosixPath('/private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/pytest-of-rmxtest1/pytest-681/test_the_failure_report_says_e1')
+case = 'archived-unsaid'
+
+    @pytest.mark.parametrize("case", _R7_CASES)
+    def test_the_failure_report_says_each_row_once_across_a_rotation(_r7_store, monkeypatch,
+                                                                     tmp_path, case):
+        """AC-8 (D6, bug-333), through the generated SessionStart entry. `said-then-archived`: rows
+        said, their segment closed, rolled, offered and archived, one new row: said once, nothing
+        again; `said_total` = the lifetime total. `archived-unsaid`: rows never said whose segment
+        was archived are said as a count (`N of them in a segment removed before this report`).
+        `pre-33.2-state`: a state with no `said_total` starts from `_said_rows` once, then keeps
+        `said_total`. `usage-error-0.93`: a 0.93 state that said 112 usage-error rows under
+        `handoff` and `agents`; their segment closed and rolled; two SessionStarts say nothing and
+        print no negative count, whatever `_failure_kind` reads them as, and the rollup key carries
+        `usage_error: true`. `clamp`: `said_total` above the class total: nothing said, the one
+        clamp line, reset. `legacy-rows`: the legacy `rows` equals the live file's rows."""
+        root = _r7_store
+        seg = 16 * T.KIB
+        if case in ("said-then-archived", "archived-unsaid"):
+            n = 0
+            while (root / _HF).stat().st_size < seg + 2 * T.KIB if (root / _HF).exists() else True:
+                n = _hf_rows(root, [T.DAY0 - 2 * T.DAY + 60 * n], first=n)
+            if case == "said-then-archived":
+                out = T.session_start(root, "s1")
+                assert _said_counts(out) == [n], f"the first report did not say the {n} rows: {out!r}"
+>           segp, env = _close_and_roll(root, monkeypatch, now=T.NOW61, seg=seg)
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_hook_reports.py:377: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_hook_reports.py:337: in _close_and_roll
+    T.wait_retention(root, _HF, **env)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-_lgpa1uc/r/2/.refmatrix')
+cls = 'hook_failures.jsonl', since = None, timeout = 12.0
+env = {'RMX_FACTSLOG_COMPACT_INTERVAL_S': '0.5', 'RMX_RETENTION_NOW': '1793559600', 'RMX_TELEMETRY_CLASS_MAX_BYTES': '8388608', 'RMX_TELEMETRY_KEEP_DAYS': '60', ...}
+deadline = 1944660.482435291
+raw = "Usage: rmx daemon status [OPTIONS]\nTry 'rmx daemon status -h' for help.\n\nError: No such option: --json\n"
+st = None, c = None
+
+    def wait_retention(root: Path, cls: str, *, since: "object" = None,
+                       timeout: float = TICK_WAIT_S, **env) -> dict:
+        """The class's `retention` block of `rmx daemon status --json` once its `last_tick` is set
+        (and differs from `since`). Fails with `NO_RUN` naming the last status seen."""
+        deadline = time.monotonic() + timeout
+        raw = ""
+        while True:
+            st, raw = status(root, **env)
+            c = retention_of(st, cls)
+            if c is not None and c.get("last_tick") not in (None, "never", since):
+                return c
+            if time.monotonic() >= deadline:
+>               raise AssertionError(f"{NO_RUN} ({cls}, {timeout:g}s): {raw[-600:]}")
+E               AssertionError: no retention run in daemon status after the tick (hook_failures.jsonl, 12s): Usage: rmx daemon status [OPTIONS]
+E               Try 'rmx daemon status -h' for help.
+E               
+E               Error: No such option: --json
+
+tests/telemetry_retention_support.py:273: AssertionError
+_ test_the_failure_report_says_each_row_once_across_a_rotation[pre-33.2-state] _
+
+_r7_store = PosixPath('/private/tmp/rmx-_lgpa1uc/r/3/.refmatrix')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x1077ed6d0>
+tmp_path = PosixPath('/private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/pytest-of-rmxtest1/pytest-681/test_the_failure_report_says_e2')
+case = 'pre-33.2-state'
+
+    @pytest.mark.parametrize("case", _R7_CASES)
+    def test_the_failure_report_says_each_row_once_across_a_rotation(_r7_store, monkeypatch,
+                                                                     tmp_path, case):
+        """AC-8 (D6, bug-333), through the generated SessionStart entry. `said-then-archived`: rows
+        said, their segment closed, rolled, offered and archived, one new row: said once, nothing
+        again; `said_total` = the lifetime total. `archived-unsaid`: rows never said whose segment
+        was archived are said as a count (`N of them in a segment removed before this report`).
+        `pre-33.2-state`: a state with no `said_total` starts from `_said_rows` once, then keeps
+        `said_total`. `usage-error-0.93`: a 0.93 state that said 112 usage-error rows under
+        `handoff` and `agents`; their segment closed and rolled; two SessionStarts say nothing and
+        print no negative count, whatever `_failure_kind` reads them as, and the rollup key carries
+        `usage_error: true`. `clamp`: `said_total` above the class total: nothing said, the one
+        clamp line, reset. `legacy-rows`: the legacy `rows` equals the live file's rows."""
+        root = _r7_store
+        seg = 16 * T.KIB
+        if case in ("said-then-archived", "archived-unsaid"):
+            n = 0
+            while (root / _HF).stat().st_size < seg + 2 * T.KIB if (root / _HF).exists() else True:
+                n = _hf_rows(root, [T.DAY0 - 2 * T.DAY + 60 * n], first=n)
+            if case == "said-then-archived":
+                out = T.session_start(root, "s1")
+                assert _said_counts(out) == [n], f"the first report did not say the {n} rows: {out!r}"
+            segp, env = _close_and_roll(root, monkeypatch, now=T.NOW61, seg=seg)
+            assert T.poll(lambda: segp.name in T.offers(root, **env)[0], 5.0), "not offered"
+            r = T.rmx(root, "telemetry", "retention", "--archive", str(tmp_path / "a"), **env)
+            assert r.returncode == 0 and not segp.exists(), r.stdout + r.stderr
+            _hf_rows(root, [T.NOW61 - 60], first=n)
+            out = T.session_start(root, "s2")
+            if case == "said-then-archived":
+                assert _said_counts(out) == [1], f"rows said again across the archive: {out!r}"
+            else:
+                assert _said_counts(out) == [n + 1], out
+                assert f"{n} of them in a segment removed before this report" in out, (
+                    f"the removed unsaid rows are not said as a count: {out!r}")
+            st = _state(root)
+            assert st.get("said_total") == n + 1, f"said_total is not the lifetime total: {st}"
+            assert st.get("rows") == _live_rows(root), f"the legacy rows is not the live file's: {st}"
+            return
+        if case == "pre-33.2-state":
+            _hf_rows(root, [T.NOW61 - 3600 + k for k in range(5)])
+            _write_state(root, {"agents": 0, "capture": 0, "dispatcher": 5, "handoff": 0, "hook": 0,
+                                "report": 0, "rows": 5, "unreadable": 0})
+            _hf_rows(root, [T.NOW61 - 60, T.NOW61 - 30], first=5)
+            out = T.session_start(root, "p1")
+            assert _said_counts(out) == [2], out
+>           assert _state(root).get("said_total") == 7, (
+                f"no said_total in the report state after the first 33.2 report: {_state(root)}")
+E           AssertionError: no said_total in the report state after the first 33.2 report: {'agents': 0, 'capture': 0, 'dispatcher': 7, 'handoff': 0, 'hook': 0, 'report': 0, 'rows': 7, 'unreadable': 0}
+E           assert None == 7
+E            +  where None = <built-in method get of dict object at 0x10796fc00>('said_total')
+E            +    where <built-in method get of dict object at 0x10796fc00> = {'agents': 0, 'capture': 0, 'dispatcher': 7, 'handoff': 0, ...}.get
+E            +      where {'agents': 0, 'capture': 0, 'dispatcher': 7, 'handoff': 0, ...} = _state(PosixPath('/private/tmp/rmx-_lgpa1uc/r/3/.refmatrix'))
+
+tests/test_hook_reports.py:400: AssertionError
+_ test_the_failure_report_says_each_row_once_across_a_rotation[usage-error-0.93] _
+
+_r7_store = PosixPath('/private/tmp/rmx-_lgpa1uc/r/4/.refmatrix')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x106bc3790>
+tmp_path = PosixPath('/private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/pytest-of-rmxtest1/pytest-681/test_the_failure_report_says_e3')
+case = 'usage-error-0.93'
+
+    @pytest.mark.parametrize("case", _R7_CASES)
+    def test_the_failure_report_says_each_row_once_across_a_rotation(_r7_store, monkeypatch,
+                                                                     tmp_path, case):
+        """AC-8 (D6, bug-333), through the generated SessionStart entry. `said-then-archived`: rows
+        said, their segment closed, rolled, offered and archived, one new row: said once, nothing
+        again; `said_total` = the lifetime total. `archived-unsaid`: rows never said whose segment
+        was archived are said as a count (`N of them in a segment removed before this report`).
+        `pre-33.2-state`: a state with no `said_total` starts from `_said_rows` once, then keeps
+        `said_total`. `usage-error-0.93`: a 0.93 state that said 112 usage-error rows under
+        `handoff` and `agents`; their segment closed and rolled; two SessionStarts say nothing and
+        print no negative count, whatever `_failure_kind` reads them as, and the rollup key carries
+        `usage_error: true`. `clamp`: `said_total` above the class total: nothing said, the one
+        clamp line, reset. `legacy-rows`: the legacy `rows` equals the live file's rows."""
+        root = _r7_store
+        seg = 16 * T.KIB
+        if case in ("said-then-archived", "archived-unsaid"):
+            n = 0
+            while (root / _HF).stat().st_size < seg + 2 * T.KIB if (root / _HF).exists() else True:
+                n = _hf_rows(root, [T.DAY0 - 2 * T.DAY + 60 * n], first=n)
+            if case == "said-then-archived":
+                out = T.session_start(root, "s1")
+                assert _said_counts(out) == [n], f"the first report did not say the {n} rows: {out!r}"
+            segp, env = _close_and_roll(root, monkeypatch, now=T.NOW61, seg=seg)
+            assert T.poll(lambda: segp.name in T.offers(root, **env)[0], 5.0), "not offered"
+            r = T.rmx(root, "telemetry", "retention", "--archive", str(tmp_path / "a"), **env)
+            assert r.returncode == 0 and not segp.exists(), r.stdout + r.stderr
+            _hf_rows(root, [T.NOW61 - 60], first=n)
+            out = T.session_start(root, "s2")
+            if case == "said-then-archived":
+                assert _said_counts(out) == [1], f"rows said again across the archive: {out!r}"
+            else:
+                assert _said_counts(out) == [n + 1], out
+                assert f"{n} of them in a segment removed before this report" in out, (
+                    f"the removed unsaid rows are not said as a count: {out!r}")
+            st = _state(root)
+            assert st.get("said_total") == n + 1, f"said_total is not the lifetime total: {st}"
+            assert st.get("rows") == _live_rows(root), f"the legacy rows is not the live file's: {st}"
+            return
+        if case == "pre-33.2-state":
+            _hf_rows(root, [T.NOW61 - 3600 + k for k in range(5)])
+            _write_state(root, {"agents": 0, "capture": 0, "dispatcher": 5, "handoff": 0, "hook": 0,
+                                "report": 0, "rows": 5, "unreadable": 0})
+            _hf_rows(root, [T.NOW61 - 60, T.NOW61 - 30], first=5)
+            out = T.session_start(root, "p1")
+            assert _said_counts(out) == [2], out
+            assert _state(root).get("said_total") == 7, (
+                f"no said_total in the report state after the first 33.2 report: {_state(root)}")
+            _hf_rows(root, [T.NOW61 - 10], first=7)
+            out = T.session_start(root, "p2")
+            assert _said_counts(out) == [1] and _state(root).get("said_total") == 8, out
+            return
+        if case == "usage-error-0.93":
+            _hf_rows(root, [T.DAY0 + k for k in range(70)], kind="handoff",
+                     stderr="Error: No such command 'handoff'.")
+            _hf_rows(root, [T.DAY0 + 100 + k for k in range(42)], kind="agents", first=70,
+                     stderr="Error: No such command 'agent'.")
+            _write_state(root, {"agents": 42, "capture": 0, "dispatcher": 0, "handoff": 70, "hook": 0,
+                                "report": 0, "rows": 112, "unreadable": 0})
+>           segp, _env = _close_and_roll(root, monkeypatch, now=T.DAY0 + T.DAY, seg=seg)
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_hook_reports.py:413: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_hook_reports.py:337: in _close_and_roll
+    T.wait_retention(root, _HF, **env)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-_lgpa1uc/r/4/.refmatrix')
+cls = 'hook_failures.jsonl', since = None, timeout = 12.0
+env = {'RMX_FACTSLOG_COMPACT_INTERVAL_S': '0.5', 'RMX_RETENTION_NOW': '1788375600', 'RMX_TELEMETRY_CLASS_MAX_BYTES': '8388608', 'RMX_TELEMETRY_KEEP_DAYS': '60', ...}
+deadline = 1944675.884142541
+raw = "Usage: rmx daemon status [OPTIONS]\nTry 'rmx daemon status -h' for help.\n\nError: No such option: --json\n"
+st = None, c = None
+
+    def wait_retention(root: Path, cls: str, *, since: "object" = None,
+                       timeout: float = TICK_WAIT_S, **env) -> dict:
+        """The class's `retention` block of `rmx daemon status --json` once its `last_tick` is set
+        (and differs from `since`). Fails with `NO_RUN` naming the last status seen."""
+        deadline = time.monotonic() + timeout
+        raw = ""
+        while True:
+            st, raw = status(root, **env)
+            c = retention_of(st, cls)
+            if c is not None and c.get("last_tick") not in (None, "never", since):
+                return c
+            if time.monotonic() >= deadline:
+>               raise AssertionError(f"{NO_RUN} ({cls}, {timeout:g}s): {raw[-600:]}")
+E               AssertionError: no retention run in daemon status after the tick (hook_failures.jsonl, 12s): Usage: rmx daemon status [OPTIONS]
+E               Try 'rmx daemon status -h' for help.
+E               
+E               Error: No such option: --json
+
+tests/telemetry_retention_support.py:273: AssertionError
+_____ test_the_failure_report_says_each_row_once_across_a_rotation[clamp] ______
+
+_r7_store = PosixPath('/private/tmp/rmx-_lgpa1uc/r/5/.refmatrix')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x106bc3bd0>
+tmp_path = PosixPath('/private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/pytest-of-rmxtest1/pytest-681/test_the_failure_report_says_e4')
+case = 'clamp'
+
+    @pytest.mark.parametrize("case", _R7_CASES)
+    def test_the_failure_report_says_each_row_once_across_a_rotation(_r7_store, monkeypatch,
+                                                                     tmp_path, case):
+        """AC-8 (D6, bug-333), through the generated SessionStart entry. `said-then-archived`: rows
+        said, their segment closed, rolled, offered and archived, one new row: said once, nothing
+        again; `said_total` = the lifetime total. `archived-unsaid`: rows never said whose segment
+        was archived are said as a count (`N of them in a segment removed before this report`).
+        `pre-33.2-state`: a state with no `said_total` starts from `_said_rows` once, then keeps
+        `said_total`. `usage-error-0.93`: a 0.93 state that said 112 usage-error rows under
+        `handoff` and `agents`; their segment closed and rolled; two SessionStarts say nothing and
+        print no negative count, whatever `_failure_kind` reads them as, and the rollup key carries
+        `usage_error: true`. `clamp`: `said_total` above the class total: nothing said, the one
+        clamp line, reset. `legacy-rows`: the legacy `rows` equals the live file's rows."""
+        root = _r7_store
+        seg = 16 * T.KIB
+        if case in ("said-then-archived", "archived-unsaid"):
+            n = 0
+            while (root / _HF).stat().st_size < seg + 2 * T.KIB if (root / _HF).exists() else True:
+                n = _hf_rows(root, [T.DAY0 - 2 * T.DAY + 60 * n], first=n)
+            if case == "said-then-archived":
+                out = T.session_start(root, "s1")
+                assert _said_counts(out) == [n], f"the first report did not say the {n} rows: {out!r}"
+            segp, env = _close_and_roll(root, monkeypatch, now=T.NOW61, seg=seg)
+            assert T.poll(lambda: segp.name in T.offers(root, **env)[0], 5.0), "not offered"
+            r = T.rmx(root, "telemetry", "retention", "--archive", str(tmp_path / "a"), **env)
+            assert r.returncode == 0 and not segp.exists(), r.stdout + r.stderr
+            _hf_rows(root, [T.NOW61 - 60], first=n)
+            out = T.session_start(root, "s2")
+            if case == "said-then-archived":
+                assert _said_counts(out) == [1], f"rows said again across the archive: {out!r}"
+            else:
+                assert _said_counts(out) == [n + 1], out
+                assert f"{n} of them in a segment removed before this report" in out, (
+                    f"the removed unsaid rows are not said as a count: {out!r}")
+            st = _state(root)
+            assert st.get("said_total") == n + 1, f"said_total is not the lifetime total: {st}"
+            assert st.get("rows") == _live_rows(root), f"the legacy rows is not the live file's: {st}"
+            return
+        if case == "pre-33.2-state":
+            _hf_rows(root, [T.NOW61 - 3600 + k for k in range(5)])
+            _write_state(root, {"agents": 0, "capture": 0, "dispatcher": 5, "handoff": 0, "hook": 0,
+                                "report": 0, "rows": 5, "unreadable": 0})
+            _hf_rows(root, [T.NOW61 - 60, T.NOW61 - 30], first=5)
+            out = T.session_start(root, "p1")
+            assert _said_counts(out) == [2], out
+            assert _state(root).get("said_total") == 7, (
+                f"no said_total in the report state after the first 33.2 report: {_state(root)}")
+            _hf_rows(root, [T.NOW61 - 10], first=7)
+            out = T.session_start(root, "p2")
+            assert _said_counts(out) == [1] and _state(root).get("said_total") == 8, out
+            return
+        if case == "usage-error-0.93":
+            _hf_rows(root, [T.DAY0 + k for k in range(70)], kind="handoff",
+                     stderr="Error: No such command 'handoff'.")
+            _hf_rows(root, [T.DAY0 + 100 + k for k in range(42)], kind="agents", first=70,
+                     stderr="Error: No such command 'agent'.")
+            _write_state(root, {"agents": 42, "capture": 0, "dispatcher": 0, "handoff": 70, "hook": 0,
+                                "report": 0, "rows": 112, "unreadable": 0})
+            segp, _env = _close_and_roll(root, monkeypatch, now=T.DAY0 + T.DAY, seg=seg)
+            keys = [r.get("key") for r in T.rollup(root, _HF) if T.seg_name(r) == segp.name
+                    and "unreadable" not in r]
+            assert keys and all(isinstance(k, dict) and k.get("usage_error") is True for k in keys), (
+                f"the rollup key does not carry usage_error: true: {keys}")
+            for tag in ("u1", "u2"):
+                out = T.session_start(root, tag)
+                assert not _said_counts(out), f"{tag}: usage-error rows said again: {out!r}"
+                assert not re.search(r"(?m)^rmx .*-\d", out), f"{tag}: a negative count: {out!r}"
+            return
+        if case == "clamp":
+            _hf_rows(root, [T.NOW61 - 3600 + k for k in range(3)])
+            _write_state(root, {"agents": 0, "capture": 0, "dispatcher": 3, "handoff": 0, "hook": 0,
+                                "report": 0, "rows": 3, "said_total": 500, "unreadable": 0})
+            out = T.session_start(root, "c1")
+>           assert ("rmx rules: failure report state said 500 rows, the class holds 3; reset, "
+                    "nothing said") in out, f"no clamp line: {out!r}"
+E           AssertionError: no clamp line: ''
+E           assert 'rmx rules: failure report state said 500 rows, the class holds 3; reset, nothing said' in ''
+
+tests/test_hook_reports.py:428: AssertionError
+__ test_the_failure_report_says_each_row_once_across_a_rotation[legacy-rows] ___
+
+_r7_store = PosixPath('/private/tmp/rmx-_lgpa1uc/r/6/.refmatrix')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x1078bc150>
+tmp_path = PosixPath('/private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/pytest-of-rmxtest1/pytest-681/test_the_failure_report_says_e5')
+case = 'legacy-rows'
+
+    @pytest.mark.parametrize("case", _R7_CASES)
+    def test_the_failure_report_says_each_row_once_across_a_rotation(_r7_store, monkeypatch,
+                                                                     tmp_path, case):
+        """AC-8 (D6, bug-333), through the generated SessionStart entry. `said-then-archived`: rows
+        said, their segment closed, rolled, offered and archived, one new row: said once, nothing
+        again; `said_total` = the lifetime total. `archived-unsaid`: rows never said whose segment
+        was archived are said as a count (`N of them in a segment removed before this report`).
+        `pre-33.2-state`: a state with no `said_total` starts from `_said_rows` once, then keeps
+        `said_total`. `usage-error-0.93`: a 0.93 state that said 112 usage-error rows under
+        `handoff` and `agents`; their segment closed and rolled; two SessionStarts say nothing and
+        print no negative count, whatever `_failure_kind` reads them as, and the rollup key carries
+        `usage_error: true`. `clamp`: `said_total` above the class total: nothing said, the one
+        clamp line, reset. `legacy-rows`: the legacy `rows` equals the live file's rows."""
+        root = _r7_store
+        seg = 16 * T.KIB
+        if case in ("said-then-archived", "archived-unsaid"):
+            n = 0
+            while (root / _HF).stat().st_size < seg + 2 * T.KIB if (root / _HF).exists() else True:
+                n = _hf_rows(root, [T.DAY0 - 2 * T.DAY + 60 * n], first=n)
+            if case == "said-then-archived":
+                out = T.session_start(root, "s1")
+                assert _said_counts(out) == [n], f"the first report did not say the {n} rows: {out!r}"
+            segp, env = _close_and_roll(root, monkeypatch, now=T.NOW61, seg=seg)
+            assert T.poll(lambda: segp.name in T.offers(root, **env)[0], 5.0), "not offered"
+            r = T.rmx(root, "telemetry", "retention", "--archive", str(tmp_path / "a"), **env)
+            assert r.returncode == 0 and not segp.exists(), r.stdout + r.stderr
+            _hf_rows(root, [T.NOW61 - 60], first=n)
+            out = T.session_start(root, "s2")
+            if case == "said-then-archived":
+                assert _said_counts(out) == [1], f"rows said again across the archive: {out!r}"
+            else:
+                assert _said_counts(out) == [n + 1], out
+                assert f"{n} of them in a segment removed before this report" in out, (
+                    f"the removed unsaid rows are not said as a count: {out!r}")
+            st = _state(root)
+            assert st.get("said_total") == n + 1, f"said_total is not the lifetime total: {st}"
+            assert st.get("rows") == _live_rows(root), f"the legacy rows is not the live file's: {st}"
+            return
+        if case == "pre-33.2-state":
+            _hf_rows(root, [T.NOW61 - 3600 + k for k in range(5)])
+            _write_state(root, {"agents": 0, "capture": 0, "dispatcher": 5, "handoff": 0, "hook": 0,
+                                "report": 0, "rows": 5, "unreadable": 0})
+            _hf_rows(root, [T.NOW61 - 60, T.NOW61 - 30], first=5)
+            out = T.session_start(root, "p1")
+            assert _said_counts(out) == [2], out
+            assert _state(root).get("said_total") == 7, (
+                f"no said_total in the report state after the first 33.2 report: {_state(root)}")
+            _hf_rows(root, [T.NOW61 - 10], first=7)
+            out = T.session_start(root, "p2")
+            assert _said_counts(out) == [1] and _state(root).get("said_total") == 8, out
+            return
+        if case == "usage-error-0.93":
+            _hf_rows(root, [T.DAY0 + k for k in range(70)], kind="handoff",
+                     stderr="Error: No such command 'handoff'.")
+            _hf_rows(root, [T.DAY0 + 100 + k for k in range(42)], kind="agents", first=70,
+                     stderr="Error: No such command 'agent'.")
+            _write_state(root, {"agents": 42, "capture": 0, "dispatcher": 0, "handoff": 70, "hook": 0,
+                                "report": 0, "rows": 112, "unreadable": 0})
+            segp, _env = _close_and_roll(root, monkeypatch, now=T.DAY0 + T.DAY, seg=seg)
+            keys = [r.get("key") for r in T.rollup(root, _HF) if T.seg_name(r) == segp.name
+                    and "unreadable" not in r]
+            assert keys and all(isinstance(k, dict) and k.get("usage_error") is True for k in keys), (
+                f"the rollup key does not carry usage_error: true: {keys}")
+            for tag in ("u1", "u2"):
+                out = T.session_start(root, tag)
+                assert not _said_counts(out), f"{tag}: usage-error rows said again: {out!r}"
+                assert not re.search(r"(?m)^rmx .*-\d", out), f"{tag}: a negative count: {out!r}"
+            return
+        if case == "clamp":
+            _hf_rows(root, [T.NOW61 - 3600 + k for k in range(3)])
+            _write_state(root, {"agents": 0, "capture": 0, "dispatcher": 3, "handoff": 0, "hook": 0,
+                                "report": 0, "rows": 3, "said_total": 500, "unreadable": 0})
+            out = T.session_start(root, "c1")
+            assert ("rmx rules: failure report state said 500 rows, the class holds 3; reset, "
+                    "nothing said") in out, f"no clamp line: {out!r}"
+            assert not _said_counts(out), out
+            assert _state(root).get("said_total") == 3, _state(root)
+            _hf_rows(root, [T.NOW61 - 10], first=3)
+            assert _said_counts(T.session_start(root, "c2")) == [1]
+            return
+        # legacy-rows
+        n = 0
+        while (root / _HF).stat().st_size < seg + 2 * T.KIB if (root / _HF).exists() else True:
+            n = _hf_rows(root, [T.DAY0 + 60 * n], first=n)
+>       _close_and_roll(root, monkeypatch, now=T.DAY0 + T.DAY, seg=seg)
+
+tests/test_hook_reports.py:439: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_hook_reports.py:337: in _close_and_roll
+    T.wait_retention(root, _HF, **env)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-_lgpa1uc/r/6/.refmatrix')
+cls = 'hook_failures.jsonl', since = None, timeout = 12.0
+env = {'RMX_FACTSLOG_COMPACT_INTERVAL_S': '0.5', 'RMX_RETENTION_NOW': '1788375600', 'RMX_TELEMETRY_CLASS_MAX_BYTES': '8388608', 'RMX_TELEMETRY_KEEP_DAYS': '60', ...}
+deadline = 1944691.32779
+raw = "Usage: rmx daemon status [OPTIONS]\nTry 'rmx daemon status -h' for help.\n\nError: No such option: --json\n"
+st = None, c = None
+
+    def wait_retention(root: Path, cls: str, *, since: "object" = None,
+                       timeout: float = TICK_WAIT_S, **env) -> dict:
+        """The class's `retention` block of `rmx daemon status --json` once its `last_tick` is set
+        (and differs from `since`). Fails with `NO_RUN` naming the last status seen."""
+        deadline = time.monotonic() + timeout
+        raw = ""
+        while True:
+            st, raw = status(root, **env)
+            c = retention_of(st, cls)
+            if c is not None and c.get("last_tick") not in (None, "never", since):
+                return c
+            if time.monotonic() >= deadline:
+>               raise AssertionError(f"{NO_RUN} ({cls}, {timeout:g}s): {raw[-600:]}")
+E               AssertionError: no retention run in daemon status after the tick (hook_failures.jsonl, 12s): Usage: rmx daemon status [OPTIONS]
+E               Try 'rmx daemon status -h' for help.
+E               
+E               Error: No such option: --json
+
+tests/telemetry_retention_support.py:273: AssertionError
+______________ test_the_session_start_entry_stays_within_its_cost ______________
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x1077e2d50>
+
+    def test_the_session_start_entry_stays_within_its_cost(monkeypatch):
+        """AC-15 (spec `task-33.2-telemetry-retention.md` D3 "SessionStart cost"). On a store with
+        three offered `cli.log` segments, a 10 MiB `hook_failures` segment and a `hook_failures`
+        rollup of 1,000 rows, the median of 10 runs of the generated `rules fire --event
+        SessionStart` command gains at most 300 B of stdout and 20 ms of wall time over the same
+        store without 33.2's files (the segments, the rollups, `telemetry-retention.json`: what a
+        release before 33.2 reads). The offers are made by a real daemon's tick at day 0 + 61;
+        the two configurations run interleaved, each settled by one run first (its report state
+        kept apart). CF2's capability check joins the same entry: whichever of 33.2 and CF2 merges
+        second runs this with both and writes the figure into both specs."""
+        import statistics
+        from tests import telemetry_retention_support as T
+        root, _proj = iu.sandbox()
+        big = 10 * 1024 * T.KIB
+        T.knobs(monkeypatch, seg=big, class_max=128 * 1024 * T.KIB)
+        nxt = 0
+        for seq in (1, 2, 3):
+            nxt = T.fill(root / f"cli.log.{seq:06d}", "cli.log", nbytes=64 * T.KIB,
+                         start_ts=T.DAY0 - (5 - seq) * T.DAY, first=nxt)
+        T.fill(root / "cli.log", "cli.log", nbytes=8 * T.KIB, start_ts=T.NOW61 - 3600, first=nxt)
+        hf = "hook_failures.jsonl"
+        rows = [json.dumps(T.hook_row(T.NOW61 - 5 * T.DAY + k, k)) + "\n"
+                for k in range(big // 120)]
+        seg11 = root / f"{hf}.000011"
+        with seg11.open("w", encoding="utf-8") as fh:
+            while seg11.stat().st_size < big:
+                fh.write("".join(rows[:2000]))
+                fh.flush()
+        with (root / f"{hf}.rollup.jsonl").open("w", encoding="utf-8") as fh:
+            for k in range(1000):
+                fh.write(json.dumps({"segment": f"{hf}.{1 + k // 100:06d}",
+                                     "day": time.strftime("%Y-%m-%d",
+                                                          time.localtime(T.DAY0 + (k % 100) * 3600)),
+                                     "class": hf, "key": {"kind": "dispatcher", "hook": f"h{k % 7}",
+                                                          "usage_error": False},
+                                     "rows": 3, "sum": None}) + "\n")
+        T.write_rows(root / hf, hf, [T.NOW61 - 600 + k for k in range(20)], first=10**6)
+        T.start_daemon(root)
+        try:
+            T.poll(lambda: (root / "telemetry-retention.json").exists(), T.TICK_WAIT_S)
+            time.sleep(1.0)
+        finally:
+            T.stop_daemon(root)
+    
+        import re as _re
+        aside = root.parent / "pre-33.2-aside"
+        aside.mkdir()
+        pat = _re.compile(r".*\.\d{6}$|.*\.rollup\.jsonl$|^telemetry-retention\.json$")
+        state = ".hook_failures.reported.json"
+        keep = {"full": root.parent / "state-full.json", "pre": root.parent / "state-pre.json"}
+    
+        def config(which: str) -> None:
+            src, dst = (aside, root) if which == "full" else (root, aside)
+            for p in list(src.iterdir()):
+                if pat.match(p.name):
+                    p.rename(dst / p.name)
+            other = "pre" if which == "full" else "full"
+            if (root / state).exists():
+                (root / state).rename(keep[other])
+            if keep[which].exists():
+                keep[which].rename(root / state)
+    
+        config("full")
+        full_out = T.session_start(root, "cost0")
+>       assert T.OFFER_LINE_RE.search(full_out), (
+            f"no offer line on a store with three offered segments: {full_out!r}")
+E       AssertionError: no offer line on a store with three offered segments: "rmx rules: dispatcher failed 20 times since 2026-11-01T10:50:00-08:00 (last: Error: No such command 'agent'.), newest 2026-11-01T10:50:19-08:00\n"
+E       assert None
+E        +  where None = <built-in method search of re.Pattern object at 0x147b9fa10>("rmx rules: dispatcher failed 20 times since 2026-11-01T10:50:00-08:00 (last: Error: No such command 'agent'.), newest 2026-11-01T10:50:19-08:00\n")
+E        +    where <built-in method search of re.Pattern object at 0x147b9fa10> = re.compile('^rmx telemetry: (\\d+) log segment\\(s\\), [\\d.]+ MiB, past \\d+ days or [\\d.]+ MiB \\(([^)]*)\\): kept until you answer: rmx telemetry retention --archive DIR \\| --delete$', re.MULTILINE).search
+E        +      where re.compile('^rmx telemetry: (\\d+) log segment\\(s\\), [\\d.]+ MiB, past \\d+ days or [\\d.]+ MiB \\(([^)]*)\\): kept until you answer: rmx telemetry retention --archive DIR \\| --delete$', re.MULTILINE) = <module 'tests.telemetry_retention_support' from '/Users/rmxtest1/lane/runs/red-332-b-30439267.oBHL/tests/telemetry_retention_support.py'>.OFFER_LINE_RE
+
+tests/test_hook_wiring.py:1842: AssertionError
+_____________ test_a_failure_row_is_said_once_across_releases[cut] _____________
+
+case = 'cut'
+
+    @pytest.mark.parametrize("case", list(_SAID_ONCE_CASES))
+    def test_a_failure_row_is_said_once_across_releases(case):
+        """bsd-0900 M2 (AC-B1a: "check failure_report's reset so one row is not said twice"). The
+        report state an earlier release left decides which rows were said: 0.89.1 said ledger rows
+        as dispatcher failures, so its counts are per ITS split, and the next report must not say
+        them again under the ledger's name (nor reset the dispatcher count and say the rest again).
+        A file cut below the count is still read from its start. Then one new ledger row is said
+        once. Through the generated SessionStart report entry.
+        4cb2d13a: `after-0.89.1` says the 3 ledger rows again; `rollback-to-0.89.1` says 1 dispatcher
+        and 2 ledger rows again.
+        CF1 R4: `every-kind` holds rows of all five kinds and this release's state, and says
+        nothing; its one new row is a `report` and is said once as `report`. HEAD: `every-kind:
+        rows said again` (`_said_rows` leaves out `handoff`; `report` reads as the dispatcher's)."""
+        from refmatrix import instructions
+        rows, state, want, *more = _SAID_ONCE_CASES[case]
+        new_kind, new_event = more[0] if more else ("agents", "launch")
+        root, proj = iu.sandbox()
+        iu.install_local(proj)
+        r = iu.apply(root)
+        assert r.returncode == 0, iu.out_of(r)[-1500:]
+        hooks = iu.dispatch_hooks(proj)
+        path = root / instructions.HOOK_FAILURES_REL
+        path.write_text("".join(json.dumps(_failure_row(k, ev, 1764140000 + i)) + "\n"
+                                for i, (k, ev) in enumerate(rows)), encoding="utf-8")
+        (root / instructions.FAILURES_REPORTED_REL).write_text(json.dumps(state) + "\n",
+                                                               encoding="utf-8")
+        out1, _res = iu.session_report(root, hooks, proj, "saidonce01")
+>       assert _said(out1) == want, f"{case}: rows said again, or a cut file not read: {out1!r}"
+E       AssertionError: cut: rows said again, or a cut file not read: "unowned_in_root=1 (see rmx recall-state)\nrmx session-pointer: migrated=0 legacy_pointers_dropped=0 pruned=0\nrmx handoff agent: 2 agent-ledger failures since 2025-11-25T22:53:20-08:00 (last: stop: Error: No such command 'agent'.), newest 2025-11-25T22:53:21-08:00\n"
+E       assert {'agents': 2} == {}
+E         
+E         Left contains 1 more item:
+E         {'agents': 2}
+E         Use -v to get more diff
+
+tests/test_hook_wiring.py:1384: AssertionError
+________________ test_a_repeated_skip_is_logged_once_per_change ________________
+
+d = <refmatrix.daemon.Daemon object at 0x107905fd0>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x106832b10>
+
+    def test_a_repeated_skip_is_logged_once_per_change(d, monkeypatch):
+        """Task 33.2 R9 (AC-9, D7, bug-518): `rmxd.log` was 93% two repeated lines, one of them the
+        learn drain's `skipped (learning-disabled)` line, written on every tick for the same state.
+        The line is written when the state or the queue depth changes: five ticks at one depth are
+        one line; a new queued record (the depth changes) is a second."""
+        from refmatrix import learn_queue, learn_switch
+        monkeypatch.delenv(learn_switch.ENV_VAR, raising=False)   # the store marker decides
+        d.log_fh = (d.root / "rmxd.log").open("a", encoding="utf-8")
+        try:
+            learn_switch.set_enabled(d.root, False, scope="store")
+            learn_queue.enqueue(d.root, "probe_pattern", [{"file": "a.py", "line": 1}])
+            for _ in range(5):
+                assert d._drain_learn_queue().get("skipped") == "learning-disabled"
+            lines = [ln for ln in (d.root / "rmxd.log").read_text(encoding="utf-8").splitlines()
+                     if "learn drain: skipped (learning-disabled)" in ln]
+>           assert len(lines) == 1, f"{len(lines)} learn-disabled lines for one state"
+E           AssertionError: 5 learn-disabled lines for one state
+E           assert 5 == 1
+E            +  where 5 = len(['2026-12-08T00:30:48 learn drain: skipped (learning-disabled); 1 record(s) left queued', '2026-12-08T00:30:48 learn d...ed); 1 record(s) left queued', '2026-12-08T00:30:48 learn drain: skipped (learning-disabled); 1 record(s) left queued'])
+
+tests/test_daemon_learn_guard.py:80: AssertionError
+________________ test_a_repeated_skip_is_logged_once_per_change ________________
+
+tmp_path = PosixPath('/private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/pytest-of-rmxtest1/pytest-681/test_a_repeated_skip_is_logged1')
+
+    def test_a_repeated_skip_is_logged_once_per_change(tmp_path):
+        """Task 33.2 R9 (AC-9, D7, bug-518): an ingest of unchanged GMD docs wrote one
+        `ingest-progress pass1-skip` / `pass2-skip` line per logged file to `rmxd.log`. A re-ingest
+        of 20 unchanged GMD docs through the daemon's op writes ONE skip summary line naming the
+        skipped count."""
+        import tempfile
+        from refmatrix import daemon as dm
+        base = Path(tempfile.mkdtemp(prefix="r332g-"))
+        root = base / "proj" / ".refmatrix"
+        root.parent.mkdir()
+        docs = base / "proj" / "docs"
+        docs.mkdir()
+        for k in range(20):
+            (docs / f"n{k}.md").write_text(
+                f'---\ngmd: "0.1"\nid: probe-note-{k}\ntitle: "Probe note {k}"\ntags: [probe]\n---\n\n'
+                f"# Probe note {k} {{#root}}\n\nbody of note {k}\n", encoding="utf-8")
+        Store(root).init()
+        d = dm.Daemon(root)
+        d.store = Store(root)
+        d.store.init()
+        d._request_snapshot = lambda: None
+        d.log_fh = (root / "rmxd.log").open("a", encoding="utf-8")
+        try:
+            dm._op_ingest_gmd(d, {"targets": [str(docs)]})
+            mark = (root / "rmxd.log").stat().st_size
+            dm._op_ingest_gmd(d, {"targets": [str(docs)]})
+            d.log_fh.flush()
+            text = (root / "rmxd.log").read_bytes()[mark:].decode("utf-8")
+            skips = [ln for ln in text.splitlines() if "skip" in ln and "ingest" in ln]
+>           assert len(skips) == 1, (f"{len(skips)} skip lines for one ingest run of 20 unchanged "
+                                     f"docs: {skips}")
+E                                    AssertionError: 40 skip lines for one ingest run of 20 unchanged docs: ['2026-12-08T00:30:49 ingest-progress pass1-skip 1/20 job=2d2f16619ef8 elapsed=0s eta=0s /private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/r332g-1zzycyzt/proj/docs/n0.md', '2026-12-08T00:30:49 ingest-progress pass1-skip 2/20 job=2d2f16619ef8 elapsed=0s eta=0s /private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/r332g-1zzycyzt/proj/docs/n1.md', '2026-12-08T00:30:49 ingest-progress pass1-skip 3/20 job=2d2f16619ef8 elapsed=0s eta=0s /private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/r332g-1zzycyzt/proj/docs/n10.md', '2026-12-08T00:30:49 ingest-progress pass1-skip 4/20 job=2d2f16619ef8 elapsed=0s eta=0s /private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/r332g-1zzycyzt/proj/docs/n11.md', '2026-12-08T00:30:49 ingest-progress pass1-skip 5/20 job=2d2f16619ef8 elapsed=0s eta=0s /private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/r332g-1zzycyzt/proj/docs/n12.md', '2026-12-08T00:30:49 ingest-progress pass1-skip 6/20 job=2d2f16619ef8 elapsed=0s eta=0s /private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/r332g-1zzycyzt/proj/docs/n13.md', '2026-12-08T00:30:49 ingest-progress pass1-skip 7/20 job=2d2f16619ef8 elapsed=0s eta=0s /private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/r332g-1zzycyzt/proj/docs/n14.md', '2026-12-08T00:30:49 ingest-progress pass1-skip 8/20 job=2d2f16619ef8 elapsed=0s eta=0s /private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/r332g-1zzycyzt/proj/docs/n15.md', '2026-12-08T00:30:49 ingest-progress pass1-skip 9/20 job=2d2f16619ef8 elapsed=0s eta=0s /private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/r332g-1zzycyzt/proj/docs/n16.md', '2026-12-08T00:30:49 ingest-progress pass1-skip 10/20 job=2d2f16619ef8 elapsed=0s eta=0s /private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/r332g-1zzycyzt/proj/docs/n17.md', '2026-12-08T00:30:49 ingest-progress pass1-skip 11/20 job=2d2f16619ef8 elapsed=0s eta=0s /private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/r332g-1zzycyzt/proj/docs/n18.md', '2026-12-08T00:30:49 ingest-progress pass1-skip 12/20 job=2d2f16619ef8 elapsed=0s eta=0s /private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/r332g-1zzycyzt/proj/docs/n19.md', '2026-12-08T00:30:49 ingest-progress pass1-skip 13/20 job=2d2f16619ef8 elapsed=0s eta=0s /private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/r332g-1zzycyzt/proj/docs/n2.md', '2026-12-08T00:30:49 ingest-progress pass1-skip 14/20 job=2d2f16619ef8 elapsed=0s eta=0s /private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/r332g-1zzycyzt/proj/docs/n3.md', '2026-12-08T00:30:49 ingest-progress pass1-skip 15/20 job=2d2f16619ef8 elapsed=0s eta=0s /private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/r332g-1zzycyzt/proj/docs/n4.md', '2026-12-08T00:30:49 ingest-progress pass1-skip 16/20 job=2d2f16619ef8 elapsed=0s eta=0s /private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/r332g-1zzycyzt/proj/docs/n5.md', '2026-12-08T00:30:49 ingest-progress pass1-skip 17/20 job=2d2f16619ef8 elapsed=0s eta=0s /private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/r332g-1zzycyzt/proj/docs/n6.md', '2026-12-08T00:30:49 ingest-progress pass1-skip 18/20 job=2d2f16619ef8 elapsed=0s eta=0s /private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/r332g-1zzycyzt/proj/docs/n7.md', '2026-12-08T00:30:49 ingest-progress pass1-skip 19/20 job=2d2f16619ef8 elapsed=0s eta=0s /private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/r332g-1zzycyzt/proj/docs/n8.md', '2026-12-08T00:30:49 ingest-progress pass1-skip 20/20 job=2d2f16619ef8 elapsed=0s eta=0s /private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/r332g-1zzycyzt/proj/docs/n9.md', '2026-12-08T00:30:49 ingest-progress pass2-skip 1/20 job=2d2f16619ef8 elapsed=0s eta=1s /private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/r332g-1zzycyzt/proj/docs/n0.md', '2026-12-08T00:30:49 ingest-progress pass2-skip 2/20 job=2d2f16619ef8 elapsed=0s eta=0s /private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/r332g-1zzycyzt/proj/docs/n1.md', '2026-12-08T00:30:49 ingest-progress pass2-skip 3/20 job=2d2f16619ef8 elapsed=0s eta=0s /private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/r332g-1zzycyzt/proj/docs/n10.md', '2026-12-08T00:30:49 ingest-progress pass2-skip 4/20 job=2d2f16619ef8 elapsed=0s eta=0s /private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/r332g-1zzycyzt/proj/docs/n11.md', '2026-12-08T00:30:49 ingest-progress pass2-skip 5/20 job=2d2f16619ef8 elapsed=0s eta=0s /private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/r332g-1zzycyzt/proj/docs/n12.md', '2026-12-08T00:30:49 ingest-progress pass2-skip 6/20 job=2d2f16619ef8 elapsed=0s eta=0s /private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/r332g-1zzycyzt/proj/docs/n13.md', '2026-12-08T00:30:49 ingest-progress pass2-skip 7/20 job=2d2f16619ef8 elapsed=0s eta=0s /private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/r332g-1zzycyzt/proj/docs/n14.md', '2026-12-08T00:30:49 ingest-progress pass2-skip 8/20 job=2d2f16619ef8 elapsed=0s eta=0s /private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/r332g-1zzycyzt/proj/docs/n15.md', '2026-12-08T00:30:49 ingest-progress pass2-skip 9/20 job=2d2f16619ef8 elapsed=0s eta=0s /private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/r332g-1zzycyzt/proj/docs/n16.md', '2026-12-08T00:30:49 ingest-progress pass2-skip 10/20 job=2d2f16619ef8 elapsed=0s eta=0s /private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/r332g-1zzycyzt/proj/docs/n17.md', '2026-12-08T00:30:49 ingest-progress pass2-skip 11/20 job=2d2f16619ef8 elapsed=0s eta=0s /private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/r332g-1zzycyzt/proj/docs/n18.md', '2026-12-08T00:30:49 ingest-progress pass2-skip 12/20 job=2d2f16619ef8 elapsed=0s eta=0s /private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/r332g-1zzycyzt/proj/docs/n19.md', '2026-12-08T00:30:49 ingest-progress pass2-skip 13/20 job=2d2f16619ef8 elapsed=0s eta=0s /private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/r332g-1zzycyzt/proj/docs/n2.md', '2026-12-08T00:30:49 ingest-progress pass2-skip 14/20 job=2d2f16619ef8 elapsed=0s eta=0s /private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/r332g-1zzycyzt/proj/docs/n3.md', '2026-12-08T00:30:49 ingest-progress pass2-skip 15/20 job=2d2f16619ef8 elapsed=0s eta=0s /private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/r332g-1zzycyzt/proj/docs/n4.md', '2026-12-08T00:30:49 ingest-progress pass2-skip 16/20 job=2d2f16619ef8 elapsed=0s eta=0s /private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/r332g-1zzycyzt/proj/docs/n5.md', '2026-12-08T00:30:49 ingest-progress pass2-skip 17/20 job=2d2f16619ef8 elapsed=0s eta=0s /private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/r332g-1zzycyzt/proj/docs/n6.md', '2026-12-08T00:30:49 ingest-progress pass2-skip 18/20 job=2d2f16619ef8 elapsed=0s eta=0s /private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/r332g-1zzycyzt/proj/docs/n7.md', '2026-12-08T00:30:49 ingest-progress pass2-skip 19/20 job=2d2f16619ef8 elapsed=0s eta=0s /private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/r332g-1zzycyzt/proj/docs/n8.md', '2026-12-08T00:30:49 ingest-progress pass2-skip 20/20 job=2d2f16619ef8 elapsed=0s eta=0s /private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/r332g-1zzycyzt/proj/docs/n9.md']
+E                                    assert 40 == 1
+E                                     +  where 40 = len(['2026-12-08T00:30:49 ingest-progress pass1-skip 1/20 job=2d2f16619ef8 elapsed=0s eta=0s /private/var/folders/nd/tnv78...19ef8 elapsed=0s eta=0s /private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/r332g-1zzycyzt/proj/docs/n13.md', ...])
+
+tests/test_ingest_progress.py:88: AssertionError
+_______ test_an_empty_bus_wait_is_a_count_not_a_row[empty-then-delivery] _______
+
+make_hub = <function make_hub.<locals>._make at 0x10b5f50c0>
+case = 'empty-then-delivery'
+
+    @pytest.mark.parametrize("case", ["empty-then-delivery", "window-end", "host-stop"])
+    def test_an_empty_bus_wait_is_a_count_not_a_row(make_hub, case):
+        """Task 33.2 R11 (AC-11, D9, bug-609: one hub `cli.log` row per 20 s wake wait, ~4,100 a
+        day per idle session). A wait answered 2xx with no delivery writes no row; the host counts
+        it per session and writes ONE row `{cmd: "verb rmx_bus_wait", outcome: "empty", count,
+        first_ts, last_ts, session}` when the session's next wait delivers (before that wait's row),
+        when the window has passed (checked on each wait; RED's knob `RMX_BUS_WAIT_COUNT_WINDOW_S`,
+        default 3600, Q3) and at the host's stop. `rmx cli-log --summary` reads a count row as its
+        `count`, so the totals are what they were with one row per wait."""
+        window = "1" if case == "window-end" else "3600"
+        hp = make_hub(f"r332{case[:2]}", RMX_BUS_WAIT_COUNT_WINDOW_S=window)
+        c = hub_client(hp.home)
+        sess = f"S-r332-{case}"
+    
+        def wait_empty() -> None:
+            got = _ok(c.verb("rmx_bus_wait", {"timeout_s": 0, "consume": True}, session=sess))
+            assert not got.get("messages"), got
+    
+        if case == "empty-then-delivery":
+            for _ in range(20):
+                wait_empty()
+            _pub(c, f"session:{sess}", session="T-r332-other", body="the delivery")
+            got = _ok(c.verb("rmx_bus_wait", {"timeout_s": 0, "consume": True}, session=sess))
+            assert got.get("messages"), got
+            wait_for(lambda: _wait_rows(hp.home, sess), what="the wait rows in the hub's cli.log")
+            time.sleep(0.5)
+            rows = _wait_rows(hp.home, sess)
+>           assert len(rows) == 2, f"{len(rows)} cli.log rows for 20 empty waits and one delivery"
+E           AssertionError: 21 cli.log rows for 20 empty waits and one delivery
+E           assert 21 == 2
+E            +  where 21 = len([{'agent_id': None, 'cmd': 'verb rmx_bus_wait', 'hook_event': None, 'invocation': 'mod', ...}, {'agent_id': None, 'cmd...ation': 'mod', ...}, {'agent_id': None, 'cmd': 'verb rmx_bus_wait', 'hook_event': None, 'invocation': 'mod', ...}, ...])
+
+tests/test_hub_http.py:1057: AssertionError
+___________ test_an_empty_bus_wait_is_a_count_not_a_row[window-end] ____________
+
+make_hub = <function make_hub.<locals>._make at 0x10809d6f0>
+case = 'window-end'
+
+    @pytest.mark.parametrize("case", ["empty-then-delivery", "window-end", "host-stop"])
+    def test_an_empty_bus_wait_is_a_count_not_a_row(make_hub, case):
+        """Task 33.2 R11 (AC-11, D9, bug-609: one hub `cli.log` row per 20 s wake wait, ~4,100 a
+        day per idle session). A wait answered 2xx with no delivery writes no row; the host counts
+        it per session and writes ONE row `{cmd: "verb rmx_bus_wait", outcome: "empty", count,
+        first_ts, last_ts, session}` when the session's next wait delivers (before that wait's row),
+        when the window has passed (checked on each wait; RED's knob `RMX_BUS_WAIT_COUNT_WINDOW_S`,
+        default 3600, Q3) and at the host's stop. `rmx cli-log --summary` reads a count row as its
+        `count`, so the totals are what they were with one row per wait."""
+        window = "1" if case == "window-end" else "3600"
+        hp = make_hub(f"r332{case[:2]}", RMX_BUS_WAIT_COUNT_WINDOW_S=window)
+        c = hub_client(hp.home)
+        sess = f"S-r332-{case}"
+    
+        def wait_empty() -> None:
+            got = _ok(c.verb("rmx_bus_wait", {"timeout_s": 0, "consume": True}, session=sess))
+            assert not got.get("messages"), got
+    
+        if case == "empty-then-delivery":
+            for _ in range(20):
+                wait_empty()
+            _pub(c, f"session:{sess}", session="T-r332-other", body="the delivery")
+            got = _ok(c.verb("rmx_bus_wait", {"timeout_s": 0, "consume": True}, session=sess))
+            assert got.get("messages"), got
+            wait_for(lambda: _wait_rows(hp.home, sess), what="the wait rows in the hub's cli.log")
+            time.sleep(0.5)
+            rows = _wait_rows(hp.home, sess)
+            assert len(rows) == 2, f"{len(rows)} cli.log rows for 20 empty waits and one delivery"
+            assert (rows[0].get("outcome"), rows[0].get("count")) == ("empty", 20), rows[0]
+            assert rows[0].get("first_ts") and rows[0].get("last_ts"), rows[0]
+            assert rows[1].get("outcome") == "ok" and "count" not in rows[1], rows[1]
+            waits = sum(r.get("count", 1) for r in rows)
+            assert waits == 21, f"the rows say {waits} waits for 21"
+            all_rows = [json.loads(ln) for ln in (hp.home / "cli.log").read_text().splitlines()
+                        if ln.strip()]
+            p = run_rmx(["cli-log", "--summary", "--json"], root=hp.home,
+                        REFMATRIX_NO_TELEMETRY="1")
+            assert p.returncode == 0, p.stdout + p.stderr
+            want = sum(r.get("count", 1) if r.get("outcome") == "empty" and "count" in r else 1
+                       for r in all_rows if r.get("phase") != "start")
+            assert json.loads(p.stdout)["total"] == want, (
+                f"rmx cli-log --summary counts {json.loads(p.stdout)['total']} calls; the rows say "
+                f"{want} (a count row read as one call)")
+            return
+        n = 3 if case == "window-end" else 5
+        for _ in range(n):
+            wait_empty()
+        if case == "window-end":
+            time.sleep(1.3)
+            wait_empty()                     # the window has passed: the open count is flushed
+            time.sleep(0.5)
+            rows = _wait_rows(hp.home, sess)
+>           assert len(rows) == 1, f"{len(rows)} cli.log rows for {n + 1} empty waits across a window"
+E           AssertionError: 4 cli.log rows for 4 empty waits across a window
+E           assert 4 == 1
+E            +  where 4 = len([{'agent_id': None, 'cmd': 'verb rmx_bus_wait', 'hook_event': None, 'invocation': 'mod', ...}, {'agent_id': None, 'cmd...invocation': 'mod', ...}, {'agent_id': None, 'cmd': 'verb rmx_bus_wait', 'hook_event': None, 'invocation': 'mod', ...}])
+
+tests/test_hub_http.py:1082: AssertionError
+____________ test_an_empty_bus_wait_is_a_count_not_a_row[host-stop] ____________
+
+make_hub = <function make_hub.<locals>._make at 0x10809df30>, case = 'host-stop'
+
+    @pytest.mark.parametrize("case", ["empty-then-delivery", "window-end", "host-stop"])
+    def test_an_empty_bus_wait_is_a_count_not_a_row(make_hub, case):
+        """Task 33.2 R11 (AC-11, D9, bug-609: one hub `cli.log` row per 20 s wake wait, ~4,100 a
+        day per idle session). A wait answered 2xx with no delivery writes no row; the host counts
+        it per session and writes ONE row `{cmd: "verb rmx_bus_wait", outcome: "empty", count,
+        first_ts, last_ts, session}` when the session's next wait delivers (before that wait's row),
+        when the window has passed (checked on each wait; RED's knob `RMX_BUS_WAIT_COUNT_WINDOW_S`,
+        default 3600, Q3) and at the host's stop. `rmx cli-log --summary` reads a count row as its
+        `count`, so the totals are what they were with one row per wait."""
+        window = "1" if case == "window-end" else "3600"
+        hp = make_hub(f"r332{case[:2]}", RMX_BUS_WAIT_COUNT_WINDOW_S=window)
+        c = hub_client(hp.home)
+        sess = f"S-r332-{case}"
+    
+        def wait_empty() -> None:
+            got = _ok(c.verb("rmx_bus_wait", {"timeout_s": 0, "consume": True}, session=sess))
+            assert not got.get("messages"), got
+    
+        if case == "empty-then-delivery":
+            for _ in range(20):
+                wait_empty()
+            _pub(c, f"session:{sess}", session="T-r332-other", body="the delivery")
+            got = _ok(c.verb("rmx_bus_wait", {"timeout_s": 0, "consume": True}, session=sess))
+            assert got.get("messages"), got
+            wait_for(lambda: _wait_rows(hp.home, sess), what="the wait rows in the hub's cli.log")
+            time.sleep(0.5)
+            rows = _wait_rows(hp.home, sess)
+            assert len(rows) == 2, f"{len(rows)} cli.log rows for 20 empty waits and one delivery"
+            assert (rows[0].get("outcome"), rows[0].get("count")) == ("empty", 20), rows[0]
+            assert rows[0].get("first_ts") and rows[0].get("last_ts"), rows[0]
+            assert rows[1].get("outcome") == "ok" and "count" not in rows[1], rows[1]
+            waits = sum(r.get("count", 1) for r in rows)
+            assert waits == 21, f"the rows say {waits} waits for 21"
+            all_rows = [json.loads(ln) for ln in (hp.home / "cli.log").read_text().splitlines()
+                        if ln.strip()]
+            p = run_rmx(["cli-log", "--summary", "--json"], root=hp.home,
+                        REFMATRIX_NO_TELEMETRY="1")
+            assert p.returncode == 0, p.stdout + p.stderr
+            want = sum(r.get("count", 1) if r.get("outcome") == "empty" and "count" in r else 1
+                       for r in all_rows if r.get("phase") != "start")
+            assert json.loads(p.stdout)["total"] == want, (
+                f"rmx cli-log --summary counts {json.loads(p.stdout)['total']} calls; the rows say "
+                f"{want} (a count row read as one call)")
+            return
+        n = 3 if case == "window-end" else 5
+        for _ in range(n):
+            wait_empty()
+        if case == "window-end":
+            time.sleep(1.3)
+            wait_empty()                     # the window has passed: the open count is flushed
+            time.sleep(0.5)
+            rows = _wait_rows(hp.home, sess)
+            assert len(rows) == 1, f"{len(rows)} cli.log rows for {n + 1} empty waits across a window"
+            assert (rows[0].get("outcome"), rows[0].get("count")) == ("empty", n), rows[0]
+        hp.terminate()
+        rows = _wait_rows(hp.home, sess)
+        want = [n, 1] if case == "window-end" else [n]
+>       assert [r.get("count") for r in rows] == want, (
+            f"{len(rows)} cli.log rows for {n + (case == 'window-end')} empty waits at the host's "
+            f"stop: {rows}")
+E       AssertionError: 5 cli.log rows for 5 empty waits at the host's stop: [{'ts': '2026-12-08T00:30:57', 'invocation': 'mod', 'source': 'mod', 'cmd': 'verb rmx_bus_wait', 'session': 'S-r332-host-stop', 'hook_event': None, 'prompt_id': None, 'agent_id': None, 't_start_ms': 1796718657249, 't_end_ms': 1796718657255, 'queue_ms': 0, 'wall_ms': 6, 'latency_ms': 6, 'status': 200, 'outcome': 'ok', 'mod_version': None, 'mod_provenance': None, 'pid': 16311}, {'ts': '2026-12-08T00:30:57', 'invocation': 'mod', 'source': 'mod', 'cmd': 'verb rmx_bus_wait', 'session': 'S-r332-host-stop', 'hook_event': None, 'prompt_id': None, 'agent_id': None, 't_start_ms': 1796718657255, 't_end_ms': 1796718657256, 'queue_ms': 0, 'wall_ms': 1, 'latency_ms': 1, 'status': 200, 'outcome': 'ok', 'mod_version': None, 'mod_provenance': None, 'pid': 16311}, {'ts': '2026-12-08T00:30:57', 'invocation': 'mod', 'source': 'mod', 'cmd': 'verb rmx_bus_wait', 'session': 'S-r332-host-stop', 'hook_event': None, 'prompt_id': None, 'agent_id': None, 't_start_ms': 1796718657256, 't_end_ms': 1796718657257, 'queue_ms': 0, 'wall_ms': 1, 'latency_ms': 1, 'status': 200, 'outcome': 'ok', 'mod_version': None, 'mod_provenance': None, 'pid': 16311}, {'ts': '2026-12-08T00:30:57', 'invocation': 'mod', 'source': 'mod', 'cmd': 'verb rmx_bus_wait', 'session': 'S-r332-host-stop', 'hook_event': None, 'prompt_id': None, 'agent_id': None, 't_start_ms': 1796718657257, 't_end_ms': 1796718657258, 'queue_ms': 0, 'wall_ms': 1, 'latency_ms': 1, 'status': 200, 'outcome': 'ok', 'mod_version': None, 'mod_provenance': None, 'pid': 16311}, {'ts': '2026-12-08T00:30:57', 'invocation': 'mod', 'source': 'mod', 'cmd': 'verb rmx_bus_wait', 'session': 'S-r332-host-stop', 'hook_event': None, 'prompt_id': None, 'agent_id': None, 't_start_ms': 1796718657258, 't_end_ms': 1796718657259, 'queue_ms': 0, 'wall_ms': 1, 'latency_ms': 1, 'status': 200, 'outcome': 'ok', 'mod_version': None, 'mod_provenance': None, 'pid': 16311}]
+E       assert [None, None, None, None, None] == [5]
+E         
+E         At index 0 diff: None != 5
+E         Left contains 4 more items, first extra item: None
+E         Use -v to get more diff
+
+tests/test_hub_http.py:1087: AssertionError
+__________________ test_query_log_keeps_no_prompt_text[scan] ___________________
+
+kind = 'scan'
+
+    @pytest.mark.parametrize("kind", ["scan", "context"])
+    def test_query_log_keeps_no_prompt_text(kind):
+        """A `scan` row's `body` was the raw UserPromptSubmit prompt (5.8 MiB of `query.log`, prompt
+        text kept). It is written as null with `body_sha256` and `body_len`; every other kind keeps
+        its body (two `rmx telemetry` reports read it). Through the generated scan-prompt command as
+        Claude Code runs it, and `rmx context` for the kept body."""
+        import hashlib
+        import os
+        from tests import task21_1_support as h
+        root = Path(os.environ["REFMATRIX_ROOT"])
+        prompt = "please refactor the zebraquokka parser before lunch"
+        if kind == "scan":
+            cmd = h.generated_cmd(root, "UserPromptSubmit", "scan-prompt")
+            env_in = {"session_id": "r332scan01", "prompt": prompt,
+                      "hook_event_name": "UserPromptSubmit", "cwd": str(root.parent),
+                      "transcript_path": ""}
+            r = h.run_hook_bytes(cmd, root=root, envelope=env_in, timeout=180, RMX_RERANK="0")
+            assert r.returncode == 0, r.stderr.decode("utf-8", "replace")[-1500:]
+        else:
+            r = h.run_rmx(["context", "zebraquokka parser"], root=root, timeout=180)
+            assert r.returncode == 0, r.stdout + r.stderr
+        raw = (root / tel.LOG_NAME).read_text(encoding="utf-8")
+        rows = [json.loads(ln) for ln in raw.splitlines() if ln.strip()]
+        mine = [x for x in rows if x.get("kind") == kind]
+        assert mine, f"no {kind} row in query.log: {rows}"
+        row = mine[-1]
+        if kind == "context":
+            assert row.get("body") == "zebraquokka parser", f"the context row lost its body: {row}"
+            return
+>       assert "zebraquokka" not in raw, f"prompt text in query.log: {row}"
+E       AssertionError: prompt text in query.log: {'ts': '2026-12-08T00:30:58', 'kind': 'scan', 'body': 'please refactor the zebraquokka parser before lunch', 'source': 'scan-prompt', 'invocation': 'hook', 'cardinality': 0, 'latency_ms': 54, 'outcome': 'ok', 'error': None, 'session': 'r332scan01', 'query_id': 'ce9d85953b1549f3b09f3746e9bda0a1', 'cwd': '/private/tmp/rmx-_lgpa1uc/r/18', 'root': '/private/tmp/rmx-_lgpa1uc/r/18/.refmatrix', 'supersede_substituted': 0, 'supersede_dropped': 0, 'supersede_marked': 0, 'supersede_cycles': 0, 'supersede_skipped_endpoints': 0}
+E       assert 'zebraquokka' not in '{"ts": "202...oints": 0}\n'
+E         
+E         'zebraquokka' is contained here:
+E         ?           ^^^^^^^
+E           actor the zebraquokka parser before lunch", "source": "scan-prompt", "invocation": "hook", "cardinality": 0, "latency_ms": 54, "outcome": "ok", "error": null, "session": "r332scan01", "query_id": "ce9d85953b1549f3b09f3746e9bda0a1", "cwd": "/private/tmp/rmx-_lgpa1uc/r/18", "root": "/private/tmp/rmx-_lgpa1uc/r/18/.refmatrix", "supersede_substituted": 0, "supersede_dropped": 0, "supersede_marked": 0, "supersede_cycles": 0, "supersede_skipped_endpoints": 0}
+E         ?           ^^^^^^^^^^^^^^^^^^
+
+tests/test_telemetry_outcomes.py:424: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_hook_reports.py::test_the_failure_report_says_each_row_once_across_a_rotation[said-then-archived]
+FAILED tests/test_hook_reports.py::test_the_failure_report_says_each_row_once_across_a_rotation[archived-unsaid]
+FAILED tests/test_hook_reports.py::test_the_failure_report_says_each_row_once_across_a_rotation[pre-33.2-state]
+FAILED tests/test_hook_reports.py::test_the_failure_report_says_each_row_once_across_a_rotation[usage-error-0.93]
+FAILED tests/test_hook_reports.py::test_the_failure_report_says_each_row_once_across_a_rotation[clamp]
+FAILED tests/test_hook_reports.py::test_the_failure_report_says_each_row_once_across_a_rotation[legacy-rows]
+FAILED tests/test_hook_wiring.py::test_the_session_start_entry_stays_within_its_cost
+FAILED tests/test_hook_wiring.py::test_a_failure_row_is_said_once_across_releases[cut]
+FAILED tests/test_daemon_learn_guard.py::test_a_repeated_skip_is_logged_once_per_change
+FAILED tests/test_ingest_progress.py::test_a_repeated_skip_is_logged_once_per_change
+FAILED tests/test_hub_http.py::test_an_empty_bus_wait_is_a_count_not_a_row[empty-then-delivery]
+FAILED tests/test_hub_http.py::test_an_empty_bus_wait_is_a_count_not_a_row[window-end]
+FAILED tests/test_hub_http.py::test_an_empty_bus_wait_is_a_count_not_a_row[host-stop]
+FAILED tests/test_telemetry_outcomes.py::test_query_log_keeps_no_prompt_text[scan]
+14 failed, 5 passed in 96.93s (0:01:36)
+exit 1

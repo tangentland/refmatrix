@@ -1002,8 +1002,16 @@ def _counted(body: str, refmatrix_root: Path, *, hook: str, kind: str,
             "esac; "
             "B='\\'; Q='\"'; L=${L//\"$B\"/\"$B$B\"}; "
             "L=${L//\"$Q\"/\"$B$Q\"}; L=${L//$'\\t'/ }; L=${L//[[:cntrl:]]/}; "
-            f"if [ -d '{root}' ]; then printf '{row}' \"$(/bin/date +%s)\" \"$s\" \"$L\" "
-            f">> '{root}/{HOOK_FAILURES_REL}'; "
+            # Task 33.2 D1: the append under the ledger's lock (`jsonl_ledger.locked`'s lock
+            # file, the flock(2) lock `lockf`'s fd form takes on fd 9, held until the group's
+            # `}`), so it never lands in a segment the daemon is closing. A timeout or a missing
+            # `lockf` (exit 127) takes the `||` branch: one stderr line, and the row is still
+            # appended, unlocked (the tick counts a late row, D2 point 7). The `printf` and its
+            # arguments are today's, so the row's bytes are too.
+            f"if [ -d '{root}' ]; then {{ /usr/bin/lockf -s -t 2 9 || printf 'rmx {hook}: "
+            "hook_failures lock not taken in 2 s; row appended unlocked\\n' >&2; "
+            f"printf '{row}' \"$(/bin/date +%s)\" \"$s\" \"$L\" "
+            f">> '{root}/{HOOK_FAILURES_REL}'; }} 9>> '{root}/.{HOOK_FAILURES_REL}.lock'; "
             f"else printf 'rmx {hook}: failed (exit %s); no store at {root} counts it\\n' "
             "\"$s\" >&2; fi; "
             "fi; exit 0")

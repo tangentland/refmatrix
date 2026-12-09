@@ -119,6 +119,13 @@ def global_store_root() -> Path:
     return hub_home()
 
 
+def _cap_launchd_logs() -> None:
+    """Task 33.2 D8 (bug-524's cap): the hub's own launchd logs over 4 MiB rotate to `.1`."""
+    from refmatrix import retention
+    for line in retention.cap_launchd_logs(hub_home(), "hub"):
+        _log(f"launchd log: {line}")
+
+
 def _log(msg: str) -> None:
     try:
         hub_home().mkdir(parents=True, exist_ok=True)
@@ -274,6 +281,7 @@ class Watchdog:
             self._stop.wait(self.interval)
 
     def tick(self) -> None:
+        _cap_launchd_logs()          # task 33.2 D8: again on the watchdog's loop
         for root in discovery.discover_roots():
             self._check(root)
 
@@ -1029,6 +1037,7 @@ class Hub:
     # -- run ----
     def run(self, *, host: str = "127.0.0.1", serve_http: bool = True) -> None:
         hub_home().mkdir(parents=True, exist_ok=True)
+        _cap_launchd_logs()          # task 33.2 D8: first thing at start
         # One hub per home, decided before this hub claims hub.pid or binds a
         # socket. The live hub holds hub.lock for its whole life; the port
         # alone cannot say so, because a hub binds it last and a second hub
