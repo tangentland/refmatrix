@@ -2173,25 +2173,36 @@ def check_sidecar(project_root: Path, compiled: bytes) -> "tuple[bool, list[str]
 
 class CheckReport(NamedTuple):
     """`check_all`'s answer: each leg's verdict, so a failure names the leg that drifted
-    (bsd-i1b1 r1 #m-1: a git-hook-only drift was headed `hooks drift …/settings.json`)."""
+    (bsd-i1b1 r1 #m-1: a git-hook-only drift was headed `hooks drift …/settings.json`).
+    `runtime_ok` is CF2's third leg (task-cf2 D3): the installed config against the runtime
+    that executes it."""
     settings_ok: bool
     artifacts_ok: bool
     text: str
+    runtime_ok: bool = True
 
     @property
     def ok(self) -> bool:
-        return self.settings_ok and self.artifacts_ok
+        return self.settings_ok and self.artifacts_ok and self.runtime_ok
 
 
-def check_all(project_root: Path) -> CheckReport:
-    """Does every installed instruction artifact equal its render? `check` (the settings hook
-    block) and `check_artifacts` (rules, skills, agents, commands, the two user-level
-    commands, the compiled file, the refmatrix git hooks, the local units' fixtures),
-    ADR-0007 #installed-equals-generated, task-I1.b1 #d5. Both legs always run, so one report
-    names every drifted file. `rmx install-hooks --check` runs this."""
+def check_all(project_root: Path, *, own_manifest=None) -> CheckReport:
+    """Does every installed instruction artifact equal its render, and does the runtime that
+    executes it serve what it names? `check` (the settings hook block), `check_artifacts`
+    (rules, skills, agents, commands, the two user-level commands, the compiled file, the
+    refmatrix git hooks, the local units' fixtures), ADR-0007 #installed-equals-generated,
+    task-I1.b1 #d5, and CF2's runtime leg (`capabilities.runtime_leg`, task-cf2 D3: the hook
+    PATH's `rmx` and the session's mod; `own_manifest` answers a runtime that is this process).
+    Every leg always runs, so one report names every drifted file and every miss. `rmx
+    install-hooks --check` runs this; `test_repo_hooks_in_sync` pins `check` alone."""
+    from refmatrix import capabilities
     ok_s, text_s = check(project_root)
     ok_a, text_a = check_artifacts(project_root)
-    return CheckReport(ok_s, ok_a, "\n".join(t for t in (text_s, text_a) if t))
+    leg = capabilities.runtime_leg(Path(project_root), own=own_manifest)
+    text_r = "\n".join(["runtime:"] + [f"  {ln}" for ln in leg.lines] + leg.problems
+                       + [f"  {leg.summary}"])
+    return CheckReport(ok_s, ok_a, "\n".join(t for t in (text_s, text_a, text_r) if t),
+                       leg.ok)
 
 
 def _compiled_rel() -> str:

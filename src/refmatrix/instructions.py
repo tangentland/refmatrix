@@ -1073,6 +1073,33 @@ def _check_probes(u: Unit) -> None:
                             "`fallback: post`")
 
 
+# CF2 `#builtins` (680-B1's case 2): a word holding one of these is a placeholder (D3b), and a
+# builtin named by one is not judged.
+_PLACEHOLDER_MARKS = ("<", ">", "{", "}", "[", "]", "$", "\u2026", "...")
+
+
+def _check_builtins(u: Unit) -> None:
+    """A unit's `run:` may call only builtins this rmx has: each bare `rmx rules builtin <name>`
+    (`shell_calls.rmx_calls`) names a key of the compiling process's `checks.BUILTINS`. The
+    compile judges itself, the code that writes the table (the hook runtime is `--check`'s and
+    D4's to judge, Q-a): no runtime this rmx knows of can run a unit whose builtin it lacks.
+    680-B1: the dev tree's table named `template-versions`, which deployed 0.93.1 lacked, and
+    every commit read `fail`."""
+    run = u.spec.get("run")
+    if not isinstance(run, str):
+        return
+    from refmatrix import __version__, checks, shell_calls
+    for words in shell_calls.rmx_calls(run):
+        if len(words) < 3 or list(words[:2]) != ["rules", "builtin"]:
+            continue
+        name = words[2]
+        if any(m in name for m in _PLACEHOLDER_MARKS) or name in checks.BUILTINS:
+            continue
+        raise UnitError(u.where, "unknown builtin",
+                        f"`rmx rules builtin {name}`: this rmx ({__version__}) has no such "
+                        f"builtin; it has {', '.join(sorted(checks.BUILTINS))}")
+
+
 def _entry(u: Unit, text: str) -> dict:
     e = {"id": u.id, "kind": u.kind, "bind": u.bind, "priority": u.priority,
          "census": list(u.spec.get("census") or []), "text": text,
@@ -1125,6 +1152,7 @@ def compile_layers(layers: Layers) -> bytes:
             text = _resolve_text(u, skills)
             _check_text(u, text)
             _check_probes(u)
+            _check_builtins(u)
         except UnitError as e:
             errors.append(e)
             continue
@@ -3425,7 +3453,12 @@ def _row_cause(r: dict) -> str:
 # kind (a newer release's) is said as the dispatcher's, never dropped; a rendered producer of a
 # kind not here fails `tests/test_hook_wiring.py::
 # test_every_counted_producer_is_reported_at_session_start` (bsd-0900 B1).
-FAILURE_KINDS = ("dispatcher", "capture", "agents", "handoff", "report", "hook")
+FAILURE_KINDS = ("dispatcher", "capture", "agents", "handoff", "report", "hook", "skew")
+# CF2 (0930-CF1, task-cf2 D4, D4b): `skew` is no producer's kind. A row of any kind whose stderr
+# is one of click's usage-error lines is read as `skew` at report time (`failure_kind`, Q-d): the
+# hook runtime rejected a call the generated config names (bug-492's 112 `No such command`
+# rows). It is said only inside the capability line (`capabilities.session_reporter`), never as
+# a failure of the hook's own kind, and it is in `_said_rows`' sum like every kind (bug-528).
 # CF1 (0904-CF1, L458, spec D3): the `report` kind is the prompt hook commands' stderr lines
 # (`hook_reports.record`, `hook_reports.REPORTED`), said as `rmx hook reports: N report(s) ...`.
 # It is no `_counted` producer's kind: a REPORTED command records it from inside the command.
@@ -3440,9 +3473,43 @@ FAILURE_KINDS = ("dispatcher", "capture", "agents", "handoff", "report", "hook")
 PRECOMPACT_BRIDGE_HOOK = "precompact-bridge"
 
 
+# CF2 (task-cf2 D4, D4b): the `Error: ` lines of click's UsageError family, as `_counted` stores
+# a row's last stderr line and as a check's stderr tail holds them: `No such command`, `No such
+# option`, `Invalid value for`, `Missing option` / `Missing argument` / `Missing parameter`,
+# `Got unexpected extra argument(s)`, and BadOptionUsage's `Option '…' requires an argument` /
+# `does not take a value`. Our own exit 2 (`focus_cmds`' `SystemExit(2)`) prints none of them.
+# The check ledger reads the same regex (`checks.run_checks`' `skew` cause).
+USAGE_ERROR_RE = re.compile(
+    r"(?m)^Error: (?:No such command '|No such option: |Invalid value for |"
+    r"Missing (?:option|argument|parameter)\b|Got unexpected extra arguments? \(|"
+    r"Option '[^']*' (?:requires an argument|does not take a value))")
+
+
+def failure_kind(kind: "object", usage_error: bool) -> str:
+    """THE rule for a row's kind (D4b, shared with 33.2): `skew` when its stderr is a usage
+    error, else the written kind; an absent or unknown kind reads `dispatcher`, as before."""
+    if usage_error:
+        return "skew"
+    return kind if isinstance(kind, str) and kind in FAILURE_KINDS else "dispatcher"
+
+
 def _failure_kind(row: dict) -> str:
-    k = row.get("kind")
-    return k if k in FAILURE_KINDS else "dispatcher"
+    return failure_kind(row.get("kind"),
+                        bool(USAGE_ERROR_RE.search(str(row.get("stderr") or ""))))
+
+
+# CF2's key in the report state (D4b): `{"runtime": "<version>", "misses": [sorted names]}`, what
+# the capability line last said. No count and no position, so 33.2's rotation never resets it.
+CAPABILITY_SAID_KEY = "capability_said"
+
+
+def usage_error_line(rows: "list[dict]", version: str) -> str:
+    """D4's line for new `skew` rows when the config names no miss: the calls the hook runtime
+    rejected as usage errors, since the first, the last's hook and cause, newest."""
+    n, last = len(rows), rows[-1]
+    return (f"rmx hooks: {n} call{'' if n == 1 else 's'} rejected as usage errors by the hook "
+            f"runtime (rmx {version}) since {_row_ts(rows[0])} (last: {last.get('hook') or '?'}: "
+            f"{_row_cause(last)}), newest {_row_ts(last)}")
 
 
 def _said_rows(state: dict) -> int:
@@ -3470,7 +3537,7 @@ def _said_rows(state: dict) -> int:
     return known
 
 
-def failure_report(root: Path) -> "tuple[list[str], list[str]]":
+def failure_report(root: Path, capability=None) -> "tuple[list[str], list[str]]":
     """(lines for stdout, problems) of the SessionStart report over `<store>/hook_failures.jsonl`
     (D8, D9): `rmx rules: dispatcher failed N time(s) since <ts> (last: <cause>)` for the
     dispatcher's rows and `rmx focus hook: N capture failure(s) since <ts> (last: <event>:
@@ -3493,7 +3560,13 @@ def failure_report(root: Path) -> "tuple[list[str], list[str]]":
     failed N times"; read per kind, the next report reset the dispatcher count (said > rows)
     and said the same rows again as agent-ledger failures.
 
-    Every line ends `, newest <ts>`, the newest row it counts (bug-473, 2026-12-01)."""
+    Every line ends `, newest <ts>`, the newest row it counts (bug-473, 2026-12-01).
+
+    CF2 (task-cf2 D4): `skew` rows (usage errors, `_failure_kind`) are said by `capability`,
+    `(new skew rows, the state's capability_said) -> (lines, capability_said, problems)`
+    (`capabilities.session_reporter`, which judges the config against the hook runtime), never
+    as a failure of their written kind; without it they are one usage-error line. Rows said
+    before CF2 under another kind stay said: the position (`_said_rows`) is not by kind."""
     from refmatrix import jsonl_ledger
     root = Path(root)
     if not root.is_dir():
@@ -3513,9 +3586,21 @@ def failure_report(root: Path) -> "tuple[list[str], list[str]]":
         said = 0                      # the file was cut: count from its start
     lines: "list[str]" = []
     new_state = dict(state, rows=len(rows))
+    kinds = [_failure_kind(r) for r in rows]
+    problems: "list[str]" = []
     for kind in FAILURE_KINDS:
-        new_state[kind] = sum(1 for r in rows if _failure_kind(r) == kind)
-        new = [r for r in rows[said:] if _failure_kind(r) == kind]
+        new_state[kind] = sum(1 for k in kinds if k == kind)
+        new = [r for r, k in zip(rows[said:], kinds[said:]) if k == kind]
+        if kind == "skew":
+            if capability is not None:
+                cl, key, cp = capability(new, state.get(CAPABILITY_SAID_KEY))
+                lines += cl
+                problems += cp
+                new_state[CAPABILITY_SAID_KEY] = key
+            elif new:
+                from refmatrix import __version__
+                lines.append(usage_error_line(new, __version__))
+            continue
         if not new:
             continue
         n = len(new)
@@ -3556,7 +3641,6 @@ def failure_report(root: Path) -> "tuple[list[str], list[str]]":
     if bad > said_bad:
         lines.append(f"rmx rules: {bad - said_bad} unreadable line(s) in "
                      f"{root / HOOK_FAILURES_REL}")
-    problems: "list[str]" = []
     if new_state != state:
         tmp = sp.with_name(f"{sp.name}.{os.getpid()}.tmp")
         try:

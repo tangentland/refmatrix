@@ -539,7 +539,12 @@ def run_checks(entries: "list[dict]", ctx: Context, *,
                 if rc == 0:
                     continue
                 if rc in _CANNOT_START:
-                    res.outcome, res.cause = "could not run", "cannot-start"
+                    # CF2 `#builtins`: a usage error in its stderr tail is a runtime that lacks
+                    # what the check names (an unknown builtin exits 127 with click's line):
+                    # cause `skew`, routed to `rmx install-hooks --check`, never to an amend
+                    from refmatrix.instructions import USAGE_ERROR_RE
+                    res.outcome = "could not run"
+                    res.cause = "skew" if USAGE_ERROR_RE.search(res.stderr) else "cannot-start"
                     # i1e-c-M1 (L327): the command's own last stderr line names the cause
                     # (gmd-lint: "no dev interpreter …"); sh's generic class is the fallback.
                     cause = (res.stderr.splitlines()[-1].strip() if res.stderr else "") or (
@@ -615,6 +620,15 @@ NEXT_STEP_LINES = {
     "unjudged": ("commit {short} is made and no check is known to break it, but {n} check(s) "
                  "did not judge it: run `rmx rules check --on auto --head` in {repo} to judge "
                  "commit {short} with every check"),
+    # CF2 `#builtins` (680-B1): a check whose cause is `skew` could not run because the rmx that
+    # ran it lacks the builtin it names. The same runtime cannot judge it, so it is never routed
+    # to an amend or to `--head`; appended to the other results' step when both are present.
+    "skew": ("{n} check(s) could not run because the rmx that ran them lacks the builtin each "
+             "names: `rmx install-hooks --check` names each, and they are judged once a deploy "
+             "has them"),
+    # ... and at trigger one, when every check that did not pass is a skew: nothing to fix.
+    "skew-not-made": "the commit was not made (HEAD is still the previous commit)",
+    "skew-merge-held": "the merge commit was not made and MERGE_HEAD is kept",
 }
 
 # i1e-r1-S2 with M2 (L323 (5)): the clone leg's own trigger, one simple command that makes a
@@ -651,20 +665,35 @@ def next_step(ctx: Context, rep: "Report | None" = None) -> str:
     commit-msg hook: not made, MERGE_HEAD kept for a merge) or one already made (trigger two,
     the PostToolUse leg on HEAD: amend). bug-640: for a commit already made, a check that did
     not judge it (`not judged`, `could not run`) is no break: the step names `rmx rules check
-    --head`, and says amend only when a check failed."""
+    --head`, and says amend only when a check failed.
+
+    CF2 `#builtins`: a `skew` (the runtime lacks the builtin the check names) is never routed to
+    an amend or to `--head`: its `skew` line is appended to the other results' step, or is the
+    step when it is the only kind; at trigger one, when every check that did not pass is a skew,
+    the step says the commit was not made and gives the skew line, never "fix, stage the fix"."""
+    failed = rep.failed if rep else []
+    skews = [r for r in failed if r.cause == "skew"]
+    others = [r for r in failed if r.cause != "skew"]
+    skew = NEXT_STEP_LINES["skew"].format(n=len(skews)) if skews else ""
+    merge = not ctx.commit and ctx.event == "merge" and _rev(ctx.repo, "MERGE_HEAD") is not None
+    if skews and not others:
+        if ctx.commit:
+            return skew
+        return NEXT_STEP_LINES["skew-merge-held" if merge else "skew-not-made"] + ": " + skew
     if ctx.commit:
         short = ctx.commit[:7]
-        unjudged = [r for r in (rep.failed if rep else []) if r.outcome != "fail"]
+        unjudged = [r for r in others if r.outcome != "fail"]
         if rep is not None and not rep.broken and unjudged:
-            return NEXT_STEP_LINES["unjudged"].format(short=short, n=len(unjudged),
+            text = NEXT_STEP_LINES["unjudged"].format(short=short, n=len(unjudged),
                                                       repo=ctx.repo)
-        text = NEXT_STEP_LINES["made"].format(short=short)
-        if unjudged:
-            text += "; then " + NEXT_STEP_LINES["judge-head"].format(repo=ctx.repo, short=short)
-        return text
-    if ctx.event == "merge" and _rev(ctx.repo, "MERGE_HEAD") is not None:
-        return NEXT_STEP_LINES["merge-held"]
-    return NEXT_STEP_LINES["not-made"]
+        else:
+            text = NEXT_STEP_LINES["made"].format(short=short)
+            if unjudged:
+                text += "; then " + NEXT_STEP_LINES["judge-head"].format(repo=ctx.repo,
+                                                                         short=short)
+    else:
+        text = NEXT_STEP_LINES["merge-held" if merge else "not-made"]
+    return text + ("; " + skew if skew else "")
 
 
 def ledger_rows(rep: Report, *, session=None, agent_id=None, agent_type=None,
