@@ -484,7 +484,12 @@ Scope sizes per author block (40 blocks; a median pool of 1,236 items), as media
 
 - **B1 (L562), sent 2026-12-08:** no I1.g pack exists in production, so B1 has no production
   path. rep-scope's pick: leave B1 out and state the 0-of-46 fact. The alternative is I1.g D4's
-  recall step on a throwaway store per cut, which runs an unbuilt design. No answer before this
-  report.
+  recall step on a throwaway store per cut, which runs an unbuilt design. **Ruled by the lead,
+  2026-12-08: rep-scope's pick.** B1 stays out. An agent start today carries no lesson block and
+  no recall (I1.g never merged), so production reaches 0 of 46 by construction. No McNemar is
+  run against it, and the D4-recall variant is not run.
+- **A1 and its corrections** (`116d9aa3`, `6b5099f0`, `22a0827b`, `9840c778`) were committed to
+  this branch while the first arms ran and were read after them. Per the lead's instruction they
+  are pre-registered as a dated addendum ([[#prereg-a1]], `e2723f53`) before any graph arm ran.
 
 {#asks-list}
