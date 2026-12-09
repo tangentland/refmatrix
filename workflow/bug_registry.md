@@ -149,7 +149,7 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-460 | 2026-11-30 | - | [After the 0.90.1 deploy's serial rmx reingest --force (2026-11-30,…](#bug-460) | open | - | 1 | graph-consistency | prose-only |
 | bug-463 | 2026-11-30 | - | [The fourth save-state of session 32c160d3 (2026-11-30, rmx save-state after 67441679)…](#bug-463) | open | - | 1 | silent-failure | prose-only |
 | bug-465 | 2026-12-01 | - | [Row 1m's AC-11 probe (green-1m, a real claude -p foreground agent): all 6 calls counted,…](#bug-465) | open | - | 1 | other | tests/test_agent_limits.py (background… |
-| bug-468 | 2026-12-01 | - | [the process texts still say a bug fix's brief NAMES its tests and the agent writes them…](#bug-468) | open | - | 1 | docs-process | prose-only |
+| bug-468 | 2026-12-01 | - | [the process texts still say a bug fix's brief NAMES its tests and the agent writes them…](#bug-468) | withdrawn: L613 (the user, 2026-12-08) rules that the lead writes no tests, so the texts' 'the brief names any test, the agent writes it' is the rule and L418's wording this row asked for is superseded; reopen if a ruling gives the lead a bug fix's tests again | - | 1 | docs-process | prose-only |
 | bug-469 | 2026-12-01 | - | [merging master into a task clone trips fixed-is-reachable on bug-registry rows the merge…](#bug-469) | fixed `a3f9edca` | `a3f9edca` | 5 | generated-config | `tests/test_instruction_checks.py::test_builtin[fixed-is-reachable/branch-into-master-sha-off-history]` |
 | bug-471 | 2026-12-01 | - | [24.0's hook-cost harness (green-240's runs, 2026-12-01) wrote into the user's LIVE…](#bug-471) | open | `5ae44cea` | 2 | test-isolation | prose-only |
 | bug-483 | 2026-12-01 | - | [bug-476's fix (03ad49cf) writes <store>/curator_said/<session>.sha once per session that…](#bug-483) | open | - | 1 | other | prose-only |
@@ -1630,7 +1630,7 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Files:** `src/refmatrix/templates/practices/tdd/` (practice.md, skills/dispatch-red-green), `workflow/plans/process-v2.md`, the ch-builder definition
 - **Root cause:** L418 (2026-12-01) amended L413/L414 after the texts were rendered
 - **Fix:** reword to 'the lead writes and commits any test on the fixer's branch; the fixer never writes or changes a test'; re-render with install-hooks
-- **Status:** open
+- **Status:** withdrawn: L613 (the user, 2026-12-08) rules that the lead writes no tests, so the texts' 'the brief names any test, the agent writes it' is the rule and L418's wording this row asked for is superseded; reopen if a ruling gives the lead a bug fix's tests again
 - **Tags:** process, tdd, separation-of-duties, l418
 - **Prior:** `none` / n/a / novel
 - **Seen:** 1 · family docs-process · guard prose-only
