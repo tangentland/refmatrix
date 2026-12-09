@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 import time
 from pathlib import Path
 
@@ -44,6 +45,31 @@ _INDEX_NAME = "helix_index.json"
 # short-lived CLI process, and the active session's ring mutates every
 # prompt — without this each anchor would re-parse that ring.
 _proc_cache: dict = {}
+
+# bug-603 (2026-12-08): every read or write helix drops is counted here by kind and said on
+# stderr, once per (kind, path) per process. Helix reads the STM rings, and STM is a memory
+# path (L221): before this a ring read error, the index write, `snapshot_at`'s read and the
+# `helix.log` append all ended in `pass` / `continue` / `{}`, said nowhere. Stderr keeps the
+# answer (the injected context on stdout) intact; the once-per-path rule keeps a hook that
+# runs every prompt to one line per broken file.
+_DROPS: dict = {}
+_SAID: set = set()
+
+
+def note_drop(kind: str, path, exc: "BaseException | None" = None, *, n: int = 1) -> None:
+    """Count `n` drops of `kind` and say the first for this (kind, path) on stderr."""
+    _DROPS[kind] = _DROPS.get(kind, 0) + n
+    key = (kind, str(path))
+    if key in _SAID:
+        return
+    _SAID.add(key)
+    why = f": {type(exc).__name__}: {exc}" if exc is not None else ""
+    print(f"# rmx helix: {kind} {path}{why}", file=sys.stderr)
+
+
+def drops() -> dict:
+    """The drop counts of this process, by kind (bug-603)."""
+    return dict(_DROPS)
 
 
 def _enabled() -> bool:
@@ -94,7 +120,8 @@ def _current_session(root: Path) -> str | None:
     try:
         from refmatrix import stm
         return stm.latest_session(Path(root))
-    except Exception:
+    except Exception as exc:  # noqa: BLE001 -- said: with no current session nothing is excluded
+        note_drop("current session unreadable", stm_dir(Path(root)), exc)
         return None
 
 
@@ -117,7 +144,13 @@ def build_index(root: Path, *, force: bool = False) -> dict:
     per token, ascending ts. Incremental: rings whose mtime predates the
     stored stamp keep their cached entries; only changed/new rings re-parse.
     The scan is tiny (tens of rings, KB-hundreds each) but the always-on
-    hook must not pay it per prompt, hence the stamp gate."""
+    hook must not pay it per prompt, hence the stamp gate.
+
+    Drops are said (bug-603, `note_drop`): a ring that cannot be read is NOT
+    stamped, so the next build retries it, and a build with such a ring is not
+    memoized; an unparseable line (a torn tail mid-append) or an event with no
+    readable `ts` is counted per ring; an index that cannot be read is rebuilt
+    from the rings (nothing lost) and one that cannot be written is said."""
     root = Path(root)
     ipath = _index_path(root)
     rings = _ring_files(root)
@@ -128,7 +161,8 @@ def build_index(root: Path, *, force: bool = False) -> dict:
     if not force and ipath.exists():
         try:
             cached = json.loads(ipath.read_text(encoding="utf8"))
-        except Exception:
+        except Exception as exc:  # noqa: BLE001 -- said; every ring re-parses, nothing lost
+            note_drop("index unreadable, rebuilt from the rings", ipath, exc)
             cached = {"stamp": {}, "touch": {}}
     stamp: dict = dict(cached.get("stamp") or {})
     touch: dict = {k: list(v) for k, v in (cached.get("touch") or {}).items()}
@@ -151,25 +185,35 @@ def build_index(root: Path, *, force: bool = False) -> dict:
                 touch[tok] = kept
             else:
                 del touch[tok]
+    failed = 0
     for p, m in changed:
-        stamp[p.stem] = m
+        bad = 0
         try:
             with open(p, encoding="utf8") as f:
                 for i, line in enumerate(f):
                     try:
                         ev = json.loads(line)
                     except ValueError:
+                        bad += 1
                         continue
                     ts = _parse_ts(ev.get("ts"))
                     if not ts:
+                        bad += 1
                         continue
                     for ref in (ev.get("refs") or []):
                         tok = _norm(ref)
                         if not tok:
                             continue
                         touch.setdefault(tok, []).append([ts, p.stem, i])
-        except OSError:
+        except OSError as exc:
+            # Not stamped: the next build re-reads it (stamping it lost its touches until
+            # the ring's mtime next moved, bug-603).
+            failed += 1
+            note_drop("ring unreadable, its touches are not indexed", p, exc)
             continue
+        stamp[p.stem] = m
+        if bad:
+            note_drop("ring lines unparseable (no JSON or no ts), skipped", p, n=bad)
     for tok in touch:
         touch[tok].sort(key=lambda r: r[0])
         touch[tok] = touch[tok][-_TOUCHES_PER_CONCEPT:]
@@ -183,9 +227,11 @@ def build_index(root: Path, *, force: bool = False) -> dict:
         tmp = _tmp_for(ipath)
         tmp.write_text(json.dumps(out), encoding="utf8")
         tmp.replace(ipath)
-    except OSError:
-        pass
-    _proc_cache.update(key=key, value=out)
+    except OSError as exc:
+        # Said; the next process rebuilds from the rings (the cost is a re-parse).
+        note_drop("index not written", ipath, exc)
+    if not failed:
+        _proc_cache.update(key=key, value=out)
     return out
 
 
@@ -194,7 +240,7 @@ def _stopwords() -> frozenset | set:
     try:
         from refmatrix.scan import _PROMPT_STOPWORDS
         return _PROMPT_STOPWORDS
-    except Exception:
+    except Exception:  # noqa: BLE001 -- code, not a memory read: no stoplist shows more refs
         return set()
 
 
@@ -228,7 +274,7 @@ def _candidates(name: str) -> list[str]:
         c = _norm(canonicalize_name(name))
         if c and c not in out:
             out.append(c)
-    except Exception:
+    except Exception:  # noqa: BLE001 -- code, not a memory read: the two forms above still match
         pass
     return out
 
@@ -271,8 +317,10 @@ def snapshot_at(root: Path, ring_stem: str, line_no: int, name: str) -> dict:
                 try:
                     events.append((i, json.loads(line)))
                 except ValueError:
+                    note_drop("ring lines unparseable (no JSON), skipped", p)
                     continue
-    except OSError:
+    except OSError as exc:
+        note_drop("ring unreadable, no annotation", p, exc)
         return {}
     self_toks = set(_candidates(name))
     counts: dict[str, int] = {}
@@ -302,8 +350,8 @@ def flush(root: Path, rows: list) -> None:
         with open(Path(root) / "helix.log", "a", encoding="utf8") as f:
             for row in rows:
                 f.write(json.dumps({**row, "rendered": True}) + "\n")
-    except OSError:
-        pass
+    except OSError as exc:
+        note_drop("readership rows not logged", Path(root) / "helix.log", exc, n=len(rows))
     rows.clear()
 
 
@@ -361,6 +409,6 @@ def annotate(root: Path, name: str, *, now: float | None = None,
     try:
         with open(Path(root) / "helix.log", "a", encoding="utf8") as f:
             f.write(json.dumps(row) + "\n")
-    except OSError:
-        pass
+    except OSError as exc:
+        note_drop("readership rows not logged", Path(root) / "helix.log", exc)
     return note

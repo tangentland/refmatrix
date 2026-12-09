@@ -60,3 +60,29 @@ def test_learn_from_grep_non_fatal_errors_still_raise(d, monkeypatch):
     with pytest.raises(ValueError):
         dm._op_learn_from_grep(d, {"pattern": "x", "hits": [{"file": "a.py", "line": 1}]})
     assert not (d.root / "repair.needed").exists()
+
+
+def test_a_repeated_skip_is_logged_once_per_change(d, monkeypatch):
+    """Task 33.2 R9 (AC-9, D7, bug-518): `rmxd.log` was 93% two repeated lines, one of them the
+    learn drain's `skipped (learning-disabled)` line, written on every tick for the same state.
+    The line is written when the state or the queue depth changes: five ticks at one depth are
+    one line; a new queued record (the depth changes) is a second."""
+    from refmatrix import learn_queue, learn_switch
+    monkeypatch.delenv(learn_switch.ENV_VAR, raising=False)   # the store marker decides
+    d.log_fh = (d.root / "rmxd.log").open("a", encoding="utf-8")
+    try:
+        learn_switch.set_enabled(d.root, False, scope="store")
+        learn_queue.enqueue(d.root, "probe_pattern", [{"file": "a.py", "line": 1}])
+        for _ in range(5):
+            assert d._drain_learn_queue().get("skipped") == "learning-disabled"
+        lines = [ln for ln in (d.root / "rmxd.log").read_text(encoding="utf-8").splitlines()
+                 if "learn drain: skipped (learning-disabled)" in ln]
+        assert len(lines) == 1, f"{len(lines)} learn-disabled lines for one state"
+        learn_queue.enqueue(d.root, "probe_pattern_2", [{"file": "b.py", "line": 2}])
+        for _ in range(3):
+            d._drain_learn_queue()
+        lines = [ln for ln in (d.root / "rmxd.log").read_text(encoding="utf-8").splitlines()
+                 if "learn drain: skipped (learning-disabled)" in ln]
+        assert len(lines) == 2, f"{len(lines)} learn-disabled lines for two depths: {lines}"
+    finally:
+        d.log_fh.close()

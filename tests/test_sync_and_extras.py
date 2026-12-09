@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -703,3 +704,77 @@ def test_sync_files_no_cancel_completes_full_batch(tmp_path):
     s.close()
     assert report["cancelled"] is False
     assert report["added"] == 4
+
+
+# --- the stale report after a sync (bug-541) --------------------------------
+
+_GMD_DOC = '---\ngmd: "0.1"\nid: {id}\ntitle: "{title}"\ntags: [t]\n---\n\n# {title} {{#root}}\n\n{body}\n'
+
+
+@pytest.mark.parametrize("route", ["sync -f", "flush-queue"])
+@pytest.mark.parametrize("doc", ["gmd-md", "gmd-ext", "superseded-adr", "refused"])
+def test_stats_stale_lists_an_edited_doc_until_its_sync(tmp_path, route, doc):
+    """`rmx stats --stale` lists an edited doc until a sync takes it, then no longer (bug-541):
+    `rmx sync -f` re-indexed ADR 0007 (its new `#amend-16` resolved) and left its
+    `last_synced` at 2026-12-02, because a GMD doc was stamped only by its semantic pass's
+    record and no record was built for it. On master the same holds for a `.gmd` file (no
+    semantic pass) and an ADR whose status weighs 0 (`_build_adr_record` returns None).
+
+    Through the CLI in a child process, as a user or hook runs it (one process per command: an
+    in-process `sync` leaves its writer attached, and the next `stats` cannot attach the file
+    read-only), both routes that take a path (`sync -f`, and `sync --flush-queue`, the queue
+    flush; the watcher's flush calls the same `sync_files`), daemon absent so both run
+    in-process. The doc is tracked first (the row an earlier sync left, as ADR 0007's was),
+    then edited. A doc whose sync is refused (a list `id`, `frontmatter_refusal`) stays
+    listed: the report names what is really behind."""
+    import sys
+    from tests.test_bridge_move_safety import absolute_pythonpath
+
+    proj = tmp_path / "p"
+    (proj / "docs" / "adr").mkdir(parents=True)
+    path = {"gmd-md": proj / "docs" / "guide.md", "gmd-ext": proj / "docs" / "note.gmd",
+            "superseded-adr": proj / "docs" / "adr" / "0003-old.md",
+            "refused": proj / "docs" / "bad.md"}[doc].resolve()
+    body = "**Status:** Superseded by ADR-0004\n\nOld." if doc == "superseded-adr" else "Text."
+    path.write_text(_GMD_DOC.format(id=f"d-{doc}", title=f"Doc {doc}", body=body))
+    root = proj / ".refmatrix"
+    s = Store(root)
+    s.init()
+    s.close()
+    env = {**os.environ, "REFMATRIX_ROOT": str(root), "COLUMNS": "1000",
+           "PYTHONPATH": absolute_pythonpath(os.environ.get("PYTHONPATH"))}
+
+    def rmx(*args: str) -> subprocess.CompletedProcess:
+        return subprocess.run([sys.executable, "-m", "refmatrix.cli", *args], cwd=str(proj),
+                              env=env, capture_output=True, text=True, timeout=120)
+
+    def sync() -> subprocess.CompletedProcess:
+        if route == "sync -f":
+            return rmx("sync", "-f", str(path))
+        enqueue(root, [str(path)])
+        return rmx("sync", "--flush-queue")
+
+    def stale_listing() -> str:
+        r = rmx("stats", "--stale")
+        assert r.returncode == 0, r.stdout + r.stderr
+        return r.stdout
+
+    first = sync()
+    assert first.returncode == 0, first.stdout + first.stderr
+    s = Store(root)
+    s.mark_tracked(str(path), path.stat().st_mtime)   # a no-op where the sync stamped it
+    s.close()
+    time.sleep(0.05)
+    text = path.read_text() + "\nEdited.\n"
+    if doc == "refused":
+        text = text.replace(f"id: d-{doc}", "id: [a, b]")
+    path.write_text(text)
+    assert path.name in stale_listing()
+
+    second = sync()
+    listing = stale_listing()
+    if doc == "refused":
+        assert path.name in listing, listing
+    else:
+        assert second.returncode == 0, second.stdout + second.stderr
+        assert "no stale files" in listing, listing

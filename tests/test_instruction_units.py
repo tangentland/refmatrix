@@ -73,7 +73,7 @@ def _packaged_unit_ids() -> "set[str]":
     return {x.id for x in instructions.load_layers(u.REPO).units if x.layer == "packaged"}
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code", "process")
 def test_apply_compiles_local_units(proj):
     """AC-1: after `--apply` the compiled file holds each local unit (one of each kind the
     probes allow) with its bindings, text and sha, sorted, and each event's prefilter; a second
@@ -184,10 +184,74 @@ def _commits_unit(n: int) -> dict:
     return un
 
 
+# CF2 R14 (task-cf2 `#builtins`, 680-B1's case 2): a local check unit shaped as `3f850661`'s
+# `.claude/checks/template-versions.md` (kind check, on commit, its two PostToolUse binds and
+# fixtures), its `run:` naming a builtin no refmatrix has.
+_PLANTED_BUILTIN = "planted-builtin"
+_PLANTED_BUILTIN_UNIT = """---
+gmd: "0.1"
+id: planted-versions
+title: "A check unit whose builtin this rmx lacks"
+tags: [instruction-unit, check, cf2-red]
+metadata:
+  node_type: check
+unit:
+  kind: check
+  on: commit
+  run: 'rmx rules builtin planted-builtin'
+  bind:
+    - event: PostToolUse
+      tool: Bash
+      match: {command: 'git +(-C +\\S+ +)?commit( |$)'}
+      prefilter: ' commit'
+    - event: PostToolUse
+      tool: Bash
+      match: {command: 'git +(-C +\\S+ +)?merge( |$)'}
+      unless: 'git +(-C +\\S+ +)?merge +--(abort|quit)'
+      prefilter: ' merge'
+  priority: 20
+  census: [cf2-r14]
+  fixtures:
+    fire:
+      - envelope:
+          hook_event_name: PostToolUse
+          session_id: fixture-session
+          tool_name: Bash
+          tool_input: {command: "git -C /w/clone commit -m 'wip'"}
+      - envelope:
+          hook_event_name: PostToolUse
+          session_id: fixture-session
+          tool_name: Bash
+          tool_input: {command: "git merge --no-ff topic -m 'merge topic'"}
+    pass:
+      - envelope:
+          hook_event_name: PostToolUse
+          session_id: fixture-session
+          tool_name: Bash
+          tool_input: {command: "git status"}
+      - envelope:
+          hook_event_name: PostToolUse
+          session_id: fixture-session
+          tool_name: Bash
+          tool_input: {command: "git merge --abort"}
+---
+
+# A check unit whose builtin this rmx lacks {#root}
+
+A commit runs `rmx rules builtin planted-builtin`, which no refmatrix release has.
+
+Fix: none; the compile refuses this unit.
+"""
+
+
 def _bad(case: str, proj_dir: Path) -> "tuple[list[Path], list[tuple[str, ...]]]":
     """Write the refused unit for `case`; return (the file(s) it may be named by, the token
     groups stderr must carry: every group matched, any token of a group)."""
     ok_text = _text(200)
+    if case == "check-builtin-unknown":
+        from refmatrix import __version__
+        f = _write(proj_dir / ".claude" / "checks" / "planted-versions.md", _PLANTED_BUILTIN_UNIT)
+        return [f], [("unknown builtin",), (_PLANTED_BUILTIN,), (__version__,)]
     if case == "unknown-key":
         return [_write(_place(proj_dir, "deny", "refused-case"),
                        _md("refused-case", _unit("deny", bogus_key=1), ok_text))], [("bogus_key",)]
@@ -378,7 +442,9 @@ _REFUSALS = ["unknown-key", "unknown-bind-key", "no-fire-fixture", "no-pass-fixt
              "practice-local-named-like-packaged",
              # bsd-h1c3-early S5 (AC-32) and M1
              "practice-packaged-slot-missing", "practice-packaged-unit-in-no-slot",
-             "practice-packaged-stance-over-size", "practice-stance-multibyte"]
+             "practice-packaged-stance-over-size", "practice-stance-multibyte",
+             # CF2 R14 (task-cf2 `#builtins`): a builtin the compiling rmx lacks
+             "check-builtin-unknown"]
 
 
 @pytest.mark.parametrize("case", _REFUSALS)
@@ -434,6 +500,13 @@ def test_apply_refuses(case, proj, tmp_path):
         "a refused --apply rewrote .claude/rmx-hooks.json")
     now_md = (p / "CLAUDE.md").read_bytes() if (p / "CLAUDE.md").exists() else None
     assert now_md == claude_md, "a refused --apply wrote CLAUDE.md"
+    if case == "check-builtin-unknown":
+        # CF2 R14: `--check` names the same refusal (a `refused` line: the file and the builtin)
+        c = u.check(root)
+        out = u.out_of(c)
+        assert c.returncode == 1 and u.lines_with(out, "refused", "planted-versions"), (
+            f"--check does not name the refused unit (exit {c.returncode}):\n{out[-2000:]}")
+        assert _PLANTED_BUILTIN in out, f"--check does not name the builtin:\n{out[-2000:]}"
 
 
 @pytest.mark.parametrize("case", ["ask", "context-without-fallback"])
@@ -522,7 +595,7 @@ def _result(unit, results, side: str, index: int):
     return hit[0]
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code", "process")
 @pytest.mark.parametrize("path,side,index", _fixture_cases())
 def test_packaged_unit_fixtures(path, side, index, tmp_path):
     """AC-3: every packaged unit's envelopes and the sample directory's (one unit per kind, the
@@ -709,7 +782,7 @@ def test_planted_unit_fixture_fails(name, side, index, why):
 # the test's own reading of #d6 (`u.pack_of`), not by `instructions.is_pack_file`.
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code", "process")
 def test_pack_files_are_well_formed():
     roles = u.packaged_agent_names()
     tree = u.packaged_tree()
@@ -768,7 +841,7 @@ _PACK_PLANTS = {
 }
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code", "process")
 @pytest.mark.parametrize("plant", sorted(_PACK_PLANTS))
 def test_pack_files_guard_fails_on_a_planted_input(plant):
     """AC-4's must-fail cases on the real packaged tree: a 6,001 B cell and a cell named for no
@@ -801,7 +874,7 @@ _PACK_FILE_CASES = [
 ]
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code", "process")
 @pytest.mark.parametrize("rel,want", _PACK_FILE_CASES, ids=[c[0] for c in _PACK_FILE_CASES])
 def test_is_pack_file(rel, want):
     from refmatrix import instructions
@@ -1136,7 +1209,7 @@ def effort_line_problems(brief: str, profile: str) -> "list[str]":
         for role in _RETIRED_ROLES if f"`{role}`" in table]
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code", "process")
 @pytest.mark.parametrize("plant", [None, "drop-runner", "drop-item", "drop-pointer",
                                    "retired-role"])
 def test_brief_checklist_names_effort_by_role(plant):
@@ -1187,7 +1260,7 @@ def spec_lessons_problems(skill: str, lessons: str, template: str) -> "list[str]
     return out
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code", "process")
 @pytest.mark.parametrize("plant", [None, "edited-general", "no-subject", "template-line"])
 def test_spec_lessons_feed_the_architect(plant):
     """process-v2 #spec-feedback (L386): `workflow/spec-lessons.md` keeps `#general` and one
@@ -1229,7 +1302,7 @@ def _repo_gmd_ids() -> "dict[str, list[str]]":
     return out
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code", "process")
 @pytest.mark.parametrize("planted", [False, True], ids=["packaged-skills", "planted-collision"])
 def test_packaged_skill_ids_do_not_collide(planted):
     """L303 (3): no packaged skill's GMD id is the id of another GMD doc of this repository
@@ -1599,7 +1672,7 @@ def _labels(out: "dict | None") -> "list[str]":
 _CONTEXT_FROM = ("brief#checklist", "lane-verify#checklist")
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code", "process")
 @pytest.mark.parametrize("case", _GATE_CASES)
 def test_first_skills_gate(case, tmp_path):
     """task-I1.d AC-1 (each `fire` envelope shown not delivered before its skill exists), AC-5
@@ -1699,7 +1772,7 @@ def stdout_ok(results, cap: int) -> bool:
     return all(len(r.stdout.strip()) <= cap for r in results)
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code", "process")
 @pytest.mark.parametrize("probe", ["committed", "probe-off"])
 @pytest.mark.parametrize("sid", ["brief", "lane-verify"])
 def test_context_skills_take_their_fallback(sid, probe, tmp_path):
@@ -1760,7 +1833,7 @@ _VERSION_CASES = {"main-store": ("release-deploy#checklist-release", None),
                   "subagent-sed-store": (None, "version-edit")}
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code", "process")
 @pytest.mark.parametrize("case", sorted(_VERSION_CASES))
 def test_version_edit_reaches_one_context(case, tmp_path):
     """task-I1.d AC-5's first clause: the version edit from the main session in the store tree
@@ -1801,7 +1874,7 @@ def test_version_edit_reaches_one_context(case, tmp_path):
         assert not [r for r in rows if r.get("unit") in ours and r.get("outcome") == "gated"], rows
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code", "process")
 @pytest.mark.parametrize("subagent_type", ["ch-bsd", "refmatrix:ch-bsd", "ch-bsd-helper"])
 def test_bsd_pass_gates_both_spellings(subagent_type):
     """task-I1.d #risks 3: an Agent call for ch-bsd, by its bare or its namespaced name (P10:
@@ -1988,7 +2061,7 @@ def _mod_steps_missing(sections: "dict[str, str]") -> "dict[str, list[str]]":
     return {a: m for a, m in missing.items() if m}
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code")
 def test_the_release_skill_carries_the_mod_steps():
     """task 24.7 R5, AC-5, L500 q4: `release-deploy` `#checklist-release` renders the mod's
     version files (`python -m refmatrix.modgen --write`) and then tags the release with `claude
@@ -2056,7 +2129,7 @@ def _pointer_section(text: str, how: str) -> "str | None":
     return before[before.rfind("{#") + 1:] if "{#" in before else before
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code", "process")
 @pytest.mark.parametrize("site", sorted(_POINTERS))
 def test_rule_sources_point_at_their_skill(site):
     """task-I1.d AC-7 (#sources): after AC-1 to AC-5, each place the procedure was stated keeps
@@ -2973,7 +3046,7 @@ def _run_case(root: Path, proj: Path, hooks: dict, uid: str, first: "str | None"
     return problems
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code", "process")
 @pytest.mark.parametrize("uid", list(FIRST_DENIES))
 def test_first_denies_fire_and_pass(uid, tmp_path):
     """task-I1.c #units, AC-2, AC-4, AC-5 (the deny half), risks 3 and 6, mutation M2. Each
@@ -3011,7 +3084,7 @@ def _gitq(d: Path, *args: str) -> str:
     return r.stdout.strip()
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code", "process")
 def test_deploy_fast_forward_to_master(tmp_path):
     """bug-661 (A1 on L591; window 1's four approved deploys), through the GENERATED PreToolUse
     dispatcher: `deploy-from-master`'s `when: ref-off-branch` admits `merge --ff-only <ref>`
@@ -3087,7 +3160,7 @@ _BEFORE_MOVER = {
 }
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code", "process")
 @pytest.mark.parametrize("mover", list(_MOVERS))
 def test_a_mover_leaves_any_base(mover, tmp_path):
     """bug-388, through the GENERATED PreToolUse dispatcher (`rmx rules fire`, which is
@@ -3126,7 +3199,7 @@ _ASK_BY_LAYER = {"local": ("add-all-shared-tree", "git add -A"),
                  "shipped": ("hub-start", "rmx hub start")}
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code", "process")
 @pytest.mark.parametrize("form", ["main", "sub"])
 @pytest.mark.parametrize("layer", list(_ASK_BY_LAYER))
 def test_window_one_asks_through_the_hook(layer, form):
@@ -3219,7 +3292,7 @@ _SCRATCH = {
 }
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code", "process")
 @pytest.mark.parametrize("case", list(_SCRATCH))
 def test_scratch_store_under_a_temp_root(case, tmp_path):
     """L341 (2), bug-380 P11, through the generated PreToolUse command. A store tree whose
@@ -3310,7 +3383,7 @@ def _env_cmd(fx: dict) -> str:
     return str(((fx.get("envelope") or {}).get("tool_input") or {}).get("command") or "")
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code", "process")
 @pytest.mark.parametrize("uid", list(FIRST_DENIES))
 def test_first_denies_inventory(uid):
     """task-I1.c AC-1 (in its layer), AC-8, D2, risk 3, risk 4, and the structural halves of
@@ -3415,7 +3488,7 @@ def test_practice_tdd_pack():
     assert r.returncode == 0, f"{p.name} does not lint clean:\n{r.stdout}{r.stderr}"
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code", "process")
 @pytest.mark.parametrize("uid", sorted(set(LOCAL_FIRST_DENIES)
                                        | {u.frontmatter(p)[0].get("id")
                                           for p in u.checkout_local_files()
@@ -3457,7 +3530,7 @@ def test_this_checkouts_local_units(uid, tmp_path):
                              tmp_path / f"{res.side}{res.index}")
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code", "process")
 @pytest.mark.parametrize("case", ["no-repo", "corrupt-config"])
 def test_commit_before_mutation_git_state(case, tmp_path):
     """GREEN's flag 1 (L288). `commit-before-mutation`'s `git-dirty` state, read by the
@@ -3497,7 +3570,7 @@ def test_commit_before_mutation_git_state(case, tmp_path):
     assert want in str(fails[0].get("stderr")), fails[0]
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code", "process")
 def test_lead_writes_src_gate_passes_on_the_retry():
     """task-I1.c AC-6 (L243: R134 is a gate). The main session's Edit of the store tree's
     `src/` through the generated command: the first call is denied with the unit's text, the
@@ -3582,7 +3655,7 @@ def _planted_record(drop: str = "", hits_without_verdict: str = "") -> str:
     return "\n".join(parts)
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code", "process")
 @pytest.mark.parametrize("case", ["record", "planted-good", "planted-missing-unit",
                                   "planted-hit-without-verdict"])
 def test_replay_record_covers_first_denies(case):
@@ -3768,11 +3841,17 @@ def _amend_case(case: str) -> "tuple[dict[str, str], list[tuple[str, ...]] | Non
         unit = u.zap_deny(fire=("zapme --all",))
         return {"triggers/my-zap.md": u.unit_md(
             "my-zap", unit, _MY_DENY_TEXT, rel_lines=(_SUPERSEDE.format("fixp-deny"),))}, None
-    if case == "amended-text":
+    if case in ("amended-text", "amended-text-edge-attrs"):
+        # amended-text-edge-attrs (35.0 A15, bug-652): SPEC section 5 allows an attribute tail
+        # on a `rel:` line, and `PRACTICE_EDGE_RE` ended at `]]`, so an attributed amends edge
+        # was not read and its line stayed in the served text.
         unit = {"kind": "inject", "census": ["R994"],
                 "fixtures": u.ship_gate()["fixtures"]}
+        edge = _AMEND.format("fixp-gate")
+        if case == "amended-text-edge-attrs":
+            edge += " {row=L1}"
         return {"triggers/my-gate-more.md": u.unit_md(
-            "my-gate-more", unit, _MY_TEXT, rel_lines=(_AMEND.format("fixp-gate"),))}, None
+            "my-gate-more", unit, _MY_TEXT, rel_lines=(edge,))}, None
     if case == "amended-deny":
         rel, text = _deny_amendment("my-zap-dry", {"unless": "--dry-run"})
         return {rel: text}, None
@@ -3834,7 +3913,8 @@ def _c3_apply(root: Path, **extra):
                  timeout=180, **extra)
 
 
-_AMEND_CASES = ["superseded", "amended-text", "amended-deny", "refused-event", "refused-tool",
+_AMEND_CASES = ["superseded", "amended-text", "amended-text-edge-attrs", "amended-deny",
+                "refused-event", "refused-tool",
                 "refused-no-packaged-fire", "refused-supersede-other-kind",
                 "refused-target-gone", "refused-target-inactive",
                 # bsd-h1c3-early S7 (AC-34)
@@ -3900,10 +3980,12 @@ def test_practice_amendments(case, _c3_site):
         assert "my-zap" in units, f"the superseding my-zap is not compiled: {sorted(units)}"
         assert u.lines_with(cout, "fixp-deny", "my-zap"), (
             f"D14: --check does not print the superseded pair on one line:\n{cout}")
-    elif case == "amended-text":
+    elif case in ("amended-text", "amended-text-edge-attrs"):
         text = units["fixp-gate"]["text"]
         assert "FIXP-GATE-TEXT" in text and _MY_TEXT in text, (
             f"D12: the amendment is not appended to fixp-gate's text: {text!r}")
+        assert "rel:" not in text, (
+            f"35.0 A15 (bug-652): a `rel:` line is left in the served text: {text!r}")
         assert text.index("FIXP-GATE-TEXT") < text.index("MY-AMEND-TEXT"), text
         assert "my-gate-more" not in units, "the text amendment is compiled as its own unit"
         assert u.lines_with(cout, "fixp-gate", "my-gate-more"), (
@@ -4088,7 +4170,7 @@ def _pack_contract_problems(pack: Path) -> "list[str]":
 _PACK_GUARD_PLANTS = ["slot-missing", "unit-in-no-slot", "no-anchor"]
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code", "process")
 @pytest.mark.parametrize("case", ["packaged"] + [f"plant-{c}" for c in _PACK_GUARD_PLANTS])
 def test_practice_packs_hold_their_contract(case, tmp_path):
     """AC-32's repo guard: every `templates/practices/*/` of this checkout holds D9's contract

@@ -138,6 +138,11 @@ def session_ingest_cmd(targets, all_projects, force, verbose, no_index):
     another indexer holding `session_ingest.indexer_lock` exits 0 with one
     counted line naming it; the next tick catches up."""
     from refmatrix.session_ingest import indexer_lock, indexer_lock_path
+    from refmatrix import retention
+
+    # Task 33.2 D8 (bug-524's cap): the indexer's launchd logs, first thing at start
+    for line in retention.cap_launchd_logs(_cli._root(), "session-indexer"):
+        click.echo(f"session ingest: launchd log: {line}", err=True)
 
     # bug-584 (L516): session cards are memory rows; indexing them from a store-less dir is
     # refused (`--no-index` writes no row, so it keeps the plain root).
@@ -271,68 +276,78 @@ def _session_ingest_locked(root, targets, all_projects, force, verbose, no_index
     for failure in link_failures:
         _cli.console.print(f"[red]raw link FAILED[/] {failure}")
 
-    if no_index:
-        # Cards on disk, store untouched: nothing was derived, so nothing is
-        # stamped (task 15.4). A stamp here would claim a sessions graph that
-        # this run deliberately did not build.
-        return
+    def _index() -> None:
+        if no_index:
+            # Cards on disk, store untouched: nothing was derived, so nothing is
+            # stamped (task 15.4). A stamp here would claim a sessions graph that
+            # this run deliberately did not build.
+            return
 
-    # Route through ingest_gmd with as_memory=True + sessions partition.
-    partition = (
-        _cli._partition_override
-        or os.environ.get("RMX_PARTITION")
-        or _cli._sessions_partition_default()
-    )
-    if not built:
-        # Every card already matched its content hash. The sessions graph IS
-        # the product of this code — a derive that changed nothing is still a
-        # derive (task 15.2), and NOT stamping here would leave a fully
-        # current partition reading as never-derived forever, since the next
-        # run skips the same cards again.
+        # Route through ingest_gmd with as_memory=True + sessions partition.
+        partition = (
+            _cli._partition_override
+            or os.environ.get("RMX_PARTITION")
+            or _cli._sessions_partition_default()
+        )
+        if not built:
+            # Every card already matched its content hash. The sessions graph IS
+            # the product of this code — a derive that changed nothing is still a
+            # derive (task 15.2), and NOT stamping here would leave a fully
+            # current partition reading as never-derived forever, since the next
+            # run skips the same cards again.
+            _cli._stamp_derive_pass(root, partition, "sessions",
+                               duration_s=_time.time() - now)
+            return
+        if daemon_mod.ping(root):
+            resp = daemon_mod.call(root, "ingest_gmd", {
+                "targets": [str(p) for p in built],
+                "verbose": verbose,
+                "as_memory": True,
+                "memory_mtype": "session",
+                "partition": partition,
+            }, timeout=24 * 3600.0)
+            if not resp.get("ok"):
+                raise click.ClickException(resp.get("error", "daemon error"))
+            _cli.console.print(resp["result"]["report"])
+            # At the END, and only on a clean return: the raise above leaves the
+            # previous stamp standing rather than claiming a derive that failed.
+            _cli._stamp_derive_pass(root, partition, "sessions",
+                               duration_s=_time.time() - now)
+            return
+
+        files = collect_gmd_files([cards_dir])
+        if not files:
+            _cli.console.print("[yellow]no cards to index[/]")
+            return
+        s = _cli._store()
+        try:
+            with s.with_partition(partition):
+                stats = ingest_gmd_paths(
+                    s, files, verbose=verbose,
+                    as_memory=True, memory_mtype_default="session",
+                    marker_roots=[cards_dir],
+                )
+        finally:
+            # Close the in-process writer HERE, not at interpreter exit (task 3.7): a
+            # writer left open for the life of the process makes every later read-only
+            # open of the same catalog in it — `verbs.snapshot_read`, which the session
+            # reads now route through — fail with bug-135's "Unique file handle
+            # conflict … already attached".
+            if isinstance(s, Store):
+                s.close()
+        _cli.console.print(stats.report())
         _cli._stamp_derive_pass(root, partition, "sessions",
                            duration_s=_time.time() - now)
-        return
-    if daemon_mod.ping(root):
-        resp = daemon_mod.call(root, "ingest_gmd", {
-            "targets": [str(p) for p in built],
-            "verbose": verbose,
-            "as_memory": True,
-            "memory_mtype": "session",
-            "partition": partition,
-        }, timeout=24 * 3600.0)
-        if not resp.get("ok"):
-            raise click.ClickException(resp.get("error", "daemon error"))
-        _cli.console.print(resp["result"]["report"])
-        # At the END, and only on a clean return: the raise above leaves the
-        # previous stamp standing rather than claiming a derive that failed.
-        _cli._stamp_derive_pass(root, partition, "sessions",
-                           duration_s=_time.time() - now)
-        return
 
-    files = collect_gmd_files([cards_dir])
-    if not files:
-        _cli.console.print("[yellow]no cards to index[/]")
-        return
-    s = _cli._store()
-    try:
-        with s.with_partition(partition):
-            stats = ingest_gmd_paths(
-                s, files, verbose=verbose,
-                as_memory=True, memory_mtype_default="session",
-                marker_roots=[cards_dir],
-            )
-    finally:
-        # Close the in-process writer HERE, not at interpreter exit (task 3.7): a
-        # writer left open for the life of the process makes every later read-only
-        # open of the same catalog in it — `verbs.snapshot_read`, which the session
-        # reads now route through — fail with bug-135's "Unique file handle
-        # conflict … already attached".
-        if isinstance(s, Store):
-            s.close()
-    _cli.console.print(stats.report())
-    _cli._stamp_derive_pass(root, partition, "sessions",
-                       duration_s=_time.time() - now)
 
+    _index()
+    # The cards were indexed; a failed raw-transcript link still fails the command (bug-096's
+    # census, fix-g1): `rmx reingest`'s sessions step and a hook loop read exit 0 as done, and
+    # an unprotected transcript may be the only copy.
+    if link_failures:
+        raise click.ClickException(
+            f"session ingest: {len(link_failures)} raw transcript link(s) FAILED: "
+            + "; ".join(link_failures))
 
 def _session_partition() -> str:
     """Resolve the partition for session ops. Explicit -p / RMX_PARTITION

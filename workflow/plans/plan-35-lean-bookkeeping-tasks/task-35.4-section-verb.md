@@ -442,7 +442,10 @@ the lead reads one section with the mod tool. {#live-check}
 2. **The daemon runs `section.py` from whatever tree `repo` names.** This is the trust
    `rmx_rules_check` already has for a tree's check units, over the user-only socket.
 3. **Skew between the deployed verb and a tree's toolkit.** The verb's key check refuses with the
-   toolkit's path; it never returns a wrong result.
+   toolkit's path. Corrected at the merge (bsd-354 S3, bug-692): the verb probes the toolkit before
+   an `attr set` and refuses an older one before it writes; a malformed exit-0 answer to a write is
+   reported as exited 0 (written, or no change) with the missing keys and the toolkit named, never as
+   refused, so the caller reads the section again.
 4. **A write can wait out another write's lint.** 35.0's lock is held across the two lint runs,
    about 1.5 s measured, and the verb's budget bounds the wait ([[#d3-toolkit]]).
 5. **`verbs.py` is over the ceiling, and 29.5b may move the registry first.** The verb's roughly

@@ -479,8 +479,15 @@ _STORELESS_EXEMPT = {
     ("rmx_rules_check", None): "runs the compiled check units; writes the rules ledger file, no "
                                "store row",
     ("rmx_rules_fire", None): "the hook dispatcher; writes the rules ledger file, no store row",
+    # task 35.4 R12 (`#red-storeless`): the section verb's two write actions
+    **{("rmx_section", a): "writes a GMD file in the named repo through the GMD toolkit; no "
+                           "store row" for a in ("replace", "attr_set")},
     ("rmx_taxonomy", "add"): "the user-level ~/.refmatrix/taxonomy.json; `root` is unused",
     ("rmx_taxonomy", "remove"): "the user-level ~/.refmatrix/taxonomy.json; `root` is unused",
+    # Task 26.5 `#d1-storeless`: the two write actions of `rmx memory organise`.
+    **{("rmx_memory_organise", a): "its store comes from the memory dir, never the caller's "
+                                   "directory; a memory dir with no store is organised "
+                                   "file-only" for a in ("apply", "rollback")},
 }
 
 
@@ -625,7 +632,7 @@ def _cli_sources() -> "dict[str, str]":
     return {p.name: p.read_text(encoding="utf-8") for p in sorted(pkg.glob("*.py"))}
 
 
-@pytest.mark.repo_guard  # bug-489: it reads src/refmatrix/cli/, so every lane run carries it
+@pytest.mark.repo_guard("code")  # bug-489: it reads src/refmatrix/cli/, so every lane run carries it
 def test_every_memory_write_command_resolves_through_the_one_resolver():
     """L519 guard: no CLI command writes memory rows past `cli._memory_write_root`. The census
     must find today's writers (so a scanner that finds nothing fails too). 0930-B3 (L525): its

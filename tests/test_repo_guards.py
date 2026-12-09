@@ -45,21 +45,30 @@ def _tests_tree() -> "dict[str, str]":
             if not {"fixtures", "sandbox_site", "__pycache__"} & set(p.parts)}
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code")
 def test_every_repo_wide_scanner_carries_the_repo_guard_mark():
-    """The census over this checkout's tests/: no test that lists the repo's tree is unmarked.
-    `fbc1ad46`: 64 scanners and none marked, `test_plan7_10_remedy_r4`'s guard among them."""
+    """The census over this checkout's tests/: no test that lists the repo's tree is unmarked,
+    and every mark carries labels that cover what the census sees it read or run (chg-guards:
+    a run takes a guard by its labels, so a missing label drops it from the runs it guards).
+    `fbc1ad46`: 64 scanners and none marked, `test_plan7_10_remedy_r4`'s guard among them;
+    `2db3faf3`: 144 marks and none labelled."""
     rg = _rg()
     files = _tests_tree()
-    scanners = rg.scanner_nodes(files)
+    reads = rg.scanner_reads(files)
     assert "tests/test_plan7_10_remedy_r4.py::" \
-        "test_no_test_reinterprets_a_loaded_code_object_against_an_edited_file" in scanners, (
+        "test_no_test_reinterprets_a_loaded_code_object_against_an_edited_file" in reads, (
         "the census no longer sees the guard bug-416 was about: it reads too little")
-    unmarked = rg.unmarked_scanners(files)
+    unmarked = rg.unmarked_scanners(files, reads)
     assert not unmarked, (
         f"{len(unmarked)} test(s) read the repo's tree without @pytest.mark.repo_guard, so no "
         "lane run is sure to carry them (bug-417); mark each, or its file's pytestmark:\n"
         + "\n".join(f"{n}  ({w})" for n, w in sorted(unmarked.items())))
+    gaps = rg.label_gaps(files, reads)
+    assert not gaps, (
+        f"{len(gaps)} repo guard(s) whose labels do not cover what they read or run, so a run "
+        "whose diff can turn them red may leave them out; label each `code`, `process` or "
+        "both (scripts/repo-guards.py `areas`):\n"
+        + "\n".join(f"{n}  ({w})" for n, w in sorted(gaps.items())))
 
 
 _HEAD = "from pathlib import Path\nimport pytest\nREPO = Path(__file__).resolve().parents[1]\n"
@@ -156,6 +165,182 @@ def test_the_census_flags_a_planted_unmarked_scanner(case):
     assert sorted(_rg().unmarked_scanners(files)) == want
 
 
+_LHEAD = "import pytest\nfrom pathlib import Path\nREPO = Path(__file__).resolve().parents[1]\n"
+_LABEL_PLANTS = {
+    "no-label": ("@pytest.mark.repo_guard\ndef test_g():\n"
+                 "    assert (REPO / 'docs' / 'SYSTEM.md').read_text()\n", "no label"),
+    "unknown-label": ("@pytest.mark.repo_guard('docs')\ndef test_g():\n"
+                      "    assert (REPO / 'docs' / 'SYSTEM.md').read_text()\n", "each must be"),
+    "code-label-reads-a-ledger": ("@pytest.mark.repo_guard('code')\ndef test_g():\n"
+                                  "    assert (REPO / 'workflow' / 'bug_registry.md').read_text()\n",
+                                  "a process path"),
+    "code-label-walks-the-template-texts": (
+        "@pytest.mark.repo_guard('code')\ndef test_g():\n    assert list((REPO / 'src' / "
+        "'refmatrix' / 'templates').rglob('*.md'))\n", "a process path"),
+    "process-label-walks-src": ("@pytest.mark.repo_guard('process')\ndef test_g():\n"
+                                "    assert list((REPO / 'src').rglob('*.py'))\n", "a code path"),
+    "process-label-runs-a-script": (
+        "import subprocess\n\n@pytest.mark.repo_guard('process')\ndef test_g():\n"
+        "    assert (REPO / 'docs' / 'SYSTEM.md').read_text()\n"
+        "    subprocess.run(['scripts/lint-gmd.sh'])\n", "runs repo code"),
+    "process-label-imports-the-package": (
+        "@pytest.mark.repo_guard('process')\ndef test_g():\n    from refmatrix import hooks\n"
+        "    assert (REPO / '.claude' / 'rmx-hooks.json').read_text() == hooks.render()\n",
+        "runs repo code"),
+    "process-label-takes-a-fixture": (
+        "@pytest.mark.repo_guard('process')\ndef test_g(sandbox):\n"
+        "    assert (REPO / 'docs' / 'SYSTEM.md').read_text()\n", "runs repo code"),
+    "process-file-label-under-a-code-read": (
+        "pytestmark = pytest.mark.repo_guard('process')\n\ndef test_g():\n"
+        "    assert (REPO / 'docs' / 'SYSTEM.md').read_text()\n"
+        "def test_h():\n    assert list((REPO / 'tests').glob('test_*.py'))\n", "a code path"),
+    "right-labels": (
+        "import subprocess\n\n"
+        "@pytest.mark.repo_guard('process')\ndef test_reads_a_doc():\n"
+        "    assert (REPO / 'docs' / 'SYSTEM.md').read_text()\n"
+        "@pytest.mark.repo_guard('process')\ndef test_walks_the_template_texts():\n"
+        "    assert list((REPO / 'src' / 'refmatrix' / 'templates').rglob('*.md'))\n"
+        "@pytest.mark.repo_guard('code')\ndef test_walks_src():\n"
+        "    assert list((REPO / 'src').rglob('*.py'))\n"
+        "@pytest.mark.repo_guard('code', 'process')\ndef test_lints_the_ledger():\n"
+        "    assert (REPO / 'workflow' / 'bug_registry.md').read_text()\n"
+        "    subprocess.run(['scripts/lint-gmd.sh'])\n"
+        "@pytest.mark.repo_guard('code', 'process')\ndef test_walks_the_tree():\n"
+        "    assert list(REPO.rglob('*'))\n"
+        "@pytest.mark.parametrize('case', [1])\n"
+        "@pytest.mark.repo_guard('code')\ndef test_parametrized(case, tmp_path):\n"
+        "    assert list((REPO / 'scripts').glob('*.sh'))\n", None),
+}
+
+
+@pytest.mark.parametrize("case", list(_LABEL_PLANTS))
+def test_the_label_census_flags_a_planted_label_that_does_not_cover_the_guard(case):
+    """chg-guards: a guard carries `code`, `process` or both (`@pytest.mark.repo_guard("code")`),
+    and a run takes it only when its diff touches a labelled area, so the census fails a label
+    that does not cover what the guard reads or runs. Each way: no label, an unknown label, a
+    `code` label on a ledger read or a template-text walk (process), a `process` label on a
+    src/ walk or a tests/ walk under a file mark (code), and a `process` label on a guard that
+    runs repo code (a script, the package, a fixture) are flagged; right labels are not."""
+    text, want = _LABEL_PLANTS[case]
+    gaps = _rg().label_gaps({"tests/test_planted.py": _LHEAD + text})
+    if want is None:
+        assert gaps == {}, gaps
+    else:
+        assert len(gaps) == 1 and want in next(iter(gaps.values())), gaps
+
+
+_SEL_G = """import subprocess
+import pytest
+from pathlib import Path
+REPO = Path(__file__).resolve().parents[1]
+
+
+@pytest.mark.repo_guard("code")
+def test_code_guard():
+    assert list((REPO / "src").rglob("*.py"))
+
+
+@pytest.mark.repo_guard("process")
+def test_docs_guard():
+    assert (REPO / "docs" / "a.md").read_text()
+
+
+@pytest.mark.repo_guard("process")
+def test_unseen_process_guard():
+    pass
+
+
+@pytest.mark.repo_guard("code", "process")
+def test_both_guard():
+    assert (REPO / "workflow" / "ledger.md").read_text()
+    subprocess.run(["true"])
+"""
+_SEL_H = """import pytest
+from pathlib import Path
+from tests import support
+REPO = Path(__file__).resolve().parents[1]
+
+
+@pytest.mark.repo_guard("process")
+def test_ledger_guard():
+    assert (REPO / "workflow" / "ledger.md").read_text() and support.X
+"""
+_G = "tests/test_g.py::"
+_ALL5 = [_G + "test_both_guard", _G + "test_code_guard", _G + "test_docs_guard",
+         _G + "test_unseen_process_guard", "tests/test_h.py::test_ledger_guard"]
+
+
+@pytest.mark.parametrize("change,mode,want", [
+    ("src/refmatrix/x.py", None, [_G + "test_both_guard", _G + "test_code_guard"]),
+    ("docs/a.md", None, [_G + "test_docs_guard", _G + "test_unseen_process_guard"]),
+    ("workflow/ledger.md", None, [_G + "test_both_guard", _G + "test_unseen_process_guard",
+                                  "tests/test_h.py::test_ledger_guard"]),
+    ("tests/test_h.py", None, ["tests/test_h.py::test_ledger_guard"]),
+    ("tests/support.py", None, ["tests/test_h.py::test_ledger_guard"]),
+    ("tests/test_other.py", None, []),
+    ("src/refmatrix/templates/skills/x/SKILL.md", None,
+     [_G + "test_both_guard", _G + "test_code_guard", _G + "test_unseen_process_guard"]),
+    ("docs/a.md", "--all", _ALL5),
+    ("docs/a.md", "no-master", _ALL5),
+    ("docs/a.md", "on-master", _ALL5),
+], ids=["code-only", "docs-only", "ledger-only", "its-own-file", "a-module-it-imports",
+        "another-test-file", "template-text-only", "all", "no-merge-base", "a-run-of-master"])
+def test_a_run_takes_the_guards_its_branch_diff_can_turn_red(tmp_path, change, mode, want):
+    """chg-guards (L609's cost: a guarded run 14-19 min): `scripts/repo-guards.py` adds a guard
+    when the branch's diff (`git merge-base master <sha>`..<sha>) touches what it reads, by its
+    labels: a code-only diff gets the `code` guards, a text-only diff the `process` guards whose
+    seen reads it touches (and those whose reads the census cannot see); a change to a guard's
+    own file or a tests/ module it imports adds it, another test file adds none. bug-722: a
+    template text under src/ is read by the code that renders it, so a template-only diff adds
+    the `code` guards too (`e831b2ad`: only the process guard with no seen read). `--all`
+    (`LANE_GUARDS=all`), a branch with no merge base with master and a run of master itself
+    (no change against it: the lead's run after a merge) add every guard. Line 2
+    names the diff base, the count and why. `2db3faf3`: every marked guard, whatever the diff."""
+    import subprocess
+    import sys
+    repo = tmp_path / "repo"
+    for rel, text in {"tests/test_g.py": _SEL_G, "tests/test_h.py": _SEL_H,
+                      "tests/support.py": "X = 1\n", "tests/test_other.py": "def test_o(): pass\n",
+                      "tests/test_plain.py": "def test_plain():\n    pass\n",
+                      "src/refmatrix/x.py": "X = 1\n", "docs/a.md": "a\n",
+                      "src/refmatrix/templates/skills/x/SKILL.md": "skill\n",
+                      "workflow/ledger.md": "l\n"}.items():
+        (repo / rel).parent.mkdir(parents=True, exist_ok=True)
+        (repo / rel).write_text(text)
+    git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@example.invalid",
+           "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null"]
+    subprocess.run(["git", "init", "-q", "-b", "master", str(repo)], check=True)
+    subprocess.run(git + ["add", "-A"], check=True)
+    subprocess.run(git + ["commit", "-q", "-m", "base"], check=True)
+    subprocess.run(git + ["checkout", "-q", "-b", "task"], check=True)
+    with open(repo / change, "a") as f:
+        f.write("# changed\n")
+    subprocess.run(git + ["commit", "-q", "-am", "the task's change"], check=True)
+    base = subprocess.run(git + ["rev-parse", "master"], capture_output=True, text=True,
+                          check=True).stdout.strip()
+    if mode == "no-master":
+        subprocess.run(git + ["branch", "-q", "-m", "master", "old"], check=True)
+    sha = subprocess.run(git + ["rev-parse", "HEAD"], capture_output=True, text=True,
+                         check=True).stdout.strip()
+    if mode == "on-master":
+        sha = base
+    r = subprocess.run([sys.executable, str(REPO / "scripts" / "repo-guards.py"),
+                        *(["--all"] if mode == "--all" else []), str(repo), sha,
+                        "tests/test_plain.py"], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    kind, why, *nodes = r.stdout.splitlines()
+    assert kind == "file" and sorted(nodes) == want, (why, nodes)
+    tail = f"{len(want)} of 5 marked guards, 0 already named"
+    hit = ("code+process" if change.startswith("src/refmatrix/templates/")
+           else "+".join(sorted(_rg().areas((change, "")))))
+    assert why == {None: f"# diff {base[:8]}..{sha[:8]}: 1 paths changed ({hit}); {tail}",
+                   "--all": f"# LANE_GUARDS=all: every guard, {tail}",
+                   "no-master": f"# no merge base with master at {sha[:8]}: every guard, {tail}",
+                   "on-master": f"# no change against master at {sha[:8]} (a run of master): "
+                                f"every guard, {tail}",
+                   }[mode], why
+
+
 def test_the_lane_helper_lists_the_marked_guards_a_run_does_not_name(tmp_path):
     """`scripts/repo-guards.py <repo> <sha> <args>`, the lane scripts' one source: at a commit it
     prints the run's kind, then each marked node (a test, or a marked file) the args do not
@@ -168,10 +353,11 @@ def test_the_lane_helper_lists_the_marked_guards_a_run_does_not_name(tmp_path):
     repo = tmp_path / "repo"
     (repo / "tests").mkdir(parents=True)
     (repo / "tests" / "test_g.py").write_text(
-        "import pytest\n\n@pytest.mark.repo_guard\ndef test_guard():\n    pass\n\n"
+        "import pytest\n\n@pytest.mark.repo_guard(\"code\")\ndef test_guard():\n    pass\n\n"
         "def test_other():\n    pass\n")
     (repo / "tests" / "test_f.py").write_text(
-        "import pytest\npytestmark = pytest.mark.repo_guard\n\ndef test_one():\n    pass\n")
+        "import pytest\npytestmark = pytest.mark.repo_guard(\"process\")\n\n"
+        "def test_one():\n    pass\n")
     (repo / "tests" / "test_plain.py").write_text("def test_plain():\n    pass\n")
     git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@example.invalid",
            "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null"]
@@ -182,10 +368,14 @@ def test_the_lane_helper_lists_the_marked_guards_a_run_does_not_name(tmp_path):
                          check=True).stdout.strip()
 
     def run(*args):
-        r = subprocess.run([sys.executable, str(REPO / "scripts" / "repo-guards.py"), str(repo),
-                            sha, *args], capture_output=True, text=True)
+        """`--all`: this test is about the kinds and the nodes the args already select; which
+        guards a diff takes is the test above's."""
+        r = subprocess.run([sys.executable, str(REPO / "scripts" / "repo-guards.py"), "--all",
+                            str(repo), sha, *args], capture_output=True, text=True)
         assert r.returncode == 0, r.stderr
-        return r.stdout.split()
+        lines = r.stdout.splitlines()
+        assert len(lines) >= 2 and lines[1].startswith("# "), lines
+        return lines[:1] + lines[2:]
 
     assert run("tests/test_plain.py") == ["file", "tests/test_f.py",
                                           "tests/test_g.py::test_guard"]

@@ -12,7 +12,7 @@ under `tests/`: `tests/test_task21_1_agent_usage_report.py` (+1 helper, +1 test)
 byte-identical to `c4b44d0` (`git diff c4b44d0 --stat` lists only the test file and logs).
 
 rel: implements -> [[task-t0-suite-trust-sweep#t0-8]]
-rel: derives-from -> [[bug_registry]] {bug: "bug-196"}
+rel: derives-from -> [[bug_registry]] {row=bug-196}
 
 ## Nodes and base E lines {#nodes}
 
@@ -119,7 +119,7 @@ The new node now opens with AC-8.1 on the frozen fixture: it copies `tests/fixtu
 and `commands=` lines are excluded. Then the synthetic AC-8.2 store replaces both logs. The AC-6
 tests are untouched (R8.3). Commit `099f90d`.
 
-rel: amends -> [[#nodes]] {ruling: "L130"}
+rel: amends -> [[#nodes]] {row=L130}
 
 | Run (file only, `lockf`-wrapped) | Log | Exit | Collected | Result | New node's E line |
 |------|-----|------|-----------|--------|-------------------|
@@ -147,7 +147,7 @@ new node at `:601`.
 Synced to GREEN `e314b19` (ff-only), then added six nodes (commit `aca629c`). Like the
 GREEN-tip fold they follow, they pass at `e314b19`. Each is proven by its mutation instead.
 
-rel: amends -> [[#mutations]] {ruling: "L143"}
+rel: amends -> [[#mutations]] {row=L143}
 
 | Node | Fixture |
 |------|---------|

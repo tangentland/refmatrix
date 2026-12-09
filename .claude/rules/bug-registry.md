@@ -21,7 +21,8 @@ registries). The threshold to log is LOW — when in doubt, log it.
   security or a cross-project leak (ch-bsd BULLSHIT and GATE hold merges as before). A row seen
   once stays logged and unscheduled, and is withdrawn once two releases pass without a second
   sighting. The search before logging is what shows a second sighting: a repeat logged as a new
-  row is a lost sighting.
+  row is a lost sighting. It covers the ch-bsd reports in `workflow/bullshit/` too: a MEH
+  finding stays in its report with no row until it is seen a second time (L610).
 - BEFORE writing a change, not only before fixing one: search `workflow/bug_registry.md` for the
   change's mechanism and its `Family`, not for its file names (`rmx grep` on the family and the
   root-cause words). Siblings share a mechanism, not a file (M8, L272). Before fixing any bug or

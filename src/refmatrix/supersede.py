@@ -16,8 +16,13 @@ What this module does, for the hook channels that push memories (`HOOK_CHANNELS`
    (an edge the graph holds for the original) the original stays, with `superseded by:`.
 2. The successor is deduplicated against the payload: when it is already there, the superseded
    memory is only dropped.
-3. A memory that is the target of an `amends` edge is still delivered, with one line naming its
-   amendment(s) by id (`amended_by`).
+3. A memory that is the target of an `amends` edge is delivered as it is. bug-325 gave it one
+   `amended by:` line; task 34.2 (D2, 2026-12-08) dropped that line from every push channel
+   (about 27 tokens a prompt on prompt_recall alone). The view still reads `amends` edges:
+   the memory index's rank rule reads them (`SupersedeView.amenders`), no push channel does.
+   Until plan-34 slice 6 folds amendments (`plan-34-negation#g6`; no task spec yet, bug-707),
+   a pushed amended memory does not say it is amended;
+   a pull of it (or of its amendment) still shows the `amends` edge.
 4. The delivered row/entry carries `superseded` (the retrieved memory's id), which the recall
    events writer logs, so U1's and 21.1's readers still see what was retrieved.
 
@@ -215,8 +220,9 @@ class _Cycle(Exception):
 class SupersedeView:
     """The `supersedes` / `amends` edges between memory rows of one store, read once.
 
-    `heads_of(mid)` follows every successor chain to its live heads; `amended_by(mid)` names
-    the amendments. Cycles found while resolving are collected in `cycles` (one entry per
+    `heads_of(mid)` follows every successor chain to its live heads; `amenders` maps a memory
+    to the memories that amend it, for the memory index's rank rule only (task 34.2 D2: no push
+    channel names an amendment). Cycles found while resolving are collected in `cycles` (one entry per
     distinct cycle) for the caller to say once. `skipped_endpoints` counts the edges whose
     source or target is not a memory row nor a node of one (bsd-325 r1 M3)."""
 
@@ -240,7 +246,9 @@ class SupersedeView:
         self.by_name = {n: i for i, n in self.names.items()}
 
     def __bool__(self) -> bool:
-        return bool(self.succ or self.amenders)
+        # Whether the push channels have anything to apply: a successor (task 34.2 D2: an
+        # amendment alone changes nothing a push delivers).
+        return bool(self.succ)
 
     def name(self, mid: int) -> str:
         return self.names.get(mid, str(mid))
@@ -276,9 +284,6 @@ class SupersedeView:
             return None
         return sorted(heads, key=self.name)
 
-    def amended_by(self, mid: int) -> "list[str]":
-        return sorted(self.name(a) for a in self.amenders.get(mid, ()))
-
     def cycle_lines(self) -> "list[str]":
         return [f"supersedes cycle among {', '.join(sorted(self.name(m) for m in c))}; "
                 f"delivered the original (bug-325)" for c in self.cycles]
@@ -300,18 +305,12 @@ def apply_to_rows(view: SupersedeView, rows: "list[dict]",
                   fetch: "Callable[[int], dict | None]", warnings: "list[str]") -> "tuple[list[dict], dict]":
     """A hook recall's final rows with every superseded PROJECT row replaced by its live heads
     (fetched by `fetch(id)` from the same store the view read), each head dropped when it is
-    already in the rows (the superseded row then only dropped), and every amended row carrying
-    `amended_by`. Global rows are left as they are: the view reads the project store, whose
+    already in the rows (the superseded row then only dropped). Global rows are left as they are: the view reads the project store, whose
     edges cannot name a global row. Returns `(rows, stats)`; a cycle is a `warnings` line."""
     stats = {"substituted": 0, "dropped": 0, "cycles": 0, "skipped_endpoints": 0}
     present = {int(r["id"]) for r in rows if r.get("id") is not None
                and (r.get("scope") or "project") == "project"}
     out: list[dict] = []
-
-    def amended(row: dict) -> dict:
-        amends = view.amended_by(int(row["id"]))
-        return {**row, "amended_by": amends} if amends else row
-
     for r in rows:
         rid = r.get("id")
         if rid is None or (r.get("scope") or "project") != "project":
@@ -319,7 +318,7 @@ def apply_to_rows(view: SupersedeView, rows: "list[dict]",
             continue
         heads = view.heads_of(int(rid))
         if heads is None:
-            out.append(amended(r))
+            out.append(r)
             continue
         new = [h for h in heads if h not in present]
         if not new:
@@ -329,9 +328,9 @@ def apply_to_rows(view: SupersedeView, rows: "list[dict]",
             # `h` is a memory row of the snapshot the view was read from (`fetch` reads the
             # same handle), so it resolves.
             m = fetch(h)
-            out.append(amended({**{k: v for k, v in r.items() if k not in m}, **m,
-                                "scope": r.get("scope") or "project",
-                                "superseded": r.get("name")}))
+            out.append({**{k: v for k, v in r.items() if k not in m}, **m,
+                        "scope": r.get("scope") or "project",
+                        "superseded": r.get("name")})
             present.add(h)
         stats["substituted"] += 1
     stats["cycles"] = len(view.cycles)
@@ -384,7 +383,6 @@ def apply_to_bundle(view: SupersedeView, store: "Store", bundle) -> "dict":
       dedup, which keys on the head's name once substituted);
     - an entry in a TYPED group keeps the original and gains `superseded_by` (the edge is the
       original's; the successor does not hold it);
-    - a whole memory (row or `#root`) that is amended gains `amended_by`;
     - the anchor gets the same pointers (a prompt that names a memory gets that memory, with
       the line an entry would carry).
 
@@ -397,26 +395,22 @@ def apply_to_bundle(view: SupersedeView, store: "Store", bundle) -> "dict":
     keys = {e.entity.name.removesuffix("#root") for es in bundle.groups.values() for e in es}
     if a is not None:
         keys.add(a.name.removesuffix("#root"))
-        mid, whole = view.target(a)
+        mid, _whole = view.target(a)
         if mid is not None:
             heads = view.heads_of(mid)
             if heads:
                 bundle.anchor_superseded_by = [view.name(h) for h in heads]
                 stats["marked"] += 1
-            elif whole and view.amended_by(mid):
-                bundle.anchor_amended_by = view.amended_by(mid)
     for ln in list(bundle.groups):
         typed = ln not in UNTYPED_GROUPS
         kept = []
         for e in bundle.groups[ln]:
-            mid, whole = view.target(e.entity)
+            mid, _whole = view.target(e.entity)
             if mid is None:
                 kept.append(e)
                 continue
             heads = view.heads_of(mid)
             if heads is None:
-                if whole and view.amended_by(mid):
-                    e.amended_by = view.amended_by(mid)
                 kept.append(e)
                 continue
             if typed:
@@ -435,8 +429,6 @@ def apply_to_bundle(view: SupersedeView, store: "Store", bundle) -> "dict":
                                                       node=e.entity.kind != "memory"),
                                   linkage=e.linkage, weight=e.weight, body=body,
                                   superseded=view.name(mid))
-                if view.amended_by(h):
-                    ne.amended_by = view.amended_by(h)
                 keys.add(view.name(h))
                 kept.append(ne)
             stats["substituted"] += 1

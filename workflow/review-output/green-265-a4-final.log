@@ -1,0 +1,141 @@
+# local-lane slot=rmxtest6 sha=a786dbe9a82bea8bbed52b4b4cb77caa58435edc start=2026-12-08 18:16:54 load={ 4.96 4.98 6.93 }
+# local-lane repo guards added: 142 by scripts/repo-guards.py
+pyc-guard: recompiled 53 timestamp pyc(s) under /Users/rmxtest6/lane/runs.noindex/green-265-a4-final.oJm4/src/refmatrix as checked-hash (bug-037)
+................................................FE...................... [  7%]
+........................................................................ [ 14%]
+........................................................................ [ 21%]
+........................................................................ [ 28%]
+........................................................................ [ 35%]
+................................x....................................... [ 42%]
+........................................................................ [ 49%]
+........................................................................ [ 56%]
+........................................................................ [ 63%]
+........................................................................ [ 71%]
+........................................................................ [ 78%]
+........................................................................ [ 85%]
+........................................................................ [ 92%]
+........................................................................ [ 99%]
+.....                                                                    [100%]
+==================================== ERRORS ====================================
+______ ERROR at teardown of test_every_organise_hint_works[caller-store] _______
+SandboxViolation in a child process (it exited 86; its spawner did not fail the test): 5759	tests/test_memory_organise.py::test_every_organise_hint_works[caller-store]	tests/test_memory_organise.py::test_every_organise_hint_works[caller-store]	subprocess.Popen	launchctl bootstrap	-
+=================================== FAILURES ===================================
+_________________ test_every_organise_hint_works[caller-store] _________________
+
+org = Org(base=PosixPath('/private/tmp/rmx-0ggvgg3z/t/o265-74nmudya'), home=PosixPath('/private/tmp/rmx-0ggvgg3z/t/o265-74nm...beta/.refmatrix'), 'gamma': PosixPath('/private/tmp/rmx-0ggvgg3z/t/o265-74nmudya/gamma/.refmatrix')}, pids={}, held={})
+cls = 'caller-store'
+
+    @pytest.mark.parametrize("cls", sorted(__import__(
+        "refmatrix.memory_organise", fromlist=["ORGANISE_LINES"]).ORGANISE_LINES))
+    def test_every_organise_hint_works(org, cls):
+        """Derived from `memory_organise.ORGANISE_LINES` (a class with no plant fails): each class
+        is planted on a real state through the CLI, its line is found as the table renders it, and
+        its route, run as printed in the dir it names, does what the line says.
+    
+        - `daemon-down`: beta's daemon is stopped. `--apply` prints the line (`run` apply); its
+          `rmx daemon start` in beta's dir starts it, and the apply run again succeeds. The
+          daemon is stopped again: `--rollback` prints it (`run` rollback), the route, and the
+          rollback run again restores the dir.
+        - `deferred-check`: R11's deferred bridge (a real ingest job parked at its first yield):
+          the printed `--check`, run as printed, is red (exit 1) until a bridge has run, green
+          after one.
+        - `caller-store`: gamma is neither supervised nor registered and the caller stands in it.
+          Its `rmx daemon launchctl install`, run as printed in gamma's dir against a fake
+          `launchctl` (launchd, the process boundary), supervises it: the apply run again
+          resolves gamma and, with no daemon up, is refused by the `daemon-down` line naming
+          gamma's dir; nothing changes."""
+        from refmatrix import memory_organise as mo
+        if cls == "daemon-down":
+            org.start("beta")
+            org.stop("beta")
+            mem = fill_memdir(org.memdir("beta"))
+            before = snapshot(mem)
+            cp = org.organise(mem, "--apply", caller="beta")
+            assert cp.returncode == 2, said(cp)
+            m = _table_line(cls, _out(cp))
+            assert m.group("run") == "apply", m.group(0)
+            _follow_daemon_start(org, "beta", m, cls)
+            ap = org.organise(mem, "--apply", "--json", caller="beta")
+            assert ap.returncode == 0, said(ap)
+            arc = as_json(ap)["backup"]
+            org.stop("beta")
+            rb = org.organise(mem, "--rollback", arc, caller="beta")
+            assert rb.returncode == 2, said(rb)
+            m = _table_line(cls, _out(rb))
+            assert m.group("run") == "rollback", m.group(0)
+            _follow_daemon_start(org, "beta", m, cls)
+            rb = org.organise(mem, "--rollback", arc, caller="beta")
+            assert rb.returncode == 0, said(rb)
+            bad = _restored(before, snapshot(mem))
+            assert not bad, f"the rollback run again did not restore the dir:\n{bad}"
+            return
+        if cls == "deferred-check":
+            root = org.roots["beta"]
+            hd = HeldWriterDaemon(root, flush_s=3600, yield_gate=True)
+            org.held["beta"] = hd
+            rmx_sandbox.register_spawn(hd.pid, root, "26.5 GREEN hint test: beta's held writer")
+            mem = fill_memdir(org.memdir("beta"), check_clean=True)
+            org.bridge("beta", mem)
+            r = dm.call(root, "partition_add", {"name": "cards"}, timeout=HANG_GUARD_S)
+            assert r.get("ok"), r
+            hd.park()
+            r = dm.call(root, "ingest_gmd_start", {"targets": [str(_cards(org.base))],
+                                                   "partition": "cards"}, timeout=HANG_GUARD_S)
+            assert r.get("ok") and r["result"].get("job_id"), r
+            job = r["result"]["job_id"]
+            wait_for(lambda: hd.parked() is not None or _job_status(root, job) != "running",
+                     what="the held ingest job to park at its first yield")
+            assert hd.parked() is not None, f"the job ended ({_job_status(root, job)}) unparked"
+            cp = org.organise(mem, "--apply", RMX_BRIDGE_WAIT_S="0.5")
+            hd.unpark()
+            wait_for(lambda: _job_status(root, job) != "running", what=f"ingest job {job} to end")
+            assert cp.returncode == 0, said(cp)
+            m = _table_line(cls, cp.stdout)
+            assert shlex.split(m.group("memdir")) == [str(mem)], m.group(0)
+            routes = re.findall(r"`(rmx [^`]+)`", m.group(0))
+            assert len(routes) == 1, routes
+            red = org.run_shell(routes[0], caller="beta")
+            assert red.returncode == 1, f"the printed check is not red before a bridge:\n{said(red)}"
+            br = org.rmx("ingest-gmd", "--as-memory", str(mem), caller="beta")
+            assert br.returncode == 0, said(br)
+            green = org.run_shell(routes[0], caller="beta")
+            assert green.returncode == 0, f"the printed check is red after a bridge:\n{said(green)}"
+            return
+        if cls == "caller-store":
+            from tests.fake_rmx import identity_binary
+            gamma = org.add_store("gamma", register=False)
+            mem = fill_memdir(org.memdir("gamma"))
+            before = snapshot(mem)
+            cp = org.organise(mem, "--apply", caller="gamma")
+            assert cp.returncode == 2, said(cp)
+            m = _table_line(cls, _out(cp))
+            assert Path(m.group("caller")) == gamma, m.group(0)
+            routes = re.findall(r"`(rmx [^`]+)`", m.group(0))
+            assert routes == ["rmx daemon launchctl install"], routes
+            where = Path(shlex.split(m.group("dir"))[0])
+            assert where == gamma.parent, (where, gamma.parent)
+            # launchd is the process boundary: a fake `launchctl` first on PATH, and the plist
+            # rendered against a binary that answers the deployed identity (`RMX_BIN`)
+            fake = _fake_launchctl(org.base)
+            ident = identity_binary(org.base, dev_tree=False)
+            inst = subprocess.run(["/bin/bash", "-c", routes[0]], cwd=str(where),
+                                  env=org.env("gamma", RMX_BIN=str(ident),
+                                              PATH=f"{fake}{os.pathsep}{os.environ['PATH']}"),
+                                  capture_output=True, text=True, timeout=HANG_GUARD_S)
+>           assert inst.returncode == 0, f"`{routes[0]}` in {where}:\n{said(inst)}"
+E           AssertionError: `rmx daemon launchctl install` in /private/tmp/rmx-0ggvgg3z/t/o265-74nmudya/gamma:
+E             exit 86
+E             --- stdout ---
+E             
+E             --- stderr ---
+E             SandboxViolation: subprocess.Popen on live target launchctl bootstrap (test tests/test_memory_organise.py::test_every_organise_hint_works[caller-store]; sandbox /private/tmp/rmx-0ggvgg3z)
+E             
+E           assert 86 == 0
+E            +  where 86 = CompletedProcess(args=['/bin/bash', '-c', 'rmx daemon launchctl install'], returncode=86, stdout='', stderr='SandboxVi...est tests/test_memory_organise.py::test_every_organise_hint_works[caller-store]; sandbox /private/tmp/rmx-0ggvgg3z)\n').returncode
+
+tests/test_memory_organise.py:1249: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_memory_organise.py::test_every_organise_hint_works[caller-store]
+ERROR tests/test_memory_organise.py::test_every_organise_hint_works[caller-store]
+1 failed, 1010 passed, 1 xfailed, 1 error in 1429.67s (0:23:49)
+exit 1

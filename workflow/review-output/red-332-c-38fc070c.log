@@ -1,0 +1,439 @@
+# mini-lane slot=rmxtest1 sha=38fc070ce186c2f092c650b3c46d1666c7b7a17b host=mini.local macOS 15.3.2 py=Python 3.14.10 venv=.venv-lane start=2026-12-08 00:31:53 load={ 1.46 2.27 2.09 } nofile=65536
+# mini-lane repo guards added: 0 (a task run: LANE_GUARDS=1 adds them)
+pyc-guard: recompiled 52 timestamp pyc(s) under /Users/rmxtest1/lane/runs/red-332-c-38fc070c.Fuv0/src/refmatrix as checked-hash (bug-037)
+FFFFFFFFFF                                                               [100%]
+=================================== FAILURES ===================================
+__________ test_readers_see_the_same_rows_across_a_rotation[cli-log] ___________
+
+store = PosixPath('/private/tmp/rmx-k0iwf6j3/r/1/.refmatrix'), case = 'cli-log'
+
+    @pytest.mark.parametrize("case", list(_R6_ROTATION) + [f"split-{s}" for s in _SPLIT_STATES])
+    def test_readers_see_the_same_rows_across_a_rotation(store, case):
+        """AC-7 (D5). Every reader goes through `jsonl_ledger.class_files`: the same rows after a
+        close as before it (`rmx cli-log`, `rmx telemetry`, `rmx telemetry --agent-usage`,
+        `delivered_in_session` across the segment edge; the rotated state is built on disk as a
+        close leaves it, RED's pick Q5), and each row once at every step of a split, each state
+        built on disk: `.rotating` alone; its `.seq` written; some segments written (their rows
+        are still in `.rotating`); `.rotating` removed; `.seq` removed."""
+        root = store
+        if not case.startswith("split-"):
+            cls = _R6_ROTATION[case]
+            stamps = [T.NOW61 - 3600 + 30 * k for k in range(40)]
+            T.write_rows(root / cls, cls, stamps)
+            if case == "agent-usage":
+                T.write_rows(root / "query.log", "query.log", stamps)
+            before = _read(root, case)
+            assert before, f"{case}: the reader found nothing before the rotation"
+            _split_live(root, cls, 25)
+            after = _read(root, case)
+>           assert after == before, f"{case}: rows lost or doubled across a rotation"
+E           AssertionError: cli-log: rows lost or doubled across a rotation
+E           assert [25, 26, 27, 28, 29, 30, ...] == [0, 1, 2, 3, 4, 5, ...]
+E             
+E             At index 0 diff: 25 != 0
+E             Right contains 25 more items, first extra item: 15
+E             Use -v to get more diff
+
+tests/test_telemetry_retention.py:620: AssertionError
+_________ test_readers_see_the_same_rows_across_a_rotation[telemetry] __________
+
+store = PosixPath('/private/tmp/rmx-k0iwf6j3/r/2/.refmatrix')
+case = 'telemetry'
+
+    @pytest.mark.parametrize("case", list(_R6_ROTATION) + [f"split-{s}" for s in _SPLIT_STATES])
+    def test_readers_see_the_same_rows_across_a_rotation(store, case):
+        """AC-7 (D5). Every reader goes through `jsonl_ledger.class_files`: the same rows after a
+        close as before it (`rmx cli-log`, `rmx telemetry`, `rmx telemetry --agent-usage`,
+        `delivered_in_session` across the segment edge; the rotated state is built on disk as a
+        close leaves it, RED's pick Q5), and each row once at every step of a split, each state
+        built on disk: `.rotating` alone; its `.seq` written; some segments written (their rows
+        are still in `.rotating`); `.rotating` removed; `.seq` removed."""
+        root = store
+        if not case.startswith("split-"):
+            cls = _R6_ROTATION[case]
+            stamps = [T.NOW61 - 3600 + 30 * k for k in range(40)]
+            T.write_rows(root / cls, cls, stamps)
+            if case == "agent-usage":
+                T.write_rows(root / "query.log", "query.log", stamps)
+            before = _read(root, case)
+            assert before, f"{case}: the reader found nothing before the rotation"
+            _split_live(root, cls, 25)
+            after = _read(root, case)
+>           assert after == before, f"{case}: rows lost or doubled across a rotation"
+E           AssertionError: telemetry: rows lost or doubled across a rotation
+E           assert 15 == 40
+
+tests/test_telemetry_retention.py:620: AssertionError
+________ test_readers_see_the_same_rows_across_a_rotation[agent-usage] _________
+
+store = PosixPath('/private/tmp/rmx-k0iwf6j3/r/3/.refmatrix')
+case = 'agent-usage'
+
+    @pytest.mark.parametrize("case", list(_R6_ROTATION) + [f"split-{s}" for s in _SPLIT_STATES])
+    def test_readers_see_the_same_rows_across_a_rotation(store, case):
+        """AC-7 (D5). Every reader goes through `jsonl_ledger.class_files`: the same rows after a
+        close as before it (`rmx cli-log`, `rmx telemetry`, `rmx telemetry --agent-usage`,
+        `delivered_in_session` across the segment edge; the rotated state is built on disk as a
+        close leaves it, RED's pick Q5), and each row once at every step of a split, each state
+        built on disk: `.rotating` alone; its `.seq` written; some segments written (their rows
+        are still in `.rotating`); `.rotating` removed; `.seq` removed."""
+        root = store
+        if not case.startswith("split-"):
+            cls = _R6_ROTATION[case]
+            stamps = [T.NOW61 - 3600 + 30 * k for k in range(40)]
+            T.write_rows(root / cls, cls, stamps)
+            if case == "agent-usage":
+                T.write_rows(root / "query.log", "query.log", stamps)
+            before = _read(root, case)
+            assert before, f"{case}: the reader found nothing before the rotation"
+            _split_live(root, cls, 25)
+            after = _read(root, case)
+>           assert after == before, f"{case}: rows lost or doubled across a rotation"
+E           AssertionError: agent-usage: rows lost or doubled across a rotation
+E           assert 'agent usage ...ent events.\n' == 'agent usage ...ent events.\n'
+E             
+E             Skipping 669 identical leading characters in diff, use -v to show
+E             Skipping 120 identical trailing characters in diff, use -v to show
+E             - malformed=40 unparsea
+E             ?           ^^
+E             + malformed=15 unparsea
+E             ?           ^^
+
+tests/test_telemetry_retention.py:620: AssertionError
+_________ test_readers_see_the_same_rows_across_a_rotation[delivered] __________
+
+store = PosixPath('/private/tmp/rmx-k0iwf6j3/r/4/.refmatrix')
+case = 'delivered'
+
+    @pytest.mark.parametrize("case", list(_R6_ROTATION) + [f"split-{s}" for s in _SPLIT_STATES])
+    def test_readers_see_the_same_rows_across_a_rotation(store, case):
+        """AC-7 (D5). Every reader goes through `jsonl_ledger.class_files`: the same rows after a
+        close as before it (`rmx cli-log`, `rmx telemetry`, `rmx telemetry --agent-usage`,
+        `delivered_in_session` across the segment edge; the rotated state is built on disk as a
+        close leaves it, RED's pick Q5), and each row once at every step of a split, each state
+        built on disk: `.rotating` alone; its `.seq` written; some segments written (their rows
+        are still in `.rotating`); `.rotating` removed; `.seq` removed."""
+        root = store
+        if not case.startswith("split-"):
+            cls = _R6_ROTATION[case]
+            stamps = [T.NOW61 - 3600 + 30 * k for k in range(40)]
+            T.write_rows(root / cls, cls, stamps)
+            if case == "agent-usage":
+                T.write_rows(root / "query.log", "query.log", stamps)
+            before = _read(root, case)
+            assert before, f"{case}: the reader found nothing before the rotation"
+            _split_live(root, cls, 25)
+            after = _read(root, case)
+>           assert after == before, f"{case}: rows lost or doubled across a rotation"
+E           AssertionError: delivered: rows lost or doubled across a rotation
+E           assert [('memory_pro...roject'), ...] == [('memory_pro...roject'), ...]
+E             
+E             At index 0 diff: ('memory_probe_25', 'memory', 'project') != ('memory_probe_0', 'memory', 'project')
+E             Right contains 25 more items, first extra item: ('memory_probe_22', 'memory', 'project')
+E             Use -v to get more diff
+
+tests/test_telemetry_retention.py:620: AssertionError
+____ test_readers_see_the_same_rows_across_a_rotation[split-rotating-alone] ____
+
+store = PosixPath('/private/tmp/rmx-k0iwf6j3/r/5/.refmatrix')
+case = 'split-rotating-alone'
+
+    @pytest.mark.parametrize("case", list(_R6_ROTATION) + [f"split-{s}" for s in _SPLIT_STATES])
+    def test_readers_see_the_same_rows_across_a_rotation(store, case):
+        """AC-7 (D5). Every reader goes through `jsonl_ledger.class_files`: the same rows after a
+        close as before it (`rmx cli-log`, `rmx telemetry`, `rmx telemetry --agent-usage`,
+        `delivered_in_session` across the segment edge; the rotated state is built on disk as a
+        close leaves it, RED's pick Q5), and each row once at every step of a split, each state
+        built on disk: `.rotating` alone; its `.seq` written; some segments written (their rows
+        are still in `.rotating`); `.rotating` removed; `.seq` removed."""
+        root = store
+        if not case.startswith("split-"):
+            cls = _R6_ROTATION[case]
+            stamps = [T.NOW61 - 3600 + 30 * k for k in range(40)]
+            T.write_rows(root / cls, cls, stamps)
+            if case == "agent-usage":
+                T.write_rows(root / "query.log", "query.log", stamps)
+            before = _read(root, case)
+            assert before, f"{case}: the reader found nothing before the rotation"
+            _split_live(root, cls, 25)
+            after = _read(root, case)
+            assert after == before, f"{case}: rows lost or doubled across a rotation"
+            return
+        state = case[len("split-"):]
+        stamps = [T.NOW61 - 7200 + 10 * k for k in range(150)]
+        lines = [T.line("cli.log", ts, k) for k, ts in enumerate(stamps)]
+        _seg_file(root, "cli.log", 1).write_text("".join(lines[:20]), encoding="utf-8")
+        if state in ("rotating-alone", "seq-written", "some-segments"):
+            (root / "cli.log.rotating").write_text("".join(lines[20:140]), encoding="utf-8")
+        if state in ("seq-written", "some-segments", "rotating-removed"):
+            (root / "cli.log.rotating.seq").write_text("2\n", encoding="utf-8")
+        done = {"some-segments": 1, "rotating-removed": 3, "seq-removed": 3}.get(state, 0)
+        for k in range(done):
+            _seg_file(root, "cli.log", 2 + k).write_text(
+                "".join(lines[20 + 40 * k:60 + 40 * k]), encoding="utf-8")
+        (root / "cli.log").write_text("".join(lines[140:]), encoding="utf-8")
+        got = _cli_log_probes(root)
+        twice = len(got) - len(set(got))
+        lost = 150 - len(set(got))
+>       assert not twice and not lost, (
+            f"{state}: {twice} rows read twice and {lost} lost during a split")
+E       AssertionError: rotating-alone: 0 rows read twice and 140 lost during a split
+E       assert (not 0 and not 140)
+
+tests/test_telemetry_retention.py:638: AssertionError
+_____ test_readers_see_the_same_rows_across_a_rotation[split-seq-written] ______
+
+store = PosixPath('/private/tmp/rmx-k0iwf6j3/r/6/.refmatrix')
+case = 'split-seq-written'
+
+    @pytest.mark.parametrize("case", list(_R6_ROTATION) + [f"split-{s}" for s in _SPLIT_STATES])
+    def test_readers_see_the_same_rows_across_a_rotation(store, case):
+        """AC-7 (D5). Every reader goes through `jsonl_ledger.class_files`: the same rows after a
+        close as before it (`rmx cli-log`, `rmx telemetry`, `rmx telemetry --agent-usage`,
+        `delivered_in_session` across the segment edge; the rotated state is built on disk as a
+        close leaves it, RED's pick Q5), and each row once at every step of a split, each state
+        built on disk: `.rotating` alone; its `.seq` written; some segments written (their rows
+        are still in `.rotating`); `.rotating` removed; `.seq` removed."""
+        root = store
+        if not case.startswith("split-"):
+            cls = _R6_ROTATION[case]
+            stamps = [T.NOW61 - 3600 + 30 * k for k in range(40)]
+            T.write_rows(root / cls, cls, stamps)
+            if case == "agent-usage":
+                T.write_rows(root / "query.log", "query.log", stamps)
+            before = _read(root, case)
+            assert before, f"{case}: the reader found nothing before the rotation"
+            _split_live(root, cls, 25)
+            after = _read(root, case)
+            assert after == before, f"{case}: rows lost or doubled across a rotation"
+            return
+        state = case[len("split-"):]
+        stamps = [T.NOW61 - 7200 + 10 * k for k in range(150)]
+        lines = [T.line("cli.log", ts, k) for k, ts in enumerate(stamps)]
+        _seg_file(root, "cli.log", 1).write_text("".join(lines[:20]), encoding="utf-8")
+        if state in ("rotating-alone", "seq-written", "some-segments"):
+            (root / "cli.log.rotating").write_text("".join(lines[20:140]), encoding="utf-8")
+        if state in ("seq-written", "some-segments", "rotating-removed"):
+            (root / "cli.log.rotating.seq").write_text("2\n", encoding="utf-8")
+        done = {"some-segments": 1, "rotating-removed": 3, "seq-removed": 3}.get(state, 0)
+        for k in range(done):
+            _seg_file(root, "cli.log", 2 + k).write_text(
+                "".join(lines[20 + 40 * k:60 + 40 * k]), encoding="utf-8")
+        (root / "cli.log").write_text("".join(lines[140:]), encoding="utf-8")
+        got = _cli_log_probes(root)
+        twice = len(got) - len(set(got))
+        lost = 150 - len(set(got))
+>       assert not twice and not lost, (
+            f"{state}: {twice} rows read twice and {lost} lost during a split")
+E       AssertionError: seq-written: 0 rows read twice and 140 lost during a split
+E       assert (not 0 and not 140)
+
+tests/test_telemetry_retention.py:638: AssertionError
+____ test_readers_see_the_same_rows_across_a_rotation[split-some-segments] _____
+
+store = PosixPath('/private/tmp/rmx-k0iwf6j3/r/7/.refmatrix')
+case = 'split-some-segments'
+
+    @pytest.mark.parametrize("case", list(_R6_ROTATION) + [f"split-{s}" for s in _SPLIT_STATES])
+    def test_readers_see_the_same_rows_across_a_rotation(store, case):
+        """AC-7 (D5). Every reader goes through `jsonl_ledger.class_files`: the same rows after a
+        close as before it (`rmx cli-log`, `rmx telemetry`, `rmx telemetry --agent-usage`,
+        `delivered_in_session` across the segment edge; the rotated state is built on disk as a
+        close leaves it, RED's pick Q5), and each row once at every step of a split, each state
+        built on disk: `.rotating` alone; its `.seq` written; some segments written (their rows
+        are still in `.rotating`); `.rotating` removed; `.seq` removed."""
+        root = store
+        if not case.startswith("split-"):
+            cls = _R6_ROTATION[case]
+            stamps = [T.NOW61 - 3600 + 30 * k for k in range(40)]
+            T.write_rows(root / cls, cls, stamps)
+            if case == "agent-usage":
+                T.write_rows(root / "query.log", "query.log", stamps)
+            before = _read(root, case)
+            assert before, f"{case}: the reader found nothing before the rotation"
+            _split_live(root, cls, 25)
+            after = _read(root, case)
+            assert after == before, f"{case}: rows lost or doubled across a rotation"
+            return
+        state = case[len("split-"):]
+        stamps = [T.NOW61 - 7200 + 10 * k for k in range(150)]
+        lines = [T.line("cli.log", ts, k) for k, ts in enumerate(stamps)]
+        _seg_file(root, "cli.log", 1).write_text("".join(lines[:20]), encoding="utf-8")
+        if state in ("rotating-alone", "seq-written", "some-segments"):
+            (root / "cli.log.rotating").write_text("".join(lines[20:140]), encoding="utf-8")
+        if state in ("seq-written", "some-segments", "rotating-removed"):
+            (root / "cli.log.rotating.seq").write_text("2\n", encoding="utf-8")
+        done = {"some-segments": 1, "rotating-removed": 3, "seq-removed": 3}.get(state, 0)
+        for k in range(done):
+            _seg_file(root, "cli.log", 2 + k).write_text(
+                "".join(lines[20 + 40 * k:60 + 40 * k]), encoding="utf-8")
+        (root / "cli.log").write_text("".join(lines[140:]), encoding="utf-8")
+        got = _cli_log_probes(root)
+        twice = len(got) - len(set(got))
+        lost = 150 - len(set(got))
+>       assert not twice and not lost, (
+            f"{state}: {twice} rows read twice and {lost} lost during a split")
+E       AssertionError: some-segments: 0 rows read twice and 140 lost during a split
+E       assert (not 0 and not 140)
+
+tests/test_telemetry_retention.py:638: AssertionError
+___ test_readers_see_the_same_rows_across_a_rotation[split-rotating-removed] ___
+
+store = PosixPath('/private/tmp/rmx-k0iwf6j3/r/8/.refmatrix')
+case = 'split-rotating-removed'
+
+    @pytest.mark.parametrize("case", list(_R6_ROTATION) + [f"split-{s}" for s in _SPLIT_STATES])
+    def test_readers_see_the_same_rows_across_a_rotation(store, case):
+        """AC-7 (D5). Every reader goes through `jsonl_ledger.class_files`: the same rows after a
+        close as before it (`rmx cli-log`, `rmx telemetry`, `rmx telemetry --agent-usage`,
+        `delivered_in_session` across the segment edge; the rotated state is built on disk as a
+        close leaves it, RED's pick Q5), and each row once at every step of a split, each state
+        built on disk: `.rotating` alone; its `.seq` written; some segments written (their rows
+        are still in `.rotating`); `.rotating` removed; `.seq` removed."""
+        root = store
+        if not case.startswith("split-"):
+            cls = _R6_ROTATION[case]
+            stamps = [T.NOW61 - 3600 + 30 * k for k in range(40)]
+            T.write_rows(root / cls, cls, stamps)
+            if case == "agent-usage":
+                T.write_rows(root / "query.log", "query.log", stamps)
+            before = _read(root, case)
+            assert before, f"{case}: the reader found nothing before the rotation"
+            _split_live(root, cls, 25)
+            after = _read(root, case)
+            assert after == before, f"{case}: rows lost or doubled across a rotation"
+            return
+        state = case[len("split-"):]
+        stamps = [T.NOW61 - 7200 + 10 * k for k in range(150)]
+        lines = [T.line("cli.log", ts, k) for k, ts in enumerate(stamps)]
+        _seg_file(root, "cli.log", 1).write_text("".join(lines[:20]), encoding="utf-8")
+        if state in ("rotating-alone", "seq-written", "some-segments"):
+            (root / "cli.log.rotating").write_text("".join(lines[20:140]), encoding="utf-8")
+        if state in ("seq-written", "some-segments", "rotating-removed"):
+            (root / "cli.log.rotating.seq").write_text("2\n", encoding="utf-8")
+        done = {"some-segments": 1, "rotating-removed": 3, "seq-removed": 3}.get(state, 0)
+        for k in range(done):
+            _seg_file(root, "cli.log", 2 + k).write_text(
+                "".join(lines[20 + 40 * k:60 + 40 * k]), encoding="utf-8")
+        (root / "cli.log").write_text("".join(lines[140:]), encoding="utf-8")
+        got = _cli_log_probes(root)
+        twice = len(got) - len(set(got))
+        lost = 150 - len(set(got))
+>       assert not twice and not lost, (
+            f"{state}: {twice} rows read twice and {lost} lost during a split")
+E       AssertionError: rotating-removed: 0 rows read twice and 140 lost during a split
+E       assert (not 0 and not 140)
+
+tests/test_telemetry_retention.py:638: AssertionError
+_____ test_readers_see_the_same_rows_across_a_rotation[split-seq-removed] ______
+
+store = PosixPath('/private/tmp/rmx-k0iwf6j3/r/9/.refmatrix')
+case = 'split-seq-removed'
+
+    @pytest.mark.parametrize("case", list(_R6_ROTATION) + [f"split-{s}" for s in _SPLIT_STATES])
+    def test_readers_see_the_same_rows_across_a_rotation(store, case):
+        """AC-7 (D5). Every reader goes through `jsonl_ledger.class_files`: the same rows after a
+        close as before it (`rmx cli-log`, `rmx telemetry`, `rmx telemetry --agent-usage`,
+        `delivered_in_session` across the segment edge; the rotated state is built on disk as a
+        close leaves it, RED's pick Q5), and each row once at every step of a split, each state
+        built on disk: `.rotating` alone; its `.seq` written; some segments written (their rows
+        are still in `.rotating`); `.rotating` removed; `.seq` removed."""
+        root = store
+        if not case.startswith("split-"):
+            cls = _R6_ROTATION[case]
+            stamps = [T.NOW61 - 3600 + 30 * k for k in range(40)]
+            T.write_rows(root / cls, cls, stamps)
+            if case == "agent-usage":
+                T.write_rows(root / "query.log", "query.log", stamps)
+            before = _read(root, case)
+            assert before, f"{case}: the reader found nothing before the rotation"
+            _split_live(root, cls, 25)
+            after = _read(root, case)
+            assert after == before, f"{case}: rows lost or doubled across a rotation"
+            return
+        state = case[len("split-"):]
+        stamps = [T.NOW61 - 7200 + 10 * k for k in range(150)]
+        lines = [T.line("cli.log", ts, k) for k, ts in enumerate(stamps)]
+        _seg_file(root, "cli.log", 1).write_text("".join(lines[:20]), encoding="utf-8")
+        if state in ("rotating-alone", "seq-written", "some-segments"):
+            (root / "cli.log.rotating").write_text("".join(lines[20:140]), encoding="utf-8")
+        if state in ("seq-written", "some-segments", "rotating-removed"):
+            (root / "cli.log.rotating.seq").write_text("2\n", encoding="utf-8")
+        done = {"some-segments": 1, "rotating-removed": 3, "seq-removed": 3}.get(state, 0)
+        for k in range(done):
+            _seg_file(root, "cli.log", 2 + k).write_text(
+                "".join(lines[20 + 40 * k:60 + 40 * k]), encoding="utf-8")
+        (root / "cli.log").write_text("".join(lines[140:]), encoding="utf-8")
+        got = _cli_log_probes(root)
+        twice = len(got) - len(set(got))
+        lost = 150 - len(set(got))
+>       assert not twice and not lost, (
+            f"{state}: {twice} rows read twice and {lost} lost during a split")
+E       AssertionError: seq-removed: 0 rows read twice and 140 lost during a split
+E       assert (not 0 and not 140)
+
+tests/test_telemetry_retention.py:638: AssertionError
+_________ test_an_append_during_a_rotation_is_kept[wrapper-lock-held] __________
+
+store = PosixPath('/private/tmp/rmx-k0iwf6j3/r/10/.refmatrix')
+tmp_path = PosixPath('/private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/pytest-of-rmxtest1/pytest-683/test_an_append_during_a_rotati0')
+case = 'wrapper-lock-held'
+
+    @pytest.mark.parametrize("case", ["cli-row-lock-held", "wrapper-lock-held", "lockf-missing",
+                                      "quote-bytes", "fresh-store", "python-writer-bytes"])
+    def test_an_append_during_a_rotation_is_kept(store, tmp_path, case):
+        """AC-6 (D1). Every writer appends under the ledger's lock (`jsonl_ledger.locked`, held
+        here by the test): an `rmx` process's `cli.log` row waits for it; the bash wrapper's
+        (`hooks._counted`'s failure path, `/usr/bin/lockf -s -t 2 9`) waits for it; with `lockf`
+        missing the wrapper says so on stderr and still appends (the faked boundary: the rendered
+        `/usr/bin/lockf` path pointed at a missing file, `workflow/test_mock_registry.md`); a cause
+        holding `'`, `%` and `"` is written byte for byte as today (a guard that passes at HEAD); in
+        a fresh store with no lock file the wrapper creates it and writes its row; each Python
+        writer's row bytes are today's (a guard: `json.dumps` order and escaping, never `append`'s
+        sorted keys)."""
+        root = store
+        hf = root / "hook_failures.jsonl"
+        if case == "cli-row-lock-held":
+            log = root / "cli.log"
+            n0 = _rows_now(log)
+            with jsonl_ledger.locked(log):
+                p = subprocess.Popen([h.rmx_bin(), "cli-log", "-n", "1"], env=h.rmx_env(root),
+                                     cwd=str(root.parent), stdout=subprocess.DEVNULL,
+                                     stderr=subprocess.DEVNULL)
+                time.sleep(4.0)
+                during = _rows_now(log)
+            assert p.wait(timeout=60) == 0
+            assert during == n0, "rmx appended a cli.log row while the test held the ledger lock"
+            assert _rows_now(log) == n0 + 1, "the waiting cli.log row was lost after the release"
+            return
+        if case in ("wrapper-lock-held", "lockf-missing"):
+            cmd = T.counted_cmd(root, _cause(tmp_path, "Error: No such command 'agent'."))
+            if case == "lockf-missing":
+                assert "/usr/bin/lockf -s -t 2 9" in cmd, (
+                    f"the wrapper's failure path takes no lock (no `/usr/bin/lockf`): {cmd[-400:]}")
+                cmd = cmd.replace("/usr/bin/lockf", str(tmp_path / "no-such-lockf"))
+            n0 = _rows_now(hf)
+            with jsonl_ledger.locked(hf):
+                p = subprocess.Popen(["/bin/bash", "-c", cmd], env=h.rmx_env(root),
+                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+                time.sleep(1.2)
+                during = _rows_now(hf)
+                if case == "wrapper-lock-held":
+>                   assert during == n0, "wrapper appended while the ledger lock was held"
+E                   AssertionError: wrapper appended while the ledger lock was held
+E                   assert 1 == 0
+
+tests/test_telemetry_retention.py:502: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_telemetry_retention.py::test_readers_see_the_same_rows_across_a_rotation[cli-log]
+FAILED tests/test_telemetry_retention.py::test_readers_see_the_same_rows_across_a_rotation[telemetry]
+FAILED tests/test_telemetry_retention.py::test_readers_see_the_same_rows_across_a_rotation[agent-usage]
+FAILED tests/test_telemetry_retention.py::test_readers_see_the_same_rows_across_a_rotation[delivered]
+FAILED tests/test_telemetry_retention.py::test_readers_see_the_same_rows_across_a_rotation[split-rotating-alone]
+FAILED tests/test_telemetry_retention.py::test_readers_see_the_same_rows_across_a_rotation[split-seq-written]
+FAILED tests/test_telemetry_retention.py::test_readers_see_the_same_rows_across_a_rotation[split-some-segments]
+FAILED tests/test_telemetry_retention.py::test_readers_see_the_same_rows_across_a_rotation[split-rotating-removed]
+FAILED tests/test_telemetry_retention.py::test_readers_see_the_same_rows_across_a_rotation[split-seq-removed]
+FAILED tests/test_telemetry_retention.py::test_an_append_during_a_rotation_is_kept[wrapper-lock-held]
+10 failed in 5.20s
+exit 1

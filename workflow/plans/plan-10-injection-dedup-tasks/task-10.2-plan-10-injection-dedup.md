@@ -43,7 +43,7 @@ rel: derives-from -> [[measurement-injection-already-held-2026-11-13#design-repl
 rel: related-to -> [[task-21.5-tool-used-signal]]
 rel: related-to -> [[exploration-handhold-outcome-experiment#assignment]]
 rel: depends-on -> [[open-questions]]
-rel: depends-on -> [[plan-of-plans#decisions]] {row: "plan-10 · bands"}
+rel: depends-on -> [[plan-of-plans#decisions]] {row="plan-10 · bands"}
 
 ## Why {#why}
 

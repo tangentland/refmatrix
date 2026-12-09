@@ -446,9 +446,13 @@ def pytest_configure(config):
         "them; its in-process inner-session violations are expected. Nothing else is exempt.")
     config.addinivalue_line(
         "markers",
-        "repo_guard: a test that reads the repo's own tree (bug-417). scripts/lane-local.sh and "
-        "lane-mini.sh add every marked test to every run (scripts/repo-guards.py), so no verify "
-        "set omits it; tests/test_repo_guards.py fails a tree reader without the mark.")
+        "repo_guard(*labels): a test that reads the repo's own tree (bug-417), labelled "
+        "\"code\" and/or \"process\" by what a change must touch to turn it red. "
+        "scripts/lane-local.sh and lane-mini.sh add a marked test to a run that names a whole "
+        "test file when the branch's diff touches what it reads (scripts/repo-guards.py); "
+        "LANE_GUARDS=all adds every one (the nightly, the release), LANE_GUARDS=0 none (a run "
+        "before the final one, L609); tests/test_repo_guards.py fails a tree reader without the "
+        "mark or with labels that do not cover what it reads or runs.")
     for t in _tiering.TIERS:
         config.addinivalue_line(
             "markers", f"tier_{t}: run tier {t!r}, set on every item by tests/tiering.py::tier_of "

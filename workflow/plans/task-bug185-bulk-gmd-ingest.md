@@ -49,7 +49,7 @@ metadata:
 > Blocks: [[task-23.3-sync-between-file-yield#ac-4b]] (needs this task's bulk path and its
 > per-document entry points, [[#r7]], to go GREEN).
 
-rel: derives-from -> [[bug_registry]] {bug: "bug-185"}
+rel: derives-from -> [[bug_registry]] {row=bug-185}
 rel: derives-from -> [[bsd-plan23-3-5-freshness-62a2465#b1]]
 rel: evidence-for -> [[bsd-plan23-3-5-freshness-62a2465#p-gmd-cost]]
 rel: depends-on -> [[task-bug178-bulk-write-helper]]
@@ -59,8 +59,7 @@ rel: derives-from -> [[plan-review-2026-11-13#lead]]
 rel: related-to -> [[task-23.3-sync-between-file-yield#r1]]
 rel: reinforces -> [[feedback_converge_repeated_shapes]]
 rel: related-to -> [[feedback_go_no_go_ranges_not_predrop]]
-rel: implements -> [[bug_registry]] {bug: "bug-186"}
-rel: implements -> [[bug_registry]] {bug: "bug-221"}
+rel: implements -> [[bug_registry]] {row="bug-186, bug-221"}
 rel: depends-on -> [[task-31.1-frontmatter-type-refusal]]
 rel: depends-on -> [[task-31.6-one-wikilink-resolver]]
 
@@ -1098,7 +1097,7 @@ and [[#ac-11]] proves (c) on the v1 → v2 fixture. The problem and the options 
 are kept below as history. The recommended option 1 was adopted, except for its
 "outside replay" half. {#open-replay-216-resolved}
 
-rel: depends-on -> [[task-bug216-rule-docs-in-graph]] {req: "R13"}
+rel: depends-on -> [[task-bug216-rule-docs-in-graph]] {req=R13}
 
 [[#r3]] (c) could not hold on the job-path v1 → v2 fixture once bug-216 was merged, for a
 cause outside this task ([[#rev-round-2-facts]]):
@@ -1238,7 +1237,7 @@ which option 2 can livelock.
 
 Three team-lead messages, 2026-11-13, after the first round-2 draft (`f9c2fa7`):
 
-rel: implements -> [[bug_registry]] {bug: "bug-221"}
+rel: implements -> [[bug_registry]] {row=bug-221}
 
 | input | answered at | rationale |
 |---|---|---|

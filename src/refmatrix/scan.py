@@ -1088,8 +1088,8 @@ def scan_prompt(
         if cb.groups:
             cbundle = cb
 
-    # bug-325 (Q88 = a, L254): superseded memories are replaced by their live successor and
-    # amended ones carry a pointer, on every bundle this hook renders. One view per call, read
+    # bug-325 (Q88 = a, L254): superseded memories are replaced by their live successor on
+    # every bundle this hook renders (an amended one carries no pointer since task 34.2 D2). One view per call, read
     # lazily from the store the bundles came from; cycles are said once and counted in
     # `trace["supersede"]` (the generated command sends stderr to /dev/null, so the call's
     # query.log row carries the count).
@@ -1110,7 +1110,27 @@ def scan_prompt(
         for k in ("substituted", "dropped", "marked"):
             sup_stats[k] += st[k]
 
+    # Task 34.2 D3: the memory bodies this hook renders lose their `rel:` edge lines, per
+    # bundle, after `_live` (so a substituted successor's body is stripped too) and before the
+    # render and the capture; the count is the call's `edge_lines_removed` (0 included).
+    from refmatrix.gmd_syntax import strip_edge_lines
+    edge_removed = [0]
+
+    def _strip(b) -> None:
+        """The anchor's body and every entry's body (memory `content`, Q322 = a), as cut by
+        `build_context`'s byte budget (D3 `#d3-cut`: the marker stays)."""
+        if b.anchor_body:
+            b.anchor_body, n = strip_edge_lines(b.anchor_body)
+            edge_removed[0] += n
+        for es in b.groups.values():
+            for e in es:
+                if e.body:
+                    e.body, n = strip_edge_lines(e.body)
+                    edge_removed[0] += n
+
     def _say_cycles() -> None:
+        if trace is not None:
+            trace["edge_lines_removed"] = edge_removed[0]
         if sup_view:
             sup_stats["cycles"] = len(sup_view[0].cycles)
             sup_stats["skipped_endpoints"] = sup_view[0].skipped_endpoints
@@ -1297,6 +1317,7 @@ def scan_prompt(
                 continue
             _retrieve(b)
             _live(b)
+            _strip(b)
             ok, removed = _drop_shown(b)
             if not ok:
                 continue
@@ -1517,6 +1538,7 @@ def scan_prompt(
     if cbundle is not None:
         _retrieve(cbundle)
         _live(cbundle)
+        _strip(cbundle)
         ok, removed = _drop_shown(cbundle)
         if ok:
             _add_section(_content_header(), cbundle, kind="content", dedup_rows=removed)

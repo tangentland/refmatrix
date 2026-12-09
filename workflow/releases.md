@@ -1,5 +1,5 @@
 ---
-gmd: "0.1"
+gmd: "0.2"
 id: release-plan
 title: "Release plan: the releases ahead"
 tags: [planning, releases]
@@ -15,7 +15,7 @@ rel: part-of -> [[plan-of-plans]]
 rel: depends-on -> [[orchestration#release]]
 rel: depends-on -> [[ledger-rulings]]
 
-Moved out of [[plan-of-plans#queue]] on 2026-11-26 (the user, 2026-11-26: "move the releases out as well"). The queue rows in [[plan-of-plans]] name the release each task ships in; this file holds the order, what each release holds, its gate and its state. A release that ships moves to [[pop-finished]] and is deleted here, in one commit. {#moved}
+Moved out of [[plan-of-plans#queue]] on 2026-11-26 (the user, 2026-11-26: "move the releases out as well"). The queue rows in [[plan-of-plans]] name the release each task ships in; this file holds the order, what each release holds, its gate and its state. Each release is a record (task 35.3, L546), `workflow/pop/releases/<version>.md` (id `pop/releases/<version>`), and the two release tables below are views over them: a queued release has a `state`, a proposed one a `theme` and no `state`. A release's cells change by `tools/gmd/gmd attr set workflow/pop/releases/<v>.md#<v> …` and a render (`./scripts/lint-gmd.sh` by hand); a proposed release becomes the next one when it gets a `state` (it leaves the proposed view and joins the queued one). A release that ships has its record moved whole by `git mv` to `workflow/finished/pop/releases/` (its id kept) with one line in [[pop-finished]], in one commit; a view region is never edited by hand. {#moved}
 
 ## Releases {#queue-releases}
 
@@ -27,10 +27,14 @@ step 1b's walk of [[bsd-open-findings]], the full suite once on merged `master` 
 compared by E line with the last release's log (L404), the tag `rmx--v<version>` by
 `claude plugin tag mod` (L500 q4), then its `#checklist-deploy`. {#queue-releases-lead}
 
+<!-- gmd:view from=pop/releases/ where=state cols=release,holds,state,fixed-by head="release,holds,state,fixed by" sort=order,@anchor -->
+
 | release | holds | state | fixed by |
 |---|---|---|---|
-| **0.94.0** | **row 6b**, the bug-fix release (L504), with plan-35's 35.0, 35.3 and 35.4 and plan-33's 33.1 and 33.2 first (L534, L535), plan-34's 34.2, CF2 (0930-CF1's class fix, L545) and 26.5 `rmx memory organise` (L548); 29b and 34.1 moved to 0.95.0 (L549): [[plan-of-plans#queue]] | **queued** (POP rows 6b, 35, 1o). Inside the release (L549): the token savers first (plan-35, plan-33), then 26.5, CF2 (after 26.5, L548), 34.2 and 6b's fix groups (re-sorted under L599, fix at the second sighting: 13 groups, 26 rows, [[6b-triage#resort-l599]]; with bug-668), and last bug-667 (prose wikilinks as edges to their resolved node, L598); the deploy runs `rmx ingest` per project after the relaunch (bug-672: the old sync's leftovers heal only on a re-derive); the full suite once on merged `master` as the gate (and 29b's baseline for 0.95.0); one release pass, one deploy | L504-L510; POP rows 6b, 29b |
+| **0.94.0** | **row 6b**, the bug-fix release (L504), with plan-35's 35.0, 35.3 and 35.4 and plan-33's 33.1 and 33.2 first (L534, L535), plan-34's 34.2, CF2 (0930-CF1's class fix, L545) and 26.5 `rmx memory organise` (L548); 29b and 34.1 moved to 0.95.0 (L549): [[plan-of-plans#queue]] | **cut** (`ba6a285a`; release pass bsd-0940 GO; the user's go L623); **full suite red** (full-0940: 19 failed; 18 regressions from the range, all passing at `rmx--v0.93.2`, plus bug-589's load flake): all fixed and merged: bug-732 (fix-0940a), bug-733 (fix-0940b), bug-734 and bug-735 (fix-0940c), each re-run by its own tests with guards (L404); **the user's go after the suite: L624**; **next:** the deploy in the order below, then the tag at the deployed sha. **The deploy, in order:** pull, relaunch, hub and fleet steps; merge fix-677 (`75c93ab3`) and fix-680's template-versions check (chg-lc `1a91dbe0`; closes 680-B1, 680-B2); the clone-row cleanup after the first post-deploy flush (it also removes the 96 tracked paths under `/Volumes/littlebig/` that a stamp clear would strand, bug-729); `rmx ingest` per fleet project (bug-672); on this store `rmx reingest --force --no-sessions` for bug-667's node edges (it re-derives every file and holds the writer meanwhile; its time on the live store is unmeasured, the GMD leg alone took 22 min on a copy); never `rmx vacuum` (bug-724); then 35.0's rebuild check | L504-L510; POP rows 6b, 29b |
 | **Row 7's releases** | the mod work (row 7, L361); plan-34's slices 1b, 1c, 2b, 2c and 3-7 beside it (L499, L508); the plan tasks 6b's triage places after row 7 | [[plan-of-plans#queue]] row 7; grouped into releases when row 7's specs are approved | L361, L505, L508, L509 |
+
+<!-- gmd:view-end -->
 
 **Shipped:** 0.85.0 (R0) to 0.88.0 as they stood in
 [[finished-pop-rewrites#release-plan-pre-mod]]; 0.90.1 to 0.90.4 in
@@ -67,6 +71,8 @@ outside strict xfails that name a bug. {#proposed-1-0-promise}
 so rmx's own development gets the faster operations soonest; row 7 follows at once, then graph
 integrity (L515). {#proposed-1-0-rule}
 
+<!-- gmd:view from=pop/releases/ where=theme;!state cols=release,theme,holds sort=order,@anchor -->
+
 | release | theme | holds |
 |---|---|---|
 | **0.95.0** | efficiency: the performance release and the store's format | **first, row 29b** (29.5b, the giant-module split, L509): alone, on 0.94.0's full suite as its baseline, then the full suite again (L549); plan-34's 34.1 (L549); then a profiling pass (it also owns the budget-latency guard task: bug-666 and bug-671 are the family's second prose-only rows) over rmx's hot paths on the product path (the mod's calls and hooks, recall, context, sync and ingest, daemon ops), measured before and after, and the fixes it finds; plan-30's materialisation (30.0-30.6 with G30); plan-23's bounded writes (23.4's measurement first); plan-18 (18.1's measurement re-taken first) and plan-17 (L512); the pre-split rows trigger read after 30.5, built here if it fires (L512 idea 4) |
@@ -76,6 +82,8 @@ integrity (L515). {#proposed-1-0-rule}
 | **0.99.0** | the release candidate | no new feature: the registry drained to the cut's bar; the README and `docs/`; the fresh install from the marketplace; one ch-bsd pass over `v0.91.0..0.99.0`; the upgrade from every fleet store's version tested |
 | **0.99.1-0.99.3** | the mop-up and the proving group (L511 q4) | fixes only, each deployed to the fleet; the soak is these releases, not a day count |
 | **1.0.0** | the cut | the last 0.99.x, once it found no new BULLSHIT, GATE or data-loss bug; the tag `rmx--v1.0.0`; the user pushes |
+
+<!-- gmd:view-end -->
 
 Row 7 and 0.95.0 are the likeliest to need two releases. With four numbers for four themes, a
 split means two themes share a release; the triage sizes each one to fit. {#proposed-1-0-table}

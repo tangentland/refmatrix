@@ -388,3 +388,42 @@ def test_rmx_json_keeps_the_stderr_warning_beside_a_list_payload(tmp_path):
     assert ws == ["rerank skipped: probe gave up; hits unreranked"]
     assert _run.payload_reranked(payload) is False
     assert _run.payload_reranked([{"name": "s1", "reranked": True}]) is True
+
+
+# ---- task 33.2 R12 (AC-12, D10; Q287 = a, Q288 = a) ---------------------------------------------
+
+@pytest.mark.parametrize("kind", ["scan", "context"])
+def test_query_log_keeps_no_prompt_text(kind):
+    """A `scan` row's `body` was the raw UserPromptSubmit prompt (5.8 MiB of `query.log`, prompt
+    text kept). It is written as null with `body_sha256` and `body_len`; every other kind keeps
+    its body (two `rmx telemetry` reports read it). Through the generated scan-prompt command as
+    Claude Code runs it, and `rmx context` for the kept body."""
+    import hashlib
+    import os
+    from tests import task21_1_support as h
+    root = Path(os.environ["REFMATRIX_ROOT"])
+    prompt = "please refactor the zebraquokka parser before lunch"
+    if kind == "scan":
+        cmd = h.generated_cmd(root, "UserPromptSubmit", "scan-prompt")
+        env_in = {"session_id": "r332scan01", "prompt": prompt,
+                  "hook_event_name": "UserPromptSubmit", "cwd": str(root.parent),
+                  "transcript_path": ""}
+        r = h.run_hook_bytes(cmd, root=root, envelope=env_in, timeout=180, RMX_RERANK="0")
+        assert r.returncode == 0, r.stderr.decode("utf-8", "replace")[-1500:]
+    else:
+        r = h.run_rmx(["context", "zebraquokka parser"], root=root, timeout=180)
+        assert r.returncode == 0, r.stdout + r.stderr
+    raw = (root / tel.LOG_NAME).read_text(encoding="utf-8")
+    rows = [json.loads(ln) for ln in raw.splitlines() if ln.strip()]
+    mine = [x for x in rows if x.get("kind") == kind]
+    assert mine, f"no {kind} row in query.log: {rows}"
+    row = mine[-1]
+    if kind == "context":
+        assert row.get("body") == "zebraquokka parser", f"the context row lost its body: {row}"
+        return
+    assert "zebraquokka" not in raw, f"prompt text in query.log: {row}"
+    assert row.get("body") is None, row
+    assert row.get("body_len") == len(prompt) or row.get("body_len") == len(prompt.encode()), row
+    assert len(str(row.get("body_sha256") or "")) == 64, row
+    assert row["body_sha256"] in (hashlib.sha256(prompt.encode()).hexdigest(),
+                                  hashlib.sha256(prompt[:200].encode()).hexdigest()), row

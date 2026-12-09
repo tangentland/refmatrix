@@ -1,0 +1,266 @@
+# local-lane slot=rmxtest6 sha=80e25e9ff9b91fe05b32df16ea003805debf82bd start=2026-12-08 16:28:25 load={ 7.84 6.61 6.00 }
+# local-lane repo guards added: 141 by scripts/repo-guards.py
+pyc-guard: recompiled 53 timestamp pyc(s) under /Users/rmxtest6/lane/runs.noindex/red-265-r9.o6VS/src/refmatrix as checked-hash (bug-037)
+............................................FFFF...............F........ [  7%]
+........................................................................ [ 14%]
+........................................................................ [ 22%]
+........................................F............................... [ 29%]
+.............................................................x.......... [ 37%]
+........................................................................ [ 44%]
+........................................................................ [ 51%]
+........................................................................ [ 59%]
+........................................................................ [ 66%]
+........................................................................ [ 74%]
+........................................................................ [ 81%]
+........................................................................ [ 89%]
+........................................................................ [ 96%]
+..................................                                       [100%]
+=================================== FAILURES ===================================
+______________ test_rollback_keeps_a_write_made_during_the_apply _______________
+
+org = Org(base=PosixPath('/private/tmp/rmx-hxptbs6f/t/o265-3864fmls'), home=PosixPath('/private/tmp/rmx-hxptbs6f/t/o265-3864...trix'), 'beta': PosixPath('/private/tmp/rmx-hxptbs6f/t/o265-3864fmls/beta/.refmatrix')}, pids={'beta': 96390}, held={})
+
+    def test_rollback_keeps_a_write_made_during_the_apply(org):
+        """265-B1 (spec `#d6-record`, AC-4 step 3's "a save-state or an agent may write during the
+        run"). A real writer process waits for the apply's first move, then rewrites the file the
+        apply moves LAST (the probe q2 shape, an atomic rename). Its bytes move with the file; the
+        printed rollback must keep them: kept current (a flat archive: at its archive path) with the
+        `kept current` line and the archive copy aside, never restored over. The record must be what
+        the apply wrote (the backup manifest's sha for a move), not the disk after the last move. The
+        first 15 moves are tracked (`git mv`, a process each), so the window between the first move
+        and the last is wide. E at d48720ad: the writer's bytes are restored over."""
+        org.start("beta")
+        # A flat dir of top-level files only (the probe's live shape: every file at the top), so the
+        # last move is a top-level file: 120 feedback memories and three save-states.
+        mem = org.memdir("beta")
+        _many(mem, 120)
+        for i, day in enumerate(("2026-11-01", "2026-11-02", "2026-11-03")):
+            gmd(mem, f"savestate_b1_{i}.md", mtype=RS, updated=day)
+        pre = org.organise(mem, "--json")
+        assert pre.returncode == 0, said(pre)
+        moves = as_json(pre)["plan"]["moves"]
+        assert len(moves) >= 100, f"fixture: {len(moves)} moves"
+        _track(org, mem, [m["from"] for m in moves[:15]])
+        target, trigger = moves[-1]["from"], mem / moves[0]["to"]
+        assert "/" not in target, f"fixture: the last move {target} is not a top-level file"
+        token = "amber-writer-265b1"
+        writer = subprocess.Popen(
+            [sys.executable, "-c", _WRITER, str(trigger), str(mem / target), token],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        try:
+            ap = org.organise(mem, "--apply")
+            wout, werr = writer.communicate(timeout=HANG_GUARD_S)
+        finally:
+            if writer.poll() is None:
+                writer.kill()
+                writer.wait(timeout=HANG_GUARD_S)
+        assert writer.returncode == 0 and wout.startswith("wrote"), f"writer: {wout} {werr}"
+        assert ap.returncode in (0, 3), said(ap)
+        moved_to = mem / moves[-1]["to"]
+        assert moved_to.is_file() and token in moved_to.read_text(encoding="utf-8"), \
+            f"fixture: the write did not land before {target}'s move (the race was lost)"
+        line = _rollback_line(ap.stdout)
+        assert line, f"no rollback line:\n{said(ap)}"
+        rb = org.run_shell(line)
+        assert rb.returncode in (0, 3), said(rb)
+        kept = mem / target
+>       assert kept.is_file() and token in kept.read_text(encoding="utf-8"), (
+            f"265-B1: the write made during the apply was restored over at {target}: the rollback "
+            f"read it as the apply's output\n{said(rb)}")
+E       AssertionError: 265-B1: the write made during the apply was restored over at savestate_b1_2.md: the rollback read it as the apply's output
+E         exit 3
+E         --- stdout ---
+E         jects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/feedback_bulk_055.md projects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/feedback_bulk_056.md projects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/feedback_bulk_057.md projects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/feedback_bulk_058.md projects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/feedback_bulk_059.md projects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/feedback_bulk_060.md projects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/feedback_bulk_061.md projects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/feedback_bulk_062.md projects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/feedback_bulk_063.md projects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/feedback_bulk_064.md projects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/feedback_bulk_065.md projects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/feedback_bulk_066.md projects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/feedback_bulk_067.md projects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/feedback_bulk_068.md projects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/feedback_bulk_069.md projects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/feedback_bulk_070.md projects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/feedback_bulk_071.md projects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/feedback_bulk_072.md projects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/feedback_bulk_073.md projects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/feedback_bulk_074.md projects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/feedback_bulk_075.md projects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/feedback_bulk_076.md projects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/feedback_bulk_077.md projects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/feedback_bulk_078.md projects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/feedback_bulk_079.md projects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/feedback_bulk_080.md projects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/feedback_bulk_081.md projects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/feedback_bulk_082.md projects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/feedback_bulk_083.md projects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/feedback_bulk_084.md projects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/feedback_bulk_085.md projects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/feedback_bulk_086.md projects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/feedback_bulk_087.md projects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/feedback_bulk_088.md projects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/feedback_bulk_089.md projects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/feedback_bulk_090.md projects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/feedback_bulk_091.md projects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/feedback_bulk_092.md projects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/feedback_bulk_093.md projects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/feedback_bulk_094.md projects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/feedback_bulk_095.md projects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/feedback_bulk_096.md projects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/feedback_bulk_097.md projects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/feedback_bulk_098.md projects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/feedback_bulk_099.md projects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/feedback_bulk_100.md projects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/feedback_bulk_101.md projects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/feedback_bulk_102.md projects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/feedback_bulk_103.md projects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/feedback_bulk_104.md projects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/feedback_bulk_105.md projects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/feedback_bulk_106.md projects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/feedback_bulk_107.md projects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/feedback_bulk_108.md projects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/feedback_bulk_109.md projects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/feedback_bulk_110.md projects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/feedback_bulk_111.md projects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/feedback_bulk_112.md projects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/feedback_bulk_113.md projects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/feedback_bulk_114.md projects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/feedback_bulk_115.md projects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/feedback_bulk_116.md projects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/feedback_bulk_117.md projects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/feedback_bulk_118.md projects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/feedback_bulk_119.md projects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/savestate_b1_0.md projects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/savestate_b1_1.md projects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/savestate_b1_2.md projects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/savestates/savestate_b1_0.md projects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/savestates/savestate_b1_1.md projects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/savestates/savestate_b1_2.md
+E         status: staged (exit 3)
+E         
+E         --- stderr ---
+E         
+E       assert (True and 'amber-writer-265b1' in '---\ngmd: "0.1"\nid: savestate_b1_2\ntitle: "savestate_b1_2"\ntags: [session]\nmetadata:\n  node_type: memory\n  type...eated: 2026-11-01\n  updated: 2026-11-03\n---\n\n# savestate_b1_2 {#root}\n\nThe 26.5 fixture memory savestate_b1_2.\n')
+E        +  where True = is_file()
+E        +    where is_file = PosixPath('/private/tmp/rmx-hxptbs6f/t/o265-3864fmls/h/.claude/projects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/savestate_b1_2.md').is_file
+E        +  and   '---\ngmd: "0.1"\nid: savestate_b1_2\ntitle: "savestate_b1_2"\ntags: [session]\nmetadata:\n  node_type: memory\n  type...eated: 2026-11-01\n  updated: 2026-11-03\n---\n\n# savestate_b1_2 {#root}\n\nThe 26.5 fixture memory savestate_b1_2.\n' = read_text(encoding='utf-8')
+E        +    where read_text = PosixPath('/private/tmp/rmx-hxptbs6f/t/o265-3864fmls/h/.claude/projects/-private-tmp-rmx-hxptbs6f-t-o265-3864fmls-beta/memory/savestate_b1_2.md').read_text
+
+tests/test_memory_organise.py:974: AssertionError
+__________________ test_rollback_stages_only_what_git_tracked __________________
+
+org = Org(base=PosixPath('/private/tmp/rmx-hxptbs6f/t/o265-lqlbpe4b'), home=PosixPath('/private/tmp/rmx-hxptbs6f/t/o265-lqlb...trix'), 'beta': PosixPath('/private/tmp/rmx-hxptbs6f/t/o265-lqlbpe4b/beta/.refmatrix')}, pids={'beta': 97997}, held={})
+
+    def test_rollback_stages_only_what_git_tracked(org):
+        """265-S1 (AC-5 "stages its moves and restored files", the lead's reading): in a repo that
+        tracks 2 of the memdir's files, the rollback stages the inverse of what the apply staged,
+        tracked paths only. After the apply and the rollback no untracked file shows a new `A`,
+        the untracked files stay untracked, and the printed commit names only tracked paths.
+        E at d48720ad: every restored untracked file is staged `A`."""
+        org.start("beta")
+        mem = fill_memdir(org.memdir("beta"))
+        top = _track(org, mem, ["MEMORY.md", "feedback_alpha.md"])
+        mrel = str(mem.relative_to(top))
+        tracked = set(_git(top, "ls-files", "--", mrel).split())
+        ap = org.organise(mem, "--apply", "--json")
+        assert ap.returncode == 3, said(ap)
+        arc = as_json(ap)["backup"]
+        rb = org.organise(mem, "--rollback", arc, "--json")
+        assert rb.returncode == 3, said(rb)
+        res = as_json(rb)
+        status = _git(top, "status", "--porcelain=v1", "--untracked-files=all").splitlines()
+        added = [ln for ln in status if ln[0] == "A" and ln[3:].startswith(mrel)
+                 and ln[3:].split(" -> ")[-1] not in tracked]
+>       assert not added, ("265-S1: the rollback staged untracked files as new additions:\n"
+                           + "\n".join(added[:20]) + f"\n({len(added)} in all)")
+E       AssertionError: 265-S1: the rollback staged untracked files as new additions:
+E         A  projects/-private-tmp-rmx-hxptbs6f-t-o265-lqlbpe4b-beta/memory/.memory_hooks.json
+E         A  projects/-private-tmp-rmx-hxptbs6f-t-o265-lqlbpe4b-beta/memory/feedback_bare_type.md
+E         A  projects/-private-tmp-rmx-hxptbs6f-t-o265-lqlbpe4b-beta/memory/feedback_beta.md
+E         A  projects/-private-tmp-rmx-hxptbs6f-t-o265-lqlbpe4b-beta/memory/project_one.md
+E         A  projects/-private-tmp-rmx-hxptbs6f-t-o265-lqlbpe4b-beta/memory/project_two.md
+E         A  projects/-private-tmp-rmx-hxptbs6f-t-o265-lqlbpe4b-beta/memory/savestate_s1.md
+E         A  projects/-private-tmp-rmx-hxptbs6f-t-o265-lqlbpe4b-beta/memory/savestate_s2.md
+E         A  projects/-private-tmp-rmx-hxptbs6f-t-o265-lqlbpe4b-beta/memory/savestate_s3.md
+E         A  projects/-private-tmp-rmx-hxptbs6f-t-o265-lqlbpe4b-beta/memory/topics/topic_note.md
+E         (9 in all)
+E       assert not ['A  projects/-private-tmp-rmx-hxptbs6f-t-o265-lqlbpe4b-beta/memory/.memory_hooks.json', 'A  projects/-private-tmp-rmx...-beta/memory/project_two.md', 'A  projects/-private-tmp-rmx-hxptbs6f-t-o265-lqlbpe4b-beta/memory/savestate_s1.md', ...]
+
+tests/test_memory_organise.py:1004: AssertionError
+_________________ test_an_interrupted_apply_names_its_rollback _________________
+
+org = Org(base=PosixPath('/private/tmp/rmx-hxptbs6f/t/o265-dbtxlcks'), home=PosixPath('/private/tmp/rmx-hxptbs6f/t/o265-dbtx...trix'), 'beta': PosixPath('/private/tmp/rmx-hxptbs6f/t/o265-dbtxlcks/beta/.refmatrix')}, pids={'beta': 98673}, held={})
+
+    def test_an_interrupted_apply_names_its_rollback(org):
+        """265-S2 (AC-8: "with any failure after the backup, the apply prints `rollback: …`"). A
+        real SIGINT to the CLI once the first move has landed (after the backup): stderr names the
+        archive and the rollback command, and that command, run as printed, restores the dir.
+        E at d48720ad: `Aborted!` and no rollback line."""
+        import signal
+        from tests.task21_1_support import rmx_bin
+        org.start("beta")
+        mem = fill_memdir(org.memdir("beta"))
+        _many(mem, 120)
+        pre = org.organise(mem, "--json")
+        assert pre.returncode == 0, said(pre)
+        trigger = mem / as_json(pre)["plan"]["moves"][0]["to"]
+        before = snapshot(mem)
+        proc = subprocess.Popen([rmx_bin(), "memory", "organise", str(mem), "--apply"],
+                                env=org.env("alpha"), cwd=str(org.roots["alpha"].parent),
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        try:
+            wait_for(lambda: trigger.exists() or proc.poll() is not None,
+                     what="the apply's first move", interval=0.0005)
+            assert proc.poll() is None, "fixture: the apply ended before the interrupt"
+            os.kill(proc.pid, signal.SIGINT)
+            out, err = proc.communicate(timeout=HANG_GUARD_S)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait(timeout=HANG_GUARD_S)
+        arcs = org.archives()
+        assert len(arcs) == 1, f"fixture: the interrupt did not come after the backup: {arcs}"
+        text = f"exit {proc.returncode}\n--- stdout ---\n{out[-3000:]}\n--- stderr ---\n{err[-3000:]}"
+        line = _rollback_line(err)
+>       assert line and str(arcs[0]) in err, \
+            f"265-S2: an interrupted apply named no rollback command on stderr\n{text}"
+E       AssertionError: 265-S2: an interrupted apply named no rollback command on stderr
+E         exit 1
+E         --- stdout ---
+E         
+E         --- stderr ---
+E         
+E         Aborted!
+E         
+E       assert (None)
+
+tests/test_memory_organise.py:1044: AssertionError
+________ test_rollback_restores_the_archive_mtime_of_an_unchanged_file _________
+
+org = Org(base=PosixPath('/private/tmp/rmx-hxptbs6f/t/o265-srbiuc1_'), home=PosixPath('/private/tmp/rmx-hxptbs6f/t/o265-srbi...trix'), 'beta': PosixPath('/private/tmp/rmx-hxptbs6f/t/o265-srbiuc1_/beta/.refmatrix')}, pids={'beta': 99194}, held={})
+
+    def test_rollback_restores_the_archive_mtime_of_an_unchanged_file(org):
+        """265-M7 (AC-5: "the rest back with mtimes"). A marked dir with an index and its score
+        sidecar written before the apply (as live): after the apply and the rollback, every file
+        whose bytes equal the archive's also has the archive's mtime (`.memory_scores.json`, which
+        the apply rewrites with equal bytes, in the probe). E at d48720ad: equal bytes, new mtime."""
+        import io
+        org.start("beta")
+        mem = fill_memdir(org.memdir("beta"), marker={"layout": 1})
+        memory_index.write(mem, out=io.StringIO())
+        old = 1793000000.0
+        for name in ("MEMORY.md", ".memory_scores.json", SIDECAR):
+            assert (mem / name).is_file(), f"fixture: no {name} before the apply"
+            os.utime(mem / name, (old, old))
+        before = snapshot(mem)
+        ap = org.organise(mem, "--apply", "--json")
+        assert ap.returncode == 0, said(ap)
+        rb = org.organise(mem, "--rollback", as_json(ap)["backup"], "--json")
+        assert rb.returncode == 0, said(rb)
+        after = snapshot(mem)
+        stale = sorted(k for k, (data, mt) in before.items()
+                       if Path(k).name != ".memory_index.lock" and k in after
+                       and after[k][0] == data and after[k][1] != mt)
+>       assert not stale, f"265-M7: equal bytes, a new mtime after the rollback: {stale}"
+E       AssertionError: 265-M7: equal bytes, a new mtime after the rollback: ['.memory_hooks.json']
+E       assert not ['.memory_hooks.json']
+
+tests/test_memory_organise.py:1076: AssertionError
+_____________________ test_no_stale_phase_language_in_src ______________________
+
+    def test_no_stale_phase_language_in_src():
+        found = offenders(_SRC)
+>       assert found == [], (
+            "stale phase language in src/: the phase it describes is over, or it names no plan. "
+            "Fix the line, or add a reviewed ALLOW entry with its reason:\n  " + "\n  ".join(found)
+        )
+E       AssertionError: stale phase language in src/: the phase it describes is over, or it names no plan. Fix the line, or add a reviewed ALLOW entry with its reason:
+E           src/refmatrix/handoff.py:1993: 'not yet': # append (an alert not yet said keeps its `ALERTS:` line), fresh past the cap
+E       assert ['src/refmatr...past the cap'] == []
+E         
+E         Left contains one more item: "src/refmatrix/handoff.py:1993: 'not yet': # append (an alert not yet said keeps its `ALERTS:` line), fresh past the cap"
+E         Use -v to get more diff
+
+tests/test_deferrals_clean.py:177: AssertionError
+______________________ test_hint_census_ratchet[ratchet] _______________________
+
+case = 'ratchet'
+
+    @pytest.mark.repo_guard
+    @pytest.mark.parametrize("case", ["ratchet", "plant-new", "plant-gone", "plant-table-gone"])
+    def test_hint_census_ratchet(case):
+        """AC-40 (bug-414). `ratchet`: every hint-printing scope of the package is a class table
+        or listed in `_UNTABLED_HINTS`, every listed scope still prints one, and every registered
+        table holds hints. Planted must-fail cases: a new function printing a hint is found; a
+        listed scope that prints none is found; a registered table that holds none is found."""
+        sources = _package_sources()
+        if case == "plant-new":
+            base, _gone, _t = _ratchet(_hint_census(sources), _UNTABLED_HINTS)
+            sources["hooks.py"] += ("\n\ndef _planted():\n"
+                                    "    return 'run `rmx install-hooks --apply`'\n")
+            new, _gone, _t = _ratchet(_hint_census(sources), _UNTABLED_HINTS)
+            assert sorted(set(new) - set(base)) == ["hooks.py:_planted"], (
+                f"the ratchet missed a planted hint: {new}")
+            return
+        if case == "plant-gone":
+            untabled = {**_UNTABLED_HINTS, "hooks.py": ("_no_such_function",)}
+            _new, gone, _t = _ratchet(_hint_census(sources), untabled)
+            assert "hooks.py:_no_such_function" in gone, gone
+            return
+        if case == "plant-table-gone":
+            sources["hooks.py"] = sources["hooks.py"].replace("GIT_HOOK_LINES", "_RENAMED")
+            _new, _gone, tables = _ratchet(_hint_census(sources), _UNTABLED_HINTS)
+            assert "hooks.py:GIT_HOOK_LINES" in tables, tables
+            return
+        new, gone, tables = _ratchet(_hint_census(sources), _UNTABLED_HINTS)
+>       assert not new, ("hint-printing functions outside a class table (PATTERN "
+                         "hint-route-not-followed #class-fix; table each, with a derived "
+                         "hint-following test): " + ", ".join(new))
+E       AssertionError: hint-printing functions outside a class table (PATTERN hint-route-not-followed #class-fix; table each, with a derived hint-following test): cli/memory_cmds.py:_organise_lines, memory_organise.py:__enter__, verbs.py:_organise_apply, verbs.py:_organise_rollback, verbs.py:_organise_store
+E       assert not ['cli/memory_cmds.py:_organise_lines', 'memory_organise.py:__enter__', 'verbs.py:_organise_apply', 'verbs.py:_organise_rollback', 'verbs.py:_organise_store']
+
+tests/test_hooks_reproducible.py:1340: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_memory_organise.py::test_rollback_keeps_a_write_made_during_the_apply
+FAILED tests/test_memory_organise.py::test_rollback_stages_only_what_git_tracked
+FAILED tests/test_memory_organise.py::test_an_interrupted_apply_names_its_rollback
+FAILED tests/test_memory_organise.py::test_rollback_restores_the_archive_mtime_of_an_unchanged_file
+FAILED tests/test_deferrals_clean.py::test_no_stale_phase_language_in_src - A...
+FAILED tests/test_hooks_reproducible.py::test_hint_census_ratchet[ratchet] - ...
+6 failed, 963 passed, 1 xfailed in 1259.40s (0:20:59)
+exit 1

@@ -1,11 +1,12 @@
 # ch-builder — refmatrix overlay
 
-**Operating rules (mandatory, the user 2026-11-26).** Before your first lane run, read and follow `workflow/agents/operating-rules.md` ([[agent-operating-rules]]): never idle on a run in flight, at most 3 lane runs per clone, the time box and 45-minute check-ins, your own clone only, and a final report by SendMessage before you go idle.
+**Operating rules (mandatory, the user 2026-11-26).** Before your first lane run, read and follow `workflow/agents/operating-rules.md` ([[agent-operating-rules]]): never idle on a run in flight, at most 3 lane runs per clone, the time box, your own clone only, and your report once, in your final message (SendMessage only to ask or to say you are blocked; L610).
 
 Read with the neutral `.claude/agents/ch-builder.md`. You are this repo's one build agent
 (L392, process v2): a change or a bug fix alone with no red run (L413-L415: the lead's brief
-names any test), and for a feature's first build, a major ch-bsd finding or a pattern's class fix
-either RED or GREEN, two instances with opposite briefs (below). Your definition's effort is
+names any test); a major ch-bsd finding alone, as the area's owner, its test written from
+ch-bsd's probe and seen failing before the fix (L610); and for a feature's first build or a
+pattern's class fix either RED or GREEN, two instances with opposite briefs (below). Your definition's effort is
 `high` (L390). The kind of work and your role in it are in your brief.
 
 ## Orient first (mandatory, Q94 = a, L262)
@@ -33,21 +34,27 @@ code your branch changed is read from the clone's files.
 
 ## Tests: the lanes
 
-- Only through `scripts/lane-mini.sh <repo> <ref> <log-name> <files…>` (the mini, preferred) or
+- Only through `scripts/lane-mini.sh <repo> <ref> <log-name> <files…>` (the mini first; past a 2-minute wait
+  for its two slots it falls back to `lane-local.sh`, said on the log's head line, bug-720) or
   `scripts/lane-local.sh …`, in the clone's group of `scripts/lane-groups.conf`, on a committed
   sha. At most 2 runs at once per agent; never slot 7 (`rmxtest7`), which is the release full
   suite's.
-- **In the foreground (bug-487):** a lane script runs as a foreground Bash call with
-  `timeout: 600000`; never `run_in_background` and then end the turn. Claude Code starts no turn
-  for an idle agent's finished background run (its completion is only queued as a
-  `task-notification`), so the agent sits idle until someone messages it: red-0904fix sat 2 h
-  with its logs on disk. A longer run waits inside the turn (Monitor on its log until the tally
-  line), never by ending it.
+- **In the background, watched in the turn (bug-719, bug-487):** every lane start is a Bash
+  call with `run_in_background: true`: a guarded task run (~14 min, L608) outlasts the Bash
+  tool's 10-minute cap, and a call killed at the cap loses its run yet counts it. Then watch it
+  inside the turn until it ends and read the tally line from its log (`lane-verify`
+  `#foreground`); never end the turn while it runs. Claude Code starts no turn for an idle
+  agent's finished background run (its completion is only queued as a `task-notification`), so
+  the agent sits idle until someone messages it: red-0904fix sat 2 h with its logs on disk.
 - Run your task's own tests (as GREEN, RED's and yours) at your committed sha; no importer
-  sweep, no repo guards (`lane-verify`; verification is the release's full suite). A test you
-  write that reads the repo's tree carries `@pytest.mark.repo_guard`.
-- Seen failing first, as RED only: commit the test alone, run it on a lane at that sha, quote the
-  E line. A change or a bug fix has no red run (L413-L415): run the brief's test once at your
+  sweep. Your final run, whose sha the lead merges (GREEN's last, a one-agent fix's run of
+  record), takes the lanes' default and carries the repo guards your diff can turn red (by
+  their `code` / `process` labels), so a guard your change turns red fails it; every earlier run (RED's seen-failing runs, runs before the last, mutant runs)
+  passes `LANE_GUARDS=0` (L608, L609; `lane-verify`; verification is the release's full
+  suite). A test you write that reads the repo's tree carries `@pytest.mark.repo_guard("code")`,
+  `("process")` or both: what a change must touch to turn it red.
+- Seen failing first, as RED only: commit the test alone, run it on a lane at that sha with
+  `LANE_GUARDS=0`, quote the E line. A change or a bug fix has no red run (L413-L415): run the brief's test once at your
   committed sha, and declare `kind: bug fix` or `kind: change` in your summary.
 
 ## Generated files
@@ -62,14 +69,16 @@ code your branch changed is read from the clone's files.
 
 ## RED and GREEN, as two instances (L392)
 
-- **As RED** (a feature, a major finding or a class fix, at spec time): write the spec's test list and
+- **As RED** (a feature of more than about 8 RED rows, or a class fix, at spec time; a smaller
+  spec's RED is its architect's, L613, and you are only its GREEN): write the spec's test list and
   nothing in `src/`; commit it without the fix and see each test fail at that sha for the reason
   it names (its E line). Be the second view, beyond the ACs: one test through the entry point
   users call, one busy or slow case on a real test daemon (never a patched `ping` or
   `daemon.call`), one census test that fails when `src/` gains a caller or output path outside
   the fix. Hand GREEN a notes file: each test, its AC, its E line at your sha. Mutations (the
   `mutation-loop` skill) are RED's, after GREEN, on the `src/` change only.
-- **As GREEN:** start from RED's committed tests and notes; never modify them (a test that looks
+- **As GREEN:** start from RED's committed tests and notes (a RED builder's, or the architect's
+  with the spec); never modify them (a test that looks
   wrong is reported with the reason). Add a test only where RED's leave a gap. Before you report,
   run RED's tests and yours at your sha; your summary carries a `spec issues:` line.
 

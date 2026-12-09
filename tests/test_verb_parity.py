@@ -24,8 +24,8 @@ from pathlib import Path
 
 import pytest
 
-# bug-417: a repo-wide guard; every lane run carries the file (scripts/repo-guards.py)
-pytestmark = pytest.mark.repo_guard
+# bug-417: a repo-wide guard; scripts/repo-guards.py adds it to a run by its labels
+pytestmark = pytest.mark.repo_guard("code")
 from click.testing import CliRunner
 
 import refmatrix.mcp as mcp
@@ -140,12 +140,24 @@ PAIRING = {
     # bug-216 R14: the `denotes_link` derive as a verb. `partition` rides on the `rmx` group
     # (`-p`), as for `memory compile`; `timeout` is a verb duty with no CLI option.
     "rmx_derive_denotes": (("derive", "denotes"), {}, {"partition", "timeout"}),
+    # task 26.5: `memory organise`. `action` is the --apply / --rollback / --check flags, the
+    # archive is `--rollback ARCHIVE`; `project` and `explicit_root` (the transport's `root`)
+    # are MCP-only, since the CLI's store is the memory dir's and it names none.
+    "rmx_memory_organise": (("memory", "organise"), {"archive": "rollback"},
+                            {"action", "prefer_archive", "project", "explicit_root"}),
     # task-I1.e #d1 (AC-10): the check runner. `repo` is a verb duty with no CLI option (the
     # CLI checks the work tree it runs in); `--json` is the CLI's rendering switch.
     "rmx_rules_check": (("rules", "check"), {}, {"repo"}),
     # task 24.1 R5 (plan-24): the store's runtime identity. The verb takes no parameter beyond
     # the transport's; the twin's `--json` is the CLI's rendering switch.
     "rmx_store_identity": (("daemon", "identity"), {}, set()),
+    # task 35.4 R11 (1s R13): the section verb's CLI_MAP twin is `section read`; the other
+    # actions' params have no option there (`replace`, `attr-get`, `attr-set` are CLI_ACTIONS
+    # twins below), and `repo` is the CLI's cwd top (the `rules check` form). `--json` is the
+    # CLI's rendering switch.
+    "rmx_section": (("section", "read"), {}, {"action", "content", "base", "apply",
+                                              "drop_anchors", "drop_edges", "key", "values",
+                                              "unset", "repo"}),
     # task 24.2a (R10): the hook paths the mod takes over, each the CLI twin of an engine verb.
     # `focus hook` / `rules fire` keep the events that are not moved (session-start,
     # compact-marker; SessionStart, SubagentStart), so the verb's data params have no click option;
@@ -179,6 +191,7 @@ SHAPE_DIFFERENCES = {
                                "(both = every brief class)",
     ("rmx_memory", "compile_scope"): "`memory brief --scope`: verb None defers to "
                                      "consolidate.DEFAULT_SCOPE, which click shows ('memory')",
+    ("rmx_memory_organise", "prefer_archive"): "click multiple=True () vs verb None",
 }
 
 
@@ -303,6 +316,12 @@ MEMORY_COMPILE_GMD = ('---\ngmd: "0.1"\nid: memory-subjects\ntitle: "CANARY-GMD"
                       'tags: [memory]\n---\n\n# CANARY-GMD-written-by-the-verb {#root}\n')
 
 CLI_INVOKE = {
+    "rmx_memory_organise": (["memory", "organise", "/h/.claude/projects/-s/memory", "--check",
+                             "--only", "feedback"],
+                            {"action": "check", "memdir": "/h/.claude/projects/-s/memory",
+                             "status": "CANARY-organise", "exit": 0},
+                            {"memory_dir": "/h/.claude/projects/-s/memory", "action": "check",
+                             "only": "feedback"}, "CANARY-organise"),
     "rmx_memory_add": (["memory", "add", "n", "-c", "body", "--type", "note", "--protect"],
                        {"id": 4242},
                        {"name": "n", "content": "body", "mtype": "note", "protect": True}, "4242"),
@@ -492,6 +511,14 @@ CLI_INVOKE = {
                        {"decision": "deny", "reason": "CANARY-deny", "context": None,
                         "units": ["u1"], "failures": []},
                        {"event": "PreToolUse", "session": "S1"}, "CANARY-deny"),
+    # task 35.4 R11: `rmx section read --json` CALLS the verb (CLI_WIRING `calls`) in a git work
+    # tree (`_TWIN_SETUP`) and prints its result.
+    "rmx_section": (["section", "read", "adoc#one", "--max-bytes", "100", "--json"],
+                    {"ref": "adoc#one", "doc_id": "adoc", "repo": "/r", "path": "docs/a.md",
+                     "toolkit": "/r/tools/gmd/section.py", "anchor": "one", "kind": "heading",
+                     "level": 2, "lines": [1, 1], "bytes": 15, "sha": "0" * 64,
+                     "text": "CANARY-section\n", "truncated": False, "children": []},
+                    {"action": "read", "ref": "adoc#one", "max_bytes": 100}, "CANARY-section"),
 }
 # The stdin a hook-plumbing twin reads (the generated entries pipe the envelope in).
 _TWIN_STDIN = {
@@ -557,7 +584,18 @@ def _rules_check_work_tree(root: Path, monkeypatch) -> None:
 
 
 # Twins whose command needs a real state beyond `_cli_env` before it can reach its verb.
-_TWIN_SETUP = {"rmx_rules_check": _rules_check_work_tree}
+def _section_work_tree(root: Path, monkeypatch) -> None:
+    """task 35.4 R11 (D2): `rmx section` takes the `rules check` form without its env: the tree
+    is the cwd's git top and the root `<top>/.refmatrix` (never opened, never `_root()`, never
+    `REFMATRIX_ROOT`). The twin runs in a real work tree whose top is the fixture's project."""
+    import subprocess
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    subprocess.run(["git", "init", "-q", str(root.parent)], check=True, capture_output=True,
+                   timeout=10, env=env)
+    monkeypatch.delenv("REFMATRIX_ROOT", raising=False)
+
+
+_TWIN_SETUP = {"rmx_rules_check": _rules_check_work_tree, "rmx_section": _section_work_tree}
 
 
 @pytest.mark.parametrize("vname", sorted(CLI_INVOKE))
@@ -694,6 +732,9 @@ import click
 
 _INTERNAL_SEED = {
     ("derive", "log"), ("derive", "diff"), ("derive", "status"), ("derive", "unstamp"),
+    # task 33.2 D3: `rmx telemetry retention`, the user's answer to the telemetry archive offer
+    # (no agent deletes telemetry; the spec puts it in the CLI-only set)
+    ("telemetry", "retention"),
     # task 26.7 AC-B5: `rmx memory index`, the memory index's operator command over files.
     ("memory", "index"),
     ("learn",), ("learn", "on"), ("learn", "off"), ("learn", "status"),
@@ -788,6 +829,10 @@ _ACTIONS_SEED = {
     ("session", "recall"): ("rmx_session", "recall"),
     ("session", "show"): ("rmx_session", "show"),
     ("refine", "show"): ("rmx_refine", "show"),
+    # task 35.4 R11 (Q1 = Q299 (a)): the section verb's three other actions
+    ("section", "replace"): ("rmx_section", "replace"),
+    ("section", "attr-get"): ("rmx_section", "attr_get"),
+    ("section", "attr-set"): ("rmx_section", "attr_set"),
 }
 _HIDDEN_SEED = {
     ("add-concept",): ("add", "concept"),
@@ -1020,8 +1065,9 @@ def test_cli_actions_are_the_seeded_dispatcher_twins():
     batch A adds 19 (focus 12, curation 4, taxonomy 2, curator drain); batch B adds 9
     (graph 7 beside the `neighbors` twin, canon 2 beside the `canon find` twin); batch C
     adds 12 (matrix 9 beside `add concept`, session 2 beside `session list`, refine show); task
-    24.6 R9 adds `focus call-text`."""
-    assert len(_ACTIONS_SEED) == 57
+    24.6 R9 adds `focus call-text`; task 35.4 R11 adds `section replace|attr-get|attr-set`
+    (57 at its base, 60 after)."""
+    assert len(_ACTIONS_SEED) == 60
     import typing
     assert dict(verbs.CLI_ACTIONS) == _ACTIONS_SEED, sorted(
         set(verbs.CLI_ACTIONS.items()) ^ set(_ACTIONS_SEED.items()))
@@ -1325,6 +1371,37 @@ CLI_ACTION_INVOKE = {
                                         "suggested": {"name": "n", "mtype": "m",
                                                       "content": "CANARY-cbody"}}},
                          {"action": "show", "cand_id": "b9b9"}, "CANARY-cbody"),
+    # ---- section (task 35.4 R11; the CLI_MAP twin is `section read`). The content of a
+    # replace comes from `--content-file -`, this runner's empty stdin.
+    ("section", "replace"): (["section", "replace", "adoc#one", "--content-file", "-",
+                              "--base", "abcdef012345", "--apply", "--drop-anchor", "sub",
+                              "--drop-edge", "#one rel: depends-on -> [[bdoc#x]]",
+                              "--max-bytes", "500", "--json"],
+                             {"changed": True, "applied": True, "base": "abcdef012345" + "0" * 52,
+                              "diff": "CANARY-replace\n", "graph": {},
+                              "lint": {"new": [], "unjudged": []}, "sha": "1" * 64,
+                              "ref": "adoc#one", "doc_id": "adoc", "repo": "/r",
+                              "path": "docs/a.md", "toolkit": "/r/tools/gmd/section.py"},
+                             {"action": "replace", "ref": "adoc#one", "base": "abcdef012345",
+                              "apply": True, "drop_anchors": ["sub"],
+                              "drop_edges": ["#one rel: depends-on -> [[bdoc#x]]"],
+                              "max_bytes": 500}, "CANARY-replace"),
+    ("section", "attr-get"): (["section", "attr-get", "adoc#two", "state", "--json"],
+                              {"anchor": "two", "kind": "heading", "gmd": "0.2",
+                               "attrs": {"state": "CANARY-attr"}, "inline": [],
+                               "ref": "adoc#two", "doc_id": "adoc", "repo": "/r",
+                               "path": "docs/a.md", "toolkit": "/r/tools/gmd/section.py"},
+                              {"action": "attr_get", "ref": "adoc#two", "key": "state"},
+                              "CANARY-attr"),
+    ("section", "attr-set"): (["section", "attr-set", "adoc#two", "state=x", "owner=me",
+                               "--unset", "next", "--dry-run", "--json"],
+                              {"changed": True, "applied": False, "diff": "CANARY-attrset\n",
+                               "attrs": {"state": "x", "owner": "me"}, "sha": "2" * 64,
+                               "ref": "adoc#two", "doc_id": "adoc", "repo": "/r",
+                               "path": "docs/a.md", "toolkit": "/r/tools/gmd/section.py"},
+                              {"action": "attr_set", "ref": "adoc#two",
+                               "values": ["state=x", "owner=me"], "unset": ["next"],
+                               "apply": False}, "CANARY-attrset"),
 }
 
 
@@ -1343,6 +1420,8 @@ def test_cli_action_twin_calls_its_dispatcher_verb(path, _cli_env, monkeypatch):
     import inspect
     argv, canned, expect, canary = CLI_ACTION_INVOKE[path]
     vname, _action = _ACTIONS_SEED[path]
+    if vname in _TWIN_SETUP:        # task 35.4 R11: `section`'s actions need a git work tree
+        _TWIN_SETUP[vname](_cli_env, monkeypatch)
     v = verbs.VERBS[vname]
     sig = inspect.signature(v.fn)
     seen = []
@@ -1426,6 +1505,13 @@ ACTION_PAIRING = {
     ("session", "recall"): ({"project_filter": "project"}, {"as_json"}),
     ("session", "show"): ({}, set()),
     ("refine", "show"): ({}, set()),
+    # task 35.4 R11: the verb's `drop_anchors` / `drop_edges` are the repeatable `--drop-anchor`
+    # / `--drop-edge`; `--content-file PATH|-` is the CLI's source of the verb's `content`;
+    # `--json` is a rendering. `attr-set`'s `--apply/--dry-run` is the verb's `apply`.
+    ("section", "replace"): ({"drop_anchors": "drop_anchor", "drop_edges": "drop_edge"},
+                             {"content_file", "as_json"}),
+    ("section", "attr-get"): ({}, {"as_json"}),
+    ("section", "attr-set"): ({}, {"as_json"}),
 }
 # (path, verb param) -> why the click default may differ from the resolved one.
 ACTION_SHAPE_DIFFERENCES = {
@@ -1439,6 +1525,11 @@ ACTION_SHAPE_DIFFERENCES = {
     (("concept", "timeline"), "git"): "inverted flag: click --no-git False == verb git True",
     (("session", "show"), "mode"): "three flag_value options share dest `mode`; the click "
                                    "default is the `--card` flag (default=True) vs verb 'card'",
+    # task 35.4 R11
+    (("section", "replace"), "drop_anchors"): "click multiple=True () vs verb None",
+    (("section", "replace"), "drop_edges"): "click multiple=True () vs verb None",
+    (("section", "attr-set"), "values"): "click KEY=VALUE positionals (nargs=-1) () vs verb None",
+    (("section", "attr-set"), "unset"): "click multiple=True () vs verb None",
 }
 # Pre-3.7 dispatcher whose per-action parity is its dedicated verbs' job (PAIRING
 # "ALL"). Closed: no other verb may be escaped.

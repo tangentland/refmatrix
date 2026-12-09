@@ -22,4 +22,6 @@ fi
 DEV_PY_CHECK=gmd-lint
 DEV_PY_WHAT=lint
 . ./scripts/checks/dev-python.sh
-exec ./scripts/lint-gmd.sh
+# Task 35.3 D6: the gate only checks (`--check`): by hand the script renders stale views first,
+# and a commit never rewrites a file. The runner's RMX_CHECK_ON is the fail-safe beside the flag.
+exec ./scripts/lint-gmd.sh --check

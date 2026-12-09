@@ -1,0 +1,110 @@
+rows in pool 89 (new 43)
+== reach (Wilson 95%), items and median bytes per block
+  SP gist 1K: 11/89 [0.07,0.21]; new rows 5/43; items median 6; bytes median 946
+  SP gist 2K: 15/89 [0.10,0.26]; new rows 8/43; items median 14; bytes median 1960
+  SP gist 4K: 32/89 [0.27,0.46]; new rows 13/43; items median 29; bytes median 4027
+  SP rel  1K: 5/89 [0.02,0.12]; new rows 2/43; items median 3; bytes median 875
+  SP rel  2K: 8/89 [0.05,0.17]; new rows 4/43; items median 6; bytes median 1889
+  SP rel  4K: 15/89 [0.10,0.26]; new rows 8/43; items median 13; bytes median 3954
+== reproduction: SP gist against the confirmation's per-row SP bits (run-output-confirm-lexical.txt)
+  published rows 89; rows differing 0
+== relational vs gist, paired (exact McNemar), not gated
+  1K: rel 5 vs gist 11; rel only 0, gist only 6; p = 0.03125; common 5
+    rel only: []
+    gist only: ['315-r1-S3', '315-r1-S4', 'bug-224', 'bug-412', 't03-r1-S3', 't04-r1-B1']
+  2K: rel 8 vs gist 15; rel only 0, gist only 7; p = 0.01562; common 8
+    rel only: []
+    gist only: ['315-r1-S2', '315-r1-S4', '331-B1', 'bug-278', 'bug-577', 't03-r1-S3', 't04-r1-B1']
+  4K: rel 15 vs gist 32; rel only 0, gist only 17; p = 0.00002; common 15
+    rel only: []
+    gist only: ['0930-B3', '311-r1-B1', '31a-spec-r1-B2', '31a-spec-r1-B3', '31b-spec-r1-B2', 'b318-r1-B1', 'bug-198', 'bug-254', 'bug-413', 'bug-497', 'bug-564', 'bug-619', 'cah-r1-b-1', 'cah-r1-b-2', 's1-r1-b-2', 't02-r1-B2', 't03-r1-B1']
+== per row: SP gist 1/2/4K | SP rel 1/2/4K
+  31a-spec-r1-B1 | 000 | 000
+  31a-spec-r1-B2 | 001 | 000
+  31b-spec-r1-B1 | 000 | 000
+  31b-spec-r1-B2 | 001 | 000
+  t02-r1-B1 | 000 | 000
+  t02-r1-B2 | 001 | 000
+  t03-r1-B1 | 001 | 000
+  t06-r1-b-1 | 000 | 000
+  t06-r1-b-2 | 000 | 000
+  294a-r1-b-1 | 000 | 000
+  cah-r1-b-1 | 001 | 000
+  cah-r1-b-2 | 001 | 000
+  t02-r1-S3 | 000 | 000
+  315-r1-S4 | 111 | 001
+  294a-r1-s-1 | 000 | 000
+  cah-r1-s-2 | 000 | 000
+  t08-r1-S2 | 000 | 000
+  t03-r1-S3 | 111 | 001
+  b318-r1-B1 | 001 | 000
+  311r6-r1-B2 | 000 | 000
+  i1e-r1-B2 | 000 | 000
+  311-r1-B1 | 001 | 000
+  h1c2-r1-B1 | 111 | 111
+  267e-B6 | 000 | 000
+  267-B5 | 000 | 000
+  0904-B2 | 000 | 000
+  0910-B1 | 000 | 000
+  0930-B3 | 001 | 000
+  0902-r1-B1 | 000 | 000
+  bug-286 | 000 | 000
+  bug-278 | 011 | 001
+  bug-171 | 000 | 000
+  bug-285 | 000 | 000
+  bug-254 | 001 | 000
+  bug-208 | 000 | 000
+  bug-199 | 111 | 111
+  bug-253 | 000 | 000
+  bug-198 | 001 | 000
+  bug-200 | 000 | 000
+  bug-224 | 111 | 011
+  bug-563 | 000 | 000
+  bug-564 | 001 | 000
+  bug-565 | 000 | 000
+  bug-575 | 000 | 000
+  bug-634 | 111 | 111
+  bug-649 | 000 | 000
+  331-B1 | 011 | 001
+  342-B1 | 000 | 000
+  350-B2 | 000 | 000
+  634-B2 | 000 | 000
+  634-B3 | 000 | 000
+  bug-338 | 000 | 000
+  bug-496 | 000 | 000
+  bug-497 | 001 | 000
+  bug-546 | 000 | 000
+  bug-669 | 000 | 000
+  bug-670 | 000 | 000
+  bug-679 | 000 | 000
+  bug-680 | 000 | 000
+  311r6-c-B1 | 000 | 000
+  311r6-c-B2 | 000 | 000
+  311r6-r1-B1 | 000 | 000
+  0930-B2 | 000 | 000
+  267e-B2 | 000 | 000
+  g4-B1 | 000 | 000
+  g4-B2 | 000 | 000
+  680-B2 | 000 | 000
+  0920-B3 | 000 | 000
+  634-B1 | 000 | 000
+  0904-B1 | 000 | 000
+  267e-B3 | 000 | 000
+  331-B2 | 000 | 000
+  g11a-B2 | 000 | 000
+  bug-412 | 111 | 011
+  bug-413 | 001 | 000
+  bug-577 | 011 | 001
+  bug-601 | 000 | 000
+  bug-619 | 001 | 000
+  bug-644 | 111 | 111
+  bug-646 | 000 | 000
+  bug-647 | 111 | 111
+  31a-spec-r1-B3 | 001 | 000
+  t04-r1-B1 | 111 | 001
+  s1-r1-b-2 | 001 | 000
+  cah-cl-s-3 | 000 | 000
+  315-r1-S3 | 111 | 011
+  i1b1-r1-b-1 | 000 | 000
+  c2-r1-g-1 | 000 | 000
+  315-r1-S2 | 011 | 001

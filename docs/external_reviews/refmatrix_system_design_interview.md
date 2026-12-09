@@ -24,7 +24,7 @@ a grading key (the rubric in [[#rubric]]).
 rel: derives-from -> [[refmatrix/SYSTEM]]
 rel: derives-from -> [[refmatrix/ARCHITECTURE]]
 rel: derives-from -> [[refmatrix/PERFORMANCE]]
-rel: supersedes -> [[refmatrix/system_design_review]] {note: "the in-repo v0.60 interview still describes A/B replica rotation, retired since"}
+rel: supersedes -> [[refmatrix/system_design_review]] {note="the in-repo v0.60 interview still describes A/B replica rotation, retired since"}
 
 ## Interview timeline {#timeline}
 

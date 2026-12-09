@@ -1,7 +1,7 @@
 ---
 gmd: "0.1"
 id: impressions-cap
-title: "IMPRESSIONS.md stays within 50 lines"
+title: "IMPRESSIONS.md stays within 80 lines"
 tags: [instruction-unit, check, task-I1.e]
 metadata:
   node_type: check
@@ -51,8 +51,8 @@ unit:
           tool_input: {command: "git merge --abort"}
 ---
 
-# IMPRESSIONS.md stays within 50 lines {#root}
+# IMPRESSIONS.md stays within 80 lines {#root}
 
-A commit that carries `workflow/bullshit/IMPRESSIONS.md` keeps it at 50 lines or fewer: it is injected, and every line over the cap is paid on every load.
+A commit that carries `workflow/bullshit/IMPRESSIONS.md` keeps it at 80 lines or fewer: it is injected, and every line over the cap is paid on every load. It is folded once per release (L610), so between releases it grows to the cap.
 
-Fix: fold or retire impressions until the file is at most 50 lines, and stage it.
+Fix: fold or retire impressions until the file is at most 80 lines, and stage it.

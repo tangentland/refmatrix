@@ -389,7 +389,9 @@ def definition_tools(path: Path) -> "list[str]":
     if not sep:
         raise ValueError("its frontmatter is not closed (no `---` line)")
     try:
-        fm = yaml.safe_load(head)
+        # CF2 (task-cf2 D4's budget): libyaml's safe loader when the wheel has it, the same
+        # safe schema ~5x faster; SessionStart reads every project agent definition
+        fm = yaml.load(head, Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader))
     except yaml.YAMLError as e:
         raise ValueError(f"its frontmatter is not YAML: {str(e).splitlines()[0]}") from e
     tools = fm.get("tools") if isinstance(fm, dict) else None

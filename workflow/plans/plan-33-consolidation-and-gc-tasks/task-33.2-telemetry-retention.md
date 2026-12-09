@@ -361,8 +361,10 @@ launch appends to the fresh file. {#d8-body}
 The verb host writes no row for an `rmx_bus_wait` request answered 2xx with no delivery and not
 `stopping`; it counts it per session, and writes one row `{"cmd": "verb rmx_bus_wait",
 "outcome": "empty", "count", "first_ts", "last_ts", "session"}` when the session's next wait
-delivers (before that wait's row), when the window's hour has passed (checked on each wait),
-and at the host's stop. A hard kill loses at most one window's count. This amends 24.2 R9's
+delivers (before that wait's row), when the window's hour has passed (checked only on the same
+session's next wait), and at the host's stop. A session that stops waiting is never checked
+again, so its count is held until the host stops, and a hard kill loses every ended session's
+count since the host started, not one window's (bug-727). This amends 24.2 R9's
 "one row per call" ([[task-24.2-daemon-verb-host-http#r9]]) for this one verb. Every reader that
 counts calls counts a count row as its `count`: `_aggregate_cli_rows` (`telemetry.py:809`),
 `summarize_context` (`:1125`), `agent_usage_report` (`:2174`) and D4's rollup (`rows` adds

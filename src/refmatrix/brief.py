@@ -77,7 +77,11 @@ _MEMORY_ID_RE = re.compile(
 # knowledge, and a class that reports them trains a reader to skim past it.
 _WORKFLOW_NODE_RE = re.compile(
     r"^(bsd|task|plan|impl|remedy|tdd|constitution|agent)[-_]|"
-    r"^(bsd-pattern|architecture|plan-of-plans)\b")
+    r"^(bsd-pattern|architecture|plan-of-plans)\b|"
+    # task 35.3 (Q305, D4): the POP, release and finding records are namespaced by their
+    # subdirectory under workflow/ (`pop/queue/6c`, `bullshit/findings/<id>`); the `/` keeps a
+    # corpus name that only begins like one (`popcorn-notes`) reported (G3)
+    r"^(pop|bullshit)/")
 
 MTYPE_PREFIX = "brief"
 

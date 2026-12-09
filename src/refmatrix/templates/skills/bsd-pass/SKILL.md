@@ -5,7 +5,7 @@ title: "bsd-pass: when ch-bsd runs, its severity levels, repeated breaches, patt
 tags: [instruction-unit, skill, bsd-pass, ch-bsd, review]
 metadata:
   node_type: skill
-  version: 4.1.2
+  version: 5.0.0
 name: bsd-pass
 description: "Run or act on a ch-bsd pass: at a release, a plan's completion and a shared-code feature's merge; each iteration narrows; code rated by consequence; a repeated instruction breach is BULLSHIT; an independent recurrence raises one level; misleading docs fixed before the release; what each level earns."
 unit:
@@ -52,12 +52,12 @@ Before dispatching ch-bsd:
    instructions ([[#repeats]]), the impressions and PATTERN files, and the registry's recurring
    rows ([[#patterns]]).
 3. **On the report, each iteration narrows:** only BULLSHIT holds the merge or release.
-   BULLSHIT → fixed before it (a repeat's fix adds an enforcing mechanism); pass 2 checks
-   pass 1's BULLSHIT fixes and the code each fix touched, by probe ([[#confirm]]); a
-   BULLSHIT left after pass 2 goes to the user; no further round. A pattern's class fix is its own task, due before the next release
+   BULLSHIT → fixed before it by the area's owner alone, its test from the probe (a repeat's
+   fix adds an enforcing mechanism); on shared code pass 2 probes the fix and the code it
+   touched ([[#confirm]]); a BULLSHIT left after pass 2 goes to the user; no further round. A pattern's class fix is its own task, due before the next release
    ([[#patterns]]). Misleading documentation → its text fixed before the merge or release
-   ([[#docs]]). SKETCHY and MEH → a bug row with an owner, which the bug path triages into
-   fixes and groups. One builder owns each code area for a release: a fix in an area goes to
+   ([[#docs]]). SKETCHY → a bug row with an owner; MEH stays in the report until a second
+   sighting. One builder owns each code area for a release: a fix in an area goes to
    that area's owner, never to whoever is free.
 4. **You may raise a severity, never lower it,** and record the reason that decided.
 5. **For each BULLSHIT** ch-bsd names the self-audit question that should have caught it, the
@@ -75,9 +75,9 @@ consequence ([[#repeats]]). An independent recurrence raises a code finding one 
 
 | Level | The code, the documents or the change at HEAD … | Action |
 |-------|-------------------------------------------------|--------|
-| **BULLSHIT** | (1) breaks a real entry point (CLI, MCP tool, daemon op, hook); (2) silently loses or corrupts state, or skews a measurement the release relies on; (3) traps the user or holds the harness without a bound; (4) holds documentation that has already led someone astray ([[#docs]]). **Or**, whatever the consequence: (5) breaches a project instruction that was breached before ([[#repeats]]). **Or** (6) a SKETCHY finding raised one level by an independent recurrence ([[#patterns]]). | Holds the merge or release. Fixed before it: (5) by an enforcing mechanism; (6) at its site. One confirm by probe ([[#confirm]]). |
+| **BULLSHIT** | (1) breaks a real entry point (CLI, MCP tool, daemon op, hook); (2) silently loses or corrupts state, or skews a measurement the release relies on; (3) traps the user or holds the harness without a bound; (4) holds documentation that has already led someone astray ([[#docs]]). **Or**, whatever the consequence: (5) breaches a project instruction that was breached before ([[#repeats]]). **Or** (6) a SKETCHY finding raised one level by an independent recurrence ([[#patterns]]). | Holds the merge or release. Fixed before it by one agent, the area's owner: (5) by an enforcing mechanism; (6) at its site. One confirm by probe on shared code ([[#confirm]]). |
 | **SKETCHY** | works on shipped behaviour, but leaves a gap: documentation that would lead the next reader astray ([[#docs]]); a test or guard that cannot fail for the property it claims; dead, stubbed or unwired code; a cheap fix that moves the symptom; a first breach of a project instruction; a stale or unanchored deferral; heuristic quality; letter versus intent; a missing pin with no live consequence. | Misleading documentation: text fixed before the merge or release. The rest: a bug row with an owner, folded only if a one-line fix in the same commit; never holds the merge. |
-| **MEH** | has a minor gap. | A bug row with an owner. Never holds the merge. |
+| **MEH** | has a minor gap. | Stays in the report; a bug row only at a second sighting. Never holds the merge. |
 
 Report every finding at the level it earns, ranked by severity then consequence; never soften,
 merge away or leave one out to spare the author, and never rate DOWN because a gap is disclosed or
@@ -141,8 +141,8 @@ In a pass, the author has answered the self-audit questions in its summary: chec
 against reality first (re-run its "ran it for real" command, re-read its test's E line). For each
 BULLSHIT name the self-audit question that should have caught it; the lead copies it into the
 row's `question` cell. If none would have, say so and propose a new question or a mechanical
-check (name the rule). Only BULLSHIT earns a second iteration: pass 2 probes its fix and the
-code the fix touched ([[#confirm]]).
+check (name the rule). Only BULLSHIT earns a second iteration, and only on shared code: pass 2 probes its fix
+and the code the fix touched ([[#confirm]]).
 
 ## The confirm, for ch-bsd {#confirm}
 

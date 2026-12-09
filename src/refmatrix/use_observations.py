@@ -1102,10 +1102,8 @@ def report(root: Path, *, now: "float | None" = None) -> dict:
     rep: dict = {"log": str(p), "log_bytes": 0, "growth_7d_bytes": 0, "unparseable": 0,
                  "malformed": 0, "excluded_test_rows": 0, "rows": [], "groups": [],
                  "unclassified": {}}
-    try:
-        data = p.read_bytes()
-    except FileNotFoundError:
-        data = b""
+    from refmatrix import jsonl_ledger
+    data = jsonl_ledger.read_class_bytes(p)      # task 33.2 D5: the class, each row once
     rep["log_bytes"] = len(data)
     events: "list[tuple[int, dict, float | None]]" = []
     pieces = data.split(b"\n")

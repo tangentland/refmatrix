@@ -914,7 +914,7 @@ def _deleting_functions():
     return out
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code")
 def test_no_src_path_unlinks_the_legacy_queue_or_a_spool_file_but_drain_and_the_sweep():
     """Allowed: the curator `drain(token)` and the daemon's startup `*.tmp` sweep —
     functions whose name says so (`drain` / `sweep`). Everything else that deletes or
@@ -1022,7 +1022,7 @@ def test_cli_drain_form_prints_the_summary_within_limit_and_keeps_what_it_did_no
 # ---- the gmd-curator flow carries the token (r5 S1) ------------------------------
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code", "process")
 @pytest.mark.parametrize("rel", ["src/refmatrix/templates/agents/gmd-curator.md",
                                  ".claude/agents/gmd-curator.md"])
 def test_the_gmd_curator_flow_snapshots_with_json_and_drains_by_token(rel):
@@ -1832,7 +1832,7 @@ def _funcs_named(path: Path, pred):
             if isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef)) and pred(f.name)]
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code")
 def test_no_timeline_code_swallows_an_exception_or_opens_the_writer():
     """C8 + #fam-graph-read: the two `except Exception: pass` blocks and the direct
     `Store(...)` open in `_iter_session_memories` are gone."""
@@ -1853,7 +1853,7 @@ def test_no_timeline_code_swallows_an_exception_or_opens_the_writer():
 # ---- the gmd-curator `top mentions` lines → `rmx primer` (r1 M3) ------------------------
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code", "process")
 @pytest.mark.parametrize("rel", ["src/refmatrix/templates/agents/gmd-curator.md",
                                  ".claude/agents/gmd-curator.md"])
 def test_gmd_curator_no_longer_teaches_top_mentions(rel):
@@ -2176,7 +2176,7 @@ def _src_dials_of(op: str) -> list:
     return hits
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code")
 @pytest.mark.parametrize("op", ["iter_entities", "list_linkages", "list_saved_queries"])
 def test_a_dead_writer_locking_read_op_is_gone_unless_a_verb_calls_it(op):
     if _src_dials_of(op):          # something in src dials it: then it must exist
@@ -2305,7 +2305,7 @@ def test_the_project_filter_is_not_named_project():
         "list", "show"}
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code", "process")
 @pytest.mark.parametrize("path", [("refine", "accept"), ("refine", "reject")])
 def test_accept_and_reject_are_the_operator_gate_with_a_code_checked_reason(path):
     cat, reason = verbs.LEGACY_UNPAIRED[path]
@@ -2741,7 +2741,7 @@ def _callees(mod_path: Path, fn_name: str) -> set:
     return out
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code")
 def test_one_resolver_is_shared_by_the_cli_and_the_verbs():
     """R-B2: ONE function decides flag → env → marker → store name; both entry points
     call it (the defect was two orders that disagreed on the marker)."""
