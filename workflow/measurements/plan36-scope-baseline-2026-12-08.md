@@ -1,7 +1,7 @@
 ---
 gmd: "0.1"
 id: plan36-scope-baseline-2026-12-08
-title: "Plan 36's scoped block against an unscoped baseline on 36.5's 46-row replay: 11 against 6 of 46 at 2 KB (McNemar p = 0.125), so the harness does not support scoping; stale marks and demotion change nothing"
+title: "Plan 36's scoped block against an unscoped baseline on 36.5's 46-row replay: 11 against 6 of 46 at 2 KB (McNemar p = 0.125), so the harness does not support scoping; no graph scope passes, the structural graph reaches 3; stale marks and demotion change nothing"
 tags: [measurement, context, plan-36, injection, scope, drift, replay]
 metadata:
   node_type: measurement
@@ -31,7 +31,12 @@ marking is not moot by the rule as written, and has no effect on this data.** S'
 2 KB come from two items whose "code path" this repo never tracked. Counting only paths gone by
 the cut and sites recorded before it, the share is 2.1% and 3.5%. Marks cost no prior (S+M = S at every budget). Demotion
 does not beat S (11 against 11 at 2 KB, 12 against 13 at 4 KB): it drops a valid prior the
-proxy calls stale. {#answer}
+proxy calls stale. **No graph scope passes either** ([[#graph]]). The mentions walk G1 reaches 8
+and 12 (p = 0.625, 0.219 against B0). The structural graph G2 (GMD edges node to node plus the
+call graph) reaches 3 and 4, below B0. It is un-overloaded (p99 degree 56 against 421) and
+narrow (29 pool items at 2 hops), but only 7 of the 46 priors lie within 2 hops. G1 beats G2
+head to head at 4 KB (p = 0.0215). G2f equals G2, because no registry row at any cut had a
+`sha:path:line` site. {#answer}
 
 ## Pre-registration {#prereg}
 
@@ -320,6 +325,94 @@ facts, registry rows and a few feedback items. From cut `fb058a8e` (2026-11-30) 
 items. Real drift sits in the registry, and most of it never reaches a block: strict lines are
 43 of S's 1,227 at 4 KB. {#pool-stale-body}
 
+## The graph arms (A1) {#graph}
+
+Pre-registered in [[#prereg-a1]]. Script `graph.py` (`--map` writes G1's `graph_map.tsv` from
+the store copy); outputs `run-output-graph.txt` and `run-output-replay-g1.txt` (`replay.py`,
+unchanged, with that map). `graph.py` recomputes B0 and S, and they equal `arms.py`'s. Its G1
+equals `replay.py`'s A1 for every author and budget. {#graph-lead}
+
+### G1 reproduces {#graph-repro}
+
+**G1 is 5, 8 and 12 of 46**, as published, and brief-only is 3, 4 and 6. The walk reaches the
+same 31 priors at any rank. The store copy is a day newer, which moved the candidate median
+from 596 to 592 and the best-rank median from 121 to 120. No reach cell changed.
+{#graph-repro-body}
+
+### Reach and the rule {#graph-reach}
+
+| arm | 1 KB | 2 KB | 4 KB | priors in scope | McNemar against B0, 2 KB / 4 KB |
+|---|---|---|---|---|---|
+| B0 unscoped | 4 | 6 [0.06, 0.26] | 8 [0.09, 0.31] | 46 | - |
+| S glob areas | 4 | 11 [0.14, 0.38] | 13 [0.17, 0.43] | 42 | 0.125 / 0.180 |
+| **G1** mentions walk, module seeds | 5 | 8 [0.09, 0.31] | 12 [0.16, 0.40] | 31 | 0.625 / 0.219 |
+| G1s, plus function seeds | 4 | 7 [0.08, 0.28] | 13 [0.17, 0.43] | 46 | 1.000 / 0.063 |
+| **G2** structural, 2 hops | 2 | 3 [0.02, 0.18] | 4 [0.03, 0.20] | 7 | 0.375 / 0.289 (B0 ahead) |
+| G2, 3 hops | 2 | 3 | 3 | 17 | 0.375 / 0.125 (B0 ahead) |
+| **G2f** plus Files sites | 2 | 3 | 4 | 7 | 0.375 / 0.289 (B0 ahead) |
+| G2 / G2f, no hub containment | 2 | 3 | 4 | 4 | 0.375 / 0.289 (B0 ahead) |
+| G2f-cell (post-hoc) | 1 | 2 [0.01, 0.15] | 2 [0.01, 0.15] | 14 | 0.289 / 0.109 (B0 ahead) |
+
+{#graph-reach-table}
+
+- **No graph arm meets the rule.** The closest is G1s at 4 KB: it reaches 5 rows that B0 misses
+  and misses none that B0 reaches (p = 0.0625). G1's own pairs are 3-1 and 5-1.
+- **Head to head, the current graph beats the structural one.** G1 against G2: 6 rows to 1 at
+  2 KB (p = 0.125) and 9 to 1 at 4 KB (**p = 0.0215**). G2's only row of its own is
+  `t06-r1-b-1` (`feedback_measure_the_outcome_not_the_wall`, which no other arm here reaches).
+  S also beats G2: 10 to 2 (p = 0.039) and 11 to 2 (p = 0.023).
+- **G2f cannot differ from G2 on this data.** No registry row at any cut carries a
+  `` `sha:path:line` `` site: the L578 form entered `bug_registry.md` on 2026-12-07
+  (`0b3870f9`), after the last cut (`62a30d04`). The post-hoc G2f-cell reads each Files cell's
+  backticked names of functions defined in a path the same cell names: 424 edges from 172 rows
+  at the 2026-11-15 cut, 706 from 337 at the last. It brings 14 priors into a 2-hop scope and
+  reaches two registry priors no other arm reaches here (bug-199, `h1c2-r1-B1`). Walk counts from
+  a median 500 function seeds then rank rows by hub functions, and it reaches 2 of 46.
+
+{#graph-reach-list}
+
+### Narrow, and narrow in the wrong place {#graph-narrow}
+
+Scope sizes per author block (40 blocks; a median pool of 1,236 items), as median / max:
+
+| graph | 1 hop | 2 hops | 3 hops |
+|---|---|---|---|
+| G1, mentions (bipartite: lessons at hop 1, their concepts at 2, lessons sharing one at 3) | 475 / 851 | 475 / 851 | 1,001 / 1,414 |
+| G1s | 997 / 1,400 | (one scope) | |
+| G2 = G2f | 3 / 10 | 29 / 371 | 304 / 598 |
+| G2f-cell (post-hoc) | 93 / 216 | 197 / 371 | 393 / 598 |
+
+{#graph-narrow-table}
+
+| graph | nodes | edges | degree median | p99 | max | top hubs |
+|---|---|---|---|---|---|---|
+| mentions (store copy, partition 4) | 91,272 | 1,590,555 | 5 | 421 | 8,048 | `only` 8,048, `one` 7,639, `every` 6,445, `file` 5,663, `run` 5,319, `test`, `row`, `bug`, `fix`, `read` (5,081-5,241) |
+| structural, G2f at cut `02cab87f` (2026-12-07) | 36,174 | 24,194 contains, 17,785 wikilink, 8,067 `rel:`, 1 import; 25,144 call pairs | 2 | 56 | 966 | `fn:store` 966, `bug_registry` 711 (containment), `ledger-rulings#rulings` 663, `fn:root` 637, `plan-review-2026-11-13#lead` 539, `bsd-closed-findings` 534, `plan-of-plans#queue` 371, `fn:main` 371 |
+
+{#graph-degree-table}
+
+- **The structural graph is not overloaded.** Its p99 degree is 56 against the mentions
+  graph's 421, and its hubs are real hubs: a registry's containment, a rulings table, a
+  function called everywhere. The mentions graph's top ten hubs are common English words. The
+  GMD part alone has median degree 1 (p99 62); the call graph alone has median 3 (p99 36). The
+  `rel:` verbs at that cut: derives-from 1,525, related-to 1,261, depends-on 1,109,
+  contradicts 837, implements 784, amends 630, evidence-for 518, then 10 more. The store holds
+  the same relations as `rel` linkage types (related-to 2,617, derives-from 2,467, ...), but
+  bound to shared concepts rather than node to node, beside 1.59 M `mentions` and 447 K `lead`
+  links.
+- **It stays narrow to 2 hops and is connected beyond.** From the seeds, 44 of the 46 priors have
+  a path at some length, and a median 1,204 of the 1,236 pool items. Within 2 hops, 7 priors do;
+  within 3, 17.
+- **Why the 2-hop scope misses.** The seeds are thin: 23 of the 40 author blocks had no brief
+  file at the cut (prompt-only dispatches), so their GMD seeds are only the specs the prompt
+  names (median 1 doc seed). For the 15 rows whose authors had a brief doc, G2 reaches none at
+  2 or 4 KB, and its 2-hop scope holds a median 8 items. From a brief, GMD edges lead to specs,
+  rulings and reports, rarely to a lesson. What G2 does reach are feedback memories the specs
+  cite (`t06-r1-b-1`, `t06-r1-b-2`, `t03-r1-S3`) and `registry_row_deferral` (`31a-spec-r1-B2`).
+  The code side (a median 500 function seeds) touches no lesson without Files edges.
+
+{#graph-narrow-list}
+
 ## Verdict under the rule {#verdict}
 
 - **Scoping: not supported by this harness.** S holds more priors than B0 at 2 KB (11 against 6)
@@ -334,6 +427,11 @@ items. Real drift sits in the registry, and most of it never reaches a block: st
   tracked make 40 of the 54 lines at 2 KB. The strict share (2.1%, 3.5%) is under 5%. Marking
   costs no prior. Demotion by the proxy lost a valid prior, and demotion by the strict reading
   changed nothing.
+- **The graph scopes (A1): none supported.** No graph arm holds more priors than B0 with
+  p < 0.05 at 2 or 4 KB. G1 (8, 12) and G1s (7, 13) are near B0's level or above it, and G2 and
+  G2f (3, 4) are below it. Head to head, the current mentions graph beats the structural one at
+  4 KB (9 to 1, p = 0.0215). The structural graph is un-overloaded and narrow (29 items at 2
+  hops), but on these rows it is narrow in the wrong place: 7 of the 46 priors lie within 2 hops.
 
 {#verdict-list}
 
@@ -368,6 +466,17 @@ items. Real drift sits in the registry, and most of it never reaches a block: st
 - **The prompts** come from the transcripts as of 2026-12-08, keyed by `name` and, for an
   unnamed call, by `description`. Every author resolved to the same first call or brief file as
   in the original (the same 67 joined rows and 6 unjoined).
+- **The graph arms were pre-registered late** ([[#prereg-a1]]): after B0, S, S+M and S+D had
+  run, though before any graph arm ran. G2f-cell is post-hoc: it was added once G2f turned out
+  to have no structured site at any cut.
+- **G1 is read by SQL from the store copy, not by `rmx-master`.** One check against the live
+  store (`mentions:verbs`) gave 1,533 rows there against 1,528 in the copy's partition 4. G1's
+  reach reproduces either way.
+- **Structural edge and degree counts are at the last cut** (`02cab87f`, 2026-12-07), not at
+  this clone's HEAD as pre-registered. The last cut is the graph the arms walked.
+- **Today's data in the graph arms.** The call graph and the mentions links are today's (an
+  upper bound, as in the original). GMD edges come from the files at each cut, but memory
+  bodies are today's.
 
 {#deviations-list}
 
