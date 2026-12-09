@@ -1,0 +1,122 @@
+# local-lane slot=rmxtest5 sha=b2e3c3b3e319ea3d8bc3affe50cc1d19734faa45 start=2026-12-08 17:41:40 load={ 12.53 9.41 8.24 }
+# local-lane repo guards added: 142 by scripts/repo-guards.py
+pyc-guard: recompiled 53 timestamp pyc(s) under /Users/rmxtest5/lane/runs.noindex/green-265-a4-r3.mTgx/src/refmatrix as checked-hash (bug-037)
+................................................F....................... [  7%]
+........................................................................ [ 14%]
+........................................................................ [ 21%]
+........................................................................ [ 28%]
+........................................................................ [ 35%]
+...............................x........................................ [ 42%]
+........................................................................ [ 49%]
+........................................................................ [ 56%]
+........................................................................ [ 64%]
+........................................................................ [ 71%]
+........................................................................ [ 78%]
+........................................................................ [ 85%]
+........................................................................ [ 92%]
+........................................................................ [ 99%]
+....                                                                     [100%]
+=================================== FAILURES ===================================
+_________________ test_every_organise_hint_works[caller-store] _________________
+
+org = Org(base=PosixPath('/private/tmp/rmx-fx0k5tz2/t/o265-l7q4ct5s'), home=PosixPath('/private/tmp/rmx-fx0k5tz2/t/o265-l7q4...ix'), 'gamma': PosixPath('/private/tmp/rmx-fx0k5tz2/t/o265-l7q4ct5s/gamma/.refmatrix')}, pids={'gamma': 9547}, held={})
+cls = 'caller-store'
+
+    @pytest.mark.parametrize("cls", sorted(__import__(
+        "refmatrix.memory_organise", fromlist=["ORGANISE_LINES"]).ORGANISE_LINES))
+    def test_every_organise_hint_works(org, cls):
+        """Derived from `memory_organise.ORGANISE_LINES` (a class with no plant fails): each class
+        is planted on a real state through the CLI, its line is found as the table renders it, and
+        its route, run as printed in the dir it names, does what the line says.
+    
+        - `daemon-down`: beta's daemon is stopped. `--apply` prints the line (`run` apply); its
+          `rmx daemon start` in beta's dir starts it, and the apply run again succeeds. The
+          daemon is stopped again: `--rollback` prints it (`run` rollback), the route, and the
+          rollback run again restores the dir.
+        - `deferred-check`: R11's deferred bridge (a real ingest job parked at its first yield):
+          the printed `--check`, run as printed, is red (exit 1) until a bridge has run, green
+          after one.
+        - `caller-store`: gamma is neither supervised nor registered and the caller stands in it;
+          its line's route, run as printed, makes gamma's memdir resolve to gamma."""
+        from refmatrix import memory_organise as mo
+        if cls == "daemon-down":
+            org.start("beta")
+            org.stop("beta")
+            mem = fill_memdir(org.memdir("beta"))
+            before = snapshot(mem)
+            cp = org.organise(mem, "--apply", caller="beta")
+            assert cp.returncode == 2, said(cp)
+            m = _table_line(cls, _out(cp))
+            assert m.group("run") == "apply", m.group(0)
+            _follow_daemon_start(org, "beta", m, cls)
+            ap = org.organise(mem, "--apply", "--json", caller="beta")
+            assert ap.returncode == 0, said(ap)
+            arc = as_json(ap)["backup"]
+            org.stop("beta")
+            rb = org.organise(mem, "--rollback", arc, caller="beta")
+            assert rb.returncode == 2, said(rb)
+            m = _table_line(cls, _out(rb))
+            assert m.group("run") == "rollback", m.group(0)
+            _follow_daemon_start(org, "beta", m, cls)
+            rb = org.organise(mem, "--rollback", arc, caller="beta")
+            assert rb.returncode == 0, said(rb)
+            bad = _restored(before, snapshot(mem))
+            assert not bad, f"the rollback run again did not restore the dir:\n{bad}"
+            return
+        if cls == "deferred-check":
+            root = org.roots["beta"]
+            hd = HeldWriterDaemon(root, flush_s=3600, yield_gate=True)
+            org.held["beta"] = hd
+            rmx_sandbox.register_spawn(hd.pid, root, "26.5 GREEN hint test: beta's held writer")
+            mem = fill_memdir(org.memdir("beta"), check_clean=True)
+            org.bridge("beta", mem)
+            r = dm.call(root, "partition_add", {"name": "cards"}, timeout=HANG_GUARD_S)
+            assert r.get("ok"), r
+            hd.park()
+            r = dm.call(root, "ingest_gmd_start", {"targets": [str(_cards(org.base))],
+                                                   "partition": "cards"}, timeout=HANG_GUARD_S)
+            assert r.get("ok") and r["result"].get("job_id"), r
+            job = r["result"]["job_id"]
+            wait_for(lambda: hd.parked() is not None or _job_status(root, job) != "running",
+                     what="the held ingest job to park at its first yield")
+            assert hd.parked() is not None, f"the job ended ({_job_status(root, job)}) unparked"
+            cp = org.organise(mem, "--apply", RMX_BRIDGE_WAIT_S="0.5")
+            hd.unpark()
+            wait_for(lambda: _job_status(root, job) != "running", what=f"ingest job {job} to end")
+            assert cp.returncode == 0, said(cp)
+            m = _table_line(cls, cp.stdout)
+            assert shlex.split(m.group("memdir")) == [str(mem)], m.group(0)
+            routes = re.findall(r"`(rmx [^`]+)`", m.group(0))
+            assert len(routes) == 1, routes
+            red = org.run_shell(routes[0], caller="beta")
+            assert red.returncode == 1, f"the printed check is not red before a bridge:\n{said(red)}"
+            br = org.rmx("ingest-gmd", "--as-memory", str(mem), caller="beta")
+            assert br.returncode == 0, said(br)
+            green = org.run_shell(routes[0], caller="beta")
+            assert green.returncode == 0, f"the printed check is red after a bridge:\n{said(green)}"
+            return
+        if cls == "caller-store":
+            gamma = org.add_store("gamma", register=False)
+            mem = fill_memdir(org.memdir("gamma"))
+            cp = org.organise(mem, "--apply", caller="gamma")
+            assert cp.returncode == 2, said(cp)
+            m = _table_line(cls, _out(cp))
+            assert Path(m.group("caller")) == gamma, m.group(0)
+            _follow_daemon_start(org, "gamma", m, cls)
+            again = org.organise(mem, "--apply", "--json", caller="gamma")
+>           assert again.returncode == 0, said(again)
+E           AssertionError: exit 2
+E             --- stdout ---
+E             {"action": "apply", "memdir": "/private/tmp/rmx-fx0k5tz2/t/o265-l7q4ct5s/h/.claude/projects/-private-tmp-rmx-fx0k5tz2-t-o265-l7q4ct5s-gamma/memory", "status": "refused", "error": "the memory dir /private/tmp/rmx-fx0k5tz2/t/o265-l7q4ct5s/h/.claude/projects/-private-tmp-rmx-fx0k5tz2-t-o265-l7q4ct5s-gamma/memory matches only the caller's store /private/tmp/rmx-fx0k5tz2/t/o265-l7q4ct5s/gamma/.refmatrix, which is neither supervised nor registered; run `rmx daemon start` in /private/tmp/rmx-fx0k5tz2/t/o265-l7q4ct5s/gamma (that registers it), then run this again. Nothing was changed", "exit": 2}
+E             
+E             --- stderr ---
+E             Error: the memory dir /private/tmp/rmx-fx0k5tz2/t/o265-l7q4ct5s/h/.claude/projects/-private-tmp-rmx-fx0k5tz2-t-o265-l7q4ct5s-gamma/memory matches only the caller's store /private/tmp/rmx-fx0k5tz2/t/o265-l7q4ct5s/gamma/.refmatrix, which is neither supervised nor registered; run `rmx daemon start` in /private/tmp/rmx-fx0k5tz2/t/o265-l7q4ct5s/gamma (that registers it), then run this again. Nothing was changed
+E             
+E           assert 2 == 0
+E            +  where 2 = CompletedProcess(args=['/Users/rmxtest5/.venv-lane/bin/rmx', 'memory', 'organise', '/private/tmp/rmx-fx0k5tz2/t/o265-l...t` in /private/tmp/rmx-fx0k5tz2/t/o265-l7q4ct5s/gamma (that registers it), then run this again. Nothing was changed\n").returncode
+
+tests/test_memory_organise.py:1198: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_memory_organise.py::test_every_organise_hint_works[caller-store]
+1 failed, 1010 passed, 1 xfailed in 1502.44s (0:25:02)
+exit 1
