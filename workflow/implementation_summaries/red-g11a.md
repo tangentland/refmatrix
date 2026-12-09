@@ -105,3 +105,59 @@ SA-8 handoff:  the declared-kind sibling -> the lead (#f-sibling); mutants -> GR
 ```
 
 {#self-audit-body}
+
+## A1: RED of bsd-g11a's round {#a1}
+
+rel: implements -> [[agent-brief-red-g11a#amendments]]
+rel: evidence-for -> [[bsd-g11a-92b08e4b#b1]]
+rel: evidence-for -> [[bsd-g11a-92b08e4b#b2]]
+
+`red-g11a` merged green-g11a's head `92b08e4b` (`4ab124f2`); `af854fab` brings the report and
+its brief from master so the A1 edge resolves; the 30 cases are at `cc893331`, beside the first
+wave in `tests/test_instruction_checks.py` (`_AC7`, `_DESCRIPTIONS`, `test_builtin`). Lane run
+`red-g11a-a1` (mini, `rmxtest1`, `LANE_GUARDS=1`): `28 failed, 973 passed, 1 xfailed in
+1079.64s`. 27 failures are the cases below; the 28th is the same repo guard as the first
+wave (`handoff.py:1982`, [[#outside]]). Every case's stop or pass was read from its block in
+the log: each B1 pass case is stopped with "is named with an E line that names no error"
+quoting its own row, each B2 pass case with "bug-001 newly read fixed in a commit that is not
+on master". The run carried the repo guards (`LANE_GUARDS=1`, as A1's dispatch asked): it
+started at 16:11 and finished before L609 ("a RED run passes `LANE_GUARDS=0`") reached this
+agent, so it was not re-run; the guards' one failure is outside this work. {#a1-lead}
+
+Seen failing at the merge, `tests/test_instruction_checks.py::test_builtin[<case>]`:
+
+- B1, real notes rows that must pass, each `E AssertionError: seen-failing/<case>: seen-failing failed on its passing state`:
+  `seen-failing/real-red-331-e-column` (red-331.md:39), `seen-failing/real-red-331b-e-lane-column`
+  (red-331b.md:38), `seen-failing/real-red-354-e-column` (red-354.md:61),
+  `seen-failing/real-green-342-killed-by-in-name-cell` (green-342.md:108, the lead's
+  `536f1731` text), `seen-failing/real-green-331-e-in-name-cell` (green-331.md:272),
+  `seen-failing/real-green-354-e-in-name-cell` (green-354.md:122).
+- 0902-r1-B1's description plants that must stop (a table with no E column), each
+  `E AssertionError: M10: seen-failing/<case> was let through (exit 0)`:
+  `seen-failing/description-{fails-a-row,asserts,must-fail,failing-state,raises}-{node,short}`
+  (10 cases; the AC-id forms are the first wave's).
+- S1, each `E AssertionError: M10: seen-failing/<case> was let through (exit 0)`:
+  `seen-failing/prose-its-e-line-is-elsewhere`, `seen-failing/prose-e-before-the-node`,
+  `seen-failing/table-row-not-an-xfail`, `seen-failing/prose-not-renamed`.
+- S2, each `E AssertionError: M10: seen-failing/<case> was let through (exit 0)`:
+  `seen-failing/prose-e-bare-pass`, `seen-failing/prose-e-emphasised-pass`.
+- B2, merges that must pass, each `E AssertionError: fixed-is-reachable/<case>: fixed-is-reachable failed on its passing state`:
+  `fixed-is-reachable/red-into-green-after-green-merged-master` (S3),
+  `fixed-is-reachable/green-into-red-after-green-merged-master` (S3b),
+  `fixed-is-reachable/red-into-green-after-red-merged-master`,
+  `fixed-is-reachable/green-into-red-after-red-merged-master`,
+  `fixed-is-reachable/clone-of-clone-merges-dev-master-through-fetch-head` (S2: a second
+  real clone made with `git clone` under the sandbox's `mkdtemp()`, fetched into FETCH_HEAD).
+
+{#a1-red}
+
+Guards that hold at the merge, for GREEN's fix to keep:
+
+| case | holds at `cc893331` | the over-wide fix it catches |
+|---|---|---|
+| `seen-failing/real-red-331-e-column-emphasised-pass` (stop; red-331.md:54) | stopped | a column read that takes `*pass* at 825664a2` as the error, the no-error words not taught bare `pass` and emphasis |
+| `fixed-is-reachable/octopus-one-branch-sha-off-history` (stop, S5) | stopped | only the second parent judged on the trunk |
+| `fixed-is-reachable/red-through-green-sha-off-history` (stop, S6) | stopped | no branch side at the lead's merge either (bug-630's rule alone) |
+| `fixed-is-reachable/branch-into-master-sha-off-history` (stop, S4; first wave) | stopped | the same |
+
+{#a1-guards}
