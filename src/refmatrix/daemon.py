@@ -4690,7 +4690,10 @@ def _run_ingest_gmd_body(d: Daemon, job_id: str, files: list, args: dict, *,
     log_every = max(1, yield_every)
     t0 = time.monotonic()
     yield_counter = [0]
-    skipped: "dict[str, int]" = {}
+    # Counted per phase under its own name: `skipped` is the memory walk's excluded
+    # paths, the parameter this function returns to its caller (bug-733: 33.2 D7's
+    # `skipped = {}` shadowed it, so every op result said `skipped: 0`).
+    unchanged_skips: "dict[str, int]" = {}
 
     def _progress(phase: str, i: int, n: int, p: Path) -> None:
         with d._ingest_jobs_lock:
@@ -4706,7 +4709,7 @@ def _run_ingest_gmd_body(d: Daemon, job_id: str, files: list, args: dict, *,
         if phase.endswith("-skip"):
             # Task 33.2 D7 (bug-518): an unchanged file is counted, and the run says one skip
             # summary line after it (a re-ingest of N unchanged docs wrote ~2N lines)
-            skipped[phase] = skipped.get(phase, 0) + 1
+            unchanged_skips[phase] = unchanged_skips.get(phase, 0) + 1
             return
         if i == 1 or i == n or i % log_every == 0:
             elapsed = time.monotonic() - t0
@@ -4754,9 +4757,9 @@ def _run_ingest_gmd_body(d: Daemon, job_id: str, files: list, args: dict, *,
     # one caller the first fix covered. Rows written without vectors are
     # durable and invisible to recall, which is the only way the next session
     # reaches them.
-    if skipped:
-        d._log(f"ingest-progress skip summary: {max(skipped.values())} unchanged file(s) "
-               f"skipped ({', '.join(f'{k} {v}' for k, v in sorted(skipped.items()))}) "
+    if unchanged_skips:
+        d._log(f"ingest-progress skip summary: {max(unchanged_skips.values())} unchanged file(s) "
+               f"skipped ({', '.join(f'{k} {v}' for k, v in sorted(unchanged_skips.items()))}) "
                f"job={job_id}")
     emb = None
     report = stats.report()
