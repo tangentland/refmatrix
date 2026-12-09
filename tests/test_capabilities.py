@@ -240,7 +240,7 @@ def test_a_served_install_says_nothing():
     _git_init(proj)
     r = iu.cf2_rmx(root, home, "init")
     assert r.returncode == 0, iu.out_of(r)[-1500:]
-    r = iu.cf2_rmx(root, home, "install-hooks", "--apply", "--instructions",
+    r = iu.cf2_rmx(root, home, "install-hooks", "--apply", "--force", "--instructions",
                    iu.CHECK_EVENTS_ARG, "--commit-msg")
     assert r.returncode == 0, iu.out_of(r)[-1500:]
     en = iu.cf2_rmx(root, home, "mod", "enable")
