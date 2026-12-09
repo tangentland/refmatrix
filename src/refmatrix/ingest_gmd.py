@@ -1872,7 +1872,13 @@ def judge_bare_anchor_noise(store: Store, bare: "Iterable[int]",
     protected row, and a namespaced name (`commit/...`, `query/...`, `phrase/...`: an anchor
     never holds a `/`; `prune-noise` owns the namespaced flags). `rmx unnoise` reverses a mark
     until the concept's next re-judge; a re-judge also reverts a hand `rmx noise` on a cited
-    word that another producer links."""
+    word that another producer links.
+
+    It reads the links this ingest wrote, so it flushes a caller's `deferred_links()` buffer
+    first: `rmx sync` and the background flushes hold one around the whole pass, and before
+    bug-734 (fix-0940c) the judge saw none of the pass's wikilink `mentions` or `denotes` there,
+    so nothing was marked on those routes."""
+    store.flush_deferred_links()
     con = store._connect()
     chunk = 450
     ids = sorted({int(c) for c in (*bare, *touched) if c is not None})
