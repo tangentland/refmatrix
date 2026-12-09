@@ -78,3 +78,20 @@ stale count at each cut.
 limits: tool_calls=450 active_min=200
 
 ## Amendments {#amendments}
+
+- **A1 (the lead, 2026-12-08): the structural graph arms, before you pre-register.** The user:
+  "can we test the structural graph variant (gmd edges and call-graph) too". Add two arms,
+  each held to the same decision rule against B0 (McNemar p < 0.05 at 2 or 4 KB):
+  - **G1, graph walk:** the original's A1 ([[plan36-replay-2026-12-07#graph]],
+    `graph_pull.sh`) as published, seeds the cue's modules; also with symbol-level seeds (the
+    cue's function names), which the original skipped for time. It must reproduce 5, 8 and 12
+    of 46; report any difference first.
+  - **G2, typed edges and the call graph as a scope:** the original's R4
+    ([[plan36-replay-2026-12-07#ranking]]: `rel:` and store links as typed paths of length 1
+    and 2, plus F0-F2 over `calls` / `called_by`), but over the whole pool at the cut, not U:
+    an item with any path is in scope, ranked by path score then strength; items with none are
+    left out. Report reach, and how many pool items each row's scope holds.
+  The original's R3 and R4 reached 1 of 46 as orders over U; say whether G2's result differs
+  and why. The extra time is in the limits line below.
+
+limits: tool_calls=600 active_min=270
