@@ -1113,45 +1113,36 @@ def _follow_daemon_start(org, name: str, m: "re.Match", cls: str) -> None:
     org.pids[name] = pid
 
 
-_FAKE_LAUNCHCTL = r'''
-import os, plistlib, sys
-state = os.path.join(os.path.dirname(os.path.abspath(sys.argv[0])), "loaded")
-os.makedirs(state, exist_ok=True)
-verb, args = sys.argv[1], sys.argv[2:]
-if verb in ("bootstrap", "load"):
-    plist = args[-1]
-    label = os.path.basename(plist)[:-len(".plist")]
-    open(os.path.join(state, label), "w").write(plist)
-elif verb == "bootout":
-    p = os.path.join(state, args[-1].rsplit("/", 1)[-1])
-    if os.path.exists(p):
-        os.unlink(p)
-elif verb == "print":
-    p = os.path.join(state, args[-1].rsplit("/", 1)[-1])
-    if not os.path.exists(p):
-        sys.exit(113)
-    env = plistlib.loads(open(open(p).read(), "rb").read()).get("EnvironmentVariables") or {}
-    print("environment = {")
-    for k, v in env.items():
-        print(f"\t{k} => {v}")
-    print("}")
-'''
+def _launchd_fake(loaded: dict, real_run):
+    """`launchctl.subprocess.run` standing in for launchd (the process boundary): bootstrap and
+    load record the plist as a loaded label, print answers with its `EnvironmentVariables`,
+    bootout forgets it; every other argv runs for real (the identity probe of `RMX_BIN`)."""
+    import plistlib
 
-
-def _fake_launchctl(base: Path) -> Path:
-    """A `launchctl` (the launchd process boundary) holding loaded labels as files: bootstrap
-    and load record the plist, print answers with its environment, bootout forgets it."""
-    d = base / "fake-launchd"
-    d.mkdir(exist_ok=True)
-    b = d / "launchctl"
-    b.write_text(f"#!{sys.executable}\n" + _FAKE_LAUNCHCTL)
-    b.chmod(0o755)
-    return d
+    def run(cmd, *a, **kw):
+        if not cmd or cmd[0] != "launchctl":
+            return real_run(cmd, *a, **kw)
+        verb, label, out, rc = cmd[1], str(cmd[-1]).rsplit("/", 1)[-1], "", 0
+        if verb in ("bootstrap", "load"):
+            loaded[Path(cmd[-1]).stem] = Path(cmd[-1])
+        elif verb == "bootout":
+            loaded.pop(label, None)
+        elif verb == "print":
+            if label not in loaded:
+                rc = 113
+            else:
+                env = (plistlib.loads(loaded[label].read_bytes())
+                       .get("EnvironmentVariables") or {})
+                out = ("environment = {\n"
+                       + "".join(f"\t{k} => {v}\n" for k, v in env.items()) + "}\n")
+        data = out if kw.get("text") else out.encode()
+        return subprocess.CompletedProcess(cmd, rc, data, "" if kw.get("text") else b"")
+    return run
 
 
 @pytest.mark.parametrize("cls", sorted(__import__(
     "refmatrix.memory_organise", fromlist=["ORGANISE_LINES"]).ORGANISE_LINES))
-def test_every_organise_hint_works(org, cls):
+def test_every_organise_hint_works(org, cls, monkeypatch):
     """Derived from `memory_organise.ORGANISE_LINES` (a class with no plant fails): each class
     is planted on a real state through the CLI, its line is found as the table renders it, and
     its route, run as printed in the dir it names, does what the line says.
@@ -1164,8 +1155,8 @@ def test_every_organise_hint_works(org, cls):
       the printed `--check`, run as printed, is red (exit 1) until a bridge has run, green
       after one.
     - `caller-store`: gamma is neither supervised nor registered and the caller stands in it.
-      Its `rmx daemon launchctl install`, run as printed in gamma's dir against a fake
-      `launchctl` (launchd, the process boundary), supervises it: the apply run again
+      Its `rmx daemon launchctl install`, run through the CLI entry in gamma's dir with launchd
+      (the process boundary) faked in this process, supervises it: the apply run again
       resolves gamma and, with no daemon up, is refused by the `daemon-down` line naming
       gamma's dir; nothing changes."""
     from refmatrix import memory_organise as mo
@@ -1226,6 +1217,8 @@ def test_every_organise_hint_works(org, cls):
         assert green.returncode == 0, f"the printed check is red after a bridge:\n{said(green)}"
         return
     if cls == "caller-store":
+        from click.testing import CliRunner
+        from refmatrix import cli as cli_mod, launchctl
         from tests.fake_rmx import identity_binary
         gamma = org.add_store("gamma", register=False)
         mem = fill_memdir(org.memdir("gamma"))
@@ -1238,15 +1231,21 @@ def test_every_organise_hint_works(org, cls):
         assert routes == ["rmx daemon launchctl install"], routes
         where = Path(shlex.split(m.group("dir"))[0])
         assert where == gamma.parent, (where, gamma.parent)
-        # launchd is the process boundary: a fake `launchctl` first on PATH, and the plist
-        # rendered against a binary that answers the deployed identity (`RMX_BIN`)
-        fake = _fake_launchctl(org.base)
-        ident = identity_binary(org.base, dev_tree=False)
-        inst = subprocess.run(["/bin/bash", "-c", routes[0]], cwd=str(where),
-                              env=org.env("gamma", RMX_BIN=str(ident),
-                                          PATH=f"{fake}{os.pathsep}{os.environ['PATH']}"),
-                              capture_output=True, text=True, timeout=HANG_GUARD_S)
-        assert inst.returncode == 0, f"`{routes[0]}` in {where}:\n{said(inst)}"
+        # The route runs through the CLI entry in this process, in the dir it names: the
+        # sandbox refuses a mutating `launchctl` from any child, so launchd (the process
+        # boundary) is faked here, as its other tests do. The plist goes under the test's HOME,
+        # where the organise child's discovery reads it, rendered against a binary answering
+        # the deployed identity (`RMX_BIN`).
+        monkeypatch.setattr(launchctl, "LAUNCH_AGENTS_DIR",
+                            org.home / "Library" / "LaunchAgents")
+        monkeypatch.setattr(launchctl.subprocess, "run",
+                            _launchd_fake({}, launchctl.subprocess.run))
+        monkeypatch.setenv("RMX_BIN", str(identity_binary(org.base, dev_tree=False)))
+        monkeypatch.setenv("REFMATRIX_ROOT", str(gamma))
+        monkeypatch.chdir(where)
+        inst = CliRunner().invoke(cli_mod.main, shlex.split(routes[0])[1:])
+        assert inst.exit_code == 0, f"`{routes[0]}` in {where}: {inst.output}\n{inst.exception!r}"
+        assert launchctl.plist_path(gamma).is_file(), "no plist was written"
         again = org.organise(mem, "--apply", caller="gamma")
         assert again.returncode == 2, said(again)
         assert "matches only the caller's store" not in _out(again), \

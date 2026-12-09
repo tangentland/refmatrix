@@ -209,12 +209,17 @@ launchd plists, the registry and the global store, so r1-r3 failed
 `test_every_organise_hint_works[caller-store]` on the line's own route (the re-run was refused
 with the same line). The line now names `rmx daemon launchctl install` in the dir (launchd
 then supervises the store and runs its `rmx daemon start`, still named in prose, so R3's
-"rmx daemon start" holds), and `#fresh-candidates` says so. The case follows that route as
-printed with a fake `launchctl` first on PATH (launchd, a registered process boundary:
-`workflow/test_mock_registry.md`) and `RMX_BIN` set to a binary answering the deployed
-identity; `launchctl.install` and discovery's plist reading run for real under the sandbox
-HOME. The apply run again resolves gamma and, with no daemon up, is refused by the
-`daemon-down` line naming gamma's dir. {#a4-caller-store}
+"rmx daemon start" holds), and `#fresh-candidates` says so. The case runs that route
+through the CLI entry in-process, in the dir the line names, with launchd (a registered
+process boundary, `workflow/test_mock_registry.md`) faked as its other tests fake it:
+`launchctl.subprocess.run` as a state machine, `LAUNCH_AGENTS_DIR` at the test's HOME and
+`RMX_BIN` answering the deployed identity. `launchctl.install`, the identity guard and
+discovery's plist reading run for real. A first try with a fake `launchctl` on a child's PATH
+(`green-265-a4-final` at `a786dbe9`, guarded: 1 failed, 1 error, 1010 passed, 1 xfailed) was
+refused by the test sandbox, which blocks a mutating `launchctl` from any process
+(`SandboxViolation ... launchctl bootstrap`, exit 86, and the teardown error for it). The
+apply run again resolves gamma and, with no daemon up, is refused by the `daemon-down` line
+naming gamma's dir. {#a4-caller-store}
 
 **MEH (recorded here only, L610).** When the rollback's bridge defers, the index
 regeneration runs later, after `restore_mtimes`, and moves the sidecars' mtimes again (bytes
