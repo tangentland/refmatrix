@@ -73,3 +73,18 @@ Report by SendMessage.
 limits: tool_calls=300 commits=10 lane_runs=5 active_min=180
 
 ## Amendments {#amendments}
+- **A1 (2026-12-08, the lead; L370: the lane texts are yours this release, from 0940-CF1).**
+  bug-719, a change, one agent, no red run (the row's two sightings are the evidence); summary
+  `workflow/implementation_summaries/fix-719.md` declaring `kind: change`. Work on a new branch
+  **`fix-719`** in your clone, from master (this amendment's commit). A guarded task run takes
+  ~14 min, past the foreground Bash cap lane-verify `#foreground` prescribes: say instead that
+  every lane start runs with `run_in_background` and is watched inside the turn (Monitor on the
+  log to the tally line; bug-487's "never end the turn" kept), in lane-verify (its version and
+  VERSIONS row as the template rule asks), the ch-builder and ch-runner overlays and their
+  regenerated skills, and any brief template or lane script line that says foreground; census
+  them with `rmx-master grep` first. If a test pins the old text, move it with the text. Run the
+  tests that read these texts once at your committed sha (`run_in_background`, as the new text
+  says). Write bug-719's Fix and Guard cells; Status stays `open` on the branch (the lead
+  records `fixed` at the merge). Report.
+
+limits: tool_calls=380 commits=14 lane_runs=6 active_min=240
