@@ -293,3 +293,139 @@ Impressions: `IMPRESSIONS.md` is at its 50-line cap, so these two wait for the l
 
 DIRTY: 7 findings (2 BULLSHIT, 2 SKETCHY, 3 MEH), plus 0902-r1-B1 still open. **NO-GO** for the
 merge until g11a-B1 and g11a-B2 are fixed and confirmed.
+
+## Confirm (pass 2): green-g11a A2 at 9b8048fb {#confirm}
+
+rel: depends-on -> [[green-g11a#a2]]
+
+Written 2026-12-08T17:40-0800 by bsd-g11a (A1 of its brief). green-g11a `9b8048fb` merged into
+`bsd-g11a` at `8eda3689` (the brief's add/add conflict kept this branch's A1). No lane run. The
+probes ran the A2 `checks.py` beside base (`6e4de1d6`) and G11a (`92b08e4b`), as in pass 1:
+
+- 50 seen-failing plants through the lead's merge (`c1.log`).
+- Pass 1's merge plants for fixed-is-reachable (`q2.log`, A2 column).
+- seen-failing over master's last 150 lead merges, base against A2 (`replay_sf.log`, 30 s),
+  with each new stop classified (`classify_a2.log`).
+- fixed-is-reachable over the 49 branch-internal merges under the last 40 (`replay_a2.log`).
+- One probe fix on a patched copy (`checks_fix2.py`, `c_fix2.log`, `replay_sf_fix2.log`).
+
+GREEN's logs were read: `green-g11a-a2-verify-guards` at `00272737` (1 failed, bug-701; 1001
+passed) and the nine `green-g11a-mut-a2-*` logs, each killed (1-2 failed).
+`9b8048fb` changes only the summary after `00272737`. {#confirm-lead}
+
+**Verdict.** g11a-B2 holds. 0902-r1-B1 closes. g11a-B1 does not hold: the 16 false stops it named
+pass, but A2 refuses 45 real E lines in two more shapes that base read. g11a-B1 stays open and,
+after pass 2, goes to the user (`bsd-pass` `#confirm`). The code the fixes touched has 2 new
+SKETCHY (one line each, folded into g11a-B1's round) and 3 MEH, which stay here (L610).
+{#confirm-verdict}
+
+### g11a-B1 does not hold {#confirm-b1}
+
+- **Holds for what it named.** Pass 1's 16 false stops pass: 33.1's 11, 35.4's 4 and 34.2's 1.
+  So do the plants `real-red331-e-column`, `real-red354-e-column`, `real-green342-killed-by` and
+  `real-green354-same-cell`. B1's 4 real stops still stop.
+- **Does not hold.** A2 removed the failure-word reader, and these two real shapes now stop.
+  Base read both by the last cell and G11a by the class name; A2 reads neither.
+  - 35.3 `90fec929` (2026-12-08), 2 tests. green-353's mutation table
+    `| # | mutation | killing test | result |` gives the E inside the result cell, after the
+    log: ``killed, `g353-mut-16h`: `E AssertionError: --head: …` ``. That cell is not under an
+    E column, does not start with `E` and does not hold the name.
+  - Plan 24's RED notes, 43 tests: 24.5 `facb3dbd`, 24.6 `e261da5e`, 24.7 `054424f0`, 24.8
+    `9c7662c4` (2026-12-05/06). Their table is `| # | node | predicted | exact at base |`, with
+    pytest-shaped E text under `exact at base` or `predicted` (`` `AssertionError: claude
+    plugin tag read no marketplace entry at 0.91.0: …` ``, `` `KeyError: 'types'` ``).
+- **Replay, 150 lead merges, base against A2.** 11 verdicts change: 64 new stops, and 8 gone
+  (35.0's bug-685 rows). The 64 new stops are:
+  - 45 false: the two shapes above.
+  - 9 E-by-reference: 24.6 and 24.7 rows that read `the same` / `the same as 6`. This is a
+    question for the lead ([[#confirm-for-the-lead]]).
+  - 10 true by the letter: the tests of 342-B1 and bug-705; 35.4's tests for bug-690 to bug-693;
+    33.1's `*pass*` guard; 26.10's guard ("none: green at base by design"); 24.4's AC-3 row.
+- **The four new 35.4 stops are real.** green-354.md:170-172 (`| row | fix | its test |`) names
+  each test beside a description only, and no line in the range gives its E. GREEN's account
+  holds.
+- **Probe fix** (a patched copy, not a branch). In `_table_error`, also take two more cells:
+  - a backticked `` `E <text>` `` inside any other cell;
+  - a cell that starts the way pytest's E line does (`[module.]<Name>Error|Exception|Exit|…:`).
+
+  Plants: 39 of 50 come out as wanted. The other 11 are the ones A2 also misses
+  ([[#confirm-new]]), and no 0902-r1-B1 plant reopens. Replay: the new stops drop from 64 to
+  19, which are the 10 true and the 9 by reference; 0 are false.
+- **Level.** BULLSHIT, as in pass 1: the merge check falsely stops features whose notes use
+  these shapes. They are 5 of the last 150 lead merges, and 35.3's shape is from today.
+  **Site:** `9b8048fb:src/refmatrix/checks.py:1361` (`_table_error`) "return \"\" if others else
+  None", introduced by `a3f9edca` (the failure-word reader removed).
+  **Self-audit question:** SA-1. The miss is mine first. Pass 1's Fix line named only the
+  shapes in a 20-merge window, and GREEN replayed the same four merges. The same replay over 150
+  merges takes 30 s and shows every shape. {#confirm-b1-body}
+
+### g11a-B2 holds; 0902-r1-B1 closes; S1 and S2 hold {#confirm-closed}
+
+- **g11a-B2.**
+  - The pass-1 merge plants with the A2 code, being made and once made: S1-S3b and S7-S9 pass,
+    S4-S6 stop.
+  - Replay: the 49 branch-internal merges under the last 40 lead merges have 0 verdict changes
+    against base, and pass 1's four (`97ebeeaa`, `66a55566`, `779d926a`, `fa7a84c3`) pass.
+  - The mutant `mG` is killed. `_trunk_refs` is gone and nothing references it.
+  - bug-718 (judged later, once on master) is unchanged, as recorded.
+  - **Closes with `a3f9edca`.**
+- **0902-r1-B1.** At A2, and under the probe fix, the AC-id forms and the six description plants
+  stop: `the check fails …`, `asserts …`, `must fail`, `the failing state …`, `raises
+  ValueError …`, and the short form. **Closes with `a3f9edca`.** The remaining description path
+  is theoretical ([[#confirm-new]], C-M2).
+- **S1 and S2 (folded).** These all stop: the E before the node, the `E line(s)` phrase, a bare
+  or negated `renamed`/`xfail`, and `*pass*` or bare `pass` under an E column. A prose
+  `- node: E AssertionError: x` passes. {#confirm-closed-body}
+
+### New in the code the fixes touched {#confirm-new}
+
+- **C-S1 SKETCHY.** `9b8048fb:src/refmatrix/checks.py:1376` (`<module>`) `_RENAMED_RE` accepts
+  any `xfail(`, so `xfail(strict=False, …)` and `xfail(reason=…)` exempt a test from rule 7.
+  Its comment says `xfail(strict…` and the unit text says "strict-xfail". A non-strict xfail
+  never has to fail. Fix (one line): `xfail\(\s*strict\s*=\s*True`.
+- **C-S2 SKETCHY (docs).** `tests/test_instruction_checks.py:448` names `_short_row_error`,
+  which `a3f9edca` removed. Fix: one line.
+- **C-M1 MEH.** The reason words accept an unrelated rename on the test's line (`…: the fixture
+  was renamed: see #a1`, `the helper renamed to _x`) and miss `isn't renamed:`. This is still
+  narrower than base's any-word rule.
+- **C-M2 MEH.** `_E_HEADER_RE` takes any header cell with a bare `E` or `error(s)` as the E
+  column, so `expected error`, `the errors it catches`, `error handling` and `what it pins
+  (E below)` read a description as the error. Of the 122 such header cells in master's
+  `workflow/`, 14 are not E columns (`errors`, `Symptom / error`, `strat O/E`, POP cells), and
+  none of them heads a table that names tests.
+- **C-M3 MEH.** The prose gate (`checks.py:1587`) needs whitespace before `E`, while
+  `_E_AFTER_RE` also accepts a backtick, so `` `node` `E AssertionError: x` `` stops. Base stops
+  it too.
+
+{#confirm-new-body}
+
+### For the lead {#confirm-for-the-lead}
+
+- **E by reference (L562).** Rows in plan 24's RED notes read `the same` / `the same as 6`. Base
+  passed them by the last cell; any reader that needs the error on the line stops them. My pick:
+  the notes copy the E line, and the unit text says so.
+- **The merge's own check.** green-g11a copied this report from master instead of merging
+  master, so the report enters the merge's range as an added file. Merged by `merge-tree` onto
+  `ffa97476`:
+  - deployed 0.93.2's seen-failing stops on red-g11a.md's quotes of bug-685's lines;
+  - master's current code stops on this report's g11a-M1 line;
+  - A2's code passes both checks.
+
+  By `reference_merge_check_runs_deployed_rules`, the merge stands on the dev code's pass.
+- **OPEN rows.**
+  - g11a-B1: open, to the user.
+  - g11a-B2: `fixed a3f9edca`.
+  - 0902-r1-B1: `fixed a3f9edca`.
+
+  Both closes stand once `a3f9edca` is reachable from master. C-S1 and C-S2 fold into the round
+  that takes g11a-B1. C-M1 to C-M3 stay in this report (L610).
+- **Impression for the fold** (IMPRESSIONS.md is at its cap on this branch): 2026-12-08 (G11a
+  confirm): A READER OF FREE-FORM NOTES IS CENSUSED OVER THE WHOLE LEDGER, NOT A WINDOW: 20
+  merges held one table shape and 150 held four, in 30 s. {#imp-census-the-whole-ledger}
+
+{#confirm-lead-body}
+
+### Verdict of the confirm {#confirm-verdict-final}
+
+DIRTY: g11a-B1 still open (BULLSHIT, to the user), g11a-B2 and 0902-r1-B1 closed with `a3f9edca`,
+2 new SKETCHY and 3 MEH. **NO-GO** while g11a-B1 is open, unless the user rules otherwise.
