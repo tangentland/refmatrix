@@ -411,25 +411,26 @@ def test_an_interrupted_rotation_or_answer_counts_each_row_once(store, monkeypat
         assert T.probes(root / "cli.log")[:5] == list(range(50_000, live_first))
         return
     if case == "rolled-not-offered":
+        cls = "hook_failures.jsonl"       # no CLI process appends a live-clock row to it
         env = T.knobs(monkeypatch, now=T.DAY0 + DAY)
-        nxt = T.fill(root / "cli.log", "cli.log", nbytes=70 * KIB, start_ts=T.DAY0)
+        nxt = T.fill(root / cls, cls, nbytes=70 * KIB, start_ts=T.DAY0)
         T.start_daemon(root)
-        c = T.wait_retention(root, "cli.log", **env)
-        seg = _seg_file(root, "cli.log", 1)
-        assert T.poll(lambda: T.rolled_rows(root, "cli.log", seg.name), 5.0), (
+        c = T.wait_retention(root, cls, **env)
+        seg = _seg_file(root, cls, 1)
+        assert T.poll(lambda: T.rolled_rows(root, cls, seg.name), 5.0), (
             "the closed segment was not rolled up")
         assert seg.name not in T.offers(root, **env)[0], "a young segment was offered"
         n = T.json_rows(seg)[0]
         T.stop_daemon(root)
         env = T.knobs(monkeypatch, now=T.DAY0 + 62 * DAY)
         T.start_daemon(root)
-        T.wait_retention(root, "cli.log", since=c.get("last_tick"), **env)
+        T.wait_retention(root, cls, since=c.get("last_tick"), **env)
         assert T.poll(lambda: seg.name in T.offers(root, **env)[0], 5.0), (
             "the rolled segment past 60 days was not offered")
-        assert T.rolled_rows(root, "cli.log", seg.name) == n, (
-            f"{seg.name} rolled again: {T.rolled_rows(root, 'cli.log', seg.name)} rows in the "
+        assert T.rolled_rows(root, cls, seg.name) == n, (
+            f"{seg.name} rolled again: {T.rolled_rows(root, cls, seg.name)} rows in the "
             f"rollup for {n} in the segment")
-        assert sorted(T.probes(seg) + T.probes(root / "cli.log"))[:nxt] == list(range(nxt))
+        assert sorted(T.probes(seg) + T.probes(root / cls))[:nxt] == list(range(nxt))
         return
     env, rows = _offered_store(root, monkeypatch)
     seg1 = _seg_file(root, "cli.log", 1)
