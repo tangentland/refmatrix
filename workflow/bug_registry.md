@@ -189,7 +189,7 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-531 | 2026-12-02 | - | [the user's rmx tldr-warm . --semantic (2026-12-02 17:44): during tldr semantic index the…](#bug-531) | open | - | 1 | other | prose-only |
 | bug-536 | 2026-12-03 | - | [bsd-0910's release pass (((bsd-0910-fb4ae5f9))): verbs_host.py marks a class-None write…](#bug-536) | open | - | 1 | daemon-concurrency | prose-only |
 | bug-537 | 2026-12-03 | - | [bsd-0910's release pass (((bsd-0910-fb4ae5f9))): fix-487's open_agents takes 0.47-0.59 s…](#bug-537) | open | - | 1 | budget-latency | prose-only |
-| bug-538 | 2026-12-03 | - | [green-0910b1 (0910-B1's GREEN) read it: daemon._read_with_fallback closes the snapshot…](#bug-538) | open | - | 1 | silent-failure | prose-only |
+| bug-538 | 2026-12-03 | - | [green-0910b1 (0910-B1's GREEN) read it: daemon._read_with_fallback closes the snapshot…](#bug-538) | open | - | 1 | silent-failure | tests/test_read_path_partition_and_budget.py::test_a_failed_… |
 | bug-541 | 2026-12-04 | 0.91.0 | [after fseventsd was restarted (L473, Q219), rmx stats --stale listed…](#bug-541) | open | - | 1 | graph-consistency | prose-only |
 | bug-543 | 2026-12-04 | 0.91.0 | [draft-2610: the store holds four legacy feedback rows beside the proper ids…](#bug-543) | open | - | 1 | memory-session | prose-only |
 | bug-548 | 2026-12-04 | - | [SessionStart: "rmx rules: dispatcher failed 11 times ... rules fire PreToolUse:…](#bug-548) | recurring | `99fd314d` | 3 | other | prose-only |
@@ -220,7 +220,7 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-596 | 2026-12-06 | - | [merging a ch-bsd report fails seen-failing (decb2c61): "a surviving mutant is recorded…](#bug-596) | open | - | 2 | docs-process | prose-only |
 | bug-599 | 2026-12-06 | - | [the lead's recall-state, session 14886357 (2026-12-06): hook_failures.jsonl handoff…](#bug-599) | open | - | 2 | other | prose-only |
 | bug-602 | 2026-12-06 | - | [arch-6d (2026-12-06): scripts/merge-master.sh /Volumes/littlebig/refmatrix-arch-6d…](#bug-602) | open | - | 1 | docs-process | prose-only |
-| bug-603 | 2026-12-06 | - | [fix-601's census (2026-12-06): helix.py swallows OSErrors silently: build_index's cache…](#bug-603) | open | - | 1 | silent-failure | prose-only |
+| bug-603 | 2026-12-06 | - | [fix-601's census (2026-12-06): helix.py swallows OSErrors silently: build_index's cache…](#bug-603) | open | - | 1 | silent-failure | tests/test_helix.py::test_an_unreadable_… |
 | bug-607 | 2026-12-07 | - | [bsd-0930b plan-24-S4 (2026-12-07): task-24.0's R4 AFTER run (once 24.6 deploys) is not…](#bug-607) | open | - | 1 | docs-process | prose-only |
 | bug-608 | 2026-12-07 | - | [bsd-0930b 6d-M1 (2026-12-07): the wake's echo filter reads only the origin columns,…](#bug-608) | open | - | 1 | other | prose-only |
 | bug-609 | 2026-12-07 | - | [bsd-0930b 6d-M2 (2026-12-07): the wake writes one hub cli.log row per wait, about 4,100…](#bug-609) | open | - | 1 | budget-latency | prose-only |
@@ -2149,11 +2149,11 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Symptom:** green-0910b1 (0910-B1's GREEN) read it: `daemon._read_with_fallback` closes the snapshot read Store it opened with `try: rs.close() except Exception: pass`. Since 0910-B1 every in-host verb read takes this path (`private=True`), memory reads among them; a failed close is said nowhere.
 - **Files:** `src/refmatrix/daemon.py` (`_read_with_fallback`)
 - **Root cause:** written at 0.3.26 (`ddb63b82`, 2026-05-29), before the no-silent-failures rule (2026-09-14); no sweep reached it.
-- **Fix:** open: log the close failure (`d._log`) and count it; a change, one agent.
-- **Status:** open
+- **Fix:** fix-g5 (`a4ace0b0`): `Store.close` records each failed step in `close_errors` (still never raises); `daemon._close_read_store` is the one close of a read Store, and says a failure as one rmxd.log line and a count in `d._read_close_failures`, reported by the `stats` op as `read_close_failures`; `_read_with_fallback` and `_warm_adjacency` close through it
+- **Status:** in fix: branch fix-g5, `fixed` once the lead merges it
 - **Tags:** daemon, read-path, silent-failure, 0910-B1
 - **Prior:** `none` / n/a / novel
-- **Seen:** 1 · family silent-failure · guard prose-only
+- **Seen:** 1 · family silent-failure · guard `tests/test_read_path_partition_and_budget.py::test_a_failed_read_store_close_is_logged_and_counted_in_stats`, `::test_every_read_store_opener_closes_through_the_helper_that_says_a_failure` (the class)
 
 ### bug-541 {#bug-541}
 
@@ -2552,11 +2552,11 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Symptom:** fix-601's census (2026-12-06): `helix.py` swallows OSErrors silently: `build_index`'s cache write (`except OSError: pass`, `:183`), a ring read that skips a file uncounted (`:171`, `continue`), `_events` returning `{}` on a read error (`:272`) and the `helix.log` append (`:302`, `pass`)
 - **Files:** `src/refmatrix/helix.py`
 - **Root cause:** written before the no-silent-failures rule reached STM (STM capture is a memory path, L221); helix reads the STM rings
-- **Fix:** open: count and say each (one stderr line or a counted row), or record why the drop is harmless; 0.94.0's triage places it
-- **Status:** open
+- **Fix:** fix-g5 (`a4ace0b0`): `helix.note_drop` counts each drop by kind (`helix.drops()`) and says the first per (kind, path) per process on stderr; an unreadable ring is no longer stamped (its touches vanished until its mtime moved) and its build is not memoized; unparseable lines, the index read and write, `snapshot_at`'s read, both `helix.log` appends and the current-session lookup are said; context.py's three helix call sites say a raised failure; `_stopwords` / `_candidates` keep a commented fallback (code, not a memory read)
+- **Status:** in fix: branch fix-g5, `fixed` once the lead merges it
 - **Tags:** helix, stm, silent-failure
 - **Prior:** `claude#no-silent-failures` / not-reached / retrieval-miss
-- **Seen:** 1 · family silent-failure · guard prose-only
+- **Seen:** 1 · family silent-failure · guard `tests/test_helix.py::test_an_unreadable_ring_is_said_and_read_again_once_readable`, `::test_an_unwritable_helix_log_is_said`
 
 ### bug-607 {#bug-607}
 

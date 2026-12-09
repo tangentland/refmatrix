@@ -332,9 +332,13 @@ def test_an_unreadable_ring_is_said_and_read_again_once_readable(monkeypatch):
         ring.chmod(0o644)
     assert hidden.exit_code == 0, hidden.output
     assert "[helix]" not in hidden.stdout, hidden.stdout
-    assert "# rmx helix: ring unreadable" in hidden.stderr and str(ring) in hidden.stderr, \
-        hidden.stderr
-    assert helix.drops().get("ring unreadable, its touches are not indexed") == 1, helix.drops()
+    assert hidden.stderr.count("# rmx helix: ring unreadable") == 1, hidden.stderr
+    assert str(ring) in hidden.stderr, hidden.stderr
+    # One `rmx context` builds the index twice (the anchor, then its neighbors), and a build
+    # with an unreadable ring is not memoized, so each build's failed read is counted; it is
+    # said once.
+    assert helix.drops().get("ring unreadable, its touches are not indexed", 0) >= 1, \
+        helix.drops()
     shown = CliRunner().invoke(cli_mod.main, ["context", "zone_class"])
     assert shown.exit_code == 0, shown.output
     assert "[helix] last worked" in shown.stdout, shown.stdout
