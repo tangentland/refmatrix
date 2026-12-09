@@ -1,0 +1,190 @@
+# local-lane slot=rmxtest5 sha=2a1c5649c754b7f703506d4afd04590e202d4915 start=2026-12-08 17:01:38 load={ 4.38 5.42 6.38 }
+# local-lane repo guards added: 0 (LANE_GUARDS=0: the run opted out)
+pyc-guard: recompiled 53 timestamp pyc(s) under /Users/rmxtest5/lane/runs.noindex/green-265-a4-r1.DGxE/src/refmatrix as checked-hash (bug-037)
+..............................................FFF....................... [ 77%]
+.....................                                                    [100%]
+=================================== FAILURES ===================================
+_________________ test_an_interrupted_apply_names_its_rollback _________________
+
+org = Org(base=PosixPath('/private/tmp/rmx-1gyxrv59/t/o265-io8zyola'), home=PosixPath('/private/tmp/rmx-1gyxrv59/t/o265-io8z...trix'), 'beta': PosixPath('/private/tmp/rmx-1gyxrv59/t/o265-io8zyola/beta/.refmatrix')}, pids={'beta': 14514}, held={})
+
+    def test_an_interrupted_apply_names_its_rollback(org):
+        """265-S2 (AC-8: "with any failure after the backup, the apply prints `rollback: …`"). A
+        real SIGINT to the CLI once the first move has landed (after the backup): stderr names the
+        archive and the rollback command, and that command, run as printed, restores the dir.
+        E at d48720ad: `Aborted!` and no rollback line."""
+        import signal
+        from tests.task21_1_support import rmx_bin
+        org.start("beta")
+        mem = fill_memdir(org.memdir("beta"))
+        _many(mem, 120)
+        pre = org.organise(mem, "--json")
+        assert pre.returncode == 0, said(pre)
+        trigger = mem / as_json(pre)["plan"]["moves"][0]["to"]
+        before = snapshot(mem)
+        proc = subprocess.Popen([rmx_bin(), "memory", "organise", str(mem), "--apply"],
+                                env=org.env("alpha"), cwd=str(org.roots["alpha"].parent),
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        try:
+            wait_for(lambda: trigger.exists() or proc.poll() is not None,
+                     what="the apply's first move", interval=0.0005)
+            assert proc.poll() is None, "fixture: the apply ended before the interrupt"
+            os.kill(proc.pid, signal.SIGINT)
+            out, err = proc.communicate(timeout=HANG_GUARD_S)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait(timeout=HANG_GUARD_S)
+        arcs = org.archives()
+        assert len(arcs) == 1, f"fixture: the interrupt did not come after the backup: {arcs}"
+        text = f"exit {proc.returncode}\n--- stdout ---\n{out[-3000:]}\n--- stderr ---\n{err[-3000:]}"
+        line = _rollback_line(err)
+        assert line and str(arcs[0]) in err, \
+            f"265-S2: an interrupted apply named no rollback command on stderr\n{text}"
+        argv = shlex.split(line)
+        assert argv[argv.index("--rollback") + 1] == str(arcs[0]), (argv, arcs)
+        rb = org.run_shell(line)
+        assert rb.returncode == 0, said(rb)
+        bad = _restored(before, snapshot(mem))
+>       assert not bad, f"the printed rollback did not restore the dir:\n{bad}"
+E       AssertionError: the printed rollback did not restore the dir:
+E           savestate_s2.md: bytes differ
+E       assert not '  savestate_s2.md: bytes differ'
+
+tests/test_memory_organise.py:1051: AssertionError
+________ test_rollback_restores_the_archive_mtime_of_an_unchanged_file _________
+
+org = Org(base=PosixPath('/private/tmp/rmx-1gyxrv59/t/o265-6h_voi6s'), home=PosixPath('/private/tmp/rmx-1gyxrv59/t/o265-6h_v...trix'), 'beta': PosixPath('/private/tmp/rmx-1gyxrv59/t/o265-6h_voi6s/beta/.refmatrix')}, pids={'beta': 15213}, held={})
+
+    def test_rollback_restores_the_archive_mtime_of_an_unchanged_file(org):
+        """265-M7 (AC-5: "the rest back with mtimes"). A marked dir with an index and its score
+        sidecar written before the apply (as live): after the apply and the rollback, every file
+        whose bytes equal the archive's also has the archive's mtime (`.memory_scores.json`, which
+        the apply rewrites with equal bytes, in the probe). E at d48720ad: equal bytes, new mtime."""
+        import io
+        org.start("beta")
+        mem = fill_memdir(org.memdir("beta"), marker={"layout": 1})
+        memory_index.write(mem, out=io.StringIO())
+        old = 1793000000.0
+        for name in ("MEMORY.md", ".memory_scores.json", SIDECAR):
+            assert (mem / name).is_file(), f"fixture: no {name} before the apply"
+            os.utime(mem / name, (old, old))
+        before = snapshot(mem)
+        ap = org.organise(mem, "--apply", "--json")
+        assert ap.returncode == 0, said(ap)
+        rb = org.organise(mem, "--rollback", as_json(ap)["backup"], "--json")
+        assert rb.returncode == 0, said(rb)
+        after = snapshot(mem)
+        stale = sorted(k for k, (data, mt) in before.items()
+                       if Path(k).name != ".memory_index.lock" and k in after
+                       and after[k][0] == data and after[k][1] != mt)
+>       assert not stale, f"265-M7: equal bytes, a new mtime after the rollback: {stale}"
+E       AssertionError: 265-M7: equal bytes, a new mtime after the rollback: ['.memory_hooks.json']
+E       assert not ['.memory_hooks.json']
+
+tests/test_memory_organise.py:1076: AssertionError
+_________________ test_every_organise_hint_works[caller-store] _________________
+
+org = Org(base=PosixPath('/private/tmp/rmx-1gyxrv59/t/o265-bfpf852s'), home=PosixPath('/private/tmp/rmx-1gyxrv59/t/o265-bfpf...x'), 'gamma': PosixPath('/private/tmp/rmx-1gyxrv59/t/o265-bfpf852s/gamma/.refmatrix')}, pids={'gamma': 15548}, held={})
+cls = 'caller-store'
+
+    @pytest.mark.parametrize("cls", sorted(__import__(
+        "refmatrix.memory_organise", fromlist=["ORGANISE_LINES"]).ORGANISE_LINES))
+    def test_every_organise_hint_works(org, cls):
+        """Derived from `memory_organise.ORGANISE_LINES` (a class with no plant fails): each class
+        is planted on a real state through the CLI, its line is found as the table renders it, and
+        its route, run as printed in the dir it names, does what the line says.
+    
+        - `daemon-down`: beta's daemon is stopped. `--apply` prints the line (`run` apply); its
+          `rmx daemon start` in beta's dir starts it, and the apply run again succeeds. The
+          daemon is stopped again: `--rollback` prints it (`run` rollback), the route, and the
+          rollback run again restores the dir.
+        - `deferred-check`: R11's deferred bridge (a real ingest job parked at its first yield):
+          the printed `--check`, run as printed, is red (exit 1) until a bridge has run, green
+          after one.
+        - `caller-store`: gamma is neither supervised nor registered and the caller stands in it;
+          its line's route, run as printed, makes gamma's memdir resolve to gamma."""
+        from refmatrix import memory_organise as mo
+        if cls == "daemon-down":
+            org.start("beta")
+            org.stop("beta")
+            mem = fill_memdir(org.memdir("beta"))
+            before = snapshot(mem)
+            cp = org.organise(mem, "--apply", caller="beta")
+            assert cp.returncode == 2, said(cp)
+            m = _table_line(cls, _out(cp))
+            assert m.group("run") == "apply", m.group(0)
+            _follow_daemon_start(org, "beta", m, cls)
+            ap = org.organise(mem, "--apply", "--json", caller="beta")
+            assert ap.returncode == 0, said(ap)
+            arc = as_json(ap)["backup"]
+            org.stop("beta")
+            rb = org.organise(mem, "--rollback", arc, caller="beta")
+            assert rb.returncode == 2, said(rb)
+            m = _table_line(cls, _out(rb))
+            assert m.group("run") == "rollback", m.group(0)
+            _follow_daemon_start(org, "beta", m, cls)
+            rb = org.organise(mem, "--rollback", arc, caller="beta")
+            assert rb.returncode == 0, said(rb)
+            bad = _restored(before, snapshot(mem))
+            assert not bad, f"the rollback run again did not restore the dir:\n{bad}"
+            return
+        if cls == "deferred-check":
+            root = org.roots["beta"]
+            hd = HeldWriterDaemon(root, flush_s=3600, yield_gate=True)
+            org.held["beta"] = hd
+            rmx_sandbox.register_spawn(hd.pid, root, "26.5 GREEN hint test: beta's held writer")
+            mem = fill_memdir(org.memdir("beta"), check_clean=True)
+            org.bridge("beta", mem)
+            r = dm.call(root, "partition_add", {"name": "cards"}, timeout=HANG_GUARD_S)
+            assert r.get("ok"), r
+            hd.park()
+            r = dm.call(root, "ingest_gmd_start", {"targets": [str(_cards(org.base))],
+                                                   "partition": "cards"}, timeout=HANG_GUARD_S)
+            assert r.get("ok") and r["result"].get("job_id"), r
+            job = r["result"]["job_id"]
+            wait_for(lambda: hd.parked() is not None or _job_status(root, job) != "running",
+                     what="the held ingest job to park at its first yield")
+            assert hd.parked() is not None, f"the job ended ({_job_status(root, job)}) unparked"
+            cp = org.organise(mem, "--apply", RMX_BRIDGE_WAIT_S="0.5")
+            hd.unpark()
+            wait_for(lambda: _job_status(root, job) != "running", what=f"ingest job {job} to end")
+            assert cp.returncode == 0, said(cp)
+            m = _table_line(cls, cp.stdout)
+            assert shlex.split(m.group("memdir")) == [str(mem)], m.group(0)
+            routes = re.findall(r"`(rmx [^`]+)`", m.group(0))
+            assert len(routes) == 1, routes
+            red = org.run_shell(routes[0], caller="beta")
+            assert red.returncode == 1, f"the printed check is not red before a bridge:\n{said(red)}"
+            br = org.rmx("ingest-gmd", "--as-memory", str(mem), caller="beta")
+            assert br.returncode == 0, said(br)
+            green = org.run_shell(routes[0], caller="beta")
+            assert green.returncode == 0, f"the printed check is red after a bridge:\n{said(green)}"
+            return
+        if cls == "caller-store":
+            gamma = org.add_store("gamma", register=False)
+            mem = fill_memdir(org.memdir("gamma"))
+            cp = org.organise(mem, "--apply", caller="gamma")
+            assert cp.returncode == 2, said(cp)
+            m = _table_line(cls, _out(cp))
+            assert Path(m.group("caller")) == gamma, m.group(0)
+            _follow_daemon_start(org, "gamma", m, cls)
+            again = org.organise(mem, "--apply", "--json", caller="gamma")
+>           assert again.returncode == 0, said(again)
+E           AssertionError: exit 2
+E             --- stdout ---
+E             {"action": "apply", "memdir": "/private/tmp/rmx-1gyxrv59/t/o265-bfpf852s/h/.claude/projects/-private-tmp-rmx-1gyxrv59-t-o265-bfpf852s-gamma/memory", "status": "refused", "error": "the memory dir /private/tmp/rmx-1gyxrv59/t/o265-bfpf852s/h/.claude/projects/-private-tmp-rmx-1gyxrv59-t-o265-bfpf852s-gamma/memory matches only the caller's store /private/tmp/rmx-1gyxrv59/t/o265-bfpf852s/gamma/.refmatrix, which is neither supervised nor registered; run `rmx daemon start` in /private/tmp/rmx-1gyxrv59/t/o265-bfpf852s/gamma (that registers it), then run this again. Nothing was changed", "exit": 2}
+E             
+E             --- stderr ---
+E             Error: the memory dir /private/tmp/rmx-1gyxrv59/t/o265-bfpf852s/h/.claude/projects/-private-tmp-rmx-1gyxrv59-t-o265-bfpf852s-gamma/memory matches only the caller's store /private/tmp/rmx-1gyxrv59/t/o265-bfpf852s/gamma/.refmatrix, which is neither supervised nor registered; run `rmx daemon start` in /private/tmp/rmx-1gyxrv59/t/o265-bfpf852s/gamma (that registers it), then run this again. Nothing was changed
+E             
+E           assert 2 == 0
+E            +  where 2 = CompletedProcess(args=['/Users/rmxtest5/.venv-lane/bin/rmx', 'memory', 'organise', '/private/tmp/rmx-1gyxrv59/t/o265-b...t` in /private/tmp/rmx-1gyxrv59/t/o265-bfpf852s/gamma (that registers it), then run this again. Nothing was changed\n").returncode
+
+tests/test_memory_organise.py:1198: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_memory_organise.py::test_an_interrupted_apply_names_its_rollback
+FAILED tests/test_memory_organise.py::test_rollback_restores_the_archive_mtime_of_an_unchanged_file
+FAILED tests/test_memory_organise.py::test_every_organise_hint_works[caller-store]
+3 failed, 90 passed in 603.44s (0:10:03)
+exit 1

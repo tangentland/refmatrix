@@ -1127,6 +1127,7 @@ def _memory_recall_impl(query, prompt_query, text, stdin_json, k, recent, since,
             rows = res["memories"]
             packed = res if pack else None
             rec.supersede = res.get("supersede")
+            rec.edge_lines_removed = res.get("edge_lines_removed")
             rec.retrieved = list(_recall_trace) or list(rows)
             widened = bool(res.get("widened"))
             _say_verb_warnings(res)
@@ -1160,18 +1161,23 @@ def _memory_recall_impl(query, prompt_query, text, stdin_json, k, recent, since,
                     since_s = None
             rec.retrieved = list(rows)
             from refmatrix import supersede as _supersede
-            if rec_channel in _supersede.HOOK_CHANNELS and scope != "global" and rows:
+            _merge = ((lambda rr: _merge_scope(
+                rr, _global_rows(None, recent_flag=True, since=since_s), k, scope))
+                if scope != "project" else None)
+            if rec_channel in _supersede.HOOK_CHANNELS:
                 # bug-325 (bsd-325 r1 S1): the replica fall-through bypasses the verb, so the
-                # hook's live-successor step runs here, on the same replica, said and counted.
+                # hook's push row step runs here, on the same replica (the verb's
+                # `push_rows`: the live successors, said and counted, then the global merge,
+                # then task 34.2's strip of every row's `rel:` lines, counted).
                 _sws: list[str] = []
-                rows, rec.supersede = _supersede.live_rows(
+                rows, rec.supersede, rec.edge_lines_removed = _verbs.push_rows(
                     lambda fn: fn(rs), rows, _sws,
-                    budget - (_time.monotonic() - _t_start))
+                    budget - (_time.monotonic() - _t_start),
+                    project=scope != "global", merge=_merge)
                 for w in _sws:
                     _warn(w)
-            if scope != "project":
-                rows = _merge_scope(rows, _global_rows(None, recent_flag=True, since=since_s),
-                                    k, scope)
+            elif _merge is not None:
+                rows = _merge(rows)
             packed = None
             if pack:
                 # The verb's packer on the fall-through's final rows (R4: once, after the
@@ -1271,6 +1277,7 @@ def _memory_recall_impl(query, prompt_query, text, stdin_json, k, recent, since,
         raise click.ClickException(str(e))
     rec.retrieved = list(_trace)
     rec.supersede = res.get("supersede")
+    rec.edge_lines_removed = res.get("edge_lines_removed")
     _say_verb_warnings(res)
     rows = res["memories"]
     if pack:
@@ -1473,6 +1480,9 @@ class _RecallCall:
         self.pack_res: "dict | None" = None
         # bug-325: the hook recall's successor substitutions / skips, for the query.log row.
         self.supersede: "dict | None" = None
+        # Task 34.2 D3: the `rel:` edge lines the push strip removed from the delivered bodies
+        # (None when the call is not a push and the strip did not run).
+        self.edge_lines_removed: "int | None" = None
         # Task U1 D3: the hold-out plan of a hook prompt_recall call, the delivered rows' ranks
         # in the base pack (a withheld hit does not move its neighbours' ranks) and the hits
         # withheld.
@@ -1542,6 +1552,9 @@ class _RecallCall:
         if self.supersede:
             # bsd-325 r1 S2: counted on the row, as scan-prompt's are (a skip is never silent).
             self.tlog.extra.update({f"supersede_{k}": int(v) for k, v in self.supersede.items()})
+        if self.edge_lines_removed is not None:
+            # task 34.2 D3: its own field, beside the supersede counts, never inside them
+            self.tlog.extra["edge_lines_removed"] = int(self.edge_lines_removed)
         # Resolved ONCE for the row and the events (one resolver miss per call, not two).
         self.tlog.session = self.event_session()
         if self.uo_plan is not None and self.uo_plan.skip:
@@ -1872,12 +1885,16 @@ def memory_organise_command(memory_dir: str, do_apply: bool, rollback: "str | No
                                "pass one")
     action = ("apply" if do_apply else "rollback" if rollback is not None
               else "check" if check else "preview")
+    from refmatrix import memory_organise as _mo
     ctx = click.get_current_context()
     try:
-        res = _verbs.memory_organise(
-            _cli._root(), memory_dir=memory_dir, action=action, archive=rollback,
-            only=only, require_cwd_match=require_cwd_match,
-            prefer_archive=list(prefer_archive) or None)
+        # 265-S2: the backup and rollback lines reach stderr the moment the archive exists,
+        # so a run interrupted after it (Ctrl-C, a killed agent) has named both.
+        with _mo.progress_to(lambda line: click.echo(line, err=True)):
+            res = _verbs.memory_organise(
+                _cli._root(), memory_dir=memory_dir, action=action, archive=rollback,
+                only=only, require_cwd_match=require_cwd_match,
+                prefer_archive=list(prefer_archive) or None)
     except (_verbs.VerbArgsError, _verbs.OrganiseRefusedError) as e:
         if as_json:
             click.echo(json.dumps({"action": action, "memdir": memory_dir, "status": "refused",
@@ -1902,6 +1919,7 @@ def _organise_lines(res: dict) -> list:
     survey, then (a write) `backup:` and its `rollback:` line, the rewrites, the moves, the
     record, the marker, the index, `forced`, `bridge:` with its terms, the staging, and the
     rollback line again as the last line."""
+    from refmatrix import memory_organise as _mo
     out: list = []
     act = res.get("action") or "preview"
     out.append(f"memory organise {act}: {res.get('memdir')} (resolved {res.get('resolved')})"
@@ -1986,8 +2004,8 @@ def _organise_lines(res: dict) -> list:
         if br.get("deferred"):
             d = br["deferred"]
             out.append(f"bridge: DEFERRED behind ingest job {d.get('job')}: {d.get('reason')}")
-            out.append(f"  `rmx memory organise {res.get('memdir')} --check` stays red until "
-                       f"a bridge has run")
+            out.append(_mo.ORGANISE_LINES["deferred-check"].format(
+                memdir=_mo.quote(res.get("memdir"))))
         elif br.get("error"):
             out.append(f"bridge: FAILED: {br['error']}")
             out.append(f"  re-run: rmx ingest-gmd --as-memory {res.get('memdir')}")
@@ -2003,7 +2021,8 @@ def _organise_lines(res: dict) -> list:
                    f"dirty entr(ies) outside them"
                    + (f", under the memory dir: {', '.join(st['dirty_under_memdir'])}"
                       if st.get("dirty_under_memdir") else ""))
-        out.append(f"commit (yours to run): {st.get('commit_command')}")
+        out.append(f"commit (yours to run): {st['commit_command']}" if st.get("commit_command")
+                   else "commit: none (this run touched no path git tracks)")
     for f in res.get("findings") or []:
         out.append(f"finding: {f}")
     if res.get("error"):

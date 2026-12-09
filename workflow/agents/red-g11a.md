@@ -95,3 +95,25 @@ must-pass guards and their mutants, the log name. Report as text by SendMessage.
 limits: tool_calls=300 commits=10 lane_runs=4 active_min=150
 
 ## Amendments {#amendments}
+- **A1 (2026-12-08, the lead): RED of bsd-g11a's BULLSHIT round** ([[bsd-g11a-92b08e4b]]: NO-GO,
+  g11a-B1 and g11a-B2 hold G11a's merge; 0902-r1-B1 stays open). Fetch green-g11a's head
+  `92b08e4b` (`/Volumes/littlebig/refmatrix-green-g11a`, branch `green-g11a`) and merge it into
+  `red-g11a`; write the cases in `tests/test_instruction_checks.py` beside your first wave and
+  see each fail at that merge for the reason it names (its E line in your summary's `#a1`).
+  1. **g11a-B1** (`#b1`): seen-failing reads a row's error by its column. Pass cases copied from
+     real notes rows: an E column headed like "E at the RED sha (log)" whose cells have no `E `
+     prefix (red-331, red-331b, red-354's tables), and a mutation row `killed by …::test E …`
+     inside the name's own cell. Stop cases: 0902-r1-B1's six description-cell plants (the
+     report's list: "the check fails a row…", "asserts…", "raises ValueError…" and the rest)
+     and the AC-id forms you already have.
+  2. **g11a-S1** (`#s1`, folded): the prose branch's three accepted non-E forms each stop.
+  3. **g11a-S2** (`#s2`, folded): a bare or emphasised `pass` ("*pass* at 825664a2") is no E line.
+  4. **g11a-B2** (`#b2`): off the trunk no row is the branch's. Pass cases: RED into GREEN and
+     GREEN into RED after either side merged master (the report's S1-S3b shapes), and a
+     clone-of-clone merging dev master through `FETCH_HEAD`; stop cases stay: a bad `fixed` row
+     in the lead's merge, an octopus, RED-through-GREEN (S4-S6).
+  Real git repos under a short `mkdtemp()` root, the check run through its entry point
+  (`rmx rules check` / the hook context), as your first wave did. One lane start at the merge
+  (the lanes carry the repo guards by default, L608). Report.
+
+limits: tool_calls=420 commits=15 lane_runs=6 active_min=240

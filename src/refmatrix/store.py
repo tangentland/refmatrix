@@ -972,13 +972,14 @@ _DERIVE_PASS_MODULES: "dict[str, tuple]" = {
     "ingest": ("ingest.py",),
     # The Python/markdown semantic passes — same module, same extractor family.
     "semantic": ("ingest.py",),
-    # GMD: frontmatter, anchors and `rel:` edges.
-    "gmd": ("ingest_gmd.py",),
+    # GMD: frontmatter, anchors and `rel:` edges. `gmd_syntax.py` holds the parser's edge-line
+    # patterns since task 34.2 D3 (2026-12-08): an edit there changes the edges the pass reads.
+    "gmd": ("ingest_gmd.py", "gmd_syntax.py"),
     # Claude Code session JSONLs -> GMD cards -> the sessions partition
     # (task 15.4). Two modules because the pass is two stages: the card is
     # written by `session_ingest.py` and indexed by `ingest_gmd.py`, and a
     # change to either one changes what the sessions graph contains.
-    "sessions": ("session_ingest.py", "ingest_gmd.py"),
+    "sessions": ("session_ingest.py", "ingest_gmd.py", "gmd_syntax.py"),
     # Dense vectors. `embedder.py` decides WHICH TEXT a row is embedded from —
     # the defect that made code retrieval search filenames lived there
     # (`project_dense_was_searching_filenames`) — and `vectors.py` writes the
@@ -2478,16 +2479,19 @@ class Store:
         # invalidated catalog) does not skip the connection close that
         # actually releases the file lock. Without this, a failed
         # rotation/refresh leaves the slot file locked for the rest of
-        # the process's lifetime.
+        # the process's lifetime. Each failed step is recorded in
+        # `close_errors` (bug-538), never raised: a caller that must say
+        # it (the daemon's read path, `_close_read_store`) reads it.
+        self.close_errors: list[str] = []
         try:
             self.flush_fragments()
-        except Exception:
-            pass
+        except Exception as exc:  # noqa: BLE001 -- recorded in close_errors
+            self.close_errors.append(f"flush_fragments: {type(exc).__name__}: {exc}")
         if self._conn is not None:
             try:
                 self._conn.close()
-            except Exception:
-                pass
+            except Exception as exc:  # noqa: BLE001 -- recorded in close_errors
+                self.close_errors.append(f"connection close: {type(exc).__name__}: {exc}")
             self._conn = None
 
     # ---- entities / concepts ----------------------------------------------

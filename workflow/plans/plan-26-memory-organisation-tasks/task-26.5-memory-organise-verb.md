@@ -182,9 +182,10 @@ Each criterion says why, and names its tests (the R ids of [[#red]]).
   supervised roots, the registry and the global store, never the caller's root (P3,
   ADR-0005 `#amend-2026-11-27`): `discover_roots` gains an `include_caller=True` keyword that this
   verb passes as False, and the slug rule stays the one in `discovery` (bug-342). When only the
-  caller's root would match, exit 2 naming it and `rmx daemon start` there, which registers it;
-  without that, a store neither supervised nor registered would resolve only when the caller
-  stands in it. A well-formed slug matching nothing is `no store`: files organised, bridge not
+  caller's root would match, exit 2 naming it and `rmx daemon launchctl install` there, which
+  makes it launchd-supervised and so a candidate (`rmx daemon start` registers nothing: the
+  lead's ruling (a) on green-265's L562 question, 2026-12-08); without that, a store neither
+  supervised nor registered would resolve only when the caller stands in it. A well-formed slug matching nothing is `no store`: files organised, bridge not
   run, and said. The partition is the resolved root's (`verbs.memory_partition(root)`). R1, R3.
   {#fresh-candidates}
 - **The home memdir is held.** The home dir's memdir resolves to the global store, whose files

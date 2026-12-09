@@ -20,6 +20,7 @@ glob -- that is how the three walks drifted apart (feedback_converge_repeated_sh
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -355,8 +356,11 @@ def normalise_savestate_types(memdir, *, apply: bool) -> list:
     entry per mis-typed save-state, in walk order:
     `{"id", "path", "from", "to", "error"}` -- `from` is the file's type (None
     when it has none), `error` is None, or names why THAT file was not (or,
-    with `apply=False`, could not be) corrected. `apply=False` is the preview
-    list 26.5's `organise` prints and writes nothing.
+    with `apply=False`, could not be) corrected; `sha256` is the sha of the
+    bytes the correction writes (a preview entry: would write; an applied
+    one: wrote, absent when the write failed), 26.5's record (265-B1, S2).
+    `apply=False` is the preview list 26.5's `organise` prints and writes
+    nothing.
 
     WHY it is a metadata correction, not a content update (ch-bsd r1 #s2,
     2026-11-09): ADR-0005 #newest orders save-states by `(updated date, mtime,
@@ -408,20 +412,28 @@ def normalise_savestate_types(memdir, *, apply: bool) -> list:
             entry["error"] = err
             out.append(entry)
             continue
-        if apply:
-            if type_idx is not None:
-                old = lines[type_idx]
-                body = old.rstrip("\r\n")
-                indent = body[:len(body) - len(body.lstrip())]
-                lines[type_idx] = f"{indent}type: {SAVESTATE_MTYPE}{old[len(body):]}"
-            else:
-                meta = lines[meta_idx]
-                eol = meta[len(meta.rstrip("\r\n")):] or "\n"
-                lines.insert(meta_idx + 1, f"  type: {SAVESTATE_MTYPE}{eol}")
+        if type_idx is not None:
+            old = lines[type_idx]
+            body = old.rstrip("\r\n")
+            indent = body[:len(body) - len(body.lstrip())]
+            lines[type_idx] = f"{indent}type: {SAVESTATE_MTYPE}{old[len(body):]}"
+        else:
+            meta = lines[meta_idx]
+            eol = meta[len(meta.rstrip("\r\n")):] or "\n"
+            lines.insert(meta_idx + 1, f"  type: {SAVESTATE_MTYPE}{eol}")
+        data = "".join(lines).encode("utf-8")
+        # The sha of the bytes the correction writes (265-B1, S2): 26.5's apply records it
+        # before and after its writes, never the file read back later, which a writer
+        # during the run may have replaced. Set on a preview entry, and on an applied one
+        # only once written.
+        sha = hashlib.sha256(data).hexdigest()
+        if not apply:
+            entry["sha256"] = sha
+        else:
             tmp = p.with_name(f".{p.name}.normalise-tmp")
             try:
                 st = p.stat()
-                tmp.write_bytes("".join(lines).encode("utf-8"))
+                tmp.write_bytes(data)
                 shutil.copymode(p, tmp)
                 os.replace(tmp, p)
             except OSError as exc:
@@ -432,6 +444,7 @@ def normalise_savestate_types(memdir, *, apply: bool) -> list:
                     entry["error"] += f"; and {tmp} was left behind ({exc2})"
                 out.append(entry)
                 continue
+            entry["sha256"] = sha
             try:
                 os.utime(p, ns=(st.st_atime_ns, st.st_mtime_ns))
             except OSError as exc:

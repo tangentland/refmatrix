@@ -26,6 +26,7 @@ from pathlib import Path
 import pytest
 
 from refmatrix.store import Store
+from tests.task3_7_helpers import HashEmbedder
 
 
 def _daemon(tmp_path):
@@ -264,6 +265,15 @@ LIVE_COPY_MS = {
     # 0910-B1: every verb read the verb host sends (`verbs.snapshot_read`) runs an `fn` of the
     # verb's own; its cost is the verb's, not a bound.
     "snapshot_read": "private",
+    # bug-634 (634-B2): these read the writer when its lock comes free within the read bound
+    # and the read snapshot past it (`_bounded_read`; `ann_search` since bug-703), always
+    # private; the probe below holds the writer so it sees that leg.
+    "ann_search": "private",
+    "derive_history": "private",
+    "derive_status": "private",
+    "grep_indexed": "private",
+    "partition_audit": "private",
+    "partition_list": "private",
     "describe": 10,
     "memory_brief": 651,
     "memory_facets": 2,
@@ -283,6 +293,10 @@ LONG_MS = 250
 # daemon.py's source as of this file's import (the census reads it; see `_daemon_read_census`).
 _DAEMON_SRC = Path(importlib.util.find_spec("refmatrix.daemon").origin).read_text(
     encoding="utf-8")
+# A writer lock that is always held (bug-634): an op given it as `_store_lock` finds the writer
+# busy and reads its snapshot leg; the probe sets the read bound to 0, so nothing waits.
+_HELD_WRITER = threading.Lock()
+_HELD_WRITER.acquire()
 # How each op that must be private runs on the test daemon below: its args, and the daemon
 # attributes its non-read steps need (the reranker is off; the model call is skipped).
 PRIVATE_OP_RUN = {
@@ -297,6 +311,15 @@ PRIVATE_OP_RUN = {
     "memory_index_graph": ({"partition": "pa"}, {}),
     "top_concepts": ({"partition": "pa", "n": 5}, {}),
     "snapshot_read": ({"partition": "pa", "fn": lambda store: {"n": 1}}, {}),
+    # bug-634: the writer held (`_HELD_WRITER`), so each runs its snapshot leg.
+    "ann_search": ({"partition": "pa", "query": "alpha_only", "k": 5},
+                   {"_store_lock": _HELD_WRITER, "_embedder": lambda: HashEmbedder(),
+                    "_maybe_rerank": lambda args: False}),
+    "derive_history": ({"partition": "pa"}, {"_store_lock": _HELD_WRITER}),
+    "derive_status": ({"partition": "pa"}, {"_store_lock": _HELD_WRITER}),
+    "grep_indexed": ({"pattern": "alpha_only"}, {"_store_lock": _HELD_WRITER}),
+    "partition_audit": ({}, {"_store_lock": _HELD_WRITER}),
+    "partition_list": ({}, {"_store_lock": _HELD_WRITER}),
 }
 
 
@@ -418,6 +441,8 @@ def test_a_long_read_op_holds_no_mirror_lock(tmp_path, monkeypatch, op):
     args, attrs = PRIVATE_OP_RUN[op]
     for k, v in attrs.items():
         setattr(d, k, v)
+    # bug-634's read bound, test-sized: an op beside `_HELD_WRITER` takes its snapshot leg at once.
+    monkeypatch.setattr(dm, "READ_WRITER_WAIT_S", 0.0)
     free = _observe_mirror(monkeypatch, d)
     dm._read_with_fallback(d, "pa", lambda st: None)
     assert free == [False], "the probe cannot see a held mirror lock"
@@ -647,3 +672,135 @@ def test_a_watch_flush_refreshes_the_snapshot_the_query_op_reads():
     finally:
         if dm.ping(root):
             dm.stop_daemon(root)
+
+
+_EXPLAIN_DOC = ('---\ngmd: "0.1"\nid: zdoc\ntitle: "Z"\ntags: [t]\n---\n\n'
+                "# Z {#root}\n\nBody of zanzibar.\n")
+
+
+def test_query_explain_beside_a_held_writer_never_prints_a_snapshot_older_than_the_write():
+    """bsd-634 B1 (2026-12-08), bug-498's contract through `rmx query --explain`: the CLI's
+    answer is the writer's own, current one ("never the lock-free replica", `_op_query`'s
+    docstring). fix-634 moved the explain read onto `_bounded_read`, so with the writer held
+    past the read bound the CLI printed the read snapshot's answer, which lags a write the
+    caller just made: an empty table, `cardinality=0`, exit 0, no busy line (bsd-634 probe P2).
+
+    A real daemon (`HeldWriterDaemon`); its snapshot tick is off (`RMX_SNAPSHOT_DEBOUNCE_MS=0`),
+    so the read snapshot stays the one forced before the write, as a long write holds the tick
+    off on the live store. The read bound is the test-sized knob (0.2 s; the real 2 s default
+    is `test_daemon_liveness`'s). The doc is synced, then the writer is held while the CLI runs,
+    until the CLI exits or 15 s pass. Held throughout, the CLI must refuse loudly (non-zero,
+    naming the busy writer); finished after the release, it must print the writer's answer (or
+    refuse). It must never exit 0 without the synced doc."""
+    from refmatrix import daemon as dm
+    from tests.held_writer import HeldWriterDaemon
+    from tests.task21_1_support import run_rmx
+    from tests.timing import HANG_GUARD_S
+    root = Path(os.environ["REFMATRIX_ROOT"])
+    st = Store(root)
+    st.init()
+    st.close()
+    proj = root.parent
+    doc = proj / "docs" / "z.md"
+    doc.parent.mkdir(parents=True, exist_ok=True)
+    doc.write_text(_EXPLAIN_DOC, encoding="utf-8")
+    q = {"expr": "mentions:zanzibar", "explain": True, "limit": 50}
+    box: dict = {}
+
+    def cli() -> None:
+        p = run_rmx(["query", "--explain", "mentions:zanzibar"], root=root,
+                    timeout=HANG_GUARD_S * 2)
+        box.update(rc=p.returncode, out=p.stdout, err=p.stderr, held=hd.is_held())
+
+    with HeldWriterDaemon(root, flush_s=3600, RMX_SNAPSHOT_DEBOUNCE_MS=0,
+                          RMX_DAEMON_READ_WRITER_WAIT_S=0.2) as hd:
+        assert dm.call(root, "snapshot", {"force": True}, timeout=300).get("ok")
+        sync = dm.call(root, "sync_files", {"project_root": str(proj),
+                                            "files": [str(doc.resolve())]}, timeout=120)
+        assert sync.get("ok"), sync
+        fresh = dm.call(root, "query", q, timeout=30, retries=0)
+        assert fresh.get("ok") and fresh["result"]["cardinality"] >= 1, \
+            f"fixture: the writer does not have the synced doc: {fresh}"
+        snap = dm.call(root, "query", {**q, "explain": False}, timeout=30, retries=0)
+        assert snap.get("ok") and snap["result"]["rows"] == [], \
+            f"fixture: the read snapshot already has the doc, so it does not lag: {snap}"
+        hd.hold()
+        th = threading.Thread(target=cli, daemon=True)
+        th.start()
+        try:
+            th.join(timeout=15.0)
+        finally:
+            hd.release()
+        th.join(timeout=HANG_GUARD_S * 2)
+    assert box, "the CLI did not finish"
+    said = (box["out"] + box["err"]).lower()
+    if box["rc"] == 0:
+        assert not box["held"], (
+            "rmx query --explain printed an answer while the writer was held, so it came from "
+            f"the read snapshot: {box}")
+        assert "zdoc" in box["out"], f"the writer's answer lacks the synced doc: {box}"
+    else:
+        assert "busy" in said and "writer" in said, \
+            f"the refusal does not name the busy writer: {box}"
+
+
+# ---- bug-538: a read store that fails to close is said and counted ------------------------
+
+def test_a_failed_read_store_close_is_logged_and_counted_in_stats(tmp_path):
+    """bug-538 (2026-12-08): `_read_with_fallback` closed its snapshot read Store with
+    `try: rs.close() except Exception: pass`, and `Store.close` swallowed its own steps, so a
+    failed close was said nowhere on the path every in-host verb read takes. Through the
+    `snapshot_read` op (the verb host's read) on a real daemon shell: the verb's `fn` leaves a
+    fragment write on the read-only snapshot Store, whose flush at close the snapshot refuses.
+    The read's answer stands; `rmxd.log` gets one "read store close failed" line naming the
+    flush, and the `stats` op reports `read_close_failures: 1` (0 before the read)."""
+    from pyroaring import BitMap
+    from refmatrix import daemon as dm
+
+    d, s = _daemon(tmp_path)
+    logs: list = []
+    d._log = logs.append
+    assert _all_ops(dm)["stats"](d, {})["read_close_failures"] == 0
+
+    def fn(store) -> dict:
+        store.save_bitmap("mentions", 1, BitMap([1]))     # dirties a fragment, no DB write
+        return {"n": 1}
+
+    out = _all_ops(dm)["snapshot_read"](d, {"partition": "pa", "fn": fn})
+    after = _all_ops(dm)["stats"](d, {})
+    s.close()
+    assert out["n"] == 1 and out["source"] == "snapshot", out
+    assert after["read_close_failures"] == 1, after
+    said = [line for line in logs if "read store close failed" in line]
+    assert len(said) == 1 and "flush_fragments" in said[0], logs
+
+
+def _unsaid_read_store_closes(source: str) -> list:
+    """Functions that open a read Store (`_open_read_store(`) and do not close it through
+    `_close_read_store(`, the one close that says a failure (bug-538)."""
+    import ast
+    tree = ast.parse(source)
+    out = []
+    for node in ast.walk(tree):
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        if node.name == "_open_read_store":
+            continue
+        calls = {ast.unparse(c.func).rsplit(".", 1)[-1] for c in ast.walk(node)
+                 if isinstance(c, ast.Call)}
+        if "_open_read_store" in calls and "_close_read_store" not in calls:
+            out.append(node.name)
+    return sorted(out)
+
+
+def test_every_read_store_opener_closes_through_the_helper_that_says_a_failure():
+    """bug-538's class: each daemon function that opens a read Store closes it through
+    `_close_read_store`. Planted must-fail: an opener that calls `rs.close()` is named."""
+    planted = ("def _op_new(d, args):\n"
+               "    rs = d._open_read_store(None)\n"
+               "    try:\n"
+               "        return rs.stats()\n"
+               "    finally:\n"
+               "        rs.close()\n")
+    assert _unsaid_read_store_closes(planted) == ["_op_new"]
+    assert _unsaid_read_store_closes(_DAEMON_SRC) == []

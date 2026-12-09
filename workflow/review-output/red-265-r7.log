@@ -1,0 +1,162 @@
+# local-lane slot=rmxtest5 sha=803ace7e2b4c0292b5031a2f2104355c63ead939 start=2026-12-08 16:06:27 load={ 5.16 4.69 4.99 }
+# local-lane repo guards added: 0 (a task run: LANE_GUARDS=1 adds them)
+pyc-guard: recompiled 53 timestamp pyc(s) under /Users/rmxtest5/lane/runs.noindex/red-265-r7.0qKc/src/refmatrix as checked-hash (bug-037)
+............................................FFFF                         [100%]
+=================================== FAILURES ===================================
+______________ test_rollback_keeps_a_write_made_during_the_apply _______________
+
+org = Org(base=PosixPath('/private/tmp/rmx-0pv0kwwr/t/o265-dz_j23ro'), home=PosixPath('/private/tmp/rmx-0pv0kwwr/t/o265-dz_j...trix'), 'beta': PosixPath('/private/tmp/rmx-0pv0kwwr/t/o265-dz_j23ro/beta/.refmatrix')}, pids={'beta': 17758}, held={})
+
+    def test_rollback_keeps_a_write_made_during_the_apply(org):
+        """265-B1 (spec `#d6-record`, AC-4 step 3's "a save-state or an agent may write during the
+        run"). A real writer process waits for the apply's first move, then rewrites the file the
+        apply moves LAST (the probe q2 shape, an atomic rename). Its bytes move with the file; the
+        printed rollback must keep them: kept current (a flat archive: at its archive path) with the
+        `kept current` line and the archive copy aside, never restored over. The record must be what
+        the apply wrote (the backup manifest's sha for a move), not the disk after the last move. The
+        first 15 moves are tracked (`git mv`, a process each), so the window between the first move
+        and the last is wide. E at d48720ad: the writer's bytes are restored over."""
+        org.start("beta")
+        mem = fill_memdir(org.memdir("beta"))
+        _many(mem, 120)
+        pre = org.organise(mem, "--json")
+        assert pre.returncode == 0, said(pre)
+        moves = as_json(pre)["plan"]["moves"]
+        assert len(moves) >= 100, f"fixture: {len(moves)} moves"
+        _track(org, mem, [m["from"] for m in moves[:15]])
+        target, trigger = moves[-1]["from"], mem / moves[0]["to"]
+>       assert "/" not in target, f"fixture: the last move {target} is not a top-level file"
+E       AssertionError: fixture: the last move topics/topic_note.md is not a top-level file
+E       assert '/' not in 'topics/topic_note.md'
+E         
+E         '/' is contained here:
+E           topics/topic_note.md
+E         ?       +
+
+tests/test_memory_organise.py:948: AssertionError
+__________________ test_rollback_stages_only_what_git_tracked __________________
+
+org = Org(base=PosixPath('/private/tmp/rmx-0pv0kwwr/t/o265-lwcmonwh'), home=PosixPath('/private/tmp/rmx-0pv0kwwr/t/o265-lwcm...trix'), 'beta': PosixPath('/private/tmp/rmx-0pv0kwwr/t/o265-lwcmonwh/beta/.refmatrix')}, pids={'beta': 17800}, held={})
+
+    def test_rollback_stages_only_what_git_tracked(org):
+        """265-S1 (AC-5 "stages its moves and restored files", the lead's reading): in a repo that
+        tracks 2 of the memdir's files, the rollback stages the inverse of what the apply staged,
+        tracked paths only. After the apply and the rollback no untracked file shows a new `A`,
+        the untracked files stay untracked, and the printed commit names only tracked paths.
+        E at d48720ad: every restored untracked file is staged `A`."""
+        org.start("beta")
+        mem = fill_memdir(org.memdir("beta"))
+        top = _track(org, mem, ["MEMORY.md", "feedback_alpha.md"])
+        mrel = str(mem.relative_to(top))
+        tracked = set(_git(top, "ls-files", "--", mrel).split())
+        ap = org.organise(mem, "--apply", "--json")
+        assert ap.returncode == 3, said(ap)
+        arc = as_json(ap)["backup"]
+        rb = org.organise(mem, "--rollback", arc, "--json")
+        assert rb.returncode == 3, said(rb)
+        res = as_json(rb)
+        status = _git(top, "status", "--porcelain=v1", "--untracked-files=all").splitlines()
+        added = [ln for ln in status if ln[0] == "A" and ln[3:].startswith(mrel)
+                 and ln[3:].split(" -> ")[-1] not in tracked]
+>       assert not added, ("265-S1: the rollback staged untracked files as new additions:\n"
+                           + "\n".join(added[:20]) + f"\n({len(added)} in all)")
+E       AssertionError: 265-S1: the rollback staged untracked files as new additions:
+E         A  projects/-private-tmp-rmx-0pv0kwwr-t-o265-lwcmonwh-beta/memory/.memory_hooks.json
+E         A  projects/-private-tmp-rmx-0pv0kwwr-t-o265-lwcmonwh-beta/memory/feedback_bare_type.md
+E         A  projects/-private-tmp-rmx-0pv0kwwr-t-o265-lwcmonwh-beta/memory/feedback_beta.md
+E         A  projects/-private-tmp-rmx-0pv0kwwr-t-o265-lwcmonwh-beta/memory/project_one.md
+E         A  projects/-private-tmp-rmx-0pv0kwwr-t-o265-lwcmonwh-beta/memory/project_two.md
+E         A  projects/-private-tmp-rmx-0pv0kwwr-t-o265-lwcmonwh-beta/memory/savestate_s1.md
+E         A  projects/-private-tmp-rmx-0pv0kwwr-t-o265-lwcmonwh-beta/memory/savestate_s2.md
+E         A  projects/-private-tmp-rmx-0pv0kwwr-t-o265-lwcmonwh-beta/memory/savestate_s3.md
+E         A  projects/-private-tmp-rmx-0pv0kwwr-t-o265-lwcmonwh-beta/memory/topics/topic_note.md
+E         (9 in all)
+E       assert not ['A  projects/-private-tmp-rmx-0pv0kwwr-t-o265-lwcmonwh-beta/memory/.memory_hooks.json', 'A  projects/-private-tmp-rmx...-beta/memory/project_two.md', 'A  projects/-private-tmp-rmx-0pv0kwwr-t-o265-lwcmonwh-beta/memory/savestate_s1.md', ...]
+
+tests/test_memory_organise.py:1000: AssertionError
+_________________ test_an_interrupted_apply_names_its_rollback _________________
+
+org = Org(base=PosixPath('/private/tmp/rmx-0pv0kwwr/t/o265-gu0cchuz'), home=PosixPath('/private/tmp/rmx-0pv0kwwr/t/o265-gu0c...trix'), 'beta': PosixPath('/private/tmp/rmx-0pv0kwwr/t/o265-gu0cchuz/beta/.refmatrix')}, pids={'beta': 17865}, held={})
+
+    def test_an_interrupted_apply_names_its_rollback(org):
+        """265-S2 (AC-8: "with any failure after the backup, the apply prints `rollback: …`"). A
+        real SIGINT to the CLI once the first move has landed (after the backup): stderr names the
+        archive and the rollback command, and that command, run as printed, restores the dir.
+        E at d48720ad: `Aborted!` and no rollback line."""
+        import signal
+        from tests.task21_1_support import rmx_bin
+        org.start("beta")
+        mem = fill_memdir(org.memdir("beta"))
+        _many(mem, 120)
+        pre = org.organise(mem, "--json")
+        assert pre.returncode == 0, said(pre)
+        trigger = mem / as_json(pre)["plan"]["moves"][0]["to"]
+        before = snapshot(mem)
+        proc = subprocess.Popen([rmx_bin(), "memory", "organise", str(mem), "--apply"],
+                                env=org.env("alpha"), cwd=str(org.roots["alpha"].parent),
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        try:
+            wait_for(lambda: trigger.exists() or proc.poll() is not None,
+                     what="the apply's first move", interval=0.0005)
+            assert proc.poll() is None, "fixture: the apply ended before the interrupt"
+            os.kill(proc.pid, signal.SIGINT)
+            out, err = proc.communicate(timeout=HANG_GUARD_S)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait(timeout=HANG_GUARD_S)
+        arcs = org.archives()
+        assert len(arcs) == 1, f"fixture: the interrupt did not come after the backup: {arcs}"
+        text = f"exit {proc.returncode}\n--- stdout ---\n{out[-3000:]}\n--- stderr ---\n{err[-3000:]}"
+        line = _rollback_line(err)
+>       assert line and str(arcs[0]) in err, \
+            f"265-S2: an interrupted apply named no rollback command on stderr\n{text}"
+E       AssertionError: 265-S2: an interrupted apply named no rollback command on stderr
+E         exit 1
+E         --- stdout ---
+E         
+E         --- stderr ---
+E         
+E         Aborted!
+E         
+E       assert (None)
+
+tests/test_memory_organise.py:1040: AssertionError
+________ test_rollback_restores_the_archive_mtime_of_an_unchanged_file _________
+
+org = Org(base=PosixPath('/private/tmp/rmx-0pv0kwwr/t/o265-yqsuk47v'), home=PosixPath('/private/tmp/rmx-0pv0kwwr/t/o265-yqsu...trix'), 'beta': PosixPath('/private/tmp/rmx-0pv0kwwr/t/o265-yqsuk47v/beta/.refmatrix')}, pids={'beta': 17906}, held={})
+
+    def test_rollback_restores_the_archive_mtime_of_an_unchanged_file(org):
+        """265-M7 (AC-5: "the rest back with mtimes"). A marked dir with an index and its score
+        sidecar written before the apply (as live): after the apply and the rollback, every file
+        whose bytes equal the archive's also has the archive's mtime (`.memory_scores.json`, which
+        the apply rewrites with equal bytes, in the probe). E at d48720ad: equal bytes, new mtime."""
+        import io
+        org.start("beta")
+        mem = fill_memdir(org.memdir("beta"), marker={"layout": 1})
+        memory_index.write(mem, out=io.StringIO())
+        old = 1793000000.0
+        for name in ("MEMORY.md", ".memory_scores.json", SIDECAR):
+            assert (mem / name).is_file(), f"fixture: no {name} before the apply"
+            os.utime(mem / name, (old, old))
+        before = snapshot(mem)
+        ap = org.organise(mem, "--apply", "--json")
+        assert ap.returncode == 0, said(ap)
+        rb = org.organise(mem, "--rollback", as_json(ap)["backup"], "--json")
+        assert rb.returncode == 0, said(rb)
+        after = snapshot(mem)
+        stale = sorted(k for k, (data, mt) in before.items()
+                       if Path(k).name != ".memory_index.lock" and k in after
+                       and after[k][0] == data and after[k][1] != mt)
+>       assert not stale, f"265-M7: equal bytes, a new mtime after the rollback: {stale}"
+E       AssertionError: 265-M7: equal bytes, a new mtime after the rollback: ['.memory_hooks.json']
+E       assert not ['.memory_hooks.json']
+
+tests/test_memory_organise.py:1072: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_memory_organise.py::test_rollback_keeps_a_write_made_during_the_apply
+FAILED tests/test_memory_organise.py::test_rollback_stages_only_what_git_tracked
+FAILED tests/test_memory_organise.py::test_an_interrupted_apply_names_its_rollback
+FAILED tests/test_memory_organise.py::test_rollback_restores_the_archive_mtime_of_an_unchanged_file
+4 failed, 44 passed in 425.08s (0:07:05)
+exit 1

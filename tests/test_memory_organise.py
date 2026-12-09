@@ -31,6 +31,7 @@ import os
 import re
 import shlex
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -882,3 +883,375 @@ def snapshot_nonsecret(mem: Path, secret: Path) -> dict:
     finally:
         os.chmod(secret, st.st_mode & 0o7777)
     return snap
+
+
+# =============================================================================================
+# bsd-265's round (A4): `workflow/bullshit/bsd-265-d48720ad.md` #b1, #s1, #s2, #m7
+# =============================================================================================
+
+_WRITER = r'''
+import os, sys, time
+trigger, target, token = sys.argv[1], sys.argv[2], sys.argv[3]
+deadline = time.monotonic() + 300
+while not os.path.exists(trigger):
+    if time.monotonic() > deadline:
+        sys.exit("writer: the first move never landed")
+    time.sleep(0.0005)
+data = open(target, "rb").read().decode() + "\nWritten during the apply: " + token + "\n"
+tmp = os.path.join(os.path.dirname(target), "." + os.path.basename(target) + ".w-tmp")
+with open(tmp, "w") as f:
+    f.write(data)
+os.replace(tmp, target)
+print("wrote", time.time(), flush=True)
+'''
+
+
+def _many(mem: Path, n: int) -> None:
+    """`n` more top-level feedback memories: a fixture of 100 files or more (#b1's RED)."""
+    for i in range(n):
+        gmd(mem, f"feedback_bulk_{i:03d}.md", mtype="feedback")
+
+
+def _track(org, mem: Path, rels: list) -> Path:
+    """`~/.claude` as a git repo (as live) tracking `rels` of the memdir."""
+    top = org.home / ".claude"
+    _git(top, "init", "-q", "--template=")
+    mrel = mem.relative_to(top)
+    _git(top, "add", "--", *[str(mrel / r) for r in rels])
+    _git(top, "commit", "-q", "-m", "fixture")
+    return top
+
+
+def _rollback_line(text: str) -> "str | None":
+    lines = [ln for ln in text.splitlines() if ln.startswith("rollback: ")]
+    return lines[-1][len("rollback: "):] if lines else None
+
+
+def test_rollback_keeps_a_write_made_during_the_apply(org):
+    """265-B1 (spec `#d6-record`, AC-4 step 3's "a save-state or an agent may write during the
+    run"). A real writer process waits for the apply's first move, then rewrites the file the
+    apply moves LAST (the probe q2 shape, an atomic rename). Its bytes move with the file; the
+    printed rollback must keep them: kept current (a flat archive: at its archive path) with the
+    `kept current` line and the archive copy aside, never restored over. The record must be what
+    the apply wrote (the backup manifest's sha for a move), not the disk after the last move. The
+    first 15 moves are tracked (`git mv`, a process each), so the window between the first move
+    and the last is wide. E at d48720ad: the writer's bytes are restored over."""
+    org.start("beta")
+    # A flat dir of top-level files only (the probe's live shape: every file at the top), so the
+    # last move is a top-level file: 120 feedback memories and three save-states.
+    mem = org.memdir("beta")
+    _many(mem, 120)
+    for i, day in enumerate(("2026-11-01", "2026-11-02", "2026-11-03")):
+        gmd(mem, f"savestate_b1_{i}.md", mtype=RS, updated=day)
+    pre = org.organise(mem, "--json")
+    assert pre.returncode == 0, said(pre)
+    moves = as_json(pre)["plan"]["moves"]
+    assert len(moves) >= 100, f"fixture: {len(moves)} moves"
+    _track(org, mem, [m["from"] for m in moves[:15]])
+    target, trigger = moves[-1]["from"], mem / moves[0]["to"]
+    assert "/" not in target, f"fixture: the last move {target} is not a top-level file"
+    token = "amber-writer-265b1"
+    writer = subprocess.Popen(
+        [sys.executable, "-c", _WRITER, str(trigger), str(mem / target), token],
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    try:
+        ap = org.organise(mem, "--apply")
+        wout, werr = writer.communicate(timeout=HANG_GUARD_S)
+    finally:
+        if writer.poll() is None:
+            writer.kill()
+            writer.wait(timeout=HANG_GUARD_S)
+    assert writer.returncode == 0 and wout.startswith("wrote"), f"writer: {wout} {werr}"
+    assert ap.returncode in (0, 3), said(ap)
+    moved_to = mem / moves[-1]["to"]
+    assert moved_to.is_file() and token in moved_to.read_text(encoding="utf-8"), \
+        f"fixture: the write did not land before {target}'s move (the race was lost)"
+    line = _rollback_line(ap.stdout)
+    assert line, f"no rollback line:\n{said(ap)}"
+    rb = org.run_shell(line)
+    assert rb.returncode in (0, 3), said(rb)
+    kept = mem / target
+    assert kept.is_file() and token in kept.read_text(encoding="utf-8"), (
+        f"265-B1: the write made during the apply was restored over at {target}: the rollback "
+        f"read it as the apply's output\n{said(rb)}")
+    out = rb.stdout + rb.stderr
+    asides = {Path(cur).name: Path(aside) for cur, aside in _ASIDE.findall(out)}
+    assert Path(target).name in asides, f"no `kept current` line for {target}:\n{out}"
+    assert token not in asides[Path(target).name].read_text(encoding="utf-8"), \
+        "the aside copy is not the archive's"
+
+
+def test_rollback_stages_only_what_git_tracked(org):
+    """265-S1 (AC-5 "stages its moves and restored files", the lead's reading): in a repo that
+    tracks 2 of the memdir's files, the rollback stages the inverse of what the apply staged,
+    tracked paths only. After the apply and the rollback no untracked file shows a new `A`,
+    the untracked files stay untracked, and the printed commit names only tracked paths.
+    E at d48720ad: every restored untracked file is staged `A`."""
+    org.start("beta")
+    mem = fill_memdir(org.memdir("beta"))
+    top = _track(org, mem, ["MEMORY.md", "feedback_alpha.md"])
+    mrel = str(mem.relative_to(top))
+    tracked = set(_git(top, "ls-files", "--", mrel).split())
+    ap = org.organise(mem, "--apply", "--json")
+    assert ap.returncode == 3, said(ap)
+    arc = as_json(ap)["backup"]
+    rb = org.organise(mem, "--rollback", arc, "--json")
+    assert rb.returncode == 3, said(rb)
+    res = as_json(rb)
+    status = _git(top, "status", "--porcelain=v1", "--untracked-files=all").splitlines()
+    added = [ln for ln in status if ln[0] == "A" and ln[3:].startswith(mrel)
+             and ln[3:].split(" -> ")[-1] not in tracked]
+    assert not added, ("265-S1: the rollback staged untracked files as new additions:\n"
+                       + "\n".join(added[:20]) + f"\n({len(added)} in all)")
+    assert f"?? {mrel}/project_one.md" in status, "an untracked file did not stay untracked"
+    cmd = shlex.split(res["staged"]["commit_command"])
+    paths = cmd[cmd.index("--") + 1:]
+    allowed = tracked | {f"{mrel}/feedback/feedback_alpha.md"}
+    assert set(paths) <= allowed, f"the commit names untracked paths: {sorted(set(paths) - allowed)}"
+
+
+def test_an_interrupted_apply_names_its_rollback(org):
+    """265-S2 (AC-8: "with any failure after the backup, the apply prints `rollback: …`"). A
+    real SIGINT to the CLI once the first move has landed (after the backup): stderr names the
+    archive and the rollback command, and that command, run as printed, restores the dir.
+    E at d48720ad: `Aborted!` and no rollback line."""
+    import signal
+    from tests.task21_1_support import rmx_bin
+    org.start("beta")
+    mem = fill_memdir(org.memdir("beta"))
+    _many(mem, 120)
+    pre = org.organise(mem, "--json")
+    assert pre.returncode == 0, said(pre)
+    trigger = mem / as_json(pre)["plan"]["moves"][0]["to"]
+    before = snapshot(mem)
+    proc = subprocess.Popen([rmx_bin(), "memory", "organise", str(mem), "--apply"],
+                            env=org.env("alpha"), cwd=str(org.roots["alpha"].parent),
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    try:
+        wait_for(lambda: trigger.exists() or proc.poll() is not None,
+                 what="the apply's first move", interval=0.0005)
+        assert proc.poll() is None, "fixture: the apply ended before the interrupt"
+        os.kill(proc.pid, signal.SIGINT)
+        out, err = proc.communicate(timeout=HANG_GUARD_S)
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait(timeout=HANG_GUARD_S)
+    arcs = org.archives()
+    assert len(arcs) == 1, f"fixture: the interrupt did not come after the backup: {arcs}"
+    text = f"exit {proc.returncode}\n--- stdout ---\n{out[-3000:]}\n--- stderr ---\n{err[-3000:]}"
+    line = _rollback_line(err)
+    assert line and str(arcs[0]) in err, \
+        f"265-S2: an interrupted apply named no rollback command on stderr\n{text}"
+    argv = shlex.split(line)
+    assert argv[argv.index("--rollback") + 1] == str(arcs[0]), (argv, arcs)
+    rb = org.run_shell(line)
+    assert rb.returncode == 0, said(rb)
+    bad = _restored(before, snapshot(mem))
+    assert not bad, f"the printed rollback did not restore the dir:\n{bad}"
+
+
+def test_rollback_restores_the_archive_mtime_of_an_unchanged_file(org):
+    """265-M7 (AC-5: "the rest back with mtimes"). A marked dir with an index and its score
+    sidecar written before the apply (as live): after the apply and the rollback, every file
+    whose bytes equal the archive's also has the archive's mtime (`.memory_scores.json`, which
+    the apply rewrites with equal bytes, in the probe). E at d48720ad: equal bytes, new mtime."""
+    import io
+    org.start("beta")
+    mem = fill_memdir(org.memdir("beta"), marker={"layout": 1})
+    memory_index.write(mem, out=io.StringIO())
+    old = 1793000000.0
+    for name in ("MEMORY.md", ".memory_scores.json", SIDECAR):
+        assert (mem / name).is_file(), f"fixture: no {name} before the apply"
+        os.utime(mem / name, (old, old))
+    before = snapshot(mem)
+    ap = org.organise(mem, "--apply", "--json")
+    assert ap.returncode == 0, said(ap)
+    rb = org.organise(mem, "--rollback", as_json(ap)["backup"], "--json")
+    assert rb.returncode == 0, said(rb)
+    after = snapshot(mem)
+    stale = sorted(k for k, (data, mt) in before.items()
+                   if Path(k).name != ".memory_index.lock" and k in after
+                   and after[k][0] == data and after[k][1] != mt)
+    assert not stale, f"265-M7: equal bytes, a new mtime after the rollback: {stale}"
+
+
+# =============================================================================================
+# GREEN's own (green-265 A4): every hint of `memory_organise.ORGANISE_LINES`, followed as printed
+# (PATTERN hint-route-not-followed `#class-fix`; `test_hint_census_ratchet` registers the table)
+# =============================================================================================
+
+def _table_line(cls: str, text: str) -> "re.Match":
+    """The table's line for `cls` as a regex (each field a named group), found in `text`."""
+    import string
+    from refmatrix import memory_organise as mo
+    rx, seen = "", set()
+    for lit, field, _spec, _conv in string.Formatter().parse(mo.ORGANISE_LINES[cls]):
+        rx += re.escape(lit)
+        if field is not None:
+            rx += f"(?P={field})" if field in seen else f"(?P<{field}>.+?)"
+            seen.add(field)
+    m = re.search(rx + r"$", text, re.M)
+    assert m, f"[{cls}] the table's line is not printed:\n{text}"
+    return m
+
+
+def _follow_daemon_start(org, name: str, m: "re.Match", cls: str) -> None:
+    """Run the line's `rmx daemon start` in the dir it names, as printed; the store's daemon
+    then answers (stopped at teardown with the test's own)."""
+    routes = re.findall(r"`(rmx [^`]+)`", m.group(0))
+    assert routes == ["rmx daemon start"], (cls, routes)
+    where = Path(shlex.split(m.group("dir"))[0])
+    assert where == org.roots[name].parent, (cls, where, org.roots[name].parent)
+    cp = subprocess.run(["/bin/bash", "-c", routes[0]], env=org.env(name), cwd=str(where),
+                        capture_output=True, text=True, timeout=HANG_GUARD_S)
+    assert cp.returncode == 0, f"[{cls}] `{routes[0]}` in {where}:\n{said(cp)}"
+    wait_for(lambda: dm.ping(org.roots[name]), what=f"{name}'s daemon after `{routes[0]}`")
+    pid = dm.read_pid(org.roots[name])
+    assert pid, f"[{cls}] no pid for {name}'s daemon"
+    rmx_sandbox.register_spawn(pid, org.roots[name], f"26.5 GREEN hint test: {name}'s daemon")
+    org.pids[name] = pid
+
+
+def _launchd_fake(loaded: dict, real_run):
+    """`launchctl.subprocess.run` standing in for launchd (the process boundary): bootstrap and
+    load record the plist as a loaded label, print answers with its `EnvironmentVariables`,
+    bootout forgets it; every other argv runs for real (the identity probe of `RMX_BIN`)."""
+    import plistlib
+
+    def run(cmd, *a, **kw):
+        if not cmd or cmd[0] != "launchctl":
+            return real_run(cmd, *a, **kw)
+        verb, label, out, rc = cmd[1], str(cmd[-1]).rsplit("/", 1)[-1], "", 0
+        if verb in ("bootstrap", "load"):
+            loaded[Path(cmd[-1]).stem] = Path(cmd[-1])
+        elif verb == "bootout":
+            loaded.pop(label, None)
+        elif verb == "print":
+            if label not in loaded:
+                rc = 113
+            else:
+                env = (plistlib.loads(loaded[label].read_bytes())
+                       .get("EnvironmentVariables") or {})
+                out = ("environment = {\n"
+                       + "".join(f"\t{k} => {v}\n" for k, v in env.items()) + "}\n")
+        data = out if kw.get("text") else out.encode()
+        return subprocess.CompletedProcess(cmd, rc, data, "" if kw.get("text") else b"")
+    return run
+
+
+@pytest.mark.parametrize("cls", sorted(__import__(
+    "refmatrix.memory_organise", fromlist=["ORGANISE_LINES"]).ORGANISE_LINES))
+def test_every_organise_hint_works(org, cls, monkeypatch):
+    """Derived from `memory_organise.ORGANISE_LINES` (a class with no plant fails): each class
+    is planted on a real state through the CLI, its line is found as the table renders it, and
+    its route, run as printed in the dir it names, does what the line says.
+
+    - `daemon-down`: beta's daemon is stopped. `--apply` prints the line (`run` apply); its
+      `rmx daemon start` in beta's dir starts it, and the apply run again succeeds. The
+      daemon is stopped again: `--rollback` prints it (`run` rollback), the route, and the
+      rollback run again restores the dir.
+    - `deferred-check`: R11's deferred bridge (a real ingest job parked at its first yield):
+      the printed `--check`, run as printed, is red (exit 1) until a bridge has run, green
+      after one.
+    - `caller-store`: gamma is neither supervised nor registered and the caller stands in it.
+      Its `rmx daemon launchctl install`, run through the CLI entry in gamma's dir with launchd
+      (the process boundary) faked in this process, supervises it: the apply run again
+      resolves gamma and, with no daemon up, is refused by the `daemon-down` line naming
+      gamma's dir; nothing changes."""
+    from refmatrix import memory_organise as mo
+    if cls == "daemon-down":
+        org.start("beta")
+        org.stop("beta")
+        mem = fill_memdir(org.memdir("beta"))
+        before = snapshot(mem)
+        cp = org.organise(mem, "--apply", caller="beta")
+        assert cp.returncode == 2, said(cp)
+        m = _table_line(cls, _out(cp))
+        assert m.group("run") == "apply", m.group(0)
+        _follow_daemon_start(org, "beta", m, cls)
+        ap = org.organise(mem, "--apply", "--json", caller="beta")
+        assert ap.returncode == 0, said(ap)
+        arc = as_json(ap)["backup"]
+        org.stop("beta")
+        rb = org.organise(mem, "--rollback", arc, caller="beta")
+        assert rb.returncode == 2, said(rb)
+        m = _table_line(cls, _out(rb))
+        assert m.group("run") == "rollback", m.group(0)
+        _follow_daemon_start(org, "beta", m, cls)
+        rb = org.organise(mem, "--rollback", arc, caller="beta")
+        assert rb.returncode == 0, said(rb)
+        bad = _restored(before, snapshot(mem))
+        assert not bad, f"the rollback run again did not restore the dir:\n{bad}"
+        return
+    if cls == "deferred-check":
+        root = org.roots["beta"]
+        hd = HeldWriterDaemon(root, flush_s=3600, yield_gate=True)
+        org.held["beta"] = hd
+        rmx_sandbox.register_spawn(hd.pid, root, "26.5 GREEN hint test: beta's held writer")
+        mem = fill_memdir(org.memdir("beta"), check_clean=True)
+        org.bridge("beta", mem)
+        r = dm.call(root, "partition_add", {"name": "cards"}, timeout=HANG_GUARD_S)
+        assert r.get("ok"), r
+        hd.park()
+        r = dm.call(root, "ingest_gmd_start", {"targets": [str(_cards(org.base))],
+                                               "partition": "cards"}, timeout=HANG_GUARD_S)
+        assert r.get("ok") and r["result"].get("job_id"), r
+        job = r["result"]["job_id"]
+        wait_for(lambda: hd.parked() is not None or _job_status(root, job) != "running",
+                 what="the held ingest job to park at its first yield")
+        assert hd.parked() is not None, f"the job ended ({_job_status(root, job)}) unparked"
+        cp = org.organise(mem, "--apply", RMX_BRIDGE_WAIT_S="0.5")
+        hd.unpark()
+        wait_for(lambda: _job_status(root, job) != "running", what=f"ingest job {job} to end")
+        assert cp.returncode == 0, said(cp)
+        m = _table_line(cls, cp.stdout)
+        assert shlex.split(m.group("memdir")) == [str(mem)], m.group(0)
+        routes = re.findall(r"`(rmx [^`]+)`", m.group(0))
+        assert len(routes) == 1, routes
+        red = org.run_shell(routes[0], caller="beta")
+        assert red.returncode == 1, f"the printed check is not red before a bridge:\n{said(red)}"
+        br = org.rmx("ingest-gmd", "--as-memory", str(mem), caller="beta")
+        assert br.returncode == 0, said(br)
+        green = org.run_shell(routes[0], caller="beta")
+        assert green.returncode == 0, f"the printed check is red after a bridge:\n{said(green)}"
+        return
+    if cls == "caller-store":
+        from click.testing import CliRunner
+        from refmatrix import cli as cli_mod, launchctl
+        from tests.fake_rmx import identity_binary
+        gamma = org.add_store("gamma", register=False)
+        mem = fill_memdir(org.memdir("gamma"))
+        before = snapshot(mem)
+        cp = org.organise(mem, "--apply", caller="gamma")
+        assert cp.returncode == 2, said(cp)
+        m = _table_line(cls, _out(cp))
+        assert Path(m.group("caller")) == gamma, m.group(0)
+        routes = re.findall(r"`(rmx [^`]+)`", m.group(0))
+        assert routes == ["rmx daemon launchctl install"], routes
+        where = Path(shlex.split(m.group("dir"))[0])
+        assert where == gamma.parent, (where, gamma.parent)
+        # The route runs through the CLI entry in this process, in the dir it names: the
+        # sandbox refuses a mutating `launchctl` from any child, so launchd (the process
+        # boundary) is faked here, as its other tests do. The plist goes under the test's HOME,
+        # where the organise child's discovery reads it, rendered against a binary answering
+        # the deployed identity (`RMX_BIN`).
+        monkeypatch.setattr(launchctl, "LAUNCH_AGENTS_DIR",
+                            org.home / "Library" / "LaunchAgents")
+        monkeypatch.setattr(launchctl.subprocess, "run",
+                            _launchd_fake({}, launchctl.subprocess.run))
+        monkeypatch.setenv("RMX_BIN", str(identity_binary(org.base, dev_tree=False)))
+        monkeypatch.setenv("REFMATRIX_ROOT", str(gamma))
+        monkeypatch.chdir(where)
+        inst = CliRunner().invoke(cli_mod.main, shlex.split(routes[0])[1:])
+        assert inst.exit_code == 0, f"`{routes[0]}` in {where}: {inst.output}\n{inst.exception!r}"
+        assert launchctl.plist_path(gamma).is_file(), "no plist was written"
+        again = org.organise(mem, "--apply", caller="gamma")
+        assert again.returncode == 2, said(again)
+        assert "matches only the caller's store" not in _out(again), \
+            f"the store still resolves only from the caller:\n{said(again)}"
+        down = _table_line("daemon-down", _out(again))
+        assert Path(shlex.split(down.group("dir"))[0]) == gamma.parent, down.group(0)
+        _unchanged(org, mem, before, 0, cls)
+        return
+    pytest.fail(f"ORGANISE_LINES class {cls!r} has no plant here: add one")

@@ -1205,6 +1205,10 @@ _HINT_TABLES = {
     # bug-680: the check report's closing next step (bug-640's `--head`) prints through its table
     "checks.py:NEXT_STEP_LINES": (
         "test_instruction_dispatch.py::test_every_next_step_hint_works"),
+    # task 26.5 (bsd-265's round, A4): `rmx memory organise`'s refusals and its deferred-bridge
+    # line print through their table
+    "memory_organise.py:ORGANISE_LINES": (
+        "test_memory_organise.py::test_every_organise_hint_works"),
 }
 _UNTABLED_HINTS = {
     "brief.py": ("render_gmd",),
