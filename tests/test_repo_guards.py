@@ -331,8 +331,8 @@ def test_a_run_takes_the_guards_its_branch_diff_can_turn_red(tmp_path, change, m
     kind, why, *nodes = r.stdout.splitlines()
     assert kind == "file" and sorted(nodes) == want, (why, nodes)
     tail = f"{len(want)} of 5 marked guards, 0 already named"
-    hit = "code+process" if change.startswith("src/") else "+".join(sorted(_rg().areas((change,
-                                                                                         ""))))
+    hit = ("code+process" if change.startswith("src/refmatrix/templates/")
+           else "+".join(sorted(_rg().areas((change, "")))))
     assert why == {None: f"# diff {base[:8]}..{sha[:8]}: 1 paths changed ({hit}); {tail}",
                    "--all": f"# LANE_GUARDS=all: every guard, {tail}",
                    "no-master": f"# no merge base with master at {sha[:8]}: every guard, {tail}",
