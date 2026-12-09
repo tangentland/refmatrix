@@ -120,7 +120,9 @@ wave in `tests/test_instruction_checks.py` (`_AC7`, `_DESCRIPTIONS`, `test_built
 wave (`handoff.py:1982`, [[#outside]]). Every case's stop or pass was read from its block in
 the log: each B1 pass case is stopped with "is named with an E line that names no error"
 quoting its own row, each B2 pass case with "bug-001 newly read fixed in a commit that is not
-on master". {#a1-lead}
+on master". The run carried the repo guards (`LANE_GUARDS=1`, as A1's dispatch asked): it
+started at 16:11 and finished before L609 ("a RED run passes `LANE_GUARDS=0`") reached this
+agent, so it was not re-run; the guards' one failure is outside this work. {#a1-lead}
 
 Seen failing at the merge, `tests/test_instruction_checks.py::test_builtin[<case>]`:
 
