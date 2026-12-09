@@ -95,3 +95,24 @@ limits: tool_calls=450 active_min=200
   and why. The extra time is in the limits line below.
 
 limits: tool_calls=600 active_min=270
+
+- **Correction (the lead, 2026-12-08): G2 is the structural-only graph, not R4.** The user:
+  "this is the idea of ditching or filtering mentions and all of the dense linkage in the
+  current graph and replacing it with one built purely from gmd edges and tldr's call-graph".
+  R4 kept every store linkage but `is_a` and `co-occurs`, `mentions` included, so it is not
+  that graph. G2 is now:
+  - **Edges, only these:** GMD `rel:` edges and `[[wikilinks]]` as written in the files at the
+    cut, and tldr's call graph (`calls` / `called_by`, with file → function `defines` so a
+    named file reaches its functions). **Out:** `mentions`, `lead`, `co-occurs`, `denotes`,
+    every `keyword/` concept, every dense or text-derived linkage, and the original's
+    lesson → module edges derived from text.
+  - **Seeds:** the brief's doc node and the specs and plans it links (GMD side); the functions
+    defined in the cue's named `src` files (code side).
+  - **Scope:** items within 2 hops (report 3 as well), ranked by path score, then strength.
+  - **G2f:** G2 plus registry rows' `Files` sites (`sha:path:line (qualname)`, a structured
+    field, not extracted from prose) as row → function edges. Report both.
+  - **Report:** edge counts by type, structural graph against the current one; how many pool
+    items have any path to the cue at all (the ceiling); reach at 1, 2 and 4 KB; McNemar
+    against B0 and against G1 (the mentions walk): the head-to-head of the two graphs.
+  If G2 is already in your `#prereg` as R4-over-the-pool, replace it with this in a dated
+  addendum before it runs.
