@@ -70,3 +70,25 @@ limits: tool_calls=900 active_min=480
   than asked, so a re-run does not stop on the limit.
 
 limits: tool_calls=900 lane_runs=16 active_min=480
+
+- **A1 (the lead, 2026-12-08): bsd-cf2's round, before CF2 merges.** bsd-cf2 is NO-GO on one
+  BULLSHIT (`workflow/bullshit/bsd-cf2-e93951db.md` `#b1`, on branch `bsd-cf2` at `54525956`, in
+  `/Volumes/littlebig/refmatrix-bsd-cf2`; read its `#b1`, `#s2`, `#s3`, `#s1`). L610 cut 1: you,
+  the area's owner, write the test from its probe, see it fail, fix the code, and run it once.
+  1. **cf2-B1:** the PostToolUse `sync --enqueue-only -f` hook calls `rmx` inside a
+     `python3 -c` string (`hooks._claude_hook_block`, `hooks.py:395`), so `rmx_calls` returns
+     nothing and no check judges it; R8 checks a fixed list of ten names, so a renamed flag there
+     passes all 16 capability tests (bsd's mutant `mc`). Make that call a form `rmx_calls` reads,
+     and make the guard check every rmx-managed entry, not a hand list, with a planted
+     python-wrapped entry that must fail. A new test of yours, seen failing first (E line in
+     your mutation table); RED's tests stay as they are.
+  2. **S2:** merge master `af738c29` (the guard split) into your branch; R10
+     (`tests/test_capabilities.py:371`) then needs a guard label, `repo_guard("code",
+     "process")`. The lead's ruling: a mark is metadata, not behaviour, so you add it; change
+     nothing else in a RED test.
+  3. **S3 and S1's text:** fix the spec's `#q-a` (no `--allow-skew` flag exists) and
+     `#amend-680b1` (the PATTERN does list 680-B1); scope ADR 0007 `#amend-15` (near line 1260)
+     and spec D4b (near line 322), which say a rollback cannot repeat a said failure: one
+     sentence each naming bsd-cf2's S1 and that the code fix goes to 33.2's GREEN. No S1 code.
+  Then your final run, guarded, and the report. bsd-cf2's pass 2 confirms B1's fix before the
+  merge.
