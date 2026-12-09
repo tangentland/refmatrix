@@ -2741,7 +2741,9 @@ def transcript_usage(transcript: "str | Path | None") -> dict:
     """The context in use: the NEWEST main-chain assistant row's usage in the transcript's tail
     (widening to `NUDGE_TAIL_MAX_BYTES` until one is found). `{"state": "read", "tokens",
     "model"}`; `{"state": "none"}` when the file holds no usage row yet; `{"state":
-    "unreadable", "note"}` when it is missing, cannot be read, or holds no JSON line at all.
+    "unreadable", "note"}` when it is missing, cannot be read, or holds no JSON line at all;
+    a file that does not exist adds `"missing": True` (bug-599: a fresh session's first prompt
+    fires before Claude Code writes its transcript, and `nudge` reads that as no rows yet).
     Lines that are not JSON are counted in `unparsable`, never dropped silently."""
     if not transcript:
         return {"state": "unreadable", "note": "the hook envelope names no transcript_path"}
@@ -2775,9 +2777,12 @@ def transcript_usage(transcript: "str | Path | None") -> dict:
                     break
                 window *= 4
     except OSError as e:
-        return {"state": "unreadable",
-                "note": f"the transcript {p} could not be read ({type(e).__name__}: "
-                        f"{e.strerror or e})"}
+        out = {"state": "unreadable",
+               "note": f"the transcript {p} could not be read ({type(e).__name__}: "
+                       f"{e.strerror or e})"}
+        if isinstance(e, FileNotFoundError):
+            out["missing"] = True
+        return out
     if found is not None:
         return {"state": "read", "tokens": found[0], "model": found[1], "unparsable": bad}
     if parsed == 0 and bad:
@@ -2830,7 +2835,10 @@ def nudge(root: Path, envelope: dict) -> "tuple[str | None, str | None]":
 
     - `nudge-off: …` once per session, when no window is known for the model (the `.point`
       marker then says `off`, so the shell fast path answers every later call);
-    - `nudge: …` when the transcript is missing or holds no JSON (no line, no marker).
+    - `nudge: …` when the transcript cannot be read or holds no JSON (no line, no marker). A
+      transcript that does not exist yet, before the session's first read (no `.point`
+      marker), is no rows yet, not a failure: a session's first UserPromptSubmit fires before
+      Claude Code writes the file (bug-599, 2026-12-06). Missing after a read, it is a failure.
 
     A subagent's call (`agent_id`) gives nothing and writes nothing (bug-307's rule)."""
     if is_subagent(envelope):
@@ -2848,6 +2856,8 @@ def nudge(root: Path, envelope: dict) -> "tuple[str | None, str | None]":
         return None, None
     u = transcript_usage(envelope.get("transcript_path"))
     if u["state"] == "unreadable":
+        if u.get("missing") and not pmark.exists():
+            return None, None                # bug-599: no transcript yet, no read yet
         return None, f"nudge: no context usage read: {u['note']}"
     if u["state"] != "read":
         return None, None                    # no assistant row yet: nothing to measure
