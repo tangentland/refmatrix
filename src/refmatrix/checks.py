@@ -1105,32 +1105,74 @@ def _is_fixed(status: str) -> bool:
     return re.match(r"[`*_ ]*fixed\b", status or "", re.I) is not None
 
 
+def _trunk_refs(repo: Path) -> "list[str]":
+    """The shas of the trunk's refs: the local `TRUNK` branch and every remote-tracking one
+    (`origin/master`). bug-469: a littlebig clone's own `master` never moves; the dev tree's
+    master reaches it as `origin/master`."""
+    out = _git(repo, "for-each-ref", "--format=%(refname) %(objectname)", f"refs/heads/{TRUNK}",
+               "refs/remotes/").stdout
+    return [sha for name, _sp, sha in (ln.partition(" ") for ln in out.splitlines())
+            if name == f"refs/heads/{TRUNK}"
+            or re.fullmatch(rf"refs/remotes/[^/]+/{re.escape(TRUNK)}", name)]
+
+
+def _branch_sides(env: _Env, parents: "list[str]", lands_on_trunk: bool) -> "list[str]":
+    """bug-469: the parents of a merge that carry the branch's side, not master's. A merge
+    that lands on the trunk (the lead's merge) takes master's side from its first parent, so
+    every other parent is the branch's. A merge off the trunk (master into a task branch, RED
+    into GREEN) takes master's side from each parent the trunk's refs already reach; the rest
+    are the branch's. A plain commit has no branch side (its one parent is its own base)."""
+    if len(parents) < 2:
+        return []
+    if lands_on_trunk:
+        return parents[1:]
+    refs = _trunk_refs(env.repo)
+    return [p for p in parents
+            if not any(_git(env.repo, "merge-base", "--is-ancestor", p, r, ok=(0, 1)).returncode
+                       == 0 for r in refs)]
+
+
 def builtin_fixed_is_reachable(env: _Env) -> "list[str]":
     """R162: a registry row that newly reads `fixed` names a sha that is an ancestor of the
     commit being made (or judged), and that commit is on master (the fix is recorded once it is
     reachable from the trunk, never from a branch)."""
     new_rows = registry_rows(env.new(REGISTRY_REL))
-    # bug-630: a row is newly fixed only when it differs from that row in EVERY parent. Read
+    if env.commit:
+        trunk = _rev(env.repo, TRUNK)
+        trunk_ok = trunk is not None and _git(env.repo, "merge-base", "--is-ancestor",
+                                              env.commit, trunk, ok=(0, 1)).returncode == 0
+    else:
+        trunk_ok = on_trunk(env.repo)
+    # bug-630: a row the merge commit itself writes differs from that row in EVERY parent. Read
     # against the first parent alone, a merge of master into a branch took the rows master had
-    # fixed as its own (d5215241: bug-605..623) and failed "not on master". Not "the trunk's
-    # side": which parent is the trunk's depends on time (both parents of d5215241 are
-    # ancestors of master once the branch merged) and a clone's master is stale.
+    # fixed as its own (d5215241: bug-605..623) and failed "not on master".
+    parents = env.parents()
     parent_rows = [registry_rows(t) for t in env.olds(REGISTRY_REL)]
 
     def differs(bid: str, r: "dict[str, str]", old_rows: "dict[str, dict[str, str]]") -> bool:
         return (bid not in old_rows
                 or (old_rows[bid].get("status"), _fixed_sha(old_rows[bid]))
                 != (r.get("status"), _fixed_sha(r)))
+    # bug-469: and the rows the branch's side wrote (changed since the merge base and carried
+    # by a branch-side parent), whichever parent that is; bug-630's rule alone never judged the
+    # lead's merge of a branch that wrote a fixed row. Master's side stays unjudged.
+    sides = _branch_sides(env, parents, trunk_ok)
+    side_rows: "list[dict[str, dict[str, str]]]" = []
+    base_rows: "dict[str, dict[str, str]]" = {}
+    if sides:
+        mb = _git(env.repo, "merge-base", "--octopus", *parents, ok=(0, 1)).stdout.split()
+        base_rows = registry_rows(_show(env.repo, f"{mb[0]}:{REGISTRY_REL}")) if mb else {}
+        side_rows = [registry_rows(_show(env.repo, f"{p}:{REGISTRY_REL}")) for p in sides]
     newly = [(bid, r) for bid, r in sorted(new_rows.items())
              if _is_fixed(r.get("status", ""))
-             and all(differs(bid, r, old_rows) for old_rows in parent_rows)]
+             and (all(differs(bid, r, old_rows) for old_rows in parent_rows)
+                  or (differs(bid, r, base_rows)
+                      and any(not differs(bid, r, rows) for rows in side_rows)))]
     if not newly:
         return []
     problems = []
-    if env.commit:
-        tips = [env.commit]
-    else:
-        tips = [t for t in (_rev(env.repo, "HEAD"), _rev(env.repo, "MERGE_HEAD")) if t]
+    # every parent reaches into the commit being made (an octopus names several MERGE_HEADs)
+    tips = [env.commit] if env.commit else parents
     for bid, r in newly:
         sha = _fixed_sha(r)
         if sha is None:
@@ -1146,12 +1188,6 @@ def builtin_fixed_is_reachable(env: _Env) -> "list[str]":
         if not reach:
             problems.append(f"{bid} reads fixed with {sha}, which is not an ancestor of this "
                             "commit: record `fixed` once the fix is reachable (R162)")
-    if env.commit:
-        trunk = _rev(env.repo, TRUNK)
-        trunk_ok = trunk is not None and _git(env.repo, "merge-base", "--is-ancestor",
-                                              env.commit, trunk, ok=(0, 1)).returncode == 0
-    else:
-        trunk_ok = on_trunk(env.repo)
     if not trunk_ok:
         problems.append(f"{', '.join(b for b, _ in newly)} newly read fixed in a commit that is "
                         f"not on {TRUNK}: a fix is recorded on the trunk (R162)")
@@ -1181,15 +1217,24 @@ def builtin_open_findings(env: _Env) -> "list[str]":
 SUMMARIES_DIR = "workflow/implementation_summaries/"
 
 
-def _range_summaries(env: _Env) -> "list[str]":
-    """The files under `workflow/implementation_summaries/` the range adds or changes."""
+def _range_summaries(env: _Env) -> "dict[str, set[int] | None]":
+    """{path: None when the range adds it, else the line numbers it adds at the tip} of the
+    files under `workflow/implementation_summaries/` the range adds or changes. bug-685,
+    bug-700: a changed summary is the range's own only in the lines it adds; the rest is an
+    old record (the 35.0 merge `98cc2bc7` rewrote one `rel:` line of old summaries and their
+    resolved survivors, and any `kind:` they declare, read as the merge's)."""
     ends = env.ends()
     if not ends:
-        return []
+        return {}
     a, b = ends
-    out = _git(env.repo, "diff", "--name-only", "-z", "--no-renames", "--diff-filter=AM",
-               f"{a}...{b}", "--", SUMMARIES_DIR).stdout
-    return _names(out)
+    added = _names(_git(env.repo, "diff", "--name-only", "-z", "--no-renames",
+                        "--diff-filter=A", f"{a}...{b}", "--", SUMMARIES_DIR).stdout)
+    changed = _names(_git(env.repo, "diff", "--name-only", "-z", "--no-renames",
+                          "--diff-filter=M", f"{a}...{b}", "--", SUMMARIES_DIR).stdout)
+    lines = _added(env, *changed) if changed else {}
+    out: "dict[str, set[int] | None]" = {p: None for p in added}
+    out.update({p: lines.get(p, set()) for p in changed})
+    return out
 
 
 def _is_test_file(path: str) -> bool:
@@ -1197,14 +1242,15 @@ def _is_test_file(path: str) -> bool:
     return name.endswith(".py") and (name.startswith("test_") or name.endswith("_test.py"))
 
 
-def _added(env: _Env) -> "dict[str, set[int]]":
-    """{path: added line numbers at the tip} of every `.py` file the range changes."""
+def _added(env: _Env, *paths: str) -> "dict[str, set[int]]":
+    """{path: added line numbers at the tip} of every `.py` file the range changes (or of
+    `paths`, when given)."""
     ends = env.ends()
     if not ends:
         return {}
     a, b = ends
     out = _git(env.repo, "diff", "-U0", "--no-renames", "--no-color", f"{a}...{b}", "--",
-               "*.py").stdout
+               *(paths or ("*.py",))).stdout
     added: "dict[str, set[int]]" = {}
     path = None
     for ln in out.splitlines():
@@ -1259,21 +1305,39 @@ def _lines_with_sections(texts: "list[str]") -> "list[tuple[str, str]]":
     return out
 
 
+# bug-454 (bsd-0902 B1): a row's error cell starts with `E ` or names an exception or a
+# failure. The last other cell stood for the error, so a row of the test and `AC-3` (or a
+# description) passed rule 7 with no error in it.
+_FAILURE_CELL_RE = re.compile(
+    r"(?<![A-Za-z0-9_])[A-Z]\w*(?:Error|Exception|Exit|Interrupt|Warning|Failure|Timeout)\b"
+    r"|(?i:\b(?:assert\w*|traceback|fail(?:s|ed|ure|ures|ing)?|timed?[ -]?out"
+    r"|exit(?:ed)?\s+(?:code\s+|status\s+)?[1-9]\d*)\b)")
+
+
+def _row_error(others: "list[str]") -> "str | None":
+    """The error a table row's other cells give: its `E …` cell's text, else the first cell
+    that names an exception or a failure (`_FAILURE_CELL_RE`), else "" (the row names no
+    error: an AC id or a description is not one, bug-454); None when there is no other cell."""
+    for c in others:
+        m = re.match(r"E(?:\s+(.*)|$)", c)
+        if m:
+            return (m.group(1) or "").strip()
+    for c in others:
+        if _FAILURE_CELL_RE.search(c):
+            return c
+    return "" if others else None
+
+
 def _short_row_error(line: str, short: "re.Pattern", path_cell: "re.Pattern") -> "str | None":
     """process-v2-texts (26.7's and H1.c3's merges): the error of a table row that names a test
-    by its short name, read as `_error_text` reads a row: its `E …` cell, else its last other
-    non-empty cell, never the name's cell or a cell that is only the file's path. None when the
-    row names no error cell."""
+    by its short name, read as `_error_text` reads a row (`_row_error`), never from the name's
+    cell or a cell that is only the file's path. None when the row has no other cell."""
     cells = [c.strip().strip("`") for c in _cells(line)]
     if not any(short.search(c) for c in cells):
         return None
     others = [c for c in cells if c and not short.search(c) and not path_cell.fullmatch(c)
               and not re.fullmatch(r":?-{2,}:?", c)]
-    for c in others:
-        m = re.match(r"E(?:\s+(.*)|$)", c)
-        if m:
-            return (m.group(1) or "").strip()
-    return others[-1] if others else None
+    return _row_error(others)
 
 
 # bug-418 (rule 7, bsd-0900 B3): an E text that names no error. B3's transition guard was
@@ -1293,16 +1357,13 @@ REVIEW_OUTPUT_DIR = "workflow/review-output/"
 
 def _error_text(line: str, node: "re.Pattern") -> "str | None":
     """The error a naming line gives: the text after its `E` (to the end of the line), or in a
-    table row the `E …` cell, else the last other non-empty cell; None when it gives none."""
+    table row its error cell (`_row_error`: "" when no cell is one, bug-454); None when it
+    gives none."""
     if line.lstrip().startswith("|"):
         cells = [c.strip().strip("`") for c in _cells(line)]
         others = [c for c in cells if c and not node.search(c)
                   and not re.fullmatch(r":?-{2,}:?", c)]
-        for c in others:
-            m = re.match(r"E(?:\s+(.*)|$)", c)
-            if m:
-                return (m.group(1) or "").strip()
-        return others[-1] if others else None
+        return _row_error(others)
     m = re.search(r"(?:^|\s)E(?:\s+(.*)|\s*$)", line[node.search(line).end():])
     return (m.group(1) or "").strip() if m else None
 
@@ -1358,7 +1419,9 @@ def declared_kinds(texts: "list[str]") -> "set[str]":
 # claim (`no mutant survived`, `0 survivors`) is no survivor, and neither is prose ABOUT mutants
 # that names none: perf-cc's report failed its own merge on its F8 sentence, "a surviving mutant
 # that it records is reported twice" (bug-637).
-_SURVIVE_RE = re.compile(r"(?i)\bsurviv(?:ed|es|ing|ors?)\b")
+# bug-702 (with bug-685's anchor id): a survive word joined to a name by `-` or `_` is part of
+# the name (`changed-summary-added-survivor-row`, `{#fold2-survivors-body}`), never a record.
+_SURVIVE_RE = re.compile(r"(?i)(?<![\w-])surviv(?:ed|es|ing|ors?)(?![\w-])")
 _NO_SURVIVE_RE = re.compile(
     r"(?i)\b(?:no|none|zero|0)\s+(?:[\w-]+\s+){0,2}?surviv(?:ed|es|ing|ors?)\b")
 _MUTANT_ID_RE = re.compile(
@@ -1369,13 +1432,16 @@ _KILLED_BY_RE = re.compile(
     r"(?i)\bkilled\s+by\b[^|]*?`?(?P<file>[\w./-]+\.py)::(?P<test>test\w*)(?![A-Za-z0-9_])")
 
 
-def recorded_survivors(text: str) -> "list[str]":
+def recorded_survivors(text: str, only: "set[int] | None" = None) -> "list[str]":
     """bug-637: the lines of `text` that RECORD a surviving mutant: a mutation table's row, or
-    a line naming a mutant by its id, beside a (not negated) survive word."""
+    a line naming a mutant by its id, beside a (not negated) survive word that is not part of a
+    name (`_SURVIVE_RE`: an anchor id or a test id, bug-685, bug-702).
+    `only`: the line numbers (1-based) to report, read in the whole text so a row keeps its
+    table's header (bug-685: a changed summary's added lines)."""
     out: "list[str]" = []
     header: "str | None" = None
     prev_row = False
-    for ln in text.splitlines():
+    for no, ln in enumerate(text.splitlines(), 1):
         row = ln.lstrip().startswith("|")
         if row and not prev_row:
             header, prev_row = ln, True        # a table's first row is its header
@@ -1385,6 +1451,8 @@ def recorded_survivors(text: str) -> "list[str]":
             header = None
         elif all(re.fullmatch(r":?-{2,}:?", c) for c in _cells(ln) if c):
             continue                           # the separator row
+        if only is not None and no not in only:
+            continue
         rest = _NO_SURVIVE_RE.sub(" ", ln)
         if not _SURVIVE_RE.search(rest):
             continue
@@ -1412,11 +1480,13 @@ def _kill_named(env: _Env, line: str) -> bool:
     return False
 
 
-def surviving_mutant_problems(env: _Env, texts: "list[str]") -> "list[str]":
-    """bug-574: every line of `texts` that records a surviving mutant without naming its killer."""
+def surviving_mutant_problems(env: _Env,
+                               texts: "list[tuple[str, set[int] | None]]") -> "list[str]":
+    """bug-574: every line of `texts` that records a surviving mutant without naming its killer.
+    `texts`: (text, the line numbers the range adds, None for the whole text; bug-685)."""
     problems = []
-    for text in texts:
-        for ln in recorded_survivors(text):
+    for text, only in texts:
+        for ln in recorded_survivors(text, only):
             if not _kill_named(env, ln):
                 problems.append(
                     f"a surviving mutant is recorded without the test that kills it "
@@ -1442,10 +1512,21 @@ def builtin_seen_failing(env: _Env) -> "list[str]":
     (or no declaration) still does.
 
     bug-574 (0920-B3, L503): in every kind, a recorded surviving mutant fails unless its line
-    names the test that kills it (`surviving_mutant_problems`)."""
-    texts = env.source_texts(*_range_summaries(env))
-    survivors = surviving_mutant_problems(env, texts)   # bug-574: no kind exempts a survivor
-    kinds = declared_kinds(texts)
+    names the test that kills it (`surviving_mutant_problems`).
+
+    G11a (2026-12-08): a table row's error is its `E …` cell or a cell naming an exception or a
+    failure, never an AC id or a description (bug-454, bsd-0902 B1); in a summary the range
+    changes, a survivor and a kind count only from the lines it adds (bug-685, bug-700)."""
+    summaries = _range_summaries(env)
+    # bug-685, bug-700: the message and every file the range adds are read whole; a summary it
+    # changes is its own only in the lines it adds (`ranged`: (text, those lines | None))
+    ranged: "list[tuple[str, set[int] | None]]" = [
+        (t, None) for t in env.source_texts(*(p for p, ln in summaries.items() if ln is None))]
+    ranged += [(_tip(env, p) or "", ln) for p, ln in summaries.items() if ln is not None]
+    texts = [t for t, _ln in ranged]
+    survivors = surviving_mutant_problems(env, ranged)   # bug-574: no kind exempts a survivor
+    kinds = declared_kinds([t if ln is None else "\n".join(
+        x for i, x in enumerate(t.splitlines(), 1) if i in ln) for t, ln in ranged])
     if kinds and kinds <= _EXEMPT_KINDS:
         return survivors    # L413-L415: a declared bug fix or change is the no-red-run path
     entries = _lines_with_sections(texts)
