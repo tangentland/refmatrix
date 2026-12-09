@@ -6,8 +6,8 @@ allowed-tools: [Read, Write, Edit, Grep, Glob, Bash]
 model: inherit
 enabled: true
 metadata:
-  version: 1.2.0
-  installed_from: "0.91.0+d6e99c004b4d"
+  version: 1.3.0
+  installed_from: "0.93.2+6450603658fa"
 ---
 
 # /ch-specify — Feature specification {#root}
@@ -36,8 +36,8 @@ lead's brief.
    - Edge cases and Assumptions.
    - The **RED test list**: for each acceptance scenario, the test (file and name) that proves
      it, through the entry point users call (CLI, API, hook), with real states and only
-     process boundaries faked. The RED agent writes exactly these tests; GREEN never changes
-     them.
+     process boundaries faked. RED writes exactly these tests: with about 8 rows or fewer,
+     the spec's architect, in the same run; otherwise a RED agent. GREEN never changes them.
    - Keep it the *what/why* — **no** tech stack, no APIs, no schema. Those come at `/ch-plan`.
 3. Mark genuine unknowns with `[NEEDS CLARIFICATION: question]` — at most 3. Don't invent detail.
 4. Set the GMD frontmatter `id` to `<NNN-slug>-spec` and `title` accordingly; add anchors on every
