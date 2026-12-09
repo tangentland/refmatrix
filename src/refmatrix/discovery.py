@@ -169,8 +169,8 @@ def store_owns_path(root: Path, path: Path) -> bool:
     dev store held 809 entities at clone paths and 44 under `/private/tmp`, written by teammates
     and subagents of the lead's session. `sync.enqueue_owned` asks this before a path enters the
     queue. The slug test reads the store's own project dir, not `discover_roots()` (a launchd
-    read and a registry write on the hottest hook path), so a store not yet registered still
-    owns its memory dir. `path` need not exist (an edit may name a file a later call deletes)."""
+    read and a registry write on the hottest hook path), so an unregistered store still owns
+    its memory dir. `path` need not exist (an edit may name a file a later call deletes)."""
     return ownership_refusal(root, path) is None
 
 
