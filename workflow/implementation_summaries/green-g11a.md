@@ -156,3 +156,94 @@ the E-line pick (a) stands. Master `6e4de1d6` merged first (`5f8b676f`, the bug-
   (`test_no_stale_phase_language_in_src`, `handoff.py:1982`), as before; the new case and every RED case pass.
 - **Registry**: bug-702's Fix, Status and Guard cells; bug-685's Fix cell names the new rule.
   {#a1-body}
+
+## A2: GREEN of bsd-g11a's round {#a2}
+
+rel: implements -> [[agent-brief-green-g11a#amendments]]
+rel: depends-on -> [[red-g11a-notes#a1]]
+
+bsd-g11a's NO-GO ([[bsd-g11a-92b08e4b]]: g11a-B1, g11a-B2; S1, S2 folded). red-g11a `24f57528`
+merged (`2f2191ae`); none of its tests changed (`git diff 24f57528 HEAD -- tests/` adds only
+this round's one case). It supersedes `#changes`' bug-454 rule (the `E` cell or a failure word)
+and `#picks`' bug-469 time note: off the trunk nothing is judged as the branch's now.
+
+- **B1** (`a3f9edca`): `_table_error` reads a row's error by its column, with
+  `_table_headers` giving each line its table's header (`_lines_with_sections` returns it): the
+  cell under a header naming `E` or `error` (`E at the RED sha (log)`, `E (lane …)`, `E line`;
+  a leading `E ` dropped), an `E …` cell, or `E …` after the name in the name's own cell
+  (`killed by <node> E …`, `` `test`: E `…` ``). The first that names an error is the row's;
+  with none, an AC id or a description is no error. `_FAILURE_CELL_RE` and `_row_error` are
+  gone; node-id and short-name rows share the one reader. `_table_row_with_e_line`'s docstring
+  says which cell is the E line.
+- **S1** (`a3f9edca`, `e9b6bc81`): a prose line's E follows the node, and `E line(s)` is the
+  phrase, not an error (`_E_AFTER_RE`); a prose line with no E after the node gives no error.
+  `renamed` / `xfail` count only with a reason (`renamed from`, `renamed:`, `renamed it`,
+  `xfail(strict`), never after `not` / `no` / `never` (`_renamed_with_reason`). The first cut
+  (`renamed from` only) stopped 33.1's merge on its own message line ("renamed: restated by A6
+  (bug-669) …"), so the reason forms widened; my case `real-331-merge-renamed-with-reason` pins it.
+- **S2** (`a3f9edca`): `_NO_ERROR_RE` strips `*` and `_` and reads bare `pass`.
+- **B2** (`a3f9edca`): `_branch_sides` is `parents[1:]` on the trunk, else `[]`; `_trunk_refs`
+  is gone.
+- **Unit text** (`22400fb0`): seen-failing 1.4.1 (still unreleased; its VERSIONS row redone,
+  `scripts/template-versions.py` exits 0) names the E column and `E` after the name, and that an
+  AC id, a description or `pass` is no error (998 B); the compiled table regenerated
+  (`hooks.check_artifacts` True). {#a2-changes}
+
+**Replay, seen-failing** (each lead merge `C`, range `C^1..C^2`, its message, through
+`rmx rules builtin`, the clone's code at each sha):
+
+| merge | `6e4de1d6` (base) | `92b08e4b` (G11a) | `e9b6bc81` (A2) | what stays stopped |
+|---|---|---|---|---|
+| 33.1 `079865ea` | 0 | 12 | 1 | red-331's R5, `*pass* at 825664a2 (guards)` (bsd-g11a S2, real) |
+| 35.4 `71b748ef` | 0 | 5 | 5 | bug-690's test (real, bsd-g11a); bug-691, bug-692 (2 tests), bug-693: green-354's fix table names each beside a description only, which 92b08e4b read as an error by its failure words (`BaseException`, `refused`) and base by its last cell: #open-0902's description class, now stopped |
+| 34.2 `bd06cf73` | 0 | 3 | 2 | 342-B1's and bug-705's tests, beside their id cells (real, bsd-g11a) |
+| 35.0 `076f19c6` | 8 | 0 | 0 | none (bug-685) |
+
+bsd-g11a's 16 false stops pass again (33.1's 11, 35.4's red-354 E column and green-354's
+same-cell `E`, 34.2's green-342 `killed by … E`); its 4 real stops hold. 35.4's four
+description-only rows are new against base and against bsd-g11a's count: they name no E line,
+so B1's column rule and 0902-r1-B1 stop them as intended. {#a2-replay}
+
+**Replay, fixed-is-reachable**, bsd-g11a's four branch-internal merges, judged once made in a
+throwaway `--shared` clone with `master` and `origin/master` at the lead merge's first parent:
+`97ebeeaa` (bug-690..695), `66a55566`, `779d926a`, `fa7a84c3` (bug-669, 670, 679): exit 0 at
+`6e4de1d6`, exit 1 at `92b08e4b` ("… newly read fixed in a commit that is not on master"),
+exit 0 at `e9b6bc81`. {#a2-replay-fixed}
+
+**Runs** (mini lane):
+
+| run | sha | log | tally |
+|---|---|---|---|
+| the file, `LANE_GUARDS=0` | `22400fb0` | `green-g11a-a2-file` | 191 passed, 1 xfailed (RED's 27 cases pass; its 4 stops hold) |
+| the file at the summary's commit, the clone's lane default | `00272737` | `green-g11a-a2-verify` | 192 passed, 1 xfailed; line 2: 0 repo guards (this clone's lane script predates L608/L609's default) |
+| the final run, `LANE_GUARDS=1` (127 guards) | `00272737` | `green-g11a-a2-verify-guards` | 1 failed, 1001 passed, 1 xfailed; the failure is bug-701 (`test_no_stale_phase_language_in_src`, `handoff.py:1982`), outside this work |
+
+{#a2-runs}
+
+**Mutation table, A2** (each its own commit off `22400fb0`, `fb54b86a` off `8b37d366`; logs
+`green-g11a-mut-a2-<id>`; every one killed, each case "failed on its passing state" or "M10 …
+let through"):
+
+| mutant | sha | mutation | killing test |
+|---|---|---|---|
+| mA | `0c6ea3ad` | the E column not read | `real-red-331-e-column`, `real-red-354-e-column` |
+| mB | `de2423bb` | `E` after the name not read | `real-green-342-killed-by-in-name-cell`, `real-green-331-e-in-name-cell` |
+| mC | `afda4c60` | the old no-error words (no bare `pass`, no emphasis) | `real-red-331-e-column-emphasised-pass`, `prose-e-bare-pass` |
+| mD | `ac1d32bc` | `E line` read as an E | `prose-its-e-line-is-elsewhere` |
+| mE | `09f93597` | a prose line with no E after the node given an error | `prose-e-before-the-node` |
+| mF | `5f352474` | any `renamed` / `xfail` word exempts | `table-row-not-an-xfail`, `prose-not-renamed` |
+| mG | `37e857cf` | off the trunk every parent a branch side | `red-into-green-after-green-merged-master`, `clone-of-clone-merges-dev-master-through-fetch-head` |
+| mH | `6523d588` | a cell naming a failure word is the error | `description-raises-node`, `description-fails-a-row-short` |
+| mI | `fb54b86a` | `renamed from` only | `real-331-merge-renamed-with-reason` |
+
+All the killing tests are `tests/test_instruction_checks.py::test_builtin[seen-failing/…]` or
+`[fixed-is-reachable/…]`. {#a2-mutants}
+
+**Self-audit (A2).** SA-1: the two replays above, through `rmx rules builtin` at each sha.
+SA-10: RED's 27 cases are red-g11a's (`red-g11a-notes#a1`, lane `red-g11a-a1`); my one case
+is a guard on my own widening, shown able to fail by mI. SA-8: the registry rows for g11a-S1,
+S2, M1, M2, M3 are the lead's to write (no ids allocated to me); M1 (two survive spellings no
+record uses), M2 (a moved summary read whole) and M3 (an off-trunk merge judged later as the
+lead's) are not changed here. bug-454 and bug-469 stay open until the merge (their cells
+name A2). spec issues: none. {#a2-self-audit}
+

@@ -91,3 +91,18 @@ limits: tool_calls=400 commits=15 lane_runs=10 active_min=240
   mutant (the old pattern back). Add the bug-702 cells and a `#a1` note to your summary.
 
 limits: tool_calls=480 commits=20 lane_runs=13 active_min=300
+- **A2 (2026-12-08, the lead): GREEN of bsd-g11a's round** ([[bsd-g11a-92b08e4b]], NO-GO on
+  g11a-B1 and g11a-B2; L610: this amendment lives in your clone only and reaches master at the
+  merge). Merge red-g11a's head `24f57528` (`/Volumes/littlebig/refmatrix-red-g11a`, branch
+  `red-g11a`) into `green-g11a` and make its 27 failing cases pass without changing them; keep
+  the four stops that already hold (the `*pass*` E-column row, S4, S5, S6). B1: read a row's
+  error by its column (a header naming E or error) and accept `E` after the name in its own
+  cell; `pass` is no error. S1, S2 and 0902-r1-B1's description cells close with it. B2:
+  `_branch_sides` gives no branch side off the trunk (bsd-g11a's checked line:
+  `return parents[1:] if lands_on_trunk else []`). Replay bsd-g11a's four feature merges
+  (33.1, 35.4, 34.2, 35.0) and say the stops before and after. Runs before your last pass
+  `LANE_GUARDS=0`; your last run, the one the lead merges, takes the default (L609); every run in
+  the background, watched in the turn (bug-719). Summary `#a2`. Report once, in your final
+  message (L610).
+
+limits: tool_calls=600 commits=40 lane_runs=40 active_min=420
