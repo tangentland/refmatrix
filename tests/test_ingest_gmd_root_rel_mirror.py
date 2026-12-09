@@ -449,8 +449,8 @@ def test_a_prose_wikilink_mentions_the_node_it_resolves_to(tmp_path, monkeypatch
     nb = rmx("neighbors", "b#x", "--linkage", "mentions")
     assert "a#uses" in nb and "cardinality=1" in nb, nb
 
-    r = CliRunner().invoke(cli_mod.main, ["describe", "x", "--format", "json", "--no-vectors"])
-    assert r.exit_code != 0 and "no entity matches 'x'" in r.output, r.output
+    # `describe` matches `x` as a suffix of `b#x`; `neighbors` resolves concepts by name.
+    assert "no concept resolves to 'x'" in rmx("neighbors", "x"), "a concept named `x`"
 
     a_md.write_text(_A_DOC.format(links="see [[b]] only."), encoding="utf-8")
     rmx("ingest-gmd", str(docs))
