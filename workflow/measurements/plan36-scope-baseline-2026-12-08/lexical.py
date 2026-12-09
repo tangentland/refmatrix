@@ -429,11 +429,13 @@ def main():
     code = G.Code()
     only_cut = sys.argv[sys.argv.index("--size") + 1] if "--size" in sys.argv else None
     repo_cache, cut_cache, results, diag = {}, {}, [], {}
-    for r in rows:
-        rid, source, cls, authors, priors = (r + [""] * 6)[:5]
-        pool_priors = [p for p in priors.split("|") if p and not p.startswith("NOPOOL:")]
-        row = {"id": rid, "class": cls, "authors": []}
-        for name in [a for a in authors.split(",") if a]:
+    # rep-scope A3 (memory, no result changes): authors run grouped by their cut, and a cut's
+    # graph is freed after its last author, so one cut's graph is held at a time. The 89-row
+    # run held every cut and reached 10.6 GB. Rows and authors keep their order in the results.
+    jobs = []
+    for ri, r in enumerate(rows):
+        authors = (r + [""] * 6)[3]
+        for ai, name in enumerate([a for a in authors.split(",") if a]):
             info = R.author_info(name)
             if not info or not info["ts"]:
                 continue
@@ -441,127 +443,12 @@ def main():
             if only_cut and not sha.startswith(only_cut):
                 continue
             cut_date = datetime.fromtimestamp(info["ts"], timezone.utc).strftime("%Y-%m-%d")
-            if sha not in repo_cache:
-                repo_cache[sha] = R.load_repo_items(sha)
-            pool = [dict(it) for it in mem_items if it["created"] < cut_date] + \
-                   [dict(it) for it in repo_cache[sha]
-                    if it["created"] < cut_date or it["created"] == "0000-00-00"]
-            for it in pool:
-                sight = set()
-                for a in it["alias"]:
-                    sight |= {n for d, n in reports.get(a.lower(), ()) if d < cut_date}
-                it["strength"] = it.get("seen", 1) if it["kind"] == "registry" else 1 + len(sight)
-                it["areas"] = R.areas_in(it["text"])
-                if it["key"] in gists:
-                    it["gist"] = gists[it["key"]]
-                src = it.get("src", it["text"])
-                it["doc"] = it["gist"] + " " + src.encode()[:600].decode(errors="ignore")
-            keys = {it["key"]: it for it in pool}
-            if not any(p in keys for p in pool_priors):
-                continue
-            ck = (sha, cut_date)
-            if ck not in cut_cache:
-                cut_cache[ck] = build_cut(sha, cut_date, pool, code)
-                c = cut_cache[ck]
-                diag[ck] = {"cut": cut_date, "n_lex": c["n_lex"], "n_all": c["n_all"],
-                             "vocab": len(c["lex"].vocab), "lex_edges": int(c["lex"].W.nnz // 2),
-                             "struct_edges": c["struct_edges"], "t_vec": round(c["lex"].t_vec, 1),
-                             "t_knn": round(c["lex"].t_knn, 1)}
-                print(f"cut {cut_date} {sha[:8]}: {diag[ck]}", file=sys.stderr)
-                if only_cut:
-                    lex = c["lex"]
-                    bridge = sum(1 for it in pool if any(lex.names[j].startswith("fn:")
-                                 for j in lex.W[lex.index[it["key"]]].indices))
-                    print(f"  lessons with a lexical edge to a function: {bridge} of {len(pool)}", file=sys.stderr)
-                    return
-            c = cut_cache[ck]
-            lex = c["lex"]
-            by_strength = sorted(pool, key=lambda it: (-it["strength"], it["key"]))
-            areas_c, areas_f = R.cue(name, info, True)
-            sc = []
-            for it in pool:
-                ov = len(it["areas"] & areas_c)
-                if ov or not it["areas"]:
-                    sc.append((0 if ov else 1, -it["strength"], -ov, it["key"], it))
-            orders = {"B0": by_strength, "S": [x[4] for x in sorted(sc, key=lambda x: x[:4])]}
-            cfiles, ctext = R.cue_full(name, info)
-            g1 = set().union(*[graph_map.get(cc, set()) for cc in R.graph_concepts(areas_f)])
-            U = {x[3] for x in sc} | g1
-            orders["R1aU"] = bm25_order(pool, U, ctext)          # A5's R1a, the port's check
-            orders["R1u"] = bm25_order(pool, set(keys), ctext)
-            orders["SP"] = ("split", orders["S"], orders["R1u"])
-            orders["SPu"] = ("split", orders["B0"], orders["R1u"])
-            # L and H: PPR from the cue node and the cue's src files' functions
-            cv = lex.cue_vec(ctext)
-            cue_edges = {}
-            if cv is not None:
-                sims = np.asarray((cv @ lex.X.T).todense()).ravel()
-                for j in np.argsort(-sims)[:K]:
-                    if sims[j] > 0:
-                        cue_edges[int(j)] = float(sims[j])
-            fseeds = sorted({f"fn:{f}" for p in cfiles if p.startswith("src/")
-                             for f in c["defined_in"].get(p, ())} & set(lex.index))
-            g2doc = set()
-            own = G.show_brief(name, sha)
-            if own:
-                rec = G.parse_text(own, f"workflow/agents/{name}.md", sha)
-                if rec:
-                    for _, _, tdoc, _ in rec["rel"]:
-                        g2doc |= G.spec_docs(c["g"], tdoc)
-                    for _, tdoc, _ in rec["wl"]:
-                        g2doc |= G.spec_docs(c["g"], tdoc)
-                    g2doc.add(rec["doc"])
-            for p in G.hop_specs(name, info, sha):
-                if p in c["g"].path_doc:
-                    g2doc.add(c["g"].path_doc[p])
-            arow = {"name": name, "cut": cut_date, "sha": sha[:8], "v": {}, "pool": len(pool),
-                    "seeds": {"cue_edges": len(cue_edges), "fns": len(fseeds), "g2docs": len(g2doc)}}
-            pool_idx = {it["key"]: c["ids"][it["key"]] for it in pool}
-            for label, Wbase, split, extra_docs in (("L", lex.W, False, False), ("H", c["Wh"], False, False),
-                                                    ("L-split", lex.W, True, False),
-                                                    ("H-split", c["Wh"], True, False),
-                                                    ("H-g2seeds", c["Wh"], False, True)):
-                W = with_cue(Wbase, cue_edges)
-                cue_i = W.shape[0] - 1
-                fs = [c["ids"][f] for f in fseeds]
-                ds = [c["ids"]["g:" + d] for d in g2doc if "g:" + d in c["ids"]] if extra_docs else []
-                if split and fs:
-                    seeds = {cue_i: 0.5}
-                    for i in fs:
-                        seeds[i] = seeds.get(i, 0.0) + 0.5 / len(fs)
-                else:
-                    seeds = {i: 1.0 for i in [cue_i] + fs + ds}
-                pr = ppr(W, seeds)
-                orders[label] = sorted(pool, key=lambda it: (-pr[pool_idx[it["key"]]], -it["strength"], it["key"]))
-                if label in ("L", "H"):
-                    m2 = hops_within(W, list(seeds), 2)
-                    arow.setdefault("ceiling", {})[label] = {
-                        "items": int(sum(m2[pool_idx[k]] for k in keys)),
-                        "prior": any(m2[pool_idx[p]] for p in pool_priors if p in pool_idx)}
-            for arm in ARMS:
-                o = orders[arm]
-                for b in BUDGETS:
-                    if isinstance(o, tuple):
-                        inblock, used = fill_split(o[1], o[2], b)
-                        rank = {}
-                    else:
-                        inblock, used = A.fill(o, b)
-                        rank = {it["key"]: i + 1 for i, it in enumerate(o)}
-                    ks = {it["key"] for it in inblock}
-                    arow["v"][f"{arm}-{b}"] = {"hit": [p for p in pool_priors if p in ks],
-                                               "items": len(inblock), "bytes": used,
-                                               "rank": {p: rank.get(p) for p in pool_priors}}
-            ra = next(a for a in ref_arms[rid]["authors"] if a.get("name") == name and a.get("inpool"))
-            for b in BUDGETS:
-                for arm in ("B0", "S"):
-                    mine, other = arow["v"][f"{arm}-{b}"], ra["v"][f"{arm}-{b}"]
-                    if sorted(mine["hit"]) != sorted(other["hit"]) or mine["bytes"] != other["bytes"]:
-                        raise SystemExit(f"{arm} differs from arms.py: {rid} {name} {b}")
-            row["authors"].append(arow)
-        if row["authors"]:
-            results.append(row)
-    # degree and bridge per cut
-    for ck, c in cut_cache.items():
+            jobs.append((cut_date, sha, ri, ai, name, info))
+    jobs.sort(key=lambda j: j[:4])
+
+    def finalize(ck):
+        """The cut's degree, hubs and bridge, then its graph is dropped."""
+        c = cut_cache.pop(ck)
         lex = c["lex"]
         deg = np.diff(lex.W.indptr)
         dh = np.diff(c["Wh"].indptr) + np.diff(c["Wh"].T.tocsr().indptr)
@@ -579,6 +466,137 @@ def main():
             "H_hubs": [(names_all[i], int(dh[i])) for i in np.argsort(-dh)[:10]],
             "bridge": bridge, "pool": c["n_pool"],
             "fn_nodes": sum(1 for n in lex.names if n.startswith("fn:"))})
+    arows = {}
+    for cut_date, sha, ri, ai, name, info in jobs:
+        rid, source, cls, authors, priors = (rows[ri] + [""] * 6)[:5]
+        pool_priors = [p for p in priors.split("|") if p and not p.startswith("NOPOOL:")]
+        for old in [k for k in cut_cache if k != (sha, cut_date)]:
+            finalize(old)
+        if sha not in repo_cache:
+            repo_cache[sha] = R.load_repo_items(sha)
+        pool = [dict(it) for it in mem_items if it["created"] < cut_date] + \
+               [dict(it) for it in repo_cache[sha]
+                if it["created"] < cut_date or it["created"] == "0000-00-00"]
+        for it in pool:
+            sight = set()
+            for a in it["alias"]:
+                sight |= {n for d, n in reports.get(a.lower(), ()) if d < cut_date}
+            it["strength"] = it.get("seen", 1) if it["kind"] == "registry" else 1 + len(sight)
+            it["areas"] = R.areas_in(it["text"])
+            if it["key"] in gists:
+                it["gist"] = gists[it["key"]]
+            src = it.get("src", it["text"])
+            it["doc"] = it["gist"] + " " + src.encode()[:600].decode(errors="ignore")
+        keys = {it["key"]: it for it in pool}
+        if not any(p in keys for p in pool_priors):
+            continue
+        ck = (sha, cut_date)
+        if ck not in cut_cache:
+            cut_cache[ck] = build_cut(sha, cut_date, pool, code)
+            c = cut_cache[ck]
+            diag[ck] = {"cut": cut_date, "n_lex": c["n_lex"], "n_all": c["n_all"],
+                         "vocab": len(c["lex"].vocab), "lex_edges": int(c["lex"].W.nnz // 2),
+                         "struct_edges": c["struct_edges"], "t_vec": round(c["lex"].t_vec, 1),
+                         "t_knn": round(c["lex"].t_knn, 1)}
+            print(f"cut {cut_date} {sha[:8]}: {diag[ck]}", file=sys.stderr)
+            if only_cut:
+                lex = c["lex"]
+                bridge = sum(1 for it in pool if any(lex.names[j].startswith("fn:")
+                             for j in lex.W[lex.index[it["key"]]].indices))
+                print(f"  lessons with a lexical edge to a function: {bridge} of {len(pool)}", file=sys.stderr)
+                return
+        c = cut_cache[ck]
+        lex = c["lex"]
+        by_strength = sorted(pool, key=lambda it: (-it["strength"], it["key"]))
+        areas_c, areas_f = R.cue(name, info, True)
+        sc = []
+        for it in pool:
+            ov = len(it["areas"] & areas_c)
+            if ov or not it["areas"]:
+                sc.append((0 if ov else 1, -it["strength"], -ov, it["key"], it))
+        orders = {"B0": by_strength, "S": [x[4] for x in sorted(sc, key=lambda x: x[:4])]}
+        cfiles, ctext = R.cue_full(name, info)
+        g1 = set().union(*[graph_map.get(cc, set()) for cc in R.graph_concepts(areas_f)])
+        U = {x[3] for x in sc} | g1
+        orders["R1aU"] = bm25_order(pool, U, ctext)          # A5's R1a, the port's check
+        orders["R1u"] = bm25_order(pool, set(keys), ctext)
+        orders["SP"] = ("split", orders["S"], orders["R1u"])
+        orders["SPu"] = ("split", orders["B0"], orders["R1u"])
+        # L and H: PPR from the cue node and the cue's src files' functions
+        cv = lex.cue_vec(ctext)
+        cue_edges = {}
+        if cv is not None:
+            sims = np.asarray((cv @ lex.X.T).todense()).ravel()
+            for j in np.argsort(-sims)[:K]:
+                if sims[j] > 0:
+                    cue_edges[int(j)] = float(sims[j])
+        fseeds = sorted({f"fn:{f}" for p in cfiles if p.startswith("src/")
+                         for f in c["defined_in"].get(p, ())} & set(lex.index))
+        g2doc = set()
+        own = G.show_brief(name, sha)
+        if own:
+            rec = G.parse_text(own, f"workflow/agents/{name}.md", sha)
+            if rec:
+                for _, _, tdoc, _ in rec["rel"]:
+                    g2doc |= G.spec_docs(c["g"], tdoc)
+                for _, tdoc, _ in rec["wl"]:
+                    g2doc |= G.spec_docs(c["g"], tdoc)
+                g2doc.add(rec["doc"])
+        for p in G.hop_specs(name, info, sha):
+            if p in c["g"].path_doc:
+                g2doc.add(c["g"].path_doc[p])
+        arow = {"name": name, "cut": cut_date, "sha": sha[:8], "v": {}, "pool": len(pool),
+                "seeds": {"cue_edges": len(cue_edges), "fns": len(fseeds), "g2docs": len(g2doc)}}
+        pool_idx = {it["key"]: c["ids"][it["key"]] for it in pool}
+        for label, Wbase, split, extra_docs in (("L", lex.W, False, False), ("H", c["Wh"], False, False),
+                                                ("L-split", lex.W, True, False),
+                                                ("H-split", c["Wh"], True, False),
+                                                ("H-g2seeds", c["Wh"], False, True)):
+            W = with_cue(Wbase, cue_edges)
+            cue_i = W.shape[0] - 1
+            fs = [c["ids"][f] for f in fseeds]
+            ds = [c["ids"]["g:" + d] for d in g2doc if "g:" + d in c["ids"]] if extra_docs else []
+            if split and fs:
+                seeds = {cue_i: 0.5}
+                for i in fs:
+                    seeds[i] = seeds.get(i, 0.0) + 0.5 / len(fs)
+            else:
+                seeds = {i: 1.0 for i in [cue_i] + fs + ds}
+            pr = ppr(W, seeds)
+            orders[label] = sorted(pool, key=lambda it: (-pr[pool_idx[it["key"]]], -it["strength"], it["key"]))
+            if label in ("L", "H"):
+                m2 = hops_within(W, list(seeds), 2)
+                arow.setdefault("ceiling", {})[label] = {
+                    "items": int(sum(m2[pool_idx[k]] for k in keys)),
+                    "prior": any(m2[pool_idx[p]] for p in pool_priors if p in pool_idx)}
+        for arm in ARMS:
+            o = orders[arm]
+            for b in BUDGETS:
+                if isinstance(o, tuple):
+                    inblock, used = fill_split(o[1], o[2], b)
+                    rank = {}
+                else:
+                    inblock, used = A.fill(o, b)
+                    rank = {it["key"]: i + 1 for i, it in enumerate(o)}
+                ks = {it["key"] for it in inblock}
+                arow["v"][f"{arm}-{b}"] = {"hit": [p for p in pool_priors if p in ks],
+                                           "items": len(inblock), "bytes": used,
+                                           "rank": {p: rank.get(p) for p in pool_priors}}
+        ra = next(a for a in ref_arms[rid]["authors"] if a.get("name") == name and a.get("inpool"))
+        for b in BUDGETS:
+            for arm in ("B0", "S"):
+                mine, other = arow["v"][f"{arm}-{b}"], ra["v"][f"{arm}-{b}"]
+                if sorted(mine["hit"]) != sorted(other["hit"]) or mine["bytes"] != other["bytes"]:
+                    raise SystemExit(f"{arm} differs from arms.py: {rid} {name} {b}")
+        arows[(ri, ai)] = arow
+    for old in list(cut_cache):
+        finalize(old)
+    for ri, r in enumerate(rows):
+        rid, source, cls, authors, priors = (r + [""] * 6)[:5]
+        names = [a for a in authors.split(",") if a]
+        auths = [arows[(ri, ai)] for ai in range(len(names)) if (ri, ai) in arows]
+        if auths:
+            results.append({"id": rid, "class": cls, "authors": auths})
     diag = {f"{k[0]}|{k[1]}": v for k, v in diag.items()}
     json.dump({"rows": results, "diag": diag}, open(R.ROOT / "lexical-results.json", "w"), indent=1, default=list)
     report(results, diag)

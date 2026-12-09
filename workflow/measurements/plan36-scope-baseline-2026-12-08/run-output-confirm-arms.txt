@@ -1,0 +1,268 @@
+in-pool rows: 89 (retrieval 46, salience 43)
+S equals replay.py's headline (hop1-mode0-gen1-fine0) for every author and budget: yes
+
+== reach per arm (Wilson 95%; S+Ds is post-hoc, not pre-registered)
+  B0   all       1K 5/89 [0.02,0.12]; 2K 11/89 [0.07,0.21]; 4K 17/89 [0.12,0.28]
+  B0   retrieval 1K 1/46 [0.00,0.11]; 2K 5/46 [0.05,0.23]; 4K 9/46 [0.11,0.33]
+  B0   salience  1K 4/43 [0.04,0.22]; 2K 6/43 [0.07,0.27]; 4K 8/43 [0.10,0.33]
+  B0   prior best rank median 147; <= 16: 12, <= 32: 23, unranked 0
+  S    all       1K 9/89 [0.05,0.18]; 2K 20/89 [0.15,0.32]; 4K 24/89 [0.19,0.37]
+  S    retrieval 1K 5/46 [0.05,0.23]; 2K 12/46 [0.16,0.40]; 4K 14/46 [0.19,0.45]
+  S    salience  1K 4/43 [0.04,0.22]; 2K 8/43 [0.10,0.33]; 4K 10/43 [0.13,0.38]
+  S    prior best rank median 196; <= 16: 21, <= 32: 25, unranked 9
+  S+M  all       1K 9/89 [0.05,0.18]; 2K 20/89 [0.15,0.32]; 4K 24/89 [0.19,0.37]
+  S+M  retrieval 1K 5/46 [0.05,0.23]; 2K 12/46 [0.16,0.40]; 4K 14/46 [0.19,0.45]
+  S+M  salience  1K 4/43 [0.04,0.22]; 2K 8/43 [0.10,0.33]; 4K 10/43 [0.13,0.38]
+  S+M  prior best rank median 196; <= 16: 21, <= 32: 25, unranked 9
+  S+D  all       1K 8/89 [0.05,0.17]; 2K 19/89 [0.14,0.31]; 4K 21/89 [0.16,0.33]
+  S+D  retrieval 1K 7/46 [0.08,0.28]; 2K 13/46 [0.17,0.43]; 4K 14/46 [0.19,0.45]
+  S+D  salience  1K 1/43 [0.00,0.12]; 2K 6/43 [0.07,0.27]; 4K 7/43 [0.08,0.30]
+  S+D  prior best rank median 214; <= 16: 19, <= 32: 22, unranked 9
+  S+Ds all       1K 9/89 [0.05,0.18]; 2K 20/89 [0.15,0.32]; 4K 24/89 [0.19,0.37]
+  S+Ds retrieval 1K 5/46 [0.05,0.23]; 2K 12/46 [0.16,0.40]; 4K 14/46 [0.19,0.45]
+  S+Ds salience  1K 4/43 [0.04,0.22]; 2K 8/43 [0.10,0.33]; 4K 10/43 [0.13,0.38]
+  S+Ds prior best rank median 211; <= 16: 21, <= 32: 25, unranked 9
+
+== pairs: both / first only / second only; exact McNemar two-sided p
+  B0 vs S 1K: both 4, B0 only 1, S only 5; p = 0.2188
+    B0 only: ['311r6-c-B1']; S only: ['315-r1-S2', '315-r1-S4', '331-B1', 'bug-278', 't04-r1-B1']
+  B0 vs S 2K: both 8, B0 only 3, S only 12; p = 0.0352
+    B0 only: ['267e-B2', '311r6-c-B1', 't06-r1-b-2']; S only: ['0930-B3', '31a-spec-r1-B2', '31a-spec-r1-B3', '31b-spec-r1-B2', 'bug-198', 'bug-413', 'bug-564', 'bug-619', 's1-r1-b-2', 't02-r1-B2', 't03-r1-B1', 't04-r1-B1']
+  B0 vs S 4K: both 11, B0 only 6, S only 13; p = 0.1671
+    B0 only: ['0930-B2', '267e-B2', '267e-B3', '311r6-c-B1', 'cah-r1-s-2', 't06-r1-b-2']; S only: ['0910-B1', '0930-B3', '31a-spec-r1-B2', '31a-spec-r1-B3', '31b-spec-r1-B2', 'bug-198', 'bug-200', 'bug-413', 'bug-679', 'g4-B2', 's1-r1-b-2', 't02-r1-B2', 't04-r1-B1']
+  S vs S+M 1K: both 9, S only 0, S+M only 0; p = 1.0000
+  S vs S+M 2K: both 20, S only 0, S+M only 0; p = 1.0000
+  S vs S+M 4K: both 24, S only 0, S+M only 0; p = 1.0000
+  S vs S+D 1K: both 6, S only 3, S+D only 2; p = 1.0000
+    S only: ['315-r1-S3', 'bug-412', 't03-r1-S3']; S+D only: ['bug-564', 't03-r1-B1']
+  S vs S+D 2K: both 17, S only 3, S+D only 2; p = 1.0000
+    S only: ['315-r1-S3', 'bug-412', 't03-r1-S3']; S+D only: ['bug-200', 'bug-679']
+  S vs S+D 4K: both 21, S only 3, S+D only 0; p = 0.2500
+    S only: ['315-r1-S3', 'bug-412', 't03-r1-S3']; S+D only: []
+  B0 vs S+D 1K: both 1, B0 only 4, S+D only 7; p = 0.5488
+    B0 only: ['311r6-c-B1', '315-r1-S3', 'bug-412', 't03-r1-S3']; S+D only: ['315-r1-S2', '315-r1-S4', '331-B1', 'bug-278', 'bug-564', 't03-r1-B1', 't04-r1-B1']
+  B0 vs S+D 2K: both 5, B0 only 6, S+D only 14; p = 0.1153
+    B0 only: ['267e-B2', '311r6-c-B1', '315-r1-S3', 'bug-412', 't03-r1-S3', 't06-r1-b-2']; S+D only: ['0930-B3', '31a-spec-r1-B2', '31a-spec-r1-B3', '31b-spec-r1-B2', 'bug-198', 'bug-200', 'bug-413', 'bug-564', 'bug-619', 'bug-679', 's1-r1-b-2', 't02-r1-B2', 't03-r1-B1', 't04-r1-B1']
+  B0 vs S+D 4K: both 8, B0 only 9, S+D only 13; p = 0.5235
+    B0 only: ['0930-B2', '267e-B2', '267e-B3', '311r6-c-B1', '315-r1-S3', 'bug-412', 'cah-r1-s-2', 't03-r1-S3', 't06-r1-b-2']; S+D only: ['0910-B1', '0930-B3', '31a-spec-r1-B2', '31a-spec-r1-B3', '31b-spec-r1-B2', 'bug-198', 'bug-200', 'bug-413', 'bug-679', 'g4-B2', 's1-r1-b-2', 't02-r1-B2', 't04-r1-B1']
+  S vs S+Ds 1K: both 9, S only 0, S+Ds only 0; p = 1.0000
+  S vs S+Ds 2K: both 20, S only 0, S+Ds only 0; p = 1.0000
+  S vs S+Ds 4K: both 24, S only 0, S+Ds only 0; p = 1.0000
+
+== reached rows per arm at 2K and 4K
+  B0 2K: ['267e-B2', '311r6-c-B1', '315-r1-S2', '315-r1-S3', '315-r1-S4', '331-B1', 'bug-224', 'bug-278', 'bug-412', 't03-r1-S3', 't06-r1-b-2']
+  B0 4K: ['0930-B2', '267e-B2', '267e-B3', '311r6-c-B1', '315-r1-S2', '315-r1-S3', '315-r1-S4', '331-B1', 'bug-224', 'bug-278', 'bug-412', 'bug-564', 'bug-619', 'cah-r1-s-2', 't03-r1-B1', 't03-r1-S3', 't06-r1-b-2']
+  S 2K: ['0930-B3', '315-r1-S2', '315-r1-S3', '315-r1-S4', '31a-spec-r1-B2', '31a-spec-r1-B3', '31b-spec-r1-B2', '331-B1', 'bug-198', 'bug-224', 'bug-278', 'bug-412', 'bug-413', 'bug-564', 'bug-619', 's1-r1-b-2', 't02-r1-B2', 't03-r1-B1', 't03-r1-S3', 't04-r1-B1']
+  S 4K: ['0910-B1', '0930-B3', '315-r1-S2', '315-r1-S3', '315-r1-S4', '31a-spec-r1-B2', '31a-spec-r1-B3', '31b-spec-r1-B2', '331-B1', 'bug-198', 'bug-200', 'bug-224', 'bug-278', 'bug-412', 'bug-413', 'bug-564', 'bug-619', 'bug-679', 'g4-B2', 's1-r1-b-2', 't02-r1-B2', 't03-r1-B1', 't03-r1-S3', 't04-r1-B1']
+  S+M 2K: ['0930-B3', '315-r1-S2', '315-r1-S3', '315-r1-S4', '31a-spec-r1-B2', '31a-spec-r1-B3', '31b-spec-r1-B2', '331-B1', 'bug-198', 'bug-224', 'bug-278', 'bug-412', 'bug-413', 'bug-564', 'bug-619', 's1-r1-b-2', 't02-r1-B2', 't03-r1-B1', 't03-r1-S3', 't04-r1-B1']
+  S+M 4K: ['0910-B1', '0930-B3', '315-r1-S2', '315-r1-S3', '315-r1-S4', '31a-spec-r1-B2', '31a-spec-r1-B3', '31b-spec-r1-B2', '331-B1', 'bug-198', 'bug-200', 'bug-224', 'bug-278', 'bug-412', 'bug-413', 'bug-564', 'bug-619', 'bug-679', 'g4-B2', 's1-r1-b-2', 't02-r1-B2', 't03-r1-B1', 't03-r1-S3', 't04-r1-B1']
+  S+D 2K: ['0930-B3', '315-r1-S2', '315-r1-S4', '31a-spec-r1-B2', '31a-spec-r1-B3', '31b-spec-r1-B2', '331-B1', 'bug-198', 'bug-200', 'bug-224', 'bug-278', 'bug-413', 'bug-564', 'bug-619', 'bug-679', 's1-r1-b-2', 't02-r1-B2', 't03-r1-B1', 't04-r1-B1']
+  S+D 4K: ['0910-B1', '0930-B3', '315-r1-S2', '315-r1-S4', '31a-spec-r1-B2', '31a-spec-r1-B3', '31b-spec-r1-B2', '331-B1', 'bug-198', 'bug-200', 'bug-224', 'bug-278', 'bug-413', 'bug-564', 'bug-619', 'bug-679', 'g4-B2', 's1-r1-b-2', 't02-r1-B2', 't03-r1-B1', 't04-r1-B1']
+  S+Ds 2K: ['0930-B3', '315-r1-S2', '315-r1-S3', '315-r1-S4', '31a-spec-r1-B2', '31a-spec-r1-B3', '31b-spec-r1-B2', '331-B1', 'bug-198', 'bug-224', 'bug-278', 'bug-412', 'bug-413', 'bug-564', 'bug-619', 's1-r1-b-2', 't02-r1-B2', 't03-r1-B1', 't03-r1-S3', 't04-r1-B1']
+  S+Ds 4K: ['0910-B1', '0930-B3', '315-r1-S2', '315-r1-S3', '315-r1-S4', '31a-spec-r1-B2', '31a-spec-r1-B3', '31b-spec-r1-B2', '331-B1', 'bug-198', 'bug-200', 'bug-224', 'bug-278', 'bug-412', 'bug-413', 'bug-564', 'bug-619', 'bug-679', 'g4-B2', 's1-r1-b-2', 't02-r1-B2', 't03-r1-B1', 't03-r1-S3', 't04-r1-B1']
+
+== stale items in the blocks (distinct author blocks of the in-pool rows)
+  author blocks: 69
+  B0   1K items 491, stale 61 (12.4%), strict 0 (0.0%); blocks with any stale 61
+  B0   2K items 1042, stale 61 (5.9%), strict 0 (0.0%); blocks with any stale 61
+  B0   4K items 2123, stale 88 (4.1%), strict 27 (1.3%); blocks with any stale 61
+  S    1K items 480, stale 62 (12.9%), strict 11 (2.3%); blocks with any stale 50
+  S    2K items 1019, stale 107 (10.5%), strict 34 (3.3%); blocks with any stale 62
+  S    4K items 2097, stale 257 (12.3%), strict 109 (5.2%); blocks with any stale 65
+  S+M  1K items 461, stale 58 (12.6%), strict 10 (2.2%); blocks with any stale 50; mark bytes median 24, max 72, total 1392; share of block median 2.4%, max 7.3%
+  S+M  2K items 993, stale 104 (10.5%), strict 33 (3.3%); blocks with any stale 62; mark bytes median 24, max 96, total 2496; share of block median 1.3%, max 5.2%
+  S+M  4K items 2039, stale 244 (12.0%), strict 100 (4.9%); blocks with any stale 65; mark bytes median 48, max 336, total 5856; share of block median 1.2%, max 8.4%
+  S+D  1K items 481, stale 0 (0.0%), strict 0 (0.0%); blocks with any stale 0
+  S+D  2K items 1022, stale 0 (0.0%), strict 0 (0.0%); blocks with any stale 0
+  S+D  4K items 2065, stale 0 (0.0%), strict 0 (0.0%); blocks with any stale 0
+  S+Ds 1K items 478, stale 51 (10.7%), strict 0 (0.0%); blocks with any stale 47
+  S+Ds 2K items 1023, stale 74 (7.2%), strict 0 (0.0%); blocks with any stale 57
+  S+Ds 4K items 2098, stale 154 (7.3%), strict 0 (0.0%); blocks with any stale 63
+  stale ids in S's 4K blocks (blocks holding it; * = strict):
+     47 project_phase_c_shipped:path
+     46 feedback_clean_corpus_hides_a_dead_gate:path
+     22 impression_bsd_registry_row_deferral:path*
+     20 feedback_mutation_must_fail_not_hang:path
+     16 bug-155:site
+     13 bug-177:path*
+     13 bug-228:path*
+     13 bug-312:path*
+     12 bug-316:path*
+      8 impression_bsd_silent_memory_paths:path
+      7 feedback_verify_set_includes_repo_guards:path*
+      6 bug-209:path*
+      6 bug-417:path
+      3 bug-081:path*
+      3 bug-298:site
+      2 bug-155:path*
+      2 bug-013:path*
+      2 bug-103:path*
+      2 bug-548:path*
+      2 bug-229:path*
+      1 bug-006:path*
+      1 bug-011:path*
+      1 bug-019:path*
+      1 bug-020:path*
+      1 bug-025:path*
+      1 bug-059:path*
+      1 bug-167:path*
+      1 bug-233:path*
+      1 project_stm_composite_and_focus_rebuild:path
+      1 bug-036:path*
+      1 bug-068:path
+      1 bug-097:path*
+
+== the pool's stale count at each cut (literal rule; strict in brackets)
+  2026-10-20 8824ae2f pool 831, stale 13 (1.6%) [0 (0.0%)]; types {'path': 12, 'site': 1}; by kind classfix 0/6 [0], fact 7/178 [0], feedback 2/66 [0], impression 1/444 [0], registry 3/137 [0]
+  2026-11-10 26d36f40 pool 929, stale 14 (1.5%) [0 (0.0%)]; types {'path': 13, 'site': 1}; by kind classfix 0/6 [0], fact 7/183 [0], feedback 2/69 [0], impression 1/514 [0], registry 4/157 [0]
+  2026-11-10 4a36200f pool 1001, stale 14 (1.4%) [0 (0.0%)]; types {'path': 13, 'site': 1}; by kind classfix 0/6 [0], fact 7/183 [0], feedback 2/69 [0], impression 1/546 [0], registry 4/197 [0]
+  2026-11-10 e0086d59 pool 983, stale 14 (1.4%) [0 (0.0%)]; types {'path': 13, 'site': 1}; by kind classfix 0/6 [0], fact 7/183 [0], feedback 2/69 [0], impression 1/533 [0], registry 4/192 [0]
+  2026-11-10 144bb6bc pool 978, stale 14 (1.4%) [0 (0.0%)]; types {'path': 13, 'site': 1}; by kind classfix 0/6 [0], fact 7/183 [0], feedback 2/69 [0], impression 1/528 [0], registry 4/192 [0]
+  2026-11-11 d1013600 pool 1063, stale 14 (1.3%) [0 (0.0%)]; types {'path': 13, 'site': 1}; by kind classfix 0/6 [0], fact 7/185 [0], feedback 2/70 [0], impression 1/592 [0], registry 4/210 [0]
+  2026-11-13 758bca15 pool 1083, stale 15 (1.4%) [1 (0.1%)]; types {'path': 14, 'site': 1}; by kind classfix 0/6 [0], fact 8/189 [1], feedback 2/70 [0], impression 1/602 [0], registry 4/216 [0]
+  2026-11-15 f3a508f1 pool 1232, stale 16 (1.3%) [2 (0.2%)]; types {'path': 15, 'site': 1}; by kind classfix 0/8 [0], fact 7/195 [0], feedback 2/80 [0], impression 1/697 [0], registry 6/252 [2]
+  2026-11-15 c4b44d0a pool 1236, stale 14 (1.1%) [0 (0.0%)]; types {'path': 13, 'site': 1}; by kind classfix 0/8 [0], fact 7/195 [0], feedback 2/80 [0], impression 1/700 [0], registry 4/253 [0]
+  2026-11-15 0ea7edc9 pool 1251, stale 14 (1.1%) [0 (0.0%)]; types {'path': 13, 'site': 1}; by kind classfix 0/8 [0], fact 7/195 [0], feedback 2/80 [0], impression 1/704 [0], registry 4/264 [0]
+  2026-11-15 81e2fe43 pool 1268, stale 14 (1.1%) [0 (0.0%)]; types {'path': 13, 'site': 1}; by kind classfix 0/8 [0], fact 7/195 [0], feedback 2/80 [0], impression 1/717 [0], registry 4/268 [0]
+  2026-11-15 606c0c83 pool 1246, stale 14 (1.1%) [0 (0.0%)]; types {'path': 13, 'site': 1}; by kind classfix 0/8 [0], fact 7/195 [0], feedback 2/80 [0], impression 1/704 [0], registry 4/259 [0]
+  2026-11-15 35cc08b7 pool 1266, stale 14 (1.1%) [0 (0.0%)]; types {'path': 13, 'site': 1}; by kind classfix 0/8 [0], fact 7/195 [0], feedback 2/80 [0], impression 1/717 [0], registry 4/266 [0]
+  2026-11-18 c8ff7a3e pool 1322, stale 15 (1.1%) [0 (0.0%)]; types {'path': 14, 'site': 1}; by kind classfix 0/8 [0], fact 8/200 [0], feedback 2/88 [0], impression 1/741 [0], registry 4/285 [0]
+  2026-11-18 a9ed8a93 pool 1322, stale 15 (1.1%) [0 (0.0%)]; types {'path': 14, 'site': 1}; by kind classfix 0/8 [0], fact 8/200 [0], feedback 2/88 [0], impression 1/741 [0], registry 4/285 [0]
+  2026-11-24 33825985 pool 1335, stale 18 (1.3%) [2 (0.1%)]; types {'path': 16, 'site': 2}; by kind classfix 0/8 [0], fact 9/200 [1], feedback 2/90 [0], impression 2/741 [1], registry 5/296 [0]
+  2026-11-24 a7b1d9bd pool 1336, stale 18 (1.3%) [2 (0.1%)]; types {'path': 16, 'site': 2}; by kind classfix 0/8 [0], fact 9/200 [1], feedback 2/90 [0], impression 2/741 [1], registry 5/297 [0]
+  2026-11-24 e4913e51 pool 1339, stale 18 (1.3%) [2 (0.1%)]; types {'path': 16, 'site': 2}; by kind classfix 0/8 [0], fact 9/200 [1], feedback 2/90 [0], impression 2/741 [1], registry 5/300 [0]
+  2026-11-24 774d3a54 pool 1343, stale 20 (1.5%) [4 (0.3%)]; types {'path': 18, 'site': 2}; by kind classfix 0/8 [0], fact 9/200 [1], feedback 2/90 [0], impression 2/741 [1], registry 7/304 [2]
+  2026-11-24 cd95974d pool 1355, stale 19 (1.4%) [3 (0.2%)]; types {'path': 17, 'site': 2}; by kind classfix 0/8 [0], fact 9/200 [1], feedback 2/90 [0], impression 2/741 [1], registry 6/316 [1]
+  2026-11-24 016211b2 pool 1354, stale 19 (1.4%) [3 (0.2%)]; types {'path': 17, 'site': 2}; by kind classfix 0/8 [0], fact 9/200 [1], feedback 2/90 [0], impression 2/741 [1], registry 6/315 [1]
+  2026-11-24 7b0beafe pool 1354, stale 19 (1.4%) [3 (0.2%)]; types {'path': 17, 'site': 2}; by kind classfix 0/8 [0], fact 9/200 [1], feedback 2/90 [0], impression 2/741 [1], registry 6/315 [1]
+  2026-11-25 0c798f28 pool 1361, stale 20 (1.5%) [4 (0.3%)]; types {'path': 18, 'site': 2}; by kind classfix 0/8 [0], fact 9/200 [1], feedback 2/92 [0], impression 2/744 [1], registry 7/317 [2]
+  2026-11-25 fcb7c0ec pool 1361, stale 20 (1.5%) [4 (0.3%)]; types {'path': 18, 'site': 2}; by kind classfix 0/8 [0], fact 9/200 [1], feedback 2/92 [0], impression 2/744 [1], registry 7/317 [2]
+  2026-11-26 7e98488d pool 1062, stale 21 (2.0%) [3 (0.3%)]; types {'path': 18, 'site': 3}; by kind classfix 0/8 [0], fact 9/202 [1], feedback 3/96 [0], impression 2/427 [1], registry 7/329 [1]
+  2026-11-27 478b6ecb pool 1082, stale 22 (2.0%) [4 (0.4%)]; types {'path': 18, 'site': 4}; by kind classfix 0/8 [0], fact 8/204 [1], feedback 3/100 [0], impression 2/427 [1], registry 9/343 [2]
+  2026-11-27 0564f63e pool 1082, stale 22 (2.0%) [4 (0.4%)]; types {'path': 18, 'site': 4}; by kind classfix 0/8 [0], fact 8/204 [1], feedback 3/100 [0], impression 2/427 [1], registry 9/343 [2]
+  2026-11-27 6ace2566 pool 1082, stale 22 (2.0%) [4 (0.4%)]; types {'path': 18, 'site': 4}; by kind classfix 0/8 [0], fact 8/204 [1], feedback 3/100 [0], impression 2/427 [1], registry 9/343 [2]
+  2026-11-29 aacd28d3 pool 1101, stale 20 (1.8%) [3 (0.3%)]; types {'path': 18, 'site': 2}; by kind classfix 0/8 [0], fact 8/204 [1], feedback 3/101 [0], impression 2/427 [1], registry 7/361 [1]
+  2026-11-29 edad6f0a pool 1102, stale 20 (1.8%) [3 (0.3%)]; types {'path': 18, 'site': 2}; by kind classfix 0/8 [0], fact 8/204 [1], feedback 3/101 [0], impression 2/427 [1], registry 7/362 [1]
+  2026-11-29 e210834d pool 1110, stale 20 (1.8%) [3 (0.3%)]; types {'path': 18, 'site': 2}; by kind classfix 0/8 [0], fact 8/204 [1], feedback 3/101 [0], impression 2/427 [1], registry 7/370 [1]
+  2026-11-29 1dbcd069 pool 1095, stale 23 (2.1%) [5 (0.5%)]; types {'path': 20, 'site': 3}; by kind classfix 0/8 [0], fact 8/204 [1], feedback 3/101 [0], impression 2/427 [1], registry 10/355 [3]
+  2026-11-30 87cd6504 pool 1158, stale 21 (1.8%) [3 (0.3%)]; types {'path': 19, 'site': 2}; by kind classfix 0/11 [0], fact 9/209 [1], feedback 3/107 [0], impression 2/430 [1], registry 7/401 [1]
+  2026-11-30 fb058a8e pool 1193, stale 106 (8.9%) [88 (7.4%)]; types {'path': 105, 'site': 1}; by kind classfix 0/14 [0], fact 9/209 [1], feedback 3/107 [0], impression 4/434 [3], registry 90/429 [84]
+  2026-11-30 101dd479 pool 1145, stale 21 (1.8%) [3 (0.3%)]; types {'path': 19, 'site': 2}; by kind classfix 0/11 [0], fact 9/209 [1], feedback 3/107 [0], impression 2/429 [1], registry 7/389 [1]
+  2026-12-01 17e754ef pool 1242, stale 163 (13.1%) [139 (11.2%)]; types {'path': 157, 'site': 6}; by kind classfix 0/14 [0], fact 9/209 [1], feedback 4/118 [1], impression 6/434 [5], registry 144/467 [132]
+  2026-12-01 3bcffce6 pool 1235, stale 165 (13.4%) [138 (11.2%)]; types {'path': 156, 'site': 9}; by kind classfix 0/14 [0], fact 9/209 [1], feedback 4/118 [1], impression 6/434 [5], registry 146/460 [131]
+  2026-12-02 d8db68a0 pool 1266, stale 163 (12.9%) [139 (11.0%)]; types {'path': 157, 'site': 6}; by kind classfix 0/15 [0], fact 9/214 [1], feedback 4/125 [1], impression 6/437 [5], registry 144/475 [132]
+  2026-12-02 51eb8698 pool 1270, stale 163 (12.8%) [140 (11.0%)]; types {'path': 157, 'site': 6}; by kind classfix 0/15 [0], fact 9/214 [2], feedback 4/125 [1], impression 6/437 [5], registry 144/479 [132]
+  2026-12-03 9069ec18 pool 1308, stale 163 (12.5%) [139 (10.6%)]; types {'path': 157, 'site': 6}; by kind classfix 0/15 [0], fact 9/217 [1], feedback 4/128 [1], impression 6/437 [5], registry 144/511 [132]
+  2026-12-03 dc9d690d pool 1313, stale 163 (12.4%) [139 (10.6%)]; types {'path': 157, 'site': 6}; by kind classfix 0/15 [0], fact 9/217 [1], feedback 4/128 [1], impression 6/437 [5], registry 144/516 [132]
+  2026-12-04 29d2ac0c pool 1326, stale 163 (12.3%) [139 (10.5%)]; types {'path': 157, 'site': 6}; by kind classfix 0/15 [0], fact 9/219 [1], feedback 4/128 [1], impression 6/437 [5], registry 144/527 [132]
+  2026-12-06 360e3ff4 pool 1351, stale 163 (12.1%) [139 (10.3%)]; types {'path': 157, 'site': 6}; by kind classfix 0/15 [0], fact 9/224 [1], feedback 4/133 [1], impression 6/437 [5], registry 144/542 [132]
+  2026-12-06 a8325fe4 pool 1366, stale 163 (11.9%) [139 (10.2%)]; types {'path': 157, 'site': 6}; by kind classfix 0/15 [0], fact 9/224 [1], feedback 4/133 [1], impression 6/437 [5], registry 144/557 [132]
+  2026-12-06 fcb2d792 pool 1351, stale 163 (12.1%) [139 (10.3%)]; types {'path': 157, 'site': 6}; by kind classfix 0/15 [0], fact 9/224 [1], feedback 4/133 [1], impression 6/437 [5], registry 144/542 [132]
+  2026-12-06 ece77713 pool 1366, stale 163 (11.9%) [139 (10.2%)]; types {'path': 157, 'site': 6}; by kind classfix 0/15 [0], fact 9/224 [1], feedback 4/133 [1], impression 6/437 [5], registry 144/557 [132]
+  2026-12-07 02cab87f pool 1390, stale 165 (11.9%) [139 (10.0%)]; types {'path': 159, 'site': 6}; by kind classfix 0/15 [0], fact 10/231 [1], feedback 4/135 [1], impression 6/437 [5], registry 145/572 [132]
+  2026-12-07 62a30d04 pool 1432, stale 164 (11.5%) [139 (9.7%)]; types {'path': 158, 'site': 6}; by kind classfix 0/16 [0], fact 9/231 [1], feedback 4/135 [1], impression 6/437 [5], registry 145/613 [132]
+  2026-12-07 bc894e87 pool 1396, stale 165 (11.8%) [139 (10.0%)]; types {'path': 159, 'site': 6}; by kind classfix 0/15 [0], fact 10/231 [1], feedback 4/135 [1], impression 6/437 [5], registry 145/578 [132]
+  2026-12-07 3227f024 pool 1396, stale 165 (11.8%) [139 (10.0%)]; types {'path': 159, 'site': 6}; by kind classfix 0/15 [0], fact 10/231 [1], feedback 4/135 [1], impression 6/437 [5], registry 145/578 [132]
+  2026-12-07 8e786ed1 pool 1401, stale 165 (11.8%) [139 (9.9%)]; types {'path': 159, 'site': 6}; by kind classfix 0/15 [0], fact 10/231 [1], feedback 4/135 [1], impression 6/437 [5], registry 145/583 [132]
+  2026-12-07 8985f393 pool 1427, stale 164 (11.5%) [139 (9.7%)]; types {'path': 158, 'site': 6}; by kind classfix 0/16 [0], fact 9/231 [1], feedback 4/135 [1], impression 6/437 [5], registry 145/608 [132]
+  2026-12-07 3e89b133 pool 1440, stale 164 (11.4%) [139 (9.7%)]; types {'path': 158, 'site': 6}; by kind classfix 0/16 [0], fact 9/231 [1], feedback 4/135 [1], impression 6/437 [5], registry 145/621 [132]
+  2026-12-07 75b30148 pool 1444, stale 164 (11.4%) [139 (9.6%)]; types {'path': 158, 'site': 6}; by kind classfix 0/16 [0], fact 9/231 [1], feedback 4/135 [1], impression 6/437 [5], registry 145/625 [132]
+  2026-12-08 b177bf65 pool 1482, stale 166 (11.2%) [141 (9.5%)]; types {'path': 158, 'site': 8}; by kind classfix 0/17 [0], fact 9/233 [1], feedback 4/148 [1], impression 6/437 [5], registry 147/647 [134]
+  2026-12-08 8146b535 pool 1517, stale 179 (11.8%) [152 (10.0%)]; types {'path': 158, 'site': 21}; by kind classfix 0/17 [0], fact 9/233 [1], feedback 4/148 [1], impression 6/437 [5], registry 160/682 [145]
+  2026-12-08 9fbf3206 pool 1482, stale 166 (11.2%) [141 (9.5%)]; types {'path': 158, 'site': 8}; by kind classfix 0/17 [0], fact 9/233 [1], feedback 4/148 [1], impression 6/437 [5], registry 147/647 [134]
+  2026-12-08 441502db pool 1517, stale 179 (11.8%) [152 (10.0%)]; types {'path': 158, 'site': 21}; by kind classfix 0/17 [0], fact 9/233 [1], feedback 4/148 [1], impression 6/437 [5], registry 160/682 [145]
+  2026-12-08 7f21020c pool 1482, stale 166 (11.2%) [141 (9.5%)]; types {'path': 158, 'site': 8}; by kind classfix 0/17 [0], fact 9/233 [1], feedback 4/148 [1], impression 6/437 [5], registry 147/647 [134]
+  2026-12-08 21606cff pool 1485, stale 167 (11.2%) [141 (9.5%)]; types {'path': 158, 'site': 9}; by kind classfix 0/17 [0], fact 9/233 [1], feedback 4/148 [1], impression 6/437 [5], registry 148/650 [134]
+  2026-12-08 ddd83304 pool 1519, stale 179 (11.8%) [152 (10.0%)]; types {'path': 158, 'site': 21}; by kind classfix 0/17 [0], fact 9/233 [1], feedback 4/148 [1], impression 6/437 [5], registry 160/684 [145]
+  cuts 61; stale share median 2.0% (range 1.1%-13.4%); strict median 0.4% (range 0.0%-11.2%)
+
+== per row: class | S 1/2/4K | B0 | S+M | S+D | S+Ds (post-hoc) | best rank S / B0 / S+D
+  31a-spec-r1-B1 | sal | 000 | 000 | 000 | 000 | 000 | 936 / 788 / 936
+  31a-spec-r1-B2 | ret | 011 | 000 | 011 | 011 | 011 | 11 / 32 / 10
+  31b-spec-r1-B1 | ret | 000 | 000 | 000 | 000 | 000 | 1041 / 1030 / 1041
+  31b-spec-r1-B2 | ret | 011 | 000 | 011 | 011 | 011 | 9 / 32 / 8
+  t02-r1-B1 | ret | 000 | 000 | 000 | 000 | 000 | 457 / 52 / 457
+  t02-r1-B2 | ret | 011 | 000 | 011 | 011 | 011 | 12 / 32 / 11
+  t03-r1-B1 | ret | 011 | 001 | 011 | 111 | 011 | 8 / 19 / 7
+  t06-r1-b-1 | sal | 000 | 000 | 000 | 000 | 000 | 574 / 147 / 574
+  t06-r1-b-2 | sal | 000 | 011 | 000 | 000 | 000 | 468 / 10 / 468
+  294a-r1-b-1 | ret | 000 | 000 | 000 | 000 | 000 | 1221 / 1125 / 1221
+  cah-r1-b-1 | ret | 000 | 000 | 000 | 000 | 000 | 62 / 742 / 57
+  cah-r1-b-2 | ret | 000 | 000 | 000 | 000 | 000 | 62 / 742 / 57
+  t02-r1-S3 | sal | 000 | 000 | 000 | 000 | 000 | 233 / 643 / 226
+  315-r1-S4 | ret | 111 | 011 | 111 | 111 | 111 | 3 / 8 / 2
+  294a-r1-s-1 | ret | 000 | 000 | 000 | 000 | 000 | 1213 / 1115 / 1213
+  cah-r1-s-2 | sal | 000 | 001 | 000 | 000 | 000 | None / 29 / None
+  t08-r1-S2 | ret | 000 | 000 | 000 | 000 | 000 | 555 / 174 / 555
+  t03-r1-S3 | sal | 111 | 111 | 111 | 000 | 111 | 3 / 4 / 412
+  b318-r1-B1 | ret | 000 | 000 | 000 | 000 | 000 | 65 / 747 / 62
+  311r6-r1-B2 | ret | 000 | 000 | 000 | 000 | 000 | 230 / 147 / 230
+  i1e-r1-B2 | sal | 000 | 000 | 000 | 000 | 000 | 123 / 579 / 117
+  311-r1-B1 | sal | 000 | 000 | 000 | 000 | 000 | 71 / 349 / 69
+  h1c2-r1-B1 | sal | 000 | 000 | 000 | 000 | 000 | 64 / 689 / 59
+  267e-B6 | ret | 000 | 000 | 000 | 000 | 000 | None / 176 / None
+  267-B5 | sal | 000 | 000 | 000 | 000 | 000 | None / 176 / None
+  0904-B2 | sal | 000 | 000 | 000 | 000 | 000 | 170 / 464 / 109
+  0910-B1 | ret | 001 | 000 | 001 | 001 | 001 | 24 / 53 / 19
+  0930-B3 | sal | 011 | 000 | 011 | 011 | 011 | 10 / 90 / 8
+  0902-r1-B1 | sal | 000 | 000 | 000 | 000 | 000 | 93 / 738 / 83
+  bug-286 | ret | 000 | 000 | 000 | 000 | 000 | 567 / 171 / 567
+  bug-278 | ret | 111 | 011 | 111 | 111 | 111 | 4 / 8 / 3
+  bug-171 | sal | 000 | 000 | 000 | 000 | 000 | 298 / 248 / 298
+  bug-285 | sal | 000 | 000 | 000 | 000 | 000 | 934 / 860 / 934
+  bug-254 | ret | 000 | 000 | 000 | 000 | 000 | 31 / 770 / 30
+  bug-208 | ret | 000 | 000 | 000 | 000 | 000 | 134 / 579 / 128
+  bug-199 | ret | 000 | 000 | 000 | 000 | 000 | 84 / 481 / 80
+  bug-253 | ret | 000 | 000 | 000 | 000 | 000 | 142 / 609 / 136
+  bug-198 | ret | 011 | 000 | 011 | 011 | 011 | 13 / 41 / 13
+  bug-200 | ret | 001 | 000 | 001 | 011 | 001 | 17 / 111 / 15
+  bug-224 | ret | 111 | 111 | 111 | 111 | 111 | 2 / 3 / 2
+  bug-563 | ret | 000 | 000 | 000 | 000 | 000 | 489 / 756 / 361
+  bug-564 | ret | 011 | 001 | 011 | 111 | 011 | 8 / 16 / 7
+  bug-565 | ret | 000 | 000 | 000 | 000 | 000 | 450 / 692 / 326
+  bug-575 | sal | 000 | 000 | 000 | 000 | 000 | 121 / 896 / 97
+  bug-634 | sal | 000 | 000 | 000 | 000 | 000 | 165 / 963 / 141
+  bug-649 | ret | 000 | 000 | 000 | 000 | 000 | None / 580 / None
+  331-B1 | ret | 111 | 011 | 111 | 111 | 111 | 3 / 12 / 2
+  342-B1 | sal | 000 | 000 | 000 | 000 | 000 | 767 / 49 / 767
+  350-B2 | sal | 000 | 000 | 000 | 000 | 000 | 283 / 456 / 668
+  634-B2 | ret | 000 | 000 | 000 | 000 | 000 | 312 / 781 / 199
+  634-B3 | ret | 000 | 000 | 000 | 000 | 000 | None / 42 / None
+  bug-338 | ret | 000 | 000 | 000 | 000 | 000 | None / 580 / None
+  bug-496 | sal | 000 | 000 | 000 | 000 | 000 | 804 / 862 / 786
+  bug-497 | sal | 000 | 000 | 000 | 000 | 000 | None / 80 / None
+  bug-546 | sal | 000 | 000 | 000 | 000 | 000 | 375 / 39 / 375
+  bug-669 | ret | 000 | 000 | 000 | 000 | 000 | 53 / 394 / 46
+  bug-670 | sal | 000 | 000 | 000 | 000 | 000 | 554 / 49 / 554
+  bug-679 | sal | 001 | 000 | 001 | 011 | 001 | 15 / 176 / 13
+  bug-680 | ret | 000 | 000 | 000 | 000 | 000 | 148 / 980 / 125
+  311r6-c-B1 | sal | 000 | 111 | 000 | 000 | 000 | 137 / 1 / 137
+  311r6-c-B2 | sal | 000 | 000 | 000 | 000 | 000 | 230 / 147 / 230
+  311r6-r1-B1 | sal | 000 | 000 | 000 | 000 | 000 | 230 / 147 / 230
+  0930-B2 | sal | 000 | 001 | 000 | 000 | 000 | 511 / 29 / 511
+  267e-B2 | sal | 000 | 011 | 000 | 000 | 000 | 368 / 11 / 368
+  g4-B1 | sal | 000 | 000 | 000 | 000 | 000 | 41 / 75 / 41
+  g4-B2 | sal | 001 | 000 | 001 | 001 | 001 | 24 / 49 / 24
+  680-B2 | sal | 000 | 000 | 000 | 000 | 000 | 214 / 49 / 214
+  0920-B3 | ret | 000 | 000 | 000 | 000 | 000 | 713 / 54 / 713
+  634-B1 | ret | 000 | 000 | 000 | 000 | 000 | 347 / 854 / 232
+  0904-B1 | ret | 000 | 000 | 000 | 000 | 000 | 82 / 530 / 315
+  267e-B3 | ret | 000 | 001 | 000 | 000 | 000 | None / 17 / None
+  331-B2 | ret | 000 | 000 | 000 | 000 | 000 | 560 / 55 / 560
+  g11a-B2 | sal | 000 | 000 | 000 | 000 | 000 | 235 / 105 / 235
+  bug-412 | sal | 111 | 111 | 111 | 000 | 111 | 1 / 5 / 182
+  bug-413 | sal | 011 | 000 | 011 | 011 | 011 | 13 / 35 / 11
+  bug-577 | sal | 000 | 000 | 000 | 000 | 000 | 196 / 54 / 196
+  bug-601 | sal | 000 | 000 | 000 | 000 | 000 | 530 / 811 / 399
+  bug-619 | ret | 011 | 001 | 011 | 011 | 011 | 9 / 28 / 8
+  bug-644 | ret | 000 | 000 | 000 | 000 | 000 | 47 / 90 / 37
+  bug-646 | ret | 000 | 000 | 000 | 000 | 000 | 980 / 1433 / 960
+  bug-647 | sal | 000 | 000 | 000 | 000 | 000 | 516 / 979 / 498
+  31a-spec-r1-B3 | sal | 011 | 000 | 011 | 011 | 011 | 11 / 32 / 10
+  t04-r1-B1 | sal | 111 | 000 | 111 | 111 | 111 | 3 / 32 / 3
+  s1-r1-b-2 | sal | 011 | 000 | 011 | 011 | 011 | 10 / 32 / 9
+  cah-cl-s-3 | sal | 000 | 000 | 000 | 000 | 000 | None / 1186 / None
+  315-r1-S3 | sal | 111 | 111 | 111 | 000 | 111 | 2 / 4 / 122
+  i1b1-r1-b-1 | ret | 000 | 000 | 000 | 000 | 000 | 466 / 359 / 466
+  c2-r1-g-1 | ret | 000 | 000 | 000 | 000 | 000 | 627 / 306 / 627
+  315-r1-S2 | ret | 111 | 011 | 111 | 111 | 111 | 4 / 11 / 3
