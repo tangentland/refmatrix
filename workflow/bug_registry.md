@@ -158,7 +158,7 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-486 | 2026-12-01 | - | [merging green-242 (task 24.2, 2026-12-01): the commit hook's seen-failing named 5…](#bug-486) | open | - | 1 | docs-process | prose-only |
 | bug-488 | 2026-12-01 | - | [full-0904 (ch-runner, brief limits: … lane_runs=1) started the one full-suite run its…](#bug-488) | open | chg-lc `2eb6b3b2` (0.94.0, row lc) | 4 | other | tests/test_agent_limits.py::test_at_the_lane_limit_only_a_further_lane_start_is_denied |
 | bug-492 | 2026-12-01 | - | [the session start after a /clear (2026-12-01) said rmx handoff: 70 compaction hook…](#bug-492) | recurring | - | 3 | generated-config | tests/test_hook_wiring.py::test_agent_c… |
-| bug-493 | 2026-12-02 | - | [red-2610's lane run red-2610-base-supersedes at 2afb9323 (master ac5c4b26 under it):…](#bug-493) | open | - | 1 | test-isolation | prose-only |
+| bug-493 | 2026-12-02 | - | [red-2610's lane run red-2610-base-supersedes at 2afb9323 (master ac5c4b26 under it):…](#bug-493) | in fix (`25905d66`, branch fix-g8) | fix-g8 `25905d66` | 1 | test-isolation | tests/test_memory_index.py::test_no_second_supersedes_mapper_in_src |
 | bug-495 | 2026-12-02 | - | [rmx rules check: gmd-lint fail (commit check, commit 6f9e79f): (dangling-doc)…](#bug-495) | open | `db820132` | 1 | docs-process | prose-only |
 | bug-501 | 2026-12-02 | - | [measured by perf-slowverbs, workflow/measurements/slow-verbs-2026-12-02.md (branch…](#bug-501) | open | - | 1 | silent-failure | prose-only |
 | bug-502 | 2026-12-02 | - | [bsd-fix499 (workflow/bullshit/2026-12-02-bsd-fix499-e929ccac.md #fix-list), fix list…](#bug-502) | open | - | 1 | budget-latency | prose-only |
@@ -192,7 +192,7 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-538 | 2026-12-03 | - | [green-0910b1 (0910-B1's GREEN) read it: daemon._read_with_fallback closes the snapshot…](#bug-538) | open | - | 1 | silent-failure | prose-only |
 | bug-541 | 2026-12-04 | 0.91.0 | [after fseventsd was restarted (L473, Q219), rmx stats --stale listed…](#bug-541) | open | - | 1 | graph-consistency | prose-only |
 | bug-543 | 2026-12-04 | 0.91.0 | [draft-2610: the store holds four legacy feedback rows beside the proper ids…](#bug-543) | open | - | 1 | memory-session | prose-only |
-| bug-548 | 2026-12-04 | - | [SessionStart: "rmx rules: dispatcher failed 11 times ... rules fire PreToolUse:…](#bug-548) | recurring | `99fd314d` | 3 | other | prose-only |
+| bug-548 | 2026-12-04 | - | [SessionStart: "rmx rules: dispatcher failed 11 times ... rules fire PreToolUse:…](#bug-548) | in fix (`25905d66`, branch fix-g8) | fix-g8 `25905d66` | 3 | other | tests/test_agent_limits.py::test_a_limits_line_of_zero_or_a_bad_value_keeps_the_rules_running |
 | bug-552 | 2026-12-07 | - | [estimate_tokens (chars / 4) estimates 11,111 tokens for the five prose renderings that…](#bug-552) | open | - | 1 | budget-latency | prose-only |
 | bug-553 | 2026-12-04 | - | [rmx verb run rmx_context --session s --json with the daemon absent exits 4…](#bug-553) | open | - | 1 | other | prose-only |
 | bug-554 | 2026-12-05 | - | [rmx graphify-warm <path> runs graphify <path>; graphify 0.7.16's main() answers error:…](#bug-554) | open | - | 1 | other | prose-only |
@@ -1745,12 +1745,12 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Release:** -
 - **Symptom:** red-2610's lane run `red-2610-base-supersedes` at `2afb9323` (master `ac5c4b26` under it): `{'practices.py': 3}`, the same E line as on its branch.
 - **Files:** `tests/test_memory_index.py` (`test_no_second_supersedes_mapper_in_src`), `src/refmatrix/practices.py` (lines 127, 395: `rel: supersedes` / `amends` of practice units, task-H1.c D12)
-- **Root cause:** open: either `practices.py` maps `supersedes` edges a second time (fold it into `supersede.py`, bug-325's one mapping), or its practice-unit edges are outside the memory guard's scope (allow-list it with that reason). Not decided by reading the guard's allow-list alone.
-- **Fix:** open: one agent, a change: read both, then fold or allow-list with the reason in the test
-- **Status:** open
+- **Root cause:** the guard's allow-list predates practices.py's D12 code, which names `supersedes` for a project INSTRUCTION UNIT's edge to a practice pack unit (the compiled table and `install-hooks --check`'s `superseded` line), not a memory; the guard covers memory mappers (bug-325's one mapping in supersede.py), so the hits were out of its scope. introduced by the H1.c D12 code (task-H1.c)
+- **Fix:** fixed `25905d66` (fix-g8, A6): allow-listed, not folded: `practices.py` joins `SUPERSEDES_ALLOWED` with the reason written beside it (a fold into supersede.py would mix the instruction-unit graph with the memory graph)
+- **Status:** in fix (`25905d66` on branch fix-g8; `fixed` is written on master after the merge, R162)
 - **Tags:** guard, supersede, memory-index
 - **Prior:** `none` / n/a / novel
-- **Seen:** 1 · family test-isolation · guard prose-only
+- **Seen:** 1 · family test-isolation · guard tests/test_memory_index.py::test_no_second_supersedes_mapper_in_src
 
 ### bug-495 {#bug-495}
 
@@ -2188,11 +2188,11 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Symptom:** SessionStart: "rmx rules: dispatcher failed 11 times ... rules fire PreToolUse: .../perf-relform.md: line 57: `lane_runs=0` is not a positive integer". The lead's amendment (`94deb3e0`) set `lane_runs=0`; perf-relform ran with no limit enforced from 09:41 to the fix.
 - **Files:** `src/refmatrix/agent_limits.py:135`; the rules dispatcher's PreToolUse path.
 - **Root cause:** the parser accepts only positive integers, and one bad `limits:` line fails the whole dispatch for that agent instead of refusing the line or failing closed.
-- **Fix:** worked around: amendment `99fd314d` sets `lane_runs=1`. Open: accept 0 as "none allowed", and a bad limits line denies with its message instead of disabling the agent's rules. **Seen again 2026-12-06:** the lead's briefs leak-audit, arch-586 and arch-130 wrote `lane_runs=0`; the dispatcher failed 276 times from 13:24 to 16:27 (the live session's SessionStart report), so those agents ran with no rules and no limits; worked around by `lane_runs=1` in the two still running
-- **Status:** recurring
+- **Fix:** fixed `25905d66` (fix-g8, A6): `parse_brief_limits` takes 0 (none allowed: `lane_runs=0` denies every lane start, as at the limit; `tool_calls`, `commits` or `active_min` at 0 stop the agent at once, as any limit does); a later valid line for a key drops that key's earlier problems (the amendment decides, so the dispatch line's bad value is no longer said: it no longer decides anything); `Step.begin` says each brief problem once per agent (a `{t, problem}` row), so one bad line is one counted failure, not one per call. The dispatcher never stopped the units (it prints its decision, then exits 1, which the wrapper counts and exits 0); what a bad line cost was its key falling to the class default and a failure on every call (worked around first by `99fd314d`)
+- **Status:** in fix (`25905d66` on branch fix-g8; `fixed` is written on master after the merge, R162)
 - **Tags:** agent-limits, rules, brief, fail-open
 - **Prior:** `none` / n/a / novel
-- **Seen:** 3 (the lead, 2026-12-08: arch-cf2a's dispatch line `lane_runs=0`; an amendment's `lane_runs=1` below `## Amendments` did not clear it, since the dispatch line's 0 stays a problem: the dispatch line had to change) · family other · guard prose-only
+- **Seen:** 3 (the lead, 2026-12-08: arch-cf2a's dispatch line `lane_runs=0`; an amendment's `lane_runs=1` below `## Amendments` did not clear it, since the dispatch line's 0 stays a problem: the dispatch line had to change) · family other · guard tests/test_agent_limits.py::test_a_limits_line_of_zero_or_a_bad_value_keeps_the_rules_running; ::test_a_limits_failure_allows_the_call_and_is_counted[malformed-value]
 
 ### bug-552 {#bug-552}
 
