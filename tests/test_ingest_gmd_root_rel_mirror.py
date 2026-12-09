@@ -14,7 +14,8 @@ memory entity to the resolved target, so the memory graph traverses
 naturally without requiring degree>=2 BFS.
 
 These tests run against an in-process Store + `ingest_gmd_paths` —
-no daemon, no socket.
+no daemon, no socket. The prose-wikilink edge (bug-667) runs the CLI
+in-process (CliRunner) on a throwaway store.
 """
 from __future__ import annotations
 
@@ -388,3 +389,71 @@ body
     for linkage, entries in bundle.groups.items():
         ids = [en.entity.id for en in entries]
         assert len(ids) == len(set(ids)), f"duplicate rows under '{linkage}'"
+
+
+# ---- bug-667 (L598, 2026-12-09): a prose wikilink is an edge to the node it resolves to ----
+#
+# A prose `[[doc#anchor]]` was stored as `mentions` from a concept named by the BARE anchor (or
+# the doc id), so every doc's `#b-1` was one concept and the target was lost. Now the source
+# node mentions the resolved node: `mentions(target, source)`. Through the CLI users run
+# (`rmx ingest-gmd`, `rmx neighbors`, `rmx describe`) on a throwaway store, in-process.
+
+_A_DOC = ('---\ngmd: "0.1"\nid: a\ntitle: "a"\ntags: [t]\n---\n# a {{#root}}\n\nintro\n\n'
+          '## Uses {{#uses}}\n\n{links}\n')
+_B_DOC = ('---\ngmd: "0.1"\nid: b\ntitle: "b"\ntags: [t]\n---\n# b {#root}\n\nbody of b\n\n'
+          '## X {#x}\n\nthe x section\n')
+
+
+def test_a_prose_wikilink_mentions_the_node_it_resolves_to(tmp_path, monkeypatch):
+    """`[[b#x]]` and `[[b]]` in `a#uses`: `b#x` (the anchor node) and `b` (the doc) are each
+    mentioned by `a#uses`; no concept is named `x`; the unresolved `[[ghost#nope]]` is counted
+    and named in the report; a re-ingest after `[[b#x]]` is removed drops that edge."""
+    import json
+    from click.testing import CliRunner
+    from refmatrix import cli as cli_mod
+
+    root = tmp_path / "p" / ".refmatrix"
+    root.parent.mkdir()
+    s = Store(root)
+    s.init()
+    s.close()
+    monkeypatch.setenv("REFMATRIX_ROOT", str(root))
+    monkeypatch.delenv("RMX_PARTITION", raising=False)
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    (docs / "b.md").write_text(_B_DOC, encoding="utf-8")
+    a_md = docs / "a.md"
+    a_md.write_text(_A_DOC.format(links="see [[b#x]] and [[b]] and [[ghost#nope]]."),
+                    encoding="utf-8")
+
+    def rmx(*args) -> str:
+        r = CliRunner().invoke(cli_mod.main, list(args))
+        assert r.exit_code == 0, f"rmx {' '.join(args)}: exit {r.exit_code}\n{r.output}" \
+                                 f"\n{r.exception!r}"
+        return r.output
+
+    def described(ref: str) -> dict:
+        return json.loads(rmx("describe", ref, "--format", "json", "--no-vectors"))
+
+    out = rmx("ingest-gmd", str(docs))
+    assert "unresolved refs: 1" in out and "ghost#nope" in out, out
+
+    b_id = described("b")["entity"]["id"]
+    bx_id = described("b#x")["entity"]["id"]
+    uses = described("a#uses")
+    mentioned = {e["concept_id"] for e in uses["links_out"]["shown"]
+                 if e["linkage"] == "mentions"}
+    assert {b_id, bx_id} <= mentioned, (b_id, bx_id, uses["links_out"])
+    assert described("b")["entity"]["kind"] == "doc"
+
+    nb = rmx("neighbors", "b#x", "--linkage", "mentions")
+    assert "a#uses" in nb and "cardinality=1" in nb, nb
+
+    r = CliRunner().invoke(cli_mod.main, ["describe", "x", "--format", "json", "--no-vectors"])
+    assert r.exit_code != 0 and "no entity matches 'x'" in r.output, r.output
+
+    a_md.write_text(_A_DOC.format(links="see [[b]] only."), encoding="utf-8")
+    rmx("ingest-gmd", str(docs))
+    mentioned = {e["concept_id"] for e in described("a#uses")["links_out"]["shown"]
+                 if e["linkage"] == "mentions"}
+    assert b_id in mentioned and bx_id not in mentioned, mentioned

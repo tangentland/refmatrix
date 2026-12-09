@@ -686,8 +686,10 @@ def _gmd(doc_id: str, body: str = "Body.\n") -> str:
 
 
 B_MD = _gmd("b-doc", "Target body.\n\n## Sec {#sec}\n\nSection text.\n")
-# The production producer of the same-named concept: a plain mention.
-M_MD = _gmd("mention-doc", "See [[b-doc]] for context.\n")
+# The production producer of the same-named concept: a heading that spells the id (a title
+# token). A plain `[[b-doc]]` mention minted it until bug-667 (L598): a prose wikilink now
+# mentions the doc it resolves to and mints no concept.
+M_MD = _gmd("mention-doc", "## b-doc {#see}\n\nSee it for context.\n")
 A_MD = _gmd("a", "Intro.\n\n## Cite {#cite}\n\nCitation section.\n\n"
                  "rel: derives-from -> [[b-doc]]\n"
                  "rel: depends-on -> [[b-doc#sec]]\n")
@@ -773,14 +775,14 @@ def _assert_concept_exists(root: Path, name: str = "b-doc") -> None:
     finally:
         s.close()
     assert e is not None and not e.path, (
-        f"precondition: the production mention must mint a path-less `{name}` concept")
+        f"precondition: the production title token must mint a path-less `{name}` concept")
 
 
 # ---------------------------------------------------------------- AC-7 (R6)
 
 
 def test_ac7_target_ingested_earlier_concept_minted_after_binds_the_doc(env):
-    """B ingested; then a plain mention mints the `b-doc` concept; then A. HEAD binds the
+    """B ingested; then a heading that spells `b-doc` mints the concept; then A. HEAD binds the
     concept: it was created after the doc, and the lookup is concept-first."""
     proj, root = env
     b = _write(proj, "docs/b.md", B_MD)
@@ -788,7 +790,7 @@ def test_ac7_target_ingested_earlier_concept_minted_after_binds_the_doc(env):
     s = _open(root)
     try:
         assert s.get_entity("concept", "b-doc") is None, (
-            "precondition: ingesting B alone mints no `b-doc` concept (the mention must)")
+            "precondition: ingesting B alone mints no `b-doc` concept (the mention doc must)")
     finally:
         s.close()
     _ingest(root, [_write(proj, "docs/m.md", M_MD)])
@@ -798,7 +800,7 @@ def test_ac7_target_ingested_earlier_concept_minted_after_binds_the_doc(env):
 
 
 def test_ac7_citing_doc_ingested_first_then_resynced_binds_the_doc(env):
-    """A first (its link is unresolved), then B, then the mention; A is edited and re-synced
+    """A first (its link is unresolved), then B, then the mention doc; A is edited and re-synced
     file by file — the watcher's per-file `sync_files` route."""
     from refmatrix.sync import sync_files
     proj, root = env
@@ -848,8 +850,8 @@ def test_ac7_guard_fresh_one_batch_binds_the_doc(env, order):
 
 def test_ac7_two_citing_docs_in_one_batch_both_bind_the_doc(env):
     """The batch dict must not hand a later citation a concept id under the bare name: B and
-    the concept pre-exist, then ONE batch holds two citing docs (each also carrying the plain
-    mention that calls `add_concept`). Kills 'let the batch dict cache the concept'."""
+    the concept pre-exist, then ONE batch holds two citing docs (a1 also carrying a plain
+    mention of the bare id). Kills 'let the batch dict cache the concept'."""
     proj, root = env
     b = _write(proj, "docs/b.md", B_MD)
     _ingest(root, [b, _write(proj, "docs/m.md", M_MD)])
@@ -879,11 +881,11 @@ def test_ac7_guard_anchored_target_binds_the_section_node(env):
 
 def test_ac7_memory_target_binds_the_memory(env):
     """A memory (`--as-memory`, kind `memory`) cited by bare id binds the memory row, not the
-    concept a plain mention of it minted."""
+    concept a title token of it minted."""
     proj, root = env
     mem = _write(proj, "mem/b-mem.md", _gmd("b-mem", "A memory.\n"))
     _ingest(root, [mem], as_memory=True)
-    _ingest(root, [_write(proj, "docs/m.md", _gmd("mention-doc", "See [[b-mem]].\n"))])
+    _ingest(root, [_write(proj, "docs/m.md", _gmd("mention-doc", "## b-mem {#see}\n\nSee it.\n"))])
     _assert_concept_exists(root, "b-mem")
     _ingest(root, [_write(proj, "docs/a.md", _gmd(
         "a", "Intro.\n\n## Cite {#cite}\n\nText.\n\nrel: derives-from -> [[b-mem]]\n"))])
