@@ -118,7 +118,37 @@ def apply(root: Path, *, git: bool = False, **extra) -> subprocess.CompletedProc
 
 
 def check(root: Path, **extra) -> subprocess.CompletedProcess:
+    """`rmx install-hooks --check`, with the mod loaded by the user settings of
+    `mod_config_dir()` unless the caller names its own `CLAUDE_CONFIG_DIR` (CF2, task-cf2
+    `#risks`: a project whose agents list `mcp__rmx__` tools fails the runtime leg with
+    `mod-off` when no settings scope loads a mod; the projects checked here are checked for
+    their artifacts, so their sessions have the mod)."""
+    extra.setdefault("CLAUDE_CONFIG_DIR", mod_config_dir())
     return rmx(root, "install-hooks", "--check", **extra)
+
+
+_MOD_CONFIG: "list[str]" = []
+
+
+def mod_config_dir() -> str:
+    """A Claude config dir whose user `settings.json` loads a mod (`env.CLAUDE_CODE_PLUGIN_DIRS`)
+    serving this release's tools: `<dir>/../mod` holds `.claude-plugin/plugin.json` (name `rmx`)
+    and `modgen.render()`'s `verb-schema.json`. Built once per run under the sandbox's short
+    root; the HOME stays the caller's (green-cf2, task-cf2 `#risks`)."""
+    if not _MOD_CONFIG:
+        base = short_home("ivmod")
+        mod = base / "mod"
+        (mod / ".claude-plugin").mkdir(parents=True)
+        (mod / ".claude-plugin" / "plugin.json").write_text(
+            json.dumps({"name": "rmx", "version": "9.8.7"}) + "\n", encoding="utf-8")
+        (mod / "src" / "generated").mkdir(parents=True)
+        (mod / "src" / "generated" / "verb-schema.json").write_text(
+            json.dumps(real_verb_schema()) + "\n", encoding="utf-8")
+        (base / "claude").mkdir()
+        (base / "claude" / "settings.json").write_text(
+            json.dumps({"env": {"CLAUDE_CODE_PLUGIN_DIRS": str(mod)}}) + "\n", encoding="utf-8")
+        _MOD_CONFIG.append(str(base / "claude"))
+    return _MOD_CONFIG[0]
 
 
 def out_of(r: subprocess.CompletedProcess) -> str:

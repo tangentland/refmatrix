@@ -2199,10 +2199,16 @@ def check_all(project_root: Path, *, own_manifest=None) -> CheckReport:
     ok_s, text_s = check(project_root)
     ok_a, text_a = check_artifacts(project_root)
     leg = capabilities.runtime_leg(Path(project_root), own=own_manifest)
-    text_r = "\n".join(["runtime:"] + [f"  {ln}" for ln in leg.lines] + leg.problems
+    # A file the artifact leg already failed as unreadable (a git hook at mode 000) is named
+    # there once; the runtime leg does not name it a second time (one line per file).
+    said = {ln.split()[1].rstrip(":") for ln in text_a.splitlines()
+            if not ok_a and ln.startswith("  unreadable ") and len(ln.split()) > 1}
+    problems = [ln for ln in leg.problems
+                if len(ln.split()) < 2 or ln.split()[1] not in said]
+    text_r = "\n".join(["runtime:"] + [f"  {ln}" for ln in leg.lines] + problems
                        + [f"  {leg.summary}"])
     return CheckReport(ok_s, ok_a, "\n".join(t for t in (text_s, text_a, text_r) if t),
-                       leg.ok)
+                       not leg.lines and not problems)
 
 
 def _compiled_rel() -> str:

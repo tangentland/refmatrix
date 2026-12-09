@@ -72,34 +72,10 @@ def apply(root: Path, site: str, *more, **extra):
     return run(root, site, *BASE, "--apply", *more, **extra)
 
 
-_MOD_CONFIG: "list[str]" = []
-
-
-def mod_config_dir() -> str:
-    """CF2 (task-cf2 `#risks`, "existing --check tests"): a Claude config dir whose user
-    settings load a mod serving this release's tools (`modgen.render()`'s schema), as a session
-    with the mod enabled has it. A composed project's agents list `mcp__rmx__` tools, and since
-    CF2 `--check`'s runtime leg fails a project whose sessions would not serve them (mod-off);
-    the projects here are checked for their composition, so their sessions have the mod. Built
-    once per run under the sandbox's short root; the HOME stays the sandbox's."""
-    if not _MOD_CONFIG:
-        base = iu.short_home("compmod")
-        mod = base / "mod"
-        (mod / ".claude-plugin").mkdir(parents=True)
-        (mod / ".claude-plugin" / "plugin.json").write_text(
-            json.dumps({"name": "rmx", "version": "9.8.7"}) + "\n", encoding="utf-8")
-        (mod / "src" / "generated").mkdir(parents=True)
-        (mod / "src" / "generated" / "verb-schema.json").write_text(
-            json.dumps(iu.real_verb_schema()) + "\n", encoding="utf-8")
-        (base / "claude").mkdir()
-        (base / "claude" / "settings.json").write_text(
-            json.dumps({"env": {"CLAUDE_CODE_PLUGIN_DIRS": str(mod)}}) + "\n", encoding="utf-8")
-        _MOD_CONFIG.append(str(base / "claude"))
-    return _MOD_CONFIG[0]
-
-
 def check(root: Path, site: str, **extra):
-    extra.setdefault("CLAUDE_CONFIG_DIR", mod_config_dir())
+    # CF2 (task-cf2 `#risks`): a composed project's agents list `mcp__rmx__` tools, so its
+    # sessions have the mod (`iu.mod_config_dir`), or the runtime leg fails with `mod-off`
+    extra.setdefault("CLAUDE_CONFIG_DIR", iu.mod_config_dir())
     return run(root, site, "install-hooks", "--check", **extra)
 
 

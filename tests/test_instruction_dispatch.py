@@ -859,7 +859,10 @@ def test_failures_allow_and_are_counted(case, tmp_path):
     Fold 2 (bsd-i1b3 c1 M-b): `multibyte-cut`: under LC_ALL=C a stderr line whose 200-character
     cut falls inside a 2-byte character still gives a valid UTF-8, parseable row (cause and
     count kept; a trailing partial sequence is dropped, or the cut is made in Python).
-    HEAD: no dispatcher command is generated."""
+    HEAD: no dispatcher command is generated.
+    CF2 (task-cf2 D4, Q-d): the old rmx's row is click's usage error, which reads `skew` at
+    report time, so it is said once as the hook runtime's rejected call
+    (`instructions.usage_error_line`), not as a dispatcher failure; the row is unchanged."""
     root, proj, hooks = _setup()
     if case == "bad-row":
         fails = root / iu.HOOK_FAILURES
@@ -937,8 +940,9 @@ def test_failures_allow_and_are_counted(case, tmp_path):
         assert row["stderr"].startswith("Error: xxx") and len(row["stderr"]) <= _CAUSE_CAP, (
             f"M1: the row's cause is {len(row['stderr'])} characters, over {_CAUSE_CAP}")
 
+    said_re = _SKEW_SAID_RE if case == "old-rmx" else iu.DISPATCH_FAILED_RE
     out1, _res = iu.session_report(root, hooks, proj, S)
-    said = iu.DISPATCH_FAILED_RE.findall(out1)
+    said = said_re.findall(out1)
     assert len(said) == 1, f"D8: want one dispatcher-failed line at SessionStart: {out1!r}"
     n, _since, last = said[0]
     assert int(n) == 1 and last.strip(), said
@@ -950,7 +954,12 @@ def test_failures_allow_and_are_counted(case, tmp_path):
     if case == "multibyte-cut":
         assert last.startswith("Error: xxx"), f"M-b: the report lost the cause: {last!r}"
     out2, _res = iu.session_report(root, hooks, proj, S)
-    assert not iu.DISPATCH_FAILED_RE.search(out2), f"D8: said twice for one count: {out2!r}"
+    assert not said_re.search(out2), f"D8: said twice for one count: {out2!r}"
+
+
+# CF2 (task-cf2 D4): a usage-error row's line, `instructions.usage_error_line`'s form
+_SKEW_SAID_RE = re.compile(r"rmx hooks: (\d+) calls? rejected as usage errors by the hook "
+                           r"runtime \(rmx \S+\) since (\S+) \(last: (.*)\), newest ")
 
 
 # ---- AC-9: bounded (risk 4) ----------------------------------------------------------------
