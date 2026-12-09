@@ -32,8 +32,9 @@ Effort is `medium` by role (L362).
   `#foreground`); never end the turn while it runs. Claude Code starts no turn for an idle
   agent's finished background run (its completion is only queued as a `task-notification`), so
   the agent sits idle until someone messages it: red-0904fix sat 2 h with its logs on disk.
-- The repo-wide guards ride the run whose sha the lead merges: the lanes add each test marked
-  `repo_guard` by default (the `lane-verify` skill, bug-417, L608); an earlier run passes
+- The repo-wide guards ride the run whose sha the lead merges: by default the lanes add each
+  test marked `repo_guard` whose `code` / `process` label the branch's diff touches (the
+  `lane-verify` skill, bug-417, L608), `LANE_GUARDS=all` every one; an earlier run passes
   `LANE_GUARDS=0` (L609). A verify set names only the task's tests and the importers.
 - A run that crawls with little CPU: check `pmset -g` for battery and sleep before blaming load.
 
