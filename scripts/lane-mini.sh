@@ -38,6 +38,11 @@ SLOTS=${MINI_LANE_SLOTS:-1 2}
 VENV=${MINI_LANE_VENV:-.venv-lane}
 [[ "$SLOTS" =~ ^[0-9]+( [0-9]+)*$ ]] || { echo "mini-lane: MINI_LANE_SLOTS='$SLOTS' is not a list of slot numbers — DID NOT RUN" >&2; exit 2; }
 [[ "$VENV" =~ ^[.A-Za-z0-9_-]+$ ]] || { echo "mini-lane: MINI_LANE_VENV='$VENV' is not a directory name under the slot's HOME — DID NOT RUN" >&2; exit 2; }
+# The repo guards' mode (chg-guards; below), refused before any ssh: a typo is never a mode.
+case "${LANE_GUARDS:-}" in
+  ""|0|all) ;;
+  *) echo "mini-lane: LANE_GUARDS='${LANE_GUARDS:-}' is not a mode (unset: by the branch's diff; all: every guard; 0: none) — DID NOT RUN" >&2; exit 2;;
+esac
 REPO=$(cd "${1:?repo dir}" && pwd); REF=${2:?ref}; NAME=${3:?log name}; shift 3
 ORIG_ARGS=("$@")   # bug-720: the local fallback gets the caller's args as given
 # a log name is one path component: "/" would make mktemp and `git worktree add` fail (bug-273)
@@ -106,10 +111,6 @@ GIT_SSH_COMMAND="ssh -o BatchMode=yes -o ForwardX11=no" \
 # default, as on the local lane. chg-guards (2026-12-08): by default only the guards the
 # branch's diff can turn red (repo-guards.py, by labels; line 2 says which); LANE_GUARDS=all
 # every guard (the nightly), LANE_GUARDS=0 none; any other value is refused.
-case "${LANE_GUARDS:-}" in
-  ""|0|all) ;;
-  *) echo "mini-lane: LANE_GUARDS='${LANE_GUARDS:-}' is not a mode (unset: by the branch's diff; all: every guard; 0: none) — DID NOT RUN" >&2; exit 2;;
-esac
 NGUARD=0; GUARD_NOTE=" (LANE_GUARDS=0: the run opted out)"; KIND=
 if [ "${LANE_GUARDS:-}" != 0 ]; then
   _MODE=; [ "${LANE_GUARDS:-}" = all ] && _MODE=--all

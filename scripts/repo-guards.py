@@ -169,11 +169,12 @@ def areas(spec: "tuple[str, str]") -> "frozenset[str]":
     return BOTH
 
 
-def label_gaps(files: "dict[str, str]") -> "dict[str, str]":
+def label_gaps(files: "dict[str, str]", reads: "dict | None" = None) -> "dict[str, str]":
     """{node id: why} of every marked guard whose labels are wrong: none, one not in
     `LABELS`, or a label set that does not cover the area of a read the census sees
     (`scanner_reads`; a file's mark covers each of its tests). The census test's label
-    question: a guard is added to a run by its labels, so a missing label drops it."""
+    question: a guard is added to a run by its labels, so a missing label drops it. `reads` is
+    `scanner_reads(files)` when the caller has it."""
     labelled = marked_labels(files)
     out: "dict[str, str]" = {}
     for node, labels in labelled.items():
@@ -186,11 +187,11 @@ def label_gaps(files: "dict[str, str]") -> "dict[str, str]":
         if owner in labelled and owner not in out and "code" not in labelled[owner]:
             out[owner] = (f"runs repo code ({node.split('::', 1)[-1]} {w}), so a code change "
                           f"can turn it red, but is labelled {labelled[owner]}")
-    for node, reads in scanner_reads(files).items():
+    for node, seen in (scanner_reads(files) if reads is None else reads).items():
         owner = node if node in labelled else node.split("::", 1)[0]
         if owner not in labelled or owner in out:
             continue
-        for spec, where in reads.items():
+        for spec, where in seen.items():
             missing = areas(spec) - set(labelled[owner])
             if missing:
                 out[owner] = (f"reads {_show(spec)} ({where}), a {'/'.join(sorted(missing))} "
@@ -278,11 +279,13 @@ def _show(spec: "tuple[str, str]") -> str:
                               else f"/**{suffix}" if suffix else "")
 
 
-def unmarked_scanners(files: "dict[str, str]") -> "dict[str, str]":
+def unmarked_scanners(files: "dict[str, str]", reads: "dict | None" = None) -> "dict[str, str]":
     """{node id: where it lists the tree} of every scanner (`scanner_nodes`) that carries no
-    `repo_guard` mark, on itself or on its file. The census test's one question."""
+    `repo_guard` mark, on itself or on its file. The census test's first question; `reads` is
+    `scanner_reads(files)` when the caller has it."""
     marked = marked_nodes(files)
-    return {node: where for node, where in scanner_nodes(files).items()
+    reads = scanner_reads(files) if reads is None else reads
+    return {node: next(iter(r.values())) for node, r in reads.items()
             if node not in marked and node.split("::", 1)[0] not in marked}
 
 

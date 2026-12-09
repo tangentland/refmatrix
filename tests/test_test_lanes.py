@@ -373,7 +373,7 @@ _GUARD_CASE = '''"""bug-417 fixture: a marked repo-wide guard, and an unmarked t
 import pytest
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code")
 def test_reads_the_tree():
     pass
 
@@ -384,9 +384,7 @@ def test_not_a_guard():
 
 
 _TRIVIAL_NODE = "tests/test_trivial.py::test_nothing"
-_GUARDS_LINE_FILE = "# local-lane repo guards added: 1 by scripts/repo-guards.py"
 _GUARDS_LINE_NODE = "# local-lane repo guards added: 0 (node-only run: not a verify run)"
-_GUARDS_LINE_NAMED = "# local-lane repo guards added: 0 by scripts/repo-guards.py"
 _GUARDS_LINE_FILTERED = "# local-lane repo guards added: 0 (filtered run: not a verify run)"
 # L608 (0940-CF1): `LANE_GUARDS=0` is a task run's one opt-out, and line 2 says so. The note is
 # the one text both lanes print after their `repo guards added: 0`
@@ -395,58 +393,102 @@ _OPT_OUT_NOTE = " (LANE_GUARDS=0: the run opted out)"
 _GUARDS_LINE_OPT_OUT = "# local-lane repo guards added: 0" + _OPT_OUT_NOTE
 
 
-@pytest.mark.parametrize("named,guards,added,tally,line2", [
-    (("tests/test_trivial.py",), None, True, "2 passed", _GUARDS_LINE_FILE),
-    (("tests/test_trivial.py",), "0", False, "1 passed", _GUARDS_LINE_OPT_OUT),
-    (("tests/test_trivial.py",), "1", True, "2 passed", _GUARDS_LINE_FILE),
-    (("tests/test_trivial.py", "tests/test_guard_case.py"), "1", False, "3 passed",
-     _GUARDS_LINE_NAMED),
-    ((_TRIVIAL_NODE, "-x"), "1", False, "1 passed", _GUARDS_LINE_NODE),
-    ((_TRIVIAL_NODE, "tests/test_plain_case.py"), "1", True, "3 passed", _GUARDS_LINE_FILE),
-    (("tests/test_trivial.py", "-k", "nothing"), "1", False, "1 passed", _GUARDS_LINE_FILTERED),
-], ids=["task-run", "opt-out", "guard-not-named", "guard-file-named", "node-only", "node-and-file",
-        "filtered"])
-def test_a_slot_run_carries_every_marked_repo_guard(tmp_path, named, guards, added, tally,
-                                                     line2):
-    """L608 (0940-CF1, amends process v2's "no repo guards"): a task run carries the repo
-    guards by default, `LANE_GUARDS` unset (`task-run`: line 2 names a non-zero count), and
-    `LANE_GUARDS=0` is its one opt-out, which line 2 says (`opt-out`). `28075b0f`: a task run
-    added 0 guards unless `LANE_GUARDS=1`, and `0` was not named on line 2.
-    bug-417, with the guards on: whatever files a group run names, the slot's pytest also
-    gets every test marked `repo_guard` at the run's sha (`scripts/repo-guards.py`), so a verify set cannot omit a
-    repo-wide guard; a guard whose file the run already names is not passed twice.
-    Amendment 3: a run whose args name no whole file (node ids only: a red, mutant or
-    seen-failing run, seconds long) gets none, and the log's second line says why; a run that
-    names one file beside node ids is a file run and gets them. The args decide, no flag.
-    bsd-0900's confirm S1: a file run with `-k`, `-m`, `--deselect` or `--ignore` would drop
-    the guards it was given yet count them on line 2, so it gets none and says it is not a
-    verify run. `fbc1ad46`: the slot runs only the named files; `6ad438ac`: a node-only run gets
-    them too; `1fc098e9`: a `-k` file run gets them."""
-    tree = sht.build(tmp_path / "repo", {"test_trivial.py": "case_trivial",
-                                         "test_plain_case.py": "case_trivial"})
+def _branch_repo(root: Path, cases: "dict[str, str]", change: str) -> "tuple[Path, str, str]":
+    """A throwaway checkout with `cases` (tests/<name>: text) committed on master and a task
+    branch whose one commit adds `change`, so the lanes' diff mode has a branch to read:
+    (tree, master's sha, the task's sha)."""
+    tree = sht.build(root, {"test_trivial.py": "case_trivial", "test_plain_case.py": "case_trivial"})
     (tree / ".venv-eval").unlink()
-    (tree / "tests" / "test_guard_case.py").write_text(_GUARD_CASE)
-    _git(tree, "init", "-q")
+    for name, text in cases.items():
+        (tree / "tests" / name).write_text(text)
+    _git(tree, "init", "-q", "-b", "master")
     _git(tree, "add", "-A")
     _git(tree, "commit", "-q", "-m", "guard fixture")
-    sha = _git(tree, "rev-parse", "HEAD")
+    base = _git(tree, "rev-parse", "HEAD")
+    _git(tree, "checkout", "-q", "-b", "task")
+    (tree / change).parent.mkdir(parents=True, exist_ok=True)
+    (tree / change).write_text("# the task's change\n")
+    _git(tree, "add", "-A")
+    _git(tree, "commit", "-q", "-m", "the task's change")
+    return tree, base, _git(tree, "rev-parse", "HEAD")
+
+
+def _guards_line(why: str, added: int, lane: str = "local") -> str:
+    return f"# {lane}-lane repo guards added: {added} by scripts/repo-guards.py ({why})"
+
+
+@pytest.mark.parametrize("named,guards,change,added,tally,why", [
+    (("tests/test_trivial.py",), None, "scripts/touch.sh", True, "2 passed", "diff"),
+    (("tests/test_trivial.py",), None, "docs/touch.md", False, "1 passed", "diff"),
+    (("tests/test_trivial.py",), "all", "docs/touch.md", True, "2 passed", "all"),
+    (("tests/test_trivial.py",), "0", "scripts/touch.sh", False, "1 passed", _GUARDS_LINE_OPT_OUT),
+    (("tests/test_trivial.py", "tests/test_guard_case.py"), None, "scripts/touch.sh", False,
+     "3 passed", "diff"),
+    ((_TRIVIAL_NODE, "-x"), "all", "scripts/touch.sh", False, "1 passed", _GUARDS_LINE_NODE),
+    ((_TRIVIAL_NODE, "tests/test_plain_case.py"), "all", "scripts/touch.sh", True, "3 passed",
+     "all"),
+    (("tests/test_trivial.py", "-k", "nothing"), "all", "scripts/touch.sh", False, "1 passed",
+     _GUARDS_LINE_FILTERED),
+], ids=["code-diff-takes-the-code-guard", "text-diff-leaves-it-out", "all", "opt-out",
+        "guard-file-named", "node-only", "node-and-file", "filtered"])
+def test_a_slot_run_carries_every_marked_repo_guard(tmp_path, named, guards, change, added,
+                                                     tally, why):
+    """chg-guards (amends L608 / L609's "every guard on the final run": a guarded run took
+    14-19 min): with `LANE_GUARDS` unset a run carries the marked guards the branch's diff can
+    turn red (`scripts/repo-guards.py`, by each guard's labels): a `code` guard comes with a
+    code change (`scripts/touch.sh`) and stays out of a text-only one (`docs/touch.md`).
+    `LANE_GUARDS=all` carries every guard whatever the diff; `LANE_GUARDS=0` none, and line 2
+    says so. Line 2 names the diff base, the count and why. `2db3faf3`: every guard, whatever
+    the diff. bug-417: a guard whose file the run already names is not passed twice.
+    Amendment 3: a run whose args name no whole file (node ids only: a red, mutant or
+    seen-failing run, seconds long) gets none, and the log's second line says why; a run that
+    names one file beside node ids is a file run and gets them. bsd-0900's confirm S1: a file
+    run with `-k`, `-m`, `--deselect` or `--ignore` gets none and says it is not a verify run."""
+    tree, base, sha = _branch_repo(tmp_path / "repo", {"test_guard_case.py": _GUARD_CASE}, change)
     slots = _Slots(tmp_path)
-    name = f"guards-{len(named)}-{int(added)}-{guards or 'task'}"
+    name = f"guards-{len(named)}-{int(added)}-{guards or 'diff'}"
     r = slots.run(tree, sha, name, *named, group="A", guards=guards)
     assert r.returncode == 0, (r.stdout + r.stderr)[-3000:]
     cmd = slots.slot_calls()[0][1]
     node = "tests/test_guard_case.py::test_reads_the_tree"
     assert (node in cmd) is added, f"guard node {'missing from' if added else 'added to'}: {cmd}"
+    already = int("tests/test_guard_case.py" in named)
+    chosen = int(added) + already
+    line2 = {"diff": _guards_line(f"diff {base[:8]}..{sha[:8]}: 1 paths changed "
+                                  f"({'code' if change.startswith('scripts') else 'process'}); "
+                                  f"{chosen} of 1 marked guards, {already} already named",
+                                  int(added)),
+             "all": _guards_line(f"LANE_GUARDS=all: every guard, 1 of 1 marked guards, "
+                                 f"{already} already named", int(added))}.get(why, why)
     log = (_review(tree) / f"{name}.log").read_text().splitlines()
     assert log[1] == line2, f"log line 2: {log[1]!r}, want {line2!r}"
     assert log[-1] == "exit 0" and any(tally in ln for ln in log), log[-5:]
+
+
+@pytest.mark.parametrize("script", ["lane-local.sh", "lane-mini.sh"])
+def test_a_guard_mode_the_lanes_do_not_know_is_refused(tmp_path, script):
+    """chg-guards: `LANE_GUARDS` is unset (by the diff), `all` or `0`; any other value (the old
+    `LANE_GUARDS=1` opt-in among them) is refused before a slot or the mini is reached, exit 2,
+    DID NOT RUN, so a typo never runs as some other mode. Only `sudo` and `ssh` are faked."""
+    tree, _base, sha = _branch_repo(tmp_path / "repo", {}, "docs/touch.md")
+    slots_ = _Slots(tmp_path)
+    rec = tmp_path / "ssh-calls"
+    rec.mkdir()
+    ssh = slots_.bindir / "ssh"
+    ssh.write_text(_FAKE_SSH.replace("@REC@", str(rec)).replace("@BARE@", str(tmp_path / "no")))
+    ssh.chmod(0o755)
+    r = slots_.run(tree, sha, "bad-mode", "tests/test_trivial.py", group="A", guards="1",
+                   script=_REPO / "scripts" / script)
+    assert r.returncode == 2 and "DID NOT RUN" in r.stderr and "not a mode" in r.stderr, \
+        (r.returncode, r.stderr[-2000:])
+    assert slots_.calls() == [] and list(rec.iterdir()) == [], "a slot or the mini was reached"
 
 
 _FAILING_GUARD = '''"""0940-CF1 fixture: a marked repo-wide guard that fails, as bug-701's did on master."""
 import pytest
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code")
 def test_guard_fails():
     assert False, "planted repo guard failure"
 '''
@@ -454,23 +496,21 @@ def test_guard_fails():
 
 def test_a_task_run_fails_on_a_failing_repo_guard(tmp_path):
     """L608 (0940-CF1; the PATTERN's sightings bug-416, bug-699, bug-701, 634-B2): a task run
-    (its own file named, `LANE_GUARDS` unset) carries the marked repo guards, so a change that
+    (its own file named, `LANE_GUARDS` unset, a code change: `src/touch.py`) carries the marked
+    `code` guards, so a change that
     turns one red fails the task's own run, which names the guard, instead of merging green and
     leaving master red until the release's full suite. `28075b0f`: the run added no guard and
     exited 0."""
-    tree = sht.build(tmp_path / "repo", {"test_trivial.py": "case_trivial"})
-    (tree / ".venv-eval").unlink()
-    (tree / "tests" / "test_guard_fail.py").write_text(_FAILING_GUARD)
-    _git(tree, "init", "-q")
-    _git(tree, "add", "-A")
-    _git(tree, "commit", "-q", "-m", "a failing marked guard")
-    sha = _git(tree, "rev-parse", "HEAD")
+    tree, base, sha = _branch_repo(tmp_path / "repo", {"test_guard_fail.py": _FAILING_GUARD},
+                                   "src/touch.py")
     slots = _Slots(tmp_path)
     r = slots.run(tree, sha, "guards-failing", "tests/test_trivial.py", group="A")
     log = (_review(tree) / "guards-failing.log").read_text().splitlines()
     assert r.returncode != 0, (
         f"a task run passed over a failing repo guard: exit {r.returncode}, line 2 {log[1]!r}")
-    assert log[1] == _GUARDS_LINE_FILE, f"log line 2: {log[1]!r}, want {_GUARDS_LINE_FILE!r}"
+    want = _guards_line(f"diff {base[:8]}..{sha[:8]}: 1 paths changed (code); 1 of 1 marked "
+                        "guards, 0 already named", 1)
+    assert log[1] == want, f"log line 2: {log[1]!r}, want {want!r}"
     assert any("FAILED tests/test_guard_fail.py::test_guard_fails" in ln for ln in log), log[-8:]
     assert log[-1] == "exit 1" and any("1 failed, 1 passed" in ln for ln in log), log[-5:]
 
@@ -493,7 +533,8 @@ def test_a_run_whose_repo_guards_cannot_be_listed_does_not_run(tmp_path):
     _git(tree, "commit", "-q", "-m", "an unparsable marked guard")
     sha = _git(tree, "rev-parse", "HEAD")
     slots = _Slots(tmp_path)
-    r = slots.run(tree, sha, "guards-unlisted", "tests/test_trivial.py", group="A", guards="1")
+    r = slots.run(tree, sha, "guards-unlisted", "tests/test_trivial.py", group="A",
+                  guards="all")
     assert r.returncode == 2 and "DID NOT RUN" in r.stderr, \
         f"exit {r.returncode}:\n{(r.stdout + r.stderr)[-3000:]}"
     assert "repo-guards: tests/test_broken_guard.py does not parse at" in r.stderr, r.stderr
@@ -506,7 +547,8 @@ _FAKE_SSH = r'''#!/bin/bash
 # fake ssh (tests/test_test_lanes.py, bug-720; workflow/test_mock_registry.md): records each
 # call's argv (NUL-separated, one file per call). `true` (the reachability probe) succeeds; a
 # git push's receive-pack runs against a local bare repo; a slot's `bash -s` finds every slot
-# busy (exit 75, lockf -t 0's EX_TEMPFAIL). Anything else is refused.
+# busy (exit 75, lockf -t 0's EX_TEMPFAIL), its script kept beside the calls as <rec>.stdin-<n>.
+# Anything else is refused.
 REC=@REC@
 BARE=@BARE@
 n=$(ls "$REC" | wc -l | tr -d ' ')
@@ -523,7 +565,7 @@ cmd="$*"
 case "$cmd" in
   true) exit 0 ;;
   *git-receive-pack*) exec git receive-pack "$BARE" ;;
-  "bash -s") cat > /dev/null; exit 75 ;;
+  "bash -s") cat > "$REC.stdin-$n"; exit 75 ;;
 esac
 echo "fake ssh: unexpected command: $cmd" >&2
 exit 1
@@ -577,6 +619,37 @@ def test_a_busy_mini_falls_back_to_a_local_slot(tmp_path, slots, falls_back):
         f"head line: {log[0]!r}"
     assert log[1] == _GUARDS_LINE_OPT_OUT, log[1]
     assert log[-1] == "exit 0" and any("1 passed" in ln for ln in log), log[-5:]
+
+
+def test_the_nightly_carries_every_repo_guard(tmp_path):
+    """chg-guards item 3: a task run carries only the guards its diff can turn red, so the
+    nightly (`scripts/nightly-suite.sh`, the mini's `rmxtest3`) runs master with
+    `LANE_GUARDS=all` and line 2 of its log says so: drift no diff touched shows within a day.
+    Run through the nightly's entry point; only `ssh` is faked (every slot busy: the script the
+    mini slot would run is kept), so the nightly writes its "Did not run" note and exits 3.
+    `2db3faf3`: the nightly passed no mode, and line 2 read as a diff of master with itself."""
+    tree, base, _sha = _branch_repo(tmp_path / "repo", {"test_guard_case.py": _GUARD_CASE},
+                                    "docs/touch.md")
+    slots_ = _Slots(tmp_path)
+    rec, bare = tmp_path / "ssh-calls", tmp_path / "mirror.git"
+    rec.mkdir()
+    subprocess.run(["git", "init", "-q", "--bare", str(bare)], check=True)
+    ssh = slots_.bindir / "ssh"
+    ssh.write_text(_FAKE_SSH.replace("@REC@", str(rec)).replace("@BARE@", str(bare)))
+    ssh.chmod(0o755)
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("LANE_", "MINI_LANE_",
+                                                                     "NIGHTLY_"))}
+    env.update(PATH=f"{slots_.bindir}{os.pathsep}{env.get('PATH', '')}", LANE_GROUP="A",
+               LANE_HOLD_ROOT=str(slots_.holds), NIGHTLY_REPO=str(tree), NIGHTLY_WAIT_S="0")
+    r = subprocess.run([str(_REPO / "scripts" / "nightly-suite.sh")], capture_output=True,
+                       text=True, env=env, timeout=_LANE_HANG_GUARD_S)
+    assert r.returncode == 3 and "Did not run" in r.stderr, (r.returncode, r.stderr[-2000:])
+    sent = [p.read_text() for p in sorted(tmp_path.glob("ssh-calls.stdin-*"))]
+    assert sent, f"no slot script reached the mini: {sorted(p.name for p in rec.iterdir())}"
+    want = _guards_line("LANE_GUARDS=all: every guard, 1 of 1 marked guards, 1 already named", 0,
+                        "mini")
+    assert f'echo "{want}"' in sent[0], [ln for ln in sent[0].splitlines() if "guards" in ln]
+    assert f"sha={base}" in sent[0] or base in sent[0], "the nightly did not run master"
 
 
 def test_a_local_run_refuses_fallback_knobs_it_did_not_get_from_the_mini(tmp_path):
@@ -645,11 +718,16 @@ _LANE_GUARDS_TEST = re.compile(
     r'"?\$\{?LANE_GUARDS(?::-([^}"]*))?\}?"?\s*(!=|==|=)\s*"?([^"\s\]]*)"?')
 
 
+# The values a lane compares `LANE_GUARDS` with (chg-guards): `0` (none) and `all` (every
+# guard); unset is the diff mode.
+_GUARD_MODES = ("0", "all")
+
+
 def _lanes_keeping_the_opt_in(scripts: "dict[str, str]") -> "list[str]":
     """L608 (0940-CF1): each verify lane whose code (comment lines dropped) does not run the
     repo guards by default with `LANE_GUARDS=0` as the one opt-out: a `LANE_GUARDS` test that
-    compares with anything but `0` (the old `= 1` opt-in), a `${LANE_GUARDS:-0}` default, no
-    `LANE_GUARDS` test at all, or no line-2 opt-out note (`_OPT_OUT_NOTE`)."""
+    compares with anything but `0` or `all` (the old `= 1` opt-in), a `${LANE_GUARDS:-0}`
+    default, no `LANE_GUARDS` test at all, or no line-2 opt-out note (`_OPT_OUT_NOTE`)."""
     bad = []
     for name in ("lane-local.sh", "lane-mini.sh"):
         code = "\n".join(ln for ln in scripts[name].splitlines()
@@ -658,7 +736,7 @@ def _lanes_keeping_the_opt_in(scripts: "dict[str, str]") -> "list[str]":
         if not tests:
             bad.append(f"{name}: no LANE_GUARDS=0 opt-out")
         bad += [f"{name}: LANE_GUARDS test {op} {value!r} (default {default!r})"
-                for default, op, value in tests if value != "0" or default == "0"]
+                for default, op, value in tests if value not in _GUARD_MODES or default == "0"]
         if _OPT_OUT_NOTE not in code:
             bad.append(f"{name}: no line-2 opt-out note {_OPT_OUT_NOTE!r}")
     return bad

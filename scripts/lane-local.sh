@@ -39,6 +39,12 @@ REPO=$(cd "${1:?repo dir}" && pwd); REF=${2:?ref}; NAME=${3:?log name}; shift 3
 NAME=$(printf '%s' "$NAME" | tr '/ ' '--')
 [ $# -gt 0 ] || { echo "local-lane: no test files given" >&2; exit 2; }
 SHA=$(git -C "$REPO" rev-parse --verify "$REF^{commit}") || { echo "local-lane: bad ref $REF" >&2; exit 2; }
+# The repo guards' mode (chg-guards; below), refused before anything starts.
+case "${LANE_GUARDS:-}" in
+  ""|0|all) ;;
+  *) echo "local-lane: LANE_GUARDS='${LANE_GUARDS:-}' is not a mode (unset: by the branch's diff; all: every guard; 0: none) — DID NOT RUN" >&2; exit 2;;
+esac
+
 # The lane already passes `-q -p no:cacheprovider`. A caller's own `-q` made it `-qq`, which drops
 # the test runner's summary line, so reports were counted from progress dots (bug-341,
 # 2026-11-26). Those two are dropped from the caller's args; every other argument passes through.
@@ -101,11 +107,7 @@ esac
 # diff (git merge-base master <sha>..<sha>) can turn red, by each guard's labels (`code`,
 # `process`) and the reads the census sees; repo-guards.py says which on line 2.
 # LANE_GUARDS=all adds every guard (the nightly, the release); LANE_GUARDS=0 adds none (a run
-# before the final one, L609). Any other value is refused: a typo is never a mode.
-case "${LANE_GUARDS:-}" in
-  ""|0|all) ;;
-  *) echo "local-lane: LANE_GUARDS='${LANE_GUARDS:-}' is not a mode (unset: by the branch's diff; all: every guard; 0: none) — DID NOT RUN" >&2; exit 2;;
-esac
+# before the final one, L609). Any other value is refused (above): a typo is never a mode.
 NGUARD=0; GUARD_NOTE=" by scripts/repo-guards.py"
 if [ "$GROUP" = FULL ]; then
   GUARD_NOTE=" (FULL: the whole suite)"
