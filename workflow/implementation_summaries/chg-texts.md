@@ -107,6 +107,14 @@ only) were rewritten at the same versions. Their installed copies were replaced 
 `--force` under the throwaway HOME, because their earlier bytes matched no row any more.
 {#final-fixes-body}
 
+## Tests {#tests}
+
+Run of record, guards on (L609): `chg-texts-final2` at `3093a778`, 1146 passed, 1 skipped,
+1 xfailed. It ran the files that failed in `chg-texts-final` at `3b251f0b` (`#final-fixes`) and
+the stance guard's file, `tests/test_repo_hooks_in_sync.py`, with the repo guards.
+`chg-texts-final` also ran `tests/test_instruction_checks.py`, `tests/test_composition.py`,
+`tests/test_install_commands_user_level.py` and `tests/test_docs_generated.py`, which passed.
+
 ## Self-audit {#self-audit}
 
 ```
