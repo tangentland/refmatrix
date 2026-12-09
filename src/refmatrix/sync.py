@@ -384,6 +384,10 @@ def _sync_paths(
     # the delta is this sync's, reported and logged like a vector-delete failure.
     kept0 = getattr(s, "memory_anchors_kept", 0)
     touched_existing: list[Path] = []
+    # The on-disk mtime of each path the walk took, read BEFORE any pass reads its text, for
+    # `_stamp_touched` (bug-541): an edit landing mid-sync then leaves the path stale, never
+    # stamped over unread content.
+    walk_mtimes: dict[str, float] = {}
     gmd_paths: list[Path] = []
     # [path, error] per path refused by `MemoryOwnershipError` (26.2 r2 #s2-1)
     refused: list[list[str]] = []
@@ -440,6 +444,11 @@ def _sync_paths(
                 # on it (`raise_if_refused`, the daemon's recorded sync error).
                 refused.append([str(ap), str(exc)])
                 continue
+            if outcome in ("gmd", "added", "updated"):
+                try:
+                    walk_mtimes[str(ap)] = ap.stat().st_mtime
+                except OSError:
+                    pass    # gone mid-walk: no stamp, so the next sync purges it
             if outcome == "purged":
                 purged += 1
             elif outcome == "skipped_unchanged":
@@ -556,6 +565,12 @@ def _sync_paths(
             if records and not cancelled:
                 bulk_apply_records(s, records)
 
+        # Every touched path is stamped here, once, in the batch's transaction (bug-541). A
+        # cancelled batch stamps nothing: its paths stay behind, and `unfinished` below re-queues
+        # them.
+        if not cancelled and not _cancelled():
+            _stamp_touched(s, touched_existing, walk_mtimes)
+
     # A cancel can also stop a touched path's later pass (the markdown semantic pass that
     # stamps it): such a path is `unfinished`, and is re-queued with the unstarted ones, so no
     # cancelled path waits for its next edit (bug-669).
@@ -594,6 +609,30 @@ def _sync_paths(
         + gmd_tokens
     )
     return report
+
+
+def _stamp_touched(s: Store, touched: "list[Path]", walk_mtimes: "dict[str, float]") -> None:
+    """Stamp each path `_sync_paths` synced (`mark_tracked` at the mtime the walk read), so
+    `rmx stats --stale` (`mtime > last_synced`) stops listing it and the next sync's
+    unchanged-skip can see it.
+
+    Why (bug-541, 2026-12-04, seen again 2026-12-08): a GMD `.md` was stamped only by its
+    semantic pass's record (`ingest_records.apply_record`), and a pass that builds no record
+    stamps nothing. 0.93.2's ADR lookup found no GMD ADR's doc row, so `_build_adr_record`
+    returned None: `rmx sync -f docs/adr/0007-...` re-indexed the text (its `#amend-16`
+    resolved) and left `last_synced` at 2026-12-02, listed stale on every sync. master's
+    lookup (d69e0976) finds the row, yet an ADR whose status weighs 0 (Superseded,
+    Deprecated, Rejected) and every `.gmd` file (no semantic pass) still got no stamp. The
+    stamp is now this one step for every touched path; the passes' own stamps are no-ops
+    beside it. A path a pass already stamped at a newer mtime (edited mid-sync and read
+    again) keeps it."""
+    for ap in touched:
+        m = walk_mtimes.get(str(ap))
+        if m is None:
+            continue
+        cur = s.get_tracked_mtime(str(ap))
+        if cur is None or cur < m:
+            s.mark_tracked(str(ap), m)
 
 
 def _relpath(ap: Path, root: Path) -> str:
