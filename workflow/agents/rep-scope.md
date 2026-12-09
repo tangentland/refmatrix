@@ -167,7 +167,9 @@ limits: tool_calls=1100 active_min=520
   graph creates edges between files based on called class/functions/methods". In A2's L and H,
   and in a re-run of G2 (as G2-file), the code side is a file graph: one node per `src` file,
   an edge A → B when code in A calls a class, function or method defined in B, weighted by the
-  number of distinct such symbols. The cue's named `src` files are the code seeds directly. In
+  number of distinct such symbols; an import of B by A (the user: "or imports") is an edge
+  too, weight 1 when no call joins them. Report edge counts by kind (calls, imports, both).
+  The cue's named `src` files are the code seeds directly. In
   L a file node's vector is TF-IDF over the file's identifiers (definitions and calls), so a
   lesson's lexical edge lands on the file. Report G2-file beside G2 (function level, as run),
   and if your A2 `#prereg` is already committed, add this as a dated addendum before L or H
