@@ -1066,9 +1066,12 @@ def short_home(prefix: str) -> Path:
 def cf2_env(root: Path, home: Path, **over) -> dict:
     """The env of a child `rmx`, and of the generated commands it runs, in the HOME `home`: its
     own Claude config dir (the user settings `rmx mod enable` writes), `upgrade.deploy_root`'s
-    default (`<home>/refmatrix`), and no plugin dirs inherited from the runner. `over` as
-    `hook_env` (None drops a key)."""
+    default (`<home>/refmatrix`), the search scripts under `<home>/.claude/hooks` (the conftest's
+    per-test `RMX_CLAUDE_HOOKS_DIR` redirected there: a redirected dir passes bug-008's
+    foreign-tree refusal), and no plugin dirs inherited from the runner. `over` as `hook_env`
+    (None drops a key)."""
     base = {"HOME": str(home), "CLAUDE_CONFIG_DIR": str(Path(home) / ".claude"),
+            "RMX_CLAUDE_HOOKS_DIR": str(Path(home) / ".claude" / "hooks"),
             "RMX_DEPLOY_ROOT": None, "CLAUDE_CODE_PLUGIN_DIRS": None}
     base.update(over)
     return hook_env(root, **base)
