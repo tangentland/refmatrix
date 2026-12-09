@@ -139,7 +139,12 @@ near or at a limit and `watch` exits on a new stop. L403; `src/refmatrix/agent_l
 There is no `lane_runs` or `commits` limit (L610 cut 2, 2026-12-08): the watch's slot and run
 lines are the check on lane load. A brief's `lane_runs=` or `commits=` key is accepted and
 ignored, and the agent is told so once; each call's commit and lane start are still counted in
-its row, as the flow report's measures.
+its row, as the flow report's measures. An agent gets at most 4 rounds (L612, 2026-12-08): its
+rounds are 1 (the dispatch) plus each column-0 `- **A<n>` entry below `## Amendments`, outside a
+code fence (a `Raise`, `Ruling` or `Correction` entry is no round). At a 5th round every tool but
+`SendMessage` is denied with one reason line (report what is done and stop; the lead gives new
+work to a fresh agent from the brief), a `rounds` stop row is written, and no `limits:` line
+lifts it; the snapshot's limit line shows `rounds r/4`.
 
 Every dispatch states its limits (bug-467, L416). The main session's `Agent` call whose prompt
 names a brief (the first `workflow/agents/<x>.md`, the launch row's rule) that has no column-0

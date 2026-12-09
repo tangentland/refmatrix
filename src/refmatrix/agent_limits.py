@@ -10,6 +10,15 @@ accepted and ignored (old briefs keep parsing), and the agent is told so once (`
 `retired_notice`). A call's commit and lane start are still counted in its row: they are the
 flow report's and the limits review's measures, not limits.
 
+L612 (the user, 2026-12-08: "we should cap agents to 3-4 rounds total so they don't cycle
+indefinitely burning context"): an agent gets at most `MAX_ROUNDS` rounds. Its rounds are 1 (the
+dispatch) plus each work amendment of its brief, a column-0 line `- **A<n>` below
+`## Amendments` outside a code fence (`count_rounds`); a `Raise`, `Ruling` or `Correction`
+entry is no round. Past the cap every tool but `SendMessage` is denied, as at any limit, with
+one reason line (`_rounds_reason`): report what is done and stop; the lead gives new work to a
+fresh agent from the brief. No `limits:` line raises it. Why: a resumed agent carries its whole
+transcript into every turn (green-0940cf reached six rounds, chg-lc nine).
+
 Why. L403: "we need guards in place to stop agents from looping uncontrolled - limits on number of
 commits, time, etc". The churn behind it built up over fold rounds (two runs of 10 rounds, no
 round extreme), so the counts are per `agent_id` over the agent's whole brief, never per round.
@@ -30,7 +39,8 @@ units decided):
 
 State is the file's rows, never a latch: a raise (a `limits:` line below `## Amendments`) frees
 the agent on its next call. Rows are `{t, commit, lane}` (a counted call), `{t, stop, n, max}`
-(the first deny after the last counted call; `stop` is the limit's name), `{t, denied}` (each
+(the first deny after the last counted call, or the first naming another limit; `stop` is the
+limit's name, `rounds` for L612's cap), `{t, denied}` (each
 later denied call), `{t, notice, n, max}` (the near-limit notice for limit `notice` at `max`
 was delivered; `{t, notice: "retired", keys}` is L610's line, said once) and `{t, problem}` (a
 bad `limits:` line of the brief, said once: bug-548).
@@ -81,6 +91,8 @@ RETIRED_NOTICE = "retired"               # the `notice` value of that line's row
 GAP_CAP_S = 600                 # the longest a foreground call can run (D2)
 NEAR = 0.8                      # the near-limit notice's fraction of a limit (L558)
 SEND_MESSAGE = "SendMessage"    # the one tool an agent keeps at a limit (D5)
+ROUNDS = "rounds"               # L612's cap: the `stop` name of its rows
+MAX_ROUNDS = 4                  # L612: the dispatch plus at most 3 work amendments
 EDIT_TOOLS = ("Edit", "Write", "MultiEdit", "NotebookEdit")
 # D4: the review class; every other type, and an agent with no launch row, is build.
 REVIEW_TYPES = frozenset((
@@ -93,6 +105,7 @@ DEFAULTS = {
 _AMENDMENTS_RE = re.compile(r"^##\s+Amendments\b")
 _LIMIT_VALUE_RE = re.compile(r"^(?:0|[1-9][0-9]*)$")   # 0 = none allowed (bug-548)
 _FENCE_RE = re.compile(r"^(```|~~~)")
+_ROUND_RE = re.compile(r"^- \*\*A[0-9]")   # a work amendment (L612); Raise etc. not
 _LANE_SCRIPTS = ("lane-local.sh", "lane-mini.sh")
 _TIMEOUT_OPT_ARG = ("-k", "-s", "--kill-after", "--signal")
 _REDIRECT_RE = re.compile(r"^(?:\d*[<>]|&>)")
@@ -175,6 +188,25 @@ def parse_brief_limits(text: str) -> "tuple[dict[str, int], list[str], list[str]
                 out[key] = int(val)
                 key_problems.pop(key, None)     # the later valid line decides the key
     return out, problems + [p for ps in key_problems.values() for p in ps], retired
+
+
+def count_rounds(text: str) -> int:
+    """L612: the brief's rounds, 1 (the dispatch) plus each work amendment: a column-0 line
+    `- **A<n>` (any `n`) below the first `## Amendments` heading, outside a code fence. Any other
+    amendment label (`Raise`, `Ruling`, `Correction`) is no round: it changes no work. A brief
+    with no `## Amendments` is round 1."""
+    lines = text.splitlines()
+    amend = next((i for i, ln in enumerate(lines) if _AMENDMENTS_RE.match(ln)), None)
+    if amend is None:
+        return 1
+    fence = False
+    rounds = 1
+    for i, ln in enumerate(lines):
+        if _FENCE_RE.match(ln):
+            fence = not fence
+        elif not fence and i > amend and _ROUND_RE.match(ln):
+            rounds += 1
+    return rounds
 
 
 def has_limits_line(text: str) -> bool:
@@ -281,7 +313,8 @@ def stopped_state(rows: "list[dict]") -> "tuple[dict | None, int]":
 class Resolved:
     """An agent's limits: `limits` (every `KEYS` key), `name`, `brief` (as the launch row stored
     it, or None), `cls`, `brief_path`, `failures` (what could not be read: the call is allowed)
-    and `retired` (the `RETIRED_KEYS` its brief names, L610 cut 2)."""
+    `retired` (the `RETIRED_KEYS` its brief names, L610 cut 2) and `rounds` (L612; 1 when the
+    brief cannot be read)."""
     agent_id: str
     name: str
     cls: str = "build"
@@ -291,6 +324,7 @@ class Resolved:
     failures: "list[str]" = field(default_factory=list)
     problems: "list[str]" = field(default_factory=list)   # the brief's limits lines (bug-548)
     retired: "list[str]" = field(default_factory=list)    # L610 cut 2
+    rounds: int = 1                                       # L612 (`count_rounds`)
     degraded: bool = False
 
 
@@ -344,6 +378,7 @@ def resolve(root: Path, agent_id: str) -> Resolved:
             found, problems, res.retired = parse_brief_limits(text)
             res.limits.update(found)
             res.problems = [f"{res.brief_path}: {p}" for p in problems]
+            res.rounds = count_rounds(text)
     return res
 
 
@@ -364,6 +399,17 @@ def _reason(name: str, limit: str, n: float, mx: int, brief: "str | None") -> st
             f"\"LIMIT {head}\", then name any background run still going and, if the work "
             f"needs more, ask for a raise: {RAISE_REQUEST}. Do not retry. Only an amendment to "
             "your brief raises a limit.")
+
+
+def _rounds_reason(name: str, rounds: int, brief: "str | None") -> str:
+    """L612's one reason line: the round count, the cap, and what to do. No raise request: no
+    `limits:` line raises the cap."""
+    head = f"{ROUNDS} {rounds}/{MAX_ROUNDS}"
+    return (f"[rmx limit] {name}: {head} ({brief or 'no brief'}). L612 caps an agent at "
+            f"{MAX_ROUNDS} rounds (the dispatch and each `- **A<n>` amendment; a Raise, Ruling or "
+            f"Correction is no round): every tool except {SEND_MESSAGE} is denied. Report what is "
+            f"done and stop, the first line \"LIMIT {head}\"; the lead gives new work to a fresh "
+            "agent from your brief.")
 
 
 def retired_notice(name: str, keys: "list[str]", brief: "str | None") -> str:
@@ -515,13 +561,21 @@ class Step:
             st.allowed = True        # not enforced on this call (D9), but still counted
             return st
         t = tally(rows, st.now)
-        at = next((k for k in KEYS if t[k] >= res.limits[k]), None)
+        if res.rounds > MAX_ROUNDS:      # L612: first, since no raise lifts it
+            at, n, mx = ROUNDS, float(res.rounds), MAX_ROUNDS
+        else:
+            at = next((k for k in KEYS if t[k] >= res.limits[k]), None)
+            n, mx = (t[at], res.limits[at]) if at is not None else (0.0, 0)
         if at is not None:
             if env.get("tool_name") == SEND_MESSAGE:
                 return st            # allowed, and not counted: the counts stay at the limit
-            st.deny = _reason(res.name, at, t[at], res.limits[at], res.brief)
-            first = stopped_state(rows)[0] is None
-            row = ({"t": st.now, "stop": at, "n": round(t[at], 2), "max": res.limits[at]}
+            st.deny = (_rounds_reason(res.name, res.rounds, res.brief) if at == ROUNDS
+                       else _reason(res.name, at, n, mx, res.brief))
+            # a stop row per limit reached: an agent stopped at tool_calls and then given an A<n>
+            # is stopped again, at rounds, and the watch must see that stop (L612)
+            prev = stopped_state(rows)[0]
+            first = prev is None or prev.get("stop") != at
+            row = ({"t": st.now, "stop": at, "n": round(n, 2), "max": mx}
                    if first else {"t": st.now, "denied": True})
             st._append(row)
             return st
