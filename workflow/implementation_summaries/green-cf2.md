@@ -278,6 +278,59 @@ spec issues: four, resolved as follows.
 
 {#spec-issues-body}
 
+## A1: bsd-cf2's round {#a1}
+
+The lead's A1 (brief `7752f17e`), from `workflow/bullshit/bsd-cf2-e93951db.md` (branch
+`bsd-cf2`, `54525956`). L610 cut 1: the test first, seen failing, then the fix.
+
+- **cf2-B1, the test:** `tests/test_capabilities.py::test_every_rmx_managed_entry_names_a_call_the_judge_reads[render, planted-python]`
+  enumerates every rmx-managed settings entry under every `_CENSUS_OPTIONS` setting (the
+  enforcement entries on), every generated git hook and every search script: each yields a need
+  for the judge or is in `_NO_RMX_CALL` with its reason (the project's own scripts, the search
+  scripts walked as their own artifacts, the python rewriter). `planted-python` plants an entry
+  calling `rmx` from `python3 -c` and requires it be the one entry named. Committed alone at
+  `17f4f2c8`, run `green-cf2-a1-red`: 2 failed, E `AssertionError: rmx-managed entries whose rmx
+  call the judge cannot read: {'off': ['PostToolUse/Edit|Write|MultiEdit|NotebookEdit: ...`
+  (`render`) and `AssertionError: the planted python-wrapped call is not the one blind entry:
+  ['PostToolUse/Edit|Write|MultiEdit|NotebookEdit: ...` (`planted-python`: the enqueue entry
+  named beside the plant).
+- **cf2-B1, the fix (`81efefb7`):** `hooks._claude_hook_block`'s edit enqueue: python prints the
+  paths NUL-terminated and the shell calls `rmx sync --enqueue-only -f "$p"` per path
+  (`set -o pipefail`, the worst status kept); `rmx_calls` reads it
+  (`('sync', '--enqueue-only', '-f', '$p')`). The dev tree's `.claude/settings.json` entry is
+  regenerated from the clone's render (it differs from the render only by the checkout path and
+  the memory-dir slug, as before).
+- **Found with it, fixed in the same line: bug-593's root cause.** The enqueue ran in
+  `( … ) & disown`; an asynchronous list in a shell without job control reads `/dev/null`, so
+  python read no envelope and every enqueue failed `JSONDecodeError` (master's command, run by
+  hand: the same row; the dev store's `hook_failures.jsonl` holds 50 such rows, read-only
+  `grep -c`). bug-593 was withdrawn as never reproduced. The envelope is now read first
+  (`J=$(cat); ( printf '%s' "$J" | … ) & disown`). SA-1: a MultiEdit envelope with two paths
+  (one with a space) enqueued both; a failing `rmx` was counted with its exit 3; a non-JSON
+  envelope is still counted. The row's reopening is the lead's (a subagent allocates no ids).
+- **bsd's mutant `mc`** (the enqueue flag renamed `--enqueue-onlyX`, rebuilt at `86cf7a20` as
+  `801628c7`): `green-cf2-mut-mc`, R8 fails: E `AssertionError: rendered calls this release's
+  own manifest lacks, by option: {'off': ["Miss(cls='cli-option', call='rmx sync
+  --enqueue-onlyX', ...`.
+- **S2:** master `af738c29` merged (`32407a69`, clean); R10 carries
+  `repo_guard("code", "process")` (`c5a4bdd6`), nothing else in a RED test. The guard census
+  (`scripts/repo-guards.py` `label_gaps`, `unmarked_scanners` over `tests/`): 0 and 0.
+- **S3:** the spec's `#q-a` names no `--allow-skew` (refuses only what the compile refuses);
+  `#amend-680b1` says the PATTERN names 680-B1 (since `1e35345e`).
+- **S1 (text only):** ADR 0007 `#amend-15` and spec D4b now say the said-once property holds
+  forward and a rollback across CF2 re-says usage-error rows, with the code fix 33.2's GREEN's.
+
+- **Final runs (guarded).** `green-cf2-final3` at `86cf7a20` (the capability, hook and
+  instruction tests plus the guards the diff adds): 2 failed, 1234 passed, 1 xfailed; both
+  failures were `tests/test_docs_generated.py` (`test_hooks_table_section_equals_its_render`,
+  `test_check_mode_reports_drift_and_apply_fixes_it`): README's generated hooks table still
+  showed the old enqueue entry. `2f1bfd8d` regenerates it (`scripts/gen-cli-tree.py` under a
+  throwaway HOME; `--check` reads clean). `green-cf2-final4` at `2f1bfd8d`, the failed file
+  re-run with the guards: 979 passed, 1 xfailed. Run of record: final3 for every file but
+  `tests/test_docs_generated.py`, final4 for it and the guards.
+
+{#a1-body}
+
 ## Self-audit {#self-audit}
 
 ```
