@@ -119,3 +119,15 @@ limits: tool_calls=600 active_min=270
   - **Why, the user:** "this way we have an un-overloaded graph to traverse". So also report,
     for both graphs, the node degree (median, 99th percentile, max, and the top 10 hubs) and
     each row's scope size at 1, 2 and 3 hops (median, max): whether the walk stays narrow.
+
+- **Correction (the lead, 2026-12-08): G2's GMD edges are node to node, read from the files.**
+  The user: "the g2f structured graph should have the gmd linkages be node-to-node, doc-to-doc
+  not mentions". Do not take GMD edges from the store's linkage bitmaps, where a link target is
+  a concept every linking entity shares (the `mentions` shape). Build them from the files at
+  the cut with the GMD parser: each `rel:` line is an edge from the node it attaches to (the
+  nearest enclosing anchored block, `doc#anchor`) to its target node (`doc#anchor`, or the doc);
+  each `[[wikilink]]` is an edge from its enclosing node to its target; a doc's frontmatter
+  `imports` and doc-level `rel:` lines are doc-to-doc edges; and each anchor is joined to its
+  doc (containment), so a doc reaches its nodes. Keep the verb on each edge and report edge
+  counts by verb. The code side stays tldr's call graph, and G2f's `Files` sites join a registry
+  row's node to the functions it names.
