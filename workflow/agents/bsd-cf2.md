@@ -23,6 +23,10 @@ Read your overlay and the `bsd-pass` skill first. {#lead}
   `#amend-680b1`), the PATTERN file
   `workflow/bullshit/2026-12-07-PATTERN-generated-config-ahead-of-runtime.md`, red-cf2's and
   green-cf2's summaries (`#risk-tests`, `#mutants`, `#spec-issues`, `#g14`, `#open`).
+- **Check against:** the project's instructions (CLAUDE.md, PROJECT_PROFILE), the impressions
+  and every PATTERN file, and the registry's `recurring` rows and the `generated-config`
+  family's rows (bug-492, bug-448, bug-592, bug-599 among them). For each BULLSHIT, fill
+  `question`, `prior`, `reach` and `class` on its record.
 - **The questions that decide the merge:**
   1. Is the class closed? Every generated entry the census names (hook commands, agent tool
      lists, check units' builtins, route bodies) is judged against the runtime that executes it,
