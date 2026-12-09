@@ -170,7 +170,7 @@ failing tests beyond the two cases that already fail at the base ([[#spec-issues
 | id | file | mutation (the spec's `#mutants`) | named killer | result | log |
 |---|---|---|---|---|---|
 | m01 | `retention.py` | the tick deletes an offered segment | R2, R3 | killed: R2 [age], [size], ..., R3 | `g332-mut-m01-072d6561` |
-| m02 | `retention.py` | the rollup after the offer (limits rolls nothing first) | R4 | survived at `455294a0` (`g332-mut-m02-a9a67540`: the `rollup` subscriber runs first anyway); **killed** at `c4961212` by my `test_a_segment_whose_rollup_cannot_be_written_is_not_offered` and R16 [tick] | `g332-mut-m02-0b15bd52` |
+| m02 | `retention.py` | the rollup after the offer (limits rolls nothing first) | R4 | killed by tests/test_telemetry_retention.py::test_a_segment_whose_rollup_cannot_be_written_is_not_offered E AssertionError: offered with no rollup row for them: ['cli.log.000001', 'cli.log.000002'] (rollup rows: 0) (at `c4961212`; it survived at `455294a0`, `g332-mut-m02-a9a67540`: the `rollup` subscriber runs first anyway) | `g332-mut-m02-0b15bd52` |
 | m03 | `retention.py` | a rolled segment rolled again | R4 | killed: R2 [age], [size] (rows doubled in the rollup) | `g332-mut-m03-02d20c40` |
 | m04 | `retention.py` | the split without its recorded sequence | R4 half-split | killed: R4 [half-split] | `g332-mut-m04-f636c1c7` |
 | m05 | `retention.py` | the live file offered | R2 | killed: R2 [live-over-size] | `g332-mut-m05-dfb40351` |
@@ -200,7 +200,7 @@ failing tests beyond the two cases that already fail at the base ([[#spec-issues
 | m28 | `instructions.py` | the position reset to 0 on a shorter live file | R7 said-then-archived | killed: R7 [said-then-archived], [clamp] | `g332-mut-m28-5efbd2e6` |
 | m29 | `instructions.py` | no clamp | R7 clamp | killed: R7 [clamp] | `g332-mut-m29-6f489a34` |
 | m30 | `instructions.py` | the legacy `rows` written as the lifetime total | R7 legacy | killed: R7 [said-then-archived], [archived-unsaid], [legacy-rows] | `g332-mut-m30-565d1cd2` |
-| m31 | `retention.py` | a grown segment never re-rolled (`roll_segment` rolls nothing past a covered start) | R16 | killed: R16 [tick], [answer] (its first form, `_supplements` off, survived at `455294a0` as an equivalent: `g332-mut-m31-f19e811d`) | `g332-mut-m31-568b6a22` |
+| m31 | `retention.py` | a grown segment never re-rolled (`roll_segment` rolls nothing past a covered start) | R16 | killed by tests/test_telemetry_retention.py::test_a_late_unlocked_row_in_a_closed_segment_is_counted[tick] E AssertionError: run 1: 499 rows rolled for 500 in the grown segment (the late row lost or rolled twice) (at `c4961212`; its first form, `_supplements` off, survived at `455294a0` as an equivalent: `g332-mut-m31-f19e811d`) | `g332-mut-m31-568b6a22` |
 
 **m26 on the verify set** (`g332-mut-m26-verify-8863216b`, rebuilt on `c1abda03`, the seven
 files): 2 failed, 260 passed; the two failures are the two cases that fail at the base. Its
