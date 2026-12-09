@@ -236,8 +236,7 @@ def init(path: Path | None, hooks: bool, memory_hooks: bool, agents: bool,
     for line in plan:
         _cli.console.print(line, soft_wrap=True)
     # CF2 (task-cf2 D3, Q-a): what init wrote is said against its runtime, never refused
-    from refmatrix.cli.admin_cmds import say_runtime_misses
-    say_runtime_misses(project_root)
+    _cli.say_runtime_misses(project_root)
 
 
 @_cli.main.command()

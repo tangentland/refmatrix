@@ -50,55 +50,6 @@ def upgrade(from_dev, ref, check, no_restart):
         raise click.ClickException(str(e))
 
 
-def cli_manifest() -> dict:
-    """What this runtime's command tree serves (CF2, 0930-CF1, task-cf2 D2): `{version,
-    import_path, commands: {"<path>": {"options": {"<form>": {"value": bool, "choices": [..] |
-    None}}, "args": [[..] | None, ...], "passthrough": bool}}}`, one entry per command path of
-    `cli.main` (the root is `""`; groups and hidden commands included).
-
-    `options` holds every `opts` and `secondary_opts` form of each `click.Option`, the help
-    option's included (read through a context, so an inherited `help_option_names` counts);
-    `args` the choices of each `click.Choice` argument in order, None for any other, ending at
-    a `nargs=-1` argument; `passthrough` is true when the command's context settings set
-    `ignore_unknown_options` or `allow_extra_args` (`rmx grep`, `cctree`). Built by walking the
-    live tree, so a runtime that dropped a command, an option or a choice answers without it:
-    `capabilities` reads it as data and never imports the CLI (ADR 0006)."""
-    import refmatrix
-
-    commands: "dict[str, dict]" = {}
-
-    def walk(cmd: click.Command, path: "list[str]", parent: "click.Context | None") -> None:
-        ctx = click.Context(cmd, info_name=path[-1] if path else "rmx", parent=parent,
-                            **(cmd.context_settings or {}))
-        options: "dict[str, dict]" = {}
-        args: list = []
-        args_open = True
-        for p in cmd.get_params(ctx):
-            choices = (sorted(str(c) for c in p.type.choices)
-                       if isinstance(p.type, click.Choice) else None)
-            if isinstance(p, click.Option):
-                takes = not (p.is_flag or p.count)
-                for form in list(p.opts) + list(p.secondary_opts):
-                    options[form] = {"value": takes, "choices": choices}
-            elif isinstance(p, click.Argument) and args_open:
-                if p.nargs == -1:
-                    args_open = False
-                    continue
-                args.extend([choices] * max(int(p.nargs), 1))
-        st = cmd.context_settings or {}
-        commands[" ".join(path)] = {
-            "options": options, "args": args,
-            "passthrough": bool(st.get("ignore_unknown_options") or st.get("allow_extra_args"))}
-        if isinstance(cmd, click.Group):
-            for name, sub in sorted(cmd.commands.items()):
-                walk(sub, path + [name], ctx)
-
-    walk(_cli.main, [], None)
-    return {"version": refmatrix.__version__,
-            "import_path": str(Path(refmatrix.__file__).resolve().parent),
-            "commands": commands}
-
-
 @_cli.main.command("version")
 @click.option("-v", "--verbose", is_flag=True,
               help="Also print which tree this interpreter imports "
@@ -122,7 +73,7 @@ def version_cmd(verbose: bool, as_json: bool, with_cli: bool):
     if with_cli:
         if not as_json:
             raise click.UsageError("--cli prints the manifest as JSON: pass --json with it")
-        click.echo(json.dumps(cli_manifest(), sort_keys=True))
+        click.echo(json.dumps(_cli.cli_manifest(), sort_keys=True))
         return
     from refmatrix import upgrade as _up
     ident = _up.runtime_identity()
@@ -247,7 +198,7 @@ def install_hooks(git, claude, briefing, agent_env, search, apply, force, scope,
     if check_only:
         # The report is printed in both cases: a clean check still lists the local files
         # (task-I1.b1 #d5), and agent/command drift is printed without failing (#agents-leg).
-        rep = hooks_mod.check_all(project_root, own_manifest=cli_manifest)
+        rep = hooks_mod.check_all(project_root, own_manifest=_cli.cli_manifest)
         settings = project_root / '.claude' / 'settings.json'
         if rep.settings_ok and rep.artifacts_ok:
             _cli.console.print(f"[green]hooks in sync[/] {settings}")
@@ -298,19 +249,7 @@ def install_hooks(git, claude, briefing, agent_env, search, apply, force, scope,
         # stack and cause stay together in a captured log)
         _cli.console.print(line, soft_wrap=True)
     if apply and scope == "project":
-        say_runtime_misses(project_root)
-
-
-def say_runtime_misses(project_root: Path) -> None:
-    """CF2 (task-cf2 D3, Q-a): after an `--apply` (or `rmx init`) wrote the config, say each
-    capability its runtime lacks (the hook PATH's `rmx`, the session's mod, the bodies it
-    wrote), and a runtime that cannot say, then exit 0 as before: the write stands, and a
-    deploy that has them closes the window (D4 says it once to the sessions in it)."""
-    from rich.markup import escape
-    from refmatrix import capabilities
-    leg = capabilities.runtime_leg(project_root, own=cli_manifest)
-    for line in leg.lines + leg.problems:
-        _cli.console.print(escape(line), soft_wrap=True)
+        _cli.say_runtime_misses(project_root)
 
 
 @_cli.main.group("rules")
@@ -406,7 +345,7 @@ def rules_fire(event):
         # rejected since (the `skew` rows)
         from refmatrix import capabilities
         runtime = sys.argv[0] if sys.argv and Path(sys.argv[0]).name == "rmx" else "rmx"
-        reporter = capabilities.session_reporter(root.parent, manifest=cli_manifest(),
+        reporter = capabilities.session_reporter(root.parent, manifest=_cli.cli_manifest(),
                                                  runtime=str(Path(runtime).absolute())
                                                  if "/" in runtime else runtime)
         try:
