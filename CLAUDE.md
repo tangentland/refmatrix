@@ -123,8 +123,8 @@ that writes or reviews a test follows them.
    The release gate's full suite runs on the isolated `rmxtest7` slot from one direct subagent
    (L286; ORCHESTRATION `#full-suite`). Daemon
    tests use a SHORT `mkdtemp()` root (`sun_path` ~104 bytes). A task runs its own tests (RED's
-   and those it added) with the repo guards the lanes add (L608; `LANE_GUARDS=0` the one
-   opt-out), never the full suite; the full suite runs once, at the release (L385), and a fix after it
+   and those it added), never the full suite; its final run (the sha the lead merges) carries
+   the repo guards the lanes add, every earlier run passes `LANE_GUARDS=0` (L608, L609); the full suite runs once, at the release (L385), and a fix after it
    re-runs only the tests that failed and its touched files' tests (L404).
 
 ## Development Guidelines {#development-guidelines}

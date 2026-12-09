@@ -37,18 +37,21 @@ code your branch changed is read from the clone's files.
   `scripts/lane-local.sh …`, in the clone's group of `scripts/lane-groups.conf`, on a committed
   sha. At most 2 runs at once per agent; never slot 7 (`rmxtest7`), which is the release full
   suite's.
-- **In the foreground (bug-487):** a lane script runs as a foreground Bash call with
-  `timeout: 600000`; never `run_in_background` and then end the turn. Claude Code starts no turn
-  for an idle agent's finished background run (its completion is only queued as a
-  `task-notification`), so the agent sits idle until someone messages it: red-0904fix sat 2 h
-  with its logs on disk. A longer run waits inside the turn (Monitor on its log until the tally
-  line), never by ending it.
+- **In the background, watched in the turn (bug-719, bug-487):** every lane start is a Bash
+  call with `run_in_background: true`: a guarded task run (~14 min, L608) outlasts the Bash
+  tool's 10-minute cap, and a call killed at the cap loses its run yet counts it. Then watch it
+  inside the turn until it ends and read the tally line from its log (`lane-verify`
+  `#foreground`); never end the turn while it runs. Claude Code starts no turn for an idle
+  agent's finished background run (its completion is only queued as a `task-notification`), so
+  the agent sits idle until someone messages it: red-0904fix sat 2 h with its logs on disk.
 - Run your task's own tests (as GREEN, RED's and yours) at your committed sha; no importer
-  sweep. The lanes add the repo guards to the run (L608; `LANE_GUARDS=0` the one opt-out), so a
-  guard your change turns red fails your run (`lane-verify`; verification is the release's full
+  sweep. Your final run, whose sha the lead merges (GREEN's last, a one-agent fix's run of
+  record), takes the lanes' default and carries the repo guards, so a guard your change turns red
+  fails it; every earlier run (RED's seen-failing runs, runs before the last, mutant runs)
+  passes `LANE_GUARDS=0` (L608, L609; `lane-verify`; verification is the release's full
   suite). A test you write that reads the repo's tree carries `@pytest.mark.repo_guard`.
-- Seen failing first, as RED only: commit the test alone, run it on a lane at that sha, quote the
-  E line. A change or a bug fix has no red run (L413-L415): run the brief's test once at your
+- Seen failing first, as RED only: commit the test alone, run it on a lane at that sha with
+  `LANE_GUARDS=0`, quote the E line. A change or a bug fix has no red run (L413-L415): run the brief's test once at your
   committed sha, and declare `kind: bug fix` or `kind: change` in your summary.
 
 ## Generated files

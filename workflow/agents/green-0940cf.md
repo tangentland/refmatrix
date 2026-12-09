@@ -99,3 +99,11 @@ limits: tool_calls=380 commits=14 lane_runs=6 active_min=240
   `kind: change`, citing L609. Report.
 
 limits: tool_calls=440 commits=17 lane_runs=7 active_min=280
+- **A3 (2026-12-08, the lead; clone-only, L610): fold bug-720 into fix-719** (seen 3: agents wait
+  up to an hour for the mini's two slots while local slots sit free; `scripts/lane-mini.sh:15`).
+  A short default `MINI_LANE_WAIT_S` (about 2 min), then a fall back to `lane-local.sh` with the
+  same args, said on the log's head line; the no-fallback rule goes with a line saying why it was
+  there and why it can go; lane-verify's "prefer the mini" follows. Extend the lane tests. Report
+  once, in your final message (L610).
+
+limits: tool_calls=520 commits=40 lane_runs=40 active_min=360
