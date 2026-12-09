@@ -106,3 +106,21 @@ limits: tool_calls=480 commits=20 lane_runs=13 active_min=300
   message (L610).
 
 limits: tool_calls=600 commits=40 lane_runs=40 active_min=420
+- **A3 (2026-12-08, the lead; clone-only; L611): the short fix for g11a-B1 after bsd-g11a's pass 2**
+  (its `#confirm`: commit `e5572c56` on `/Volumes/littlebig/refmatrix-bsd-g11a`, branch
+  `bsd-g11a`). In `_table_error` (`checks.py:1361`) read two more forms, as bsd-g11a's patched
+  copy does (`/private/tmp/claude-501/s/534013575233/scratchpad/g11a/checks_fix2.py`): a
+  backticked `E <text>` in any cell of the row, and a cell that starts like pytest's E line
+  (`<Name>Error: …`). Fold C-S1 (`_RENAMED_RE`, `checks.py:1376`: an `xfail(` counts only with
+  `strict=True`) and C-S2 (`tests/test_instruction_checks.py:448` names the removed
+  `_short_row_error`). The `seen-failing` unit text says a notes table copies each E line, never
+  by reference ("the same as 6"; L611, the lead's reading), its VERSIONS row redone (1.4.1 is
+  unreleased). Pass cases copied from the real rows bsd-g11a names (green-353's
+  `killed, ...: E AssertionError` cell; a plan-24 `exact at base` row); keep every existing
+  case and every 0902-r1-B1 plant stopping. Run bsd-g11a's 150-merge replay
+  (`scratchpad/g11a/classify_a2.py`, pointed at your new `checks.py`) and put its tally in
+  `#a3`: new stops vs base, each read true or false; the bar is 0 false. The final run carries
+  the guards (L609), in the background; earlier runs `LANE_GUARDS=0`. Report once, in your
+  final message.
+
+limits: tool_calls=800 commits=60 lane_runs=60 active_min=540
