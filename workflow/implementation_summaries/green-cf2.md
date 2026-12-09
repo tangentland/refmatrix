@@ -74,8 +74,10 @@ No assertion on either side changed. {#merge-body}
 - **`shell_calls.py`:** `rmx_calls` (bare `rmx` or a `$RMX` bound to `rmx` / `${X:-rmx}`;
   redirections dropped) and `cut_comments` (a quote in a comment swallowed the commit-msg hook's
   script before it).
-- **`cli/admin_cmds.py`:** `cli_manifest()` and `version --json --cli`; `install-hooks --check`
-  prints the third leg; `--apply` (and `rmx init`, `cli/ingest_cmds.py`) say the misses through
+- **`cli/__init__.py` (the core):** `cli_manifest()` (`cli.cli_manifest`, as D2 names it) and
+  `say_runtime_misses`, read late as `_cli.<name>` by the members (ADR 0006).
+- **`cli/admin_cmds.py`:** `version --json --cli`; `install-hooks --check` prints the third leg;
+  `--apply` (and `rmx init`, `cli/ingest_cmds.py`) say the misses through
   `say_runtime_misses` and exit 0 (Q-a); `rules fire --event SessionStart` passes
   `session_reporter` to `failure_report`; `rules builtin`'s NAME is `_BuiltinName`, a `Choice`
   of `checks.BUILTINS` whose usage error exits 127.
@@ -174,7 +176,8 @@ The spec's `#risks` ("the fix is that test's state, never a weaker check"):
 | `green-cf2-imp1b` | `b3f51460` | imp1's 26 failures after the state fixes | 109 passed |
 | `green-cf2-fix1` | `ef768af8` | imp2's failures and `iu.check`'s users: hooks_reproducible, composition, hooks, install_commands_user_level, agent_limits, the old-rmx case | 536 passed |
 | `green-cf2-fix2` | `ef768af8` | `iu.check`'s other users: instruction_units, hook_wiring | 554 passed |
-| `green-cf2-final` | FINAL | RED's R1-R14, the census, GREEN's own, repo guards on | FINALT |
+| `green-cf2-final` | `7341d14f` | RED's R1-R14, the census, GREEN's own, repo guards on (142 added) | 1 failed, 1051 passed, 1 xfailed: the guard `test_import_layering_census.py::test_a_member_reads_the_core_late_and_holds_no_global`, E `ingest_cmds.py:239: binds from the package (refmatrix.cli.admin_cmds import say_runtime_misses)` |
+| `green-cf2-final2` (run of record) | `c942df58` | the same set after the fix (`cli_manifest`, `say_runtime_misses` moved to the CLI core), repo guards on (142 added) | 1052 passed, 1 xfailed |
 
 {#tallies-body}
 
@@ -298,6 +301,7 @@ SA-10 power:   RED's rows: red-cf2 #tests (E lines at 6c77a13f). GREEN's own:
                  the next step is not `made` with the skew line appended for 1 check
                test_a_served_option_form_is_no_miss fails on m15 and m25: E AssertionError: a
                  served `=` value or cluster is read as a miss (1)
+final run:     green-cf2-final2 at c942df58 (repo guards on): 1052 passed, 1 xfailed
 SA-8 handoff:  release-deploy step 6 names the runtime leg -> the lead at the merge (spec #files);
                bug-492 `fixed` (Guard R1, R4) -> the lead on master after the merge (R162:
                fixed-is-reachable refused it on this branch, ce41b680); 680-B1 closes on the deploy-step
