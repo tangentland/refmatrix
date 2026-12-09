@@ -939,7 +939,12 @@ def test_no_src_module_passes_a_truthy_allowance_outside_the_module_entry():
 
 # The modules that may name the `supersedes` verb in code: the mapper itself, the GMD writer's
 # verb list, and brief.py's contradiction reader (pre-existing; it reads pairs for briefs).
-SUPERSEDES_ALLOWED = {"supersede.py", "ingest_gmd.py", "brief.py"}
+# practices.py (bug-493): its three sites read a project INSTRUCTION UNIT's `rel: supersedes ->
+# [[practice-<name>#<unit>]]` (task-H1.c D12: a project unit replaces a practice pack's unit in
+# the compiled table) and print `rmx install-hooks --check`'s `superseded` line; no memory and no
+# store edge is read, so it maps nothing this guard covers and a fold into supersede.py (bug-325's
+# memory mapping on the push channels) would mix two graphs.
+SUPERSEDES_ALLOWED = {"supersede.py", "ingest_gmd.py", "brief.py", "practices.py"}
 SUPERSEDES_RE = re.compile(r"""["']supersedes["']""")
 
 

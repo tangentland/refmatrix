@@ -104,3 +104,11 @@ limits: tool_calls=480 commits=19 lane_runs=11 active_min=260
   your turn (bug-487); a guarded run takes ~14 min (L608).
 
 limits: tool_calls=480 commits=19 lane_runs=13 active_min=260
+- **A7 (2026-12-08, the lead; G9, your area):** bug-397 (seen 2), one bug fix, no red run,
+  summary `workflow/implementation_summaries/fix-g9.md` (`kind: bug fix`), new branch `fix-g9`
+  from master: `scripts/utilization.py` reads a slot busy only for a process that descends from a
+  lane run or is a python/rmx process, never the slot user's idle macOS agents. One test through
+  `utilization.py snapshot` on a real process tree. Earlier runs `LANE_GUARDS=0`, the final run
+  the default (L609), in the background (bug-719). Status stays `open` on the branch. Report.
+
+limits: tool_calls=560 commits=24 lane_runs=15 active_min=320

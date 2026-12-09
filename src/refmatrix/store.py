@@ -2479,16 +2479,19 @@ class Store:
         # invalidated catalog) does not skip the connection close that
         # actually releases the file lock. Without this, a failed
         # rotation/refresh leaves the slot file locked for the rest of
-        # the process's lifetime.
+        # the process's lifetime. Each failed step is recorded in
+        # `close_errors` (bug-538), never raised: a caller that must say
+        # it (the daemon's read path, `_close_read_store`) reads it.
+        self.close_errors: list[str] = []
         try:
             self.flush_fragments()
-        except Exception:
-            pass
+        except Exception as exc:  # noqa: BLE001 -- recorded in close_errors
+            self.close_errors.append(f"flush_fragments: {type(exc).__name__}: {exc}")
         if self._conn is not None:
             try:
                 self._conn.close()
-            except Exception:
-                pass
+            except Exception as exc:  # noqa: BLE001 -- recorded in close_errors
+                self.close_errors.append(f"connection close: {type(exc).__name__}: {exc}")
             self._conn = None
 
     # ---- entities / concepts ----------------------------------------------

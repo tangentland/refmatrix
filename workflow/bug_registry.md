@@ -158,7 +158,7 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-486 | 2026-12-01 | - | [merging green-242 (task 24.2, 2026-12-01): the commit hook's seen-failing named 5…](#bug-486) | open | - | 1 | docs-process | prose-only |
 | bug-488 | 2026-12-01 | - | [full-0904 (ch-runner, brief limits: … lane_runs=1) started the one full-suite run its…](#bug-488) | open | chg-lc `2eb6b3b2` (0.94.0, row lc) | 4 | other | tests/test_agent_limits.py::test_at_the_lane_limit_only_a_further_lane_start_is_denied |
 | bug-492 | 2026-12-01 | - | [the session start after a /clear (2026-12-01) said rmx handoff: 70 compaction hook…](#bug-492) | recurring | - | 3 | generated-config | tests/test_hook_wiring.py::test_agent_c… |
-| bug-493 | 2026-12-02 | - | [red-2610's lane run red-2610-base-supersedes at 2afb9323 (master ac5c4b26 under it):…](#bug-493) | open | - | 1 | test-isolation | prose-only |
+| bug-493 | 2026-12-02 | - | [red-2610's lane run red-2610-base-supersedes at 2afb9323 (master ac5c4b26 under it):…](#bug-493) | fixed `25905d66` | fix-g8 `25905d66` | 1 | test-isolation | tests/test_memory_index.py::test_no_second_supersedes_mapper_in_src |
 | bug-495 | 2026-12-02 | - | [rmx rules check: gmd-lint fail (commit check, commit 6f9e79f): (dangling-doc)…](#bug-495) | open | `db820132` | 1 | docs-process | prose-only |
 | bug-501 | 2026-12-02 | - | [measured by perf-slowverbs, workflow/measurements/slow-verbs-2026-12-02.md (branch…](#bug-501) | open | - | 1 | silent-failure | prose-only |
 | bug-502 | 2026-12-02 | - | [bsd-fix499 (workflow/bullshit/2026-12-02-bsd-fix499-e929ccac.md #fix-list), fix list…](#bug-502) | open | - | 1 | budget-latency | prose-only |
@@ -189,10 +189,10 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-531 | 2026-12-02 | - | [the user's rmx tldr-warm . --semantic (2026-12-02 17:44): during tldr semantic index the…](#bug-531) | open | - | 1 | other | prose-only |
 | bug-536 | 2026-12-03 | - | [bsd-0910's release pass (((bsd-0910-fb4ae5f9))): verbs_host.py marks a class-None write…](#bug-536) | open | - | 1 | daemon-concurrency | prose-only |
 | bug-537 | 2026-12-03 | - | [bsd-0910's release pass (((bsd-0910-fb4ae5f9))): fix-487's open_agents takes 0.47-0.59 s…](#bug-537) | open | - | 1 | budget-latency | prose-only |
-| bug-538 | 2026-12-03 | - | [green-0910b1 (0910-B1's GREEN) read it: daemon._read_with_fallback closes the snapshot…](#bug-538) | open | - | 1 | silent-failure | prose-only |
+| bug-538 | 2026-12-03 | - | [green-0910b1 (0910-B1's GREEN) read it: daemon._read_with_fallback closes the snapshot…](#bug-538) | fixed `a4ace0b0` | - | 1 | silent-failure | tests/test_read_path_partition_and_budget.py::test_a_failed_… |
 | bug-541 | 2026-12-04 | 0.91.0 | [after fseventsd was restarted (L473, Q219), rmx stats --stale listed…](#bug-541) | open | - | 1 | graph-consistency | prose-only |
 | bug-543 | 2026-12-04 | 0.91.0 | [draft-2610: the store holds four legacy feedback rows beside the proper ids…](#bug-543) | open | - | 1 | memory-session | prose-only |
-| bug-548 | 2026-12-04 | - | [SessionStart: "rmx rules: dispatcher failed 11 times ... rules fire PreToolUse:…](#bug-548) | recurring | `99fd314d` | 3 | other | prose-only |
+| bug-548 | 2026-12-04 | - | [SessionStart: "rmx rules: dispatcher failed 11 times ... rules fire PreToolUse:…](#bug-548) | fixed `25905d66` | fix-g8 `25905d66` | 3 | other | tests/test_agent_limits.py::test_a_limits_line_of_zero_or_a_bad_value_keeps_the_rules_running |
 | bug-552 | 2026-12-07 | - | [estimate_tokens (chars / 4) estimates 11,111 tokens for the five prose renderings that…](#bug-552) | open | - | 1 | budget-latency | prose-only |
 | bug-553 | 2026-12-04 | - | [rmx verb run rmx_context --session s --json with the daemon absent exits 4…](#bug-553) | open | - | 1 | other | prose-only |
 | bug-554 | 2026-12-05 | - | [rmx graphify-warm <path> runs graphify <path>; graphify 0.7.16's main() answers error:…](#bug-554) | open | - | 1 | other | prose-only |
@@ -220,7 +220,7 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-596 | 2026-12-06 | - | [merging a ch-bsd report fails seen-failing (decb2c61): "a surviving mutant is recorded…](#bug-596) | open | - | 2 | docs-process | prose-only |
 | bug-599 | 2026-12-06 | - | [the lead's recall-state, session 14886357 (2026-12-06): hook_failures.jsonl handoff…](#bug-599) | open | - | 2 | other | prose-only |
 | bug-602 | 2026-12-06 | - | [arch-6d (2026-12-06): scripts/merge-master.sh /Volumes/littlebig/refmatrix-arch-6d…](#bug-602) | open | - | 1 | docs-process | prose-only |
-| bug-603 | 2026-12-06 | - | [fix-601's census (2026-12-06): helix.py swallows OSErrors silently: build_index's cache…](#bug-603) | open | - | 1 | silent-failure | prose-only |
+| bug-603 | 2026-12-06 | - | [fix-601's census (2026-12-06): helix.py swallows OSErrors silently: build_index's cache…](#bug-603) | fixed `a4ace0b0` | - | 1 | silent-failure | tests/test_helix.py::test_an_unreadable_… |
 | bug-607 | 2026-12-07 | - | [bsd-0930b plan-24-S4 (2026-12-07): task-24.0's R4 AFTER run (once 24.6 deploys) is not…](#bug-607) | open | - | 1 | docs-process | prose-only |
 | bug-608 | 2026-12-07 | - | [bsd-0930b 6d-M1 (2026-12-07): the wake's echo filter reads only the origin columns,…](#bug-608) | open | - | 1 | other | prose-only |
 | bug-609 | 2026-12-07 | - | [bsd-0930b 6d-M2 (2026-12-07): the wake writes one hub cli.log row per wait, about 4,100…](#bug-609) | open | - | 1 | budget-latency | prose-only |
@@ -1745,12 +1745,12 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Release:** -
 - **Symptom:** red-2610's lane run `red-2610-base-supersedes` at `2afb9323` (master `ac5c4b26` under it): `{'practices.py': 3}`, the same E line as on its branch.
 - **Files:** `tests/test_memory_index.py` (`test_no_second_supersedes_mapper_in_src`), `src/refmatrix/practices.py` (lines 127, 395: `rel: supersedes` / `amends` of practice units, task-H1.c D12)
-- **Root cause:** open: either `practices.py` maps `supersedes` edges a second time (fold it into `supersede.py`, bug-325's one mapping), or its practice-unit edges are outside the memory guard's scope (allow-list it with that reason). Not decided by reading the guard's allow-list alone.
-- **Fix:** open: one agent, a change: read both, then fold or allow-list with the reason in the test
-- **Status:** open
+- **Root cause:** the guard's allow-list predates practices.py's D12 code, which names `supersedes` for a project INSTRUCTION UNIT's edge to a practice pack unit (the compiled table and `install-hooks --check`'s `superseded` line), not a memory; the guard covers memory mappers (bug-325's one mapping in supersede.py), so the hits were out of its scope. introduced by the H1.c D12 code (task-H1.c)
+- **Fix:** fixed `25905d66` (fix-g8, A6): allow-listed, not folded: `practices.py` joins `SUPERSEDES_ALLOWED` with the reason written beside it (a fold into supersede.py would mix the instruction-unit graph with the memory graph)
+- **Status:** fixed `25905d66`
 - **Tags:** guard, supersede, memory-index
 - **Prior:** `none` / n/a / novel
-- **Seen:** 1 · family test-isolation · guard prose-only
+- **Seen:** 1 · family test-isolation · guard tests/test_memory_index.py::test_no_second_supersedes_mapper_in_src
 
 ### bug-495 {#bug-495}
 
@@ -2149,11 +2149,11 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Symptom:** green-0910b1 (0910-B1's GREEN) read it: `daemon._read_with_fallback` closes the snapshot read Store it opened with `try: rs.close() except Exception: pass`. Since 0910-B1 every in-host verb read takes this path (`private=True`), memory reads among them; a failed close is said nowhere.
 - **Files:** `src/refmatrix/daemon.py` (`_read_with_fallback`)
 - **Root cause:** written at 0.3.26 (`ddb63b82`, 2026-05-29), before the no-silent-failures rule (2026-09-14); no sweep reached it.
-- **Fix:** open: log the close failure (`d._log`) and count it; a change, one agent.
-- **Status:** open
+- **Fix:** fix-g5 (`a4ace0b0`): `Store.close` records each failed step in `close_errors` (still never raises); `daemon._close_read_store` is the one close of a read Store, and says a failure as one rmxd.log line and a count in `d._read_close_failures`, reported by the `stats` op as `read_close_failures`; `_read_with_fallback` and `_warm_adjacency` close through it
+- **Status:** fixed `a4ace0b0`
 - **Tags:** daemon, read-path, silent-failure, 0910-B1
 - **Prior:** `none` / n/a / novel
-- **Seen:** 1 · family silent-failure · guard prose-only
+- **Seen:** 1 · family silent-failure · guard `tests/test_read_path_partition_and_budget.py::test_a_failed_read_store_close_is_logged_and_counted_in_stats`, `::test_every_read_store_opener_closes_through_the_helper_that_says_a_failure` (the class)
 
 ### bug-541 {#bug-541}
 
@@ -2188,11 +2188,11 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Symptom:** SessionStart: "rmx rules: dispatcher failed 11 times ... rules fire PreToolUse: .../perf-relform.md: line 57: `lane_runs=0` is not a positive integer". The lead's amendment (`94deb3e0`) set `lane_runs=0`; perf-relform ran with no limit enforced from 09:41 to the fix.
 - **Files:** `src/refmatrix/agent_limits.py:135`; the rules dispatcher's PreToolUse path.
 - **Root cause:** the parser accepts only positive integers, and one bad `limits:` line fails the whole dispatch for that agent instead of refusing the line or failing closed.
-- **Fix:** worked around: amendment `99fd314d` sets `lane_runs=1`. Open: accept 0 as "none allowed", and a bad limits line denies with its message instead of disabling the agent's rules. **Seen again 2026-12-06:** the lead's briefs leak-audit, arch-586 and arch-130 wrote `lane_runs=0`; the dispatcher failed 276 times from 13:24 to 16:27 (the live session's SessionStart report), so those agents ran with no rules and no limits; worked around by `lane_runs=1` in the two still running
-- **Status:** recurring
+- **Fix:** fixed `25905d66` (fix-g8, A6): `parse_brief_limits` takes 0 (none allowed: `lane_runs=0` denies every lane start, as at the limit; `tool_calls`, `commits` or `active_min` at 0 stop the agent at once, as any limit does); a later valid line for a key drops that key's earlier problems (the amendment decides, so the dispatch line's bad value is no longer said: it no longer decides anything); `Step.begin` says each brief problem once per agent (a `{t, problem}` row), so one bad line is one counted failure, not one per call. The dispatcher never stopped the units (it prints its decision, then exits 1, which the wrapper counts and exits 0); what a bad line cost was its key falling to the class default and a failure on every call (worked around first by `99fd314d`)
+- **Status:** fixed `25905d66`
 - **Tags:** agent-limits, rules, brief, fail-open
 - **Prior:** `none` / n/a / novel
-- **Seen:** 3 (the lead, 2026-12-08: arch-cf2a's dispatch line `lane_runs=0`; an amendment's `lane_runs=1` below `## Amendments` did not clear it, since the dispatch line's 0 stays a problem: the dispatch line had to change) · family other · guard prose-only
+- **Seen:** 3 (the lead, 2026-12-08: arch-cf2a's dispatch line `lane_runs=0`; an amendment's `lane_runs=1` below `## Amendments` did not clear it, since the dispatch line's 0 stays a problem: the dispatch line had to change) · family other · guard tests/test_agent_limits.py::test_a_limits_line_of_zero_or_a_bad_value_keeps_the_rules_running; ::test_a_limits_failure_allows_the_call_and_is_counted[malformed-value]
 
 ### bug-552 {#bug-552}
 
@@ -2552,11 +2552,11 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Symptom:** fix-601's census (2026-12-06): `helix.py` swallows OSErrors silently: `build_index`'s cache write (`except OSError: pass`, `:183`), a ring read that skips a file uncounted (`:171`, `continue`), `_events` returning `{}` on a read error (`:272`) and the `helix.log` append (`:302`, `pass`)
 - **Files:** `src/refmatrix/helix.py`
 - **Root cause:** written before the no-silent-failures rule reached STM (STM capture is a memory path, L221); helix reads the STM rings
-- **Fix:** open: count and say each (one stderr line or a counted row), or record why the drop is harmless; 0.94.0's triage places it
-- **Status:** open
+- **Fix:** fix-g5 (`a4ace0b0`): `helix.note_drop` counts each drop by kind (`helix.drops()`) and says the first per (kind, path) per process on stderr; an unreadable ring is no longer stamped (its touches vanished until its mtime moved) and its build is not memoized; unparseable lines, the index read and write, `snapshot_at`'s read, both `helix.log` appends and the current-session lookup are said; context.py's three helix call sites say a raised failure; `_stopwords` / `_candidates` keep a commented fallback (code, not a memory read)
+- **Status:** fixed `a4ace0b0`
 - **Tags:** helix, stm, silent-failure
 - **Prior:** `claude#no-silent-failures` / not-reached / retrieval-miss
-- **Seen:** 1 · family silent-failure · guard prose-only
+- **Seen:** 1 · family silent-failure · guard `tests/test_helix.py::test_an_unreadable_ring_is_said_and_read_again_once_readable`, `::test_an_unwritable_helix_log_is_said`
 
 ### bug-607 {#bug-607}
 
@@ -3481,4 +3481,5 @@ Append a new bug here as one row (the 11 columns below); the next `scripts/bug-r
 | bug-716 | bsd-g11a M1 ([[bsd-g11a-92b08e4b#m1]], 2026-12-08, G11a's pass at `92b08e4b`): the survive-word narrowing (bug-702's fix) drops `-survived` and `survived-x` as records; 0 real records use those spellings | `92b08e4b:src/refmatrix/checks.py` (`<module>`) locator: ambiguous (`_SURVIVE_RE`) | introduced by 394f3e61 (green-g11a A1) | none yet (seen once, L599) | checks, seen-failing, survivor | open | 1 | docs-process | `none` / n/a / novel | prose-only |
 | bug-717 | bsd-g11a M2 ([[bsd-g11a-92b08e4b#m2]], 2026-12-08, G11a's pass at `92b08e4b`): a moved (renamed) summary reads as an added file, so its old `kind` and survivor lines count; summaries have been renamed 0 times | `92b08e4b:src/refmatrix/checks.py` (`_range_summaries`) locator: ambiguous | introduced by b8ed1112 (green-g11a): added-file detection without rename detection | none yet (seen once, L599): `--find-renames` on the range's file list | checks, seen-failing, rename | open | 1 | docs-process | `none` / n/a / novel | prose-only |
 | bug-718 | bsd-g11a M3 ([[bsd-g11a-92b08e4b#m3]], 2026-12-08, G11a's pass at `92b08e4b`): a later `--head` judgment of an agent's merge, once that merge is on master, misreads its sides as the lead's (replay only) | `92b08e4b:src/refmatrix/checks.py` (`_branch_sides`) locator: ambiguous | introduced by b8ed1112: the trunk test reads the branch at judgment time | none yet (seen once, L599) | checks, fixed-is-reachable, head | open | 1 | docs-process | `none` / n/a / novel | prose-only |
-| bug-719 | the lead (2026-12-08, after the 0940-CF1 merge `be363bf0`): a guarded task run takes ~14 min (green-0940cf-verify: 847 s), but lane-verify `#foreground` tells agents to run a lane as a foreground Bash call with `timeout: 600000`; chg-sw's `fix-699-guards` went past the cap into the background at its last lane start (tally unreadable at its limit), and chg-lc's `fix-g8-r2` was killed at the cap waiting for a mini slot with no log, yet counted as a start | `1ea2c76b:.claude/skills/lane-verify/SKILL.md:84` (`#foreground`) "A lane script runs as a foreground Bash call with `timeout: 600000`; never `run_in_background`" | introduced by be363bf0 (L608's default): the skill's rule was written for a ~1 min task run; L608 made every task run 13+ min longer and nothing re-checked the call shape | `1379742d` (fix-719, a change; branch `fix-719`): every lane start is a Bash call with `run_in_background: true`, watched inside the turn to the tally line (bug-487's never-end-the-turn kept): lane-verify 4.0.0 `#foreground` (id kept), the ch-builder and ch-runner overlays and their regenerated `-local` skills, `rmx-instructions.json`, operating-rules `#waiting`; a brief's `lane_runs` sizing is the lead's | lanes, guards, timeout, L608 | open | 2 | budget-latency | `none` / n/a / novel | prose-only (no check reads a call's `run_in_background`; bug-487's half is the SubagentStop stop check, L580) |
+| bug-719 | the lead (2026-12-08, after the 0940-CF1 merge `be363bf0`): a guarded task run takes ~14 min (green-0940cf-verify: 847 s), but lane-verify `#foreground` tells agents to run a lane as a foreground Bash call with `timeout: 600000`; chg-sw's `fix-699-guards` went past the cap into the background at its last lane start (tally unreadable at its limit), and chg-lc's `fix-g8-r2` was killed at the cap waiting for a mini slot with no log, yet counted as a start | `1ea2c76b:.claude/skills/lane-verify/SKILL.md:84` (`#foreground`) "A lane script runs as a foreground Bash call with `timeout: 600000`; never `run_in_background`" | introduced by be363bf0 (L608's default): the skill's rule was written for a ~1 min task run; L608 made every task run 13+ min longer and nothing re-checked the call shape | `1379742d` (fix-719, a change; branch `fix-719`): every lane start is a Bash call with `run_in_background: true`, watched inside the turn to the tally line (bug-487's never-end-the-turn kept): lane-verify 4.0.0 `#foreground` (id kept), the ch-builder and ch-runner overlays and their regenerated `-local` skills, `rmx-instructions.json`, operating-rules `#waiting`; a brief's `lane_runs` sizing is the lead's | lanes, guards, timeout, L608 | fixed `1379742d` | 2 | budget-latency | `none` / n/a / novel | prose-only (no check reads a call's `run_in_background`; bug-487's half is the SubagentStop stop check, L580) |
+| bug-720 | the lead (2026-12-08): with both mini slots held by other agents' runs, `scripts/lane-mini.sh` waits for a slot up to `MINI_LANE_WAIT_S` (3600 s) and by design never falls back to a local run: chg-lc's `fix-g8-r2` was killed at the 10-minute Bash cap waiting (no log, counted as a start), red-265's r7 waited 10 min then ran local, red-cf2's `red-cf2-1` waited ~40 min while it polled in its turn; this machine's six local slots sat partly free | `9ac28cca:scripts/lane-mini.sh:15` (`<module>`) "all slots busy → waits, polling every 15 s," | introduced: unknown; the hour's wait and the no-fallback rule were written for one or two agents, and two verify slots now serve every agent while lane-verify says prefer the mini | green-0940cf (lane area, L370), with fix-719: a short default wait (e.g. 2 min) then a fall back to `lane-local.sh` with the same args, said on the log's head line, replacing the no-fallback rule (state why it was there and why it can go); lane-verify's "prefer the mini" follows | lanes, mini, slots, wait | open | 3 | budget-latency | `none` / n/a / novel | prose-only |
