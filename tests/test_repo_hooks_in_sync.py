@@ -564,10 +564,12 @@ def test_no_packaged_file_names_a_retired_agent(plant):
 # (row 1l) draw the line: RED and GREEN in separate hands for initial development, a major
 # finding and a class fix, RED's tests come with the spec, GREEN never changes them and runs them
 # before it reports, and every later bug fix or small change is one agent with no red run (the
-# brief names any test, the lead reviews).
+# brief names any test, the lead reviews). L610 (cut 1): a major ch-bsd finding is one agent, the
+# area's owner, its test written from ch-bsd's probe and seen failing before the fix.
 
-_SPLIT_CLAUSES = ("A feature's first build, a major ch-bsd finding and a pattern's class fix "
+_SPLIT_CLAUSES = ("A feature's first build and a pattern's class fix "
                   "have RED and GREEN in separate hands",
+                  "A major ch-bsd finding is one agent",
                   "with the spec", "never changes them", "runs them before it reports",
                   "A later bug fix or small change is one agent with no red run",
                   "the brief names any test")

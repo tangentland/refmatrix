@@ -40,6 +40,7 @@ _REPO = Path(__file__).resolve().parents[1]
 _USER_LANE = _REPO / "scripts" / "test-lane-user.sh"
 _VM_LANE = _REPO / "scripts" / "test-lane-vm.sh"
 _LOCAL_LANE = _REPO / "scripts" / "lane-local.sh"
+_MINI_LANE = _REPO / "scripts" / "lane-mini.sh"
 
 
 def _head_sha() -> str:
@@ -217,9 +218,12 @@ class _Slots:
 
     def run(self, repo: Path, ref: str, name: str, *args: str, group: str,
             runner: "str | None" = None,
-            guards: "str | None" = None) -> "subprocess.CompletedProcess":
+            guards: "str | None" = None, script: Path = _LOCAL_LANE,
+            extra_env: "dict[str, str] | None" = None) -> "subprocess.CompletedProcess":
         env = {k: v for k, v in os.environ.items()
-               if k not in ("LANE_GROUP", "LANE_RUNNER", "LANE_MAX_PER_REPO", "LANE_GUARDS")}
+               if k not in ("LANE_GROUP", "LANE_RUNNER", "LANE_MAX_PER_REPO", "LANE_GUARDS",
+                            "MINI_LANE_SLOTS", "MINI_LANE_VENV", "MINI_LANE_WAIT_S",
+                            "LANE_FALLBACK_FROM", "LANE_FALLBACK_WAITED")}
         env["PATH"] = f"{self.bindir}{os.pathsep}{env.get('PATH', '')}"
         # Never the real sudo: with it, a FULL call would take the real full-suite slot.
         assert shutil.which("sudo", path=env["PATH"]) == str(self.bindir / "sudo")
@@ -228,12 +232,13 @@ class _Slots:
             env["LANE_RUNNER"] = runner
         if guards is not None:
             env["LANE_GUARDS"] = guards
+        env.update(extra_env or {})
         try:
-            return subprocess.run([str(_LOCAL_LANE), str(repo), ref, name, *args],
+            return subprocess.run([str(script), str(repo), ref, name, *args],
                                   capture_output=True, text=True, env=env,
                                   timeout=_LANE_HANG_GUARD_S)
         except subprocess.TimeoutExpired as e:
-            pytest.fail(f"lane-local.sh {name} hung past {_LANE_HANG_GUARD_S} s (hang guard): "
+            pytest.fail(f"{script.name} {name} hung past {_LANE_HANG_GUARD_S} s (hang guard): "
                         f"{(e.stdout or b'')[-3000:]!r}")
 
     def calls(self) -> "list[list[str]]":
@@ -493,6 +498,122 @@ def test_a_run_whose_repo_guards_cannot_be_listed_does_not_run(tmp_path):
         f"exit {r.returncode}:\n{(r.stdout + r.stderr)[-3000:]}"
     assert "repo-guards: tests/test_broken_guard.py does not parse at" in r.stderr, r.stderr
     assert slots.slot_calls() == [], f"a slot was started: {slots.calls()}"
+
+
+# ---- bug-720: a busy mini falls back to a local slot ------------------------------------------
+
+_FAKE_SSH = r'''#!/bin/bash
+# fake ssh (tests/test_test_lanes.py, bug-720; workflow/test_mock_registry.md): records each
+# call's argv (NUL-separated, one file per call). `true` (the reachability probe) succeeds; a
+# git push's receive-pack runs against a local bare repo; a slot's `bash -s` finds every slot
+# busy (exit 75, lockf -t 0's EX_TEMPFAIL). Anything else is refused.
+REC=@REC@
+BARE=@BARE@
+n=$(ls "$REC" | wc -l | tr -d ' ')
+printf '%s\0' "$@" > "$REC/ssh-$(printf %03d "$n")"
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -o|-p|-i|-l) shift 2 ;;
+    -*) shift ;;
+    *) break ;;
+  esac
+done
+shift
+cmd="$*"
+case "$cmd" in
+  true) exit 0 ;;
+  *git-receive-pack*) exec git receive-pack "$BARE" ;;
+  "bash -s") cat > /dev/null; exit 75 ;;
+esac
+echo "fake ssh: unexpected command: $cmd" >&2
+exit 1
+'''
+
+_FALLBACK_HEAD = " fallback=mini: both mini verify slots busy for 0s (bug-720)"
+
+
+@pytest.mark.parametrize("slots,falls_back", [(None, True), ("3", False)],
+                         ids=["verify-slots-fall-back", "named-slots-do-not"])
+def test_a_busy_mini_falls_back_to_a_local_slot(tmp_path, slots, falls_back):
+    """bug-720 (seen 3, 2026-12-08): with both mini verify slots busy, `lane-mini.sh` waited up to
+    an hour (`MINI_LANE_WAIT_S`, default 3600) and never fell back, while local slots sat free.
+    Now, past its short wait (here 0 s), it runs `lane-local.sh` with the caller's args, says so
+    on stderr and on the local log's head line, and the local run's exit is its own. A caller
+    that names its slots (`MINI_LANE_SLOTS`, the nightly) does not fall back: exit 4, DID NOT
+    RUN, no local slot started. Only process boundaries are faked: `ssh` (every slot busy) and
+    `sudo` (the local slots)."""
+    tree = sht.build(tmp_path / "repo", {"test_trivial.py": "case_trivial"})
+    (tree / ".venv-eval").unlink()
+    _git(tree, "init", "-q")
+    _git(tree, "add", "-A")
+    _git(tree, "commit", "-q", "-m", "mini fallback fixture")
+    sha = _git(tree, "rev-parse", "HEAD")
+    slots_ = _Slots(tmp_path)
+    rec, bare = tmp_path / "ssh-calls", tmp_path / "mirror.git"
+    rec.mkdir()
+    subprocess.run(["git", "init", "-q", "--bare", str(bare)], check=True)
+    ssh = slots_.bindir / "ssh"
+    ssh.write_text(_FAKE_SSH.replace("@REC@", str(rec)).replace("@BARE@", str(bare)))
+    ssh.chmod(0o755)
+    extra = {"MINI_LANE_WAIT_S": "0"}
+    if slots is not None:
+        extra["MINI_LANE_SLOTS"] = slots
+    r = slots_.run(tree, sha, "mini-fallback", "tests/test_trivial.py", "-q", group="A",
+                   guards="0", script=_MINI_LANE, extra_env=extra)
+    tried = sorted({c.split("\0")[c.split("\0").index("bash -s") - 1]
+                    for c in (p.read_text() for p in rec.iterdir()) if "bash -s" in c})
+    if not falls_back:
+        assert r.returncode == 4 and "DID NOT RUN" in r.stderr, (r.returncode, r.stderr[-2000:])
+        assert tried == ["rmxtest3@mini"], tried
+        assert slots_.slot_calls() == [], f"a named-slot run fell back: {slots_.calls()}"
+        return
+    assert tried == ["rmxtest1@mini", "rmxtest2@mini"], tried
+    assert "falling back to scripts/lane-local.sh" in r.stderr, r.stderr[-2000:]
+    assert r.returncode == 0, (r.stdout + r.stderr)[-3000:]
+    assert [u for u, _ in slots_.slot_calls()] == ["rmxtest1"], slots_.calls()
+    log = (_review(tree) / "mini-fallback.log").read_text().splitlines()
+    # the fake sudo runs the slot as the test's own user, so `whoami` on the head line is not the slot
+    assert log[0].startswith("# local-lane slot=") and log[0].endswith(_FALLBACK_HEAD), \
+        f"head line: {log[0]!r}"
+    assert log[1] == _GUARDS_LINE_OPT_OUT, log[1]
+    assert log[-1] == "exit 0" and any("1 passed" in ln for ln in log), log[-5:]
+
+
+def test_a_local_run_refuses_fallback_knobs_it_did_not_get_from_the_mini(tmp_path):
+    """bug-720: `LANE_FALLBACK_FROM` / `LANE_FALLBACK_WAITED` are lane-mini.sh's to set; a value
+    it would never write (here a wait that is not a number) is refused before any slot starts,
+    so the head line's note cannot carry text from the caller."""
+    tree = sht.build(tmp_path / "repo", {"test_trivial.py": "case_trivial"})
+    (tree / ".venv-eval").unlink()
+    _git(tree, "init", "-q")
+    _git(tree, "add", "-A")
+    _git(tree, "commit", "-q", "-m", "fallback knob fixture")
+    sha = _git(tree, "rev-parse", "HEAD")
+    slots_ = _Slots(tmp_path)
+    r = slots_.run(tree, sha, "bad-knob", "tests/test_trivial.py", group="A", guards="0",
+                   extra_env={"LANE_FALLBACK_FROM": "mini", "LANE_FALLBACK_WAITED": "2m; x"})
+    assert r.returncode == 2 and "DID NOT RUN" in r.stderr, (r.returncode, r.stderr[-2000:])
+    assert slots_.slot_calls() == [], slots_.calls()
+
+
+@pytest.mark.repo_guard
+def test_the_mini_lane_waits_briefly_by_default():
+    """bug-720: `lane-mini.sh`'s default `MINI_LANE_WAIT_S` is short (at most 300 s) so a busy
+    mini falls back to a local slot before an agent's Bash call or patience runs out; the
+    nightly names its own wait. A behaviour test would sit out the default, so this reads the
+    one default (CLAUDE.md `#test-discipline` rule 5: a guard on a stated rule). Planted:
+    the old 3600 s default fires it."""
+    pat = re.compile(r"\$\{MINI_LANE_WAIT_S:-(\d+)\}")
+
+    def defaults(text: str) -> "list[int]":
+        return [int(v) for v in pat.findall(text)]
+
+    code = _MINI_LANE.read_text(encoding="utf-8")
+    planted = code.replace(f"MINI_LANE_WAIT_S:-{defaults(code)[0]}}}", "MINI_LANE_WAIT_S:-3600}")
+    assert defaults(planted) == [3600] and not all(v <= 300 for v in defaults(planted)), \
+        "the guard cannot fire"
+    assert len(defaults(code)) == 1 and defaults(code)[0] <= 300, \
+        f"lane-mini.sh's default MINI_LANE_WAIT_S: {defaults(code)}"
 
 
 def _lanes_without_guards(scripts: "dict[str, str]") -> "list[str]":

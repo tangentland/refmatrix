@@ -4,7 +4,7 @@ argument-hint: "[optional one-line headline for this session]"
 allowed-tools: [Bash, Read, Write, Edit, Grep, Glob]
 model: inherit
 metadata:
-  version: 1.2.0
+  version: 2.0.0
 ---
 
 # Save State
@@ -32,8 +32,9 @@ Do all of this, in this order:
    unstaged. Never commit another agent's in-flight files.
 1a. **Plan index current** — if the project keeps a plan index (the one its CLAUDE.md names,
    e.g. `workflow/plan-of-plans.md`), bring it up to date before anything points at it:
-   - every state change this session has its row or cell: a merge, release, deploy, dispatch,
-     ruling, answered or new question, bug row;
+   - every state change this session has its row or cell: a merge, release, deploy, ruling,
+     answered or new question, bug row (a dispatch is not one: who runs what is in the launch
+     ledger and the agent list);
    - every row marked running, in flight or dispatched is checked against the agents and
      branches as they actually are (an agent that finished without reporting still finished);
    - finished rows move where the index's own rules say.

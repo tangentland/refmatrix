@@ -58,6 +58,14 @@ for _a in "$@"; do
 done
 [ "$_skip_next" = 1 ] && _kept+=("-p")
 ARGS=$(printf '%q ' "${_kept[@]}")
+# bug-720: lane-mini.sh falls back here when both mini verify slots stay busy, and the log's head
+# line says so. LANE_FALLBACK_FROM / LANE_FALLBACK_WAITED are its knobs, set by it alone.
+HEAD_NOTE=
+if [ -n "${LANE_FALLBACK_FROM:-}${LANE_FALLBACK_WAITED:-}" ]; then
+  [ "${LANE_FALLBACK_FROM:-}" = mini ] && [[ "${LANE_FALLBACK_WAITED:-}" =~ ^[0-9]+$ ]] \
+    || { echo "local-lane: LANE_FALLBACK_FROM='${LANE_FALLBACK_FROM:-}' LANE_FALLBACK_WAITED='${LANE_FALLBACK_WAITED:-}' are lane-mini.sh's fallback knobs (mini, seconds) — DID NOT RUN" >&2; exit 2; }
+  HEAD_NOTE=" fallback=mini: both mini verify slots busy for ${LANE_FALLBACK_WAITED}s (bug-720)"
+fi
 # Per-clone cap (the user, 2026-11-26: "we seem to be having management issues with the subagents
 # like time management"): one review queued ~25 runs on the six shared slots and four tracks waited
 # behind it. A run beyond LANE_MAX_PER_REPO (default 3) for the same <repo-dir> is refused, loudly,
@@ -183,7 +191,7 @@ while :; do
         ln -sfn ~/.venv-lane \"\$WT/.venv-eval\"
         cd \"\$WT\"
         LOG=~/lane/logs/$NAME.log
-        { echo \"# local-lane slot=\$(whoami) sha=$SHA start=\$(date +%F\ %T) load=\$(sysctl -n vm.loadavg)\"
+        { echo \"# local-lane slot=\$(whoami) sha=$SHA start=\$(date +%F\ %T) load=\$(sysctl -n vm.loadavg)$HEAD_NOTE\"
           echo \"# local-lane repo guards added: $NGUARD$GUARD_NOTE\"
           HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 PYTHONPATH=\"\$WT/src\" $RUN
           echo \"exit \$?\"; } > \"\$LOG\" 2>&1

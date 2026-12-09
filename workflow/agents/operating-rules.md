@@ -63,8 +63,8 @@ reporting back". These are the failures seen that day:
   - a full ch-bsd pass gets 60.
 - The lead records your start and budget in `scripts/lane-groups.conf`, and
   `scripts/utilization.py watch` alerts when you pass it.
-- Send the lead a one-line status by `SendMessage` at least every 45 minutes: what is running,
-  what is done, and when you expect to finish. Send one at once if you are blocked.
+- No periodic status message (L610): the utilization watch and the launch ledger show what
+  runs. Send one by `SendMessage` at once if you are blocked.
 - At 150% of the budget, stop. Report what is done and what is not, and mark anything unrun as
   "not run", never as passed.
 
@@ -114,7 +114,8 @@ becomes a defect, and the questions show where briefs and specs fall short.
 
 ## Reporting {#reporting}
 
-- Before you go idle, send your final report to the lead with `SendMessage`. Going idle without a
+- Report once, in your final message before you go idle (L610): the idle notification carries
+  it to the lead. `SendMessage` is only to ask or to say you are blocked. Going idle without a
   report counts as a failure.
 - The report carries:
   - every sha you made;
