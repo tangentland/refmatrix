@@ -349,7 +349,7 @@ _CLASS_CASES += ["stale-same-version"]
 _SIDECAR = Path(".claude") / "rmx-instructions.prefilter"
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code", "process")
 @pytest.mark.parametrize("case", _CLASS_CASES)
 def test_check_classes(case, _overlay, request, tmp_path, monkeypatch):
     """AC-4 (task-I1.b1 #d5 #d6). After `--apply`, `--check` exits 0 and lists the local
@@ -1202,6 +1202,16 @@ _HINT_TABLES = {
     "agent_ledger.py:CHECK_LINES": "test_hook_wiring.py::test_every_agent_check_hint_works",
     "daemon.py:SWAP_REFUSAL_LINES": (
         "test_ingest_partition_yield_race.py::test_every_swap_refusal_hint_works"),
+    # bug-680: the check report's closing next step (bug-640's `--head`) prints through its table
+    "checks.py:NEXT_STEP_LINES": (
+        "test_instruction_dispatch.py::test_every_next_step_hint_works"),
+    # task 26.5 (bsd-265's round, A4): `rmx memory organise`'s refusals and its deferred-bridge
+    # line print through their table
+    "memory_organise.py:ORGANISE_LINES": (
+        "test_memory_organise.py::test_every_organise_hint_works"),
+    # CF2 (0930-CF1, task-cf2 D2): every capability miss prints through its table
+    "capabilities.py:CAPABILITY_LINES": (
+        "test_hook_wiring.py::test_every_capability_hint_works"),
 }
 _UNTABLED_HINTS = {
     "brief.py": ("render_gmd",),
@@ -1307,7 +1317,7 @@ def _package_sources() -> "dict[str, str]":
             for p in sorted(src.rglob("*.py"))}
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code")
 @pytest.mark.parametrize("case", ["ratchet", "plant-new", "plant-gone", "plant-table-gone"])
 def test_hint_census_ratchet(case):
     """AC-40 (bug-414). `ratchet`: every hint-printing scope of the package is a class table

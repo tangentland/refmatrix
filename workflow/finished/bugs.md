@@ -2732,19 +2732,6 @@ rel: part-of -> [[bug_registry]]
 - **Prior:** `none` / n/a / novel
 - **Seen:** 1 · family graph-consistency · guard -
 
-### bug-258 {#bug-258}
-
-- **Opened:** 2026-11-15
-- **Release:** -
-- **Symptom:** `skipped_unparseable` is dropped on the `rmx ingest` and `rmx sync` routes: `_ingest_markdown_gmd` returns `.docs` only, and `rmx sync`'s batch call is not in a try, so today a list `id:` rolls back the whole sync and a non-UTF-8 markdown file is skipped with nothing printed (arch-31b, 31.1 spec, 2026-11-15)
-- **Files:** `src/refmatrix/ingest.py` (`_ingest_markdown_gmd`), `src/refmatrix/sync.py`
-- **Root cause:** the skip count is produced by `ingest_gmd_paths` and not carried to the caller on two of three routes (CLAUDE.md `#no-silent-failures`)
-- **Fix:** folds into plan-31 31.1 (the skip reaches the caller; D11: `Error:` and exit 1) (L132)
-- **Status:** fixed (`e692cb81`; L420 triage 2026-12-01: e692cb81)
-- **Tags:** silent-failure, ingest, sync, gmd
-- **Prior:** `claude#no-silent-failures` / injected / check-gap
-- **Seen:** 1 · family silent-failure · guard -
-
 ### bug-264 {#bug-264}
 
 - **Opened:** 2026-11-15
@@ -5260,12 +5247,12 @@ rel: part-of -> [[bug_registry]]
 - **Release:** -
 - **Symptom:** the same SessionStart report: `rmx hooks: 2 hook command failures since 2026-12-06T16:25:53 (last: PostToolUse: sync enqueue: json.decoder.JSONDecodeError: Expecting value: line 1 column 1 (char 0))`, during the lead's fleet `install-hooks --apply` and daemon relaunches
 - **Files:** the PostToolUse enqueue entry (`--enqueue-only`)
-- **Root cause:** unknown: a JSON file read while another process rewrote it (the install's `rmx-hooks.json`, or the queue file) is the likeliest; not reproduced
+- **Root cause:** introduced by `653476fc`: the PostToolUse enqueue ran in a backgrounded subshell (`( ... ) & disown`), whose stdin is `/dev/null`, so python never saw the hook's input and every enqueue failed with JSONDecodeError (50 rows on 2026-12-06 in the dev store's `hook_failures.jsonl`); found by green-cf2 and reproduced by bsd-cf2's confirm (2026-12-08). The earlier guess (a file rewritten mid-read) was wrong
 - **Fix:** open: find the file the enqueue read at 16:25:53; a reader of a file another process rewrites reads it atomically (the writer replaces it)
-- **Status:** withdrawn: never reproduced; reopen if a `sync enqueue` JSONDecodeError outside a hook install or relaunch (L577, 6b-withdraw-pass)
+- **Status:** fixed `81efefb7` (green-cf2 A1, CF2: the entry reads its input first, `J=$(cat)`, then queues each path from a shell loop); reopened from withdrawn at its second sighting
 - **Tags:** hooks, enqueue, json
 - **Prior:** `none` / n/a / novel
-- **Seen:** 1 · family silent-failure · guard prose-only
+- **Seen:** 2 · family silent-failure · guard `tests/test_capabilities.py::test_every_rmx_managed_entry_names_a_call_the_judge_reads`
 
 ### bug-594 {#bug-594}
 

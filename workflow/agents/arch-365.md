@@ -1,0 +1,69 @@
+---
+gmd: "0.1"
+id: agent-brief-arch-365
+title: "Brief: arch-365 (ch-architect): 36.5's spec, the agent-start pack with the split block, and its RED"
+tags: [agent-brief, architect, plan-36, i1g, spec]
+metadata:
+  node_type: brief
+  created: 2026-12-08
+---
+
+# arch-365: 36.5's spec with the split block {#root}
+
+rel: implements -> [[plan-36-context-exposure#tasks]]
+rel: derives-from -> [[plan36-confirm-2026-12-08#decision]]
+
+You are arch-365, `ch-architect`. **Kind of work:** a feature's spec (plan-36's 36.5), and with it
+its RED tests if the spec has about 8 RED rows or fewer (L613): you write them, see each fail
+for its E line on a lane, and commit spec and tests together. More than about 8 rows: write the
+spec only, say so, and the lead dispatches a RED agent. No `src/` change. Read
+`.claude/skills/spec-lessons/SKILL.md` and your overlay `ch-architect-local` first. {#lead}
+
+- **Where:** clone `/Volumes/littlebig/refmatrix-arch-365`, branch `arch-365` from master
+  (the commit that adds this brief).
+- **Read:** the rulings L613-L616 in `workflow/ledgers/rulings.md`; plan-36's `#tasks` (36.5's
+  row), `#order`, `#measures`; I1.g's approved spec `workflow/plans/task-agent-start-context.md`
+  whole (the pack you re-spec: its D-sections, ACs, early-look ACs and risks); the confirmation
+  [[plan36-confirm-2026-12-08]] (`#answer`, `#prereg-arms` for the split block's exact rule,
+  `#decision`, `#limits`) and [[plan36-replay-2026-12-07]] `#block`; ADR 0009 and ADR 0007
+  `#amend-16`; the pack's code at master (`src/refmatrix/recall_pack.py`, the PreToolUse
+  `Agent` step in `hooks.py` and `instructions.py`, the dispatcher I1.g names).
+
+## The rulings the spec carries {#rulings}
+
+1. **The pack (L616 (1)):** 36.5's agent-start pack keeps I1.g's units and primer blocks and
+   replaces its recall block with the split block: half by scoped strength, half by unscoped
+   BM25, 4 KB in all, built by the rule the confirmation pre-registered (`#prereg-arms`). Any
+   change to that rule (the cue, the halves, the dedupe, the order) is a deviation: ask first.
+   The cue is the brief plus its named files plus the role's mode (36.5's row).
+2. **The live measure (L616 (1)):** after it ships, the delivery is measured live. Say what is
+   recorded at delivery, how reach and use are read later and by which surface (36.7's
+   `rmx review context` may not exist yet: say what reads it until then), and which release
+   report carries it. Reach is not use (the confirmation's `#limits`).
+3. **Where it lands:** on I1.g's existing pack, not on 36.4's `select` (not built). Say what
+   36.4 must keep when it absorbs this. Builds go into 0.95.0 or later, never 0.94.0 (L549).
+4. **The seam for L616 (3):** a structure block that passes meas-struct's replay may join 36.5
+   as an event-time block. Name where it would join and what decides it; build nothing for it
+   (no placeholder in `src/`).
+5. **RED (L613):** each row through the entry point users call (the PreToolUse `Agent` hook or
+   `rmx handoff agent`), on real states, faked process boundaries only; each seen failing for
+   its E line at your committed sha on a lane (`scripts/lane-mini.sh`, `LANE_GUARDS=0`), the E
+   lines in the spec's RED table.
+
+## Artifact and rules {#artifact}
+
+- **Artifact:** the spec `workflow/plans/task-36.5-agent-start-split-block.md` (GMD,
+  `metadata.status: drafting`), its tests if L613 applies, `./scripts/lint-gmd.sh` exit 0, all
+  committed on your branch. Report once, in your final message: the spec's decisions, the RED
+  rows with their E lines (or why a RED agent is needed), and every question for the lead.
+- **Hard rules:** read-only against every live store; no filesystem search from `/`; never
+  export `REFMATRIX_ROOT`. Token-conservative: targeted reads, `scripts/rmx-master` lookups,
+  memory recall at `--k 5`, no subagents.
+- **Orient first:** a memory recall on I1.g's agent-start pack and plan-36's split block; a
+  context lookup on `recall_pack.py`; a registry search on the `memory-session` and
+  `budget-latency` families for the pack. Name what you found in the report.
+- **Ask (L562)** where your sources are silent or disagree.
+
+limits: tool_calls=250 active_min=180
+
+## Amendments {#amendments}

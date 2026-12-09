@@ -586,6 +586,14 @@ def daemon_status():
             f"[yellow]repair pending: {pending.get('table')}[/] "
             f"(queued by {pending.get('op', '?')}; a daemon restart runs it, "
             f"or `rmx repair-index --entities`)")
+    # A transaction's event spool a writer's open refused (task 33.1 D4): its events are not
+    # in facts.log; the catalog holds its rows. Named until the lead removes it.
+    from refmatrix.store import refused_log_spools
+    for name in refused_log_spools(root):
+        _cli.console.print(
+            f"[yellow]facts.log spool refused:[/] {name} (its events are not in facts.log; "
+            f"the catalog holds the rows; the next compact-log writes their events)",
+            soft_wrap=True)
     pid = daemon_mod.read_pid(root)
     healthy = daemon_mod.ping(root) if pid else False
     if pid and healthy:
@@ -627,6 +635,7 @@ def daemon_status():
                     f"[yellow][UNVERIFIED][/]", soft_wrap=True)
                 resp = None
             result = (resp or {}).get("result") or {}
+            _cli._say_busy(result)
             parts = result.get("partitions")
             if parts:
                 # Per partition: the memory partition is the product, and it
@@ -1244,6 +1253,7 @@ def watch(path, semantic, debounce):
             f"+{report['added']} ~{report['updated']} -{report['purged']}"
         )
         _cli._say_memory_anchors_kept(report)
+        _cli._say_gmd_report(report)             # bsd-350 B1: every counter, every route
         _cli._say_anchors_removed(report)        # L305 / L325 (3): every route
         # Paths refused per path (a memory's unreadable row, 26.2; a refused GMD file, task
         # 31.1 R2): named on the terminal through the one accessor. The foreground watcher

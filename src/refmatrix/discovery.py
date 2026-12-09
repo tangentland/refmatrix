@@ -94,13 +94,16 @@ def is_global_root(root: Path) -> bool:
         return False
 
 
-def root_from_projects_slug(cwd: Path) -> "Path | None":
+def root_from_projects_slug(cwd: Path, *, include_caller: bool = True) -> "Path | None":
     """When `cwd` is inside `~/.claude/projects/<slug>/...`, resolve the project
     store whose slug matches `<slug>`. The slug is Claude Code's lossy cwd
     encoding (`/` and `_` → `-`) of the project dir — the same encoding
     `handoff.default_memory_dir` uses — so match it against the discovered
     roots' encoded parent dirs rather than trying to invert it (lossy). Moved here
-    from `cli` with `resolve_root` (bug-389)."""
+    from `cli` with `resolve_root` (bug-389).
+
+    `include_caller=False` (task 26.5 AC-1, P3): the caller's own root is not a candidate, so
+    `rmx memory organise` resolves a memdir's store the same from every directory."""
     projects = Path.home() / ".claude" / "projects"
     try:
         rel = cwd.relative_to(projects)
@@ -109,7 +112,7 @@ def root_from_projects_slug(cwd: Path) -> "Path | None":
     if not rel.parts:
         return None
     slug = rel.parts[0]
-    for root in discover_roots():
+    for root in discover_roots(include_caller=include_caller):
         if projects_slug(root.parent) == slug:
             return root
     return None
@@ -294,12 +297,17 @@ def _cwd_root() -> Path | None:
     return None
 
 
-def discover_roots() -> list[Path]:
+def discover_roots(*, include_caller: bool = True) -> list[Path]:
     """Union of launchd-supervised roots, the registry cache, and the cwd.
     Returns existing `.refmatrix` dirs, deduped + sorted. Self-heals the
     registry: any cached root that no longer exists on disk (e.g. a temp dir
     from a test run) is pruned so the watchdog never thrashes trying to spawn a
-    daemon for a path that's gone."""
+    daemon for a path that's gone.
+
+    `include_caller=False` leaves out the caller's own root (`$REFMATRIX_ROOT`, the cwd's
+    `.refmatrix`): task 26.5 AC-1 resolves a memory dir's store from the supervised roots, the
+    registry and the global store only, so the answer never depends on where the caller
+    stands (ADR-0005 #amend-2026-11-27, P3)."""
     seen: dict[str, Path] = {}
     reg = load_registry()
     reg_alive = [r for r in reg if Path(r).is_dir()]
@@ -307,7 +315,7 @@ def discover_roots() -> list[Path]:
         save_registry(reg_alive)  # drop dead entries
     candidates = list(_roots_from_launchd())
     candidates += [Path(r) for r in reg_alive]
-    cwd = _cwd_root()
+    cwd = _cwd_root() if include_caller else None
     if cwd is not None:
         candidates.append(cwd)
     # always include the global store (the home dir doubles as it)

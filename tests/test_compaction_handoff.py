@@ -2528,11 +2528,11 @@ def test_nudge_threshold_follows_the_override_the_window_table_or_stays_off(fx, 
         assert len(rows) == 1, f"D4: want one nudge-off row per session: {rows}"
 
 
-@pytest.mark.parametrize("case", ["agent_id", "missing", "garbage"])
+@pytest.mark.parametrize("case", ["agent_id", "garbage"])
 def test_nudge_never_fires_for_a_subagent_or_an_unreadable_transcript(fx, case):
     """AC-6: a call with `agent_id` (above T) gives no line and writes no marker: the lead's call
-    after it still gets its line. A missing or garbage transcript: no line, exit 0, one `nudge`
-    row. HEAD: no generated `handoff nudge` command."""
+    after it still gets its line. A garbage transcript: no line, exit 0, one `nudge` row (a
+    missing one is the next test's, bug-599). HEAD: no generated `handoff nudge` command."""
     if case == "agent_id":
         assert nudge_at(fx, "PostToolUse", 600_000, **SUBAGENT) == []
         lines = nudge_at(fx, "PostToolUse", 600_000)
@@ -2545,6 +2545,32 @@ def test_nudge_never_fires_for_a_subagent_or_an_unreadable_transcript(fx, case):
     assert nudge_lines(r) == [], r.stdout[:300]
     rows = counted_rows(fx.root, "nudge")
     assert len(rows) == 1, f"AC-6: want one nudge row for a {case} transcript: {rows}"
+
+
+@pytest.mark.parametrize("state", ["before-first-read", "after-a-read"])
+def test_nudge_missing_transcript_is_a_failure_only_after_the_first_read(fx, state):
+    """bug-599 (2026-12-06, sessions 8ff1cca5 and 14886357): a session's first UserPromptSubmit
+    fires before Claude Code writes its transcript. Missing before the session's first read (no
+    `.point` marker): no rows yet, so no line, exit 0, no `nudge` row and no marker. Missing
+    after a read (a call below T wrote `.point`): a failure, one `nudge` row, as AC-6 had it."""
+    point = fx.root / "handoffs" / f"{SESSION}.point"
+    if state == "after-a-read":
+        tr = usage_transcript(fx, 500_000, name="read-once.jsonl")
+        r = run_nudge(fx, "UserPromptSubmit", real_env(fx, "user_prompt_submit", SESSION,
+                                                       transcript=tr))
+        assert nudge_lines(r) == [] and counted_rows(fx.root, "nudge") == [], r.stderr[-300:]
+        assert point.exists(), "the read below T wrote no .point marker"
+    gone = fx.base / f"not-yet-{state}.jsonl"
+    r = run_nudge(fx, "UserPromptSubmit", real_env(fx, "user_prompt_submit", SESSION,
+                                                   transcript=gone))
+    assert nudge_lines(r) == [], r.stdout[:300]
+    rows = counted_rows(fx.root, "nudge")
+    if state == "before-first-read":
+        assert rows == [], f"bug-599: a fresh session's missing transcript was counted: {rows}"
+        assert not point.exists(), "bug-599: a call with no transcript wrote a .point marker"
+    else:
+        assert len(rows) == 1, f"a missing transcript after a read went uncounted: {rows}"
+        assert "could not be read" in rows[0].get("stderr", ""), rows[0]
 
 
 def _triggered_run_problems(text: str) -> "list[str]":

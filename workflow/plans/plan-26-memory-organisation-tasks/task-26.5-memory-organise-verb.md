@@ -20,6 +20,8 @@ metadata:
 > 0.98.0 · depends on 26.1-26.4 (merged) and fix-208 (merged before this task's GREEN, Q312) ·
 > code read at master `54dc52da` · the 2026-11-27 text is archived whole as
 > [[task-26.5-memory-organise-verb-2026-11-27]]; [[#ledger]] accounts for every item of it.
+> **L593 (2026-12-08):** a memory file this task writes declares `gmd: "0.2"`; a file it only
+> moves keeps its version (36.9 D9 migrates the dir).
 
 rel: part-of -> [[plan-26-memory-organisation]]
 rel: supersedes -> [[task-26.5-memory-organise-verb-2026-11-27]]
@@ -180,9 +182,10 @@ Each criterion says why, and names its tests (the R ids of [[#red]]).
   supervised roots, the registry and the global store, never the caller's root (P3,
   ADR-0005 `#amend-2026-11-27`): `discover_roots` gains an `include_caller=True` keyword that this
   verb passes as False, and the slug rule stays the one in `discovery` (bug-342). When only the
-  caller's root would match, exit 2 naming it and `rmx daemon start` there, which registers it;
-  without that, a store neither supervised nor registered would resolve only when the caller
-  stands in it. A well-formed slug matching nothing is `no store`: files organised, bridge not
+  caller's root would match, exit 2 naming it and `rmx daemon launchctl install` there, which
+  makes it launchd-supervised and so a candidate (`rmx daemon start` registers nothing: the
+  lead's ruling (a) on green-265's L562 question, 2026-12-08); without that, a store neither
+  supervised nor registered would resolve only when the caller stands in it. A well-formed slug matching nothing is `no store`: files organised, bridge not
   run, and said. The partition is the resolved root's (`verbs.memory_partition(root)`). R1, R3.
   {#fresh-candidates}
 - **The home memdir is held.** The home dir's memdir resolves to the global store, whose files
@@ -395,7 +398,7 @@ daemon's `ingest_gmd` op, which takes an explicit `marker_roots` before deriving
 one `Error:` line naming the target. It resolves no store: an explicit `--as-memory` call writes
 the store it wrote before ([[refmatrix/adr-0005-memory-dir-layout#store-resolution]]).
 `ingest_gmd.py` is not edited. Rows a pre-fix ingest mis-typed are AC-2's `mtype_repair`,
-repaired by AC-4 step 7 (R-264b). R17, R18. {#d8-body}
+repaired by AC-4 step 7 (R-264b). R17, R18. **L606 (the lead, 2026-12-08, green-265's ask):** "None" refuses a FILE target only; a directory `memdir_of` cannot place is its own memdir, as before (an unmarked directory outside `~/.claude/projects` cannot be told from a top-level memdir), and R17's `[subdir x unresolvable]` cases assert that. {#d8-body}
 
 ### AC-8. Backup, lock and safety on the user's own dir {#d10-live-safe}
 
@@ -535,7 +538,7 @@ runs on the lane slots, group B (rule 9). E is the error at master `54dc52da`.
 {#red-table}
 
 The 26.1 r4 case (a no-sidecar dir with a cut index hook: no `…`-ended sidecar value after the
-moves) is R8's second fixture. {#inherit-moved-derived-265}
+moves) is R8's second fixture: its hook is a prefix of the derived hook plus `…` on a line too short for the whole (L607; a `…`-ended hook that is not such a prefix is the user's edit, kept by 26.1 r3 `#s-1`). {#inherit-moved-derived-265}
 
 **Mutants GREEN kills:** the store from `_root()` (R1, R4); `.resolve()` before the lookup (R2);
 the caller's root as a candidate (R3); render after the moves (R6); overwrite on conflict (R9);

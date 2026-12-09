@@ -537,8 +537,9 @@ _cli.main.add_command(_cli._alias(list_queries, "list-queries"))
 @_cli.main.command()
 @click.option("--stale", is_flag=True,
               help="Also list tracked files where on-disk mtime > last_synced. "
-                   "Reads the writer's tracked_files via the daemon — no need "
-                   "to stop the daemon.")
+                   "Reads the writer's tracked_files via the daemon (no need "
+                   "to stop it), or the daemon's read snapshot when the writer "
+                   "is busy, said on a line.")
 @click.option("--via-replica", is_flag=True,
               help="Read counts from the read snapshot (the default for plain "
                    "counts). Cannot be combined with --stale (the replica's "
@@ -549,8 +550,10 @@ def stats(stale, via_replica):
         raise click.ClickException(
             "--via-replica and --stale are incompatible: the replica's "
             "tracked_files isn't refreshed. Use plain `--stale` (routes "
-            "through the daemon's writer).")
+            "through the daemon: the writer's, or its read snapshot when the "
+            "writer is busy, said on a line).")
     out = _cli._graph_verb(action="stats", stale=stale)
+    _cli._say_busy(out)
     t1 = Table("kind", "count", title="entities")
     for k, v in (out.get("entities") or {}).items():
         t1.add_row(k, str(v))

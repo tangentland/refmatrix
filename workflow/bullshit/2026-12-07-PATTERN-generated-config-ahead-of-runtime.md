@@ -20,7 +20,9 @@ Sightings: bug-492 (2026-12-01, the dev tree's hooks call `rmx handoff nudge` / 
 `~/bin/rmx` 0.90.3 lacked: 112 failures), 0930-B1 (2026-12-06, 24.8's `mcp__rmx__*` agent tool
 names merged into a session that ran no mod, so every agent it dispatched had no rmx tool), and
 green-0930w's open item 1 (2026-12-07, B1's own entry calls a deployed `rmx` with no
-`--event check` until 0.93.0 deploys; [[bsd-0930b-0586298c#b1]]). {#sightings}
+`--event check` until 0.93.0 deploys; [[bsd-0930b-0586298c#b1]]), and 680-B1 (2026-12-08, a
+check unit named `rules builtin template-versions`, which deployed 0.93.1 lacked, so every
+commit read `fail`; [[bsd-680-fc495c90#b1]]; CF2 takes its two cases at `#builtins`). {#sightings}
 
 rel: evidence-for -> [[bsd-0930-c4e2b034#b1]]
 rel: evidence-for -> [[bsd-0930b-0586298c#s5]]

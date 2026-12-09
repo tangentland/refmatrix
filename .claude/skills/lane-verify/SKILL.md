@@ -5,9 +5,9 @@ title: "lane-verify: run a task's own tests in an isolated lane on a committed s
 tags: [instruction-unit, skill, lane, verify, tests, local]
 metadata:
   node_type: skill
-  version: 2.1.0
+  version: 5.2.0
 name: lane-verify
-description: "Run tests the way this repo does: an isolated lane slot (scripts/lane-mini.sh or scripts/lane-local.sh) on a committed sha; a task runs its own tests, no importer sweep and no repo guards (LANE_GUARDS=1 opts in); re-run only a test that is wrong, insufficient, broken or regressed; verification is the release's full suite; tallies read from the log, failures compared by E line."
+description: "Run tests the way this repo does: an isolated lane slot (scripts/lane-mini.sh or scripts/lane-local.sh) on a committed sha; a task runs its own tests, no importer sweep; only its final run (the sha the lead merges) carries the repo guards the lanes add, those its diff can turn red by their code/process labels (LANE_GUARDS=all every guard: the nightly), every earlier run passes LANE_GUARDS=0; re-run only a test that is wrong, insufficient, broken or regressed; verification is the release's full suite; tallies read from the log, failures compared by E line."
 unit:
   kind: skill
   bind:
@@ -55,15 +55,15 @@ names this repo's lanes.
 ## Checklist {#checklist}
 
 1. **An isolated lane, on a committed sha:** `scripts/lane-mini.sh <repo> <ref> <log-name>
-   <files...>` (the Mac mini, preferred) or `scripts/lane-local.sh ...` (this machine). Each
+   <files...>` (the Mac mini first; busy past 2 min, it falls back to the local lane) or
+   `scripts/lane-local.sh ...` (this machine). Each
    slot is its own macOS user; the log lands in `workflow/review-output/<log-name>.log`.
 2. **A task runs its own tests, never a branch full suite:** the tests it added or changed
-   (for GREEN, RED's and its own), at its committed sha. No importer sweep. The lanes add no
-   repo guard to a task run (log line 2: `repo guards added: 0 (a task run: LANE_GUARDS=1 adds
-   them)`); `LANE_GUARDS=1` opts in, for a release's verify-set run, and then every test marked
-   `repo_guard` joins a run that names a whole test file (`scripts/repo-guards.py`). A new test
-   that lists the repo's tree, or reads a file of it outside `src/` and code, still carries the
-   mark; `tests/test_repo_guards.py` fails one that does not.
+   (for GREEN, RED's and its own), at its committed sha. No importer sweep. Only the final
+   run, whose sha the lead merges, takes the repo guards (L608, L609): those whose `code` /
+   `process` label its diff touches (`scripts/repo-guards.py`, log line 2); `LANE_GUARDS=all`
+   takes all (the nightly). Earlier runs (RED's, mutants) pass `LANE_GUARDS=0`. A test that
+   reads the repo's tree carries the labelled mark (`tests/test_repo_guards.py`).
 3. **No re-runs:** a test already run is run again only when it is judged wrong, insufficient
    or broken, or a regression appears. A test that fails and needs a code change is re-run after
    the change on the fix surface only: the tests that failed and the tests of the files the change
@@ -80,18 +80,24 @@ names this repo's lanes.
 
 If this call was held, retry it.
 
-## In the foreground {#foreground}
+## In the background, watched in the turn {#foreground}
 
-A lane script runs as a foreground Bash call with `timeout: 600000`; never `run_in_background`
-and then end the turn. Claude Code starts no turn for an idle agent's finished background run:
-its completion is only queued as a `task-notification`, and the agent sits idle until someone
-messages it (bug-487: red-0904fix sat 2 h with its logs on disk). A run that cannot fit 10
-minutes waits inside the turn (Monitor on its log until the tally line), never by ending it.
+Every lane start is a Bash call with `run_in_background: true` (bug-719): a guarded task run
+(a final run, L608, L609) takes ~14 min, past the Bash tool's 10-minute cap, and a foreground call killed at the
+cap loses its run while the run still counts. Then watch the run inside the turn, never by
+ending it: a bounded wait (Monitor, or a Bash loop of under 10 minutes on the run's output,
+repeated) until the run ends, then the tally line read from
+`workflow/review-output/<log-name>.log`. Claude Code starts no turn for an idle agent's
+finished background run: its completion is only queued as a `task-notification`, and the agent
+sits idle until someone messages it (bug-487: red-0904fix sat 2 h with its logs on disk).
 
 ## Where each run goes {#where}
 
 - `lane-mini.sh`: users `rmxtest1..2` on the mini (`ssh mini`); `rmxtest3` there is the
-  latest-versions canary.
+  latest-versions canary. When both stay busy past `MINI_LANE_WAIT_S` (default 120 s), the run
+  falls back to `lane-local.sh` with the same args, and the local log's head line says
+  `fallback=mini` (bug-720); a run that names its slots (`MINI_LANE_SLOTS`, the nightly) does
+  not fall back.
 - `lane-local.sh`: users `rmxtest1..6` on this machine, in the clone's group of
   `scripts/lane-groups.conf`.
 - The old single lane (`/usr/bin/lockf` on the lane lock) only for tests that need the dev

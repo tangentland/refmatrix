@@ -107,7 +107,7 @@ def _drift(diff: str) -> list:
     return [ln for ln in diff.splitlines() if ln and not ln.startswith("? ")]
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code", "process")
 def test_bug170_the_comparison_renders_with_the_home_the_hooks_were_installed_with(
         tmp_path, monkeypatch):
     """R2.1: hooks installed under the real home compare clean. At c4b44d0 the render ran under
@@ -121,7 +121,7 @@ def test_bug170_the_comparison_renders_with_the_home_the_hooks_were_installed_wi
         "the home they were installed with (bug-170):\n" + diff)
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code", "process")
 def test_bug170_ac21_one_changed_script_byte_is_the_only_drift(tmp_path, monkeypatch):
     """AC-2.1: with the scripts dir a copy of the installed one with ONE byte of one script
     changed, the comparison reports that script `differs`, and nothing else: it looks at real
@@ -141,7 +141,7 @@ def test_bug170_ac21_one_changed_script_byte_is_the_only_drift(tmp_path, monkeyp
         f"expected exactly one drift line, for {name}; got:\n{diff}")
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code", "process")
 def test_bug170_the_comparison_restores_the_sandbox_and_writes_nothing(tmp_path,
                                                                        monkeypatch):
     """R2.1: the real home is restored for ONE render. After the call, `HOME` and
@@ -274,7 +274,7 @@ def _frontmatter_keys(lines: "list[str]") -> "dict[str, int]":
             if ln[:1].isalpha() and ":" in ln}
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code", "process")
 def test_every_core_frontmatter_key_is_planted():
     """G3's completeness half: a key a packaged agent carries that is neither free nor in
     CORE_KEYS has no drift plant, so a mutant freeing it would survive."""
@@ -415,7 +415,7 @@ def test_every_rostered_agent_of_this_checkout_fits_the_preload_budget(tmp_path)
 # uncomposed agent follows; at 6299c231 they said the overlay "arrives as the `<role>-local`
 # skill", and no such skill existed (B1 probe 2: check_artifacts ok=True, 7 overlays unreached).
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code", "process")
 def test_this_checkouts_agents_reach_their_overlays():
     from tests.test_composition import overlay_line
     agents = REPO / ".claude" / "agents"
@@ -534,7 +534,7 @@ def _packaged_texts() -> "dict[str, str]":
             for p in sorted(root.rglob("*.md")) if "__pycache__" not in p.parts}
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("process")
 @pytest.mark.parametrize("plant", [None, "agent", "command", "skill-bind", "practice"])
 def test_no_packaged_file_names_a_retired_agent(plant):
     """Row 1l, bug-456: no packaged agent, command, skill, trigger or practice file names
@@ -564,16 +564,21 @@ def test_no_packaged_file_names_a_retired_agent(plant):
 # (row 1l) draw the line: RED and GREEN in separate hands for initial development, a major
 # finding and a class fix, RED's tests come with the spec, GREEN never changes them and runs them
 # before it reports, and every later bug fix or small change is one agent with no red run (the
-# brief names any test, the lead reviews).
+# brief names any test, the lead reviews). L610 (cut 1): a major ch-bsd finding is one agent, the
+# area's owner, its test written from ch-bsd's probe and seen failing before the fix. L613
+# (chg-texts, stance 4.1.0): a feature of about 8 RED rows or fewer has its RED written by its
+# architect, with the spec.
 
-_SPLIT_CLAUSES = ("A feature's first build, a major ch-bsd finding and a pattern's class fix "
+_SPLIT_CLAUSES = ("A feature's first build and a class fix "
                   "have RED and GREEN in separate hands",
-                  "with the spec", "never changes them", "runs them before it reports",
+                  "A major ch-bsd finding is one agent",
+                  "with the spec", "by its architect at 8 RED rows or fewer",
+                  "never changes them", "runs them before it reports",
                   "A later bug fix or small change is one agent with no red run",
                   "the brief names any test")
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code", "process")
 def test_the_tdd_stance_teaches_the_split_and_this_checkout_carries_it():
     from refmatrix import compose, practices
     text = (REPO / "src" / "refmatrix" / "templates" / "practices" / "tdd" / "stance.md"

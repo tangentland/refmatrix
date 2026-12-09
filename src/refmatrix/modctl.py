@@ -290,6 +290,64 @@ def _scopes(cwd: Path) -> "list[tuple[str, Path]]":
     return out
 
 
+@dataclass
+class ModConfig:
+    """Which mod the settings scopes `status` reads would load (CF2, task-cf2 D2
+    `served_tools`): `folder`, the first `env.CLAUDE_CODE_PLUGIN_DIRS` entry (user scope first,
+    then the project's two) that is an rmx plugin folder; `market`, an enabled `rmx@<market>`
+    install (a folder rmx does not know); `unreadable`, each settings file that could not be
+    read, named. No log is read."""
+    folder: "Path | None"
+    market: "str | None"
+    unreadable: "list[str]"
+
+
+def _plugin_folder(entry: str) -> "Path | None":
+    r = _resolved(entry)
+    if r is None:
+        return None
+    try:
+        name = json.loads((r / ".claude-plugin" / "plugin.json").read_text(
+            encoding="utf-8")).get("name")
+    except (OSError, ValueError, AttributeError):
+        return None
+    return r if name == PLUGIN else None
+
+
+def mod_configured(cwd: "Path | None" = None) -> ModConfig:
+    """The settings scopes' answer to "is the rmx mod loaded here" (`ModConfig`), read the way
+    `status` reads them: the user settings, then `<cwd>/.claude/settings.json` and
+    `settings.local.json`. The process env is not read: a session started on these settings is
+    what a dispatched agent runs in (0930-B1)."""
+    cwd = Path(cwd) if cwd is not None else Path.cwd()
+    folder: "Path | None" = None
+    market: "str | None" = None
+    unreadable: "list[str]" = []
+    for _scope, p in _scopes(cwd):
+        try:
+            _data, obj = _read(p)
+        except ModCtlError as e:
+            unreadable.append(str(e).removesuffix("; nothing written"))
+            continue
+        if obj is None:
+            continue
+        env = obj.get("env")
+        value = env.get(VAR) if isinstance(env, dict) else None
+        if folder is None and isinstance(value, str):
+            for e in entries(value):
+                f = _plugin_folder(e)
+                if f is not None:
+                    folder = f
+                    break
+        plugins = obj.get("enabledPlugins")
+        if isinstance(plugins, dict) and market is None:
+            for key, on in plugins.items():
+                if key.startswith(f"{PLUGIN}@") and key != INLINE_ID and on is True:
+                    market = key
+                    break
+    return ModConfig(folder, market, unreadable)
+
+
 def _plugins_of(path: Path) -> "tuple[dict, str | None]":
     """`enabledPlugins` of one settings file, or ({}, the reason it could not be read)."""
     try:

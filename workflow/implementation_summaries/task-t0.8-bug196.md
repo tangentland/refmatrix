@@ -16,7 +16,7 @@ rel: implements -> [[task-t0-suite-trust-sweep#r8-1]]
 rel: implements -> [[task-t0-suite-trust-sweep#r8-2]]
 rel: derives-from -> [[task-t0-suite-trust-sweep#r0-1]]
 rel: derives-from -> [[t0-8-red-report#l130]]
-rel: derives-from -> [[bug_registry]] {bug: "bug-196"}
+rel: derives-from -> [[bug_registry]] {row=bug-196}
 
 Plan-29 task 29.4, stage 2. Branch `task-t0.8-bug196` in `/Volumes/littlebig/refmatrix-t08-green`,
 cut from the RED tip `102db9a` (RED base `c4b44d0`). Ruling L130. No test was authored or edited

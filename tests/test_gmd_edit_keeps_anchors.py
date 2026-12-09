@@ -1400,3 +1400,494 @@ def test_pin_a_drifted_relational_row_is_deleted_and_logged(proj_inproc):
            and e.get("c") == "zanzibar" and e.get("e") == "adoc#sec"]
     assert len(hit) == 1, (f"the drifted row was deleted with {len(hit)} `unlink` event(s), not 1: "
                            "a replay would keep it")
+
+
+# =============================================================================================
+# Task 33.1 R3 (AC-4, bug-517): an edited doc writes only its edge delta. The expected events
+# come from two fresh stores' ingests of the two versions, never a fixed zero: `unlink` events
+# are exactly the keys the edit removed (each once), `link` events the keys it added plus those
+# whose weight changed, `entity` events the rows whose (path, tldr, meta) differ; `entity_links`
+# grows by at most the added keys' slots; the doc's edges and weights equal a fresh store's
+# ingest of the edited version.
+# =============================================================================================
+
+def _edge_state(root: Path) -> dict:
+    """{(linkage, concept kind, concept name, entity kind, entity name): weight}, by NAME."""
+    return {(lt, ck, cn, ek, en): (None if w is None else round(float(w), 6))
+            for lt, ck, cn, ek, en, w in _rows(root, (
+                "SELECT lt.name, c.kind, c.name, e.kind, e.name, el.weight FROM entity_links el "
+                "JOIN linkage_types lt ON lt.id = el.linkage_id "
+                "JOIN entities c ON c.id = el.concept_id JOIN entities e ON e.id = el.entity_id"))}
+
+
+def _entity_state(root: Path) -> dict:
+    """{(kind, name): (path, tldr, meta as parsed JSON text)}."""
+    return {(k, n): (p, t, None if m is None else json.dumps(json.loads(m), sort_keys=True))
+            for k, n, p, t, m in _rows(root, "SELECT kind, name, path, tldr, meta FROM entities")}
+
+
+def _link_slots(root: Path) -> int:
+    return _rows(root, "SELECT estimated_size FROM duckdb_tables() "
+                       "WHERE table_name = 'entity_links'")[0][0]
+
+
+def _events_after(root: Path, offset: int) -> list:
+    with open(root / "facts.log", "rb") as fh:
+        fh.seek(offset)
+        tail = fh.read().decode("utf-8")
+    return [json.loads(ln) for ln in tail.splitlines() if ln.strip()]
+
+
+def _edge_key(ev: dict) -> tuple:
+    return (ev.get("linkage"), ev.get("c_kind"), ev.get("c"), ev.get("e_kind"), ev.get("e"))
+
+
+def _three_nodes(extra: str = "") -> str:
+    return ('---\ngmd: "0.1"\nid: tdoc\ntitle: "T"\ntags: [t]\n---\n\n# T {#root}\n\n'
+            f"Root prose.\n\n{extra}## One {{#one}}\n\nwalrus prose.\n\n"
+            "## Two {#two}\n\nnarwhal prose.\n\n## Three {#three}\n\nquokka prose.\n")
+
+
+_C_DOC = ('---\ngmd: "0.1"\nid: cdoc\ntitle: "C"\ntags: [t]\n---\n\n# C {#root}\n\n'
+          "Body of c.\n")
+
+# A copy of two real `workflow/bug_registry.md` row blocks (bug-615 and bug-616, read at
+# 119ea8c9), frontmatter, table rows and detail sections as the registry holds them
+# (lesson spec-lessons#t-real-input). The edit is bug-615's status cell, as the lead edits it.
+_REGISTRY = (
+    '---\ngmd: "0.1"\nid: bug_registry\ntitle: "Bug Registry — known bugs, root causes, and '
+    'fixes"\ntags: [process, bugs, governance]\nmetadata:\n  node_type: registry\n---\n\n'
+    "# Bug Registry {#root}\n\n## Registry {#registry}\n\n"
+    "| ID | Opened | Release | Summary | Status | Fix | Seen | Family | Guard |\n"
+    "|----|----|----|----|----|----|----|----|----|\n"
+    "| bug-615 | 2026-12-07 | - | [arch-331's facts.log count (2026-12-07, 33.1 Q-c): a "
+    "concept's description is…](#bug-615) | open | - | 1 | graph-consistency | prose-only |\n"
+    "| bug-616 | 2026-12-07 | - | [arch-331's 33.1 Q-d (2026-12-07): a Lance vector delete "
+    "inside a transaction() that…](#bug-616) | open | - | 1 | graph-consistency | prose-only |\n"
+    "\n## Details {#details}\n\n### bug-615 {#bug-615}\n\n- **Opened:** 2026-12-07\n"
+    "- **Release:** -\n- **Symptom:** arch-331's facts.log count (2026-12-07, 33.1 Q-c): a "
+    "concept's description is last-writer-wins across the docs that define it, while the code "
+    "comment says first-wins; 4.4% of repeated concept events flip one\n"
+    "- **Files:** `src/refmatrix/store.py` (`_bulk_add_concepts`, the concept upsert)\n"
+    "- **Root cause:** the bulk path's conflict clause overwrites `tldr` on every upsert\n"
+    "- **Fix:** open: decide first-wins or a merge rule after 33.1's AC-6 measurement (L537)\n"
+    "- **Status:** open\n- **Tags:** concepts, ingest, 33.1\n"
+    "- **Prior:** `none` / n/a / novel\n"
+    "- **Seen:** 1 · family graph-consistency · guard prose-only\n\n"
+    "### bug-616 {#bug-616}\n\n- **Opened:** 2026-12-07\n- **Release:** -\n"
+    "- **Symptom:** arch-331's 33.1 Q-d (2026-12-07): a Lance vector delete inside a "
+    "`transaction()` that rolls back is not undone; the catalog keeps rows whose vectors are "
+    "gone\n- **Files:** `src/refmatrix/store.py` (the batched Lance drops "
+    "[[task-33.1-stop-no-op-writes#q-d]] names)\n"
+    "- **Root cause:** Lance deletes apply at once, outside DuckDB's transaction; bug-248's "
+    "fix in 33.1 covers only the facts.log event and the bitmap bits\n"
+    "- **Fix:** open: 33.1 GREEN's census lists each site; then defer the deletes to COMMIT or "
+    "re-add on rollback (Q-d (a), L537)\n- **Status:** open\n"
+    "- **Tags:** lance, transaction, rollback, 33.1\n- **Prior:** `none` / n/a / novel\n"
+    "- **Seen:** 1 · family graph-consistency · guard prose-only\n")
+
+_COREF_HEAD = ('---\ngmd: "0.1"\nid: m\ntitle: "m"\ntags: [project]\nmetadata:\n'
+               "  type: feedback\n---\n# m {#root}\n\n")
+_COREF_TAIL = "\n\n## Sec {#sec}\n\nsection prose of m.\n"
+
+# case: (route, owner, {relpath: v1 text}, {relpath: v2 text}). `route` is how the user runs it;
+# the bridge's paths are under the memory dir, every other case's under the project. `owner` names
+# the edited doc's rows (`owner`, `owner#<anchor>`, `owner::<sub>`): "the doc's own edges" are the
+# edges with an end among them. An edge between two other rows (`ref/x.md` -> `docs/x.md`, made
+# when p.md first named x.md) is not the doc's: the edit does not remove it, though a fresh
+# ingest of the edited version never makes it.
+_DELTA_CASES = {
+    "body-term-within-a-line": ("sync", "adoc", {"docs/c.md": _C_DOC,
+                                         "docs/a.md": _b1_doc("adoc", v2=False)},
+                                {"docs/a.md": _b1_doc("adoc", v2=False).replace(
+                                    "Body names zanzibar zanzibar.", "Body names quokka quokka.")}),
+    "line-added-above-three-nodes": ("ingest-gmd", "tdoc", {"docs/t.md": _three_nodes()},
+                                     {"docs/t.md": _three_nodes("An added line.\n\n")}),
+    "term-weight-changed": ("sync", "adoc", {"docs/c.md": _C_DOC, "docs/a.md": _b1_doc("adoc", v2=False)},
+                            {"docs/a.md": _b1_doc("adoc", v2=False).replace(
+                                "Body names zanzibar zanzibar.",
+                                "Body names zanzibar zanzibar zanzibar.")}),
+    "rel-line-removed": ("sync", "adoc", {"docs/c.md": _C_DOC, "docs/a.md": _b1_doc("adoc", v2=False)},
+                         {"docs/a.md": _b1_doc("adoc", v2=False).replace(
+                             "rel: depends-on -> [[cdoc]]\n\n", "")}),
+    "registry-row-edited": ("sync", "bug_registry", {"docs/bug_registry.md": _REGISTRY},
+                            {"docs/bug_registry.md": _REGISTRY.replace(
+                                "#bug-615) | open | - |", "#bug-615) | fixed | 0a1b2c3d |")}),
+    "related-label-rmx-ingest": ("ingest", "docs/p.md", {
+        "docs/x.md": PLAIN.format(n="x"), "docs/y.md": PLAIN.format(n="y"),
+        "docs/p.md": "# Plain\n\n**Related:** x.md\n\nA plain doc.\n"},
+        {"docs/p.md": "# Plain\n\n**Related:** y.md\n\nA plain doc.\n"}),
+    "related-label-rmx-sync": ("sync", "docs/p.md", {
+        "docs/x.md": PLAIN.format(n="x"), "docs/y.md": PLAIN.format(n="y"),
+        "docs/p.md": "# Plain\n\n**Related:** x.md\n\nA plain doc.\n"},
+        {"docs/p.md": "# Plain\n\n**Related:** y.md\n\nA plain doc.\n"}),
+    "bridge-memory-coref": ("bridge", "m", {"m.md": _COREF_HEAD + _COREF_V1 + _COREF_TAIL,
+                                       "n.md": N_MD + "\n" + _COREF_V1 + "\n"},
+                            {"m.md": _COREF_HEAD + _COREF_V2 + _COREF_TAIL}),
+}
+
+
+def _delta_run(route: str, proj: Path, files: "list[Path]") -> None:
+    if route == "sync":
+        _route_sync(proj, None, files)
+    elif route == "ingest":
+        _invoke(["ingest", proj])
+    elif route == "ingest-gmd":
+        _invoke(["ingest-gmd", proj / "docs"])
+    else:
+        _bridge(proj)
+
+
+@pytest.mark.parametrize("case", sorted(_DELTA_CASES))
+def test_an_edited_doc_writes_only_its_edge_delta(proj_inproc, monkeypatch, case):
+    """Through the commands users run: `rmx sync -f --semantic` (its batch's `deferred_links`),
+    `rmx ingest` (the records applier's outer `deferred_links`), `rmx ingest-gmd` and the
+    bridge (`RMX_INGEST_COREF=1`: the coref `bulk_link`). Every problem is listed in one
+    message, the first leading. Mutants: the scope unlinks nothing at exit (removed-term
+    cases); it unlinks a re-written key (an `unlink` of a kept key); a weight change inside the
+    scope not logged (weight case); `bulk_link`'s first-wins applied to a kept key (the
+    fresh-store equality); writes caught at the `deferred_links` flush (the two records
+    cases)."""
+    route, owner, v1, v2 = _DELTA_CASES[case]
+    base, proj, root = proj_inproc
+    if route == "bridge":
+        monkeypatch.setenv("RMX_INGEST_COREF", "1")
+    home = base / "memory" if route == "bridge" else proj
+    paths = {rel: _write(home / rel, text) for rel, text in v1.items()}
+    _delta_run(route, home, list(paths.values()))
+    s1_edges, s1_ents = _edge_state(root), _entity_state(root)
+    slots0 = _link_slots(root)
+    mark = (root / "facts.log").stat().st_size
+    for rel, text in v2.items():
+        _write(paths[rel], text)
+    _delta_run(route, home, [paths[rel] for rel in v2])
+    events = _events_after(root, mark)
+    live_edges, slots1 = _edge_state(root), _link_slots(root)
+
+    fresh = base / "fresh" / "proj" / ".refmatrix"
+    fresh.mkdir(parents=True)
+    fs = Store(fresh)
+    fs.init()
+    fs.close()
+    monkeypatch.setenv("REFMATRIX_ROOT", str(fresh))
+    try:
+        _delta_run(route, home, list(paths.values()))
+    finally:
+        monkeypatch.setenv("REFMATRIX_ROOT", str(root))
+    f2_edges, f2_ents = _edge_state(fresh), _entity_state(fresh)
+    assert f2_edges and s1_edges, f"fixture ({case}): an ingest wrote no edges"
+
+    def owned(k: tuple) -> bool:
+        return any(n == owner or n.startswith((owner + "#", owner + "::")) for n in (k[2], k[4]))
+
+    removed = {k for k in set(s1_edges) - set(f2_edges) if owned(k)}
+    added = set(f2_edges) - set(s1_edges)
+    reweighted = {k for k in set(s1_edges) & set(f2_edges) if s1_edges[k] != f2_edges[k]}
+    changed_rows = {k for k, v in f2_ents.items() if s1_ents.get(k) != v}
+    unlinks = [_edge_key(e) for e in events if e.get("op") == "unlink"]
+    links = {_edge_key(e) for e in events if e.get("op") == "link"}
+    entity_evs = {(e.get("kind"), e.get("name")) for e in events if e.get("op") == "entity"}
+    problems = []
+    if sorted(unlinks) != sorted(removed):
+        problems.append(f"{len(unlinks)} unlink events for an edit that removed {len(removed)} "
+                        f"link(s); of a kept key: {len(set(unlinks) - removed)}, missing: "
+                        f"{sorted(removed - set(unlinks))[:5]}")
+    if links != added | reweighted:
+        problems.append(f"{len(links)} link event keys for {len(added)} added and "
+                        f"{len(reweighted)} reweighted key(s); unchanged keys re-linked: "
+                        f"{len(links - added - reweighted)}, missing: "
+                        f"{sorted((added | reweighted) - links)[:5]}")
+    if entity_evs != changed_rows:
+        problems.append(f"{len(entity_evs)} entity events for {len(changed_rows)} changed "
+                        f"row(s); unchanged rows logged: {len(entity_evs - changed_rows)}, "
+                        f"missing: {sorted(changed_rows - entity_evs)[:5]}")
+    if slots1 - slots0 > len(added):
+        problems.append(f"entity_links slots {slots0} -> {slots1} for {len(added)} added key(s)")
+    live_own = {k: w for k, w in live_edges.items() if owned(k)}
+    f2_own = {k: w for k, w in f2_edges.items() if owned(k)}
+    if live_own != f2_own:
+        diff = {k: (live_own.get(k), f2_own.get(k))
+                for k in set(live_own) ^ set(f2_own) | {
+                    k for k in set(live_own) & set(f2_own) if live_own[k] != f2_own[k]}}
+        problems.append(f"the doc's edges after the edit differ from a fresh ingest of the edited "
+                        f"version at {len(diff)} key(s) (live, fresh): {sorted(diff.items())[:5]}")
+    assert not problems, f"{case}: " + "; ".join(problems)
+
+
+# =============================================================================================
+# Fix round 331b (bsd-331 B2): sync keeps an edited plain doc in place (33.1 A2), so it must
+# also remove what the purge used to clean, and write nothing for what did not change: a
+# removed or renamed `### PascalCase` sub-entity (B2-1), and the lenient anchors `rmx ingest`
+# gave the plain doc (B2-2).
+# =============================================================================================
+
+_PLAN_V1 = ("# Feature plan\n\nThe feature.\n\n### WidgetStore\n\nHolds the widgets.\n\n"
+            "### CacheLayer\n\nCaches the widgets.\n")
+
+
+def _subs(root: Path, rel: str) -> dict:
+    """{sub-entity name: its `specifies` link count} for `rel`'s `::` rows."""
+    return dict(_rows(root, (
+        "SELECT e.name, (SELECT count(*) FROM entity_links el JOIN linkage_types lt "
+        "ON lt.id = el.linkage_id WHERE el.entity_id = e.id AND lt.name = 'specifies') "
+        "FROM entities e WHERE e.kind = 'doc' AND e.name LIKE ?"), (f"{rel}::%",)))
+
+
+def _events_naming(events: list, prefix: str) -> list:
+    """Graph events (entity, link, unlink, protect, tombstone...) naming a row under `prefix`.
+    Evidence ops are left out: 33.1 D3 keeps evidence's clear-and-add for an edited doc
+    (`task-33.1-stop-no-op-writes#d3-scope`), so an unchanged sub-row's `evidence_delete` +
+    `evidence` pair is by design (seen at 8c40228d, lane red-331b-7373d2d1)."""
+    return [(e.get("op"), e.get("name") or e.get("e") or e.get("c")) for e in events
+            if e.get("op") not in ("evidence", "evidence_delete", "rel_evidence_delete")
+            and any(isinstance(e.get(k), str) and e[k].startswith(prefix)
+                    for k in ("name", "e", "c"))]
+
+
+@pytest.mark.parametrize("edit", ["renamed", "removed"])
+@pytest.mark.parametrize("route", ["rmx-sync", "rmx-ingest"])
+def test_a_plain_docs_gone_sub_entity_is_removed_and_an_unchanged_one_writes_nothing(
+        proj_inproc, route, edit):
+    """B2-1: a plan doc's `### CacheLayer` renamed (`QueueLayer`) or removed. After the edit's
+    `rmx sync -f` (then also after an unchanged `rmx ingest`) or its `rmx ingest`, the row
+    `plans/feature.md::CacheLayer` and its `specifies` edge are gone, and the unchanged
+    `::WidgetStore` sub-entity logged no event (at 8c40228d the sync kept CacheLayer forever;
+    the ingest route kept it too, pre-existing)."""
+    base, proj, root = proj_inproc
+    rel = "plans/feature.md"
+    p = _write(proj / rel, _PLAN_V1)
+    _invoke(["ingest", proj])
+    subs0 = _subs(root, rel)
+    assert subs0.get(f"{rel}::CacheLayer") and subs0.get(f"{rel}::WidgetStore"), \
+        f"fixture: the plan's sub-entities after the first ingest: {subs0}"
+    v2 = (_PLAN_V1.replace("### CacheLayer", "### QueueLayer") if edit == "renamed"
+          else _PLAN_V1.replace("\n\n### CacheLayer\n\nCaches the widgets.", ""))
+    mark = (root / "facts.log").stat().st_size
+    _write(p, v2)
+    runs = ([("rmx sync", ["sync", "--project-root", proj, "--semantic", "-f", p.resolve()]),
+             ("the next rmx ingest", ["ingest", proj])] if route == "rmx-sync"
+            else [("rmx ingest", ["ingest", proj])])
+    problems = []
+    for what, args in runs:
+        _invoke(args)
+        subs = _subs(root, rel)
+        if f"{rel}::CacheLayer" in subs:
+            problems.append(f"{rel}::CacheLayer still exists after {what}, with "
+                            f"{subs[f'{rel}::CacheLayer']} specifies edge(s)")
+        if edit == "renamed" and not subs.get(f"{rel}::QueueLayer"):
+            problems.append(f"{rel}::QueueLayer or its specifies edge is missing after {what}")
+        if not subs.get(f"{rel}::WidgetStore"):
+            problems.append(f"the unchanged {rel}::WidgetStore lost its row or edge after {what}")
+    touched = _events_naming(_events_after(root, mark), f"{rel}::WidgetStore")
+    if touched:
+        problems.append(f"the unchanged {rel}::WidgetStore logged {touched}")
+    assert not problems, "; ".join(problems)
+
+
+def _anchor_terms(root: Path, rel: str) -> dict:
+    """{anchor name: sorted (linkage, concept) of its `mentions` / `lead` edges}."""
+    out: dict = {}
+    for a, lt, c in _rows(root, (
+            "SELECT e.name, lt.name, c.name FROM entities e JOIN entity_links el "
+            "ON el.entity_id = e.id JOIN linkage_types lt ON lt.id = el.linkage_id "
+            "JOIN entities c ON c.id = el.concept_id "
+            "WHERE e.name LIKE ? AND lt.name IN ('mentions', 'lead')"), (f"{rel}#%",)):
+        out.setdefault(a, []).append((lt, c.lower()))
+    return {a: sorted(v) for a, v in out.items()}
+
+
+def test_a_plain_docs_lenient_anchor_drops_an_edited_away_term_on_sync(proj_inproc):
+    """B2-2 (bsd-331 P6): `rmx ingest` gives plain `docs/zoo.md` lenient anchors with
+    `mentions` / `lead` edges to their terms. "Walrus tusks." edited to "Penguin flippers."
+    and `rmx sync -f`: no anchor of zoo.md keeps a `mentions` or `lead` edge to walrus or
+    tusks, and the unchanged section's anchor logs no event."""
+    base, proj, root = proj_inproc
+    rel = "docs/zoo.md"
+    v1 = "# Zoo\n\nWalrus tusks.\n\n## Otters\n\nOtters float calmly.\n"
+    p = _write(proj / rel, v1)
+    _invoke(["ingest", proj])
+    terms0 = _anchor_terms(root, rel)
+    edited = [a for a, v in terms0.items() if any(c == "walrus" for _lt, c in v)]
+    kept = [a for a, v in terms0.items() if any(c == "otters" for _lt, c in v)]
+    assert edited and kept and not set(edited) & set(kept), \
+        f"fixture: zoo.md's lenient anchors after the ingest: {terms0}"
+    mark = (root / "facts.log").stat().st_size
+    _write(p, v1.replace("Walrus tusks.", "Penguin flippers."))
+    _invoke(["sync", "--project-root", proj, "--semantic", "-f", p.resolve()])
+    terms1 = _anchor_terms(root, rel)
+    stale = {a: [x for x in v if x[1] in ("walrus", "tusks")] for a, v in terms1.items()}
+    stale = {a: v for a, v in stale.items() if v}
+    assert not stale, f"after the edit's rmx sync, zoo.md's anchors keep {stale}"
+    touched = [t for a in kept for t in _events_naming(_events_after(root, mark), a)]
+    assert not touched, f"the unchanged anchor(s) {kept} logged {touched}"
+
+
+# =============================================================================================
+# 35.0's fix round, bsd-350 pass 2 (350-B1 narrowed; the lead's A5): the background flushes and
+# the daemon legs. The watch flush (`_sync_watch_batch`) and the async flush
+# (`_op_flush_queue_async`) run `sync_files` with no terminal and dropped `gmd_report` and
+# `gmd_stats`: their surface is the `sync.log` line `_sync_paths` writes, which said
+# `paths=1 +1 ~0 -0 touched=1 semantic=False` for a doc with an unresolved commit ref. The
+# ruling: each nonzero counter is a ` <name>=<n>` token on that line. The pins below hold the
+# daemon legs green-350's B1 fix built (D1 the op's `gmd_report`, D2 its per-op reset, R1 the
+# refused sync's error, X6 the foreground watcher), each killed by bsd-350's survivor bundle.
+# =============================================================================================
+
+def _commit_doc(n: int = 0) -> str:
+    """A 0.2 doc citing a commit no git answers for: the pass counts `commit_unresolved` 1."""
+    return ('---\ngmd: "0.2"\nid: cdoc\ntitle: "C"\ntags: [t]\n---\n\n# C {#root}\n\n'
+            f"Fixed in [[commit:deadbeefcafe]], revision {n}.\n")
+
+
+def _sync_log(root: Path) -> list:
+    p = root / "sync.log"
+    return p.read_text().splitlines() if p.exists() else []
+
+
+def _token(line: str, name: str) -> "int | None":
+    m = re.search(rf"(?:^|\s){re.escape(name)}=(\d+)(?=\s|$)", line)
+    return int(m.group(1)) if m else None
+
+
+def _one_line(text: str) -> str:
+    return " ".join(text.split())
+
+
+@pytest.mark.timeout(300)
+def test_a5_a_watch_flush_writes_the_counters_on_its_sync_log_line(proj_watched):
+    """A real watching daemon flushes a 0.2 doc citing `[[commit:deadbeefcafe]]`; the
+    `sync.log` line of that flush carries ` commit_unresolved=1` (the A5 ruling). The poll
+    re-writes the doc (each write a fresh fs event: the first can land before the observer is
+    scheduled)."""
+    base, proj, root = proj_watched
+    c = proj / "docs" / "c.md"
+    _spawn_watching(root, proj)
+    seen, n0 = len(_log_lines(root)), len(_sync_log(root))
+    deadline = time.monotonic() + 120.0
+    n = 0
+    while time.monotonic() < deadline:
+        if any("watch flush" in ln for ln in _log_lines(root)[seen:]):
+            break
+        n += 1
+        _write(c, _commit_doc(n))
+        for _ in range(15):
+            time.sleep(0.2)
+            if any("watch flush" in ln for ln in _log_lines(root)[seen:]):
+                break
+    flushed = [ln for ln in _log_lines(root)[seen:] if "watch flush" in ln]
+    assert flushed and not any("failed" in ln for ln in flushed), \
+        f"fixture: no clean watch flush in 120 s: {flushed or _log_lines(root)[-10:]}"
+    new = _sync_log(root)[n0:]
+    assert new, f"fixture: the watch flush wrote no sync.log line: {flushed}"
+    assert any(_token(ln, "commit_unresolved") == 1 for ln in new), \
+        f"the watch flush's sync.log line does not carry commit_unresolved=1:\n" + "\n".join(new)
+
+
+@pytest.mark.timeout(240)
+def test_a5_an_async_flush_writes_the_counters_on_its_sync_log_line(proj_daemon):
+    """The same doc, queued and flushed by the daemon's `flush_queue_async` op (what the Edit,
+    Stop and SessionStart hooks dial): the flush's `sync.log` line carries
+    ` commit_unresolved=1`."""
+    from refmatrix.sync import enqueue
+    base, proj, root = proj_daemon
+    c = _write(proj / "docs" / "c.md", _commit_doc())
+    n0 = len(_sync_log(root))
+    enqueue(root, [str(c.resolve())])
+    resp = dm.call(root, "flush_queue_async", {"project_root": str(proj), "semantic": False},
+                   timeout=30.0, retries=0)
+    assert resp.get("ok") and resp["result"].get("queued"), \
+        f"fixture: the async flush was not queued: {resp}"
+    deadline = time.monotonic() + 60.0
+    mine: list = []
+    while time.monotonic() < deadline:
+        mine = [ln for ln in _sync_log(root)[n0:] if " paths=1 " in f" {ln} "]
+        if mine:
+            break
+        time.sleep(0.3)
+    assert mine, ("fixture: no sync.log line for the one queued path in 60 s; rmxd.log tail:\n"
+                  + "\n".join(_log_lines(root)[-10:]))
+    assert _token(mine[0], "commit_unresolved") == 1, \
+        f"the async flush's sync.log line does not carry commit_unresolved=1:\n{mine[0]}"
+
+
+@pytest.mark.timeout(300)
+def test_a5_pin_daemon_up_ingest_prints_this_ops_report_once(proj_daemon):
+    """D1, D2: `rmx ingest <proj>` with the daemon up prints the GMD pass's report from the
+    `ingest_path` op's `gmd_report`, and the op resets the report list per op, so the second
+    ingest (after an edit) prints exactly one report, with its own commit_unresolved line.
+    Mutants (f84d4c3e): MUT-D1 the op drops `gmd_report`; MUT-D2 the per-op reset goes."""
+    base, proj, root = proj_daemon
+    c = _write(proj / "docs" / "c.md", _commit_doc(1))
+    first = _invoke(["ingest", proj])
+    _write(c, _commit_doc(2))
+    second = _one_line(_invoke(["ingest", proj]))
+    assert dm.ping(root), "fixture: the daemon went down; this is the daemon leg"
+    heads = re.findall(r"ingested \d+ doc\(s\), \d+ node\(s\)", second)
+    commits = re.findall(r"commit refs unresolved: 1 ", second)
+    assert len(heads) == 1 and len(commits) == 1, (
+        f"the second daemon-up `rmx ingest` printed {len(heads)} report(s) and {len(commits)} "
+        f"commit_unresolved line(s), want 1 and 1:\nfirst:\n{first}\nsecond:\n{second}")
+
+
+@pytest.mark.timeout(240)
+def test_a5_pin_a_refused_daemon_sync_error_carries_the_report(proj_daemon):
+    """R1: a daemon-up `rmx sync -f` with one refused GMD file (a list title) and one healthy
+    0.2 doc fails (exit 1) and its error still carries the pass's report: on the daemon route
+    the raise replaces the result, so the error is the only surface. Mutant (f84d4c3e): MUT-R1
+    `raise_if_refused` drops the report from `SyncRefusedError`."""
+    base, proj, root = proj_daemon
+    c = _write(proj / "docs" / "c.md", _commit_doc())
+    bad = _write(proj / "docs" / "bad.md", '---\ngmd: "0.1"\nid: bad\ntitle: [x, y]\ntags: [t]\n'
+                                            "---\n\n# Bad {#root}\n\nBad.\n")
+    r = CliRunner().invoke(cli_mod.main, ["sync", "--project-root", str(proj), "-f",
+                                          str(c.resolve()), "-f", str(bad.resolve())])
+    text = _one_line(r.output)
+    assert dm.ping(root), "fixture: the daemon went down; this is the daemon leg"
+    assert r.exit_code == 1 and "refused" in text, \
+        f"fixture: the sync was not refused (exit {r.exit_code}):\n{r.output}"
+    assert "commit refs unresolved: 1 " in text, \
+        f"the refused daemon sync's error does not carry the GMD report:\n{r.output}"
+
+
+@pytest.mark.timeout(240)
+def test_a5_pin_foreground_watch_prints_the_report(proj_inproc):
+    """X6: `rmx watch <proj>` (no daemon) prints the GMD pass's report for a batch, so a 0.2
+    doc's unresolved commit ref reaches the terminal. Run as a child, the way a user runs it.
+    Mutant (f84d4c3e): MUT-X6 the watcher's `_say_gmd_report(report)` goes."""
+    import signal
+    import subprocess
+    import sys
+    from tests.test_sync_fails_loudly import _cli_env
+    base, proj, root = proj_inproc
+    c = proj / "docs" / "c.md"
+    env = _cli_env(root)
+    log = base / "watch.out"
+    with log.open("w") as fh:
+        p = subprocess.Popen([sys.executable, "-m", "refmatrix.cli", "watch", "--debounce",
+                              "100", str(proj)], stdout=fh, stderr=subprocess.STDOUT,
+                             cwd=str(proj), env=env)
+    rmx_sandbox.register_spawn(p.pid, root, "35.0 A5 X6 foreground rmx watch")
+    try:
+        deadline = time.monotonic() + 120.0
+        n = 0
+        while time.monotonic() < deadline:
+            text = log.read_text(errors="replace")
+            if "synced" in text:
+                break
+            if "watching" in text:
+                n += 1
+                _write(c, _commit_doc(n))
+            time.sleep(1.5)
+        time.sleep(0.5)  # the batch's report lines follow its `synced` line
+        text = log.read_text(errors="replace")
+        assert "synced" in text, f"fixture: the watcher synced no batch in 120 s:\n{text}"
+    finally:
+        p.send_signal(signal.SIGTERM)
+        try:
+            p.wait(timeout=20)
+        except subprocess.TimeoutExpired:
+            p.kill()
+            p.wait(timeout=10)
+    text = log.read_text(errors="replace")
+    assert "commit refs unresolved: 1 " in _one_line(text), \
+        f"the foreground watcher's batch does not print the GMD report:\n{text}"

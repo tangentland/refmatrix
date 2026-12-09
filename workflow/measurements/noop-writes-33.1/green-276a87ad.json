@@ -1,0 +1,54 @@
+{
+  "code_sha": "276a87ad",
+  "corpus_sha": "3fdab570",
+  "root": "/private/tmp/m331tyb_k8vx/refmatrix/.refmatrix",
+  "warm_ingest_s": 348.4,
+  "a_unchanged": {
+    "seconds": 20.3,
+    "delta": {
+      "entities": 2,
+      "entity_links": 27,
+      "concepts": 0,
+      "tracked_files": 0,
+      "linkage_evidence": 0,
+      "seq_entities_id": 0,
+      "facts.log bytes": 37544
+    },
+    "events": {
+      "entity": 18,
+      "link": 109,
+      "pending_refs_clear": 2,
+      "rel_evidence_clear": 2,
+      "unlink": 103
+    }
+  },
+  "b_edit": {
+    "row": "bug-055",
+    "seconds": 27.1,
+    "delta": {
+      "entities": 2,
+      "entity_links": 27,
+      "concepts": 0,
+      "tracked_files": 0,
+      "linkage_evidence": 7,
+      "seq_entities_id": 0,
+      "facts.log bytes": 48716
+    },
+    "events": {
+      "entity": 59,
+      "evidence": 7,
+      "evidence_delete": 4,
+      "link": 111,
+      "pending_refs_clear": 3,
+      "rel_evidence_clear": 3,
+      "track": 1,
+      "unlink": 103
+    }
+  },
+  "c_link": {
+    "present_calls": 10000,
+    "present_mean_ms": 0.7882,
+    "new_calls": 10000,
+    "new_mean_ms": 1.6949
+  }
+}

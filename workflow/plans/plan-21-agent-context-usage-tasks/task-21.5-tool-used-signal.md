@@ -934,8 +934,10 @@ rel: derives-from -> [[plan-review-2026-11-13#d-q3]]
       stratum below 0.50 is shown as such in the report's `match_on` split in every band.
     - **When drops leave too little.** After any drop, the remaining strata are judged again
       only on a fresh draw of at least 50 pairs of their own. Until then the result is
-      report-only. The `bash_path` stratum is the expected whole signal (the pilot: all of its
-      CAUSED+INFORMED pairs, [[measurement-task-21.5-r12-pilot-2026-11-13#by-leg]]); if it is
+      report-only. The `bash_path` stratum is the expected whole signal (the pilot: ~~all of its
+      CAUSED+INFORMED pairs~~ all 5 CAUSED and all 9 main-loop CAUSED+INFORMED pairs, 11 of the 12
+      over all origins: bsd-m3, 2026-12-08, [[bsd-m3-g32-confirm-0d49675c#m3-m6]];
+      [[measurement-task-21.5-r12-pilot-2026-11-13#by-leg]]); if it is
       dropped, the Read / Edit / Write `path` legs must reach 50 pairs alone before any band
       applies.
     - **Rev 4.** The bands, the draw, the per-band rule and the stratum rule are unchanged

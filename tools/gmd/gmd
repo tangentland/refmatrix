@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # gmd — dispatcher for Graph Markdown tooling
 # Usage: gmd <subcommand> [args...]
-# Subcommands: init | lint | audit | slice | help | version
+# Subcommands: init | lint | audit | slice | section | attr | edge | view | help | version
 
 set -e
 
@@ -12,8 +12,10 @@ case "${1:-}" in
     lint)    shift; exec python3 "$GMD_DIR/lint.py" "$@" ;;
     audit)   shift; exec python3 "$GMD_DIR/audit.py" "$@" ;;
     slice)   shift; exec python3 "$GMD_DIR/slice.py" "$@" ;;
+    section|attr|edge|view)
+             exec python3 "$GMD_DIR/section.py" "$@" ;;
     version|--version|-V)
-        echo "gmd 0.1 (spec v0.1)"
+        echo "gmd 0.2 (spec v0.2)"
         ;;
     help|--help|-h|"")
         cat <<EOF
@@ -31,10 +33,18 @@ Subcommands:
          --manual lists only what --fix cannot; --json emits a JSONL work queue.
   slice  <file> "<query>" [--k N] [--hops N] [--budget-tokens N]
          Retrieve a relevant subset of a GMD doc (standalone, no rmx).
+  section get|set FILE#ANCHOR ...
+         Read or replace one section (SPEC §6a extent, §6b write contract).
+  attr    get|set FILE#ANCHOR ...
+         Read or write a node's attributes (SPEC §3a).
+  edge    get|set|rm FILE#ANCHOR ...
+         Read or write one rel: edge and its attributes (SPEC §5).
+  view    render PATH... | show FILE
+         Render generated views (SPEC §10a).
   version
          Print version.
 
-Spec: docs/gmd/SPEC.md (from the project root)
+Spec: $GMD_DIR/SPEC.md
 EOF
         ;;
     *)

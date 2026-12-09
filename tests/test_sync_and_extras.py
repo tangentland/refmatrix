@@ -634,40 +634,56 @@ def test_ingest_auto_prefers_metadata_over_call_graph(tmp_path):
 # --- cooperative shutdown ---------------------------------------------------
 
 
-def test_sync_files_cooperative_cancel(tmp_path):
-    """`sync_files(cancel_check=...)` aborts the per-file loop when the
-    check returns True. Files queued before the cancel point still
-    ingest; files after are skipped. Transaction commits the partial
-    batch cleanly (no rollback)."""
+@pytest.mark.parametrize("where", ["in-the-walk", "in-the-markdown-batch"])
+def test_sync_files_cooperative_cancel(tmp_path, where):
+    """A cancel bounds a sync's work and loses no path (bug-669, bsd-331 pass 2 P2-S1; the
+    contract restated for 33.1 fix round 331b, where every markdown file takes the GMD batch).
+    Through `flush_queue` (the watch flush's route) over 8 plain markdown files:
+
+    - in-the-walk: the cancel fires during the per-file walk, after 3 files were gathered for
+      the batch. Nothing is ingested; all 8 are unstarted;
+    - in-the-markdown-batch: the walk gathers all 8, and the cancel fires inside the batch
+      after it began 2 docs. Those 2 are GMD-ingested and touched; the other 6 are unstarted;
+      the cancel also stops the semantic pass that stamps the 2, so they are unfinished.
+
+    Either way the report says `cancelled` and lists the unstarted and unfinished paths, the
+    transaction commits what was done (no rollback), no such file is stamped (`mark_tracked`),
+    and every one of them is back on the dirty queue for the next flush: no path is lost."""
+    from refmatrix.sync import drain_queue, enqueue, flush_queue
     proj = tmp_path / "proj"
     proj.mkdir()
     files = []
     for i in range(8):
         p = proj / f"f{i}.md"
         p.write_text(f"# title {i}\n\nbody {i}\n")
-        files.append(p)
+        files.append(p.resolve())
 
     s = Store(proj / ".refmatrix")
     s.init()
+    enqueue(s.root, [str(p) for p in files])
 
-    # Cancel after the 3rd file is processed.
+    # The walk asks once per file before it; the batch asks once per doc before it.
+    limit = 3 if where == "in-the-walk" else 8 + 2
     seen = {"n": 0}
 
-    def cancel_after_three() -> bool:
+    def cancel_check() -> bool:
         seen["n"] += 1
-        return seen["n"] > 3
+        return seen["n"] > limit
 
-    report = sync_files(
-        s, [str(p) for p in files],
-        project_root=proj,
-        cancel_check=cancel_after_three,
-    )
+    report = flush_queue(s, project_root=proj, cancel_check=cancel_check)
+    begun = [] if where == "in-the-walk" else files[:2]
+    left = [p for p in files if p not in begun]
+    stamped = {str(p): s.get_tracked_mtime(str(p)) for p in files}
+    requeued = sorted(drain_queue(s.root))
     s.close()
 
     assert report["cancelled"] is True
-    # First 3 files completed before cancel; remaining 5 skipped.
-    assert report["added"] == 3
-    assert report["touched"] == 3
+    assert report["added"] == len(begun) and report["touched"] == len(begun), report
+    assert sorted(report["unstarted"]) == sorted(str(p) for p in left), report["unstarted"]
+    assert sorted(report["unfinished"]) == sorted(str(p) for p in begun), report["unfinished"]
+    assert not [p for p, m in stamped.items() if m is not None], f"stamped: {stamped}"
+    assert requeued == sorted(str(p) for p in files), f"re-queued: {requeued}"
+    assert report["requeued"] == len(files)
 
 
 def test_sync_files_no_cancel_completes_full_batch(tmp_path):

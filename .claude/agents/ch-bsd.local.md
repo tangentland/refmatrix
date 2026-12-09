@@ -1,6 +1,6 @@
 # ch-bsd — refmatrix overlay
 
-**Operating rules (mandatory, the user 2026-11-26).** Before your first lane run, read and follow `workflow/agents/operating-rules.md` ([[agent-operating-rules]]): never idle on a run in flight, at most 3 lane runs per clone, the time box and 45-minute check-ins, your own clone only, and a final report by SendMessage before you go idle.
+**Operating rules (mandatory, the user 2026-11-26).** Before your first lane run, read and follow `workflow/agents/operating-rules.md` ([[agent-operating-rules]]): never idle on a run in flight, at most 3 lane runs per clone, the time box, your own clone only, and your report once, in your final message (SendMessage only to ask or to say you are blocked; L610).
 
 
 ## Orient first (mandatory, Q94 = a, L262)
@@ -77,8 +77,9 @@ same value in the filename, `INDEX.md` and `last_run.log`, and no `GIT_AUTHOR_DA
 turns "which commits existed when this ran" into a guess (ch-bsd r4 #m-1-r4).
 
 **IMPRESSIONS.md size cap (replaces the base rule's scope).** The cap is the file: `IMPRESSIONS.md`
-is at most 50 lines (`wc -l`; `tests/test_gmd_body_anchors.py::test_impressions_window_is_under_its_cap`
-fails over it). The pointer register is its own file, `workflow/bullshit/IMPRESSION_ANCHORS.md`
+is at most 80 lines (`wc -l`; the `impressions-cap` commit check fails a commit over it), and it
+is folded once per release (`release-deploy` `#checklist-release`), not on each report that
+crosses a line count (L610). The pointer register is its own file, `workflow/bullshit/IMPRESSION_ANCHORS.md`
 (id `bsd-impression-anchors`), which the cap does not count. Fold procedure: (1) fold the oldest
 bullets verbatim, ids unchanged, into one new `impression_bsd_ledger_*` memory (the lead writes the
 memory and runs the bridge); (2) add one pointer line per folded id to the register, one id per
@@ -92,8 +93,9 @@ stayed green, fixed 2026-11-09):
 
 **Findings ledger columns.** Name the self-audit question per BULLSHIT (`SA-1`..`SA-10`, or
 `none: <proposal>`), and the **Prior knowledge:** line (`prior`, `reach`, `class`) per BULLSHIT
-(ch-bsd.md `#prior-knowledge`); the lead copies them into the `question`, `prior`, `reach` and
-`class` columns of `OPEN.md` / `CLOSED.md`, and `python3 scripts/bsd-tally.py` tallies them (exit 1 on an
+(ch-bsd.md `#prior-knowledge`); the lead writes them as the `question`, `prior`, `reach` and
+`class` attributes of the finding's record (`workflow/bullshit/findings/`), which `OPEN.md` /
+`CLOSED.md` render, and `python3 scripts/bsd-tally.py` tallies them (exit 1 on an
 empty cell, an out-of-set cell or a contradiction). The value sets of the prior-knowledge line are
 [[agent-brief-m7-prior-knowledge#labels]], verbatim.
 

@@ -199,3 +199,28 @@
 2026-12-07T00:48:07-0800 commit=0586298c verdict=CLEAN findings=11 (0B/0G/5S/6M) report=bsd-0930b-0586298c.md
 2026-12-07T12:39:11-0800 commit=933bfa91 verdict=DIRTY findings=6 (3B/0G/1S/2M) report=bsd-0931-933bfa91.md
 2026-12-07T13:49:25-0800 commit=fa8d1db0 verdict=DIRTY findings=1 (0B/0G/1S/0M; B2 stays open) report=bsd-0931-p2-fa8d1db0.md
+2026-12-08T01:41:50-0800 commit=8c40228d verdict=DIRTY findings=7 (2B/0G/3S/2M) report=bsd-331-8c40228d.md
+2026-12-08T03:05:19-0800 commit=b2aebaa4 verdict=CLEAN findings=4 (0B/0G/2S/2M; pass 2: B1, B2, S1 hold) report=bsd-331-8c40228d.md#pass-2
+2026-12-08T03:06:58-0800 commit=500ac0ef verdict=DIRTY findings=6 (1B/0G/3S/2M) report=bsd-350-500ac0ef.md
+2026-12-08T03:15:45-0800 commit=500ac0ef verdict=DIRTY findings=7 (2B/0G/3S/2M; rating correction: S1's code half is B2) report=bsd-350-500ac0ef.md
+2026-12-08T03:47:46-0800 commit=2c97920e verdict=DIRTY findings=3 (0B/0G/2S/1M; chg-sw changeset, L448) report=bsd-sw-2c97920e.md
+2026-12-08T04:20:59-0800 commit=cdcdd8c1 verdict=DIRTY findings=4 (0B/0G/3S/1M; fix-677 changeset, L448) report=bsd-677-cdcdd8c1.md
+2026-12-08T04:26:45-0800 commit=68628c1e verdict=DIRTY findings=5 (2B/0G/1S/2M; L448 changeset review of fix-g4) report=bsd-g4-68628c1e.md
+2026-12-08T04:49:05-0800 commit=ad3aaa2e verdict=CLEAN findings=0 (0B/0G/0S/0M; confirm of fix-g4: g4-B1, g4-B2 close, S1 fixed) report=bsd-g4-68628c1e.md#confirm
+2026-12-08T04:50:21-0800 commit=fc495c90 verdict=DIRTY findings=5 (2B/0G/0S/3M; fix-680 changeset, L448) report=bsd-680-fc495c90.md
+2026-12-08T05:03:59-0800 commit=d7b17d95 verdict=DIRTY findings=1 (0B/0G/0S/1M; confirm of 680-B2, A4) report=bsd-680-fc495c90.md#confirm
+2026-12-08T05:50:36-0800 commit=5884dc12 verdict=DIRTY findings=1 (350-B1 open, narrowed; 350-B2 fixed L601; pass 2 of 35.0, A5) report=bsd-350-500ac0ef.md#pass-2
+2026-12-08T07:08:55-0800 commit=ecc42e18 verdict=CLEAN findings=0 (350-B1 fixed 2de56605; pass 3 of 35.0, A6) report=bsd-350-500ac0ef.md#pass-3
+2026-12-08T12:37:36-0800 commit=f3d112e2 verdict=DIRTY findings=6 (0B/0G/4S/2M; bug-690..695 folded into green-354 A4) report=bsd-354-f3d112e2.md
+2026-12-08T12:55:58-0800 commit=56c5cb72 verdict=DIRTY findings=5 (1B/0G/2S/2M; 35.3 shared-code pass, L605 shape; 353-B1 holds the merge) report=bsd-353-56c5cb72.md
+2026-12-08T13:23:13-0800 commit=90c09d46 verdict=DIRTY findings=2 (0B/0G/1S/1M; confirm of 353-B1, GO) report=bsd-353-56c5cb72.md#confirm
+2026-12-08T14:27:01-0800 commit=f44fe83c verdict=DIRTY findings=6 (3B/0G/1S/2M; fix-634 L448 changeset review; B1-B3 hold the merge) report=bsd-634-f44fe83c.md
+2026-12-08T14:36:03-0800 commit=47fd7f4f verdict=DIRTY findings=8 (1B/0G/7S/0M; 34.2 shared-code pass; 342-B1 holds the merge) report=bsd-342-47fd7f4f.md
+2026-12-08T15:31:37-0800 commit=52f2e69b verdict=CLEAN findings=0 (confirm; 342-B1 closed; S1 text residual fixed at merge) report=bsd-342-47fd7f4f.md#confirm
+2026-12-08T15:42:05-0800 commit=64aa31b4 verdict=CLEAN findings=2 (0B/0G/0S/2M; confirm of 634-B1..B3, GO) report=bsd-634-f44fe83c.md#confirm
+2026-12-08T15:44:30-0800 commit=d48720ad verdict=DIRTY findings=10 (1B/0G/2S/7M; 26.5 shared-code pass, L559; 265-B1 holds the merge) report=bsd-265-d48720ad.md
+2026-12-08T15:53:35-0800 commit=92b08e4b verdict=DIRTY findings=7 (2B/0G/2S/3M; G11a shared-code pass, NO-GO; 0902-r1-B1 still open) report=bsd-g11a-92b08e4b.md
+2026-12-08T17:40:10-0800 commit=9b8048fb verdict=DIRTY findings=5 (1B/0G/2S/3M; confirm of G11a A2: g11a-B1 open to the user, g11a-B2 and 0902-r1-B1 closed a3f9edca) report=bsd-g11a-92b08e4b.md#confirm
+2026-12-08T19:22:23-0800 commit=c1610b90 verdict=DIRTY findings=5 (0B/0G/1S/4M; confirm of 265-B1, S1, S2, M7, GO) report=bsd-265-d48720ad.md#confirm
+2026-12-08T21:48:04-0800 commit=e93951db verdict=DIRTY findings=8 (1B/0G/3S/4M; CF2 shared-code pass, NO-GO: cf2-B1 holds the merge; 0930-CF1 closes on the merge after B1's confirm) report=bsd-cf2-e93951db.md
+2026-12-08T23:02:21-0800 commit=32418aae verdict=DIRTY findings=3 (0B/0G/2S/1M; confirm of cf2-B1, GO; 0930-CF1 closes on CF2's merge) report=bsd-cf2-e93951db.md#confirm

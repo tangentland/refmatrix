@@ -1004,7 +1004,7 @@ def _in_place_writes(src: str, names: "tuple[str, ...]") -> list:
     return hits
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code")
 def test_bug208_guard_every_save_state_write_goes_through_the_atomic_helper():
     """Stated rule (bug-208, `memory_index._atomic_write_text`'s docstring): every save-state
     write goes through the one atomic helper. A guard on the source, so a new in-place write

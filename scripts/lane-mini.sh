@@ -13,7 +13,14 @@
 # HF_HUB_OFFLINE=1 and PYTHONPATH=<worktree>/src, then removes the worktree. The log comes back to
 # <repo-dir>/workflow/review-output/<log-name>.log. Exit code = pytest's.
 # Fails loud: unreachable mini → exit 3 "DID NOT RUN"; all slots busy → waits, polling every 15 s,
-# up to MINI_LANE_WAIT_S (default 3600) then exit 4. Never falls back to a local run.
+# up to MINI_LANE_WAIT_S (default 120), then falls back to scripts/lane-local.sh with the same
+# args, said on stderr and on the local log's head line (`fallback=mini: ...`). bug-720
+# (2026-12-08, seen 3): the old rule waited up to an hour and never fell back. It was written on
+# 2026-11-15 when three mini slots served one or two agents, so a run asked for the mini stayed on
+# the mini and kept load off this workstation. Two verify slots now serve every agent, and agents
+# waited 10-40 min (one was killed at the Bash cap with no log) while local slots sat free. The
+# local slots are isolated users too, and the fallback is said, not silent, so the rule can go.
+# A caller that names its slots (MINI_LANE_SLOTS: the nightly) never falls back: exit 4.
 # ssh dropped (255) → the exit is read from the copied log's `exit N` line, else exit 5 "RUN STATE UNKNOWN".
 # Parity with lane-local.sh (the mini was away 2026-11-24 to 11-29; the local lane gained three rules
 # in that time, ported here 2026-11-29): bug-341's `-q` / `-p no:cacheprovider` strip, the
@@ -31,7 +38,13 @@ SLOTS=${MINI_LANE_SLOTS:-1 2}
 VENV=${MINI_LANE_VENV:-.venv-lane}
 [[ "$SLOTS" =~ ^[0-9]+( [0-9]+)*$ ]] || { echo "mini-lane: MINI_LANE_SLOTS='$SLOTS' is not a list of slot numbers — DID NOT RUN" >&2; exit 2; }
 [[ "$VENV" =~ ^[.A-Za-z0-9_-]+$ ]] || { echo "mini-lane: MINI_LANE_VENV='$VENV' is not a directory name under the slot's HOME — DID NOT RUN" >&2; exit 2; }
+# The repo guards' mode (chg-guards; below), refused before any ssh: a typo is never a mode.
+case "${LANE_GUARDS:-}" in
+  ""|0|all) ;;
+  *) echo "mini-lane: LANE_GUARDS='${LANE_GUARDS:-}' is not a mode (unset: by the branch's diff; all: every guard; 0: none) — DID NOT RUN" >&2; exit 2;;
+esac
 REPO=$(cd "${1:?repo dir}" && pwd); REF=${2:?ref}; NAME=${3:?log name}; shift 3
+ORIG_ARGS=("$@")   # bug-720: the local fallback gets the caller's args as given
 # a log name is one path component: "/" would make mktemp and `git worktree add` fail (bug-273)
 NAME=$(printf '%s' "$NAME" | tr '/ ' '--')
 [ $# -gt 0 ] || { echo "mini-lane: no test files given" >&2; exit 2; }
@@ -69,7 +82,7 @@ case "$GROUP" in
 esac
 # Per-clone cap (LANE_MAX_PER_REPO, default 3), counted with the local lane's runs of the same clone.
 MAX=${LANE_MAX_PER_REPO:-3}
-HOLD=/private/tmp/lane-local-holds/$(printf '%s' "$REPO" | shasum | cut -c1-12)
+HOLD=${LANE_HOLD_ROOT:-/private/tmp/lane-local-holds}/$(printf '%s' "$REPO" | shasum | cut -c1-12)
 mkdir -p "$HOLD"
 for f in "$HOLD"/*; do [ -e "$f" ] || continue; kill -0 "${f##*/}" 2>/dev/null || rm -f "$f"; done
 active=$(ls "$HOLD" | wc -l | tr -d ' ')
@@ -90,25 +103,33 @@ SHA=$(git -C "$REPO" rev-parse --verify "$REF^{commit}") || { echo "mini-lane: b
 GIT_SSH_COMMAND="ssh -o BatchMode=yes -o ForwardX11=no" \
   git -C "$REPO" push -q -f rmxtest@mini:/Users/Shared/rmx-lane/refmatrix.git "$SHA:refs/lane/$NAME" </dev/null 2>&1 \
   | grep -v 'X11\|cargo' >&2
-# bug-417 (2026-11-30): every test marked `repo_guard` at $SHA joins a run that names a whole
-# test file, as on the local lane (scripts/repo-guards.py; a run that cannot list them does not
+# bug-417 (2026-11-30): the tests marked `repo_guard` at $SHA (which ones: below) join a run
+# that names a whole test file, as on the local lane (scripts/repo-guards.py; a run that cannot list them does not
 # run); a run of node ids only gets none (amendment 3), and so does a file run that -k, -m,
 # --deselect or --ignore narrows (`filtered`; bsd-0900's confirm S1). Log line 2 says which.
-# Process v2 (2026-11-30): a task run gets no guard unless it opts in with LANE_GUARDS=1, as
-# on the local lane; line 2 says `a task run: LANE_GUARDS=1 adds them`.
-NGUARD=0; GUARD_NOTE=" (a task run: LANE_GUARDS=1 adds them)"; KIND=
-if [ "${LANE_GUARDS:-}" = 1 ]; then
-  GUARDS=$(python3 "$(cd "$(dirname "$0")" && pwd)/repo-guards.py" "$REPO" "$SHA" "${_kept[@]}") \
+# L608 (0940-CF1, 2026-12-08; amends process v2's opt-in): a task run carries the guards by
+# default, as on the local lane. chg-guards (2026-12-08): by default only the guards the
+# branch's diff can turn red (repo-guards.py, by labels; line 2 says which); LANE_GUARDS=all
+# every guard (the nightly), LANE_GUARDS=0 none; any other value is refused.
+NGUARD=0; GUARD_NOTE=" (LANE_GUARDS=0: the run opted out)"; KIND=
+if [ "${LANE_GUARDS:-}" != 0 ]; then
+  _MODE=; [ "${LANE_GUARDS:-}" = all ] && _MODE=--all
+  GUARDS=$(python3 "$(cd "$(dirname "$0")" && pwd)/repo-guards.py" $_MODE "$REPO" "$SHA" "${_kept[@]}") \
     || { echo "mini-lane: the repo-wide guards at $SHA could not be listed (scripts/repo-guards.py) — DID NOT RUN" >&2; exit 2; }
-  GUARD_NOTE=" by scripts/repo-guards.py"
-  for _g in $GUARDS; do
-    if [ -z "$KIND" ]; then KIND=$_g; continue; fi
+  KIND=$(printf '%s\n' "$GUARDS" | sed -n 1p)
+  # line 2 is the why; it lands in the slot's heredoc, so only plain characters pass
+  WHY=$(printf '%s\n' "$GUARDS" | sed -n 2p | sed 's/^# //' | tr -cd 'A-Za-z0-9 .,:;()=+/_-')
+  while IFS= read -r _g; do
+    case "$_g" in ""|"#"*) continue;; esac
     _kept+=("$_g"); NGUARD=$((NGUARD+1))
-  done
-  case "$KIND" in node-only|filtered) GUARD_NOTE=" ($KIND run: not a verify run)";; esac
+  done < <(printf '%s\n' "$GUARDS" | sed -n '3,$p')
+  case "$KIND" in
+    node-only|filtered) GUARD_NOTE=" ($KIND run: not a verify run)";;
+    *) GUARD_NOTE=" by scripts/repo-guards.py ($WHY)";;
+  esac
 fi
 ARGS=$(printf '%q ' "${_kept[@]}")
-WAIT=${MINI_LANE_WAIT_S:-3600}; waited=0
+WAIT=${MINI_LANE_WAIT_S:-120}; waited=0
 while :; do
   for n in $SLOTS; do   # default 1 2: rmxtest3 is the latest-versions canary (L172), never a verify slot
     U=rmxtest$n
@@ -116,8 +137,12 @@ while :; do
 set -u
 # sshd gives a command session /usr/bin:/bin:/usr/sbin:/sbin, so the run found no rg (bug-297's
 # "needs rg" SkipGate) and Apple's python3 3.9. MacPorts first, as on this workstation's slots:
-# rg 16 and python3 = MacPorts python314 (installed and selected 2026-11-29).
-export PATH=/opt/local/bin:/opt/local/sbin:\$PATH
+# rg 16 and python3 = MacPorts python314 (installed and selected 2026-11-29). Then the slot's own
+# ~/.local/bin: Claude Code's native install, which tests/test_mod_gates.py runs as claude plugin
+# test mod (bug-614: installed per lane user 2026-12-08, the user's go; the local slots get
+# tholley's from the PATH they inherit). This heredoc is unquoted: no backtick or dollar-paren
+# in a comment here, or the workstation runs it while expanding (bug-689).
+export PATH=/opt/local/bin:/opt/local/sbin:\$HOME/.local/bin:\$PATH
 mkdir -p ~/lane/runs ~/lane/logs
 /usr/bin/lockf -t 0 ~/lane/slot.lock bash -c '
   set -u
@@ -155,6 +180,12 @@ EOF
       exit "$RC"
     fi
   done
-  [ "$waited" -ge "$WAIT" ] && { echo "mini-lane: both locked slots busy for ${WAIT}s — DID NOT RUN" >&2; exit 4; }
+  if [ "$waited" -ge "$WAIT" ]; then
+    [ -n "${MINI_LANE_SLOTS:-}" ] && { echo "mini-lane: slots ($SLOTS) busy for ${WAIT}s — DID NOT RUN" >&2; exit 4; }
+    echo "mini-lane: both mini verify slots ($SLOTS) busy for ${WAIT}s — falling back to scripts/lane-local.sh with the same args (bug-720)" >&2
+    rm -f "$HOLD/$$"; trap - EXIT   # the local lane takes its own hold under the same per-clone cap
+    LANE_FALLBACK_FROM=mini LANE_FALLBACK_WAITED=$WAIT \
+      exec "$(cd "$(dirname "$0")" && pwd)/lane-local.sh" "$REPO" "$REF" "$NAME" "${ORIG_ARGS[@]}"
+  fi
   sleep 15; waited=$((waited+15))
 done

@@ -13,6 +13,16 @@ registries). The threshold to log is LOW — when in doubt, log it.
   it was never reproduced and nothing shows it, or the fix costs more than it saves. Not for
   cost alone on a memory path, a live store's integrity, or a gate that cannot fail. A builder
   whose row could have been withdrawn says so in its report.
+- **Fix at the second sighting (L599).** A bug seen a second time, independently (another agent
+  or session: bump `Seen` 1 → 2), goes to the lead at once, who dispatches a one-agent fix to the
+  area's owner in its own clone; it is not held for a release's fix group. The agent that sees it
+  does not fix it inside its own task unless it sits in files that task already changes. Fixed at
+  first sight: a failure on a memory path, a live store's integrity, a gate that cannot fail,
+  security or a cross-project leak (ch-bsd BULLSHIT and GATE hold merges as before). A row seen
+  once stays logged and unscheduled, and is withdrawn once two releases pass without a second
+  sighting. The search before logging is what shows a second sighting: a repeat logged as a new
+  row is a lost sighting. It covers the ch-bsd reports in `workflow/bullshit/` too: a MEH
+  finding stays in its report with no row until it is seen a second time (L610).
 - BEFORE writing a change, not only before fixing one: search `workflow/bug_registry.md` for the
   change's mechanism and its `Family`, not for its file names (`rmx grep` on the family and the
   root-cause words). Siblings share a mechanism, not a file (M8, L272). Before fixing any bug or

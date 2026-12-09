@@ -680,3 +680,85 @@ def line_bindings(cmd: str) -> "dict[str, list[str | None]]":
                 elif _NAME_RE.fullmatch(x):
                     out.setdefault(x, []).append(None)
     return out
+
+
+# ---- CF2 (0930-CF1, task-cf2 D2): the `rmx` calls a text makes ---------------------------------
+#
+# One call parser for every reader of generated config: `capabilities` (the hook commands, the git
+# hooks, the search scripts, the check units' `run:` lines and the route bodies) and the
+# instruction compile (`instructions.compile_layers`' `unknown builtin` rule). It lives here, not in
+# `capabilities`, because `capabilities` imports `instructions`: placed there, the compile's import
+# would be a cycle (task-cf2 `#amend-680b1`).
+
+# A variable bound to the hook runtime: `RMX=rmx` or `RMX="${RMXGREP_RMX:-rmx}"` (the search
+# script's form). Its default is what runs; an override through the env names another runtime,
+# which, like an explicit path, is not modelled.
+_RMX_BIND_RE = re.compile(r"(?:^|[\s;&|(])(?:export\s+|local\s+|readonly\s+|declare\s+)?"
+                          r"([A-Za-z_]\w*)=([\"']?)(?:rmx|\$\{[A-Za-z_]\w*:-rmx\})\2(?=$|[\s;&|)])",
+                          re.M)
+# A redirection word (`>/dev/null`, `2>`, `&>x`, `<in`); a `<…>` word is a placeholder, not one.
+_REDIRECT_RE = re.compile(r"^(?:\d*|&)(?:>>?|<)(?:&-?\d*)?")
+
+
+def cut_comments(text: str) -> str:
+    """`text` with every unquoted shell comment cut: a `#` at a word's start (the line's first
+    non-blank character, or after whitespace) outside quotes, to the end of its line. A quote
+    opened in a comment would otherwise swallow the script after it (`repository's` in the
+    commit-msg hook's header line)."""
+    out: "list[str]" = []
+    quote = ""
+    i, n = 0, len(text)
+    while i < n:
+        c = text[i]
+        if quote:
+            out.append(c)
+            if c == "\\" and quote == '"' and i + 1 < n:
+                out.append(text[i + 1])
+                i += 2
+                continue
+            if c == quote:
+                quote = ""
+            i += 1
+            continue
+        if c == "\\" and i + 1 < n:
+            out.append(text[i:i + 2])
+            i += 2
+            continue
+        if c in "'\"":
+            quote = c
+        elif c == "#" and (i == 0 or text[i - 1] in " \t\n;&|("):
+            j = text.find("\n", i)
+            i = n if j < 0 else j
+            continue
+        out.append(c)
+        i += 1
+    return "".join(out)
+
+
+def rmx_calls(text: str) -> "list[tuple[str, ...]]":
+    """The words of every `rmx` call `text` makes, after the `rmx` word, redirections dropped,
+    comments cut (`cut_comments`). A call is a simple command (`calls`) whose command word is the
+    bare word `rmx`, or a variable the same text binds to `rmx` or to `${<ENV>:-rmx}` (`$RMX`,
+    `"$RMX"`, `${RMX}`). An explicit path (`.venv-eval/bin/rmx`, `~/bin/rmx`) names another
+    runtime and is not a call."""
+    text = cut_comments(text)
+    names = {m.group(1) for m in _RMX_BIND_RE.finditer(text)}
+    heads = {"rmx"} | {f"${n}" for n in names} | {f"${{{n}}}" for n in names}
+    out: "list[tuple[str, ...]]" = []
+    for c in calls(text):
+        w = list(c.words)
+        if not w or w[0] not in heads:
+            continue
+        args: "list[str]" = []
+        drop_next = False
+        for x in w[1:]:
+            if drop_next:
+                drop_next = False
+                continue
+            m = _REDIRECT_RE.match(x)
+            if m and not (x.startswith("<") and x.endswith(">")):
+                drop_next = m.group(0) == x          # a bare operator: its target follows
+                continue
+            args.append(x)
+        out.append(tuple(args))
+    return out

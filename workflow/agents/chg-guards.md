@@ -1,0 +1,67 @@
+---
+gmd: "0.1"
+id: agent-brief-chg-guards
+title: "Brief: chg-guards (ch-builder, a change): split the repo guards into code and process guards and add them to a final run by what the branch changed"
+tags: [agent-brief, change, lanes, guards, 0.94.0]
+metadata:
+  node_type: brief
+  created: 2026-12-08
+---
+
+# chg-guards: run the repo guards by what changed {#root}
+
+You are chg-guards, `ch-builder`. **Kind of work:** a change, one agent, no red run (test
+tooling and marks, no `src/` contract). The user asked for it ("add changes for the tests"); it
+was green-0940cf's A5, never started, and that agent retired at its round cap (L612). You take
+the lane area from its brief lineage: read `workflow/implementation_summaries/fix-719.md` (the
+lanes as they are after bug-720) and L608 and L609 in `workflow/ledgers/rulings.md` first. Read
+`.claude/skills/self-audit/SKILL.md` and your overlay. {#lead}
+
+- **Where:** this clone, branch `chg-guards` from master `2db3faf3`. Summary
+  `workflow/implementation_summaries/chg-guards.md`, `kind: change` on its own line.
+- **The change:**
+  1. **Two labels for the one `repo_guard` mark:** `guard_code` (the guard reads `src/` or
+     `tests/`) and `guard_process` (it reads `workflow/`, `.claude/`, `docs/`, CLAUDE.md,
+     PROJECT_PROFILE or the template texts); a guard reading both carries both. Relabel every
+     guard (`scripts/repo-guards.py . HEAD <a file>` lists them). `tests/test_repo_guards.py`'s
+     census fails a tree reader whose label does not cover what it reads (`scanner_nodes`), with
+     a planted case each way.
+  2. **Add by path overlap:** `scripts/repo-guards.py` adds a guard to a final run only when the
+     branch's diff (`git merge-base master <sha>`..`<sha>`) touches a path under what the
+     guard reads: a code-only diff gets the code guards it can break, a text-only diff the
+     process guards. `LANE_GUARDS=all` adds every guard (nightly and release); `LANE_GUARDS=0`
+     adds none (L609's earlier runs). The log's line 2 names the diff base, how many were added
+     and why.
+  3. **Nightly, every guard on master:** the mini's nightly (the `rmxtest3` canary,
+     `MINI_LANE_SLOTS`) runs with `LANE_GUARDS=all`, so drift no diff touched shows within a
+     day.
+  4. **Texts follow:** lane-verify's item 2, CLAUDE.md rule 9, the conftest marker text,
+     operating-rules `#lanes` (each packaged template with its version and VERSIONS row; keep
+     every injected checklist under its cap).
+- **Tests:** through the lane scripts and `repo-guards.py` on throwaway repos: a code-only diff
+  adds only code guards, a process-only diff only process guards, `all` adds every one, `0`
+  none. Extend the existing lane and guard test files; no new per-round file. Earlier runs
+  `LANE_GUARDS=0`; the final run carries the guards, in the background and watched in the turn.
+  Report the before/after guard count for three real recent branches (fix-719, fix-g23,
+  chg-texts).
+- **Hard rules:** read-only against every live store; no filesystem search from `/`; never
+  export `REFMATRIX_ROOT`. Token-conservative: targeted reads, `scripts/rmx-master` lookups,
+  no subagents. Your commit check may say `gmd-lint could not run` (bug-631): run
+  `./scripts/lint-gmd.sh` yourself.
+- **Orient first:** a memory recall on repo guards and lanes; a context lookup on
+  `repo-guards.py` and `scanner_nodes`; a bug-registry search on the guards family. Name what
+  you found.
+- **Ask (L562)** where a choice is not yours. Report once, in your final message.
+
+limits: tool_calls=600 active_min=360
+
+## Amendments {#amendments}
+
+- **Ruling (ask: label-level overlap adds every guard on real branches; the lead, 2026-12-08):**
+  option (b). A guard is added when the branch's diff touches one of its read prefixes, as the
+  census (`scanner_nodes`) resolves them; for each label area where the census saw none of a
+  guard's reads (a subprocess or a lint it cannot see), any path in that area adds it, so the
+  unseen part fails closed. The labels stay and the census checks them. Not (c): a branch's own
+  summary or brief can break a guard that reads it (a GMD lint), so its own artifacts count as
+  changed paths. Report the before/after counts for the three branches under (b), and name the
+  2 guards with no seen read and how they are added.

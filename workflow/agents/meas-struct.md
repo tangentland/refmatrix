@@ -1,0 +1,81 @@
+---
+gmd: "0.1"
+id: agent-brief-meas-struct
+title: "Brief: meas-struct (ch-architect, a measurement): event-time structure blocks and the relational form, replayed and pre-registered"
+tags: [agent-brief, measurement, plan-36, structure, format]
+metadata:
+  node_type: brief
+  created: 2026-12-08
+---
+
+# meas-struct: structure blocks and the relational form {#root}
+
+rel: derives-from -> [[plan36-confirm-2026-12-08]]
+
+You are meas-struct, `ch-architect`. **Kind of work:** a measurement; no `src/` change, no tests.
+It is L616 (2): the user proposed a GMD outline or a tldr map of the files being worked on, and
+"context in relational form". What passes joins 36.5 as an event-time block (L616 (3)); the
+format ships with a live A/B either way, since a replay cannot show use. {#lead}
+
+- **Where:** clone `/Volumes/littlebig/refmatrix-meas-struct`, branch `meas-struct` from master
+  (the commit that adds this brief). Output: `workflow/measurements/plan36-structure-2026-12-08.md`
+  (GMD) and its scripts and outputs in `workflow/measurements/plan36-structure-2026-12-08/`;
+  commit only ids, ranks, counts and bytes, as the earlier replays did.
+- **Read first:** the rulings L614-L616 in `workflow/ledgers/rulings.md`;
+  [[plan36-confirm-2026-12-08]] whole and its harness
+  (`workflow/measurements/plan36-scope-baseline-2026-12-08/`: `confirm.py`, `arms.py`,
+  `lexical.py`, `filegraph.py`); [[plan36-replay-2026-12-07]] `#method` and `#block`;
+  [[plan36-rows-ext-2026-12-08]] (how rows were found and labelled); the M8 rubric
+  `workflow/agents/m8-registry-prior.md`. Rebuild inputs the way those did, in your scratchpad,
+  read-only against the originals (a copy of the memory dir, a copy of
+  `.refmatrix/catalog.read.duckdb` opened `read_only=True` under `.venv-eval`, checkouts at each
+  cut as `git worktree`s in your scratchpad).
+- **Pre-register first:** commit the doc's `#prereg` section (row sets, arms, forms, reach
+  rule, baselines, tests, decision) before any arm runs.
+
+## What is measured {#arms}
+
+1. **The format of the lesson block:** the split block on the 89 rows (it must reproduce the
+   confirmation's 32 of 89 at 4 KB in gist form; report any difference first), in gist form and
+   in relational form (typed edges, one per line: `<item> <verb> <target>`), at 1, 2 and 4 KB.
+2. **Three event-time structure blocks** of the files touched at the event: a tldr map (the
+   `tldr` CLI's structure of those files), a GMD outline (headings, anchors and `rel:` edges of
+   the touched docs) and the `rmx context` bundle of those files, each in gist and relational
+   form, at 1, 2 and 4 KB, on two row sets you build and pre-register:
+   - **SA-3 rows:** ch-bsd findings and registry rows whose miss was a caller or sibling not
+     checked (the `question` column's SA-3, or the M8 class with an SA-3 reason). The event is
+     the author's edit; the touched files come from the branch diff at the finding's range;
+     reach is the block naming the missed caller or sibling (file, or `path::qualname`).
+   - **Doc-edit lint rows:** commits whose `.md` change failed GMD lint on a broken anchor or
+     edge (the check ledger's `gmd-lint` failures, the registry, and fix commits in git
+     history). Reach is the block showing the target the link should have named.
+3. **The bundle is the product's:** the `rmx context` block comes from `rmx context` itself
+   (the deployed CLI on a throwaway store at the cut under a short `mkdtemp()` root, or
+   `scripts/rmx-master` where the cut is master), never a reimplementation. If it cannot be
+   produced at the cuts in the time box, say why and leave it out.
+
+## The rule {#rule}
+
+- Reach per arm, form and budget, Wilson 95%; the rows each pair reaches in common.
+- A baseline per row set that an agent has today at no cost (pre-register it: e.g. the touched
+  files' names, or a plain `rmx grep` of the touched symbols), and paired exact McNemar of each
+  structure block against it at 2 and 4 KB; the relational form against the gist form, paired,
+  per block. Holm across the family, as the confirmation did.
+- **Decision (pre-register):** a structure block passes only if it beats its baseline at
+  p < 0.05 after Holm at 2 or 4 KB; the relational form is reported, not gated (L616 (3)).
+- Say what the rows can and cannot show (n, correlated authors, reach is not use).
+
+## Rules {#rules}
+
+- **Hard rules:** read-only against every live store and the memory dir (copies only); no
+  filesystem search from `/`; never export `REFMATRIX_ROOT`. Token-conservative: targeted
+  reads, `scripts/rmx-master` lookups, no subagents.
+- **Orient first:** a memory recall on plan-36's replay and the split block; a context lookup
+  on `confirm.py`. Name what you found.
+- **Ask (L562)** where the harness and this brief disagree, and before any deviation from the
+  pre-registration. Report once, in your final message: the reach tables, the tests, the
+  verdict under the rule, and what you could not run.
+
+limits: tool_calls=450 active_min=240
+
+## Amendments {#amendments}

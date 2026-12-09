@@ -678,6 +678,7 @@ def _ingest_path_inner(
     _phase("code+docs: markdown/adr")
     adr_files: list[tuple[Path, str]] = []
     adr_num_to_eid: dict[str, int] = {}
+    adr_seen: list[tuple[Path, str]] = []
     for p in path.rglob("*.md"):
         if should_ignore(p, ign_root):
             continue
@@ -687,14 +688,11 @@ def _ingest_path_inner(
         rel = (
             p.relative_to(path).as_posix() if p.is_relative_to(path) else str(p)
         )
-        changed = _md_file_changed(_pre_tracked, p)
-        eid = s.upsert_entity(
-            kind="doc", name=rel, path=str(p),
-            meta={"adr_number": adr_num},
-        )
-        adr_num_to_eid[adr_num] = eid
-        if changed:
+        adr_seen.append((p, rel))
+        if _md_file_changed(_pre_tracked, p):
             adr_files.append((p, adr_num))
+    # THE ADR lookup, shared with `rmx sync` (bsd-331 B1): by the GMD pass's doc row.
+    adr_num_to_eid.update(adr_doc_ids(s, adr_seen))
     if adr_files:
         n_adr = len(adr_files)
         _phase("code+docs: adr", 0, n_adr)
@@ -1554,6 +1552,11 @@ def _ingest_markdown_gmd(s: Store, root: Path, *, ignore_root: "Path | None" = N
         skipped = [[str(p), e] for p, e in st.skipped_unparseable]
         s.gmd_files_skipped = list(getattr(s, "gmd_files_skipped", [])) + skipped
         s.gmd_files_covered = getattr(s, "gmd_files_covered", 0) + len(gmd_paths)
+        # The pass's whole report rides back the same way (bsd-350 B1, 2026-12-08): the
+        # fields above were picked one by one, and every counter not picked
+        # (`commit_unresolved` among them) reached no `rmx ingest` output. The daemon's
+        # `ingest_path` op and the CLI's in-process leg return it as `gmd_report`.
+        s.gmd_reports = list(getattr(s, "gmd_reports", [])) + [st.report()]
     except Exception as exc:  # noqa: BLE001 — printed, counted, and the files kept
         print(f"rmx ingest: GMD pass failed ({type(exc).__name__}: {exc}); "
               f"registering {len(gmd_paths)} markdown file(s) as plain docs",
@@ -2473,6 +2476,47 @@ def _adr_authority() -> float:
         return 3.0
 
 
+def adr_doc_ids(s: Store, files: "Iterable[tuple[Path, str]]") -> "dict[str, int]":
+    """ADR number -> the live doc row of its file: THE lookup `rmx ingest` and `rmx sync`
+    share (bsd-331 B1: sync's own builder found an ADR only by a relpath-named row or
+    `name LIKE '%/adr/%'`, which a GMD ADR's id row matches neither, so a sync of a citer
+    unlinked its ADR cross-reference).
+
+    `files` (`(path, rel)` of the ADR files this run touches or walks): each by the name the
+    GMD pass gives its doc (`markdown_doc_name`); a row is made only when that pass made none
+    (green-331 A2: a relpath twin here was tombstoned by the next ingest). Every other ADR of
+    the partition: its doc-level row found by PATH (`_is_adr_file`), a GMD row before any
+    other, never a `::` sub-row."""
+    out: dict[str, int] = {}
+    for p, rel in files:
+        num = _is_adr_file(p)
+        if num is None:
+            continue
+        try:
+            doc_name = markdown_doc_name(
+                p.read_text(encoding="utf-8", errors="ignore").splitlines(), rel)
+        except OSError:
+            doc_name = rel
+        found = s.get_entity("doc", doc_name)
+        out[num] = found.id if found is not None else s.upsert_entity(
+            kind="doc", name=doc_name, path=str(p), meta={"adr_number": num})
+    best: dict[str, tuple[int, int]] = {}
+    for eid, name, epath, meta in s._connect().execute(
+            "SELECT id, name, path, meta FROM entities "
+            "WHERE partition_id = ? AND kind = 'doc' AND path IS NOT NULL",
+            (s.partition_id,)).fetchall():
+        if "::" in name:
+            continue
+        num = _is_adr_file(Path(epath))
+        if num is None or num in out:
+            continue
+        rank = 0 if meta and '"gmd_version"' in meta else 1
+        if num not in best or (rank, eid) < best[num]:
+            best[num] = (rank, int(eid))
+    out.update({n: v[1] for n, v in best.items()})
+    return out
+
+
 def _is_adr_file(p: Path) -> str | None:
     """Return zero-padded ADR number if p looks like an ADR markdown, else None."""
     if p.suffix.lower() != ".md":
@@ -2548,14 +2592,16 @@ def _build_adr_record(
     if weight == 0.0:
         return None
 
+    # The record writes onto the GMD pass's doc, by its name (green-331 A2, as bug-334 did for
+    # the markdown pass), and sets no meta: `{"adr_number"}` over the GMD row's meta was a
+    # change on every apply. Its evidence stays keyed by the relpath.
+    doc_name = markdown_doc_name(lines, rel)
     rb = RecordingStore(
-        rel=rel, file_path=str(file_path), mtime=mtime,
-        doc_kind="doc", doc_meta={"adr_number": adr_num},
+        rel=doc_name, file_path=str(file_path), mtime=mtime, doc_kind="doc",
     )
-    adr_eid = rb.upsert_entity(
-        kind="doc", name=rel, path=str(file_path),
-        meta={"adr_number": adr_num},
-    )
+    if doc_name != rel:
+        rb.record.evidence_file = rel
+    adr_eid = rb.upsert_entity(kind="doc", name=doc_name, path=str(file_path))
 
     concept_cache: dict[str, str] = {}
 
@@ -2894,8 +2940,8 @@ def _resolve_ref_target(
 
 
 def markdown_doc_name(lines: "list[str]", rel: str) -> str:
-    """The name of a markdown file's ONE doc entity: its GMD `id:` when the file carries
-    `gmd:` frontmatter with a string id, else its project-relative path (the rule
+    """The name of a markdown file's ONE doc entity: the name the GMD pass gives it, on
+    every route (`ingest_gmd.frontmatter_doc_id`), else its project-relative path (the rule
     `ingest_gmd._lenient_doc_id` states: an authored doc is named by its id, everything else by
     its path).
 
@@ -2903,15 +2949,13 @@ def markdown_doc_name(lines: "list[str]", rel: str) -> str:
     and this markdown pass named the same file's doc by its path, so every GMD file in a synced
     or ingested tree was TWO doc entities (on a copy of the live catalog, 964 of 1,040 GMD
     files), the GMD graph on one and the markdown links on the other. The markdown record now
-    writes onto the GMD pass's doc. A GMD file with no `id:` keeps its path name (the GMD pass
-    names it by its stem in a sync and by its path in a full ingest), so it can still pair."""
-    from refmatrix.ingest_gmd import _parse_frontmatter
+    writes onto the GMD pass's doc. bsd-331 M2 / B2 (fix round 331b): `rmx sync` runs the same
+    lenient GMD pass `rmx ingest` runs, so one rule names a doc on both routes; the two rules
+    this had (strict for sync, lenient for ingest) made a relpath twin on every sync of an
+    `id:`-only doc that the next ingest tombstoned."""
+    from refmatrix.ingest_gmd import _parse_frontmatter, frontmatter_doc_id
     fm, _body = _parse_frontmatter(lines)
-    if "gmd" in fm:
-        doc_id = fm.get("id")
-        if isinstance(doc_id, str) and doc_id:
-            return doc_id                       # as `parse_gmd` reads it
-    return rel
+    return frontmatter_doc_id(fm) or rel
 
 
 def _build_markdown_record(
@@ -2944,7 +2988,8 @@ def _build_markdown_record(
     except OSError:
         mtime = None
 
-    doc_name = markdown_doc_name(lines, rel)   # bug-334: the GMD pass's doc, not a twin
+    # bug-334: the GMD pass's doc, not a twin (one rule on both routes: bsd-331 M2)
+    doc_name = markdown_doc_name(lines, rel)
     rb = RecordingStore(
         rel=doc_name, file_path=str(file_path), mtime=mtime, doc_kind="doc",
     )

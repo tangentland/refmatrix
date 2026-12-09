@@ -22,10 +22,11 @@ import json
 import os
 import re
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import Callable, Iterable
 
+from refmatrix.gmd_syntax import _CODE_FENCE_RE, _REL_RE
 from refmatrix.memory_layout import SAVESTATE_MTYPE
 from refmatrix.store import MemoryOwnershipError, Store
 
@@ -71,7 +72,7 @@ def _write_content_hash(store: Store, eid: int, content_hash: str) -> None:
     write is fast: hash match -> skip both passes for this file."""
     con = store._connect()
     row = con.execute(
-        "SELECT meta FROM entities WHERE id=?", (eid,)
+        "SELECT meta, kind, name, path, tldr FROM entities WHERE id=?", (eid,)
     ).fetchone()
     try:
         existing = json.loads(row[0]) if row and row[0] else {}
@@ -92,6 +93,12 @@ def _write_content_hash(store: Store, eid: int, content_hash: str) -> None:
         (json.dumps(existing), time.time(), eid),
     )
     con.commit()
+    # Logged as the row's `entity` event (task 33.1 AC-4): it is the one write that changes a
+    # re-derived memory row's meta now that an unchanged upsert logs nothing, and a replay
+    # then holds the same meta as the catalog (red-331 spec issue 3).
+    if row is not None:
+        store._log_event("entity", kind=row[1], name=row[2], path=row[3], tldr=row[4],
+                         meta=existing)
 
 
 def prestage_hashes(store: Store, paths: list[Path], *,
@@ -157,9 +164,9 @@ def prestage_hashes(store: Store, paths: list[Path], *,
 _ID_RE = re.compile(r"\{#([a-z0-9][a-z0-9._/-]*)([^}]*)\}")
 _WIKILINK_RE = re.compile(r"\[\[([^\[\]]+)\]\]")
 _HEADING_RE = re.compile(r"^(#{1,6})\s+(.*)$")
-_REL_RE = re.compile(
-    r"^rel:\s+([a-z][a-z0-9-]*)\s*->\s*(\S+(?:\s+\S+)*?)(?:\s*\{([^}]*)\})?\s*$"
-)
+# The edge-line patterns live in `gmd_syntax` (task 34.2 D3): the push channels' strip reads
+# them there, so the parser and the strip read one definition of an edge line.
+
 # Inline code is matched as CommonMark backtick RUNS — an opening run of N
 # backticks, not adjacent to another, closes at the next run of exactly N. The
 # old single-run pattern read a double-backtick span as two empty spans and
@@ -167,7 +174,6 @@ _REL_RE = re.compile(
 # tools/gmd/lint.py and slice.py, so the three parsers agree (bug-179 R3b,
 # 2026-11-09). Masking keeps the line length, so column offsets stay valid.
 _INLINE_CODE_RE = re.compile(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)")
-_CODE_FENCE_RE = re.compile(r"^(```|~~~)")
 _FRONTMATTER_DELIM = "---"
 _TITLE_TOKEN_RE = re.compile(r"[A-Za-z][A-Za-z0-9_-]{2,}")
 _BODY_TOKEN_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]{2,}")
@@ -180,6 +186,12 @@ _BODY_STOPWORDS = {
     "wasn't", "isn't", "doesn't", "didn't",
 }
 _ATTR_LIST_RE = re.compile(r'([a-zA-Z_][\w-]*)=("[^"]*"|\[[^\]]*\]|\S+)')
+# GMD 0.2 (task 35.0 D2): an attribute line, the exact pattern of `tools/gmd/lint.py`'s
+# `ATTR_LINE_RE` (parity: `scripts/check-gmd-parity.py` compares the two parsers' attributes).
+_ATTR_LINE_RE = re.compile(r"^([a-z][a-z0-9_-]*): [ \t]*(\S.*?)[ \t]*$")
+# `[[commit:<sha>]]` (D2b `#d2-edges-commit`), read in 0.2 docs only.
+_COMMIT_PREFIX = "commit:"
+_COMMIT_SHA_RE = re.compile(r"^[0-9a-f]{8,64}$")
 
 # Verbs from spec §8 with their rmx linkage direction conventions.
 # rmx `link(linkage, concept_id, entity_id)` packs (a, b) where the bitmap
@@ -205,6 +217,10 @@ class GmdNode:
     refs: list[tuple[int, str]] = field(default_factory=list)
     aliases: list[str] = field(default_factory=list)
     attrs: dict[str, str] = field(default_factory=dict)
+    # GMD 0.2 (task 35.0 D2b): a `rel:` line's number -> its edge attributes, for a tail that
+    # parses whole under `_ATTR_LIST_RE` (a dict keyed by line, not a fourth `rels` field: two
+    # readers unpack the `(line, verb, target)` triple). Plan 36's 36.8 stores them.
+    rel_attrs: dict[int, dict[str, str]] = field(default_factory=dict)
 
 
 @dataclass
@@ -305,6 +321,87 @@ def frontmatter_refusal(path: Path) -> "str | None":
     return f"{GmdFrontmatterError.__name__}: {why}" if why else None
 
 
+def _edge_attrs(tail: "str | None") -> dict[str, str]:
+    """A `rel:` line's `{...}` tail as edge attributes (D2b): `_ATTR_LIST_RE` pairs, quotes
+    stripped, but only when the tail parses WHOLE (nothing but pairs and whitespace); the colon
+    form `{k: "v"}` and any other unparsed tail carry none. Lint's `edge_attrs` reads the same."""
+    if not tail:
+        return {}
+    out: dict[str, str] = {}
+    pos = 0
+    for m in _ATTR_LIST_RE.finditer(tail):
+        if tail[pos:m.start()].strip():
+            return {}
+        out[m.group(1)] = m.group(2).strip().strip('"')
+        pos = m.end()
+    if tail[pos:].strip():
+        return {}
+    return out
+
+
+def _heading_anchor(line: str) -> "str | None":
+    hm = _HEADING_RE.match(line)
+    if not hm:
+        return None
+    scan = _INLINE_CODE_RE.sub(lambda m: " " * len(m.group(0)), line)
+    m = _ID_RE.search(scan, hm.start(2))
+    return m.group(1) if m else None
+
+
+def attr_blocks(lines: list[str], body_start: int) -> dict:
+    """The attribute blocks of a 0.2 doc (task 35.0 D2), keyed by heading line (1-based):
+    (the heading's anchor or None, [(line, key, value)], the run-on line or None).
+
+    The twin of `tools/gmd/lint.py`'s `attr_blocks`: a candidate run starts at the first
+    non-blank line after a heading and runs while each line is an attribute line or a `rel:`
+    line (a blank line, a heading, a fence or EOF ends it); a run with at least one attribute
+    line is the block, and a line of another shape ends it (lint's `attr-block-run-on`); a run
+    of `rel:` lines only is not a block. Parity is checked, never assumed."""
+    out: dict = {}
+    in_code = False
+    pending = None
+    i, n = body_start, len(lines)
+    while i < n:
+        line = lines[i]
+        if _CODE_FENCE_RE.match(line.strip()):
+            in_code = not in_code
+            pending = None
+            i += 1
+            continue
+        if in_code:
+            i += 1
+            continue
+        if _HEADING_RE.match(line):
+            pending = (i + 1, _heading_anchor(line))
+            i += 1
+            continue
+        if pending is None or not line.strip():
+            i += 1
+            continue
+        head, pending = pending, None
+        found: list[tuple[int, str, str]] = []
+        runon = None
+        j = i
+        while j < n:
+            ln = lines[j]
+            if not ln.strip() or _HEADING_RE.match(ln) or _CODE_FENCE_RE.match(ln.strip()):
+                break
+            if ln.startswith("rel:"):
+                j += 1
+                continue
+            am = _ATTR_LINE_RE.match(ln)
+            if am and am.group(1) != "rel":
+                found.append((j + 1, am.group(1), am.group(2)))
+                j += 1
+                continue
+            runon = j + 1
+            break
+        if found:
+            out[head[0]] = (head[1], found, runon)
+        i = j
+    return out
+
+
 def _parse_attrs(raw: str) -> tuple[dict[str, str], list[str]]:
     """Return (key=value attrs, alias list extracted from alias=[...])."""
     attrs: dict[str, str] = {}
@@ -322,6 +419,20 @@ def _parse_attrs(raw: str) -> tuple[dict[str, str], list[str]]:
 
 
 # ---- doc parsing ----------------------------------------------------------
+
+def frontmatter_doc_id(fm: dict) -> "str | None":
+    """The doc id a file's frontmatter gives it, or None (its path or stem names it): THE
+    rule `parse_gmd` and `ingest.markdown_doc_name` share (bsd-331 M2), so every pass on every
+    route names one file's doc alike. Only a GMD file (a `gmd:` key) is named by its string
+    `id:`; a plain file that carries `id:` is named by its path (the lead's A5, keeping L329
+    (2): two plain `README.md` with `id: readme` stay two docs). The lenient parse used to take
+    any `id:`, so `rmx ingest` named such a file by its id and `rmx sync` by its path: a twin
+    on every sync, tombstoned by the next ingest."""
+    if "gmd" not in fm:
+        return None
+    doc_id = fm.get("id")
+    return doc_id if isinstance(doc_id, str) and doc_id else None
+
 
 def _lenient_doc_id(path: Path, project_root: "Path | None") -> str:
     """Collision-free doc id for markdown that carries no `id:` frontmatter.
@@ -384,7 +495,7 @@ def parse_gmd(path: Path, *, lenient: bool = False,
     # `memory_ids`: a curated memory file is named by its frontmatter `id`,
     # else its STEM (the memory-file rule: id == filename stem) — never the
     # path-shaped lenient id, which would name it `note.md`.
-    doc_id = fm.get("id") or (
+    doc_id = frontmatter_doc_id(fm) or (
         path.stem if memory_ids else
         (_lenient_doc_id(path, project_root) if lenient else path.stem))
     title = fm.get("title") or doc_id
@@ -403,6 +514,12 @@ def parse_gmd(path: Path, *, lenient: bool = False,
     current = root
     in_code = False
     auto = 0
+    # GMD 0.2 (task 35.0 D1, D2): attribute blocks are read in 0.2 docs only, so every 0.1
+    # doc's graph is unchanged by construction (guard G1). Their lines stay in `body_lines`
+    # (the node's tldr shows them, their links are harvested) and register no anchor.
+    v02 = str(fm.get("gmd")) == "0.2"
+    blocks = attr_blocks(lines, body_start) if v02 else {}
+    attr_lines = {ln for _h, (_a, found, _r) in blocks.items() for ln, _k, _v in found}
 
     for idx in range(body_start, len(lines)):
         line = lines[idx]
@@ -443,6 +560,12 @@ def parse_gmd(path: Path, *, lenient: bool = False,
             if nid in by_id:
                 auto += 1
                 nid = f"{nid}_{auto}"
+            elif idm and line_no in blocks:
+                # inline pairs in written order, then the block's (D2 order); a block under
+                # an unanchored heading has no owner (lint's `attr-no-anchor`)
+                node_attrs = dict(node_attrs)
+                for _ln, _k, _v in blocks[line_no][1]:
+                    node_attrs[_k] = _v
             while stack and stack[-1].level >= level:
                 stack.pop()
             parent = stack[-1] if stack else root
@@ -461,7 +584,14 @@ def parse_gmd(path: Path, *, lenient: bool = False,
         if rm:
             verb = rm.group(1)
             target = rm.group(2).strip()
-            current.rels.append((line_no, verb, target))
+            # One edge per target (task 35.0 D2b): `rel: v -> [[a]] [[b]] {k=v}` is two edges
+            # with the same attributes, keyed by the line in `rel_attrs`.
+            targets = [w.group(0) for w in _WIKILINK_RE.finditer(target)] or [target]
+            for tgt in targets:
+                current.rels.append((line_no, verb, tgt))
+            e_attrs = _edge_attrs(rm.group(3))
+            if e_attrs:
+                current.rel_attrs[line_no] = e_attrs
             current.body_lines.append(line)
             continue
 
@@ -472,7 +602,7 @@ def parse_gmd(path: Path, *, lenient: bool = False,
         # fall through to the anchor scan below and register its id, while lint
         # keys the same rule on the bare prefix (bug-179 R2/d8, 2026-11-09).
         # Its wikilinks are still harvested below, as before.
-        is_rel_line = line.startswith("rel:")
+        is_rel_line = line.startswith("rel:") or line_no in attr_lines
 
         # A `{#id}` on a paragraph or list item is a NODE, not decoration.
         # GMD's primer says an anchor is "a stable node id for any heading,
@@ -512,6 +642,82 @@ def parse_gmd(path: Path, *, lenient: bool = False,
         gmd_version=str(fm.get("gmd", "lenient")),
         imports=imports, nodes=nodes, tags=tags,
     )
+
+
+# ---- commit refs (task 35.0 D2b, L575) -------------------------------------
+
+def _repo_root(path: Path) -> "Path | None":
+    """Nearest ancestor holding a `.git` entry (lint's walk)."""
+    start = path.resolve().parent
+    for p in [start, *start.parents]:
+        if (p / ".git").exists():
+            return p
+    return None
+
+
+def _git_full_shas(root: Path, shas: list[str]) -> dict[str, "str | None"]:
+    """One `git cat-file --batch-check` (5 s bound) for `<sha>^{commit}` of each sha: the full
+    commit sha, or None when git answers missing or ambiguous or cannot run. The caller counts
+    every None (`commit refs unresolved`)."""
+    import subprocess
+    out: dict[str, "str | None"] = {s: None for s in shas}
+    try:
+        p = subprocess.run(["git", "--git-dir", str(root / ".git"), "cat-file", "--batch-check"],
+                           input="".join(f"{s}^{{commit}}\n" for s in shas),
+                           capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.TimeoutExpired):
+        return out
+    if p.returncode != 0:
+        return out
+    for sha, ln in zip(shas, p.stdout.splitlines()):
+        parts = ln.split()
+        if len(parts) >= 2 and parts[1] == "commit" and parts[0].startswith(sha):
+            out[sha] = parts[0]
+    return out
+
+
+def _resolve_commit_refs(docs) -> dict:
+    """`(repo root, written sha) -> full sha | None` for every well-formed commit ref of the
+    batch's 0.2 docs, with one batch-check per repository."""
+    by_root: dict = {}
+    for doc in docs:
+        if doc.gmd_version != "0.2":
+            continue
+        root = _repo_root(doc.path)
+        if root is None:
+            continue
+        for node in doc.nodes:
+            refs = [r for _l, _v, t in node.rels for r in _WIKILINK_RE.findall(t)]
+            refs += [r for _l, r in node.refs]
+            for r in refs:
+                r = r.strip()
+                if r.startswith(_COMMIT_PREFIX) and _COMMIT_SHA_RE.match(r[len(_COMMIT_PREFIX):]):
+                    by_root.setdefault(root, set()).add(r[len(_COMMIT_PREFIX):])
+    full: dict = {}
+    for root, shas in by_root.items():
+        for sha, f in _git_full_shas(root, sorted(shas)).items():
+            full[(root, sha)] = f
+    return full
+
+
+def _commit_node(store: Store, doc, ref: str, commit_full: dict, stats) -> int:
+    """The concept `commit/<full sha>` a commit ref links to, created here (L575): the written
+    prefix is its alias, a variant concept linked `same_as` (as `add_concept` makes), so two
+    prefixes of one commit are one node. A ref git cannot resolve links to
+    `commit/<written form>` and is counted."""
+    written = ref[len(_COMMIT_PREFIX):]
+    root = _repo_root(doc.path)
+    full = commit_full.get((root, written)) if root is not None else None
+    if full is None:
+        stats.commit_unresolved += 1
+        return store.add_concept(f"commit/{written}", description=f"commit {written}")
+    cid = store.add_concept(f"commit/{full}", description=f"commit {full}")
+    if written != full:
+        vid = store.upsert_entity(kind="concept", name=f"commit/{written}",
+                                  meta={"description": f"alias of 'commit/{full}'"})
+        if vid != cid:
+            store.link("same_as", vid, cid)
+    return cid
 
 
 # ---- ref resolution -------------------------------------------------------
@@ -799,10 +1005,13 @@ def kept_other_end_sql(alias: str, n_rows: int) -> str:
 def _clear_previous_links(store: Store, row_ids: "list[int]", file: str, *,
                           into: "tuple[str, ...]" = _GMD_INTO_ROW,
                           out_of: "tuple[str, ...]" = _GMD_OUT_OF_ROW,
-                          with_rel: bool = True) -> int:
-    """Unlink the links the PREVIOUS version of `file` wrote on its kept rows
-    `row_ids` (the doc-level row and its anchors), so the re-derive that follows
-    writes exactly this version's; returns the links removed.
+                          with_rel: bool = True):
+    """The `Store.replacing_links` scope over the links the PREVIOUS version of
+    `file` wrote on its kept rows `row_ids` (the doc-level row and its anchors):
+    the re-derive that runs inside it writes exactly this version's, and its exit
+    writes only the difference (task 33.1 D3, bug-517: until then this unlinked
+    them all and the pass linked them again, an `unlink` and a `link` event per
+    unchanged edge). The scope's `cleared` is the links removed.
 
     bug-352 (bsd-311r6 r1 B1, ruling L325 (1), 2026-11-27): before R6 the GMD
     dispatch's whole-path purge removed them; R6 keeps the rows in place and
@@ -818,7 +1027,7 @@ def _clear_previous_links(store: Store, row_ids: "list[int]", file: str, *,
     evidence key: every `rel:` evidence row of `file` whose citing side is a
     kept row (the evidence itself is cleared by pass 2's `clear_rel_evidence`)."""
     if not row_ids:
-        return 0
+        return store.replacing_links(())
     con = store._connect()
     marks = ", ".join("?" for _ in row_ids)
     n = len(row_ids)
@@ -847,7 +1056,7 @@ def _clear_previous_links(store: Store, row_ids: "list[int]", file: str, *,
             f"JOIN linkage_types lt ON lt.id = ev.linkage_id "
             f"WHERE ev.file = ? AND ev.detail LIKE 'rel: %' AND ev.concept_id IN ({marks})",
             (file, *row_ids)).fetchall()]
-    return store.unlink_many(rows)
+    return store.replacing_links(rows)
 
 
 # ---- ingest ---------------------------------------------------------------
@@ -890,6 +1099,8 @@ class IngestStats:
     # An unreadable `.memory-layout` met by the gate (the path-aware rule was
     # applied there; `_OrganisedDirs`), named in the report.
     marker_errors: list[str] = field(default_factory=list)
+    # bug-669: the paths a `cancel_check` left unstarted (pass 1 never begun), in walk order.
+    cancelled_unstarted: list[Path] = field(default_factory=list)
     # Task 26.4 AC-1 (ADR-0005 #authority, 2026-11-11): a save-state file
     # (`memory_layout.is_savestate_path`) is stored as `session/recall-state`
     # whatever its frontmatter says. Each override is `(id, from, to)`, where
@@ -903,6 +1114,9 @@ class IngestStats:
     pending_recorded: int = 0
     pending_resolved: int = 0
     pending_dropped: int = 0
+    # task 35.0 (D2b `#d2-edges-commit`, L575): `[[commit:<sha>]]` refs (0.2 docs) that git
+    # could not resolve, linked to `commit/<written form>`; counted and printed, never silent.
+    commit_unresolved: int = 0
     denotes_added: int = 0
     # Task 31.1 R6 (#r6-removed-how, bug-206 / bug-264, 2026-11-27): the rows a
     # re-derived file's new text no longer names -- the anchors an edit deleted
@@ -928,7 +1142,37 @@ class IngestStats:
 
     def as_dict(self) -> dict:
         """The counters, structurally — for the daemon result and the
-        bridge's callers (ch-bsd plan-5 #m-7: no report scraping)."""
+        bridge's callers (ch-bsd plan-5 #m-7: no report scraping).
+
+        EVERY field, so a counter added later cannot be left out (bsd-350 B1, 2026-12-08:
+        `commit_unresolved` and `linkage_types_added` were counted, printed by `report()` and
+        missing here, bug-258's mechanism again). The keys below keep the shapes their
+        consumers read (`unresolved` is a count); any other field goes in as plain JSON."""
+        out = self._shaped()
+        for f in fields(self):
+            if f.name not in out:
+                out[f.name] = _plain(getattr(self, f.name))
+        return out
+
+    def log_tokens(self, skip: "tuple[str, ...]" = ()) -> str:
+        """Every nonzero field as ` <name>=<n>` (n a container's length), for a log line on a
+        route that prints no report (bsd-350 B1 pass 2, the lead's ruling after A5): the
+        daemon's watch flush and the edit hook's async flush write only `_sync_paths`'
+        `sync.log` line, so a counter left off it reached no surface. Every field, so a counter
+        added later is on the line too; `skip` names fields the line already carries."""
+        out = []
+        for f in fields(self):
+            if f.name in skip:
+                continue
+            v = getattr(self, f.name)
+            n = len(v) if isinstance(v, (list, tuple, set, frozenset, dict)) else v
+            if isinstance(n, bool):
+                n = int(n)
+            if isinstance(n, int) and n:
+                out.append(f" {f.name}={n}")
+        return "".join(out)
+
+    def _shaped(self) -> dict:
         return {"docs": self.docs, "nodes": self.nodes, "rels": self.rels,
                 "mentions": self.mentions, "unresolved": len(self.unresolved),
                 "skipped_non_gmd": self.skipped_non_gmd,
@@ -1015,6 +1259,10 @@ class IngestStats:
                 "new linkage types: "
                 + ", ".join(sorted(self.linkage_types_added))
             )
+        if self.commit_unresolved:
+            lines.append(f"commit refs unresolved: {self.commit_unresolved} (outside a git "
+                         f"checkout, or git answered missing or ambiguous: linked to "
+                         f"commit/<written form>)")
         if self.pending_resolved:
             lines.append(f"pending refs resolved: {self.pending_resolved} "
                          f"(their target was ingested)")
@@ -1042,6 +1290,17 @@ class IngestStats:
             if len(self.unresolved) > 10:
                 lines.append(f"  ... and {len(self.unresolved) - 10} more")
         return "\n".join(lines)
+
+
+def _plain(v):
+    """A stats field as plain JSON: a set sorted, a path a string, containers element-wise."""
+    if isinstance(v, (set, frozenset)):
+        return sorted(_plain(x) for x in v)
+    if isinstance(v, (list, tuple)):
+        return [_plain(x) for x in v]
+    if isinstance(v, Path):
+        return str(v)
+    return v
 
 
 def _doc_authority(doc) -> float:
@@ -1582,8 +1841,14 @@ def ingest_gmd_paths(
     lenient: bool = False,
     project_root: "Path | None" = None,
     marker_roots: "Iterable[Path] | None" = None,
+    cancel_check: "Callable[[], bool] | None" = None,
 ) -> IngestStats:
     """Two-pass ingest: parse all docs first (build id table), then link.
+
+    `cancel_check` (bug-669): asked before each doc's pass 1; once it answers True the pass
+    stops there, the docs already begun take pass 2 as usual, and the rest are listed in
+    `stats.cancelled_unstarted` (nothing written for them, no hash stamped), for the caller to
+    report and re-queue. A shutdown then bounds the batch to the doc in flight.
 
     Two-pass so cross-doc `[[doc-id#anchor]]` references resolve against the
     full set being ingested in this call, not just docs seen earlier.
@@ -1703,7 +1968,10 @@ def ingest_gmd_paths(
         mem_rows = {doc.doc_id: _memory_row(store, doc.doc_id) for _p, doc, _h in entries}
         walk_eids = {r.eid for r in mem_rows.values() if r is not None}
 
-    for path, doc, current_hash in entries:
+    for entry_i, (path, doc, current_hash) in enumerate(entries):
+        if cancel_check is not None and cancel_check():
+            stats.cancelled_unstarted = [p for p, _d, _h in entries[entry_i:]]
+            break
         gate: "_GateDecision | None" = None
         path_aware = False
         resolved_path = str(Path(path).resolve())
@@ -1860,26 +2128,28 @@ def ingest_gmd_paths(
             # The previous version's coref antecedents go before this version's
             # are written (bug-352, L325 (1)); here, not in pass 2, because they
             # are written here.
-            stats.links_cleared += _clear_previous_links(
-                store, [doc_eid], str(path), into=("coref",), out_of=(), with_rel=False)
-            if _coref_on():
-                # Resolutions are stored against EXACTLY the string that
-                # became memory_content.content -- the embedder re-applies
-                # them to that same string, so offsets never drift.
-                from refmatrix import coref as _coref
-                from refmatrix.ingest import \
-                    _bulk_add_concepts as _coref_add_concepts
-                _res = _coref.resolve_text(_mem_content, min_confidence=0.25)
-                store.save_coref(doc_eid, _res)
-                if _res:
-                    _ensure_linkage(store, "coref", stats)
-                    _c_specs = [(t, f"coref antecedent '{t}'")
-                                for t in _coref.antecedent_counts(_res)]
-                    _c_ids = _coref_add_concepts(store, _c_specs)
-                    store.bulk_link(
-                        [("coref", _c_ids[t], doc_eid, float(n))
-                         for t, n in _coref.antecedent_counts(_res).items()],
-                        update_weight=True)
+            with _clear_previous_links(
+                    store, [doc_eid], str(path), into=("coref",), out_of=(),
+                    with_rel=False) as _cscope:
+                if _coref_on():
+                    # Resolutions are stored against EXACTLY the string that
+                    # became memory_content.content -- the embedder re-applies
+                    # them to that same string, so offsets never drift.
+                    from refmatrix import coref as _coref
+                    from refmatrix.ingest import \
+                        _bulk_add_concepts as _coref_add_concepts
+                    _res = _coref.resolve_text(_mem_content, min_confidence=0.25)
+                    store.save_coref(doc_eid, _res)
+                    if _res:
+                        _ensure_linkage(store, "coref", stats)
+                        _c_specs = [(t, f"coref antecedent '{t}'")
+                                    for t in _coref.antecedent_counts(_res)]
+                        _c_ids = _coref_add_concepts(store, _c_specs)
+                        store.bulk_link(
+                            [("coref", _c_ids[t], doc_eid, float(n))
+                             for t, n in _coref.antecedent_counts(_res).items()],
+                            update_weight=True)
+            stats.links_cleared += _cscope.cleared
         else:
             doc_eid = store.upsert_entity(
                 kind="doc", name=doc.doc_id, path=str(path),
@@ -1925,12 +2195,14 @@ def ingest_gmd_paths(
                 f"{node.title}\n\n"
                 + "\n".join(node.body_lines[:8]).strip()
             )[:500]
+            # The attributes first, the structural keys after them (task 35.0 D2): an
+            # attribute named `line` or `level` used to overwrite the store's own key.
             meta = {
+                **node.attrs,
                 "doc": doc.doc_id, "anchor": node.id,
                 "level": node.level, "line": node.line,
                 "gmd_node": True,
                 **({"aliases": node.aliases} if node.aliases else {}),
-                **node.attrs,
             }
             eid = store.upsert_entity(
                 kind="concept", name=name,
@@ -2010,6 +2282,10 @@ def ingest_gmd_paths(
     # avoid a circular import with refmatrix.ingest (which calls this module).
     from refmatrix.ingest import _bulk_add_concepts
 
+    # `[[commit:<sha>]]` refs of the 0.2 docs (task 35.0 D2b): resolved to full shas with one
+    # `git cat-file --batch-check` per repository, as lint resolves them.
+    commit_full = _resolve_commit_refs(docs)
+
     pass2_processed = 0
     for doc in docs:
         if id(doc) in refused_docs:
@@ -2039,242 +2315,265 @@ def ingest_gmd_paths(
         # evidence rows the next line clears, so this runs before it.
         _kept = {doc_eid, doc_level_eid.get(doc.doc_id)}
         _kept.update(eid_by_name.get(_entity_name(doc.doc_id, nd.id)) for nd in doc.nodes)
-        stats.links_cleared += _clear_previous_links(
-            store, sorted(i for i in _kept if i is not None), str(doc.path))
-        store.clear_rel_evidence(str(doc.path))
-        store.clear_pending_refs_for_file(str(doc.path))
+        # The doc's previous links are REPLACED, not cleared: the scope writes only the
+        # difference at its exit (task 33.1 D3, bug-517); it closes before the next doc.
+        with _clear_previous_links(
+                store, sorted(i for i in _kept if i is not None), str(doc.path)) as _rscope:
+            store.clear_rel_evidence(str(doc.path))
+            store.clear_pending_refs_for_file(str(doc.path))
 
-        # Pre-collect this doc's UNCONDITIONAL concepts (tags + per-node title
-        # tokens / aliases / body terms) in add_concept order, then bulk-create
-        # them so the link pass below is a map lookup, not ~1 upsert per term
-        # (the dominant cost in the GMD ingest profile). First-description-wins
-        # is preserved by collection order. Conditional wikilink-anchor
-        # concepts stay inline -- they depend on link resolution.
-        concept_specs: list[tuple[str, str]] = []
-        for tag in doc.tags:
-            concept_specs.append((tag, f"tag '{tag}'"))
-            denotes_names.add(tag)
-        for node in doc.nodes:
-            _seen_tok: set[str] = set()
-            for tok in _title_concept_tokens(node.title):
-                if tok in _seen_tok:
+            # Pre-collect this doc's UNCONDITIONAL concepts (tags + per-node title
+            # tokens / aliases / body terms) in add_concept order, then bulk-create
+            # them so the link pass below is a map lookup, not ~1 upsert per term
+            # (the dominant cost in the GMD ingest profile). First-description-wins
+            # is preserved by collection order. Conditional wikilink-anchor
+            # concepts stay inline -- they depend on link resolution.
+            concept_specs: list[tuple[str, str]] = []
+            for tag in doc.tags:
+                concept_specs.append((tag, f"tag '{tag}'"))
+                denotes_names.add(tag)
+            for node in doc.nodes:
+                _seen_tok: set[str] = set()
+                for tok in _title_concept_tokens(node.title):
+                    if tok in _seen_tok:
+                        continue
+                    _seen_tok.add(tok)
+                    concept_specs.append((tok, f"title token '{tok}'"))
+                    # a title that spells a doc id mints that id's concept
+                    # (bug-216 #rev-3-contracts finding: the second producer)
+                    denotes_names.add(tok)
+                for alias in node.aliases:
+                    concept_specs.append((alias, f"alias '{alias}'"))
+                if _tphrases:
+                    for ph in _title_phrase_keys(node.title):
+                        concept_specs.append((
+                            f"phrase/{ph}",
+                            f"title phrase '{ph.replace(chr(95), chr(32))}'"))
+                if _body_on:
+                    for term in _body_term_frequencies(node.body_lines):
+                        concept_specs.append((term, f"body term '{term}'"))
+                if _phrases_on:
+                    for ph in _body_phrases(node.body_lines):
+                        concept_specs.append((
+                            f"phrase/{ph}",
+                            f"phrase '{ph.replace(chr(95), chr(32))}'"))
+            cids = _bulk_add_concepts(store, concept_specs)
+
+            # Unconditional links are batched and written with ONE weight-aware
+            # bulk_link per doc. They used to go per-row because bulk_link was
+            # first-wins (DO NOTHING), which corrupts a `mentions` weight whenever
+            # one concept reaches the same node twice -- as a title token (2.0)
+            # and again as a body term (tf). `update_weight=True` gives bulk_link
+            # link()'s own last-non-null-wins conflict rule, so append order here
+            # carries exactly the semantics the sequential calls had.
+            #
+            # This is the dominant cost of the pass: the body term-frequency sweep
+            # emits one link per unique term per node, which on prose-sized
+            # documents is thousands per file (measured: ~2.3 s/doc, 20 min for a
+            # 1307-document corpus).
+            #
+            # rel: edges stay per-row below -- they are few, and each needs
+            # _ensure_linkage plus target resolution before its weight is known.
+            link_batch: list[tuple[str, int, int, float | None]] = []
+
+            # frontmatter imports
+            for imp in doc.imports:
+                target = eid_by_name.get(imp)
+                if target is None:
+                    # cross-batch reference may not be in this ingest; skip silently
                     continue
-                _seen_tok.add(tok)
-                concept_specs.append((tok, f"title token '{tok}'"))
-                # a title that spells a doc id mints that id's concept
-                # (bug-216 #rev-3-contracts finding: the second producer)
-                denotes_names.add(tok)
-            for alias in node.aliases:
-                concept_specs.append((alias, f"alias '{alias}'"))
-            if _tphrases:
-                for ph in _title_phrase_keys(node.title):
-                    concept_specs.append((
-                        f"phrase/{ph}",
-                        f"title phrase '{ph.replace(chr(95), chr(32))}'"))
-            if _body_on:
-                for term in _body_term_frequencies(node.body_lines):
-                    concept_specs.append((term, f"body term '{term}'"))
-            if _phrases_on:
-                for ph in _body_phrases(node.body_lines):
-                    concept_specs.append((
-                        f"phrase/{ph}",
-                        f"phrase '{ph.replace(chr(95), chr(32))}'"))
-        cids = _bulk_add_concepts(store, concept_specs)
+                link_batch.append(("imports", doc_eid, target, None))
 
-        # Unconditional links are batched and written with ONE weight-aware
-        # bulk_link per doc. They used to go per-row because bulk_link was
-        # first-wins (DO NOTHING), which corrupts a `mentions` weight whenever
-        # one concept reaches the same node twice -- as a title token (2.0)
-        # and again as a body term (tf). `update_weight=True` gives bulk_link
-        # link()'s own last-non-null-wins conflict rule, so append order here
-        # carries exactly the semantics the sequential calls had.
-        #
-        # This is the dominant cost of the pass: the body term-frequency sweep
-        # emits one link per unique term per node, which on prose-sized
-        # documents is thousands per file (measured: ~2.3 s/doc, 20 min for a
-        # 1307-document corpus).
-        #
-        # rel: edges stay per-row below -- they are few, and each needs
-        # _ensure_linkage plus target resolution before its weight is known.
-        link_batch: list[tuple[str, int, int, float | None]] = []
-
-        # frontmatter imports
-        for imp in doc.imports:
-            target = eid_by_name.get(imp)
-            if target is None:
-                # cross-batch reference may not be in this ingest; skip silently
-                continue
-            link_batch.append(("imports", doc_eid, target, None))
-
-        # tags as mentions
-        for tag in doc.tags:
-            # tf=1.0, not NULL. A tag OCCURS -- once, as a tag -- and NULL was
-            # read by `content_rank` as `float(w or 0.0)` = 0.0, so a
-            # frontmatter tag scored NOTHING in BM25 while still counting in
-            # `concept_df` and depressing its own concept's idf. A pure penalty
-            # for existing, on the highest-precision term signal a document has
-            # (a human wrote it to say what the doc is about). Tags are only
-            # 0.7-1.9% of edges, so this will not move an aggregate metric --
-            # it makes the few that exist capable of mattering at all.
-            link_batch.append(("mentions", cids[tag], doc_eid, 1.0))
-            stats.mentions += 1
-
-        # Source authority for this doc's typed rel: edges (ADR 3x,
-        # design 1.5x, else 1x). Computed once per doc.
-        _authority = _doc_authority(doc)
-
-        # per-node processing
-        for node in doc.nodes:
-            src_name = _entity_name(doc.doc_id, node.id)
-            src_eid = eid_by_name[src_name]
-
-            # part-of: heading hierarchy
-            if node.parent:
-                parent_name = _entity_name(doc.doc_id, node.parent)
-                parent_eid = eid_by_name.get(parent_name)
-                if parent_eid is not None and parent_eid != src_eid:
-                    link_batch.append(("part-of", src_eid, parent_eid, None))
-
-            # title tokens → mentions (lets prose queries find this node)
-            title_concepts: set[str] = set()
-            for tok in _title_concept_tokens(node.title):
-                if tok in title_concepts:
-                    continue
-                title_concepts.add(tok)
-                if _split_titles:
-                    # An honest tf: the token occurred ONCE, in the heading.
-                    # The fact that it was a TITLE is structure, and structure
-                    # belongs in a linkage, not in a fabricated frequency.
-                    link_batch.append(("mentions", cids[tok], src_eid, 1.0))
-                    link_batch.append(("titles", cids[tok], src_eid, 1.0))
-                else:
-                    link_batch.append(("mentions", cids[tok], src_eid, 2.0))
+            # tags as mentions
+            for tag in doc.tags:
+                # tf=1.0, not NULL. A tag OCCURS -- once, as a tag -- and NULL was
+                # read by `content_rank` as `float(w or 0.0)` = 0.0, so a
+                # frontmatter tag scored NOTHING in BM25 while still counting in
+                # `concept_df` and depressing its own concept's idf. A pure penalty
+                # for existing, on the highest-precision term signal a document has
+                # (a human wrote it to say what the doc is about). Tags are only
+                # 0.7-1.9% of edges, so this will not move an aggregate metric --
+                # it makes the few that exist capable of mattering at all.
+                link_batch.append(("mentions", cids[tag], doc_eid, 1.0))
                 stats.mentions += 1
 
-            # aliases → mentions with high weight
-            for alias in node.aliases:
-                if _split_titles:
-                    link_batch.append(("mentions", cids[alias], src_eid, 1.0))
-                    link_batch.append(("aliases", cids[alias], src_eid, 1.0))
-                else:
-                    link_batch.append(("mentions", cids[alias], src_eid, 3.0))
-                stats.mentions += 1
+            # Source authority for this doc's typed rel: edges (ADR 3x,
+            # design 1.5x, else 1x). Computed once per doc.
+            _authority = _doc_authority(doc)
 
-            # body terms → mentions with weight = tf (BM25 will normalize)
-            # Appended AFTER the title/alias passes: on a collision the tf wins,
-            # which is what the sequential link() calls did.
-            if _body_on:
-                for term, tf in _body_term_frequencies(node.body_lines).items():
-                    link_batch.append(("mentions", cids[term], src_eid, float(tf)))
+            # per-node processing
+            for node in doc.nodes:
+                src_name = _entity_name(doc.doc_id, node.id)
+                src_eid = eid_by_name[src_name]
+
+                # part-of: heading hierarchy
+                if node.parent:
+                    parent_name = _entity_name(doc.doc_id, node.parent)
+                    parent_eid = eid_by_name.get(parent_name)
+                    if parent_eid is not None and parent_eid != src_eid:
+                        link_batch.append(("part-of", src_eid, parent_eid, None))
+
+                # title tokens → mentions (lets prose queries find this node)
+                title_concepts: set[str] = set()
+                for tok in _title_concept_tokens(node.title):
+                    if tok in title_concepts:
+                        continue
+                    title_concepts.add(tok)
+                    if _split_titles:
+                        # An honest tf: the token occurred ONCE, in the heading.
+                        # The fact that it was a TITLE is structure, and structure
+                        # belongs in a linkage, not in a fabricated frequency.
+                        link_batch.append(("mentions", cids[tok], src_eid, 1.0))
+                        link_batch.append(("titles", cids[tok], src_eid, 1.0))
+                    else:
+                        link_batch.append(("mentions", cids[tok], src_eid, 2.0))
                     stats.mentions += 1
 
-            # phrase pairs → mentions, same tf weighting as unigrams. Namespaced
-            # so `--no-phrases` recall and the noise pruner can tell the two
-            # apart, and so a pair key can never collide with a real symbol.
-            if _phrases_on:
-                for ph, tf in _body_phrases(node.body_lines).items():
-                    link_batch.append(
-                        ("mentions", cids[f"phrase/{ph}"], src_eid, float(tf)))
+                # aliases → mentions with high weight
+                for alias in node.aliases:
+                    if _split_titles:
+                        link_batch.append(("mentions", cids[alias], src_eid, 1.0))
+                        link_batch.append(("aliases", cids[alias], src_eid, 1.0))
+                    else:
+                        link_batch.append(("mentions", cids[alias], src_eid, 3.0))
                     stats.mentions += 1
 
-            if _tphrases:
-                for ph in _title_phrase_keys(node.title):
-                    link_batch.append(
-                        ("mentions", cids[f"phrase/{ph}"], src_eid, 1.0))
-                    stats.mentions += 1
+                # body terms → mentions with weight = tf (BM25 will normalize)
+                # Appended AFTER the title/alias passes: on a collision the tf wins,
+                # which is what the sequential link() calls did.
+                if _body_on:
+                    for term, tf in _body_term_frequencies(node.body_lines).items():
+                        link_batch.append(("mentions", cids[term], src_eid, float(tf)))
+                        stats.mentions += 1
 
-            if _lead_on:
-                # Structure only — the term already carries its tf on the
-                # `mentions` edge; this records WHERE it first appeared.
-                for term in _lead_term_keys(node.body_lines):
-                    cid = cids.get(term)
-                    if cid is not None:
-                        link_batch.append(("lead", cid, src_eid, 1.0))
+                # phrase pairs → mentions, same tf weighting as unigrams. Namespaced
+                # so `--no-phrases` recall and the noise pruner can tell the two
+                # apart, and so a pair key can never collide with a real symbol.
+                if _phrases_on:
+                    for ph, tf in _body_phrases(node.body_lines).items():
+                        link_batch.append(
+                            ("mentions", cids[f"phrase/{ph}"], src_eid, float(tf)))
+                        stats.mentions += 1
 
-            # rel: edges
-            for line_no, verb, target in node.rels:
-                _ensure_linkage(store, verb, stats)
-                resolved = False
-                _weight = _authority if _authority != 1.0 else None
-                for wm in _WIKILINK_RE.finditer(target):
-                    ref = wm.group(1).strip()
+                if _tphrases:
+                    for ph in _title_phrase_keys(node.title):
+                        link_batch.append(
+                            ("mentions", cids[f"phrase/{ph}"], src_eid, 1.0))
+                        stats.mentions += 1
+
+                if _lead_on:
+                    # Structure only — the term already carries its tf on the
+                    # `mentions` edge; this records WHERE it first appeared.
+                    for term in _lead_term_keys(node.body_lines):
+                        cid = cids.get(term)
+                        if cid is not None:
+                            link_batch.append(("lead", cid, src_eid, 1.0))
+
+                # rel: edges
+                _v02 = doc.gmd_version == "0.2"
+                for line_no, verb, target in node.rels:
+                    _ensure_linkage(store, verb, stats)
+                    resolved = False
+                    _weight = _authority if _authority != 1.0 else None
+                    for wm in _WIKILINK_RE.finditer(target):
+                        ref = wm.group(1).strip()
+                        if _v02 and ref.startswith(_COMMIT_PREFIX):
+                            # a commit is a node, never a pending doc ref (L575)
+                            cid = _commit_node(store, doc, ref, commit_full, stats)
+                            store.link(verb, src_eid, cid, weight=_weight)
+                            store.add_evidence(verb, src_eid, cid, file=str(doc.path),
+                                               line=line_no, detail=f"rel: {verb} -> {ref}")
+                            if node.id == "root" and doc_eid != src_eid:
+                                store.link(verb, doc_eid, cid, weight=_weight)
+                                store.add_evidence(verb, doc_eid, cid, file=str(doc.path),
+                                                   line=line_no,
+                                                   detail=f"rel: {verb} -> {ref} (root-mirror)")
+                            stats.rels += 1
+                            resolved = True
+                            continue
+                        target_doc, target_name = _target_name(doc.doc_id, ref)
+                        target_eid = _resolve_ref(store, eid_by_name, target_doc, target_name)
+                        if target_eid is None:
+                            stats.unresolved.append((doc.path, line_no, ref))
+                            # Pending, not dropped (bug-216 R10): the edge lands
+                            # when the target is ingested, with no edit to this doc.
+                            _detail = f"rel: {verb} -> {ref}"
+                            if store.add_pending_ref(src_eid, verb, target_name, ref=ref,
+                                                     file=str(doc.path), line=line_no,
+                                                     weight=_weight, detail=_detail):
+                                stats.pending_recorded += 1
+                            if node.id == "root" and doc_eid != src_eid:
+                                store.add_pending_ref(doc_eid, verb, target_name, ref=ref,
+                                                      file=str(doc.path), line=line_no,
+                                                      weight=_weight,
+                                                      detail=f"{_detail} (root-mirror)")
+                            continue
+                        store.link(verb, src_eid, target_eid, weight=_weight)
+                        store.add_evidence(
+                            verb, src_eid, target_eid,
+                            file=str(doc.path), line=line_no,
+                            detail=f"rel: {verb} -> {ref}",
+                        )
+                        stats.rels += 1
+                        resolved = True
+                        # Mirror root-level rels onto the doc-level entity.
+                        # The GMD primer puts most cross-doc edges on the H1
+                        # `{#root}` node, which lands the linkage on the
+                        # `<doc>#root` concept entity — invisible to
+                        # `rmx neighbors <doc>` and to the degree-walk that
+                        # starts from the doc-level memory. Mirror the edge
+                        # to the doc-level entity so memory→memory rel:
+                        # chains traverse naturally in build_context.
+                        if (
+                            node.id == "root"
+                            and doc_eid != src_eid
+                            and doc_eid != target_eid
+                        ):
+                            store.link(verb, doc_eid, target_eid, weight=_weight)
+                            store.add_evidence(
+                                verb, doc_eid, target_eid,
+                                file=str(doc.path), line=line_no,
+                                detail=f"rel: {verb} -> {ref} (root-mirror)",
+                            )
+                    if not resolved and not target.startswith(("http://", "https://")):
+                        stats.unresolved.append((doc.path, line_no, target))
+
+                # plain wikilinks → mentions linkage on resolved targets
+                for line_no, ref in node.refs:
+                    if _v02 and ref.startswith(_COMMIT_PREFIX):
+                        cid = _commit_node(store, doc, ref, commit_full, stats)
+                        store.link("mentions", cid, src_eid)
+                        stats.mentions += 1
+                        continue
                     target_doc, target_name = _target_name(doc.doc_id, ref)
+                    anchor = _split_ref(ref)[1]
                     target_eid = _resolve_ref(store, eid_by_name, target_doc, target_name)
                     if target_eid is None:
                         stats.unresolved.append((doc.path, line_no, ref))
-                        # Pending, not dropped (bug-216 R10): the edge lands
-                        # when the target is ingested, with no edit to this doc.
-                        _detail = f"rel: {verb} -> {ref}"
-                        if store.add_pending_ref(src_eid, verb, target_name, ref=ref,
-                                                 file=str(doc.path), line=line_no,
-                                                 weight=_weight, detail=_detail):
-                            stats.pending_recorded += 1
-                        if node.id == "root" and doc_eid != src_eid:
-                            store.add_pending_ref(doc_eid, verb, target_name, ref=ref,
-                                                  file=str(doc.path), line=line_no,
-                                                  weight=_weight,
-                                                  detail=f"{_detail} (root-mirror)")
                         continue
-                    store.link(verb, src_eid, target_eid, weight=_weight)
-                    store.add_evidence(
-                        verb, src_eid, target_eid,
-                        file=str(doc.path), line=line_no,
-                        detail=f"rel: {verb} -> {ref}",
-                    )
-                    stats.rels += 1
-                    resolved = True
-                    # Mirror root-level rels onto the doc-level entity.
-                    # The GMD primer puts most cross-doc edges on the H1
-                    # `{#root}` node, which lands the linkage on the
-                    # `<doc>#root` concept entity — invisible to
-                    # `rmx neighbors <doc>` and to the degree-walk that
-                    # starts from the doc-level memory. Mirror the edge
-                    # to the doc-level entity so memory→memory rel:
-                    # chains traverse naturally in build_context.
-                    if (
-                        node.id == "root"
-                        and doc_eid != src_eid
-                        and doc_eid != target_eid
-                    ):
-                        store.link(verb, doc_eid, target_eid, weight=_weight)
-                        store.add_evidence(
-                            verb, doc_eid, target_eid,
-                            file=str(doc.path), line=line_no,
-                            detail=f"rel: {verb} -> {ref} (root-mirror)",
+                    # represent "node X mentions node Y" by indexing the target's
+                    # anchor-id as a concept and linking to source
+                    concept_name = anchor or target_doc or ""
+                    if concept_name:
+                        cid = store.add_concept(
+                            concept_name,
+                            description=f"GMD anchor '{concept_name}'",
                         )
-                if not resolved and not target.startswith(("http://", "https://")):
-                    stats.unresolved.append((doc.path, line_no, target))
+                        store.link("mentions", cid, src_eid)
+                        stats.mentions += 1
+                        # the production producer of a same-named path-less
+                        # concept: it denotes the doc it names (bug-216 R7(b))
+                        denotes_names.add(concept_name)
 
-            # plain wikilinks → mentions linkage on resolved targets
-            for line_no, ref in node.refs:
-                target_doc, target_name = _target_name(doc.doc_id, ref)
-                anchor = _split_ref(ref)[1]
-                target_eid = _resolve_ref(store, eid_by_name, target_doc, target_name)
-                if target_eid is None:
-                    stats.unresolved.append((doc.path, line_no, ref))
-                    continue
-                # represent "node X mentions node Y" by indexing the target's
-                # anchor-id as a concept and linking to source
-                concept_name = anchor or target_doc or ""
-                if concept_name:
-                    cid = store.add_concept(
-                        concept_name,
-                        description=f"GMD anchor '{concept_name}'",
-                    )
-                    store.link("mentions", cid, src_eid)
-                    stats.mentions += 1
-                    # the production producer of a same-named path-less
-                    # concept: it denotes the doc it names (bug-216 R7(b))
-                    denotes_names.add(concept_name)
+                _node_tick()
 
-            _node_tick()
-
-        # One weight-aware write for every unconditional link in this doc.
-        # Ordering against the per-row wikilink `mentions` above does not
-        # matter: those pass weight=None, and both conflict rules leave a
-        # stored weight untouched when the incoming one is NULL.
-        if link_batch:
-            store.bulk_link(link_batch, update_weight=True)
+            # One weight-aware write for every unconditional link in this doc.
+            # Ordering against the per-row wikilink `mentions` above does not
+            # matter: those pass weight=None, and both conflict rules leave a
+            # stored weight untouched when the incoming one is NULL.
+            if link_batch:
+                store.bulk_link(link_batch, update_weight=True)
+        stats.links_cleared += _rscope.cleared
 
         # Mark file fully ingested for resume. The hash was captured at
         # pass1 entry (before any writes), so this writes the snapshot

@@ -224,11 +224,30 @@ class RecordingStore:
         return None
 
 
+def _purge_gone_subs(s, record: IngestRecord, rel: str, rows: "list[int]") -> int:
+    """Remove the record's PREVIOUS sub-entities (`<rel>::<name>` rows: `rel` is the file's)
+    that this version no longer produces; returns the rows removed (bsd-331 B2-1, both
+    routes). The purge `rmx sync` ran before 33.1 kept the doc in place removed them; nothing
+    else did, so a renamed or removed `### PascalCase` kept its row and its `specifies` edge
+    forever (on `rmx ingest` too, before). An unchanged sub-row is in `rows` and untouched."""
+    keep = set(rows)
+    gone = [int(r[0]) for r in s._connect().execute(
+        "SELECT id FROM entities WHERE partition_id = ? AND starts_with(name, ?)",
+        (s.partition_id, f"{rel}::")).fetchall()
+        if int(r[0]) not in keep]
+    for eid in gone:
+        s.purge_entity(eid)
+    return len(gone)
+
+
 def clear_record_output(s, record: IngestRecord, doc_eid: int,
-                        sub_eids: "list[int]") -> int:
-    """Clear a markdown semantic record's PREVIOUS output on the rows it is about
-    to rewrite (the file-level `doc` row and its sub-entities); returns the
-    links removed. Code records (`doc_kind != "doc"`) are left alone.
+                        sub_eids: "list[int]"):
+    """The `Store.replacing_links` scope over a markdown semantic record's
+    PREVIOUS output on the rows it is about to rewrite (the file-level `doc` row
+    and its sub-entities): the record's link writes run inside it, and its exit
+    writes only the difference (task 33.1 D3, bug-517); its `cleared` is the
+    links removed. Code records (`doc_kind != "doc"`) are left alone (an empty
+    scope). Evidence keeps its clear-and-add: the record's evidence goes here.
 
     Task 31.1 R6 fold 2 (bsd-311r6 c-B2, ruling L330 (2), 2026-11-29): the
     record only adds. Before R6 its rows were purged with the path on every
@@ -243,7 +262,7 @@ def clear_record_output(s, record: IngestRecord, doc_eid: int,
     and a link that also carries learned evidence is never the record's to
     clear (ruling L333 (1)). The record then writes this version's."""
     if record.doc_kind != "doc":
-        return 0
+        return s.replacing_links(())
     from refmatrix.ingest_gmd import kept_other_end_sql
     rows = sorted({int(doc_eid), *(int(i) for i in sub_eids if i is not None)})
     con = s._connect()
@@ -252,6 +271,7 @@ def clear_record_output(s, record: IngestRecord, doc_eid: int,
     # `mentions` it writes onto its sub-entities; a learned row's key is never
     # the record's (L333 (1)).
     ev_file = record.evidence_file or record.rel
+    _purge_gone_subs(s, record, ev_file, rows)
     ev_keys = {(r[0], int(r[1]), int(r[2])) for r in con.execute(
         f"SELECT lt.name, ev.concept_id, ev.entity_id FROM linkage_evidence ev "
         f"JOIN linkage_types lt ON lt.id = ev.linkage_id "
@@ -273,7 +293,7 @@ def clear_record_output(s, record: IngestRecord, doc_eid: int,
             f"JOIN linkage_types lt ON lt.id = el.linkage_id "
             f"WHERE el.entity_id IN ({sm}) AND lt.name = 'mentions'", subs).fetchall())
     if not keys:
-        return 0
+        return s.replacing_links(())
     concept_ids = sorted({c for _l, c, _e in keys})
     cm = ", ".join("?" for _ in concept_ids)
     kept = {int(r[0]) for r in con.execute(
@@ -281,7 +301,7 @@ def clear_record_output(s, record: IngestRecord, doc_eid: int,
         f"AND {kept_other_end_sql('c', len(rows))}", (*concept_ids, *rows)).fetchall()}
     # The evidence of a kept link stays with it (L333 (1)); the rest goes.
     s.take_file_evidence(ev_file, rows, keep_concepts=kept)
-    return s.unlink_many([k for k in keys if k[1] not in kept and k not in learned])
+    return s.replacing_links([k for k in keys if k[1] not in kept and k not in learned])
 
 
 def apply_record(
@@ -317,8 +337,9 @@ def apply_record(
         )
         n += 1
 
-    # 2b. the record's previous output on these rows goes first (L330 (2))
-    clear_record_output(s, record, doc_eid, list(sub_ids.values()))
+    # 2b. the record's previous output on these rows is replaced (L330 (2); task 33.1 D3:
+    # the scope opens around step 6's link writes and writes only the difference)
+    replacing = clear_record_output(s, record, doc_eid, list(sub_ids.values()))
 
     # 3. concepts
     concept_ids: dict[str, int] = {}
@@ -372,7 +393,7 @@ def apply_record(
                 op["linkage"], directed=op.get("directed", True),
                 description=op.get("description"),
             )
-    with s.deferred_links():
+    with replacing, s.deferred_links():
         for op in record.ops:
             if op["op"] == "add_linkage_type":
                 continue
@@ -484,55 +505,57 @@ def bulk_apply_records(
     with s.deferred_links():
         for rec in records:
             doc_eid = doc_eid_by_rel[(rec.doc_kind, rec.rel)]
-            # the record's previous output on its rows goes first (L330 (2))
-            clear_record_output(s, rec, doc_eid, [
-                sub_eid.get((sub["kind"], sub["qname"])) for sub in rec.sub_entities])
-            ref_ids: dict[str, int | None] = {}
-            for r in rec.ref_resolves:
-                found: int | None = None
-                for cand in r["candidates"]:
-                    ent = s.get_entity(cand[0], cand[1])
-                    if ent is not None:
-                        found = ent.id
-                        break
-                ref_ids[r["key"]] = found
+            # the record's previous output on its rows is replaced (L330 (2)); the scope
+            # judges this record's link writes at the call, inside the outer buffer, and
+            # writes only the difference at its exit (task 33.1 D3)
+            with clear_record_output(s, rec, doc_eid, [
+                sub_eid.get((sub["kind"], sub["qname"])) for sub in rec.sub_entities]):
+                ref_ids: dict[str, int | None] = {}
+                for r in rec.ref_resolves:
+                    found: int | None = None
+                    for cand in r["candidates"]:
+                        ent = s.get_entity(cand[0], cand[1])
+                        if ent is not None:
+                            found = ent.id
+                            break
+                    ref_ids[r["key"]] = found
 
-            def _resolve(ref: str) -> int | None:
-                if ref == "@doc":
-                    return doc_eid
-                if ref.startswith("@sub:"):
-                    kind, _, qname = ref[len("@sub:"):].partition("/")
-                    return sub_eid.get((kind, qname))
-                if ref.startswith("@concept:"):
-                    return concept_ids.get(ref[len("@concept:"):])
-                if ref.startswith("@nsconcept:"):
-                    ns, _, name = ref[len("@nsconcept:"):].partition("/")
-                    return ns_concept_ids.get(f"{ns}/{name}")
-                if ref.startswith("@adr:"):
-                    return adr_num_to_eid.get(ref[len("@adr:"):])
-                if ref.startswith("@ref:"):
-                    return ref_ids.get(ref[len("@ref:"):])
-                return None
+                def _resolve(ref: str) -> int | None:
+                    if ref == "@doc":
+                        return doc_eid
+                    if ref.startswith("@sub:"):
+                        kind, _, qname = ref[len("@sub:"):].partition("/")
+                        return sub_eid.get((kind, qname))
+                    if ref.startswith("@concept:"):
+                        return concept_ids.get(ref[len("@concept:"):])
+                    if ref.startswith("@nsconcept:"):
+                        ns, _, name = ref[len("@nsconcept:"):].partition("/")
+                        return ns_concept_ids.get(f"{ns}/{name}")
+                    if ref.startswith("@adr:"):
+                        return adr_num_to_eid.get(ref[len("@adr:"):])
+                    if ref.startswith("@ref:"):
+                        return ref_ids.get(ref[len("@ref:"):])
+                    return None
 
-            for op in rec.ops:
-                if op["op"] == "add_linkage_type":
-                    continue
-                src = _resolve(op["c"])
-                dst = _resolve(op["e"])
-                if src is None or dst is None:
-                    continue
-                kind = op["op"]
-                if kind == "link":
-                    s.link(op["linkage"], src, dst, weight=op.get("weight"))
-                elif kind == "weighted_link":
-                    s.weighted_link(
-                        op["linkage"], src, dst, weight=op["weight"],
-                    )
-                elif kind == "evidence":
-                    s.add_evidence(
-                        op["linkage"], src, dst,
-                        file=op.get("file"), line=op.get("line"),
-                        span_end=op.get("span_end"), detail=op.get("detail"),
-                    )
-                n += 1
+                for op in rec.ops:
+                    if op["op"] == "add_linkage_type":
+                        continue
+                    src = _resolve(op["c"])
+                    dst = _resolve(op["e"])
+                    if src is None or dst is None:
+                        continue
+                    kind = op["op"]
+                    if kind == "link":
+                        s.link(op["linkage"], src, dst, weight=op.get("weight"))
+                    elif kind == "weighted_link":
+                        s.weighted_link(
+                            op["linkage"], src, dst, weight=op["weight"],
+                        )
+                    elif kind == "evidence":
+                        s.add_evidence(
+                            op["linkage"], src, dst,
+                            file=op.get("file"), line=op.get("line"),
+                            span_end=op.get("span_end"), detail=op.get("detail"),
+                        )
+                    n += 1
     return n

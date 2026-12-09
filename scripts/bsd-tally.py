@@ -19,17 +19,33 @@ empty or `-`, holds an unknown token; for a BULLSHIT-level or GATE row whose
 or that contradicts itself (`novel` iff prior `none`; `retrieval-miss` iff
 reach `not-reached`; reach `n/a` iff prior `none`; `pending (M7)` in all three
 or none); or for any row it cannot parse.
+
+Task 35.3 D4: the findings are records (`workflow/bullshit/findings/<id>.md`)
+and OPEN.md / CLOSED.md render them as GMD 0.2 views. The tally reads the
+records each view selects (the vendored `tools/gmd/lint.py`'s `view_records`,
+loaded by path as `check-ledger-anchors.py` loads it), never the rendered
+region, so a record edited after its render is judged by the record. Open is
+membership in OPEN.md's view; closed is the record's `outcome`. Each record is
+the row the tally used to read: `id` from its title, `level` from `severity`
+(35.0 reserves `level`), the other keys as stored. Every error names the
+record, `findings/<id>.md:<line>`. A ledger doc with no view, or a view that
+cannot be read, is an error naming it: one reader, no table fallback. A file
+in a view's `from` directory that is not exactly one record (unreadable, at
+`gmd: "0.1"`, a note line above its attributes) is an error naming it: the
+renderer drops such a file uncounted (bsd-353 353-B1).
 """
 
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import re
 import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 LEDGER = REPO / "workflow" / "bullshit"
+LINT_PATH = REPO / "tools" / "gmd" / "lint.py"
 QUESTIONS = {
     1: "ran it for real", 2: "the test reaches the wiring",
     3: "census of callers and siblings", 4: "the whole path is bounded",
@@ -49,35 +65,103 @@ LABEL_COLS = ("prior", "reach", "class")
 PRIOR_RE = re.compile(r"(\[\[)?[A-Za-z0-9_./-]+#[A-Za-z0-9_.-]+(?(1)\]\])")
 
 
-def _cells(line: str) -> list[str]:
-    return [c.strip() for c in line.strip().strip("|").split(" | ")]
+def load_lint():
+    """The vendored linter, loaded by path; registered in `sys.modules` before it runs: its
+    dataclasses resolve their module by name."""
+    name = "_bsd_tally_lint"
+    spec = importlib.util.spec_from_file_location(name, LINT_PATH)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"cannot load {LINT_PATH}")
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[name] = mod
+    spec.loader.exec_module(mod)
+    return mod
 
 
-def read_rows(path: Path, errors: list[str]) -> list[dict]:
-    """Table rows of one ledger as dicts keyed by header cell."""
-    rows, header = [], None
-    for n, line in enumerate(path.read_text().splitlines(), 1):
-        if not line.startswith("|") or line.startswith("|---"):
+def _src(rec: dict, ledger: Path) -> str:
+    """`findings/<id>.md:<line>`: the record's path under the ledger's directory, its line."""
+    p = Path(rec["@path"]).resolve()
+    try:
+        rel = p.relative_to(ledger.resolve().parent).as_posix()
+    except ValueError:
+        rel = p.as_posix()
+    return f"{rel}:{rec['@line']}"
+
+
+_REPORTED: "set[Path]" = set()
+
+
+def _rel_src(f: Path, ledger: Path) -> str:
+    """`findings/<id>.md`: a source file's path under the ledger's directory."""
+    try:
+        return f.resolve().relative_to(ledger.resolve().parent).as_posix()
+    except ValueError:
+        return str(f)
+
+
+def source_files(lint, path: Path, params: dict) -> "list[Path]":
+    """Every `*.md` file the view's `from` paths name (a directory: the files directly in
+    it), whether or not it yields a record: the renderer and `view_records` skip a file that
+    yields none, uncounted (bsd-353 353-B1)."""
+    try:
+        return [f for _item, files in lint.view_from(path, params["from"]) for f in files]
+    except lint.ViewError:
+        return []
+
+
+def record_problem(lint, f: Path) -> "str | None":
+    """Why the source file `f` is not exactly one record (35.3 D1: one record per file), or
+    None. `scripts/check-view-sources.py` (the lint gate's step) holds the same test for every
+    view's sources; this copy lets the tally run where only it and the toolkit are copied."""
+    try:
+        f.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as e:
+        return f"cannot be read ({e})"
+    try:
+        d, _issues = lint.parse_doc(f.resolve())
+    except Exception as e:  # noqa: BLE001 -- a record lint cannot parse is named, never skipped
+        return f"does not parse ({e})"
+    if d.gmd_version is None:
+        return "is no GMD doc (no `gmd:` frontmatter), so it holds no record"
+    if d.read_as != "0.2":
+        return f'is at gmd: "{d.gmd_version}", which holds no attributes (a record is 0.2)'
+    n = len(lint.doc_records(f))
+    if n != 1:
+        return (f"yields {n} records, want exactly one (its attributes directly under its one "
+                "heading; a note line between them makes it no record)")
+    return None
+
+
+def read_rows(lint, path: Path, errors: list[str]) -> list[dict]:
+    """The records the views of one ledger doc select, as the row dicts the tally reads: `id`
+    from the record's title, `level` from `severity`, the other attributes as stored."""
+    if not path.is_file():
+        errors.append(f"{path.name}: no such ledger doc at {path}")
+        return []
+    views = lint.view_records(path)
+    if not views:
+        errors.append(f"{path.name}: holds no gmd:view over the finding records (the tally "
+                      "reads the records, never a table)")
+        return []
+    rows = []
+    for v in views:
+        if v.get("error"):
+            errors.append(f"{path.name}: a view cannot be read: {v['error']}")
             continue
-        cells = _cells(line)
-        if cells[0] == "id":
-            header = cells
-            continue
-        if header is None:
-            errors.append(f"{path.name}:{n}: row before any header: {cells[0]}")
-            continue
-        missing = [c for c in ("question",) + LABEL_COLS if c not in header]
-        if missing:
-            errors.append(f"{path.name}: the header has no "
-                          f"{', '.join(f'`{c}`' for c in missing)} column")
-            return rows
-        if len(cells) != len(header):
-            errors.append(f"{cells[0]}: {path.name}:{n}: {len(cells)} cells, "
-                          f"the header has {len(header)}")
-            continue
-        row = dict(zip(header, cells))
-        row["_src"] = f"{path.name}:{n}"
-        rows.append(row)
+        for f in source_files(lint, path, v["params"]):
+            why = record_problem(lint, f)
+            if why and f.resolve() not in _REPORTED:
+                _REPORTED.add(f.resolve())
+                errors.append(f"{_rel_src(f, path)}: {why}: it is in no view, the tally or "
+                              "open-findings (353-B1); write it from OPEN.md "
+                              "#finding-record-template")
+        for rec in v["records"]:
+            row = {k: str(val) for k, val in rec.items() if not k.startswith("@")}
+            row.pop("severity", None)
+            row["id"] = rec["@title"]
+            row["level"] = str(rec.get("severity", ""))
+            row["_src"] = _src(rec, path)
+            rows.append(row)
     return rows
 
 
@@ -124,8 +208,14 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
 
     errors: list[str] = []
-    rows = [(r, "open") for r in read_rows(a.open, errors)]
-    rows += [(r, r.get("outcome", "")) for r in read_rows(a.closed, errors)]
+    try:
+        lint = load_lint()
+    except Exception as exc:  # noqa: BLE001 -- any load failure stops the tally, named
+        print(f"bsd-tally: cannot run: the vendored linter {LINT_PATH} does not load: {exc}",
+              file=sys.stderr)
+        return 1
+    rows = [(r, "open") for r in read_rows(lint, a.open, errors)]
+    rows += [(r, r.get("outcome", "")) for r in read_rows(lint, a.closed, errors)]
 
     per_q = {n: {"open": 0, "upheld": 0, "overruled": 0} for n in QUESTIONS}
     nones: list[tuple[str, str]] = []
@@ -134,21 +224,21 @@ def main(argv: list[str] | None = None) -> int:
     per_class = {c: 0 for c in CLASSES + (PENDING,)}
     for r, state in rows:
         if "BULLSHIT" in r["level"] or "GATE" in r["level"]:
-            why = label_problem(r["prior"], r["reach"], r["class"])
+            why = label_problem(r.get("prior", ""), r.get("reach", ""), r.get("class", ""))
             if why:
                 errors.append(
                     f"{r['id']}: {r['_src']}: {r['level']} row has prior "
-                    f"{r['prior']!r}, reach {r['reach']!r}, class "
-                    f"{r['class']!r}: {why}")
+                    f"{r.get('prior', '')!r}, reach {r.get('reach', '')!r}, class "
+                    f"{r.get('class', '')!r}: {why}")
             else:
-                per_class[r["class"]] += 1
+                per_class[r.get("class", "")] += 1
         if "BULLSHIT" not in r["level"]:
             continue
         if state not in total:
             errors.append(f"{r['id']}: {r['_src']}: outcome {state!r} is not "
                           "upheld or overruled")
             continue
-        q = r["question"]
+        q = r.get("question", "")
         c = classify(q) if q not in ("", "-") else None
         if c is None:
             errors.append(f"{r['id']}: {r['_src']}: BULLSHIT-level row has "

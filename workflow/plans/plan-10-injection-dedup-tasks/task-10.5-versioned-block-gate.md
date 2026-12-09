@@ -31,7 +31,7 @@ rel: depends-on -> [[feedback_measure_the_path_users_run]]
 rel: motivates -> [[task-10.2-plan-10-injection-dedup]]
 rel: related-to -> [[task-19.6-phased-context-and-topic-cache#ranges]]
 rel: depends-on -> [[open-questions]]
-rel: depends-on -> [[plan-of-plans#decisions]] {row: "plan-10 · bands"}
+rel: depends-on -> [[plan-of-plans#decisions]] {row="plan-10 · bands"}
 
 ## Why {#why}
 

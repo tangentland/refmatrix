@@ -568,10 +568,11 @@ def _verbs_late():
 
 def _focus_digest(s) -> str:
     """Condense a session's STM — topics, milestones, intent arc, touched
-    files — into a compact markdown digest."""
+    files — into a compact markdown digest. The session's own lines only (bug-103,
+    2026-12-08): a teammate's commit in its clone was a milestone of the lead's digest."""
     from refmatrix import stm as stm_mod
     g = s.focus_graph(top=60)
-    events = s.all_events()
+    events = s.own_events()
     weight = {n["name"]: n["weight"] for n in g["nodes"]}
     clean = {"nodes": [n for n in g["nodes"]
                        if n["name"].lower() not in _SS_FOCUS_NOISE],
@@ -855,6 +856,15 @@ def _remaining(deadline: "float | None", floor: float = 0.5) -> float:
     return max(floor, deadline - time.monotonic()) if deadline is not None else floor
 
 
+def bridge_memory_dir(memdir: Path, root: "Path | None") -> dict:
+    """THE memory bridge as the verbs reach it (task 26.5, Q317 = a): `cli._sync_memory_dir`
+    into `root`'s store (None: the CLI's own resolution). `handoff` is the census's one
+    taker of `_sync_memory_dir` (ADR 0006 L1: no new `refmatrix.cli` import outside it), so
+    `rmx memory organise` bridges through here; 29.3 slice h moves the bridge out of `cli`."""
+    from refmatrix.cli import _sync_memory_dir  # lazy: cli->handoff cycle
+    return _sync_memory_dir(Path(memdir), root=Path(root) if root is not None else None)
+
+
 def finalize_save_state(s, root: Path, result: dict, *, repo: Path,
                         lint: bool = True, sync: bool = True,
                         deadline: "float | None" = None) -> dict:
@@ -889,8 +899,10 @@ def finalize_save_state(s, root: Path, result: dict, *, repo: Path,
         if not memdir and target:
             memdir = Path(target).parent
         if memdir:
-            from refmatrix.cli import _sync_memory_dir  # lazy: cli->handoff cycle
-            out["sync"] = _sync_memory_dir(Path(memdir))
+            # `root` (task 26.5 AC-1, r2 m8): the store this save-state is FOR. Without it the
+            # bridge took `cli._root()`, so an MCP save-state for store B from a process whose
+            # store is A bridged A.
+            out["sync"] = bridge_memory_dir(Path(memdir), root)
             # bug-065: the bridge writes memory rows, and since the fix it
             # also EMBEDS them — an as-memory ingest implies memory vectors,
             # because a row without one is durable and invisible to recall,
@@ -993,8 +1005,9 @@ def session_pointer_anomalies(root: Path, *, window_s: float = 86400.0) -> list[
     task 21.1 D6, round-7 #s-2: D3 made the log one file for every project, and an unscoped
     reader in project X counted project Y's rows). Up to three clauses, kept apart:
     (1) session-pointer failures — count per reason, and what each purpose did with the miss;
-    (2) STM hook failures (`sweep-failed`, `composite-failed`, `enrichment-unresolved`) — no
-        session wording, they are not session misses;
+    (2) STM hook failures (`stm.STM_HOOK_REASONS`: `sweep-failed`, `composite-failed`,
+        `enrichment-unresolved`, `milestone-unreadable`) — no session wording, they are not
+        session misses;
     (3) rows of this store dropped by the log's halving.
     Unreadable lines (r3 #m-2) and rows with no `root` (a writer defect) are counted apart,
     never attributed to this store silently. The path comes from `stm.errors_log_path()`, and
@@ -1977,7 +1990,7 @@ def arm_watch(root: Path) -> dict:
         argv = ["/bin/sh", "-c", _WATCH_SH, "sh", str(root / WATCH_ALERT_REL), sys.executable,
                 str(script), *WATCH_ARGS, "--store", str(root),
                 "--log", str(root / WATCH_LOG_REL)]
-        # append (an alert not yet said keeps its `ALERTS:` line), fresh past the cap
+        # append (an alert still unsaid keeps its `ALERTS:` line), fresh past the cap
         fresh = (not (root / WATCH_ALERT_REL).exists() and out.exists()
                  and out.stat().st_size > WATCH_OUT_KEEP_BYTES)
         with open(out, "wb" if fresh else "ab") as fo:
@@ -2739,7 +2752,9 @@ def transcript_usage(transcript: "str | Path | None") -> dict:
     """The context in use: the NEWEST main-chain assistant row's usage in the transcript's tail
     (widening to `NUDGE_TAIL_MAX_BYTES` until one is found). `{"state": "read", "tokens",
     "model"}`; `{"state": "none"}` when the file holds no usage row yet; `{"state":
-    "unreadable", "note"}` when it is missing, cannot be read, or holds no JSON line at all.
+    "unreadable", "note"}` when it is missing, cannot be read, or holds no JSON line at all;
+    a file that does not exist adds `"missing": True` (bug-599: a fresh session's first prompt
+    fires before Claude Code writes its transcript, and `nudge` reads that as no rows yet).
     Lines that are not JSON are counted in `unparsable`, never dropped silently."""
     if not transcript:
         return {"state": "unreadable", "note": "the hook envelope names no transcript_path"}
@@ -2773,9 +2788,12 @@ def transcript_usage(transcript: "str | Path | None") -> dict:
                     break
                 window *= 4
     except OSError as e:
-        return {"state": "unreadable",
-                "note": f"the transcript {p} could not be read ({type(e).__name__}: "
-                        f"{e.strerror or e})"}
+        out = {"state": "unreadable",
+               "note": f"the transcript {p} could not be read ({type(e).__name__}: "
+                       f"{e.strerror or e})"}
+        if isinstance(e, FileNotFoundError):
+            out["missing"] = True
+        return out
     if found is not None:
         return {"state": "read", "tokens": found[0], "model": found[1], "unparsable": bad}
     if parsed == 0 and bad:
@@ -2828,7 +2846,10 @@ def nudge(root: Path, envelope: dict) -> "tuple[str | None, str | None]":
 
     - `nudge-off: …` once per session, when no window is known for the model (the `.point`
       marker then says `off`, so the shell fast path answers every later call);
-    - `nudge: …` when the transcript is missing or holds no JSON (no line, no marker).
+    - `nudge: …` when the transcript cannot be read or holds no JSON (no line, no marker). A
+      transcript that does not exist yet, before the session's first read (no `.point`
+      marker), is no rows yet, not a failure: a session's first UserPromptSubmit fires before
+      Claude Code writes the file (bug-599, 2026-12-06). Missing after a read, it is a failure.
 
     A subagent's call (`agent_id`) gives nothing and writes nothing (bug-307's rule)."""
     if is_subagent(envelope):
@@ -2846,6 +2867,8 @@ def nudge(root: Path, envelope: dict) -> "tuple[str | None, str | None]":
         return None, None
     u = transcript_usage(envelope.get("transcript_path"))
     if u["state"] == "unreadable":
+        if u.get("missing") and not pmark.exists():
+            return None, None                # bug-599: no transcript yet, no read yet
         return None, f"nudge: no context usage read: {u['note']}"
     if u["state"] != "read":
         return None, None                    # no assistant row yet: nothing to measure

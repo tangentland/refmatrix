@@ -140,8 +140,11 @@ def switch_cmd(name, action, is_global):
 
     L423 (1), 2026-12-01: `scan-prompt` pauses the generated UserPromptSubmit entry's context
     block (a hook or mod push; an explicit `rmx scan-prompt` still answers), so it can be
-    compared with tool-keyed injection. A store marker and a user-level marker; either one
-    turns the point off. Every flip is a dated line, shown by status.
+    compared with tool-keyed injection. L600 (2026-12-08): `prompt-recall` pauses the
+    UserPromptSubmit memory pack and `curator` the hooks' curator line (each a hook or mod push;
+    an explicit `rmx memory recall` / `rmx curator status` still answers). A store marker and a
+    user-level marker; either one turns the point off. Every flip is a dated line, shown by
+    status.
     """
     from refmatrix import switches as _sw
     root = _cli._root()

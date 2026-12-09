@@ -451,9 +451,14 @@ store, and no attribute lives only in the store. {#d2-source-why}
      production bridge: `ingest_gmd_paths`, with memory dirs ingested as the bridge ingests them
      (`as_memory=True`, `lenient=True`). No embedding runs.
   3. The scope is the PATHs given, else every GMD file that the store's tracked-files table
-     lists for its project partition and that exists on disk. Each `--memory-dir` is added and
-     goes to the memory partition, as the bridge sends it. A file whose mtime is newer than its
-     `last_synced` is stale in the store: it is skipped, counted and printed, never compared.
+     lists for its project partition, plus every GMD doc entity the store holds by path (A14,
+     the lead's green-350 A2: `clear_tracked_stamps` empties `tracked_files`, and `ingest-gmd`
+     leaves its files untracked, red-350's spec issue 1). Each `--memory-dir` is added and goes
+     to the memory partition, as the bridge sends it. A file whose mtime is newer than its
+     `last_synced` (with no tracked row: than the newest `updated_at` of its entities) is stale
+     in the store: it is skipped, counted and printed, never compared. Each pass keys scope,
+     stale rule, rebuild and comparison by partition (bug-674). A store entity whose file is gone
+     is named, counted and exits 1, never skipped (green-350's spec issue 2).
   4. It compares each GMD node entity (meta `gmd_node`) by name (`<doc id>#<anchor>`) within its
      partition, on its whole meta, as parsed JSON objects, so key order is not a difference.
      - **Compared:** every key. These are the node's attributes (D2: inline, then block) and the
@@ -576,16 +581,17 @@ dispatcher runs `python3` from `PATH`, and on this machine that is `/usr/bin/pyt
      a level change or a split block.
    - **The graph diff** parses B0 and B1 whole, with lint's `parse_doc` plus an owner walk.
      - It compares authored anchors, and `rel:` edges as a multiset of `(owner, verb, target)`.
-       The owner is the nearest **anchored heading** above the edge, or the doc root before
-       any.
-       - That is the store's owner. `parse_gmd` attaches a `rel:` to the enclosing heading and
-         never to a paragraph or list-item anchor (bug-036), and D2 keeps a `rel:` in an
-         attribute block on its heading. So moving a `rel:` past a paragraph anchor under one
-         heading is no change, and B3's "move" means a move under another anchored heading.
-       - An unanchored heading is skipped: its auto `_hN` id shifts when a heading is added
-         above it, which would show every later edge as moved. An edge moved between two
-         unanchored headings under one anchored heading is therefore not reported; the house
-         rule anchors every heading.
+       The owner is **the store's owner** (L601, bug-673): the enclosing heading's anchor, an
+       unanchored heading's auto `_hN` id numbered as `parse_gmd` numbers it, or the doc root
+       before any heading.
+       - `parse_gmd` attaches a `rel:` to the enclosing heading and never to a paragraph or
+         list-item anchor (bug-036), and D2 keeps a `rel:` in an attribute block on its heading.
+         So moving a `rel:` past a paragraph anchor under one heading is no change, and B3's
+         "move" means a move under another heading.
+       - An unanchored heading is NOT skipped: adding one above a `rel:` moves that edge's
+         stored owner, so the gate refuses the replace and names the edge (bsd-350's probe; an
+         earlier draft skipped unanchored headings, which let a stored owner move unnamed:
+         350-B2). The store's rule is unchanged (G1: 8 real edges in 2 docs would move).
        - This narrows 1s D4's "nearest authored anchor", which counted paragraph anchors the
          store never uses.
        - The diff uses lint's `parse_doc`, not `parse_gmd`: the toolkit has no refmatrix import,

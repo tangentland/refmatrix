@@ -23,7 +23,18 @@
 # their first line and lint passed, because a bullet with no anchor is legal GMD. It runs under
 # python3, not $DEVPY: it imports only the vendored linter, so the step needs no dev venv. It
 # exits 2 when it finds no ledger doc, so a scope that lost the ledgers is not read as clean.
-# Every step always runs (one failure never hides another); the exit is the worst of the three.
+# Every step always runs (one failure never hides another); the exit is the worst of them (the fourth step, the view sources, is described below).
+#
+# Branch-aware lint (task 35.0 D7, L556; bug-249's shape): on a task branch, lint resolves
+# cross-doc links against the merge result of the target branch into HEAD (`lint.py --against
+# REF`), so a link to a doc master gained after the branch's base resolves. REF is
+# `$GMD_LINT_AGAINST` when set (empty: the step is off); else the target repo is the end of the
+# local origin chain (`gmd_memdir.py --target`, the memory-dir walk) and its `.gmd/config.yml`
+# `target_branch:` (default master): the checkout itself uses its local branch; any other is
+# fetched (10 s bound) into the private ref `refs/gmd-lint/target`, which moves no branch and no
+# `origin/*` ref. HEAD already in REF passes no `--against`, so master's gate is unchanged. A walk
+# that fails, a target with no such branch, or a fetch that fails or times out prints one stderr
+# line naming why and lints as before. It writes inside `.git` only: objects and the one ref.
 # Exit non-zero on errors AND on warnings: lint runs with --strict (task 31.4, 2026-11-29). The
 # gate printed 93 warnings and exited 0 at be32c1f3; a warning tier that never fails is read by
 # nobody, so a new warning would not have been read either. Each of the four warn classes named a
@@ -32,25 +43,82 @@
 #
 # The gate's file set: every file this gate runs or imports, one `gate-file` line each, relative
 # to the checkout root. tests/gmd_gate_tree.py copies exactly this set into a test's throwaway
-# checkout (task 31.3 R6), and tests/test_gmd_gate_tree.py fails on a file the gate runs that is
-# not declared here, or on a declared Python file's undeclared sibling import.
+# checkout (task 31.3 R6). The guard that failed on an undeclared file or sibling import,
+# tests/test_gmd_gate_tree.py, was cut by 2c57b794 (test-fold-cull, 2026-11-30); today only a
+# declared file missing from a gate tree is caught (lint-gmd.sh exits 2 there). bsd-353, 2026-12-08.
 # gate-file: scripts/lint-gmd.sh
 # gate-file: scripts/gmd_memdir.py
 # gate-file: scripts/check-gmd-parity.py
 # gate-file: scripts/check-ledger-anchors.py
 # gate-file: tools/gmd/lint.py
+# gate-file: tools/gmd/section.py
+# gate-file: scripts/check-view-sources.py
+#
+# Fourth, over the same scope less the memory dir, scripts/check-view-sources.py: every file a
+# GMD 0.2 view reads is readable and exactly one record (35.3 D1; bsd-353 353-B1: a finding at
+# `gmd: "0.1"` or with a note above its attributes dropped out of OPEN.md and every reader while
+# all the gates exited 0). It imports only the vendored linter and runs under python3, in both
+# modes, after the render.
+#
+# Render by hand, check at the gate (task 35.3 D6, Q307). Run by hand, a first step renders every
+# stale GMD 0.2 view in the scope in place (`tools/gmd/section.py view render`, which takes the
+# toolkit's write lock per file and prints one `rendered <file>#<anchor>` line each), and the
+# three checks then run as before, so a view the render refused is still `stale-view`; the
+# render's exit counts toward the worst. The memory dir is not rendered (it holds no view).
+# Check-only, when `--check` is given OR `RMX_CHECK_ON` is set (the check runner sets it for every
+# unit, so the commit gate cannot write even if a caller drops the flag): no render, no write.
+# Every caller that judges a tree passes `--check` (scripts/checks/gmd-lint.sh, scripts/ptest.py's
+# merge gate, the AC-12 test). `--view DOC` runs `gmd view show DOC` and nothing else (L536): the
+# doc on stdout with each view region rendered, nothing written, no lock, its exit passed through.
+# `--check` and `--view DOC` are taken off the argument list; the rest are lint flags.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 LINTER="$ROOT/tools/gmd/lint.py"
+SECTION="$ROOT/tools/gmd/section.py"
+
+CHECK_ONLY=0
+VIEW_DOC=""
+VIEW_GIVEN=0
+LINT_ARGS=()
+while (( $# )); do
+  case "$1" in
+    --check) CHECK_ONLY=1 ;;
+    --view)
+      if (( $# < 2 )); then
+        echo "lint-gmd: --view needs a doc: scripts/lint-gmd.sh --view DOC" >&2
+        exit 2
+      fi
+      VIEW_GIVEN=1
+      VIEW_DOC="$2"
+      shift ;;
+    --view=*) VIEW_GIVEN=1; VIEW_DOC="${1#--view=}" ;;
+    *) LINT_ARGS+=("$1") ;;
+  esac
+  shift
+done
+[[ -n "${RMX_CHECK_ON:-}" ]] && CHECK_ONLY=1
+
+if (( VIEW_GIVEN )); then
+  if [[ ! -f "$SECTION" ]]; then
+    echo "gmd section tool not found at $SECTION; --view cannot run" >&2
+    exit 2
+  fi
+  exec python3 "$SECTION" view show "$VIEW_DOC"
+fi
 PARITY="$ROOT/scripts/check-gmd-parity.py"
 DEVPY="${RMX_DEV_PYTHON:-$ROOT/.venv-eval/bin/python}"
 RESOLVER="$ROOT/scripts/gmd_memdir.py"
 LEDGER="$ROOT/scripts/check-ledger-anchors.py"
+VIEWSRC="$ROOT/scripts/check-view-sources.py"
 
 if [[ ! -f "$LINTER" ]]; then
   echo "gmd lint not found at $LINTER" >&2
   echo "The bundled tools/gmd/lint.py is missing — restore it from the template." >&2
+  exit 2
+fi
+if [[ ! -f "$SECTION" ]]; then
+  echo "gmd section tool not found at $SECTION (the render step needs it)" >&2
   exit 2
 fi
 if [[ ! -f "$PARITY" ]]; then
@@ -59,6 +127,10 @@ if [[ ! -f "$PARITY" ]]; then
 fi
 if [[ ! -f "$RESOLVER" ]]; then
   echo "gmd memory-dir resolver not found at $RESOLVER" >&2
+  exit 2
+fi
+if [[ ! -f "$VIEWSRC" ]]; then
+  echo "gmd view-source check not found at $VIEWSRC" >&2
   exit 2
 fi
 if [[ ! -f "$LEDGER" ]]; then
@@ -109,7 +181,77 @@ if [[ -n "$MEMDIR" ]]; then
   LEDGER_ARGS+=("$MEMDIR")
 fi
 
-# Extra arguments ("$@") are lint flags and go to lint only.
+AGAINST_ARGS=()
+# The fetch, bounded at 10 s (macOS has no `timeout`): its last stderr line on failure.
+FETCH_PY='
+import subprocess, sys
+root, target, branch = sys.argv[1:4]
+cmd = ["git", "-C", root, "fetch", "--quiet", "--no-tags", target,
+       "+refs/heads/%s:refs/gmd-lint/target" % branch]
+try:
+    p = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+except subprocess.TimeoutExpired:
+    print("timed out after 10 s")
+    sys.exit(1)
+if p.returncode != 0:
+    print((p.stderr.strip().splitlines() or ["exit %d" % p.returncode])[-1])
+    sys.exit(1)
+'
+if [[ -n "${GMD_LINT_AGAINST+set}" ]]; then
+  if [[ -z "$GMD_LINT_AGAINST" ]]; then
+    echo "lint-gmd: GMD_LINT_AGAINST is set and empty: branch-aware resolution is off" >&2
+  else
+    AGAINST_ARGS=(--against "$GMD_LINT_AGAINST")
+    echo "lint-gmd: resolving links against $GMD_LINT_AGAINST (GMD_LINT_AGAINST)" >&2
+  fi
+else
+  TBRANCH="master"
+  if [[ -f "$ROOT/.gmd/config.yml" ]]; then
+    tb="$(sed -n 's/^target_branch:[[:space:]]*//p' "$ROOT/.gmd/config.yml" | head -n 1 \
+      | tr -d "\"'" | sed 's/[[:space:]]*$//')"
+    [[ -n "$tb" ]] && TBRANCH="$tb"
+  fi
+  target_err="$(mktemp "${TMPDIR:-/tmp}/lint-gmd-target.XXXXXX")"
+  TARGET="$(python3 "$RESOLVER" --target "$ROOT" 2>"$target_err")" || TARGET=""
+  if [[ -z "$TARGET" ]]; then
+    why="$(tr '\n' ' ' <"$target_err")"
+    echo "lint-gmd: no target repo for branch-aware resolution (${why:-the walk printed none}); linting without it" >&2
+  elif sr_status=0; sr_err="$(git -C "$TARGET" show-ref --verify -q "refs/heads/$TBRANCH" 2>&1)" \
+      || sr_status=$?; (( sr_status == 1 )); then
+    # exit 1 is git's "no such ref"; any other failure (an unreadable repo) is left to the
+    # fetch below, which names it
+    echo "lint-gmd: target repo $TARGET has no branch $TBRANCH; linting without branch-aware resolution" >&2
+  else
+    REF=""
+    if [[ "$(cd "$TARGET" && pwd -P)" == "$(cd "$ROOT" && pwd -P)" ]]; then
+      REF="$TBRANCH"
+    elif fetch_err="$(python3 -c "$FETCH_PY" "$ROOT" "$TARGET" "$TBRANCH")"; then
+      REF="refs/gmd-lint/target"
+    else
+      echo "lint-gmd: the fetch of $TBRANCH from $TARGET failed (${fetch_err}); linting without branch-aware resolution" >&2
+    fi
+    if [[ -n "$REF" ]] && ! git -C "$ROOT" merge-base --is-ancestor HEAD "$REF"; then
+      AGAINST_ARGS=(--against "$REF")
+      echo "lint-gmd: resolving links against $TARGET $TBRANCH as $REF" >&2
+    fi
+  fi
+  rm -f "$target_err"
+fi
+
+# Render by hand (D6): every stale view in the scope, before the checks read it. Only the paths
+# that exist: a missing scope root is lint's to name, not a render refusal.
+render_status=0
+RENDER_ARGS=()
+for p in CLAUDE.md docs/ workflow/ eval/ .claude/PROJECT_PROFILE.md; do
+  [[ -e "$p" ]] && RENDER_ARGS+=("$p")
+done
+if (( CHECK_ONLY == 0 )); then
+  if (( ${#RENDER_ARGS[@]} )); then
+    python3 "$SECTION" view render "${RENDER_ARGS[@]}" || render_status=$?
+  fi
+fi
+
+# Extra arguments (LINT_ARGS: "$@" without --check and --view) are lint flags and go to lint only.
 #
 # bug-631 F2 (perf-cc, commit-check-review-2026-12-07 #f2): the three steps need none of each
 # other's output, so they run side by side (2.75 s -> 1.78-1.94 s measured). Each step's stdout
@@ -117,27 +259,45 @@ fi
 # it did when they ran one after another; every step still runs, and the exit is still the worst.
 STEPS_DIR="$(mktemp -d "${TMPDIR:-/tmp}/lint-gmd.XXXXXX")"
 trap 'rm -f "$STEPS_DIR"/lint.out "$STEPS_DIR"/lint.err "$STEPS_DIR"/parity.out \
-  "$STEPS_DIR"/parity.err "$STEPS_DIR"/ledger.out "$STEPS_DIR"/ledger.err; rmdir "$STEPS_DIR"' EXIT
-python3 "$LINTER" --strict "${SCOPE[@]}" "$@" >"$STEPS_DIR/lint.out" 2>"$STEPS_DIR/lint.err" &
+  "$STEPS_DIR"/parity.err "$STEPS_DIR"/ledger.out "$STEPS_DIR"/ledger.err \
+  "$STEPS_DIR"/views.out "$STEPS_DIR"/views.err; rmdir "$STEPS_DIR"' EXIT
+python3 "$LINTER" --strict ${AGAINST_ARGS[@]+"${AGAINST_ARGS[@]}"} "${SCOPE[@]}" \
+  ${LINT_ARGS[@]+"${LINT_ARGS[@]}"} \
+  >"$STEPS_DIR/lint.out" 2>"$STEPS_DIR/lint.err" &
 lint_pid=$!
 "$DEVPY" "$PARITY" "${PARITY_ARGS[@]}" >"$STEPS_DIR/parity.out" 2>"$STEPS_DIR/parity.err" &
 parity_pid=$!
 python3 "$LEDGER" "${LEDGER_ARGS[@]}" >"$STEPS_DIR/ledger.out" 2>"$STEPS_DIR/ledger.err" &
 ledger_pid=$!
+views_status=0
+if (( ${#RENDER_ARGS[@]} )); then
+  python3 "$VIEWSRC" "${RENDER_ARGS[@]}" >"$STEPS_DIR/views.out" 2>"$STEPS_DIR/views.err" &
+  views_pid=$!
+else
+  : >"$STEPS_DIR/views.out"; : >"$STEPS_DIR/views.err"
+  views_pid=""
+fi
 lint_status=0
 wait "$lint_pid" || lint_status=$?
 parity_status=0
 wait "$parity_pid" || parity_status=$?
 ledger_status=0
 wait "$ledger_pid" || ledger_status=$?
-for step in lint parity ledger; do
+if [[ -n "$views_pid" ]]; then
+  wait "$views_pid" || views_status=$?
+fi
+for step in lint parity ledger views; do
   cat "$STEPS_DIR/$step.out"
   cat "$STEPS_DIR/$step.err" >&2
 done
 
-if (( lint_status != 0 || parity_status != 0 || ledger_status != 0 )); then
-  echo "lint-gmd: lint exit $lint_status, anchor parity exit $parity_status," \
-    "ledger anchors exit $ledger_status" >&2
+if (( render_status != 0 || lint_status != 0 || parity_status != 0 || ledger_status != 0 \
+      || views_status != 0 )); then
+  echo "lint-gmd: view render exit $render_status, lint exit $lint_status," \
+    "anchor parity exit $parity_status, ledger anchors exit $ledger_status," \
+    "view sources exit $views_status" >&2
   worst=$(( lint_status > parity_status ? lint_status : parity_status ))
-  exit $(( worst > ledger_status ? worst : ledger_status ))
+  worst=$(( worst > ledger_status ? worst : ledger_status ))
+  worst=$(( worst > views_status ? worst : views_status ))
+  exit $(( worst > render_status ? worst : render_status ))
 fi

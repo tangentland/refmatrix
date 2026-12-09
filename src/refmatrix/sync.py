@@ -24,6 +24,7 @@ from refmatrix.ingest import (
     _ingest_pseudo_semantics,
     _ingest_tldr,
     _is_adr_file,
+    adr_doc_ids,
     is_gmd_file,
     should_ignore,
 )
@@ -223,9 +224,13 @@ def flush_queue(s: Store, project_root: Path | None = None,
             enqueue(s.root, raws)
         raise
     refused = [path for path, _msg in sync_refusals(report)]
-    if refused:
-        enqueue(s.root, refused)
-    report["requeued"] = len(refused)
+    # A cancel's unstarted and unfinished paths go back too (bug-669): drained, not (fully)
+    # synced, not stamped.
+    back = list(dict.fromkeys(
+        refused + report.get("unstarted", []) + report.get("unfinished", [])))
+    if back:
+        enqueue(s.root, back)
+    report["requeued"] = len(back)
     return report
 
 
@@ -269,7 +274,10 @@ def raise_if_refused(report: dict) -> None:
     the caller still sees a `SyncRefusedError` naming every refused path."""
     refused = sync_refusals(report)
     if refused:
-        raise SyncRefusedError(refusal_summary(refused))
+        # The GMD pass's report rides in the error (bsd-350 B1): on the daemon route the
+        # raise replaces the result, and the report's counters would reach no terminal.
+        gmd = str(report.get("gmd_report") or "")
+        raise SyncRefusedError(refusal_summary(refused) + (f"\n{gmd}" if gmd else ""))
 
 
 def _sync_one(s: Store, ap: Path, project_root: Path, gmd_paths: list,
@@ -308,12 +316,14 @@ def _sync_one(s: Store, ap: Path, project_root: Path, gmd_paths: list,
                 and not _gmd_route_pending(s, ap, ext)):
             return "skipped_unchanged"
 
-    # GMD dispatch: .gmd extension, or .md with gmd: frontmatter. Only the
-    # relpath-named `doc` row the semantic pass re-makes goes first; the doc-id
-    # row and its anchors are updated in place by the GMD pass, which removes
-    # what the new text no longer names (task 31.1 R6, bug-264: `purge_path`
-    # here took the anchors' inbound `rel:` edges on every edit).
-    if ext == ".gmd" or (ext == ".md" and _is_gmd_file(ap)):
+    # GMD dispatch: every .gmd and .md file, plain markdown included, as `rmx ingest` routes
+    # it (`ingest._ingest_markdown_gmd`, lenient): one keep path on both routes (bsd-331 B2,
+    # the lead's ruling A4 (3)). A plain doc kept in place without the lenient pass kept its
+    # anchors' stale `mentions` / `lead` edges until the next ingest. Only the relpath-named
+    # `doc` row an older semantic pass made goes first; the doc-id row and its anchors are
+    # updated in place by the GMD pass, which removes what the new text no longer names (task
+    # 31.1 R6, bug-264: `purge_path` here took the anchors' inbound `rel:` edges on every edit).
+    if ext in (".gmd", ".md"):
         # The refusal comes BEFORE any purge (task 31.1 R2 `#r2-sync-order` step 1, ch-bsd
         # r1 B1). Refused here, nothing at the path is purged and it is not put on
         # `gmd_paths`, so it is never "touched": no semantic pass, no `mark_tracked`. Its
@@ -338,6 +348,7 @@ def _sync_one(s: Store, ap: Path, project_root: Path, gmd_paths: list,
     existed_before = s.get_entity(kind, rel) is not None
     # purge before re-add: drops stale per-function entities and any
     # linkages (semantic mentions, etc.) tied to the previous version.
+    # (Markdown never reaches here: the GMD dispatch above keeps its doc in place.)
     if existed_before:
         s.purge_path(str(ap))
     s.upsert_entity(kind=kind, name=rel, path=str(ap))
@@ -404,10 +415,16 @@ def _sync_paths(
     # and `ingest_gmd_paths` take those parameters and this does not; the
     # daemon passes them only to those two. They sat dead in four signatures
     # here until task 6.1 (2026-09-16) removed them.
+    # Paths a cancel left unstarted (bug-669): never reached by the loop, or gathered for the
+    # GMD batch and not begun. Reported, counted in the sync log, and put back on the queue by
+    # `flush_queue`, so the next flush takes them.
+    unstarted: list[str] = []
+    gmd_report, gmd_counts, gmd_tokens = "", {}, ""
     with s.transaction(), s.deferred_links():
-        for p in paths:
+        for i, p in enumerate(paths):
             if _cancelled():
                 cancelled = True
+                unstarted.extend(str(q) for q in paths[i:])
                 break
             # Resolve so symlinked roots like /tmp -> /private/tmp on macOS
             # don't break relative_to() against the resolved project_root.
@@ -434,10 +451,19 @@ def _sync_paths(
                     updated += 1
                 touched_existing.append(ap)
 
-        # Batch GMD ingest so cross-doc refs in the same sync resolve correctly.
-        if gmd_paths and not _cancelled():
+        # Batch GMD ingest so cross-doc refs in the same sync resolve correctly. The cancel
+        # is checked per doc inside the batch (bug-669, bsd-331 pass 2 P2-S1): a cancel stops
+        # it between docs, the docs it began finish, and the gathered ones it did not begin are
+        # unstarted (reported and re-queued, not stamped). A cancel before the batch begins
+        # none of them.
+        if gmd_paths:
             from refmatrix.ingest_gmd import ingest_gmd_paths
-            gmd_stats = ingest_gmd_paths(s, gmd_paths)
+            gmd_stats = ingest_gmd_paths(s, gmd_paths, lenient=True,
+                                         project_root=project_root,
+                                         cancel_check=_cancelled)
+            if gmd_stats.cancelled_unstarted:
+                cancelled = True
+                unstarted.extend(str(q) for q in gmd_stats.cancelled_unstarted)
             added += gmd_stats.docs
             anchors_removed += gmd_stats.anchors_removed
             anchors_removed_names.extend(gmd_stats.anchors_removed_names)
@@ -453,9 +479,22 @@ def _sync_paths(
             for sp, err in gmd_stats.skipped_unparseable:
                 gmd_refused.append([str(sp), err])
                 refused_gmd.add(str(sp))
-            touched_existing.extend(ap for ap in gmd_paths if str(ap) not in refused_gmd)
-        elif gmd_paths:
-            cancelled = True
+            # The pass's whole report, in its own words, and its counters (bsd-350 B1,
+            # 2026-12-08): the fields copied above were chosen one by one, and every counter
+            # not chosen (`commit_unresolved` among them) reached no route. `rmx sync` prints
+            # `gmd_report` (`cli._say_gmd_report`); a refusal's error carries it too.
+            gmd_report = gmd_stats.report()
+            gmd_counts = gmd_stats.as_dict()
+            # ...and on this function's `sync.log` line, which the daemon's watch flush and the
+            # edit hook's async flush write and print nothing else (bsd-350 B1 pass 2): every
+            # nonzero counter as ` <name>=<n>`, but those the line already says in its own
+            # tokens (`anchors_removed`, `memory_ownership_refused`, the cancelled paths).
+            gmd_tokens = gmd_stats.log_tokens(skip=(
+                "anchors_removed", "anchors_removed_names", "memory_ownership_refused",
+                "cancelled_unstarted"))
+            not_begun = {str(q) for q in gmd_stats.cancelled_unstarted}
+            touched_existing.extend(ap for ap in gmd_paths
+                                    if str(ap) not in refused_gmd and str(ap) not in not_begun)
 
         # Refresh tldr-derived linkages only when at least one .py file
         # was touched. Doc-only commits (the common case for an ADR /
@@ -478,24 +517,12 @@ def _sync_paths(
             _ingest_pseudo_semantics(s, ap, project_root)
 
         if md_touched and not _cancelled():
-            adr_num_to_eid: dict[str, int] = {}
-            adr_touched: list[Path] = []
-            for ap in md_touched:
-                adr_num = _is_adr_file(ap)
-                if adr_num is not None:
-                    adr_touched.append(ap)
-                    e = s.get_entity("doc", _relpath(ap, project_root))
-                    if e is not None:
-                        adr_num_to_eid[adr_num] = e.id
-
-            import re as _re
-            adr_fn_re = _re.compile(r"/adr/(\d{4})-")
-            for row in s._connect().execute(
-                "SELECT id, name FROM entities WHERE kind='doc' AND name LIKE '%/adr/%'"
-            ).fetchall():
-                m = adr_fn_re.search(row["name"])
-                if m:
-                    adr_num_to_eid.setdefault(m.group(1), row["id"])
+            adr_touched = [ap for ap in md_touched if _is_adr_file(ap) is not None]
+            # THE ADR lookup `rmx ingest` uses, by the GMD pass's doc row (bsd-331 B1: a
+            # lookup by relpath name or `name LIKE '%/adr/%'` found no GMD ADR, so a sync of a
+            # citer unlinked its ADR cross-reference).
+            adr_num_to_eid = adr_doc_ids(
+                s, [(ap, _relpath(ap, project_root)) for ap in adr_touched])
 
             for ap in adr_touched:
                 if _cancelled():
@@ -529,16 +556,30 @@ def _sync_paths(
             if records and not cancelled:
                 bulk_apply_records(s, records)
 
+    # A cancel can also stop a touched path's later pass (the markdown semantic pass that
+    # stamps it): such a path is `unfinished`, and is re-queued with the unstarted ones, so no
+    # cancelled path waits for its next edit (bug-669).
+    unfinished: list[str] = []
+    if cancelled:
+        for ap in touched_existing:
+            try:
+                disk = ap.stat().st_mtime
+            except OSError:
+                continue
+            if s.get_tracked_mtime(str(ap)) != disk:
+                unfinished.append(str(ap))
     vector_delete_failed = getattr(s, "vector_delete_failures", 0) - failed0
     memory_anchors_kept = getattr(s, "memory_anchors_kept", 0) - kept0
     report = {"added": added, "updated": updated, "purged": purged,
               "touched": len(touched_existing), "cancelled": cancelled,
+              "unstarted": unstarted, "unfinished": unfinished,
               "vector_delete_failed": vector_delete_failed,
               "memory_anchors_kept": memory_anchors_kept,
               "anchors_removed": anchors_removed,
               "anchors_removed_names": anchors_removed_names,
               "memory_ownership_errors": refused,
-              "gmd_refused": gmd_refused}
+              "gmd_refused": gmd_refused,
+              "gmd_report": gmd_report, "gmd_stats": gmd_counts}
     s.append_sync_log(
         f"{time.strftime('%Y-%m-%dT%H:%M:%S')} "
         f"paths={len(paths)} +{added} ~{updated} -{purged} touched={len(touched_existing)} "
@@ -548,6 +589,9 @@ def _sync_paths(
         + (f" anchors_removed={anchors_removed}" if anchors_removed else "")
         + (f" memory_ownership_refused={len(refused)}" if refused else "")
         + (f" gmd_refused={len(gmd_refused)}" if gmd_refused else "")
+        + (f" cancelled unstarted={len(unstarted)}" if unstarted else "")
+        + (f" cancelled unfinished={len(unfinished)}" if unfinished else "")
+        + gmd_tokens
     )
     return report
 
