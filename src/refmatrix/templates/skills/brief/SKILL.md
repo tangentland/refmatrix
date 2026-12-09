@@ -5,7 +5,7 @@ title: "brief: what a dispatch brief names before an agent starts"
 tags: [instruction-unit, skill, brief, dispatch]
 metadata:
   node_type: skill
-  version: 2.3.2
+  version: 3.0.0
 name: brief
 description: "Write an agent brief: a fixed template plus the task's delta, as long as the task needs and concise; the kind of work, the clone, branch, base sha, what to read, the artifact, the hard rules, the orient-first step, and every ruling the agent needs."
 unit:
@@ -47,17 +47,19 @@ delivers the checklist below at the first Agent call of a context.
 Before dispatching, the brief names:
 
 1. **The kind of work:** a feature (a plan's functionality, with its spec: RED and GREEN in
-   separate hands), a change or a bug fix (one agent, no spec), or a bug-fix group (run as a
-   feature).
-2. **Where:** the agent's own clone and branch, and the base sha it starts from.
+   separate hands), a ch-bsd finding (one agent), a change or a bug fix (one agent, no spec), or
+   a bug-fix group (run as a feature).
+2. **Where:** the agent's own clone and branch, and the base sha it starts from; amendments go
+   to the clone only.
 3. **What to read:** the spec or the registry row, the files, and the notes of the agent before
    it.
-4. **The artifact:** what it returns, its report as text, and a one-page summary.
+4. **The artifact:** what it returns, its report once, as its final text, and a one-page
+   summary.
 5. **The hard rules:** read-only against every live store; no filesystem search from `/`; it
    runs its own tests (and, for GREEN, RED's) on the project's test lane at its committed sha,
-   no importer sweep and no re-run of a test already run.
-6. **Orient first:** a memory recall on the task, a context lookup on each named file, and a
-   bug-registry search on the area, with the findings named in the report.
+   no importer sweep, no re-run.
+6. **Orient first:** a memory recall, a context lookup per named file, and a registry search
+   on the area, named in the report.
 7. **Every ruling it needs,** sent with the brief; it asks the lead where its sources are
    silent or disagree.
 8. **A time box and the run limits,** and that it reports when done or blocked. The limits

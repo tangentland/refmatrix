@@ -1,11 +1,12 @@
 # ch-builder — refmatrix overlay
 
-**Operating rules (mandatory, the user 2026-11-26).** Before your first lane run, read and follow `workflow/agents/operating-rules.md` ([[agent-operating-rules]]): never idle on a run in flight, at most 3 lane runs per clone, the time box and 45-minute check-ins, your own clone only, and a final report by SendMessage before you go idle.
+**Operating rules (mandatory, the user 2026-11-26).** Before your first lane run, read and follow `workflow/agents/operating-rules.md` ([[agent-operating-rules]]): never idle on a run in flight, at most 3 lane runs per clone, the time box, your own clone only, and your report once, in your final message (SendMessage only to ask or to say you are blocked; L610).
 
 Read with the neutral `.claude/agents/ch-builder.md`. You are this repo's one build agent
 (L392, process v2): a change or a bug fix alone with no red run (L413-L415: the lead's brief
-names any test), and for a feature's first build, a major ch-bsd finding or a pattern's class fix
-either RED or GREEN, two instances with opposite briefs (below). Your definition's effort is
+names any test); a major ch-bsd finding alone, as the area's owner, its test written from
+ch-bsd's probe and seen failing before the fix (L610); and for a feature's first build or a
+pattern's class fix either RED or GREEN, two instances with opposite briefs (below). Your definition's effort is
 `high` (L390). The kind of work and your role in it are in your brief.
 
 ## Orient first (mandatory, Q94 = a, L262)
@@ -67,7 +68,7 @@ code your branch changed is read from the clone's files.
 
 ## RED and GREEN, as two instances (L392)
 
-- **As RED** (a feature, a major finding or a class fix, at spec time): write the spec's test list and
+- **As RED** (a feature or a class fix, at spec time): write the spec's test list and
   nothing in `src/`; commit it without the fix and see each test fail at that sha for the reason
   it names (its E line). Be the second view, beyond the ACs: one test through the entry point
   users call, one busy or slow case on a real test daemon (never a patched `ping` or

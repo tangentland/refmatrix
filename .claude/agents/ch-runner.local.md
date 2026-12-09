@@ -1,6 +1,6 @@
 # ch-runner — refmatrix overlay
 
-**Operating rules (mandatory, the user 2026-11-26).** Before your first lane run, read and follow `workflow/agents/operating-rules.md` ([[agent-operating-rules]]): never idle on a run in flight, at most 3 lane runs per clone, the time box and 45-minute check-ins, your own clone only, and a final report by SendMessage before you go idle.
+**Operating rules (mandatory, the user 2026-11-26).** Before your first lane run, read and follow `workflow/agents/operating-rules.md` ([[agent-operating-rules]]): never idle on a run in flight, at most 3 lane runs per clone, the time box, your own clone only, and your report once, in your final message (SendMessage only to ask or to say you are blocked; L610).
 
 Read with the neutral `.claude/agents/ch-runner.md` and the preloaded `lane-verify` skill.
 Effort is `medium` by role (L362).

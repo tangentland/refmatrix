@@ -45,7 +45,10 @@ feature's first build, with its spec), a **major ch-bsd finding** (BULLSHIT or G
 for every later bug and small change, SKETCHY and MEH bug rows included: one agent, the lead's
 brief names any test, no red run, the agent runs it once at its committed sha, and the lead
 reviews the diff and the output before the merge. The `seen-failing` check reads the summary's
-declared kind (`kind: bug fix` or `kind: change` needs no E line; a feature does). {#kinds-body}
+declared kind (`kind: bug fix` or `kind: change` needs no E line; a feature does).
+L610 (2026-12-08): a major ch-bsd finding is one agent, the area's owner: the test written from
+ch-bsd's probe and seen failing (its E line), then the fix; ch-bsd's confirm stays for shared
+code. RED and GREEN stay for a feature's first build and a class fix. {#kinds-body}
 
 ## Bugs {#bugs}
 
@@ -68,7 +71,8 @@ declared kind (`kind: bug fix` or `kind: change` needs no E line; a feature does
 - **No re-runs** of tests already run, unless a test is judged wrong, insufficient or broken, or a
   regression appears.
 - **Verification is the release's:** the full suite once on merged `master`, failures by E line
-  against the last release. No importer sweeps or repo-guard sets on task runs. After the full suite, a fix is re-tested by **targeted** runs only: the tests that failed and
+  against the last release. No importer sweeps or repo-guard sets on task runs (L608, L609:
+  the lanes add the repo guards to a task's final run; earlier runs pass `LANE_GUARDS=0`). After the full suite, a fix is re-tested by **targeted** runs only: the tests that failed and
   the test files of the code it touched; never a second full suite (L404).
 - **The suite has a time budget:** 45 minutes on the full-suite slot. Past it, folding and
   deleting tests is a queue row, not optional work.
@@ -82,7 +86,8 @@ declared kind (`kind: bug fix` or `kind: change` needs no E line; a feature does
   code each fix touched (L559: a fix that breaks its neighbour was invisible); a
   BULLSHIT left after pass 2 goes to the user. A feature that changes shared code (the daemon,
   the store, hooks, the mod) also gets a ch-bsd pass over its own commits when it merges (L559). SKETCHY and MEH become bug rows, which the bug path
-  triages into fixes and groups.
+  triages into fixes and groups. L610: a MEH stays in the report and gets a row only at a second
+  sighting; pass 2 runs on shared code only.
 - Severity is the `bsd-pass` skill's (code by consequence; a repeated instruction breach is
   BULLSHIT; a re-find never escalates).
 
@@ -162,3 +167,9 @@ they show where the process is getting fat.
    follows, `ch-test-engineer`, `ch-implementer` and `ch-gap-master` leave the packaged set
    (`ch-builder` is the one build agent), and the practice stance, `dispatch-red-green`,
    `ch-builder` and the `seen-failing` check say it.
+8. L610 (2026-12-08, the user: "do all of them"; [[overhead-cuts-2026-12-08]]): a major ch-bsd
+   finding is one agent (cut 1); an amendment is committed in the agent's clone only (cut 3);
+   an agent reports once, in its final message (cut 4); the POP changes at merges and releases,
+   not at a dispatch (cut 5); a MEH stays in the report until a second sighting (cut 6); the
+   impressions window is capped at 80 lines and folded once per release (cut 7). Cut 2 (the run
+   limits) is chg-lc's code.
