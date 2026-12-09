@@ -63,3 +63,10 @@ rel: implements -> [[task-cf2-generated-config-ahead-of-runtime]]
 limits: tool_calls=900 active_min=480
 
 ## Amendments {#amendments}
+
+- **Raise (the lead, 2026-12-08):** green-cf2 asked at lane_runs 10/12 for 3 more (the final
+  guarded run and two spares; the spec's `#risks` sweep took 3 runs and its fix surface 2). The
+  deployed 0.93.2 hook still counts lane runs (L610 cut 2 lands at 0.94.0's deploy); one more
+  than asked, so a re-run does not stop on the limit.
+
+limits: tool_calls=900 lane_runs=16 active_min=480
