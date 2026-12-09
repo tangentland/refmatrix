@@ -155,7 +155,7 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-483 | 2026-12-01 | - | [bug-476's fix (03ad49cf) writes <store>/curator_said/<session>.sha once per session that…](#bug-483) | open | - | 1 | other | prose-only |
 | bug-484 | 2026-12-01 | - | [green-242a's summary (#open, 2026-12-01): tools/split_maps/cli.json still lists under…](#bug-484) | open | - | 1 | docs-process | prose-only |
 | bug-485 | 2026-12-01 | - | [green-242's census (task 24.2 GREEN, 2026-12-01): embed_start, ingest_path_start,…](#bug-485) | open | - | 1 | daemon-concurrency | prose-only |
-| bug-486 | 2026-12-01 | - | [merging green-242 (task 24.2, 2026-12-01): the commit hook's seen-failing named 5…](#bug-486) | open | - | 1 | docs-process | prose-only |
+| bug-486 | 2026-12-01 | - | [merging green-242 (task 24.2, 2026-12-01): the commit hook's seen-failing named 5…](#bug-486) | withdrawn: seen once (2026-12-01) and 0.93.0, 0.93.1 and 0.93.2 passed without a second sighting (L599); reopen if a merge's report again names only some of its problems | - | 1 | docs-process | prose-only |
 | bug-488 | 2026-12-01 | - | [full-0904 (ch-runner, brief limits: … lane_runs=1) started the one full-suite run its…](#bug-488) | open | chg-lc `2eb6b3b2` (0.94.0, row lc) | 4 | other | tests/test_agent_limits.py::test_at_the_lane_limit_only_a_further_lane_start_is_denied |
 | bug-492 | 2026-12-01 | - | [the session start after a /clear (2026-12-01) said rmx handoff: 70 compaction hook…](#bug-492) | recurring | - | 3 | generated-config | tests/test_hook_wiring.py::test_agent_c… |
 | bug-493 | 2026-12-02 | - | [red-2610's lane run red-2610-base-supersedes at 2afb9323 (master ac5c4b26 under it):…](#bug-493) | fixed `25905d66` | fix-g8 `25905d66` | 1 | test-isolation | tests/test_memory_index.py::test_no_second_supersedes_mapper_in_src |
@@ -217,7 +217,7 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-590 | 2026-12-06 | - | [scripts/utilization.py watch exits 3 every run on agent fix-0920b idle for 312 min on a…](#bug-590) | open | - | 1 | other | prose-only |
 | bug-592 | 2026-12-06 | - | [the 0.92.0 live check's session (8ff1cca5, 2026-12-06 16:27): SessionStart…](#bug-592) | open | - | 2 | other | prose-only |
 | bug-595 | 2026-12-06 | - | [arch-586's spec (Q246 q7, L522): a live rename of a partition that a daemon job holds…](#bug-595) | open | - | 1 | daemon-concurrency | prose-only |
-| bug-596 | 2026-12-06 | - | [merging a ch-bsd report fails seen-failing (decb2c61): "a surviving mutant is recorded…](#bug-596) | open | - | 2 | docs-process | prose-only |
+| bug-596 | 2026-12-06 | - | [merging a ch-bsd report fails seen-failing (decb2c61): "a surviving mutant is recorded…](#bug-596) | withdrawn: does not reproduce at G11a's merge `4eea323f`: its seen-failing passes `decb2c61` (the first sighting, bsd-0930's report) and `a3cc04d2` (bsd-g11a's report); reopen if a report merge stops on its own finding again | - | 2 | docs-process | prose-only |
 | bug-599 | 2026-12-06 | - | [the lead's recall-state, session 14886357 (2026-12-06): hook_failures.jsonl handoff…](#bug-599) | open | - | 2 | other | prose-only |
 | bug-602 | 2026-12-06 | - | [arch-6d (2026-12-06): scripts/merge-master.sh /Volumes/littlebig/refmatrix-arch-6d…](#bug-602) | open | - | 1 | docs-process | prose-only |
 | bug-603 | 2026-12-06 | - | [fix-601's census (2026-12-06): helix.py swallows OSErrors silently: build_index's cache…](#bug-603) | fixed `a4ace0b0` | - | 1 | silent-failure | tests/test_helix.py::test_an_unreadable_… |
@@ -1708,7 +1708,7 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Files:** `src/refmatrix/checks.py` (`builtin_seen_failing`, the hook's report), `.claude/agents` RED brief text
 - **Root cause:** the report shows the first 5 problems only; a notes row naming a test as `..._suffix` (a short form RED uses for a long name after the first), or a row whose file is named only as "parity file", is not matched
 - **Fix:** open: the report says how many problems there are and names all (or writes the list to a file); the RED notes rule says one full test name per row or cell entry; or the check reads `..._` as the cell's first name's prefix
-- **Status:** open
+- **Status:** withdrawn: seen once (2026-12-01) and 0.93.0, 0.93.1 and 0.93.2 passed without a second sighting (L599); reopen if a merge's report again names only some of its problems
 - **Tags:** checks, seen-failing, notes, merge
 - **Prior:** `none` / n/a / novel
 - **Seen:** 1 · family docs-process · guard prose-only
@@ -2514,7 +2514,7 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Files:** `src/refmatrix/checks.py` (seen-failing's survivor lines, bug-574)
 - **Root cause:** the survivor check reads every file the branch adds, a findings report included, where a recorded survivor IS the finding and its kill is the fix round's; seen again 2026-12-07 merging tri-6b, on `workflow/plans/6b-triage.md`'s one-line summary of open bug-189 ("mutant S3 survives"); the check reads the branch's files, so the cell was reworded on the branch (`ad474d8f`)
 - **Fix:** open: exempt `workflow/bullshit/` reports whose survivor line is a BULLSHIT or GATE finding with an OPEN.md row, and lines that cite an open registry row, or read the row's fix instead
-- **Status:** open
+- **Status:** withdrawn: does not reproduce at G11a's merge `4eea323f`: its seen-failing passes `decb2c61` (the first sighting, bsd-0930's report) and `a3cc04d2` (bsd-g11a's report); reopen if a report merge stops on its own finding again
 - **Tags:** checks, seen-failing, bsd
 - **Prior:** `bug_registry#bug-574` / read / check-gap
 - **Seen:** 2 · family docs-process · guard prose-only
