@@ -107,3 +107,55 @@ limits: tool_calls=440 commits=17 lane_runs=7 active_min=280
   once, in your final message (L610).
 
 limits: tool_calls=520 commits=40 lane_runs=40 active_min=360
+- **A4 (2026-12-08, the lead; clone-only): L610's process texts, on `fix-719` after A3** (the
+  user: "do all of them"; ruling L610 on master, `workflow/ledgers/rulings.md`; proposal
+  `workflow/plans/overhead-cuts-2026-12-08.md`). First merge master (`d7abc65a` or later) into
+  `fix-719`: A1 and A2 are merged there. A change, one agent; same summary file, a section
+  `#l610`, `kind: change`. Census each rule with `rmx-master grep` before editing, and change
+  every place that states it, packaged templates included (each with its version and
+  `templates/VERSIONS.json` row), then regenerate what `install-hooks` renders:
+  1. **Cut 1, one-agent BULLSHIT rounds:** a ch-bsd BULLSHIT round is one agent, the area owner,
+     writing the test from ch-bsd's probe and fixing it; RED and GREEN stay for a feature's first
+     build and a class fix; ch-bsd's confirm stays for shared code. Sites include the practice
+     stance (`src/refmatrix/templates/practices/tdd/stance.md`, rendered into CLAUDE.md),
+     CLAUDE.md `#task-completion-workflow` and `#before-commit`, `dispatch-red-green`,
+     `bsd-pass`, PROJECT_PROFILE `#agents`, process-v2, ORCHESTRATION and the overlays.
+  2. **Cut 3, amendments in the clone only**, in the brief skill and ORCHESTRATION.
+  3. **Cut 4, report once:** an agent reports in its final message; SendMessage only to ask or
+     to say it is blocked. Sites include the ch-* overlays and any brief template.
+  4. **Cut 5, the POP at merges and releases only:** ORCHESTRATION and any text that has the lead
+     record a dispatch in the POP (the save-state command's step 1a, if rmx renders it).
+  5. **Cut 6, MEH stays in the report:** `bsd-pass` ("SKETCHY and MEH become bug rows"),
+     CLAUDE.md item 4, process-v2; a MEH gets a registry row only at a second sighting.
+  6. **Cut 7, fold at release:** `scripts/checks/impressions-cap.sh` and its unit text: cap 80,
+     folded once per release (a `release-deploy` checklist step); the ch-bsd overlay and
+     template lines that say 50; `tests/test_gmd_anchor_parity.py` if it pins 50.
+  Cut 2 (the limits) is chg-lc's code; leave the brief skill's limits item to it. Run the tests
+  that read these texts once, as your final run (guards on, L609), in the background. Report
+  once, in your final message.
+
+limits: tool_calls=700 commits=40 lane_runs=40 active_min=480
+- **A5 (2026-12-08, the lead; clone-only; the user: "add changes for the tests"): split the repo
+  guards and run them by what changed**, on `fix-719` after A4. A change, one agent (test
+  tooling and marks, no `src/` contract); summary section `#a5`, `kind: change`.
+  1. **Two labels for the one `repo_guard` mark:** `guard_code` (the guard reads `src/` or
+     `tests/`) and `guard_process` (it reads `workflow/`, `.claude/`, `docs/`, CLAUDE.md,
+     PROJECT_PROFILE or the template texts); a guard reading both carries both. Relabel all 143
+     (`scripts/repo-guards.py . HEAD <a file>` lists them). `tests/test_repo_guards.py`'s census
+     fails a tree reader whose label does not cover what it reads (`scanner_nodes`), with a
+     planted case each way.
+  2. **Run by path overlap:** `scripts/repo-guards.py` adds a guard to a final run only when the
+     branch's diff (`git merge-base master <sha>`..`<sha>`) touches a path under what the guard
+     reads: a code-only diff gets the code guards it can break, a text-only diff the process
+     guards. `LANE_GUARDS=all` adds every guard (nightly and release); `LANE_GUARDS=0` adds none
+     (L609's earlier runs). Log line 2 names the diff base and how many were added and why.
+  3. **Nightly, every guard on master:** the mini's nightly (the `rmxtest3` canary,
+     `MINI_LANE_SLOTS`) runs with `LANE_GUARDS=all`, so drift no diff touched shows within a day.
+  4. Texts follow: lane-verify item 2, CLAUDE.md rule 9, the conftest marker text,
+     operating-rules `#lanes`. The release's full suite is unchanged.
+  Tests through the lane scripts and `repo-guards.py` on throwaway repos: a code-only diff adds
+  only code guards, a process-only diff only process guards, `all` adds every one, `0` none.
+  Report the before/after guard count for three real recent branches (fix-g1, fix-719, red-cf2).
+  Report once, in your final message.
+
+limits: tool_calls=900 commits=60 lane_runs=60 active_min=600

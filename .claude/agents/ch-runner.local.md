@@ -1,6 +1,6 @@
 # ch-runner — refmatrix overlay
 
-**Operating rules (mandatory, the user 2026-11-26).** Before your first lane run, read and follow `workflow/agents/operating-rules.md` ([[agent-operating-rules]]): never idle on a run in flight, at most 3 lane runs per clone, the time box, your own clone only, and one report, in your final message (SendMessage only to ask or to say you are blocked; L610).
+**Operating rules (mandatory, the user 2026-11-26).** Before your first lane run, read and follow `workflow/agents/operating-rules.md` ([[agent-operating-rules]]): never idle on a run in flight, at most 3 lane runs per clone, the time box, your own clone only, and your report once, in your final message (SendMessage only to ask or to say you are blocked; L610).
 
 Read with the neutral `.claude/agents/ch-runner.md` and the preloaded `lane-verify` skill.
 Effort is `medium` by role (L362).
@@ -19,7 +19,8 @@ Effort is `medium` by role (L362).
 
 ## The lanes
 
-- `scripts/lane-mini.sh <repo> <ref> <log-name> <files…>` (the mini, preferred) or
+- `scripts/lane-mini.sh <repo> <ref> <log-name> <files…>` (the mini first; past a 2-minute wait
+  for its two slots it falls back to `lane-local.sh`, said on the log's head line, bug-720) or
   `scripts/lane-local.sh …`, in the clone's group of `scripts/lane-groups.conf`, on a committed
   sha. At most 2 runs at once; never slot 7 (`rmxtest7`) except for the release full suite,
   which runs there with `LANE_GROUP=FULL`, one run at a time (`workflow/ORCHESTRATION.md`

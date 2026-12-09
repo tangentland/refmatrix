@@ -13,7 +13,14 @@
 # HF_HUB_OFFLINE=1 and PYTHONPATH=<worktree>/src, then removes the worktree. The log comes back to
 # <repo-dir>/workflow/review-output/<log-name>.log. Exit code = pytest's.
 # Fails loud: unreachable mini → exit 3 "DID NOT RUN"; all slots busy → waits, polling every 15 s,
-# up to MINI_LANE_WAIT_S (default 3600) then exit 4. Never falls back to a local run.
+# up to MINI_LANE_WAIT_S (default 120), then falls back to scripts/lane-local.sh with the same
+# args, said on stderr and on the local log's head line (`fallback=mini: ...`). bug-720
+# (2026-12-08, seen 3): the old rule waited up to an hour and never fell back. It was written on
+# 2026-11-15 when three mini slots served one or two agents, so a run asked for the mini stayed on
+# the mini and kept load off this workstation. Two verify slots now serve every agent, and agents
+# waited 10-40 min (one was killed at the Bash cap with no log) while local slots sat free. The
+# local slots are isolated users too, and the fallback is said, not silent, so the rule can go.
+# A caller that names its slots (MINI_LANE_SLOTS: the nightly) never falls back: exit 4.
 # ssh dropped (255) → the exit is read from the copied log's `exit N` line, else exit 5 "RUN STATE UNKNOWN".
 # Parity with lane-local.sh (the mini was away 2026-11-24 to 11-29; the local lane gained three rules
 # in that time, ported here 2026-11-29): bug-341's `-q` / `-p no:cacheprovider` strip, the
@@ -32,6 +39,7 @@ VENV=${MINI_LANE_VENV:-.venv-lane}
 [[ "$SLOTS" =~ ^[0-9]+( [0-9]+)*$ ]] || { echo "mini-lane: MINI_LANE_SLOTS='$SLOTS' is not a list of slot numbers — DID NOT RUN" >&2; exit 2; }
 [[ "$VENV" =~ ^[.A-Za-z0-9_-]+$ ]] || { echo "mini-lane: MINI_LANE_VENV='$VENV' is not a directory name under the slot's HOME — DID NOT RUN" >&2; exit 2; }
 REPO=$(cd "${1:?repo dir}" && pwd); REF=${2:?ref}; NAME=${3:?log name}; shift 3
+ORIG_ARGS=("$@")   # bug-720: the local fallback gets the caller's args as given
 # a log name is one path component: "/" would make mktemp and `git worktree add` fail (bug-273)
 NAME=$(printf '%s' "$NAME" | tr '/ ' '--')
 [ $# -gt 0 ] || { echo "mini-lane: no test files given" >&2; exit 2; }
@@ -69,7 +77,7 @@ case "$GROUP" in
 esac
 # Per-clone cap (LANE_MAX_PER_REPO, default 3), counted with the local lane's runs of the same clone.
 MAX=${LANE_MAX_PER_REPO:-3}
-HOLD=/private/tmp/lane-local-holds/$(printf '%s' "$REPO" | shasum | cut -c1-12)
+HOLD=${LANE_HOLD_ROOT:-/private/tmp/lane-local-holds}/$(printf '%s' "$REPO" | shasum | cut -c1-12)
 mkdir -p "$HOLD"
 for f in "$HOLD"/*; do [ -e "$f" ] || continue; kill -0 "${f##*/}" 2>/dev/null || rm -f "$f"; done
 active=$(ls "$HOLD" | wc -l | tr -d ' ')
@@ -109,7 +117,7 @@ if [ "${LANE_GUARDS:-}" != 0 ]; then
   case "$KIND" in node-only|filtered) GUARD_NOTE=" ($KIND run: not a verify run)";; esac
 fi
 ARGS=$(printf '%q ' "${_kept[@]}")
-WAIT=${MINI_LANE_WAIT_S:-3600}; waited=0
+WAIT=${MINI_LANE_WAIT_S:-120}; waited=0
 while :; do
   for n in $SLOTS; do   # default 1 2: rmxtest3 is the latest-versions canary (L172), never a verify slot
     U=rmxtest$n
@@ -160,6 +168,12 @@ EOF
       exit "$RC"
     fi
   done
-  [ "$waited" -ge "$WAIT" ] && { echo "mini-lane: both locked slots busy for ${WAIT}s — DID NOT RUN" >&2; exit 4; }
+  if [ "$waited" -ge "$WAIT" ]; then
+    [ -n "${MINI_LANE_SLOTS:-}" ] && { echo "mini-lane: slots ($SLOTS) busy for ${WAIT}s — DID NOT RUN" >&2; exit 4; }
+    echo "mini-lane: both mini verify slots ($SLOTS) busy for ${WAIT}s — falling back to scripts/lane-local.sh with the same args (bug-720)" >&2
+    rm -f "$HOLD/$$"; trap - EXIT   # the local lane takes its own hold under the same per-clone cap
+    LANE_FALLBACK_FROM=mini LANE_FALLBACK_WAITED=$WAIT \
+      exec "$(cd "$(dirname "$0")" && pwd)/lane-local.sh" "$REPO" "$REF" "$NAME" "${ORIG_ARGS[@]}"
+  fi
   sleep 15; waited=$((waited+15))
 done

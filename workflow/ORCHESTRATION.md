@@ -6,7 +6,7 @@ tags: [workflow, governance, orchestration, process]
 metadata:
   node_type: governance
   created: 2026-11-15
-  updated: 2026-12-08
+  updated: 2026-11-15
 ---
 
 # Operating procedure {#root}
@@ -64,7 +64,8 @@ rel: depends-on -> [[plan-of-plans#ledgers]]
 work, bookkeeping as much as each needs and no more. Work dispatched before 2026-11-30 finishes on
 its path. {#task-one-path}
 
-**Feature** (functionality a plan defines; a pattern's class fix runs the same way, L415, L610):
+**Feature** (functionality a plan defines; a pattern's class fix runs the same way, L415; a
+major ch-bsd finding is one agent, L610, `#task-finding`):
 
 1. **Spec** (ch-architect on Opus 5.5, `#planning`): the ACs and the RED test list, as long as the work needs and concise (L550).
 2. **RED** (a `ch-builder` with the RED brief, L392): the listed tests, committed without the fix and seen failing at
@@ -74,9 +75,9 @@ its path. {#task-one-path}
    committed sha on a lane. Nothing else is run.
 4. **Review:** ch-bsd runs at the release and at the plan's completion
    ([[process-v2#review]], L387), and over this feature's own commits when it merges if it
-   changes shared code (the daemon, the store, hooks, the mod; L559). Its SKETCHY findings come
-   back as bug rows; a MEH stays in its report until a second sighting (L610). The pass and its
-   severity are the `bsd-pass` skill.
+   changes shared code (the daemon, the store, hooks, the mod; L559). Its SKETCHY findings
+   come back as bug rows; a MEH stays in the report until a second sighting (L610). The pass
+   and its severity are the `bsd-pass` skill.
 5. **Merge:** the lead reads the diff (`git diff --stat <red>..<green> -- <RED's test files>` is
    empty or names a ruling), runs `scripts/ptest.sh --merge-gate` in the dev tree (the `devtree`
    tier no lane can run; bug-440 for its one known false failure), merges `--no-ff`. {#task-feature}
@@ -89,19 +90,17 @@ committed sha, and reports with a one-page summary declaring `kind: bug fix` or 
 No spec, no RED/GREEN split, no ch-bsd. The lead reads the diff and the test output and merges.
 {#task-small}
 
-**A ch-bsd BULLSHIT** (L610, amending L415): one agent, the code area's owner (L370), in its own
-clone. It writes the test from ch-bsd's probe, commits it without the fix and sees it fail on a
-lane at that sha by its E line (`LANE_GUARDS=0`), fixes the code, and runs the test once at its
-committed sha (its final run, with the guards). Its summary quotes the E line and declares no
-`kind:`, so `seen-failing` reads it. ch-bsd's confirm (pass 2) follows only when the fix changes
-shared code; the lead reads the diff and the output of any other fix and merges. RED and GREEN
-stay for a feature's first build and a class fix. {#task-bsd-finding}
+**A major ch-bsd finding** (BULLSHIT or GATE; L610, amends L415): one agent, the area's owner
+(L370), in its own clone. It writes the test from ch-bsd's probe, commits it alone and sees it
+fail by its E line, fixes the code and runs the test once at its committed sha; its summary
+quotes the E line. ch-bsd's confirm probes the fix when it touches shared code (the daemon, the
+store, hooks, the mod); elsewhere the lead's read does. {#task-finding}
 
 **Bugs** ([[process-v2#bugs]]): every bug is a registry row; at release planning the lead groups
 open rows by mechanism and code area; a row fixable alone takes the bug-fix path; rows whose fix
 needs review become a **bug-fix group** (one code area, ~5 rows, fixed at its spec with
 every test defined before any fix); a group runs RED and GREEN only when it holds a pattern's
-class fix (L415, L610), else as the efficient path above. A bug found mid-task is a new row, never
+class fix (L415; a major ch-bsd finding is one agent, L610), else as the efficient path above. A bug found mid-task is a new row, never
 added scope. One owner per code area per release (L370): composition = the H1.c builder, the
 instructions runtime = the I1.g builder. {#task-bugs}
 
@@ -136,9 +135,9 @@ did not.
 ## 5. Lead discipline {#discipline}
 
 - **The POP is the source of truth** for order, scope and status, at one line per queue item (L358):
-  its state and its merge sha when merged. A merge, release or scope change updates that line in
-  the same commit; a dispatch does not (L610): who runs what is in the launch ledger and
-  ListAgents. Everything else (tallies, findings,
+  its state and its merge sha when merged. A merge, release or scope change updates that line
+  in the same commit; a dispatch does not (L610: who runs what is in the launch ledger and the
+  agent list); everything else (tallies, findings,
   mutant tables, verify logs, the lead's reasons) goes in the commit message or the task summary. `scripts/lane-groups.conf` edits ride those commits, never one of their own. Since task
   35.3 a POP row is its record (`workflow/pop/<kind>/<row>.md`; the POP's tables are views over
   them): a line is updated by `tools/gmd/gmd attr set` on the record and a render
@@ -176,21 +175,11 @@ did not.
   sources are silent or disagree ([[agent-operating-rules#asking]]). The lead answers in its next
   turn (keep turns short while agents run: a long turn holds their messages), from the rulings,
   the plan and the work in flight; a question only the user can settle becomes a `Q<n>`. Each
-  question and answer goes under the brief's `## Amendments` (in the agent's clone, `#amend-once`)
-  as `A<n> (ask: <kind>; <anchor>)`,
-  and a spec answer is folded into the spec. The asks per brief and per spec, by kind, are the
+  question and answer goes under the brief's `## Amendments` as `A<n> (ask: <kind>; <anchor>)`,
+  committed in the agent's clone only (L610: one commit; master gets it at the merge), and a
+  spec answer is folded into the spec. The agent reports once, in its final message; it uses
+  `SendMessage` only to ask or to say it is blocked (L610). The asks per brief and per spec, by kind, are the
   measure of where briefs and specs fall short. {#asks}
-- **An amendment is committed once** (L610), to the brief in the agent's clone, under
-  `## Amendments`: the agent's hooks read it there, and master gets it with the merge. A limits
-  raise, an answer and new work are all amendments. {#amend-once}
-- **An agent reports once** (L610), in its final message (the idle notification carries it); it
-  uses `SendMessage` only to ask or to say it is blocked. {#report-once}
-- **At most 4 rounds per agent** (L612): the dispatch is round 1, and each amendment or message
-  that gives the agent new work is one more; a limits raise, a correction or a ruling on its
-  current work is no round. Before every new assignment the lead counts the rounds in the
-  brief's `## Amendments`; past round 4 the work goes to a fresh agent of the same type, briefed
-  from the old brief's lineage and its summary, and L370's owner rule names the fresh agent.
-  The `brief` skill `#amendments` is the rule's one home in the packaged set. {#rounds}
 - **Watch long runs, automatically** (the user, 2026-11-26: "we need a way to produce these
   utilization signals automatically. we should have seen all of this overhead sooner"). While any
   agent runs, the lead keeps `scripts/utilization.py watch --interval 300 --until <s>` running in
@@ -234,8 +223,6 @@ hand). Every BULLSHIT-level row
 carries the `question` attribute: the self-audit question ch-bsd named (`SA-1`..`SA-10`, `none:
 <proposal>`, or `unnamed`), written by the lead; every BULLSHIT-level and GATE row carries `prior`,
 `reach` and `class` from the finding's **Prior knowledge:** line (Q92 = a, L259;
-[[bsd-open-findings#question-column]]); `python3 scripts/bsd-tally.py` fails on an empty cell. `IMPRESSIONS.md` is capped at 80 lines (`wc -l`, the `impressions-cap` check) between releases
-and folded once per release, in the release commit (`release-deploy` `#checklist-release`, L610);
-its pointer register is `IMPRESSION_ANCHORS.md`, and the fold is in
-`.claude/agents/ch-bsd.local.md`. Lint
+[[bsd-open-findings#question-column]]); `python3 scripts/bsd-tally.py` fails on an empty cell. `IMPRESSIONS.md` is capped at 50 lines (`wc -l`); its pointer register is
+`IMPRESSION_ANCHORS.md`, and the fold is in `.claude/agents/ch-bsd.local.md`. Lint
 (`./scripts/lint-gmd.sh`, exit 0) before the commit.

@@ -20,8 +20,8 @@ practice:
 # practice/tdd {#root}
 
 The pack that owns refmatrix's TDD stance: for initial development (a feature's first build) and
-a pattern's class fix, RED before GREEN, in separate hands; a ch-bsd BULLSHIT is one agent, the
-area's owner, its test from ch-bsd's probe and seen failing before the fix (L610); every later
+a pattern's class fix, RED before GREEN, in separate hands; a major ch-bsd finding is one agent,
+the area's owner, its test written from ch-bsd's probe and seen failing before the fix (L610); every later
 bug fix and small change is one agent with no red run (the lead's brief names any test, the lead
 reviews the diff and the output, L413-L415); tests go through the entry point; real states,
 faked boundaries only; never red. Other units refer to a slot, never to a unit id, so changing the pack leaves
@@ -74,9 +74,7 @@ already differs from HEAD, read with top-anchored pathspecs where the change lan
 
 Slot `dispatch`, census R057, R067 to R069. The skill `dispatch-red-green` fills the `dispatch`
 slot (`skills/dispatch-red-green/SKILL.md`): classify the work (feature, change, bug fix,
-bug-fix group), then RED and GREEN in separate hands for initial development or a class fix,
-one agent for a ch-bsd BULLSHIT (its test seen failing first), one agent with no red run
-otherwise, and at most 4 rounds per agent (L612). Preloaded by `ch-builder`; `triggers/dispatch-red-green-gate.md`
+bug-fix group, major ch-bsd finding), then RED and GREEN in separate hands for initial development or a class fix, one agent for a major finding (its test seen failing from ch-bsd's probe) and one agent with no red run otherwise. Preloaded by `ch-builder`; `triggers/dispatch-red-green-gate.md`
 gives the lead its `#lead` section at the first Agent call of a context, packed after `brief`.
 
 ### mutation-loop {#mutation-loop}
