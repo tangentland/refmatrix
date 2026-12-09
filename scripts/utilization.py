@@ -131,12 +131,36 @@ def machine() -> dict:
             "swapouts": int(sw.group(1)) if sw else None}
 
 
-def classify(p: dict) -> str:
+# bug-397 (seen 2): a slot user's process is lane work only when it descends from a lane script
+# or is a python / rmx process (a test, an rmx CLI or daemon a test spawned). Each `rmxtest<N>`
+# keeps idle macOS per-user agents alive for days (`distnoted`, `cfprefsd`, `lsd`, `trustd`,
+# `secd`, `containermanagerd`), so "everything a slot user runs" read every slot busy, always.
+_LANE_SCRIPT_RE = re.compile(r"lane-(?:local|mini)\.sh\b")
+_LANE_WORK_RE = re.compile(r"python|py" + r"test|(^|/)rmx( |$)|refmatrix")  # split: the test hook
+
+
+def lane_pids(ps: list[dict]) -> "set[int]":
+    """The pids whose ancestry (by ppid) reaches a lane script process (bug-397)."""
+    by = {p["pid"]: p for p in ps}
+    out: "set[int]" = set()
+    for p in ps:
+        q, seen = p, set()
+        while q is not None and q["pid"] not in seen:
+            seen.add(q["pid"])
+            if _LANE_SCRIPT_RE.search(q["cmd"]):
+                out.add(p["pid"])
+                break
+            q = by.get(q["ppid"])
+    return out
+
+
+def classify(p: dict, lane: "set[int] | frozenset[int]" = frozenset()) -> str:
+    """The class of process `p`; `lane` is `lane_pids` of the same table (bug-397)."""
     c = p["cmd"]
     if re.search(r"mdworker|/mds\b|mds_stores", c):
         return "spotlight"
     if re.fullmatch(r"rmxtest\d", p["user"]):
-        return "tests"   # everything a slot user runs is lane work (rmx CLIs and daemons the tests spawn)
+        return "tests" if p["pid"] in lane or _LANE_WORK_RE.search(c) else "slot-agent"
     if re.search(r"-m py" + r"test", c):           # split so this file never trips the test hook
         return "tests"
     if "lane-local.sh" in c:
@@ -148,7 +172,8 @@ def classify(p: dict) -> str:
     return "other"
 
 
-def lanes(ps: list[dict]) -> dict:
+def lanes(ps: list[dict], lane: "set[int] | None" = None) -> dict:
+    lane = lane_pids(ps) if lane is None else lane
     kids: dict[int, list[dict]] = {}
     for p in ps:
         kids.setdefault(p["ppid"], []).append(p)
@@ -157,7 +182,7 @@ def lanes(ps: list[dict]) -> dict:
         stack = list(kids.get(pid, []))
         while stack:
             q = stack.pop()
-            if classify(q) == "tests":
+            if classify(q, lane) == "tests":
                 return True
             stack.extend(kids.get(q["pid"], []))
         return False
@@ -172,7 +197,7 @@ def lanes(ps: list[dict]) -> dict:
     busy = {}
     for p in ps:
         m = re.match(r"rmxtest(\d)$", p["user"])
-        if m and classify(p) == "tests":
+        if m and classify(p, lane) == "tests":
             busy[int(m.group(1))] = True
     slots = {n: ("busy" if busy.get(n) else "idle") for n in SLOT_GROUP}
     return {"runs": runs, "slots": slots}
@@ -220,12 +245,14 @@ def clone_activity(path: str) -> dict:
 def sample(state: dict) -> dict:
     ps = procs()
     m = machine()
+    lane = lane_pids(ps)
     cpu: dict[str, float] = {}
     for p in ps:
-        k = classify(p)
+        k = classify(p, lane)
         cpu[k] = cpu.get(k, 0.0) + p["cpu"]
-    ln = lanes(ps)
-    hogs = [p for p in ps if p["cpu"] >= HOG_CPU and classify(p) not in ("tests", "claude")]
+    ln = lanes(ps, lane)
+    hogs = [p for p in ps if p["cpu"] >= HOG_CPU
+            and classify(p, lane) not in ("tests", "claude", "slot-agent")]
     # Only our own work can raise a hog alert. A desktop app (a browser tab, an IDE) is listed in
     # the report but is the user's, not the lead's, to act on.
     alerts: list[str] = []        # STOP: the watch exits 3 (D13)
@@ -369,13 +396,13 @@ def agent_limits_state(store: Path) -> dict:
 
 
 def limit_line(a: dict) -> str:
-    """D10's line: `limit <name>: calls a/b commits c/d lanes e/f active g/h min[, stopped
-    <limit> since <ts>, denied k]`."""
+    """D10's line: `limit <name>: calls a/b active g/h min[, stopped <limit> since <ts>, denied
+    k]`. No commits or lanes: L610 cut 2 retired those two limits, and the watch's own slot and
+    run lines are the check on lane load."""
     from refmatrix.agent_limits import fmt
     c, lm = a["counts"], a["limits"]
     line = (f"limit {a['name']}: calls {fmt(c['tool_calls'])}/{lm['tool_calls']} "
-            f"commits {fmt(c['commits'])}/{lm['commits']} lanes {fmt(c['lane_runs'])}/"
-            f"{lm['lane_runs']} active {fmt(c['active_min'])}/{lm['active_min']} min")
+            f"active {fmt(c['active_min'])}/{lm['active_min']} min")
     if a["stopped"]:
         from refmatrix.agent_ledger import iso
         line += f", stopped {a['stopped']} since {iso(a['since'])}, denied {a['denied']}"
@@ -395,7 +422,8 @@ def limit_stop_alerts(lim: dict, state: dict) -> list[str]:
         for t, lim_ in a["stops"]:
             if (a["file"], t, lim_) not in state["limit_baseline"]:
                 state["limit_baseline"].add((a["file"], t, lim_))
-                c, mx = a["counts"].get(lim_), a["limits"].get(lim_)
+                # a stop row of a retired limit (L610 cut 2) predates the deploy: no count
+                c, mx = a["counts"].get(lim_, "-"), a["limits"].get(lim_, "-")
                 out.append(f"agent {a['name']} stopped at its {lim_} run limit "
                            f"({c}/{mx}): it was denied every tool but SendMessage (L403)")
     return out

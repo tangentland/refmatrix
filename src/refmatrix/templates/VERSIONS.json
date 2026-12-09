@@ -817,7 +817,11 @@
         "version": "2.3.2"
       },
       {
-        "sha": "d73e47135916db9dae6d1aeb975cb632c207330928b4b875cfc33f8de30558d0",
+        "sha": "610004b337d44686c9dfba6f46ad30598c741e136332cb98bbdb4d6d20744d24",
+        "version": "2.4.0"
+      },
+      {
+        "sha": "c4a8872fec9cd7b727dea59614cf91d3b27d7092a371e88eae43215b17df3c13",
         "version": "3.0.0"
       }
     ],

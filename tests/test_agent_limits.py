@@ -1,6 +1,7 @@
 """Task 1m (POP row 1m, L403): agent run limits. The PreToolUse dispatcher counts each
-subagent's calls, commits, lane runs and active minutes, and denies further work at a limit
-until an amendment to the brief raises it. Spec: `workflow/plans/task-1m-agent-run-limits.md`
+subagent's calls and active minutes, and denies further work at a limit until an amendment to
+the brief raises it. L610 cut 2 (2026-12-08): no `lane_runs` or `commits` limit; a brief's
+retired key is ignored and said once, and a call's commit and lane start stay in its row. Spec: `workflow/plans/task-1m-agent-run-limits.md`
 (`#acceptance`); evidence: `workflow/measurements/1m-agent-limits-evidence.md`.
 
 Every case fires the GENERATED PreToolUse dispatcher command (`iu.dispatch_hooks`,
@@ -214,12 +215,14 @@ def assert_near_notice(r: subprocess.CompletedProcess, name: str, keys: str,
     ctx = str(out.get("additionalContext") or "")
     assert ctx.startswith(f"[rmx limit] {name}: near a run limit ({keys}): "), ctx[:400]
     line = ctx.split("\n", 1)[0]
-    for k in ("tool_calls", "commits", "lane_runs", "active_min"):
+    for k in ("tool_calls", "active_min"):
         want = counts.get(k)
         if want is not None:
             assert f"{k} {want}" in line, f"the notice lacks {k} {want}: {line!r}"
         else:
             assert re.search(rf"\b{k} \d+(?:\.\d+)?/\d+", line), f"no {k} count: {line!r}"
+    for k in ("commits", "lane_runs"):                   # L610 cut 2: no such limit
+        assert not re.search(rf"\b{k} \d", line), f"the notice counts {k}: {line!r}"
     for item in RAISE_ITEMS + ("raise request", "the lead decides"):
         assert item in line, f"the notice does not carry {item!r}: {line!r}"
     return ctx
@@ -400,20 +403,12 @@ def _reach(rig: Rig, limit: str, aid: str) -> "tuple[int, int | None, float]":
         for _ in range(3):
             iu.assert_not_blocked(rig.read(aid), "a call under the limit")
         return 3, 3, T0
-    if limit == "commits":
-        for _ in range(2):
-            iu.assert_not_blocked(rig.bash(aid, COMMIT_C), "a commit under the limit")
-        return 2, 2, T0
-    if limit == "lane_runs":
-        for _ in range(2):
-            iu.assert_not_blocked(rig.bash(aid, LANE_LOCAL), "a lane run under the limit")
-        return 2, 2, T0
     for k in range(3):
         iu.assert_nothing(rig.read(aid, at=T0 + k * 10 * MIN), "a call under the limit")
     return 30, None, T0 + 30 * MIN
 
 
-@pytest.mark.parametrize("limit,line", [("tool_calls", "tool_calls=3"), ("commits", "commits=2"),
+@pytest.mark.parametrize("limit,line", [("tool_calls", "tool_calls=3"),
                                         ("active_min", "active_min=30")])
 def test_at_a_limit_every_call_but_sendmessage_is_denied(limit, line):
     """AC-3 `[deny-<limit>]` (D5, D6). The brief sets the limit low and the agent reaches it by
@@ -444,48 +439,64 @@ def test_at_a_limit_every_call_but_sendmessage_is_denied(limit, line):
                       "SendMessage at a limit")
 
 
-# The calls an agent at its lane limit still makes on the run it has (bug-488: full-0904 could
-# neither poll nor kill its one run; wd-6b could neither edit its test nor commit its summary).
-_AT_LANE_LIMIT = (
-    ("poll", "Bash", {"command": f"tail -5 {CLONE}/workflow/review-output/green-1m-run1.log"}),
-    ("kill", "Bash", {"command": "pkill -TERM -P 97441; kill -TERM 97441"}),
-    ("read", "Read", {"file_path": "/x/README.md"}),
-    ("edit", "Edit", {"file_path": "/x/tests/test_x.py", "old_string": "a", "new_string": "b"}),
+# L610 cut 2: the calls a lane_runs or commits limit used to stop (bug-488's lane deny, the
+# commits stop of after-240 and fix-626), now made far past any old count.
+_PAST_OLD_COUNTS = (
+    ("lane-local", "Bash", {"command": LANE_LOCAL}),
+    ("lane-mini", "Bash", {"command": LANE_MINI}),
     ("commit", "Bash", {"command": COMMIT_C}),
+    ("commit-and-lane", "Bash", {"command": COMMIT_AND_LANE}),
 )
+_RETIRED_CASES = [
+    # (case, the brief's first line, its amendments, the tool_calls limit, a retired key named)
+    ("old-dispatch-line", "limits: tool_calls=60 commits=1 lane_runs=1 active_min=600", None,
+     60, True),
+    ("old-amendment-line", "limits: tool_calls=60 active_min=600",
+     ("limits: lane_runs=0 commits=0",), 60, True),
+    ("class-defaults", None, None, 400, False),
+]
 
 
-def test_at_the_lane_limit_only_a_further_lane_start_is_denied():
-    """bug-488 (L590): at `lane_runs` the agent keeps every tool but a further lane start. A
-    poll of the run's log, a kill of it, a read, an edit and a commit pass and are counted; the
-    next lane start (local or mini, behind `timeout`) is denied with the limit, `n/max`, the
-    brief and the raise request, writes one `stop` row and is not counted, and a later lane
-    start writes a `denied` row; the calls after it still pass. Before the fix the first call
-    after the Nth run was denied, whatever it was."""
+@pytest.mark.parametrize("case,first,amend,mx,retired", _RETIRED_CASES,
+                         ids=[c[0] for c in _RETIRED_CASES])
+def test_a_lane_start_and_a_commit_past_any_old_count_are_allowed(case, first, amend, mx,
+                                                                  retired):
+    """L610 cut 2 (the user, 2026-12-08): there is no `lane_runs` or `commits` limit. An agent
+    past every old count (20 commits and 20 lane runs; the old build defaults were 30 and 12, and
+    the brief says 1 or 0) starts lane runs, local and mini, and commits, through the PreToolUse
+    dispatch: each call passes, prints nothing and is counted with its commit and lane marks
+    (the flow report's measures), and no stop row or failure is written. A brief that names a
+    retired key, in its dispatch line or an amendment, is told so ONCE, on its first call, in
+    one context line; the old line still parses. `tool_calls` still stops the agent."""
     rig = Rig()
-    aid = "lim-lane-only"
-    brief = rig.brief("lim-lane-only", brief_text(first="limits: lane_runs=2"))
-    rig.launch(aid, "lane-agent", brief=brief)
-    for _ in range(2):
-        iu.assert_not_blocked(rig.bash(aid, LANE_LOCAL), "a lane run under the limit")
-    for case, tool, ti in _AT_LANE_LIMIT:
-        before = len(rig.counts(aid))
-        iu.assert_not_blocked(rig.call(aid, tool, ti), f"{case} at the lane limit")
-        assert len(rig.counts(aid)) == before + 1, f"{case} at the lane limit was not counted"
-    assert rig.stops(aid) == [], f"a call that is no lane start stopped the agent: {rig.rows(aid)}"
-    before = len(rig.counts(aid))
-    out = iu.assert_denied(rig.bash(aid, LANE_MINI), "lane_runs 2/2", str(brief), "SendMessage")
-    reason = str(out.get("permissionDecisionReason"))
-    assert "[rmx limit] lane-agent:" in reason and "lane start is denied" in reason, reason[:400]
-    for item in RAISE_ITEMS:                       # L558: the request the lead judges
-        assert item in reason, f"the lane deny does not ask for {item!r}: {reason[:600]!r}"
-    assert len(rig.counts(aid)) == before, "a denied lane start was counted"
-    stops = rig.stops(aid)
-    assert [(r["stop"], r["n"], r["max"]) for r in stops] == [("lane_runs", 2, 2)], stops
-    iu.assert_denied(rig.bash(aid, LANE_LOCAL), "lane_runs 2/2")
-    assert len(rig.denied(aid)) == 1, f"a later lane start appends `denied`: {rig.rows(aid)[-3:]}"
-    iu.assert_not_blocked(rig.call(aid, *_AT_LANE_LIMIT[0][1:]), "a poll after a lane deny")
-    assert rig.dispatcher_failures() == [], "the lane path counted a failure"
+    aid = f"lim-l610-{case}"
+    brief = rig.brief(aid, brief_text(first=first, amendments=amend))
+    rig.launch(aid, f"{case}-agent", brief=brief)
+    rig.seed(aid, commits=20, lanes=20)
+    r = rig.read(aid)
+    if retired:
+        iu.assert_not_blocked(r, f"{case}: the first call")
+        ctx = str((iu.hso(r) or {}).get("additionalContext") or "")
+        assert ctx.startswith(f"[rmx limit] {case}-agent: "), ctx[:400]
+        line = ctx.split("\n", 1)[0]
+        for want in ("commits=", "lane_runs=", "no run limit", "ignored", str(brief)):
+            assert want in line, f"{case}: the retired-key line lacks {want!r}: {line!r}"
+    else:
+        iu.assert_nothing(r, f"{case}: the first call")
+    for what, tool, ti in _PAST_OLD_COUNTS:
+        before = rig.counts(aid)
+        iu.assert_nothing(rig.call(aid, tool, ti), f"{case}: {what} past every old count")
+        after = rig.counts(aid)
+        assert len(after) == len(before) + 1, f"{case}: {what} was not counted"
+        assert after[-1].get("commit") == ("commit" in what), (what, after[-1])
+        assert after[-1].get("lane") == ("lane" in what), (what, after[-1])
+    assert rig.stops(aid) == [] and rig.denied(aid) == [], rig.rows(aid)[-3:]
+    said = [r for r in rig.notices(aid) if r.get("notice") == "retired"]
+    assert len(said) == (1 if retired else 0), f"{case}: the retired line rows: {said}"
+    assert rig.dispatcher_failures() == [], f"{case}: a retired key counted a failure"
+    rig.seed(aid, plain=mx - len(rig.counts(aid)))
+    assert_limit_deny(rig.read(aid), limit="tool_calls", n=mx, mx=mx, brief=brief,
+                      name=f"{case}-agent")
 
 
 def test_the_first_call_after_a_stalled_ask_is_not_denied_for_the_wait():
@@ -578,8 +589,8 @@ def test_with_no_launch_row_the_build_defaults_apply():
 
 def test_the_class_comes_from_the_launch_subagent_type_not_the_teammates_name():
     """AC-5 (b) `[source-class]` (D4; mutant: `agent_type` as the class key). The review class
-    (ten types) stops at 10 commits; any other type, and a teammate named `ch-bsd` that was
-    launched as `ch-builder`, is build (30). A teammate's PreToolUse `agent_type` is its NAME,
+    (ten types) stops at 300 calls; any other type, and a teammate named `ch-bsd` that was
+    launched as `ch-builder`, is build (400). A teammate's PreToolUse `agent_type` is its NAME,
     so a review launch is denied under a name that looks like a builder."""
     rig = Rig()
     problems: "list[str]" = []
@@ -587,27 +598,28 @@ def test_the_class_comes_from_the_launch_subagent_type_not_the_teammates_name():
         aid = f"lim-rev-{k}"
         brief = rig.brief(f"lim-rev-{k}", brief_text())
         rig.launch(aid, f"builder-looking-{k}", brief=brief, subagent_type=st, form="teammate")
-        rig.seed(aid, commits=10)
+        rig.seed(aid, plain=300)
         out = iu.hso(rig.read(aid, agent_type=f"builder-looking-{k}"))
         if not (out and out.get("permissionDecision") == "deny"
-                and "commits 10/10" in str(out.get("permissionDecisionReason"))):
-            problems.append(f"{st}: a review type at 10 commits was not denied: {out}")
+                and "tool_calls 300/300" in str(out.get("permissionDecisionReason"))):
+            problems.append(f"{st}: a review type at 300 calls was not denied: {out}")
     for k, st in enumerate(("ch-builder", "general-purpose", "ch-implementer",
                             "something-new")):
         aid = f"lim-bld-{k}"
         brief = rig.brief(f"lim-bld-{k}", brief_text())
         rig.launch(aid, f"ch-bsd-lookalike-{k}", brief=brief, subagent_type=st,
                    form="teammate")
-        rig.seed(aid, commits=10)
+        rig.seed(aid, plain=300)
         r = rig.read(aid, agent_type="ch-bsd")
-        if r.stdout.strip():
-            problems.append(f"{st}: a build type at 10 commits was blocked: {r.stdout[:200]!r}")
+        if (iu.hso(r) or {}).get("permissionDecision"):
+            problems.append(f"{st}: a build type at 300 calls was blocked: {r.stdout[:200]!r}")
     assert not problems, "\n".join(problems)
 
 
 def test_the_class_defaults_are_the_table_in_d4():
-    """AC-5 `[source-defaults]` (D4's table, L411): build 400 calls / 30 commits / 12 lane runs
-    / 180 active min, review 300 / 10 / 6 / 120. One below each is allowed, at each is denied."""
+    """AC-5 `[source-defaults]` (D4's table, L411, less L610 cut 2's commits and lane runs):
+    build 400 calls / 180 active min, review 300 / 120. One below each is allowed, at each is
+    denied."""
     rig = Rig()
     problems: "list[str]" = []
 
@@ -615,9 +627,7 @@ def test_the_class_defaults_are_the_table_in_d4():
               step: float = 0.0, **seed) -> None:
         rig.launch(aid, f"name-{aid}", brief=rig.brief(aid, brief_text()), subagent_type=st)
         rig.seed(aid, step=step, **seed)
-        # bug-488: at the lane limit only a lane start is denied, so the lane probes start one
-        out = iu.hso(rig.bash(aid, LANE_LOCAL, at=at) if limit == "lane_runs"
-                     else rig.read(aid, at=at))
+        out = iu.hso(rig.read(aid, at=at))
         got = bool(out and out.get("permissionDecision") == "deny")
         if got != deny:
             problems.append(f"{aid} ({st}, {limit} {mx}): want "
@@ -629,14 +639,9 @@ def test_the_class_defaults_are_the_table_in_d4():
 
     ten = 10 * MIN
     probe("d-build-calls-under", "ch-builder", "tool_calls", 400, False, plain=399)
-    probe("d-build-lanes-under", "ch-builder", "lane_runs", 12, False, lanes=11)
-    probe("d-build-lanes-at", "ch-builder", "lane_runs", 12, True, lanes=12)
-    probe("d-build-commits-under", "ch-builder", "commits", 30, False, commits=29)
-    probe("d-build-commits-at", "ch-builder", "commits", 30, True, commits=30)
+    probe("d-build-calls-at", "ch-builder", "tool_calls", 400, True, plain=400)
     probe("d-rev-calls-under", "ch-bsd", "tool_calls", 300, False, plain=299)
     probe("d-rev-calls-at", "ch-bsd", "tool_calls", 300, True, plain=300)
-    probe("d-rev-lanes-under", "ch-bsd", "lane_runs", 6, False, lanes=5)
-    probe("d-rev-lanes-at", "ch-bsd", "lane_runs", 6, True, lanes=6)
     # active minutes: rows ten minutes apart, the call ten minutes after the last row, so the
     # sum is (rows) x 10: 170 / 180 for build, 110 / 120 for review
     probe("d-build-active-under", "ch-builder", "active_min", 180, False,
@@ -659,26 +664,24 @@ def test_the_briefs_first_limits_line_overrides_the_class_default(variant):
     rig = Rig()
     aid = f"lim-first-{variant}"
     if variant == "mid-brief":
-        text = brief_text(middle=("- limits: commits=1", "  limits: commits=1",
-                                  "`limits: commits=1`", "", "limits: commits=3", ""))
+        text = brief_text(middle=("- limits: tool_calls=1", "  limits: tool_calls=1",
+                                  "`limits: tool_calls=1`", "", "limits: tool_calls=3", ""))
     elif variant == "other-keys-keep":
-        text = brief_text(first="limits: tool_calls=100")
+        text = brief_text(first="limits: active_min=1000")
     else:
-        text = brief_text(first="limits: commits=3")
+        text = brief_text(first="limits: tool_calls=3")
     path = rig.brief(f"lim-first-{variant}", text)
     ref = "workflow/agents/" + path.name if variant == "relative" else path
     rig.launch(aid, f"{variant}-agent", brief=ref)
     if variant == "other-keys-keep":
-        rig.seed(aid, lanes=11)
-        iu.assert_not_blocked(rig.read(aid), "11 lane runs under the kept default of 12")
-        rig.seed(aid, lanes=1)
-        iu.assert_denied(rig.bash(aid, LANE_LOCAL), "lane_runs 12/12")
+        rig.seed(aid, plain=399)
+        iu.assert_not_blocked(rig.read(aid), "399 calls under the kept default of 400")
+        assert_limit_deny(rig.read(aid), limit="tool_calls", n=400, mx=400, brief=ref)
         return
-    rig.seed(aid, commits=2)
-    iu.assert_not_blocked(rig.read(aid), "2 commits under `commits=3`")
-    rig.seed(aid, commits=1)
+    rig.seed(aid, plain=2)
+    iu.assert_not_blocked(rig.read(aid), "2 calls under `tool_calls=3`")
     r = rig.read(aid)
-    assert_limit_deny(r, limit="commits", n=3, mx=3, brief=ref)
+    assert_limit_deny(r, limit="tool_calls", n=3, mx=3, brief=ref)
     assert rig.dispatcher_failures() == [], (
         "an indented or list-item `limits:` text is not a misplaced limits line")
 
@@ -689,14 +692,14 @@ def test_a_line_below_amendments_raises_a_limit_and_the_last_line_wins():
     counts and the brief); a second amendment line for the same key wins over the first."""
     rig = Rig()
     aid = "lim-amend"
-    brief = rig.brief("lim-amend", brief_text(first="limits: commits=3"))
+    brief = rig.brief("lim-amend", brief_text(first="limits: tool_calls=3"))
     rig.launch(aid, "amend-agent", brief=brief)
-    rig.seed(aid, commits=3)
-    assert_limit_deny(rig.read(aid), limit="commits", n=3, mx=3, brief=brief)
-    brief.write_text(brief.read_text() + "\nlimits: commits=6\n", encoding="utf-8")
-    iu.assert_nothing(rig.read(aid), "after an amendment raised commits to 6")
-    brief.write_text(brief.read_text() + "\nlimits: commits=3\n", encoding="utf-8")
-    assert_limit_deny(rig.read(aid), limit="commits", n=3, mx=3, brief=brief)
+    rig.seed(aid, plain=3)
+    assert_limit_deny(rig.read(aid), limit="tool_calls", n=3, mx=3, brief=brief)
+    brief.write_text(brief.read_text() + "\nlimits: tool_calls=6\n", encoding="utf-8")
+    iu.assert_nothing(rig.read(aid), "after an amendment raised tool_calls to 6")
+    brief.write_text(brief.read_text() + "\nlimits: tool_calls=3\n", encoding="utf-8")
+    assert_limit_deny(rig.read(aid), limit="tool_calls", n=4, mx=3, brief=brief)
     assert rig.dispatcher_failures() == [], "an amendment line is not a failure"
 
 
@@ -710,26 +713,30 @@ def test_the_near_limit_notice_is_given_once_per_limit_and_a_raise_rearms_it():
     notice is one `{notice, n, max}` row, and no notice row is a counted call."""
     rig = Rig()
     aid = "lim-near"
-    brief = rig.brief("lim-near", brief_text(first="limits: commits=5 lane_runs=10"))
+    brief = rig.brief("lim-near", brief_text(first="limits: tool_calls=10 active_min=100"))
     rig.launch(aid, "near-agent", brief=brief)
-    rig.seed(aid, commits=3)
-    iu.assert_nothing(rig.read(aid), "3 of 5 commits: under 80%")
-    rig.seed(aid, commits=1)
-    assert_near_notice(rig.read(aid), "near-agent", "commits",
-                       {"commits": "4/5", "lane_runs": "0/10", "tool_calls": "5/400"})
-    iu.assert_nothing(rig.read(aid), "the call after the commits notice")
-    rig.seed(aid, lanes=8)
-    assert_near_notice(rig.read(aid), "near-agent", "lane_runs",
-                       {"commits": "4/5", "lane_runs": "8/10"})
-    iu.assert_nothing(rig.read(aid), "the call after the lane_runs notice")
-    brief.write_text(brief.read_text() + "\nlimits: commits=10\n", encoding="utf-8")
-    iu.assert_nothing(rig.read(aid), "4 of 10 commits after the raise: under 80%")
-    rig.seed(aid, commits=4)
-    assert_near_notice(rig.read(aid), "near-agent", "commits", {"commits": "8/10"})
-    iu.assert_nothing(rig.read(aid), "the call after the re-armed notice")
+    rig.seed(aid, plain=7)
+    iu.assert_nothing(rig.read(aid), "7 of 10 calls: under 80%")
+    assert_near_notice(rig.read(aid), "near-agent", "tool_calls",
+                       {"tool_calls": "8/10", "active_min": "0/100"})
+    iu.assert_nothing(rig.read(aid), "the call after the tool_calls notice")
+    brief.write_text(brief.read_text() + "\nlimits: tool_calls=40\n", encoding="utf-8")
+    iu.assert_nothing(rig.read(aid), "10 of 40 calls after the raise: under 80%")
+    # eight calls ten minutes apart: 80 active minutes, 80% of active_min=100
+    rig.seed(aid, plain=8, t=T0 + 10 * MIN, step=10 * MIN)
+    late = T0 + 80 * MIN
+    assert_near_notice(rig.read(aid, at=late), "near-agent", "active_min",
+                       {"tool_calls": "19/40", "active_min": "80/100"})
+    iu.assert_nothing(rig.read(aid, at=late), "the call after the active_min notice")
+    brief.write_text(brief.read_text() + "\nlimits: active_min=200\n", encoding="utf-8")
+    iu.assert_nothing(rig.read(aid, at=late), "80 of 200 active minutes after the raise")
+    rig.seed(aid, plain=10, t=late)
+    assert_near_notice(rig.read(aid, at=late), "near-agent", "tool_calls",
+                       {"tool_calls": "32/40", "active_min": "80/200"})
+    iu.assert_nothing(rig.read(aid, at=late), "the call after the re-armed notice")
     got = [(r["notice"], r["n"], r["max"]) for r in rig.notices(aid)]
-    assert got == [("commits", 4, 5), ("lane_runs", 8, 10), ("commits", 8, 10)], got
-    assert len(rig.counts(aid)) == 16 + 8, "a notice row was read as a counted call"
+    assert got == [("tool_calls", 8, 10), ("active_min", 80, 100), ("tool_calls", 32, 40)], got
+    assert len(rig.counts(aid)) == 25 + 9, "a notice row was read as a counted call"
     assert rig.dispatcher_failures() == [], "the notice path counted a failure"
 
 
@@ -741,14 +748,14 @@ def test_the_near_limit_notice_rides_with_a_context_and_waits_out_a_gate(case):
     rig = (Rig(samples=("sample-context",)) if case == "context-unit"
            else Rig(units=("dispatch-gate-any",)))
     aid = f"lim-near-{case}"
-    brief = rig.brief(aid, brief_text(first="limits: commits=5"))
+    brief = rig.brief(aid, brief_text(first="limits: tool_calls=5"))
     rig.launch(aid, f"{case}-agent", brief=brief)
-    rig.seed(aid, commits=4)
+    rig.seed(aid, plain=4)
     if case == "context-unit":
         edit = {"file_path": str(rig.proj / "migrations" / "0007_add.sql"),
                 "old_string": "a", "new_string": "b"}
-        ctx = assert_near_notice(rig.call(aid, "Edit", edit), f"{case}-agent", "commits",
-                                 {"commits": "4/5"})
+        ctx = assert_near_notice(rig.call(aid, "Edit", edit), f"{case}-agent", "tool_calls",
+                                 {"tool_calls": "4/5"})
         assert "SAMPLE-CONTEXT-TEXT" in ctx.split("\n", 1)[1], (
             f"the unit's context is not after the notice: {ctx[:800]!r}")
     else:
@@ -756,9 +763,9 @@ def test_the_near_limit_notice_rides_with_a_context_and_waits_out_a_gate(case):
         iu.assert_denied(first, "DISPATCH-GATE-TEXT")
         assert "near a run limit" not in first.stdout.decode(), "the notice rode with a gate"
         assert rig.notices(aid) == [], "a notice row for a notice the gate hid"
-        assert_near_notice(rig.bash(aid, "launchit --now"), f"{case}-agent", "commits",
-                           {"commits": "4/5"})
-    assert [r["notice"] for r in rig.notices(aid)] == ["commits"], rig.rows(aid)[-3:]
+        assert_near_notice(rig.bash(aid, "launchit --now"), f"{case}-agent", "tool_calls",
+                           {"tool_calls": "4/5"})
+    assert [r["notice"] for r in rig.notices(aid)] == ["tool_calls"], rig.rows(aid)[-3:]
 
 
 @pytest.mark.parametrize("where", ["no-amendments-section", "above-the-section"])
@@ -769,15 +776,15 @@ def test_a_later_line_outside_the_amendments_is_ignored_and_counted(where):
     rig = Rig()
     aid = f"lim-misplaced-{where}"
     if where == "above-the-section":
-        text = brief_text(first="limits: commits=3", middle=("limits: commits=9", ""))
+        text = brief_text(first="limits: tool_calls=3", middle=("limits: tool_calls=9", ""))
     else:
-        text = ("# Brief: limits probe {#root}\n\nlimits: commits=3\n\nMore text.\n\n"
-                "limits: commits=9\n")
+        text = ("# Brief: limits probe {#root}\n\nlimits: tool_calls=3\n\nMore text.\n\n"
+                "limits: tool_calls=9\n")
     brief = rig.brief(f"lim-misplaced-{where}", text)
     rig.launch(aid, "misplaced-agent", brief=brief)
-    rig.seed(aid, commits=3)
+    rig.seed(aid, plain=3)
     r = rig.read(aid)
-    assert_limit_deny(r, limit="commits", n=3, mx=3, brief=brief)
+    assert_limit_deny(r, limit="tool_calls", n=3, mx=3, brief=brief)
     rows = rig.dispatcher_failures()
     assert len(rows) == 1, f"want ONE counted failure for the misplaced line: {rows}"
 
@@ -791,7 +798,7 @@ def test_a_subagent_cannot_edit_its_own_brief():
     not touched by the step; the same Edit from the main session gets nothing from this step."""
     rig = Rig()
     aid = "lim-ownbrief"
-    brief = rig.brief("lim-ownbrief", brief_text(first="limits: commits=3"))
+    brief = rig.brief("lim-ownbrief", brief_text(first="limits: tool_calls=30"))
     rig.launch(aid, "ownbrief-agent", brief=brief)
     other = rig.proj / "README.md"
     dotdot = rig.proj / "workflow" / "agents" / ".." / "agents" / brief.name
@@ -802,13 +809,14 @@ def test_a_subagent_cannot_edit_its_own_brief():
              ("Edit", "file_path", "workflow/agents/" + brief.name)]
     problems: "list[str]" = []
     for tool, key, path in forms:
-        ti = {key: path, "old_string": "limits: commits=3", "new_string": "limits: commits=99"}
+        ti = {key: path, "old_string": "limits: tool_calls=30",
+              "new_string": "limits: tool_calls=99"}
         if tool == "MultiEdit":
             ti = {key: path, "edits": [{"old_string": "a", "new_string": "b"}]}
         if tool == "Write":
-            ti = {key: path, "content": "limits: commits=99\n"}
+            ti = {key: path, "content": "limits: tool_calls=99\n"}
         if tool == "NotebookEdit":
-            ti = {key: path, "new_source": "limits: commits=99"}
+            ti = {key: path, "new_source": "limits: tool_calls=99"}
         out = iu.hso(rig.call(aid, tool, ti, cwd=rig.proj))
         reason = str((out or {}).get("permissionDecisionReason"))
         if not (out and out.get("permissionDecision") == "deny"
@@ -817,7 +825,7 @@ def test_a_subagent_cannot_edit_its_own_brief():
         elif not all(item in reason for item in RAISE_ITEMS):       # L558
             problems.append(f"{tool} {path}: the deny does not ask for a raise request: {out}")
     assert not problems, "\n".join(problems)
-    assert brief.read_text() == brief_text(first="limits: commits=3"), "the brief was changed"
+    assert brief.read_text() == brief_text(first="limits: tool_calls=30"), "the brief was changed"
     iu.assert_nothing(rig.call(aid, "Edit", {"file_path": str(other), "old_string": "a",
                                              "new_string": "b"}), "an Edit of another file")
     main = rig.call(None, "Edit", {"file_path": str(brief), "old_string": "a",
@@ -847,13 +855,13 @@ def test_a_gated_call_is_not_counted_and_its_retry_is():
 @pytest.mark.parametrize("case", ["limits-dir-unwritable", "malformed-value", "unreadable-brief"])
 def test_a_limits_failure_allows_the_call_and_is_counted(case):
     """AC-8 `[fail-open-<case>]` (D9; mutant: a failure that denies): a fresh `agents/limits/`
-    at mode 0555, `limits: commits=lots`, and a brief path that cannot be read each exit 0 with
-    no deny and write ONE `hook_failures` row of kind `dispatcher`. In the `lots` case `commits`
-    keeps its default: the same agent at 30 commits is denied, and the bad line is not said
-    again (bug-548: said once per agent, not on every call)."""
+    at mode 0555, `limits: tool_calls=lots`, and a brief path that cannot be read each exit 0
+    with no deny and write ONE `hook_failures` row of kind `dispatcher`. In the `lots` case
+    `tool_calls` keeps its default: the same agent at 400 calls is denied, and the bad line is
+    not said again (bug-548: said once per agent, not on every call)."""
     rig = Rig()
     aid = f"lim-fail-{case}"
-    text = brief_text(first="limits: commits=lots" if case == "malformed-value" else None)
+    text = brief_text(first="limits: tool_calls=lots" if case == "malformed-value" else None)
     brief = rig.brief(f"lim-fail-{case}", text)
     rig.launch(aid, f"{case}-agent", brief=brief)
     before = len(rig.dispatcher_failures())
@@ -875,36 +883,36 @@ def test_a_limits_failure_allows_the_call_and_is_counted(case):
     assert len(rows) == 1, (f"{case}: want ONE dispatcher failure row, got {rows}; stderr "
                             f"{r.stderr.decode()[-500:]!r}")
     if case == "malformed-value":
-        rig.seed(aid, commits=30)
+        rig.seed(aid, plain=399)
         before = len(rig.dispatcher_failures())
         r2 = rig.read(aid)
-        assert_limit_deny(r2, limit="commits", n=30, mx=30, brief=brief)
+        assert_limit_deny(r2, limit="tool_calls", n=400, mx=400, brief=brief)
         assert len(rig.dispatcher_failures()) - before == 0, (
             "bug-548: the bad limits line is said again on a later call")
 
 
 # ---- bug-548: 0 is none allowed, and a bad limits line never stops the agent's rules ---------
 
-@pytest.mark.parametrize("case", ["lane-runs-zero", "lane-runs-malformed", "bad-then-amended"])
+@pytest.mark.parametrize("case", ["tool-calls-zero", "tool-calls-malformed", "bad-then-amended"])
 def test_a_limits_line_of_zero_or_a_bad_value_keeps_the_rules_running(case):
     """bug-548 (seen 3: perf-relform, leak-audit/arch-586/arch-130, arch-cf2a), through the
     PreToolUse rules dispatch for an agent whose brief holds the line, with a context unit
-    installed (`sample-context`, an Edit of a migration). `lane-runs-zero`: `lane_runs=0` is none allowed:
-    the first lane start is denied (`lane_runs 0/0`), the Edit still gets the unit's context, and
-    nothing is counted as a failure. `lane-runs-malformed`: `lane_runs=x` is said once (one
-    dispatcher failure, naming the line), the Edit gets the unit's context, a second call says
-    nothing more, and `lane_runs` keeps its class default (a lane start passes). `zero-then-
-    amended`: the dispatch line's `lane_runs=x` and an amendment's `lane_runs=1`: the amendment
-    decides, no problem is said, the first lane start passes and the second is denied (1/1).
-    Before the fix, `lane_runs=0` was refused, fell to the default 12, and every call counted a
-    failure."""
+    installed (`sample-context`, an Edit of a migration). `tool-calls-zero`: `tool_calls=0` is
+    none allowed: the first call is denied (`tool_calls 0/0`), and nothing is counted as a
+    failure. `tool-calls-malformed`: `tool_calls=x` is said once (one dispatcher failure, naming
+    the line), the Edit gets the unit's context, a second call says nothing more, and
+    `tool_calls` keeps its class default. `bad-then-amended`: the dispatch line's `tool_calls=x`
+    and an amendment's `tool_calls=2`: the amendment decides, no problem is said, the Edit gets
+    the unit's context, the second call passes and the third is denied (2/2). Before the fix a
+    0 was refused, fell to the default, and every call counted a failure. (The sightings were
+    on `lane_runs`, which L610 cut 2 retired; the parse is the same for every key.)"""
     rig = Rig(samples=("sample-context",))
     aid = f"lim-548-{case}"
-    first = {"lane-runs-zero": "limits: lane_runs=0",
-             "lane-runs-malformed": "limits: lane_runs=x commits=5",
-             "bad-then-amended": "limits: lane_runs=x"}[case]
+    first = {"tool-calls-zero": "limits: tool_calls=0",
+             "tool-calls-malformed": "limits: tool_calls=x active_min=500",
+             "bad-then-amended": "limits: tool_calls=x"}[case]
     brief = rig.brief(aid, brief_text(first=first, amendments=(
-        ("limits: lane_runs=1",) if case == "bad-then-amended" else None)))
+        ("limits: tool_calls=2",) if case == "bad-then-amended" else None)))
     rig.launch(aid, f"{case}-agent", brief=brief)
     edit = {"file_path": str(rig.proj / "migrations" / "0007_add.sql"),
             "old_string": "a", "new_string": "b"}
@@ -916,20 +924,22 @@ def test_a_limits_line_of_zero_or_a_bad_value_keeps_the_rules_running(case):
         assert "SAMPLE-CONTEXT-TEXT" in str((out or {}).get("additionalContext") or ""), (
             f"{case}: the agent's rules did not run {when} (no unit context): {out}")
 
-    if case == "lane-runs-malformed":
+    if case == "tool-calls-zero":
+        assert_limit_deny(rig.call(aid, "Edit", edit), limit="tool_calls", n=0, mx=0,
+                          brief=brief)
+    elif case == "tool-calls-malformed":
         unit_runs("with the bad line")
         fails = rig.dispatcher_failures()[before:]
-        assert len(fails) == 1 and "lane_runs=x" in str(fails[0].get("stderr")), fails
+        assert len(fails) == 1 and "tool_calls=x" in str(fails[0].get("stderr")), fails
         iu.assert_not_blocked(rig.read(aid), "a second call")
         assert len(rig.dispatcher_failures()) - before == 1, "bug-548: the line is said twice"
-        iu.assert_not_blocked(rig.bash(aid, LANE_LOCAL), "lane_runs keeps its default")
+        rig.seed(aid, plain=398)
+        assert_limit_deny(rig.read(aid), limit="tool_calls", n=400, mx=400, brief=brief)
         return
-    if case == "lane-runs-zero":
-        iu.assert_denied(rig.bash(aid, LANE_LOCAL), "lane_runs 0/0", "lane start is denied")
     else:
-        iu.assert_not_blocked(rig.bash(aid, LANE_LOCAL), "the amendment's one lane run")
-        iu.assert_denied(rig.bash(aid, LANE_MINI), "lane_runs 1/1")
-    unit_runs("after the lane deny")
+        unit_runs("under the amendment's limit")
+        iu.assert_not_blocked(rig.read(aid), "the amendment's second call")
+        assert_limit_deny(rig.read(aid), limit="tool_calls", n=2, mx=2, brief=brief)
     assert rig.dispatcher_failures()[before:] == [], "a failure was counted"
 
 
@@ -940,9 +950,9 @@ def test_the_off_file_switches_counting_and_denying_off():
     not denied and no row is written; remove the file and the deny is back."""
     rig = Rig()
     aid = "lim-off"
-    brief = rig.brief("lim-off", brief_text(first="limits: commits=3"))
+    brief = rig.brief("lim-off", brief_text(first="limits: tool_calls=3"))
     rig.launch(aid, "off-agent", brief=brief)
-    rig.seed(aid, commits=3)
+    rig.seed(aid, plain=3)
     off = rig.agents / "limits.off"
     off.write_text("", encoding="utf-8")
     seeded = rig.rows(aid)
@@ -950,7 +960,7 @@ def test_the_off_file_switches_counting_and_denying_off():
     iu.assert_nothing(rig.bash(aid, COMMIT_C), "a commit with the off file present")
     assert rig.rows(aid) == seeded, "the step wrote a row while the off file existed"
     off.unlink()
-    assert_limit_deny(rig.read(aid), limit="commits", n=3, mx=3, brief=brief)
+    assert_limit_deny(rig.read(aid), limit="tool_calls", n=3, mx=3, brief=brief)
 
 
 # ---- D12: the reap ---------------------------------------------------------------------------
@@ -992,36 +1002,95 @@ def _seed_stop(rig: Rig, aid: str, *, limit: str, n: int, mx: int, t: float,
 
 def test_snapshot_prints_a_limit_line_per_agent_near_or_at_a_limit():
     """AC-10 `[lead-sees]` (D10): `scripts/utilization.py snapshot --store <store>` prints one
-    line per agent that reached 80% of any limit or is stopped, `limit <name>: calls a/b commits
-    c/d lanes e/f active g/h min[, stopped <limit> since <ts>, denied k]`; an agent below 80%
-    gets none; `limits off` appears when the off switch exists."""
+    line per agent that reached 80% of any limit or is stopped, `limit <name>: calls a/b active
+    g/h min[, stopped <limit> since <ts>, denied k]`; an agent below 80% gets none; `limits off`
+    appears when the off switch exists. L610 cut 2: no line counts commits or lanes, and an
+    agent whose old brief names `commits=1 lane_runs=1` and is past both gets no line and no
+    problem."""
     rig = Rig()
     now = time.time()
-    stopped = rig.brief("snap-stopped", brief_text(first="limits: commits=3"))
+    stopped = rig.brief("snap-stopped", brief_text(first="limits: tool_calls=3"))
     rig.launch("lim-snap-stopped", "snap-stopped", brief=stopped)
-    rig.seed("lim-snap-stopped", commits=3, t=now - 600)
-    _seed_stop(rig, "lim-snap-stopped", limit="commits", n=3, mx=3, t=now - 590, denied=2)
+    rig.seed("lim-snap-stopped", plain=3, t=now - 600)
+    _seed_stop(rig, "lim-snap-stopped", limit="tool_calls", n=3, mx=3, t=now - 590, denied=2)
     rig.launch("lim-snap-near", "snap-near", brief=rig.brief("snap-near", brief_text()))
-    rig.seed("lim-snap-near", commits=24, t=now - 600)
+    rig.seed("lim-snap-near", plain=320, t=now - 600)
     rig.launch("lim-snap-quiet", "snap-quiet", brief=rig.brief("snap-quiet", brief_text()))
     rig.seed("lim-snap-quiet", plain=1, t=now - 600)
+    old = rig.brief("snap-old", brief_text(
+        first="limits: tool_calls=400 commits=1 lane_runs=1 active_min=180"))
+    rig.launch("lim-snap-old", "snap-old", brief=old)
+    rig.seed("lim-snap-old", commits=5, lanes=5, t=now - 600)
     r = util("snapshot", "--store", rig.root)
     assert r.returncode == 0, (r.returncode, r.stderr[-800:])
     lines = [ln.strip() for ln in r.stdout.splitlines() if ln.strip().startswith("limit ")]
     num = r"\d+(?:\.\d+)?"
-    pat = (r"limit snap-stopped: calls 3/400 commits 3/3 lanes 0/12 active " + num
-           + r"/180 min, stopped commits since \S+, denied 2")
+    pat = (r"limit snap-stopped: calls 3/3 active " + num
+           + r"/180 min, stopped tool_calls since \S+, denied 2")
     assert any(re.fullmatch(pat, ln) for ln in lines), (
         f"no stopped-agent limit line matching /{pat}/ in {lines}\n{r.stdout[-1500:]}")
     near = [ln for ln in lines if ln.startswith("limit snap-near:")]
     assert len(near) == 1 and re.fullmatch(
-        r"limit snap-near: calls 24/400 commits 24/30 lanes 0/12 active " + num + r"/180 min",
-        near[0]), f"the 80% agent's line: {near}"
+        r"limit snap-near: calls 320/400 active " + num + r"/180 min", near[0]), (
+        f"the 80% agent's line: {near}")
     assert not [ln for ln in lines if "snap-quiet" in ln], "an agent below 80% got a line"
+    assert not [ln for ln in lines if "snap-old" in ln], "a retired limit gave a line"
+    assert not [ln for ln in lines if "commits" in ln or "lanes" in ln], lines
+    assert "unreadable source" not in r.stdout, r.stdout[-800:]
     assert "limits off" not in r.stdout
     (rig.agents / "limits.off").write_text("", encoding="utf-8")
     off = util("snapshot", "--store", rig.root)
     assert "limits off" in off.stdout, off.stdout[-800:]
+
+
+# The process table of bug-397's sighting: each slot user keeps idle macOS per-user agents for
+# days, a lane run is `lane-local.sh` -> `sudo -u rmxtest<N>` -> `bash -c` -> `lockf` -> python.
+_SLOT_PS = "\n".join([
+    "    1     0 root      0.0   1024 14-00:00:00 0:10.00 /sbin/launchd",
+    "  500     1 rmxtest1  0.0   2048 14-02:03:04 0:01.00 /usr/sbin/distnoted agent",
+    "  501     1 rmxtest1  0.1   2048 14-02:03:04 0:01.00 /usr/sbin/cfprefsd agent",
+    "  502     1 rmxtest1  0.0   2048 3-02:03:04 0:01.00 /usr/libexec/lsd",
+    "  503     1 rmxtest1  0.0   2048 3-02:03:04 0:01.00 /usr/libexec/trustd --agent",
+    "  600     1 tholley   0.1   4096 05:00 0:00.10 /bin/bash scripts/lane-local.sh "
+    "/Volumes/x/repo abc1234 g9 tests/test_x.py",
+    "  601   600 root      0.0   2048 05:00 0:00.01 sudo -n -H -u rmxtest2 bash -c cd /tmp",
+    "  602   601 rmxtest2  0.0   2048 05:00 0:00.01 bash -c cd /tmp",
+    "  603   602 rmxtest2  0.0   2048 05:00 0:00.01 /usr/bin/lockf /tmp/slot2.lock env",
+    "  604   603 rmxtest2 90.0  99999 04:59 1:00.00 /x/.venv-eval/bin/python -m "
+    + "py" + "test tests/test_x.py",
+    "  605     1 rmxtest2  0.0   2048 14-02:03:04 0:01.00 /usr/sbin/distnoted agent",
+    "  700     1 tholley   0.1   4096 00:05 0:00.10 /bin/bash scripts/lane-local.sh "
+    "/Volumes/x/repo def5678 g9b tests/test_y.py",
+    "  701   700 root      0.0   2048 00:05 0:00.01 sudo -n -H -u rmxtest3 bash -c cd /tmp",
+    "  702   701 rmxtest3  0.0   2048 00:05 0:00.01 bash -c cd /tmp",
+    "  800     1 rmxtest5  2.0  65536 01:00:00 0:30.00 /x/bin/python -m refmatrix daemon serve",
+    "  900     1 rmxtest6  0.0   2048 9-00:00:00 0:01.00 /usr/libexec/secd",
+    "  901     1 rmxtest6  0.0   2048 9-00:00:00 0:01.00 /usr/libexec/containermanagerd",
+    "  902     1 rmxtest7  0.0   2048 9-00:00:00 0:01.00 /usr/sbin/distnoted agent",
+]) + "\n"
+
+
+def test_snapshot_reads_a_slot_busy_only_for_lane_work(tmp_path):
+    """bug-397: `utilization.py snapshot` read every slot busy, always, because each slot user
+    keeps idle macOS per-user agents (`distnoted`, `cfprefsd`, `lsd`, `trustd`, `secd`,
+    `containermanagerd`). A slot is busy only for a process that descends from a lane script
+    (slot 3: the lane's `bash -c`, no python yet) or is a python / rmx process (slot 2's test,
+    slot 5's lone daemon); slots 1, 6 and 7 with only agents are idle. `ps` is faked (a process
+    boundary, mock registry): a test cannot start processes as another slot user."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    (tmp_path / "ps.txt").write_text(_SLOT_PS, encoding="utf-8")
+    fake = bin_dir / "ps"
+    fake.write_text(f"#!/bin/sh\nexec cat '{tmp_path / 'ps.txt'}'\n", encoding="utf-8")
+    fake.chmod(0o755)
+    store = tmp_path / "store"
+    store.mkdir()
+    r = util("snapshot", "--json", "--store", store,
+             PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+    assert r.returncode == 0, (r.returncode, r.stderr[-800:])
+    slots = json.loads(r.stdout)["slots"]
+    assert slots == {"1": "idle", "2": "busy", "3": "busy", "4": "idle", "5": "busy",
+                     "6": "idle", "7": "idle"}, slots
 
 
 def _start_watch(rig: Rig, tmp: Path, *args, name: str = "watch", until: int = 10, **extra):
@@ -1046,7 +1115,7 @@ def test_watch_exits_on_a_stop_row_written_after_it_started_not_on_an_old_one(tm
     rig = Rig()
     now = time.time()
     rig.launch("lim-watch-old", "watch-old", brief=rig.brief("watch-old", brief_text()))
-    _seed_stop(rig, "lim-watch-old", limit="commits", n=3, mx=3, t=now - 300)
+    _seed_stop(rig, "lim-watch-old", limit="tool_calls", n=3, mx=3, t=now - 300)
     p, log = _start_watch(rig, tmp_path, name="old", until=8)
     out, err = p.communicate(timeout=240)
     assert p.returncode == 0, (f"a stop row present before the watch started ended it: exit "
@@ -1062,7 +1131,7 @@ def test_watch_exits_on_a_stop_row_written_after_it_started_not_on_an_old_one(tm
             pytest.fail(f"the watch ended before its first sample: exit {p.returncode}\n"
                         f"{out[-800:]}\n{err[-800:]}")
         rig.lim_file("lim-watch-new").parent.mkdir(parents=True, exist_ok=True)
-        _seed_stop(rig, "lim-watch-new", limit="commits", n=3, mx=3, t=time.time())
+        _seed_stop(rig, "lim-watch-new", limit="tool_calls", n=3, mx=3, t=time.time())
         out, err = p.communicate(timeout=240)
     finally:
         if p.poll() is None:
@@ -1240,11 +1309,12 @@ def test_watch_stops_on_an_agent_idle_on_a_queued_completion(tmp_path, minutes, 
 _HOLD_CASES = [
     # (case, brief text or None for a brief that does not exist, held?)
     ("no-line", brief_text(), True),
-    ("line-only-in-a-fence", brief_text(middle=("```", "limits: commits=3", "```", "")), True),
-    ("indented-or-quoted-line", brief_text(middle=("  limits: commits=3",
-                                                   "`limits: commits=3`", "")), True),
+    ("line-only-in-a-fence", brief_text(middle=("```", "limits: tool_calls=3", "```", "")),
+     True),
+    ("indented-or-quoted-line", brief_text(middle=("  limits: tool_calls=3",
+                                                   "`limits: tool_calls=3`", "")), True),
     ("missing-brief", None, True),
-    ("first-line", brief_text(first="limits: commits=3"), False),
+    ("first-line", brief_text(first="limits: tool_calls=3"), False),
     ("line-below-amendments", brief_text(amendments=("limits: tool_calls=50",)), False),
 ]
 
@@ -1294,8 +1364,7 @@ def test_the_leads_dispatch_is_held_until_its_brief_states_its_limits(case, text
     if not held:
         _assert_passes_the_hold(r, f"{case} ({ref}): a brief that states its limits")
         return
-    out = iu.assert_denied(r, f"{name}.md", "limits: tool_calls=N commits=N lane_runs=N "
-                           "active_min=N")
+    out = iu.assert_denied(r, f"{name}.md", "limits: tool_calls=N active_min=N")
     raw = r.stdout.decode("utf-8", "replace") + r.stderr.decode("utf-8", "replace")
     assert '"ask"' not in raw, f"{case}: the hold used an ask: {raw[:400]!r}"
     assert "L416" in str(out.get("permissionDecisionReason")), out
@@ -1324,7 +1393,7 @@ def test_the_hold_reads_only_the_first_brief_the_prompt_names():
     and the reverse order is held."""
     rig = Rig()
     _spend_the_gate(rig)
-    rig.brief("hold-good", brief_text(first="limits: commits=3"))
+    rig.brief("hold-good", brief_text(first="limits: tool_calls=3"))
     rig.brief("hold-bad", brief_text())
     good, bad = "workflow/agents/hold-good.md", "workflow/agents/hold-bad.md"
     _assert_passes_the_hold(_dispatch(rig, f"Brief {good}; the previous agent's was {bad}."),
