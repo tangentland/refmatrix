@@ -82,7 +82,9 @@ Runs:
   - mutant b `9145f3e6` (`chg-rounds-mut-b`): `rounds >= MAX_ROUNDS`, deny at 4: killed, 3
     failed 2 passed (`rounds-mut-b.log`): `[three-a]`, `[raises-not-rounds]`, `[fenced-a9]`, each E
     `Edit at 4 rounds or fewer: blocked: … rounds 4/4`.
-- `rounds-guards` (the final run, the repo guards on, L609): GUARDS.
+- `rounds-guards` at `02049416` (lane-local, the repo guards on by default: the final run,
+  L609), `tests/test_agent_limits.py` plus the guards: 1009 passed, 1 xfailed in 977.70 s,
+  exit 0 (`workflow/review-output/rounds-guards.log`, gitignored).
 
 {#tests-body}
 
