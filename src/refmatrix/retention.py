@@ -177,7 +177,19 @@ def rotate_at(root: "Path | str") -> "int | None":
             return None
     except OSError:
         return None
-    return segment_bytes()
+    try:
+        return segment_bytes()
+    except ValueError as e:
+        # a malformed knob never fails the append it rides on: said once, nothing closes
+        # until it is fixed (the tick's run says it too, per class)
+        global _knob_said
+        if not _knob_said:
+            _knob_said = True
+            _say(f"telemetry retention: {e}; no segment closes on an append until it is fixed")
+        return None
+
+
+_knob_said = False
 
 
 def raise_event(root: Path, cls: str, seg: Path, reason: str) -> None:
