@@ -67,3 +67,11 @@ spec only, say so, and the lead dispatches a RED agent. No `src/` change. Read
 limits: tool_calls=250 active_min=180
 
 ## Amendments {#amendments}
+- **Ruling (2026-12-08, the lead, on your ask 1; the user chose (a), L617; not a round):** 36.5
+  IS the agent-start pack. Amend I1.g's spec in place (`workflow/plans/task-agent-start-context.md`:
+  the split block replaces D2's block 3 and D4's recall step; D5, D6 and D8 amended to match),
+  built as one feature in 0.95.0 or later and measured live after it ships. POP row 3 now
+  points at 36.5 (I1.g left row 7). My brief's "on I1.g's existing pack" was wrong: there is
+  none. RED is well over 8 rows, so write the spec only, with its RED list (each row's entry
+  point, state and expected E line); a RED agent writes the tests. Keep AC-6b, AC-6c and AC-10
+  and say where i1g-early-B1 and G1 close.
