@@ -439,8 +439,13 @@ def test_a_prose_wikilink_mentions_the_node_it_resolves_to(tmp_path, monkeypatch
                                  f"{r.output}\n{r.exception!r}"
         return r.output
 
-    def described(ref) -> dict:
-        return json.loads(rmx("describe", ref, "--format", "json", "--no-vectors"))
+    def described(ref, kind: "str | None" = None) -> dict:
+        got = json.loads(rmx("describe", ref, "--format", "json", "--no-vectors"))
+        if "ambiguous" in got:  # `b` names the doc and the doc-id concept
+            ids = [c["id"] for c in got["ambiguous"] if c["kind"] == kind]
+            assert len(ids) == 1, got
+            got = json.loads(rmx("describe", ids[0], "--format", "json", "--no-vectors"))
+        return got
 
     def mentioned_by_uses() -> dict:
         return {(e["concept"], e["concept_id"]) for e in
@@ -450,7 +455,7 @@ def test_a_prose_wikilink_mentions_the_node_it_resolves_to(tmp_path, monkeypatch
     assert "unresolved refs: 1" in out and "ghost#nope" in out, out
     assert "wikilink edges: 3" in out, out
 
-    b_doc = described("b")["entity"]
+    b_doc = described("b", "doc")["entity"]
     assert b_doc["kind"] == "doc", b_doc
     bx_id = described("b#x")["entity"]["id"]
     got = mentioned_by_uses()
