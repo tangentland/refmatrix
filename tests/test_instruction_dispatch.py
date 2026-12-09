@@ -1211,7 +1211,7 @@ def _clone_repo(pp: "str | None", files=None, **extra):
     return root, proj, env, json.loads((proj / ".claude" / "settings.json").read_text())["hooks"]
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code", "process")
 @pytest.mark.parametrize("case", ["fixed-on-task-branch", "master-merged-into-branch"])
 def test_post_leg_fixed_on_task_branch(case):
     """i1e-r1-G1 (L323). The clone leg judges HEAD (`env.commit`): a registry row newly reading

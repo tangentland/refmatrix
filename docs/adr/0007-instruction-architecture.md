@@ -1258,6 +1258,8 @@ rel: specified-by -> [[task-cf2-generated-config-ahead-of-runtime#mechanism]]
   row whose stderr is a click usage error is of kind `skew`. It is said inside that line,
   never as a failure of its own kind. Which rows were already said is one count across kinds,
   never a per-kind subtraction, so a row that is read under a new kind is never said again.
+  That holds going forward; a rollback across CF2 and the roll-forward after it still say
+  usage-error rows again (bsd-cf2 S1), and the code fix is 33.2's GREEN's.
 
 **2026-12-07, the context pool and its selection** (L557, L561, L565, L566; ADR 0009,
 Accepted 2026-12-07, L576; binding): {#amend-16}

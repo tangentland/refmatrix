@@ -381,10 +381,15 @@ def _claude_hook_block(refmatrix_root: Path, primer: bool = True,
     Uses python -c instead of jq so the hook works on a fresh box without
     extra deps.
     """
-    # PostToolUse: read tool_input JSON from stdin, extract file_path(s),
-    # enqueue them. Single-line python so it stays one shell command.
+    # PostToolUse: read tool_input JSON from stdin, extract file_path(s), enqueue them.
+    # Single-line python prints the paths NUL-terminated; the shell calls `rmx` for each.
+    # green-cf2 A1 (bsd-cf2 B1, 2026-12-08): the call used to be `subprocess.run(['rmx', ...])`
+    # inside the python string, which `shell_calls.rmx_calls` cannot see, so CF2's runtime check
+    # never judged it. The `rmx` call is now a shell word; `pipefail` keeps python's own
+    # failure (an envelope that is not JSON) a non-zero status, and the loop exits with the
+    # worst `rmx sync` status, as before.
     enqueue_py = (
-        "import json,sys,subprocess;"
+        "import json,sys;"
         "d=json.load(sys.stdin);"
         "ti=d.get('tool_input') or {};"
         "paths=set();"
@@ -392,10 +397,15 @@ def _claude_hook_block(refmatrix_root: Path, primer: bool = True,
         "paths.add(fp) if isinstance(fp,str) else None;"
         "[paths.add(e.get('file_path')) for e in (ti.get('edits') or []) "
         "if isinstance(e,dict) and isinstance(e.get('file_path'),str)];"
-        "rc=[subprocess.run(['rmx','sync','--enqueue-only','-f',p]).returncode "
-        "for p in sorted(paths) if p];"
-        "sys.exit(max(rc,default=0))"
+        "sys.stdout.write(''.join(p+chr(0) for p in sorted(paths) if p))"
     )
+    # green-cf2 A1 (bug-593's root cause, reproduced 2026-12-08): an asynchronous list in a
+    # shell without job control reads /dev/null, not the hook's stdin, so the backgrounded
+    # python read no envelope and every enqueue failed with `JSONDecodeError` (50 rows in the
+    # dev store; the mod's enqueue hid it while it was live). The envelope is read first.
+    enqueue_body = (f"set -o pipefail; printf '%s' \"$J\" | python3 -c \"{enqueue_py}\" | "
+                    "{ s=0; while IFS= read -r -d '' p; do "
+                    "rmx sync --enqueue-only -f \"$p\" || s=$?; done; exit $s; }")
     # Run enqueue in a backgrounded subshell so the PostToolUse hook never
     # blocks the agent's next tool call. The queue write is fast (text-file
     # append, no DuckDB lock), but a slow Python startup can still chew
@@ -404,7 +414,7 @@ def _claude_hook_block(refmatrix_root: Path, primer: bool = True,
     # script exits with the worst `rmx sync` status, and `_counted` records a non-zero one.
     enqueue_cmd = (
         HOOK_ENV
-        + "( " + _counted(f"python3 -c \"{enqueue_py}\"", refmatrix_root,
+        + "J=$(cat); ( " + _counted(enqueue_body, refmatrix_root,
                           hook="sync enqueue", kind=HOOK_KIND, event="PostToolUse")
         + " ) & disown"
     )

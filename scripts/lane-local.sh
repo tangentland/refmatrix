@@ -39,6 +39,12 @@ REPO=$(cd "${1:?repo dir}" && pwd); REF=${2:?ref}; NAME=${3:?log name}; shift 3
 NAME=$(printf '%s' "$NAME" | tr '/ ' '--')
 [ $# -gt 0 ] || { echo "local-lane: no test files given" >&2; exit 2; }
 SHA=$(git -C "$REPO" rev-parse --verify "$REF^{commit}") || { echo "local-lane: bad ref $REF" >&2; exit 2; }
+# The repo guards' mode (chg-guards; below), refused before anything starts.
+case "${LANE_GUARDS:-}" in
+  ""|0|all) ;;
+  *) echo "local-lane: LANE_GUARDS='${LANE_GUARDS:-}' is not a mode (unset: by the branch's diff; all: every guard; 0: none) — DID NOT RUN" >&2; exit 2;;
+esac
+
 # The lane already passes `-q -p no:cacheprovider`. A caller's own `-q` made it `-qq`, which drops
 # the test runner's summary line, so reports were counted from progress dots (bug-341,
 # 2026-11-26). Those two are dropped from the caller's args; every other argument passes through.
@@ -84,10 +90,11 @@ case "$GROUP" in
   FULL) SLOTS="7";;   # the full-suite slot (L286): one direct subagent, one run at a time
   *) echo "local-lane: no lane group for $REPO — add it to $CONF (A or B), or set LANE_GROUP — DID NOT RUN" >&2; exit 2;;
 esac
-# bug-417 (2026-11-30): every test marked `repo_guard` at $SHA joins a group run that names a
-# whole test file (a verify set), so no verify set omits a repo-wide guard (the lane-verify
-# skill's hand list of nine missed test_plan7_10_remedy_r4, bug-416). scripts/repo-guards.py
-# prints the run's kind, then the marked tests the args do not already select; a run that
+# bug-417 (2026-11-30): the tests marked `repo_guard` at $SHA (which ones: below) join a group
+# run that names a whole test file (a verify set), so no verify set omits a repo-wide guard (the
+# lane-verify skill's hand list of nine missed test_plan7_10_remedy_r4, bug-416).
+# scripts/repo-guards.py prints the run's kind, its why, then the marked tests the args do not
+# already select; a run that
 # cannot list them does not run. A run of node ids only (a red, mutant or seen-failing run)
 # gets none (amendment 3: ~10 min of guards on a seconds-long run), and so does a file run that
 # -k, -m, --deselect or --ignore narrows (`filtered`: pytest would drop the guards; bsd-0900's
@@ -96,21 +103,31 @@ esac
 # L608 (0940-CF1, 2026-12-08; amends process v2's opt-in of 2026-11-30): a task run (its own
 # tests at its sha) carries the guards by default, so a change that turns a repo guard red
 # fails the task's own run instead of merging green (bug-416, bug-699, bug-701, 634-B2).
-# LANE_GUARDS=0 is the one opt-out (any other value, or none, runs them); line 2 says so.
+# chg-guards (2026-12-08; L609's cost): by default a run carries only the guards the branch's
+# diff (git merge-base master <sha>..<sha>) can turn red, by each guard's labels (`code`,
+# `process`) and the reads the census sees; repo-guards.py says which on line 2.
+# LANE_GUARDS=all adds every guard (the nightly, the release); LANE_GUARDS=0 adds none (a run
+# before the final one, L609). Any other value is refused (above): a typo is never a mode.
 NGUARD=0; GUARD_NOTE=" by scripts/repo-guards.py"
 if [ "$GROUP" = FULL ]; then
   GUARD_NOTE=" (FULL: the whole suite)"
 elif [ "${LANE_GUARDS:-}" = 0 ]; then
   GUARD_NOTE=" (LANE_GUARDS=0: the run opted out)"
 else
-  GUARDS=$(python3 "$(cd "$(dirname "$0")" && pwd)/repo-guards.py" "$REPO" "$SHA" ${_kept[@]+"${_kept[@]}"}) \
+  _MODE=; [ "${LANE_GUARDS:-}" = all ] && _MODE=--all
+  GUARDS=$(python3 "$(cd "$(dirname "$0")" && pwd)/repo-guards.py" $_MODE "$REPO" "$SHA" ${_kept[@]+"${_kept[@]}"}) \
     || { echo "local-lane: the repo-wide guards at $SHA could not be listed (scripts/repo-guards.py) — DID NOT RUN" >&2; exit 2; }
-  KIND=
-  for _g in $GUARDS; do
-    if [ -z "$KIND" ]; then KIND=$_g; continue; fi
+  KIND=$(printf '%s\n' "$GUARDS" | sed -n 1p)
+  # line 2 is the why; it lands in the slot's command, so only plain characters pass
+  WHY=$(printf '%s\n' "$GUARDS" | sed -n 2p | sed 's/^# //' | tr -cd 'A-Za-z0-9 .,:;()=+/_-')
+  while IFS= read -r _g; do
+    case "$_g" in ""|"#"*) continue;; esac
     _kept+=("$_g"); NGUARD=$((NGUARD+1))
-  done
-  case "$KIND" in node-only|filtered) GUARD_NOTE=" ($KIND run: not a verify run)";; esac
+  done < <(printf '%s\n' "$GUARDS" | sed -n '3,$p')
+  case "$KIND" in
+    node-only|filtered) GUARD_NOTE=" ($KIND run: not a verify run)";;
+    *) GUARD_NOTE=" by scripts/repo-guards.py ($WHY)";;
+  esac
   ARGS=$(printf '%q ' "${_kept[@]}")
 fi
 RUNNER=${LANE_RUNNER:-}

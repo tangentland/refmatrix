@@ -1111,7 +1111,7 @@ def _assert_one_reader_caller(src_dir: Path) -> None:
     assert len(got) == 1, f"stm.call_log_get: {len(got)} callers in src/, expected 1: {got}"
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code")
 def test_the_call_log_reader_has_one_caller_and_a_planted_second_fails(tmp_path):
     """R9 ("read on demand only"): scan, recall, the composite, topics, `summarize`, digests,
     save-state and the handoff do not open the log, so `call_log_get` has ONE caller in `src/`

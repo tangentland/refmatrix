@@ -779,7 +779,7 @@ def _open_findings_columns_problem(lint, path: Path) -> "str | None":
     return f"{path.name}'s view shows no {', '.join(missing)} column" if missing else None
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code", "process")
 def test_real_views_serve_their_readers(tmp_path):
     """R7 (D2, D4). On the real tree: the POP's `#queue`, `#plans` and `#standalone`, OPEN.md,
     CLOSED.md and the two release sections each hold one view; OPEN.md's `head` names `id` and
@@ -903,7 +903,7 @@ def _covers(path: str, sources: list) -> bool:
                for s in sources)
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code", "process")
 @pytest.mark.parametrize("case", ["real", "fixture"])
 def test_pop_in_commit_reads_the_sources_lint_renders(tmp_path, case):
     """R10 (D4). `checks.pop_sources(pop_text)` (repo-relative, a directory ending in `/`)

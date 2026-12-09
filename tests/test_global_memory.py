@@ -632,7 +632,7 @@ def _cli_sources() -> "dict[str, str]":
     return {p.name: p.read_text(encoding="utf-8") for p in sorted(pkg.glob("*.py"))}
 
 
-@pytest.mark.repo_guard  # bug-489: it reads src/refmatrix/cli/, so every lane run carries it
+@pytest.mark.repo_guard("code")  # bug-489: it reads src/refmatrix/cli/, so every lane run carries it
 def test_every_memory_write_command_resolves_through_the_one_resolver():
     """L519 guard: no CLI command writes memory rows past `cli._memory_write_root`. The census
     must find today's writers (so a scanner that finds nothing fails too). 0930-B3 (L525): its
