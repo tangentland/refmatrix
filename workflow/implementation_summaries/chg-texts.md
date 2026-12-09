@@ -22,6 +22,8 @@ Round 1 wrote L610's cuts 1 and 3-7 and L612 (`d1a84a5e`, regenerated `c6584eb8`
 merged green-0940cf's A4, the same L610 texts (`9b4bd769`). By the lead's correction, master is
 merged in (`7f28cf05`) with master's text kept wherever both state a rule. Round 2 (`96a35b8a`,
 regenerated `83b8d911`) adds L612 with the lead's labels, L613, and the L610 sites A4 missed.
+A last merge of master `d531927f` (`f0317a58`: G11a, chg-rounds' L612 hook, L614) is followed by
+the hook's label convention in the texts and the brief's own amendments as hook entries.
 {#lead}
 
 ## Kept from round 1, and why {#kept}
@@ -86,6 +88,22 @@ overlays, the operating rules, the check script and unit, `release-deploy`, `CLA
 
 {#changed-body}
 
+## The hook's label convention {#labels}
+
+The texts match `agent_limits.count_rounds` and `_rounds_reason` and `docs/INTEGRATION.md`
+`#agent-run-limits`. Every amendment is one column-0 list entry below `## Amendments`, outside a
+code fence. A `- **A<n> …` entry is a round, and the dispatch is round 1. A `- **Raise …`,
+`- **Ruling …` or `- **Correction …` entry is no round. At a 5th round the limits hook denies
+every tool but SendMessage, and no `limits:` line lifts it. Sites:
+- `brief` 3.2.0 `#amendments`;
+- ORCHESTRATION `#rounds` and `#asks` (an ask's answer is a `- **Ruling (ask: …)` entry);
+- the operating rules `#asking` and `#reporting`;
+- `CLAUDE.md` step 1.
+
+This brief's A1 heading is now a `- **A1` entry. The lead's ruling on the ask and its two
+corrections are `- **Ruling` and `- **Correction` entries. `count_rounds` on the brief gives 2.
+{#labels-body}
+
 ## The final run's fixes {#final-fixes}
 
 The first final run (`chg-texts-final` at `3b251f0b`) had 3 failed and 1230 passed. Each failure
@@ -132,13 +150,12 @@ SA-8 handoff:  see #open
 
 ## Open {#open}
 
-- The merge commit `7f28cf05` fails `fixed-is-reachable` on bug-720. Master's own row came in
-  with the merge, and a merge of master into a branch is judged as a branch fix. Nothing on
-  this branch writes that row.
+- The merge commits `7f28cf05` and `f0317a58` fail `fixed-is-reachable`, on bug-720 and on
+  bug-454, bug-469, bug-700 and bug-702. Those rows are master's own and came in with the
+  merges: a merge of master into a branch is judged as a branch fix. Nothing on this branch
+  writes them.
 - POP row `ak`'s next step tallies `A<n> (ask: …)` amendments. Under L612's labels an ask's
   answer is a `Ruling (ask: …)`, so the tally reads `(ask:` whatever its label. Row ak is the
   lead's to reword.
 - bug-491 (withdrawn: covered) was covered by the rule that a teammate also sends its report by
   SendMessage, which L610 retires. It reopens if a report is lost.
-- The brief and ORCHESTRATION name chg-rounds' hook as the round counter; it is on chg-rounds'
-  branch, not on master.

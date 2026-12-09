@@ -62,16 +62,32 @@ limits: tool_calls=700 commits=60 lane_runs=60 active_min=420
 
 ## Amendments {#amendments}
 
-### A1 (the lead, 2026-12-08): L613, before your final run {#a1}
-
-Round 2. The user ruled L613 (`2975e040` on master; merge master into `chg-texts` first): a
-feature whose spec has about 8 RED rows or fewer gets no RED agent. Its architect writes the
-tests in the same run as the spec, sees each fail on a lane for its E line, and commits spec
-and tests together; GREEN stays a separate agent and never changes them. A larger feature and a
-class fix keep a separate RED agent. The lead writes no tests. Census it with `rmx-master grep`
-like the cuts above and change every place that says who writes RED: the practice stance
-(`stance.md` and its rendered CLAUDE.md region), CLAUDE.md `#task-completion-workflow` item 2,
-`dispatch-red-green`, the brief skill's item 1, PROJECT_PROFILE `#agents` (ch-architect gains a
-small feature's RED; ch-builder's RED is for the rest), `workflow/plans/process-v2.md`,
-`workflow/ORCHESTRATION.md`, the ch-architect and ch-builder overlays and their packaged
-templates (each with its version and VERSIONS row). Then your one final run covers both rounds.
+- **A1 (the lead, 2026-12-08): L613, before your final run.** Round 2. The user ruled L613 (`2975e040` on master; merge master into `chg-texts` first): a
+  feature whose spec has about 8 RED rows or fewer gets no RED agent. Its architect writes the
+  tests in the same run as the spec, sees each fail on a lane for its E line, and commits spec
+  and tests together; GREEN stays a separate agent and never changes them. A larger feature and a
+  class fix keep a separate RED agent. The lead writes no tests. Census it with `rmx-master grep`
+  like the cuts above and change every place that says who writes RED: the practice stance
+  (`stance.md` and its rendered CLAUDE.md region), CLAUDE.md `#task-completion-workflow` item 2,
+  `dispatch-red-green`, the brief skill's item 1, PROJECT_PROFILE `#agents` (ch-architect gains a
+  small feature's RED; ch-builder's RED is for the rest), `workflow/plans/process-v2.md`,
+  `workflow/ORCHESTRATION.md`, the ch-architect and ch-builder overlays and their packaged
+  templates (each with its version and VERSIONS row). Then your one final run covers both rounds. {#a1}
+- **Ruling (ask: contradiction; the lead, 2026-12-08).** Option (1), as a merge, not a rebase:
+  merge master into `chg-texts`, keep master's L610 wording, and add only the gaps chg-texts
+  listed (L612 everywhere; cut 5's POP line and the save-state template's dispatched-row check;
+  cut 6's bug-registry rule; cut 7's `IMPRESSIONS.md` line 9). Keep the gate texts under their
+  caps with the pointer to the `brief` skill's `#amendments`. L613 is in scope (A1). One guarded
+  final run covers all of it. {#ruling-ask-1}
+- **Correction (the lead, 2026-12-08).** Master `9b4bd769` holds green-0940cf's A4, the texts of
+  L610's cuts 1 and 3-7. Merge it (it contains `2975e040`) instead of L613's commit alone. Where
+  chg-texts' text and master's say the same rule, keep master's; keep chg-texts' only for what A4
+  missed, add L612's and L613's texts on top, and name in the summary which `d1a84a5e` and
+  `de415ada` edits were kept and why. {#correction-1}
+- **Correction (the lead, 2026-12-08).** Merge master `826215b4` or later (G11a; chg-rounds, the
+  L612 cap in the limits hook). The hook counts a round as a column-0 `- **A<n>` line below
+  `## Amendments`, outside a fence; a `- **Raise`, `- **Ruling` or `- **Correction` entry is no
+  round. The brief skill states that convention where it writes L612, consistent with
+  `agent_limits.count_rounds`, `_rounds_reason` and `docs/INTEGRATION.md` `#agent-run-limits`;
+  this brief's A1 heading becomes a `- **A1` entry and the corrections `- **Correction` entries.
+  {#correction-2}

@@ -178,19 +178,21 @@ did not.
   sources are silent or disagree ([[agent-operating-rules#asking]]). The lead answers in its next
   turn (keep turns short while agents run: a long turn holds their messages), from the rulings,
   the plan and the work in flight; a question only the user can settle becomes a `Q<n>`. Each
-  question and answer goes under the brief's `## Amendments` as `Ruling (ask: <kind>; <anchor>)`
+  question and answer goes under the brief's `## Amendments` as `- **Ruling (ask: <kind>; <anchor>)`
   (no round, L612; an answer that gives new work is an `A<n>`), committed in the agent's clone
   only (L610: one commit; master gets it at the merge), and a
   spec answer is folded into the spec. The agent reports once, in its final message; it uses
   `SendMessage` only to ask or to say it is blocked (L610). The asks per brief and per spec, by kind, are the
   measure of where briefs and specs fall short. {#asks}
-- **At most 4 rounds per agent** (L612). The dispatch is round 1; each amendment that gives the
-  agent new work, `- **A<n> …`, is one more. A limits raise, a ruling on its current work and a
-  correction are labelled `Raise`, `Ruling` and `Correction` and are no round. Before every new
-  assignment the lead counts the `A<n>` amendments; past round 4 the work goes to a fresh agent
-  of the same type, briefed from the old brief's lineage and its summary, and L370's owner rule
-  names the fresh agent. chg-rounds' hook counts exactly these labels and denies every tool but
-  `SendMessage` at a 5th round. The rule's packaged home is the `brief` skill `#amendments`.
+- **At most 4 rounds per agent** (L612). Every amendment is one entry: a column-0 list line
+  below the brief's `## Amendments`, outside a code fence. Work for the agent is `- **A<n> …`
+  and is a round; the dispatch is round 1. Any other entry is `- **Raise …`, `- **Ruling …` or
+  `- **Correction …` and is no round. Before every new assignment the lead counts the `A<n>`
+  entries; past round 4 the work goes to a fresh agent of the same type, briefed from the old
+  brief's lineage and its summary, and L370's owner rule names the fresh agent. The limits hook
+  (`agent_limits.count_rounds`, `docs/INTEGRATION.md` `#agent-run-limits`) counts the same
+  entries and denies every tool but `SendMessage` at a 5th round. The rule's packaged home is the
+  `brief` skill `#amendments`.
   {#rounds}
 - **Watch long runs, automatically** (the user, 2026-11-26: "we need a way to produce these
   utilization signals automatically. we should have seen all of this overhead sooner"). While any

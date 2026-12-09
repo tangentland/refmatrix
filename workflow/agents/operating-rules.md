@@ -107,7 +107,7 @@ becomes a defect, and the questions show where briefs and specs fall short.
 - **While you wait,** go on with work the answer does not change. If everything waits on it, end
   your turn: the answer resumes you. Never build on the guess.
 - **The answer is in your brief:** the lead records each question and answer under
-  `## Amendments` (`Ruling (ask: <kind>; <spec anchor or brief>)`); a spec answer is folded into
+  `## Amendments` (`- **Ruling (ask: <kind>; <spec anchor or brief>)`); a spec answer is folded into
   the spec. Your summary lists the questions you asked.
 
 {#asking-body}
@@ -124,7 +124,8 @@ becomes a defect, and the questions show where briefs and specs fall short.
   - what you could not do, and why.
 - Answer a lead's message that asks for status within one tool round.
 - **At most 4 rounds** (L612): your dispatch is round 1, and each `- **A<n> …` amendment that
-  gives you new work is one more; a `Raise`, `Ruling` or `Correction` is no round. Past round 4
-  new work goes to a fresh agent: finish the round you are in and report.
+  gives you new work is one more; a `- **Raise`, `- **Ruling` or `- **Correction` entry is no
+  round. At a 5th round the limits hook denies every tool but `SendMessage`: report what is done
+  and stop, and a fresh agent takes the new work.
 
 {#reporting-body}
