@@ -1428,9 +1428,12 @@ _SAID_ONCE_CASES = {
 
 
 def _failure_row(kind: str, event: "str | None", ts: int) -> dict:
+    """A row of `kind`. Its cause is not one of click's usage-error lines: since CF2 (task-cf2
+    D4, Q-d) a usage-error row reads `skew` at report time and is said in the capability line,
+    not under its written kind, which these cases count (CF2 R4 holds the skew rows)."""
     hook = {"agents": f"handoff agent {event}", "report": "scan-prompt"}.get(kind, "rules fire x")
     row = {"ts": ts, "hook": hook, "kind": kind, "exit": 2,
-           "stderr": "Error: No such command 'agent'."}
+           "stderr": "Error: the ledger row could not be written."}
     if event:
         row["event"] = event
     return row
