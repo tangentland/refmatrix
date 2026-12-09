@@ -83,3 +83,8 @@ limits: tool_calls=250 active_min=180
   89 rows and reports its 4 KB reach beside 32; a drop goes to the lead before 36.5's GREEN
   starts. No new test for it. Name the mechanical gists as a known difference the live measure
   covers, as you proposed.
+- **Ruling (2026-12-08, the lead, the user's L619; not a round):** the agent-start recall block's
+  budget is a knob, measured at 4 KB and 8 KB: meas-struct pre-registers 8 KB against 4 KB of
+  SP and SP-36.1 on the 89 rows. The spec states both values and the rule: 8 KB if it reaches
+  more priors at p < 0.05 (paired exact McNemar), else 4 KB; the split stays half and half.
+  Say what the pack's other blocks (units, primer) take beside it, so the spawn's total is known.
