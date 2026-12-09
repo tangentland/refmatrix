@@ -13,7 +13,7 @@ metadata:
 **Status:** Accepted (the user, 2026-12-07, L576, Q337; written by ch-architect arch-360 as
 Proposed, reviewed whole by the lead, L557) · **Date:** 2026-12-07 · **Implementation:** plan 36, tasks 36.1 to 36.8 ·
 **Amendment** [[#amend-scope]] (typed scopes and their fingerprints, L581, L582, L584, L585): Accepted (the user, 2026-12-07, L589) ·
-**Amendment** [[#amend-split]] (the agent-start lesson block is the split block, L616, L617): Proposed
+**Amendment** [[#amend-split]] (the agent-start lesson block is the split block, L616, L617, L619): Accepted (the lead, 2026-12-08, at 36.5's spec approval)
 
 Every piece of context an agent may need (a feedback rule, an impression lesson, a spec lesson,
 a registry lesson, a class fix, a ruling, a unit, a fact) is one **item**: an entity of the
@@ -961,8 +961,8 @@ Each with its options and the pick. Q1, Q2 and Q6 were answered by the lead (A2,
 
 ## Amendment 2026-12-08: the agent-start lesson block is the split block {#amend-split}
 
-**Status:** Proposed (ch-architect arch-365, 2026-12-08, on L616 and L617; the lead or the user
-accepts). It amends [[#select]] (its source, its scope legs and its rank, for `SubagentStart`
+**Status:** Accepted (the lead, 2026-12-08, at 36.5's spec approval; written by ch-architect
+arch-365 as Proposed, on L616, L617 and L619). It amends [[#select]] (its source, its scope legs and its rank, for `SubagentStart`
 only), [[#select-replay]], [[#select-pack]], [[#once-row]], [[#implementation]] and
 [[#amend-scope-tasks]]. {#amend-split-lead}
 

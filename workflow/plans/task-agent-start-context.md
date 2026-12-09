@@ -132,8 +132,9 @@ SubagentStart envelope's fields and shows that injected context reaches the suba
   `split-r` by the half that placed it, `bytes` the line's) and one `selected` row per start
   (`name` the call's `tool_input.name` or null; `counts`: the pool by kind, the strength half's
   tier-0 and tier-1 candidates, the items with a BM25 score above 0, the bytes of each half,
-  the absent homes, the unreadable item files, the step's elapsed ms, the cue's area ids and
-  spec count). No prompt, gist, path or description text in any row. A v-2 row has exactly
+  the absent homes, the unreadable item files, the step's elapsed ms, the cue's area ids,
+  `brief_found` (whether the brief file the prompt names was found, 36.1 D6 1) and `hop_docs`
+  (the spec and plan docs the hop read)). No prompt, gist, path or description text in any row. A v-2 row has exactly
   `v`, `ts`, `session`, `agent_id`, `agent_type`, `event`, `tool`, `item`, `item_sha`, `kind`,
   `mode`, `areas`, `type`, `outcome`, `bytes`, `cause`, `name` and `counts`, null where one
   does not apply; `append_ledger_row` takes it and refuses any other key, as it does for v 1;
@@ -191,8 +192,13 @@ SubagentStart envelope's fields and shows that injected context reaches the suba
      `hook_budget.AGENT_START_BLOCK_BYTES`, 4,096 or 8,192 B** (L619): meas-struct's
      pre-registered test of 8 KB against 4 KB on the 89 rows decides it before GREEN's
      merge, 8,192 if 8 KB reaches more priors at p < 0.05 (paired exact McNemar), else 4,096.
-     The arm that decides is SP-36.1 (the rule this task builds, [[#d10]] 1); SP's result is
-     reported beside it. The halves stay half and half at either value.
+     The arm that decides is SP-36.1 (the rule this task builds, [[#d10]] 1; the lead, A1);
+     SP's result is reported beside it. The halves stay half and half at either value. **The
+     cost of 8,192:** on this repo the primer is then its pointer line at every start ([[#d5]]);
+     the decision is read with that cost, and the pre-registered test still decides.
+     `RMX_AGENT_START_BLOCK_BYTES` overrides the constant (a positive integer below
+     `agent_start`; any other value raises naming the variable, as `fire_budget_s` does), so
+     AC-4 runs a case at each B.
   7. **Nothing else:** no mode weight (the mode is recorded only,
      [[refmatrix/adr-0009-context-pool-and-selection#modes-contract]] 6), no push threshold, no
      held set, no kind label. The orders, the fill and the render are pure functions over
@@ -222,7 +228,8 @@ SubagentStart envelope's fields and shows that injected context reaches the suba
      several leave it unjoined, counted. A joined row is **eligible** when its prior is a pool
      kind its home held before the start, **reached** when the prior's key is among that
      start's `injected` items (by half). A reached row is a delivered lesson that did not
-     prevent the miss. Beside it, the subagent misses per 100 subagent launches, release over
+     prevent the miss. A start whose `brief_found` is false had a prompt-only cue; its rows
+     are counted apart. Beside it, the subagent misses per 100 subagent launches, release over
      release (plan-36 `#measures`, "Subagent reach").
   3. **Use is not read from reach.** Per delivered item, the started agent's transcript
      (`<session>/subagents/agent-<agent_id>.jsonl` under the project's transcript dir, the
@@ -282,14 +289,19 @@ brief and spec on disk; the daemon fixtures only where a row says so. The cases 
 - **AC-4 The ladder.** On fixtures whose units, block and primer exceed the channel: the
   payload is within it; the primer is cut from its tail first, to its pointer line; the block
   is whole while it fits, then loses lines from its end, each a `dropped_bytes` row; the units
-  are whole. Each case asserts its precondition from the compiled table's sizes (M2).
-  `…::test_agent_start_ladder[case]`. {#ac-4}
+  are whole. Each case asserts its precondition from the compiled table's sizes (M2). Cases
+  at each B, through `RMX_AGENT_START_BLOCK_BYTES`, with a 7,836 B primer and units of the
+  shipped two's sizes: `[b-4096]` the primer cut from its tail and the block whole;
+  `[b-8192]` the primer its pointer line and the block whole. One of the two is the shipped
+  default and runs without the knob. `…::test_agent_start_ladder[case]`. {#ac-4}
 - **AC-5 The rows.** A start writes one `spawned` row with the agent type, the bytes (equal to
   the stdout payload's length, M1) and the unit ids; one `injected` v-2 row per block item
   with its key, kind, areas, half and line bytes, and one `selected` v-2 row with the name and
   the counts; an agent file with a `skills:` list writes one `preloaded` row per skill; an
-  unknown agent type writes none and says why. No row holds prompt, gist, path or description
-  text. `…::test_agent_start_rows[case]`. {#ac-5}
+  unknown agent type writes none and says why. `[missing-brief]`: a prompt naming a brief file
+  that does not exist gives a block from the prompt alone, and its `selected` row's counts say
+  `brief_found` false and `hop_docs` 0 (with the brief present: true and the hop's count). No
+  row holds prompt, gist, path or description text. `…::test_agent_start_rows[case]`. {#ac-5}
 - **AC-6 The right pack reaches the right start.** Two pending calls of different agent
   types: each start gets its own. No pending call: the payload says `lessons: none pending`
   and still carries the units and the primer. A file past 120 s (the clock knob) is reaped and
@@ -342,13 +354,14 @@ brief and spec on disk; the daemon fixtures only where a row says so. The cases 
   counts only. `tests/test_flow_report.py::test_agent_start_section[case]`. {#ac-13}
 - **AC-14 D8's band**, measured by GREEN on this repo's homes over 20 spawns and pasted in the
   summary (no test). {#ac-14}
-- **AC-15 D10's check**, meas-struct's re-run with 36.1's table, read by the lead before GREEN
-  starts (no test). {#ac-15}
+- **AC-15 D10's check**, meas-struct's re-run with 36.1's table (its A1), read by the lead
+  before GREEN starts (no test). {#ac-15}
 - **AC-16 The benchmark path is the production path.** After GREEN, the confirmation's harness
   calls GREEN's pure functions (D9 4-6) with its own items and areas in place of `arms.py`'s
   and `lexical.py`'s and reproduces SP's blocks at 4 KB and at the shipped B for every author
-  of the 89 rows (keys and bytes); a difference is named by row and cause. Run by the agent the lead names, before
-  the merge (no test). {#ac-16}
+  of the 89 rows (keys and bytes); a difference is named by row and cause. Run by a
+  measurement agent (ch-architect) the lead dispatches after GREEN, from meas-struct's harness
+  (no test). {#ac-16}
 
 ## Early-look ACs (L369, bsd-i1g-early, 2026-11-30) {#early-look}
 
@@ -376,8 +389,11 @@ records' owner is 36.5's GREEN from this spec's approval. {#early-look-lead}
   `VERSIONS.json` row (`--append`); `test_template_versions` is in GREEN's verify set.
 - **S6:** R137 has one home per agent: `agent-lookups` skips agents whose preloads carry it, or
   the role overlays drop the line.
-- **S7:** in [[#ac-9]] (the teammate spawn), or the PreToolUse step skips calls with
-  `tool_input.name` until a probe shows SubagentStart fires for teammates.
+- **S7 (a gate, A1):** nearly every agent here is a named teammate. GREEN's first step, with
+  S8, is P9's script spawning a teammate (`Pteam/probe.sh`) with D1's entry: if SubagentStart
+  does not fire for it, or its `additionalContext` does not reach the teammate, GREEN stops
+  and the numbers go to the lead before the build continues (the live measure would read zero
+  here), as D8 and D10 do. AC-9 repeats it on the built pack.
 - **S8:** GREEN's first commit is D1 alone; a lane run there records each case's own E line.
 - **M1:** in [[#ac-5]]. **M2:** in [[#ac-4]]. **M3:** the pack name goes through `stm._safe`,
   and pairing uses the same safe form. **M4:** in [[#ac-6]].
@@ -397,8 +413,8 @@ records each case's own E line. {#red-lead}
 |---|---|---|---|---|
 | R1 | `tests/test_hooks_reproducible.py` AC-1 cases | `hooks.render_managed`, `rmx install-hooks --apply/--check` | sandbox project, `instructions` with and without SubagentStart | no SubagentStart entry; `KeyError: 'agent_start'` in the budget check |
 | R2 | `test_agent_start_blocks` (AC-2, AC-3 as `[daemon-down]`) | the generated PreToolUse, then SubagentStart command | planted homes, brief and spec; no daemon | `expected exactly one generated SubagentStart command containing 'rules fire'; got []` |
-| R3 | `test_agent_start_ladder[case]` (AC-4) | both commands | units, block and primer sized past 9,500 B | as R2 |
-| R4 | `test_agent_start_rows[case]` (AC-5) | both commands | agent file with `skills:`, unknown type | as R2 |
+| R3 | `test_agent_start_ladder[case]` (AC-4) | both commands | units, block and primer sized past 9,500 B; `[b-4096]`, `[b-8192]` | as R2 |
+| R4 | `test_agent_start_rows[case]` (AC-5) | both commands | agent file with `skills:`, unknown type, `[missing-brief]` | as R2 |
 | R5 | `test_spawn_pack_pairing[case]` (AC-6, 6b, 6c) | gated call, retry, start | two types; stale pack; other `prompt_id` | as R2 |
 | R6 | `test_agent_start_busy[case]` (AC-7) | both commands | C2's held writer; budget 0; default | as R2 |
 | R7 | `test_agent_start_failures[case]` (AC-10) | both commands | `spawns/` unwritable; raising build; unreadable compiled file | as R2 |
@@ -437,6 +453,8 @@ records each case's own E line. {#red-lead}
 | M22 | a row counts as reached when its prior is not among its author's items | AC-13 |
 | M23 | a null-`prompt_id` pack is taken before one holding the start's own `prompt_id` | AC-6d |
 | M24 | a pairing without a prompt id is not said on the `spawned` row | AC-6d |
+| M25 | `brief_found` true, or `hop_docs` above 0, when the brief is missing | AC-5 `[missing-brief]` |
+| M26 | the primer kept whole before the block at either B | AC-4 `[b-4096]`, `[b-8192]` |
 
 (M12 left with L340.)
 
@@ -491,7 +509,7 @@ GREEN names its module split in the summary if ADR 0006 `#names` moves it.
    H1.c. Spec lessons: the measured line rule finds 0 in today's `spec-lessons.md` (its
    anchors close wrapped bullets), and no replay cut's pool held one
    (`run-output-confirm-arms.txt`'s pool by kind); ported as measured, and 36.2's parser
-   (D12 6) is where they enter.
+   (D12 6) is where they enter; the lead adds that to plan-36's 36.2 row at the merge.
 9. **Spec lessons:** `i-decision-against-risks` (D4 settled against risk 3 by B1; D5's order
    checked against the 7,836 B primer); `m-contradicting-specs` (I1.g's own ACs are amended
    in place; ADR 0009 `#select` by `#amend-split`); `i-stale-by-another-task` (36.1 builds
@@ -504,4 +522,5 @@ GREEN names its module split in the summary if ADR 0006 `#names` moves it.
 
 ## Open decisions {#open}
 
-None in the design. D8's band and D10's re-run each go to the lead before the step they gate.
+None in the design. S7's teammate probe, D8's band and D10's re-run each go to the lead
+before the step they gate.
