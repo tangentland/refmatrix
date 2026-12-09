@@ -98,3 +98,9 @@ limits: tool_calls=400 commits=15 lane_runs=5 active_min=220
   row's Fix, Status (`fixed <sha>`), Seen and Guard cells. Report.
 
 limits: tool_calls=480 commits=19 lane_runs=11 active_min=260
+- **Raise (2026-12-08, the lead, on chg-lc's request):** lane_runs 11 → 13. fix-g8-r2 at
+  `1769baf4` waited for a mini slot past the 10-minute Bash cap and was killed with no log, yet
+  counted. Run the remaining starts in the background (`run_in_background`) and poll inside
+  your turn (bug-487); a guarded run takes ~14 min (L608).
+
+limits: tool_calls=480 commits=19 lane_runs=13 active_min=260
