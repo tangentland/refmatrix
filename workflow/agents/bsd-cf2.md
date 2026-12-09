@@ -53,3 +53,18 @@ Read your overlay and the `bsd-pass` skill first. {#lead}
 limits: tool_calls=500 commits=14 lane_runs=10 active_min=240
 
 ## Amendments {#amendments}
+
+- **A1 (the lead, 2026-12-08): pass 2, the confirm of green-cf2's round, before CF2 merges.**
+  Merge `green-cf2` at `32418aae` (`/Volumes/littlebig/refmatrix-green-cf2`) into this branch.
+  A narrow pass (bsd-pass `#narrow`) over `e93951db..32418aae`: does cf2-B1 hold as fixed (the
+  enqueue entry's call is read by `rmx_calls`; the new guard checks every rmx-managed entry and
+  its planted python-wrapped case fails; your mutant `mc`, rebuilt as `801628c7`, is killed by
+  R8), and does the code the fix touched hold: the new enqueue command (`J=$(cat)` read before
+  the background loop, paths with spaces, the worst exit kept and counted, non-JSON input still
+  counted), and bug-593 (50 `JSONDecodeError` rows in the dev store's `hook_failures.jsonl`:
+  an enqueue from a backgrounded subshell read `/dev/null`) is really gone on a copy. S2's label
+  and S3/S1's text: a glance. Read GREEN's runs (`green-cf2-final3` at `86cf7a20`,
+  `green-cf2-final4` at `2f1bfd8d`). Verdict GO or NO-GO as `#confirm`, with its INDEX row and
+  `last_run.log` line, and whether 0930-CF1 closes on the merge.
+
+limits: tool_calls=350 commits=20 lane_runs=14 active_min=150
