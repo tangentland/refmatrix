@@ -445,7 +445,7 @@ _AC7 = {
     "question-cell/finding-record-without-question": True,
     # G11a, bug-454 (0902-r1-B1): a table row naming the test whose only other cell is not an
     # error (an AC id, a description) gives no E line, in the full node-id form (`_error_text`)
-    # and the short-name form (`_short_row_error`) alike. bsd-0902's `f1probe.log` rows.
+    # and the short-name form (`_table_error` for both) alike. bsd-0902's `f1probe.log` rows.
     "seen-failing/test-named-short-in-table-row-ac-cell": True,
     "seen-failing/test-named-in-table-row-ac-cell": True,
     "seen-failing/test-named-in-table-row-description-cell": True,
@@ -518,6 +518,19 @@ _AC7 = {
     # in the form 33.1's merge message used (079865ea: "renamed: restated by A6 …"), so S1's
     # narrowing of `renamed` / `xfail` to a reason keeps the real form.
     "seen-failing/real-331-merge-renamed-with-reason": False,
+    # G11a A3 (green-g11a, L611; bsd-g11a #confirm-b1): two more real E shapes pass. green-353's
+    # mutation row gives the E inside its result cell after the log (`killed, `log`: `E …``),
+    # and plan 24's RED notes give pytest-shaped text under `exact at base` (24.5, 24.6).
+    "seen-failing/real-green-353-e-inside-result-cell": False,
+    "seen-failing/real-red-24-5-exact-at-base": False,
+    "seen-failing/real-red-24-6-exact-at-base": False,
+    # ... a notes row that gives its E line by reference (`the same`, plan 24.6) stops: notes
+    # copy each E line (L611) ...
+    "seen-failing/real-red-24-6-e-by-reference": True,
+    # ... and only a strict xfail exempts (bsd-g11a C-S1)
+    "seen-failing/xfail-not-strict": True,
+    "seen-failing/xfail-reason-only": True,
+    "seen-failing/xfail-strict-true": False,
 }
 # G11a A1, bsd-g11a #open-0902: 0902-r1-B1's description plants, cells that name a failure but
 # give no error, in a table with no E column, in the node-id and the short-name form: each stops.
@@ -1168,6 +1181,34 @@ def test_builtin(cs):
                      "- tests/test_alpha.py::test_alpha_one E pass at 825664a2 (guards)\n"),
                  "prose-e-emphasised-pass": (
                      "- tests/test_alpha.py::test_alpha_one E *pass* at 825664a2 (guards)\n"),
+                 # G11a A3 (green-g11a): real rows, verbatim but for the test's name and file
+                 "real-green-353-e-inside-result-cell": (
+                     "| # | mutation | killing test | result |\n|---|---|---|---|\n"
+                     "| 1 | `_covered`: any `workflow/*.md` counts as the POP | "
+                     "`test_alpha.py::test_alpha_one` (G1) | killed, `g353-mut-1`: `E "
+                     "AssertionError: M10: pop-in-commit/plan-status-with-unread-md was let "
+                     "through (exit 0)` |\n"),
+                 "real-red-24-5-exact-at-base": (
+                     "| # | node | predicted | exact at base |\n|---|---|---|---|\n"
+                     "| 42 | `tests/test_alpha.py::test_alpha_one` | `KeyError: 'types'` | "
+                     "`KeyError: 'types'` |\n"),
+                 "real-red-24-6-exact-at-base": (
+                     "## tests/test_alpha.py\n\n| # | node | predicted | exact at base |\n"
+                     "|---|---|---|---|\n"
+                     "| 36 | `::test_alpha_one` | `AssertionError: stm.call_log_get: 0 callers in "
+                     "src/, expected 1` | `AssertionError: stm.call_log_get: 0 callers in src/, "
+                     "expected 1: []` |\n\n## Next\n"),
+                 "real-red-24-6-e-by-reference": (
+                     "## tests/test_alpha.py\n\n| # | node | predicted | exact at base |\n"
+                     "|---|---|---|---|\n"
+                     "| 34 | `::test_alpha_one` | the same | the same |\n\n## Next\n"),
+                 "xfail-not-strict": (
+                     "- tests/test_alpha.py::test_alpha_one xfail(strict=False, "
+                     "reason=\"bug-001\")\n"),
+                 "xfail-reason-only": (
+                     "- tests/test_alpha.py::test_alpha_one xfail(reason=\"bug-001\")\n"),
+                 "xfail-strict-true": (
+                     "- tests/test_alpha.py::test_alpha_one xfail(strict=True, reason=\"bug-001\")\n"),
                  # G11a A2 (green-g11a): 079865ea's message line, the test renamed
                  "real-331-merge-renamed-with-reason": (
                      "tests/test_alpha.py::test_alpha_one renamed: restated by A6 (bug-669) into "
