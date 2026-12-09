@@ -118,6 +118,33 @@ saves nothing on these three: each touches tests/ or src/ and workflow/. This wa
 L562 (scope), with options (a), (b) and (c). There was no answer by the report. Option (b) is
 what is built. {#before-after-body}
 
+## The lead's ruling {#ruling}
+
+The lead's answer to the ask (brief `420f6321`) is option (b), not (c). A branch's own summary
+or brief counts as a changed path. The table above is (b), as built.
+
+**Text paths:** built as ruled. A guard is added when the diff touches one of its seen reads,
+and when the census sees none of its reads, any text path adds it.
+
+**Code paths:** stricter than the ruling, so it fails closed. The ruling adds a guard when the
+diff touches one of its seen code reads. As built, any code path outside tests/ adds every
+`code` guard, whatever reads the census sees. A `code` guard runs repo code that the census does
+not trace: a src/ change can break a guard that only walks tests/.
+
+**The two guards with no seen read** carry `code` and are added the same way:
+`test_savestate_subfolder.py::test_bug208_guard_every_save_state_write_goes_through_the_atomic_helper`
+and the file-marked `test_verb_parity.py`. Checked with `select` at `e831b2ad`:
+
+| changed path | either guard added? |
+|---|---|
+| `src/refmatrix/verbs.py` | yes, (code) |
+| its own file | yes |
+| `tests/conftest.py` | yes |
+| `docs/INDEX.md` | no |
+| `tests/test_other.py` | no |
+
+{#ruling-body}
+
 ## Tests and runs {#tests}
 
 - `chg-guards-dev1` at `3521a623`, `LANE_GUARDS=0`, `test_repo_guards.py` and
