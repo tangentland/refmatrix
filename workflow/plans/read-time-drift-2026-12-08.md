@@ -72,6 +72,8 @@ lessons in the top 24 by strength, so an unscoped block may reach most of them. 
 fails the rule, plan-36's scope work (36.9, 36.10) and this proposal's anchors stop at the
 measurement, and only the spool's retirement stands on its own. {#measure-body}
 
+**Outcome (2026-12-08):** the gate failed its rule ([[plan36-scope-baseline-2026-12-08#verdict]]): scoped 11 and 13 of 46 against unscoped 6 and 8, p 0.125 and 0.180; stale marks change no reach. Under L614 the anchors are not built; the spool's retirement still stands on its own. {#measure-outcome}
+
 ## Open questions {#questions}
 
 - **Q1.** Adopt the change whole, or keep write-time scope classification as well (both the
