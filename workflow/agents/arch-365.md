@@ -95,3 +95,24 @@ limits: tool_calls=250 active_min=180
   by the live measure. A gated or denied call still writes no pack on either path (D4's
   decision-aware step; i1g-early-B1 and G1 stay closed). (b) is out: it brings B1 back. The
   mod change ships with the mod release that carries 36.5; the RED list gets a mod-path row.
+- **A1 (2026-12-08, the lead's review of `c7b673e9`, and answers to your five questions):** fold
+  these, then report once:
+  1. **The teammate probe is a gate (S7).** Nearly every agent here is a named teammate. Make
+     S7's probe GREEN's first step with S8: if SubagentStart does not fire for a teammate spawn,
+     GREEN stops and the numbers go to the lead before the build continues (the live measure
+     would read zero here), as D8 and D10 do.
+  2. **B = 8,192 costs the primer.** D5 says the primer becomes its pointer line at every start
+     at 8 KB. Say that in D9 6 beside the rule, so the L619 decision is read with its cost (the
+     pre-registered test stays the decider), and give AC-4 a case at each B.
+  3. **The cue's source is counted.** `selected.counts` records whether the brief file named by
+     the prompt was found (36.1 D6 1) and how many hop docs were read, so the live measure can
+     tell a prompt-only cue; AC-5 asserts it on a prompt whose brief is missing.
+  4. **Your questions:** (1) ADR 0009 `#amend-split`: the lead accepts it at this spec's
+     approval; set its status line to `Accepted (the lead, 2026-12-08, at 36.5's spec
+     approval)` in this fold. (2) plan-36's 36.5 row and `#order`, the releases row, POP row 3
+     and the B1 and G1 records' owner are the lead's, at the merge. (3) Yes: SP-36.1 sets B.
+     (4) No registry row for spec lessons: no shipped code reads them wrong; your risk 8's
+     hand-off stands, and the lead adds it to plan-36's 36.2 row at the merge. (5) The area
+     re-run is meas-struct's (its A1); AC-16 is run by a measurement agent the lead dispatches
+     after GREEN from meas-struct's harness: say "a measurement agent (ch-architect) the lead
+     dispatches after GREEN".
