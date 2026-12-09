@@ -75,3 +75,11 @@ limits: tool_calls=250 active_min=180
   none. RED is well over 8 rows, so write the spec only, with its RED list (each row's entry
   point, state and expected E line); a RED agent writes the tests. Keep AC-6b, AC-6c and AC-10
   and say where i1g-early-B1 and G1 close.
+- **Ruling (2026-12-08, the lead, on your ask 2; not a round):** (a). The strength half uses
+  36.1's table and D6's brief mapping, one vocabulary (Q325, L565); `process`, `gmd-docs` and
+  the `shared` files read as no area in the strength half, as the replay's HUB_PREFIX did. The
+  spec records this as a deviation from the confirmation's `#prereg-arms`, with the re-run as
+  its check: meas-struct re-runs the SP arm with 36.1's table in place of `area_of`/cue on the
+  89 rows and reports its 4 KB reach beside 32; a drop goes to the lead before 36.5's GREEN
+  starts. No new test for it. Name the mechanical gists as a known difference the live measure
+  covers, as you proposed.
