@@ -96,8 +96,9 @@ Extend the files that hold these features; no new per-round file.
 
 ## Rules {#rules}
 
-- **Registry:** write bug-740 (allocated): symptom from `#evidence`, sites with locators, Family
-  `generated-config`, Prior and Guard per the bug-registry rule, status `fixed <sha>`.
+- **Registry:** bug-740's row is written (open, by the lead at `8632f3d2`); at your fix set its
+  status to `fixed <sha>`, its Guard to the tests that now hold it, and correct any cell your
+  reading of the code changes.
 - **Artifact:** branch `chg-primer`; summary `workflow/implementation_summaries/chg-primer.md`
   (`kind: change`, both parts, the runs, the primer's run time, the self-audit answers); your
   report once, in your final message.
