@@ -88,3 +88,10 @@ limits: tool_calls=250 active_min=180
   SP and SP-36.1 on the 89 rows. The spec states both values and the rule: 8 KB if it reaches
   more priors at p < 0.05 (paired exact McNemar), else 4 KB; the split stays half and half.
   Say what the pack's other blocks (units, primer) take beside it, so the spawn's total is known.
+- **Ruling (2026-12-08, the lead, on your ask 3; not a round):** (a). 36.5 carries the mod's
+  half: `envelopeOf` (mod/src/rules.ts) passes the engine's prompt id when the tool.check event
+  has one, probed first by GREEN (as P9/P10 did); with none, the mod path pairs on session and
+  type, oldest first, and each such `spawned` row says `cause: no-prompt-id`, counted and shown
+  by the live measure. A gated or denied call still writes no pack on either path (D4's
+  decision-aware step; i1g-early-B1 and G1 stay closed). (b) is out: it brings B1 back. The
+  mod change ships with the mod release that carries 36.5; the RED list gets a mod-path row.
