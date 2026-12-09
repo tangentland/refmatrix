@@ -439,3 +439,44 @@ def test_an_unreadable_input_is_named_never_skipped(case):
     rc, out = _check(root, home)
     assert rc == 1 and iu.lines_with(out, name), (
         f"[{case}] the unreadable input is not named, or skipped (exit {rc}):\n{out[-3000:]}")
+
+
+# ---- green-cf2's gap 1: the runtime ask's bound (D2: 30 s, "timeout" a runtime-unknown reason) --
+
+# A runtime that answers only after `secs`: a shell script at `$HOME/bin/rmx` that sleeps, then
+# runs the dev `rmx` (`h.rmx_bin()`), so its answer is this release's manifest. It is not this
+# process's console script, so `--check` asks it as a binary (a process boundary, the
+# older-runtime row of workflow/test_mock_registry.md).
+_SLOW_RMX = "#!/bin/sh\nsleep {secs}\nexec '{rmx}' \"$@\"\n"
+
+
+@pytest.mark.parametrize("case", ["knob-1s", "real-default"])
+def test_a_runtime_that_does_not_answer_in_time_is_unknown(case):
+    """green-cf2 (red-cf2 `#spec-issues`: no test-sized knob for D2's 30 s bound; test rule 6).
+    The hook runtime answers `version --json --cli` only after 3 s. `knob-1s`: with
+    `RMX_RUNTIME_ASK_TIMEOUT_S=1`, `--check` exits 1 with the `runtime-unknown` line naming the
+    runtime, the 1 s bound and the knob, never read as fine. `real-default`: the knob unset, the
+    bound is the real 30 s (`capabilities.ASK_TIMEOUT_S`), so the same runtime is asked, answers,
+    and the check passes with no runtime-unknown line."""
+    from refmatrix import capabilities
+    root, _proj = iu.sandbox()
+    home = iu.short_home("cf2g1")
+    r = iu.cf2_apply(root, home)
+    assert r.returncode == 0, iu.out_of(r)[-1500:]
+    slow = home / "bin" / "rmx"
+    slow.parent.mkdir(parents=True, exist_ok=True)
+    slow.write_text(_SLOW_RMX.format(secs=3, rmx=h.rmx_bin()), encoding="utf-8")
+    slow.chmod(0o755)
+    unknown = capabilities.CAPABILITY_LINES["runtime-unknown"]
+    if case == "knob-1s":
+        rc, out = _check(root, home, **{capabilities.ASK_TIMEOUT_ENV: "1"})
+        hits = [x for x in capability_hits(unknown, out, str(slow))
+                if "1s" in x and capabilities.ASK_TIMEOUT_ENV in x]
+        assert rc == 1 and hits, (f"a runtime past the 1 s bound is not unknown, naming the "
+                                  f"bound and its knob (exit {rc}):\n{out[-3000:]}")
+        return
+    rc, out = _check(root, home, **{capabilities.ASK_TIMEOUT_ENV: None})
+    assert rc == 0 and not capability_hits(unknown, out, ""), (
+        f"a runtime that answers inside the real 30 s bound is not read (exit {rc}):"
+        f"\n{out[-3000:]}")
+    assert capabilities.ASK_TIMEOUT_S == 30, capabilities.ASK_TIMEOUT_S

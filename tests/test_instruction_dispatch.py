@@ -1388,6 +1388,47 @@ def test_every_next_step_hint_works(cls, no_check_pp_dispatch):
     assert "n680-fail" in [f["id"] for f in res["failed"]], res
 
 
+def test_a_report_with_a_skew_and_a_failure_routes_each(no_check_pp_dispatch):
+    """green-cf2's gap 2 (task-cf2 `#builtins`: "when both kinds are present, the skew line is
+    appended, as `judge-head` is appended to `made`"; RED planted the skew alone, red-cf2
+    `#spec-issues`). One commit already made (680's path, no commit-msg hook), two checks in
+    one run of the generated PostToolUse leg: `n680-fail` fails (exit 1) and `n680-skew` runs
+    the dev tree's `rmx rules builtin fixed-is-reachable` on an older hook runtime without that
+    builtin. The leg names the first `fail` and the second `could not run`; its next step is
+    `made` (the failure is fixed and amended) with the `skew` line appended, and no `--head`
+    (the same runtime cannot judge the skew)."""
+    import string
+    from refmatrix import checks
+    root, proj = iu.sandbox()
+    iu.install_check(proj, "n680-fail", "commit", "exit 1", "N680 failing.")
+    iu.install_check(proj, "n680-skew", "commit", "rmx rules builtin fixed-is-reachable",
+                     "N680 skew.")
+    older = iu.older_rmx(iu.short_home("cf2g2"), builtins=("fixed-is-reachable",))
+    env = iu.checks_repo(root, proj, {"a.txt": "a\n"}, git_hooks=False,
+                         PYTHONPATH=no_check_pp_dispatch)
+    hooks = json.loads((proj / ".claude" / "settings.json").read_text())["hooks"]
+    iu.write_files(proj, {"a.txt": "a2\n"})
+    iu.git_ok(proj, "commit", "-q", "-am", "x", env=env)
+    env_in = iu.as_post(iu.bash_env(proj, "n680mixed", "git commit -am 'x'", cwd=proj))
+    hits = iu.dispatch_hooks_of(hooks, "PostToolUse", env_in)
+    assert hits, "D4: no PostToolUse dispatcher"
+    run_env = iu.hook_env(root, PYTHONPATH=no_check_pp_dispatch, HOME=str(older.parent.parent),
+                          **{iu.FIRE_BUDGET_ENV: "30"})
+    r = iu.run_entry(hits[0][1]["command"], root, env_in, timeout=60, env=run_env)
+    ctx = str((iu.hso(r) or {}).get("additionalContext") or "")
+    assert iu.lines_with(ctx, "n680-fail", " fail "), f"the failure is not named `fail`: {ctx!r}"
+    assert iu.lines_with(ctx, "n680-skew", "could not run", "exit 127"), (
+        f"the skew is not named `could not run` (exit 127): {ctx!r}")
+    short = iu.head(proj, env)[:7]
+    rx = "".join(re.escape(lit) + ("" if f is None else "(.+?)")
+                 for lit, f, _s, _c in string.Formatter().parse(checks.NEXT_STEP_LINES["skew"]))
+    made = checks.NEXT_STEP_LINES["made"].format(short=short)
+    m = re.search(re.escape(made) + "; " + rx + "$", ctx, re.M)
+    assert m and m.group(1) == "1", (
+        f"the next step is not `made` with the skew line appended for 1 check: {ctx!r}")
+    assert "--head" not in ctx, f"a skew is routed to --head: {ctx!r}"
+
+
 @pytest.fixture(scope="module")
 def no_check_pp_dispatch(tmp_path_factory) -> str:
     return iu.overlay_pythonpath(iu.build_no_check_site(tmp_path_factory.mktemp("nocheck2")))
