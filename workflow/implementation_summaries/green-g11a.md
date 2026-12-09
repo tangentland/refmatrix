@@ -215,7 +215,8 @@ exit 0 at `e9b6bc81`. {#a2-replay-fixed}
 | run | sha | log | tally |
 |---|---|---|---|
 | the file, `LANE_GUARDS=0` | `22400fb0` | `green-g11a-a2-file` | 191 passed, 1 xfailed (RED's 27 cases pass; its 4 stops hold) |
-| the final run, default guards (L609) | the branch head that carries this summary | `green-g11a-a2-verify` | in its log (run after this commit, so the run's sha is the head the lead merges); the report quotes it |
+| the file at the summary's commit, the clone's lane default | `00272737` | `green-g11a-a2-verify` | 192 passed, 1 xfailed; line 2: 0 repo guards (this clone's lane script predates L608/L609's default) |
+| the final run, `LANE_GUARDS=1` (127 guards) | `00272737` | `green-g11a-a2-verify-guards` | 1 failed, 1001 passed, 1 xfailed; the failure is bug-701 (`test_no_stale_phase_language_in_src`, `handoff.py:1982`), outside this work |
 
 {#a2-runs}
 
