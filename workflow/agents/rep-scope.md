@@ -116,3 +116,6 @@ limits: tool_calls=600 active_min=270
     against B0 and against G1 (the mentions walk): the head-to-head of the two graphs.
   If G2 is already in your `#prereg` as R4-over-the-pool, replace it with this in a dated
   addendum before it runs.
+  - **Why, the user:** "this way we have an un-overloaded graph to traverse". So also report,
+    for both graphs, the node degree (median, 99th percentile, max, and the top 10 hubs) and
+    each row's scope size at 1, 2 and 3 hops (median, max): whether the walk stays narrow.
