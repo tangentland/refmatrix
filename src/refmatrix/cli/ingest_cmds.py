@@ -1155,8 +1155,10 @@ def _memdirs_of_targets(targets) -> "list[Path]":
     A FILE target that no memdir holds is refused with one `Error:` line naming it: judged
     against its own folder, a `savestate_*` file anywhere would be stored as a save-state. A
     DIR target that no memdir holds is its own memdir, as before the fix: an ad-hoc dir
-    bridged by hand names its memdir by being the target. A malformed marker met on the way is
-    the same one-line refusal, never read as "not a memdir"."""
+    bridged by hand names its memdir by being the target. A malformed marker met on the way
+    places the target at the marker's dir, never read as "not a memdir": the bridge's own marker
+    read (`ingest_gmd._OrganisedDirs`) names it in `marker_errors` and takes the path-aware gate,
+    and the memories are saved (26.2/26.6; bug-733: refusing here failed the whole bridge)."""
     from refmatrix import memory_layout as _ml
     out: list[Path] = []
     for t in targets:
@@ -1164,7 +1166,10 @@ def _memdirs_of_targets(targets) -> "list[Path]":
         try:
             ref = _ml.memdir_of(given)
         except _ml.MemoryLayoutError as exc:
-            raise click.ClickException(f"{t}: {exc}") from exc
+            if exc.memdir is None:
+                raise click.ClickException(f"{t}: {exc}") from exc
+            out.append(Path(exc.memdir).resolve())
+            continue
         if ref is not None:
             out.append(ref.memdir.resolve())
         elif given.is_dir():
