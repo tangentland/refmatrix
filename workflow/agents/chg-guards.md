@@ -85,3 +85,13 @@ limits: tool_calls=600 active_min=360
   Earlier runs `LANE_GUARDS=0` if any test runs at all; probably none is needed.
 
 limits: tool_calls=500 active_min=180
+
+- **Correction (the lead, 2026-12-08): fix the template-diff hole now, option (1).** Your
+  split is already on master (`af738c29`), so the hole is live: a diff of only
+  `src/refmatrix/templates/**` adds no guard that renders the templates through code
+  (`test_repo_hooks_in_sync.py::test_bug170_*`, `test_this_checkouts_agents_reach_their_overlays`).
+  A changed path under `src/` counts for the code area too, so every `code` guard is added, as
+  for any `src/` change; one test case through `select` on a template-only diff that must add
+  those guards, seen failing first. It is bug-722 (fill its Files, Fix and Guard cells; Status
+  stays `open` for the lead). Your final run, guarded, then report it with A1's measurement or
+  ahead of it.
