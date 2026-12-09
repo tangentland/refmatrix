@@ -202,7 +202,7 @@ One `src` mutation per commit (built with `git commit-tree` on `9d6064af`, m15 a
 | m12 | capabilities.py | unreadable inputs skipped | R11[agent-not-yaml] | `AssertionError: [agent-not-yaml] the unreadable input is not named, or skipped (exit 0):` |
 | m13 | capabilities.py | passthrough ignored | R7 | ``AssertionError: a served install fails or says a miss (1): ['  rmx hooks: the hook runtime (rmx 0.93.2, …) has no opt…`` |
 | m14 | shell_calls.py | `$RMX` not read | R8 | `AssertionError: the walk sees too little of the render: ['grep'] not in […]` |
-| m15 | capabilities.py | `--x=v` not split | survived R1 and its file (`green-cf2-mut-m15-file`: 15 passed); killed by GREEN's `test_a_served_option_form_is_no_miss` | ``AssertionError: a served `=` value or cluster is read as a miss (1): ['  rmx hooks: …`` |
+| m15 | capabilities.py | `--x=v` not split | survived R1 and its file (`green-cf2-mut-m15-file`: 15 passed); killed by tests/test_capabilities.py::test_a_served_option_form_is_no_miss E AssertionError: a served `=` value or cluster is read as a miss (1) | ``AssertionError: a served `=` value or cluster is read as a miss (1): ['  rmx hooks: …`` |
 | m16 | capabilities.py | positional choices unchecked | R1 | ``AssertionError: no line names each of ['builtin `pop-in-commit`'] with the runtime …`` |
 | m17 | instructions.py | `Got unexpected extra argument` left out | R4[forms] | `AssertionError: want ONE line saying 7 calls rejected as usage errors: …` |
 | m18 | instructions.py | every exit 2 read as `skew` | R4[forms] | `AssertionError: want ONE line saying 7 calls rejected as usage errors: …` |
