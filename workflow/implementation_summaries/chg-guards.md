@@ -177,6 +177,9 @@ and the file-marked `test_verb_parity.py`. Checked with `select` at `e831b2ad`:
 - **`chg-guards-722-final2` at `12b18c3e`**, the fix surface: `tests/test_repo_guards.py` with
   `LANE_GUARDS=0`: **33 passed**, `exit 0`. The 140 guards passed at `218e4fbb`, and the only
   change since is that test line.
+- **Run of record: `chg-guards-722-guarded` at `779decdd`**, the fix surface
+  (`tests/test_repo_guards.py`) with the default guards, on a local slot (the mini fell back,
+  bug-720): **1009 passed, 1 xfailed in 875 s**, `exit 0`.
 
 {#a1-run-body}
 
