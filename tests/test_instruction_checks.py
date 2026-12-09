@@ -514,6 +514,10 @@ _AC7 = {
     # lead's merge (S6).
     "fixed-is-reachable/octopus-one-branch-sha-off-history": True,
     "fixed-is-reachable/red-through-green-sha-off-history": True,
+    # G11a A2 (green-g11a's case, a gap in RED's): a renamed test named with its reason passes
+    # in the form 33.1's merge message used (079865ea: "renamed: restated by A6 …"), so S1's
+    # narrowing of `renamed` / `xfail` to a reason keeps the real form.
+    "seen-failing/real-331-merge-renamed-with-reason": False,
 }
 # G11a A1, bsd-g11a #open-0902: 0902-r1-B1's description plants, cells that name a failure but
 # give no error, in a table with no E column, in the node-id and the short-name form: each stops.
@@ -1164,6 +1168,10 @@ def test_builtin(cs):
                      "- tests/test_alpha.py::test_alpha_one E pass at 825664a2 (guards)\n"),
                  "prose-e-emphasised-pass": (
                      "- tests/test_alpha.py::test_alpha_one E *pass* at 825664a2 (guards)\n"),
+                 # G11a A2 (green-g11a): 079865ea's message line, the test renamed
+                 "real-331-merge-renamed-with-reason": (
+                     "tests/test_alpha.py::test_alpha_one renamed: restated by A6 (bug-669) into "
+                     "the cases [in-the-walk, in-the-markdown-batch] through flush_queue\n"),
                  }.get(state)
         if named is None:
             # bsd-g11a #open-0902: a description cell in a table with no E column
