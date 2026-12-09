@@ -65,3 +65,7 @@ limits: tool_calls=900 active_min=420
   list every relabel as unsure with its rubric rule (R3, R5, R7) and why, and say in the doc
   how many relabels kept and how many stayed `check-gap`. The analysis will run on all rows and
   again without the RL rows.
+
+- **Ruling (ask: add (5) the 13 split M7 rows; the lead, 2026-12-08):** yes, as a third
+  labeller under M8, source `M7-ADJ`, each listed as unsure with both earlier labels and yours.
+  The strict analysis runs without the `BSD-RL`, `FWD-RL` and `M7-ADJ` rows.
