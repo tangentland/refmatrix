@@ -1123,7 +1123,9 @@ class IngestStats:
     wikilink_edges: int = 0
     # bug-667: bare-anchor concepts (`b_1`, `why`) this ingest marked noise because no
     # producer but a wikilink links them, and those it unmarked because one now does
-    # (`judge_bare_anchor_noise`).
+    # (`judge_bare_anchor_noise`). Only the concepts this GMD ingest touched are judged, and
+    # a NULL-weight `mentions` from SQL body refs, pseudo type refs or a learned grep hit
+    # counts as a wikilink, not as another producer (bug-728).
     anchor_noise_marked: int = 0
     anchor_noise_unmarked: int = 0
     # Task 31.1 R6 (#r6-removed-how, bug-206 / bug-264, 2026-11-27): the rows a
@@ -1856,12 +1858,17 @@ def judge_bare_anchor_noise(store: Store, bare: "Iterable[int]",
     Another producer is any link on the concept end but a NULL-weight `mentions` (a wikilink's
     own write; body terms, titles, tags and aliases carry a weight) and `same_as` (its spelling
     variants): a concept that is also a body or title term (`plans`, `test_mock_registry`) or a
-    doc-id concept (`denotes`) is not noise. Judged: `bare` (the concepts this ingest minted or
-    linked for a bare anchor) and every concept of `touched` (the concept ends of the links this
-    ingest wrote and of the links it replaced) that a wikilink still cites (a NULL-weight
-    `mentions`), so one that gains another producer's link is unmarked and one that loses its
-    last is marked. Which producer minted a concept is not on record (its meta description is
-    overwritten by the next producer's), so the wikilink's own link is the test. Not judged: a
+    doc-id concept (`denotes`) is not noise. The weight test is not exact: the NULL-weight
+    `mentions` that `ingest.py` writes for SQL body refs and pseudo type refs, and the daemon
+    for a learned grep hit, are read as wikilinks too, not as another producer (bug-728).
+    Judged, only here (inside a GMD ingest): `bare` (the concepts this ingest minted or linked
+    for a bare anchor) and every concept of `touched` (the concept ends of the links this ingest
+    wrote and of the links it replaced) that a wikilink still cites (a NULL-weight `mentions`).
+    A concept one of those ingests touches is unmarked when it then has another producer's link
+    and marked when it has none; a marked concept that code or another producer links later
+    stays marked until a later GMD ingest touches it (bug-728). Which producer minted a concept
+    is not on record (its meta description is overwritten by the next producer's), so the
+    wikilink's own link is the test. Not judged: a
     protected row, and a namespaced name (`commit/...`, `query/...`, `phrase/...`: an anchor
     never holds a `/`; `prune-noise` owns the namespaced flags). `rmx unnoise` reverses a mark
     until the concept's next re-judge; a re-judge also reverts a hand `rmx noise` on a cited

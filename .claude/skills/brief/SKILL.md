@@ -5,8 +5,8 @@ title: "brief: what a dispatch brief names before an agent starts"
 tags: [instruction-unit, skill, brief, dispatch]
 metadata:
   node_type: skill
-  version: 3.2.0
-  installed_from: "0.93.2+22000ed49a39"
+  version: 3.2.1
+  installed_from: "0.93.2+b88178704df2"
 name: brief
 description: "Write an agent brief: a fixed template plus the task's delta, as long as the task needs and concise; the kind of work, the clone, branch, base sha, what to read, the artifact, the hard rules, the orient-first step, and every ruling the agent needs."
 unit:
@@ -85,8 +85,11 @@ If this call was held, retry it.
   round: `- **Raise …` (a limits raise), `- **Ruling …` (a ruling on its current work, an
   answer to its question included) and `- **Correction …`. Count the `A<n>` entries before
   every new assignment: past round 4 the work goes to a fresh agent of the same type, briefed
-  from the old brief's lineage and its summary. The limits hook counts the same entries and,
-  at a 5th round, denies every tool but SendMessage; no `limits:` line lifts it.
+  from the old brief's lineage and its summary. The limits hook counts the same entries, and
+  reads a raise, in the brief at the path the dispatch names: a relative path is read from the
+  project root, which holds no clone amendment until the merge, so the dispatch names the
+  clone's brief by its absolute path. At a 5th round it denies every tool but SendMessage; no
+  `limits:` line lifts it.
 - **A raise.** Near a limit the agent is told once and asks for a raise it expects to need: the
   shas done, what is left, the amount and why. At a limit the hook denies all but SendMessage
   and the agent reports with that request; it cannot edit its brief. The lead judges whether it
