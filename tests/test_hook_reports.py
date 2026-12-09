@@ -410,7 +410,8 @@ def test_the_failure_report_says_each_row_once_across_a_rotation(_r7_store, monk
                  stderr="Error: No such command 'agent'.")
         _write_state(root, {"agents": 42, "capture": 0, "dispatcher": 0, "handoff": 70, "hook": 0,
                             "report": 0, "rows": 112, "unreadable": 0})
-        segp, _env = _close_and_roll(root, monkeypatch, now=T.DAY0 + T.DAY, seg=seg)
+        # 112 rows are 15,780 B: an 8 KiB segment is crossed (the lead's correction)
+        segp, _env = _close_and_roll(root, monkeypatch, now=T.DAY0 + T.DAY, seg=8 * T.KIB)
         keys = [r.get("key") for r in T.rollup(root, _HF) if T.seg_name(r) == segp.name
                 and "unreadable" not in r]
         assert keys and all(isinstance(k, dict) and k.get("usage_error") is True for k in keys), (
