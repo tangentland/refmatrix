@@ -92,7 +92,7 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-251 | 2026-11-14 | - | [After 0.84.0's forced reingest the AC-6 recount (2026-11-15,…](#bug-251) | open | - | 1 | graph-consistency | - |
 | bug-259 | 2026-11-15 | - | [dump_catalog_to_log (facts.log compaction) leaves orphan evidence out of the new log…](#bug-259) | open | - | 2 (2026-12-02, perf-consolidate C2: 1,912,593 of 2,192,643 evidence rows orphaned, 87.2%; 46,040 concept-side orphans survive `vacuum`) | graph-consistency | - |
 | bug-260 | 2026-11-15 | - | [_apply_event_body does not apply rel_evidence_clear, so a replica keeps rel: evidence…](#bug-260) | open | - | 1 | graph-consistency | - |
-| bug-261 | 2026-11-15 | - | [atlftpd's .refmatrix/ is untracked and NOT ignored (catalogs, STM rings, the helix…](#bug-261) | open | - | 1 | generated-config | - |
+| bug-261 | 2026-11-15 | - | [atlftpd's .refmatrix/ is untracked and NOT ignored (catalogs, STM rings, the helix…](#bug-261) | open | - | 1 | generated-config | `test_git_hooks_and_store_guard.py` (bug-261 tests) |
 | bug-262 | 2026-11-15 | - | [_apply_event_body does not apply pending_refs_clear either (bug-260's sibling):…](#bug-262) | open | - | 1 | graph-consistency | - |
 | bug-263 | 2026-11-15 | post-mod | [Removal manifests under .refmatrix/removal/ have no retention: nothing prunes them…](#bug-263) | open (post-mod) | - | 1 | other | - |
 | bug-265 | 2026-11-15 | - | [Store.link_part_of writes part-of edges (memory → memory, from subject_ memories) with…](#bug-265) | open | - | 1 | graph-consistency | - |
@@ -889,10 +889,11 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Files:** the fleet repos' `.gitignore` (outside this repo); `src/refmatrix/handoff.py` (`save-state --commit` = `git add -A`)
 - **Root cause:** a fourth repo of the bug-214 class: the per-repo ignore was never added (atlftpd) or sits on unmerged branches (cliquet, atldb, prep_prolific)
 - **Fix:** the user adds `.refmatrix/` to atlftpd's `.gitignore` and merges the ignore branches in the other three (their repos); defence in depth: refmatrix writes a `.gitignore` (`*`) inside every `.refmatrix/` it creates (a candidate fold for 31.5's capture-dir rule, B1)
-- **Status:** open (user action in four repos)
+- **Fix (fix-261, 2026-12-09, the defence in depth as the whole fix):** `store.ensure_store_gitignore` writes `.refmatrix/.gitignore` (a comment line and `*`) into a store dir named `.refmatrix` that lacks one, and leaves a file with other rules alone, saying so; called by `rmx init` (`d4886b25:src/refmatrix/cli/ingest_cmds.py:186` (`init`) "_gi_state, _gi_line = ensure_store_gitignore(store_root)"), every daemon start (`d4886b25:src/refmatrix/daemon.py:2001` (`Daemon.serve_forever`) "_gi_state, _gi_line = ensure_store_gitignore(self.root)": the rmxd.log line, and stderr for `differs` / `failed`) and `install-hooks --apply` (`d4886b25:src/refmatrix/hooks.py:1421` (`install`) "_gi_state, _gi_line = ensure_store_gitignore(refmatrix_root)": a plan line), so 0.94.0's deploy relaunch covers every fleet store. Fleet repos' own `.gitignore` files are not touched; files already tracked under `.refmatrix/` stay tracked (viascope's checked-out branch: CLAUDE.md and PRIMER.md; cliquet `main` 19 files, prep_prolific `master` 10). Fleet table in [[impl-fix-261#fleet]]
+- **Status:** fixed `d4886b25` (fix-261, merged for 0.94.0: every `.refmatrix/` ignores itself, written by `rmx init`, each daemon start and `install-hooks --apply`; the deploy relaunch reaches every fleet store; files a branch already tracks stay tracked)
 - **Tags:** fleet, gitignore, privacy, save-state, bug-214
 - **Prior:** `impression_bsd_plist_set_is_the_unit#how` / not-reached / check-gap
-- **Seen:** 1 · family generated-config · guard -
+- **Seen:** 1 · family generated-config · guard `tests/test_git_hooks_and_store_guard.py::test_rmx_init_makes_a_store_dir_git_never_adds`, `::test_an_existing_store_dir_gets_its_gitignore_and_a_differing_one_is_kept`
 
 ### bug-262 {#bug-262}
 

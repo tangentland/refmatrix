@@ -1995,6 +1995,14 @@ class Daemon:
         self.log_fh = self.log_fh or (self.root / LOG_NAME).open("a", encoding="utf-8")
         self._attach_backend_log()
         self._log(f"daemon starting pid={os.getpid()} root={self.root}")
+        # bug-261: every start makes the store dir ignore itself (the deploy relaunch reaches
+        # every fleet store); a differing or unwritable file is said in the log and on stderr
+        from refmatrix.store import ensure_store_gitignore
+        _gi_state, _gi_line = ensure_store_gitignore(self.root)
+        if _gi_line:
+            self._log(_gi_line)
+            if _gi_state in ("differs", "failed"):
+                print(f"rmxd: {_gi_line}", file=sys.stderr, flush=True)
         pid_path(self.root).write_text(str(os.getpid()))
         try:
             # a fresh instance is not shutting down: the previous marker goes

@@ -181,6 +181,11 @@ def init(path: Path | None, hooks: bool, memory_hooks: bool, agents: bool,
         except _verbs.VerbError as exc:
             raise click.ClickException(str(exc)) from exc
         _cli.console.print(f"[green]initialized[/] {store_root} (partition={out['partition']})")
+    # bug-261: the store dir ignores itself, whatever the repo's own .gitignore says
+    from refmatrix.store import ensure_store_gitignore
+    _gi_state, _gi_line = ensure_store_gitignore(store_root)
+    if _gi_line:
+        _cli.console.print(_gi_line, soft_wrap=True, markup=False)
 
     # task-H1.c D1/D3 (AC-10): `rmx init` and `install-hooks --apply --roster all` are one
     # engine. In a project with no flags file init records the roster (`all`, or `none` under

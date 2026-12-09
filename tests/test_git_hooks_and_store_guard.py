@@ -3278,3 +3278,96 @@ def test_memory_sync_disk_deferred_behind_a_running_job_warns_on_stderr(live, mo
         f"expected ONE stderr `warning: memory bridge deferred:` line naming job {jid}\n{text}"
     assert r.exit_code == 0, f"a deferred sync-disk exited {r.exit_code}\n{text}"
     assert not _errors(r.stderr), f"a deferred sync-disk printed an `Error:` line\n{text}"
+
+
+# =============================================================================================
+# bug-261: a store dir ignores itself (`.refmatrix/.gitignore` holding `*`)
+# =============================================================================================
+# A fleet repo whose own `.gitignore` lacks `.refmatrix/` (atlftpd) left the live store untracked
+# and NOT ignored, so `git add -A` / `rmx save-state --commit` would commit the catalogs and STM
+# rings. These repos carry NO ignore rule of their own: the store dir's file is the only one.
+
+def _bare_repo(prefix: str) -> tuple[Path, Path]:
+    """A git repo `proj` with a README and no `.gitignore` anywhere, under a short root."""
+    base = Path(rmx_sandbox.short_root(prefix)).resolve()
+    proj = base / "proj"
+    proj.mkdir()
+    r = subprocess.run(["git", "-C", str(proj), "init", "-q", "--template=", "-b", "main"],
+                       env=_base_env(), capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stderr
+    (proj / "README.md").write_text("r\n", encoding="utf-8")
+    return base, proj
+
+
+def _untracked(proj: Path) -> list[str]:
+    r = subprocess.run(["git", "-C", str(proj), "status", "--porcelain", "--untracked-files=all"],
+                       env=_base_env(), capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stderr
+    return [ln[3:] for ln in r.stdout.splitlines()]
+
+
+def test_rmx_init_makes_a_store_dir_git_never_adds(monkeypatch):
+    """bug-261: `rmx init` in a repo with no ignore rule writes `.refmatrix/.gitignore` (`*`), so
+    `git status` lists nothing under `.refmatrix/` (README.md shows: no blanket rule hides it)."""
+    base, proj = _bare_repo("b261i-")
+    monkeypatch.delenv("REFMATRIX_ROOT", raising=False)
+    try:
+        r = CliRunner().invoke(cli_mod.main, ["init", "--path", str(proj), "--no-hooks",
+                                              "--no-agents"])
+        text = f"exit {r.exit_code}\n{r.output}"
+        assert r.exit_code == 0, text
+        assert (proj / ".refmatrix" / "catalog.duckdb").exists() or \
+            any((proj / ".refmatrix").glob("catalog*.duckdb")), f"no store made\n{text}"
+        listed = _untracked(proj)
+        assert "README.md" in listed, f"fixture: git lists nothing at all: {listed}"
+        leaked = [p for p in listed if p.startswith(".refmatrix")]
+        assert not leaked, f"git would add the store's files: {leaked}\n{text}"
+        assert "store gitignore: wrote" in text, text
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
+
+
+@pytest.mark.timeout(300)
+@pytest.mark.parametrize("state", ["absent", "differs"])
+@pytest.mark.parametrize("entry", ["daemon start", "install-hooks --apply"])
+def test_an_existing_store_dir_gets_its_gitignore_and_a_differing_one_is_kept(
+        entry, state, monkeypatch):
+    """bug-261: a store made before the fix (no `.gitignore` in it) gets one at the next daemon
+    start or `install-hooks --apply`; a `.gitignore` there with other rules is left as it is,
+    and the entry says so (the daemon's log, the install plan)."""
+    base, proj = _bare_repo("b261e-")
+    store = proj / ".refmatrix"
+    other = "catalog*.duckdb\n"
+    monkeypatch.delenv("REFMATRIX_ROOT", raising=False)
+    monkeypatch.setenv("PYTHONPATH", absolute_pythonpath(os.environ.get("PYTHONPATH")))
+    try:
+        s = Store(store)
+        s.init()
+        s.close()
+        gi = store / ".gitignore"
+        assert not gi.exists(), "fixture: Store.init wrote the file; the test proves nothing"
+        if state == "differs":
+            gi.write_text(other, encoding="utf-8")
+        if entry == "daemon start":
+            assert len(str(dm.socket_path(store))) < 100, dm.socket_path(store)
+            pid = dm.spawn_daemon_subprocess(store, watch_root=[])
+            assert pid and dm.ping(store), "fixture: the daemon did not come up"
+            assert dm.stop_daemon(store), "the daemon did not stop"
+            said = (store / dm.LOG_NAME).read_text(encoding="utf-8")
+        else:
+            monkeypatch.chdir(proj)
+            r = CliRunner().invoke(cli_mod.main, ["install-hooks", "--apply", "--no-git",
+                                                  "--no-claude", "--no-briefing"])
+            said = f"exit {r.exit_code}\n{r.output}"
+            assert r.exit_code == 0, said
+        if state == "absent":
+            assert gi.read_text(encoding="utf-8") == store_mod.STORE_IGNORE_BODY, said
+            leaked = [p for p in _untracked(proj) if p.startswith(".refmatrix")]
+            assert not leaked, f"[{entry}] git would add the store's files: {leaked}"
+            assert f"store gitignore: wrote {gi}" in said, f"[{entry}] not said:\n{said}"
+        else:
+            assert gi.read_text(encoding="utf-8") == other, f"[{entry}] the user's file changed"
+            assert f"store gitignore: {gi} differs" in said, f"[{entry}] not said:\n{said}"
+    finally:
+        dm.stop_daemon(store)
+        shutil.rmtree(base, ignore_errors=True)
