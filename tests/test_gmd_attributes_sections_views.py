@@ -348,7 +348,7 @@ def _vendor(co: Path, up: "Path | str") -> subprocess.CompletedProcess:
     return run([sys.executable, co / "scripts" / "check-gmd-vendor.py"], cwd=co, env=env)
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code")
 def test_mirror_matches_its_pin(tmp_path):
     """A7 (D6): the real mirror matches its pin (exit 0); each planted mismatch exits 1 naming
     the file; a pinned sha the upstream lacks and a missing upstream exit 2 naming the cause
@@ -1234,7 +1234,7 @@ def test_attr_set_rewrites_only_the_block(tmp_path):
         assert r.returncode == 2 and key in out(r), f"{case}:\n{out(r)}"
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code")
 @pytest.mark.parametrize("rel", ["workflow/plan-of-plans.md", "workflow/bug_registry.md"])
 def test_every_real_pop_section_round_trips(tmp_path, rel):
     """B7 (D3, D4 step 1), real input: for every anchored heading of a copy, `get` then `set` of
@@ -1602,7 +1602,7 @@ OPEN_KEYS = ["rid", "report", "level", "question", "prior", "reach", "class", "f
              "consequence", "owner", "opened"]
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code", "process")
 def test_a_view_of_the_open_findings_reads_as_the_table(tmp_path):
     """C3 (D5, `#downstream`), real input: today's OPEN.md rows as 0.2 records, and a view with
     `head=` equal to today's header, give the same `(id, level)` pairs through
@@ -1871,7 +1871,7 @@ def _inline_attrs(path: Path, node) -> dict:
     return {}
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code", "process")
 def test_0_1_corpus_reads_unchanged(tmp_path):
     """G1 (`#mutants`): over the real scope of `scripts/lint-gmd.sh`, no 0.1 node has a block
     attribute (its attributes equal its inline list), no 0.1 doc gets a D2 or D5 code, and a

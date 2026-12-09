@@ -765,7 +765,7 @@ def _commit(proj, env, files: dict, message: str):
     return ["git", "commit", "-m", message]
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code", "process")
 @pytest.mark.parametrize("cs", list(_AC7))
 def test_builtin(cs):
     """AC-7 (D5). Through the generated hook, so through `rmx rules check`, in a sandbox
@@ -1262,7 +1262,7 @@ def test_builtin(cs):
         assert not hit, f"{cs}: {check_id} failed on its passing state:\n{out[-2000:]}"
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code", "process")
 @pytest.mark.parametrize("case", ["master-into-branch", "branch-into-master",
                                   "master-into-branch-fixed-by-master",
                                   "fixed-in-merge-commit-off-history"])
@@ -1349,7 +1349,7 @@ def test_rules_check_seconds_and_head(no_check_pp):
     assert secs["b631-fast"] < 0.5, f"F6: the fast check read the slow one's end: {secs}"
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code")
 def test_pop_in_commit_head_reads_a_record_moved_by_git_mv():
     """Task 35.3 D4 (GREEN's test, a gap in RED's: R3 judges the commit being made through the
     hook, and only that path's `--cached` diff). `rmx rules check --head`, the PostToolUse leg's
@@ -1390,7 +1390,7 @@ _TABLE = {
 }
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code", "process")
 @pytest.mark.parametrize("uid", list(_TABLE))
 def test_first_checks_table(uid):
     """#checks. Each of the kept checks (process v2 #bookkeeping) is one unit file in
@@ -1427,7 +1427,7 @@ _RETIRED = {"handoff-ac": "src/refmatrix/templates/checks",
             "self-audit-section": "src/refmatrix/templates/checks"}
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code", "process")
 @pytest.mark.parametrize("uid", sorted(_RETIRED))
 def test_retired_checks_are_gone(uid):
     """Process v2 (`process-v2#changes` item 1, L386) retired three commit checks. None has a
@@ -1515,7 +1515,7 @@ def test_check_rows(no_check_pp):
 
 # ---- AC-9: measured before window 2 ---------------------------------------------------------
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code", "process")
 def test_replay_record():
     """AC-9 (D6, L295 (4)). `workflow/measurements/instruction-check-replay.md` is GMD and
     names each of the eleven checks with the commits or merges scanned, the failures and a
@@ -1544,7 +1544,7 @@ def _rule_has_paths(text: str) -> bool:
     return re.search(r"(?m)^paths:\s*\S", head) is not None
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("process")
 @pytest.mark.xfail(strict=True, reason="bug-399")
 def test_registry_rule_waits_for_window_two():
     """AC-13 (ADR-0007 #removal-order, L234). `.claude/rules/bug-registry.md` takes `paths:`
@@ -1639,7 +1639,7 @@ def _install_gmd_lint(proj: Path) -> None:
 _GOOD_DOC = '---\ngmd: "0.1"\nid: i1e-b2-doc\ntitle: "B2"\ntags: [t]\n---\n\n# B2 {#root}\n\nok\n'
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code", "process")
 @pytest.mark.parametrize("case", ["no-interpreter", "origin-venv-eval", "two-hop-origin"])
 def test_gmd_lint_in_a_clone(case, tmp_path, no_check_pp):
     """i1e-r1-B2 (L323 (1)). A clone has no `.venv-eval`. `no-interpreter`: a lint-scope commit
@@ -1802,7 +1802,7 @@ _UC_REFUSE = {
 }
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code", "process")
 @pytest.mark.parametrize("case", list(_UC_REFUSE))
 def test_units_compile_refuses_an_over_cap_inject(case, no_check_pp):
     """0931-CF1 (bsd-0931 B1, bug-646, e5940bfd). A commit (or a `--no-ff` merge) that grows a
@@ -1861,7 +1861,7 @@ def _touched(proj: Path, rel: str) -> str:
     return "# rc note\n\ntext\n"
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code", "process")
 @pytest.mark.parametrize("rel", list(_UC_PATHS))
 def test_units_compile_fires_on_unit_paths(rel, no_check_pp):
     """0931-CF1 (#class-fix's trigger set). With an over-cap inject already in the tree, a
@@ -1889,7 +1889,7 @@ def test_units_compile_fires_on_unit_paths(rel, no_check_pp):
         assert rc == 0, f"the commit of {rel} was not made ({rc}):\n{out[-2000:]}"
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code", "process")
 @pytest.mark.parametrize("case", ["no-interpreter", "two-hop-origin"])
 def test_units_compile_in_a_clone(case, tmp_path, no_check_pp):
     """0931-CF1 with bug-253's walk. A clone has no `.venv-eval`. `no-interpreter`: a unit-path
@@ -1932,7 +1932,7 @@ def test_units_compile_in_a_clone(case, tmp_path, no_check_pp):
         assert "sample-gate" in _report(out), f"the refused unit is not named:\n{out[-2000:]}"
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code", "process")
 def test_units_compile_fires_on_a_practice_pack(no_check_pp):
     """green-0931 A1 (GREEN's own case; RED's path table has no practice pack). A composed
     project selects a local practice pack (`.claude/practices/fixp/`); a commit that grows the
@@ -1983,7 +1983,7 @@ def _interpreter_walk_problems(scripts: "dict[str, str]", read) -> "list[str]":
     return problems
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code", "process")
 def test_one_dev_interpreter_helper():
     """0931-CF1: units-compile and gmd-lint resolve the dev interpreter through ONE sourced
     helper (bug-253's walk: RMX_DEV_PYTHON, ./.venv-eval, the origin chain), not two copies.
@@ -2079,7 +2079,7 @@ _RRS_CASES = {
 }
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code", "process")
 @pytest.mark.parametrize("case", list(_RRS_CASES))
 def test_release_row_shipped(case, no_check_pp):
     """0931-r1-B3 (the interim check until 35.3's generated views). The tags `rmx--v0.1.0` and

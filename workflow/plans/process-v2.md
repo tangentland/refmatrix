@@ -152,6 +152,8 @@ they show where the process is getting fat.
    L608 (2026-12-08): task runs also carry the repo guards; LANE_GUARDS=0 is the one opt-out.
    L609 (2026-12-08): only a task's final run (the sha the lead merges) carries them; every
    earlier run passes LANE_GUARDS=0.
+   chg-guards (2026-12-08): the final run carries only the guards its branch's diff can turn red,
+   by each guard's `code` / `process` label; LANE_GUARDS=all carries every one (the nightly).
 2. Tests: the 115 per-round and per-bug test files (43k lines) fold into their feature files;
    process-only tests (~12k lines) cut to those that guard the live store and the generated
    config. One test-only change, one agent.

@@ -1000,7 +1000,7 @@ def test_6d_cli_bus_wait(hub_main):
     assert "ag-6d-cli" in str(ans["key"]) and ans["timeout_s"] == 1, ans
 
 
-@pytest.mark.repo_guard  # bug-489: it reads mod/src/generated/verbs.ts, so every lane carries it
+@pytest.mark.repo_guard("code")  # bug-489: it reads mod/src/generated/verbs.ts, so every lane carries it
 def test_6d_bus_wait_verb_and_mod_surface():
     """AC-9 (D3): the verb is `rmx_bus_wait` on the hub tier, surface model, a natural-idempotent
     write, its CLI twin `bus wait`; the generated mod surface (`modgen`) carries it as a deferred
