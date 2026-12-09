@@ -1209,6 +1209,9 @@ _HINT_TABLES = {
     # line print through their table
     "memory_organise.py:ORGANISE_LINES": (
         "test_memory_organise.py::test_every_organise_hint_works"),
+    # CF2 (0930-CF1, task-cf2 D2): every capability miss prints through its table
+    "capabilities.py:CAPABILITY_LINES": (
+        "test_hook_wiring.py::test_every_capability_hint_works"),
 }
 _UNTABLED_HINTS = {
     "brief.py": ("render_gmd",),
