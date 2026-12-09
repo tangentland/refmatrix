@@ -6,7 +6,7 @@ tags: [instruction-unit, skill, bsd-pass, ch-bsd, review]
 metadata:
   node_type: skill
   version: 5.0.0
-  installed_from: "0.93.2+2533989e96b1"
+  installed_from: "0.93.2+138cd82d89ef"
 name: bsd-pass
 description: "Run or act on a ch-bsd pass: at a release, a plan's completion and a shared-code feature's merge; each iteration narrows; code rated by consequence; a repeated instruction breach is BULLSHIT; an independent recurrence raises one level; misleading docs fixed before the release; what each level earns."
 unit:
@@ -143,8 +143,7 @@ against reality first (re-run its "ran it for real" command, re-read its test's 
 BULLSHIT name the self-audit question that should have caught it; the lead copies it into the
 row's `question` cell. If none would have, say so and propose a new question or a mechanical
 check (name the rule). Only BULLSHIT earns a second iteration, and only on shared code: pass 2 probes its fix
-and the code the fix touched ([[#confirm]]). Name each MEH in the report; it gets a bug row
-only when it is seen a second time.
+and the code the fix touched ([[#confirm]]).
 
 ## The confirm, for ch-bsd {#confirm}
 

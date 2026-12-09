@@ -142,8 +142,7 @@ against reality first (re-run its "ran it for real" command, re-read its test's 
 BULLSHIT name the self-audit question that should have caught it; the lead copies it into the
 row's `question` cell. If none would have, say so and propose a new question or a mechanical
 check (name the rule). Only BULLSHIT earns a second iteration, and only on shared code: pass 2 probes its fix
-and the code the fix touched ([[#confirm]]). Name each MEH in the report; it gets a bug row
-only when it is seen a second time.
+and the code the fix touched ([[#confirm]]).
 
 ## The confirm, for ch-bsd {#confirm}
 
