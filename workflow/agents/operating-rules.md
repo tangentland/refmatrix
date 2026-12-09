@@ -24,9 +24,10 @@ reporting back". These are the failures seen that day:
 
 - Never end your turn while a run you started is in flight. A background run's completion may
   never reach you, so you would sit idle until the lead noticed.
-- Run `lane-local.sh` in the foreground with `timeout`, within the tool's 10-minute limit. For a
-  longer run, use a bounded poll on its log: a `timeout` on the loop, a stated end, and a check
-  every few minutes.
+- Start every lane run with `run_in_background: true` (bug-719: a guarded task run takes ~14
+  min, past the Bash tool's 10-minute limit). Then watch it inside the turn with a bounded poll
+  on its output: a `timeout` on the loop, a stated end, and a check every few minutes, until the
+  tally line (`lane-verify` `#foreground`).
 - Once a run's expected time has passed, read its log yourself under
   `<clone>/workflow/review-output/`.
 

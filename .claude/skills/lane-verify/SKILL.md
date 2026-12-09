@@ -5,7 +5,7 @@ title: "lane-verify: run a task's own tests in an isolated lane on a committed s
 tags: [instruction-unit, skill, lane, verify, tests, local]
 metadata:
   node_type: skill
-  version: 3.0.0
+  version: 4.0.0
 name: lane-verify
 description: "Run tests the way this repo does: an isolated lane slot (scripts/lane-mini.sh or scripts/lane-local.sh) on a committed sha; a task runs its own tests with the repo guards the lanes add (LANE_GUARDS=0 the one opt-out), no importer sweep; re-run only a test that is wrong, insufficient, broken or regressed; verification is the release's full suite; tallies read from the log, failures compared by E line."
 unit:
@@ -79,13 +79,16 @@ names this repo's lanes.
 
 If this call was held, retry it.
 
-## In the foreground {#foreground}
+## In the background, watched in the turn {#foreground}
 
-A lane script runs as a foreground Bash call with `timeout: 600000`; never `run_in_background`
-and then end the turn. Claude Code starts no turn for an idle agent's finished background run:
-its completion is only queued as a `task-notification`, and the agent sits idle until someone
-messages it (bug-487: red-0904fix sat 2 h with its logs on disk). A run that cannot fit 10
-minutes waits inside the turn (Monitor on its log until the tally line), never by ending it.
+Every lane start is a Bash call with `run_in_background: true` (bug-719): a guarded task run
+takes ~14 min (L608), past the Bash tool's 10-minute cap, and a foreground call killed at the
+cap loses its run while the run still counts. Then watch the run inside the turn, never by
+ending it: a bounded wait (Monitor, or a Bash loop of under 10 minutes on the run's output,
+repeated) until the run ends, then the tally line read from
+`workflow/review-output/<log-name>.log`. Claude Code starts no turn for an idle agent's
+finished background run: its completion is only queued as a `task-notification`, and the agent
+sits idle until someone messages it (bug-487: red-0904fix sat 2 h with its logs on disk).
 
 ## Where each run goes {#where}
 
