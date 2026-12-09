@@ -63,6 +63,8 @@ repo guard (rule 8). {#bug-493-body}
   since the sample inject is given once per context; fixed in the test at `1769baf4`.
 - `fix-g8-r2` at `1769baf4` did not run (the mini's slots were held by other runs; the call was
   killed at the tool's 10-minute cap with no log).
+- `fix-g8-r3` at `9ff41a22` on lane-local (the bug-548 test, 3 cases, and the fail-open test,
+  3 cases): 6 passed.
 
 {#tests-body}
 
