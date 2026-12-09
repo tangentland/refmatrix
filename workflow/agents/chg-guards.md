@@ -65,3 +65,23 @@ limits: tool_calls=600 active_min=360
   summary or brief can break a guard that reads it (a GMD lint), so its own artifacts count as
   changed paths. Report the before/after counts for the three branches under (b), and name the
   2 guards with no seen read and how they are added.
+
+- **A1 (the lead, 2026-12-08): measure guard selection by import closure; build nothing.** The
+  user said yes to measuring it: the split saves little because a `src/` change adds every
+  `code` guard. Measure, with a script and a short GMD doc
+  `workflow/measurements/guard-import-selection-2026-12-08.md` (no `src/` or selection change):
+  1. **Each guard's code reach:** the transitive closure of `refmatrix` modules its test file
+     imports (through `tests/` helpers and `conftest.py`). A guard that runs `rmx`, a script or
+     a subprocess of repo code reaches all of `src/` (fail closed). Report how many guards get a
+     narrow closure and the median closure size.
+  2. **Selection under it:** a code guard is added when the diff touches a module in its
+     closure. Counts against today's selection for fix-719, fix-g23, chg-texts and the last 20
+     merged branches (merge base to the merged tip).
+  3. **Safety, the deciding number:** every guard failure in the guarded lane logs under
+     `workflow/review-output/` (the last 30 days): would import-closure selection have added
+     that guard for that run's diff? Any miss is named with why.
+  4. **Time:** the guards' durations from the logs, and the minutes a typical final run saves.
+  Report the numbers and a recommendation (build it, or not); the lead brings it to the user.
+  Earlier runs `LANE_GUARDS=0` if any test runs at all; probably none is needed.
+
+limits: tool_calls=500 active_min=180
