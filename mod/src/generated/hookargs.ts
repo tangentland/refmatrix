@@ -55,6 +55,7 @@ export const HOOK_ARGS = {
     "scan_prompt": true,
     "memory_hooks": true,
     "composite_every": 3,
-    "stop_promote": true
+    "stop_promote": true,
+    "primer_context": false
   }
 }

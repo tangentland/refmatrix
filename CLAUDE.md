@@ -13,9 +13,6 @@ metadata:
 
 @workflow/bullshit/OPEN.md
 
-<!-- refmatrix: top reference-dense symbols, regenerated on SessionStart by the rmx SessionStart hook. Without this include the primer is generated every session and never read. -->
-@.refmatrix/PRIMER.md
-
 **`rmx` (refmatrix) is the primary memory, context, and navigation layer — and it is also THIS
 project.** Its hooks own session recall, focus, sync, and prompt-scan. Prefer `rmx context`,
 `rmx query`, `rmx grep`, and `rmx memory` over raw grep/read for corpus discovery. Remember that

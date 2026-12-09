@@ -71,9 +71,100 @@ def test_primer_counts_read_from_the_concept(store):
         store.link("calls", target, c)
     store.link("called_by", target, store.upsert_entity(kind="code", name="m.py::callee_fn"))
     store.link("calls", callee, unit)
-    out = build_primer(store, top_n=10, max_tokens=500, min_refs=1)
+    out = build_primer(store, top_n=10, max_tokens=500, min_refs=1, form="counts")
     line = next(ln for ln in out.splitlines() if ln.startswith("target_fn("))
     assert "called_by:3" in line and "calls:1" in line
+
+
+def _seed_primer_store(root: Path) -> None:
+    """L625's primer store: `target_fn` (defined in m.py:12, called by three units, calling
+    `m.py::callee_fn`, mentioned in a doc), then `callee_fn` and `import/json` (one link each)."""
+    s = Store(root)
+    s.init()
+    target = s.add_concept("target_fn")
+    unit = s.upsert_entity(kind="code", name="m.py::target_fn")
+    s.link("defines", target, unit)
+    s.add_evidence("defines", target, unit, file="m.py", line=12)
+    for i in range(3):                     # caller_entity --calls--> target_fn
+        s.link("calls", target, s.upsert_entity(kind="code", name=f"m.py::caller{i}"))
+    # callee_entity --called_by--> caller concept (`Store.derive_called_by`)
+    s.link("called_by", target, s.upsert_entity(kind="code", name="m.py::callee_fn"))
+    s.link("mentions", target, s.upsert_entity(kind="doc", name="docs/a.md"))
+    s.link("calls", s.add_concept("callee_fn"), unit)
+    s.link("imports", s.add_namespaced_concept("import", "json"), unit)
+    s.close()
+
+
+# `--form counts` on `_seed_primer_store`, as the code before L625 printed it (base 04609fc3's
+# `build_primer`, run on this seed): the header, one counts line per symbol, the closing count.
+_COUNTS_BEFORE_L625 = """\
+# refmatrix primer — top reference-dense symbols
+# generated <TS> | top_n=10 symbol_like=True exclude=keyword min_refs=1
+#
+# WHY THIS over raw grep + Read: ONE query returns RANKED, token-compressed
+#   hits with `path:line` provenance — the graph's structure when it has it,
+#   a literal grep floor when it doesn't. It degrades to grep, NEVER to nothing.
+#   Make `rmx context` your FIRST lookup, not your last. The list below is just
+#   orientation (NAME(total_refs) linkage:count …) — then query:
+#
+#   rmx context "<what you're looking for>"   # THE first stop. Plain english
+#       OR a symbol: BM25-ranked code/doc hits + graph neighbors, each with a
+#       `path:line` + snippet. Unknown phrase still greps; never empty when the
+#       terms exist on disk. Daemon up → learns the hit (protected) so next is
+#       indexed. (`--no-grep` to skip the floor.)
+#   rmx context <name> --expand N             # ±N source lines per code hit (grep -C)
+#   rmx context <name> --hit-lines nums|text  # WHERE a concept is used per
+#       neighbor: nums = all hit line numbers (`file:12,40,77`); text = each
+#       line WITH its source (grep -n). first (default) = one `file:line`.
+#   rmx neighbors <name>     # graph walk        rmx query "<dsl>"   # set algebra
+#   curate: rmx protect|unprotect|noise|unnoise|forget <sel>   (sel = NAME /
+#       --like GLOB / --namespace NS / --kind K) — pin keepers, forget cruft.
+
+target_fn(6) called_by:3 calls:1 defines:1 mentions:1
+callee_fn(1) called_by:1
+import/json(1) imports:1
+
+# 3 candidates, ~396 tokens
+"""
+
+
+@pytest.mark.parametrize("case", ["relational", "budget", "counts"])
+def test_primer_form(tmp_path, monkeypatch, case):
+    """L625: `rmx primer` writes the relational form by default, one typed edge per line, each
+    true read left to right (a call reads `<symbol> called_by <caller>` / `<symbol> calls
+    <callee>`, bug-549's direction), a symbol's definitions first; the `--max-tokens` budget
+    admits a symbol whole or not; `--form counts` prints what the code before L625 printed."""
+    import re
+    root = tmp_path / ".refmatrix"
+    _seed_primer_store(root)
+    monkeypatch.setenv("REFMATRIX_ROOT", str(root))
+    args = ["primer", "--top", "10", "--min-refs", "1"]
+    if case == "budget":
+        args += ["--max-tokens", "440"]      # the header and target_fn's lines, not callee_fn's
+    if case == "counts":
+        args += ["--form", "counts"]
+    r = CliRunner().invoke(cli_main, args)
+    assert r.exit_code == 0, r.output
+    if case == "counts":
+        got = re.sub(r"(?m)^# generated \S+ \S+ \|", "# generated <TS> |", r.output)
+        assert got == _COUNTS_BEFORE_L625, got
+        return
+    assert "# form: relational" in r.output
+    body = [ln for ln in r.output.splitlines() if ln and not ln.startswith("#")]
+    verbs = {"defines", "calls", "called_by", "imports", "mentions"}
+    assert all(len(ln.split()) >= 3 and ln.split()[1] in verbs for ln in body), body
+    target = [ln for ln in body if "target_fn" in ln.split()[:3:2]]
+    assert target[0] == "m.py::target_fn defines target_fn m.py:12", target
+    assert target[1:] == ["target_fn calls m.py::callee_fn",
+                          "target_fn called_by m.py::caller0",
+                          "docs/a.md mentions target_fn"], target
+    if case == "budget":
+        assert body == target, body
+        assert "# [truncated by --max-tokens=440; showed 1 of 3 symbols]" in r.output, r.output
+        return
+    assert body[len(target):] == ["callee_fn called_by m.py::target_fn",
+                                  "m.py::target_fn imports import/json"], body
+    assert r.output.rstrip().endswith("# 3 of 3 symbols shown, ~455 tokens"), r.output
 
 
 # --- scan-prompt ------------------------------------------------------------
