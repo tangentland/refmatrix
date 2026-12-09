@@ -136,10 +136,22 @@ Each was seen failing on a planted mutant (the mutation table's rows m1, m2, m3,
 
 The spec's `#risks` ("the fix is that test's state, never a weaker check"):
 
-- `tests/test_composition.py` (17 tests, `green-cf2-imp1`): a composed project's agents list
-  `mcp__rmx__` tools and no settings scope loaded a mod, so the runtime leg failed `--check`
-  with `mod-off`. `check()` now runs with `CLAUDE_CONFIG_DIR` naming a config whose user
-  settings load a mod with this release's schema (`mod_config_dir()`); HOME unchanged.
+- `tests/test_composition.py` (17 tests, `green-cf2-imp1`) and `tests/test_hooks_reproducible.py`
+  (31 tests, `green-cf2-imp2`: `test_check_classes`, `test_commit_msg_rendered_in_every_kind`,
+  `test_replace_with_backup`): the project's agents list `mcp__rmx__` tools (packaged
+  `gmd-curator`, or a composed roster) and no settings scope loaded a mod, so the runtime leg
+  failed `--check` with `mod-off`. `iu.check` and `test_composition.check` now run with
+  `CLAUDE_CONFIG_DIR` naming a config whose user settings load a mod with this release's
+  schema (`iu.mod_config_dir()`), unless the caller names its own; HOME unchanged.
+- `tests/test_hooks_reproducible.py::test_every_git_hook_hint_works[*-unreadable]` (2): the
+  runtime leg named the mode-000 `post-commit` a second time. Fixed in `src`, not the test:
+  `check_all` drops a runtime-leg problem for a file the failed artifact leg already names
+  `unreadable` (one line per file).
+- `tests/test_instruction_dispatch.py::test_failures_allow_and_are_counted[old-rmx]`: its old
+  rmx's row is `Error: No such command 'rules'.`, which D4 / Q-d read as `skew`, said once as
+  the usage-error line, not as `dispatcher failed`. The case now reads that line once
+  (`_SKEW_SAID_RE`), and not again; the row's own asserts are unchanged. This is the one
+  assertion of a master test moved to CF2's contract (`#spec-issues`).
 - `tests/test_hook_wiring.py` `_failure_row` (9 cases of `test_a_failure_row_is_said_once_
   across_releases` and `test_a_failure_line_names_its_newest_row`): the planted cause was
   `Error: No such command 'agent'.`, which Q-d reads as `skew`; it is now a non-usage error,
@@ -158,8 +170,10 @@ The spec's `#risks` ("the fix is that test's state, never a weaker check"):
 | `green-cf2-b1` | `05545327` | R3, R4, R12, R13, R14, the census | 1 failed (census), 60 passed |
 | `green-cf2-imp1` | `00fac9bb` | `--check` callers: composition, hook_wiring, hooks, user-level, mod_gates, capabilities | 26 failed, 385 passed |
 | `green-cf2-imp3` | `00fac9bb` | memory_index, verb_parity, agent_limits, compaction_handoff, recall_hook_budget, deploy_binary_identity | 744 passed, 1 xfailed |
-| `green-cf2-imp2` | `00fac9bb` | instruction_units, hooks_reproducible, instruction_checks, instruction_dispatch, modgen, mod_operator | IMP2 |
-| `green-cf2-imp1b` | `b3f51460` | imp1's 26 failures after the state fixes | IMP1B |
+| `green-cf2-imp2` | `00fac9bb` | instruction_units, hooks_reproducible, instruction_checks, instruction_dispatch, modgen, mod_operator | 32 failed, 964 passed, 1 xfailed |
+| `green-cf2-imp1b` | `b3f51460` | imp1's 26 failures after the state fixes | 109 passed |
+| `green-cf2-fix1` | `ef768af8` | imp2's failures and `iu.check`'s users: hooks_reproducible, composition, hooks, install_commands_user_level, agent_limits, the old-rmx case | 536 passed |
+| `green-cf2-fix2` | `ef768af8` | `iu.check`'s other users: instruction_units, hook_wiring | 554 passed |
 | `green-cf2-final` | FINAL | RED's R1-R14, the census, GREEN's own, repo guards on | FINALT |
 
 {#tallies-body}
@@ -241,7 +255,7 @@ through `_failure_kind`. Readers of 126/127: `run_checks` only. {#census-body}
 
 ## Spec issues {#spec-issues}
 
-spec issues: three, resolved as follows.
+spec issues: four, resolved as follows.
 
 - **D4's line and R3's five keys.** D4 says its SessionStart line goes "through
   `CAPABILITY_LINES`"; R3 requires exactly the five class keys. Resolved without a sixth key:
@@ -252,6 +266,10 @@ spec issues: three, resolved as follows.
 - **Q-a's `--allow-skew`.** `#q-a` says `--apply` "does not refuse unless given
   `--allow-skew`"; D3 says it writes and says with exit 0 and refuses only what the compile
   refuses. Built as D3; no `--allow-skew` flag.
+- **D8's old-rmx case and Q-d.** I1.b3's `test_failures_allow_and_are_counted[old-rmx]`
+  wants an old rmx's usage error said as `dispatcher failed`; Q-d reads it as `skew` at report
+  time. Resolved by the spec: the case reads the usage-error line once. The lead may rule
+  otherwise (L562).
 - **click 8.4.** The deploy venv runs click 8.4.1, which says `No such option '--x'.` where
   8.3.3 says `No such option: --x`; `USAGE_ERROR_RE` takes both (found by SA-1's probe).
 
