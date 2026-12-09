@@ -265,11 +265,11 @@ def _resolve_partition() -> str:
     return _discovery.resolve_partition(_root(), override=_partition_override)
 
 
-def _active_slot_path() -> Path | None:
+def _active_slot_path(root: "Path | None" = None) -> Path | None:
     """Resolve `<root>/catalog.<active>.duckdb` per the `active` marker, or
     None if no rotation has bootstrapped. Reading the marker is cheap and
-    avoids opening a stale legacy `catalog.duckdb`."""
-    root = _root()
+    avoids opening a stale legacy `catalog.duckdb`. `root` defaults to `_root()`."""
+    root = root if root is not None else _root()
     marker = root / "active"
     if not marker.exists():
         return None
@@ -296,7 +296,7 @@ def _refuse_tracked_catalog_open(root: Path, target: Path) -> None:
         raise click.ClickException(str(exc)) from exc
 
 
-def _store_rw() -> Store:
+def _store_rw(root: "Path | None" = None) -> Store:
     """Open the active rotation-slot catalog read-write (direct). The legacy
     `catalog.duckdb` is no longer touched by the daemon post-0.3.8: that file
     is FROZEN at bootstrap, and any code opening it from there sees stale data.
@@ -318,9 +318,18 @@ def _store_rw() -> Store:
     in-process writer routes through one of them (an AST census test holds the
     line). `Store(...)` above it only resolves paths; nothing has touched the
     catalog when the refusal raises. A read with no reader file falls here too,
-    which is why the line says "open", not "write"."""
-    s = Store(_root(), partition=_resolve_partition())
-    slot_path = _active_slot_path()
+    which is why the line says "open", not "write".
+
+    `root` (task 26.5 AC-1, r2 m8): the store a caller NAMED (the memory bridge of a save-state
+    or an organise for another store); its partition is that store's own resolution, never
+    the cwd's. None keeps `_root()`."""
+    if root is None:
+        s = Store(_root(), partition=_resolve_partition())
+    else:
+        from refmatrix import discovery as _discovery
+        s = Store(root, partition=_discovery.resolve_partition(
+            root, override=_partition_override))
+    slot_path = _active_slot_path(s.root)
     if slot_path is not None:
         s.db_path = slot_path
     if not s.db_path.exists():
@@ -1568,19 +1577,26 @@ def _resolve_query_env(
 
 def _ingest_gmd_sync(resolved: list[Path], *, as_memory: bool,
                      memory_mtype: str = "curated", verbose: bool = False,
-                     partition: str | None = None, with_stats: bool = False):
+                     partition: str | None = None, with_stats: bool = False,
+                     root: "Path | None" = None,
+                     marker_roots: "list[Path] | None" = None):
     """Run `ingest-gmd` synchronously over `resolved` and return the report
     string. Daemon-up: one `ingest_gmd` RPC (honors `partition` so
     `--as-memory` rows land in the caller's memory partition, not the
     daemon's bound one). Daemon-down: in-process with the same partition
     routing. Shared by the `ingest-gmd` command and the save-state memory
-    bridge (`_sync_memory_dir`)."""
+    bridge (`_sync_memory_dir`).
+
+    `root` (task 26.5 AC-1): the store to write, when the caller named one; None keeps
+    `_root()`, so every caller from before the keyword is unchanged. `marker_roots` (AC-7,
+    bug-213): the memdirs the targets belong to (`memory_layout.memdir_of`), so a file or
+    subdir target is judged against its memdir; None keeps the targets."""
     from refmatrix import daemon as daemon_mod
     from refmatrix import verbs as _verbs
     from refmatrix.ingest_gmd import (collect_gmd_files, ingest_gmd_paths,
                                       render_memory_skip_line)
 
-    root = _root()
+    root = root if root is not None else _root()
     partition = partition or _resolve_partition()
     # up → the daemon op; busy → refuse (a second writer on the live slot is
     # the 2026-09-14 ART corruption, ch-bsd plan-5 #b-1); absent → in-process.
@@ -1599,6 +1615,7 @@ def _ingest_gmd_sync(resolved: list[Path], *, as_memory: bool,
             "as_memory": as_memory,
             "memory_mtype": memory_mtype,
             "partition": partition,
+            **({"marker_roots": [str(p) for p in marker_roots]} if marker_roots else {}),
         }, timeout=24 * 3600.0)
         if not resp.get("ok"):
             raise click.ClickException(resp.get("error", "daemon error"))
@@ -1619,11 +1636,12 @@ def _ingest_gmd_sync(resolved: list[Path], *, as_memory: bool,
         # (ch-bsd plan-5 #m-7).
         st["embed"] = resp["result"].get("embed")
         return rep, st
-    s = _store_rw()
+    s = _store_rw(root)
     try:
         return _ingest_gmd_in_process(s, root, resolved, as_memory=as_memory,
                                       memory_mtype=memory_mtype, verbose=verbose,
-                                      partition=partition, with_stats=with_stats)
+                                      partition=partition, with_stats=with_stats,
+                                      marker_roots=marker_roots)
     finally:
         # Release the catalog when the in-process ingest is done (task 26.2,
         # 2026-11-10). The daemon-down bridge also runs inside long-lived
@@ -1638,7 +1656,7 @@ def _ingest_gmd_sync(resolved: list[Path], *, as_memory: bool,
 
 def _ingest_gmd_in_process(s: Store, root: Path, resolved: list[Path], *, as_memory: bool,
                            memory_mtype: str, verbose: bool, partition: str,
-                           with_stats: bool):
+                           with_stats: bool, marker_roots: "list[Path] | None" = None):
     """The daemon-down body of `_ingest_gmd_sync` (the caller owns and closes `s`)."""
     from refmatrix.ingest_gmd import (collect_gmd_files, ingest_gmd_paths,
                                       render_ignored_line, render_memory_skip_line)
@@ -1667,7 +1685,7 @@ def _ingest_gmd_in_process(s: Store, root: Path, resolved: list[Path], *, as_mem
         stats = ingest_gmd_paths(
             s, files, verbose=verbose,
             as_memory=as_memory, memory_mtype_default=memory_mtype,
-            marker_roots=resolved,
+            marker_roots=marker_roots or resolved,
         )
     rep = stats.report()
     emb = None
@@ -1707,7 +1725,7 @@ def _ingest_gmd_in_process(s: Store, root: Path, resolved: list[Path], *, as_mem
     return rep, st
 
 
-def _sync_memory_dir(memdir: Path) -> dict:
+def _sync_memory_dir(memdir: Path, root: "Path | None" = None) -> dict:
     """The memory bridge: ingest the curated-memory dir (`~/.claude/projects/
     <slug>/memory/`) into the store as kind=memory rows, synchronously.
 
@@ -1723,7 +1741,12 @@ def _sync_memory_dir(memdir: Path) -> dict:
     reported "no memories in window" on a store that was simply behind
     disk. save-state now runs the bridge itself; the SessionStart hook
     runs it again, detached, as catch-up for files written outside
-    save-state."""
+    save-state.
+
+    `root` (task 26.5 AC-1, r2 m8, Q317): the store to bridge into. An MCP save-state for
+    store B from a process whose store is A passed none, so the bridge wrote A; save-state and
+    `rmx memory organise` now pass theirs, and the partition is that store's memory partition.
+    None keeps `_root()` for every caller from before the keyword."""
     out: dict = {"memdir": str(memdir), "report": None, "error": None,
                  "skipped_non_gmd": 0, "skipped_unparseable": [], "skipped_index": [],
                  # what the memory walk did not take (ch-bsd 26.1 r2 #m-2)
@@ -1746,14 +1769,16 @@ def _sync_memory_dir(memdir: Path) -> dict:
     if not memdir.is_dir():
         out["error"] = f"memory dir not found: {memdir}"
         return out
-    if not _partition_override and not os.environ.get("RMX_PARTITION"):
-        partition = _memory_partition_default()
-    else:
-        partition = _resolve_partition()
+    try:
+        partition = _bridge_partition(root)
+    except Exception as e:  # noqa: BLE001 — reported, not hidden
+        out["error"] = f"memory partition of {root or _root()}: {type(e).__name__}: {e}"
+        return out
     out["partition"] = partition
     try:
         rep, stats = _ingest_gmd_sync(
             [memdir.resolve()], as_memory=True, partition=partition, with_stats=True,
+            root=root,
         )
         out["report"] = rep
         _bridge_stats(out, stats)
@@ -1761,10 +1786,21 @@ def _sync_memory_dir(memdir: Path) -> dict:
         if "ingest already active" not in str(e):
             out["error"] = f"{type(e).__name__}: {e}"
         else:
-            _bridge_wait_for_active_job(memdir, partition, str(e), out)
+            _bridge_wait_for_active_job(memdir, partition, str(e), out, root=root)
     except Exception as e:  # noqa: BLE001 — reported, not hidden
         out["error"] = f"{type(e).__name__}: {e}"
     return out
+
+
+def _bridge_partition(root: "Path | None") -> str:
+    """The memory bridge's partition: an explicit `-p` / `RMX_PARTITION` wins; else the memory
+    partition of the bridged store (`root` when the caller named one, task 26.5 AC-1)."""
+    if not _partition_override and not os.environ.get("RMX_PARTITION"):
+        return _memory_partition_default(root=root)
+    if root is None:
+        return _resolve_partition()
+    from refmatrix import discovery as _discovery
+    return _discovery.resolve_partition(root, override=_partition_override)
 
 
 def _bridge_stats(out: dict, stats: dict) -> None:
@@ -1800,7 +1836,8 @@ def _bridge_stats(out: dict, stats: dict) -> None:
                                for i, f, t in (stats.get("mtype_normalised") or [])]
 
 
-def _bridge_wait_for_active_job(memdir: Path, partition: str, err: str, out: dict) -> None:
+def _bridge_wait_for_active_job(memdir: Path, partition: str, err: str, out: dict, *,
+                                root: "Path | None" = None) -> None:
     """Two bridge runs overlapped (save-state's sync + the SessionStart
     catch-up, or a hook firing under a manual `ingest-gmd`): the daemon's
     single-active-ingest guard refused the second one. Instead of printing
@@ -1811,7 +1848,7 @@ def _bridge_wait_for_active_job(memdir: Path, partition: str, err: str, out: dic
     import re as _re
     import time as _time
     from refmatrix import daemon as daemon_mod
-    root = _root()
+    root = root if root is not None else _root()
     m = _re.search(r"job ([0-9a-f]+)", err)
     jid = m.group(1) if m else None
     out["waited"] = True
@@ -1880,7 +1917,7 @@ def _bridge_wait_for_active_job(memdir: Path, partition: str, err: str, out: dic
     # The other job did not cover our dir: now the slot is free, run ours.
     try:
         rep, stats = _ingest_gmd_sync([memdir.resolve()], as_memory=True,
-                                      partition=partition, with_stats=True)
+                                      partition=partition, with_stats=True, root=root)
         out["report"] = rep
         _bridge_stats(out, stats)
     except Exception as e:  # noqa: BLE001
@@ -2049,7 +2086,7 @@ from refmatrix.recall import (RERANK_DOC_CHARS, RERANK_MIN_S,  # noqa: E402,F401
 MEMORY_PARTITION_PREFIX = _store_mod.MEMORY_PARTITION_PREFIX
 
 
-def _memory_partition_default(*, timeout: float = 10.0) -> str:
+def _memory_partition_default(*, timeout: float = 10.0, root: "Path | None" = None) -> str:
     """Resolve the memory partition for the active CLI invocation.
 
     Post-0.5.0 default: project partition (`default_partition_name`),
@@ -2073,13 +2110,17 @@ def _memory_partition_default(*, timeout: float = 10.0) -> str:
     replica, then the daemon, then (no daemon) the shared closed-after
     detector `verbs.legacy_memory_partition_exists`. A probe that fails
     keeps the CLI's long-standing behaviour: warn, and use the project
-    partition for THIS command only (nothing is cached)."""
+    partition for THIS command only (nothing is cached).
+
+    `root` (task 26.5 AC-1): the store a caller named (the memory bridge of a save-state or an
+    organise for another store); None is the active CLI invocation's `_root()`."""
     from refmatrix import verbs as _verbs
     from refmatrix.store import default_partition_name
-    try:
-        root = _root()
-    except Exception:
-        return f"{MEMORY_PARTITION_PREFIX}default"
+    if root is None:
+        try:
+            root = _root()
+        except Exception:
+            return f"{MEMORY_PARTITION_PREFIX}default"
     try:
         return _verbs.memory_partition(root, timeout=timeout)
     except _verbs.VerbError as e:

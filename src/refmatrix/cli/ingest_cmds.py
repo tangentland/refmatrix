@@ -1003,6 +1003,9 @@ def ingest_gmd(targets: tuple[Path, ...], verbose: bool,
     )
 
     resolved = [Path(t).resolve() for t in targets]
+    # Task 26.5 AC-7 (bug-213): each target judged against ITS memdir, found from the as-given
+    # form before anything resolves it. Refused, one `Error:` line, before a store is touched.
+    marker_roots = _memdirs_of_targets(targets) if as_memory else None
     if is_global and not as_memory:
         raise click.UsageError("--global goes with --as-memory: the global store takes memory "
                                "only")
@@ -1071,7 +1074,8 @@ def ingest_gmd(targets: tuple[Path, ...], verbose: bool,
         try:
             job = start_bridge_job(root, resolved, budget_s=budget, verbose=verbose,
                                    as_memory=as_memory, memory_mtype=memory_mtype,
-                                   partition_of=_ingest_partition)
+                                   partition_of=_ingest_partition,
+                                   marker_roots=marker_roots)
         except BridgeStartRefused as e:
             raise click.ClickException(f"{e} — catch-up skipped; retry shortly, or run "
                                        f"without --detach") from e
@@ -1105,6 +1109,7 @@ def ingest_gmd(targets: tuple[Path, ...], verbose: bool,
     rep, st = _cli._ingest_gmd_sync(
         resolved, as_memory=as_memory, memory_mtype=memory_mtype,
         verbose=verbose, partition=ingest_partition, with_stats=True,
+        marker_roots=marker_roots,
     )
     click.echo(rep)
     # A non-memory file the removal step refused per path (ruling L322; L325
@@ -1116,6 +1121,35 @@ def ingest_gmd(targets: tuple[Path, ...], verbose: bool,
         raise click.ClickException(f"ingest-gmd failed: {refusal_summary(refused)}")
 
 
+def _memdirs_of_targets(targets) -> "list[Path]":
+    """The memdir each `--as-memory` target belongs to (task 26.5 AC-7, bug-213), resolved,
+    for the bridge's `marker_roots`: `memory_layout.memdir_of` on the target as given.
+
+    A FILE target that no memdir holds is refused with one `Error:` line naming it: judged
+    against its own folder, a `savestate_*` file anywhere would be stored as a save-state. A
+    DIR target that no memdir holds is its own memdir, as before the fix: an ad-hoc dir
+    bridged by hand names its memdir by being the target. A malformed marker met on the way is
+    the same one-line refusal, never read as "not a memdir"."""
+    from refmatrix import memory_layout as _ml
+    out: list[Path] = []
+    for t in targets:
+        given = Path(t)
+        try:
+            ref = _ml.memdir_of(given)
+        except _ml.MemoryLayoutError as exc:
+            raise click.ClickException(f"{t}: {exc}") from exc
+        if ref is not None:
+            out.append(ref.memdir.resolve())
+        elif given.is_dir():
+            out.append(given.resolve())
+        else:
+            raise click.ClickException(
+                f"{t}: no memory dir holds this file (no ~/.claude/projects/<slug>/memory "
+                f"path, no .memory-layout above it, no projects symlink to it); target its "
+                f"memory dir instead")
+    return out
+
+
 class BridgeStartRefused(Exception):
     """A detached ingest job that was not started: no daemon, a daemon busy past the budget, an
     ingest already active, or a start op that failed. The message is the one cause line."""
@@ -1124,7 +1158,8 @@ class BridgeStartRefused(Exception):
 def start_bridge_job(root: Path, targets: "list[Path]", *, budget_s: float,
                      verbose: bool = False, as_memory: bool = True,
                      memory_mtype: str = "curated",
-                     partition_of: "Callable[..., str] | None" = None) -> dict:
+                     partition_of: "Callable[..., str] | None" = None,
+                     marker_roots: "list[Path] | None" = None) -> dict:
     """THE start of a detached ingest job on the store's daemon: `ingest-gmd --detach` /
     `--progress` and PreCompact's memory bridge (task 1k D1, L396 (3)) call this one function.
     Returns the start op's reply (`job_id`, `files_total`, `skipped_paths`; or `report` when
@@ -1178,6 +1213,8 @@ def start_bridge_job(root: Path, targets: "list[Path]", *, budget_s: float,
         partition = _cli._resolve_partition()
     op_args = {"targets": [str(p) for p in targets], "verbose": verbose,
                "as_memory": as_memory, "memory_mtype": memory_mtype, "partition": partition}
+    if marker_roots:
+        op_args["marker_roots"] = [str(p) for p in marker_roots]
     # The start op runs on the bg pool; a saturated pool or a held writer used to stall it
     # 60 s x 3 behind the "one cheap probe" and end in a blank traceback (bsd-plan2-r4 #s-1).
     try:

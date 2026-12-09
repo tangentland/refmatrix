@@ -1,0 +1,56 @@
+# mini-lane slot=rmxtest1 sha=f0feb122c12cfc919af976137e5fe2f6bded6f71 host=mini.local macOS 15.3.2 py=Python 3.14.10 venv=.venv-lane start=2026-12-08 13:34:30 load={ 1.69 1.80 1.81 } nofile=65536
+# mini-lane repo guards added: 0 (a task run: LANE_GUARDS=1 adds them)
+pyc-guard: recompiled 52 timestamp pyc(s) under /Users/rmxtest1/lane/runs/red-265-r4.G9d5/src/refmatrix as checked-hash (bug-037)
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_______ test_apply_moves_nothing_when_the_backups_dir_cannot_be_written ________
+
+org = Org(base=PosixPath('/private/tmp/rmx-6rf8obm1/t/o265-6jq4bcur'), home=PosixPath('/private/tmp/rmx-6rf8obm1/t/o265-6jq4...trix'), 'beta': PosixPath('/private/tmp/rmx-6rf8obm1/t/o265-6jq4bcur/beta/.refmatrix')}, pids={'beta': 83458}, held={})
+
+    def test_apply_moves_nothing_when_the_backups_dir_cannot_be_written(org):
+        """R7, as the lead ruled it (Q1 = a): the backups dir cannot be written (real mode bits).
+        The lock file an earlier run left there is writable, so the lock is not what fails; AC-3's
+        staged copy, which lives in the same dir and comes before the backup, is. The apply exits
+        1 with no archive and the dir byte-identical: nothing moved. A backup that fails AFTER a
+        successful stage has no test here (no real state found for it; GREEN adds one if it finds
+        one, else ch-bsd's probe takes it). E at base: no such command."""
+        org.start("beta")
+        mem = fill_memdir(org.memdir("beta"))
+        before = snapshot(mem)
+        org.backups.mkdir(parents=True)
+        (org.backups / f"{mem.parent.name}.lock").write_text("", encoding="utf-8")
+        os.chmod(org.backups, 0o500)
+        try:
+>           cp = org.organise(mem, "--apply")
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_memory_organise.py:321: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = Org(base=PosixPath('/private/tmp/rmx-6rf8obm1/t/o265-6jq4bcur'), home=PosixPath('/private/tmp/rmx-6rf8obm1/t/o265-6jq4...trix'), 'beta': PosixPath('/private/tmp/rmx-6rf8obm1/t/o265-6jq4bcur/beta/.refmatrix')}, pids={'beta': 83458}, held={})
+memdir = PosixPath('/private/tmp/rmx-6rf8obm1/t/o265-6jq4bcur/h/.claude/projects/-private-tmp-rmx-6rf8obm1-t-o265-6jq4bcur-beta/memory')
+args = ('--apply',), kw = {}
+cp = CompletedProcess(args=['/Users/rmxtest1/.venv-lane/bin/rmx', 'memory', 'organise', '/private/tmp/rmx-6rf8obm1/t/o265-6..."Usage: rmx memory [OPTIONS] COMMAND [ARGS]...\nTry 'rmx memory -h' for help.\n\nError: No such command 'organise'.\n")
+
+    def organise(self, memdir, *args, **kw) -> subprocess.CompletedProcess:
+        """`rmx memory organise MEMDIR ...`. The command must exist before any exit code is
+        read: click's own usage error is exit 2, the code the verb's refusals use too."""
+        cp = self.rmx("memory", "organise", str(memdir), *args, **kw)
+>       assert "No such command 'organise'" not in cp.stderr, \
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            f"rmx memory organise: no such command\n{said(cp)}"
+E       AssertionError: rmx memory organise: no such command
+E       exit 2
+E       --- stdout ---
+E       
+E       --- stderr ---
+E       Usage: rmx memory [OPTIONS] COMMAND [ARGS]...
+E       Try 'rmx memory -h' for help.
+E       
+E       Error: No such command 'organise'.
+
+tests/memory_organise_support.py:402: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_memory_organise.py::test_apply_moves_nothing_when_the_backups_dir_cannot_be_written
+1 failed in 4.44s
+exit 1

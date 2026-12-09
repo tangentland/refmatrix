@@ -2252,6 +2252,94 @@
       "hub_clamped": []
     },
     {
+      "name": "rmx_memory_organise",
+      "description": "Move a memory dir's files into ADR-0005's type folders: preview (default, writes nothing), apply (backup, then moves; git mv where tracked, staged never committed), rollback <archive> (per id, from the apply's record), check (exit 1 on a finding). The store is the memory dir's own, never the caller's.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "memory_dir": {
+            "type": "string",
+            "description": "the memory dir as ~/.claude/projects/<slug>/memory (absolute, never its symlink target)"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "preview",
+              "apply",
+              "rollback",
+              "check"
+            ],
+            "description": "preview | apply | rollback | check"
+          },
+          "archive": {
+            "type": "string",
+            "description": "the archive a rollback restores (rollback only)"
+          },
+          "only": {
+            "type": "string",
+            "description": "narrow the moves to those into one table folder"
+          },
+          "require_cwd_match": {
+            "type": "boolean",
+            "description": "refuse when the caller's store is not the memory dir's"
+          },
+          "prefer_archive": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "rollback: ids whose archive copy wins over an edited current one"
+          },
+          "project": {
+            "type": "string",
+            "description": "Target another project by the NAME of a registered refmatrix store; an unknown name is an error (VerbUnknownProjectError), never a fallback to the server's own store"
+          },
+          "explicit_root": {
+            "type": "string",
+            "description": "transport `root`: it must be the memory dir's own store"
+          },
+          "root": {
+            "type": "string",
+            "description": "Store root (path to a project or its .refmatrix); default: the server's project"
+          }
+        },
+        "required": [
+          "memory_dir"
+        ]
+      },
+      "defaults": {
+        "action": "preview",
+        "archive": null,
+        "explicit_root": null,
+        "only": null,
+        "prefer_archive": null,
+        "project": null,
+        "require_cwd_match": false
+      },
+      "aliases": {
+        "root": "explicit_root"
+      },
+      "surface": "model",
+      "writes": [
+        "apply",
+        "rollback"
+      ],
+      "tier": "store",
+      "deferred": true,
+      "timeouts": {
+        "apply": 600.0,
+        "check": 20.0,
+        "preview": 20.0,
+        "rollback": 600.0
+      },
+      "idempotent_by": {
+        "apply": "natural",
+        "rollback": "natural"
+      },
+      "hub_actions": null,
+      "hub_clamped": []
+    },
+    {
       "name": "rmx_memory_recall",
       "description": "Recall memories. Modes: query (dense ANN), recent=true (newest-first, since=30m|1h|7d), session_start=true (recent, 7d window, widened to newest-k when empty), subject=<slug> (leaves filed under a subject). session/* cards (save-state handoffs, STM digests) are hidden unless include_session=true or exclude_mtype=[]; subject rows are hidden unless include_subjects=true (a stale subject never shows). scope=both adds the global behavior store. pack=true adds `text`: one pointer line per hit under a max_bytes UTF-8 budget. Pass `project` (name) or `root` to target another store. `warnings` names the leg that served (replica snapshot or daemon RPC, and which embedder) and any degraded leg — never a silent partial answer.",
       "schema": {

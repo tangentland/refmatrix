@@ -228,6 +228,12 @@ def save_state(message, commit, session, memory_dir, dry_run, no_lint, promote,
     # still rides back on the result for MCP callers; the human line comes
     # from the report, once, from the renderer the bridge itself used.
 
+    # Task 26.5 AC-6 (Q318): the organise check's one line, on STDERR only (the verb puts it
+    # on the result in a marked dir, also when the save ends incomplete; never under
+    # `--no-sync`, and `--precompact` never reaches here, its stdout becomes summary text).
+    if res.get("organise"):
+        click.echo(res["organise"], err=True)
+
     commit_error = None
     if commit:
         msg = f"chore(save-state): {today} {message or 'session handoff'}"
