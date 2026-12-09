@@ -186,6 +186,41 @@ passes when it is rejected and its first arm reaches more rows. {#prereg-tests-l
 
 {#prereg-known-list}
 
+### Addendum A1-A3: the start block at 1 to 8 KB and SP-36.1 (2026-12-08) {#prereg-a3}
+
+rel: implements -> [[agent-brief-meas-struct#amendments]]
+
+**When.** The lead's A1 and A2 reached the brief at 23:27 and 23:30, before `#prereg` was
+committed (`1220dac2`, 23:47), but this agent had not re-read the brief, so they were not in it;
+A3 came at 23:47. This addendum is committed before any arm below runs. **Already seen when it
+was added:** SP gist and SP relational at 1, 2 and 4 KB on the 89 rows ([[#results-lesson]]),
+the structure blocks' results ([[#results-struct]]), and the confirmation's B0 (5, 11, 17 of 89
+at 1, 2, 4 KB). **Not seen:** any arm at 6 or 8 KB, and SP-36.1 at any budget. {#prereg-a3-when}
+
+- **Arms** (`startblock.py`), on the 89 rows at 1, 2, 4, 6 and 8 KB (the split is half and
+  half: 3 + 3 KB at 6, 4 + 4 KB at 8):
+  - **SP** gist and **SP relational**, as above;
+  - **SP-36.1** (A1): SP with 36.1's starting table ([[task-36.1-code-areas#starting-table]],
+    read from this clone's HEAD) in place of `replay.py`'s `area_of` and cue. A path's area is
+    its most specific glob's (D2; a tie, a `shared` file, `process` or `gmd-docs` is no area).
+    The cue's files follow D6: the prompt and its brief at the cut, `replay.py`'s path tokens
+    plus a bare basename that is one tracked file and a `<stem>.<Name>` whose stem is one
+    module, then one hop to every named file matching the table's `specs` globs. An item's
+    areas are its text's paths through the same table. The R1u half is SP's, unchanged;
+  - **B0**: every pool item by strength (`arms.fill`).
+- **Tests.** The B family, Holm at 0.05, 12 tests: for each of SP, SP relational, SP-36.1 and
+  B0, 6 against 4 KB, 8 against 6 KB and 8 against 4 KB, paired exact McNemar; a larger budget
+  beats a smaller when its test is rejected under Holm and it reaches more rows.
+- **The B rule** (fixed by the lead and the user, A3): **B is the smallest of 4, 6 and 8 KB that
+  no larger budget beats**, decided on SP-36.1, SP beside it. 4 KB is beaten by 6 or 8 KB, 6 KB
+  by 8 KB.
+- **Descriptive:** SP-36.1 against SP at each budget (paired exact McNemar, A1); relational
+  against gist at 6 and 8 KB; reach with Wilson intervals; the mean bytes each block fills per
+  author and the mean items held. **Checks:** SP and SP relational at 1, 2, 4 KB equal
+  [[#results-lesson-table]]; B0 equals the confirmation's 5, 11, 17.
+
+{#prereg-a3-list}
+
 ## Results {#results}
 
 Run outputs: `plan36-structure-2026-12-08/run-output-lessonfmt.txt` and
