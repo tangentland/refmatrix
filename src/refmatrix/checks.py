@@ -1314,6 +1314,12 @@ def _lines_with_sections(texts: "list[str]") -> "list[tuple[str, str, str | None
 # cell for the error; G11a's first rule (an `E ` cell or a cell naming a failure) read neither
 # the project's E column nor a description cell right. The error is read by its column.
 _E_HEADER_RE = re.compile(r"(?<![\w-])E(?![\w-])|(?i:\berrors?\b)")
+# G11a A3 (L611, bsd-g11a #confirm-b1): a cell that starts the way pytest's E line does
+# (`[module.]<Name>Error: …`, `KeyError: 'types'`): plan 24's RED notes put it under `exact at
+# base` / `predicted`, a header naming no E
+_EXC_START_RE = re.compile(
+    r"(?:[A-Za-z_][\w.]*\.)?(?:[A-Z]\w*)?(?:Error|Exception|Exit|Interrupt|Warning|Failure"
+    r"|Timeout)\b(?::|$)")
 # `E <error>` in the text after a test's name; `E line(s)` is the phrase, not an error (S1)
 _E_AFTER_RE = re.compile(r"(?:^|[\s(`:;,])E(?!\s+lines?\b)(?:\s+(.*)|\s*$)")
 
@@ -1328,8 +1334,10 @@ def _table_error(line: str, name: "re.Pattern", header: "str | None",
                  path_cell: "re.Pattern | None" = None) -> "str | None":
     """The error a table row that names a test (`name`: its node id or its short name) gives,
     read by column (bsd-g11a B1, L314 (3)): the cell under an E column (a header cell naming
-    `E` or `error`; a leading `E ` is dropped), an `E …` cell, or `E …` after the name in the
-    name's own cell (a mutation row's `killed by <node> E <error>`, `` `test`: E `…` ``). The
+    `E` or `error`; a leading `E ` is dropped), an `E …` cell, a backticked `` `E …` `` inside a
+    cell, a cell that starts like pytest's E line (`KeyError: …`; A3, L611), or `E …` after the
+    name in the name's own cell (a mutation row's `killed by <node> E <error>`, `` `test`: E
+    `…` ``). The
     first that names an error is the row's; else the first given (a no-error text, which the
     caller refuses); else "" (an AC id or a description is no error: bug-454, 0902-r1-B1);
     None when the row names the test in no cell or has no other cell."""
@@ -1349,6 +1357,13 @@ def _table_error(line: str, name: "re.Pattern", header: "str | None",
         m = re.match(r"E(?:\s+(.*)|$)", cells[i])
         if m:
             given.append((m.group(1) or "").strip())
+    for i in others:   # A3: a backticked `E <text>` in a cell (green-353's `killed, …: `E …``)
+        m = re.search(r"`E\s+(\S[^`]*)", cells[i])
+        if m:
+            given.append(m.group(1).strip())
+    for i in others:   # A3: a cell that starts as pytest's E line does (plan 24's `exact at base`)
+        if _EXC_START_RE.match(cells[i]):
+            given.append(cells[i])
     for i in names:
         e = _e_after(cells[i][name.search(cells[i]).end():])
         if e is not None:
@@ -1369,11 +1384,13 @@ def _table_error(line: str, name: "re.Pattern", header: "str | None",
 _NO_ERROR_RE = re.compile(
     r"(?i)[`'\"*_]*(?:none|n/?a|nothing|pass(?:e[sd])?|no error|[-\u2013\u2014]+)(?![\w/])")
 # A renamed or strict-xfail test is named with its reason: `renamed from …`, `renamed: …`,
-# `renamed it …`, `xfail(strict…`; bsd-g11a S1: a negated word (`not renamed`, `not an xfail`,
-# `no xfail`) or a bare one is no reason. 33.1's merge (079865ea) named its test "renamed:
-# restated by A6 (bug-669) …".
+# `renamed it …`, `xfail(strict=True…`; bsd-g11a S1: a negated word (`not renamed`, `not an
+# xfail`, `no xfail`) or a bare one is no reason. 33.1's merge (079865ea) named its test
+# "renamed: restated by A6 (bug-669) …". C-S1: a non-strict xfail never has to fail, so
+# `xfail(strict=False…` and `xfail(reason=…` exempt nothing.
 _RENAMED_RE = re.compile(
-    r"(?i)(?<![\w-])(?:renamed|xfail)\b(?:\(|\s*:\s*\S|\s+(?:from|it|to|by|as|into)\b)")
+    r"(?i)(?<![\w-])(?:renamed\b(?:\s*:\s*\S|\s+(?:from|it|to|by|as|into)\b)"
+    r"|xfail\(\s*strict\s*=\s*True\b)")
 _NEGATED_RE = re.compile(r"(?i)\b(?:not|no|never)(?:\s+an?)?\s*$")
 
 
