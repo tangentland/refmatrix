@@ -82,7 +82,9 @@ Runs:
 
 - `l610-r1` at `30568348` (lane-local, `LANE_GUARDS=0`), `tests/test_agent_limits.py`: 82
   passed in 130.13 s, exit 0 (`workflow/review-output/l610-r1.log`, gitignored).
-- GUARDED
+- `l610-guards` at `6bb9d302` (lane-local, the guards on by default: the final run, L609),
+  `tests/test_agent_limits.py` plus the repo guards: 1004 passed, 1 xfailed in 993.25 s,
+  exit 0 (`workflow/review-output/l610-guards.log`, gitignored).
 
 {#tests-body}
 
