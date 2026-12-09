@@ -5,9 +5,9 @@ title: "lane-verify: run a task's own tests in an isolated lane on a committed s
 tags: [instruction-unit, skill, lane, verify, tests, local]
 metadata:
   node_type: skill
-  version: 4.0.0
+  version: 5.0.0
 name: lane-verify
-description: "Run tests the way this repo does: an isolated lane slot (scripts/lane-mini.sh or scripts/lane-local.sh) on a committed sha; a task runs its own tests with the repo guards the lanes add (LANE_GUARDS=0 the one opt-out), no importer sweep; re-run only a test that is wrong, insufficient, broken or regressed; verification is the release's full suite; tallies read from the log, failures compared by E line."
+description: "Run tests the way this repo does: an isolated lane slot (scripts/lane-mini.sh or scripts/lane-local.sh) on a committed sha; a task runs its own tests, no importer sweep; only its final run (the sha the lead merges) carries the repo guards the lanes add, every earlier run passes LANE_GUARDS=0; re-run only a test that is wrong, insufficient, broken or regressed; verification is the release's full suite; tallies read from the log, failures compared by E line."
 unit:
   kind: skill
   bind:
@@ -59,10 +59,10 @@ names this repo's lanes.
    slot is its own macOS user; the log lands in `workflow/review-output/<log-name>.log`.
 2. **A task runs its own tests, never a branch full suite:** the tests it added or changed
    (for GREEN, RED's and its own), at its committed sha. No importer sweep. The lanes add
-   every test marked `repo_guard` to a run that names a whole test file, a task run included
-   (L608; `scripts/repo-guards.py`, log line 2), so a guard the change turns red fails its own
-   run; `LANE_GUARDS=0` is the one opt-out. A test that reads the repo's tree carries the
-   mark; `tests/test_repo_guards.py` fails one that does not.
+   every test marked `repo_guard` to a run that names a whole test file (`scripts/repo-guards.py`,
+   log line 2). Only the final run, whose sha the lead merges, takes them (L608, L609); every
+   earlier run (RED's, runs before the last, mutants) passes `LANE_GUARDS=0`. A test that reads
+   the repo's tree carries the mark; `tests/test_repo_guards.py` fails one that does not.
 3. **No re-runs:** a test already run is run again only when it is judged wrong, insufficient
    or broken, or a regression appears. A test that fails and needs a code change is re-run after
    the change on the fix surface only: the tests that failed and the tests of the files the change
@@ -82,7 +82,7 @@ If this call was held, retry it.
 ## In the background, watched in the turn {#foreground}
 
 Every lane start is a Bash call with `run_in_background: true` (bug-719): a guarded task run
-takes ~14 min (L608), past the Bash tool's 10-minute cap, and a foreground call killed at the
+(a final run, L608, L609) takes ~14 min, past the Bash tool's 10-minute cap, and a foreground call killed at the
 cap loses its run while the run still counts. Then watch the run inside the turn, never by
 ending it: a bounded wait (Monitor, or a Bash loop of under 10 minutes on the run's output,
 repeated) until the run ends, then the tally line read from
