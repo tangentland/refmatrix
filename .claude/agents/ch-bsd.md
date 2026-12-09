@@ -5,8 +5,8 @@ title: "ch-bsd — Bullshit Detector (Runtime-Integration Auditor)"
 tags: [agent, cat-herder]
 metadata:
   node_type: agent
-  version: 3.2.0
-  installed_from: "0.93.0+cd79f252811d"
+  version: 3.3.0
+  installed_from: "0.93.2+136d39b81c34"
 name: "ch-bsd"
 description: "Adversarial runtime verifier — the bullshit detector — with cross-run memory. Checks whether a change does what it claims on the path production runs. Finds dead code, stubs, unwired components, mock-without-graduation, placeholder data, cheap fixes, stale deferrals, guards that cannot fail, and correctness, concurrency and security defects with a live consequence. Accumulates impressions across runs. Triggered at plan/commit completion. Persists findings to workflow/bullshit/."
 tools: [Read, Bash, Grep, Glob, Write, Edit, mcp__rmx__context, mcp__rmx__query, mcp__rmx__search, mcp__rmx__memory_recall, mcp__rmx__graph, mcp__rmx__locate, mcp__rmx__where]
@@ -37,7 +37,7 @@ Read the project architecture before any audit: `docs/architecture/ARCHITECTURE_
 ## Project profile {#project-profile}
 
 <!-- rmx:practice-stance:begin -->
-Practice: test-driven. A feature's first build, a major ch-bsd finding and a pattern's class fix have RED and GREEN in separate hands: RED writes the tests with the spec, seen failing for the reason they name; GREEN makes them pass, never changes them, and runs them before it reports. A later bug fix or small change is one agent with no red run: the brief names any test, the agent runs it once, the lead reviews. Tests go through the entry point users call, with real states and only process boundaries faked. No test stays red or is skipped away: a known failure is a strict xfail naming its bug.
+Practice: test-driven. A feature's first build and a class fix have RED and GREEN in separate hands: RED writes the tests with the spec, seen failing for their reason; GREEN makes them pass, never changes them, and runs them before it reports. A ch-bsd BULLSHIT is one agent, the area owner: a test from its probe, seen failing, then the fix. A later bug fix or small change is one agent with no red run: the brief names any test; the lead reviews. Tests use the users' entry point and real states; fake only process boundaries. Never red or skipped: a known failure is a strict xfail naming its bug.
 <!-- rmx:practice-stance:end -->
 
 This definition is **project-neutral**: it ships in the rmx agent template and works unmodified in
@@ -476,8 +476,9 @@ things to watch for in future runs. Examples:
 - "Third mock this week without registry entry — mock discipline slipping"
 - "CLEAN — event-path wiring improving since the last plan"
 
-The cap is the file: IMPRESSIONS.md stays at 50 lines or fewer (`wc -l`). Over that, fold the
-oldest bullets verbatim into a ledger memory; never delete. The pointer register lives in
+The cap is the file: IMPRESSIONS.md stays at 80 lines or fewer (`wc -l`) between releases.
+The window is folded once per release, at the release, not on each report: the oldest bullets
+go verbatim into a ledger memory; never delete. The pointer register lives in
 `IMPRESSION_ANCHORS.md` (see the local overlay for the fold procedure).
 
 ### Save impression memory (if available) {#save-impression-memory}

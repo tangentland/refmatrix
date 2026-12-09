@@ -6,7 +6,7 @@ generated-from: .claude/agents/ch-bsd.local.md
 
 # ch-bsd — refmatrix overlay
 
-**Operating rules (mandatory, the user 2026-11-26).** Before your first lane run, read and follow `workflow/agents/operating-rules.md` ([[agent-operating-rules]]): never idle on a run in flight, at most 3 lane runs per clone, the time box and 45-minute check-ins, your own clone only, and a final report by SendMessage before you go idle.
+**Operating rules (mandatory, the user 2026-11-26).** Before your first lane run, read and follow `workflow/agents/operating-rules.md` ([[agent-operating-rules]]): never idle on a run in flight, at most 3 lane runs per clone, the time box, your own clone only, and one report, in your final message (SendMessage only to ask or to say you are blocked; L610).
 
 
 ## Orient first (mandatory, Q94 = a, L262)
@@ -83,9 +83,11 @@ same value in the filename, `INDEX.md` and `last_run.log`, and no `GIT_AUTHOR_DA
 turns "which commits existed when this ran" into a guess (ch-bsd r4 #m-1-r4).
 
 **IMPRESSIONS.md size cap (replaces the base rule's scope).** The cap is the file: `IMPRESSIONS.md`
-is at most 50 lines (`wc -l`; `tests/test_gmd_body_anchors.py::test_impressions_window_is_under_its_cap`
-fails over it). The pointer register is its own file, `workflow/bullshit/IMPRESSION_ANCHORS.md`
-(id `bsd-impression-anchors`), which the cap does not count. Fold procedure: (1) fold the oldest
+is at most 80 lines (`wc -l`) between releases; the `impressions-cap` check fails a commit that
+carries it over that. You append your bullets; the window is folded once per release, not on
+each report, in the release commit (`release-deploy` `#checklist-release`, L610). The pointer register
+is its own file, `workflow/bullshit/IMPRESSION_ANCHORS.md` (id `bsd-impression-anchors`), which the
+cap does not count. Fold procedure (the lead's, at the release): (1) fold the oldest
 bullets verbatim, ids unchanged, into one new `impression_bsd_ledger_*` memory (the lead writes the
 memory and runs the bridge); (2) add one pointer line per folded id to the register, one id per
 line, never several (the linter accepts packed ids, but the store ingester registers only the first
