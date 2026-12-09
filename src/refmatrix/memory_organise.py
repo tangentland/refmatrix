@@ -829,16 +829,27 @@ def _restore(resolved: Path, rel: str, member: dict, info: dict) -> None:
              follow_symlinks=False)
 
 
-def _archive_mtime(resolved: Path, rel: str, info: dict) -> bool:
-    """A file whose bytes already equal the archive's gets the archive's mtime back too
-    (AC-5 "the rest back with mtimes"; 265-M7: the index write rewrites a sidecar with equal
-    bytes and a new mtime). True when it set one."""
-    want = info.get("mtime_ns")
-    dst = resolved / rel
-    if want is None or os.lstat(dst).st_mtime_ns == int(want):
-        return False
-    os.utime(dst, ns=(int(info.get("atime_ns") or want), int(want)), follow_symlinks=False)
-    return True
+def restore_mtimes(resolved: Path, manifest: dict) -> list:
+    """Every file of the archive whose bytes equal the archive's now gets the archive's mtime
+    back (AC-5 "the rest back with mtimes", 265-M7). The rollback's LAST step, after its own
+    bridge: an index write (the apply's, or the bridge's regeneration of an organised dir)
+    rewrites a sidecar with equal bytes and a new mtime. Returns the paths it set."""
+    done = []
+    for rel, info in sorted((manifest.get("files") or {}).items()):
+        want = info.get("mtime_ns")
+        dst = resolved / rel
+        try:
+            st = os.lstat(dst)
+        except FileNotFoundError:
+            continue
+        if want is None or st.st_mtime_ns == int(want):
+            continue
+        data = os.readlink(dst).encode() if dst.is_symlink() else dst.read_bytes()
+        if _sha(data) != info.get("sha256"):
+            continue
+        os.utime(dst, ns=(int(info.get("atime_ns") or want), int(want)), follow_symlinks=False)
+        done.append(rel)
+    return done
 
 
 def _aside(aside_dir: Path, rel: str, data: "bytes | None", link: "str | None") -> Path:
@@ -978,8 +989,7 @@ def rollback(given: Path, resolved: Path, arc: str, arch: dict, slug: str, git: 
                 out["lines"].append(f"restored the archive copy of {resolved / a}; current "
                                     f"copy set aside at {where}")
             if cur_sha == info.get("sha256") and c == a:
-                _archive_mtime(resolved, a, info)           # untouched by the apply
-                continue
+                continue                                    # untouched by the apply
             if c != a:
                 _move(resolved, c, a, git, touched)
             if cur_sha != info.get("sha256"):
@@ -1013,7 +1023,6 @@ def rollback(given: Path, resolved: Path, arc: str, arch: dict, slug: str, git: 
         cur = resolved / rel
         cur_sha = _file_sha(cur) if not cur.is_symlink() else _sha(os.readlink(cur).encode())
         if cur_sha == info.get("sha256"):
-            _archive_mtime(resolved, rel, info)
             continue
         rec_sha = rec_other.get(rel)
         same_as_apply = (cur_sha is None) if rel not in rec_other else cur_sha == rec_sha
@@ -1045,8 +1054,6 @@ def rollback(given: Path, resolved: Path, arc: str, arch: dict, slug: str, git: 
             else:
                 memory_index._atomic_write_text(resolved, MARKER_NAME, want.decode("utf-8"))
             touched.append(MARKER_NAME)
-        elif MARKER_NAME in info_of:
-            _archive_mtime(resolved, MARKER_NAME, info_of[MARKER_NAME])
     elif mk.exists() or mk.is_symlink():
         where = aside_dir / MARKER_NAME
         where.parent.mkdir(parents=True, exist_ok=True, mode=0o700)

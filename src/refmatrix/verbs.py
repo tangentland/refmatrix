@@ -2751,6 +2751,28 @@ def _organise_apply(res: dict, given: Path, resolved: Path, slug: str, store: di
                    error=f"{what}: {type(e).__name__}: {e}; roll back with: "
                          f"{res['rollback_command']}")
         return res
+
+    def _ids(moved_to: dict, written: dict) -> dict:
+        # The record is what the apply wrote (265-B1, `#d6-record`): the rewrite's own sha,
+        # else the backup's sha of the bytes the move moved. Never the disk read after the
+        # moves: a save-state or an agent writing during the run would be recorded as the
+        # apply's, and a rollback would restore over it with no aside.
+        ids: dict = {}
+        for f in plan["facts"]:
+            if f["rel"] in moved_to or str(f["path"]) in written:
+                ids[f["id"]] = {"path": moved_to.get(f["rel"], f["rel"]),
+                                "sha256": written.get(str(f["path"]))
+                                or (backed.get(f["rel"]) or {}).get("sha256")}
+        return ids
+    # The record of what the apply WILL write, before any write (265-S2): a run stopped
+    # part-way (an interrupt, a kill) rolls back byte-identical from it.
+    planned = {e["path"]: e["sha256"] for e in survey["normalise"]
+               if e.get("sha256") and not e.get("error")}
+    try:
+        mo.write_record(arc, given, resolved,
+                        _ids({m["from"]: m["to"] for m in plan["moves"]}, planned), {})
+    except (OSError, mo.OrganiseFailed) as e:
+        return _fail("the apply's record could not be written", e)
     try:
         rewrites = memory_layout.normalise_savestate_types(resolved, apply=True)
     except OSError as e:
@@ -2764,18 +2786,8 @@ def _organise_apply(res: dict, given: Path, resolved: Path, slug: str, store: di
         return _fail("a move failed", e)
     res.update(moved=mv["moved"], vanished=mv["vanished"], appeared=mv["appeared"])
     new_of = {m["from"]: m["to"] for m in mv["moved"]}
-    # The record is what the apply wrote (265-B1, `#d6-record`): the rewrite's own sha, else
-    # the backup's sha of the bytes the move moved. Never the disk read after the moves: a
-    # save-state or an agent writing during the run would be recorded as the apply's, and a
-    # rollback would restore over it with no aside.
-    wrote = {e["path"]: e["sha256"] for e in rewrites
-             if not e.get("error") and e.get("sha256")}
-    ids: dict = {}
-    for f in plan["facts"]:
-        if f["rel"] in new_of or str(f["path"]) in wrote:
-            ids[f["id"]] = {"path": new_of.get(f["rel"], f["rel"]),
-                            "sha256": wrote.get(str(f["path"]))
-                            or (backed.get(f["rel"]) or {}).get("sha256")}
+    wrote = {e["path"]: e["sha256"] for e in rewrites if e.get("sha256")}
+    ids = _ids(new_of, wrote)
     try:
         res["record"] = str(mo.write_record(arc, given, resolved, ids, {}))
         mk = mo.write_marker(resolved, marker, arc)
@@ -2846,6 +2858,13 @@ def _organise_rollback(res: dict, given: Path, resolved: Path, slug: str, store:
     res.update(forced=br["forced"], bridge=br["bridge"])
     if br.get("forced_error"):
         res["forced_error"] = br["forced_error"]
+    try:
+        # After the bridge, the last writer this run starts (265-M7).
+        res["rollback"]["mtimes_restored"] = len(mo.restore_mtimes(resolved, arch["manifest"]))
+    except OSError as e:
+        res.update(status="failed", exit=1,
+                   error=f"restoring the archive's mtimes failed: {type(e).__name__}: {e}")
+        return res
     if git.top is not None:
         try:
             # The inverse of the apply's staging (265-S1, the lead's reading of AC-5): only
