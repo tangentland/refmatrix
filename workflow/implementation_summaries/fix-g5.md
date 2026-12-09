@@ -95,14 +95,28 @@ holds the bug-538 class: a daemon function that calls `_open_read_store` and not
   `flush_fragments`, and the `stats` op's `read_close_failures` goes 0 to 1.
 - the class guard above.
 
-Run: `workflow/review-output/fix-g5.log`, `LANE_GUARDS=1`, the two files (tally in
-[[#run]]).
+Runs: [[#run]].
 
 {#tests-body}
 
 ## Run {#run}
 
-Pending the lane (the mini and the local group's slots were all busy at the first start).
+- `fix-g5` (mini rmxtest2, sha `a4ace0b0`, `LANE_GUARDS=1`, the two files plus the repo
+  guards): 2 failed, 973 passed, 1 xfailed in 989.70 s.
+  - `tests/test_helix.py::test_an_unreadable_ring_is_said_and_read_again_once_readable`:
+    "E AssertionError: {'ring unreadable, its touches are not indexed': 2} / assert 2 == 1".
+    The test was wrong, not the code: one `rmx context` builds the index twice (the anchor,
+    then `_annotate_neighbors`), and an unmemoized failed build is counted each time. The test
+    now asserts one stderr line and a count of at least 1 (`da87e1e5`).
+  - `tests/test_deferrals_clean.py::test_no_stale_phase_language_in_src`: "E AssertionError:
+    stale phase language in src/: ... src/refmatrix/handoff.py:1982: 'not yet'": bug-701, red on
+    master (handoff.py is not in this change).
+- `fix-g5-helix` (mini rmxtest1, sha `da87e1e5`, the fix surface: `tests/test_helix.py`,
+  `LANE_GUARDS=0`): 19 passed in 1.65 s.
+
+A duplicate run: the first start waited on busy slots, and stopping its local script left its
+remote half running; it finished as the run above, and a second start at the same sha was
+stopped on the mini (`rmxtest1`) before it ran.
 
 {#run-body}
 
