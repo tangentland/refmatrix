@@ -1,0 +1,40 @@
+# pool key	gist (one imperative line, <= 160 B); a key the original shares keeps rep-365's gist verbatim, the rest hand-built by lbl-ext from the item's text and its row's why
+2026-12-01-pattern-scan-hook-stderr-not-a-surface	a report or failure on the scan-prompt or recall hook path → stderr is not seen there; put it on the line the agent is shown
+2026-12-07-pattern-generated-config-ahead-of-runtime	generated config (hooks, tool lists, check units) → name only what the runtime that runs it has now: the deployed rmx, the live session
+2026-12-07-pattern-template-edit-uncompiled	an edit to an instruction unit or the template it feeds → regenerate and compile every output it feeds before the commit
+bsd-impressions#imp-dropped-purge-drops-its-cleanup	removing a broad purge → list what it silently cleaned up and keep each cleanup in the replacement
+bsd-impressions#imp-unpinned-defensive-guard	a guard added beyond the spec → pin it with a test that fails without it; an unpinned defensive guard is mutation-invisible
+bsd-pattern-control-point-claim-without-census	a claim that one control point guards a resource → census every route to the resource, not a hand list of commands
+bsd-pattern-guard-cannot-fire	a new guard or check → name the real state that makes it fire and pin a test that fails without it
+bsd-pattern-hint-route-not-followed	a printed hint or remedy command → a test runs the hint and shows it fixes the state; class-fix it per function
+bsd-pattern-long-read-under-the-mirror-lock	a verb or read run in-host → never run a long read under the mirror use-lock; census every route, not daemon.OPS
+bsd-pattern-partial-bound	bounding one call on a stop or command path → bound every call on that path, the closes and joins included
+bsd-pattern-sibling-render-path	a fix whose diagnosis names a general cause → apply it on every output and consumer the cause reaches, not only where the symptom showed
+bsd-pattern-test-sized-below-its-property	a guard test → size its fixture or bound so the named mutant fails it; a fixture coarser than the property passes the mutant
+bsd-pattern-tests-prove-existence-not-wiring	a feature's test → go through the entry point that is called in production; a helper test does not prove the wiring
+bsd-pattern-write-outside-the-preflight	an install or replace step → run every write, backups included, inside the preflight, so a failure leaves files untouched
+bug-036	two parsers of one syntax (lint and ingest) → compare them on the same input; a gate that agrees with one proves nothing for the other
+bug-157	a once-only line or a drain → drain only what was shown to that caller; never drain or silence what another caller has not printed
+bug-208	a save-state or user-state write → write a temp, fsync, os.replace; an in-place write can leave no good copy
+bug-254	a test or tool that copies a resolver rule (memdir slug, HOME) → call the one resolver; a copied rule drifts, and a missing dir must fail
+bug-416	a change near a repo guard → run the repo guards at the final sha; a guard outside the verify set goes red at the merge
+bug-474	a temp-file write that parallel writers share → name the temp per writer (pid, thread, random); a fixed temp name races
+bug-492	a hook or config generated from master → call only commands the deployed rmx has; the deploy lags master until the release
+bug-498	a read-only op → read the snapshot off the writer lock; query --explain alone stays on the writer, and busy is said, never a stale answer
+bug-630	a check comparing a commit with its parent → for a merge read every parent, not the first parent only
+bug-635	bumping a packaged template's version → run scripts/template-versions.py --append in the same commit
+bug-642	an agent definition that relies on a skills: preload → teammates get no preload; render a fallback line naming each skill in every project kind
+bug-677	a path a tool call or command names → enqueue or sync it only when it is inside the store's project; count and name the rest
+feedback_clean_corpus_hides_a_dead_gate	a check on an already clean corpus → plant a must-fail case; a clean corpus cannot show the check stopped working
+feedback_decay_never_loses_knowledge	a decay, cleanup or re-derive that removes rows → it may demote, never lose knowledge; a manual or pinned link survives
+feedback_never_search_from_root	a filesystem search → never find / or search from root; scope it to the repo, a named sibling repo or ~/github
+impression_bsd_arbiter_cannot_see_mechanism	an acceptance test or corpus → check it can express the mechanism it judges; a fixture without it passes anything
+impression_bsd_faked_wire_field	readers of a new field → check the producer sends it on the wire; tests that inject the field bypass the producer
+impression_bsd_json_format_drops_the_payload	a replay or harness of a hook → diff its argv and output shape with the installed hook; a json replay can omit the payload
+impression_bsd_ledger_2026_10_14#imp-remedy-guards-unpinned	a remedy that adds a guard or branch → pin each with a test that kills its mutant; an unpinned guard can vanish unseen
+impression_bsd_ledger_2026_11_11_13#imp-printed-count-needs-a-fixture	a printed count or total → pin it against a fixture with a known answer
+impression_bsd_lint_scope_is_checkout_derived	a lint or test that derives scope or a memdir from the checkout path → a clone changes the answer; resolve it, never drop it silently
+impression_bsd_registry_row_deferral	a deferral to another task → check that task's spec holds an AC for it; a row naming a task is not an anchor
+impression_bsd_verb_bound_twin_bypass	a bound or rule put in a verb → list its CLI twins and grep each for the verb call; a twin that skips the verb skips the bound
+project_daemon_signal_hang	a stop or cancel path → every in-flight stage checks the cooperative cancel; one unbounded wait pins the whole stop
+reference_skill_section_feeds_an_inject_cap	editing a skill section an inject unit takes with from: → keep it under the 2,000 B inject cap; compile the units before commit
