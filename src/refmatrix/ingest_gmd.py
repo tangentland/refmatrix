@@ -2326,8 +2326,8 @@ def ingest_gmd_paths(
             # tokens / aliases / body terms) in add_concept order, then bulk-create
             # them so the link pass below is a map lookup, not ~1 upsert per term
             # (the dominant cost in the GMD ingest profile). First-description-wins
-            # is preserved by collection order. Conditional wikilink-anchor
-            # concepts stay inline -- they depend on link resolution.
+            # is preserved by collection order. A prose wikilink mints no concept
+            # (bug-667): it links the node it resolves to.
             concept_specs: list[tuple[str, str]] = []
             for tag in doc.tags:
                 concept_specs.append((tag, f"tag '{tag}'"))
@@ -2538,7 +2538,17 @@ def ingest_gmd_paths(
                     if not resolved and not target.startswith(("http://", "https://")):
                         stats.unresolved.append((doc.path, line_no, target))
 
-                # plain wikilinks → mentions linkage on resolved targets
+                # Plain (prose) wikilinks: the source node MENTIONS the node the
+                # link resolves to, `mentions(target, source)` -- the shape of every
+                # mention (concept = what is mentioned, entity = who mentions it),
+                # with the resolved node as the concept. bug-667 (L598, 2026-12-09):
+                # this minted a path-less concept named by the BARE anchor (or doc
+                # id) and dropped `target_eid`, so every doc's `#b-1` / `#root` /
+                # `#why` was one concept (2,341 concepts, 11,033 links on the dev
+                # store) and the target's identity was lost. An unresolved link is
+                # counted and named in `stats.unresolved` (the report's
+                # `unresolved refs:` line), as before. A `mentions` link on a kept
+                # row is in `_GMD_INTO_ROW`, so an edit that drops the link drops it.
                 for line_no, ref in node.refs:
                     if _v02 and ref.startswith(_COMMIT_PREFIX):
                         cid = _commit_node(store, doc, ref, commit_full, stats)
@@ -2546,24 +2556,12 @@ def ingest_gmd_paths(
                         stats.mentions += 1
                         continue
                     target_doc, target_name = _target_name(doc.doc_id, ref)
-                    anchor = _split_ref(ref)[1]
                     target_eid = _resolve_ref(store, eid_by_name, target_doc, target_name)
                     if target_eid is None:
                         stats.unresolved.append((doc.path, line_no, ref))
                         continue
-                    # represent "node X mentions node Y" by indexing the target's
-                    # anchor-id as a concept and linking to source
-                    concept_name = anchor or target_doc or ""
-                    if concept_name:
-                        cid = store.add_concept(
-                            concept_name,
-                            description=f"GMD anchor '{concept_name}'",
-                        )
-                        store.link("mentions", cid, src_eid)
-                        stats.mentions += 1
-                        # the production producer of a same-named path-less
-                        # concept: it denotes the doc it names (bug-216 R7(b))
-                        denotes_names.add(concept_name)
+                    store.link("mentions", target_eid, src_eid)
+                    stats.mentions += 1
 
                 _node_tick()
 
