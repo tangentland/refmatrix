@@ -79,3 +79,11 @@ format ships with a live A/B either way, since a replay cannot show use. {#lead}
 limits: tool_calls=450 active_min=240
 
 ## Amendments {#amendments}
+- **A1 (2026-12-08, the lead, for 36.5's spec, arch-365's ask 2):** add one arm to your
+  pre-registration, before it is committed: **SP-36.1**, the confirmation's split block (SP) with
+  36.1's area table (`workflow/plans/plan-36-context-exposure-tasks/` 36.1's spec, `#d3-table`,
+  `#starting-table`, and its D6 brief mapping) in place of `replay.py`'s `area_of` and cue, with
+  `process`, `gmd-docs` and the `shared` files read as no area in the strength half (as the
+  replay's HUB_PREFIX did). Report its reach on the 89 rows at 1, 2 and 4 KB beside SP's 32 at
+  4 KB, with the paired McNemar SP-36.1 vs SP; descriptive, not a gate. If 36.1's spec is not at
+  that path, find it with `scripts/rmx-master context "36.1 code areas"`.
