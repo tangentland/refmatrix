@@ -18,5 +18,5 @@ reach: brief
 class: check-gap
 finding: AC-10 cannot see a recall-step failure that drops the call's own gate or deny (`_counted` exits 0 either way)
 consequence: Agent gates fail open
-owner: the I1.g GREEN builder: AC-10 asserts the decision (`#early-look`); row 3 is re-evaluated in row 6b's triage (L507)
+owner: 36.5's GREEN (L617): AC-10 asserts the decision ([[task-agent-start-context#ac-10]]); closes `fixed <36.5 GREEN merge sha>`
 opened: 2026-11-30

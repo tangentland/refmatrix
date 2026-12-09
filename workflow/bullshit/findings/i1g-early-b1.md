@@ -18,5 +18,5 @@ reach: brief
 class: check-gap
 finding: the RED fires a gated (denied) Agent call and requires its pack be delivered; D4 oldest-first contradicted risk 3 "retry replaces"
 consequence: an off-by-one recall to the next same-type spawn in every context
-owner: the I1.g GREEN builder: AC-6b, AC-6c, the RED edit (spec settled `#d4`, ACs in `#early-look`); row 3 is re-evaluated in row 6b's triage (L507)
+owner: 36.5's GREEN (L617): AC-6b, AC-6c and the RED form in [[task-agent-start-context#early-look]]; closes `fixed <36.5 GREEN merge sha>`
 opened: 2026-11-30
