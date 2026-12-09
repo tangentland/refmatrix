@@ -224,3 +224,4 @@
 2026-12-08T19:22:23-0800 commit=c1610b90 verdict=DIRTY findings=5 (0B/0G/1S/4M; confirm of 265-B1, S1, S2, M7, GO) report=bsd-265-d48720ad.md#confirm
 2026-12-08T21:48:04-0800 commit=e93951db verdict=DIRTY findings=8 (1B/0G/3S/4M; CF2 shared-code pass, NO-GO: cf2-B1 holds the merge; 0930-CF1 closes on the merge after B1's confirm) report=bsd-cf2-e93951db.md
 2026-12-08T23:02:21-0800 commit=32418aae verdict=DIRTY findings=3 (0B/0G/2S/1M; confirm of cf2-B1, GO; 0930-CF1 closes on CF2's merge) report=bsd-cf2-e93951db.md#confirm
+2026-12-09T02:50:44-0800 commit=bbaee0c6 verdict=DIRTY findings=10 (0B/0G/7S/3M; 0.94.0 release pass, L622 narrowed; GO once S3-S6 texts are fixed; bug-725..731) report=bsd-0940-bbaee0c6.md
