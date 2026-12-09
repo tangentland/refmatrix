@@ -537,8 +537,9 @@ def _pending(root: Path) -> "list[tuple[str, Path]]":
     return out
 
 
-def dispatch_pending(root: Path) -> int:
-    """Dispatch the queued events, then every not-yet-done segment. Returns events run."""
+def dispatch_pending(root: Path, *, catch_up: bool = True) -> int:
+    """Dispatch the queued events, then (`catch_up`) every not-yet-done segment. Returns events
+    run."""
     root = Path(root)
     n = 0
     while True:
@@ -551,6 +552,8 @@ def dispatch_pending(root: Path) -> int:
             continue
         dispatch(root, cls, seg, reason)
         n += 1
+    if not catch_up:
+        return n
     for cls, seg in _pending(root):
         st = load_state(root)
         reason = ((_cls_state(st, cls)["segments"].get(seg.name) or {}).get("reason")
@@ -818,10 +821,12 @@ def begin_splits(root: Path) -> "list[str]":
     return out
 
 
-def tick(root: Path, *, full: bool) -> None:
+def tick(root: Path, *, full: bool, catch_up: bool = True) -> None:
     """The daemon tick's retention step: a full run when due (else any split in flight is
-    finished), then every event not yet done. Raises only for a state it cannot read (the
-    caller logs it)."""
+    finished), then the queued events and (`catch_up`, the interval tick's) every event not yet
+    done. A wake (a close, the daemon's start) passes `catch_up=False`: it runs only what
+    raised it, and the backstop stays the interval's. Raises only for a state it cannot read
+    (the caller logs it)."""
     root = Path(root)
     if full:
         full_run(root)
@@ -830,7 +835,7 @@ def tick(root: Path, *, full: bool) -> None:
             if jsonl_ledger.split_in_flight(root / cls):
                 for p in _split(root, cls):
                     dispatch(root, cls, p, "size")
-    dispatch_pending(root)
+    dispatch_pending(root, catch_up=catch_up)
 
 
 # ---- status (D3) --------------------------------------------------------------------------------

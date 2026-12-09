@@ -2936,7 +2936,7 @@ class Daemon:
                 if full:
                     last_full[0] = time.monotonic()
                     self._cap_launchd_logs()
-                retention.tick(self.root, full=full)
+                retention.tick(self.root, full=full, catch_up=full_due)
             except Exception as exc:  # noqa: BLE001 -- said; the next tick retries
                 self._log(f"telemetry retention failed: {type(exc).__name__}: {exc}")
 
