@@ -21,8 +21,7 @@ kind: feature
 Branch `green-332`. Master `9c4e1e4e` merged first (`f45abc1f`; the one conflict, two additive
 row sets in `workflow/test_mock_registry.md`, kept both). The fixed-is-reachable commit check
 tripped on that merge: it read the registry rows master brought in as newly fixed on a branch.
-That is bug-469 (fixed on master `a3f9edca`; the deployed 0.93.2 check has it until 0.94.0
-deploys), and the commit is left as it is (the lead). The code head is `c1abda03`; `a12711cd`
+That is bug-469 (fixed on master `a3f9edca`, live at 0.94.0's deploy), and the commit is left as it is (the lead). The code head is `c1abda03`; `a12711cd`
 adds the parity guard's seed; red-332's two test corrections are merged at `044dbf11`, the
 sha of the run of record. No RED test was
 changed. I added one test of my own for the CF2 rollback that no RED case covers. {#lead}
@@ -196,7 +195,7 @@ failing tests beyond the two cases that already fail at the base ([[#spec-issues
 | m23b | `jsonl_ledger.py` | a reader that reads both | R6 split | killed: R6 [split-some-segments] | `g332-mut-m23b-a4e5967a` |
 | m24 | `hooks.py` | the wrapper re-quoting its `printf` through `sh -c` | R5 quote | killed: R5 [quote-bytes] | `g332-mut-m24-82f845d8` |
 | m25 | `telemetry.py` | the writers serialized sorted (`append`'s way) | R5 bytes | killed: R5 [python-writer-bytes] | `g332-mut-m25-9c9d5c0d` |
-| m26 | `retention.py` | the rollup key without `usage_error` | R7 0.93 (key assertion) | survived before red-332's R7 fix ([[#m26]]); **killed** at `044dbf11`: R7 [usage-error-0.93], E `the rollup key does not carry usage_error: true` | `g332-mut-m26-28fef0a3` |
+| m26 | `retention.py` | the rollup key without `usage_error` | R7 0.93 (key assertion) | killed by tests/test_hook_reports.py::test_the_failure_report_says_each_row_once_across_a_rotation[usage-error-0.93] E `AssertionError: the rollup key does not carry usage_error: true: [{'kind': 'handoff', 'hook': 'rules fire PreToolUse'}, {'kind': 'agents', 'hook': 'rules fire PreToolUse'}]` (at `044dbf11`; it survived before red-332's R7 fix, [[#m26]]) | `g332-mut-m26-28fef0a3` |
 | m27 | `instructions.py` | "new" as a per-kind count minus said | R7 0.93 | killed: R7 [said-then-archived], [legacy-rows] | `g332-mut-m27-2c7d10c7` |
 | m28 | `instructions.py` | the position reset to 0 on a shorter live file | R7 said-then-archived | killed: R7 [said-then-archived], [clamp] | `g332-mut-m28-5efbd2e6` |
 | m29 | `instructions.py` | no clamp | R7 clamp | killed: R7 [clamp] | `g332-mut-m29-6f489a34` |
