@@ -13,12 +13,15 @@ it on its own memory dir, four releases before 26.8 runs it on refmatrix's. So n
 before a full backup (every file, dotfiles included, counted against a full `os.walk`), a
 second run is refused by a lock outside the memdir, nothing is ever overwritten (a target
 that exists is a conflict, a target that appears is skipped), a git-tracked dir is staged and
-never committed, and every failure after the backup prints the rollback command. The archive,
-its record and every aside live under `~/.refmatrix/backups/memory-organise/`, where the
-bridge never reads (S3), and nothing here deletes an archive.
+never committed, and the CLI prints the rollback command on stderr the moment the archive
+exists, so every failure after the backup, an interrupt included, has named it (265-S2). The
+archive, its record and every aside live under `~/.refmatrix/backups/memory-organise/`,
+where the bridge never reads (S3), and nothing here deletes an archive.
 """
 from __future__ import annotations
 
+import contextlib
+import contextvars
 import fcntl
 import hashlib
 import io
@@ -52,6 +55,48 @@ PREFIX_TYPES = {"feedback_": "feedback", "project_": "project", "reference_": "r
 
 # The non-memory files whose rollback follows the record (AC-5 `#impl-notes-r5`).
 INDEX_FILES = ("MEMORY.md", memory_index.HOOKS_SIDECAR, memory_index.SCORES_SIDECAR)
+
+# Every line of 26.5 that names an `rmx` command for its reader to run (PATTERN
+# hint-route-not-followed `#class-fix`): the verb and the CLI print them only through this
+# table, and `tests/test_memory_organise.py::test_every_organise_hint_works` plants each class
+# and follows its route as printed. `dir` is shell-quoted (`#d1-printed`).
+ORGANISE_LINES = {
+    # AC-1 `#fresh-candidates`: only the caller's own root matches the memdir's slug
+    "caller-store": ("the memory dir {memdir} matches only the caller's store {caller}, which "
+                     "is neither supervised nor registered; run `rmx daemon start` in {dir} "
+                     "(that registers it), then run this again. Nothing was changed"),
+    # AC-1 `#d2-daemon`: the apply or the rollback will bridge, and the store's daemon is down
+    "daemon-down": ("{error}: the {run} bridges into that store and never writes it "
+                    "in-process; run `rmx daemon start` in {dir}, then run this again. "
+                    "Nothing was changed"),
+    # AC-4 step 7: the bridge deferred behind another ingest job
+    "deferred-check": "  `rmx memory organise {memdir} --check` stays red until a bridge has run",
+}
+
+# Where a run's progress lines go the moment each step happens (265-S2): the CLI points it at
+# stderr around the verb, so a run interrupted after its backup (a Ctrl-C, a killed agent)
+# has already named the archive and its rollback. MCP and the mod set none and read the
+# result instead.
+_PROGRESS: "contextvars.ContextVar" = contextvars.ContextVar("organise_progress",
+                                                             default=None)
+
+
+@contextlib.contextmanager
+def progress_to(sink):
+    """Send `announce`'s lines to `sink(line)` for the calls inside the block."""
+    token = _PROGRESS.set(sink)
+    try:
+        yield
+    finally:
+        _PROGRESS.reset(token)
+
+
+def announce(*lines: str) -> None:
+    """Each line to the progress sink now, when one is set (`progress_to`)."""
+    sink = _PROGRESS.get()
+    if sink is not None:
+        for line in lines:
+            sink(line)
 
 
 class OrganiseRefused(Exception):
@@ -380,6 +425,30 @@ class Git:
             _git_ok(["-C", str(self.top), "add", "-A", "--", *[self.in_repo(r) for r in keep]],
                     what=what)
 
+    def unstage(self, rels: list, *, what: str) -> None:
+        """`git rm --cached` (the files stay on disk): the paths the apply added to the index
+        leave it again, so the rollback restores the index the apply found (265-S1)."""
+        if rels:
+            _git_ok(["-C", str(self.top), "rm", "--cached", "-f", "-q", "--ignore-unmatch",
+                     "--", *[self.in_repo(r) for r in rels]], what=what)
+            self.tracked.difference_update(rels)
+
+    def known(self) -> set:
+        """The memdir-relative paths git knows: in the index now or in HEAD (a commit's
+        pathspec must match one of them; an untracked path is never named)."""
+        known = set(self.tracked)
+        if _run_git(["-C", str(self.top), "rev-parse", "-q", "--verify", "HEAD"],
+                    what="read HEAD").returncode != 0:
+            return known                            # an unborn branch: the index only
+        memrel = str(self.memrel)
+        out = _git_ok(["-C", str(self.top), "ls-tree", "-r", "-z", "--name-only", "HEAD",
+                       "--", memrel], what="list HEAD's files")
+        for x in out.split("\0"):
+            if not x:
+                continue
+            known.add(x if memrel == "." else str(Path(x).relative_to(memrel)))
+        return known
+
     def summary(self, staged_rels: list, message: str) -> dict:
         """The staged paths, the dirty entries outside them (those under the memdir named), and
         the exact commit command (`--` paths, never `-a`; r2 m5)."""
@@ -405,8 +474,10 @@ class Git:
             dirty += 1
             if any(p == memrel or p.startswith(memrel + "/") for p in paths):
                 under.append(path)
+        # No paths, no command: `git commit -m ... --` with an empty pathspec would commit the
+        # whole index, the user's other staged work included.
         cmd = (f"git -C {quote(self.top)} commit -m {quote(message)} -- "
-               + " ".join(quote(p) for p in sorted(staged)))
+               + " ".join(quote(p) for p in sorted(staged))) if staged else None
         return {"paths": sorted(staged), "dirty_outside": dirty,
                 "dirty_under_memdir": under, "commit_command": cmd}
 
@@ -519,7 +590,7 @@ class Lock:
                 pid = os.read(fd, 64).decode("ascii", "replace").strip() or "unknown"
             finally:
                 os.close(fd)
-            raise OrganiseRefused(f"another `rmx memory organise` holds {self.path} (pid "
+            raise OrganiseRefused(f"another memory organise run holds {self.path} (pid "
                                   f"{pid}); nothing was changed -- wait for it to finish")
         os.ftruncate(fd, 0)
         os.write(fd, str(os.getpid()).encode("ascii"))
@@ -547,12 +618,15 @@ def _walk_all(resolved: Path) -> "tuple[list, list]":
     return sorted(files), sorted(dirs)
 
 
-def backup(given: Path, resolved: Path, slug: str, marker_bytes: "bytes | None") -> Path:
+def backup(given: Path, resolved: Path, slug: str,
+           marker_bytes: "bytes | None") -> "tuple[Path, dict]":
     """`backups/<slug>-<UTC ts>.tar.gz` (dir 0700, archive 0600): every file under the
     resolved memdir and a manifest (`memdir` as given, `resolved`, `created`, the marker's
     bytes or `absent`, each file's sha256 / mtime / mode / link, every dir). Its member count
     must equal a full `os.walk`'s plus the manifest (M7). A backup that fails raises
-    `OrganiseFailed` before anything moved; its partial file is removed."""
+    `OrganiseFailed` before anything moved; its partial file is removed. Returns the archive
+    and the manifest's `files`: the sha of the bytes each move then moves is the apply's
+    record of it (265-B1), never the disk read after the moves."""
     try:
         bdir = ensure_backups_dir()
         files, dirs = _walk_all(resolved)
@@ -602,19 +676,25 @@ def backup(given: Path, resolved: Path, slug: str, marker_bytes: "bytes | None")
             raise OrganiseFailed(f"the backup of {resolved} failed ({type(exc).__name__}: "
                                  f"{exc}); nothing was moved") from exc
         raise
-    return arc
+    return arc, entries
 
 
 def record_path(arc) -> Path:
     return Path(f"{arc}.applied.json")
 
 
-def write_record(arc: Path, given: Path, resolved: Path, ids: dict, other: dict) -> Path:
+def write_record(arc: Path, given: Path, resolved: Path, ids: dict, other: dict, *,
+                 git_state: "dict | None" = None) -> Path:
     """`<archive>.applied.json` (AC-4 step 4): the sha256 of every file the apply moved or
-    rewrote at its new path, by id, and of the index files it left. AC-5 reads it to tell
-    "unchanged since the apply" from "edited after it"."""
+    rewrote, by id at its new path, as the apply wrote it (the backup's sha for a move, the
+    rewrite's own for a rewrite: 265-B1), and of the index files it left. AC-5 reads it to
+    tell "unchanged since the apply" from "edited after it" (a write during the run is the
+    latter). `git_state` (a tracked dir): `added`, the paths the apply's staging put in the
+    index that it had not tracked, which the rollback takes out again (265-S1)."""
     rec = {"archive": str(arc), "memdir": str(given), "resolved": str(resolved),
            "written": _local_iso(), "ids": ids, "other": other}
+    if git_state is not None:
+        rec["git"] = git_state
     rp = record_path(arc)
     memory_index._atomic_write_text(rp.parent, rp.name,
                                     json.dumps(rec, indent=1, sort_keys=True) + "\n")
@@ -749,6 +829,18 @@ def _restore(resolved: Path, rel: str, member: dict, info: dict) -> None:
              follow_symlinks=False)
 
 
+def _archive_mtime(resolved: Path, rel: str, info: dict) -> bool:
+    """A file whose bytes already equal the archive's gets the archive's mtime back too
+    (AC-5 "the rest back with mtimes"; 265-M7: the index write rewrites a sidecar with equal
+    bytes and a new mtime). True when it set one."""
+    want = info.get("mtime_ns")
+    dst = resolved / rel
+    if want is None or os.lstat(dst).st_mtime_ns == int(want):
+        return False
+    os.utime(dst, ns=(int(info.get("atime_ns") or want), int(want)), follow_symlinks=False)
+    return True
+
+
 def _aside(aside_dir: Path, rel: str, data: "bytes | None", link: "str | None") -> Path:
     dst = aside_dir / rel
     dst.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -787,7 +879,11 @@ def rollback(given: Path, resolved: Path, arc: str, arch: dict, slug: str, git: 
     from its archive path, else set aside and the index regenerated BEFORE the marker step),
     the marker (back to the archive's state: aside when the archive had none), and the folders
     the archive did not hold (removed once empty). Returns what it did, `moved_ids` the ids the
-    verb forces through the hash gate."""
+    verb forces through the hash gate.
+
+    In a tracked dir the paths the apply's staging added to the index (the record's
+    `git.added`) leave it first (`git rm --cached`), so the rollback stages the inverse of the
+    apply, tracked paths only (265-S1); `unstaged` lists them."""
     prefer = set(prefer_archive or ())
     manifest, members = arch["manifest"], arch["members"]
     info_of = manifest.get("files") or {}
@@ -805,8 +901,13 @@ def rollback(given: Path, resolved: Path, arc: str, arch: dict, slug: str, git: 
     aside_dir = ensure_backups_dir() / f"aside-{slug}-{_utc_stamp()}"
     out: dict = {"restored": [], "kept": [], "set_aside": [], "only_now": [],
                  "conflicts": [], "moved_ids": [], "lines": [], "touched": [],
-                 "index_regenerated": False, "aside_dir": str(aside_dir)}
+                 "unstaged": [], "index_regenerated": False, "aside_dir": str(aside_dir)}
     touched: list = out["touched"]
+    if git.top is not None:
+        added = sorted(set(((record or {}).get("git") or {}).get("added") or ())
+                       & git.tracked)
+        git.unstage(added, what="take the apply's added paths out of the index")
+        out["unstaged"] = added
 
     arch_ids: dict = {}
     for rel, m in members.items():
@@ -877,7 +978,8 @@ def rollback(given: Path, resolved: Path, arc: str, arch: dict, slug: str, git: 
                 out["lines"].append(f"restored the archive copy of {resolved / a}; current "
                                     f"copy set aside at {where}")
             if cur_sha == info.get("sha256") and c == a:
-                continue                                    # untouched by the apply
+                _archive_mtime(resolved, a, info)           # untouched by the apply
+                continue
             if c != a:
                 _move(resolved, c, a, git, touched)
             if cur_sha != info.get("sha256"):
@@ -911,6 +1013,7 @@ def rollback(given: Path, resolved: Path, arc: str, arch: dict, slug: str, git: 
         cur = resolved / rel
         cur_sha = _file_sha(cur) if not cur.is_symlink() else _sha(os.readlink(cur).encode())
         if cur_sha == info.get("sha256"):
+            _archive_mtime(resolved, rel, info)
             continue
         rec_sha = rec_other.get(rel)
         same_as_apply = (cur_sha is None) if rel not in rec_other else cur_sha == rec_sha
@@ -942,6 +1045,8 @@ def rollback(given: Path, resolved: Path, arc: str, arch: dict, slug: str, git: 
             else:
                 memory_index._atomic_write_text(resolved, MARKER_NAME, want.decode("utf-8"))
             touched.append(MARKER_NAME)
+        elif MARKER_NAME in info_of:
+            _archive_mtime(resolved, MARKER_NAME, info_of[MARKER_NAME])
     elif mk.exists() or mk.is_symlink():
         where = aside_dir / MARKER_NAME
         where.parent.mkdir(parents=True, exist_ok=True, mode=0o700)

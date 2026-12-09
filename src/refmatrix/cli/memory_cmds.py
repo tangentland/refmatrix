@@ -1885,12 +1885,16 @@ def memory_organise_command(memory_dir: str, do_apply: bool, rollback: "str | No
                                "pass one")
     action = ("apply" if do_apply else "rollback" if rollback is not None
               else "check" if check else "preview")
+    from refmatrix import memory_organise as _mo
     ctx = click.get_current_context()
     try:
-        res = _verbs.memory_organise(
-            _cli._root(), memory_dir=memory_dir, action=action, archive=rollback,
-            only=only, require_cwd_match=require_cwd_match,
-            prefer_archive=list(prefer_archive) or None)
+        # 265-S2: the backup and rollback lines reach stderr the moment the archive exists,
+        # so a run interrupted after it (Ctrl-C, a killed agent) has named both.
+        with _mo.progress_to(lambda line: click.echo(line, err=True)):
+            res = _verbs.memory_organise(
+                _cli._root(), memory_dir=memory_dir, action=action, archive=rollback,
+                only=only, require_cwd_match=require_cwd_match,
+                prefer_archive=list(prefer_archive) or None)
     except (_verbs.VerbArgsError, _verbs.OrganiseRefusedError) as e:
         if as_json:
             click.echo(json.dumps({"action": action, "memdir": memory_dir, "status": "refused",
@@ -1915,6 +1919,7 @@ def _organise_lines(res: dict) -> list:
     survey, then (a write) `backup:` and its `rollback:` line, the rewrites, the moves, the
     record, the marker, the index, `forced`, `bridge:` with its terms, the staging, and the
     rollback line again as the last line."""
+    from refmatrix import memory_organise as _mo
     out: list = []
     act = res.get("action") or "preview"
     out.append(f"memory organise {act}: {res.get('memdir')} (resolved {res.get('resolved')})"
@@ -1999,8 +2004,8 @@ def _organise_lines(res: dict) -> list:
         if br.get("deferred"):
             d = br["deferred"]
             out.append(f"bridge: DEFERRED behind ingest job {d.get('job')}: {d.get('reason')}")
-            out.append(f"  `rmx memory organise {res.get('memdir')} --check` stays red until "
-                       f"a bridge has run")
+            out.append(_mo.ORGANISE_LINES["deferred-check"].format(
+                memdir=_mo.quote(res.get("memdir"))))
         elif br.get("error"):
             out.append(f"bridge: FAILED: {br['error']}")
             out.append(f"  re-run: rmx ingest-gmd --as-memory {res.get('memdir')}")
@@ -2016,7 +2021,8 @@ def _organise_lines(res: dict) -> list:
                    f"dirty entr(ies) outside them"
                    + (f", under the memory dir: {', '.join(st['dirty_under_memdir'])}"
                       if st.get("dirty_under_memdir") else ""))
-        out.append(f"commit (yours to run): {st.get('commit_command')}")
+        out.append(f"commit (yours to run): {st['commit_command']}" if st.get("commit_command")
+                   else "commit: none (this run touched no path git tracks)")
     for f in res.get("findings") or []:
         out.append(f"finding: {f}")
     if res.get("error"):

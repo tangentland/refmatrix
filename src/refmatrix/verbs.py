@@ -2425,16 +2425,14 @@ def _organise_store(given: Path) -> dict:
     home dir's memdir resolves to the global store and is `held` (plan-27 Q4). When only the
     caller's root would match, the call is refused naming it and `rmx daemon start`, which
     registers it; a slug that matches nothing is `no store` (files organised, no bridge)."""
-    from refmatrix import discovery
+    from refmatrix import discovery, memory_organise as mo
     found = discovery.root_from_projects_slug(given, include_caller=False)
     if found is not None:
         return {"mode": "held" if discovery.is_global_root(found) else "store", "root": found}
     caller = discovery.root_from_projects_slug(given)
     if caller is not None:
-        raise OrganiseRefusedError(
-            f"the memory dir {given} matches only the caller's store {caller}, which is neither "
-            f"supervised nor registered; run `rmx daemon start` in {caller.parent} (that "
-            f"registers it), then run this again. Nothing was changed")
+        raise OrganiseRefusedError(mo.ORGANISE_LINES["caller-store"].format(
+            memdir=given, caller=caller, dir=mo.quote(caller.parent)))
     return {"mode": "no store", "root": None}
 
 
@@ -2706,10 +2704,8 @@ def _organise_apply(res: dict, given: Path, resolved: Path, slug: str, store: di
         try:
             require_daemon(store["root"])
         except VerbAbsentError as e:
-            raise OrganiseRefusedError(
-                f"{e}: the apply bridges into that store and never writes it in-process; run "
-                f"`rmx daemon start` in {Path(store['root']).parent}, then run this again. "
-                f"Nothing was changed") from e
+            raise OrganiseRefusedError(mo.ORGANISE_LINES["daemon-down"].format(
+                error=e, run="apply", dir=mo.quote(Path(store["root"]).parent))) from e
         except VerbBusyError:
             pass                       # busy is not absent: the bridge may defer (SA-5)
     survey = _organise_survey(store, partition, resolved, plan, slug=slug, marker=marker,
@@ -2741,12 +2737,14 @@ def _organise_apply(res: dict, given: Path, resolved: Path, slug: str, store: di
                    error=f"index: {verdict['verdict']}: {verdict['said'].strip()}")
         return res
     try:
-        arc = mo.backup(given, resolved, slug, marker_bytes)
+        arc, backed = mo.backup(given, resolved, slug, marker_bytes)
     except mo.OrganiseFailed as e:
         res.update(status="failed", error=str(e), exit=1)
         return res
     res["backup"] = str(arc)
     res["rollback_command"] = mo.rollback_command(given, arc)
+    # Before the first write (265-S2): an interrupt from here on has named both.
+    mo.announce(f"backup: {arc}", f"rollback: {res['rollback_command']}")
 
     def _fail(what: str, e: Exception) -> dict:
         res.update(status="failed", exit=1,
@@ -2766,12 +2764,18 @@ def _organise_apply(res: dict, given: Path, resolved: Path, slug: str, store: di
         return _fail("a move failed", e)
     res.update(moved=mv["moved"], vanished=mv["vanished"], appeared=mv["appeared"])
     new_of = {m["from"]: m["to"] for m in mv["moved"]}
+    # The record is what the apply wrote (265-B1, `#d6-record`): the rewrite's own sha, else
+    # the backup's sha of the bytes the move moved. Never the disk read after the moves: a
+    # save-state or an agent writing during the run would be recorded as the apply's, and a
+    # rollback would restore over it with no aside.
+    wrote = {e["path"]: e["sha256"] for e in rewrites
+             if not e.get("error") and e.get("sha256")}
     ids: dict = {}
     for f in plan["facts"]:
-        rewritten = any(e["path"] == str(f["path"]) and not e.get("error") for e in rewrites)
-        if f["rel"] in new_of or rewritten:
-            now = new_of.get(f["rel"], f["rel"])
-            ids[f["id"]] = {"path": now, "sha256": mo._file_sha(resolved / now)}
+        if f["rel"] in new_of or str(f["path"]) in wrote:
+            ids[f["id"]] = {"path": new_of.get(f["rel"], f["rel"]),
+                            "sha256": wrote.get(str(f["path"]))
+                            or (backed.get(f["rel"]) or {}).get("sha256")}
     try:
         res["record"] = str(mo.write_record(arc, given, resolved, ids, {}))
         mk = mo.write_marker(resolved, marker, arc)
@@ -2783,17 +2787,22 @@ def _organise_apply(res: dict, given: Path, resolved: Path, slug: str, store: di
     res.update(forced=br["forced"], bridge=br["bridge"])
     if br.get("forced_error"):
         res["forced_error"] = br["forced_error"]
+    extra: list = []
+    git_state = None
+    if git.top is not None:
+        extra = [r for r in ("MEMORY.md", memory_layout.MARKER_NAME)
+                 if (resolved / r).exists()]
+        extra += [ids[f["id"]]["path"] for f in plan["facts"]
+                  if str(f["path"]) in wrote and f["id"] in ids]
+        # What this staging adds to the index, for the rollback to take out (265-S1).
+        git_state = {"added": sorted(r for r in set(extra) if r not in git.tracked)}
     try:
-        mo.write_record(arc, given, resolved, ids, mo.index_shas(resolved))
+        mo.write_record(arc, given, resolved, ids, mo.index_shas(resolved),
+                        git_state=git_state)
     except (OSError, mo.OrganiseFailed) as e:
         return _fail("the record's index sums could not be written", e)
     if git.top is not None:
         try:
-            extra = [r for r in ("MEMORY.md", memory_layout.MARKER_NAME)
-                     if (resolved / r).exists()]
-            extra += [ids[f["id"]]["path"] for f in plan["facts"] if any(
-                e["path"] == str(f["path"]) and not e.get("error") for e in rewrites)
-                if f["id"] in ids]
             git.stage(extra, what="stage the index, the marker and the rewritten files")
             moved_tracked = [x for m in mv["moved"] for x in (m["from"], m["to"])
                              if m["to"] in git.tracked]
@@ -2819,9 +2828,8 @@ def _organise_rollback(res: dict, given: Path, resolved: Path, slug: str, store:
         try:
             require_daemon(store["root"])
         except VerbAbsentError as e:
-            raise OrganiseRefusedError(
-                f"{e}: the rollback bridges into that store; run `rmx daemon start` in "
-                f"{Path(store['root']).parent}, then run this again. Nothing was changed") from e
+            raise OrganiseRefusedError(mo.ORGANISE_LINES["daemon-down"].format(
+                error=e, run="rollback", dir=mo.quote(Path(store["root"]).parent))) from e
         except VerbBusyError:
             pass
     git = mo.Git(resolved)
@@ -2840,8 +2848,14 @@ def _organise_rollback(res: dict, given: Path, resolved: Path, slug: str, store:
         res["forced_error"] = br["forced_error"]
     if git.top is not None:
         try:
-            git.stage(sorted(set(rb["touched"])), what="stage the rollback's files")
-            res["staged"] = git.summary(sorted(set(rb["touched"])),
+            # The inverse of the apply's staging (265-S1, the lead's reading of AC-5): only
+            # paths the index holds are staged (the apply's additions left it in the
+            # rollback), and the commit names only paths git knows.
+            ours = set(rb["touched"]) | set(rb["unstaged"])
+            git.stage(sorted(r for r in ours if r in git.tracked),
+                      what="stage the rollback's files")
+            known = git.known()
+            res["staged"] = git.summary(sorted(r for r in ours if r in known),
                                         f"memory: roll back the organise of "
                                         f"{given.parent.name}")
         except mo.OrganiseFailed as e:

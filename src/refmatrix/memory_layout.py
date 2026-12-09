@@ -20,6 +20,7 @@ glob -- that is how the three walks drifted apart (feedback_converge_repeated_sh
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -355,7 +356,8 @@ def normalise_savestate_types(memdir, *, apply: bool) -> list:
     entry per mis-typed save-state, in walk order:
     `{"id", "path", "from", "to", "error"}` -- `from` is the file's type (None
     when it has none), `error` is None, or names why THAT file was not (or,
-    with `apply=False`, could not be) corrected. `apply=False` is the preview
+    with `apply=False`, could not be) corrected; a file written also carries
+    `sha256`, the sha of the bytes written (26.5's record, 265-B1). `apply=False` is the preview
     list 26.5's `organise` prints and writes nothing.
 
     WHY it is a metadata correction, not a content update (ch-bsd r1 #s2,
@@ -419,9 +421,10 @@ def normalise_savestate_types(memdir, *, apply: bool) -> list:
                 eol = meta[len(meta.rstrip("\r\n")):] or "\n"
                 lines.insert(meta_idx + 1, f"  type: {SAVESTATE_MTYPE}{eol}")
             tmp = p.with_name(f".{p.name}.normalise-tmp")
+            data = "".join(lines).encode("utf-8")
             try:
                 st = p.stat()
-                tmp.write_bytes("".join(lines).encode("utf-8"))
+                tmp.write_bytes(data)
                 shutil.copymode(p, tmp)
                 os.replace(tmp, p)
             except OSError as exc:
@@ -432,6 +435,9 @@ def normalise_savestate_types(memdir, *, apply: bool) -> list:
                     entry["error"] += f"; and {tmp} was left behind ({exc2})"
                 out.append(entry)
                 continue
+            # What this call wrote (265-B1): 26.5's apply records it, never the file read
+            # back later, which a writer during the run may have replaced.
+            entry["sha256"] = hashlib.sha256(data).hexdigest()
             try:
                 os.utime(p, ns=(st.st_atime_ns, st.st_mtime_ns))
             except OSError as exc:

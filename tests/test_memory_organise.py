@@ -1074,3 +1074,128 @@ def test_rollback_restores_the_archive_mtime_of_an_unchanged_file(org):
                    if Path(k).name != ".memory_index.lock" and k in after
                    and after[k][0] == data and after[k][1] != mt)
     assert not stale, f"265-M7: equal bytes, a new mtime after the rollback: {stale}"
+
+
+# =============================================================================================
+# GREEN's own (green-265 A4): every hint of `memory_organise.ORGANISE_LINES`, followed as printed
+# (PATTERN hint-route-not-followed `#class-fix`; `test_hint_census_ratchet` registers the table)
+# =============================================================================================
+
+def _table_line(cls: str, text: str) -> "re.Match":
+    """The table's line for `cls` as a regex (each field a named group), found in `text`."""
+    import string
+    from refmatrix import memory_organise as mo
+    rx, seen = "", set()
+    for lit, field, _spec, _conv in string.Formatter().parse(mo.ORGANISE_LINES[cls]):
+        rx += re.escape(lit)
+        if field is not None:
+            rx += f"(?P={field})" if field in seen else f"(?P<{field}>.+?)"
+            seen.add(field)
+    m = re.search(rx + r"$", text, re.M)
+    assert m, f"[{cls}] the table's line is not printed:\n{text}"
+    return m
+
+
+def _follow_daemon_start(org, name: str, m: "re.Match", cls: str) -> None:
+    """Run the line's `rmx daemon start` in the dir it names, as printed; the store's daemon
+    then answers (stopped at teardown with the test's own)."""
+    routes = re.findall(r"`(rmx [^`]+)`", m.group(0))
+    assert routes == ["rmx daemon start"], (cls, routes)
+    where = Path(shlex.split(m.group("dir"))[0])
+    assert where == org.roots[name].parent, (cls, where, org.roots[name].parent)
+    cp = subprocess.run(["/bin/bash", "-c", routes[0]], env=org.env(name), cwd=str(where),
+                        capture_output=True, text=True, timeout=HANG_GUARD_S)
+    assert cp.returncode == 0, f"[{cls}] `{routes[0]}` in {where}:\n{said(cp)}"
+    wait_for(lambda: dm.ping(org.roots[name]), what=f"{name}'s daemon after `{routes[0]}`")
+    pid = dm.read_pid(org.roots[name])
+    assert pid, f"[{cls}] no pid for {name}'s daemon"
+    rmx_sandbox.register_spawn(pid, org.roots[name], f"26.5 GREEN hint test: {name}'s daemon")
+    org.pids[name] = pid
+
+
+@pytest.mark.parametrize("cls", sorted(__import__(
+    "refmatrix.memory_organise", fromlist=["ORGANISE_LINES"]).ORGANISE_LINES))
+def test_every_organise_hint_works(org, cls):
+    """Derived from `memory_organise.ORGANISE_LINES` (a class with no plant fails): each class
+    is planted on a real state through the CLI, its line is found as the table renders it, and
+    its route, run as printed in the dir it names, does what the line says.
+
+    - `daemon-down`: beta's daemon is stopped. `--apply` prints the line (`run` apply); its
+      `rmx daemon start` in beta's dir starts it, and the apply run again succeeds. The
+      daemon is stopped again: `--rollback` prints it (`run` rollback), the route, and the
+      rollback run again restores the dir.
+    - `deferred-check`: R11's deferred bridge (a real ingest job parked at its first yield):
+      the printed `--check`, run as printed, is red (exit 1) until a bridge has run, green
+      after one.
+    - `caller-store`: gamma is neither supervised nor registered and the caller stands in it;
+      its line's route, run as printed, makes gamma's memdir resolve to gamma."""
+    from refmatrix import memory_organise as mo
+    if cls == "daemon-down":
+        org.start("beta")
+        org.stop("beta")
+        mem = fill_memdir(org.memdir("beta"))
+        before = snapshot(mem)
+        cp = org.organise(mem, "--apply", caller="beta")
+        assert cp.returncode == 2, said(cp)
+        m = _table_line(cls, _out(cp))
+        assert m.group("run") == "apply", m.group(0)
+        _follow_daemon_start(org, "beta", m, cls)
+        ap = org.organise(mem, "--apply", "--json", caller="beta")
+        assert ap.returncode == 0, said(ap)
+        arc = as_json(ap)["backup"]
+        org.stop("beta")
+        rb = org.organise(mem, "--rollback", arc, caller="beta")
+        assert rb.returncode == 2, said(rb)
+        m = _table_line(cls, _out(rb))
+        assert m.group("run") == "rollback", m.group(0)
+        _follow_daemon_start(org, "beta", m, cls)
+        rb = org.organise(mem, "--rollback", arc, caller="beta")
+        assert rb.returncode == 0, said(rb)
+        bad = _restored(before, snapshot(mem))
+        assert not bad, f"the rollback run again did not restore the dir:\n{bad}"
+        return
+    if cls == "deferred-check":
+        root = org.roots["beta"]
+        hd = HeldWriterDaemon(root, flush_s=3600, yield_gate=True)
+        org.held["beta"] = hd
+        rmx_sandbox.register_spawn(hd.pid, root, "26.5 GREEN hint test: beta's held writer")
+        mem = fill_memdir(org.memdir("beta"), check_clean=True)
+        org.bridge("beta", mem)
+        r = dm.call(root, "partition_add", {"name": "cards"}, timeout=HANG_GUARD_S)
+        assert r.get("ok"), r
+        hd.park()
+        r = dm.call(root, "ingest_gmd_start", {"targets": [str(_cards(org.base))],
+                                               "partition": "cards"}, timeout=HANG_GUARD_S)
+        assert r.get("ok") and r["result"].get("job_id"), r
+        job = r["result"]["job_id"]
+        wait_for(lambda: hd.parked() is not None or _job_status(root, job) != "running",
+                 what="the held ingest job to park at its first yield")
+        assert hd.parked() is not None, f"the job ended ({_job_status(root, job)}) unparked"
+        cp = org.organise(mem, "--apply", RMX_BRIDGE_WAIT_S="0.5")
+        hd.unpark()
+        wait_for(lambda: _job_status(root, job) != "running", what=f"ingest job {job} to end")
+        assert cp.returncode == 0, said(cp)
+        m = _table_line(cls, cp.stdout)
+        assert shlex.split(m.group("memdir")) == [str(mem)], m.group(0)
+        routes = re.findall(r"`(rmx [^`]+)`", m.group(0))
+        assert len(routes) == 1, routes
+        red = org.run_shell(routes[0], caller="beta")
+        assert red.returncode == 1, f"the printed check is not red before a bridge:\n{said(red)}"
+        br = org.rmx("ingest-gmd", "--as-memory", str(mem), caller="beta")
+        assert br.returncode == 0, said(br)
+        green = org.run_shell(routes[0], caller="beta")
+        assert green.returncode == 0, f"the printed check is red after a bridge:\n{said(green)}"
+        return
+    if cls == "caller-store":
+        gamma = org.add_store("gamma", register=False)
+        mem = fill_memdir(org.memdir("gamma"))
+        cp = org.organise(mem, "--apply", caller="gamma")
+        assert cp.returncode == 2, said(cp)
+        m = _table_line(cls, _out(cp))
+        assert Path(m.group("caller")) == gamma, m.group(0)
+        _follow_daemon_start(org, "gamma", m, cls)
+        again = org.organise(mem, "--apply", "--json", caller="gamma")
+        assert again.returncode == 0, said(again)
+        assert as_json(again)["store"] == str(gamma), as_json(again)["store"]
+        return
+    pytest.fail(f"ORGANISE_LINES class {cls!r} has no plant here: add one")
