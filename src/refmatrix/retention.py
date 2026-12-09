@@ -1042,12 +1042,12 @@ class Unit:
     def __init__(self, name: str, *, path: "Path | None" = None, start: int = 0,
                  rolled: int = 0, counts: "dict[tuple, int] | None" = None,
                  first_day: "str | None" = None, unreadable: int = 0,
-                 held_rolled: int = 0) -> None:
+                 rollup_rows: "list[dict] | None" = None) -> None:
         self.name = name
         self.path = path
         self.start = start
         self.rolled = rolled            # rows the rollup covers in [0, start)
-        self.held_rolled = held_rolled  # of the rollup's rows, task U1's held_out ones (bug-732)
+        self.rollup_rows = rollup_rows or []  # the segment's rollup rows (bug-732's reader)
         self.counts = counts or {}      # removed segment: {(kind, usage_error): rows}
         self.first_day = first_day
         self.unreadable = unreadable
@@ -1132,13 +1132,6 @@ def _key_counts(rows: "list[dict]") -> "tuple[dict[tuple, int], int]":
     return counts, bad
 
 
-def _held_out_rolled(rows: "list[dict]") -> int:
-    """The rows of a segment's rollup whose D4 key has stage `held_out` (recall-events.jsonl's
-    key carries `stage`; no other class's does, so they read 0)."""
-    return sum(int(r.get("rows") or 0) for r in rows
-               if isinstance(r.get("key"), dict) and r["key"].get("stage") == "held_out")
-
-
 def class_units(root: Path, cls: str) -> "list[Unit]":
     """The class in row order as units (segments by sequence, removed ones by their rollup;
     a split's `.rotating`; the live file). Raises `ValueError` on a damaged rollup."""
@@ -1180,14 +1173,13 @@ def class_units(root: Path, cls: str) -> "list[Unit]":
             if c:
                 counts, bad = _key_counts(rows)
                 units.append(Unit(name, path=path, start=c, rolled=sum(counts.values()),
-                                  counts=counts, unreadable=bad,
-                                  held_rolled=_held_out_rolled(rows)))
+                                  counts=counts, unreadable=bad, rollup_rows=rows))
             else:
                 units.append(Unit(name, path=path))
         else:
             counts, bad = _key_counts(rows)
             units.append(Unit(name, counts=counts, first_day=_segment_first_day(rows, name),
-                              unreadable=bad, held_rolled=_held_out_rolled(rows)))
+                              unreadable=bad, rollup_rows=rows))
     if rot.exists() and not rot_added:
         units.append(Unit(rot.name, path=rot))
     if live.exists():
@@ -1198,27 +1190,15 @@ def class_units(root: Path, cls: str) -> "list[Unit]":
 def lifetime_split(root: Path, cls: str) -> "tuple[int, dict[str, int]]":
     """D2 point 4's lifetime count (the rollup's rows plus the raw rows it does not cover) as
     (rows, {arm: rows}): the rows of task U1's hold-out arm are kept out of `rows` and counted
-    by arm (`held_out`, `held_used`; `telemetry.hold_out_arm`, the rule `--agent-usage`'s fold
-    uses). U1 AC-8 says that report prints the same counts with and without them, and 33.2
-    D4's lifetime line is one of its lines (bug-732). Raw rows go through the rule whole;
-    rolled rows by their D4 key's `stage`. A rolled `used` event of a withheld item cannot be
-    told apart (its key carries no `ref_query_id`), so it stays in `rows`, as a removed segment
-    is in no fold. Classes other than recall-events.jsonl have no hold-out rows."""
+    by arm. Which rows those are is telemetry's rule (`telemetry.hold_out_counts`, the one the
+    usage report's fold uses); this module holds none (bug-732). Only the events class has
+    such rows."""
     from refmatrix import telemetry
     units = class_units(root, cls)
     total = sum(u.count()[0] for u in units)
-    arms: "dict[str, int]" = {}
     if cls != EVENTS_NAME:
-        return total, arms
-    rolled = sum(u.held_rolled for u in units)
-    if rolled:
-        arms["held_out"] = rolled
-    raw = [r for u in units for r in u.tail()[0]]
-    arm_of = telemetry.hold_out_arm(raw)
-    for r in raw:
-        a = arm_of(r)
-        if a:
-            arms[a] = arms.get(a, 0) + 1
+        return total, {}
+    arms = telemetry.hold_out_counts(units)
     return total - sum(arms.values()), arms
 
 
@@ -1297,7 +1277,7 @@ def lifetime_line(root: Path, classes=("query.log", "cli.log"),
     out = [f"lifetime rows (rollup + raw): {', '.join(parts)}"
            + (f"; oldest raw row: {', '.join(f'{c} {d}' for c, d in olds)}" if olds else "")]
     # Task U1 AC-8 and L291 (4) B4 (bug-732): the hold-out arm's rows are said on their own
-    # lines, as `--agent-usage`'s fold says them, so they move no line printed without them.
+    # lines, as the usage report's fold says them, so they move no line printed without them.
     for arm, what in (("held_out", "held_out rows"),
                       ("held_used", "used events of held_out rows")):
         got = [p for a, p in held if a == arm]

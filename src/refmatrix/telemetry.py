@@ -2006,6 +2006,28 @@ def hold_out_arm(rows: "list") -> "typing.Callable[[object], str | None]":
     return arm
 
 
+def hold_out_counts(units: "list") -> "dict[str, int]":
+    """The hold-out arm's rows of the recall-events class, `{"held_out": n, "held_used": m}`
+    (zero arms left out), over `retention.class_units`' units: the lifetime line of
+    `--agent-usage` (33.2 D4) keeps them out of its count and says them on their own lines
+    (U1 AC-8, L291 (4) B4; bug-732). Raw rows go through `hold_out_arm` whole; rolled rows by
+    their D4 key's `stage`. A rolled `used` event of a withheld item cannot be told apart (the
+    key carries no `ref_query_id`), so it stays in the count, as a removed segment is in no
+    fold either."""
+    arms: "dict[str, int]" = {}
+    rolled = sum(int(r.get("rows") or 0) for u in units for r in u.rollup_rows
+                 if isinstance(r.get("key"), dict) and r["key"].get("stage") == "held_out")
+    if rolled:
+        arms["held_out"] = rolled
+    raw = [r for u in units for r in u.tail()[0]]
+    arm_of = hold_out_arm(raw)
+    for r in raw:
+        a = arm_of(r)
+        if a:
+            arms[a] = arms.get(a, 0) + 1
+    return arms
+
+
 def delivered_in_session(session: "str | None", *, root: Path,
                          global_root: "Path | None" = None,
                          exclude_query_id: "str | None" = None,
