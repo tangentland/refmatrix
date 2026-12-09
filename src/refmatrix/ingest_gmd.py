@@ -1118,6 +1118,14 @@ class IngestStats:
     # could not resolve, linked to `commit/<written form>`; counted and printed, never silent.
     commit_unresolved: int = 0
     denotes_added: int = 0
+    # bug-667 (L598): resolved prose wikilinks linked to the node they resolve to,
+    # `mentions(target, source)`; printed by `report()`, carried by `as_dict()`.
+    wikilink_edges: int = 0
+    # bug-667: bare-anchor concepts (`b_1`, `why`) this ingest marked noise because no
+    # producer but a wikilink links them, and those it unmarked because one now does
+    # (`judge_bare_anchor_noise`).
+    anchor_noise_marked: int = 0
+    anchor_noise_unmarked: int = 0
     # Task 31.1 R6 (#r6-removed-how, bug-206 / bug-264, 2026-11-27): the rows a
     # re-derived file's new text no longer names -- the anchors an edit deleted
     # and the `doc` row (with its anchors) a changed `id:` left behind --
@@ -1271,6 +1279,11 @@ class IngestStats:
                          f"(their source entity is gone)")
         if self.denotes_added:
             lines.append(f"denotes links added: {self.denotes_added}")
+        if self.wikilink_edges:
+            lines.append(f"wikilink edges: {self.wikilink_edges}")
+        if self.anchor_noise_marked or self.anchor_noise_unmarked:
+            lines.append(f"bare-anchor concepts marked noise: {self.anchor_noise_marked}, "
+                         f"unmarked: {self.anchor_noise_unmarked}")
         lines.extend(anchors_removed_lines(self.anchors_removed, self.anchors_removed_names))
         if self.links_cleared:
             lines.append(f"links_cleared: {self.links_cleared} (the previous version's GMD "
@@ -1831,6 +1844,54 @@ def plan_memory_refresh(store: Store, paths: list[Path], *,
     return stats
 
 
+def judge_bare_anchor_noise(store: Store, bare: "Iterable[int]",
+                            touched: "Iterable[int]" = ()) -> "tuple[int, int]":
+    """Re-judge the noise flag of the bare-anchor concepts one GMD ingest touched; return
+    `(marked, unmarked)`.
+
+    bug-667, the rulings of 2026-12-09 (the user and the lead): the fix is additive, so the
+    concept a prose wikilink mints for a BARE anchor (`b_1`, `root`, `why`) and its `mentions`
+    stay, and such a concept is noise -- the reversible flag default queries, the primer and
+    scan-prompt skip and `--full` still shows -- exactly while no other producer links it.
+    Another producer is any link on the concept end but a NULL-weight `mentions` (a wikilink's
+    own write; body terms, titles, tags and aliases carry a weight) and `same_as` (its spelling
+    variants): a concept that is also a body or title term (`plans`, `test_mock_registry`) or a
+    doc-id concept (`denotes`) is not noise. Judged: `bare` (the concepts this ingest minted or
+    linked for a bare anchor) and every concept of `touched` (the concept ends of the links this
+    ingest wrote and of the links it replaced) that a wikilink still cites (a NULL-weight
+    `mentions`), so one that gains another producer's link is unmarked and one that loses its
+    last is marked. Which producer minted a concept is not on record (its meta description is
+    overwritten by the next producer's), so the wikilink's own link is the test. Not judged: a
+    protected row, and a namespaced name (`commit/...`, `query/...`, `phrase/...`: an anchor
+    never holds a `/`; `prune-noise` owns the namespaced flags). `rmx unnoise` reverses a mark
+    until the concept's next re-judge; a re-judge also reverts a hand `rmx noise` on a cited
+    word that another producer links."""
+    con = store._connect()
+    chunk = 450
+    ids = sorted({int(c) for c in (*bare, *touched) if c is not None})
+    mark: list[int] = []
+    unmark: list[int] = []
+    for i in range(0, len(ids), chunk):
+        part = ids[i:i + chunk]
+        for eid, noise, other in con.execute(
+                f"SELECT e.id, e.noise, EXISTS ("
+                f"  SELECT 1 FROM entity_links el JOIN linkage_types lt ON lt.id = el.linkage_id "
+                f"  WHERE el.concept_id = e.id AND lt.name <> 'same_as' "
+                f"  AND NOT (lt.name = 'mentions' AND el.weight IS NULL)) "
+                f"FROM entities e WHERE e.id IN ({','.join('?' * len(part))}) "
+                f"AND e.kind = 'concept' AND e.protected = 0 AND e.name NOT LIKE '%/%' "
+                f"AND EXISTS (SELECT 1 FROM entity_links el JOIN linkage_types lt "
+                f"  ON lt.id = el.linkage_id WHERE el.concept_id = e.id "
+                f"  AND lt.name = 'mentions' AND el.weight IS NULL)", part).fetchall():
+            if other and noise:
+                unmark.append(int(eid))
+            elif not other and not noise:
+                mark.append(int(eid))
+    marked = store.set_entity_flag(mark, "noise", True) if mark else 0
+    unmarked = store.set_entity_flag(unmark, "noise", False) if unmark else 0
+    return marked, unmarked
+
+
 def ingest_gmd_paths(
     store: Store, paths: list[Path], verbose: bool = False,
     yield_lock: Callable[[], None] | None = None,
@@ -2254,6 +2315,10 @@ def ingest_gmd_paths(
     # memory (bug-216 R7(b)); pass 2 adds the concept names it mints.
     batch_names: set[str] = set()
     denotes_names: set[str] = set()
+    # The concepts pass 2 mints for a BARE anchor, and the concept ends of the links it writes
+    # and replaces: re-judged for noise at the end (bug-667, `judge_bare_anchor_noise`).
+    bare_anchor_cids: set[int] = set()
+    touched_cids: set[int] = set()
     for doc in docs:
         batch_names.add(doc.doc_id)
         denotes_names.add(doc.doc_id)
@@ -2538,7 +2603,18 @@ def ingest_gmd_paths(
                     if not resolved and not target.startswith(("http://", "https://")):
                         stats.unresolved.append((doc.path, line_no, target))
 
-                # plain wikilinks → mentions linkage on resolved targets
+                # Plain (prose) wikilinks. The source node MENTIONS the node the link
+                # resolves to: `mentions(target, source)`, the shape of every mention
+                # (concept = what is mentioned, entity = who mentions it) with the
+                # resolved node as the concept. bug-667 (L598, 2026-12-09): the link
+                # only minted a path-less concept named by the BARE anchor (or doc id)
+                # and dropped `target_eid`, so every doc's `#b-1` / `#root` was one
+                # concept and the target's identity was lost. The ruling of
+                # 2026-12-09 keeps the fix additive: that concept and its link stay
+                # (no reader loses a result), the node edge is added beside them. An
+                # unresolved link is counted and named in `stats.unresolved` (the
+                # report's `unresolved refs:` line). `mentions` on a kept row is in
+                # `_GMD_INTO_ROW`, so an edit that drops the link drops both edges.
                 for line_no, ref in node.refs:
                     if _v02 and ref.startswith(_COMMIT_PREFIX):
                         cid = _commit_node(store, doc, ref, commit_full, stats)
@@ -2551,9 +2627,8 @@ def ingest_gmd_paths(
                     if target_eid is None:
                         stats.unresolved.append((doc.path, line_no, ref))
                         continue
-                    # represent "node X mentions node Y" by indexing the target's
-                    # anchor-id as a concept and linking to source
                     concept_name = anchor or target_doc or ""
+                    cid = None
                     if concept_name:
                         cid = store.add_concept(
                             concept_name,
@@ -2561,9 +2636,16 @@ def ingest_gmd_paths(
                         )
                         store.link("mentions", cid, src_eid)
                         stats.mentions += 1
+                        if anchor:
+                            bare_anchor_cids.add(cid)
                         # the production producer of a same-named path-less
                         # concept: it denotes the doc it names (bug-216 R7(b))
                         denotes_names.add(concept_name)
+                    # The node edge; none to itself, and none twice when the bare
+                    # name resolved to that same concept (no doc of that id).
+                    if target_eid not in (src_eid, cid):
+                        store.link("mentions", target_eid, src_eid)
+                        stats.wikilink_edges += 1
 
                 _node_tick()
 
@@ -2573,6 +2655,8 @@ def ingest_gmd_paths(
             # stored weight untouched when the incoming one is NULL.
             if link_batch:
                 store.bulk_link(link_batch, update_weight=True)
+            touched_cids.update(k[1] for k in _rscope.keys)
+            touched_cids.update(row[1] for row in link_batch)
         stats.links_cleared += _rscope.cleared
 
         # Mark file fully ingested for resume. The hash was captured at
@@ -2608,6 +2692,10 @@ def ingest_gmd_paths(
     # ingest loudly -- these are the graph's edges, not a best-effort extra.
     resolve_pending_refs(store, batch_names, eid_by_name, stats)
     stats.denotes_added += store.link_denotes(denotes_names)["added"]
+    # After `link_denotes`: a bare anchor that names a doc is a doc-id concept, never noise.
+    _m, _u = judge_bare_anchor_noise(store, bare_anchor_cids, touched_cids)
+    stats.anchor_noise_marked += _m
+    stats.anchor_noise_unmarked += _u
 
     # Which code derived this partition's GMD graph (bug-039). The GMD passes
     # changed under a store that kept reading green — the body-anchor fix
