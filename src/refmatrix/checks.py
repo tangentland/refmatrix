@@ -1368,9 +1368,18 @@ def _table_error(line: str, name: "re.Pattern", header: "str | None",
 # bsd-g11a S2: bare `pass` and emphasis (`*pass* at 825664a2`, 33.1's merge) name no error.
 _NO_ERROR_RE = re.compile(
     r"(?i)[`'\"*_]*(?:none|n/?a|nothing|pass(?:e[sd])?|no error|[-\u2013\u2014]+)(?![\w/])")
-# A renamed or strict-xfail test is named with its reason (bsd-g11a S1: `not renamed`, `not an
-# xfail` are no reason)
-_RENAMED_RE = re.compile(r"(?i)\brenamed\s+from\b|\bxfail\(\s*strict\b")
+# A renamed or strict-xfail test is named with its reason: `renamed from …`, `renamed: …`,
+# `renamed it …`, `xfail(strict…`; bsd-g11a S1: a negated word (`not renamed`, `not an xfail`,
+# `no xfail`) or a bare one is no reason. 33.1's merge (079865ea) named its test "renamed:
+# restated by A6 (bug-669) …".
+_RENAMED_RE = re.compile(
+    r"(?i)(?<![\w-])(?:renamed|xfail)\b(?:\(|\s*:\s*\S|\s+(?:from|it|to|by|as|into)\b)")
+_NEGATED_RE = re.compile(r"(?i)\b(?:not|no|never)(?:\s+an?)?\s*$")
+
+
+def _renamed_with_reason(line: str) -> bool:
+    """Does the line name a rename or a strict xfail with its reason, not negated?"""
+    return any(not _NEGATED_RE.search(line[:m.start()]) for m in _RENAMED_RE.finditer(line))
 # The exception: the same line names the mutant, a commit of the repo judged that it failed on,
 # and that run's log present under workflow/review-output/ at the commit judged (not three
 # tokens: "not a mutant run; deadbeef; see verify.log" passed the token match).
@@ -1575,7 +1584,7 @@ def builtin_seen_failing(env: _Env) -> "list[str]":
             named: "list[tuple[str, str | None]]" = []
             for ln, sec, header in entries:
                 if node.search(ln):
-                    if (re.search(r"(?:^|\s)E\s+\S", ln) or _RENAMED_RE.search(ln)
+                    if (re.search(r"(?:^|\s)E\s+\S", ln) or _renamed_with_reason(ln)
                             or _table_row_with_e_line(ln, node)):
                         named.append((ln, _error_text(ln, node, header)))
                 elif (ln.lstrip().startswith("|") and short.search(ln)
@@ -1587,7 +1596,7 @@ def builtin_seen_failing(env: _Env) -> "list[str]":
             # line names the mutant commit and its log (or the test is renamed / xfail).
             empty = [ln for ln, err in named
                      if _names_no_error(err)
-                     and not _RENAMED_RE.search(ln)
+                     and not _renamed_with_reason(ln)
                      and not _names_mutant_and_log(env, ln)]
             if not named:
                 problems.append(f"{path}::{m.group(1)} is added in this merge and is not named "
