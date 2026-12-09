@@ -396,7 +396,9 @@ _GUARDS_LINE_OPT_OUT = "# local-lane repo guards added: 0" + _OPT_OUT_NOTE
 def _branch_repo(root: Path, cases: "dict[str, str]", change: str) -> "tuple[Path, str, str]":
     """A throwaway checkout with `cases` (tests/<name>: text) committed on master and a task
     branch whose one commit adds `change`, so the lanes' diff mode has a branch to read:
-    (tree, master's sha, the task's sha)."""
+    (tree, master's sha, the task's sha). `src` is a link to this checkout's (`sht.build`), so
+    `change` is never under it."""
+    assert not change.startswith("src/"), "src/ is this checkout's own, through a link"
     tree = sht.build(root, {"test_trivial.py": "case_trivial", "test_plain_case.py": "case_trivial"})
     (tree / ".venv-eval").unlink()
     for name, text in cases.items():
@@ -496,13 +498,13 @@ def test_guard_fails():
 
 def test_a_task_run_fails_on_a_failing_repo_guard(tmp_path):
     """L608 (0940-CF1; the PATTERN's sightings bug-416, bug-699, bug-701, 634-B2): a task run
-    (its own file named, `LANE_GUARDS` unset, a code change: `src/touch.py`) carries the marked
+    (its own file named, `LANE_GUARDS` unset, a code change: `scripts/touch.sh`) carries the marked
     `code` guards, so a change that
     turns one red fails the task's own run, which names the guard, instead of merging green and
     leaving master red until the release's full suite. `28075b0f`: the run added no guard and
     exited 0."""
     tree, base, sha = _branch_repo(tmp_path / "repo", {"test_guard_fail.py": _FAILING_GUARD},
-                                   "src/touch.py")
+                                   "scripts/touch.sh")
     slots = _Slots(tmp_path)
     r = slots.run(tree, sha, "guards-failing", "tests/test_trivial.py", group="A")
     log = (_review(tree) / "guards-failing.log").read_text().splitlines()
