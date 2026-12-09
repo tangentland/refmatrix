@@ -60,6 +60,18 @@ rel: amends -> [[plan-36-context-exposure#curator]]
 4. **Where it lands:** an ADR 0009 amendment (S3, S4, `#curator`), 36.9's and 36.10's specs
    re-cut by their architect, and a small change retiring the spool. {#change-where}
 
+## The measurement that gates it {#measure}
+
+The user, 2026-12-08: "Measure: they have a replay harness (36.5, 46 items). Run: baseline
+injection vs. scoped injection vs. scoped+stale-marked injection. If scoping doesn't measurably
+improve the 46-item block, the whole effort is speculative." rep-scope (brief on its branch `rep-scope`, `d6da7892`) runs it on
+[[plan36-replay-2026-12-07]]'s harness under a pre-registered rule: scoping counts only if the
+scoped block holds more priors than the unscoped one with paired McNemar p < 0.05 at 2 or 4 KB.
+The original already found that the 11 rows the scoped block reaches share 8 cross-cutting
+lessons in the top 24 by strength, so an unscoped block may reach most of them. If scoping
+fails the rule, plan-36's scope work (36.9, 36.10) and this proposal's anchors stop at the
+measurement, and only the spool's retirement stands on its own. {#measure-body}
+
 ## Open questions {#questions}
 
 - **Q1.** Adopt the change whole, or keep write-time scope classification as well (both the
