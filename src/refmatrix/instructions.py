@@ -3478,10 +3478,11 @@ PRECOMPACT_BRIDGE_HOOK = "precompact-bridge"
 # a row's last stderr line and as a check's stderr tail holds them: `No such command`, `No such
 # option`, `Invalid value for`, `Missing option` / `Missing argument` / `Missing parameter`,
 # `Got unexpected extra argument(s)`, and BadOptionUsage's `Option '…' requires an argument` /
-# `does not take a value`. Our own exit 2 (`focus_cmds`' `SystemExit(2)`) prints none of them.
+# `does not take a value`. click 8.3 says `No such option: --x`, 8.4 (the deploy venv's,
+# green-cf2's probe 2026-12-08) `No such option '--x'.`: both. Our own exit 2 (`focus_cmds`' `SystemExit(2)`) prints none of them.
 # The check ledger reads the same regex (`checks.run_checks`' `skew` cause).
 USAGE_ERROR_RE = re.compile(
-    r"(?m)^Error: (?:No such command '|No such option: |Invalid value for |"
+    r"(?m)^Error: (?:No such command '|No such option(?:: | ')|Invalid value for |"
     r"Missing (?:option|argument|parameter)\b|Got unexpected extra arguments? \(|"
     r"Option '[^']*' (?:requires an argument|does not take a value))")
 
