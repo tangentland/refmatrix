@@ -54,6 +54,7 @@ STDERR_TAIL_LINES = 5
 GIT_CALL_TIMEOUT_S = 20.0
 POP_REL = "workflow/plan-of-plans.md"
 REGISTRY_REL = "workflow/bug_registry.md"
+TEMPLATES_REL = "src/refmatrix/templates"
 OPEN_REL = "workflow/bullshit/OPEN.md"
 PYPROJECT_REL = "pyproject.toml"
 TRUNK = "master"
@@ -1657,15 +1658,62 @@ def builtin_seen_failing(env: _Env) -> "list[str]":
     return problems
 
 
+def builtin_template_versions(env: _Env) -> "list[str]":
+    """bug-680 (L599: bug-635's class guard, at its second sighting): a commit or merge that
+    changes a packaged template (`src/refmatrix/templates/<agents|commands|...>/*.md`), or the
+    template's rows in `VERSIONS.json` against every parent (bsd-680 M1, M4: a commit dropping
+    a row), leaves its version
+    and body equal to its last row, judged by `template_versions.problems`, the function
+    `scripts/template-versions.py` refuses with (one judge, never a copy): a bump with no row, a
+    body edit with no bump, a lowered version. Each problem names the template, its version and
+    the command that appends the row. Only those templates are judged, read at the commit judged
+    (the index while it is being made, never the work tree; a merge: its range), so an untouched
+    template never stops an unrelated commit and a removed one has nothing to judge. bug-635
+    (`4e9c7247`) and bug-680's half (`2eb6b3b2`) each bumped a template with no row, and only
+    the test saw it."""
+    from refmatrix import instructions, template_versions as tv
+    pre = TEMPLATES_REL + "/"
+    rel = pre + instructions.VERSIONS_REL
+    raw = env.new(rel)
+    try:
+        table = tv.parse(raw, f"{rel} at this commit") if raw is not None else {"files": {}}
+    except ValueError as e:
+        raise CheckError(str(e)) from e
+    judged = {f[len(pre):] for f in env.files if f.startswith(pre) and f.endswith(".md")
+              and f[len(pre):].split("/", 1)[0] in tv._TOP}
+    # bsd-680 M4 (bug-630's rule): a template's rows changed only when they differ from EVERY
+    # parent's; one parent's differing rows on a merge are the other side's, already judged
+    olds = []
+    for old_raw in env.olds(rel):
+        try:
+            olds.append(tv.parse(old_raw, rel)["files"] if old_raw is not None else {})
+        except ValueError:
+            olds.append({})             # a parent's unreadable table: every row reads changed
+    new_rows = table["files"]
+    judged |= {t for t in set(new_rows).union(*olds)
+               if all(o.get(t) != new_rows.get(t) for o in olds)}
+    files = {}
+    for t in sorted(judged):
+        text = env.new(pre + t)
+        if text is not None:            # a template the commit removes has nothing to judge
+            files[t] = text
+    if not files:
+        return []
+    bad, _rows = tv.problems(files, table, appending=False)
+    return [f"{pre}{b} (bug-635, L599)" for b in bad]
+
+
 # Process v2 (`process-v2#changes` item 1, 2026-11-30) retired handoff-ac (bug-410),
-# never-red (R058) and self-audit-section (R144): their units and builtins are gone. The kept
-# checks are the plan's #bookkeeping list.
+# never-red (R058) and self-audit-section (R144): their units and builtins are gone. The first
+# five are the plan's #bookkeeping list; the sixth, template-versions, is bug-635's class guard
+# (bug-680, L599).
 BUILTINS = {
     "pop-in-commit": builtin_pop_in_commit,
     "registry-row": builtin_registry_row,
     "fixed-is-reachable": builtin_fixed_is_reachable,
     "open-findings": builtin_open_findings,
     "seen-failing": builtin_seen_failing,
+    "template-versions": builtin_template_versions,
 }
 
 

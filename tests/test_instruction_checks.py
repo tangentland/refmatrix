@@ -354,6 +354,28 @@ _REGISTRY_SPLIT = _REGISTRY.replace(
     "| bug-001 |")
 _PLAN = "---\ngmd: \"0.1\"\nid: plan-x\ntitle: \"X\"\ntags: [plan]\nmetadata:\n  status: {s}\n---\n\n# X {{#root}}\n"
 _POP = "# POP {{#root}}\n\nrow {n}\n"
+_TPL = "src/refmatrix/templates/skills/probe/SKILL.md"
+
+
+def _templates(version: str, body: str, *, rows: "tuple[str, ...]",
+               behind: bool = False) -> dict:
+    """A packaged template at `version` with `body`, and VERSIONS.json holding `rows`: the 1.0.0
+    row is always the sha of `body one` (the base), a later row the sha of `body` at it.
+    `behind`: the template is at 1.1.0 while its table stops at 1.0.0 (committed so)."""
+    from refmatrix import instructions
+
+    def text(v: str, b: str) -> str:
+        return (f'---\ngmd: "0.1"\nid: probe\ntitle: "probe"\ntags: [skill]\nmetadata:\n'
+                f"  node_type: skill\n  version: {v}\n---\n\n# probe {{#root}}\n\n{b}\n")
+    if behind:
+        version, body = "1.1.0", "body two"
+    table = {"schema": 1, "about": "probe", "files": {"skills/probe/SKILL.md": [
+        {"version": v, "sha": instructions.source_sha(
+            text(v, "body one" if v == "1.0.0" else body))} for v in rows]}}
+    return {_TPL: text(version, body),
+            "src/refmatrix/templates/VERSIONS.json": json.dumps(table, indent=2) + "\n"}
+
+
 _POP_TABLE = ("# POP {{#root}}\n\n| # | item | state |\n|---|---|---|\n| a | the a work | {a} |\n"
               "| lc | the lc work | ruled |\n")
 _PYPROJECT = '[project]\nname = "x"\nversion = "{v}"\n'
@@ -452,6 +474,24 @@ _AC7 = {
     "pop-in-commit/merge-names-row-changed": False,
     "pop-in-commit/merge-names-rows-one-unchanged": True,
     "pop-in-commit/merge-names-row-and-prose": False,
+    # bug-680 (L599, bug-635's class guard): a changed packaged template keeps its VERSIONS row
+    "template-versions/bumped-without-row": True,
+    "template-versions/bumped-with-row": False,
+    "template-versions/body-edited-without-bump": True,
+    # a template already behind its table, and the commit does not touch it: not judged
+    "template-versions/template-unchanged": False,
+    # bsd-680 B2: each gate of the builtin pinned (read at the commit, not the work tree; a
+    # removed template; the `.md` and top-dir filters; the merge route), and M1 (rows judged)
+    "template-versions/row-unstaged": True,
+    "template-versions/template-removed": False,
+    "template-versions/init-py-changed": False,
+    "template-versions/notes-md-changed": False,
+    "template-versions/merge-bumped-without-row": True,
+    "template-versions/merge-bumped-with-row": False,
+    "template-versions/versions-row-dropped": True,
+    # bsd-680 M4: a merge of a branch that touched no template, over trunk rows changed after
+    # it left (the trunk's own body edit with no bump, made under --no-verify), is not judged
+    "template-versions/merge-unrelated-over-changed-trunk-rows": False,
     "pop-in-commit/no-pop-in-project": False,         # the no-POP skip
     "registry-row/no-registry-in-project": False,     # the no-file skip
     "open-findings/no-open-md-in-project": False,     # the no-file skip
@@ -820,15 +860,24 @@ def test_builtin(cs):
     (bug-469). G11a A1 (bsd-g11a): a row's error is read by its column, so the project's own
     notes rows pass and description cells naming a failure stop (B1, #open-0902); the prose
     forms with no E line and a bare or emphasised `pass` stop (S1, S2); off the trunk no row
-    is the branch's (B2: RED/GREEN merges after a master merge, a clone of a clone). Process v2
+    is the branch's (B2: RED/GREEN merges after a master merge, a clone of a clone). bug-680
+    (L599): a commit changing a packaged template with no VERSIONS row for its version, or its
+    body with no bump, stops naming the template, version and `--append`; with its row it
+    passes; a template already behind that the commit does not touch is not judged. bsd-680
+    B2/M1: a row left unstaged fails (the commit is judged, not the work tree); a removed
+    template, an `__init__.py` and a non-template `.md` pass; a merge is judged over its range;
+    a commit dropping a template's row fails. Process v2
     retired handoff-ac, never-red and self-audit-section ([[#test_retired_checks_are_gone]]).
     HEAD: no hook, nothing is checked."""
     check_id, state = cs.split("/")
     fails = _AC7[cs]
     root, proj = iu.sandbox()
-    if check_id == "fixed-is-reachable":
-        _copy_local_check(proj, "fixed-is-reachable")
+    if check_id in ("fixed-is-reachable", "template-versions"):
+        _copy_local_check(proj, check_id)
     base = _base_files(without=_NO_FILE.get(cs))
+    if check_id == "template-versions":
+        base.update(_templates("1.0.0", "body one", rows=("1.0.0",),
+                               behind=state == "template-unchanged"))
     if cs in _OLD_SUMMARY_STATES:
         base[_OLD_SUMMARY_REL] = _OLD_SUMMARY_STATES[cs][0]
     if cs in _RECORD_STATES:
@@ -905,6 +954,56 @@ def test_builtin(cs):
     elif check_id == "registry-row":
         bug = "bug-001" if state == "known-bug" else "bug-777"
         argv = _commit(proj, env, {"a.txt": "a\n"}, f"i1e: fix {bug}")
+    elif check_id == "template-versions":
+        bump = _templates("1.1.0", "body two", rows=("1.0.0",))
+        bump_row = _templates("1.1.0", "body two", rows=("1.0.0", "1.1.0"))
+        vrel = "src/refmatrix/templates/VERSIONS.json"
+        if state == "row-unstaged":
+            # the bump staged, its row only in the work tree: the commit holds no row
+            iu.write_files(proj, bump_row)
+            iu.git_ok(proj, "add", _TPL, env=env)
+            argv = ["git", "commit", "-m", "i1e: a template bump"]
+        elif state == "template-removed":
+            iu.git_ok(proj, "rm", "-q", _TPL, env=env)
+            argv = ["git", "commit", "-m", "i1e: a template removed"]
+        elif state == "merge-unrelated-over-changed-trunk-rows":
+            iu.git_ok(proj, "checkout", "-q", "-b", "topic", env=env)
+            iu.write_files(proj, {"z.txt": "z\n"})
+            iu.git_ok(proj, "add", "z.txt", env=env)
+            iu.git_ok(proj, "commit", "-q", "--no-verify", "-m", "topic work", env=env)
+            iu.git_ok(proj, "checkout", "-q", "master", env=env)
+            # trunk X: the template bumped with its row; trunk Y: its body edited, no bump
+            body_three = _templates("1.1.0", "body three", rows=("1.0.0", "1.1.0"))[_TPL]
+            for files in (bump_row, {_TPL: body_three}):
+                iu.write_files(proj, files)
+                iu.git_ok(proj, "add", *files, env=env)
+                iu.git_ok(proj, "commit", "-q", "--no-verify", "-m", "trunk work", env=env)
+            argv = ["git", "merge", "--no-ff", "-m", "merge topic", "topic"]
+        elif state.startswith("merge-"):
+            # a branch (made before the guard: its own commit skips the hook) merged into
+            # the trunk; the merge is judged over its range
+            iu.git_ok(proj, "checkout", "-q", "-b", "topic", env=env)
+            files = bump if state == "merge-bumped-without-row" else bump_row
+            iu.write_files(proj, files)
+            iu.git_ok(proj, "add", *files, env=env)
+            iu.git_ok(proj, "commit", "-q", "--no-verify", "-m", "topic work", env=env)
+            iu.git_ok(proj, "checkout", "-q", "master", env=env)
+            iu.write_files(proj, {"trunk.txt": "t\n"})
+            iu.git_ok(proj, "add", "trunk.txt", env=env)
+            iu.git_ok(proj, "commit", "-q", "--no-verify", "-m", "trunk work", env=env)
+            argv = ["git", "merge", "--no-ff", "-m", "merge topic", "topic"]
+        else:
+            files = {"bumped-without-row": bump,
+                     "bumped-with-row": bump_row,
+                     "body-edited-without-bump": _templates("1.0.0", "body two",
+                                                            rows=("1.0.0",)),
+                     "template-unchanged": {"a.txt": "a\n"},
+                     "init-py-changed": {"src/refmatrix/templates/skills/__init__.py": "x = 1\n"},
+                     "notes-md-changed": {"src/refmatrix/templates/notes.md": "# notes\n"},
+                     "versions-row-dropped": {vrel: json.dumps(
+                         {"schema": 1, "about": "probe", "files": {}}, indent=2) + "\n"},
+                     }[state]
+            argv = _commit(proj, env, files, "i1e: a template change")
     elif check_id == "fixed-is-reachable":
         iu.git_ok(proj, "checkout", "-q", "-b", "elsewhere", env=env)
         iu.write_files(proj, {"e.txt": "e\n"})
@@ -1278,6 +1377,13 @@ def test_builtin(cs):
             # bug-637: the added summary is read once, so its survivor is reported once
             n = out.count("a surviving mutant is recorded")
             assert n == 1, f"bug-637: the survivor is reported {n} times:\n{out[-2000:]}"
+        if check_id == "template-versions":
+            # the template, its version and the command that appends the row are named
+            want = {"body-edited-without-bump":
+                    f"{_TPL}: its body changed with no version bump (still 1.0.0",
+                    "versions-row-dropped": f"{_TPL}: version 1.0.0 has no row"}.get(
+                        state, f"{_TPL}: version 1.1.0 has no row")
+            assert want in out and "scripts/template-versions.py --append" in out, out[-2000:]
         if state == "changed-summary-added-survivor-row":
             # bug-685's control: the stop names the row the range added (read in its table)
             assert "the cap compared with <" in out, (

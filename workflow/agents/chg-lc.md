@@ -74,6 +74,65 @@ limits: tool_calls=330 commits=12 lane_runs=4 active_min=180
   then report.
 
 limits: tool_calls=400 commits=15 lane_runs=5 active_min=220
+- **A3 (2026-12-08, the lead): build bug-635's class guard now (L599: its second sighting is
+  bug-680's VERSIONS half),** on `fix-680`: a commit check (`checks.py`, beside the others,
+  within the commit check's time budget) that fails a commit or merge changing a packaged
+  template (`src/refmatrix/templates/`) whose version has no `VERSIONS.json` row, judged with
+  `scripts/template-versions.py`'s own check (one function, never a copy), naming each template
+  and its version and the command that appends the row. Your test (L448): through `rmx rules
+  check` on a throwaway repo, a template bumped without its row fails, with its row passes, an
+  unchanged template is not judged; a must-fail case proves the check can fail. Note in bug-635
+  and bug-680's rows that the guard is this check. Run its file once at your committed sha (your
+  last lane start), then report: one ch-bsd changeset review then covers fix-680 and the guard.
+
+limits: tool_calls=480 commits=18 lane_runs=6 active_min=260
+
+### A4 (the lead, 2026-12-08): fold bsd-350's review of the check part {#a4}
+
+**Kind:** change (the check part's fix round), one agent, no red run; bsd-350 re-runs its mutant
+A on your new sha. **Where:** this clone, branch `fix-680`, from `fc495c90`. bug-680's part
+(`1d8cf7c6`) merged to master in `4e0ab94c`; do not merge master. **Read** the review,
+`/Users/tholley/claude_tools/refmatrix/workflow/bullshit/bsd-680-fc495c90.md` (read-only, on
+master): `#b2`, `#m1`, `#m2`, `#m3`. 680-B1 (the deploy skew) is the lead's: this part merges in
+the 0.94.0 deploy step, so nothing to do for it here.
+
+1. **680-B2:** extend `test_builtin` (the four template-versions states) with bsd-350's six
+   states: `row-unstaged` (bump staged, row only in the work tree: fails), `template-removed`
+   (passes), `non-template-changed` as two states (a `templates/skills/__init__.py` edit and a
+   `templates/notes.md`: each passes), `merge-bumped-without-row` / `merge-bumped-with-row` (a
+   branch merged into the trunk: fails / passes).
+2. **M1:** the builtin also judges every template whose rows differ between the commit's old and
+   new `VERSIONS.json`; a state for it (a commit dropping a template's last row: fails).
+3. **M2:** rejoin the split comment above `BUILTINS`, say the sixth check is bug-635's class
+   guard (L599), and add `template-versions` to `rules builtin`'s help text
+   (`cli/admin_cmds.py:438`).
+4. **M3:** one `template_versions.parse(text, where)` that `load` and the builtin both call.
+5. **Run** `tests/test_instruction_checks.py` and `tests/test_hooks.py::test_template_versions`
+   once on a lane at your committed sha (`scripts/lane-mini.sh`); tally from the log.
+6. **Summary:** an `#a4` section with the sha, the tally and SA-10 per new state (which of
+   mutant A's three gates it kills), and `kind: change` on a line of its own.
+
+Report the sha to the lead. The `lane_runs` line keeps one spare: the deployed limit hook
+(bug-488) denies every tool at the limit until 0.94.0 deploys.
+
+limits: tool_calls=480 commits=12 lane_runs=8 active_min=260
+
+### A5 (the lead, 2026-12-08): fold bsd-350's M4 {#a5}
+
+bsd-350 confirmed 680-B2 on `d7b17d95` (`bsd-680-fc495c90#confirm`, on master `134c6936`) and
+found M4 (MEH): `checks.py:1382` counts a template's rows as changed when they differ from ANY
+parent's `VERSIONS.json`, so a merge of an unrelated branch also judges rows the trunk changed
+after the branch left (probe: trunk X bumps `skills/brief/SKILL.md` with its row, trunk Y edits
+its body with no bump under `--no-verify`; merging a branch that changed only `z.txt` is
+refused for that template). **Kind:** change, one agent, no red run. **Fold:** count a template
+only when its rows differ from EVERY parent (bug-630's rule, as `_Env.olds`' docstring states);
+the branch's own templates stay judged through the range's files. Add one `test_builtin` state,
+`merge-unrelated-over-changed-trunk-rows` (bsd-350's probe shape: passes). Run the
+template-versions states once on a lane at your committed sha; an `#a5` line in your summary
+with the sha and the tally; report the sha. The lead reviews the diff; no further bsd pass.
+
+limits: tool_calls=480 commits=13 lane_runs=9 active_min=260
+
 - **A6 (2026-12-08, the lead; L370: `agent_limits.py` is yours this release, from bug-488).**
   Fix group G8, two bug fixes, one agent, no red run (the registry symptoms are the evidence);
   summary `workflow/implementation_summaries/fix-g8.md` declaring `kind: bug fix` for both. Work

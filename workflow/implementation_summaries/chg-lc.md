@@ -85,3 +85,37 @@ SA-8 handoff:  the runs + 1 memory -> the lead at 0.94.0's deploy; item 2 and A1
 ```
 
 {#self-audit-body}
+
+## A4: bsd-680's check review folded {#a4}
+
+kind: change
+
+Branch `fix-680`, code at `d7b17d95` (from `fc495c90`; bug-680's part merged in `4e0ab94c`).
+The fold of bsd-350's review `workflow/bullshit/bsd-680-fc495c90.md` (on master): B2's states, M1 (a template whose `VERSIONS.json` rows differ
+from a parent's is judged), M2 (the comment above `BUILTINS` rejoined; `rules builtin --help`
+names `template-versions`), M3 (`template_versions.parse`, the one reader `load` and the
+builtin call). 680-B1 (the deploy skew) is the lead's.
+
+Lane `fix-680-a4` at `d7b17d95` (`tests/test_instruction_checks.py`,
+`tests/test_hooks.py::test_template_versions`): 153 passed, 1 xfailed.
+
+SA-10, per new `test_builtin` state, the gate it pins (mutant A dropped the first three):
+
+- `template-versions/row-unstaged` (fails): the read at the commit, `env.new`; a work-tree read
+  sees the unstaged row and passes.
+- `template-versions/template-removed` (passes): `if text is not None`; without it the removed
+  template's `None` reaches `problems` and the check cannot run.
+- `template-versions/init-py-changed` (passes): the `.md` filter; without it the `__init__.py`
+  is judged ("no semver `metadata.version`").
+- `template-versions/notes-md-changed` (passes): the top-dir filter (`_TOP`).
+- `template-versions/merge-bumped-without-row` (fails) / `-with-row` (passes): the merge
+  route, judged over its range.
+- `template-versions/versions-row-dropped` (fails): M1's row diff; before A4 it passed.
+
+{#a4-body}
+
+## A5: bsd-680 M4 folded {#a5}
+
+kind: change
+
+`c5f8994a`: a template's `VERSIONS.json` rows count as changed only when they differ from every parent's (bug-630's rule), and a new state, `template-versions/merge-unrelated-over-changed-trunk-rows`, passes. Lane `fix-680-a5` at `c5f8994a` (the 12 template-versions states of `test_builtin`): 12 passed. {#a5-body}
