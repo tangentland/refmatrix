@@ -92,3 +92,9 @@ limits: tool_calls=900 lane_runs=16 active_min=480
      sentence each naming bsd-cf2's S1 and that the code fix goes to 33.2's GREEN. No S1 code.
   Then your final run, guarded, and the report. bsd-cf2's pass 2 confirms B1's fix before the
   merge.
+
+- **Raise (the lead, 2026-12-08):** green-cf2 reached lane_runs 16/16 with `green-cf2-final4`
+  (the docs table drift after final3's two failures) in flight; it needs its tools to read that
+  tally and commit the summary, and one more run if final4 fails.
+
+limits: tool_calls=900 lane_runs=18 active_min=480
