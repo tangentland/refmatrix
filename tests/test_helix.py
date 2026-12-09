@@ -37,8 +37,12 @@ def _write_ring(root: Path, stem: str, events: list[dict]) -> Path:
 def _fresh_cache(monkeypatch):
     monkeypatch.delenv("RMX_SESSION", raising=False)
     helix._proc_cache.clear()
+    helix._DROPS.clear()
+    helix._SAID.clear()
     yield
     helix._proc_cache.clear()
+    helix._DROPS.clear()
+    helix._SAID.clear()
 
 
 @pytest.fixture
@@ -293,3 +297,58 @@ def test_content_only_path_annotates_stale_hits(tmp_path):
         assert "[helix] frob_helper:" in out
         assert (rmxroot / "helix.log").exists()
     s.close()
+
+
+# --- bug-603: a ring helix cannot read is said, counted, and read again ---------------------
+
+def test_an_unreadable_ring_is_said_and_read_again_once_readable(monkeypatch):
+    """bug-603 (2026-12-08): `build_index` stamped a ring BEFORE reading it and dropped an
+    OSError with `continue`, so an unreadable ring's touches vanished, said nowhere, until the
+    ring's mtime next moved. Through `rmx context` on the sandbox store (no daemon, the
+    in-process read): with the stale touch's ring unreadable (mode 000) the note is absent and
+    stderr names the ring; made readable again (same mtime, the index on disk from that run),
+    the next `rmx context` in the same process carries the note."""
+    import os
+    from click.testing import CliRunner
+    from refmatrix import cli as cli_mod
+    root = Path(os.environ["REFMATRIX_ROOT"])
+    now = time.time()
+    ring = _write_ring(root, "ancient", [
+        {"ts": _iso(now - 45 * DAY), "session": "ancient", "kind": "tool",
+         "terse": "tuning zone_class thresholds", "refs": ["zone_class", "threshold"]},
+    ])
+    _write_ring(root, "livesession", [
+        {"ts": _iso(now - 5), "session": "livesession", "kind": "input",
+         "terse": "zone_class question", "refs": ["zone_class"]},
+    ])
+    s = Store(root)
+    s.init()
+    s.link("mentions", s.add_concept("zone_class"), s.upsert_entity(kind="code", name="zones.py"))
+    s.close()
+    ring.chmod(0)
+    try:
+        hidden = CliRunner().invoke(cli_mod.main, ["context", "zone_class"])
+    finally:
+        ring.chmod(0o644)
+    assert hidden.exit_code == 0, hidden.output
+    assert "[helix]" not in hidden.stdout, hidden.stdout
+    assert "# rmx helix: ring unreadable" in hidden.stderr and str(ring) in hidden.stderr, \
+        hidden.stderr
+    assert helix.drops().get("ring unreadable, its touches are not indexed") == 1, helix.drops()
+    shown = CliRunner().invoke(cli_mod.main, ["context", "zone_class"])
+    assert shown.exit_code == 0, shown.output
+    assert "[helix] last worked" in shown.stdout, shown.stdout
+
+
+def test_an_unwritable_helix_log_is_said(root):
+    """bug-603: the readership append (`helix.log`) ended in `pass`. A `helix.log` that is a
+    directory cannot be appended to: the note still returns, and stderr names the log."""
+    import contextlib
+    import io
+    (root / "helix.log").mkdir()
+    err = io.StringIO()
+    with contextlib.redirect_stderr(err):
+        note = helix.annotate(root, "fov_wedge")
+    assert note and "[helix] last worked" in note
+    assert "# rmx helix: readership rows not logged" in err.getvalue(), err.getvalue()
+    assert helix.drops().get("readership rows not logged") == 1

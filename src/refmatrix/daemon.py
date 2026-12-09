@@ -3282,7 +3282,7 @@ class Daemon:
                                  "(the write failed, or another process wrote its own)"}
             return {"nodes": len(adj), "seconds": time.monotonic() - t0}
         finally:
-            rs.close()
+            _close_read_store(self, rs)      # a failed close is said and counted (bug-538)
 
     def _start_adjacency_warm(self) -> None:
         """Spawn the adjacency warm thread. It sleeps on `_adj_warm_event`
@@ -4954,6 +4954,8 @@ def _op_stats(d: Daemon, args: dict) -> dict:
     # counter), so the R7 usage report (R7) can reconcile them with the client-side
     # `skipped_budget` rows.
     out["expired_reads"] = int(getattr(d, "_expired_reads", 0) or 0)
+    # bug-538: read Stores whose close failed (`_close_read_store`), logged in rmxd.log.
+    out["read_close_failures"] = int(getattr(d, "_read_close_failures", 0) or 0)
     if busy:
         out["busy"] = busy
     return out
@@ -6250,10 +6252,7 @@ def _read_with_fallback(d: Daemon, partition: str, fn, *, private: bool = False,
             d._log(f"read path: partition {partition!r} is newer than the "
                    f"snapshot; reading the writer")
         finally:
-            try:
-                rs.close()
-            except Exception:
-                pass
+            _close_read_store(d, rs)
     if not writer:
         raise LookupError("no read snapshot is open; this read does not wait on the writer")
     # Fallback: serialize under the write lock so the swap can't close
@@ -6281,6 +6280,26 @@ def _read_with_fallback(d: Daemon, partition: str, fn, *, private: bool = False,
 # (the default partition), which answered with another partition's rows
 # (ch-bsd r10 #s-1).
 _NO_PARTITION_ID = -1
+
+
+def _close_read_store(d: Daemon, rs) -> None:
+    """Close a read Store `_read_with_fallback` opened, and SAY a failed close (bug-538): it
+    was `try: rs.close() except Exception: pass`, while `Store.close` swallowed its own steps,
+    so a read whose store failed to close (a flush refused by the read-only snapshot, a
+    connection that would not close) was said nowhere, on the path every in-host verb read
+    and memory read takes since 0910-B1. Each failure is one `rmxd.log` line and one count in
+    `d._read_close_failures`, which `stats` reports. The read's answer stands: the close runs
+    after it."""
+    errs: list = []
+    try:
+        rs.close()
+        errs = list(getattr(rs, "close_errors", None) or [])
+    except Exception as exc:  # noqa: BLE001 -- said and counted below
+        errs = [f"close: {type(exc).__name__}: {exc}"]
+    if errs:
+        d._read_close_failures = int(getattr(d, "_read_close_failures", 0) or 0) + 1
+        name = getattr(getattr(rs, "db_path", None), "name", "?")
+        d._log(f"read store close failed ({name}): {'; '.join(errs)}")
 
 
 def _has_partition(store, name: str) -> bool:

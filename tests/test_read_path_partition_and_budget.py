@@ -742,3 +742,65 @@ def test_query_explain_beside_a_held_writer_never_prints_a_snapshot_older_than_t
     else:
         assert "busy" in said and "writer" in said, \
             f"the refusal does not name the busy writer: {box}"
+
+
+# ---- bug-538: a read store that fails to close is said and counted ------------------------
+
+def test_a_failed_read_store_close_is_logged_and_counted_in_stats(tmp_path):
+    """bug-538 (2026-12-08): `_read_with_fallback` closed its snapshot read Store with
+    `try: rs.close() except Exception: pass`, and `Store.close` swallowed its own steps, so a
+    failed close was said nowhere on the path every in-host verb read takes. Through the
+    `snapshot_read` op (the verb host's read) on a real daemon shell: the verb's `fn` leaves a
+    fragment write on the read-only snapshot Store, whose flush at close the snapshot refuses.
+    The read's answer stands; `rmxd.log` gets one "read store close failed" line naming the
+    flush, and the `stats` op reports `read_close_failures: 1` (0 before the read)."""
+    from pyroaring import BitMap
+    from refmatrix import daemon as dm
+
+    d, s = _daemon(tmp_path)
+    logs: list = []
+    d._log = logs.append
+    assert _all_ops(dm)["stats"](d, {})["read_close_failures"] == 0
+
+    def fn(store) -> dict:
+        store.save_bitmap("mentions", 1, BitMap([1]))     # dirties a fragment, no DB write
+        return {"n": 1}
+
+    out = _all_ops(dm)["snapshot_read"](d, {"partition": "pa", "fn": fn})
+    after = _all_ops(dm)["stats"](d, {})
+    s.close()
+    assert out["n"] == 1 and out["source"] == "snapshot", out
+    assert after["read_close_failures"] == 1, after
+    said = [line for line in logs if "read store close failed" in line]
+    assert len(said) == 1 and "flush_fragments" in said[0], logs
+
+
+def _unsaid_read_store_closes(source: str) -> list:
+    """Functions that open a read Store (`_open_read_store(`) and do not close it through
+    `_close_read_store(`, the one close that says a failure (bug-538)."""
+    import ast
+    tree = ast.parse(source)
+    out = []
+    for node in ast.walk(tree):
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        if node.name == "_open_read_store":
+            continue
+        calls = {ast.unparse(c.func).rsplit(".", 1)[-1] for c in ast.walk(node)
+                 if isinstance(c, ast.Call)}
+        if "_open_read_store" in calls and "_close_read_store" not in calls:
+            out.append(node.name)
+    return sorted(out)
+
+
+def test_every_read_store_opener_closes_through_the_helper_that_says_a_failure():
+    """bug-538's class: each daemon function that opens a read Store closes it through
+    `_close_read_store`. Planted must-fail: an opener that calls `rs.close()` is named."""
+    planted = ("def _op_new(d, args):\n"
+               "    rs = d._open_read_store(None)\n"
+               "    try:\n"
+               "        return rs.stats()\n"
+               "    finally:\n"
+               "        rs.close()\n")
+    assert _unsaid_read_store_closes(planted) == ["_op_new"]
+    assert _unsaid_read_store_closes(_DAEMON_SRC) == []
