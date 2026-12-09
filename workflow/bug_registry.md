@@ -128,7 +128,7 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-390 | 2026-11-29 | - | [bsd-0890 r1 S4 (2026-11-29): an asked ledger row (instructions._row) carries no…](#bug-390) | open | - | 1 | other | prose-only |
 | bug-395 | 2026-11-29 | - | [bsd-0890's confirm on 3d7f3102 (C1, OPEN 0890-c-C1, 2026-11-29): a subagent whose cwd is…](#bug-395) | open | - | 1 | other | prose-only |
 | bug-396 | 2026-11-29 | - | [the lead, 2026-11-29 20:10 PST: build-h1c2 (a background subagent) sat 88 min on one…](#bug-396) | open | - | 1 | budget-latency | prose-only |
-| bug-397 | 2026-11-29 | - | [the lead, 2026-11-29 20:09 PST: scripts/utilization.py watch reports slots: 1:busy ……](#bug-397) | open | - | 2 | other | prose-only |
+| bug-397 | 2026-11-29 | - | [the lead, 2026-11-29 20:09 PST: scripts/utilization.py watch reports slots: 1:busy ……](#bug-397) | open | - | 2 | other | `test_agent_limits.py::test_snapshot_reads_a_slot_busy_only_for_lane_work` |
 | bug-399 | 2026-11-30 | - | [tests/test_instruction_checks.py::test_registry_rule_waits_for_window_two fails on…](#bug-399) | open | - | 1 | docs-process | test_instruction_checks.py::test_regist… |
 | bug-402 | 2026-12-01 | - | [agent-defs' report (2026-11-30): scripts/merge-master.sh merged the clone's local…](#bug-402) | open | - | 1 | docs-process | prose-only |
 | bug-423 | 2026-12-01 | - | [D23's count at 29.5's merge (2026-11-30): after src/refmatrix/cli.py left the tree and…](#bug-423) | open | - | 1 | graph-consistency | prose-only |
@@ -1354,13 +1354,13 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Opened:** 2026-11-29
 - **Release:** -
 - **Symptom:** the lead, 2026-11-29 20:09 PST: `scripts/utilization.py watch` reports `slots: 1:busy … 7:busy` with `runs 0` and no test process anywhere
-- **Files:** `scripts/utilization.py` (`classify`, `lanes`)
-- **Root cause:** `classify` returns `tests` for every process a slot user owns. Each `rmxtest<N>` keeps idle macOS per-user agents alive for days (`distnoted`, `cfprefsd`, `lsd`, `trustd`, `secd`, `containermanagerd`, ages 3 to 14 days), so every slot always reads busy and the slot column carries no signal
-- **Fix:** not built: a slot is busy only when a slot user's process descends from a `lane-local.sh` run or is a python/rmx process; the per-user system agents are not lane work
+- **Files:** `c4c19c2e:scripts/utilization.py:139` (`classify`) "return \"tests\"   # everything a slot user runs is lane work (rmx CLIs and daemons the tests spawn)"; `c4c19c2e:scripts/utilization.py:175` (`lanes`) "if m and classify(p) == \"tests\":"
+- **Root cause:** introduced by `75e83650`. `classify` returns `tests` for every process a slot user owns. Each `rmxtest<N>` keeps idle macOS per-user agents alive for days (`distnoted`, `cfprefsd`, `lsd`, `trustd`, `secd`, `containermanagerd`, ages 3 to 14 days), so every slot always reads busy and the slot column carries no signal
+- **Fix:** fix-g9 `1856ee8d` (on branch `fix-g9`): `lane_pids` walks each process's ppid chain to a `lane-local.sh` / `lane-mini.sh` process; `classify(p, lane)` reads a slot user's process as `tests` only when it is in that set or is a python / rmx process, else `slot-agent`; `sample` computes the set once for every `classify` call (the cpu tally, the hogs, `lanes`' busy and has-test-descendant reads)
 - **Status:** open
 - **Tags:** utilization, lanes, slots, classify
 - **Prior:** `none` / n/a / novel
-- **Seen:** 2 · family other · guard prose-only
+- **Seen:** 2 · family other · guard `tests/test_agent_limits.py::test_snapshot_reads_a_slot_busy_only_for_lane_work`
 
 ### bug-399 {#bug-399}
 
