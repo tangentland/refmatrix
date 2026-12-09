@@ -319,7 +319,11 @@ CF2 and 33.2 (telemetry retention, 0.94.0) both change `failure_report` and
   `said_total` starts from `_said_rows(state)`. The legacy `rows` and per-kind keys stay
   written for a rollback. They are counted over the live `hook_failures.jsonl` only, not the
   lifetime, because that file is all a release before 33.2 reads (CF2's position included). A
-  rollback therefore reads a position in the file it reads.
+  rollback therefore reads a position in the file it reads. That holds forward only: at CF2's
+  merge a rollback to 0.93 and the roll-forward after it say again every row past the stored `dispatcher` and `capture`
+  counts (239 on a copy of the live log, few of them usage errors; bsd-cf2 C-S2), since
+  the stored per-kind counts no longer sum to `rows` under the older reader (bsd-cf2 S1); the
+  code fix is 33.2's GREEN's.
 - **Clamp.** If the lifetime total now is below `said_total`, nothing new is said. This
   happens with a state copied from another store, a hand edit, or a rollback that kept
   `said_total` from a newer class. `said_total` is then reset to the lifetime total now, and the
@@ -485,14 +489,16 @@ arch-cf2a added 680-B1's two cases before RED, as ruled in the 6b POP row's cell
   - `test_retired_checks_are_gone` moves to click's line. Its `returncode != 0` holds at 127.
   - 680-B1 closes on the deploy-step merge's sha as ruled, not on CF2's merge.
   - 680-B1 is a fourth sighting for the PATTERN. Its sightings list in
-    [[2026-12-07-pattern-generated-config-ahead-of-runtime#sightings]] does not name it yet.
+    [[2026-12-07-pattern-generated-config-ahead-of-runtime#sightings]] names it (since
+    `1e35345e`; bsd-cf2 S3).
 
 ## Questions {#questions}
 
 Answered by L545 (the user, 2026-12-07). {#answers}
 
-- Q-a = Q294 **(a)**: `--apply` writes and says each miss. It does not refuse unless given
-  `--allow-skew`. {#q-a}
+- Q-a = Q294 **(a)**: `--apply` writes and says each miss, and exits 0. No flag makes it
+  refuse a miss (there is no `--allow-skew`); it refuses only what the compile refuses
+  ([[#builtins]]; bsd-cf2 S3). {#q-a}
 - Q-b = Q295 **(a)**: the run-time agent check is unchanged in a session whose mod is live. The
   mod does not publish `RMX_MOD_TOOLS`. {#q-b}
 - Q-c = Q296 **(a)**: an unknown runtime fails `--check` closed. {#q-c}

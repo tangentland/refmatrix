@@ -859,7 +859,10 @@ def test_failures_allow_and_are_counted(case, tmp_path):
     Fold 2 (bsd-i1b3 c1 M-b): `multibyte-cut`: under LC_ALL=C a stderr line whose 200-character
     cut falls inside a 2-byte character still gives a valid UTF-8, parseable row (cause and
     count kept; a trailing partial sequence is dropped, or the cut is made in Python).
-    HEAD: no dispatcher command is generated."""
+    HEAD: no dispatcher command is generated.
+    CF2 (task-cf2 D4, Q-d): the old rmx's row is click's usage error, which reads `skew` at
+    report time, so it is said once as the hook runtime's rejected call
+    (`instructions.usage_error_line`), not as a dispatcher failure; the row is unchanged."""
     root, proj, hooks = _setup()
     if case == "bad-row":
         fails = root / iu.HOOK_FAILURES
@@ -937,8 +940,9 @@ def test_failures_allow_and_are_counted(case, tmp_path):
         assert row["stderr"].startswith("Error: xxx") and len(row["stderr"]) <= _CAUSE_CAP, (
             f"M1: the row's cause is {len(row['stderr'])} characters, over {_CAUSE_CAP}")
 
+    said_re = _SKEW_SAID_RE if case == "old-rmx" else iu.DISPATCH_FAILED_RE
     out1, _res = iu.session_report(root, hooks, proj, S)
-    said = iu.DISPATCH_FAILED_RE.findall(out1)
+    said = said_re.findall(out1)
     assert len(said) == 1, f"D8: want one dispatcher-failed line at SessionStart: {out1!r}"
     n, _since, last = said[0]
     assert int(n) == 1 and last.strip(), said
@@ -950,7 +954,12 @@ def test_failures_allow_and_are_counted(case, tmp_path):
     if case == "multibyte-cut":
         assert last.startswith("Error: xxx"), f"M-b: the report lost the cause: {last!r}"
     out2, _res = iu.session_report(root, hooks, proj, S)
-    assert not iu.DISPATCH_FAILED_RE.search(out2), f"D8: said twice for one count: {out2!r}"
+    assert not said_re.search(out2), f"D8: said twice for one count: {out2!r}"
+
+
+# CF2 (task-cf2 D4): a usage-error row's line, `instructions.usage_error_line`'s form
+_SKEW_SAID_RE = re.compile(r"rmx hooks: (\d+) calls? rejected as usage errors by the hook "
+                           r"runtime \(rmx \S+\) since (\S+) \(last: (.*)\), newest ")
 
 
 # ---- AC-9: bounded (risk 4) ----------------------------------------------------------------
@@ -1301,18 +1310,32 @@ def test_post_leg_budget_reports_what_did_not_run(case, no_check_pp_dispatch):
             f"stderr {again.stderr.decode()[-500:]!r}")
 
 
-@pytest.mark.parametrize("cls", ["unjudged", "judge-head"])
+@pytest.mark.parametrize("cls", ["unjudged", "judge-head", "skew"])
 def test_every_next_step_hint_works(cls, no_check_pp_dispatch):
     """bug-680: each class of `checks.NEXT_STEP_LINES` that names a command, planted through the
     PostToolUse leg on a commit already made under a test-sized budget: `unjudged` (a 0.05 s
     budget starts no check), `judge-head` (a failing check judged, a slow one cut by a 3 s
     budget, held by a gate: `made`, then `judge-head`). The leg prints the table's line, and its command, run as
     printed in the repository it names, judges that commit with every check (the failing check
-    is reported, exit 1)."""
+    is reported, exit 1).
+
+    CF2 R13 (`#builtins`, 680-B1's path: a commit already made, no commit-msg hook): `skew` is
+    the dev tree's `run: 'rmx rules builtin fixed-is-reachable'` on an older hook runtime
+    without that builtin (`iu.older_rmx`). The leg holds the `skew` line and, for that check,
+    neither "amend" nor `--head` (the same runtime cannot judge it); `rmx install-hooks
+    --check`, as printed, exits 1 naming `fixed-is-reachable`.
+    HEAD: the leg says "fix it and amend" (680-B1's consequence), no `skew` line."""
     import string
     from refmatrix import checks
     root, proj = iu.sandbox()
-    iu.install_check(proj, "n680-fail", "commit", "exit 1", "N680 failing.")
+    env_over = {}
+    if cls == "skew":
+        iu.install_check(proj, "n680-skew", "commit", "rmx rules builtin fixed-is-reachable",
+                         "N680 skew.")
+        older = iu.older_rmx(iu.short_home("cf2r13"), builtins=("fixed-is-reachable",))
+        env_over = {"HOME": str(older.parent.parent)}
+    else:
+        iu.install_check(proj, "n680-fail", "commit", "exit 1", "N680 failing.")
     gate = Path(tempfile.mkdtemp(prefix="n680-")) / "release"
     if cls == "judge-head":
         # held open by a gate, not a real wait: the leg's budget cuts it; the route runs it
@@ -1327,10 +1350,18 @@ def test_every_next_step_hint_works(cls, no_check_pp_dispatch):
     env_in = iu.as_post(iu.bash_env(proj, f"n680{cls}", "git commit -am 'x'", cwd=proj))
     hits = iu.dispatch_hooks_of(hooks, "PostToolUse", env_in)
     assert hits, "D4: no PostToolUse dispatcher"
-    budget = "0.05" if cls == "unjudged" else "3"
-    r = iu.run_entry(hits[0][1]["command"], root, env_in, timeout=30,
-                     PYTHONPATH=no_check_pp_dispatch, **{iu.FIRE_BUDGET_ENV: budget})
+    budget = {"unjudged": "0.05", "judge-head": "3", "skew": "30"}[cls]
+    run_env = iu.hook_env(root, PYTHONPATH=no_check_pp_dispatch,
+                          **{iu.FIRE_BUDGET_ENV: budget, **env_over})
+    r = iu.run_entry(hits[0][1]["command"], root, env_in, timeout=60, env=run_env)
     ctx = str((iu.hso(r) or {}).get("additionalContext") or "")
+    if cls == "skew":
+        assert "n680-skew" in ctx, (f"[skew] the leg does not name the check: {ctx!r} "
+                                    f"stderr {r.stderr.decode()[-500:]!r}")
+        assert "amend" not in ctx and "--head" not in ctx, (
+            f"[skew] the leg routes a check its runtime cannot run to an amend or --head: "
+            f"{ctx!r}")
+        assert cls in checks.NEXT_STEP_LINES, f"no `{cls}` class in NEXT_STEP_LINES"
     rx, seen = "", set()
     for lit, field, _spec, _conv in string.Formatter().parse(checks.NEXT_STEP_LINES[cls]):
         rx += re.escape(lit)
@@ -1340,6 +1371,17 @@ def test_every_next_step_hint_works(cls, no_check_pp_dispatch):
     m = re.search(rx + r"$", ctx, re.M)
     assert m, (f"[{cls}] the leg does not print the table's line: {ctx!r} "
                f"stderr {r.stderr.decode()[-500:]!r}")
+    if cls == "skew":
+        routes = re.findall(r"`(rmx [^`]+)`", m.group(0))
+        assert routes == ["rmx install-hooks --check"], routes
+        # as printed, in the session's HOME (its hook runtime is the older one)
+        out = subprocess.run([h.rmx_bin(), *routes[0].split()[1:]], env=run_env,
+                             cwd=str(proj), capture_output=True, text=True, timeout=240)
+        text = iu.out_of(out)
+        assert out.returncode == 1 and iu.lines_with(text, "fixed-is-reachable"), (
+            f"[skew] `{routes[0]}` as printed does not exit 1 naming fixed-is-reachable "
+            f"(exit {out.returncode}):\n{text[-2500:]}")
+        return
     head = iu.head(proj, env)
     assert head.startswith(m.group("short")), (m.group("short"), head)
     if cls == "judge-head":
@@ -1353,6 +1395,47 @@ def test_every_next_step_hint_works(cls, no_check_pp_dispatch):
     assert out.returncode == 1, (out.returncode, iu.out_of(out)[-1500:])
     res = json.loads(out.stdout)
     assert "n680-fail" in [f["id"] for f in res["failed"]], res
+
+
+def test_a_report_with_a_skew_and_a_failure_routes_each(no_check_pp_dispatch):
+    """green-cf2's gap 2 (task-cf2 `#builtins`: "when both kinds are present, the skew line is
+    appended, as `judge-head` is appended to `made`"; RED planted the skew alone, red-cf2
+    `#spec-issues`). One commit already made (680's path, no commit-msg hook), two checks in
+    one run of the generated PostToolUse leg: `n680-fail` fails (exit 1) and `n680-skew` runs
+    the dev tree's `rmx rules builtin fixed-is-reachable` on an older hook runtime without that
+    builtin. The leg names the first `fail` and the second `could not run`; its next step is
+    `made` (the failure is fixed and amended) with the `skew` line appended, and no `--head`
+    (the same runtime cannot judge the skew)."""
+    import string
+    from refmatrix import checks
+    root, proj = iu.sandbox()
+    iu.install_check(proj, "n680-fail", "commit", "exit 1", "N680 failing.")
+    iu.install_check(proj, "n680-skew", "commit", "rmx rules builtin fixed-is-reachable",
+                     "N680 skew.")
+    older = iu.older_rmx(iu.short_home("cf2g2"), builtins=("fixed-is-reachable",))
+    env = iu.checks_repo(root, proj, {"a.txt": "a\n"}, git_hooks=False,
+                         PYTHONPATH=no_check_pp_dispatch)
+    hooks = json.loads((proj / ".claude" / "settings.json").read_text())["hooks"]
+    iu.write_files(proj, {"a.txt": "a2\n"})
+    iu.git_ok(proj, "commit", "-q", "-am", "x", env=env)
+    env_in = iu.as_post(iu.bash_env(proj, "n680mixed", "git commit -am 'x'", cwd=proj))
+    hits = iu.dispatch_hooks_of(hooks, "PostToolUse", env_in)
+    assert hits, "D4: no PostToolUse dispatcher"
+    run_env = iu.hook_env(root, PYTHONPATH=no_check_pp_dispatch, HOME=str(older.parent.parent),
+                          **{iu.FIRE_BUDGET_ENV: "30"})
+    r = iu.run_entry(hits[0][1]["command"], root, env_in, timeout=60, env=run_env)
+    ctx = str((iu.hso(r) or {}).get("additionalContext") or "")
+    assert iu.lines_with(ctx, "n680-fail", " fail "), f"the failure is not named `fail`: {ctx!r}"
+    assert iu.lines_with(ctx, "n680-skew", "could not run", "exit 127"), (
+        f"the skew is not named `could not run` (exit 127): {ctx!r}")
+    short = iu.head(proj, env)[:7]
+    rx = "".join(re.escape(lit) + ("" if f is None else "(.+?)")
+                 for lit, f, _s, _c in string.Formatter().parse(checks.NEXT_STEP_LINES["skew"]))
+    made = checks.NEXT_STEP_LINES["made"].format(short=short)
+    m = re.search(re.escape(made) + "; " + rx + "$", ctx, re.M)
+    assert m and m.group(1) == "1", (
+        f"the next step is not `made` with the skew line appended for 1 check: {ctx!r}")
+    assert "--head" not in ctx, f"a skew is routed to --head: {ctx!r}"
 
 
 @pytest.fixture(scope="module")

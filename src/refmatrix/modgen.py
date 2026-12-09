@@ -151,6 +151,26 @@ def _actions(entry: dict) -> "list[str]":
     return list(prop.get("enum") or [])
 
 
+def tool_names(export: dict) -> "list[str]":
+    """The tool names a mod built from `export` (a `verb-schema.json`) registers: each verb of
+    surface `model`, its `rmx_` prefix dropped -- the rule `_tools` uses (CF2, task-cf2 D2:
+    `capabilities.served_tools` reads another release's schema through it). Raises ValueError
+    naming what is missing when the schema has no `verbs` list or an entry has no `name` or
+    `surface`, so an unreadable schema is never read as no tools."""
+    verbs = export.get("verbs") if isinstance(export, dict) else None
+    if not isinstance(verbs, list):
+        raise ValueError("it holds no `verbs` list")
+    out = []
+    for i, e in enumerate(verbs):
+        if not isinstance(e, dict) or not isinstance(e.get("name"), str) \
+                or not isinstance(e.get("surface"), str):
+            raise ValueError(f"its verbs[{i}] has no `name` or `surface`")
+        if e["surface"] == "model":
+            out.append(e["name"][len(TOOL_PREFIX):] if e["name"].startswith(TOOL_PREFIX)
+                       else e["name"])
+    return out
+
+
 def _tools(export: dict) -> list:
     tools = []
     for e in export["verbs"]:

@@ -184,10 +184,74 @@ def _commits_unit(n: int) -> dict:
     return un
 
 
+# CF2 R14 (task-cf2 `#builtins`, 680-B1's case 2): a local check unit shaped as `3f850661`'s
+# `.claude/checks/template-versions.md` (kind check, on commit, its two PostToolUse binds and
+# fixtures), its `run:` naming a builtin no refmatrix has.
+_PLANTED_BUILTIN = "planted-builtin"
+_PLANTED_BUILTIN_UNIT = """---
+gmd: "0.1"
+id: planted-versions
+title: "A check unit whose builtin this rmx lacks"
+tags: [instruction-unit, check, cf2-red]
+metadata:
+  node_type: check
+unit:
+  kind: check
+  on: commit
+  run: 'rmx rules builtin planted-builtin'
+  bind:
+    - event: PostToolUse
+      tool: Bash
+      match: {command: 'git +(-C +\\S+ +)?commit( |$)'}
+      prefilter: ' commit'
+    - event: PostToolUse
+      tool: Bash
+      match: {command: 'git +(-C +\\S+ +)?merge( |$)'}
+      unless: 'git +(-C +\\S+ +)?merge +--(abort|quit)'
+      prefilter: ' merge'
+  priority: 20
+  census: [cf2-r14]
+  fixtures:
+    fire:
+      - envelope:
+          hook_event_name: PostToolUse
+          session_id: fixture-session
+          tool_name: Bash
+          tool_input: {command: "git -C /w/clone commit -m 'wip'"}
+      - envelope:
+          hook_event_name: PostToolUse
+          session_id: fixture-session
+          tool_name: Bash
+          tool_input: {command: "git merge --no-ff topic -m 'merge topic'"}
+    pass:
+      - envelope:
+          hook_event_name: PostToolUse
+          session_id: fixture-session
+          tool_name: Bash
+          tool_input: {command: "git status"}
+      - envelope:
+          hook_event_name: PostToolUse
+          session_id: fixture-session
+          tool_name: Bash
+          tool_input: {command: "git merge --abort"}
+---
+
+# A check unit whose builtin this rmx lacks {#root}
+
+A commit runs `rmx rules builtin planted-builtin`, which no refmatrix release has.
+
+Fix: none; the compile refuses this unit.
+"""
+
+
 def _bad(case: str, proj_dir: Path) -> "tuple[list[Path], list[tuple[str, ...]]]":
     """Write the refused unit for `case`; return (the file(s) it may be named by, the token
     groups stderr must carry: every group matched, any token of a group)."""
     ok_text = _text(200)
+    if case == "check-builtin-unknown":
+        from refmatrix import __version__
+        f = _write(proj_dir / ".claude" / "checks" / "planted-versions.md", _PLANTED_BUILTIN_UNIT)
+        return [f], [("unknown builtin",), (_PLANTED_BUILTIN,), (__version__,)]
     if case == "unknown-key":
         return [_write(_place(proj_dir, "deny", "refused-case"),
                        _md("refused-case", _unit("deny", bogus_key=1), ok_text))], [("bogus_key",)]
@@ -378,7 +442,9 @@ _REFUSALS = ["unknown-key", "unknown-bind-key", "no-fire-fixture", "no-pass-fixt
              "practice-local-named-like-packaged",
              # bsd-h1c3-early S5 (AC-32) and M1
              "practice-packaged-slot-missing", "practice-packaged-unit-in-no-slot",
-             "practice-packaged-stance-over-size", "practice-stance-multibyte"]
+             "practice-packaged-stance-over-size", "practice-stance-multibyte",
+             # CF2 R14 (task-cf2 `#builtins`): a builtin the compiling rmx lacks
+             "check-builtin-unknown"]
 
 
 @pytest.mark.parametrize("case", _REFUSALS)
@@ -434,6 +500,13 @@ def test_apply_refuses(case, proj, tmp_path):
         "a refused --apply rewrote .claude/rmx-hooks.json")
     now_md = (p / "CLAUDE.md").read_bytes() if (p / "CLAUDE.md").exists() else None
     assert now_md == claude_md, "a refused --apply wrote CLAUDE.md"
+    if case == "check-builtin-unknown":
+        # CF2 R14: `--check` names the same refusal (a `refused` line: the file and the builtin)
+        c = u.check(root)
+        out = u.out_of(c)
+        assert c.returncode == 1 and u.lines_with(out, "refused", "planted-versions"), (
+            f"--check does not name the refused unit (exit {c.returncode}):\n{out[-2000:]}")
+        assert _PLANTED_BUILTIN in out, f"--check does not name the builtin:\n{out[-2000:]}"
 
 
 @pytest.mark.parametrize("case", ["ask", "context-without-fallback"])

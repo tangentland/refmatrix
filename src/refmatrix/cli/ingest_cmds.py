@@ -235,6 +235,8 @@ def init(path: Path | None, hooks: bool, memory_hooks: bool, agents: bool,
         raise click.ClickException(" ".join(str(exc).split())) from exc
     for line in plan:
         _cli.console.print(line, soft_wrap=True)
+    # CF2 (task-cf2 D3, Q-a): what init wrote is said against its runtime, never refused
+    _cli.say_runtime_misses(project_root)
 
 
 @_cli.main.command()
