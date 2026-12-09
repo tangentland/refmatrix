@@ -22,7 +22,28 @@ reach more or fewer of the 89 rows when its items are typed edges instead of gis
 would an event-time block built from the files touched at the event (a tldr map, a GMD outline,
 the `rmx context` bundle) have named the caller or sibling an SA-3 finding says was missed, or
 the target a broken link should have named, more often than the touched files' names alone?
-The pre-registration ([[#prereg]]) is committed before any arm below runs. {#question}
+The pre-registration ([[#prereg]]) was committed at `1220dac2`, before any arm ran; the results
+follow it. {#question}
+
+## Answer {#answer}
+
+- **No structure block passes.** Under the pre-registered rule neither the tldr map nor the GMD
+  outline beats the touched files' names at 2 or 4 KB (no gate test is rejected; the smallest p
+  is 0.125). The `rmx context` bundle was not run ([[#prereg-arms-list]]). Nothing joins 36.5
+  as an event-time block on this evidence.
+- **The tldr map names 4 of 24 SA-3 events at 4 KB** (2 at 1 and 2 KB); 19 events have a
+  qualname target it could name. The GMD outline names none: a touched doc's `rel:` edges never
+  pointed at a missed doc. On the 6 lint rows the outline names the right target in 4 at 4 KB
+  against the names' 1 (3 : 0, p = 0.25); 6 rows cannot pass a Holm bar.
+- **The relational form costs reach at every budget.** The lesson block holds about half the
+  items (13 against 29 at 4 KB) and reaches 15 of 89 rows against the gist form's 32 (17 : 0,
+  p = 0.00002); at 1 and 2 KB, 5 against 11 and 8 against 15. It reached no row the gist form
+  missed. In the structure blocks it is equal or lower (tldr map 2 against 4 at 4 KB; outline
+  equal).
+- **The gist form reproduces the confirmation exactly:** SP reaches 11, 15 and 32 of 89 at 1,
+  2 and 4 KB, every row's bits equal to `run-output-confirm-lexical.txt`.
+
+{#answer-list}
 
 ## Pre-registration {#prereg}
 
@@ -164,3 +185,139 @@ passes when it is rejected and its first arm reaches more rows. {#prereg-tests-l
   structure block alike and is not corrected.
 
 {#prereg-known-list}
+
+## Results {#results}
+
+Run outputs: `plan36-structure-2026-12-08/run-output-lessonfmt.txt` and
+`run-output-struct.txt` (ids, counts, bytes and p-values only). {#results-lead}
+
+### The lesson block on 89 rows {#results-lesson}
+
+| form | 1 KB | 2 KB | 4 KB | new rows (of 43) 1 / 2 / 4 KB | items held (median) 1 / 2 / 4 KB |
+|---|---|---|---|---|---|
+| SP gist | 11 [0.07, 0.21] | 15 [0.10, 0.26] | 32 [0.27, 0.46] | 5 / 8 / 13 | 6 / 14 / 29 |
+| SP relational | 5 [0.02, 0.12] | 8 [0.05, 0.17] | 15 [0.10, 0.26] | 2 / 4 / 8 | 3 / 6 / 13 |
+
+{#results-lesson-table}
+
+| relational vs gist | relational only : gist only | both | p |
+|---|---|---|---|
+| 1 KB | 0 : 6 | 5 | 0.031 |
+| 2 KB | 0 : 7 | 8 | 0.016 |
+| 4 KB | 0 : 17 | 15 | 0.00002 |
+
+{#results-lesson-pairs}
+
+- **Reproduction first:** 0 of 89 rows differ from the confirmation's SP bits.
+- Every row the relational form reaches, the gist form reaches too. Its edges (one `rule` line,
+  up to two `rel:` and two `applies-to` lines) about double an item's bytes, so the block holds
+  half the items and the priors lower in either half fall out.
+
+{#results-lesson-list}
+
+### The structure blocks {#results-struct}
+
+Reach with Wilson 95% intervals; the SA-3 set is 24 events, the lint set 6 rows.
+
+| arm | SA-3 1 KB | SA-3 2 KB | SA-3 4 KB | lint 1 KB | lint 2 KB | lint 4 KB |
+|---|---|---|---|---|---|---|
+| N (names) | 0 [0.00, 0.14] | 0 [0.00, 0.14] | 4 [0.07, 0.36] | 1 [0.03, 0.56] | 1 | 1 |
+| T gist (tldr map) | 2 [0.02, 0.26] | 2 | 4 [0.07, 0.36] | 0 [0.00, 0.39] | 0 | 0 |
+| T relational | 2 | 2 | 2 [0.02, 0.26] | 0 | 0 | 0 |
+| O gist (GMD outline) | 0 | 0 | 0 [0.00, 0.14] | 2 [0.10, 0.70] | 3 [0.19, 0.81] | 4 [0.30, 0.90] |
+| O relational | 0 | 0 | 0 | 2 | 3 | 4 |
+
+{#results-struct-table}
+
+- **Rows reached at 4 KB.** N on SA-3: `0900-r1-S3`, `0931-r1-B2`, `h1c2-c-B3`, `h1c2-r1-B1`.
+  T gist on SA-3: `311-r1-B1`, `g11a-B2`, `h1c2-c-B3`, `i1c-r4-B1` (both with N: `h1c2-c-B3`);
+  T relational: `h1c2-c-B3`, `i1c-r4-B1`. O on lint (both forms): `586-red-notes`,
+  `green-0930r`, `task-10.3` and `task-36.9` (both with N: `green-0930r`, whose touched set
+  holds `bug_registry.md`). Neither block reaches `bsd-0931-p2` (`process-v2#review`, an
+  untouched doc) or `pop-rewrites` (`plan-of-plans#freeze-rule`).
+- **What the blocks could reach.** 19 of the 24 events have a qualname target in a touched file
+  (the only kind the tldr map can name), 5 a `.md` target, 8 an untouched code file. The touched
+  sets are large (median 52 files, the tldr map's median 1,103 lines available), so a 4 KB map
+  holds the first few files by lines changed (median 125 lines).
+
+{#results-struct-list}
+
+### Gate family, Holm at 0.05 {#results-gate}
+
+| test | first : second only | both | p | Holm bar | result |
+|---|---|---|---|---|---|
+| SA-3 O gist vs N, 4 KB | 0 : 4 | 0 | 0.125 | 0.0063 | not rejected |
+| lint O gist vs N, 4 KB | 3 : 0 | 1 | 0.250 | 0.0071 | not rejected |
+| SA-3 T gist vs N, 2 KB | 2 : 0 | 0 | 0.500 | 0.0083 | not rejected |
+| lint O gist vs N, 2 KB | 2 : 0 | 1 | 0.500 | 0.0100 | not rejected |
+| SA-3 T gist vs N, 4 KB | 3 : 3 | 1 | 1.000 | 0.0125 | not rejected |
+| SA-3 O gist vs N, 2 KB | 0 : 0 | 0 | 1.000 | 0.0167 | not rejected |
+| lint T gist vs N, 2 KB | 0 : 1 | 0 | 1.000 | 0.0250 | not rejected |
+| lint T gist vs N, 4 KB | 0 : 1 | 0 | 1.000 | 0.0500 | not rejected |
+
+{#results-gate-table}
+
+The reported family (relational vs N, relational vs gist, 16 tests) rejects nothing either; the
+smallest p is 0.125 (SA-3 O relational vs N, 4 KB). {#results-gate-note}
+
+## Decision {#decision}
+
+- **The tldr map does not pass; the GMD outline does not pass.** No gate test is rejected, so
+  neither joins 36.5 as an event-time block (L616 (3)).
+- **The `rmx context` bundle was not measured** ([[#prereg-arms-list]]).
+- **The relational form**, reported and not gated, reaches fewer rows than the gist form in the
+  lesson block at every budget and never more in a structure block.
+
+{#decision-list}
+
+## Deviations {#deviations}
+
+- **`struct.py` is `structblocks.py`.** Run from its own directory, a script named `struct.py`
+  shadows Python's `struct` module, so `lessonfmt.py`'s numpy import loaded it and stopped before
+  any arm ran. It was renamed; no line of its logic changed. The pre-registration names the old
+  file name.
+- **The power statement was wrong.** [[#prereg-known-list]] says N cannot name an SA-3 target.
+  It can, under the registered reach rule: a `.md` target is named by a touched file's stem, and
+  every `SKILL.md` has the stem `SKILL`, so N names `0931-r1-B2`, `h1c2-c-B3` and `h1c2-r1-B1`
+  through an unrelated touched skill; `0900-r1-S3`'s target is the template twin of a touched
+  agent file. The rule was not changed. **Post hoc**, outside every test: with a `SKILL.md`
+  named by its directory only, N reaches 1 SA-3 event at 4 KB (`0900-r1-S3`), and T gist
+  against it is 4 : 1 (p = 0.375) and O gist 0 : 1. The decision does not change.
+- The `replay` and `arms` stages were re-run before the pre-registration to rebuild their
+  inputs ([[#prereg-known-list]]); no other stage was run.
+
+{#deviations-list}
+
+## What this can and cannot show {#limits}
+
+- **n is small.** 24 SA-3 events and 6 lint rows; no lint test could pass under Holm, as stated
+  in advance. A block that helps on a minority of events (the tldr map's 4 of 24) cannot be
+  told from none here.
+- **Correlated authors and ranges.** Several events share an author or a feature (the three
+  h1c2 events share one range), and McNemar treats them as independent.
+- **Mechanical targets.** A target is what the fix changed outside the event, so a fold that
+  fixed something else adds targets the author never missed, and an in-file sibling the fix
+  did not change is not a target. This favours every structure block alike.
+- **Touched order decides.** A block holds the first files by lines changed; a range of 50 or
+  more files fills 4 KB with its largest files. A block keyed to the file being edited at the
+  moment (one file, not the range) is a different arm and was not measured.
+- **The lint rows are those a transcript can pair** (a later edit names the replacement link):
+  6 of the 1,552 lint errors read, a narrow and possibly unrepresentative set.
+- **Reach is not use**, as in [[plan36-replay-2026-12-07#deviations-list]]: a block that names
+  the sibling does not show the author would have checked it.
+- **The relational form tested is one design** (the gist kept as a `rule` edge, plus up to four
+  edges). A relational form without the gist would hold more items and say less; it was not
+  run.
+
+{#limits-list}
+
+## Files {#files}
+
+- `plan36-structure-2026-12-08/lessonfmt.py`: the lesson block in both forms on the 89 rows.
+- `plan36-structure-2026-12-08/structblocks.py`: the structure blocks, the reach rule, the tests.
+- `plan36-structure-2026-12-08/sa3_rows.py`, `lint_scan.py`, `lint_fix.py`, `lint_rows.py`:
+  the row builders; `sa3-rows.tsv`, `lint-rows.tsv`: the row sets (ids, shas and paths).
+- `plan36-structure-2026-12-08/run-output-lessonfmt.txt`, `run-output-struct.txt`: every number
+  above.
+
+{#files-list}

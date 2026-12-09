@@ -13,7 +13,7 @@ file: definitions and its intra-file calls), O (GMD outline of each touched .md:
 anchors, `rel:` edges), T and O each in gist form and relational form (one typed edge per line).
 Reach: the block names a row target. File contents come from git blobs at the event's tree
 (`git show`), written under a scratch dir for `tldr`; nothing reads a live store. Prints ids,
-counts, bytes and p-values only. Usage: struct.py <scratch dir> run | report
+counts, bytes and p-values only. Usage: structblocks.py <scratch dir> run | report
 """
 from __future__ import annotations
 
