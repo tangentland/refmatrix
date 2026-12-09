@@ -1990,7 +1990,7 @@ def arm_watch(root: Path) -> dict:
         argv = ["/bin/sh", "-c", _WATCH_SH, "sh", str(root / WATCH_ALERT_REL), sys.executable,
                 str(script), *WATCH_ARGS, "--store", str(root),
                 "--log", str(root / WATCH_LOG_REL)]
-        # append (an alert not yet said keeps its `ALERTS:` line), fresh past the cap
+        # append (an alert still unsaid keeps its `ALERTS:` line), fresh past the cap
         fresh = (not (root / WATCH_ALERT_REL).exists() and out.exists()
                  and out.stat().st_size > WATCH_OUT_KEEP_BYTES)
         with open(out, "wb" if fresh else "ab") as fo:

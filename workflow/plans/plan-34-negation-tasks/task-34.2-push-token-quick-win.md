@@ -39,7 +39,7 @@ rel: related-to -> [[spec-lessons#t-real-input]]
 amended memory carries an `amended by:` line (bug-325's pointer). Measured on the logged product
 path over 2026-11-24 → 2026-12-05 ([[#measure]]): 277,963 B (about 69,500 tokens) of such
 lines, about 275 B (69 tokens) on every prompt. They are graph edges the store already holds;
-the model never acts on them in a push, and a pull by name still shows them (L490). {#why}
+the model never acts on them in a push, and a pull by name still shows them (L490). Most of scan_prompt's share of those bytes is the STM composite, which 34.2 does not strip ([[#corrected-bsd-342]], which overrides this paragraph's numbers too). {#why}
 
 **The saving while scan-prompt is paused.** The 69 tokens a prompt are 27 from prompt_recall and
 42 from scan_prompt ([[#measure-before]]), and scan-prompt has been off since 2026-12-02
@@ -57,6 +57,8 @@ session_start's lines only (about 375 B, 94 tokens a session start). The tests a
 they call the channels directly. The after-measure ([[#measure-after]]) reads each channel
 whose switch is on during its window and names the paused ones; their share applies when
 their switches read on. {#why-paused-l600}
+
+**Corrected by bsd-342's pass (2026-12-08, [[bsd-342-47fd7f4f#s1]], [[bsd-342-47fd7f4f#s2]]); it overrides `#why` and the two paragraphs above where they differ.** Of the scan_prompt `rel:` bytes in the baseline's capture leg, 86% (115,695 of 134,821 B) sit in the STM topic composite, a generated GMD subgraph that is not a memory body and that 34.2 does not strip; 34.2's scan_prompt share is at most about 23 B of `rel:` and 11 B of `amended by:` a prompt, not 168 B, and [[#measure-after-kinds]] gives the composite a bucket of its own. The session start is packed to its 9,000 B cap (39 of 40 captured calls over 8,000 B) and the packer refills what the strip frees, so its gain is more body per byte, not 375 B fewer: over five simulated windows of real bodies the payload fell 133 B on average and one rose 196 B, while the delivered `rel:` lines went to 0. The after report's bytes per call ([[#measure-after-bytes]]) show the net. {#corrected-bsd-342}
 
 **Placement.** 34.2 builds in 0.94.0 (L508, L549) and does not wait for row 7's spec, though
 L508 holds the delivery-path slices (2, 2b, 2c; this is slice 2) for it "if it changes how pushed
@@ -134,7 +136,10 @@ key (`curator_status`, `focus_input`, …), most of which carry no memory body.
   - the CLI fall-through: `_RecallCall.edge_lines_removed`, logged beside `supersede_<k>`
     (`cli/memory_cmds.py:1528`).
 
-  The after measurement cross-checks against it. {#d3-count}
+  It counts the lines removed from the rows handed to the packer, delivered or not (a hook-only
+  hit, or a prompt_recall pointer list, counts lines the model never received), so it is an upper
+  bound on the delivered lines and not a cross-check of them (bsd-342 S3: about 3.5x on
+  session_start). {#d3-count}
 - **A cut anchor body is stripped as cut.** `build_context` cuts a memory anchor's
   `anchor_body` to its byte budget, adding `…[body truncated to fit budget]`
   (`context.py:337`-`344`). That happens before scan's per-bundle step. The strip runs on the cut
@@ -146,7 +151,8 @@ key (`curator_status`, `focus_input`, …), most of which carry no memory body.
   `capture_hit(content=r.get("content"))`, `verbs.py:1761`. Recall-events record the pack's
   spans. So the rows a push call hands the packer ARE the stripped rows: `body_bytes` /
   `body_sha256` in the capture and `body_bytes` in recall-events describe what the model
-  received, never the stored body. {#d3-recorded}
+  received, never the stored body; for a hook-only hit they describe the stripped body the pack
+  was given, which the model did not receive (bsd-342 S3). {#d3-recorded}
 
 ## D4. The measurement {#measure}
 
@@ -182,7 +188,8 @@ memory bodies; `superseded by:` lines unchanged in kind. {#measure-after}
   its section, and keeps those lines. The instrument counts every line of the shape, so before
   the after run it splits the `rel:` count by the kind of the entry each line sits in (a capture
   block's `names`, resolved read-only to their entities' kinds). The zero is read on the memory
-  share; the doc and code share is reported beside it, and a later slice decides it. {#measure-after-kinds}
+  share; the doc and code share is reported beside it, and a later slice decides it. The STM topic
+  composite's lines are their own bucket, never read as the doc and code share (bsd-342 S1). {#measure-after-kinds}
 - **scan_prompt is paused.** L423's switch has held scan-prompt off globally since
   2026-12-02T10:20Z (`~/.refmatrix/switches/flips.jsonl`). A paused hook or mod call returns no
   text and writes no capture record and no `query.log` row (`verbs.py:3528`), so the deploy

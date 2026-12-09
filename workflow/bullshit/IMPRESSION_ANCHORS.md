@@ -380,3 +380,11 @@ Folded 2026-11-25 (B1 F7) into [[impression_bsd_ledger_2026_11_14_15]]:
 - `imp-t01-mutations-all-killed` → [[impression_bsd_ledger_2026_12_08c#imp-t01-mutations-all-killed]]. {#imp-t01-mutations-all-killed}
 - `imp-unpinned-defensive-guard` → [[impression_bsd_ledger_2026_12_08d#imp-unpinned-defensive-guard]]. {#imp-unpinned-defensive-guard}
 - `imp-red-scaffold-outlives-green` → [[impression_bsd_ledger_2026_12_08d#imp-red-scaffold-outlives-green]]. {#imp-red-scaffold-outlives-green}
+- `imp-local-state-is-a-fleet-claim` → [[impression_bsd_ledger_2026_12_08e#imp-local-state-is-a-fleet-claim]]. {#imp-local-state-is-a-fleet-claim}
+- `imp-band-on-the-live-copy` → [[impression_bsd_ledger_2026_12_08e#imp-band-on-the-live-copy]]. {#imp-band-on-the-live-copy}
+- `imp-band-table-total-at-n` → [[impression_bsd_ledger_2026_12_08e#imp-band-table-total-at-n]]. {#imp-band-table-total-at-n}
+- `imp-handoff-without-sibling-ac-5th` → [[impression_bsd_ledger_2026_12_08e#imp-handoff-without-sibling-ac-5th]]. {#imp-handoff-without-sibling-ac-5th}
+- `imp-later-pass-stamps-the-refused-file` → [[impression_bsd_ledger_2026_12_08f#imp-later-pass-stamps-the-refused-file]]. {#imp-later-pass-stamps-the-refused-file}
+- `imp-legacy-row-recreated-each-sync` → [[impression_bsd_ledger_2026_12_08f#imp-legacy-row-recreated-each-sync]]. {#imp-legacy-row-recreated-each-sync}
+- `imp-whole-by-reference-check-the-acs` → [[impression_bsd_ledger_2026_12_08g#imp-whole-by-reference-check-the-acs]]. {#imp-whole-by-reference-check-the-acs}
+- `imp-census-find-the-writer` → [[impression_bsd_ledger_2026_12_08g#imp-census-find-the-writer]]. {#imp-census-find-the-writer}

@@ -36,7 +36,11 @@ def modules(tmp_path, monkeypatch):
     """
     d = tmp_path / "src"
     d.mkdir()
-    for name in ("ingest.py", "ingest_gmd.py", "store.py"):
+    # `gmd_syntax.py` (the parser's edge-line patterns, task 34.2 D3) and `session_ingest.py`
+    # join the copies so every module of the `gmd` and `sessions` sets is a real file here
+    # (bsd-342 342-B1: gmd_syntax.py was in both sets and no test saw it leave).
+    for name in ("ingest.py", "ingest_gmd.py", "store.py", "gmd_syntax.py",
+                 "session_ingest.py"):
         shutil.copy2(SRC / name, d / name)
     monkeypatch.setattr(store_mod, "_DERIVE_SRC_DIR", d, raising=False)
     store_mod._DERIVE_CODE_HASH_CACHE.clear()
@@ -89,6 +93,23 @@ def test_editing_a_passs_own_module_does_make_it_stale(modules):
         "a change to ingest_gmd.py must move the gmd hash")
     assert store_mod.derive_code_hash("ingest") == before_ingest, (
         "a change to ingest_gmd.py must NOT move the tree pass")
+
+
+@pytest.mark.parametrize("pass_name", ["gmd", "sessions"])
+def test_editing_gmd_syntax_makes_the_gmd_passes_stale(modules, pass_name):
+    """bsd-342 342-B1 (task 34.2 D3, the deploy-cost risk): `gmd_syntax.py` holds the patterns
+    the GMD parser reads an edge line by, so an edit there changes the edges the `gmd` and
+    `sessions` passes derive, and must move both hashes. With the module out of either set
+    (bsd-342's mutant S6) the store reads current after a parser change."""
+    before = store_mod.derive_code_hash(pass_name)
+    before_ingest = store_mod.derive_code_hash("ingest")
+
+    _edit(modules / "gmd_syntax.py", "a change to what an edge line is")
+
+    assert store_mod.derive_code_hash(pass_name) != before, (
+        f"a change to gmd_syntax.py must move the {pass_name} hash")
+    assert store_mod.derive_code_hash("ingest") == before_ingest, (
+        "a change to gmd_syntax.py must NOT move the tree pass")
 
 
 def test_editing_ingest_moves_the_tree_passes_only(modules):

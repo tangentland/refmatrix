@@ -94,10 +94,11 @@ GIT_SSH_COMMAND="ssh -o BatchMode=yes -o ForwardX11=no" \
 # test file, as on the local lane (scripts/repo-guards.py; a run that cannot list them does not
 # run); a run of node ids only gets none (amendment 3), and so does a file run that -k, -m,
 # --deselect or --ignore narrows (`filtered`; bsd-0900's confirm S1). Log line 2 says which.
-# Process v2 (2026-11-30): a task run gets no guard unless it opts in with LANE_GUARDS=1, as
-# on the local lane; line 2 says `a task run: LANE_GUARDS=1 adds them`.
-NGUARD=0; GUARD_NOTE=" (a task run: LANE_GUARDS=1 adds them)"; KIND=
-if [ "${LANE_GUARDS:-}" = 1 ]; then
+# L608 (0940-CF1, 2026-12-08; amends process v2's opt-in): a task run carries the guards by
+# default, as on the local lane; LANE_GUARDS=0 is the one opt-out (any other value, or none,
+# runs them), and line 2 says so.
+NGUARD=0; GUARD_NOTE=" (LANE_GUARDS=0: the run opted out)"; KIND=
+if [ "${LANE_GUARDS:-}" != 0 ]; then
   GUARDS=$(python3 "$(cd "$(dirname "$0")" && pwd)/repo-guards.py" "$REPO" "$SHA" "${_kept[@]}") \
     || { echo "mini-lane: the repo-wide guards at $SHA could not be listed (scripts/repo-guards.py) — DID NOT RUN" >&2; exit 2; }
   GUARD_NOTE=" by scripts/repo-guards.py"

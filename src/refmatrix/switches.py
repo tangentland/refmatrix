@@ -8,8 +8,9 @@ stretch of real prompts and a dated record of when it was off, so the state outl
 ONE table (`SWITCHES`) names every switchable injection point; row 7's tool-keyed points join
 it when they exist. L600 (2026-12-08) added `prompt-recall` and `curator`: prompt-time
 injection paused. Every point's push is gated by ONE function, `paused_push`, called where the
-hook AND the mod run the point (the verb or the command, never the generated hook text). The marker walk and the marker write are `learn_switch`'s (`first_marker`,
-`write_marker`), never a copy, so the unreadable-marker rule (said, never read silently; the
+hook AND the mod run the point (the verb or the command, never the generated hook text). The
+marker walk and the marker write are `learn_switch`'s (`first_marker`, `write_marker`), never a
+copy, so the unreadable-marker rule (said, never read silently; the
 walk falls through to the next scope) is the same for both switches.
 
 Markers: `<store>/switches/<name>.off` and `<rmx home>/switches/<name>.off`, rmx home =
@@ -103,6 +104,12 @@ SCOPES = ("store", "global")
 # The rules, in the order they are consulted; status prints the one that decided.
 RULES = ("store-marker", "global-marker", "default")
 HOOK_REPORTS_NAME = "switch-hook-reports.log"
+# bug-699: which switch last said each unreadable marker directory on stderr, and when (in the rmx
+# home, beside the reports log, outside every marker directory). A say by ANOTHER switch less
+# than `HOOK_RUN_S` ago is this hook run's report: the scan entry's two switches and the recall
+# entry run within its budgets (5 s and 10 s).
+DIR_SAID_NAME = "switch-dir-said.json"
+HOOK_RUN_S = 30.0
 # One line per distinct report per hour: the hook fires on every prompt, the log must not.
 HOOK_REPORT_EVERY_S = 3600.0
 # What status shows and what the rate limit consults: the last day, read from the log's tail.
@@ -196,7 +203,9 @@ def paused_push(root: "str | os.PathLike | None", name: str) -> "tuple[bool, lis
     if sw.marker_error:
         text = (f"marker UNREADABLE ({sw.marker_error}); "
                 f"the switch reads {'ON' if sw.on else 'OFF'} (rule: {sw.rule})")
-        say_hook_report(name, text)
+        markers = ([store_marker(root, name)] if root is not None else []) + [global_marker(name)]
+        dirs = sorted({str(m.parent) for m in markers if str(m) in sw.marker_error})
+        say_hook_report(name, text, dirs=dirs)
         warnings.append(f"switch {name}: {text}")
     return (not sw.on), warnings
 
@@ -308,16 +317,69 @@ def recent_hook_reports(name: str, *, now: "float | None" = None
     return recent, ([f"{log}: {bad} malformed line(s)"] if bad else [])
 
 
-def say_hook_report(name: str, text: str) -> None:
+def _said_by_another(name: str, dirs: "list[str]", now: float) -> "tuple[bool, str | None]":
+    """bug-699 (2026-12-08): one unreadable `switches/` directory is ONE report per hook run.
+    Since L600 one hook run reads several switches through the same directory (the scan entry's
+    scan-prompt and curator line, the recall entry beside it), and each said the same broken
+    directory on stderr, so CF1 recorded a `report` row per switch.
+
+    `(skip, problem)`: skip is True when every directory in `dirs` was said on stderr by ANOTHER
+    switch less than `HOOK_RUN_S` ago (that say is this hook run's report). The same switch
+    always says again (a new hook run: its own report, which CF1's hourly dedupe folds). Then
+    `dirs` are recorded as said by `name`. A state that cannot be read or written is never a
+    reason to stay quiet: skip is False and the problem is said with the report."""
+    if not dirs:
+        return False, None
+    path = rmx_home() / DIR_SAID_NAME
+    try:
+        try:
+            said = json.loads(path.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            said = {}
+        if not isinstance(said, dict):
+            said = {}
+    except (OSError, ValueError) as e:
+        return False, f"{path}: {type(e).__name__}: {e}"
+
+    def by_other(d: str) -> bool:
+        rec = said.get(d)
+        return (isinstance(rec, dict) and rec.get("switch") != name
+                and isinstance(rec.get("at"), (int, float)) and 0 <= now - rec["at"] < HOOK_RUN_S)
+    if all(by_other(d) for d in dirs):
+        return True, None
+    said.update({d: {"switch": name, "at": now} for d in dirs})
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+        tmp.write_text(json.dumps(said, sort_keys=True), encoding="utf-8")
+        os.replace(tmp, path)
+    except OSError as e:
+        return False, f"{path}: {type(e).__name__}: {e}"
+    return False, None
+
+
+def say_hook_report(name: str, text: str, *, dirs: "list[str] | None" = None) -> None:
     """The hook path's one way to say a switch report: kept by `report_from_hook` AND said on
     stderr (an explicit run with a hook's environment still sees it). A log that cannot be
     written is said on stderr with the report, the only surface left (bsd-0904 B2; the
-    recording helper for the whole scan / recall hook path is CLASS-FIX 0904-CF1's)."""
+    recording helper for the whole scan / recall hook path is CLASS-FIX 0904-CF1's).
+
+    `dirs`, the unreadable marker directories the report is about: when another switch said
+    each of them in this hook run (`_said_by_another`, bug-699), the report is kept in the log
+    (so `rmx switch NAME` still prints it) but not said on stderr a second time."""
     import sys
+    import time
     line = f"rmx: switch {name}: {text}"
     try:
         report_from_hook(name, text)
     except OSError as e:
         line += (f" (and the report could not be kept in {hook_reports_log()}: "
                  f"{type(e).__name__}: {e})")
+        print(line, file=sys.stderr)
+        return
+    skip, problem = _said_by_another(name, list(dirs or []), time.time())
+    if skip:
+        return
+    if problem:
+        line += f" (the once-per-hook-run state could not be used: {problem})"
     print(line, file=sys.stderr)

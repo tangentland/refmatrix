@@ -170,3 +170,33 @@ limits: tool_calls=800 commits=25 lane_runs=12 active_min=420
   deployed bug-488.
 
 limits: tool_calls=800 commits=25 lane_runs=13 active_min=420
+- **A7 (2026-12-08, the lead): seen-failing lines for three of your fix-round tests.** 35.0
+  merged to master (`98cc2bc7`, amend pending): its seen-failing check needs an E line for
+  every test the merge adds, and three of yours have none on record:
+  `test_a_rebuild_compares_each_partition_on_its_own` (bug-674),
+  `test_a_rebuild_names_a_file_the_bridge_refuses` (bug-675),
+  `test_a_candidate_write_is_whole_or_a_named_refusal` (bug-676), all in
+  `tests/test_gmd_attributes_sections_views.py`. On a scratch branch from `ecc42e18`, put back
+  each fix's src (the pre-`8c50e365` code of those three behaviours only, as named mutants), run
+  the three tests once on a lane, and send the lead each one's first E line, verbatim, with the
+  scratch sha. No commit on `green-350` beyond this amendment; the lead puts the lines in the
+  merge message.
+
+limits: tool_calls=800 commits=25 lane_runs=14 active_min=420
+- **A8 (2026-12-08, the lead; L370: the sync and ingest CLI is yours this release, from 35.0's
+  counters).** Fix group G1, one bug fix, one agent, no red run (the registry symptom is the
+  evidence); summary `workflow/implementation_summaries/fix-g1.md` declaring `kind: bug fix`.
+  Work on a new branch **`fix-g1`** in your clone, from master (this amendment's commit).
+  **bug-096** (a memory step failed, exit 0: a silent failure on a memory path): `rmx reingest`
+  prints `reingest done — 4/6 steps ok` with ✗ lines and exits 0, so a fleet loop reads every
+  store as done. Exit 1 when any step failed and name each failed step on stderr
+  (`src/refmatrix/cli/__init__.py` `reingest`). Census the siblings first (SA-3): every command
+  that runs steps and prints a done line (`sync`, `ingest`, `reingest`, `memory` passes); fix
+  each that exits 0 on a failed step in the same change, or name why not in the summary. Test
+  through the CLI with a real failing step (a held writer or a busy ingest job on a test daemon
+  under a short `mkdtemp()` root; never a patched step function), in the reingest test file.
+  Before the fix: `rmx-master memory search` on reingest exit codes; a registry search of the
+  `exit-code` tag. One lane start at your committed sha (`LANE_GUARDS` default); tally from the
+  log; write the row's Fix, Status (`fixed <sha>`) and Guard cells. Report.
+
+limits: tool_calls=800 commits=29 lane_runs=16 active_min=480

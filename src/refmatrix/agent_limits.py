@@ -27,8 +27,8 @@ units decided):
 State is the file's rows, never a latch: a raise (a `limits:` line below `## Amendments`) frees
 the agent on its next call. Rows are `{t, commit, lane}` (a counted call), `{t, stop, n, max}`
 (the first deny after the last counted call; `stop` is the limit's name), `{t, denied}` (each
-later denied call) and `{t, notice, n, max}` (the near-limit notice for limit `notice` at `max`
-was delivered).
+later denied call), `{t, notice, n, max}` (the near-limit notice for limit `notice` at `max`
+was delivered) and `{t, problem}` (a bad `limits:` line of the brief, said once: bug-548).
 
 Asking for a raise (L558, the user, 2026-12-07: "make agents ask you to up there allocations,
 this will allow you to make a call on if they are being effective"). An agent used to learn of a
@@ -85,7 +85,7 @@ DEFAULTS = {
     "review": {"tool_calls": 300, "commits": 10, "lane_runs": 6, "active_min": 120},
 }
 _AMENDMENTS_RE = re.compile(r"^##\s+Amendments\b")
-_LIMIT_VALUE_RE = re.compile(r"^[1-9][0-9]*$")
+_LIMIT_VALUE_RE = re.compile(r"^(?:0|[1-9][0-9]*)$")   # 0 = none allowed (bug-548)
 _FENCE_RE = re.compile(r"^(```|~~~)")
 _LANE_SCRIPTS = ("lane-local.sh", "lane-mini.sh")
 _TIMEOUT_OPT_ARG = ("-k", "-s", "--kill-after", "--signal")
@@ -125,11 +125,17 @@ def parse_brief_limits(text: str) -> "tuple[dict[str, int], list[str]]":
     """({key: value}, problems) of a brief's `limits:` lines. A line is one column-0 line
     `limits: key=N …` outside a code fence. The first anywhere in the brief is the dispatch's;
     a later one counts only below `## Amendments {#amendments}` (the last line wins per key); a
-    later one anywhere else is ignored and is a problem. A key whose value is not a positive
+    later one anywhere else is ignored and is a problem. N is a non-negative integer: 0 means
+    none allowed (bug-548: `lane_runs=0` was refused as "not a positive integer", the key fell to
+    its class default, and the agent ran with 12 lane runs). A key whose value is not such an
     integer, an unknown key and a word that is no `key=value` are problems; the key keeps what it
-    had (the class default, or the dispatch's value)."""
+    had (the class default, or the dispatch's value). A later valid line for the same key drops
+    that key's earlier problems: the limit in force is the later line's, so the bad value no
+    longer decides anything (bug-548's third sighting: an amendment's `lane_runs=1` left the
+    dispatch line's `lane_runs=0` reported on every call)."""
     out: "dict[str, int]" = {}
     problems: "list[str]" = []
+    key_problems: "dict[str, list[str]]" = {}
     lines = text.splitlines()
     amend = next((i for i, ln in enumerate(lines) if _AMENDMENTS_RE.match(ln)), None)
     fence = False
@@ -151,10 +157,13 @@ def parse_brief_limits(text: str) -> "tuple[dict[str, int], list[str]]":
                 problems.append(f"line {i + 1}: `{word}` is not one of "
                                 f"{', '.join(k + '=N' for k in KEYS)}")
             elif not _LIMIT_VALUE_RE.match(val):
-                problems.append(f"line {i + 1}: `{word}` is not a positive integer")
+                key_problems.setdefault(key, []).append(
+                    f"line {i + 1}: `{word}` is not a whole number (0 = none allowed); {key} "
+                    "keeps its earlier value")
             else:
                 out[key] = int(val)
-    return out, problems
+                key_problems.pop(key, None)     # the later valid line decides the key
+    return out, problems + [p for ps in key_problems.values() for p in ps]
 
 
 def has_limits_line(text: str) -> bool:
@@ -216,7 +225,7 @@ def count_row(env: dict, t: float) -> dict:
 
 
 def _is_count(r: dict) -> bool:
-    return "stop" not in r and "denied" not in r and "notice" not in r \
+    return "stop" not in r and "denied" not in r and "notice" not in r and "problem" not in r \
         and isinstance(r.get("t"), (int, float)) and not isinstance(r.get("t"), bool)
 
 
@@ -267,6 +276,7 @@ class Resolved:
     brief_path: "Path | None" = None
     limits: "dict[str, int]" = field(default_factory=dict)
     failures: "list[str]" = field(default_factory=list)
+    problems: "list[str]" = field(default_factory=list)   # the brief's limits lines (bug-548)
     degraded: bool = False
 
 
@@ -319,7 +329,7 @@ def resolve(root: Path, agent_id: str) -> Resolved:
         else:
             found, problems = parse_brief_limits(text)
             res.limits.update(found)
-            res.failures += [f"{res.brief_path}: {p}" for p in problems]
+            res.problems = [f"{res.brief_path}: {p}" for p in problems]
     return res
 
 
@@ -483,6 +493,14 @@ class Step:
             return st
         if bad:
             st.failures.append(f"agent limits: {bad} unreadable line(s) in {path}")
+        # bug-548: a bad limits line is said ONCE per agent (a `{t, problem}` row), not on every
+        # call: 276 counted failures in 3 h made the SessionStart report read as rules that never
+        # ran. The line's other keys, the agent's other limits and every unit keep running.
+        said = {r.get("problem") for r in rows if "problem" in r}
+        for p in res.problems:
+            if p not in said:
+                st.failures.append(p)
+                st._append({"t": st.now, "problem": p})
         if res.degraded:
             st.allowed = True        # not enforced on this call (D9), but still counted
             return st

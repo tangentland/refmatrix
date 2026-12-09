@@ -239,7 +239,8 @@ def test_concentration_curve_shape():
 # memory (its row, its `#root`, any section of it) in an untyped group is replaced by its live
 # successor(s) (chains to the heads), dropped when a successor is already in the payload; a typed
 # edge to it (depends-on, contradicts, supersedes, ...) keeps it and points at the successor; an
-# amended memory carries one `amended by:` line; a memory the prompt names gets the same pointer
+# amended memory carries one `amended by:` line (task 34.2 R3 drops it); a memory the prompt
+# names gets the same pointer
 # on its anchor; a cycle delivers the original and is counted once (`supersede_cycles` on the
 # call's query.log row: the generated command sends stderr to /dev/null). GMD files with real
 # `rel:` lines through the real bridge, a real sandbox daemon, the GENERATED scan-prompt command.
@@ -461,31 +462,110 @@ def test_scan_prompt_hook_never_lists_a_bundle_inside_its_own_supersedes_group(
     assert sup == ["b325_plain_old"], sup
 
 
-def test_scan_prompt_hook_points_a_named_memory_at_its_successor_and_amendment(
+def test_scan_prompt_hook_points_a_named_memory_at_its_successor_and_not_its_amendment(
         supersede_store, _live_logs_untouched_here):
     """bsd-325 r1 S3: a prompt that names a superseded memory gets that memory, with the same
-    `superseded by:` line an entry gets; a named amended memory gets `amended by:`."""
+    `superseded by:` line an entry gets. Task 34.2 R3 (D2 `#d2-amended`, inverting bug-325's
+    pin): a named amended memory is delivered with no `amended by:` line."""
     sc = _Scan(supersede_store, "named_old")
     anchors = {_base(n): i for i, n, g in sc.items() if g is None}
     # task 24.6 R10 (C7): the pointer is the first line of the anchor row's prose entry
     assert sc.prose(anchors["b325_plain_old"])[:1] == ["superseded by: b325_plain_new"], \
         sc.prose(anchors["b325_plain_old"])
-    assert sc.prose(anchors["b325_amend_base"])[:1] == ["amended by: b325_amend_note"], \
-        sc.prose(anchors["b325_amend_base"])
+    assert "b325_amend_base" in anchors, f"amended memory not delivered: {sorted(anchors)}"
+    said = [ln for ln in sc.lines if ln.strip().startswith("amended by:")]
+    assert not said, f"{said[0].strip()!r} delivered"
     evs = [e for e in sc.evs if _base(e.get("name") or "") == "b325_plain_old"]
     assert evs and all(e.get("superseded_by") == ["b325_plain_new"] for e in evs), evs
 
 
-def test_scan_prompt_hook_names_an_amendment_on_one_line(supersede_store,
-                                                         _live_logs_untouched_here):
-    """bug-325 #fix 3: the amended memory's entry is followed by ONE line naming its amendment
-    by id."""
-    sc = _Scan(supersede_store, "amend")
+def test_scan_prompt_hook_delivers_an_amended_memory_with_no_amended_by_line(
+        supersede_store, _live_logs_untouched_here):
+    """bug-325 #fix 3 delivered the amended memory's entry with ONE `amended by:` line. Task 34.2
+    R3 (D2 `#d2-amended`) inverts it: the entry is still delivered, and no line of the payload,
+    nor of the capture's blocks, says `amended by:`."""
+    sc = _Scan(supersede_store, "amend", RMX_INJECTION_CAPTURE="full")
     at = [i for i, n, g in sc.items() if g is not None and _base(n) == "b325_amend_base"]
     assert at, f"amended memory not delivered: {sc.current()}"
-    for i in at:
-        # task 24.6 R10 (C7): the line is the first of the row's prose entry
-        assert sc.prose(i)[:1] == ["amended by: b325_amend_note"], sc.prose(i)
+    said = [ln for ln in sc.lines if ln.strip().startswith("amended by:")]
+    assert not said, f"{said[0].strip()!r} delivered"
+    texts = [b.get("text") or "" for b in sc.capture().get("blocks") or []]
+    assert any(texts), "fixture: the capture stored no block text"
+    said = [ln for t in texts for ln in t.splitlines() if ln.strip().startswith("amended by:")]
+    assert not said, f"{said[0].strip()!r} in the capture"
+
+
+def _memory_rows(sc: "_Scan", text: str) -> "list[tuple[str, bool, list[str]]]":
+    """(name, is the bundle's anchor or its attached memory, prose lines less their four-space
+    indent) of every `memory` row `text` renders. A memory's body is its row's prose: an anchor
+    memory's under its own row, a concept anchor's same-named memory under its `attached` row,
+    an entry's under its row (task 24.6 R10's relational form)."""
+    links = sc._linkages()
+    lines = text.splitlines()
+    out = []
+    for ln in lines:
+        m = _ROW.match(ln)
+        if not m or m.group("kind") != "memory":
+            continue
+        code = (m.group("cells").split() or [""])[0].split(":", 1)[0]
+        head = f"#{m.group('rank')} {m.group('name')}"
+        prose: "list[str]" = []
+        if head in lines:
+            for nxt in lines[lines.index(head) + 1:]:
+                if not nxt.startswith("    "):
+                    break
+                prose.append(nxt[4:])
+        out.append((_base(m.group("name")), links.get(code, code) in ("anchor", "attached"),
+                    prose))
+    return out
+
+
+def _held_edges(name: str) -> int:
+    """The edge lines the memory's stored body holds (the parser's count)."""
+    return len(h.gmd_edge_lines(h.b325_stored_body(name))) if name in h.B325_MEMORIES else 0
+
+
+def _body_shown(name: str, prose: "list[str]") -> bool:
+    """The row's prose carries the memory's body (its `# <title> {#root}` heading line)."""
+    return f"# {h.B325_MEMORIES[name][0]} {{#root}}" in prose if name in h.B325_MEMORIES \
+        else False
+
+
+@pytest.mark.parametrize("case,prompt", [("anchor", "named_edges"), ("entry", "named_old")],
+                         ids=["anchor", "entry"])
+def test_scan_prompt_hook_delivers_bodies_without_edge_lines(
+        supersede_store, _live_logs_untouched_here, case, prompt):
+    """Task 34.2 R1 (AC-1, D2 `#d2-rel`, D3 `#d3-count`): a memory body scan-prompt delivers,
+    as a bundle's anchor (`show b325_plain_new and b325_fenced_note`) or as an entry, holds no
+    line the GMD parser reads as a `rel:` edge; the fenced example in the real memory's body
+    stays; no memory row of the capture's blocks holds one either; and the call's query.log row
+    carries `edge_lines_removed`, at least the edge lines of the whole bodies it delivered."""
+    sc = _Scan(supersede_store, prompt, RMX_INJECTION_CAPTURE="full")
+    rows = [(n, a, p) for n, a, p in _memory_rows(sc, "\n".join(sc.lines))
+            if a == (case == "anchor")]
+    held = [(n, p) for n, _a, p in rows if _held_edges(n) and _body_shown(n, p)]
+    assert held, (f"fixture: no {case} memory row delivered a body that holds edge lines: "
+                  f"{[(n, len(p)) for n, _a, p in rows]}")
+    for name, prose in held:
+        got = h.edge_lines_in("\n".join(prose) + "\n")
+        assert not got, f"edge line delivered on scan_prompt: {got[0]!r} ({name}, {case})"
+    if case == "anchor":
+        fenced = [p for n, p in held if n == "b325_fenced_note"]
+        assert fenced, f"fixture: the fenced note's body was not delivered: {held}"
+        want = h.B325_FENCED_EXAMPLE.splitlines()
+        got = fenced[0]
+        assert any(got[i:i + len(want)] == want for i in range(len(got))), \
+            f"the fenced example was not delivered whole: {got}"
+    texts = [b.get("text") or "" for b in sc.capture().get("blocks") or []]
+    assert any(texts), "fixture: the capture stored no block text"
+    for t in texts:
+        for name, _a, prose in _memory_rows(sc, t):
+            got = h.edge_lines_in("\n".join(prose) + "\n")
+            assert not got, f"edge line in the capture on scan_prompt: {got[0]!r} ({name})"
+    whole = sum(_held_edges(n) for n, _a, p in _memory_rows(sc, "\n".join(sc.lines))
+                if _body_shown(n, p) and not any("[body truncated" in x for x in p))
+    n = sc.row.get("edge_lines_removed")
+    assert isinstance(n, int) and n >= whole, (n, whole, sc.row)
 
 
 def test_scan_prompt_hook_cycle_is_counted_once_and_delivers_the_originals(

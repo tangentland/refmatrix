@@ -355,7 +355,7 @@ def agent_limits_state(store: Path) -> dict:
             out["problems"].append(f"{f.name}: {bad} unreadable line(s)")
         aid = ids.get(f.stem, f.stem)
         res = agent_limits.resolve(store, aid)
-        out["problems"] += [f"{res.name}: {x}" for x in res.failures]
+        out["problems"] += [f"{res.name}: {x}" for x in res.failures + res.problems]
         t = agent_limits.tally(rows)
         stop, denied = agent_limits.stopped_state(rows)
         near = any(t[k] >= LIMIT_NEAR * res.limits[k] for k in agent_limits.KEYS)

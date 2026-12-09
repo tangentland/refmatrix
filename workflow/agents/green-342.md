@@ -96,3 +96,19 @@ note, self-audit. Report by SendMessage.
 limits: tool_calls=550 commits=20 lane_runs=9 active_min=300
 
 ## Amendments {#amendments}
+- **A1 (bsd-342's pass, [[bsd-342-47fd7f4f]], 2026-12-08): the texts, then red-342's pins.**
+  Merge master `cf9254c6` first (the spec's corrections `#corrected-bsd-342`, `#d3-count`,
+  `#d3-recorded`, `#measure-after-kinds`; bug-705..707's rows). Then:
+  - **S4:** `docs/SYSTEM.md` `#push-bodies` names the two pushed sources that keep their `rel:`
+    lines: a memory's node-concept tldrs (red-342 issue 7, out of scope under Q322 = a) and the
+    STM topic composite.
+  - **S3:** the same section says what `edge_lines_removed` counts, as `#d3-count` now does (lines
+    removed from the rows handed to the packer, delivered or not; an upper bound).
+  - **bug-707 (S7):** `supersede.py:23` cites `plan-34-negation#g6` for slice 6 until its spec
+    exists.
+  - When red-342 reports A2 (342-B1's derive-set case, bug-705's and bug-706's pins), merge its
+    sha and run `tests/test_derive_pass_identity.py` and `tests/test_verbs_memory_recall.py` once.
+    No src change is expected; if a pin fails at your head, ask.
+  Add a `#a1` note and the bug-705..707 cells to your summary, and report. bsd-342 confirms after.
+
+limits: tool_calls=550 commits=24 lane_runs=10 active_min=360

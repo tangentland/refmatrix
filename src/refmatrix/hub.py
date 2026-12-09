@@ -504,7 +504,11 @@ class Hub:
             stats = None
             if st["up"]:
                 try:
-                    resp = daemon_mod.call(root, "stats", {"include_stale": True})
+                    # bug-634: the watchdog's ping timeout bounds it (the call's default was
+                    # 60 s); the daemon reads the same deadline and answers a busy writer from
+                    # its snapshot, so calls a held writer used to keep never stack up.
+                    resp = daemon_mod.call(root, "stats", {"include_stale": True},
+                                           timeout=WATCHDOG_PING_TIMEOUT_S)
                     if resp.get("ok"):
                         stats = resp["result"]
                 except Exception:

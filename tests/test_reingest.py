@@ -111,3 +111,33 @@ def test_reingest_skip_flags_short_circuit(tmp_path, monkeypatch):
     assert "sessions: skipped" in r.output
     assert "embed: skipped" in r.output
     assert "memory: no dir" in r.output
+
+
+def test_reingest_exits_1_naming_each_failed_step(tmp_path, monkeypatch):
+    """bug-096 (fix-g1): a failed step fails the command. `rmx reingest` printed `reingest done
+    — 4/6 steps ok` with its ✗ lines and EXITED 0, so a fleet loop read every store as done.
+    The failing step here is real, never patched: the sessions pass finds no Claude Code
+    project dir for this project (HOME is a fresh dir), and raises its own error. The other
+    steps run and succeed; the command exits 1 and names the failed step on stderr."""
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    (proj / "code.py").write_text("x = 1\n")
+    mem = tmp_path / "mem"
+    mem.mkdir()
+    (mem / "mem_one.md").write_text(MEM_ONE)
+    (mem / "mem_two.md").write_text(MEM_TWO)
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))  # no ~/.claude/projects/<slug>: sessions fails
+    monkeypatch.chdir(proj)
+    monkeypatch.delenv("REFMATRIX_ROOT", raising=False)  # 23.0 R2: cwd walk
+    runner = CliRunner()
+    assert runner.invoke(main, ["init", "--no-hooks", "--no-agents"],
+                         catch_exceptions=False).exit_code == 0
+    r = runner.invoke(
+        main, ["reingest", "--no-embed", "--no-semantic", "--memory-dir", str(mem)],
+        catch_exceptions=False)
+    assert "✓ 1/5 code+docs" in r.output and "✗ 3/5 sessions" in r.output, r.output
+    assert r.exit_code == 1, f"a failed step exited {r.exit_code}:\n{r.output}"
+    err = [ln for ln in r.stderr.splitlines() if ln.startswith("Error: reingest:")]
+    assert len(err) == 1 and "3/5 sessions" in err[0] and "1 of" in err[0], r.stderr
