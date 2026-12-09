@@ -80,3 +80,47 @@ self-audit; the Fix and Status cells of bug-454, bug-469, bug-685 and bug-700 on
 limits: tool_calls=400 commits=15 lane_runs=10 active_min=240
 
 ## Amendments {#amendments}
+- **A1 (green-g11a's report, 2026-12-08): bug-702 folded, and the E-line pick.** (1) Your pick
+  (a) stands: E-line entries keep reading a changed summary whole (it errs open, nothing seen;
+  bug-700's row stays the kind only). (2) bug-702 (master `e749767c`, your sighting): a survive
+  word joined to a name by `-` or `_` (a test id, an anchor id) is part of the name, never a
+  survivor record. Write its case beside your bug-700 cases (RED's test id
+  `test_builtin[seen-failing/changed-summary-added-survivor-row]` in a mutation-table row,
+  killed elsewhere), see it fail at your sha before the fix, fix `_SURVIVE_RE` or its caller,
+  run `tests/test_instruction_checks.py` once with `LANE_GUARDS=1` at the fix sha, and one
+  mutant (the old pattern back). Add the bug-702 cells and a `#a1` note to your summary.
+
+limits: tool_calls=480 commits=20 lane_runs=13 active_min=300
+- **A2 (2026-12-08, the lead): GREEN of bsd-g11a's round** ([[bsd-g11a-92b08e4b]], NO-GO on
+  g11a-B1 and g11a-B2; L610: this amendment lives in your clone only and reaches master at the
+  merge). Merge red-g11a's head `24f57528` (`/Volumes/littlebig/refmatrix-red-g11a`, branch
+  `red-g11a`) into `green-g11a` and make its 27 failing cases pass without changing them; keep
+  the four stops that already hold (the `*pass*` E-column row, S4, S5, S6). B1: read a row's
+  error by its column (a header naming E or error) and accept `E` after the name in its own
+  cell; `pass` is no error. S1, S2 and 0902-r1-B1's description cells close with it. B2:
+  `_branch_sides` gives no branch side off the trunk (bsd-g11a's checked line:
+  `return parents[1:] if lands_on_trunk else []`). Replay bsd-g11a's four feature merges
+  (33.1, 35.4, 34.2, 35.0) and say the stops before and after. Runs before your last pass
+  `LANE_GUARDS=0`; your last run, the one the lead merges, takes the default (L609); every run in
+  the background, watched in the turn (bug-719). Summary `#a2`. Report once, in your final
+  message (L610).
+
+limits: tool_calls=600 commits=40 lane_runs=40 active_min=420
+- **A3 (2026-12-08, the lead; clone-only; L611): the short fix for g11a-B1 after bsd-g11a's pass 2**
+  (its `#confirm`: commit `e5572c56` on `/Volumes/littlebig/refmatrix-bsd-g11a`, branch
+  `bsd-g11a`). In `_table_error` (`checks.py:1361`) read two more forms, as bsd-g11a's patched
+  copy does (`/private/tmp/claude-501/s/534013575233/scratchpad/g11a/checks_fix2.py`): a
+  backticked `E <text>` in any cell of the row, and a cell that starts like pytest's E line
+  (`<Name>Error: …`). Fold C-S1 (`_RENAMED_RE`, `checks.py:1376`: an `xfail(` counts only with
+  `strict=True`) and C-S2 (`tests/test_instruction_checks.py:448` names the removed
+  `_short_row_error`). The `seen-failing` unit text says a notes table copies each E line, never
+  by reference ("the same as 6"; L611, the lead's reading), its VERSIONS row redone (1.4.1 is
+  unreleased). Pass cases copied from the real rows bsd-g11a names (green-353's
+  `killed, ...: E AssertionError` cell; a plan-24 `exact at base` row); keep every existing
+  case and every 0902-r1-B1 plant stopping. Run bsd-g11a's 150-merge replay
+  (`scratchpad/g11a/classify_a2.py`, pointed at your new `checks.py`) and put its tally in
+  `#a3`: new stops vs base, each read true or false; the bar is 0 false. The final run carries
+  the guards (L609), in the background; earlier runs `LANE_GUARDS=0`. Report once, in your
+  final message.
+
+limits: tool_calls=800 commits=60 lane_runs=60 active_min=540

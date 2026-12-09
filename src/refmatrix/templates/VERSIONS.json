@@ -597,6 +597,10 @@
       {
         "sha": "c832a34bf19156d312f125cbdd2622888604a93bd2eb75afc85b0ba2e5f03c43",
         "version": "1.4.0"
+      },
+      {
+        "sha": "d4aa0dcc9450c49fe7b0ced54183d20117259a58edc0d4873ea264de9f7e564c",
+        "version": "1.4.1"
       }
     ],
     "practices/tdd/practice.md": [
