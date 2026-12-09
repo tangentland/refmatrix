@@ -118,6 +118,68 @@ saves nothing on these three: each touches tests/ or src/ and workflow/. This wa
 L562 (scope), with options (a), (b) and (c). There was no answer by the report. Option (b) is
 what is built. {#before-after-body}
 
+## The lead's ruling {#ruling}
+
+The lead's answer to the ask (brief `420f6321`) is option (b), not (c). A branch's own summary
+or brief counts as a changed path. The table above is (b), as built.
+
+**Text paths:** built as ruled. A guard is added when the diff touches one of its seen reads,
+and when the census sees none of its reads, any text path adds it.
+
+**Code paths:** stricter than the ruling, so it fails closed. The ruling adds a guard when the
+diff touches one of its seen code reads. As built, any code path outside tests/ adds every
+`code` guard, whatever reads the census sees. A `code` guard runs repo code that the census does
+not trace: a src/ change can break a guard that only walks tests/.
+
+**The two guards with no seen read** carry `code` and are added the same way:
+`test_savestate_subfolder.py::test_bug208_guard_every_save_state_write_goes_through_the_atomic_helper`
+and the file-marked `test_verb_parity.py`. Checked with `select` at `e831b2ad`:
+
+| changed path | either guard added? |
+|---|---|
+| `src/refmatrix/verbs.py` | yes, (code) |
+| its own file | yes |
+| `tests/conftest.py` | yes |
+| `docs/INDEX.md` | no |
+| `tests/test_other.py` | no |
+
+{#ruling-body}
+
+## A1 and bug-722 {#a1}
+
+- **A1:** guard selection by import closure was measured, and the result is do not build. It
+  changes no selection on 23 merged branches and saves 0 min. The one miss in 30 days of guard
+  failures is bug-701's master drift, which every diff rule misses. See
+  [[guard-import-selection-2026-12-08]].
+- **bug-722 (the lead's Correction):** a template-only diff added no guard that renders the
+  templates. `changed_areas` now counts a changed path under `src/` for code too.
+  - The new case is `test_a_run_takes_the_guards_its_branch_diff_can_turn_red[template-text-only]`.
+    It failed first at `e67f82b0` (`chg-guards-722-red`, `LANE_GUARDS=0`) with
+    `E AssertionError: ('# diff 359962b9..7eaa1728: 1 paths changed (process); 1 of 5 marked
+    guards, 0 already named', ['tests/test_g.py::test_unseen_process_guard'])`.
+  - Fixed in `2363f6f6`. On master's guards, `select` on a diff of
+    `src/refmatrix/templates/skills/brief/SKILL.md` now adds 141 guards, the three
+    `test_bug170_*` and `test_this_checkouts_agents_reach_their_overlays` among them (39
+    before).
+  - The run of record is [[#a1-run]].
+
+{#a1-body}
+
+## bug-722 run {#a1-run}
+
+- **`chg-guards-722-final` at `218e4fbb`**, with the default guards. Line 2: `140 by
+  scripts/repo-guards.py (diff 2db3faf3..218e4fbb: 57 paths changed (code+process); 144 of 144
+  marked guards, 4 already named)`. Tally: **1 failed, 1044 passed, 1 xfailed in 1071 s**.
+  - The one failure was my new expectation, not the fix: `[code-only]` E `AssertionError: #
+    diff ...: 1 paths changed (code); ...`. The test expected `code+process` for any `src/`
+    path, but a src module reads `code`.
+  - Corrected in `12b18c3e`, a one-line test change.
+- **`chg-guards-722-final2` at `12b18c3e`**, the fix surface: `tests/test_repo_guards.py` with
+  `LANE_GUARDS=0`: **33 passed**, `exit 0`. The 140 guards passed at `218e4fbb`, and the only
+  change since is that test line.
+
+{#a1-run-body}
+
 ## Tests and runs {#tests}
 
 - `chg-guards-dev1` at `3521a623`, `LANE_GUARDS=0`, `test_repo_guards.py` and

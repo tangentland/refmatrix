@@ -169,6 +169,17 @@ def areas(spec: "tuple[str, str]") -> "frozenset[str]":
     return BOTH
 
 
+def changed_areas(path: str) -> "frozenset[str]":
+    """The areas a changed file counts for when a run picks its guards: `areas`, and code too
+    for any path under src/. bug-722 (2026-12-08): a template text under src/refmatrix/templates/
+    is process by `areas`, which is right for a guard that reads it, but the code that renders it
+    reads it too, and the census never counts a read under src/ (the module under test). As
+    `areas` alone, a template-only diff added no guard that renders the templates
+    (`test_repo_hooks_in_sync.py::test_bug170_*`)."""
+    a = areas((path, ""))
+    return a | CODE if path.startswith("src/") else a
+
+
 def label_gaps(files: "dict[str, str]", reads: "dict | None" = None) -> "dict[str, str]":
     """{node id: why} of every marked guard whose labels are wrong: none, one not in
     `LABELS`, or a label set that does not cover the area of a read the census sees
@@ -860,7 +871,7 @@ def select(files: "dict[str, str]", changed: "list[str]") -> "dict[str, str]":
         m.resolve(set(mods))
     support = _support(mods)
     reads: "dict[str, dict]" = {}
-    if any("process" in areas((p, "")) for p in changed):
+    if any("process" in changed_areas(p) for p in changed):
         # the census over the guards' files and what they import: the reads it sees are the
         # same as over the whole of tests/, in a fraction of the time
         own = {n.split("::", 1)[0] for n in labelled}
@@ -873,7 +884,7 @@ def select(files: "dict[str, str]", changed: "list[str]") -> "dict[str, str]":
                 if n == node or (n.split("::", 1)[0] == rel and "::" not in node)
                 for spec in r if "process" in areas(spec)}
         for path in changed:
-            area = areas((path, ""))
+            area = changed_areas(path)
             why = None
             if path == rel or path in support.get(rel, ()) or \
                     (path.startswith("tests/") and path.endswith("/conftest.py")):
@@ -1031,7 +1042,7 @@ def main(argv: "list[str]") -> int:
     elif not changed:
         why = f"no change against master at {sha[:8]} (a run of master): every guard, {tail}"
     else:
-        hit = sorted({a for p in changed for a in areas((p, ""))})
+        hit = sorted({a for p in changed for a in changed_areas(p)})
         why = (f"diff {base[:8]}..{sha[:8]}: {len(changed)} paths changed "
                f"({'+'.join(hit) or 'none'}); {tail}")
     print("# " + _NOTE_OK.sub("_", why))
