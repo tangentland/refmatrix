@@ -31,8 +31,8 @@ them to the final run, at 14-19 min a run. Each mark now carries labels, `code` 
 `process` (`@pytest.mark.repo_guard("code", "process")`): what a change must touch to turn the
 guard red (`areas`). By default a run takes only the guards the branch's diff
 (`git merge-base master <sha>`..<sha>) can turn red (`select`); `--all` takes every guard
-(`LANE_GUARDS=all`: the nightly, the release), and no merge base with master takes every guard
-too. `--explain` adds, under each node, the changed path that added it.
+(`LANE_GUARDS=all`: the nightly, the release); no merge base with master, and no change
+against it (a run of master itself, the lead's after a merge), take every guard too. `--explain` adds, under each node, the changed path that added it.
 `tests/test_repo_guards.py` fails a label that does not cover what the census sees the guard
 read or run (`label_gaps`).
 """
@@ -1009,7 +1009,7 @@ def main(argv: "list[str]") -> int:
         files = _tests_at(repo, sha)
         labelled = marked_labels(files)
         base, changed = (None, []) if every else _changed(repo, sha)
-        if every or base is None:
+        if every or base is None or not changed:
             chosen = {n: "every guard" for n in labelled}
         else:
             chosen = select(files, changed)
@@ -1028,6 +1028,8 @@ def main(argv: "list[str]") -> int:
         why = f"LANE_GUARDS=all: every guard, {tail}"
     elif base is None:
         why = f"no merge base with master at {sha[:8]}: every guard, {tail}"
+    elif not changed:
+        why = f"no change against master at {sha[:8]} (a run of master): every guard, {tail}"
     else:
         hit = sorted({a for p in changed for a in areas((p, ""))})
         why = (f"diff {base[:8]}..{sha[:8]}: {len(changed)} paths changed "

@@ -280,15 +280,17 @@ _ALL5 = [_G + "test_both_guard", _G + "test_code_guard", _G + "test_docs_guard",
     ("tests/test_other.py", None, []),
     ("docs/a.md", "--all", _ALL5),
     ("docs/a.md", "no-master", _ALL5),
+    ("docs/a.md", "on-master", _ALL5),
 ], ids=["code-only", "docs-only", "ledger-only", "its-own-file", "a-module-it-imports",
-        "another-test-file", "all", "no-merge-base"])
+        "another-test-file", "all", "no-merge-base", "a-run-of-master"])
 def test_a_run_takes_the_guards_its_branch_diff_can_turn_red(tmp_path, change, mode, want):
     """chg-guards (L609's cost: a guarded run 14-19 min): `scripts/repo-guards.py` adds a guard
     when the branch's diff (`git merge-base master <sha>`..<sha>) touches what it reads, by its
     labels: a code-only diff gets the `code` guards, a text-only diff the `process` guards whose
     seen reads it touches (and those whose reads the census cannot see); a change to a guard's
     own file or a tests/ module it imports adds it, another test file adds none. `--all`
-    (`LANE_GUARDS=all`) and a branch with no merge base with master add every guard. Line 2
+    (`LANE_GUARDS=all`), a branch with no merge base with master and a run of master itself
+    (no change against it: the lead's run after a merge) add every guard. Line 2
     names the diff base, the count and why. `2db3faf3`: every marked guard, whatever the diff."""
     import subprocess
     import sys
@@ -315,6 +317,8 @@ def test_a_run_takes_the_guards_its_branch_diff_can_turn_red(tmp_path, change, m
         subprocess.run(git + ["branch", "-q", "-m", "master", "old"], check=True)
     sha = subprocess.run(git + ["rev-parse", "HEAD"], capture_output=True, text=True,
                          check=True).stdout.strip()
+    if mode == "on-master":
+        sha = base
     r = subprocess.run([sys.executable, str(REPO / "scripts" / "repo-guards.py"),
                         *(["--all"] if mode == "--all" else []), str(repo), sha,
                         "tests/test_plain.py"], capture_output=True, text=True)
@@ -326,6 +330,8 @@ def test_a_run_takes_the_guards_its_branch_diff_can_turn_red(tmp_path, change, m
                          f"({'+'.join(sorted(_rg().areas((change, ''))))}); {tail}",
                    "--all": f"# LANE_GUARDS=all: every guard, {tail}",
                    "no-master": f"# no merge base with master at {sha[:8]}: every guard, {tail}",
+                   "on-master": f"# no change against master at {sha[:8]} (a run of master): "
+                                f"every guard, {tail}",
                    }[mode], why
 
 
