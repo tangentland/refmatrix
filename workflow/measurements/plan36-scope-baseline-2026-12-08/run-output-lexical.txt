@@ -1,0 +1,213 @@
+in-pool rows: 46; B0 and S equal arms.py's for every author and budget: yes
+
+== reach per arm (Wilson 95%); R1aU = A5's R1a over U (the port check); L-split, H-split, H-g2seeds are pre-registered sensitivities outside the rule
+  B0        1K 4/46 [0.03,0.20]; 2K 6/46 [0.06,0.26]; 4K 8/46 [0.09,0.31]; retrieval 3/4/5, salience 1/2/3; prior rank median 349
+  S         1K 4/46 [0.03,0.20]; 2K 11/46 [0.14,0.38]; 4K 13/46 [0.17,0.43]; retrieval 3/9/11, salience 1/2/2; prior rank median 134
+  R1aU      1K 3/46 [0.02,0.18]; 2K 8/46 [0.09,0.31]; 4K 13/46 [0.17,0.43]; retrieval 1/5/7, salience 2/3/6; prior rank median 84
+  R1u       1K 3/46 [0.02,0.18]; 2K 8/46 [0.09,0.31]; 4K 13/46 [0.17,0.43]; retrieval 1/5/7, salience 2/3/6; prior rank median 103
+  SP        1K 6/46 [0.06,0.26]; 2K 7/46 [0.08,0.28]; 4K 19/46 [0.28,0.56]; retrieval 3/4/14, salience 3/3/5; prior rank median -
+  SPu       1K 4/46 [0.03,0.20]; 2K 7/46 [0.08,0.28]; 4K 14/46 [0.19,0.45]; retrieval 2/4/9, salience 2/3/5; prior rank median -
+  L         1K 3/46 [0.02,0.18]; 2K 4/46 [0.03,0.20]; 4K 6/46 [0.06,0.26]; retrieval 1/1/2, salience 2/3/4; prior rank median 341
+  H         1K 5/46 [0.05,0.23]; 2K 7/46 [0.08,0.28]; 4K 9/46 [0.11,0.33]; retrieval 3/4/4, salience 2/3/5; prior rank median 206
+  L-split   1K 4/46 [0.03,0.20]; 2K 7/46 [0.08,0.28]; 4K 11/46 [0.14,0.38]; retrieval 1/3/6, salience 3/4/5; prior rank median 295
+  H-split   1K 4/46 [0.03,0.20]; 2K 8/46 [0.09,0.31]; 4K 12/46 [0.16,0.40]; retrieval 1/4/8, salience 3/4/4; prior rank median 159
+  H-g2seeds 1K 6/46 [0.06,0.26]; 2K 7/46 [0.08,0.28]; 4K 9/46 [0.11,0.33]; retrieval 3/4/4, salience 3/3/5; prior rank median 202
+
+== pairs: both / first only / second only; exact McNemar two-sided p
+  B0 vs R1u 1K: both 0, B0 only 4, R1u only 3; p = 1.0000
+  B0 vs R1u 2K: both 0, B0 only 6, R1u only 8; p = 0.7905
+    B0 only: ['315-r1-S4', 'bug-224', 'bug-278', 'bug-564', 't03-r1-S3', 't06-r1-b-2']; R1u only: ['311-r1-B1', 'b318-r1-B1', 'bug-199', 'bug-254', 'bug-634', 'cah-r1-b-1', 'cah-r1-b-2', 'h1c2-r1-B1']
+  B0 vs R1u 4K: both 0, B0 only 8, R1u only 13; p = 0.3833
+    B0 only: ['315-r1-S4', 'bug-224', 'bug-278', 'bug-564', 'cah-r1-s-2', 't03-r1-B1', 't03-r1-S3', 't06-r1-b-2']; R1u only: ['0902-r1-B1', '311-r1-B1', 'b318-r1-B1', 'bug-199', 'bug-208', 'bug-254', 'bug-285', 'bug-565', 'bug-634', 'cah-r1-b-1', 'cah-r1-b-2', 'h1c2-r1-B1', 't06-r1-b-1']
+  B0 vs SP 1K: both 3, B0 only 1, SP only 3; p = 0.6250
+  B0 vs SP 2K: both 4, B0 only 2, SP only 3; p = 1.0000
+    B0 only: ['bug-564', 't06-r1-b-2']; SP only: ['bug-199', 'bug-634', 'h1c2-r1-B1']
+  B0 vs SP 4K: both 6, B0 only 2, SP only 13; p = 0.0074
+    B0 only: ['cah-r1-s-2', 't06-r1-b-2']; SP only: ['0930-B3', '311-r1-B1', '31a-spec-r1-B2', '31b-spec-r1-B2', 'b318-r1-B1', 'bug-198', 'bug-199', 'bug-254', 'bug-634', 'cah-r1-b-1', 'cah-r1-b-2', 'h1c2-r1-B1', 't02-r1-B2']
+  B0 vs SPu 1K: both 1, B0 only 3, SPu only 3; p = 1.0000
+  B0 vs SPu 2K: both 4, B0 only 2, SPu only 3; p = 1.0000
+    B0 only: ['bug-564', 't06-r1-b-2']; SPu only: ['bug-199', 'bug-634', 'h1c2-r1-B1']
+  B0 vs SPu 4K: both 6, B0 only 2, SPu only 8; p = 0.1094
+    B0 only: ['cah-r1-s-2', 't03-r1-B1']; SPu only: ['311-r1-B1', 'b318-r1-B1', 'bug-199', 'bug-254', 'bug-634', 'cah-r1-b-1', 'cah-r1-b-2', 'h1c2-r1-B1']
+  B0 vs L 1K: both 0, B0 only 4, L only 3; p = 1.0000
+  B0 vs L 2K: both 0, B0 only 6, L only 4; p = 0.7539
+    B0 only: ['315-r1-S4', 'bug-224', 'bug-278', 'bug-564', 't03-r1-S3', 't06-r1-b-2']; L only: ['0902-r1-B1', '0904-B2', 'bug-199', 'h1c2-r1-B1']
+  B0 vs L 4K: both 0, B0 only 8, L only 6; p = 0.7905
+    B0 only: ['315-r1-S4', 'bug-224', 'bug-278', 'bug-564', 'cah-r1-s-2', 't03-r1-B1', 't03-r1-S3', 't06-r1-b-2']; L only: ['0902-r1-B1', '0904-B2', 'b318-r1-B1', 'bug-199', 'bug-634', 'h1c2-r1-B1']
+  B0 vs H 1K: both 2, B0 only 2, H only 3; p = 1.0000
+  B0 vs H 2K: both 3, B0 only 3, H only 4; p = 1.0000
+    B0 only: ['bug-564', 't03-r1-S3', 't06-r1-b-2']; H only: ['0902-r1-B1', '0904-B2', 'bug-199', 'bug-634']
+  B0 vs H 4K: both 3, B0 only 5, H only 6; p = 1.0000
+    B0 only: ['bug-564', 'cah-r1-s-2', 't03-r1-B1', 't03-r1-S3', 't06-r1-b-2']; H only: ['0902-r1-B1', '0904-B2', '311-r1-B1', 'bug-199', 'bug-634', 'h1c2-r1-B1']
+  B0 vs L-split 1K: both 0, B0 only 4, L-split only 4; p = 1.0000
+  B0 vs L-split 2K: both 0, B0 only 6, L-split only 7; p = 1.0000
+    B0 only: ['315-r1-S4', 'bug-224', 'bug-278', 'bug-564', 't03-r1-S3', 't06-r1-b-2']; L-split only: ['0902-r1-B1', '0904-B2', 'bug-198', 'bug-199', 'bug-254', 'bug-634', 'h1c2-r1-B1']
+  B0 vs L-split 4K: both 0, B0 only 8, L-split only 11; p = 0.6476
+    B0 only: ['315-r1-S4', 'bug-224', 'bug-278', 'bug-564', 'cah-r1-s-2', 't03-r1-B1', 't03-r1-S3', 't06-r1-b-2']; L-split only: ['0902-r1-B1', '0904-B2', '311-r1-B1', '311r6-r1-B2', '31b-spec-r1-B2', 'b318-r1-B1', 'bug-198', 'bug-199', 'bug-254', 'bug-634', 'h1c2-r1-B1']
+  B0 vs H-split 1K: both 0, B0 only 4, H-split only 4; p = 1.0000
+  B0 vs H-split 2K: both 3, B0 only 3, H-split only 5; p = 0.7266
+    B0 only: ['315-r1-S4', 'bug-564', 't06-r1-b-2']; H-split only: ['0902-r1-B1', '0904-B2', 'bug-199', 'bug-254', 'bug-634']
+  B0 vs H-split 4K: both 4, B0 only 4, H-split only 8; p = 0.3877
+    B0 only: ['bug-564', 'cah-r1-s-2', 't03-r1-B1', 't06-r1-b-2']; H-split only: ['0902-r1-B1', '0904-B2', '311r6-r1-B2', 'bug-198', 'bug-199', 'bug-254', 'bug-634', 't02-r1-B2']
+  B0 vs H-g2seeds 1K: both 2, B0 only 2, H-g2seeds only 4; p = 0.6875
+  B0 vs H-g2seeds 2K: both 3, B0 only 3, H-g2seeds only 4; p = 1.0000
+    B0 only: ['bug-564', 't03-r1-S3', 't06-r1-b-2']; H-g2seeds only: ['0902-r1-B1', '0904-B2', 'bug-199', 'bug-634']
+  B0 vs H-g2seeds 4K: both 3, B0 only 5, H-g2seeds only 6; p = 1.0000
+    B0 only: ['bug-564', 'cah-r1-s-2', 't03-r1-B1', 't03-r1-S3', 't06-r1-b-2']; H-g2seeds only: ['0902-r1-B1', '0904-B2', '311-r1-B1', 'bug-199', 'bug-634', 'h1c2-r1-B1']
+  S vs R1u 1K: both 0, S only 4, R1u only 3; p = 1.0000
+  S vs R1u 2K: both 0, S only 11, R1u only 8; p = 0.6476
+    S only: ['0930-B3', '315-r1-S4', '31a-spec-r1-B2', '31b-spec-r1-B2', 'bug-198', 'bug-224', 'bug-278', 'bug-564', 't02-r1-B2', 't03-r1-B1', 't03-r1-S3']; R1u only: ['311-r1-B1', 'b318-r1-B1', 'bug-199', 'bug-254', 'bug-634', 'cah-r1-b-1', 'cah-r1-b-2', 'h1c2-r1-B1']
+  S vs R1u 4K: both 0, S only 13, R1u only 13; p = 1.0000
+    S only: ['0910-B1', '0930-B3', '315-r1-S4', '31a-spec-r1-B2', '31b-spec-r1-B2', 'bug-198', 'bug-200', 'bug-224', 'bug-278', 'bug-564', 't02-r1-B2', 't03-r1-B1', 't03-r1-S3']; R1u only: ['0902-r1-B1', '311-r1-B1', 'b318-r1-B1', 'bug-199', 'bug-208', 'bug-254', 'bug-285', 'bug-565', 'bug-634', 'cah-r1-b-1', 'cah-r1-b-2', 'h1c2-r1-B1', 't06-r1-b-1']
+  S vs SP 1K: both 3, S only 1, SP only 3; p = 0.6250
+  S vs SP 2K: both 4, S only 7, SP only 3; p = 0.3438
+    S only: ['0930-B3', '31a-spec-r1-B2', '31b-spec-r1-B2', 'bug-198', 'bug-564', 't02-r1-B2', 't03-r1-B1']; SP only: ['bug-199', 'bug-634', 'h1c2-r1-B1']
+  S vs SP 4K: both 11, S only 2, SP only 8; p = 0.1094
+    S only: ['0910-B1', 'bug-200']; SP only: ['311-r1-B1', 'b318-r1-B1', 'bug-199', 'bug-254', 'bug-634', 'cah-r1-b-1', 'cah-r1-b-2', 'h1c2-r1-B1']
+  S vs SPu 1K: both 1, S only 3, SPu only 3; p = 1.0000
+  S vs SPu 2K: both 4, S only 7, SPu only 3; p = 0.3438
+    S only: ['0930-B3', '31a-spec-r1-B2', '31b-spec-r1-B2', 'bug-198', 'bug-564', 't02-r1-B2', 't03-r1-B1']; SPu only: ['bug-199', 'bug-634', 'h1c2-r1-B1']
+  S vs SPu 4K: both 5, S only 8, SPu only 9; p = 1.0000
+    S only: ['0910-B1', '0930-B3', '31a-spec-r1-B2', '31b-spec-r1-B2', 'bug-198', 'bug-200', 't02-r1-B2', 't03-r1-B1']; SPu only: ['311-r1-B1', 'b318-r1-B1', 'bug-199', 'bug-254', 'bug-634', 'cah-r1-b-1', 'cah-r1-b-2', 'h1c2-r1-B1', 't06-r1-b-2']
+  S vs L 1K: both 0, S only 4, L only 3; p = 1.0000
+  S vs L 2K: both 0, S only 11, L only 4; p = 0.1185
+    S only: ['0930-B3', '315-r1-S4', '31a-spec-r1-B2', '31b-spec-r1-B2', 'bug-198', 'bug-224', 'bug-278', 'bug-564', 't02-r1-B2', 't03-r1-B1', 't03-r1-S3']; L only: ['0902-r1-B1', '0904-B2', 'bug-199', 'h1c2-r1-B1']
+  S vs L 4K: both 0, S only 13, L only 6; p = 0.1671
+    S only: ['0910-B1', '0930-B3', '315-r1-S4', '31a-spec-r1-B2', '31b-spec-r1-B2', 'bug-198', 'bug-200', 'bug-224', 'bug-278', 'bug-564', 't02-r1-B2', 't03-r1-B1', 't03-r1-S3']; L only: ['0902-r1-B1', '0904-B2', 'b318-r1-B1', 'bug-199', 'bug-634', 'h1c2-r1-B1']
+  S vs H 1K: both 2, S only 2, H only 3; p = 1.0000
+  S vs H 2K: both 3, S only 8, H only 4; p = 0.3877
+    S only: ['0930-B3', '31a-spec-r1-B2', '31b-spec-r1-B2', 'bug-198', 'bug-564', 't02-r1-B2', 't03-r1-B1', 't03-r1-S3']; H only: ['0902-r1-B1', '0904-B2', 'bug-199', 'bug-634']
+  S vs H 4K: both 3, S only 10, H only 6; p = 0.4545
+    S only: ['0910-B1', '0930-B3', '31a-spec-r1-B2', '31b-spec-r1-B2', 'bug-198', 'bug-200', 'bug-564', 't02-r1-B2', 't03-r1-B1', 't03-r1-S3']; H only: ['0902-r1-B1', '0904-B2', '311-r1-B1', 'bug-199', 'bug-634', 'h1c2-r1-B1']
+  R1u vs SP 1K: both 3, R1u only 0, SP only 3; p = 0.2500
+  R1u vs SP 2K: both 3, R1u only 5, SP only 4; p = 1.0000
+    R1u only: ['311-r1-B1', 'b318-r1-B1', 'bug-254', 'cah-r1-b-1', 'cah-r1-b-2']; SP only: ['315-r1-S4', 'bug-224', 'bug-278', 't03-r1-S3']
+  R1u vs SP 4K: both 8, R1u only 5, SP only 11; p = 0.2101
+    R1u only: ['0902-r1-B1', 'bug-208', 'bug-285', 'bug-565', 't06-r1-b-1']; SP only: ['0930-B3', '315-r1-S4', '31a-spec-r1-B2', '31b-spec-r1-B2', 'bug-198', 'bug-224', 'bug-278', 'bug-564', 't02-r1-B2', 't03-r1-B1', 't03-r1-S3']
+  R1u vs SPu 1K: both 3, R1u only 0, SPu only 1; p = 1.0000
+  R1u vs SPu 2K: both 3, R1u only 5, SPu only 4; p = 1.0000
+    R1u only: ['311-r1-B1', 'b318-r1-B1', 'bug-254', 'cah-r1-b-1', 'cah-r1-b-2']; SPu only: ['315-r1-S4', 'bug-224', 'bug-278', 't03-r1-S3']
+  R1u vs SPu 4K: both 8, R1u only 5, SPu only 6; p = 1.0000
+    R1u only: ['0902-r1-B1', 'bug-208', 'bug-285', 'bug-565', 't06-r1-b-1']; SPu only: ['315-r1-S4', 'bug-224', 'bug-278', 'bug-564', 't03-r1-S3', 't06-r1-b-2']
+  L vs H 1K: both 3, L only 0, H only 2; p = 0.5000
+  L vs H 2K: both 3, L only 1, H only 4; p = 0.3750
+    L only: ['h1c2-r1-B1']; H only: ['315-r1-S4', 'bug-224', 'bug-278', 'bug-634']
+  L vs H 4K: both 5, L only 1, H only 4; p = 0.3750
+    L only: ['b318-r1-B1']; H only: ['311-r1-B1', '315-r1-S4', 'bug-224', 'bug-278']
+  R1u vs L 1K: both 1, R1u only 2, L only 2; p = 1.0000
+  R1u vs L 2K: both 2, R1u only 6, L only 2; p = 0.2891
+    R1u only: ['311-r1-B1', 'b318-r1-B1', 'bug-254', 'bug-634', 'cah-r1-b-1', 'cah-r1-b-2']; L only: ['0902-r1-B1', '0904-B2']
+  R1u vs L 4K: both 5, R1u only 8, L only 1; p = 0.0391
+    R1u only: ['311-r1-B1', 'bug-208', 'bug-254', 'bug-285', 'bug-565', 'cah-r1-b-1', 'cah-r1-b-2', 't06-r1-b-1']; L only: ['0904-B2']
+
+== reached rows at 2K / 4K
+  R1aU 2K: ['311-r1-B1', 'b318-r1-B1', 'bug-199', 'bug-254', 'bug-634', 'cah-r1-b-1', 'cah-r1-b-2', 'h1c2-r1-B1']
+  R1aU 4K: ['0902-r1-B1', '311-r1-B1', 'b318-r1-B1', 'bug-199', 'bug-208', 'bug-254', 'bug-285', 'bug-565', 'bug-634', 'cah-r1-b-1', 'cah-r1-b-2', 'h1c2-r1-B1', 't06-r1-b-1']
+  R1u 2K: ['311-r1-B1', 'b318-r1-B1', 'bug-199', 'bug-254', 'bug-634', 'cah-r1-b-1', 'cah-r1-b-2', 'h1c2-r1-B1']
+  R1u 4K: ['0902-r1-B1', '311-r1-B1', 'b318-r1-B1', 'bug-199', 'bug-208', 'bug-254', 'bug-285', 'bug-565', 'bug-634', 'cah-r1-b-1', 'cah-r1-b-2', 'h1c2-r1-B1', 't06-r1-b-1']
+  SP 2K: ['315-r1-S4', 'bug-199', 'bug-224', 'bug-278', 'bug-634', 'h1c2-r1-B1', 't03-r1-S3']
+  SP 4K: ['0930-B3', '311-r1-B1', '315-r1-S4', '31a-spec-r1-B2', '31b-spec-r1-B2', 'b318-r1-B1', 'bug-198', 'bug-199', 'bug-224', 'bug-254', 'bug-278', 'bug-564', 'bug-634', 'cah-r1-b-1', 'cah-r1-b-2', 'h1c2-r1-B1', 't02-r1-B2', 't03-r1-B1', 't03-r1-S3']
+  SPu 2K: ['315-r1-S4', 'bug-199', 'bug-224', 'bug-278', 'bug-634', 'h1c2-r1-B1', 't03-r1-S3']
+  SPu 4K: ['311-r1-B1', '315-r1-S4', 'b318-r1-B1', 'bug-199', 'bug-224', 'bug-254', 'bug-278', 'bug-564', 'bug-634', 'cah-r1-b-1', 'cah-r1-b-2', 'h1c2-r1-B1', 't03-r1-S3', 't06-r1-b-2']
+  L 2K: ['0902-r1-B1', '0904-B2', 'bug-199', 'h1c2-r1-B1']
+  L 4K: ['0902-r1-B1', '0904-B2', 'b318-r1-B1', 'bug-199', 'bug-634', 'h1c2-r1-B1']
+  H 2K: ['0902-r1-B1', '0904-B2', '315-r1-S4', 'bug-199', 'bug-224', 'bug-278', 'bug-634']
+  H 4K: ['0902-r1-B1', '0904-B2', '311-r1-B1', '315-r1-S4', 'bug-199', 'bug-224', 'bug-278', 'bug-634', 'h1c2-r1-B1']
+  L-split 2K: ['0902-r1-B1', '0904-B2', 'bug-198', 'bug-199', 'bug-254', 'bug-634', 'h1c2-r1-B1']
+  L-split 4K: ['0902-r1-B1', '0904-B2', '311-r1-B1', '311r6-r1-B2', '31b-spec-r1-B2', 'b318-r1-B1', 'bug-198', 'bug-199', 'bug-254', 'bug-634', 'h1c2-r1-B1']
+  H-split 2K: ['0902-r1-B1', '0904-B2', 'bug-199', 'bug-224', 'bug-254', 'bug-278', 'bug-634', 't03-r1-S3']
+  H-split 4K: ['0902-r1-B1', '0904-B2', '311r6-r1-B2', '315-r1-S4', 'bug-198', 'bug-199', 'bug-224', 'bug-254', 'bug-278', 'bug-634', 't02-r1-B2', 't03-r1-S3']
+  H-g2seeds 2K: ['0902-r1-B1', '0904-B2', '315-r1-S4', 'bug-199', 'bug-224', 'bug-278', 'bug-634']
+  H-g2seeds 4K: ['0902-r1-B1', '0904-B2', '311-r1-B1', '315-r1-S4', 'bug-199', 'bug-224', 'bug-278', 'bug-634', 'h1c2-r1-B1']
+
+== ceiling and seeds (40 author blocks)
+  L: pool items within 2 hops of the seeds, median 711 (max 1072, pool median 1236); rows whose prior is within 2 hops: 32/46
+  H: pool items within 2 hops of the seeds, median 849 (max 1143, pool median 1236); rows whose prior is within 2 hops: 36/46
+  seeds: cue edges median 8; function seeds median 583; G2 doc seeds (H-g2seeds) median 1
+
+== per cut: nodes (lexical / with structural-only), vocab, lexical edges, structural edges, degree L and H [median, p99, max], lessons with a lexical edge to a function
+  2026-10-20 8824ae2f nodes 13086 / 18223, fn nodes 5735, vocab 23933, lexical edges 73867, structural 76421; deg L [10, 30, 97], H [21, 90, 1946]; bridge 620 of 831 pool items
+  2026-11-10 26d36f40 nodes 14021 / 19162, fn nodes 5738, vocab 24639, lexical edges 79581, structural 81654; deg L [10, 31, 185], H [21, 91, 1944]; bridge 609 of 929 pool items
+  2026-11-10 4a36200f nodes 16015 / 20439, fn nodes 6543, vocab 26795, lexical edges 91100, structural 84062; deg L [10, 32, 202], H [21, 94, 1944]; bridge 667 of 1001 pool items
+  2026-11-10 e0086d59 nodes 15230 / 19772, fn nodes 6422, vocab 26061, lexical edges 86689, structural 82716; deg L [10, 32, 192], H [21, 92, 1944]; bridge 660 of 983 pool items
+  2026-11-10 144bb6bc nodes 15133 / 19710, fn nodes 6384, vocab 25975, lexical edges 86074, structural 82596; deg L [10, 32, 185], H [21, 93, 1944]; bridge 659 of 978 pool items
+  2026-11-11 d1013600 nodes 16587 / 20784, fn nodes 6803, vocab 27383, lexical edges 94454, structural 84685; deg L [10, 32, 203], H [22, 93, 1944]; bridge 716 of 1063 pool items
+  2026-11-13 758bca15 nodes 16925 / 21118, fn nodes 6803, vocab 27641, lexical edges 96452, structural 85981; deg L [10, 33, 206], H [22, 94, 1944]; bridge 722 of 1083 pool items
+  2026-11-15 f3a508f1 nodes 21124 / 24696, fn nodes 7548, vocab 30886, lexical edges 120840, structural 95943; deg L [10, 34, 258], H [22, 96, 1942]; bridge 779 of 1232 pool items
+  2026-11-15 c4b44d0a nodes 22078 / 25643, fn nodes 7597, vocab 31182, lexical edges 126283, structural 101189; deg L [10, 34, 259], H [22, 98, 1944]; bridge 778 of 1236 pool items
+  2026-11-15 0ea7edc9 nodes 22575 / 26140, fn nodes 7597, vocab 31411, lexical edges 128961, structural 103354; deg L [10, 35, 258], H [22, 99, 1944]; bridge 782 of 1251 pool items
+  2026-11-15 81e2fe43 nodes 23177 / 26728, fn nodes 7611, vocab 31616, lexical edges 132305, structural 105052; deg L [10, 34, 258], H [22, 100, 1944]; bridge 789 of 1268 pool items
+  2026-11-15 606c0c83 nodes 22570 / 26135, fn nodes 7597, vocab 31405, lexical edges 128923, structural 103349; deg L [10, 34, 258], H [22, 99, 1944]; bridge 779 of 1246 pool items
+  2026-11-15 35cc08b7 nodes 23175 / 26726, fn nodes 7611, vocab 31610, lexical edges 132294, structural 105050; deg L [10, 34, 258], H [22, 99, 1944]; bridge 787 of 1266 pool items
+  2026-11-24 33825985 nodes 24301 / 27548, fn nodes 8075, vocab 32865, lexical edges 138580, structural 106414; deg L [10, 34, 260], H [22, 98, 1944]; bridge 846 of 1335 pool items
+  2026-11-24 a7b1d9bd nodes 24302 / 27549, fn nodes 8075, vocab 32870, lexical edges 138590, structural 106419; deg L [10, 34, 260], H [22, 101, 1944]; bridge 847 of 1336 pool items
+  2026-11-24 e4913e51 nodes 24322 / 27569, fn nodes 8075, vocab 32880, lexical edges 138698, structural 106461; deg L [10, 34, 260], H [22, 100, 1944]; bridge 850 of 1339 pool items
+  2026-11-24 774d3a54 nodes 24358 / 27606, fn nodes 8075, vocab 32925, lexical edges 138922, structural 106577; deg L [10, 34, 260], H [22, 98, 1944]; bridge 854 of 1343 pool items
+  2026-11-24 cd95974d nodes 25134 / 28179, fn nodes 8376, vocab 33942, lexical edges 143654, structural 107562; deg L [10, 34, 257], H [22, 100, 1946]; bridge 865 of 1355 pool items
+  2026-11-27 478b6ecb nodes 27852 / 30411, fn nodes 8841, vocab 35817, lexical edges 158448, structural 113131; deg L [10, 35, 263], H [22, 100, 1946]; bridge 789 of 1082 pool items
+  2026-11-27 0564f63e nodes 27914 / 30473, fn nodes 8841, vocab 35855, lexical edges 158749, structural 113950; deg L [10, 35, 263], H [23, 100, 1946]; bridge 789 of 1082 pool items
+  2026-11-27 6ace2566 nodes 27844 / 30403, fn nodes 8841, vocab 35814, lexical edges 158419, structural 113116; deg L [10, 35, 263], H [22, 100, 1946]; bridge 788 of 1082 pool items
+  2026-11-29 aacd28d3 nodes 29949 / 32046, fn nodes 9418, vocab 37294, lexical edges 169582, structural 117390; deg L [10, 35, 268], H [23, 102, 1946]; bridge 802 of 1101 pool items
+  2026-11-29 edad6f0a nodes 30072 / 32165, fn nodes 9424, vocab 37335, lexical edges 170129, structural 117644; deg L [10, 35, 269], H [23, 103, 1946]; bridge 803 of 1102 pool items
+  2026-11-29 e210834d nodes 30358 / 32388, fn nodes 9483, vocab 37534, lexical edges 171540, structural 117657; deg L [10, 35, 268], H [23, 103, 1946]; bridge 808 of 1110 pool items
+  2026-11-29 1dbcd069 nodes 29050 / 31367, fn nodes 9111, vocab 36595, lexical edges 164951, structural 116269; deg L [10, 35, 262], H [23, 102, 1946]; bridge 795 of 1095 pool items
+  2026-11-30 87cd6504 nodes 30959 / 32846, fn nodes 9622, vocab 37995, lexical edges 174593, structural 118608; deg L [10, 36, 270], H [23, 102, 1946]; bridge 848 of 1158 pool items
+  2026-11-30 fb058a8e nodes 31651 / 33243, fn nodes 9936, vocab 38748, lexical edges 178376, structural 119229; deg L [10, 36, 269], H [23, 103, 1946]; bridge 882 of 1193 pool items
+  2026-12-01 17e754ef nodes 32069 / 33342, fn nodes 9860, vocab 38957, lexical edges 180777, structural 120368; deg L [10, 36, 270], H [23, 104, 1946]; bridge 900 of 1242 pool items
+  2026-12-03 9069ec18 nodes 33067 / 34027, fn nodes 10227, vocab 39998, lexical edges 186604, structural 121547; deg L [10, 37, 267], H [23, 103, 1946]; bridge 951 of 1308 pool items
+  2026-12-03 dc9d690d nodes 33126 / 34086, fn nodes 10227, vocab 40050, lexical edges 186939, structural 121669; deg L [10, 36, 267], H [23, 103, 1946]; bridge 956 of 1313 pool items
+  2026-12-06 360e3ff4 nodes 33784 / 34759, fn nodes 10296, vocab 40528, lexical edges 190667, structural 123369; deg L [10, 37, 268], H [23, 104, 1946]; bridge 977 of 1351 pool items
+  2026-12-06 a8325fe4 nodes 34170 / 35178, fn nodes 10466, vocab 40877, lexical edges 192946, structural 123774; deg L [10, 37, 268], H [23, 103, 1946]; bridge 990 of 1366 pool items
+  2026-12-07 02cab87f nodes 34369 / 35375, fn nodes 10478, vocab 40993, lexical edges 194073, structural 124080; deg L [10, 37, 269], H [23, 102, 1946]; bridge 1004 of 1390 pool items
+  2026-12-07 62a30d04 nodes 35781 / 36797, fn nodes 10669, vocab 41734, lexical edges 202185, structural 126229; deg L [10, 37, 272], H [23, 103, 1944]; bridge 1031 of 1432 pool items
+  top hubs at 2026-12-07 62a30d04: L [('g:bsd-plan4-daemon-resilience-r3-ef4365a#findings', 272), ('g:bsd-plan26-27-spec-review-r5-3ded49e#findings', 271), ('g:bsd-plan3-task37-r3-b0cc89b#findings', 271), ('g:bsd-plan26-27-spec-confirm-r6-lite-d396317#findings', 270), ('g:bsd-h1c2-r1-cf013d9a#findings', 270), ('g:bsd-bug216-r3-bff34c1#findings', 270), ('g:bsd-impression-anchors#imp-i-did-it-too', 268), ('g:6b-triage#prepass-rows', 171), ('g:bsd-plan5-memory-bridge-r3-a965805#findings', 163), ('fn:grep', 146)]
+    H [('fn:store', 1944), ('fn:root', 1414), ('g:bug_registry', 766), ('fn:main', 754), ('fn:<module>', 674), ('g:bsd-plan4-daemon-resilience-r3-ef4365a#findings', 545), ('g:bsd-plan26-27-spec-review-r5-3ded49e#findings', 543), ('g:bsd-plan3-task37-r3-b0cc89b#findings', 543), ('g:bsd-impression-anchors#imp-i-did-it-too', 543), ('fn:memdir', 542)]
+  bridge median over cuts 802 (range 609-1031)
+
+== per row: class | B0 | S | R1u | SP | SPu | L | H (1/2/4K) | prior rank R1u / L / H
+  31a-spec-r1-B1 | sal | 000 | 000 | 000 | 000 | 000 | 000 | 000 | 322 / 196 / 366
+  31a-spec-r1-B2 | ret | 000 | 011 | 000 | 001 | 000 | 000 | 000 | 134 / 483 / 245
+  31b-spec-r1-B1 | ret | 000 | 000 | 000 | 000 | 000 | 000 | 000 | 569 / 641 / 726
+  31b-spec-r1-B2 | ret | 000 | 011 | 000 | 001 | 000 | 000 | 000 | 46 / 463 / 234
+  t02-r1-B1 | ret | 000 | 000 | 000 | 000 | 000 | 000 | 000 | 348 / 1084 / 439
+  t02-r1-B2 | ret | 000 | 011 | 000 | 001 | 000 | 000 | 000 | 44 / 445 / 238
+  t03-r1-B1 | ret | 001 | 011 | 000 | 001 | 000 | 000 | 000 | 84 / 209 / 198
+  t06-r1-b-1 | sal | 000 | 000 | 001 | 000 | 000 | 000 | 000 | 22 / 983 / 267
+  t06-r1-b-2 | sal | 011 | 000 | 000 | 000 | 001 | 000 | 000 | 608 / 1329 / 134
+  294a-r1-b-1 | ret | 000 | 000 | 000 | 000 | 000 | 000 | 000 | 281 / 1030 / 1216
+  cah-r1-b-1 | ret | 000 | 000 | 011 | 001 | 001 | 000 | 000 | 11 / 51 / 109
+  cah-r1-b-2 | ret | 000 | 000 | 011 | 001 | 001 | 000 | 000 | 11 / 51 / 109
+  t02-r1-S3 | sal | 000 | 000 | 000 | 000 | 000 | 000 | 000 | 104 / 144 / 311
+  315-r1-S4 | ret | 111 | 111 | 000 | 111 | 011 | 000 | 111 | 200 / 184 / 6
+  294a-r1-s-1 | ret | 000 | 000 | 000 | 000 | 000 | 000 | 000 | 382 / 1252 / 1247
+  cah-r1-s-2 | sal | 001 | 000 | 000 | 000 | 000 | 000 | 000 | 463 / 273 / 134
+  t08-r1-S2 | ret | 000 | 000 | 000 | 000 | 000 | 000 | 000 | 865 / 839 / 975
+  t03-r1-S3 | sal | 111 | 111 | 000 | 111 | 011 | 000 | 000 | 271 / 1152 / 75
+  b318-r1-B1 | ret | 000 | 000 | 011 | 001 | 001 | 001 | 000 | 11 / 18 / 49
+  311r6-r1-B2 | ret | 000 | 000 | 000 | 000 | 000 | 000 | 000 | 264 / 133 / 350
+  i1e-r1-B2 | sal | 000 | 000 | 000 | 000 | 000 | 000 | 000 | 126 / 775 / 987
+  311-r1-B1 | sal | 000 | 000 | 011 | 001 | 001 | 000 | 001 | 10 / 41 / 31
+  h1c2-r1-B1 | sal | 000 | 000 | 111 | 111 | 111 | 011 | 001 | 1 / 7 / 15
+  267e-B6 | ret | 000 | 000 | 000 | 000 | 000 | 000 | 000 | 49 / 531 / 544
+  267-B5 | sal | 000 | 000 | 000 | 000 | 000 | 000 | 000 | 49 / 531 / 544
+  0904-B2 | sal | 000 | 000 | 000 | 000 | 000 | 111 | 111 | 69 / 1 / 2
+  0910-B1 | ret | 000 | 001 | 000 | 000 | 000 | 000 | 000 | 67 / 79 / 42
+  0930-B3 | sal | 000 | 011 | 000 | 001 | 000 | 000 | 000 | 326 / 638 / 687
+  0902-r1-B1 | sal | 000 | 000 | 001 | 000 | 000 | 111 | 111 | 21 / 3 / 4
+  bug-286 | ret | 000 | 000 | 000 | 000 | 000 | 000 | 000 | 587 / 341 / 449
+  bug-278 | ret | 111 | 111 | 000 | 011 | 011 | 000 | 111 | 138 / 305 / 8
+  bug-171 | sal | 000 | 000 | 000 | 000 | 000 | 000 | 000 | 738 / 298 / 189
+  bug-285 | sal | 000 | 000 | 001 | 000 | 000 | 000 | 000 | 18 / 390 / 670
+  bug-254 | ret | 000 | 000 | 011 | 001 | 001 | 000 | 000 | 12 / 82 / 113
+  bug-208 | ret | 000 | 000 | 001 | 000 | 000 | 000 | 000 | 29 / 160 / 385
+  bug-199 | ret | 000 | 000 | 111 | 111 | 111 | 111 | 111 | 3 / 2 / 2
+  bug-253 | ret | 000 | 000 | 000 | 000 | 000 | 000 | 000 | 75 / 814 / 962
+  bug-198 | ret | 000 | 011 | 000 | 001 | 000 | 000 | 000 | 65 / 370 / 147
+  bug-200 | ret | 000 | 001 | 000 | 000 | 000 | 000 | 000 | 45 / 205 / 202
+  bug-224 | ret | 111 | 111 | 000 | 111 | 111 | 000 | 011 | 538 / 787 / 12
+  bug-563 | ret | 000 | 000 | 000 | 000 | 000 | 000 | 000 | 824 / 473 / 692
+  bug-564 | ret | 011 | 011 | 000 | 001 | 001 | 000 | 000 | 243 / 886 / 132
+  bug-565 | ret | 000 | 000 | 001 | 000 | 000 | 000 | 000 | 25 / 98 / 129
+  bug-575 | sal | 000 | 000 | 000 | 000 | 000 | 000 | 000 | 103 / 115 / 206
+  bug-634 | sal | 000 | 000 | 111 | 111 | 111 | 001 | 011 | 1 / 16 / 8
+  bug-649 | ret | 000 | 000 | 000 | 000 | 000 | 000 | 000 | 132 / 721 / 936
