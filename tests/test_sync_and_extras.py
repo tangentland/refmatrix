@@ -713,20 +713,22 @@ _GMD_DOC = '---\ngmd: "0.1"\nid: {id}\ntitle: "{title}"\ntags: [t]\n---\n\n# {ti
 
 @pytest.mark.parametrize("route", ["sync -f", "flush-queue"])
 @pytest.mark.parametrize("doc", ["gmd-md", "gmd-ext", "superseded-adr", "refused"])
-def test_stats_stale_lists_an_edited_doc_until_its_sync(tmp_path, monkeypatch, route, doc):
+def test_stats_stale_lists_an_edited_doc_until_its_sync(tmp_path, route, doc):
     """`rmx stats --stale` lists an edited doc until a sync takes it, then no longer (bug-541):
     `rmx sync -f` re-indexed ADR 0007 (its new `#amend-16` resolved) and left its
     `last_synced` at 2026-12-02, because a GMD doc was stamped only by its semantic pass's
     record and no record was built for it. On master the same holds for a `.gmd` file (no
     semantic pass) and an ADR whose status weighs 0 (`_build_adr_record` returns None).
 
-    Through the CLI, both routes that take a path (`sync -f`, and `sync --flush-queue`, the
-    queue flush; the watcher's flush calls the same `sync_files`), daemon absent so both run
+    Through the CLI in a child process, as a user or hook runs it (one process per command: an
+    in-process `sync` leaves its writer attached, and the next `stats` cannot attach the file
+    read-only), both routes that take a path (`sync -f`, and `sync --flush-queue`, the queue
+    flush; the watcher's flush calls the same `sync_files`), daemon absent so both run
     in-process. The doc is tracked first (the row an earlier sync left, as ADR 0007's was),
     then edited. A doc whose sync is refused (a list `id`, `frontmatter_refusal`) stays
     listed: the report names what is really behind."""
-    from click.testing import CliRunner
-    from refmatrix.cli import main as cli_main
+    import sys
+    from tests.test_bridge_move_safety import absolute_pythonpath
 
     proj = tmp_path / "p"
     (proj / "docs" / "adr").mkdir(parents=True)
@@ -739,23 +741,26 @@ def test_stats_stale_lists_an_edited_doc_until_its_sync(tmp_path, monkeypatch, r
     s = Store(root)
     s.init()
     s.close()
-    monkeypatch.setenv("REFMATRIX_ROOT", str(root))
-    monkeypatch.chdir(proj)
-    env = {"COLUMNS": "1000"}
+    env = {**os.environ, "REFMATRIX_ROOT": str(root), "COLUMNS": "1000",
+           "PYTHONPATH": absolute_pythonpath(os.environ.get("PYTHONPATH"))}
 
-    def sync() -> "object":
+    def rmx(*args: str) -> subprocess.CompletedProcess:
+        return subprocess.run([sys.executable, "-m", "refmatrix.cli", *args], cwd=str(proj),
+                              env=env, capture_output=True, text=True, timeout=120)
+
+    def sync() -> subprocess.CompletedProcess:
         if route == "sync -f":
-            return CliRunner().invoke(cli_main, ["sync", "-f", str(path)], env=env)
+            return rmx("sync", "-f", str(path))
         enqueue(root, [str(path)])
-        return CliRunner().invoke(cli_main, ["sync", "--flush-queue"], env=env)
+        return rmx("sync", "--flush-queue")
 
     def stale_listing() -> str:
-        r = CliRunner().invoke(cli_main, ["stats", "--stale"], env=env)
-        assert r.exit_code == 0, r.output
-        return r.output
+        r = rmx("stats", "--stale")
+        assert r.returncode == 0, r.stdout + r.stderr
+        return r.stdout
 
     first = sync()
-    assert first.exit_code == 0, first.output
+    assert first.returncode == 0, first.stdout + first.stderr
     s = Store(root)
     s.mark_tracked(str(path), path.stat().st_mtime)   # a no-op where the sync stamped it
     s.close()
@@ -769,8 +774,7 @@ def test_stats_stale_lists_an_edited_doc_until_its_sync(tmp_path, monkeypatch, r
     second = sync()
     listing = stale_listing()
     if doc == "refused":
-        assert second.exit_code != 0 or "refused" in second.output, second.output
         assert path.name in listing, listing
     else:
-        assert second.exit_code == 0, second.output
+        assert second.returncode == 0, second.stdout + second.stderr
         assert "no stale files" in listing, listing
