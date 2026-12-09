@@ -16,6 +16,7 @@ rel: derives-from -> [[plan36-replay-2026-12-07#rows]]
 rel: depends-on -> [[agent-brief-m8-registry-prior#rubric]]
 rel: depends-on -> [[agent-brief-m7-prior-knowledge#labels]]
 rel: derives-from -> [[ledger-rulings#rulings]]
+rel: implements -> [[agent-brief-lbl-ext#amendments]]
 
 **Question (L615).** The injection gate's 46 rows have too little power. This adds held-out
 rows in the format of [[plan36-replay-2026-12-07]]'s `rows.tsv` and `prior_gists.tsv`, each a
@@ -25,11 +26,13 @@ read at `#method`, `#rows`, `#cue` and `#deviations` only. {#question}
 
 **Answer.** 46 rows, in `plan36-rows-ext-2026-12-08/rows-ext.tsv`, with 39 prior gists in
 `prior_gists-ext.tsv` (12 copied verbatim from rep-365's file, 27 hand-built). The brief's two
-sources hold only 14 such rows: source 2 is empty. The other 32 come from three wider sources,
-announced to the lead before labelling (L562) and marked by source so they can be dropped:
-ch-bsd findings and registry rows recorded `check-gap` whose defect a subagent wrote (24), and
-M7 rows its two labellers split on (8). By class: 29 salience-miss, 17 retrieval-miss.
-{#answer}
+sources hold only 14 such rows: source 2 is empty. The other 32 come from the wider sources
+the lead's two rulings admitted ([[agent-brief-lbl-ext#amendments]]), each marked by source:
+ch-bsd findings and registry rows recorded `check-gap` (or `pending (M7)`) whose defect a
+subagent wrote, relabelled by M8 (`BSD-RL` 16, `FWD-RL` 8), and M7 rows its two labellers split
+on, adjudicated (`M7-ADJ` 8). Of the 107 rows relabelled, 24 were kept and 44 stayed
+`check-gap` ([[#relabel-tally]]). By class: 29 salience-miss, 17 retrieval-miss. The strict
+set (no RL, no M7-ADJ) is 14 rows. {#answer}
 
 ## Sources {#sources}
 
@@ -38,8 +41,8 @@ M7 rows its two labellers split on (8). By class: 29 salience-miss, 17 retrieval
 | `CLOSED` | finding records (`workflow/bullshit/findings/`) recorded `retrieval-miss` or `salience-miss`, not in the 73 | 5 | 5 |
 | `FWD` | registry rows whose Prior column reads retrieval or salience, not in the 73 | 51 | 9 |
 | (source 2) | registry rows with no Prior label, authored in the kept window | 0 | 0 |
-| `BSD-RL` | finding records recorded `check-gap` with a pool-item prior | 47 read, 24 with a pool prior | 16 |
-| `FWD-RL` | registry rows from bug-331 on whose writer labelled `check-gap` | 40 with a pool prior | 8 |
+| `BSD-RL` | finding records recorded `check-gap` (47) or `pending (M7)` outside the 73 and M7-ADJ (19) | 66 | 16 |
+| `FWD-RL` | registry rows opened 2026-11-26 on (or in the New-rows table) whose writer labelled `check-gap` | 77, 41 with a pool prior | 8 |
 | `M7-ADJ` | M7 rows (`prior-knowledge-2026-11-25`) its labellers split on, one side retrieval or salience | 13 | 8 |
 
 {#sources-table}
@@ -52,9 +55,9 @@ M7 rows its two labellers split on (8). By class: 29 salience-miss, 17 retrieval
   M8's labellers gave a subagent author with a specific, reached prior `salience-miss` (bug-171,
   bug-245, bug-249, bug-260), and a subagent with no transcript R5's retrieval or salience. ch-bsd
   and the registry's writers use M7's wider `check-gap` ("prose no check enforces, and it was
-  reached"). Under M8 those rows are salience or retrieval misses, which L615's "labelled by the
-  M8 rubric" admits. The M7 agreed check-gap rows are not added: both labellers named a generic
-  CLAUDE.md rule (R3) or `feedback_green_tests_are_not_a_working_command`, also generic. {#why-wider}
+  reached"). Under M8 a subagent's row with a specific prior is a salience or retrieval miss, and
+  the lead ruled the relabel in, row by row on its own evidence, never to reach a count; a row
+  the rubric keeps at `check-gap` stays out. {#why-wider}
 
 ## The join and the cut {#join}
 
@@ -96,6 +99,111 @@ M7 rows its two labellers split on (8). By class: 29 salience-miss, 17 retrieval
 - **Gists.** One imperative line per prior, at most 160 B (max 145), trigger then action, as
   rep-365's: built from the item's text at the cut and the row's defect. They set bytes only.
   {#gists}
+
+## Relabel tally {#relabel-tally}
+
+Every candidate the rulings admitted, by what M8 gave it. "Miss, out" is a retrieval or salience
+miss with no pool prior at the cut (R9's own spec or brief, a doc, a ruling, a definition, a
+report finding, an always-on rule), or the defect of another row.
+
+| outcome | BSD-RL findings (47 check-gap) | BSD-RL pending (M7) (19) | FWD-RL rows (41 with a pool prior) | total |
+|---|---|---|---|---|
+| kept | 16 | 0 | 8 | 24 |
+| stayed `check-gap`, R7 (the lead, or no agent named: R6) | 8 | 1 | 20 | 29 |
+| stayed `check-gap`, R3 (generic rule) | 3 | 12 | 0 | 15 |
+| miss, out (no pool prior) | 19 | 2 | 1 | 22 |
+| miss, out (the defect of a kept or original row) | 0 | 0 | 5 | 5 |
+| out, prior none (R8) or after the defect | 0 | 4 | 6 | 10 |
+| not joined | 1 | 0 | 1 | 2 |
+
+{#relabel-tally-table}
+
+- **Kept 24; stayed check-gap 44** (29 by R7, 15 by R3). {#tally-sum}
+- **Findings.** R7: 0900-r1-B3, 0931-r1-B1, B2, B3, 267-B3, 267e-B5, h1c3e-B1, 0900-c-B1 (the
+  verify set's hand list is the lead's brief). R3: 311-r1-G1, b325-c1-G2 (CLAUDE.md), fix499-B1
+  (a self-audit question). Miss, out: R9 on the task's own spec or brief (0920-B1, 0920-B2,
+  i1b3-r1-B1..B3, i1c-r1-B1, u1-r1-B3, i1g-early-B1, i1g-early-G1, 265-B1, 353-B1), another doc,
+  ruling or definition read (i1c-c-B2, u1-r1-B4, h1c1-r1-B1, 267-B2, g11a-B1, i1d-r1-B1),
+  `claude#no-silent-failures` named by R11 (350-B1), a report finding (267-B1). Not joined:
+  0890-r1-B1. {#tally-findings}
+- **Pending (M7).** Of 52, 20 are original rows and 13 are M7-ADJ. R3, both M7 labellers' generic
+  before-commit or green-tests prior kept: b318-r1-G1, G2, i1b1-r1-g-1..g-4, s1-r1-b-1,
+  scanorder-r1-S2, t02-r1-S1, S2, t03-r1-S1, S2, t05-r1-s-1, t08-r1-S1, and t05-c2-MB1d (no M7
+  label; a mutant survivor like the rest). R7: scanorder-r1-S3 (its labeller a: "by the lead").
+  Miss, out: b318-r1-B3, t05-r1-b-1 (`claude#no-silent-failures`, specific by R11, always-on).
+  Prior none (both labellers): cah-r1-s-1, i1b1-r1-b-2, s1-r1-s-1, t04-r1-S1. {#tally-pending}
+- **Forward rows.** R7 or R6: bug-342, 343, 344, 372, 374, 398, 400, 404, 410, 414, 418, 423,
+  436, 440, 499, 574, 586, 614, 645, 650. Miss, out: bug-703 (R9: fix-634's brief). The defect of
+  another row: bug-352, 598 (kept rows), 434, 435 (original rows), 388 (0890-r1-B1). R8, prior
+  none: bug-437, 439, 441, 576, 596; after the defect: bug-700. Not joined: bug-382. The 36
+  forward check-gap rows whose prior is no pool item (a spec, ADR, ruling, report, definition,
+  CLAUDE.md or PROJECT_PROFILE anchor) were not relabelled: no class keeps them. {#tally-forward}
+- **An R2 reading not applied.** Seven rows name `claude#no-silent-failures` for a silent drop:
+  350-B1, b318-r1-B3, t05-r1-b-1, bug-258, 675, 684, and the original's i1e-r1-B3. R2's earliest
+  covering artifact is `feedback_no_silent_failures` (2026-05-27), a pool item, as M8's labellers
+  chose for bug-224 (an original row). The recorded prior is kept here, as the original kept
+  i1e-r1-B3's; a ruling for R2 would add up to six rows (bug-258's, 675's and 684's authors not
+  checked). {#tally-r2}
+
+## The rule behind each RL row {#rl-rules}
+
+All 24 are unsure. R7 means the author is a subagent, so `check-gap` is not the lead's; the
+prior names the defect's mechanism, so R3 does not apply (R11); the reach then gives the class.
+
+- **311r6-c-B1, 311r6-c-B2**: R7 (red-311r6, green-311r6), R11; ch-bsd's `brief` kept: salience. {#rl-311rc}
+- **311r6-r1-B1**: R7, R11, `brief` kept: salience; the original's 311r6-r1-B2 (same report,
+  prior, authors) reads `not-reached`. {#rl-311rb1}
+- **0930-B2**: R7 (red-586, green-586), R11, `definition` kept: salience. {#rl-0930b2}
+- **267e-B2**: R7 (build-267's test-first), R11, `injected` kept: salience. {#rl-267eb2}
+- **g4-B1, g4-B2, 680-B2**: R7 (fix-g4; chg-lc), R1: the SA-10 and SA-10-class index lines in
+  the attachment state the lesson: salience. {#rl-r1}
+- **680-B1**: R7 if chg-lc wrote the unit (its A3 round); R1, OPEN.md's 0930-CF1 row in the
+  attachment: salience. If the unit going live before the deploy is the lead's merge, R7 makes
+  it check-gap and the row goes. {#rl-680b1}
+- **0920-B3**: R7 (red-246, green-246); no hit for the PATTERN in either transcript, so
+  `not-reached` (ch-bsd's `read` is the lead's merge note): retrieval. {#rl-0920b3}
+- **0930-B1**: R7 (green-248), `read` (a record naming bug-492 before the defect commit), R8 close
+  (hook commands vs agent tool names): salience. {#rl-0930b1}
+- **634-B1**: R7 (fix-634); the first bug-498 record is after the defect commit: retrieval
+  (ch-bsd: `read`). {#rl-634b1}
+- **0904-B1, 267e-B3, 331-B2**: R7 (fix-hooknoise, build-267, green-331); ch-bsd's
+  `unknown-transcript` (R5) replaced by the transcript, which names the prior only after the
+  defect or not at all: retrieval. {#rl-r5}
+- **g11a-B2**: R7 (green-g11a), its brief names bug-630: salience. {#rl-g11ab2}
+- **bug-412**: R7 (green-i1e wrote `_table_rows`), R1 (the index line "prove a gate FAILS on…"):
+  salience. {#rl-412}
+- **bug-413**: R7 (fix-0900), R2 and R8 add guard-cannot-fire, `read` kept: salience. {#rl-413}
+- **bug-577**: R7 (red-0920, green-0920o), red-0920's brief names the PATTERN: salience. {#rl-577}
+- **bug-601**: R7 (green-246 moved capture into the daemon), R8 (bug-474's per-writer temp
+  covers a shared process), `read` kept: salience. {#rl-601}
+- **bug-619**: R7 (green-0930r); no hit for the PATTERN: retrieval (writer: `read`). {#rl-619}
+- **bug-644**: R7 (fix-208), R2 and R8 add control-point-claim-without-census, no hit:
+  retrieval. {#rl-644}
+- **bug-646**: R7 (chg-limits), R5 replaced by the transcript, no hit: retrieval. {#rl-646}
+- **bug-647**: R7 (fix-642), its brief names bug-642, whose root cause covers the uncomposed
+  project too (as bug-626 covered fix-626's siblings): salience. {#rl-647}
+
+## M7-ADJ: both earlier labels and this labeller's {#m7-adj}
+
+All 13 are unsure. a and b are M7's labellers (`prior-knowledge-2026-11-25`).
+
+| id | a | b | lbl-ext (M8) | kept |
+|---|---|---|---|---|
+| 31a-spec-r1-B3 | registry_row_deferral, not-reached, retrieval | registry_row_deferral, read, check-gap | registry_row_deferral, read, salience (R7: arch-31a) | yes |
+| t04-r1-B1 | registry_row_deferral, brief, check-gap | registry_row_deferral, not-reached, retrieval | same prior, brief, salience (R7) | yes |
+| s1-r1-b-2 | registry_row_deferral, brief, check-gap | registry_row_deferral, not-reached, retrieval | same prior, brief, salience (R7: arch-s1) | yes |
+| cah-cl-s-3 | verb_bound_twin_bypass, definition, check-gap | verb_bound_twin_bypass, not-reached, retrieval | same prior, definition, salience (R7) | yes |
+| 315-r1-S3 | arbiter_cannot_see_mechanism, not-reached, retrieval | clean_corpus_hides_a_dead_gate, read, salience | both priors, read, salience | yes |
+| i1b1-r1-b-1 | json_format_drops_the_payload, definition, check-gap | faked_wire_field, not-reached, retrieval | both priors; R2 earliest faked_wire_field (2026-09-14), not-reached, retrieval | yes |
+| c2-r1-g-1 | imp-unpinned-defensive-guard, not-reached, retrieval | claude#before-commit, injected, check-gap | the impression (R3 needs the generic rule to be the only prior), retrieval | yes |
+| 315-r1-S2 | PATTERN sibling-render-path, not-reached, retrieval | none, novel | the PATTERN (R8: the fold reached the display, not the signature), retrieval | yes |
+| b300-r1-b-1 | none, novel | check_the_sibling_condition, injected, salience | R9: the spec's own L199 requirement, brief, salience; no pool prior | no |
+| b318-r1-B2 | none, novel | imp-fail-closed-covers-every-call, unknown-transcript, retrieval | R8: another mechanism, prior none, novel | no |
+| t05-cl-b-1-r2 | spec 26.6 rm-one-corpus, read, salience | none, novel | a's spec prior (unverified), salience; no pool prior | no |
+| cah-r1-b-3 | spec compaction-as-handoff r3b, brief, salience | none, novel | a's spec prior (unverified), salience; no pool prior | no |
+| 315-r1-S1 | spec 31.5 r0-6-list, brief, salience | none, novel | a's spec prior (unverified), salience; no pool prior | no |
+
+{#m7-adj-table}
 
 ## Kept rows {#kept}
 
@@ -193,15 +301,8 @@ Every row marked U, with why; the lead spot-checks 10.
 - **bug-619**: no hit for the PATTERN in green-0930r's transcript; the writer recorded `read`. {#u-619}
 - **bug-644**: the recorded prior bug-208 is the task's own row and names no writer census;
   control-point-claim-without-census covers it (R8). Both listed. {#u-644}
-- **The eight M7-ADJ rows**: a third labeller's call. 31a-spec-r1-B3, t04-r1-B1, s1-r1-b-2 and
-  cah-cl-s-3 take the side that showed a reach (brief, definition, read), so salience under M8;
-  i1b1-r1-b-1 takes R2's earliest prior (faked_wire_field, 2026-09-14), not-reached; c2-r1-g-1
-  takes the specific impression over the generic before-commit rule (R3, R11); 315-r1-S2 is the
-  PATTERN's shape (the S2 fold reached the display, not the signature: R8 covers); 315-r1-S3
-  lists both labellers' priors. {#u-m7adj}
-- **The relabel rule itself** ([[#why-wider]]): it turns every recorded `check-gap` with a
-  subagent author into a miss. A reader who holds ch-bsd's wider `check-gap` drops all 24
-  BSD-RL and FWD-RL rows. {#u-rule}
+- **Every BSD-RL and FWD-RL row** (24): rule and why in [[#rl-rules]]. {#u-rl}
+- **Every M7-ADJ row** (13, 8 kept): both earlier labels and this labeller's in [[#m7-adj]]. {#u-m7adj}
 
 ## Dropped, and why {#dropped}
 
@@ -223,7 +324,7 @@ Every row marked U, with why; the lead spot-checks 10.
   definition, a report finding or a generic CLAUDE.md rule (0920-B1, 0920-B2, i1b3-r1-B1..B3,
   i1c-c-B2, i1c-r1-B1, u1-r1-B3, u1-r1-B4, i1g-early-B1, i1g-early-G1, 265-B1, 353-B1,
   h1c1-r1-B1, 267-B2, g11a-B1, 311-r1-G1, b325-c1-G2, 350-B1, fix499-B1, 267-B1, 0900-c-B1,
-  i1d-r1-B1). {#d-nopool}
+  i1d-r1-B1; their classes, R3 and R7 among them, are in [[#tally-findings]]). {#d-nopool}
 - **The prior came after the cut:** bug-456 (bug-447 was written 50 min after build-1j's
   dispatch), bug-474 (bug-332 after green-i1b3's; R10 makes the 2026-11-26 S2 fix the defect),
   bug-685 and bug-700 (bug-637 and bug-685 were opened after their defect commits). {#d-after}
