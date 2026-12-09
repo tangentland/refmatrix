@@ -131,7 +131,12 @@ what is built. {#before-after-body}
 
 ## Final run {#final-run}
 
-Pending at the time of writing; filled in by the commit that records it. {#final-run-body}
+**Run of record:** `chg-guards-final` at `918d13be` on the mini (`rmxtest1`), with the
+default guards: `test_repo_guards.py` and `test_test_lanes.py`. Line 2 reads `# mini-lane repo
+guards added: 140 by scripts/repo-guards.py (diff 2db3faf3..918d13be: 54 paths changed
+(code+process); 144 of 144 marked guards, 4 already named)`. Tally: **1044 passed, 1 xfailed
+in 1071.06s**, `exit 0`. The run was started in the background and watched in the turn.
+{#final-run-body}
 
 ## Self-audit {#self-audit}
 
@@ -141,7 +146,7 @@ SA-1 real:     scripts/repo-guards.py --explain . HEAD tests/test_repo_guards.py
                guards, 4 already named", each node followed by the path that added it
                (scripts/lane-local.sh (code)); at master 2db3faf3 -> "# no change against master
                at 2db3faf3 (a run of master): every guard, 144 of 144 ..."; the lane's own line 2
-               in the final run's log (#final-run)
+               in chg-guards-final's log, "(diff 2db3faf3..918d13be: 54 paths changed ...)"
 SA-10 power:   N/A: a change, no red run (L413-L415). The guards it adds plant their must-fail
                cases: test_the_label_census_flags_a_planted_label_that_does_not_cover_the_guard
                (9 flagged plants, 1 clean), the _LANE_GUARDS_TEST guard's planted = 1 opt-in
