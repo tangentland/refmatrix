@@ -42,9 +42,10 @@ follow it. {#question}
   equal).
 - **The gist form reproduces the confirmation exactly:** SP reaches 11, 15 and 32 of 89 at 1,
   2 and 4 KB, every row's bits equal to `run-output-confirm-lexical.txt`.
-- **The start block's B is 6 KB** under the lead's and the user's rule (A3), on SP-36.1 and on
-  SP: 8 KB beats 4 KB (SP-36.1 37 against 28, 9 : 0, p = 0.0039), and 8 KB does not beat 6 KB
-  (37 against 32, p = 0.063). 6 KB does not itself beat 4 KB (p = 0.125).
+- **The start block's B is 6 KB** under the addendum's reading of the rule (A3), on SP-36.1 and
+  on SP: 8 KB beats 4 KB (SP-36.1 37 against 28, 9 : 0, p = 0.0039), and 8 KB does not beat
+  6 KB (37 against 32, p = 0.063). 6 KB does not itself beat 4 KB (p = 0.125). If 8 against
+  4 KB is only reported, not part of the rule, **B is 4 KB** ([[#results-a3-list]]).
 - **SP-36.1 (36.1's area table) reaches fewer rows than SP** at every budget (28 against 32 at
   4 KB, 32 against 39 at 6 KB), descriptive.
 
@@ -295,6 +296,12 @@ SP relational 12.6 / 19.1 / 26.0, SP-36.1 28.9 / 43.4 / 57.9, B0 30.8 / 46.5 / 6
 - **B = 6 KB, on SP-36.1 and on SP.** 4 KB is beaten (8 against 4 KB is rejected), and 6 KB is
   not (8 against 6 KB is not). 6 KB is chosen because nothing larger beats it, not because it
   beats 4 KB: SP-36.1 at 6 against 4 KB is 4 : 0, p = 0.125.
+- **The B rule has two readings; they give different answers.** The addendum puts 8 against
+  4 KB in the family and lets it beat 4 KB, as A2 placed it ("in the Holm family"). The lead's
+  A3 message reads "6 vs 4 and 8 vs 6 (8 vs 4 reported)". If 8 against 4 KB is only reported,
+  the family is 8 tests, and no 6-vs-4 or 8-vs-6 test is rejected for SP-36.1 or SP (SP 6 vs
+  4 KB p = 0.016 against a bar of 0.010). **B is then 4 KB** for both. The lead decides which
+  reading the rule meant; the data cannot.
 - **SP-36.1 reaches fewer rows than SP at every budget**: 28 against 32 at 4 KB (0 : 4,
   p = 0.125), 32 against 39 at 6 KB (1 : 8, p = 0.039), 37 against 42 at 8 KB (0 : 5,
   p = 0.063); descriptive, no correction. SP's area map was built with the first 46 rows in
