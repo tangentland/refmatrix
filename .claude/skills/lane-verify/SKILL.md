@@ -5,7 +5,7 @@ title: "lane-verify: run a task's own tests in an isolated lane on a committed s
 tags: [instruction-unit, skill, lane, verify, tests, local]
 metadata:
   node_type: skill
-  version: 5.0.0
+  version: 5.1.0
 name: lane-verify
 description: "Run tests the way this repo does: an isolated lane slot (scripts/lane-mini.sh or scripts/lane-local.sh) on a committed sha; a task runs its own tests, no importer sweep; only its final run (the sha the lead merges) carries the repo guards the lanes add, every earlier run passes LANE_GUARDS=0; re-run only a test that is wrong, insufficient, broken or regressed; verification is the release's full suite; tallies read from the log, failures compared by E line."
 unit:
@@ -55,7 +55,8 @@ names this repo's lanes.
 ## Checklist {#checklist}
 
 1. **An isolated lane, on a committed sha:** `scripts/lane-mini.sh <repo> <ref> <log-name>
-   <files...>` (the Mac mini, preferred) or `scripts/lane-local.sh ...` (this machine). Each
+   <files...>` (the Mac mini first; busy past 2 min, it falls back to the local lane) or
+   `scripts/lane-local.sh ...` (this machine). Each
    slot is its own macOS user; the log lands in `workflow/review-output/<log-name>.log`.
 2. **A task runs its own tests, never a branch full suite:** the tests it added or changed
    (for GREEN, RED's and its own), at its committed sha. No importer sweep. The lanes add
@@ -93,7 +94,10 @@ sits idle until someone messages it (bug-487: red-0904fix sat 2 h with its logs 
 ## Where each run goes {#where}
 
 - `lane-mini.sh`: users `rmxtest1..2` on the mini (`ssh mini`); `rmxtest3` there is the
-  latest-versions canary.
+  latest-versions canary. When both stay busy past `MINI_LANE_WAIT_S` (default 120 s), the run
+  falls back to `lane-local.sh` with the same args, and the local log's head line says
+  `fallback=mini` (bug-720); a run that names its slots (`MINI_LANE_SLOTS`, the nightly) does
+  not fall back.
 - `lane-local.sh`: users `rmxtest1..6` on this machine, in the clone's group of
   `scripts/lane-groups.conf`.
 - The old single lane (`/usr/bin/lockf` on the lane lock) only for tests that need the dev

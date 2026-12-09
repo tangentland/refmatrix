@@ -117,7 +117,8 @@ that writes or reviews a test follows them.
    `scripts/lane-local.sh …` (this machine, local users `rmxtest1..6`, L275). Each slot is its own macOS
    user (own HOME, `~/.refmatrix`, launchd domain, TMPDIR; no write access to the live stores), takes
    the first free slot, and copies the log to `workflow/review-output/<log-name>.log`. Prefer
-   the mini; it keeps load off this machine. The old single lane
+   the mini; it keeps load off this machine, and past a 2-minute wait for its two slots it falls
+   back to a local slot, said on the log's head line (bug-720). The old single lane
    (`/usr/bin/lockf /private/tmp/claude-501/rmx-test-lane.lock`, output tee'd to a log) is only for
    tests that need the dev tree's live `.refmatrix/` (the release gate's `devtree` leg among them).
    The release gate's full suite runs on the isolated `rmxtest7` slot from one direct subagent

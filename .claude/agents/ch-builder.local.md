@@ -33,7 +33,8 @@ code your branch changed is read from the clone's files.
 
 ## Tests: the lanes
 
-- Only through `scripts/lane-mini.sh <repo> <ref> <log-name> <files…>` (the mini, preferred) or
+- Only through `scripts/lane-mini.sh <repo> <ref> <log-name> <files…>` (the mini first; past a 2-minute wait
+  for its two slots it falls back to `lane-local.sh`, said on the log's head line, bug-720) or
   `scripts/lane-local.sh …`, in the clone's group of `scripts/lane-groups.conf`, on a committed
   sha. At most 2 runs at once per agent; never slot 7 (`rmxtest7`), which is the release full
   suite's.

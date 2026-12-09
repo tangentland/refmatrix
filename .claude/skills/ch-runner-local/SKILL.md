@@ -25,7 +25,8 @@ Effort is `medium` by role (L362).
 
 ## The lanes
 
-- `scripts/lane-mini.sh <repo> <ref> <log-name> <files…>` (the mini, preferred) or
+- `scripts/lane-mini.sh <repo> <ref> <log-name> <files…>` (the mini first; past a 2-minute wait
+  for its two slots it falls back to `lane-local.sh`, said on the log's head line, bug-720) or
   `scripts/lane-local.sh …`, in the clone's group of `scripts/lane-groups.conf`, on a committed
   sha. At most 2 runs at once; never slot 7 (`rmxtest7`) except for the release full suite,
   which runs there with `LANE_GROUP=FULL`, one run at a time (`workflow/ORCHESTRATION.md`
