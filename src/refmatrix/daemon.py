@@ -1955,7 +1955,10 @@ class Daemon:
         self._http_socket_bytes: "int | None" = None
         self._http_error: "str | None" = None
         path = self.root / HTTP_SOCKET_NAME
-        host = httpsock.registered_host()
+        # The registered host, importing it when none is (`httpsock.load_host`, the hub's rule
+        # since task 24.3 R1): a daemon run bare, `Daemon(root).serve_forever()` in a test or an
+        # embedding process, served no verbs and said so only in rmxd.log (task 33.2 R13 runs one)
+        host = httpsock.load_host()
         if os.environ.get("RMX_DAEMON_HTTP", "1").strip() == "0":
             self._http_error = "disabled by RMX_DAEMON_HTTP=0"
         elif self.memory_only:
@@ -2915,6 +2918,16 @@ class Daemon:
         wake = self._retention_wake = _t.Event()
         retention.install(self.root, log=self._log, wake=wake)
         last_full: "list[float | None]" = [None]
+        # D2 point 2 (c), the first run's split: the live file over twice the segment size is
+        # renamed to `<class>.rotating` now, before the socket binds, so every row appended
+        # from here on (the launcher's own `cli.log` row among them) lands in the fresh live
+        # file; the split itself runs on the tick thread at once (the wake below)
+        try:
+            for cls in retention.begin_splits(self.root):
+                self._log(f"telemetry split begun: {cls} renamed to {cls}.rotating")
+        except Exception as exc:  # noqa: BLE001 -- said; the tick retries the split
+            self._log(f"telemetry split could not begin: {type(exc).__name__}: {exc}")
+        wake.set()
 
         def _retention(full_due: bool) -> None:
             full = full_due and (last_full[0] is None

@@ -806,11 +806,36 @@ def full_run(root: Path) -> "dict[str, dict]":
     return report
 
 
+def begin_splits(root: Path) -> "list[str]":
+    """D2 point 2 (c)'s first step at the daemon's start: each live file over twice the segment
+    size is renamed to `<class>.rotating` (under its lock; a rename only). Returns the classes."""
+    out = []
+    seg = segment_bytes()
+    for cls in CLASSES:
+        live = Path(root) / cls
+        with jsonl_ledger.locked(live):
+            try:
+                size = live.stat().st_size
+            except FileNotFoundError:
+                continue
+            if size > 2 * seg and not jsonl_ledger.split_in_flight(live):
+                os.rename(live, jsonl_ledger.rotating_path(live))
+                out.append(cls)
+    return out
+
+
 def tick(root: Path, *, full: bool) -> None:
-    """The daemon tick's retention step: a full run when due, then every event not yet done.
-    Raises only for a state it cannot read (the caller logs it)."""
+    """The daemon tick's retention step: a full run when due (else any split in flight is
+    finished), then every event not yet done. Raises only for a state it cannot read (the
+    caller logs it)."""
+    root = Path(root)
     if full:
         full_run(root)
+    else:
+        for cls in CLASSES:
+            if jsonl_ledger.split_in_flight(root / cls):
+                for p in _split(root, cls):
+                    dispatch(root, cls, p, "size")
     dispatch_pending(root)
 
 
