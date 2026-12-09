@@ -42,6 +42,11 @@ follow it. {#question}
   equal).
 - **The gist form reproduces the confirmation exactly:** SP reaches 11, 15 and 32 of 89 at 1,
   2 and 4 KB, every row's bits equal to `run-output-confirm-lexical.txt`.
+- **The start block's B is 6 KB** under the lead's and the user's rule (A3), on SP-36.1 and on
+  SP: 8 KB beats 4 KB (SP-36.1 37 against 28, 9 : 0, p = 0.0039), and 8 KB does not beat 6 KB
+  (37 against 32, p = 0.063). 6 KB does not itself beat 4 KB (p = 0.125).
+- **SP-36.1 (36.1's area table) reaches fewer rows than SP** at every budget (28 against 32 at
+  4 KB, 32 against 39 at 6 KB), descriptive.
 
 {#answer-list}
 
@@ -250,6 +255,57 @@ Run outputs: `plan36-structure-2026-12-08/run-output-lessonfmt.txt` and
 
 {#results-lesson-list}
 
+### The start block at 1 to 8 KB (A1-A3) {#results-a3}
+
+`run-output-startblock.txt`. The checks hold: SP 11, 15, 32 and SP relational 5, 8, 15 at 1, 2,
+4 KB as above, and B0 5, 11, 17 as the confirmation's. {#results-a3-lead}
+
+| arm | 1 KB | 2 KB | 4 KB | 6 KB | 8 KB | new rows (of 43) at 4 / 6 / 8 KB |
+|---|---|---|---|---|---|---|
+| SP | 11 | 15 | 32 [0.27, 0.46] | 39 [0.34, 0.54] | 42 [0.37, 0.57] | 13 / 16 / 16 |
+| SP relational | 5 | 8 | 15 [0.10, 0.26] | 18 [0.13, 0.30] | 27 [0.22, 0.41] | 8 / 9 / 11 |
+| SP-36.1 | 10 | 13 | 28 [0.23, 0.42] | 32 [0.27, 0.46] | 37 [0.32, 0.52] | 11 / 13 / 14 |
+| B0 | 5 | 11 | 17 [0.12, 0.28] | 27 [0.22, 0.41] | 36 [0.31, 0.51] | 9 / 15 / 22 |
+
+{#results-a3-table}
+
+Mean bytes filled per author's block at 1, 2, 4, 6 and 8 KB: SP 939, 1,966, 4,021, 6,074,
+8,125; SP relational 846, 1,879, 3,945, 5,986, 8,054; SP-36.1 942, 1,963, 4,015, 6,068, 8,119;
+B0 940, 1,970, 4,027, 6,064, 8,110. Mean items held at 4 / 6 / 8 KB: SP 28.7 / 43.6 / 58.3,
+SP relational 12.6 / 19.1 / 26.0, SP-36.1 28.9 / 43.4 / 57.9, B0 30.8 / 46.5 / 62.8.
+{#results-a3-bytes}
+
+| B family, Holm at 0.05 | larger : smaller only | p | bar | result |
+|---|---|---|---|---|
+| B0 8 vs 4 KB | 19 : 0 | < 0.00001 | 0.0042 | larger beats |
+| SP relational 8 vs 4 KB | 12 : 0 | 0.00049 | 0.0045 | larger beats |
+| SP 8 vs 4 KB | 10 : 0 | 0.0020 | 0.0050 | larger beats |
+| B0 6 vs 4 KB | 10 : 0 | 0.0020 | 0.0056 | larger beats |
+| SP relational 8 vs 6 KB | 9 : 0 | 0.0039 | 0.0063 | larger beats |
+| SP-36.1 8 vs 4 KB | 9 : 0 | 0.0039 | 0.0071 | larger beats |
+| B0 8 vs 6 KB | 9 : 0 | 0.0039 | 0.0083 | larger beats |
+| SP 6 vs 4 KB | 7 : 0 | 0.016 | 0.0100 | not rejected |
+| SP-36.1 8 vs 6 KB | 5 : 0 | 0.063 | 0.0125 | not rejected |
+| SP-36.1 6 vs 4 KB | 4 : 0 | 0.125 | 0.0167 | not rejected |
+| SP 8 vs 6 KB | 3 : 0 | 0.250 | 0.0250 | not rejected |
+| SP relational 6 vs 4 KB | 3 : 0 | 0.250 | 0.0500 | not rejected |
+
+{#results-a3-family}
+
+- **B = 6 KB, on SP-36.1 and on SP.** 4 KB is beaten (8 against 4 KB is rejected), and 6 KB is
+  not (8 against 6 KB is not). 6 KB is chosen because nothing larger beats it, not because it
+  beats 4 KB: SP-36.1 at 6 against 4 KB is 4 : 0, p = 0.125.
+- **SP-36.1 reaches fewer rows than SP at every budget**: 28 against 32 at 4 KB (0 : 4,
+  p = 0.125), 32 against 39 at 6 KB (1 : 8, p = 0.039), 37 against 42 at 8 KB (0 : 5,
+  p = 0.063); descriptive, no correction. SP's area map was built with the first 46 rows in
+  view, so the comparison favours SP.
+- **B0 grows the most with bytes** (17, 27, 36 at 4, 6, 8 KB) and at 8 KB reaches more of the
+  new rows than SP (22 against 16 of 43).
+- The relational form stays far behind at 6 and 8 KB (18 against 39, 27 against 42; never a
+  row the gist form misses).
+
+{#results-a3-list}
+
 ### The structure blocks {#results-struct}
 
 Reach with Wilson 95% intervals; the SA-3 set is 24 events, the lint set 6 rows.
@@ -320,6 +376,10 @@ smallest p is 0.125 (SA-3 O relational vs N, 4 KB). {#results-gate-note}
   against it is 4 : 1 (p = 0.375) and O gist 0 : 1. The decision does not change.
 - The `replay` and `arms` stages were re-run before the pre-registration to rebuild their
   inputs ([[#prereg-known-list]]); no other stage was run.
+- **A1 and A2 missed the first pre-registration.** They were in the brief before `1220dac2`
+  but not read until after the first results; they and A3 entered as the dated addendum
+  [[#prereg-a3]] (`069d98b3`), which names what had been seen. SP-36.1 and every 6 and 8 KB arm
+  ran only after it.
 
 {#deviations-list}
 
@@ -349,6 +409,8 @@ smallest p is 0.125 (SA-3 O relational vs N, 4 KB). {#results-gate-note}
 ## Files {#files}
 
 - `plan36-structure-2026-12-08/lessonfmt.py`: the lesson block in both forms on the 89 rows.
+- `plan36-structure-2026-12-08/startblock.py`, `run-output-startblock.txt`: A1-A3, the start
+  block's arms at 1 to 8 KB, the B family and the B rule.
 - `plan36-structure-2026-12-08/structblocks.py`: the structure blocks, the reach rule, the tests.
 - `plan36-structure-2026-12-08/sa3_rows.py`, `lint_scan.py`, `lint_fix.py`, `lint_rows.py`:
   the row builders; `sa3-rows.tsv`, `lint-rows.tsv`: the row sets (ids, shas and paths).

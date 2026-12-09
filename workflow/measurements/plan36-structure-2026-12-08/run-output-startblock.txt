@@ -1,0 +1,145 @@
+rows in pool 89 (new 43)
+== reach (Wilson 95%); new rows; mean bytes filled per author-block; mean items
+  SP       1K: 11/89 [0.07,0.21]; new 5/43; bytes mean 939; items mean 6.3
+  SP       2K: 15/89 [0.10,0.26]; new 8/43; bytes mean 1966; items mean 13.7
+  SP       4K: 32/89 [0.27,0.46]; new 13/43; bytes mean 4021; items mean 28.7
+  SP       6K: 39/89 [0.34,0.54]; new 16/43; bytes mean 6074; items mean 43.6
+  SP       8K: 42/89 [0.37,0.57]; new 16/43; bytes mean 8125; items mean 58.3
+  SP-rel   1K: 5/89 [0.02,0.12]; new 2/43; bytes mean 846; items mean 2.8
+  SP-rel   2K: 8/89 [0.05,0.17]; new 4/43; bytes mean 1879; items mean 6.1
+  SP-rel   4K: 15/89 [0.10,0.26]; new 8/43; bytes mean 3945; items mean 12.6
+  SP-rel   6K: 18/89 [0.13,0.30]; new 9/43; bytes mean 5986; items mean 19.1
+  SP-rel   8K: 27/89 [0.22,0.41]; new 11/43; bytes mean 8054; items mean 26.0
+  SP-36.1  1K: 10/89 [0.06,0.19]; new 4/43; bytes mean 942; items mean 6.4
+  SP-36.1  2K: 13/89 [0.09,0.23]; new 5/43; bytes mean 1963; items mean 13.8
+  SP-36.1  4K: 28/89 [0.23,0.42]; new 11/43; bytes mean 4015; items mean 28.9
+  SP-36.1  6K: 32/89 [0.27,0.46]; new 13/43; bytes mean 6068; items mean 43.4
+  SP-36.1  8K: 37/89 [0.32,0.52]; new 14/43; bytes mean 8119; items mean 57.9
+  B0       1K: 5/89 [0.02,0.12]; new 3/43; bytes mean 940; items mean 7.1
+  B0       2K: 11/89 [0.07,0.21]; new 6/43; bytes mean 1970; items mean 15.1
+  B0       4K: 17/89 [0.12,0.28]; new 9/43; bytes mean 4027; items mean 30.8
+  B0       6K: 27/89 [0.22,0.41]; new 15/43; bytes mean 6064; items mean 46.5
+  B0       8K: 36/89 [0.31,0.51]; new 22/43; bytes mean 8110; items mean 62.8
+== check: SP and SP-rel at 1/2/4K against run-output-lessonfmt.txt, B0 against the confirmation's 5/11/17
+  B0: (5, 11, 17) expected (5, 11, 17) -> same
+  SP: (11, 15, 32) expected (11, 15, 32) -> same
+  SP-rel: (5, 8, 15) expected (5, 8, 15) -> same
+== B family (pre-registered A3), Holm at 0.05: larger vs smaller budget, same arm
+  SP 6K vs 4K: 39 vs 32; larger only 7, smaller only 0, both 32; p = 0.01562, bar 0.0100 -> not rejected
+  SP 8K vs 6K: 42 vs 39; larger only 3, smaller only 0, both 39; p = 0.25000, bar 0.0250 -> not rejected
+  SP 8K vs 4K: 42 vs 32; larger only 10, smaller only 0, both 32; p = 0.00195, bar 0.0050 -> larger beats
+  SP-rel 6K vs 4K: 18 vs 15; larger only 3, smaller only 0, both 15; p = 0.25000, bar 0.0500 -> not rejected
+  SP-rel 8K vs 6K: 27 vs 18; larger only 9, smaller only 0, both 18; p = 0.00391, bar 0.0063 -> larger beats
+  SP-rel 8K vs 4K: 27 vs 15; larger only 12, smaller only 0, both 15; p = 0.00049, bar 0.0045 -> larger beats
+  SP-36.1 6K vs 4K: 32 vs 28; larger only 4, smaller only 0, both 28; p = 0.12500, bar 0.0167 -> not rejected
+  SP-36.1 8K vs 6K: 37 vs 32; larger only 5, smaller only 0, both 32; p = 0.06250, bar 0.0125 -> not rejected
+  SP-36.1 8K vs 4K: 37 vs 28; larger only 9, smaller only 0, both 28; p = 0.00391, bar 0.0071 -> larger beats
+  B0 6K vs 4K: 27 vs 17; larger only 10, smaller only 0, both 17; p = 0.00195, bar 0.0056 -> larger beats
+  B0 8K vs 6K: 36 vs 27; larger only 9, smaller only 0, both 27; p = 0.00391, bar 0.0083 -> larger beats
+  B0 8K vs 4K: 36 vs 17; larger only 19, smaller only 0, both 17; p = 0.00000, bar 0.0042 -> larger beats
+== B (SP-36.1, deciding): 6 KB (4K beaten True, 6K beaten False)
+== B (SP, beside it): 6 KB (4K beaten True, 6K beaten False)
+== SP-36.1 vs SP, paired exact McNemar, descriptive (A1)
+  1K: SP-36.1 10 vs SP 11; SP-36.1 only 3, SP only 4, both 7; p = 1.00000
+    SP-36.1 only: ['315-r1-S2', '331-B1', 'bug-278']; SP only: ['315-r1-S3', 'bug-412', 't03-r1-S3', 't04-r1-B1']
+  2K: SP-36.1 13 vs SP 15; SP-36.1 only 2, SP only 4, both 11; p = 0.68750
+    SP-36.1 only: ['bug-564', 't03-r1-B1']; SP only: ['315-r1-S3', 'bug-412', 't03-r1-S3', 't04-r1-B1']
+  4K: SP-36.1 28 vs SP 32; SP-36.1 only 0, SP only 4, both 28; p = 0.12500
+    SP-36.1 only: []; SP only: ['0930-B3', '315-r1-S3', 'bug-412', 't03-r1-S3']
+  6K: SP-36.1 32 vs SP 39; SP-36.1 only 1, SP only 8, both 31; p = 0.03906
+    SP-36.1 only: ['0910-B1']; SP only: ['0902-r1-B1', '0930-B3', '315-r1-S3', 'bug-200', 'bug-412', 'g4-B2', 't03-r1-S3', 't06-r1-b-1']
+  8K: SP-36.1 37 vs SP 42; SP-36.1 only 0, SP only 5, both 37; p = 0.06250
+    SP-36.1 only: []; SP only: ['0930-B3', '315-r1-S3', 'bug-200', 'bug-412', 't03-r1-S3']
+== relational vs gist at 6 and 8 KB, descriptive
+  6K: rel 18 vs gist 39; rel only 0, gist only 21; p = 0.00000
+  8K: rel 27 vs gist 42; rel only 0, gist only 15; p = 0.00006
+== per row: SP | SP-rel | SP-36.1 | B0 (1/2/4/6/8K)
+  31a-spec-r1-B1 | 00000 | 00000 | 00000 | 00000
+  31a-spec-r1-B2 | 00111 | 00000 | 00111 | 00011
+  31b-spec-r1-B1 | 00000 | 00000 | 00000 | 00000
+  31b-spec-r1-B2 | 00111 | 00001 | 00111 | 00011
+  t02-r1-B1 | 00000 | 00000 | 00000 | 00001
+  t02-r1-B2 | 00111 | 00000 | 00111 | 00011
+  t03-r1-B1 | 00111 | 00001 | 01111 | 00111
+  t06-r1-b-1 | 00011 | 00000 | 00001 | 00000
+  t06-r1-b-2 | 00000 | 00000 | 00000 | 01111
+  294a-r1-b-1 | 00000 | 00000 | 00000 | 00000
+  cah-r1-b-1 | 00111 | 00001 | 00111 | 00000
+  cah-r1-b-2 | 00111 | 00001 | 00111 | 00000
+  t02-r1-S3 | 00000 | 00000 | 00000 | 00000
+  315-r1-S4 | 11111 | 00111 | 11111 | 01111
+  294a-r1-s-1 | 00000 | 00000 | 00000 | 00000
+  cah-r1-s-2 | 00000 | 00000 | 00000 | 00111
+  t08-r1-S2 | 00000 | 00000 | 00000 | 00000
+  t03-r1-S3 | 11111 | 00111 | 00000 | 11111
+  b318-r1-B1 | 00111 | 00011 | 00111 | 00000
+  311r6-r1-B2 | 00000 | 00000 | 00000 | 00000
+  i1e-r1-B2 | 00000 | 00000 | 00000 | 00000
+  311-r1-B1 | 00111 | 00011 | 00111 | 00000
+  h1c2-r1-B1 | 11111 | 11111 | 11111 | 00000
+  267e-B6 | 00000 | 00000 | 00000 | 00000
+  267-B5 | 00000 | 00000 | 00000 | 00000
+  0904-B2 | 00000 | 00000 | 00000 | 00000
+  0910-B1 | 00001 | 00000 | 00011 | 00001
+  0930-B3 | 00111 | 00001 | 00000 | 00000
+  0902-r1-B1 | 00011 | 00000 | 00001 | 00000
+  bug-286 | 00000 | 00000 | 00000 | 00000
+  bug-278 | 01111 | 00111 | 11111 | 01111
+  bug-171 | 00000 | 00000 | 00000 | 00000
+  bug-285 | 00011 | 00000 | 00011 | 00000
+  bug-254 | 00111 | 00001 | 00111 | 00000
+  bug-208 | 00001 | 00000 | 00001 | 00000
+  bug-199 | 11111 | 11111 | 11111 | 00000
+  bug-253 | 00000 | 00000 | 00000 | 00000
+  bug-198 | 00111 | 00000 | 00111 | 00011
+  bug-200 | 00011 | 00000 | 00000 | 00000
+  bug-224 | 11111 | 01111 | 11111 | 11111
+  bug-563 | 00000 | 00000 | 00000 | 00000
+  bug-564 | 00111 | 00001 | 01111 | 00111
+  bug-565 | 00001 | 00000 | 00001 | 00000
+  bug-575 | 00000 | 00000 | 00000 | 00000
+  bug-634 | 11111 | 11111 | 11111 | 00000
+  bug-649 | 00000 | 00000 | 00000 | 00000
+  331-B1 | 01111 | 00111 | 11111 | 01111
+  342-B1 | 00000 | 00000 | 00000 | 00001
+  350-B2 | 00011 | 00000 | 00011 | 00000
+  634-B2 | 00000 | 00000 | 00000 | 00000
+  634-B3 | 00000 | 00000 | 00000 | 00011
+  bug-338 | 00000 | 00000 | 00000 | 00000
+  bug-496 | 00000 | 00000 | 00000 | 00000
+  bug-497 | 00111 | 00011 | 00111 | 00000
+  bug-546 | 00000 | 00000 | 00000 | 00011
+  bug-669 | 00000 | 00000 | 00000 | 00000
+  bug-670 | 00000 | 00000 | 00000 | 00001
+  bug-679 | 00011 | 00000 | 00011 | 00000
+  bug-680 | 00000 | 00000 | 00000 | 00000
+  311r6-c-B1 | 00000 | 00000 | 00000 | 11111
+  311r6-c-B2 | 00000 | 00000 | 00000 | 00000
+  311r6-r1-B1 | 00000 | 00000 | 00000 | 00000
+  0930-B2 | 00000 | 00000 | 00000 | 00111
+  267e-B2 | 00000 | 00000 | 00000 | 01111
+  g4-B1 | 00000 | 00000 | 00000 | 00000
+  g4-B2 | 00011 | 00000 | 00001 | 00001
+  680-B2 | 00000 | 00000 | 00000 | 00001
+  0920-B3 | 00000 | 00000 | 00000 | 00001
+  634-B1 | 00000 | 00000 | 00000 | 00000
+  0904-B1 | 00000 | 00000 | 00000 | 00000
+  267e-B3 | 00000 | 00000 | 00000 | 00111
+  331-B2 | 00000 | 00000 | 00000 | 00001
+  g11a-B2 | 00000 | 00000 | 00000 | 00000
+  bug-412 | 11111 | 01111 | 00000 | 11111
+  bug-413 | 00111 | 00000 | 00111 | 00011
+  bug-577 | 01111 | 00111 | 01111 | 00001
+  bug-601 | 00000 | 00000 | 00000 | 00000
+  bug-619 | 00111 | 00001 | 00111 | 00111
+  bug-644 | 11111 | 11111 | 11111 | 00000
+  bug-646 | 00000 | 00000 | 00000 | 00000
+  bug-647 | 11111 | 11111 | 11111 | 00000
+  31a-spec-r1-B3 | 00111 | 00000 | 00111 | 00011
+  t04-r1-B1 | 11111 | 00111 | 00111 | 00011
+  s1-r1-b-2 | 00111 | 00001 | 00111 | 00011
+  cah-cl-s-3 | 00000 | 00000 | 00000 | 00000
+  315-r1-S3 | 11111 | 01111 | 00000 | 11111
+  i1b1-r1-b-1 | 00000 | 00000 | 00000 | 00000
+  c2-r1-g-1 | 00000 | 00000 | 00000 | 00000
+  315-r1-S2 | 01111 | 00111 | 11111 | 01111
