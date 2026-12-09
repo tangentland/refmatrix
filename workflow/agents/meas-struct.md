@@ -79,3 +79,27 @@ format ships with a live A/B either way, since a replay cannot show use. {#lead}
 limits: tool_calls=450 active_min=240
 
 ## Amendments {#amendments}
+- **A1 (2026-12-08, the lead, for 36.5's spec, arch-365's ask 2):** add one arm to your
+  pre-registration, before it is committed: **SP-36.1**, the confirmation's split block (SP) with
+  36.1's area table (`workflow/plans/plan-36-context-exposure-tasks/` 36.1's spec, `#d3-table`,
+  `#starting-table`, and its D6 brief mapping) in place of `replay.py`'s `area_of` and cue, with
+  `process`, `gmd-docs` and the `shared` files read as no area in the strength half (as the
+  replay's HUB_PREFIX did). Report its reach on the 89 rows at 1, 2 and 4 KB beside SP's 32 at
+  4 KB, with the paired McNemar SP-36.1 vs SP; descriptive, not a gate. If 36.1's spec is not at
+  that path, find it with `scripts/rmx-master context "36.1 code areas"`.
+- **A2 (2026-12-08, the lead, the user's L619: "the start context block may need to be bigger -
+  we should measure at 4k and 8k"):** before `#prereg` is committed, add 8 KB to the lesson-block
+  arms on the 89 rows: SP (gist and relational), SP-36.1 and B0 at 8 KB as well as 1, 2 and
+  4 KB (the split at 8 KB is 4 KB strength + 4 KB BM25). Pre-register one more test per arm:
+  8 KB against 4 KB of the same arm, paired exact McNemar, in the Holm family; 36.5 takes 8 KB
+  if SP (or SP-36.1, the arm 36.5 builds) at 8 KB reaches more priors than at 4 KB at p < 0.05.
+  Report the mean bytes each block actually fills per row at each budget. The structure blocks
+  are event-time, not the start block: they stay at 1, 2 and 4 KB.
+- **A3 (2026-12-08, the lead, the user's L620: "we should then consider 4k, 6k, and 8k start
+  blocks"; your last round under L612):** add 6 KB to the start-block arms (SP gist and
+  relational, SP-36.1, B0) on the 89 rows, as a dated addendum to `#prereg` committed before
+  the 6 KB arm runs; it says which lesson-block results you had already seen when it was added.
+  The B rule becomes, fixed by the lead and the user, not by the data: paired exact McNemar 6 vs
+  4 and 8 vs 6 (and 8 vs 4, reported) in the Holm family; **B is the smallest of 4, 6 and 8 KB
+  that no larger budget beats at p < 0.05**, decided on SP-36.1, SP beside it. Report the mean
+  bytes filled per row at each budget.

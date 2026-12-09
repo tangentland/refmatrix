@@ -1,0 +1,83 @@
+== sa3: 24 rows; reach (Wilson 95%), median bytes / lines in block / lines available
+  N       1K 0/24 [0.00,0.14] 991B/22/52; 2K 0/24 [0.00,0.14] 2018B/41/52; 4K 4/24 [0.07,0.36] 2237B/52/52
+          4K rows: ['0900-r1-S3', '0931-r1-B2', 'h1c2-c-B3', 'h1c2-r1-B1']
+  T-gist  1K 2/24 [0.02,0.26] 1010B/36/1103; 2K 2/24 [0.02,0.26] 2019B/63/1103; 4K 4/24 [0.07,0.36] 4079B/125/1103
+          4K rows: ['311-r1-B1', 'g11a-B2', 'h1c2-c-B3', 'i1c-r4-B1']
+  T-rel   1K 2/24 [0.02,0.26] 1010B/24/2548; 2K 2/24 [0.02,0.26] 2030B/48/2548; 4K 2/24 [0.02,0.26] 4065B/89/2548
+          4K rows: ['h1c2-c-B3', 'i1c-r4-B1']
+  O-gist  1K 0/24 [0.00,0.14] 1007B/28/265; 2K 0/24 [0.00,0.14] 2030B/58/265; 4K 0/24 [0.00,0.14] 4066B/110/265
+          4K rows: []
+  O-rel   1K 0/24 [0.00,0.14] 984B/13/261; 2K 0/24 [0.00,0.14] 2016B/28/261; 4K 0/24 [0.00,0.14] 4061B/59/261
+          4K rows: []
+== lint: 6 rows; reach (Wilson 95%), median bytes / lines in block / lines available
+  N       1K 1/6 [0.03,0.56] 329B/4/4; 2K 1/6 [0.03,0.56] 329B/4/4; 4K 1/6 [0.03,0.56] 329B/4/4
+          4K rows: ['lint-green-0930r-bug-598']
+  T-gist  1K 0/6 [0.00,0.39] 43B/0/0; 2K 0/6 [0.00,0.39] 43B/0/0; 4K 0/6 [0.00,0.39] 43B/0/0
+          4K rows: []
+  T-rel   1K 0/6 [0.00,0.39] 43B/0/0; 2K 0/6 [0.00,0.39] 43B/0/0; 4K 0/6 [0.00,0.39] 43B/0/0
+          4K rows: []
+  O-gist  1K 2/6 [0.10,0.70] 998B/24/85; 2K 3/6 [0.19,0.81] 2021B/63/85; 4K 4/6 [0.30,0.90] 3749B/85/85
+          4K rows: ['lint-586-red-notes-bug-586', 'lint-green-0930r-bug-598', 'lint-task-10.3-plan-10-injection--r11', 'lint-task-36.9-typed-scopes-d6-loud']
+  O-rel   1K 2/6 [0.10,0.70] 975B/14/83; 2K 3/6 [0.19,0.81] 2010B/31/83; 4K 4/6 [0.30,0.90] 4058B/64/83
+          4K rows: ['lint-586-red-notes-bug-586', 'lint-green-0930r-bug-598', 'lint-task-10.3-plan-10-injection--r11', 'lint-task-36.9-typed-scopes-d6-loud']
+
+== GATE family (pre-registered), Holm at 0.05: gist block vs N, 2 and 4 KB, both row sets
+  sa3 T-gist vs N 2K: 2 vs 0; first only 2, second only 0, both 0; p = 0.50000, bar 0.0083 -> not rejected
+  sa3 T-gist vs N 4K: 4 vs 4; first only 3, second only 3, both 1; p = 1.00000, bar 0.0125 -> not rejected
+  sa3 O-gist vs N 2K: 0 vs 0; first only 0, second only 0, both 0; p = 1.00000, bar 0.0167 -> not rejected
+  sa3 O-gist vs N 4K: 0 vs 4; first only 0, second only 4, both 0; p = 0.12500, bar 0.0063 -> not rejected
+  lint T-gist vs N 2K: 0 vs 1; first only 0, second only 1, both 0; p = 1.00000, bar 0.0250 -> not rejected
+  lint T-gist vs N 4K: 0 vs 1; first only 0, second only 1, both 0; p = 1.00000, bar 0.0500 -> not rejected
+  lint O-gist vs N 2K: 3 vs 1; first only 2, second only 0, both 1; p = 0.50000, bar 0.0100 -> not rejected
+  lint O-gist vs N 4K: 4 vs 1; first only 3, second only 0, both 1; p = 0.25000, bar 0.0071 -> not rejected
+== DECISION: tldr map does not pass; GMD outline does not pass; rmx context bundle not run (see the doc)
+
+== Reported, not gated (Holm at 0.05 within this family): relational vs N, relational vs gist
+  sa3 T-rel vs N 2K: 2 vs 0; first only 2, second only 0, both 0; p = 0.50000, bar 0.0036 -> not rejected
+  sa3 T-rel vs N 4K: 2 vs 4; first only 1, second only 3, both 1; p = 0.62500, bar 0.0045 -> not rejected
+  sa3 O-rel vs N 2K: 0 vs 0; first only 0, second only 0, both 0; p = 1.00000, bar 0.0050 -> not rejected
+  sa3 O-rel vs N 4K: 0 vs 4; first only 0, second only 4, both 0; p = 0.12500, bar 0.0031 -> not rejected
+  lint T-rel vs N 2K: 0 vs 1; first only 0, second only 1, both 0; p = 1.00000, bar 0.0056 -> not rejected
+  lint T-rel vs N 4K: 0 vs 1; first only 0, second only 1, both 0; p = 1.00000, bar 0.0063 -> not rejected
+  lint O-rel vs N 2K: 3 vs 1; first only 2, second only 0, both 1; p = 0.50000, bar 0.0038 -> not rejected
+  lint O-rel vs N 4K: 4 vs 1; first only 3, second only 0, both 1; p = 0.25000, bar 0.0033 -> not rejected
+  sa3 T-rel vs T-gist 2K: 2 vs 2; first only 0, second only 0, both 2; p = 1.00000, bar 0.0071 -> not rejected
+  sa3 T-rel vs T-gist 4K: 2 vs 4; first only 0, second only 2, both 2; p = 0.50000, bar 0.0042 -> not rejected
+  sa3 O-rel vs O-gist 2K: 0 vs 0; first only 0, second only 0, both 0; p = 1.00000, bar 0.0083 -> not rejected
+  sa3 O-rel vs O-gist 4K: 0 vs 0; first only 0, second only 0, both 0; p = 1.00000, bar 0.0100 -> not rejected
+  lint T-rel vs T-gist 2K: 0 vs 0; first only 0, second only 0, both 0; p = 1.00000, bar 0.0125 -> not rejected
+  lint T-rel vs T-gist 4K: 0 vs 0; first only 0, second only 0, both 0; p = 1.00000, bar 0.0167 -> not rejected
+  lint O-rel vs O-gist 2K: 3 vs 3; first only 0, second only 0, both 3; p = 1.00000, bar 0.0250 -> not rejected
+  lint O-rel vs O-gist 4K: 4 vs 4; first only 0, second only 0, both 4; p = 1.00000, bar 0.0500 -> not rejected
+
+== per row: N | T-gist | T-rel | O-gist | O-rel (1/2/4K)
+  sa3 0890-r1-B1 | 000 | 000 | 000 | 000 | 000
+  sa3 0900-r1-B1 | 000 | 000 | 000 | 000 | 000
+  sa3 0900-r1-S3 | 001 | 000 | 000 | 000 | 000
+  sa3 0904-B1 | 000 | 000 | 000 | 000 | 000
+  sa3 0931-r1-B2 | 001 | 000 | 000 | 000 | 000
+  sa3 311-r1-B1 | 000 | 001 | 000 | 000 | 000
+  sa3 311r6-c-B1 | 000 | 000 | 000 | 000 | 000
+  sa3 311r6-r1-B1 | 000 | 000 | 000 | 000 | 000
+  sa3 315-r1-S2 | 000 | 000 | 000 | 000 | 000
+  sa3 331-B1 | 000 | 000 | 000 | 000 | 000
+  sa3 350-B1 | 000 | 000 | 000 | 000 | 000
+  sa3 350-B2 | 000 | 000 | 000 | 000 | 000
+  sa3 634-B1 | 000 | 000 | 000 | 000 | 000
+  sa3 b2-r1-B1 | 000 | 000 | 000 | 000 | 000
+  sa3 cf2-B1 | 000 | 000 | 000 | 000 | 000
+  sa3 g11a-B2 | 000 | 001 | 000 | 000 | 000
+  sa3 h1c2-c-B3 | 001 | 111 | 111 | 000 | 000
+  sa3 h1c2-r1-B1 | 001 | 000 | 000 | 000 | 000
+  sa3 i1c-c2-B1 | 000 | 000 | 000 | 000 | 000
+  sa3 i1c-r1-B1 | 000 | 000 | 000 | 000 | 000
+  sa3 i1c-r4-B1 | 000 | 111 | 111 | 000 | 000
+  sa3 i1d-r1-B1 | 000 | 000 | 000 | 000 | 000
+  sa3 i1e-r1-B1 | 000 | 000 | 000 | 000 | 000
+  sa3 t03-r1-B1 | 000 | 000 | 000 | 000 | 000
+  lint lint-task-10.3-plan-10-injection--r11 | 000 | 000 | 000 | 011 | 011
+  lint lint-586-red-notes-bug-586 | 000 | 000 | 000 | 111 | 111
+  lint lint-green-0930r-bug-598 | 111 | 000 | 000 | 111 | 111
+  lint lint-bsd-0931-p2-fa8d1db0-bug-645 | 000 | 000 | 000 | 000 | 000
+  lint lint-pop-rewrites-freeze-rule | 000 | 000 | 000 | 000 | 000
+  lint lint-task-36.9-typed-scopes-d6-loud | 000 | 000 | 000 | 001 | 001
