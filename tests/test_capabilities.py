@@ -480,3 +480,29 @@ def test_a_runtime_that_does_not_answer_in_time_is_unknown(case):
         f"a runtime that answers inside the real 30 s bound is not read (exit {rc}):"
         f"\n{out[-3000:]}")
     assert capabilities.ASK_TIMEOUT_S == 30, capabilities.ASK_TIMEOUT_S
+
+
+# ---- green-cf2's gap: a served `=` value and a served cluster are no miss ------------------------
+
+_SERVED_FORMS_UNIT = "cf2-served-forms"
+
+
+def test_a_served_option_form_is_no_miss():
+    """green-cf2 (its mutant m15 survived RED's rows: R1 plants an `=` value the runtime LACKS,
+    so an `=` word read whole is still a miss and the line is still printed). A local check unit
+    whose `run:` passes forms the runtime HAS: an `=` value (`rules check --on=commit`) and a
+    cluster of two short flags (`version -vh`). On the dev runtime `--check` exits 0 and says no
+    capability line: the walk splits `--name=value` at the first `=` and a cluster letter by
+    letter, as click reads them (task-cf2 D2)."""
+    root, proj = iu.sandbox()
+    home = iu.short_home("cf2g3")
+    iu.install_check(proj, _SERVED_FORMS_UNIT, "commit",
+                     "rmx rules check --on=commit && rmx version -vh",
+                     "CF2 gap: a check unit whose run passes served option forms.")
+    r = iu.cf2_apply(root, home)
+    assert r.returncode == 0, iu.out_of(r)[-1500:]
+    assert _SERVED_FORMS_UNIT in iu.compiled_units(proj), "fixture: the local unit did not compile"
+    rc, out = _check(root, home)
+    noise = [ln for ln in out.splitlines() if _NOISE_RE.search(ln)]
+    assert rc == 0 and not noise, (f"a served `=` value or cluster is read as a miss ({rc}): "
+                                   f"{noise}\n{out[-3000:]}")
