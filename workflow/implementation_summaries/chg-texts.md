@@ -127,9 +127,12 @@ only) were rewritten at the same versions. Their installed copies were replaced 
 
 ## Tests {#tests}
 
-Run of record, guards on (L609): `chg-texts-final2` at `3093a778`, 1146 passed, 1 skipped,
-1 xfailed. It ran the files that failed in `chg-texts-final` at `3b251f0b` (`#final-fixes`) and
-the stance guard's file, `tests/test_repo_hooks_in_sync.py`, with the repo guards.
+Run of record, guards on (L609): `chg-texts-final3` at `ce46a279`, 1322 passed, 1 skipped,
+1 xfailed. It ran `tests/test_instruction_units.py`, `tests/test_hooks.py`,
+`tests/test_repo_hooks_in_sync.py`, `tests/test_instruction_checks.py` and
+`tests/test_agent_limits.py`, with the repo guards. Before it, `chg-texts-final2` at `3093a778`
+had 1146 passed, 1 skipped and 1 xfailed, after `chg-texts-final` at `3b251f0b` had 3 failures
+(`#final-fixes`).
 `chg-texts-final` also ran `tests/test_instruction_checks.py`, `tests/test_composition.py`,
 `tests/test_install_commands_user_level.py` and `tests/test_docs_generated.py`, which passed.
 
