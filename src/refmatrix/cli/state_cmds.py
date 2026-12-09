@@ -228,6 +228,12 @@ def save_state(message, commit, session, memory_dir, dry_run, no_lint, promote,
     # still rides back on the result for MCP callers; the human line comes
     # from the report, once, from the renderer the bridge itself used.
 
+    # Task 26.5 AC-6 (Q318): the organise check's one line, on STDERR only (the verb puts it
+    # on the result in a marked dir, also when the save ends incomplete; never under
+    # `--no-sync`, and `--precompact` never reaches here, its stdout becomes summary text).
+    if res.get("organise"):
+        click.echo(res["organise"], err=True)
+
     commit_error = None
     if commit:
         msg = f"chore(save-state): {today} {message or 'session handoff'}"
@@ -706,7 +712,8 @@ def handoff_nudge():
     /save-state now with no commit and no deploy, as JSON `additionalContext`; then nothing
     until the next PreCompact. The generated command answers most calls in bash first (a
     subagent, the `.nudged` marker, a `.point` that is off, usage below the point); a failure
-    (`nudge-off` for an unknown window, once per session; a missing or garbage transcript) is
+    (`nudge-off` for an unknown window, once per session; a garbage transcript, or a missing
+    one after the session's first read: before it the file is not written yet, bug-599) is
     one stderr line and exit 1, which the generated wrapper counts."""
     from refmatrix import handoff as _handoff
     root = _cli._root()

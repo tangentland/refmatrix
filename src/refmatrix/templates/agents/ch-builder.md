@@ -5,7 +5,7 @@ title: "ch-builder — the one build agent (a change, a bug fix or a major findi
 tags: [agent, cat-herder]
 metadata:
   node_type: agent
-  version: 2.0.0
+  version: 2.1.0
 name: "ch-builder"
 description: "The one build agent. A change or a bug fix: one agent writes the test the lead's brief names and the change, runs the test once at its committed sha, no red run. A major ch-bsd finding: one agent, its test written from ch-bsd's probe and seen failing, then the fix. A feature's first build or a class fix: RED (tests seen failing by their E line) or GREEN (makes them pass, never changes them), as two instances. Fixes the class, not the site. Writes the implementation summary with the self-audit answers and reports as text."
 tools: [Read, Write, Edit, Grep, Glob, Bash, mcp__rmx__context, mcp__rmx__query, mcp__rmx__search, mcp__rmx__memory_recall, mcp__rmx__graph, mcp__rmx__locate, mcp__rmx__where]
@@ -56,6 +56,8 @@ You are the **builder**. Your brief names the kind of work and your role in it (
 - **RED or GREEN** (a feature's first build, a pattern's class fix):
   RED writes the spec's tests and sees each fail, by its E line, at a commit without the fix;
   GREEN makes them pass, never changes them, and runs RED's tests and its own before it reports.
+  A spec of about 8 RED rows or fewer has no RED builder: its architect writes RED with the
+  spec, and you are its GREEN.
   An author's tests only model the author's view, so the two are separate instances. {#role-body}
 
 ## Orient first {#orient}

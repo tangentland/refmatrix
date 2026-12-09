@@ -1,0 +1,60 @@
+# 26.5 AC-9: bug-202's existence check, read-only (task-26.5-memory-organise-verb #d11-bug202)
+# run by red-265, 2026-12-08 ~13:35 PST, from /Volumes/littlebig/refmatrix-red-265 (branch red-265)
+# Nothing was written to any store or memory dir. Every command and its result follows.
+
+## Step 1: the rows, with scripts/rmx-master memory get <id> (the spec's command)
+
+$ /Users/tholley/claude_tools/refmatrix/scripts/rmx-master memory get guardrail-coordinator-lane-dispatch
+Error: no memory matching 'guardrail-coordinator-lane-dispatch'
+$ /Users/tholley/claude_tools/refmatrix/scripts/rmx-master memory get guardrail-two-writers-one-logical-db
+Error: no memory matching 'guardrail-two-writers-one-logical-db'
+$ /Users/tholley/claude_tools/refmatrix/scripts/rmx-master memory get guardrail_coordinator_lane_dispatch
+Error: no memory matching 'guardrail_coordinator_lane_dispatch'
+$ /Users/tholley/claude_tools/refmatrix/scripts/rmx-master memory get guardrail_two_writers_one_logical_db
+Error: no memory matching 'guardrail_two_writers_one_logical_db'
+$ /Users/tholley/claude_tools/refmatrix/scripts/rmx-master memory list --type guardrail --limit 100
+3 rows: 136553 guardrail-exter..., 136554 guardrail-reado..., 136555 guardrail-rever...
+  (neither bug-202 id)
+
+Finding: rmx-master reads refmatrix's store (its REFMATRIX_ROOT), which holds neither row.
+The spec's premise "bug-202 left two rows in refmatrix's store" does not hold today.
+
+## Step 1b: where the rows are (the mod's read-only tools, every registered store)
+
+$ mcp__rmx__where query="guardrail-coordinator-lane-dispatch"
+memory guardrail-coordinator-lane-dispatch in project cliquedb
+  (root /Users/tholley/github/atollogy/bdep/cliquedb/.refmatrix)
+$ mcp__rmx__graph action=describe project=cliquedb ref=guardrail-coordinator-lane-dispatch
+entity 1173208, kind memory, partition cliquedb (partition_id 2), mtype guardrail
+metadata.source = ingest_gmd_as_memory
+metadata.source_path = /Users/tholley/github/atollogy/bdep/cliquedb/.claude/projects/-Users-tholley-enduris-cliquedb/memory/guardrails/guardrail-coordinator-lane-dispatch.md
+links_out 12 (mentions), links_in 1 (derives-from p20-0.t1-memory-driven-action-classifier-spec), vectors present
+$ mcp__rmx__graph action=describe project=cliquedb ref=1173212   (by name the ref was ambiguous: a concept 2992504 and the memory 1173212)
+entity 1173212, kind memory, partition cliquedb (partition_id 2), mtype guardrail
+metadata.source = ingest_gmd_as_memory
+metadata.source_path = /Users/tholley/github/atollogy/bdep/cliquedb/.claude/projects/-Users-tholley-enduris-cliquedb/memory/guardrails/guardrail-two-writers-one-logical-db.md
+links_out 19 (mentions), links_in 1 (derives-from p20-0.t1-memory-driven-action-classifier-spec), vectors present
+
+## Step 2: each source_path, as written and as resolved
+
+id guardrail-coordinator-lane-dispatch
+  as written: exists
+  resolved:   /Users/tholley/github/atollogy/bdep/cliquedb/.claude/projects/-Users-tholley-enduris-cliquedb/memory/guardrails/guardrail-coordinator-lane-dispatch.md (same path), exists
+  frontmatter: id: guardrail-coordinator-lane-dispatch
+id guardrail-two-writers-one-logical-db
+  as written: exists
+  resolved:   /Users/tholley/github/atollogy/bdep/cliquedb/.claude/projects/-Users-tholley-enduris-cliquedb/memory/guardrails/guardrail-two-writers-one-logical-db.md (same path), exists
+  frontmatter: id: guardrail-two-writers-one-logical-db
+
+## Step 3: the search for a file by frontmatter id
+
+Not run: step 2 found both files at their rows' source_path.
+
+## Branch taken: FOUND (both ids)
+
+Both files exist at their rows' source_path, in cliquedb's in-repo memdir, as on 2026-11-27.
+The decision goes to 27.5 (#r-202b-live): which store owns the rows and, if they belong,
+the single-file --force-rebridge. Nothing was built or restored here.
+For 27.5: the rows are in cliquedb's store (partition cliquedb), not refmatrix's; both now carry
+links (12 and 19 mentions, one derives-from each) and vectors, so whether their anchors are
+still lost is for 27.5 to read (this check reads existence only).

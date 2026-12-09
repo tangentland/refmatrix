@@ -20,13 +20,14 @@ glob -- that is how the three walks drifted apart (feedback_converge_repeated_sh
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
 import sys
 from datetime import date, datetime
 from pathlib import Path
-from typing import Iterator
+from typing import Iterator, NamedTuple
 
 # ADR-0005 #folders, layout version 1: folder -> the `metadata.type` it holds.
 # Type folders are singular (one type value each); lifecycle collections are
@@ -355,8 +356,11 @@ def normalise_savestate_types(memdir, *, apply: bool) -> list:
     entry per mis-typed save-state, in walk order:
     `{"id", "path", "from", "to", "error"}` -- `from` is the file's type (None
     when it has none), `error` is None, or names why THAT file was not (or,
-    with `apply=False`, could not be) corrected. `apply=False` is the preview
-    list 26.5's `organise` prints and writes nothing.
+    with `apply=False`, could not be) corrected; `sha256` is the sha of the
+    bytes the correction writes (a preview entry: would write; an applied
+    one: wrote, absent when the write failed), 26.5's record (265-B1, S2).
+    `apply=False` is the preview list 26.5's `organise` prints and writes
+    nothing.
 
     WHY it is a metadata correction, not a content update (ch-bsd r1 #s2,
     2026-11-09): ADR-0005 #newest orders save-states by `(updated date, mtime,
@@ -408,20 +412,28 @@ def normalise_savestate_types(memdir, *, apply: bool) -> list:
             entry["error"] = err
             out.append(entry)
             continue
-        if apply:
-            if type_idx is not None:
-                old = lines[type_idx]
-                body = old.rstrip("\r\n")
-                indent = body[:len(body) - len(body.lstrip())]
-                lines[type_idx] = f"{indent}type: {SAVESTATE_MTYPE}{old[len(body):]}"
-            else:
-                meta = lines[meta_idx]
-                eol = meta[len(meta.rstrip("\r\n")):] or "\n"
-                lines.insert(meta_idx + 1, f"  type: {SAVESTATE_MTYPE}{eol}")
+        if type_idx is not None:
+            old = lines[type_idx]
+            body = old.rstrip("\r\n")
+            indent = body[:len(body) - len(body.lstrip())]
+            lines[type_idx] = f"{indent}type: {SAVESTATE_MTYPE}{old[len(body):]}"
+        else:
+            meta = lines[meta_idx]
+            eol = meta[len(meta.rstrip("\r\n")):] or "\n"
+            lines.insert(meta_idx + 1, f"  type: {SAVESTATE_MTYPE}{eol}")
+        data = "".join(lines).encode("utf-8")
+        # The sha of the bytes the correction writes (265-B1, S2): 26.5's apply records it
+        # before and after its writes, never the file read back later, which a writer
+        # during the run may have replaced. Set on a preview entry, and on an applied one
+        # only once written.
+        sha = hashlib.sha256(data).hexdigest()
+        if not apply:
+            entry["sha256"] = sha
+        else:
             tmp = p.with_name(f".{p.name}.normalise-tmp")
             try:
                 st = p.stat()
-                tmp.write_bytes("".join(lines).encode("utf-8"))
+                tmp.write_bytes(data)
                 shutil.copymode(p, tmp)
                 os.replace(tmp, p)
             except OSError as exc:
@@ -432,6 +444,7 @@ def normalise_savestate_types(memdir, *, apply: bool) -> list:
                     entry["error"] += f"; and {tmp} was left behind ({exc2})"
                 out.append(entry)
                 continue
+            entry["sha256"] = sha
             try:
                 os.utime(p, ns=(st.st_atime_ns, st.st_mtime_ns))
             except OSError as exc:
@@ -441,6 +454,87 @@ def normalise_savestate_types(memdir, *, apply: bool) -> list:
                                   f"({type(exc).__name__}: {exc}); it may now sort newest")
         out.append(entry)
     return out
+
+
+# ---- the one memdir resolver (task 26.5 AC-7, bug-213) ---------------------
+
+class MemdirRef(NamedTuple):
+    """A memory dir as `memdir_of` found it: `memdir` the dir (as matched: the as-given form
+    when the projects shape matched, else the resolved one), `unresolved` its
+    `~/.claude/projects/<slug>/memory` form when one is known (the as-given path, else the
+    symlink there that points at it), else None -- a memdir with neither has no slug."""
+    memdir: Path
+    unresolved: "Path | None"
+
+
+def _projects_dir() -> Path:
+    return Path.home() / ".claude" / "projects"
+
+
+def _projects_memdir(p: Path) -> "Path | None":
+    """`p` (or its ancestor) as `~/.claude/projects/<slug>/memory`, judged on the path AS GIVEN
+    (normalised, never resolved: a symlinked memdir resolves out of `projects/`)."""
+    projects = Path(os.path.normpath(_projects_dir()))
+    q = Path(os.path.normpath(p))
+    for cand in (q, *q.parents):
+        if cand.name == "memory" and cand.parent.parent == projects:
+            return cand
+    return None
+
+
+def memdir_of(path, *, as_given=None) -> "MemdirRef | None":
+    """THE memdir of a file or folder of a memory dir (task 26.5 AC-7, bug-213), or None.
+
+    WHY (bug-213, 2026-11-11): `rmx ingest-gmd --as-memory <file|subdir>` judged 26.4's
+    save-state rule against the target instead of the memdir, so `feedback/savestate_x.md`
+    was stored as a save-state and `savestates/handoff.md` was not. In order:
+
+    1. the `~/.claude/projects/<slug>/memory` shape on the as-given path (`as_given`, else
+       `path`), never resolved first (viascope's memdir is a symlink out of `projects/`);
+    2. the nearest ancestor holding a `.memory-layout`, on the as-given form, then the resolved
+       form, read by `is_organised`: a malformed marker RAISES (`MemoryLayoutError`), it is
+       never skipped as "not a memdir";
+    3. a `~/.claude/projects/*/memory` symlink whose target holds the resolved path (one listing
+       of `projects/` per call).
+
+    A path that is itself a memdir answers itself. bug-220's spec reuses this function; there
+    is no second resolver."""
+    given = Path(os.path.abspath(as_given if as_given is not None else path))
+    hit = _projects_memdir(given)
+    if hit is not None:
+        return MemdirRef(hit, hit)
+    resolved = Path(path).resolve()
+    for form in (given, resolved):
+        start = form if form.is_dir() else form.parent
+        for d in (start, *start.parents):
+            if (d / MARKER_NAME).exists():
+                is_organised(d)                      # a malformed marker raises, named
+                return MemdirRef(d, _projects_memdir(d) or _symlink_into(d))
+    link = _symlink_into(resolved)
+    if link is not None:
+        target = link.resolve()
+        return MemdirRef(target, link)
+    return None
+
+
+def _symlink_into(resolved: Path) -> "Path | None":
+    """The `~/.claude/projects/<slug>/memory` symlink whose target is or holds `resolved`."""
+    projects = _projects_dir()
+    try:
+        slugs = sorted(projects.iterdir())
+    except (FileNotFoundError, NotADirectoryError):
+        return None
+    for slug in slugs:
+        m = slug / "memory"
+        if not m.is_symlink():
+            continue
+        try:
+            target = m.resolve()
+        except OSError:
+            continue
+        if resolved == target or resolved.is_relative_to(target):
+            return m
+    return None
 
 
 # ---- the marker (ADR-0005 #marker-encoding) -------------------------------

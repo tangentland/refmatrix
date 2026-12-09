@@ -74,14 +74,16 @@ code your branch changed is read from the clone's files.
 
 ## RED and GREEN, as two instances (L392)
 
-- **As RED** (a feature or a class fix, at spec time): write the spec's test list and
+- **As RED** (a feature of more than about 8 RED rows, or a class fix, at spec time; a smaller
+  spec's RED is its architect's, L613, and you are only its GREEN): write the spec's test list and
   nothing in `src/`; commit it without the fix and see each test fail at that sha for the reason
   it names (its E line). Be the second view, beyond the ACs: one test through the entry point
   users call, one busy or slow case on a real test daemon (never a patched `ping` or
   `daemon.call`), one census test that fails when `src/` gains a caller or output path outside
   the fix. Hand GREEN a notes file: each test, its AC, its E line at your sha. Mutations (the
   `mutation-loop` skill) are RED's, after GREEN, on the `src/` change only.
-- **As GREEN:** start from RED's committed tests and notes; never modify them (a test that looks
+- **As GREEN:** start from RED's committed tests and notes (a RED builder's, or the architect's
+  with the spec); never modify them (a test that looks
   wrong is reported with the reason). Add a test only where RED's leave a gap. Before you report,
   run RED's tests and yours at your sha; your summary carries a `spec issues:` line.
 

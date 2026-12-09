@@ -140,6 +140,11 @@ PAIRING = {
     # bug-216 R14: the `denotes_link` derive as a verb. `partition` rides on the `rmx` group
     # (`-p`), as for `memory compile`; `timeout` is a verb duty with no CLI option.
     "rmx_derive_denotes": (("derive", "denotes"), {}, {"partition", "timeout"}),
+    # task 26.5: `memory organise`. `action` is the --apply / --rollback / --check flags, the
+    # archive is `--rollback ARCHIVE`; `project` and `explicit_root` (the transport's `root`)
+    # are MCP-only, since the CLI's store is the memory dir's and it names none.
+    "rmx_memory_organise": (("memory", "organise"), {"archive": "rollback"},
+                            {"action", "prefer_archive", "project", "explicit_root"}),
     # task-I1.e #d1 (AC-10): the check runner. `repo` is a verb duty with no CLI option (the
     # CLI checks the work tree it runs in); `--json` is the CLI's rendering switch.
     "rmx_rules_check": (("rules", "check"), {}, {"repo"}),
@@ -186,6 +191,7 @@ SHAPE_DIFFERENCES = {
                                "(both = every brief class)",
     ("rmx_memory", "compile_scope"): "`memory brief --scope`: verb None defers to "
                                      "consolidate.DEFAULT_SCOPE, which click shows ('memory')",
+    ("rmx_memory_organise", "prefer_archive"): "click multiple=True () vs verb None",
 }
 
 
@@ -310,6 +316,12 @@ MEMORY_COMPILE_GMD = ('---\ngmd: "0.1"\nid: memory-subjects\ntitle: "CANARY-GMD"
                       'tags: [memory]\n---\n\n# CANARY-GMD-written-by-the-verb {#root}\n')
 
 CLI_INVOKE = {
+    "rmx_memory_organise": (["memory", "organise", "/h/.claude/projects/-s/memory", "--check",
+                             "--only", "feedback"],
+                            {"action": "check", "memdir": "/h/.claude/projects/-s/memory",
+                             "status": "CANARY-organise", "exit": 0},
+                            {"memory_dir": "/h/.claude/projects/-s/memory", "action": "check",
+                             "only": "feedback"}, "CANARY-organise"),
     "rmx_memory_add": (["memory", "add", "n", "-c", "body", "--type", "note", "--protect"],
                        {"id": 4242},
                        {"name": "n", "content": "body", "mtype": "note", "protect": True}, "4242"),

@@ -98,3 +98,29 @@ limits: tool_calls=700 commits=25 lane_runs=10 active_min=420
   `tests/test_savestate_mtype.py` once at that sha. Merge master for this amendment.
 
 limits: tool_calls=700 commits=25 lane_runs=11 active_min=420
+- **A2 (green-265's ask, 2026-12-08):** run mutant m8 ("refuse every unplaceable directory",
+  `b1bff5c9`, branch `mut-265-m8-refuse-dirs`) against the two R17 `[subdir-unresolvable]` nodes
+  only, add it to the mutation table, and report. Then you are done; ch-bsd's pass follows.
+
+limits: tool_calls=720 commits=27 lane_runs=12 active_min=440
+- **A4 (2026-12-08, the lead; clone-only, L610): GREEN of bsd-265's round** ([[bsd-265-d48720ad]]:
+  265-B1 holds 26.5's merge). Merge red-265's head `bc39dba7` (`/Volumes/littlebig/refmatrix-red-265`,
+  branch `red-265`) into `green-265`, then merge master (fix-719 and the 0.94.0 fixes are there)
+  and make red-265's four cases pass without changing them:
+  1. **265-B1:** the apply's record is what the apply wrote (the backup manifest's sha for a move,
+     the bytes `normalise` wrote for a rewrite), never the disk read after the last move, so a
+     write made during the apply is kept current or put aside on rollback (spec `#d6-record`).
+  2. **265-S1** (the lead's reading of AC-5): the rollback stages the inverse of what the apply
+     staged, tracked paths only; its printed commit names only those.
+  3. **265-S2:** an interrupt after the backup names the archive and the rollback command on
+     stderr (print the backup line before the moves; the docstring's claim then holds).
+  4. **265-M7:** the rollback restores the archive's mtime on a file whose bytes already equal it.
+  5. **The repo guard** `tests/test_hooks_reproducible.py::test_hint_census_ratchet[ratchet]`,
+     newly red on 26.5's own functions (`_organise_lines`, `__enter__`, `_organise_apply`,
+     `_organise_rollback`, `_organise_store`): route their hints through a class table as the
+     PATTERN hint-route-not-followed says, never by moving the ratchet.
+  Runs before your last pass `LANE_GUARDS=0`; your last run, the one the lead merges, takes the
+  default (L609); every run in the background (lane-verify 5.0.0). Summary `#a4`. Report once,
+  in your final message.
+
+limits: tool_calls=700 commits=40 lane_runs=40 active_min=480

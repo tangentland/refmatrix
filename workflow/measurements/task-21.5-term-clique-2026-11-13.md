@@ -78,11 +78,12 @@ cliquedb (5,874 delivered, 4,549 alive control):
    0.61 / 0.66; store communities 0.97 / 0.97. The raw lift is composition: cliquedb has 3,570 of
    7,179 control units with no terms at all (mostly prompt_recall memories), while delivered units
    are term-rich scan_prompt doc anchors.
-2. **Placebo** (same item and prior context vs activity from a random prompt of another session),
+2. **Void** (bsd-m3, 2026-12-08: the placebo was withdrawn as evidence, [[#review-m1]];
+   [[bsd-m3-g32-confirm-0d49675c#m3-s3]]). ~~**Placebo** (same item and prior context vs activity from a random prompt of another session),
    real vs placebo kernel share: term 2.93% vs 3.71% (refmatrix), 1.00% vs 1.09% (cliquedb); store
    8.15% vs 9.59%, 6.90% vs 12.62%; difference-in-differences against the control's own placebo
    within ±0.05 pt except store/cliquedb −4.52. Unrelated sessions contain the items' new terms as
-   often as the work after the delivery does.
+   often as the work after the delivery does.~~
 3. **By activity source** (path / tool input / reply): placebo DiD per source within ±0.08 pt.
 4. **Threshold sensitivity** (refmatrix): at coverage ≥ 0.5, 1.0% vs 0.9% (p 0.48).
 
@@ -104,10 +105,12 @@ excluding the 30 / 34 keys with df > 0.10 N changes nothing.
 
 ## Verdict (provisional) {#verdict}
 
-- Term overlap: **no** — below the control after stratification, placebo equal or higher, CAUSED 0/40.
-- (1) memory subjects: **no** — O/E 0.57, placebo DiD 0; cannot fire in cliquedb.
+- Term overlap: **no** — below the control after stratification, ~~placebo equal or higher,~~ CAUSED 0/40.
+- (1) memory subjects: **no** — O/E 0.57, ~~placebo DiD 0;~~ cannot fire in cliquedb.
 - (2) STM topics: **no** — adds almost nothing over term; O/E 0.61-0.66; precision 0/24.
-- (3) store communities: **no** — the +5 pt raw lift is item composition (O/E 0.97, placebo above real, CAUSED 0/40).
+- (3) store communities: **no** — the +5 pt raw lift is item composition (O/E 0.97, ~~placebo above real,~~ CAUSED 0/40).
+- (Struck, bsd-m3, 2026-12-08: the placebo reasons above are void, [[#review-m1]]; each verdict
+  rests on the stratified control comparison, which still holds; [[bsd-m3-g32-confirm-0d49675c#m3-s3]].)
 - The file/name join is the only leg with excess over the control after stratification (O/E
   2.55-3.17, concentrated at lag 0). Fix the spec's control comparison (headline vs headline,
   drop dead-on-arrival units) before the cliquedb "inverted" line is read. Terms and cliques are
@@ -169,8 +172,9 @@ rel: amends -> [[bsd-215m1-measurements-r1]]
 
 - **Placebo withdrawn as evidence** ([[bsd-215m1-measurements-r1#b2]]): the prior-context filter
   was built from the real session and applied to the placebo session's activity. Symmetric, the
-  real session's later work carries the item's new terms ~4× more than another session's
-  (refmatrix 2.67% vs 0.62% main-loop new terms; cliquedb 0.54% vs 0.08%). Item 2 of
+  real session's later work carries the item's new terms 4.3× (refmatrix) and 6.75×
+  (cliquedb) more than another session's, not ~4× as first written (refmatrix 2.67% vs 0.62% main-loop new terms; cliquedb
+  0.54% vs 0.08%; ratios corrected, bsd-m3, 2026-12-08, [[bsd-m3-g32-confirm-0d49675c#m3-m4]]). Item 2 of
   [[#not-signal]] and the placebo columns are void; the term and clique verdicts rest on the
   stratified control comparison alone.
 - **File/name excess: direction, not size** ([[bsd-215m1-measurements-r1#s1]]): by credit count

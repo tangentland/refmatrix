@@ -65,7 +65,9 @@ form equal idf (AUC 0.785 on n = 8). {#results-notes}
 ## Verdict (provisional) {#verdict}
 
 Not supported now: inert at the pre-registered λ, no held-out discrimination at larger post-hoc λ.
-The binding constraint is evidence (93 / 15 trustworthy used units; 3 / 1 in control). If wanted,
+The binding constraint is evidence (93 / 15 ~~trustworthy~~ used units; 3 / 1 in control). (Struck,
+bsd-m3, 2026-12-08: not trustworthy, their labelled precision is low, [[#review-m1]];
+[[bsd-m3-g32-confirm-0d49675c#m3-s3]].) If wanted,
 collect the counters first — demote-only, never feeding retrieval — until each corpus has several
 hundred main-loop used units and the control enough for the RSJ denominator, then refit on the same
 split.
@@ -87,7 +89,7 @@ no labelled NEW credits.
 ## Addendum: placebo comparison {#addendum-placebo}
 
 Held-out split; each unit scored against its real activity and against activity from a random
-prompt of another session (prompt-term exclusion from the real prompt — a milder form of the term-clique placebo bias, mostly cancelled by the ratio of ratios), per arm; difference-in-differences as a
+prompt of another session (prompt-term exclusion from the real prompt — a milder form of the term-clique placebo bias, ~~mostly cancelled by the ratio of ratios~~ not measured: the delivered and control arms differ in composition, so no shared bias cancels (bsd-m3, 2026-12-08, [[bsd-m3-g32-confirm-0d49675c#m3-m1]])), per arm; difference-in-differences as a
 ratio; AUC of real-scored used units against the same units placebo-scored.
 
 | corpus | weight | delivered real/placebo | control real/placebo | DiD ratio | AUC real vs placebo |
@@ -112,6 +114,8 @@ rel: amends -> [[bsd-215m1-measurements-r1]]
 - The pre-registered primary hub slice, omitted above: refmatrix held-out 58.13% vs 27.16%, O/E
   1.00 for every λ ([[bsd-215m1-measurements-r1#m2]]).
 - "Trustworthy" overstates the evidence: 68 of 93 refmatrix used units are main-loop path credits,
-  whose labelled precision is 0.35 [0.19, 0.54] ([[bsd-215m1-measurements-r1#s3]]). The binding
+  whose labelled precision is 0.35 [0.19, 0.54] ([[bsd-215m1-measurements-r1#s3]]) on the
+  main-loop `bash_path` pairs only; the Read / Edit / Write / Grep / Glob path credits were never
+  sampled, so their precision is unknown (bsd-m3, 2026-12-08, [[bsd-m3-g32-confirm-0d49675c#m3-m7]]). The binding
   constraint is label validity as well as count; the "do not build" verdict is stronger, not weaker.
 - Pre-registration timing verified: PREREG 12:03:57, script 12:04:38, first outputs 12:04:44.
