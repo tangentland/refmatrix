@@ -116,3 +116,21 @@ limits: tool_calls=250 active_min=180
      re-run is meas-struct's (its A1); AC-16 is run by a measurement agent the lead dispatches
      after GREEN from meas-struct's harness: say "a measurement agent (ch-architect) the lead
      dispatches after GREEN".
+- **A2 (2026-12-08, the lead, the user's L620: "if we can strongly instruct the agent read the
+  primer or have a pretool hook force it we could omit it"):** amend the approved 36.5 spec
+  (status back to `drafting` for this change only, then the lead re-approves):
+  1. **Probe first:** can the dispatcher's PreToolUse step deliver text at a subagent's first
+     tool call, once per `agent_id`, so it cannot be skipped? Read how the existing gates do it
+     (the `*-gate` checklist units deny once per context and name the retry; the limits step
+     denies a subagent's calls), and whether the engine takes PreToolUse `additionalContext`
+     for a subagent (P9/P10's evidence, or a probe like P9's). Name the cheapest form that
+     reaches every agent form (foreground, background, fork, teammate) and its cost per spawn
+     (a denied first call, or none).
+  2. **If it exists:** the primer leaves the start pack and is delivered by that step; the pack
+     is units plus the block, so B can be 4, 6 or 8 KB without cutting the primer (D5 and the
+     ladder rewritten for it); the strong instruction alone is not enough (an instruction an
+     agent may skip is not a delivery), but name it in the unit as well. **If not:** keep the
+     primer in the pack, and say what the probe found.
+  3. **B:** 4, 6 or 8 KB, set by meas-struct's rule (its A3: the smallest no larger budget beats
+     at p < 0.05, on SP-36.1); AC-4 gets a case at each.
+  4. Its RED rows, mutations and the probe's place in GREEN's order (beside S7 and S8).
