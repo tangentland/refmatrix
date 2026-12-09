@@ -54,12 +54,14 @@ RowEpoch = Callable[[dict], Optional[float]]
 
 @dataclass
 class AppendResult:
-    """What one `append` did: `reaped` rows dropped by the reap it ran (0 when none was due),
-    `reap_ran` whether a reap was due and attempted, `reap_error` the reap's failure (the row was
-    still written)."""
+    """What one `append` or `append_line` did: `reaped` rows dropped by the reap it ran (0 when
+    none was due), `reap_ran` whether a reap was due and attempted, `reap_error` the reap's
+    failure (the row was still written); `closed` the segment an `append_line` closed (task 33.2
+    D2 point 1: the live file renamed to `<name>.<seq>`), else None."""
     reaped: int = 0
     reap_ran: bool = False
     reap_error: "str | None" = None
+    closed: "Path | None" = None
 
 
 def lock_path(path: Path) -> Path:
@@ -201,3 +203,210 @@ def read(path: Path) -> "tuple[list[dict], int]":
         else:
             rows.append(row)
     return rows, bad
+
+
+# ---- task 33.2: segments, the class and its split (D1, D2, D5) ----------------------------------
+#
+# A telemetry ledger (`cli.log`, `query.log`, `recall-events.jsonl`, `hook_failures.jsonl`) is a
+# CLASS: its closed segments `<name>.<seq>` (6 digits, increasing) and the live file `<name>`.
+# Only the store's daemon closes a segment (it passes `rotate_at`); every other writer only
+# appends. The daemon's tick splits a live file over twice the segment size through
+# `<name>.rotating` (D2 point 2 (c)); `class_files` is the one listing every reader goes
+# through, so each row is read once at every step of the split (D5's split rule).
+
+SEQ_DIGITS = 6
+
+
+def segment_path(path: Path, seq: int) -> Path:
+    return Path(path).with_name(f"{Path(path).name}.{seq:0{SEQ_DIGITS}d}")
+
+
+def rotating_path(path: Path) -> Path:
+    return Path(path).with_name(f"{Path(path).name}.rotating")
+
+
+def rotating_seq_path(path: Path) -> Path:
+    return Path(path).with_name(f"{Path(path).name}.rotating.seq")
+
+
+def segments(path: Path) -> "list[tuple[int, Path]]":
+    """The class's closed segments as (seq, path), by sequence. A missing directory has none."""
+    path = Path(path)
+    prefix = path.name + "."
+    out: "list[tuple[int, Path]]" = []
+    try:
+        names = os.listdir(path.parent)
+    except FileNotFoundError:
+        return out
+    for n in names:
+        tail = n[len(prefix):] if n.startswith(prefix) else ""
+        if len(tail) == SEQ_DIGITS and tail.isdigit():
+            out.append((int(tail), path.parent / n))
+    out.sort()
+    return out
+
+
+def read_rotating_seq(path: Path) -> "int | None":
+    """The first sequence number of the split in flight (`<name>.rotating.seq`), or None when
+    there is none. A file that holds no number is an error the caller says (it would hide which
+    segments the split wrote)."""
+    try:
+        raw = rotating_seq_path(path).read_text(encoding="utf-8").strip()
+    except FileNotFoundError:
+        return None
+    if not raw.isdigit():
+        raise ValueError(f"{rotating_seq_path(path)} holds {raw[:40]!r}, not a sequence number")
+    return int(raw)
+
+
+def next_seq(path: Path) -> int:
+    """The next segment's sequence number: past every segment on disk and past a split's first
+    number (a split in flight reserves the numbers from its first up)."""
+    segs = segments(path)
+    top = segs[-1][0] if segs else 0
+    first = read_rotating_seq(path)
+    if first is not None:
+        top = max(top, first - 1)
+    return top + 1
+
+
+def split_in_flight(path: Path) -> bool:
+    return rotating_path(path).exists() or rotating_seq_path(path).exists()
+
+
+def class_files(path: Path) -> "list[Path]":
+    """D5: the class's files in row order, segments by sequence, then the live file. The split
+    rule: while `<name>.rotating` exists it stands in place of the segments its split writes
+    (every segment numbered from the first number in `<name>.rotating.seq` up; with no `.seq`
+    yet none exists), so each row is read once. A `.seq` with no `.rotating` is a finished
+    split: every segment is listed."""
+    path = Path(path)
+    segs = segments(path)
+    rot = rotating_path(path)
+    files: "list[Path]" = []
+    if rot.exists():
+        first = read_rotating_seq(path)
+        files = [p for n, p in segs if first is None or n < first] + [rot]
+    else:
+        files = [p for _n, p in segs]
+    if path.exists():
+        files.append(path)
+    return files
+
+
+def _read_listed(path: Path, read_one: "Callable[[Path], object]") -> "list[object]":
+    """`read_one` over `class_files(path)`. A listed file that vanished before it was opened (a
+    split's `.rotating` removed, a segment archived) lists the class again, once; a second
+    vanish is raised (D5)."""
+    for attempt in (0, 1):
+        out: "list[object]" = []
+        try:
+            for p in class_files(path):
+                out.append(read_one(p))
+            return out
+        except FileNotFoundError:
+            if attempt:
+                raise
+    return []                                   # unreachable
+
+
+def read_class_bytes(path: Path) -> bytes:
+    """Every byte of the class in row order (D5). A missing class is b"". Each file ends at a
+    line boundary but the live file (a writer's partial last line is its own)."""
+    parts = _read_listed(path, lambda p: Path(p).read_bytes())
+    out = []
+    for b in parts:
+        assert isinstance(b, bytes)
+        if out and out[-1] and not out[-1].endswith(b"\n"):
+            out.append(b"\n")                  # a segment cut mid-line: never glue two rows
+        out.append(b)
+    return b"".join(out)
+
+
+def tail_class_bytes(path: Path, cap: int) -> "tuple[bytes, bool]":
+    """The class's last `cap` bytes, newest file first and continuing into older segments, from
+    a line boundary; (bytes, capped). A missing class is (b"", False)."""
+    for attempt in (0, 1):
+        try:
+            files = class_files(path)
+            chunks: "list[bytes]" = []
+            left = cap
+            capped = False
+            for p in reversed(files):
+                if left <= 0:
+                    capped = True
+                    break
+                with open(p, "rb") as fh:
+                    size = fh.seek(0, os.SEEK_END)
+                    start = max(0, size - left)
+                    fh.seek(start)
+                    data = fh.read()
+                if data and not data.endswith(b"\n") and chunks:
+                    data += b"\n"
+                chunks.append(data)
+                left -= len(data)
+                if start > 0:
+                    capped = True
+                    break
+            data = b"".join(reversed(chunks))
+            if capped:
+                nl = data.find(b"\n")
+                data = data[nl + 1:] if nl >= 0 else b""
+            return data, capped
+        except FileNotFoundError:
+            if attempt:
+                raise
+    return b"", False                           # unreachable
+
+
+def read_class(path: Path) -> "tuple[list[dict], int]":
+    """`read` over the whole class (D5): (rows, unreadable lines) in class order."""
+    rows: "list[dict]" = []
+    bad = 0
+    for ln in read_class_bytes(path).splitlines():
+        if not ln.strip():
+            continue
+        row = _parse(ln)
+        if row is None:
+            bad += 1
+        else:
+            rows.append(row)
+    return rows, bad
+
+
+def append_line(path: Path, line: "str | bytes", *, rotate_at: "int | None" = None
+                ) -> AppendResult:
+    """THE telemetry ledger append (task 33.2 D1): `line` (the writer's own serialized row or
+    rows, each ending in a newline, so every row's bytes stay as the writer made them) in ONE
+    `O_APPEND` write under the ledger's lock. It never reaps.
+
+    `rotate_at` is passed only by the store's daemon for its own root (`retention.rotate_at`):
+    when the write leaves the file at or over it (the position after an `O_APPEND` write is the
+    file's size, whoever wrote the rest), the live file is renamed, under the lock already held,
+    to the next `<name>.<seq>` and `closed` names it; the next append starts a fresh live file.
+    No close while a split is in flight (its numbers are reserved). Raises `OSError`."""
+    path = Path(path)
+    data = line.encode("utf-8") if isinstance(line, str) else bytes(line)
+    out = AppendResult()
+    with locked(path):
+        fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o644)
+        try:
+            os.write(fd, data)
+            size = os.fstat(fd).st_size
+        finally:
+            os.close(fd)
+        if rotate_at is not None and rotate_at > 0 and size >= rotate_at \
+                and not split_in_flight(path):
+            seg = segment_path(path, next_seq(path))
+            os.rename(path, seg)
+            out.closed = seg
+    return out
+
+
+def path_moved(fh, path: Path) -> bool:
+    """Whether `path` now names another file than the open `fh` (a rotation renamed it: task
+    33.2 D7's `rmxd.log` tailers reopen on it). A path that does not exist yet is not moved."""
+    try:
+        return os.fstat(fh.fileno()).st_ino != os.stat(path).st_ino
+    except FileNotFoundError:
+        return False

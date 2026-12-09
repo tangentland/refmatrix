@@ -28,22 +28,42 @@ def _stream_ingest_progress(root: Path):
     log_path = root / "rmxd.log"
     stop = threading.Event()
 
+    from refmatrix.jsonl_ledger import path_moved
+
+    def _say(line: str) -> None:
+        if "ingest-progress " in line:
+            msg = line.split("ingest-progress ", 1)[1]
+            msg = msg.split(" job=", 1)[0].strip()
+            _cli.console.print(f"[dim]  ⋯ {msg}[/]")
+
     def _tail():
         try:
             f = log_path.open("r")
         except OSError:
             return
-        with f:
+        try:
             f.seek(0, 2)  # only NEW lines from here
             while not stop.is_set():
                 line = f.readline()
-                if not line:
-                    _t.sleep(0.2)
+                if line:
+                    _say(line)
                     continue
-                if "ingest-progress " in line:
-                    msg = line.split("ingest-progress ", 1)[1]
-                    msg = msg.split(" job=", 1)[0].strip()
-                    _cli.console.print(f"[dim]  ⋯ {msg}[/]")
+                if path_moved(f, log_path):
+                    # task 33.2 D7: the daemon rotated rmxd.log at its cap (renamed to .1);
+                    # the old file (no longer written) is read to its end, then the new one
+                    # from its start
+                    for rest in f:
+                        _say(rest)
+                    f.close()
+                    f = log_path.open("r")
+                    continue
+                _t.sleep(0.2)
+            for line in f:            # the lines written before the stop, once
+                _say(line)
+        except OSError:
+            return
+        finally:
+            f.close()
 
     t = threading.Thread(target=_tail, daemon=True)
     t.start()
