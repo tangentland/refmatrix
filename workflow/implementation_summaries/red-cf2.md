@@ -22,7 +22,7 @@ assertion its spec row names; the 26th was R7, the no-noise guard, on its fixtur
 conftest's per-test `RMX_CLAUDE_HOOKS_DIR` took the search scripts out of the test HOME). R7 is
 green at `1e1fcfe4`: `workflow/review-output/red-cf2-3.log` (local, rmxtest5), **1 passed**.
 `red-cf2-2.log` is R7 at `16652be1`, failed on the same fixture (a plain `--apply` after `rmx
-init` skips the settings). Lane runs used: 3 of 5. {#lead}
+init` skips the settings). Lane runs used: 3 of 5. L609 (RED runs pass `LANE_GUARDS=0`) reached red-cf2 after these runs: `red-cf2-1` carried the repo guards (they account for most of its 927 passes); `red-cf2-2` and `-3` named one node id, so no guard was added. {#lead}
 
 ## Orient {#orient}
 
