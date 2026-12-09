@@ -191,7 +191,10 @@ rollback's own bridge after the restore; `test_every_organise_hint_works[caller-
 failed on the line's route (see [[#a4-open]]). `green-265-a4-r2` (`88bbd8fb`,
 `LANE_GUARDS=0`, rmxtest5): 1 failed, 88 passed; the one is `[caller-store]`.
 `green-265-a4-r3` (`b2e3c3b3`, the guarded default, 142 repo guards added, rmxtest5): 1
-failed, 1010 passed, 1 xfailed; the one is `[caller-store]`, and `test_hint_census_ratchet` passes. {#a4-runs}
+failed, 1010 passed, 1 xfailed; the one is `[caller-store]`, and `test_hint_census_ratchet` passes. `green-265-a4-final` (`a786dbe9`, guarded): 1 failed, 1 error,
+1010 passed, 1 xfailed (the caller-store case's first follow, see [[#a4-caller-store]]). **The run of
+record** is `green-265-a4-final2` (`351e3eb0`, the guarded default, 142 repo guards, rmxtest4):
+**1011 passed, 1 xfailed**, exit 0. {#a4-runs}
 
 **Census of sites.** B1's mechanism (a record read back from disk after the writes): the ids
 (fixed) and `index_shas` after the bridge. The index files are left as they are: they are
