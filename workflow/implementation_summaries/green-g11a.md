@@ -247,3 +247,65 @@ record uses), M2 (a moved summary read whole) and M3 (an off-trunk merge judged 
 lead's) are not changed here. bug-454 and bug-469 stay open until the merge (their cells
 name A2). spec issues: none. {#a2-self-audit}
 
+## A3: the short fix for g11a-B1 (L611) {#a3}
+
+rel: implements -> [[agent-brief-green-g11a#amendments]]
+
+bsd-g11a's pass 2 (`#confirm` of [[bsd-g11a-92b08e4b]], commit `e5572c56` on `bsd-g11a`) kept
+g11a-B1 open: A2's reader refused 45 real E lines in two shapes base had read; g11a-B2 and
+0902-r1-B1 closed with `a3f9edca`. The user's choice (L611): one short fix, bsd-g11a's patched
+copy `checks_fix2.py`. {#a3-lead}
+
+- **Cases** (`2a02e56f`, mine, before the fix; lane `green-g11a-a3-red`, 5 failed, 2 passed):
+  `real-green-353-e-inside-result-cell` (green-353.md:131's row), `real-red-24-5-exact-at-base`
+  (task-24.5-red-notes.md:110), `real-red-24-6-exact-at-base` (task-24.6-red-notes.md:91) each
+  E AssertionError: seen-failing/<case>: seen-failing failed on its passing state;
+  `xfail-not-strict` and `xfail-reason-only` each E AssertionError: M10: seen-failing/<case>
+  was let through (exit 0). The guards `real-red-24-6-e-by-reference` (stop; task-24.6-red-notes.md:89,
+  `the same`) and `xfail-strict-true` (pass) held at that sha.
+- **Fix** (`28b5a304`): `_table_error` also takes a backticked `` `E <text>` `` inside any other
+  cell and a cell that starts the way pytest's E line does (`_EXC_START_RE`:
+  `[module.]<Name>Error|Exception|Exit|Interrupt|Warning|Failure|Timeout` then `:` or the end),
+  as `checks_fix2.py` does. C-S1: `_RENAMED_RE` takes `xfail(strict=True` only. C-S2: the test
+  comment that named the removed `_short_row_error` names `_table_error`.
+- **Unit text** (`fd95100f`): seen-failing 1.4.1 (unreleased; VERSIONS row redone, the check
+  exits 0) says the summary copies each E line, never by reference (`the same`); 989 B; the
+  compiled table regenerated (`hooks.check_artifacts` True). {#a3-changes}
+
+**Replay, 150 lead merges** (bsd-g11a's `replay_sf_fix2.py` pointed at this `checks.py`, in my
+own `--shared` clone at master `b488b203`, bsd-g11a's tip; base `6e4de1d6`): 150 merges, 8
+verdicts changed, 19 new stops, 8 gone (35.0's bug-685 rows), 0 flagged as an E line missed.
+Each new stop, read from its rows:
+
+| merge | tests | read |
+|---|---|---|
+| 34.2 `bd06cf73` | 2 (342-B1's, bug-705's) | true: named beside their id cells only |
+| 35.4 `71b748ef` | 5 (bug-690 to bug-693) | true: green-354.md:169-172 name each beside a description only |
+| 33.1 `079865ea` | 1 | true: `*pass* at 825664a2 (guards)` |
+| 24.7 `054424f0` | 5 | true by L611: `the same as 6` / `the same as 13` (task-24.7-red-notes.md:64-68, 80) |
+| 24.6 `e261da5e` | 4 | true by L611: `the same` (task-24.6-red-notes.md:87-89, 93) |
+| 24.4 `85bdad24` | 1 | true: task-24.4-red-notes.md:71, "pass at base, by design of the spec … not REDs" |
+| 26.10 `47a4bb64` | 1 | true: "none: green at base by design (spec R5)" |
+
+0 false stops. The 45 false stops of pass 2 (24.5 `facb3dbd`, 24.6, 24.7, 24.8 `9c7662c4`,
+35.3 `90fec929`) pass. {#a3-replay}
+
+**Mutation table, A3** (each its own commit off `fd95100f`; logs `green-g11a-mut-a3-<id>`; all
+killed):
+
+| mutant | sha | mutation | killing test |
+|---|---|---|---|
+| mJ | `04c09e46` | the backticked `E` inside a cell not read | `real-green-353-e-inside-result-cell` |
+| mK | `d29e14d1` | the pytest-shaped cell not read | `real-red-24-5-exact-at-base`, `real-red-24-6-exact-at-base` |
+| mL | `bd2fe385` | any `xfail(` exempts | `xfail-not-strict`, `xfail-reason-only` |
+
+The killing tests are `tests/test_instruction_checks.py::test_builtin[seen-failing/…]`. {#a3-mutants}
+
+**Runs** (mini lane): the file, `LANE_GUARDS=0`, at `fd95100f`: 199 passed, 1 xfailed
+(`green-g11a-a3-file`); the final run, `LANE_GUARDS=1`, at the commit carrying this section:
+log `green-g11a-a3-verify-guards` (its tally is in the report). {#a3-runs}
+
+**Self-audit (A3).** SA-1: the 150-merge replay above through the context builders `rmx rules
+check` uses. SA-10: my five cases fail at `2a02e56f` on the E lines quoted. SA-8: C-M1 to C-M3
+stay in bsd-g11a's report (L610); nothing else handed off. spec issues: none. {#a3-self-audit}
+
