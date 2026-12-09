@@ -56,3 +56,12 @@ lanes as they are after bug-720) and L608 and L609 in `workflow/ledgers/rulings.
 limits: tool_calls=600 active_min=360
 
 ## Amendments {#amendments}
+
+- **Ruling (ask: label-level overlap adds every guard on real branches; the lead, 2026-12-08):**
+  option (b). A guard is added when the branch's diff touches one of its read prefixes, as the
+  census (`scanner_nodes`) resolves them; for each label area where the census saw none of a
+  guard's reads (a subprocess or a lint it cannot see), any path in that area adds it, so the
+  unseen part fails closed. The labels stay and the census checks them. Not (c): a branch's own
+  summary or brief can break a guard that reads it (a GMD lint), so its own artifacts count as
+  changed paths. Report the before/after counts for the three branches under (b), and name the
+  2 guards with no seen read and how they are added.
