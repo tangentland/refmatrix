@@ -368,7 +368,7 @@ _R10_PLANT = ("\n```bash\nrmx planted --now\n```\n\nSee `rmx <verb> --help`.\n\n
               "```bash example\nrmx planted-example\n```\n\n```text\nrmx planted-text\n```\n")
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code", "process")
 def test_no_packaged_body_names_a_route_its_release_lacks(tmp_path):
     """CF2 R10 (D3b, bug-624): every packaged template body (`src/refmatrix/templates/**/*.md`)
     and the briefing (`hooks.CLAUDE_BRIEFING`) walked through `capabilities.body_needs`
