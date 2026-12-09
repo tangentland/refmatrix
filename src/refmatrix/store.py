@@ -58,6 +58,62 @@ _CONCEPT_WORD_SPLIT_RE = re.compile(r"[\s_\-]+")
 WRITER_CATALOG_FILES: tuple[str, ...] = (
     "catalog.A.duckdb", "catalog.B.duckdb", "catalog.duckdb", "catalog.db")
 
+# bug-261 (2026-11-15, fixed 2026-12-09): a fleet repo whose own `.gitignore` lacks `.refmatrix/`
+# (atlftpd; three more only on unmerged branches) leaves the live store untracked and NOT ignored,
+# so a `git add -A` or `rmx save-state --commit` would commit the catalogs, the logs and the STM
+# rings, which echo prompts. The repo's ignore rules cannot be relied on, so the store dir ignores
+# itself: `rmx init` writes the file, and every daemon start and `install-hooks --apply` adds it
+# to a store dir that lacks one. A file git already tracks stays tracked (git ignores only
+# untracked files). Only a dir named `.refmatrix` gets one: `REFMATRIX_ROOT` may name any dir, a
+# project's own top among them, where `*` would hide the whole project from git.
+STORE_IGNORE_NAME = ".gitignore"
+STORE_IGNORE_BODY = ("# written by refmatrix (bug-261): this store's catalogs, logs and STM rings"
+                     " (prompt text) are never added to git\n*\n")
+
+
+def ensure_store_gitignore(root: "Path | str") -> tuple[str, str]:
+    """Make the store dir `root` ignore itself; returns `(state, line)`.
+
+    `state` is `written` (the file made now), `present` (a file whose rules are exactly `*`),
+    `differs` (a file with other rules: left as it is, the line says so), `failed` (it could
+    not be read or written: the line says why) or `skipped` (not a `.refmatrix` dir, or no dir
+    yet). `line` is empty for `present` and `skipped`; the caller prints or logs any other."""
+    root = Path(root)
+    if root.name != ".refmatrix" or not root.is_dir():
+        return "skipped", ""
+    g = root / STORE_IGNORE_NAME
+    for _ in range(2):           # a second pass reads a file a concurrent start made first
+        try:
+            text = g.read_text(encoding="utf-8")
+        except FileNotFoundError:
+            text = None
+        except (OSError, UnicodeDecodeError) as e:
+            return "failed", (f"store gitignore: cannot read {g} ({type(e).__name__}: {e}); "
+                              f"git may add this store's files (bug-261)")
+        if text is not None:
+            rules = [s for s in (ln.strip() for ln in text.splitlines())
+                     if s and not s.startswith("#")]
+            if rules == ["*"]:
+                return "present", ""
+            return "differs", (f"store gitignore: {g} differs from refmatrix's (`*`), left as "
+                               f"it is; git may add this store's files (bug-261)")
+        try:
+            fd = os.open(str(g), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
+        except FileExistsError:
+            continue
+        except OSError as e:
+            return "failed", (f"store gitignore: cannot create {g} ({type(e).__name__}: {e}); "
+                              f"git may add this store's files (bug-261)")
+        try:
+            os.write(fd, STORE_IGNORE_BODY.encode("utf-8"))
+        except OSError as e:
+            return "failed", (f"store gitignore: cannot write {g} ({type(e).__name__}: {e}); "
+                              f"git may add this store's files (bug-261)")
+        finally:
+            os.close(fd)
+        return "written", f"store gitignore: wrote {g} (`*`): git never adds this store's files"
+    return "failed", f"store gitignore: {g} appeared and vanished twice; not checked (bug-261)"
+
 # The last release that carries the catalog conversion command the legacy-catalog refusal
 # names as its fix: `refmatrix.__version__` at task S1's base (1fadfb61), the release before
 # S1 deleted the command with the second backend.

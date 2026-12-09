@@ -1414,6 +1414,13 @@ def install(
             force=force,
             # bsd-0900 r1 B2 (bug-406): the marked hooks the render drops, with the rest
             orphans=git_hook_orphans(project_root, want_msg) if git else None)
+    if apply and scope == "project":
+        # bug-261: an existing store dir that lacks its own `.gitignore` gets one; a differing
+        # one is left and said (`rmx init` reaches here too, after it made the file)
+        from refmatrix.store import ensure_store_gitignore
+        _gi_state, _gi_line = ensure_store_gitignore(refmatrix_root)
+        if _gi_line:
+            out.append(_gi_line)
     if git:
         out.extend(_install_git_hooks(project_root, apply=apply, force=force,
                                       commit_msg=want_msg))

@@ -1357,7 +1357,7 @@ def dump_log():
 
     The log is a name-keyed JSONL stream that's safe to commit and merge
     across branches. Run once to bootstrap an existing repo, then commit
-    facts.log and gitignore the catalog files (`catalog*.duckdb`)."""
+    facts.log with `git add -f`: the store dir ignores itself (bug-261)."""
     s = _cli._store()
     counts = s.dump_catalog_to_log()
     _cli.console.print(f"[green]wrote[/] {s.log_path}")
