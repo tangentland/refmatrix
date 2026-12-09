@@ -54,10 +54,11 @@ code your branch changed is read from the clone's files.
   the agent sits idle until someone messages it: red-0904fix sat 2 h with its logs on disk.
 - Run your task's own tests (as GREEN, RED's and yours) at your committed sha; no importer
   sweep. Your final run, whose sha the lead merges (GREEN's last, a one-agent fix's run of
-  record), takes the lanes' default and carries the repo guards, so a guard your change turns red
-  fails it; every earlier run (RED's seen-failing runs, runs before the last, mutant runs)
+  record), takes the lanes' default and carries the repo guards your diff can turn red (by
+  their `code` / `process` labels), so a guard your change turns red fails it; every earlier run (RED's seen-failing runs, runs before the last, mutant runs)
   passes `LANE_GUARDS=0` (L608, L609; `lane-verify`; verification is the release's full
-  suite). A test you write that reads the repo's tree carries `@pytest.mark.repo_guard`.
+  suite). A test you write that reads the repo's tree carries `@pytest.mark.repo_guard("code")`,
+  `("process")` or both: what a change must touch to turn it red.
 - Seen failing first, as RED only: commit the test alone, run it on a lane at that sha with
   `LANE_GUARDS=0`, quote the E line. A change or a bug fix has no red run (L413-L415): run the brief's test once at your
   committed sha, and declare `kind: bug fix` or `kind: change` in your summary.

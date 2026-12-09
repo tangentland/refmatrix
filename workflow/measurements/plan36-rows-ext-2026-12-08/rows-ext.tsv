@@ -1,0 +1,53 @@
+# id	source	class	authors (comma)	priors (|; NOPOOL:<why> = not a pool item)	defect files (comma; empty = derived)
+# lbl-ext (L615): about 45 held-out rows for plan-36's replay, labelled by the M8 rubric, blind to every arm; method in plan36-rows-ext-2026-12-08.md
+# CLOSED: ch-bsd finding records labelled retrieval-miss or salience-miss, not among the 73 original rows
+331-B1	CLOSED	retrieval-miss	green-331	bsd-pattern-sibling-render-path	
+342-B1	CLOSED	salience-miss	green-342	impression_bsd_ledger_2026_10_14#imp-remedy-guards-unpinned	
+350-B2	CLOSED	salience-miss	green-350	bug-036	
+634-B2	CLOSED	retrieval-miss	fix-634	bug-416	
+634-B3	CLOSED	retrieval-miss	fix-634	NOPOOL:report-finding(bsd-0910-fb4ae5f9#b1)|bsd-pattern-long-read-under-the-mirror-lock	
+# FWD: registry rows whose Prior column already reads retrieval-miss or salience-miss, subagent authors only
+bug-338	FWD	retrieval-miss	red-h1c1	bug-254|impression_bsd_lint_scope_is_checkout_derived	
+bug-496	FWD	salience-miss	red-244	feedback_never_search_from_root	
+bug-497	FWD	salience-miss	green-2610	2026-12-01-pattern-scan-hook-stderr-not-a-surface	
+bug-546	FWD	salience-miss	fix-539	bsd-pattern-guard-cannot-fire|NOPOOL:always-on(claude#test-discipline)	
+bug-669	FWD	retrieval-miss	green-331	project_daemon_signal_hang	
+bug-670	FWD	salience-miss	green-331	impression_bsd_ledger_2026_10_14#imp-remedy-guards-unpinned	
+bug-679	FWD	salience-miss	chg-w1	2026-12-07-pattern-template-edit-uncompiled|2026-12-07-pattern-generated-config-ahead-of-runtime	
+bug-680	FWD	retrieval-miss	chg-lc	bug-635	
+bug-681	FWD	salience-miss	fix-677	bug-677	
+# BSD-RL: ch-bsd findings recorded check-gap whose defect a subagent wrote, relabelled under M8 (check-gap is the lead's, R7, or a generic rule's, R3)
+311r6-c-B1	BSD-RL	salience-miss	red-311r6,green-311r6	feedback_decay_never_loses_knowledge	
+311r6-c-B2	BSD-RL	salience-miss	red-311r6,green-311r6	bsd-impressions#imp-dropped-purge-drops-its-cleanup	
+311r6-r1-B1	BSD-RL	salience-miss	red-311r6,green-311r6	bsd-impressions#imp-dropped-purge-drops-its-cleanup	
+0930-B2	BSD-RL	salience-miss	red-586,green-586	bsd-pattern-test-sized-below-its-property	
+267e-B2	BSD-RL	salience-miss	build-267	bsd-pattern-tests-prove-existence-not-wiring	
+g4-B1	BSD-RL	salience-miss	fix-g4	impression_bsd_ledger_2026_11_11_13#imp-printed-count-needs-a-fixture	
+g4-B2	BSD-RL	salience-miss	fix-g4	impression_bsd_ledger_2026_10_14#imp-remedy-guards-unpinned	
+680-B1	BSD-RL	salience-miss	chg-lc	2026-12-07-pattern-generated-config-ahead-of-runtime	
+680-B2	BSD-RL	salience-miss	chg-lc	impression_bsd_ledger_2026_10_14#imp-remedy-guards-unpinned	
+0920-B3	BSD-RL	retrieval-miss	red-246,green-246	bsd-pattern-test-sized-below-its-property	
+0930-B1	BSD-RL	salience-miss	green-248	bug-492	
+634-B1	BSD-RL	retrieval-miss	fix-634	bug-498	
+0904-B1	BSD-RL	retrieval-miss	fix-hooknoise	bug-157	
+267e-B3	BSD-RL	retrieval-miss	build-267	bsd-pattern-partial-bound	
+331-B2	BSD-RL	retrieval-miss	green-331	bsd-impressions#imp-dropped-purge-drops-its-cleanup	
+g11a-B2	BSD-RL	salience-miss	green-g11a	bug-630	
+# FWD-RL: registry rows (bug-331 on) whose writer labelled check-gap, a subagent the author, relabelled under M8
+bug-412	FWD-RL	salience-miss	green-i1e	feedback_clean_corpus_hides_a_dead_gate	
+bug-413	FWD-RL	salience-miss	fix-0900	bsd-pattern-guard-cannot-fire|bsd-pattern-write-outside-the-preflight	
+bug-577	FWD-RL	salience-miss	red-0920,green-0920o	bsd-pattern-test-sized-below-its-property	
+bug-601	FWD-RL	salience-miss	green-246	bug-474	
+bug-619	FWD-RL	retrieval-miss	green-0930r	bsd-pattern-hint-route-not-followed	
+bug-644	FWD-RL	retrieval-miss	fix-208	bsd-pattern-control-point-claim-without-census|bug-208	
+bug-646	FWD-RL	retrieval-miss	chg-limits	reference_skill_section_feeds_an_inject_cap	
+bug-647	FWD-RL	salience-miss	fix-642	bug-642	
+# M7-ADJ: M7 rows its two labellers split on, one side retrieval or salience; adjudicated under M8 by this labeller
+31a-spec-r1-B3	M7-ADJ	salience-miss	arch-31a	impression_bsd_registry_row_deferral	
+t04-r1-B1	M7-ADJ	salience-miss	red-t04,green-t04	impression_bsd_registry_row_deferral	
+s1-r1-b-2	M7-ADJ	salience-miss	arch-s1	impression_bsd_registry_row_deferral	
+cah-cl-s-3	M7-ADJ	salience-miss	red-cah,green-cah	impression_bsd_verb_bound_twin_bypass	
+315-r1-S3	M7-ADJ	salience-miss	red-315,green-315	impression_bsd_arbiter_cannot_see_mechanism|feedback_clean_corpus_hides_a_dead_gate	
+i1b1-r1-b-1	M7-ADJ	retrieval-miss	red-i1b1,green-i1b1	impression_bsd_faked_wire_field|impression_bsd_json_format_drops_the_payload	
+c2-r1-g-1	M7-ADJ	retrieval-miss	red-hwq,green-hwq	bsd-impressions#imp-unpinned-defensive-guard	
+315-r1-S2	M7-ADJ	retrieval-miss	red-315,green-315	bsd-pattern-sibling-render-path	

@@ -21,6 +21,8 @@
 #    nightly on it would mix package drift into master's drift; ~/.venv-nightly is a thin venv over
 #    the shared pinned packages, as rmxtest1-2's ~/.venv-lane is. A slot without it is refused by
 #    lane-mini.sh in the slot: DID NOT RUN, with the reason in the .md.
+#    LANE_GUARDS=all (chg-guards, 2026-12-08): a task run carries only the repo guards its diff can
+#    turn red, so the nightly carries every one, and drift no diff touched shows within a day.
 # 3. Writes workflow/review-output/nightly/<stamp>.log (the lane log) and <stamp>.md (GMD): the
 #    tally, then the failures that are new, changed (same test, new E line), gone and unchanged
 #    against the previous finished nightly log, each with its node id and E line
@@ -68,7 +70,7 @@ PREV=
 NAME=nightly-$STAMP
 LANE_LOG=$REPO/workflow/review-output/$NAME.log
 rm -f "$LANE_LOG"
-MINI_LANE_SLOTS=$SLOT MINI_LANE_VENV=$VENV MINI_LANE_WAIT_S=${NIGHTLY_WAIT_S:-1800} \
+LANE_GUARDS=all MINI_LANE_SLOTS=$SLOT MINI_LANE_VENV=$VENV MINI_LANE_WAIT_S=${NIGHTLY_WAIT_S:-1800} \
   "$HERE/lane-mini.sh" "$REPO" "$SHA" "$NAME" tests/ > "$OUT/$STAMP.lane.txt" 2>&1 </dev/null
 RC=$?
 [ -f "$LANE_LOG" ] && mv "$LANE_LOG" "$OUT/$STAMP.log"

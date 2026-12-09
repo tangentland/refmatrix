@@ -2005,7 +2005,7 @@ def test_derive_reads_name_a_refused_socket_not_running(argv, monkeypatch):
 _second_classifiers = _tg.second_classifiers
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code")
 def test_no_site_words_a_daemon_transport_error_itself():
     """AC-5 / AC-R10-4. At 1081a05 the widened guard names `cli.py:1341`
     (focus summarize --promote, through `_memory_daemon_call`) and
@@ -2648,7 +2648,7 @@ def test_batch_b_paths_are_twins_of_their_decided_verb_and_left_legacy():
     assert not bad, "\n" + "\n".join(bad)
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("code", "process")
 def test_pairs_show_is_re_decided_as_harness_with_a_true_reason():
     """#fam-graph-read-pairs / AC-family 2: a re-decided path moves to its category
     and its reason no longer says verb-it. Code check behind the reason: no template,
@@ -2685,7 +2685,7 @@ _DECIDED = {
 }
 
 
-@pytest.mark.repo_guard
+@pytest.mark.repo_guard("process")
 def test_the_decisions_mirror_the_families_and_the_spec_table():
     """AC-G2: the decision map covers exactly the 49 paths, family by family, and
     45 are verbed + 4 re-decided (#decisions-count)."""
