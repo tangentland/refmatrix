@@ -6,7 +6,7 @@ tags: [instruction-unit, skill, brief, dispatch]
 metadata:
   node_type: skill
   version: 3.1.0
-  installed_from: "0.93.2+88b256b17a69"
+  installed_from: "0.93.2+aa4247b59301"
 name: brief
 description: "Write an agent brief: a fixed template plus the task's delta, as long as the task needs and concise; the kind of work, the clone, branch, base sha, what to read, the artifact, the hard rules, the orient-first step, and every ruling the agent needs."
 unit:
@@ -78,8 +78,8 @@ If this call was held, retry it.
 ## Amendments, raises and rounds {#amendments}
 
 - **Where:** an amendment is committed once, to the brief in the agent's clone, under
-  `## Amendments` (L610); master gets it with the merge.
-- **The label decides the round** (L612). Work for the agent is `- **A<n> …` (A1, A2, …) and
+  `## Amendments`; master gets it with the merge.
+- **The label decides the round.** Work for the agent is `- **A<n> …` (A1, A2, …) and
   counts as a round; the dispatch is round 1. A limits raise is labelled `Raise`, a ruling on
   its current work `Ruling`, a correction `Correction`: none of these is a round. Count the
   `A<n>` amendments before every new assignment: past round 4 the work goes to a fresh agent of

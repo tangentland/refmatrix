@@ -57,7 +57,7 @@ You are the **builder**. Your brief names the kind of work and your role in it (
   RED writes the spec's tests and sees each fail, by its E line, at a commit without the fix;
   GREEN makes them pass, never changes them, and runs RED's tests and its own before it reports.
   A spec of about 8 RED rows or fewer has no RED builder: its architect writes RED with the
-  spec (L613), and you are its GREEN.
+  spec, and you are its GREEN.
   An author's tests only model the author's view, so the two are separate instances. {#role-body}
 
 ## Orient first {#orient}

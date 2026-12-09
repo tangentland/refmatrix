@@ -84,7 +84,7 @@ says and (b) what the code or spec does — and you BLOCK on architectural unsou
 the tests pass. You do NOT edit `pseudocode/` (`ch-alignment` owns it) or the implementation; you
 may edit an ADR you own when it must be reconciled with a ratified design change.
 
-**RED with a small spec** (L613): when a task spec you write lists about 8 RED rows or fewer,
+**RED with a small spec:** when a task spec you write lists about 8 RED rows or fewer,
 you are also its RED, in the same run. Write the listed tests through the entry point users
 call, commit them with the spec and without the fix, see each fail on the project's test lane at
 that sha for the reason its row names (its E line), and hand GREEN a notes table (each test, its

@@ -58,18 +58,18 @@ Before dispatching build work:
    what the `seen-failing` check reads.
 4. **RED and GREEN:** separate hands, even when the work is urgent (an author's tests only
    model the author's view). RED writes the tests with the spec, each seen failing at a commit
-   without the fix: for a spec of about 8 RED rows or fewer its architect, in the spec's run
-   (L613); for a larger feature or a class fix a RED agent. GREEN is always its own agent,
-   starting only from RED's committed tests and notes. The lead writes no tests. A bug-fix
+   without the fix: for a spec of about 8 RED rows or fewer its architect, in the spec's run;
+   for a larger feature or a class fix a RED agent. GREEN is always its own agent, starting
+   only from RED's committed tests and notes. The lead writes no tests. A bug-fix
    group takes RED and GREEN only when it holds a class fix.
-5. **At most 4 rounds per agent** (L612; `brief` `#amendments`).
+5. **At most 4 rounds per agent** (`brief` `#amendments`).
 
 Then retry the call.
 
 ## For RED {#red}
 
 RED is a separate RED agent, or, for a spec of about 8 RED rows or fewer, the architect who
-writes the spec, in the same run: it commits spec and tests together (L613).
+writes the spec, in the same run: it commits spec and tests together.
 
 - Every new test is seen failing first at base, for the reason it names: its E line, not an
   import or fixture error. A RED test that passes at HEAD is not a RED test.

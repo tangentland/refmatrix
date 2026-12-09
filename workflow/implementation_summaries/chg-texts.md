@@ -35,9 +35,6 @@ Each of these is a site A4 did not change, so master still stated the old rule t
 - `workflow/bullshit/IMPRESSIONS.md` line 9: the window's own cap line says 80 and once per
   release (cut 7; `de415ada`).
 - Re-applied on master's text in round 2, from round 1's edits:
-  - `bsd-pass` 5.0.1: `#confirm` runs pass 2 only for a fix that changes shared code (master
-    said so in `#checklist-lead` and `#one-pass`, not in `#confirm`); `#patterns` adds that a
-    MEH's record is its report.
   - `process-v2`: master added an L610 sentence but kept a major finding under RED and GREEN
     in `#flow`, the group row, the dividing line and `#testing`, and "SKETCHY and MEH become bug
     rows" in `#review`.
@@ -46,7 +43,10 @@ Each of these is a site A4 did not change, so master still stated the old rule t
 - New in round 2 on the same grounds: `ch-implement` (packaged) still gave a major finding RED
   and GREEN.
 
-Everything else in round 1 is dropped for master's wording: the stance, `dispatch-red-green`'s
+Everything else in round 1 is dropped for master's wording. That includes `bsd-pass`: master
+states the shared-code confirm in `#checklist-lead` and `#one-pass`, and its installed copy is
+9,990 of its 10,000 B limit, so round 1's `#confirm` and `#patterns` lines are left out. The rest
+dropped for master's wording: the stance, `dispatch-red-green`'s
 finding section, the brief items, ORCHESTRATION's sections, `ch-builder`, `ch-bsd`, the
 overlays, the operating rules, the check script and unit, `release-deploy`, `CLAUDE.md` and
 `PROJECT_PROFILE.md`. {#kept-body}
@@ -86,6 +86,27 @@ overlays, the operating rules, the check script and unit, `release-deploy`, `CLA
 
 {#changed-body}
 
+## The final run's fixes {#final-fixes}
+
+The first final run (`chg-texts-final` at `3b251f0b`) had 3 failed and 1230 passed. Each failure
+came from this branch:
+
+- `test_instruction_units.py::test_first_skills_are_units[bsd-pass]`: E `bsd-pass: SKILL.md is
+  10,217 B; the limit is 10,000 B (#preloads)`. Fixed by taking master's `bsd-pass` back
+  whole; its 5.0.1 row was removed.
+- `test_instruction_units.py::test_brief_checklist_names_effort_by_role[None]`: E `the agent
+  table does not give ch-builder ('two instances', 'high')`. `PROJECT_PROFILE.md` `#agents`
+  says "two instances" again.
+- `test_hooks.py::test_packaged_templates_hold_no_project_specifics`: E `a ruling or question
+  id (L-row / Q-row)` at 9 lines of `brief`, `dispatch-red-green`, `ch-architect`,
+  `ch-builder` and `bsd-pass`. The ids were removed from the packaged files; the repo-local
+  texts keep them.
+
+The rows for the four packaged files whose bodies changed again (unreleased, on this branch
+only) were rewritten at the same versions. Their installed copies were replaced with
+`--force` under the throwaway HOME, because their earlier bytes matched no row any more.
+{#final-fixes-body}
+
 ## Self-audit {#self-audit}
 
 ```
@@ -94,7 +115,7 @@ SA-1 real:     the clone's `install-hooks --check` -> every instruction artifact
                current; the hooks drift is the baseline's (53 path-prefix lines: the settings
                name the dev tree); impressions-cap.sh in a scratch repo -> 80 lines rc=0,
                81 lines "has 81 lines in this commit; the cap is 80" rc=1; gate texts under the
-               2,000 B inject cap (brief 1,720, dispatch-red-green 1,805, bsd-pass 1,922);
+               2,000 B inject cap (brief 1,720, dispatch-red-green 1,805);
                ./scripts/lint-gmd.sh -> 0 errors, 0 warnings
 SA-10 power:   N/A: kind: change, no red run (L413-L415); the one test changed is the stance
                guard's clause list, moved with the text it reads
