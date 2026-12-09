@@ -128,12 +128,19 @@ lane against its killing test node only.
 | m6 store | `verbs._memory_organise` | the store is the caller's root | R1 `[default]` | `assert PosixPath('.../alpha/.refmatrix') == PosixPath('.../beta/.refmatrix')` | `green-265-mut-m6-store.log` (`33b8b181`) |
 | m8 refuse-dirs (A2, L606) | `cli/ingest_cmds._memdirs_of_targets` | every unplaceable directory refused | R17 `[subdir-unresolvable-inproc]`, `[-daemon]` | `AssertionError: an unplaceable directory was refused, not bridged as its own memdir (L606): exit 1` (2 failed) | `green-265-mut-m8-refuse-dirs.log` (`b1bff5c9`, from `8850618c`) |
 | m7 record | `memory_organise.rollback` | compared with the archive copy, not the record | R13 `[flat]` | `AssertionError: the re-typed, unedited save-state did not get its archive bytes back` | `green-265-mut-m7-record.log` (`f256d07f`) |
+| m9 rewrite-first (mut-265b) | `verbs._organise_apply` | the save-state type rewrites (`memory_layout.normalise_savestate_types(resolved, apply=True)`) run before the backup, so a backup that fails leaves them made | `tests/test_memory_organise.py::test_a_backup_that_fails_rewrites_and_moves_nothing` | `AssertionError: the memory dir changed:` / `savestates/savestate_t1.md: changed` (1 failed) | `green-265-mut-m9-rewrite-first.log` (`5d214021`, from `c1610b90`) |
+| m10 caller-route (mut-265b) | `memory_organise.ORGANISE_LINES["caller-store"]` | the line names the pre-ruling route `rmx daemon start` (which registers nothing) instead of `rmx daemon launchctl install` | `tests/test_memory_organise.py::test_every_organise_hint_works[caller-store]` | `AssertionError: ['rmx daemon start']` / `assert ['rmx daemon start'] == ['rmx daemon ...hctl install']` (1 failed, 2 passed: `[daemon-down]` and `[deferred-check]` do not reach this line) | `green-265-mut-m10-caller-route.log` (`3b46d30c`, from `c1610b90`) |
 
 {#mutants-table}
 
 Every mutant failed its killing test (1 failed each; m8 failed 2, its two nodes), so there
 are no survivors. m8 was lane run 12, granted in the brief's A2 (`c33b2236`). The compiled
 caches were cleared after the batch. {#mutants-note}
+
+m9 and m10 (mut-265b, the lead's brief `agent-brief-mut-265b`, 2026-12-08) give GREEN's two own
+tests their E lines: each mutant is its own commit on `mut-265b-<name>` from `c1610b90`, run on the
+mini lane against its killing test node only, `LANE_GUARDS=0`; both failed, no survivors. The
+node of m10 was the whole parametrized test (its three cases). {#mutants-note-265b}
 
 ## Census of sites {#census}
 

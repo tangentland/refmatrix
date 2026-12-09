@@ -1,0 +1,50 @@
+# mini-lane slot=rmxtest2 sha=5d214021bbd7028b405f4716645dac979a85d90c host=mini.local macOS 15.3.2 py=Python 3.14.10 venv=.venv-lane start=2026-12-08 19:26:57 load={ 1.73 2.10 2.14 } nofile=65536
+# mini-lane repo guards added: 0 (LANE_GUARDS=0: the run opted out)
+pyc-guard: recompiled 53 timestamp pyc(s) under /Users/rmxtest2/lane/runs/green-265-mut-m9-rewrite-first.qFfS/src/refmatrix as checked-hash (bug-037)
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_____________ test_a_backup_that_fails_rewrites_and_moves_nothing ______________
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x1109beea0>
+
+    def test_a_backup_that_fails_rewrites_and_moves_nothing(monkeypatch):
+        """AC-4 step 1 ("a failed backup moves nothing: exit 1"), on a real state: a file under the
+        memory dir that the backup cannot read (mode 000; a dotfile, so the memory walk and the
+        plan never read it). No move is planned, so no staged copy is made (R7 covers a failed
+        stage); a save-state in `savestates/` still needs its type rewrite, so the apply is not a
+        no-op and reaches the backup. The backup fails: exit 1, no archive, the rewrite NOT made,
+        the dir byte-identical. File-only (the slug matches no store), so no daemon is needed.
+        Added by GREEN where RED's tests leave a gap (Q1 = a: a backup that fails after a stage
+        has no real state here, its archive name is never predictable; this pins the step itself).
+        """
+        from tests.memory_organise_support import make_org
+        o = make_org(monkeypatch, stores=("alpha",))
+        mem = o.projects / "-no-such-265-backup" / "memory"
+        gmd(mem, "feedback/feedback_keep.md", mtype="feedback")
+        gmd(mem, "savestates/savestate_t1.md", mtype="project", updated="2026-11-01")
+        (mem / MARKER).write_text('{"layout": 1}\n', encoding="utf-8")
+        secret = mem / ".unreadable-note"
+        secret.write_text("the backup cannot read this\n", encoding="utf-8")
+        os.chmod(secret, 0)
+        try:
+            before = {k: v for k, v in snapshot_nonsecret(mem, secret).items()}
+            cp = o.organise(mem, "--apply")
+            assert cp.returncode == 1, said(cp)
+            assert "backup" in _out(cp), f"the failure does not name the backup:\n{said(cp)}"
+            assert o.archives() == [], f"an archive was left: {o.archives()}"
+            after = snapshot_nonsecret(mem, secret)
+>           assert after == before, f"the memory dir changed:\n{diff(before, after)}"
+E           AssertionError: the memory dir changed:
+E               savestates/savestate_t1.md: changed
+E           assert {'.memory-lay...819321008012)} == {'.memory-lay...819321008012)}
+E             
+E             Omitting 3 identical items, use -vv to show
+E             Differing items:
+E             {'savestates/savestate_t1.md': (b'---\ngmd: "0.1"\nid: savestate_t1\ntitle: "savestate_t1"\ntags: [project]\nmetadata:...  updated: 2026-11-01\n---\n\n# savestate_t1 {#root}\n\nThe 26.5 fixture memory savestate_t1.\n', 1796786819321008012)} != {'savestates/savestate_t1.md': (b'---\ngmd: "0.1"\nid: savestate_t1\ntitle: "savestate_t1"\ntags: [project]\nmetadata:...  updated: 2026-11-01\n---\n\n# savestate_t1 {#root}\n\nThe 26.5 fixture memory savestate_t1.\n', 1796786819321008012)}
+E             Use -v to get more diff
+
+tests/test_memory_organise.py:869: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_memory_organise.py::test_a_backup_that_fails_rewrites_and_moves_nothing
+1 failed in 0.75s
+exit 1
