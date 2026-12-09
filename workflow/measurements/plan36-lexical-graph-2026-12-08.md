@@ -153,6 +153,51 @@ are 35,781 lexical nodes and a 41,734-token vocabulary, the kNN takes 21 s, and 
 1,432 pool items have a lexical edge to a function. No order was computed and no reach was
 seen. {#prereg-known-body}
 
+### Addendum (2026-12-08): the file-to-file code graph {#prereg-file}
+
+rel: implements -> [[agent-brief-rep-scope#amendments]]
+
+The lead's corrections (`acd9b472`, `81336164`) were on the branch before this doc's
+pre-registration was committed, but rep-scope read them only after the function-level L and H
+had run. Their results, and every other result above, were known when this was written:
+L 4 and 6, H 7 and 9, SP 19 at 4 KB, G2 3 and 4. None of the file-level arms below has run.
+The function-level arms stay as reported. {#prereg-file-lead}
+
+- **The file graph at a cut.** One node per `.py` file under `src/` in the cut's tree, read with
+  `ast`.
+  - **Calls.** A file defines the names of its classes, functions and methods. A call's callee
+    is its bare name, or the attribute name in `x.attr(...)`. A → B is a call edge for each
+    distinct callee name A calls that B defines (A ≠ B), weighted by the count of such names.
+  - **Imports.** A → B is an import edge when A imports B. Absolute `refmatrix...` and relative
+    imports are resolved to `src` files, including a package's `__init__.py` and a submodule
+    named in `from X import y`. An import-only edge has weight 1.
+  - **Kinds** are counted per cut: calls only, imports only, both.
+  - **Direction.** Walks and PPR treat the file graph as undirected; a pair's weight is the sum
+    of its two directions.
+- **L-file:** L with its function nodes replaced by the `src` file nodes. A file's vector is
+  TF-IDF over its identifiers: each definition's name and each call site's callee name, with
+  identifier parts. Tokens, IDF, k = 8, the cue node and PPR are as in L. There are no
+  structural edges. Seeds are the cue node and the cue's named `src` files.
+- **H-file:** L-file plus G2-file's structural edges. GMD edges have weight 1.0, as in H; file
+  edges carry their symbol-count weight (the correction). Seeds and PPR are as in L-file.
+- **G2-file:** G2 with the file graph as its code side. Seeds are the brief's doc, its specs
+  and the cue's named `src` files. Scope is 2 hops (3 reported); order is path score (walk
+  counts), then strength, then id. It is reported beside G2 (function level, as run).
+- **G2f-file (rep-scope's addition):** G2-file plus each registry row at the cut joined to the
+  `src` files its Files cell names. A path is the structured part of that field, and a file
+  graph can use it where G2f's function sites did not exist at any cut.
+- **Sensitivities, outside the rule:** L-file-split and H-file-split (restart half on the cue,
+  half over the file seeds), and H-file-w1 (file edges at weight 1.0, A2's rule for G2's
+  edges).
+- **Rule and report:** L-file, H-file, G2-file and G2f-file are each held to [[#prereg-rule]]
+  against B0. That makes 4 more tests, 14 in all, uncorrected. Also reported: each against
+  its function-level twin (L, H, G2) and against S; edge counts by kind per cut; the file
+  graph's degree and top hubs; for L-file and H-file the degree, the 2-hop ceiling and the
+  bridge (pool items with a lexical edge to a file); and G2-file's and G2f-file's scope sizes
+  at 1, 2 and 3 hops. The script is `plan36-scope-baseline-2026-12-08/filegraph.py`.
+
+{#prereg-file-list}
+
 ## Reproduction {#repro}
 
 `lexical.py`'s B0 and S equal `arms.py`'s for every author and budget. **R1aU reproduces A5's
