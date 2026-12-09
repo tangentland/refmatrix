@@ -412,6 +412,9 @@ def _claude_hook_block(refmatrix_root: Path, primer: bool = True,
     # 50-100ms per Edit/Write; multiplied by burst hooks it adds up.
     # Task 24.6 R8: counted, not masked (`( ... 2>/dev/null || true )` hid every failure): the
     # script exits with the worst `rmx sync` status, and `_counted` records a non-zero one.
+    # bug-593 (recurring, 2026-12-08): fix-677 and green-cf2 A1 found the same root cause; the
+    # merge (mrg-0940) keeps green-cf2's `J=$(cat)` above, which reads the envelope before the
+    # backgrounded list, and drops fix-677's `<&0` (the subshell's stdin is spent by then).
     enqueue_cmd = (
         HOOK_ENV
         + "J=$(cat); ( " + _counted(enqueue_body, refmatrix_root,

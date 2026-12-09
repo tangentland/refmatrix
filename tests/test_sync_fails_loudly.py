@@ -271,15 +271,33 @@ D_PY = "def d():\n    return 1\n"
 
 # ---- setup: the auditor's probe, as fixtures ------------------------------------------------
 
-def _outside_memdir(base: Path) -> Path:
-    """Outside the project tree, as refmatrix's own memdir under ~/.claude/projects/."""
-    return _memdir(base, marker=False, name=".claude/projects/slug/memory")
+# The `~/.claude/projects/<slug>` dirs `_outside_memdir` made, removed after each test.
+_SLUG_DIRS: "list[Path]" = []
+
+
+@pytest.fixture(autouse=True)
+def _remove_slug_dirs():
+    yield
+    import shutil
+    while _SLUG_DIRS:
+        shutil.rmtree(_SLUG_DIRS.pop(), ignore_errors=True)
+
+
+def _outside_memdir(proj: Path) -> Path:
+    """Outside the project tree, where refmatrix's own memdir is: `$HOME/.claude/projects/<slug of
+    proj>/memory` (the sandbox HOME). bug-677 (fix-677, the lead's ruling 2026-12-08): it was
+    `<base>/.claude/projects/slug/memory`, a dir no store owns (not under `$HOME`, not the
+    project's slug), so `sync --enqueue-only` now refuses x there and the flush never met it."""
+    from refmatrix.discovery import projects_slug
+    slug_dir = Path.home() / ".claude" / "projects" / projects_slug(proj)
+    _SLUG_DIRS.append(slug_dir)
+    return _memdir(slug_dir, marker=False, name="memory")
 
 
 def _setup(base: Path, proj: Path, root: Path, *, daemon_up: bool) -> tuple[Path, str, str]:
     """Bridge x and y, write `docs/d.py`, break x's metadata. Returns (memdir, x.md, d.py), the
     paths resolved. The daemon is stopped for the metadata write and restarted after."""
-    memdir = _outside_memdir(base)
+    memdir = _outside_memdir(proj)
     _bridge(memdir)
     (proj / "docs").mkdir()
     d = proj / "docs" / "d.py"
@@ -508,7 +526,7 @@ def _setup_gmd_batch(base: Path, proj: Path, root: Path, *, daemon_up: bool) -> 
     metadata broken, and both docs edited: x's edit deletes `{#two}`, y's adds `zanzibar`.
     Returns (x doc, y doc), resolved. Every sync is a child CLI (an in-process `rmx sync`
     keeps this process holding the catalog); with a daemon up the child hands it over."""
-    _bridge(_outside_memdir(base))
+    _bridge(_outside_memdir(proj))
     x = _write_bumped(proj / "docs" / "x.md", _X_DOC)
     y = _write_bumped(proj / "docs" / "y.md", _Y_DOC.format(body="y, first version."))
     r = _rmx(proj, root, "sync", "--project-root", str(proj), "-f", x, "-f", y)

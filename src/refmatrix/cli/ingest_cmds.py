@@ -634,11 +634,22 @@ def sync(files, since, flush_queue, invalidate, project_root, semantic,
         root = _cli._root()
         if not root.is_dir():
             return
+        # bug-677: a relative `-f` is this command's cwd's, so it is made absolute here; the verb
+        # enqueues only the paths the store owns and records the rest in its hook-failure ledger
+        # (said at the next SessionStart). Exit 0 on a refusal: the row is written once, by the
+        # verb, and a non-zero exit would make the hook's `_counted` wrapper write a second.
+        cwd = _cli._cwd() if any(not p.is_absolute() for p in files) else None
         try:
-            _verbs.sync(root, action="enqueue", files=[str(p) for p in files])
+            r = _verbs.sync(root, action="enqueue",
+                            files=[str(p if p.is_absolute() else cwd / p) for p in files])
         except _verbs.VerbError as e:
             raise click.ClickException(str(e)) from e
-        _cli.console.print(f"[green]enqueued[/] {len(files)} paths")
+        _cli.console.print(f"[green]enqueued[/] {r.get('enqueued', 0)} paths")
+        refused = r.get("refused") or []
+        if refused:
+            click.echo(f"rmx sync: refused {len(refused)} path(s) outside the store's project "
+                       f"{root.resolve().parent} (recorded in {root / 'hook_failures.jsonl'}): "
+                       + " | ".join(refused), err=True)
         return
 
     # `--flush-queue` is the `rmx_sync` verb's `flush` action (task 24.2a R6): ONE attempt on the

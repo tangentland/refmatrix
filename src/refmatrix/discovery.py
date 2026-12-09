@@ -104,17 +104,26 @@ def root_from_projects_slug(cwd: Path, *, include_caller: bool = True) -> "Path 
 
     `include_caller=False` (task 26.5 AC-1, P3): the caller's own root is not a candidate, so
     `rmx memory organise` resolves a memdir's store the same from every directory."""
-    projects = Path.home() / ".claude" / "projects"
-    try:
-        rel = cwd.relative_to(projects)
-    except ValueError:
+    slug = _projects_slug_under(cwd)
+    if slug is None:
         return None
-    if not rel.parts:
-        return None
-    slug = rel.parts[0]
     for root in discover_roots(include_caller=include_caller):
         if projects_slug(root.parent) == slug:
             return root
+    return None
+
+
+def _projects_slug_under(path: Path) -> "str | None":
+    """The `<slug>` of `~/.claude/projects/<slug>/...` when `path` is under it, else None. Shared
+    by `root_from_projects_slug` (which store a slug dir belongs to) and `store_owns_path`
+    (whether a store owns a path), so the two read the slug dir alike (bug-677)."""
+    projects = Path.home() / ".claude" / "projects"
+    for base in (projects, projects.resolve()):
+        try:
+            rel = Path(path).relative_to(base)
+        except ValueError:
+            continue
+        return rel.parts[0] if rel.parts else None
     return None
 
 
@@ -134,11 +143,67 @@ def _store_walk(cwd: Path) -> "Path | None":
     proj_root = root_from_projects_slug(cwd)
     if proj_root is not None:
         return proj_root
-    for p in [cwd, *cwd.parents]:
+    return _nearest_store(cwd)
+
+
+def _nearest_store(d: Path) -> "Path | None":
+    """The nearest `.refmatrix` at or above directory `d` that is NOT the user-level global store,
+    else None: `_store_walk`'s tail, shared with `store_owns_path` (bug-677)."""
+    for p in [d, *d.parents]:
         cand = p / ".refmatrix"
         if cand.is_dir() and not is_global_root(cand):
             return cand
     return None
+
+
+def store_owns_path(root: Path, path: Path) -> bool:
+    """True when the file at `path` belongs to the store at `root`: the store `_store_walk` gives
+    for the file's directory is `root`. A path under `~/.claude/projects/<slug>/` belongs to the
+    store whose project dir encodes to `<slug>` (the project's memory dir: bug-202's route, kept);
+    any other path to the nearest non-global `.refmatrix` at or above it. A path in a littlebig
+    clone, a scratchpad, `/private/tmp` or another project's tree has no store or another one,
+    so it is not `root`'s; the global store owns no path (it tracks none).
+
+    bug-677 (bsd-350, 2026-12-08): the PostToolUse edit hook (`rmx sync --enqueue-only -f <path>`)
+    and the mod's edit observe enqueued every path an edit named into the session's store: the
+    dev store held 809 entities at clone paths and 44 under `/private/tmp`, written by teammates
+    and subagents of the lead's session. `sync.enqueue_owned` asks this before a path enters the
+    queue. The slug test reads the store's own project dir, not `discover_roots()` (a launchd
+    read and a registry write on the hottest hook path), so an unregistered store still owns
+    its memory dir. `path` need not exist (an edit may name a file a later call deletes)."""
+    return ownership_refusal(root, path) is None
+
+
+def ownership_refusal(root: Path, path: Path) -> "str | None":
+    """None when the store at `root` owns `path` (`store_owns_path`), else why not, for the
+    refusal's ledger row: `outside the store's project <proj>`, or, when the path's owner is the
+    store's own directory under another spelling (APFS is case-insensitive and `.resolve()` keeps
+    the given case), `the store's project <proj> spelled in another letter case`. bsd-677 M1:
+    the case-variant was refused (rightly: indexed, it would be a second path string for one
+    file) but said to be "outside the project". The path is resolved first, so a `..` that
+    climbs out of the tree and a symlink inside it pointing out are judged where they land
+    (bsd-677 S1)."""
+    root = Path(root).resolve()
+    proj = root.parent
+    outside = f"outside the store's project {proj}"
+    p = Path(path).resolve()
+    slug = _projects_slug_under(p)
+    if slug is not None:
+        owned = not is_global_root(root) and projects_slug(proj) == slug
+        return None if owned else outside
+    owner = _nearest_store(p.parent)
+    if owner is None:
+        return outside
+    owner = owner.resolve()
+    if owner == root:
+        return None
+    try:
+        same_dir = os.path.samefile(owner, root)
+    except OSError:
+        same_dir = False
+    if same_dir:
+        return f"the store's project {proj} spelled in another letter case"
+    return outside
 
 
 def resolve_root(cwd: Path) -> Path:

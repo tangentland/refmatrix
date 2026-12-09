@@ -66,8 +66,9 @@ def _every_s() -> float:
     return envknob.env_float(EVERY_S_ENV, EVERY_S, logger=__name__)
 
 
-def _recent_keys(path: Path, now: float, every_s: float) -> "set[tuple[str, str]]":
-    """(hook, key) of the `report` rows in the class's last `TAIL_BYTES` written within
+def _recent_keys(path: Path, now: float, every_s: float,
+                 kind: str = KIND) -> "set[tuple[str, str]]":
+    """(hook, key) of the `kind` rows in the class's last `TAIL_BYTES` written within
     `every_s` of `now` (task 33.2 D5: the tail spans a rotation into the newest segment). A
     missing file has none; an unreadable one RAISES (the caller says it)."""
     from refmatrix import jsonl_ledger
@@ -78,7 +79,7 @@ def _recent_keys(path: Path, now: float, every_s: float) -> "set[tuple[str, str]
             r = json.loads(ln)
         except ValueError:
             continue                      # a cut first line or a bad one: `failure_report` counts it
-        if not isinstance(r, dict) or r.get("kind") != KIND or not r.get("key"):
+        if not isinstance(r, dict) or r.get("kind") != kind or not r.get("key"):
             continue
         ts = r.get("ts")
         if isinstance(ts, (int, float)) and not isinstance(ts, bool) and 0 <= now - ts < every_s:
@@ -87,20 +88,26 @@ def _recent_keys(path: Path, now: float, every_s: float) -> "set[tuple[str, str]
 
 
 def record(root: "Path | str", command: str, lines: "list[str]", *, exit: int,
-           event: str = "UserPromptSubmit", now: "float | None" = None) -> int:
+           event: str = "UserPromptSubmit", now: "float | None" = None,
+           kind: str = KIND) -> int:
     """THE writer of `report` rows into `<store>/hook_failures.jsonl`. One row per distinct
     normalised line, `{ts, hook: command, kind: "report", event, exit, stderr: <line cut at
     CAUSE_MAX_CHARS>, key: <normalised>}`, at most `MAX_ROWS_PER_CALL` a call (`more: N` on the
     last when lines were left), skipping a (hook, key) the file's tail holds within
     `RMX_HOOK_REPORT_EVERY_S`. No store dir: nothing is written, as `hooks._counted`. Returns the
-    rows written; an `OSError` is RAISED."""
+    rows written; an `OSError` is RAISED.
+
+    `kind` (bug-677): `sync.enqueue_owned` writes its refused paths as `hook` rows, said at
+    SessionStart with the edit enqueue's own `_counted` failures (`rmx hooks: N hook command
+    failure(s)`), through this writer and its rate limit rather than a third writer of the file
+    (bug-333). The dedupe reads rows of the same kind."""
     from refmatrix.instructions import CAUSE_MAX_CHARS, HOOK_FAILURES_REL
     root = Path(root)
     if not root.is_dir():
         return 0
     now = time.time() if now is None else now
     path = root / HOOK_FAILURES_REL
-    seen = _recent_keys(path, now, _every_s())
+    seen = _recent_keys(path, now, _every_s(), kind)
     fresh: "list[tuple[str, str]]" = []
     for raw in lines:
         line = " ".join(raw.split())
@@ -115,7 +122,7 @@ def record(root: "Path | str", command: str, lines: "list[str]", *, exit: int,
     left = len(fresh) - MAX_ROWS_PER_CALL
     out = []
     for i, (line, key) in enumerate(fresh[:MAX_ROWS_PER_CALL]):
-        row = {"ts": int(now), "hook": command, "kind": KIND, "event": event, "exit": exit,
+        row = {"ts": int(now), "hook": command, "kind": kind, "event": event, "exit": exit,
                "stderr": line[:CAUSE_MAX_CHARS], "key": key}
         if left > 0 and i == MAX_ROWS_PER_CALL - 1:
             row["more"] = left

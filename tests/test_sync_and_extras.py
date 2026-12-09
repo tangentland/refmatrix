@@ -201,6 +201,148 @@ def test_sync_enqueues_when_daemon_down_on_managed_store(tmp_path, monkeypatch):
     assert str(f.resolve()) in queued
 
 
+# bug-677 (bsd-350, 2026-12-08): the edit enqueue takes only the store's own paths. The cases:
+# where the edited file lives, and whether the session's store owns it.
+# bsd-677 S1: `dotdot-escape` and `symlink-out` pin the predicate's `.resolve()` (a path is judged
+# where it lands); M1: `case-variant` is the project's own dir in another letter case (APFS).
+_ENQUEUE_CASES = [("project", True), ("own-memory-dir", True), ("sibling-clone", False),
+                  ("private-tmp", False), ("other-project", False), ("other-memory-dir", False),
+                  ("dotdot-escape", False), ("symlink-out", False), ("case-variant", False)]
+
+
+@pytest.mark.parametrize("entry", ["cli", "hook"])
+@pytest.mark.parametrize("where, owned", _ENQUEUE_CASES, ids=[w for w, _ in _ENQUEUE_CASES])
+def test_edit_enqueue_takes_only_the_stores_own_paths(entry, where, owned):
+    """bug-677: `rmx sync --enqueue-only -f <path>`, run as the PostToolUse edit hook runs it
+    (`cli`: the command from the project dir with no `REFMATRIX_ROOT`; `hook`: the GENERATED
+    `Edit|Write|...` entry under `/bin/bash -c`, the envelope on stdin), enqueues a path in the
+    store's project tree or its project's memory dir, and refuses a path in a sibling clone, under
+    `/private/tmp`, in another project's tree (its own `.refmatrix`) or another project's memory
+    dir: not on `dirty.queue`, ONE `hook` row of `hook_failures.jsonl` naming it (the verb's;
+    `_counted` adds none, the command exits 0), and the SessionStart report says it. Before the
+    fix every path was queued and the next flush indexed it (809 clone and 44 `/private/tmp`
+    entities in the dev store)."""
+    import shutil
+    import tempfile
+    from refmatrix import discovery, instructions, jsonl_ledger
+    from tests import task21_1_support as h
+    root = Path(os.environ["REFMATRIX_ROOT"])
+    proj = root.parent
+    outside = Path(tempfile.mkdtemp(prefix="r677-", dir="/private/tmp"))
+    projects = Path.home() / ".claude" / "projects"
+    # (the edited path, the dir removed after the test besides `outside`)
+    files = {
+        "project": (proj / "src677.py", None),
+        "own-memory-dir": (projects / discovery.projects_slug(proj) / "memory" / "m677.md",
+                           projects / discovery.projects_slug(proj)),
+        "sibling-clone": (proj.parent / f"{proj.name}-clone677" / "src" / "x.py",
+                          proj.parent / f"{proj.name}-clone677"),
+        "private-tmp": (outside / "scratchpad" / "probe.py", None),
+        "other-project": (outside / "other" / "src" / "x.py", None),
+        "other-memory-dir": (projects / "-Users-someone-other677" / "memory" / "m677.md",
+                             projects / "-Users-someone-other677"),
+        "dotdot-escape": (proj / "docs677" / ".." / ".." / f"{proj.name}-dd677" / "x.py",
+                          proj.parent / f"{proj.name}-dd677"),
+        "symlink-out": (proj / "link677" / "x.py", None),
+        "case-variant": (Path(str(proj).swapcase()) / "src677c.py", None),
+    }
+    (outside / "other" / ".refmatrix").mkdir(parents=True)
+    (proj / "docs677").mkdir()
+    (outside / "linked").mkdir()
+    (proj / "link677").symlink_to(outside / "linked", target_is_directory=True)
+    target, extra = files[where]
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text("# bug-677\n", encoding="utf-8")
+    assert target.exists(), f"fixture: {target} not written (a case-sensitive volume?)"
+    # As Claude Code runs the hook: cwd = the project, no `REFMATRIX_ROOT` (the store is found
+    # from the cwd), the sandbox `HOME`.
+    child_env = h.clean_env(HOME=os.environ["HOME"], REFMATRIX_ROOT=None)
+    try:
+        if entry == "cli":
+            r = subprocess.run([h.rmx_bin(), "sync", "--enqueue-only", "-f", str(target)],
+                               cwd=str(proj), env=child_env, capture_output=True, text=True,
+                               timeout=120)
+        else:
+            cmds = [c for _ev, m, c in h.hook_entries(root, "PostToolUse")
+                    if "--enqueue-only" in c and m and "Write" in m]
+            assert len(cmds) == 1, f"fixture: the edit enqueue entry: {cmds}"
+            env = {"session_id": "s677", "hook_event_name": "PostToolUse", "tool_name": "Write",
+                   "tool_input": {"file_path": str(target)}}
+            # The entry backgrounds its work (`( ... ) & disown`) but keeps the pipes, so the
+            # run returns when the enqueue has finished.
+            r = subprocess.run(["/bin/bash", "-c", cmds[0]], input=json.dumps(env),
+                               cwd=str(proj), env=child_env, capture_output=True, text=True,
+                               timeout=120)
+        assert r.returncode == 0, (r.stdout, r.stderr)
+        q = root / "dirty.queue"
+        queued = {str(Path(x).resolve()) for x in
+                  (q.read_text().splitlines() if q.exists() else []) if x}
+        rows, _bad = jsonl_ledger.read(root / instructions.HOOK_FAILURES_REL)
+        hook_rows = [x for x in rows if x.get("kind") == "hook"]
+        if owned:
+            assert str(target.resolve()) in queued, f"{where}: not enqueued: {queued} {r.stderr}"
+            assert hook_rows == [], f"{where}: a refusal row for an owned path: {hook_rows}"
+            return
+        assert str(target.resolve()) not in queued, f"{where}: enqueued into the store: {queued}"
+        assert len(hook_rows) == 1, f"{where}: one row expected: {hook_rows}"
+        row = hook_rows[0]
+        assert row["hook"] == "sync enqueue" and str(target) in row["stderr"], row
+        why = ("in another letter case" if where == "case-variant"
+               else "outside the store's project")
+        assert why in row["stderr"], f"{where}: the reason is not said: {row}"
+        if entry == "cli":
+            assert str(target) in r.stderr, f"{where}: the refusal is not said: {r.stderr}"
+        lines, problems = instructions.failure_report(root)
+        said = [ln for ln in lines if ln.startswith("rmx hooks: 1 hook command failure ")]
+        assert len(said) == 1 and str(target) in said[0], (lines, problems)
+    finally:
+        shutil.rmtree(outside, ignore_errors=True)
+        if extra is not None:
+            shutil.rmtree(extra, ignore_errors=True)
+
+
+def test_flush_drops_a_line_queued_outside_the_project_before_the_check():
+    """bsd-677 S2: a line an older `rmx` queued before the enqueue's check (a raw `enqueue`, as
+    the deployed hook route and the mod wrote them) is not indexed by `rmx sync --flush-queue`
+    (the Stop hook's flush, run in-process with no daemon): the project's line is synced, the
+    clone's is dropped from the queue, ONE `sync flush` `hook` row names it, and the SessionStart
+    report says it. Before the fold the flush indexed every queued line."""
+    import shutil
+    import tempfile
+    from refmatrix import instructions, jsonl_ledger
+    from tests import task21_1_support as h
+    root = Path(os.environ["REFMATRIX_ROOT"])
+    proj = root.parent
+    outside = Path(tempfile.mkdtemp(prefix="r677f-", dir="/private/tmp"))
+    inside, clone = proj / "in677.py", outside / "clone" / "src" / "out677.py"
+    clone.parent.mkdir(parents=True)
+    for f in (inside, clone):
+        f.write_text("def f677():\n    return 1\n", encoding="utf-8")
+    enqueue(root, [str(inside), str(clone)])
+    try:
+        r = subprocess.run([h.rmx_bin(), "sync", "--flush-queue", "--project-root", str(proj)],
+                           cwd=str(proj), env=h.clean_env(HOME=os.environ["HOME"],
+                                                          REFMATRIX_ROOT=None),
+                           capture_output=True, text=True, timeout=180)
+        assert r.returncode == 0, (r.stdout, r.stderr)
+        assert not (root / "dirty.queue").exists(), (root / "dirty.queue").read_text()
+        s = Store(root)
+        try:
+            assert s.get_tracked_mtime(str(inside.resolve())) is not None, "the project's line"
+            assert s.get_tracked_mtime(str(clone.resolve())) is None, "the clone's line synced"
+        finally:
+            s.close()
+        rows, _bad = jsonl_ledger.read(root / instructions.HOOK_FAILURES_REL)
+        hook_rows = [x for x in rows if x.get("kind") == "hook"]
+        assert len(hook_rows) == 1 and hook_rows[0]["hook"] == "sync flush", hook_rows
+        assert str(clone) in hook_rows[0]["stderr"], hook_rows
+        lines, problems = instructions.failure_report(root)
+        assert any(ln.startswith("rmx hooks: 1 hook command failure ") and str(clone) in ln
+                   for ln in lines), (lines, problems)
+    finally:
+        shutil.rmtree(outside, ignore_errors=True)
+
+
 def test_sync_since_via_real_git(tmp_path):
     if subprocess.run(["git", "--version"], capture_output=True).returncode != 0:
         pytest.skip("git not available")

@@ -5249,10 +5249,10 @@ rel: part-of -> [[bug_registry]]
 - **Files:** the PostToolUse enqueue entry (`--enqueue-only`)
 - **Root cause:** introduced by `653476fc`: the PostToolUse enqueue ran in a backgrounded subshell (`( ... ) & disown`), whose stdin is `/dev/null`, so python never saw the hook's input and every enqueue failed with JSONDecodeError (50 rows on 2026-12-06 in the dev store's `hook_failures.jsonl`); found by green-cf2 and reproduced by bsd-cf2's confirm (2026-12-08). The earlier guess (a file rewritten mid-read) was wrong
 - **Fix:** open: find the file the enqueue read at 16:25:53; a reader of a file another process rewrites reads it atomically (the writer replaces it)
-- **Status:** fixed `81efefb7` (green-cf2 A1, CF2: the entry reads its input first, `J=$(cat)`, then queues each path from a shell loop); reopened from withdrawn at its second sighting
+- **Status:** fixed `81efefb7` (green-cf2 A1, CF2: the entry reads its input first, `J=$(cat)`, then queues each path from a shell loop); reopened from withdrawn at its second sighting; seen a third time by fix-677 (2026-12-08, the 6 `hook` cases of `tests/test_sync_and_extras.py::test_edit_enqueue_takes_only_the_stores_own_paths` at `75a8492c`, E `json.decoder.JSONDecodeError: Expecting value: line 1 column 1 (char 0)`), whose ` <&0` fix the merge mrg-0940 dropped for `81efefb7`'s
 - **Tags:** hooks, enqueue, json
 - **Prior:** `none` / n/a / novel
-- **Seen:** 2 · family silent-failure · guard `tests/test_capabilities.py::test_every_rmx_managed_entry_names_a_call_the_judge_reads`
+- **Seen:** 3 · family silent-failure · guard `tests/test_capabilities.py::test_every_rmx_managed_entry_names_a_call_the_judge_reads`
 
 ### bug-594 {#bug-594}
 
