@@ -31,7 +31,6 @@ compared by E line with the last release's log (L404), the tag `rmx--v<version>`
 
 | release | holds | state | fixed by |
 |---|---|---|---|
-| **0.94.1** | chg-primer alone (bug-740, L625): the primer printed by its own SessionStart entry, not a CLAUDE.md import, and written in form S; a patch on master with no full suite and no release pass (L626) | **cut** (L626); **next:** the deploy (`release-deploy` `#checklist-deploy`, the four fleet repos that import the primer with `install-hooks --apply --force`), then the push of `main` and the tags `rmx--v0.94.0`, `rmx--v0.94.1` (the user, 2026-12-09) | L625, L626 |
 | **Row 7's releases** | the mod work (row 7, L361); plan-34's slices 1b, 1c, 2b, 2c and 3-7 beside it (L499, L508); the plan tasks 6b's triage places after row 7 | [[plan-of-plans#queue]] row 7; grouped into releases when row 7's specs are approved | L361, L505, L508, L509 |
 
 <!-- gmd:view-end -->
