@@ -15,8 +15,9 @@ Two forms (L625, 2026-12-09; its A1: the relational form is form S, L479):
   <code>:<count> ... n=<cells>`, a cell per relation the symbol has, its
   count of entities, read from the symbol as the anchor through
   `context.relation_code` (bug-549's one direction table: `cr` its callers,
-  `ce` its callees). The counts form printed the stored names, which read
-  backwards for a concept (relational-context-form-2026-12 #d1).
+  `ce` its callees), and its legend states each direction. The counts form
+  reads direction through the same table (since bug-549, 2026-12-05); the
+  backwards primer in relational-context-form-2026-12 #d1 predates that fix.
 - `counts`: one line per concept, `concept_name(total_refs) defines:N
   called_by:N mentions:N ...` (the form before L625, unchanged).
 
