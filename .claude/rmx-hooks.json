@@ -23,7 +23,8 @@
       "PreCompact",
       "SessionStart",
       "InstructionsLoaded"
-    ]
+    ],
+    "primer_context": true
   },
   "roster": {
     "agents": [

@@ -472,6 +472,12 @@ INSTALL_LINES: "dict[str, tuple[str, tuple[str, ...]]]" = {
                    "not failed; `rmx init --force` backs it up, then replaces it):", _UNCOMPOSED),
     "no-flags": ("no {rel} — run `rmx install-hooks --apply` (this records the generator flags "
                  "--check needs)", _UNCOMPOSED),
+    # bug-740 (L625): a root CLAUDE.md that still imports the primer, which Claude Code read
+    # before the SessionStart regen rewrote it (sent twice); `--force`, since a plain `--apply`
+    # skips the settings write that carries the entry replacing it (`hooks._remove_primer_import`)
+    "primer-import": ("  drift     {rel} imports `@.refmatrix/PRIMER.md`: the primer reaches a "
+                      "session through the SessionStart hook (bug-740); `rmx install-hooks "
+                      "--apply --force` backs it up, then removes the line", _BOTH),
     # `rmx init` in a home directory that is no project (bsd-h1c1 c-M2, L334): refused, naming
     # the route to user-level hooks (`cli/ingest_cmds.py` `init`, after 29.5's move). H1.c3
     # AC-40: it said the route "installs the user-level hooks"; user scope never merges into
@@ -1199,6 +1205,12 @@ def decide(kind: str, current: "bytes | None", data: bytes, force: bool, *,
         return _forced(data, current, " (replaced under --force)", rel=rel, kind=kind)
     if kind in ("compiled", "generated"):
         return Decision("write", data)
+    if kind == "primer-import":
+        # bug-740 (L625): the project's CLAUDE.md without its `@.refmatrix/PRIMER.md` line
+        # (`hooks.primer_import_target`, rendered only when the settings write that carries the
+        # entry replacing it happens): the project's own file, so backed up first
+        return _forced(data, current, " (its `@.refmatrix/PRIMER.md` line removed: the "
+                       "SessionStart hook prints the primer, bug-740)", rel=rel, kind=kind)
     if kind == "claude-md":
         # task-H1.c3 D11: the render keeps every byte outside the stance region, so a copy
         # that holds the pair only has its region rewritten; inserting the pair changes the

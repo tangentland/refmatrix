@@ -71,9 +71,105 @@ def test_primer_counts_read_from_the_concept(store):
         store.link("calls", target, c)
     store.link("called_by", target, store.upsert_entity(kind="code", name="m.py::callee_fn"))
     store.link("calls", callee, unit)
-    out = build_primer(store, top_n=10, max_tokens=500, min_refs=1)
+    out = build_primer(store, top_n=10, max_tokens=500, min_refs=1, form="counts")
     line = next(ln for ln in out.splitlines() if ln.startswith("target_fn("))
     assert "called_by:3" in line and "calls:1" in line
+
+
+def _seed_primer_store(root: Path) -> None:
+    """L625's primer store: `target_fn` (defined in m.py:12, called by three units, calling
+    `m.py::callee_fn`, mentioned in a doc), then `callee_fn` and `import/json` (one link each)."""
+    s = Store(root)
+    s.init()
+    target = s.add_concept("target_fn")
+    unit = s.upsert_entity(kind="code", name="m.py::target_fn")
+    s.link("defines", target, unit)
+    s.add_evidence("defines", target, unit, file="m.py", line=12)
+    for i in range(3):                     # caller_entity --calls--> target_fn
+        s.link("calls", target, s.upsert_entity(kind="code", name=f"m.py::caller{i}"))
+    # callee_entity --called_by--> caller concept (`Store.derive_called_by`)
+    s.link("called_by", target, s.upsert_entity(kind="code", name="m.py::callee_fn"))
+    s.link("mentions", target, s.upsert_entity(kind="doc", name="docs/a.md"))
+    s.link("calls", s.add_concept("callee_fn"), unit)
+    s.link("imports", s.add_namespaced_concept("import", "json"), unit)
+    s.close()
+
+
+# `--form counts` on `_seed_primer_store`, as the code before L625 printed it (base 04609fc3's
+# `build_primer`, run on this seed): the header, one counts line per symbol, the closing count.
+_COUNTS_BEFORE_L625 = """\
+# refmatrix primer — top reference-dense symbols
+# generated <TS> | top_n=10 symbol_like=True exclude=keyword min_refs=1
+#
+# WHY THIS over raw grep + Read: ONE query returns RANKED, token-compressed
+#   hits with `path:line` provenance — the graph's structure when it has it,
+#   a literal grep floor when it doesn't. It degrades to grep, NEVER to nothing.
+#   Make `rmx context` your FIRST lookup, not your last. The list below is just
+#   orientation (NAME(total_refs) linkage:count …) — then query:
+#
+#   rmx context "<what you're looking for>"   # THE first stop. Plain english
+#       OR a symbol: BM25-ranked code/doc hits + graph neighbors, each with a
+#       `path:line` + snippet. Unknown phrase still greps; never empty when the
+#       terms exist on disk. Daemon up → learns the hit (protected) so next is
+#       indexed. (`--no-grep` to skip the floor.)
+#   rmx context <name> --expand N             # ±N source lines per code hit (grep -C)
+#   rmx context <name> --hit-lines nums|text  # WHERE a concept is used per
+#       neighbor: nums = all hit line numbers (`file:12,40,77`); text = each
+#       line WITH its source (grep -n). first (default) = one `file:line`.
+#   rmx neighbors <name>     # graph walk        rmx query "<dsl>"   # set algebra
+#   curate: rmx protect|unprotect|noise|unnoise|forget <sel>   (sel = NAME /
+#       --like GLOB / --namespace NS / --kind K) — pin keepers, forget cruft.
+
+target_fn(6) called_by:3 calls:1 defines:1 mentions:1
+callee_fn(1) called_by:1
+import/json(1) imports:1
+
+# 3 candidates, ~396 tokens
+"""
+
+
+@pytest.mark.parametrize("case", ["relational", "budget", "counts"])
+def test_primer_form(tmp_path, monkeypatch, case):
+    """L625 (its A1: form S, L479): `rmx primer` prints a `# legend` of the codes its rows use,
+    then one row per symbol in rank order, `#<rank> <symbol> [@<path>:<line>] <code>:<count>
+    ... n=<cells>`, each count read from the symbol as the anchor (`context.relation_code`): the
+    three entities that call `target_fn` land on `cr`, the one it calls on `ce` (the counts form
+    printed them as `called_by:3 calls:1`, backwards: relational-context-form-2026-12 #d1). The
+    `--max-tokens` budget admits a row whole, legend lines included, or not; `--form counts`
+    prints what the code before L625 printed."""
+    import re
+    from refmatrix.context import RELATION_CODES
+    root = tmp_path / ".refmatrix"
+    _seed_primer_store(root)
+    monkeypatch.setenv("REFMATRIX_ROOT", str(root))
+    args = ["primer", "--top", "10", "--min-refs", "1"]
+    if case == "budget":
+        args += ["--max-tokens", "480"]      # the header, target_fn's row and its legend lines
+    if case == "counts":
+        args += ["--form", "counts"]
+    r = CliRunner().invoke(cli_main, args)
+    assert r.exit_code == 0, r.output
+    if case == "counts":
+        got = re.sub(r"(?m)^# generated \S+ \S+ \|", "# generated <TS> |", r.output)
+        assert got == _COUNTS_BEFORE_L625, got
+        return
+    lines = r.output.splitlines()
+    assert lines[2].startswith("# form: relational (S)"), lines[:3]
+    leg = lines.index("# legend")
+    rows = [ln for ln in lines if ln.startswith("#") and re.match(r"#\d+ ", ln)]
+    legend = lines[leg + 1:lines.index(rows[0])] if rows else []
+    text = {code: txt for code, txt in RELATION_CODES.values()}
+    want_rows = ["#1 target_fn @m.py:12 df:1 cr:3 ce:1 mn:1 n=4",
+                 "#2 callee_fn cr:1 n=1",
+                 "#3 import/json ip:1 n=1"]
+    if case == "budget":
+        assert rows == want_rows[:1], rows
+        assert legend == [f"{c} = {text[c]}" for c in ("df", "cr", "ce", "mn")], legend
+        assert "# [truncated by --max-tokens=480; showed 1 of 3 symbols]" in r.output, r.output
+        return
+    assert rows == want_rows, rows
+    assert legend == [f"{c} = {text[c]}" for c in ("df", "cr", "ce", "mn", "ip")], legend
+    assert r.output.rstrip().endswith("# 3 of 3 symbols shown, ~496 tokens"), r.output
 
 
 # --- scan-prompt ------------------------------------------------------------

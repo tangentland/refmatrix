@@ -2102,3 +2102,78 @@ def test_the_session_start_entry_stays_within_its_cost(monkeypatch):
     gain_ms = 1000 * (statistics.median(walls["full"]) - statistics.median(walls["pre"]))
     assert gain_b <= 300, f"the SessionStart entry gained {gain_b} B of stdout (cap 300 B)"
     assert gain_ms <= 20, f"the SessionStart entry gained {gain_ms:.1f} ms (cap 20 ms)"
+
+
+# ---- bug-740 (L625): the primer reaches a session through its own SessionStart entry ---------
+
+_PRIMER_CASES = ("import", "no-import", "check-drift", "cut")
+
+
+def _primer_entries(hooks: dict) -> "list[dict]":
+    """The SessionStart entries whose command prints the primer (not the background regen)."""
+    return [blk for blk in hooks.get("SessionStart", [])
+            for hk in blk.get("hooks", [])
+            if "PRIMER.md" in hk.get("command", "") and "rmx primer --out" not in hk["command"]]
+
+
+@pytest.mark.parametrize("case", _PRIMER_CASES)
+def test_primer_context_replaces_the_claude_md_import(case):
+    """bug-740: a root CLAUDE.md line `@.refmatrix/PRIMER.md` was read at load, before the
+    SessionStart regen rewrote the file, so Claude Code sent the primer twice. Through `rmx
+    install-hooks`: with the line (`import`), `--apply` removes it, backs the file up, records
+    `primer_context` on and writes a SessionStart entry (`startup|resume|clear|compact`) whose
+    command prints PRIMER.md; without it (`no-import`) the flag is off, no entry, CLAUDE.md
+    byte-identical; a CLAUDE.md that imports it again is drift on `--check` (`check-drift`); a
+    PRIMER.md over 9,000 B is printed cut at a line, with a closing count line (`cut`)."""
+    root, proj = iu.sandbox()
+    md = proj / "CLAUDE.md"
+    head = "# P {#root}\n\nsome rule\n\n"
+    before = (head + hooks_mod.PRIMER_IMPORT_LINE + "\n\nmore text\n"
+              if case in ("import", "cut") else head + "more text\n")
+    md.write_text(before)
+    r = iu.apply(root)
+    assert r.returncode == 0, iu.out_of(r)[-1500:]
+    flags = json.loads((proj / ".claude" / "rmx-hooks.json").read_text())["flags"]
+    entries = _primer_entries(iu.settings_hooks(proj))
+    if case == "no-import":
+        assert flags["primer_context"] is False, flags
+        assert entries == [], entries
+        assert md.read_text() == before
+        return
+    if case == "check-drift":
+        md.write_text(before + hooks_mod.PRIMER_IMPORT_LINE + "\n")
+        c = iu.check(root)
+        assert c.returncode == 1, iu.out_of(c)[-1500:]
+        assert iu.lines_with(iu.out_of(c), "drift", "CLAUDE.md imports",
+                             hooks_mod.PRIMER_IMPORT_LINE), iu.out_of(c)[-1500:]
+        return
+    # import / cut: the line is gone, the original is backed up, the flag is on
+    assert md.read_text() == head + "more text\n", md.read_text()
+    said = iu.lines_with(iu.out_of(r), "write", str(md), "PRIMER.md` line removed",
+                         "backed up to")
+    assert len(said) == 1, iu.out_of(r)[-1500:]
+    backup = Path(said[0].rsplit("backed up to ", 1)[1].strip())
+    assert backup.read_text() == before, backup
+    assert flags["primer_context"] is True, flags
+    assert [blk.get("matcher") for blk in entries] == ["startup|resume|clear|compact"], entries
+    cmd = entries[0]["hooks"][0]["command"]
+    primer = root / "PRIMER.md"
+    if case == "import":
+        primer.write_text("# refmatrix primer\nm.py::f defines f m.py:1\n")
+        run = h.run_hook(cmd, root=root, envelope={"hook_event_name": "SessionStart",
+                                                   "source": "compact"})
+        assert run.returncode == 0, run.stderr
+        assert run.stdout == primer.read_text(), run.stdout
+        return
+    lines = [f"edge {i:04d} " + "x" * 90 for i in range(200)]       # 20,000 B
+    primer.write_text("\n".join(lines) + "\n")
+    run = h.run_hook_bytes(cmd, root=root, envelope={"hook_event_name": "SessionStart",
+                                                     "source": "startup"})
+    assert run.returncode == 0, run.stderr
+    out = run.stdout.decode()
+    assert len(run.stdout) <= hooks_mod.PRIMER_CONTEXT_MAX_BYTES, len(run.stdout)
+    got = out.splitlines()
+    shown = got[:-1]
+    assert shown == lines[:len(shown)] and shown, got[:3]
+    assert got[-1] == (f"# [PRIMER.md cut at {hooks_mod.PRIMER_CONTEXT_MAX_BYTES} B: "
+                       f"{len(lines) - len(shown)} of {len(lines)} lines not shown]"), got[-1]

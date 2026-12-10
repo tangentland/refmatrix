@@ -117,7 +117,15 @@ def version_cmd(verbose: bool, as_json: bool, with_cli: bool):
               help="SessionStart/UserPromptSubmit/PreCompact memory recall + "
                    "the memory-bridge catch-up.")
 @click.option("--primer/--no-primer", default=True,
-              help="Regenerate .refmatrix/PRIMER.md at SessionStart.")
+              help="Regenerate .refmatrix/PRIMER.md in the background at SessionStart.")
+@click.option("--primer-context/--no-primer-context", "primer_context_opt", default=None,
+              help="A SessionStart entry of its own (startup, resume, clear, compact) prints "
+                   ".refmatrix/PRIMER.md into the session (bug-740: the primer reaches a "
+                   "session here, not through a CLAUDE.md import, which Claude Code sent twice). "
+                   "Recorded in .claude/rmx-hooks.json; a later --apply without it keeps the "
+                   "recorded value. With none recorded, a root CLAUDE.md line "
+                   "`@.refmatrix/PRIMER.md` turns it on, and --apply removes that line (backed "
+                   "up first); no such line leaves it off.")
 @click.option("--scan-prompt/--no-scan-prompt", default=True,
               help="UserPromptSubmit scan-prompt + focus input capture.")
 @click.option("--enforce/--no-enforce", "enforce", default=None,
@@ -173,7 +181,8 @@ def version_cmd(verbose: bool, as_json: bool, with_cli: bool):
                    "version generates under the recorded flags "
                    "(.claude/rmx-hooks.json). Exit 1 on drift. Writes nothing.")
 def install_hooks(git, claude, briefing, agent_env, search, apply, force, scope,
-                  memory_hooks, primer, scan_prompt, enforce, composite_every,
+                  memory_hooks, primer, primer_context_opt, scan_prompt, enforce,
+                  composite_every,
                   precompact_checkpoint, stop_promote, resume_focus, instructions_opt,
                   commit_msg_opt, mod_guard_opt, roster_opt, check_only):
     """Install, preview, or verify the hooks that keep refmatrix in sync.
@@ -232,7 +241,9 @@ def install_hooks(git, claude, briefing, agent_env, search, apply, force, scope,
             # bug-441: None keeps the recorded value (default off)
             commit_msg=commit_msg_opt,
             # task 24.6 R7: None keeps the recorded classes; a value replaces them
-            mod_guard=hooks_mod.parse_mod_guard(mod_guard_opt))
+            mod_guard=hooks_mod.parse_mod_guard(mod_guard_opt),
+            # bug-740: None keeps the recorded value, or decides it from the CLAUDE.md import
+            primer_context=primer_context_opt)
     except (instructions.CompileRefused, compose.ComposeRefused, compose.ComposeAtHome,
             stacks.DetectionError) as exc:
         # task-I1.b1 #d3, task-H1.c D1/D2/D5/D6: a refused unit or composition, or a stack

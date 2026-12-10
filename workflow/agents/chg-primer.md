@@ -117,3 +117,23 @@ Extend the files that hold these features; no new per-round file.
 limits: tool_calls=260 active_min=180
 
 ## Amendments {#amendments}
+- **A1 (2026-12-09, the lead; Part B replaced):** "the relational form we discussed" is form S,
+  labeled sparse rows ([[relational-context-form-2026-12#recommendation]], L479), which task 24.6
+  R10 already ships for injected context: `context.py`'s `RELATION_CODES`, `relation_code`
+  (direction read from the anchor through `direction_from_anchor`, bug-549's one table),
+  `relational_legend` and the row-id escaping. Not the edge-per-line form of
+  `plan36-structure-2026-12-08` (it halved a block's reach at equal bytes). Part B becomes:
+  1. `rmx primer` (default form) prints a `# legend` of the codes its rows use, then one row
+     per symbol in today's rank order: `#<rank> <symbol> [@<path>:<line> of its definition,
+     when it has one] <code>:<count> ... n=<cells>`, one cell per relation the symbol has, the
+     count of entities in that relation, read from the symbol as the anchor (`cr` its callers,
+     `ce` its callees, `df`, `ip`, `mn`, ...), the codes and legend text reused from
+     `RELATION_CODES` and `relation_code`, never a second table. Same selection, order and
+     `--max-tokens` budget; rows enter whole.
+  2. This fixes the primer's D1 ([[relational-context-form-2026-12#d1]]): today's
+     `build_context(224) called_by:15 calls:83` means 83 callers and 15 callees. The test's
+     seeded call checks that a callee's caller count lands on `cr`.
+  3. `--form counts` stays today's output, unchanged. Drop B2's neighbour edges and B3.
+  The tests in `#tests` change to match: legend present and limited to the codes used, rows in
+  rank order, the seeded direction on `cr`/`ce`, whole rows under the budget, `--form counts`
+  unchanged. If you had built B2 already, replace it; say so in the summary.

@@ -116,6 +116,7 @@ file is a template bug — promote it into `hooks.py` or delete it (constitution
 | `Stop`                              | (all)                                    | `rmx sync --flush-queue` (async)         | Drain queue when conversation ends            |
 | `SubagentStop`                      | (all)                                    | `rmx sync --flush-queue` (async)         | Drain queue when subagent ends                |
 | `SessionStart`                      | `startup\|resume`                        | `rmx sync --flush-queue` + `rmx primer`  | Flush + regenerate `PRIMER.md`                |
+| `SessionStart`                      | `startup\|resume\|clear\|compact`        | prints `.refmatrix/PRIMER.md` (no `rmx`) | With the `primer_context` flag: the primer reaches the session here, cut at 9,000 B, never through a CLAUDE.md import (bug-740) |
 | `UserPromptSubmit`                  | (all)                                    | `rmx scan-prompt --timeout 5`            | Inject context bundles for mentioned symbols  |
 | `PreCompact`                        | (all)                                    | `rmx save-state --precompact --no-sync --timeout N` | Save state + promote, then print the one-line summary instruction |
 | `SessionStart`                      | `compact\|clear`                         | `rmx recall-state --handoff`             | Write the full handoff file, inject a pointer |
@@ -775,7 +776,7 @@ rmx init                              # creates .refmatrix/
 rmx daemon start                      # owns the catalog + embeds watcher
 rmx tldr-warm . --semantic            # llm-tldr + ingest in one shot
 rmx install-hooks                     # git + Claude Code hooks
-rmx primer                            # writes .refmatrix/PRIMER.md
+rmx primer                            # prints the primer (coded rows); --out writes a file
 rmx query "defines:<your_main_concept>"
 ```
 

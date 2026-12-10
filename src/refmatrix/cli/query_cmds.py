@@ -587,11 +587,21 @@ def stats(stale, via_replica):
 @click.option("--max-tokens", default=2000, type=int)
 @click.option("--full", "include_noise", is_flag=True,
               help="Include noise-marked concepts.")
+@click.option("--form", type=click.Choice(["relational", "counts"]), default="relational",
+              show_default=True,
+              help="relational: form S (L625, L479): a `# legend` of codes, then one row per "
+                   "symbol, `#<rank> <symbol> [@<path>:<line>] <code>:<count> ... n=<cells>`, "
+                   "each count read from the symbol (`cr` its callers, `ce` its callees); "
+                   "counts: one `NAME(total_refs) linkage:count ...` line per symbol.")
 @click.option("--out", "-o", type=click.Path(path_type=Path), default=None,
-              help="Write to file instead of stdout. Suggested: .refmatrix/PRIMER.md")
+              help="Write to file instead of stdout. The SessionStart hook writes "
+                   ".refmatrix/PRIMER.md in the background, and with the `primer_context` "
+                   "hook flag its own SessionStart entry prints that file into the session "
+                   "(bug-740: not a CLAUDE.md import).")
 def primer(top, symbol_like, exclude_namespace, min_refs, max_tokens,
-           include_noise, out):
-    """Density-ranked map of the top-N reference-dense symbols. CLAUDE.md-friendly."""
+           include_noise, form, out):
+    """Density-ranked map of the top-N reference-dense symbols, as coded relation rows (`--form
+    relational`, the default) or per-symbol linkage counts (`--form counts`)."""
     from refmatrix.primer import build_primer
 
     def _run(s):
@@ -603,6 +613,7 @@ def primer(top, symbol_like, exclude_namespace, min_refs, max_tokens,
             min_refs=min_refs,
             max_tokens=max_tokens,
             include_noise=include_noise,
+            form=form,
         )
 
     text = _cli._replica_read(_run)

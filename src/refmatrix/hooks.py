@@ -94,10 +94,25 @@ PROMPT_RECALL_SCOPE = "both"
 # beside this, and the rest of a live recall (embed, search, rerank 1.2-1.9 s, pack) measured
 # 2.0-2.4 s quiet and 4.7 s at p95, too close to 5 s under load.
 PROMPT_RECALL_TIMEOUT_S = 10
-# The recorded-flag defaults `render_managed` reads (`rmx-hooks.json`) for the four options the
-# mod's hook arguments depend on.
+# The recorded-flag defaults `render_managed` reads (`rmx-hooks.json`): the four options the
+# mod's hook arguments depend on, and `primer_context` (bug-740, below), which renders a
+# SessionStart entry and is off unless recorded.
 HOOK_FLAG_DEFAULTS = {"scan_prompt": True, "memory_hooks": True, "composite_every": 3,
-                      "stop_promote": True}
+                      "stop_promote": True, "primer_context": False}
+
+# bug-740 (L625, 2026-12-09): the primer reaches a session through its OWN SessionStart entry,
+# which prints `.refmatrix/PRIMER.md`, never a CLAUDE.md `@` import. Claude Code reads an import
+# at load, before the SessionStart regen rewrites the file, and tracks it as a read file, so
+# the rewritten copy was sent again (8,456 B more per startup, and again in every open session
+# at each regen). The entry runs on every source, compact and clear too, so the primer outlives
+# a compaction as the import did. Off by default: a project that never imported the primer
+# does not start getting one (`install` decides an unrecorded flag from the import line).
+PRIMER_IMPORT_LINE = "@.refmatrix/PRIMER.md"
+PRIMER_CONTEXT_MATCHER = "startup|resume|clear|compact"
+# The print's bound. Claude Code previews (does not inject) a hook's output over 10,000 UTF-16
+# units (task 25.1 R0), so the print stays under it with margin; a longer file is cut at a line
+# boundary and its last line says how many lines were cut.
+PRIMER_CONTEXT_MAX_BYTES = 9000
 
 
 def hook_args(flags: "dict | None" = None) -> dict:
@@ -323,6 +338,25 @@ def wants_commit_msg(project_root: Path, instructions: "list[str] | None",
     return recorded_commit_msg(project_root) if commit_msg is None else commit_msg
 
 
+def _primer_context_cmd(refmatrix_root: Path) -> str:
+    """The SessionStart command that prints `<store>/PRIMER.md` (bug-740, L625): no `rmx`
+    process (it runs at every session start, compaction and clear, in the foreground), a
+    missing file prints nothing and exits 0 (the background regen writes it for the next
+    session), and an unreadable one is a counted failure (`_counted`, kind `hook`). The print
+    is bounded at PRIMER_CONTEXT_MAX_BYTES: a longer file is cut at the last whole line that
+    leaves room for one closing line naming how many lines were cut (LC_ALL=C, so `length`
+    counts bytes)."""
+    path = str(Path(refmatrix_root) / "PRIMER.md")
+    mx = int(PRIMER_CONTEXT_MAX_BYTES)
+    prog = ("{l[NR]=$0; t+=length($0)+1} "
+            "END{if(t<=max){for(i=1;i<=NR;i++)print l[i]; exit} "
+            "u=0; for(i=1;i<=NR;i++){n=length(l[i])+1; if(u+n>max-64)break; print l[i]; u+=n} "
+            "printf \"# [PRIMER.md cut at %d B: %d of %d lines not shown]\\n\", max, NR-i+1, NR}")
+    body = (f"F='{path}'; if [ -e \"$F\" ]; then LC_ALL=C awk -v max={mx} '{prog}' \"$F\"; fi")
+    return HOOK_ENV + _counted(body, refmatrix_root, hook="primer context", kind=HOOK_KIND,
+                               event="SessionStart")
+
+
 def _claude_hook_block(refmatrix_root: Path, primer: bool = True,
                        scan_prompt: bool = True,
                        memory_hooks: bool = True, *,
@@ -333,7 +367,8 @@ def _claude_hook_block(refmatrix_root: Path, primer: bool = True,
                        enforce: "bool | None" = None,
                        project_root: "Path | None" = None,
                        instructions: "list[str] | tuple[str, ...] | None" = None,
-                       mod_guard: "list[str] | tuple[str, ...] | None" = None) -> dict:
+                       mod_guard: "list[str] | tuple[str, ...] | None" = None,
+                       primer_context: bool = False) -> dict:
     """The ONE generator of a project's rmx hook config (Claude Code
     `.claude/settings.json`).
 
@@ -369,6 +404,10 @@ def _claude_hook_block(refmatrix_root: Path, primer: bool = True,
       mod_guard             the stand-down classes (task 24.6 R7, d9; `MOD_CLASSES`): every
                             moved entry of a listed class starts with `MOD_GUARD(<class>)`
                             (`_add_mod_guard`); None or empty guards nothing.
+      primer_context        a SessionStart entry of its own (`PRIMER_CONTEXT_MATCHER`) that
+                            prints `.refmatrix/PRIMER.md` (`_primer_context_cmd`; bug-740, L625:
+                            the primer reaches a session here, never through a CLAUDE.md
+                            import). `primer` is the background regen beside it.
 
     Loudness contract: every command on a memory path (memory recall,
     ingest-gmd, save-state, focus summarize) runs in the foreground with no
@@ -529,6 +568,14 @@ def _claude_hook_block(refmatrix_root: Path, primer: bool = True,
             ],
         }
     }
+    if primer_context:
+        # bug-740 (L625): its own entry, never chained -- Claude Code drops a SessionStart
+        # command's stdout when it exits non-zero (the 26.2 r2 lesson), and the print is
+        # context output.
+        block["hooks"]["SessionStart"].append({
+            "matcher": PRIMER_CONTEXT_MATCHER,
+            "hooks": [{"type": "command", "command": _primer_context_cmd(refmatrix_root)}],
+        })
 
     if scan_prompt:
         # UserPromptSubmit: pipe the JSON envelope through `rmx scan-prompt`
@@ -844,6 +891,99 @@ def recorded_mod_guard(project_root: Path) -> "list[str] | None":
         raise ValueError(f"{fp}: cannot read the recorded `mod_guard` option "
                          f"({type(e).__name__}: {e}); pass --mod-guard to set it") from e
     return parse_mod_guard(flags.get("mod_guard"))
+
+
+def recorded_primer_context(project_root: Path) -> "bool | None":
+    """The `primer_context` flag recorded in `.claude/rmx-hooks.json`, or None when the file or
+    the key is absent (bug-740: `install` then decides it from the CLAUDE.md import line). An
+    unreadable flags file raises `ValueError` naming it, as `recorded_mod_guard` does."""
+    fp = Path(project_root) / FLAGS_FILE
+    if not fp.exists():
+        return None
+    try:
+        flags = json.loads(fp.read_text()).get("flags") or {}
+    except (OSError, ValueError, AttributeError) as e:
+        raise ValueError(f"{fp}: cannot read the recorded `primer_context` option "
+                         f"({type(e).__name__}: {e}); pass --primer-context or "
+                         f"--no-primer-context to set it") from e
+    v = flags.get("primer_context")
+    return None if v is None else bool(v)
+
+
+def primer_import(project_root: Path) -> "tuple[bytes, int] | None":
+    """(bytes, count of `@.refmatrix/PRIMER.md` lines) of the project's root `CLAUDE.md`, or
+    None when there is none (bug-740). A line counts when it is exactly PRIMER_IMPORT_LINE, its
+    line ending aside. An unreadable file refuses the install (`compose.ComposeRefused`, exit 1,
+    before any write)."""
+    from refmatrix import compose
+    md = Path(project_root) / "CLAUDE.md"
+    if not md.exists():
+        return None
+    try:
+        data = md.read_bytes()
+    except OSError as e:
+        raise compose.ComposeRefused([f"{md}: cannot read it ({type(e).__name__}: "
+                                      f"{e.strerror or e}); fix its permissions"]) from e
+    lines = data.decode("utf-8", "surrogateescape").splitlines()
+    return data, sum(1 for ln in lines if ln == PRIMER_IMPORT_LINE)
+
+
+def strip_primer_import(data: bytes) -> bytes:
+    """`data` without its PRIMER_IMPORT_LINE lines; where the removed line stood between two
+    blank lines, one of them goes with it, so no double blank is left."""
+    lines = data.decode("utf-8", "surrogateescape").splitlines(keepends=True)
+    out: list[str] = []
+    drop_blank = False
+    for ln in lines:
+        if ln.rstrip("\r\n") == PRIMER_IMPORT_LINE:
+            drop_blank = bool(out) and not out[-1].strip()
+            continue
+        if drop_blank and not ln.strip():
+            drop_blank = False
+            continue
+        drop_blank = False
+        out.append(ln)
+    return "".join(out).encode("utf-8", "surrogateescape")
+
+
+def primer_import_target(project_root: Path, primer_md: "tuple[bytes, int]"
+                         ) -> "tuple[str, Path, bytes, str]":
+    """The project's CLAUDE.md without its import line, as a writer target (shown path, path,
+    bytes, kind `primer-import`): `install` preflights it with the other targets (checked and
+    backed up before any write) and `_remove_primer_import` writes it through `compose.place`,
+    the one writer (task-H1.c D8)."""
+    from refmatrix import compose
+    return (compose.CLAUDE_MD, Path(project_root) / compose.CLAUDE_MD,
+            strip_primer_import(primer_md[0]), "primer-import")
+
+
+def _remove_primer_import(project_root: Path, primer_md: "tuple[bytes, int]", *, apply: bool,
+                          force: bool, skip: "str | None") -> list[str]:
+    """Remove the `@.refmatrix/PRIMER.md` line from the project's CLAUDE.md (bug-740, L625)
+    through `compose.place`, backed up first (`decide`'s `primer-import` kind). `skip`: why the
+    settings write is skipped (`_claude_settings_skip`, read before that write); then the line
+    stays and that is said, since it must not go before the entry that prints the primer is
+    written. One plan line."""
+    from refmatrix import compose
+    if skip is not None:
+        md = Path(project_root) / compose.CLAUDE_MD
+        return [f"[yellow]skip[/] {md}: still imports the primer (`{PRIMER_IMPORT_LINE}`), "
+                f"and {skip}; pass --force to move it to the SessionStart hook (bug-740)"]
+    shown, target, data, kind = primer_import_target(project_root, primer_md)
+    return [compose.place(project_root, shown, target, data, kind, apply=apply, force=force)]
+
+
+def check_primer_import(project_root: Path) -> "tuple[bool, list[str]]":
+    """The `--check` leg of bug-740: a root CLAUDE.md that still imports the primer is drift,
+    whatever the `primer_context` flag (the import is sent twice per startup). (ok, lines)."""
+    from refmatrix import compose
+    try:
+        got = primer_import(project_root)
+    except compose.ComposeRefused as e:         # named, never a traceback
+        return False, [f"  unreadable CLAUDE.md: {'; '.join(e.problems)}"]
+    if not got or not got[1]:
+        return True, []
+    return False, [compose.install_line("primer-import", rel="CLAUDE.md")]
 
 
 # The `_counted` kind of the plumbing commands R8 unmasked (scan-prompt, curator status, the
@@ -1331,6 +1471,7 @@ def install(
     roster: "str | None" = None,
     commit_msg: "bool | None" = None,
     mod_guard: "list[str] | None" = None,
+    primer_context: "bool | None" = None,
 ) -> list[str]:
     """Return a list of human-readable plan lines. Performs writes if apply=True.
 
@@ -1351,6 +1492,13 @@ def install(
     carry `MOD_GUARD`. None KEEPS the recorded value (a plain `--apply` never drops it); a list,
     empty included, replaces it; recorded only when non-empty. The user's go writes it (an
     install window), so exactly one transport carries a class.
+
+    `primer_context` (bug-740, L625): the SessionStart entry that prints the primer. None KEEPS
+    the recorded value; with none recorded it is decided from the project's root `CLAUDE.md`
+    (`primer_import`): the `@.refmatrix/PRIMER.md` line turns it on, its absence off (a project
+    that never imported the primer does not start getting one). Always recorded. A `CLAUDE.md`
+    that holds the line loses it on `--apply`, whatever the flag, backed up first
+    (`_remove_primer_import`); `--check` names it as drift.
 
     `commit_msg` (bug-441, window 2's install step): render the blocking `commit-msg` git hook
     where a check is compiled and `instructions` is on. None KEEPS the recorded value (default
@@ -1386,6 +1534,20 @@ def install(
                 f"the rmx entries with the guarded ones.")
     if mod_guard:
         hook_opts["mod_guard"] = list(mod_guard)
+    # bug-740 (L625): read before any write, so an unreadable CLAUDE.md refuses the install
+    primer_md = primer_import(project_root) if scope == "project" else None
+    if primer_context is None and scope == "project":
+        primer_context = recorded_primer_context(project_root)
+        if primer_context is None:
+            primer_context = bool(primer_md and primer_md[1])
+    hook_opts["primer_context"] = bool(primer_context)
+    # The line goes only with the settings write that carries the entry replacing it, decided
+    # BEFORE that write (after it, the file holds rmx hooks and a plain --apply would read as
+    # skipped). None: no import line, or not this project's claude install.
+    import_skip: "str | None" = None
+    drop_import = bool(scope == "project" and claude and primer_md and primer_md[1])
+    if drop_import:
+        import_skip = _claude_settings_skip(project_root, force=force)
     artifacts = None
     composed = None
     if scope == "project":
@@ -1398,6 +1560,12 @@ def install(
                                   force=force)
         else:
             composed = compose.render(project_root, comp, option=instructions or ())
+            if drop_import and import_skip is None and compose.CLAUDE_MD in composed.files:
+                # the practice stance region's render keeps every other byte of CLAUDE.md,
+                # the import line too: render it without the line, or the composed write after
+                # `_remove_primer_import` would put it back
+                composed.files[compose.CLAUDE_MD] = strip_primer_import(
+                    composed.files[compose.CLAUDE_MD])
             if apply:
                 # bsd-h1c1 r1 M2: refuse an unreadable or unwritable target before the git
                 # hooks and settings.json are written, not after
@@ -1421,7 +1589,10 @@ def install(
             + ([briefing_target(project_root, refmatrix_root)] if briefing else [])
             # bsd-h1c2 r1 B2 (bug-392): the user-level pair with every other target
             + (compose.user_level_targets(composed.user_commands)
-               if composed is not None else []),
+               if composed is not None else [])
+            # bug-740: the CLAUDE.md that loses its primer import line
+            + ([primer_import_target(project_root, primer_md)]
+               if drop_import and import_skip is None else []),
             force=force,
             # bsd-0900 r1 B2 (bug-406): the marked hooks the render drops, with the rest
             orphans=git_hook_orphans(project_root, want_msg) if git else None)
@@ -1441,6 +1612,9 @@ def install(
                                          primer=primer, scan_prompt=scan_prompt,
                                          memory_hooks=memory_hooks,
                                          instructions=instructions, **hook_opts))
+        if drop_import:
+            out.extend(_remove_primer_import(project_root, primer_md, apply=apply,
+                                             force=force, skip=import_skip))
     elif scope == "project":
         # --no-claude means "no rmx block is managed here": a block a
         # previous apply wrote is reaped, so --check is clean and the
@@ -1666,6 +1840,7 @@ def render_managed(project_root: Path, flags: dict) -> dict:
         project_root=project_root,
         instructions=flags.get("instructions"),
         mod_guard=flags.get("mod_guard"),
+        primer_context=flags.get("primer_context", HOOK_FLAG_DEFAULTS["primer_context"]),
     )
     if flags.get("search", True):
         from refmatrix.search_hooks import search_hook_block
@@ -2226,6 +2401,11 @@ def check_all(project_root: Path, *, own_manifest=None) -> CheckReport:
     from refmatrix import capabilities
     ok_s, text_s = check(project_root)
     ok_a, text_a = check_artifacts(project_root)
+    # bug-740 (L625): a CLAUDE.md that still imports the primer, with the instruction files
+    ok_p, lines_p = check_primer_import(project_root)
+    if not ok_p:
+        ok_a = False
+        text_a = "\n".join([text_a or "instruction artifacts:"] + lines_p)
     leg = capabilities.runtime_leg(Path(project_root), own=own_manifest)
     # A file the artifact leg already failed as unreadable (a git hook at mode 000) is named
     # there once; the runtime leg does not name it a second time (one line per file).
@@ -2433,7 +2613,9 @@ ingester re-runs. Pass `--no-protect` to opt out.
 Hooks installed by `rmx install-hooks --apply`:
 - `PostToolUse` on Edit/Write/MultiEdit/NotebookEdit → enqueues touched paths
 - `Stop` / `SubagentStop` → flushes via `rmx sync --flush-queue`
-- `SessionStart` (startup|resume) → flushes + regenerates `.refmatrix/PRIMER.md`
+- `SessionStart` (startup|resume) → flushes + regenerates `.refmatrix/PRIMER.md` in the
+  background; with the `primer_context` flag a SessionStart entry of its own prints it into
+  the session (startup|resume|clear|compact)
 - `UserPromptSubmit` → `rmx scan-prompt` injects bundles for symbols you mention
 - git `post-commit` / `post-merge` / `post-checkout` / `post-rewrite` → syncs
   paths changed since the relevant ref
@@ -2484,9 +2666,13 @@ rmx scan-prompt --text "<prompt>"        # context for symbols in a prompt
 
 ## Auto-generated context
 
-- `.refmatrix/PRIMER.md` — top reference-dense symbols, regenerated on
-  `SessionStart`. Add `@.refmatrix/PRIMER.md` to your project CLAUDE.md
-  for cheap orientation. (~2K tokens, 150 symbols, no English noise.)
+- `.refmatrix/PRIMER.md` — top reference-dense symbols, one row per symbol
+  with its relations as coded counts (`cr` callers, `ce` callees, ...; a
+  `# legend` names the codes), regenerated on `SessionStart`
+  and printed into the session by the SessionStart hook
+  (`rmx install-hooks --apply --primer-context`). Do not `@`-import it from
+  CLAUDE.md: Claude Code reads the import before the regen rewrites the
+  file and then sends it twice (bug-740). (~2K tokens, 150 symbols.)
 - `UserPromptSubmit` hook runs `rmx scan-prompt` so any symbol mentioned
   in your prompt gets a `rmx context` bundle injected before the turn.
   Token-shaped names match exactly; bare module names (e.g. `tree_sitter`

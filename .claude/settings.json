@@ -138,6 +138,15 @@
         ]
       },
       {
+        "matcher": "startup|resume|clear|compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "export RMX_INVOCATION_SOURCE=hook PATH=\"$HOME/bin:$HOME/.local/bin:$PATH\"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; exec 3>&1; E=$( { F='/Users/tholley/claude_tools/refmatrix/.refmatrix/PRIMER.md'; if [ -e \"$F\" ]; then LC_ALL=C awk -v max=9000 '{l[NR]=$0; t+=length($0)+1} END{if(t<=max){for(i=1;i<=NR;i++)print l[i]; exit} u=0; for(i=1;i<=NR;i++){n=length(l[i])+1; if(u+n>max-64)break; print l[i]; u+=n} printf \"# [PRIMER.md cut at %d B: %d of %d lines not shown]\\n\", max, NR-i+1, NR}' \"$F\"; fi ; } 2>&1 1>&3 3>&- ); s=$?; exec 3>&-; if [ -n \"$E\" ]; then printf '%s\\n' \"$E\" >&2; fi; if [ $s -ne 0 ]; then L=${E##*$'\\n'}; LC_ALL=C; L=${L:0:200}; case $L in *[$'\\xc0'-$'\\xf7']) L=${L%?};; *[$'\\xe0'-$'\\xf7'][$'\\x80'-$'\\xbf']) L=${L%??};; *[$'\\xf0'-$'\\xf7'][$'\\x80'-$'\\xbf'][$'\\x80'-$'\\xbf']) L=${L%???};; esac; B='\\'; Q='\"'; L=${L//\"$B\"/\"$B$B\"}; L=${L//\"$Q\"/\"$B$Q\"}; L=${L//$'\\t'/ }; L=${L//[[:cntrl:]]/}; if [ -d '/Users/tholley/claude_tools/refmatrix/.refmatrix' ]; then { /usr/bin/lockf -s -t 2 9 || printf 'rmx primer context: hook_failures lock not taken in 2 s; row appended unlocked\\n' >&2; printf '{\"ts\": %s, \"hook\": \"primer context\", \"kind\": \"hook\", \"event\": \"SessionStart\", \"exit\": %s, \"stderr\": \"%s\"}\\n' \"$(/bin/date +%s)\" \"$s\" \"$L\" >> '/Users/tholley/claude_tools/refmatrix/.refmatrix/hook_failures.jsonl'; } 9>> '/Users/tholley/claude_tools/refmatrix/.refmatrix/.hook_failures.jsonl.lock'; else printf 'rmx primer context: failed (exit %s); no store at /Users/tholley/claude_tools/refmatrix/.refmatrix counts it\\n' \"$s\" >&2; fi; fi; exit 0"
+          }
+        ]
+      },
+      {
         "matcher": "startup",
         "hooks": [
           {

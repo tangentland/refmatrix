@@ -8,5 +8,5 @@ test('the recall entries carry k, scope and pack and the recorded flags are pres
   const ss = HOOK_ARGS.events.SessionStart
   expect(ss.length).toBeGreaterThan(0)
   expect(ss.some((a: any) => a.k === 12 && a.scope === 'both' && a.pack === true)).toBe(true)
-  expect(Object.keys(HOOK_ARGS.flags).sort()).toEqual(['composite_every', 'memory_hooks', 'scan_prompt', 'stop_promote'])
+  expect(Object.keys(HOOK_ARGS.flags).sort()).toEqual(['composite_every', 'memory_hooks', 'primer_context', 'scan_prompt', 'stop_promote'])
 })

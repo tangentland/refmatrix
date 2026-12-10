@@ -1745,6 +1745,12 @@ def _plant_install(cls: str, kind: str, proj: Path, site: str, tmp_path: Path):
         core = (site_templates(site) / "agents" / "ch-bsd.md").read_text(encoding="utf-8")
         write(proj, {rel: core + "\nMY OWN LINE in a core.\n"})
         return rel, (proj / rel).read_bytes(), site
+    if cls == "primer-import":
+        # bug-740: the import line, planted after the first --apply recorded the flag
+        f = proj / "CLAUDE.md"
+        f.write_text((f.read_text(encoding="utf-8") if f.is_file() else "# P\n")
+                     + "\n@.refmatrix/PRIMER.md\n", encoding="utf-8")
+        return "CLAUDE.md", f.read_bytes(), site
     if cls == "no-flags":
         (proj / FLAGS).unlink()
         # the settings leg's line, not the artifact leg's roster line, which names it too
