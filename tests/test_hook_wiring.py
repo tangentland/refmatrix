@@ -2113,7 +2113,7 @@ def _primer_entries(hooks: dict) -> "list[dict]":
     """The SessionStart entries whose command prints the primer (not the background regen)."""
     return [blk for blk in hooks.get("SessionStart", [])
             for hk in blk.get("hooks", [])
-            if "PRIMER.md" in hk.get("command", "") and "rmx primer" not in hk["command"]]
+            if "PRIMER.md" in hk.get("command", "") and "rmx primer --out" not in hk["command"]]
 
 
 @pytest.mark.parametrize("case", _PRIMER_CASES)
@@ -2149,7 +2149,8 @@ def test_primer_context_replaces_the_claude_md_import(case):
         return
     # import / cut: the line is gone, the original is backed up, the flag is on
     assert md.read_text() == head + "more text\n", md.read_text()
-    said = iu.lines_with(iu.out_of(r), "remove", str(md), "backed up to")
+    said = iu.lines_with(iu.out_of(r), "write", str(md), "PRIMER.md` line removed",
+                         "backed up to")
     assert len(said) == 1, iu.out_of(r)[-1500:]
     backup = Path(said[0].rsplit("backed up to ", 1)[1].strip())
     assert backup.read_text() == before, backup

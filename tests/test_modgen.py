@@ -440,7 +440,7 @@ def test_hookargs_equal_what_hooks_py_renders(modgen, tmp_path):
     assert {e: sorted(map(key, rows)) for e, rows in got["events"].items()} == {
         e: sorted(map(key, rows)) for e, rows in want.items()}
     assert got["flags"] == {"scan_prompt": True, "memory_hooks": True, "composite_every": 3,
-                            "stop_promote": True}
+                            "stop_promote": True, "primer_context": False}
 
 
 def test_prefilter_table_is_the_bash_sidecars_and_its_cases_agree_with_bash(modgen, tmp_path):

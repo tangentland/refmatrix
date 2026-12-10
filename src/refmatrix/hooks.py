@@ -946,38 +946,31 @@ def strip_primer_import(data: bytes) -> bytes:
     return "".join(out).encode("utf-8", "surrogateescape")
 
 
-def _preflight_primer_import(project_root: Path) -> None:
-    """The CLAUDE.md the migration will rewrite must be writable, checked before any write."""
-    import os
-
+def primer_import_target(project_root: Path, primer_md: "tuple[bytes, int]"
+                         ) -> "tuple[str, Path, bytes, str]":
+    """The project's CLAUDE.md without its import line, as a writer target (shown path, path,
+    bytes, kind `primer-import`): `install` preflights it with the other targets (checked and
+    backed up before any write) and `_remove_primer_import` writes it through `compose.place`,
+    the one writer (task-H1.c D8)."""
     from refmatrix import compose
-    md = Path(project_root) / "CLAUDE.md"
-    if not os.access(md, os.W_OK):
-        raise compose.ComposeRefused([f"{md}: cannot write it (not writable), so its "
-                                      f"`{PRIMER_IMPORT_LINE}` line cannot be removed; fix "
-                                      "its permissions"])
+    return (compose.CLAUDE_MD, Path(project_root) / compose.CLAUDE_MD,
+            strip_primer_import(primer_md[0]), "primer-import")
 
 
 def _remove_primer_import(project_root: Path, primer_md: "tuple[bytes, int]", *, apply: bool,
-                          force: bool) -> list[str]:
-    """Remove the `@.refmatrix/PRIMER.md` line from the project's CLAUDE.md (bug-740, L625),
-    backed up first (`compose.backup_session`, as every instruction file install-hooks
-    replaces). Skipped, and said, when the settings write is (`_claude_settings_skip`): the
-    line must not go before the entry that prints the primer is written. One plan line."""
+                          force: bool, skip: "str | None") -> list[str]:
+    """Remove the `@.refmatrix/PRIMER.md` line from the project's CLAUDE.md (bug-740, L625)
+    through `compose.place`, backed up first (`decide`'s `primer-import` kind). `skip`: why the
+    settings write is skipped (`_claude_settings_skip`, read before that write); then the line
+    stays and that is said, since it must not go before the entry that prints the primer is
+    written. One plan line."""
     from refmatrix import compose
-    md = Path(project_root) / "CLAUDE.md"
-    why = _claude_settings_skip(project_root, force=force)
-    if why is not None:
+    if skip is not None:
+        md = Path(project_root) / compose.CLAUDE_MD
         return [f"[yellow]skip[/] {md}: still imports the primer (`{PRIMER_IMPORT_LINE}`), "
-                f"and {why}; pass --force to move it to the SessionStart hook (bug-740)"]
-    data, _n = primer_md
-    if not apply:
-        return [f"[green]remove[/] {md}: the `{PRIMER_IMPORT_LINE}` line (bug-740: the "
-                "SessionStart hook prints the primer); backed up first"]
-    saved = compose.backup_session(project_root).save("CLAUDE.md", data)
-    md.write_bytes(strip_primer_import(data))
-    return [f"[green]remove[/] {md}: the `{PRIMER_IMPORT_LINE}` line (bug-740: the "
-            f"SessionStart hook prints the primer); backed up to {saved}"]
+                f"and {skip}; pass --force to move it to the SessionStart hook (bug-740)"]
+    shown, target, data, kind = primer_import_target(project_root, primer_md)
+    return [compose.place(project_root, shown, target, data, kind, apply=apply, force=force)]
 
 
 def check_primer_import(project_root: Path) -> "tuple[bool, list[str]]":
@@ -990,9 +983,7 @@ def check_primer_import(project_root: Path) -> "tuple[bool, list[str]]":
         return False, [f"  unreadable CLAUDE.md: {'; '.join(e.problems)}"]
     if not got or not got[1]:
         return True, []
-    return False, [f"  drift     CLAUDE.md imports `{PRIMER_IMPORT_LINE}`: the primer reaches "
-                   "a session through the SessionStart hook (bug-740); `rmx install-hooks "
-                   "--apply --force` removes the line, backed up first"]
+    return False, [compose.install_line("primer-import", rel="CLAUDE.md")]
 
 
 # The `_counted` kind of the plumbing commands R8 unmasked (scan-prompt, curator status, the
@@ -1550,8 +1541,13 @@ def install(
         if primer_context is None:
             primer_context = bool(primer_md and primer_md[1])
     hook_opts["primer_context"] = bool(primer_context)
-    if apply and claude and primer_md and primer_md[1]:
-        _preflight_primer_import(project_root)
+    # The line goes only with the settings write that carries the entry replacing it, decided
+    # BEFORE that write (after it, the file holds rmx hooks and a plain --apply would read as
+    # skipped). None: no import line, or not this project's claude install.
+    import_skip: "str | None" = None
+    drop_import = bool(scope == "project" and claude and primer_md and primer_md[1])
+    if drop_import:
+        import_skip = _claude_settings_skip(project_root, force=force)
     artifacts = None
     composed = None
     if scope == "project":
@@ -1564,6 +1560,12 @@ def install(
                                   force=force)
         else:
             composed = compose.render(project_root, comp, option=instructions or ())
+            if drop_import and import_skip is None and compose.CLAUDE_MD in composed.files:
+                # the practice stance region's render keeps every other byte of CLAUDE.md,
+                # the import line too: render it without the line, or the composed write after
+                # `_remove_primer_import` would put it back
+                composed.files[compose.CLAUDE_MD] = strip_primer_import(
+                    composed.files[compose.CLAUDE_MD])
             if apply:
                 # bsd-h1c1 r1 M2: refuse an unreadable or unwritable target before the git
                 # hooks and settings.json are written, not after
@@ -1587,7 +1589,10 @@ def install(
             + ([briefing_target(project_root, refmatrix_root)] if briefing else [])
             # bsd-h1c2 r1 B2 (bug-392): the user-level pair with every other target
             + (compose.user_level_targets(composed.user_commands)
-               if composed is not None else []),
+               if composed is not None else [])
+            # bug-740: the CLAUDE.md that loses its primer import line
+            + ([primer_import_target(project_root, primer_md)]
+               if drop_import and import_skip is None else []),
             force=force,
             # bsd-0900 r1 B2 (bug-406): the marked hooks the render drops, with the rest
             orphans=git_hook_orphans(project_root, want_msg) if git else None)
@@ -1607,9 +1612,9 @@ def install(
                                          primer=primer, scan_prompt=scan_prompt,
                                          memory_hooks=memory_hooks,
                                          instructions=instructions, **hook_opts))
-        if primer_md and primer_md[1]:
+        if drop_import:
             out.extend(_remove_primer_import(project_root, primer_md, apply=apply,
-                                             force=force))
+                                             force=force, skip=import_skip))
     elif scope == "project":
         # --no-claude means "no rmx block is managed here": a block a
         # previous apply wrote is reaped, so --check is clean and the
