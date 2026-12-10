@@ -31,7 +31,7 @@ compared by E line with the last release's log (L404), the tag `rmx--v<version>`
 
 | release | holds | state | fixed by |
 |---|---|---|---|
-| **0.94.0** | **row 6b**, the bug-fix release (L504), with plan-35's 35.0, 35.3 and 35.4 and plan-33's 33.1 and 33.2 first (L534, L535), plan-34's 34.2, CF2 (0930-CF1's class fix, L545) and 26.5 `rmx memory organise` (L548); 29b and 34.1 moved to 0.95.0 (L549): [[plan-of-plans#queue]] | **deployed** (L624): `~/refmatrix` at `5f84891b` (fix-677 and fix-680 included), the fleet and hooks at 0.94.0; the clone-row cleanup done; `rmx reingest --force --no-sessions` done 15:48 (its memory step refused by the session-start bridge job, which ran it, plus one bridge run: 559 of 559); 35.0's rebuild check passed (29,851 nodes, 0 differences, 14 stale skips: bug-423, bug-741). **Next:** `claude plugin tag mod` at `5f84891b`; restart the sessions (bug-737) | L504-L510; POP rows 6b, 29b |
+| **0.94.1** | chg-primer alone (bug-740, L625): the primer printed by its own SessionStart entry, not a CLAUDE.md import, and written in form S; a patch on master with no full suite and no release pass (L626) | **cut** (L626); **next:** the deploy (`release-deploy` `#checklist-deploy`, the four fleet repos that import the primer with `install-hooks --apply --force`), then the push of `main` and the tags `rmx--v0.94.0`, `rmx--v0.94.1` (the user, 2026-12-09) | L625, L626 |
 | **Row 7's releases** | the mod work (row 7, L361); plan-34's slices 1b, 1c, 2b, 2c and 3-7 beside it (L499, L508); the plan tasks 6b's triage places after row 7 | [[plan-of-plans#queue]] row 7; grouped into releases when row 7's specs are approved | L361, L505, L508, L509 |
 
 <!-- gmd:view-end -->

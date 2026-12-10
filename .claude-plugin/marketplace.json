@@ -9,7 +9,7 @@
       "name": "rmx",
       "source": "./mod",
       "description": "refmatrix for Claude Code: the rmx verbs as mod tools over the local daemon's HTTP socket. Needs a local rmx install (see the README).",
-      "version": "0.94.0"
+      "version": "0.94.1"
     }
   ]
 }
