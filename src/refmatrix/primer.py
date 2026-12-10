@@ -6,14 +6,17 @@ entry (the `primer_context` hook flag). bug-740 (2026-12-09): it used to be
 `@`-imported from a project's CLAUDE.md, which Claude Code reads at load,
 before the regen rewrites the file, so every startup sent it twice.
 
-Two forms (L625, 2026-12-09):
+Two forms (L625, 2026-12-09; its A1: the relational form is form S, L479):
 
-- `relational` (the default): one typed edge per line, `<subject> <verb>
-  <object>`, each true read left to right (the form meas-struct rendered,
-  plan36-structure-2026-12-08 #prereg-arms). Per symbol, in rank order: its
-  definitions (`<entity> defines <symbol> <path>:<line>`, at most 2), then at
-  most one edge per linkage in the order calls, called_by, imports, mentions,
-  each naming the linked entity with the most links of its own.
+- `relational` (the default): form S, labeled sparse rows
+  (relational-context-form-2026-12 #recommendation), the form task 24.6 R10
+  ships for injected context. A `# legend` of the codes the rows use, then
+  one row per symbol in rank order: `#<rank> <symbol> [@<path>[:<line>]]
+  <code>:<count> ... n=<cells>`, a cell per relation the symbol has, its
+  count of entities, read from the symbol as the anchor through
+  `context.relation_code` (bug-549's one direction table: `cr` its callers,
+  `ce` its callees). The counts form printed the stored names, which read
+  backwards for a concept (relational-context-form-2026-12 #d1).
 - `counts`: one line per concept, `concept_name(total_refs) defines:N
   called_by:N mentions:N ...` (the form before L625, unchanged).
 
@@ -29,7 +32,7 @@ from __future__ import annotations
 import re
 import time
 
-from refmatrix.context import direction_from_anchor
+from refmatrix.context import _row_id, direction_from_anchor, relation_code, relational_legend
 from refmatrix.store import Store
 
 
@@ -93,11 +96,6 @@ def concept_density(
 
 PRIMER_FORMS = ("relational", "counts")
 
-# The relational form's edge order per symbol (L625): definitions first, then one edge per
-# linkage as it reads from the symbol (`direction_from_anchor`), in this order.
-RELATIONAL_DEFINES_MAX = 2
-RELATIONAL_LINKAGES = ("calls", "called_by", "imports", "mentions")
-
 
 def build_primer(
     s: Store,
@@ -110,9 +108,9 @@ def build_primer(
     include_noise: bool = False,
     form: str = "relational",
 ) -> str:
-    """The primer text. `form` (L625): `relational` (one typed edge per line, the default) or
-    `counts` (one `name(total) linkage:N ...` line per concept, the output before L625). Both
-    select the same symbols in the same order under the same `max_tokens` budget."""
+    """The primer text. `form` (L625 A1): `relational` (form S, labeled sparse rows, the
+    default) or `counts` (one `name(total) linkage:N ...` line per concept, the output before
+    L625). Both select the same symbols in the same order under the same `max_tokens` budget."""
     if form not in PRIMER_FORMS:
         raise ValueError(f"primer form {form!r}: one of {', '.join(PRIMER_FORMS)}")
     rows = concept_density(s, include_noise=include_noise)
@@ -149,7 +147,7 @@ def build_primer(
         "below is just",
         ("#   orientation (NAME(total_refs) linkage:count …) — then query:"
          if form == "counts" else
-         "#   orientation (one typed edge per line, read below) — then query:"),
+         "#   orientation (one row per symbol, its cells in the legend) — then query:"),
         "#",
         "#   rmx context \"<what you're looking for>\"   # THE first stop. Plain "
         "english",
@@ -177,10 +175,11 @@ def build_primer(
         "",
     ]
     if form == "relational":
-        header.insert(2, "# form: relational — one typed edge per line, `<subject> <verb> "
-                         "<object>`, true read left to right (`--form counts` for the counts)")
-        return _relational_body(s, selected, header, max_tokens=max_tokens,
-                                include_noise=include_noise)
+        header.insert(2, "# form: relational (S) — `#<rank> <symbol> [@<path>[:<line>]] "
+                         "<code>:<count> ... n=<cells>`, each count the entities in that "
+                         "relation, read from the row's symbol (the anchor); `--form counts` "
+                         "for NAME(total) linkage:count")
+        return _relational_body(s, selected, header, max_tokens=max_tokens)
     out_lines = list(header)
     used = sum(len(line) // 4 for line in header) + len(header)
 
@@ -208,144 +207,129 @@ def build_primer(
     return "\n".join(out_lines)
 
 
-def _symbol_edges(s: Store, selected: list[dict], *, include_noise: bool
-                  ) -> "dict[int, dict[str, list[tuple]]]":
-    """{concept id: {stored linkage: [(entity name, refs, file, line), ...]}} for the selected
-    concepts: per (concept, linkage) the linked entities with the most links of their own
-    (`entity_links` rows the entity takes part in), most first, ties by name; `defines` keeps
-    RELATIONAL_DEFINES_MAX with the first `linkage_evidence` line of each, every other linkage
-    one. One query over the selection, not one per symbol."""
+
+# The cell order of a row: the relations as `context.RELATION_CODES` lists them, read from the
+# symbol (`direction_from_anchor`), then any other linkage by name.
+_CELL_ORDER = ("defines", "implements", "called_by", "calls", "imports", "mentions", "is_a",
+               "related-to")
+
+
+def relational_row(rank: int, name: str, by_link: "dict[str, int]", where: "str | None",
+                   codes: "dict[str, str]") -> str:
+    """One symbol's form S row (L625 A1): `#<rank> <id> [@<where>] <code>:<count> ...
+    n=<cells>`. `by_link` is the symbol's stored linkage counts; each is read from the symbol as
+    the anchor (`context.relation_code`, bug-549's table), so a stored `calls` count (the
+    entities that call it) lands on `cr` and a stored `called_by` count on `ce`. The codes the
+    row uses are added to `codes` (code -> legend text)."""
+    cells: "dict[str, list]" = {}               # code -> [read relation, count, legend text]
+    for ln, n in by_link.items():
+        code, text = relation_code("concept", ln)
+        cell = cells.setdefault(code, [direction_from_anchor("concept", ln), 0, text])
+        cell[1] += n
+
+    def order(code: str) -> tuple:
+        read = cells[code][0]
+        return (_CELL_ORDER.index(read) if read in _CELL_ORDER else len(_CELL_ORDER), code)
+    ordered = sorted(cells, key=order)
+    for c in ordered:
+        codes.setdefault(c, cells[c][2])
+    shown = [f"{c}:{cells[c][1]}" for c in ordered]
+    at = f" @{_row_id(where)}" if where else ""
+    return f"#{rank} {_row_id(name)}{at}" + "".join(f" {c}" for c in shown) + f" n={len(shown)}"
+
+
+def _definition_sites(s: Store, selected: list[dict]) -> "dict[int, str]":
+    """{concept id: `<path>:<line>` or `<path>`} of each selected symbol's definition, when it
+    has one: the first `linkage_evidence` line of a `defines` row; else a defining entity's
+    own `file`/`line` (its metadata) or path, relative to the project when inside it. One query
+    over the selection."""
+    import json
     if not selected:
         return {}
     cids = [r["concept_id"] for r in selected]
-    wanted = ("defines", "calls", "called_by", "imports", "mentions")
     ph = ",".join("?" * len(cids))
-    lph = ",".join("?" * len(wanted))
-    noise = "" if include_noise else " AND e.noise = 0"
     rows = s._connect().execute(
         f"""
-        WITH cand AS (
-            SELECT el.concept_id AS cid, el.entity_id AS eid, el.linkage_id AS lid,
-                   lt.name AS linkage
-            FROM entity_links el
-            JOIN linkage_types lt ON lt.id = el.linkage_id
-            WHERE el.concept_id IN ({ph}) AND lt.name IN ({lph})
-        ),
-        own AS (
-            SELECT entity_id AS eid, COUNT(*) AS refs
-            FROM entity_links
-            WHERE entity_id IN (SELECT DISTINCT eid FROM cand)
-            GROUP BY entity_id
-        ),
-        ranked AS (
-            SELECT c.cid, c.eid, c.lid, c.linkage, e.name AS ename, o.refs,
-                   ROW_NUMBER() OVER (PARTITION BY c.cid, c.linkage
-                                      ORDER BY o.refs DESC, e.name) AS rk
-            FROM cand c
-            JOIN entities e ON e.id = c.eid
-            JOIN own o ON o.eid = c.eid
-            WHERE TRUE{noise}
-        )
-        SELECT r.cid, r.linkage, r.ename, r.refs, ev.file, ev.line
-        FROM ranked r
+        SELECT el.concept_id AS cid, e.name AS ename, e.path AS path, e.meta AS meta,
+               ev.file AS efile, ev.line AS eline
+        FROM entity_links el
+        JOIN linkage_types lt ON lt.id = el.linkage_id AND lt.name = 'defines'
+        JOIN entities e ON e.id = el.entity_id
         LEFT JOIN (
-            SELECT entity_id, linkage_id, concept_id,
-                   arg_min(file, COALESCE(line, 0)) AS file, MIN(line) AS line
+            SELECT entity_id, concept_id, arg_min(file, line) AS file, MIN(line) AS line
             FROM linkage_evidence
-            WHERE concept_id IN ({ph})
-            GROUP BY entity_id, linkage_id, concept_id
-        ) ev ON ev.entity_id = r.eid AND ev.linkage_id = r.lid AND ev.concept_id = r.cid
-        WHERE r.rk <= CASE WHEN r.linkage = 'defines' THEN {RELATIONAL_DEFINES_MAX} ELSE 1 END
-        ORDER BY r.cid, r.linkage, r.rk
+            WHERE line IS NOT NULL AND concept_id IN ({ph})
+              AND linkage_id = (SELECT id FROM linkage_types WHERE name = 'defines')
+            GROUP BY entity_id, concept_id
+        ) ev ON ev.entity_id = el.entity_id AND ev.concept_id = el.concept_id
+        WHERE el.concept_id IN ({ph})
+        ORDER BY el.concept_id, e.name
         """,
-        [*cids, *wanted, *cids],
+        [*cids, *cids],
     ).fetchall()
-    out: "dict[int, dict[str, list[tuple]]]" = {}
+    proj = getattr(s, "root", None)
+    proj = proj.parent if proj is not None else None
+
+    def rel(p: "str | None") -> "str | None":
+        if not p:
+            return None
+        if proj is not None:
+            try:
+                from pathlib import Path
+                return Path(p).relative_to(proj).as_posix()
+            except ValueError:
+                return p
+        return p
+
+    best: "dict[int, tuple[int, str]]" = {}        # cid -> (rank of the kind of site, site)
     for r in rows:
-        out.setdefault(r["cid"], {}).setdefault(r["linkage"], []).append(
-            (r["ename"], r["refs"], r["file"], r["line"]))
-    return out
-
-
-def relational_lines(name: str, edges: "dict[str, list[tuple]]") -> list[str]:
-    """One symbol's typed edges, each true read left to right (L625). Definitions first,
-    `<entity> defines <symbol>` with `<file>:<line>` where the evidence has it; then one edge per
-    linkage as it READS from the symbol (`direction_from_anchor`, bug-549), in
-    RELATIONAL_LINKAGES order. A call is stored `caller --calls--> callee concept` and `callee
-    --called_by--> caller concept`, so from the symbol a stored `called_by` row is what it calls
-    (`<symbol> calls <entity>`) and a stored `calls` row what calls it (`<symbol> called_by
-    <entity>`); `imports` and `mentions` read as stored, the entity first (`<entity> imports
-    <symbol>`)."""
-    lines: list[str] = []
-    for ename, _refs, file, line in edges.get("defines", [])[:RELATIONAL_DEFINES_MAX]:
-        where = f" {file}:{line}" if file and line is not None else ""
-        lines.append(f"{ename} defines {name}{where}")
-    by_read: "dict[str, tuple[str, str]]" = {}
-    for stored, hits in edges.items():
-        if stored == "defines" or not hits:
+        try:
+            meta = json.loads(r["meta"]) if r["meta"] else {}
+        except ValueError:
+            meta = {}
+        meta = meta if isinstance(meta, dict) else {}
+        if r["efile"] and r["eline"] is not None:
+            cand = (0, f"{r['efile']}:{r['eline']}")
+        elif isinstance(meta.get("line"), int):
+            cand = (1, f"{meta.get('file') or rel(r['path']) or r['ename']}:{meta['line']}")
+        elif meta.get("file") or r["path"]:
+            cand = (2, str(meta.get("file") or rel(r["path"])))
+        else:
             continue
-        read = direction_from_anchor("concept", stored)
-        by_read[read] = (stored, hits[0][0])
-    for read in RELATIONAL_LINKAGES:
-        if read not in by_read:
-            continue
-        stored, ename = by_read[read]
-        if read != stored:                   # flipped for a concept anchor: the symbol first
-            lines.append(f"{name} {read} {ename}")
-        else:                                # as stored: the entity first
-            lines.append(f"{ename} {stored} {name}")
-    return lines
+        have = best.get(r["cid"])
+        if have is None or cand[0] < have[0]:
+            best[r["cid"]] = cand
+    return {cid: site for cid, (_k, site) in best.items()}
 
 
-def _relational_body(s: Store, selected: list[dict], header: list[str], *, max_tokens: int,
-                     include_noise: bool) -> str:
-    """The relational form's body under the `max_tokens` budget (L625): a symbol enters whole
-    or not, the budget stops at the first symbol that does not fit, and the closing lines say how
-    many were shown. A symbol none of whose edges is one of the five linkages (an `is_a`-only
-    concept like `kind/function`) gets one edge of its largest linkage, as stored."""
-    edges = _symbol_edges(s, selected, include_noise=include_noise)
-    out_lines = list(header)
+def _relational_body(s: Store, selected: list[dict], header: list[str], *,
+                     max_tokens: int) -> str:
+    """Form S under the `max_tokens` budget (L625 A1): the legend of the codes the shown rows
+    use, then the rows in rank order. A row enters whole, with any legend line it adds, or not;
+    the budget stops at the first row that does not fit, and the closing lines say how many
+    were shown."""
+    sites = _definition_sites(s, selected)
     used = sum(len(line) // 4 for line in header) + len(header)
-    shown = 0
+    used += len("# legend") // 4 + 1
+    codes: "dict[str, str]" = {}
+    rows: list[str] = []
     truncated = False
-    for r in selected:
-        lines = relational_lines(r["name"], edges.get(r["concept_id"], {}))
-        if not lines:
-            top = max(r["by_link"].items(), key=lambda kv: (kv[1], kv[0]))[0]
-            lines = [f"{n} {top} {r['name']}" for n in _top_entity(s, r["concept_id"], top,
-                                                                   include_noise)]
-            if not lines:
-                continue
-        cost = sum(len(line) // 4 + 1 for line in lines)
+    for rank, r in enumerate(selected, 1):
+        new_codes = dict(codes)
+        row = relational_row(rank, r["name"], r["by_link"], sites.get(r["concept_id"]),
+                             new_codes)
+        added = [f"{c} = {t}" for c, t in new_codes.items() if c not in codes]
+        cost = len(row) // 4 + 1 + sum(len(a) // 4 + 1 for a in added)
         if used + cost > max_tokens:
             truncated = True
             break
-        out_lines.extend(lines)
+        rows.append(row)
+        codes = new_codes
         used += cost
-        shown += 1
+    out_lines = list(header) + relational_legend(codes).splitlines() + rows
     if truncated:
         out_lines.append(f"# [truncated by --max-tokens={max_tokens}; "
-                         f"showed {shown} of {len(selected)} symbols]")
+                         f"showed {len(rows)} of {len(selected)} symbols]")
     out_lines.append("")
-    out_lines.append(f"# {shown} of {len(selected)} symbols shown, ~{used} tokens")
+    out_lines.append(f"# {len(rows)} of {len(selected)} symbols shown, ~{used} tokens")
     return "\n".join(out_lines)
-
-
-def _top_entity(s: Store, concept_id: int, linkage: str, include_noise: bool) -> list[str]:
-    """The name of the entity linked to `concept_id` under `linkage` with the most links of its
-    own (one name, or none)."""
-    noise = "" if include_noise else " AND e.noise = 0"
-    rows = s._connect().execute(
-        f"""
-        SELECT e.name AS name,
-               (SELECT COUNT(*) FROM entity_links o WHERE o.entity_id = el.entity_id) AS refs
-        FROM entity_links el
-        JOIN linkage_types lt ON lt.id = el.linkage_id
-        JOIN entities e ON e.id = el.entity_id
-        WHERE el.concept_id = ? AND lt.name = ?{noise}
-        ORDER BY refs DESC, e.name
-        LIMIT 1
-        """,
-        [concept_id, linkage],
-    ).fetchall()
-    return [r["name"] for r in rows]

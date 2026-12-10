@@ -776,7 +776,7 @@ rmx init                              # creates .refmatrix/
 rmx daemon start                      # owns the catalog + embeds watcher
 rmx tldr-warm . --semantic            # llm-tldr + ingest in one shot
 rmx install-hooks                     # git + Claude Code hooks
-rmx primer                            # prints the primer (typed edges); --out writes a file
+rmx primer                            # prints the primer (coded rows); --out writes a file
 rmx query "defines:<your_main_concept>"
 ```
 

@@ -146,9 +146,9 @@ consumers until the mod build-out retires it).
 
 - **bridge** — the path that ingests the curated memory dir into the store as memory rows.
 - **helix** — snapshot-time annotation on stale retrievals (`[helix] last worked …`).
-- **primer** — `.refmatrix/PRIMER.md`, top reference-dense symbols as typed edges, regenerated
-  at SessionStart and printed into the session by its own SessionStart entry (bug-740: not a
-  CLAUDE.md import).
+- **primer** — `.refmatrix/PRIMER.md`, top reference-dense symbols as form S rows (L625),
+  regenerated at SessionStart and printed into the session by its own SessionStart entry
+  (bug-740: not a CLAUDE.md import).
 - **scan-prompt** — UserPromptSubmit hook that injects context for symbols in the prompt.
 - **save-state / recall-state** — session handoff writer / reader (CLI + MCP, shared `handoff.py`).
 - **slot** — `catalog.A/B.duckdb` writer files; `active` marker names the live one.

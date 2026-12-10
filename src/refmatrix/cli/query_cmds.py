@@ -589,7 +589,9 @@ def stats(stale, via_replica):
               help="Include noise-marked concepts.")
 @click.option("--form", type=click.Choice(["relational", "counts"]), default="relational",
               show_default=True,
-              help="relational: one typed edge per line, `<subject> <verb> <object>` (L625); "
+              help="relational: form S (L625, L479): a `# legend` of codes, then one row per "
+                   "symbol, `#<rank> <symbol> [@<path>:<line>] <code>:<count> ... n=<cells>`, "
+                   "each count read from the symbol (`cr` its callers, `ce` its callees); "
                    "counts: one `NAME(total_refs) linkage:count ...` line per symbol.")
 @click.option("--out", "-o", type=click.Path(path_type=Path), default=None,
               help="Write to file instead of stdout. The SessionStart hook writes "
@@ -598,7 +600,7 @@ def stats(stale, via_replica):
                    "(bug-740: not a CLAUDE.md import).")
 def primer(top, symbol_like, exclude_namespace, min_refs, max_tokens,
            include_noise, form, out):
-    """Density-ranked map of the top-N reference-dense symbols, as typed edges (`--form
+    """Density-ranked map of the top-N reference-dense symbols, as coded relation rows (`--form
     relational`, the default) or per-symbol linkage counts (`--form counts`)."""
     from refmatrix.primer import build_primer
 

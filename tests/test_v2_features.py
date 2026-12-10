@@ -130,17 +130,21 @@ import/json(1) imports:1
 
 @pytest.mark.parametrize("case", ["relational", "budget", "counts"])
 def test_primer_form(tmp_path, monkeypatch, case):
-    """L625: `rmx primer` writes the relational form by default, one typed edge per line, each
-    true read left to right (a call reads `<symbol> called_by <caller>` / `<symbol> calls
-    <callee>`, bug-549's direction), a symbol's definitions first; the `--max-tokens` budget
-    admits a symbol whole or not; `--form counts` prints what the code before L625 printed."""
+    """L625 (its A1: form S, L479): `rmx primer` prints a `# legend` of the codes its rows use,
+    then one row per symbol in rank order, `#<rank> <symbol> [@<path>:<line>] <code>:<count>
+    ... n=<cells>`, each count read from the symbol as the anchor (`context.relation_code`): the
+    three entities that call `target_fn` land on `cr`, the one it calls on `ce` (the counts form
+    printed them as `called_by:3 calls:1`, backwards: relational-context-form-2026-12 #d1). The
+    `--max-tokens` budget admits a row whole, legend lines included, or not; `--form counts`
+    prints what the code before L625 printed."""
     import re
+    from refmatrix.context import RELATION_CODES
     root = tmp_path / ".refmatrix"
     _seed_primer_store(root)
     monkeypatch.setenv("REFMATRIX_ROOT", str(root))
     args = ["primer", "--top", "10", "--min-refs", "1"]
     if case == "budget":
-        args += ["--max-tokens", "440"]      # the header and target_fn's lines, not callee_fn's
+        args += ["--max-tokens", "480"]      # the header, target_fn's row and its legend lines
     if case == "counts":
         args += ["--form", "counts"]
     r = CliRunner().invoke(cli_main, args)
@@ -149,22 +153,23 @@ def test_primer_form(tmp_path, monkeypatch, case):
         got = re.sub(r"(?m)^# generated \S+ \S+ \|", "# generated <TS> |", r.output)
         assert got == _COUNTS_BEFORE_L625, got
         return
-    assert "# form: relational" in r.output
-    body = [ln for ln in r.output.splitlines() if ln and not ln.startswith("#")]
-    verbs = {"defines", "calls", "called_by", "imports", "mentions"}
-    assert all(len(ln.split()) >= 3 and ln.split()[1] in verbs for ln in body), body
-    target = [ln for ln in body if "target_fn" in ln.split()[:3:2]]
-    assert target[0] == "m.py::target_fn defines target_fn m.py:12", target
-    assert target[1:] == ["target_fn calls m.py::callee_fn",
-                          "target_fn called_by m.py::caller0",
-                          "docs/a.md mentions target_fn"], target
+    lines = r.output.splitlines()
+    assert lines[2].startswith("# form: relational (S)"), lines[:3]
+    leg = lines.index("# legend")
+    rows = [ln for ln in lines if ln.startswith("#") and re.match(r"#\d+ ", ln)]
+    legend = lines[leg + 1:lines.index(rows[0])] if rows else []
+    text = {code: txt for code, txt in RELATION_CODES.values()}
+    want_rows = ["#1 target_fn @m.py:12 df:1 cr:3 ce:1 mn:1 n=4",
+                 "#2 callee_fn cr:1 n=1",
+                 "#3 import/json ip:1 n=1"]
     if case == "budget":
-        assert body == target, body
-        assert "# [truncated by --max-tokens=440; showed 1 of 3 symbols]" in r.output, r.output
+        assert rows == want_rows[:1], rows
+        assert legend == [f"{c} = {text[c]}" for c in ("df", "cr", "ce", "mn")], legend
+        assert "# [truncated by --max-tokens=480; showed 1 of 3 symbols]" in r.output, r.output
         return
-    assert body[len(target):] == ["callee_fn called_by m.py::target_fn",
-                                  "m.py::target_fn imports import/json"], body
-    assert r.output.rstrip().endswith("# 3 of 3 symbols shown, ~455 tokens"), r.output
+    assert rows == want_rows, rows
+    assert legend == [f"{c} = {text[c]}" for c in ("df", "cr", "ce", "mn", "ip")], legend
+    assert r.output.rstrip().endswith("# 3 of 3 symbols shown, ~496 tokens"), r.output
 
 
 # --- scan-prompt ------------------------------------------------------------

@@ -2666,8 +2666,9 @@ rmx scan-prompt --text "<prompt>"        # context for symbols in a prompt
 
 ## Auto-generated context
 
-- `.refmatrix/PRIMER.md` — top reference-dense symbols as typed edges
-  (`<subject> <verb> <object>`, one per line), regenerated on `SessionStart`
+- `.refmatrix/PRIMER.md` — top reference-dense symbols, one row per symbol
+  with its relations as coded counts (`cr` callers, `ce` callees, ...; a
+  `# legend` names the codes), regenerated on `SessionStart`
   and printed into the session by the SessionStart hook
   (`rmx install-hooks --apply --primer-context`). Do not `@`-import it from
   CLAUDE.md: Claude Code reads the import before the regen rewrites the
